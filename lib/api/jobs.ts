@@ -1,6 +1,5 @@
-import { apiRequest, type ApiRequestOptions } from '../apiClient';
+import { ApiError, apiRequest, type ApiRequestOptions } from '../apiClient';
 import {
-  createBackendWebSocketUrl,
   encodePathSegment,
   withQuery,
 } from './http';
@@ -125,60 +124,83 @@ export interface StopPendingJobResponse {
 
 export type CancelJobResponse = CancelledJobResponse | StopPendingJobResponse;
 
-export const DEFAULT_JOB_LOG_LINES = 100;
-
-export interface JobLogParams {
-  lines?: number;
-}
-
-export interface JobLogResponse {
-  jobId: string;
+/** Exact snake_case DTO returned by `GET /jobs/{jobId}/log?section=N`. */
+export interface JobLogSectionResponse {
+  section_id: string;
+  section: number;
   log: string;
-  totalLines: number | null;
-  message: string | null;
-  error: string | null;
+  total_lines: number;
+  complete: boolean;
+  revision: number;
+  cursor: string;
+  has_more: boolean;
 }
 
-export type JobMonitorChannel = 'status' | 'scalars' | 'images' | 'log';
-
-export interface JobMonitorSubscribeMessage {
-  type: 'subscribe';
-  channels: JobMonitorChannel[];
-  image_fields: string[];
+/** Exact append payload documented for `GET /jobs/{jobId}/log?cursor=...`. */
+export interface JobLogAppendEvent {
+  type: 'append';
+  section_id: string;
+  content: string;
+  total_lines: number;
+  complete: boolean;
+  revision: number;
 }
 
-export interface JobMonitorServerMessage {
-  type:
-    | 'status'
-    | 'scalar_data'
-    | 'log'
-    | 'image'
-    | 'error'
-    | 'subscribed'
-    | 'channels_updated'
-    | 'ping'
-    | 'pong';
-  jobId: string;
-  simulationId: string;
-  [key: string]: unknown;
+/**
+ * Control-only normalization for cursor events whose complete field contract
+ * is not published. Callers must recover through a validated section snapshot.
+ */
+export interface JobLogResyncEvent {
+  type: 'complete' | 'section';
 }
 
-export interface JobMonitorWebSocketParams {
-  accessToken: string;
-  sync?: boolean;
+export type JobLogUpdateEvent = JobLogAppendEvent | JobLogResyncEvent;
+
+/** Validated cursor batch with non-append events reduced to resync signals. */
+export interface JobLogUpdateResponse {
+  events: JobLogUpdateEvent[];
+  next_cursor: string | null;
+  reset: boolean;
+  has_more: boolean;
 }
 
-const JOB_MONITOR_SERVER_MESSAGE_TYPES = new Set<JobMonitorServerMessage['type']>([
-  'status',
-  'scalar_data',
+/** Exact snake_case DTO returned by `GET /jobs/{jobId}/log/sections`. */
+export interface JobLogSectionCountResponse {
+  total_sections: number;
+}
+
+const JOB_LOG_SECTION_RESPONSE_FIELDS: ReadonlySet<string> = new Set([
+  'section_id',
+  'section',
   'log',
-  'image',
-  'error',
-  'subscribed',
-  'channels_updated',
-  'ping',
-  'pong',
+  'total_lines',
+  'complete',
+  'revision',
+  'cursor',
+  'has_more',
 ]);
+
+const JOB_LOG_UPDATE_RESPONSE_FIELDS: ReadonlySet<string> = new Set([
+  'events',
+  'next_cursor',
+  'reset',
+  'has_more',
+]);
+
+const JOB_LOG_APPEND_EVENT_FIELDS: ReadonlySet<string> = new Set([
+  'type',
+  'section_id',
+  'content',
+  'total_lines',
+  'complete',
+  'revision',
+]);
+
+const JOB_LOG_SECTION_COUNT_RESPONSE_FIELDS: ReadonlySet<string> = new Set([
+  'total_sections',
+]);
+
+const MAX_JOB_LOG_CURSOR_LENGTH = 256;
 
 export type JobReadRequestOptions = Partial<Pick<ApiRequestOptions, 'signal' | 'timeoutMs'>>;
 
@@ -192,6 +214,155 @@ export function isCancellableJobStatus(status: JobStatus | null | undefined): bo
 
 export function isActiveJobStatus(status: JobStatus | null | undefined): boolean {
   return isCancellableJobStatus(status);
+}
+
+/** Identifies log endpoint responses that mean the Lab log resource is not available yet. */
+export function isJobLogUnavailableError(error: unknown): boolean {
+  return error instanceof ApiError && (
+    error.status === 404
+    || (
+      error.status === 409
+      && error.code === 'LAB_JOB_ID_REQUIRED'
+    )
+  );
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isNonNegativeSafeInteger(value: unknown): value is number {
+  return typeof value === 'number'
+    && Number.isSafeInteger(value)
+    && value >= 0;
+}
+
+function hasExactFields(
+  payload: Record<string, unknown>,
+  expectedFields: ReadonlySet<string>,
+): boolean {
+  const fields = Object.keys(payload);
+  return fields.length === expectedFields.size
+    && fields.every(field => expectedFields.has(field));
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function parseJobLogSectionResponse(
+  payload: unknown,
+  expectedSection: number,
+): JobLogSectionResponse {
+  if (
+    !isRecord(payload)
+    || !hasExactFields(payload, JOB_LOG_SECTION_RESPONSE_FIELDS)
+  ) {
+    throw new Error('job log section response must contain the documented fields only.');
+  }
+
+  const {
+    section_id: sectionId,
+    section,
+    log,
+    total_lines: totalLines,
+    complete,
+    revision,
+    cursor,
+    has_more: hasMore,
+  } = payload;
+  if (
+    !isNonEmptyString(sectionId)
+    || section !== expectedSection
+    || typeof log !== 'string'
+    || !isNonNegativeSafeInteger(totalLines)
+    || typeof complete !== 'boolean'
+    || !isNonNegativeSafeInteger(revision)
+    || !isNonEmptyString(cursor)
+    || cursor.length > MAX_JOB_LOG_CURSOR_LENGTH
+    || typeof hasMore !== 'boolean'
+  ) {
+    throw new Error('job log section response does not match the documented contract.');
+  }
+
+  return payload as unknown as JobLogSectionResponse;
+}
+
+function parseJobLogSectionCountResponse(
+  payload: unknown,
+): JobLogSectionCountResponse {
+  if (
+    !isRecord(payload)
+    || !hasExactFields(payload, JOB_LOG_SECTION_COUNT_RESPONSE_FIELDS)
+    || !isNonNegativeSafeInteger(payload.total_sections)
+  ) {
+    throw new Error('job log section count response does not match the documented contract.');
+  }
+
+  return payload as unknown as JobLogSectionCountResponse;
+}
+
+function parseJobLogUpdateEvent(payload: unknown): JobLogUpdateEvent {
+  if (!isRecord(payload)) {
+    throw new Error('job log update event must be an object.');
+  }
+
+  if (payload.type === 'complete' || payload.type === 'section') {
+    // The public contract names these event types but does not publish their
+    // complete field sets. Treat them only as a signal for a strict snapshot
+    // resync instead of guessing at an upstream schema.
+    return { type: payload.type };
+  }
+
+  if (
+    payload.type !== 'append'
+    || !hasExactFields(payload, JOB_LOG_APPEND_EVENT_FIELDS)
+    || !isNonEmptyString(payload.section_id)
+    || typeof payload.content !== 'string'
+    || !isNonNegativeSafeInteger(payload.total_lines)
+    || typeof payload.complete !== 'boolean'
+    || !isNonNegativeSafeInteger(payload.revision)
+  ) {
+    throw new Error('job log update event does not match the documented contract.');
+  }
+
+  return payload as unknown as JobLogAppendEvent;
+}
+
+function parseJobLogUpdateResponse(payload: unknown): JobLogUpdateResponse {
+  if (
+    !isRecord(payload)
+    || !hasExactFields(payload, JOB_LOG_UPDATE_RESPONSE_FIELDS)
+  ) {
+    throw new Error('job log update response does not match the documented contract.');
+  }
+
+  const {
+    events,
+    next_cursor: nextCursor,
+    reset,
+    has_more: hasMore,
+  } = payload;
+  const normalizedNextCursor = nextCursor === null
+    ? null
+    : isNonEmptyString(nextCursor) && nextCursor.length <= MAX_JOB_LOG_CURSOR_LENGTH
+      ? nextCursor
+      : undefined;
+  if (
+    !Array.isArray(events)
+    || normalizedNextCursor === undefined
+    || typeof reset !== 'boolean'
+    || typeof hasMore !== 'boolean'
+  ) {
+    throw new Error('job log update response does not match the documented contract.');
+  }
+
+  return {
+    events: events.map(parseJobLogUpdateEvent),
+    next_cursor: normalizedNextCursor,
+    reset,
+    has_more: hasMore,
+  };
 }
 
 export function submitSimulationJob(
@@ -248,10 +419,12 @@ export function getHistoricalJobInputPayload(
 
 export function getHistoricalJobInputFile(
   jobId: string,
+  requestOptions?: JobReadRequestOptions,
 ): Promise<HistoricalJobInputFile> {
-  return apiRequest<HistoricalJobInputFile>(
-    `/api/v1/jobs/${encodePathSegment(jobId)}/input`,
-  );
+  const path = `/api/v1/jobs/${encodePathSegment(jobId)}/input`;
+  return requestOptions
+    ? apiRequest<HistoricalJobInputFile>(path, requestOptions)
+    : apiRequest<HistoricalJobInputFile>(path);
 }
 
 export function listSimulationJobs(
@@ -274,23 +447,64 @@ export function getJob(
     : apiRequest<JobDetail>(path);
 }
 
-/**
- * Reads the recent Lab log tail mapped by the public API Job UUID.
- * Lab owner/simulation identifiers remain behind the backend adapter boundary.
- */
-export function getJobLog(
+/** Reads one stable Lab log section (`0` is the oldest; larger is newer). */
+export async function getJobLogSection(
   jobId: string,
-  params: JobLogParams = {},
+  section: number,
   requestOptions?: JobReadRequestOptions,
-): Promise<JobLogResponse> {
-  const path = withQuery(
-    `/api/v1/jobs/${encodePathSegment(jobId)}/log`,
-    params,
+): Promise<JobLogSectionResponse> {
+  if (!Number.isSafeInteger(section) || section < 0) {
+    throw new RangeError('job log section must be a non-negative safe integer.');
+  }
+
+  const payload = await apiRequest<unknown>(
+    withQuery(`/api/v1/jobs/${encodePathSegment(jobId)}/log`, { section }),
+    {
+      cache: 'no-store',
+      ...requestOptions,
+    },
   );
 
-  return requestOptions
-    ? apiRequest<JobLogResponse>(path, requestOptions)
-    : apiRequest<JobLogResponse>(path);
+  return parseJobLogSectionResponse(payload, section);
+}
+
+/** Reads and validates one opaque-cursor update batch for a live Job log. */
+export async function getJobLogUpdates(
+  jobId: string,
+  cursor: string,
+  requestOptions?: JobReadRequestOptions,
+): Promise<JobLogUpdateResponse> {
+  if (!isNonEmptyString(cursor) || cursor.length > MAX_JOB_LOG_CURSOR_LENGTH) {
+    throw new RangeError(
+      `job log cursor must contain from 1 to ${MAX_JOB_LOG_CURSOR_LENGTH} characters.`,
+    );
+  }
+
+  const payload = await apiRequest<unknown>(
+    withQuery(`/api/v1/jobs/${encodePathSegment(jobId)}/log`, { cursor }),
+    {
+      cache: 'no-store',
+      ...requestOptions,
+    },
+  );
+
+  return parseJobLogUpdateResponse(payload);
+}
+
+/** Reads the current number of addressable Lab log sections. */
+export async function getJobLogSectionCount(
+  jobId: string,
+  requestOptions?: JobReadRequestOptions,
+): Promise<JobLogSectionCountResponse> {
+  const payload = await apiRequest<unknown>(
+    `/api/v1/jobs/${encodePathSegment(jobId)}/log/sections`,
+    {
+      cache: 'no-store',
+      ...requestOptions,
+    },
+  );
+
+  return parseJobLogSectionCountResponse(payload);
 }
 
 export function cancelJob(jobId: string): Promise<CancelJobResponse> {
@@ -308,55 +522,4 @@ export function listJobEvents(
   return requestOptions
     ? apiRequest<{ items: JobEvent[] }>(path, requestOptions)
     : apiRequest<{ items: JobEvent[] }>(path);
-}
-
-export function createJobMonitorWebSocketUrl(
-  jobId: string,
-  params: JobMonitorWebSocketParams,
-): string {
-  return createBackendWebSocketUrl(
-    `/api/v1/jobs/${encodePathSegment(jobId)}/monitor/ws`,
-    {
-      accessToken: params.accessToken,
-      sync: params.sync ?? true,
-    },
-  );
-}
-
-export function createJobMonitorSubscribeMessage(): JobMonitorSubscribeMessage {
-  return {
-    type: 'subscribe',
-    // 현재 UI 는 상태/event snapshot 만 표시한다. 소비하지 않는 scalar_data 를
-    // 수신하지 않도록 실제 화면 소유 범위에 맞춰 구독 채널을 제한한다.
-    channels: ['status'],
-    image_fields: [],
-  };
-}
-
-export function parseJobMonitorServerMessage(data: unknown): JobMonitorServerMessage | null {
-  if (typeof data !== 'string') return null;
-
-  try {
-    const parsed = JSON.parse(data) as unknown;
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
-
-    const message = parsed as Record<string, unknown>;
-    if (
-      typeof message.type !== 'string'
-      || !JOB_MONITOR_SERVER_MESSAGE_TYPES.has(message.type as JobMonitorServerMessage['type'])
-      || typeof message.jobId !== 'string'
-      || message.jobId.trim() === ''
-      || typeof message.simulationId !== 'string'
-      || message.simulationId.trim() === ''
-    ) return null;
-
-    return {
-      ...message,
-      type: message.type as JobMonitorServerMessage['type'],
-      jobId: message.jobId,
-      simulationId: message.simulationId,
-    };
-  } catch {
-    return null;
-  }
 }

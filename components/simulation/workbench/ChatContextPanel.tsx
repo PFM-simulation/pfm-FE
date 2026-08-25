@@ -4,17 +4,16 @@ import {
   AlertCircle,
   CheckCircle2,
   Download,
-  EyeOff,
-  FileText,
-  FolderSearch,
   Loader2,
-  StopCircle,
 } from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
-import { VisualizationRequestButton } from './VisualizationRequestButton';
+import { ContextInformationDisclosure } from './ContextInformationDisclosure';
+import { ContextPanelSection } from './ContextPanelSection';
+import { InputFilePreviewDialog } from './InputFilePreviewDialog';
+import { WORKBENCH_DISCLOSURE_KEYS } from './workbenchPreferencesStorage';
 import type { JobEvent } from '@/lib/api/sharedTypes';
 import { AA_PFM_INPUT_FILENAME } from '@/lib/api/simulations';
 
@@ -27,24 +26,6 @@ interface ChatContextPanelProps {
   isWorkflowPending: boolean;
   showRunProgress: boolean;
   workflowError: unknown | null;
-  canStopJob: boolean;
-  isStopJobDisabled: boolean;
-  stopJobButtonTitle: string;
-  stopJobButtonLabel: string;
-  isCancelJobPending: boolean;
-  onStopWorkflow: () => void | Promise<unknown>;
-  canShowOpenViz: boolean;
-  canOpenViz: boolean;
-  openVizButtonTitle: string;
-  isBackendActionPending: boolean;
-  isOpenVizPending: boolean;
-  canCancelVisualizationPreparation: boolean;
-  onOpenLatestResultVisualization: () => void | Promise<void>;
-  onCancelVisualizationPreparation: () => void | Promise<void>;
-  canCloseViz: boolean;
-  isCloseVizPending: boolean;
-  onCloseCurrentVisualization: () => void | Promise<void>;
-  onShowResultExplorerTab: () => void;
 }
 
 function downloadInputFile(content: string) {
@@ -57,7 +38,7 @@ function downloadInputFile(content: string) {
   URL.revokeObjectURL(url);
 }
 
-function RunProgressPanel({
+function RunProgressContent({
   statusLabel,
   events,
   isWorkflowPending,
@@ -70,22 +51,17 @@ function RunProgressPanel({
   | 'showRunProgress'
 >) {
   const { t } = useOptionalLanguage();
+  const hasLiveProgress = isWorkflowPending || showRunProgress;
 
   return (
-    <section
-      className="space-y-3 rounded-[var(--pfm-radius-panel,0.75rem)] border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f8fafc)] p-3"
-      aria-label={t('simulation2.context.progress')}
-    >
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-xs font-semibold text-[var(--pfm-text,#0f172a)]">
-          {t('simulation2.context.progress')}
-        </p>
-        <span className="max-w-[60%] truncate rounded-full bg-[var(--pfm-primary-soft,#eff6ff)] px-2 py-1 text-[11px] font-medium text-[var(--pfm-primary,#1d4ed8)]">
+    <div className="space-y-3">
+      {!hasLiveProgress && events.length === 0 && (
+        <p className="text-xs text-[var(--pfm-text-muted,#64748b)]">
           {statusLabel}
-        </span>
-      </div>
+        </p>
+      )}
 
-      {(isWorkflowPending || showRunProgress) && (
+      {hasLiveProgress && (
         <div className="flex items-start gap-2 text-xs text-[var(--pfm-text-muted,#64748b)]" aria-live="polite">
           <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-[var(--pfm-primary,#1d4ed8)] motion-reduce:animate-none" />
           <span className="min-w-0 break-words [overflow-wrap:anywhere]">
@@ -95,7 +71,7 @@ function RunProgressPanel({
       )}
 
       {events.length > 0 && (
-        <div className="space-y-2 border-t border-[var(--pfm-border,#e2e8f0)] pt-3">
+        <div className={`space-y-2 ${hasLiveProgress ? 'border-t border-[var(--pfm-border,#e2e8f0)] pt-3' : ''}`}>
           <p className="text-[11px] font-medium text-[var(--pfm-text-muted,#64748b)]">
             {t('simulation2.context.recentEvents')}
           </p>
@@ -123,45 +99,19 @@ function RunProgressPanel({
           </div>
         </div>
       )}
-    </section>
+    </div>
   );
 }
 
-function InputFilePreviewPanel({
+function InputFilePreviewContent({
   inputFileContent,
 }: Pick<ChatContextPanelProps, 'inputFileContent'>) {
   const { t } = useOptionalLanguage();
 
   return (
-    <section
-      className="space-y-3 rounded-[var(--pfm-radius-panel,0.75rem)] border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f8fafc)] p-3"
-      aria-label={t('simulation2.inputPreview.readOnly')}
-    >
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <FileText className="h-4 w-4 shrink-0 text-[var(--pfm-primary,#1d4ed8)]" />
-          <p className="min-w-0 truncate text-xs font-semibold text-[var(--pfm-text,#0f172a)]">
-            {t('simulation2.inputPreview.readOnly')}
-          </p>
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          className="h-8 w-8 shrink-0 border-[var(--pfm-border,#e2e8f0)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-          disabled={!inputFileContent}
-          title={t('simulation2.inputPreview.download')}
-          aria-label={t('simulation2.inputPreview.download')}
-          onClick={() => {
-            if (inputFileContent) downloadInputFile(inputFileContent);
-          }}
-        >
-          <Download className="h-3.5 w-3.5" />
-        </Button>
-      </div>
-
+    <>
       {inputFileContent ? (
-        <pre className="max-h-[360px] max-w-full overflow-auto whitespace-pre rounded bg-[var(--pfm-surface,#fff)] p-2 font-mono text-[10px] leading-tight text-[var(--pfm-text,#0f172a)]">
+        <pre className="max-h-[360px] w-full min-w-0 max-w-full overflow-x-hidden overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] border-l-2 border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface-subtle,#f8fafc)] p-2 font-mono text-[10px] leading-tight text-[var(--pfm-text,#0f172a)]">
           {inputFileContent}
         </pre>
       ) : (
@@ -169,7 +119,7 @@ function InputFilePreviewPanel({
           {t('simulation2.inputPreview.unavailable')}
         </p>
       )}
-    </section>
+    </>
   );
 }
 
@@ -182,151 +132,84 @@ export function ChatContextPanel({
   isWorkflowPending,
   showRunProgress,
   workflowError,
-  canStopJob,
-  isStopJobDisabled,
-  stopJobButtonTitle,
-  stopJobButtonLabel,
-  isCancelJobPending,
-  onStopWorkflow,
-  canShowOpenViz,
-  canOpenViz,
-  openVizButtonTitle,
-  isBackendActionPending,
-  isOpenVizPending,
-  canCancelVisualizationPreparation,
-  onOpenLatestResultVisualization,
-  onCancelVisualizationPreparation,
-  canCloseViz,
-  isCloseVizPending,
-  onCloseCurrentVisualization,
-  onShowResultExplorerTab,
 }: ChatContextPanelProps) {
   const { t } = useOptionalLanguage();
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-auto bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)]">
-      <div className="border-b border-[var(--pfm-border,#e2e8f0)] px-4 py-3">
-        <h2 className="text-base font-semibold tracking-tight">{t('simulation2.context.title')}</h2>
-        <p className="mt-0.5 text-xs text-[var(--pfm-text-muted,#64748b)]">
-          {t('simulation2.context.simulation')}
-        </p>
-      </div>
-
-      <div className="space-y-4 p-4">
-        <section className="space-y-2" aria-label={t('simulation2.context.title')}>
-          <dl className="space-y-3 rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] p-3 text-xs">
-            <div className="min-w-0">
-              <dt className="whitespace-nowrap text-[var(--pfm-text-muted,#64748b)]">
-                {t('simulation2.context.simulation')}
-              </dt>
-              <dd className="mt-1 min-w-0 truncate font-mono" title={simulationId ?? '-'}>
-                {simulationId ?? '-'}
-              </dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="whitespace-nowrap text-[var(--pfm-text-muted,#64748b)]">
-                {t('simulation2.context.job')}
-              </dt>
-              <dd className="mt-1 min-w-0 truncate font-mono" title={jobId ?? '-'}>
-                {jobId ?? '-'}
-              </dd>
-            </div>
-          </dl>
-        </section>
-
-        <RunProgressPanel
-          statusLabel={statusLabel}
-          events={events}
-          isWorkflowPending={isWorkflowPending}
-          showRunProgress={showRunProgress}
-        />
-
-        {workflowError && (
-          <ApiErrorNotice error={workflowError} showDetails compact />
-        )}
-
-        <InputFilePreviewPanel inputFileContent={inputFileContent} />
-
-        <section className="space-y-2 border-t border-[var(--pfm-border,#e2e8f0)] pt-4" aria-label={t('simulation2.context.actions')}>
-          <p className="text-xs font-medium text-[var(--pfm-text-muted,#64748b)]">
-            {t('simulation2.context.actions')}
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            {canStopJob && (
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                className="h-9 text-xs [@media(pointer:coarse)]:h-11"
-                disabled={isStopJobDisabled}
-                title={stopJobButtonTitle}
-                onClick={() => void onStopWorkflow()}
-              >
-                {isCancelJobPending ? (
-                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
-                ) : (
-                  <StopCircle className="mr-1.5 h-3.5 w-3.5" />
-                )}
-                {stopJobButtonLabel}
-              </Button>
-            )}
-
-            {canShowOpenViz && (
-              <VisualizationRequestButton
-                canOpen={canOpenViz}
-                canRequest={canShowOpenViz}
-                disabled={isBackendActionPending}
-                isPending={isOpenVizPending}
-                title={openVizButtonTitle}
-                onClick={onOpenLatestResultVisualization}
-              />
-            )}
-
-            {canCancelVisualizationPreparation && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-9 border-[var(--pfm-status-warning,#a15c07)] text-xs text-[var(--pfm-status-warning,#a15c07)] [@media(pointer:coarse)]:h-11"
-                title={t('simulation2.visualization.cancelPreparation')}
-                onClick={() => void onCancelVisualizationPreparation()}
-              >
-                <StopCircle className="mr-1.5 h-3.5 w-3.5" />
-                {t('simulation2.visualization.cancelPreparation')}
-              </Button>
-            )}
-
-            {canCloseViz && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-9 border-[var(--pfm-border,#e2e8f0)] text-xs [@media(pointer:coarse)]:h-11"
-                disabled={isBackendActionPending}
-                title={isBackendActionPending ? t('simulation2.requestPending') : t('simulation2.closeVisualization')}
-                onClick={() => void onCloseCurrentVisualization()}
-              >
-                {isCloseVizPending ? (
-                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
-                ) : (
-                  <EyeOff className="mr-1.5 h-3.5 w-3.5" />
-                )}
-                {t('simulation2.closeVisualization')}
-              </Button>
-            )}
-
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-9 border-[var(--pfm-border,#e2e8f0)] text-xs [@media(pointer:coarse)]:h-11"
-              onClick={onShowResultExplorerTab}
-            >
-              <FolderSearch className="mr-1.5 h-3.5 w-3.5" />
-              {t('simulation2.context.result')}
-            </Button>
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)]">
+      <ContextInformationDisclosure
+        className="shrink-0 border-b border-[var(--pfm-border,#e2e8f0)] px-4 py-3"
+        heading={<h2 className="text-base font-semibold tracking-tight">{t('simulation2.context.title')}</h2>}
+      >
+        <dl className="space-y-2 text-xs">
+          <div className="min-w-0">
+            <dt className="whitespace-nowrap text-[var(--pfm-text-muted,#64748b)]">
+              {t('simulation2.context.simulation')} UUID
+            </dt>
+            <dd className="mt-0.5 break-all font-mono leading-5">
+              {simulationId ?? '-'}
+            </dd>
           </div>
-        </section>
+          <div className="min-w-0">
+            <dt className="whitespace-nowrap text-[var(--pfm-text-muted,#64748b)]">
+              {t('simulation2.context.job')} UUID
+            </dt>
+            <dd className="mt-0.5 break-all font-mono leading-5">
+              {jobId ?? '-'}
+            </dd>
+          </div>
+        </dl>
+      </ContextInformationDisclosure>
+
+      <div className="min-h-0 flex-1 overflow-auto">
+        <ContextPanelSection
+          title={t('simulation2.context.progress')}
+          persistenceKey={WORKBENCH_DISCLOSURE_KEYS.chatProgress}
+          titleAccessory={(
+            <span className="max-w-28 truncate text-[11px] font-medium text-[var(--pfm-primary,#1d4ed8)]" title={statusLabel}>
+              {statusLabel}
+            </span>
+          )}
+        >
+          <div className="space-y-3">
+            <RunProgressContent
+              statusLabel={statusLabel}
+              events={events}
+              isWorkflowPending={isWorkflowPending}
+              showRunProgress={showRunProgress}
+            />
+
+            {workflowError && (
+              <ApiErrorNotice error={workflowError} showDetails compact />
+            )}
+          </div>
+        </ContextPanelSection>
+
+        <ContextPanelSection
+          title={t('simulation2.inputPreview.readOnly')}
+          persistenceKey={WORKBENCH_DISCLOSURE_KEYS.inputPreview}
+          headerAccessory={(
+            <div className="flex items-center gap-0.5">
+              <InputFilePreviewDialog inputFileContent={inputFileContent} />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7 shrink-0 text-[var(--pfm-text-muted,#64748b)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                disabled={!inputFileContent}
+                title={t('simulation2.inputPreview.download')}
+                aria-label={t('simulation2.inputPreview.download')}
+                onClick={() => {
+                  if (inputFileContent) downloadInputFile(inputFileContent);
+                }}
+              >
+                <Download className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          )}
+        >
+          <InputFilePreviewContent inputFileContent={inputFileContent} />
+        </ContextPanelSection>
       </div>
     </div>
   );

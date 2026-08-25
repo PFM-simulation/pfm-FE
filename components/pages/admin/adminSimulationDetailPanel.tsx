@@ -87,8 +87,8 @@ export function AdminSimulationDetailPanel({
   onLoadInputPreview,
 }: AdminSimulationDetailPanelProps) {
   return (
-    <Card className="min-w-0">
-      <CardHeader>
+    <Card className="min-w-0 rounded-none border-0 shadow-none">
+      <CardHeader className="pr-12">
         <CardTitle>Simulation Detail</CardTitle>
         <CardDescription>
           Read-only operational detail for the selected simulation.

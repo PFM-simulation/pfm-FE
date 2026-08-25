@@ -249,6 +249,16 @@ export function haveSameManualParameterIdentities<
   ));
 }
 
+function haveSameManualParameterRuntimeIdentities(
+  left: readonly { inputName: string; actualInputName?: string | null }[],
+  right: readonly { inputName: string; actualInputName?: string | null }[],
+): boolean {
+  return left.length === right.length && left.every((parameter, index) => (
+    parameter.inputName === right[index].inputName
+    && parameter.actualInputName === right[index].actualInputName
+  ));
+}
+
 export function createManualSimulationParameterDraft(
   dictionary: SimulationParameterDictionary,
 ): EditableSimulationParameters {
@@ -277,8 +287,8 @@ export function createManualSimulationParameterDraftFromInputPayload(
 }
 
 /**
- * Applies converted runtime literals to a selected template only when the
- * dictionary version, order, and public identities are exactly compatible.
+ * Applies a converted payload only when the dictionary version, order,
+ * canonical identities, and authoritative runtime spellings all match.
  */
 export function applySimulationInputPayloadToTemplateDraft(
   templateDraft: EditableSimulationParameters,
@@ -291,6 +301,10 @@ export function applySimulationInputPayloadToTemplateDraft(
       templateDraft.parameters,
       conversion.requestPayload.parameters,
     )
+    || !haveSameManualParameterRuntimeIdentities(
+      templateDraft.parameters,
+      conversion.requestPayload.parameters,
+    )
   ) {
     return null;
   }
@@ -299,6 +313,8 @@ export function applySimulationInputPayloadToTemplateDraft(
     ...templateDraft,
     parameters: templateDraft.parameters.map((parameter, index) => ({
       ...parameter,
+      actualInputName: conversion.requestPayload.parameters[index].actualInputName,
+      parameterLabel: conversion.requestPayload.parameters[index].parameterLabel,
       value: conversion.requestPayload.parameters[index].value,
     })),
   };
@@ -459,11 +475,47 @@ export function applyTemplateActualInputNames(
   };
 }
 
-export function buildReplaceManualSimulationParametersBody(
+export type ReplaceManualSimulationParametersBlockerCode =
+  | 'PARAMETER_SAVE_ALLOY_TYPE_REQUIRED'
+  | 'PARAMETER_SAVE_INPUT_TEMPLATE_REQUIRED'
+  | 'PARAMETER_SAVE_DICTIONARY_VERSION_REQUIRED'
+  | 'PARAMETER_SAVE_COMPOSITION_INVALID'
+  | 'PARAMETER_SAVE_COMPOSITION_SUM_INVALID'
+  | 'PARAMETER_SAVE_LIQUID_MATRIX_INVALID'
+  | 'PARAMETER_SAVE_ACTUAL_INPUT_NAME_REQUIRED'
+  | 'PARAMETER_SAVE_COMPOSITION_FIELD_COUNT_EXCEEDED';
+
+export interface ReplaceManualSimulationParametersBlocker {
+  code: ReplaceManualSimulationParametersBlockerCode;
+  message: string;
+  details?: Record<string, unknown>;
+}
+
+/**
+ * Explains why the current editor snapshot cannot be represented by the
+ * canonical parameter PUT contract. Runtime parameter values are deliberately
+ * excluded from diagnostic details.
+ */
+export function getReplaceManualSimulationParametersBlocker(
   params: EditableSimulationParameters,
-): ReplaceManualSimulationParametersBody | null {
-  if (!params.alloyType || !params.inputTemplate || !params.parameterDictionaryVersion) {
-    return null;
+): ReplaceManualSimulationParametersBlocker | null {
+  if (!params.alloyType) {
+    return {
+      code: 'PARAMETER_SAVE_ALLOY_TYPE_REQUIRED',
+      message: '파라미터 저장을 위해 합금 계열을 선택해야 합니다.',
+    };
+  }
+  if (!params.inputTemplate) {
+    return {
+      code: 'PARAMETER_SAVE_INPUT_TEMPLATE_REQUIRED',
+      message: '파라미터 저장을 위해 공식 입력 템플릿을 선택해야 합니다.',
+    };
+  }
+  if (!params.parameterDictionaryVersion) {
+    return {
+      code: 'PARAMETER_SAVE_DICTIONARY_VERSION_REQUIRED',
+      message: '현재 파라미터 dictionary version을 확인할 수 없습니다.',
+    };
   }
 
   const compositionValues = expandLegacyWeightFractionValues(
@@ -471,14 +523,67 @@ export function buildReplaceManualSimulationParametersBody(
       .filter(parameter => parameter.parameterName === ALLOY_COMPOSITION_PARAMETER)
       .map(parameter => parameter.value),
   );
-  if (validateWeightFractionLiterals(compositionValues) !== null) return null;
-  if (getLiquidMatrixParameterError(params) !== null) return null;
-  if (params.parameters.some(parameter => !parameter.actualInputName)) return null;
+  const compositionValidationError = validateWeightFractionLiterals(compositionValues);
+  if (compositionValidationError === 'invalid') {
+    return {
+      code: 'PARAMETER_SAVE_COMPOSITION_INVALID',
+      message: '조성은 0 이상 1 미만의 중량 분율, E/D 지수 표기 또는 % 값이어야 합니다.',
+    };
+  }
+  if (compositionValidationError === 'sum') {
+    return {
+      code: 'PARAMETER_SAVE_COMPOSITION_SUM_INVALID',
+      message: '첨가 원소 조성의 합은 1보다 작아야 합니다.',
+    };
+  }
+
+  const liquidMatrixError = getLiquidMatrixParameterError(params);
+  if (liquidMatrixError) {
+    return {
+      code: 'PARAMETER_SAVE_LIQUID_MATRIX_INVALID',
+      message: liquidMatrixError,
+    };
+  }
+
+  const missingActualInputNames = params.parameters
+    .filter(parameter => !parameter.actualInputName)
+    .map(parameter => parameter.inputName);
+  if (missingActualInputNames.length > 0) {
+    return {
+      code: 'PARAMETER_SAVE_ACTUAL_INPUT_NAME_REQUIRED',
+      message: '일부 파라미터의 Lab runtime 입력 이름을 확인할 수 없습니다.',
+      details: { missingInputNames: missingActualInputNames },
+    };
+  }
 
   const compositionParameterCount = params.parameters.filter(
     parameter => parameter.parameterName === ALLOY_COMPOSITION_PARAMETER,
   ).length;
-  if (compositionValues.length > compositionParameterCount) return null;
+  if (compositionValues.length > compositionParameterCount) {
+    return {
+      code: 'PARAMETER_SAVE_COMPOSITION_FIELD_COUNT_EXCEEDED',
+      message: '입력한 조성값 개수가 저장 가능한 조성 필드 개수를 초과했습니다.',
+      details: {
+        compositionValueCount: compositionValues.length,
+        compositionFieldCount: compositionParameterCount,
+      },
+    };
+  }
+
+  return null;
+}
+
+export function buildReplaceManualSimulationParametersBody(
+  params: EditableSimulationParameters,
+): ReplaceManualSimulationParametersBody | null {
+  if (getReplaceManualSimulationParametersBlocker(params)) return null;
+
+  const compositionValues = expandLegacyWeightFractionValues(
+    params.parameters
+      .filter(parameter => parameter.parameterName === ALLOY_COMPOSITION_PARAMETER)
+      .map(parameter => parameter.value),
+  );
+
   let compositionIndex = 0;
 
   return {

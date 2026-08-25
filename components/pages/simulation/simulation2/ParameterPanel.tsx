@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import {
   AlertTriangle,
@@ -8,12 +8,6 @@ import {
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from '@/components/ui/accordion';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -42,14 +36,14 @@ import type {
 import {
   createParameterCategoryDictionary,
   groupCategorizedParametersByName,
-  PARAMETER_CATEGORY_IDS,
-  UNCATEGORIZED_PARAMETER_CATEGORY_ID,
 } from './parameterCategories';
-import {
-  expandLegacyWeightFractionValues,
-  validateWeightFractionLiterals,
-} from './parameterNumericDraft';
+import type { WeightFractionValidationError } from './parameterNumericDraft';
 import { PeriodicTableCompositionEditor } from './PeriodicTableCompositionEditor';
+import {
+  getParameterSectionPanelId,
+  getParameterSectionTabId,
+  PARAMETER_INPUT_SETUP_SECTION_ID,
+} from './ParameterSectionTabs';
 import {
   PossiblePhasesPanel,
   type PossiblePhaseCalculationState,
@@ -115,9 +109,10 @@ function formatWarningValue(value: unknown): string {
 const CREATE_BLANK_TEMPLATE_VALUE = '__create-blank-template__';
 const IMPORT_HISTORICAL_TEMPLATE_VALUE = '__import-historical-template__';
 const PHASE_COUNT_INPUT_NAME = 'NPHAT';
-
 interface ParameterPanelProps {
   editableParams: EditableSimulationParameters;
+  activeParameterSectionId: string;
+  parameterSectionIdPrefix: string;
   /** Canonical inputName identity -> selected-case default value for null-row placeholders. */
   parameterDefaults?: Map<string, string | null> | null;
   inputTemplates: SimulationInputTemplateSummary[];
@@ -137,17 +132,17 @@ interface ParameterPanelProps {
   selectedTdbFile?: string | null;
   isBlankTemplateSelected?: boolean;
   autoFocusFirstParameter?: boolean;
-  /** 변경 여부 배지 표시 전용. 저장 가능 여부는 `canSave` 가 결정한다. */
+  /** 저장된 snapshot과 비교한 변경 여부를 편집 상태 배지로 표시한다. */
   hasUnsavedChanges: boolean;
-  /** 상위 workflow가 현재 simulation row의 snapshot 저장을 허용하는지 여부. */
-  canSave?: boolean;
+  /** 상위 workflow가 계산한 조성 validation 결과. 편집 필드의 오류 표시에만 사용한다. */
+  compositionValidationError: WeightFractionValidationError | null;
   validationErrorDetails: WorkflowState['errorDetails'] | null;
   inputPayloadImportResult?: SimulationInputPayloadImportViewModel | null;
   inputPayloadImportErrorDetails?: WorkflowState['errorDetails'] | null;
   displayMissingFields: string[];
   isLoading: boolean;
-  /** Job 상태 또는 immutable terminal snapshot 때문에 모든 파라미터 입력을 잠그는지 여부. */
-  isSubmissionLocked?: boolean;
+  /** 현재 Job status가 `running`일 때만 모든 파라미터 입력을 잠그는지 여부. */
+  isEditingLocked?: boolean;
   warnings: WorkflowState['warnings'];
   onInputTemplateChange: (inputTemplate: string) => void | Promise<void>;
   onTdbFileChange?: (tdbFile: string | null) => void;
@@ -163,11 +158,12 @@ interface ParameterPanelProps {
     parameterName: string,
     values: (string | null)[],
   ) => void;
-  onSaveParameters: () => void | Promise<void>;
 }
 
 export function ParameterPanel({
   editableParams,
+  activeParameterSectionId,
+  parameterSectionIdPrefix,
   parameterDefaults = null,
   inputTemplates,
   templateDefaultTdbFile = null,
@@ -181,13 +177,13 @@ export function ParameterPanel({
   isBlankTemplateSelected = false,
   autoFocusFirstParameter = false,
   hasUnsavedChanges,
-  canSave = true,
+  compositionValidationError,
   validationErrorDetails,
   inputPayloadImportResult = null,
   inputPayloadImportErrorDetails = null,
   displayMissingFields,
   isLoading,
-  isSubmissionLocked = false,
+  isEditingLocked = false,
   warnings,
   onInputTemplateChange,
   onTdbFileChange,
@@ -196,10 +192,9 @@ export function ParameterPanel({
   onImportInputPayloadFile,
   onParameterValueChange,
   onParameterListValueChange,
-  onSaveParameters,
 }: ParameterPanelProps) {
   const { language, t } = useOptionalLanguage();
-  const fieldIdPrefix = useId();
+  const fieldIdPrefix = parameterSectionIdPrefix;
   const inputPayloadFileRef = useRef<HTMLInputElement>(null);
   const lastAutoFocusedTemplateRef = useRef<string | null>(null);
   const phaseCalculationRequestRef = useRef(0);
@@ -209,10 +204,6 @@ export function ParameterPanel({
   const [phaseCalculation, setPhaseCalculation] = useState<PossiblePhaseCalculationState>({
     status: 'idle',
   });
-  const [expandedParameterGroups, setExpandedParameterGroups] = useState<string[]>([
-    ...PARAMETER_CATEGORY_IDS,
-    UNCATEGORIZED_PARAMETER_CATEGORY_ID,
-  ]);
   const normalizedValidationError = validationErrorDetails
     ? normalizeApiError(validationErrorDetails)
     : null;
@@ -246,26 +237,23 @@ export function ParameterPanel({
   const shouldShowParameterFields = hasTemplate
     || ((isBlankTemplateSelected || !!inputPayloadImportResult)
       && editableParams.parameters.length > 0);
-  const visibleParameters = editableParams.parameters.filter(
-    parameter => parameter.inputName !== PHASE_COUNT_INPUT_NAME,
-  );
-  const parameterCategoryDictionary = createParameterCategoryDictionary(visibleParameters);
-  const parameterGroups = Array.from(parameterCategoryDictionary.values()).filter(
-    category => category.parameters.length > 0,
-  );
-  const compositionValidationError = validateWeightFractionLiterals(
-    expandLegacyWeightFractionValues(
-      editableParams.parameters
-        .filter(parameter => parameter.parameterName === 'Weight fraction of alloy element')
-        .map(parameter => parameter.value),
-    ),
-  );
+  const parameterCategoryDictionary = createParameterCategoryDictionary(editableParams.parameters);
+  const parameterGroups = Array.from(parameterCategoryDictionary.values())
+    .map(category => ({
+      ...category,
+      parameters: category.parameters.filter(
+        ({ parameter }) => parameter.inputName !== PHASE_COUNT_INPUT_NAME,
+      ),
+    }))
+    .filter(category => category.parameters.length > 0);
+  const activeParameterGroup = parameterGroups.find(
+    category => category.id === activeParameterSectionId,
+  ) ?? null;
   const templateLabel = language === 'ko' ? '입력 템플릿' : 'Input template';
   const alloyTypeLabel = language === 'ko' ? '합금 계열' : 'Alloy family';
   const templateChoiceHelpId = `${fieldIdPrefix}-template-choice-help`;
   const inputPayloadHelpId = `${fieldIdPrefix}-input-payload-help`;
   const tdbFileHelpId = `${fieldIdPrefix}-tdb-file-help`;
-  const saveBlockedReasonId = `${fieldIdPrefix}-save-blocked-reason`;
   const tdbFileDefaultOptionLabel = templateDefaultTdbFile
     ? `${t('simulation2.parameters.tdbFileCaseDefault')} (${templateDefaultTdbFile})`
     : t('simulation2.parameters.tdbFileCaseDefault');
@@ -381,10 +369,11 @@ export function ParameterPanel({
     <section
       className={cn(
         styles.parameterContainer,
-        'min-w-0 w-full overflow-hidden rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)]',
+        'min-w-0 w-full bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)]',
       )}
     >
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--pfm-border,#e2e8f0)] pb-3">
+      <div className={styles.parameterBody}>
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--pfm-border,#e2e8f0)] pb-3">
         <h3 className="text-sm font-semibold tracking-tight">{t('simulation2.parameters.editorTitle')}</h3>
         <div
           className={cn(
@@ -405,10 +394,16 @@ export function ParameterPanel({
             ? t('simulation2.parameters.modifiedParameters')
             : t('simulation2.parameters.appliedParameters')}
         </div>
-      </div>
+          </div>
 
-      <div className="space-y-3 pt-4">
-        <div className="grid gap-3 rounded-[var(--pfm-radius-control,0.5rem)] border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-3">
+          <div className="space-y-3 pt-3">
+        {activeParameterSectionId === PARAMETER_INPUT_SETUP_SECTION_ID && (
+        <div
+          id={getParameterSectionPanelId(fieldIdPrefix, PARAMETER_INPUT_SETUP_SECTION_ID)}
+          role="tabpanel"
+          aria-labelledby={getParameterSectionTabId(fieldIdPrefix, PARAMETER_INPUT_SETUP_SECTION_ID)}
+          className="grid gap-3 rounded-[var(--pfm-radius-control,0.5rem)] border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] p-3"
+        >
           <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
             <div className="min-w-0 space-y-1.5">
               <Label htmlFor={`${fieldIdPrefix}-template`} className="text-xs text-[var(--pfm-text-muted,#64748b)]">
@@ -418,7 +413,7 @@ export function ParameterPanel({
                 id={`${fieldIdPrefix}-template`}
                 name="inputTemplate"
                 value={selectedTemplate}
-                disabled={isLoading || isSubmissionLocked}
+                disabled={isLoading || isEditingLocked}
                 aria-describedby={templateChoiceHelpId}
                 onChange={event => handleTemplateSelection(event.target.value)}
                 className="flex h-10 w-full rounded-[var(--pfm-radius-control,0.5rem)] border border-input bg-background px-3 py-2 text-sm shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:h-11"
@@ -467,7 +462,7 @@ export function ParameterPanel({
                 id={`${fieldIdPrefix}-tdb-file`}
                 name="tdbFile"
                 value={selectedTdbFile ?? ''}
-                disabled={isLoading || isSubmissionLocked || isLoadingThermodynamicDatabases}
+                disabled={isLoading || isEditingLocked || isLoadingThermodynamicDatabases}
                 aria-describedby={tdbFileHelpId}
                 onChange={event => onTdbFileChange?.(event.target.value || null)}
                 className="flex h-10 w-full rounded-[var(--pfm-radius-control,0.5rem)] border border-input bg-background px-3 py-2 text-sm shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:h-11"
@@ -486,9 +481,7 @@ export function ParameterPanel({
               </p>
             </div>
           )}
-        </div>
-
-        <div className="grid gap-3 rounded-[var(--pfm-radius-control,0.5rem)] border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+          <div className="grid gap-3 border-t border-[var(--pfm-border,#e2e8f0)] pt-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
           <div className="min-w-0">
             <p className="text-sm font-semibold text-[var(--pfm-text,#0f172a)]">
               {t('simulation2.parameters.inputFileTitle')}
@@ -502,7 +495,7 @@ export function ParameterPanel({
             type="file"
             accept=".txt,text/plain"
             className="sr-only"
-            disabled={isLoading || isSubmissionLocked}
+            disabled={isLoading || isEditingLocked}
             aria-describedby={inputPayloadHelpId}
             onChange={(event) => {
               const file = event.currentTarget.files?.[0];
@@ -514,7 +507,7 @@ export function ParameterPanel({
             type="button"
             variant="outline"
             className="min-h-10 shrink-0"
-            disabled={isLoading || isSubmissionLocked}
+            disabled={isLoading || isEditingLocked}
             onClick={() => inputPayloadFileRef.current?.click()}
           >
             <FileUp className="mr-2 h-4 w-4" aria-hidden="true" />
@@ -548,7 +541,9 @@ export function ParameterPanel({
               <ApiErrorNotice error={inputPayloadImportErrorDetails} compact />
             </div>
           )}
+          </div>
         </div>
+        )}
 
         {warnings.length > 0 && (
           <div className="rounded-[var(--pfm-radius-control,0.5rem)] border border-[color:color-mix(in_srgb,var(--pfm-status-warning,#a15c07)_30%,transparent)] bg-[var(--pfm-status-warning-soft,#fef3c7)] px-3 py-2 text-xs text-[var(--pfm-status-warning,#a15c07)]" role="status">
@@ -594,42 +589,38 @@ export function ParameterPanel({
           </div>
         )}
 
-        {!shouldShowParameterFields ? (
-          <div className="rounded-[var(--pfm-radius-control,0.5rem)] border border-dashed border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-3 py-4 text-sm leading-6 text-[var(--pfm-text-muted,#64748b)]">
+        {activeParameterSectionId !== PARAMETER_INPUT_SETUP_SECTION_ID && (!shouldShowParameterFields ? (
+          <div
+            id={getParameterSectionPanelId(fieldIdPrefix, activeParameterSectionId)}
+            role="tabpanel"
+            aria-labelledby={getParameterSectionTabId(fieldIdPrefix, activeParameterSectionId)}
+            className="rounded-[var(--pfm-radius-control,0.5rem)] border border-dashed border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-3 py-4 text-sm leading-6 text-[var(--pfm-text-muted,#64748b)]"
+          >
             {language === 'ko'
               ? '입력 템플릿 드롭다운에서 새로 만들거나 과거 Job 입력을 불러오세요.'
               : 'Use the input template dropdown to create new parameters or load input from a past job.'}
           </div>
-        ) : (
-          <Accordion
-            type="multiple"
-            value={expandedParameterGroups}
-            onValueChange={setExpandedParameterGroups}
+        ) : activeParameterGroup ? (
+          <div
+            id={getParameterSectionPanelId(fieldIdPrefix, activeParameterGroup.id)}
+            role="tabpanel"
+            aria-labelledby={getParameterSectionTabId(fieldIdPrefix, activeParameterGroup.id)}
             className="overflow-hidden rounded-[var(--pfm-radius-panel,0.75rem)] border border-[var(--pfm-border,#e2e8f0)]"
-            aria-label={language === 'ko' ? '시뮬레이션 파라미터 카테고리' : 'Simulation parameter categories'}
           >
-            {parameterGroups.map((category) => {
+            {[activeParameterGroup].map((category) => {
               const categoryLabel = category.label[language === 'ko' ? 'ko' : 'en'];
-              const parameterNameGroups = groupCategorizedParametersByName(category.parameters);
               const parameterCountLabel = language === 'ko'
                 ? `${category.parameters.length}개 필드`
                 : `${category.parameters.length} ${category.parameters.length === 1 ? 'field' : 'fields'}`;
+              const parameterNameGroups = groupCategorizedParametersByName(category.parameters);
 
               return (
-                <AccordionItem
+                <div
                   key={category.id}
-                  value={category.id}
-                  className={cn(
-                    styles.parameterCategoryItem,
-                    'border-[var(--pfm-border,#e2e8f0)] px-3 last:border-b-0',
-                  )}
+                  className="border-[var(--pfm-border,#e2e8f0)] px-3 last:border-b-0"
                 >
-                  <AccordionTrigger
-                    aria-label={`${categoryLabel}, ${parameterCountLabel}`}
-                    className={cn(
-                      styles.parameterCategoryTrigger,
-                      'min-h-11 gap-3 py-3 text-left text-sm hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)] focus-visible:ring-offset-2',
-                    )}
+                  <div
+                    className="flex min-h-11 items-center gap-3 py-3 text-left text-sm"
                   >
                     <span className="flex min-w-0 flex-1 items-center justify-between gap-3 pr-1">
                       <span className="flex min-w-0 items-center gap-2.5">
@@ -647,8 +638,8 @@ export function ParameterPanel({
                         {parameterCountLabel}
                       </span>
                     </span>
-                  </AccordionTrigger>
-                  <AccordionContent className="pt-1">
+                  </div>
+                  <div className="pb-3 pt-1">
                     {category.id === 'elements-composition' ? (
                       <PeriodicTableCompositionEditor
                         elementParameters={category.parameters.filter(
@@ -662,7 +653,7 @@ export function ParameterPanel({
                         )}
                         parameterDefaults={parameterDefaults}
                         language={language}
-                        disabled={isLoading || isSubmissionLocked}
+                        disabled={isLoading || isEditingLocked}
                         invalidParameterIndexes={validationParameterIndexes}
                         compositionValidationError={compositionValidationError}
                         database={phaseCalculatorDatabase}
@@ -737,7 +728,7 @@ export function ParameterPanel({
                                 name={`parameter-list-${firstParameter.originalIndex}`}
                                 type="text"
                                 inputMode="text"
-                                disabled={isLoading || isSubmissionLocked}
+                                disabled={isLoading || isEditingLocked}
                                 value={activeListParameterNamesRef.current.has(
                                   parameterNameGroup.parameterName,
                                 )
@@ -853,7 +844,7 @@ export function ParameterPanel({
                               name={`parameters.${originalIndex}.value`}
                               type="text"
                               inputMode="text"
-                              disabled={isLoading || isSubmissionLocked}
+                              disabled={isLoading || isEditingLocked}
                               value={parameter.value ?? ''}
                               placeholder={showDefaultHint ? defaultValue : undefined}
                               onChange={event => onParameterValueChange(
@@ -907,38 +898,15 @@ export function ParameterPanel({
                         )}
                       </>
                     )}
-                  </AccordionContent>
-                </AccordionItem>
+                  </div>
+                </div>
               );
             })}
-          </Accordion>
-        )}
+          </div>
+        ) : null)}
 
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--pfm-border,#e2e8f0)] pt-4">
-          {(compositionValidationError || !canSave) && (
-            <p id={saveBlockedReasonId} className="min-w-0 flex-1 break-words text-xs leading-5 text-[var(--pfm-text-muted,#64748b)]">
-              {compositionValidationError === 'sum'
-                ? (language === 'ko'
-                    ? '첨가 원소 조성의 합은 1보다 작아야 합니다.'
-                    : 'The sum of solute compositions must be less than 1.')
-                : compositionValidationError === 'invalid'
-                  ? (language === 'ko'
-                      ? '조성은 0 이상 1 미만의 중량 분율 또는 % 값으로 입력하세요.'
-                      : 'Enter each composition as a weight fraction from 0 to 1 or an explicit percent value.')
-                  : t('simulation2.parameters.saveBlockedLocked')}
-            </p>
-          )}
-          <Button
-            type="button"
-            className="h-10 min-w-28 text-sm [@media(pointer:coarse)]:h-12"
-            disabled={isLoading || isSubmissionLocked || !canSave || !hasTemplate || !!compositionValidationError}
-            aria-describedby={canSave && !compositionValidationError ? undefined : saveBlockedReasonId}
-            onClick={() => void onSaveParameters()}
-          >
-            {isLoading ? t('simulation2.parameters.saving') : t('simulation2.parameters.save')}
-          </Button>
+          </div>
         </div>
-      </div>
     </section>
   );
 }

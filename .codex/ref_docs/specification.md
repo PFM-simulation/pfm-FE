@@ -37,6 +37,8 @@
 - `error.message`: 사용자에게 전달할 메시지
 - `error.details`: 부가 정보 객체, 없으면 빈 객체
 
+FastAPI/Pydantic가 Controller 호출 전에 판별하는 body/path/query 형식 오류는 위 애플리케이션 예외 envelope이 아니라 OpenAPI의 `HTTPValidationError` 형식인 `{"detail": [...]}`로 `422`를 반환한다. 각 항목의 `loc`은 `body`, `parameters`, 배열 index, `actualInputName`처럼 실패 위치를 나타내고, `type`과 `msg`가 누락·타입·pattern 위반 원인을 나타낸다. 서비스 계층까지 진입한 뒤 발생하는 비즈니스 검증 오류만 위 `error.code="VALIDATION_ERROR"` envelope을 사용한다.
+
 ## 공통 에러 코드
 
 - `UNAUTHORIZED`: Authorization 헤더 누락, Bearer 형식 오류, JWT 검증 실패, refresh token 검증 실패, 로그인 실패
@@ -920,7 +922,7 @@ Response Fields:
 - `deletedVisualizationCount`: 삭제된 `visualizations` 건수
 - `labResultDeletions[].jobId`: 로컬 실행 작업 UUID
 - `labResultDeletions[].labJobId`: 랩서버 작업 ID, 없으면 `null`
-- `labResultDeletions[].status`: 랩서버 결과 삭제 상태. `deleted`, `no_outputs`, `not_found`, `no_lab_job` 중 하나
+- `labResultDeletions[].status`: 랩서버 결과 삭제 상태. `deleted`, `no_outputs`, `not_found`, `no_lab_job` 중 하나. 로컬 활성 Job의 랩서버 Simulation이 이미 없어서 고아로 판정된 경우에도 `not_found`
 - `labResultDeletions[].deleted`: 랩서버에서 실제 output 디렉터리를 삭제했는지 여부
 - `labResultDeletions[].deletedFileCount`: 랩서버가 보고한 삭제 파일 수
 - `labResultDeletions[].deletedBytes`: 랩서버가 보고한 삭제 바이트 수
@@ -928,10 +930,11 @@ Response Fields:
 
 현재 구현 규칙:
 - 삭제 대상 세션은 기존 워크벤치 접근 검증을 통과해야 한다.
-- 세션에 종속된 실행 작업 중 `submitted`, `pending`, `running` 상태가 하나라도 있으면 삭제하지 않고 `409` 를 반환한다.
+- 세션에 종속된 `submitted`, `pending`, `running` Job은 저장된 `labJobId`로 랩서버 상태를 먼저 조회한다. 랩서버가 `404`를 반환하면 DB에만 남은 고아 Job으로 판정해 세션 삭제를 차단하지 않는다.
+- 활성 Job의 랩서버 Simulation이 존재하거나 `labJobId`가 없어 원격 부재를 확인할 수 없으면 `409`를 반환한다. 상태 조회의 연결 실패·timeout·malformed 응답도 고아로 추정하지 않고 로컬 데이터를 보존한다.
 - 랩서버 결과 삭제는 로컬 DB 삭제보다 먼저 수행한다.
 - 랩서버 결과 삭제 경로는 최신 Lab Server 계약에 따라 `DELETE /api/v1/users/{userUuid}/simulations/{labJobId}/outputs` 를 우선 사용한다. 배포 차이가 있으면 `DELETE /api/v1/users/{userUuid}/simulations/{labJobId}/results`, `DELETE /api/v1/pfm/users/{userUuid}/simulations/{labJobId}/outputs`, `DELETE /api/v1/pfm/users/{userUuid}/simulations/{labJobId}/results` 를 순서대로 후보로 사용한다.
-- 랩서버 작업이 이미 없어서 `404` 를 반환하면 삭제할 원격 결과가 없는 것으로 보고 로컬 삭제를 계속한다.
+- 활성 Job 상태 조회에서 랩서버 작업이 이미 없다는 `404`가 확인되면 해당 Job의 결과 DELETE를 생략하고 `status=not_found`로 기록한 뒤 로컬 삭제를 계속한다. 터미널 Job의 결과 DELETE가 `404`인 경우에도 같은 no-op 규칙을 적용한다.
 - 랩서버가 `409` 를 반환하면 로컬 삭제를 수행하지 않고 `409` 를 반환한다.
 - 로컬 DB 삭제는 `visualizations -> simulation_results -> simulation_job_events -> simulation_jobs -> simulations -> chat_message_feedbacks -> chat_messages -> chat_sessions` 순서로 한 트랜잭션에서 수행한다.
 - 삭제 범위는 `simulations.chat_session_id` 로 대상 세션에 종속된 시뮬레이션이며, 다른 세션이 소유한 재사용 시뮬레이션은 삭제하지 않는다.
@@ -941,17 +944,19 @@ Status Code:
 - `401`: 인증 실패
 - `403`: 접근 권한 없음
 - `404`: 세션 없음
-- `409`: 실행 중/대기 중 작업이 있거나 랩서버가 결과 삭제 가능 상태가 아니라고 응답한 경우
-- `502`: 랩서버 결과 삭제 호출 실패
+- `409`: 랩서버에 존재하는 활성 작업, 원격 부재를 확인할 수 없는 `labJobId` 없는 활성 작업, 또는 랩서버 결과 삭제가 불가능한 상태
+- `502`: 랩서버 활성 작업 존재 확인 또는 결과 삭제 호출 실패
 
 Error:
 - `UNAUTHORIZED`: 인증 실패
 - `FORBIDDEN`: 접근 권한 없음
 - `NOT_FOUND`: 세션 없음
-- `CONFLICT`: 삭제할 수 없는 실행 작업 상태
-- `UPSTREAM_LAB_ERROR`: 랩서버 결과 삭제 호출 실패
+- `CONFLICT`: 랩서버에 존재하거나 원격 부재를 확인할 수 없는 활성 작업 또는 삭제할 수 없는 실행 작업 상태
+- `UPSTREAM_LAB_ERROR`: 랩서버 활성 작업 존재 확인 또는 결과 삭제 호출 실패
 
 ## GET /api/v1/chat-sessions/{sessionId}/messages
+
+공통 FastAPI/OpenAPI schema는 `ChatMessageItemResponseDto`이며 생성된 전체 계약은 `docs/api/openapi.json`에서 확인한다.
 
 설명:
 대화 세션 메시지 목록을 조회한다.
@@ -974,6 +979,7 @@ Response `200 OK`:
       "messageId": "message-uuid",
       "role": "user",
       "content": "cooling rate is 100",
+      "status": "pending",
       "createdAt": "2026-04-01T00:00:00Z"
     }
   ]
@@ -984,6 +990,7 @@ Response Fields:
 - `items[].messageId`: 메시지 UUID
 - `items[].role`: 메시지 역할
 - `items[].content`: 메시지 본문
+- `items[].status`: 필수 메시지 처리 상태. `pending`, `completed`, `failed` 중 하나이며 `null`, 빈 문자열과 그 외 값은 허용하지 않는다.
 - `items[].createdAt`: 메시지 생성 시각
 
 현재 구현 규칙:
@@ -1003,7 +1010,7 @@ Error:
 ## POST /api/v1/chat-sessions/{sessionId}/messages
 
 설명:
-사용자 메시지를 저장하고, 연결 시뮬레이션이 없으면 자동으로 초안을 보장한 뒤 LLM 보조 응답 생성을 시도한다.
+사용자 메시지와 내구성 있는 처리 작업을 저장하고 즉시 수락 응답을 반환한다. LLM 보조 응답과 시뮬레이션 초안 갱신은 별도 chat worker가 처리한다.
 
 Request Path:
 - `sessionId` (`string`, required): 대화 세션 UUID
@@ -1014,7 +1021,7 @@ Request Query:
 Request Body:
 - `content` (`string`, required, 1자 이상): 사용자 메시지 본문
 
-Response `201 Created`:
+Response `202 Accepted`:
 
 ```json
 {
@@ -1022,12 +1029,30 @@ Response `201 Created`:
     "messageId": "user-message-uuid",
     "role": "user",
     "content": "cooling rate is 100",
+    "status": "pending",
+    "createdAt": "2026-04-01T00:00:00Z"
+  },
+  "assistantMessage": null,
+  "simulationDraft": null
+}
+```
+
+같은 `clientMessageId`의 이미 완료된 요청을 다시 조회한 멱등 응답 예시:
+
+```json
+{
+  "userMessage": {
+    "messageId": "user-message-uuid",
+    "role": "user",
+    "content": "cooling rate is 100",
+    "status": "completed",
     "createdAt": "2026-04-01T00:00:00Z"
   },
   "assistantMessage": {
     "messageId": "assistant-message-uuid",
     "role": "assistant",
     "content": "파라미터 생성 결과를 시뮬레이션 초안에 반영하지 못했습니다. 응답에 저장 가능한 파라미터 값이 없어 아직 시뮬레이션은 준비되지 않았습니다. 합금 조성, 상, 격자, 냉각 속도 정보를 다시 확인해주세요.",
+    "status": "completed",
     "createdAt": "2026-04-01T00:00:01Z"
   },
   "simulationDraft": {
@@ -1047,11 +1072,13 @@ Response Fields:
 - `userMessage.messageId`: 저장된 사용자 메시지 UUID
 - `userMessage.role`: 항상 `user`
 - `userMessage.content`: 사용자 메시지 본문
+- `userMessage.status`: 필수 처리 상태. 신규 수락 응답은 `pending`, 종결된 멱등 응답은 `completed` 또는 `failed`
 - `userMessage.createdAt`: 저장 시각
-- `assistantMessage`: 보조 응답 메시지 객체 또는 `null`
+- `assistantMessage`: 필수이지만 nullable인 `ChatMessage | null`. 필드 자체를 생략하지 않는다.
 - `assistantMessage.messageId`: 보조 응답 메시지 UUID
 - `assistantMessage.role`: 항상 `assistant`
 - `assistantMessage.content`: 보조 응답 본문
+- `assistantMessage.status`: 객체인 경우 필수이며 정상 저장된 응답은 `completed`
 - `assistantMessage.createdAt`: 보조 응답 저장 시각
 - `simulationDraft.simulationId`: 세션에 연결된 시뮬레이션 UUID
 - `simulationDraft.status`: 연결된 시뮬레이션 상태
@@ -1066,6 +1093,13 @@ Response Fields:
 - `simulationDraft.draftUpdateFailureReason`: 초안 반영이 차단되거나 write가 불필요한 경우의 사유. 예: `missing_current_param`, `empty_current_param`, `simulation_not_editable`, `canonical_contract_downgrade`, `unchanged_parameter_echo`
 
 현재 구현 규칙:
+- API 요청 트랜잭션은 같은 세션 행을 잠근 뒤 사용자 메시지를 `pending`으로 저장하고 `chat_message_processing_jobs` outbox 작업을 함께 저장한다. 둘 중 하나라도 실패하면 모두 rollback한다.
+- 신규 POST는 LLM proxy를 호출하지 않고 `userMessage.status=pending`, `assistantMessage=null`, `simulationDraft=null`을 즉시 반환한다.
+- 별도 chat worker는 `FOR UPDATE SKIP LOCKED`로 outbox 작업을 점유하고 LLM proxy `/llm-api/v1/check-param`을 호출한다. 프로세스가 중단되면 lease가 만료된 작업을 다른 worker가 재점유한다.
+- assistant 메시지 저장과 같은 user message row의 `completed` 전환은 한 DB 트랜잭션에서 수행한다. 새 user message row를 만들지 않는다.
+- LLM 처리 또는 최종 저장이 실패하고 재시도 한도를 소진하면 같은 user message row와 outbox 작업을 한 트랜잭션에서 `failed`로 종결한다.
+- `pending -> completed|failed`만 허용하며 terminal message를 다시 pending으로 되돌리지 않는다.
+- 프런트엔드는 `GET /api/v1/chat-sessions/{sessionId}/messages`에서 DB에 저장된 상태를 조회하며 LLM proxy나 worker를 직접 폴링하지 않는다.
 - 같은 세션에 LLM 응답 처리 중인 사용자 메시지가 있으면 새 LLM 요청을 시작하지 않고 `409 CONFLICT` 를 반환한다. 단, 처리 중 상태가 10분 이상 지속된 메시지는 실패 상태로 정리하고 다음 요청을 허용한다.
 - 먼저 사용자 메시지를 저장한 뒤 LLM 응답 생성을 시도한다. assistant 응답 본문이 비어 있거나 응답 저장에 실패한 메시지는 이후 LLM 대화 이력에서 제외한다.
 - 세션에 연결된 시뮬레이션이 없으면 세션 제목 기준 `draft` 시뮬레이션을 생성한다.
@@ -1090,7 +1124,7 @@ Response Fields:
 - LLM proxy 호출 실패 시에는 `PFM_LOCAL_PARAMETER_VALIDATION_ENABLED=true` 일 때 로컬 검증 메시지와 로컬 `missingFields` 를 보조 응답으로 만들며 초안 갱신은 수행하지 않는다. `false` 이면 로컬 `canRun` 은 `null`, `missingFields` 는 빈 목록으로 반환하고 요청 파라미터를 그대로 보조 응답에 포함하되 내부 실패 모델로 표시해 초안 갱신을 차단한다.
 
 Status Code:
-- `201`: 메시지 저장 성공. canonical downgrade 차단과 동일 snapshot echo는 시뮬레이션 no-write여도 메시지 응답은 성공한다.
+- `202`: 메시지와 비동기 처리 작업 저장 성공. 같은 `clientMessageId`의 terminal 멱등 응답도 같은 status code를 사용한다.
 - `401`: 인증 실패
 - `403`: 접근 권한 없음
 - `404`: 세션 없음
@@ -1583,11 +1617,13 @@ Response `200 OK`:
     "parameters": [
       {
         "inputName": "COOLRATE",
+        "actualInputName": "COOLRATE",
         "parameterLabel": null,
         "value": "-20.0D0"
       },
       {
         "inputName": "AB1",
+        "actualInputName": "AB1",
         "parameterLabel": "Alloy element",
         "value": null
       }
@@ -1605,6 +1641,7 @@ Response Fields:
 - `requestPayload.parameterDictionaryVersion`: 최상위 `dictionaryVersion`과 같은 값.
 - `requestPayload.parameters`: current dictionary 전체 ordered identity 배열. 입력의 active last assignment는 exact runtime literal이고 파일에 없는 identity는 `null`이다.
 - `requestPayload.parameters[].inputName`: current dictionary의 uppercase canonical identity.
+- `requestPayload.parameters[].actualInputName`: current dictionary가 반환한 exact runtime 철자. 수동 PUT에 변경 없이 포함해야 한다.
 - `requestPayload.parameters[].parameterLabel`: nullable 표시 metadata이며 identity가 아니다.
 - `requestPayload.parameters[].value`: 변환한 exact runtime literal 또는 `null`.
 - `unmappedInputNames`: current dictionary에 없는 active actual input 이름 목록. Create body에 직접 넣을 수 있는 key가 아니다.
@@ -2007,11 +2044,13 @@ Response `200 OK`:
     "parameters": [
       {
         "inputName": "AB1",
+        "actualInputName": "AB1",
         "parameterLabel": "Alloy element",
         "value": "AL"
       },
       {
         "inputName": "AB2",
+        "actualInputName": "AB2",
         "parameterLabel": "Alloy element",
         "value": null
       }
@@ -2034,6 +2073,7 @@ Response Fields:
 - `alloySystem`: 합금계. canonical dictionary 저장에서는 `aluminum` 또는 `ndfeb`
 - `composition`: 조성 정보 객체
 - `parameters`: 세부 파라미터 객체. 수동 PUT 또는 검증된 LLM 응답의 canonical 저장에서는 `contract`, `alloyType`, `inputTemplate`, nullable `inputTemplateVersion`, `parameterDictionaryVersion`, `parameters[]` snapshot
+- `parameters.parameters[]`: canonical 항목 목록. 신규 수동 PUT으로 저장한 항목은 required `inputName`, required exact `actualInputName`, required nullable `parameterLabel`, required nullable `value` 네 필드를 포함한다. 과거 Worker/legacy snapshot에서 `actualInputName`이 없으면 수동 PUT 전에 current dictionary 응답으로 보강해야 하며 `inputName`에서 임의 생성하지 않는다.
 - `isExecutable`: 실행 가능 여부
 - `missingFields`: 누락 필드 목록
 - `warnings`: 레거시 typed 파라미터 전처리 경고 목록. canonical dictionary 계약에서는 빈 배열
@@ -2068,6 +2108,12 @@ Error:
 
 설명:
 Lab parameter dictionary에서 가져와 사용자가 수정한 수동 파라미터 집합을 시뮬레이션에 전체 교체 저장한다.
+
+Request Header:
+- `Authorization: Bearer {accessToken}` (`string`, required): 로그인 access token. 이메일 인증이 완료된 계정이어야 한다.
+
+Response Header:
+- `X-New-Access-Token` (`string`, optional): 인증 의존성이 갱신한 access token. 성공 응답에서 제공될 수 있다.
 
 Request Path:
 - `simulationId` (`string`, required): 시뮬레이션 UUID
@@ -2112,9 +2158,16 @@ Request Fields:
 - `inputTemplateVersion` (`string|null`, optional, 기본값 `null`): 템플릿 상세 응답의 64자리 lowercase SHA-256 precondition token. dictionary empty-form 또는 기존 client는 생략하거나 `null`을 보낼 수 있다.
 - `parameterDictionaryVersion` (`string`, required): dictionary 조회 응답의 64자리 lowercase SHA-256
 - `parameters` (`array`, required, 최대 1000개): 빈 배열도 허용되는 public parameter 값 목록
-- `parameters[].inputName` (`string`, required): current dictionary가 반환한 uppercase canonical identity
-- `parameters[].parameterLabel` (`string|null`, optional): nullable 표시 metadata이며 identity가 아니다
+- `parameters[].inputName` (`string`, required): current dictionary가 반환한 uppercase canonical identity. `^[A-Z_][A-Z0-9_]*$` 형식이며 배열 안에서 유일해야 한다.
+- `parameters[].actualInputName` (`string`, required): current dictionary/template/conversion/reuse 응답이 제공한 exact runtime 철자. `^[A-Za-z_][A-Za-z0-9_]*$` 형식이고 대소문자를 무시하면 같은 항목의 `inputName`과 같아야 하며, PUT 시점의 current dictionary가 가진 철자와도 정확히 일치해야 한다.
+- `parameters[].parameterLabel` (`string|null`, optional, 기본값 `null`): nullable 표시 metadata이며 identity가 아니다. non-null이면 빈 문자열일 수 없다. 서버는 저장 시 current dictionary 기준 label을 다시 결정하므로 요청 label을 식별자나 사용자 변경값으로 사용하지 않는다.
 - `parameters[].value` (`string|null`, required): `null`이면 case baseline 유지, 문자열이면 변환 없이 전달할 Lab runtime literal
+
+클라이언트 작성 규칙:
+- `GET /api/v1/simulation-input-templates/{inputTemplate}`, `GET /api/v1/simulation-parameter-dictionary`, `POST /api/v1/simulation-input-payloads` 또는 `GET /api/v1/jobs/{jobId}/input-payload` 재사용 응답에서 받은 각 항목의 `inputName`, `actualInputName`, `parameterLabel`을 편집 state에 함께 보존한다.
+- 사용자가 수정하는 필드는 `value`다. `inputName`은 React row key로 사용할 canonical identity이고 `actualInputName`은 Lab runtime 대입용 exact 철자이므로 둘 중 하나를 다른 하나로 재생성하거나 대소문자를 정규화하지 않는다.
+- 요청 최상위와 각 `parameters[]` 항목은 strict/exact shape다. 위에 정의되지 않은 필드를 추가하면 `422`다.
+- DB의 과거 v2 snapshot에서 `actualInputName`이 없을 수 있다는 하위 호환 규칙은 저장 데이터 migration에만 적용된다. 신규 수동 PUT request에서 `actualInputName`은 항상 필수다.
 
 공식 case:
 
@@ -2131,11 +2184,13 @@ Request Fields:
 - `value=null`은 선택 case 값을 유지한다. non-null 문자열은 숫자, boolean, 원소, phase alias로 파싱·정규화·변환하지 않고 byte 의미를 보존해 저장 및 제출한다.
 - 공백 제거 뒤 빈 문자열, CR/LF, `!`가 포함된 문자열은 금지한다. 따옴표가 없는 literal에는 공백과 `=`를 사용할 수 없고, 따옴표로 시작하면 같은 종류의 따옴표로 끝나야 한다.
 - 예를 들어 `BB`, `1.0D-3`, `.TRUE.`, `'LIQUID:L'`은 프론트가 runtime이 요구하는 형태 그대로 문자열로 보낸다. API 서버는 `B`를 `BB`로 바꾸지 않는다.
-- 일반 전체 교체의 로컬 저장 단계에서는 두 version의 SHA-256 형식, case family, 중복 identity와 literal 안전성을 검사한다. lazy migration은 승인 artifact와 target identity를 검증하며, Lab은 job 생성 요청마다 canonical JSON dictionary/template를 다시 읽어 최종 검증한다.
-- 유효한 저장은 `parameters.contract="lab_parameter_dictionary_v2"`, `status="ready"`, `isExecutable=true`, `missingFields=[]`로 갱신하고 같은 내용의 Lab request preview를 저장한다.
+- 일반 전체 교체도 저장 전에 current Lab parameter dictionary를 조회한다. 요청의 `parameterDictionaryVersion`, 모든 `inputName`과 각 `actualInputName`의 exact runtime 철자를 current 응답과 대조하며 stale version, unknown identity 또는 actual 철자 불일치는 `422`다. 이 조회는 legacy lazy migration이 있을 때만 수행되는 것이 아니다.
+- `parameterLabel`은 표시 metadata이므로 요청 값을 identity로 신뢰하지 않는다. 저장 및 성공 응답에는 current dictionary와 indexed identity 규칙으로 다시 결정한 label을 넣는다.
+- 로컬에서는 두 version의 SHA-256 형식, case family, 중복 identity와 literal 안전성도 검사한다. Lab은 이후 job 생성 요청마다 canonical JSON dictionary/template를 다시 읽어 실행 시점 계약을 최종 검증한다.
+- 유효한 저장은 기존 부모 상태가 `completed` 또는 `failed`여도 `parameters.contract="lab_parameter_dictionary_v2"`, `status="ready"`, `isExecutable=true`, `missingFields=[]`로 갱신하고 같은 내용의 Lab request preview를 저장한다. 이후 생성하는 Job은 이 새 parameter revision을 자신의 불변 `parameterSnapshot`/`finalParameterSnapshot`과 Lab 제출 payload에 사용한다.
 - 수동 시뮬레이션은 대화 세션 귀속이 필수다. 정상적인 `POST /simulations` 생성 경로는 `chatSessionId`가 없어도 빈 세션을 자동 생성한다.
 - 신규 수동 요청과 canonical snapshot은 `SimulationPayloadPreprocessor`를 호출하지 않는다. 따라서 요청의 runtime literal과 identity는 자동 보정되지 않고 `warnings`는 빈 배열이다. 단, 아래 lazy migration은 저장된 구 phase 별칭과 typed 필드를 명시된 호환 규칙으로만 변환한다.
-- `draft`와 `ready`에서만 저장할 수 있다.
+- 부모 Simulation 상태만으로 저장을 제한하지 않는다. 같은 Simulation의 하위 Job 중 `running` 상태가 하나라도 있을 때만 저장을 차단한다. `submitted`, `pending`, `completed`, `failed`, `cancelled` Job은 수동 파라미터 수정 차단 조건이 아니며, 기존 Job의 제출 시점 snapshot은 변경하지 않는다.
 - 구조화 HTTP/업스트림 오류 로그에는 `parameters[].value`, input preview 원문과 Lab 검증 오류의 `input`/`actual` runtime literal을 기록하지 않는다.
 
 ### 저장 legacy 파라미터의 access-triggered lazy migration
@@ -2287,7 +2342,7 @@ Lazy migration에 필요한 live dictionary 조회가 일시적으로 실패하�
 
 lazy migration 성공 snapshot에는 요청의 의미상 내용을 SHA-256으로 만든 optional 내부 metadata `_legacyMigrationRequestFingerprint`가 두 JSON 컬럼에 저장될 수 있다. 동일 PUT을 순차 재시도하면 외부 재조회와 DB write 없이 기존 성공 응답을 반환하고, 동시에 들어온 동일 PUT은 한 요청의 CAS가 성공한 뒤 다른 요청이 최신 row의 fingerprint를 확인해 같은 성공으로 수렴한다. 이 metadata는 구현 세부사항이므로 simulation API 응답, preview/Lab payload와 `simulation_jobs`의 parameter/final snapshot에는 노출하거나 복사하지 않는다.
 
-수동 PUT, 레거시 PATCH와 LLM 반영처럼 시뮬레이션 전체를 다시 쓰는 경로는 서비스가 읽은 수정 가능한 전체 persisted snapshot을 기대값으로 전달한다. Repository는 부모 row를 `FOR UPDATE`로 다시 읽어 제목, 상태, typed/composition/parameter/final/missing/executable 값, preview, 실행 시각과 생성·수정 시각, 귀속 세션을 포함한 persisted 상태가 모두 같은지 확인하고 활성 job 부재도 검사한다. 수동 PUT은 별도로 `draft`/`ready`만 허용하고, 기존 레거시/LLM/title PATCH writer는 기존 계약대로 `queued`/`running`만 금지해 `completed`/`failed` 수정 가능성을 유지한다. 하나라도 조건이 바뀌면 `409 CONFLICT`이며 계산된 값을 덮어쓰지 않는다. MySQL이 동일 값 UPDATE를 `rowcount=0`으로 보고해도 잠근 snapshot과 조건이 이미 일치했다면 정상 no-op 성공으로 처리한다. 대화 세션 제목 동기화와 preview 저장은 담당 컬럼만 갱신하는 partial writer를 사용하고, preview partial writer는 같은 전체 snapshot precondition을 적용한다.
+수동 PUT, 레거시 PATCH와 LLM 반영처럼 시뮬레이션 전체를 다시 쓰는 경로는 서비스가 읽은 수정 가능한 전체 persisted snapshot을 기대값으로 전달한다. Repository는 부모 row를 `FOR UPDATE`로 다시 읽어 제목, 상태, typed/composition/parameter/final/missing/executable 값, preview, 실행 시각과 생성·수정 시각, 귀속 세션을 포함한 persisted 상태가 모두 같은지 확인한다. 수동 PUT은 부모 상태와 무관하게 하위 `running` Job이 없을 때만 허용하고, 기존 레거시/LLM/title PATCH writer는 기존 계약대로 `queued`/`running` 부모 상태와 `submitted`/`pending`/`running` 활성 Job을 금지한다. 하나라도 조건이 바뀌면 `409 CONFLICT`이며 계산된 값을 덮어쓰지 않는다. MySQL이 동일 값 UPDATE를 `rowcount=0`으로 보고해도 잠근 snapshot과 조건이 이미 일치했다면 정상 no-op 성공으로 처리한다. 대화 세션 제목 동기화와 preview 저장은 담당 컬럼만 갱신하는 partial writer를 사용하고, preview partial writer는 같은 전체 snapshot precondition을 적용한다.
 
 Response `200 OK`:
 
@@ -2309,16 +2364,19 @@ Response `200 OK`:
     "parameters": [
       {
         "inputName": "NABT",
+        "actualInputName": "nABT",
         "parameterLabel": "Number of alloy elements",
         "value": "2"
       },
       {
         "inputName": "AB1",
+        "actualInputName": "AB1",
         "parameterLabel": "Alloy element",
         "value": "AL"
       },
       {
         "inputName": "AB2",
+        "actualInputName": "AB2",
         "parameterLabel": "Alloy element",
         "value": null
       }
@@ -2333,44 +2391,57 @@ Response `200 OK`:
 ```
 
 Response Fields:
-- `simulationId`: 시뮬레이션 UUID
-- `title`: 시뮬레이션 제목
-- `status`: 유효한 수동 snapshot 저장 후 `ready`
-- `chatSessionId`: 귀속 대화 세션 UUID
-- `simulationType`: 수동 dictionary 흐름에서는 `null`
-- `alloySystem`: 저장한 `alloyType`과 같은 `aluminum` 또는 `ndfeb`
-- `composition`: 수동 dictionary 흐름에서는 `null`
-- `parameters.contract`: 수동 저장 계약 식별자 `lab_parameter_dictionary_v2`
-- `parameters.alloyType`: 저장한 Lab family
-- `parameters.inputTemplate`: 저장한 공식 case
-- `parameters.inputTemplateVersion`: 저장한 template precondition token. 요청에서 생략하거나 `null`이면 `null`
-- `parameters.parameterDictionaryVersion`: 저장한 dictionary version
-- `parameters.parameters[]`: 저장한 public identity와 exact `string|null` 값 목록
-- `isExecutable`: 유효한 수동 snapshot 저장 후 `true`
-- `missingFields`: 유효한 수동 snapshot 저장 후 빈 배열
-- `warnings`: 수동 경로는 자동 보정하지 않으므로 빈 배열
-- `createdAt`: 생성 시각
-- `updatedAt`: 교체 저장 시각
+- `simulationId` (`string`, required): 시뮬레이션 UUID
+- `title` (`string`, required): 시뮬레이션 제목
+- `status` (`string`, required): 유효한 수동 snapshot 저장 후 `ready`
+- `chatSessionId` (`string`, required): 귀속 대화 세션 UUID. 귀속 세션이 없으면 성공하지 않고 `409 CHAT_SESSION_REQUIRED`다.
+- `simulationType` (`null`, required): 수동 dictionary 흐름에서는 `null`
+- `alloySystem` (`string`, required): 저장한 `alloyType`과 같은 `aluminum` 또는 `ndfeb`
+- `composition` (`null`, required): 수동 dictionary 흐름에서는 `null`
+- `parameters` (`object`, required): 저장된 canonical 수동 파라미터 snapshot
+- `parameters.contract` (`string`, required): 수동 저장 계약 식별자 `lab_parameter_dictionary_v2`
+- `parameters.alloyType` (`string`, required): 저장한 Lab family
+- `parameters.inputTemplate` (`string`, required): 저장한 공식 case
+- `parameters.inputTemplateVersion` (`string|null`, required): 저장한 template precondition token. 요청에서 생략하거나 `null`이면 `null`
+- `parameters.parameterDictionaryVersion` (`string`, required): 저장한 current dictionary version
+- `parameters.parameters` (`array`, required): 저장한 canonical 항목 목록. 요청의 순서를 보존한다.
+- `parameters.parameters[].inputName` (`string`, required): 요청에서 보낸 uppercase canonical identity
+- `parameters.parameters[].actualInputName` (`string`, required): 저장 시 current dictionary로 확인한 exact runtime 철자
+- `parameters.parameters[].parameterLabel` (`string|null`, required): current dictionary와 indexed identity 규칙으로 다시 결정한 nullable 표시 metadata
+- `parameters.parameters[].value` (`string|null`, required): 요청에서 보낸 exact runtime literal 또는 `null`
+- `isExecutable` (`boolean`, required): 유효한 수동 snapshot 저장 후 `true`
+- `missingFields` (`array<string>`, required): 유효한 수동 snapshot 저장 후 빈 배열
+- `warnings` (`array<object>`, required): 수동 경로는 자동 보정하지 않으므로 빈 배열
+- `createdAt` (`string<date-time>`, required): 생성 시각
+- `updatedAt` (`string<date-time>`, required): 교체 저장 시각
 
 Status Code:
 - `200`: 파라미터 집합 교체 성공
 - `401`: 인증 실패
 - `403`: 접근 권한 없음
 - `404`: 시뮬레이션 없음
-- `409`: `queued`/`running`/`completed`/`failed` 수정 불가 상태, 동시 실행 제출·상태 변경 또는 대화 세션 귀속 없음
-- `422`: strict DTO, case family, 두 version 형식, identity 중복, runtime literal 안전성 또는 lazy migration 전체 검증 실패
-- `502`: lazy migration 중 Lab dictionary 응답 자체의 version, 개수, 순서, identity 또는 skeleton null 계약이 모순됨
-- `503`: lazy migration에 필요한 Lab dictionary 연동 사용 불가
+- `409`: 하위 `running` Job 존재, 동시 상태·snapshot 변경 또는 대화 세션 귀속 없음
+- `422`: strict DTO, case family, 두 version 형식, identity 중복, 필수 `actualInputName` 누락·형식·current 철자 불일치, stale dictionary version, unknown identity, runtime literal 안전성 또는 lazy migration 전체 검증 실패
+- `502`: PUT 사전 검증 또는 lazy migration을 위한 Lab dictionary가 `503` 이외의 HTTP 오류를 반환했거나, 응답 자체의 version, 개수, 순서, identity 또는 skeleton null 계약이 모순됨
+- `503`: PUT 사전 검증 또는 lazy migration에 필요한 Lab dictionary 연결 실패, timeout 또는 upstream `503`
+
+`422` 응답 구분:
+- `actualInputName` 누락, `null`, 잘못된 타입·pattern, `inputName`과의 대소문자 무관 identity 불일치처럼 request DTO 구성 자체가 잘못된 경우에는 FastAPI `HTTPValidationError`의 `detail[].loc`이 `body.parameters.{index}.actualInputName`을 가리킨다.
+- DTO 검증 후 current dictionary version이 stale이거나 `inputName`이 없거나 exact `actualInputName` 철자가 current 응답과 다른 경우에는 공통 애플리케이션 오류 envelope의 `error.code="VALIDATION_ERROR"`, `error.details.field`, `error.details.reason`을 반환한다.
 
 Error:
 - `UNAUTHORIZED`: 인증 실패
 - `FORBIDDEN`: 접근 권한 없음
+- `EMAIL_VERIFICATION_REQUIRED`: 이메일 인증을 완료하지 않은 계정의 보호 API 호출
 - `NOT_FOUND`: 시뮬레이션 없음
-- `CONFLICT`: 수정 불가 상태, 동시 실행 제출 또는 상태 변경 중 수정 시도
+- `CONFLICT`: 하위 `running` Job이 있거나 동시 상태·snapshot 변경 중 수정 시도
 - `CHAT_SESSION_REQUIRED`: 대화 세션에 귀속되지 않은 과거 시뮬레이션에 수동 파라미터 저장 시도
-- `VALIDATION_ERROR`: 수동 파라미터 계약 또는 lazy migration 검증 실패. migration 실패는 `details.validationErrors[].reason`에 unknown/conflict/stale 원인을 포함한다.
+- `VALIDATION_ERROR`: 수동 파라미터 계약 또는 lazy migration 검증 실패. `details.field`와 `details.reason`은 stale dictionary, unknown `inputName`, `actual_input_name_mismatch` 같은 단일 사전 대조 오류를 나타낼 수 있고, 전체 검증은 `details.validationErrors[]`에 원인을 포함한다.
+- `LEGACY_PARAMETER_MIGRATION_BLOCKED`: `queued` 또는 `running`인 legacy snapshot의 자동 형식 변경 차단
+- `LEGACY_PARAMETER_MIGRATION_FAILED`: 과거 metadata 충돌 등 legacy snapshot을 안전하게 변환할 수 없음
+- `UPSTREAM_LAB_ERROR`: Lab dictionary가 `503` 이외의 upstream HTTP 오류를 반환함
 - `UPSTREAM_LAB_CONTRACT_ERROR`: Lab dictionary 응답 자체가 malformed 또는 mapping과 payload skeleton이 내부적으로 불일치
-- `LAB_PARAMETER_DICTIONARY_UNAVAILABLE`: lazy migration에 필요한 현재 dictionary 조회 불가
+- `LAB_PARAMETER_DICTIONARY_UNAVAILABLE`: PUT 사전 검증 또는 lazy migration에 필요한 현재 dictionary의 연결 실패, timeout 또는 upstream `503`
 
 ## PATCH /api/v1/simulations/{simulationId}
 
@@ -2431,6 +2502,7 @@ Response `200 OK`:
     "parameters": [
       {
         "inputName": "COOLRATE",
+        "actualInputName": "COOLRATE",
         "parameterLabel": null,
         "value": "-100"
       }
@@ -3198,86 +3270,148 @@ Error:
 ## GET /api/v1/jobs/{jobId}/log
 
 설명:
-본인이 소유한 실행 작업에 연결된 Lab 시뮬레이션 로그의 최근 tail을 조회한다. API 서버의 public Job UUID를 저장된 `(ownerAccountId, labJobId)`에 매핑하므로 클라이언트는 Lab 사용자 UUID나 Lab `simulation_id`를 직접 전달하지 않는다.
+본인이 소유한 실행 작업의 public Job UUID를 저장된 `(ownerAccountId, labJobId)`에 매핑하고, Lab `simulation.log`의 최근 줄과 시간순 section 조회 기능을 그대로 프록시한다. 클라이언트는 Lab 사용자 UUID와 Lab `simulation_id`를 알 필요가 없지만 Lab 계약과 같은 `lines`, `section` 또는 opaque `cursor` query를 직접 관리한다. API 서버는 최근 줄, 로그 snapshot, cursor와 event 적용 결과를 저장하지 않으며 background polling을 수행하지 않는다.
 
 Request Path:
 - `jobId` (`string`, required): API 서버 실행 작업 UUID
 
 Request Query:
-- `lines` (`integer`, optional, default `100`, minimum `1`): 반환할 최근 로그 라인 수
+- `lines` (`integer`, optional, `1..1000`): 표시용 구분선을 제외하고 조회할 최근 줄 수. 모든 query를 생략하면 Lab 기본값 `100`
+- `section` (`integer`, optional, `0..`): 파일 기록 순서로 고정된 시간순 section 번호. `0`은 가장 과거 section이며 최신 section은 `/log/sections` 응답의 `total_sections - 1`
+- `cursor` (`string`, optional, 길이 `1..256`): 직전 section/update 응답에서 받은 opaque cursor
+- Lab 계약상 `lines`, `section`, `cursor` 중 최대 하나만 전달한다. 둘 이상 전달하면 Lab의 `422` 응답을 그대로 반환한다. Integer query 파싱 실패는 FastAPI 경계에서 Lab 호출 전에 로컬 `422`가 반환될 수 있다.
 
 Request Body:
 - 없음
 
-Response `200 OK` - 정상 로그:
+Response `200 OK` - `lines` query 또는 query 생략의 최근 줄:
 
 ```json
 {
-  "jobId": "job-uuid",
-  "log": "line1\nline2",
-  "totalLines": 200,
-  "message": null,
-  "error": null
+  "log": "preamble\nalpha\nbeta\ngamma",
+  "total_lines": 4
 }
 ```
 
-Response `200 OK` - 로그 파일 없음:
+Response `200 OK` - `section` query의 section snapshot:
 
 ```json
 {
-  "jobId": "job-uuid",
-  "log": "",
-  "totalLines": null,
-  "message": "No log file found",
-  "error": null
+  "section_id": "byte-1280",
+  "section": 124,
+  "log": "iteration 41\niteration 42",
+  "total_lines": 2,
+  "complete": false,
+  "revision": 1328,
+  "cursor": "opaque-cursor",
+  "has_more": false
 }
 ```
 
-Response `200 OK` - Lab 파일 읽기 실패 variant:
+Response `200 OK` - `cursor` query의 update batch:
 
 ```json
 {
-  "jobId": "job-uuid",
-  "log": "",
-  "totalLines": null,
-  "message": null,
-  "error": "sanitized read error"
+  "events": [
+    {
+      "type": "append",
+      "section_id": "byte-1280",
+      "content": "\niteration 43",
+      "total_lines": 3,
+      "complete": false,
+      "revision": 1341
+    }
+  ],
+  "next_cursor": "opaque-next-cursor",
+  "reset": false,
+  "has_more": false
 }
 ```
 
 Response Fields:
-- `jobId`: API 서버 실행 작업 UUID
-- `log`: 요청한 최근 로그 원문. 로그 파일 없음 또는 Lab 파일 읽기 실패 variant에서는 빈 문자열
-- `totalLines`: 전체 로그 라인 수. 정상 variant에서 0 이상의 정수이며 그 밖의 variant에서는 `null`
-- `message`: 로그 파일 없음 안내. 해당 variant가 아니면 `null`
-- `error`: Lab이 HTTP `200`으로 반환한 파일 읽기 실패 설명을 정제한 값. 해당 variant가 아니면 `null`
+- 최근 줄 응답은 `log`, `total_lines`를 Lab snake_case 그대로 반환한다. 로그가 없거나 비어 있으면 `{"log":"","total_lines":0}`이다.
+- 최근 줄 계산에서 공백을 제외하고 동일한 `=`, `-`, `*` 문자가 6개 이상 반복된 표시용 구분선은 줄 수에서 제외한다. Text가 섞인 줄과 일반 빈 줄은 보존하며 `total_lines`는 파일 전체가 아니라 실제 반환 줄 수다.
+- section snapshot은 `section_id`, `section`, `log`, `total_lines`, `complete`, `revision`, `cursor`, `has_more`를 Lab snake_case 그대로 반환한다.
+- section 번호는 append 후에도 바뀌지 않는다. 예를 들어 `total_sections=125`이면 가장 과거 section은 `0`, 응답 snapshot 시점의 최신 section은 `124`다.
+- update batch는 `events`, nullable `next_cursor`, `reset`, `has_more`를 Lab snake_case 그대로 반환한다.
+- event type은 `append`, `complete`, `section`이다. 클라이언트는 `events` 배열 순서를 보존해 현재 화면 상태에 적용해야 한다.
+- `append.content`의 선행 newline을 제거하거나 재생성하지 않는다. `section` event는 snapshot 교체, `reset=true`는 기존 client cache 초기화를 의미한다.
+- `has_more=true`이면 클라이언트가 `next_cursor`로 즉시 다음 batch를 요청할 수 있다. `next_cursor=null`이면 `/log/sections`를 다시 조회하고 `total_sections > 0`일 때 `section=total_sections-1`로 최신 snapshot을 다시 bootstrap한다.
 
 현재 구현 규칙:
 - `WorkbenchAccessService`로 Job 존재와 소유권을 먼저 검증하고 저장된 `ownerAccountId`를 Lab `user_uuid`, `labJobId`를 Lab `simulation_id`로 사용한다.
-- Lab 호출은 `GET https://lab.cmsl-kookmin.com/api/v1/users/{ownerAccountId}/simulations/{labJobId}/log?lines={lines}`이며 Gateway API Key와 request correlation header를 공통 Lab 연동 계층에서 전달한다.
-- 조회는 공통 Lab read 정책의 300초 timeout과 제한된 재시도를 사용한다. 로그 본문은 운영 로그의 응답 요약에 포함하지 않고 `total_lines`만 기록한다.
-- Lab 응답은 정확히 `(log, total_lines)`, `(log="", message)`, `(log="", error)` 중 하나여야 한다. 임의 필드, 음수/비정수 `total_lines`, 빈 message/error 또는 variant 혼합은 계약 오류로 거부한다.
-- public 응답은 Lab `user_uuid`, Lab `simulation_id`와 임의 upstream 필드를 포함하지 않는다. `message`와 `error`는 credential·내부 경로 노출 방지를 위해 정제한다. 사용자가 요청한 실제 `log` 본문은 변형하지 않는다.
-- 이 조회는 DB 상태, 실행 상태, 결과 metadata와 Lab 파일을 변경하지 않는다.
+- 각 요청은 `GET https://lab.cmsl-kookmin.com/api/v1/users/{ownerAccountId}/simulations/{labJobId}/log`에 받은 `lines`, `section` 또는 `cursor` query를 그대로 전달한다. Query를 생략하면 query 없이 호출한다. Gateway API Key와 `X-Request-ID`를 포함하며 timeout은 30초다.
+- API 서버는 section 번호를 역순으로 변환하지 않는다. 최신 section bootstrap은 클라이언트가 `/log/sections`를 먼저 조회한 뒤 `total_sections - 1`을 `section` query로 전달한다.
+- 정상 응답은 Lab recent-lines/section/update exact DTO로 검증하고 snake_case를 유지한 채 반환한다. API 서버용 `jobId`, polling metadata 또는 camelCase 변환 필드를 추가하지 않는다.
+- Lab이 JSON 오류를 반환하면 HTTP 상태와 JSON 본문을 그대로 전달한다. 연결 실패, timeout, 비 JSON 오류 본문, HTTP 2xx의 malformed 정상 계약은 `502 SIMULATION_LOG_UPSTREAM_ERROR`로 변환한다.
+- API 서버는 최근 줄·section/cursor DB row, in-memory cache, event 적용, backlog drain, polling interval/backoff, singleflight, MySQL advisory lock과 background scheduler를 사용하지 않는다. 공통 HTTP transport의 안전한 GET 재시도 정책은 적용될 수 있다.
+- cursor는 프록시 응답에 포함하지만 운영 로그에는 원문을 기록하지 않는다. 이 기능은 실행 상태·결과 metadata·Lab 파일을 변경하지 않는다.
 
 Status Code:
-- `200`: 정상 로그, 로그 파일 없음 또는 Lab 파일 읽기 실패 variant 조회 성공
+- `200`: Lab 최근 줄, section snapshot 또는 cursor update batch 조회 성공
 - `401`: 인증 실패
 - `403`: 실행 작업 접근 권한 없음
-- `404`: API 서버 Job이 없거나 연결된 Lab simulation을 찾을 수 없음
+- `404`: API 서버 Job이 없거나 Lab이 반환한 not found
 - `409`: Job에 `labJobId`가 없음
-- `422`: `lines`가 정수가 아니거나 1 미만
-- `502`: Lab 비재시도 오류 또는 응답 계약 불일치
-- `503`: 재시도 가능한 Lab 연결/timeout 실패
+- `422`: FastAPI query 형식 오류 또는 Lab이 반환한 query 조합·범위·cursor 계약 오류
+- `5xx`: Lab이 반환한 JSON 오류의 원본 상태 또는 로컬 프록시 조립 실패 `502`
 
 Error:
 - `UNAUTHORIZED`: 인증 실패
 - `FORBIDDEN`: 접근 권한 없음
 - `NOT_FOUND`: API 서버 실행 작업 없음
-- `SIMULATION_LOG_NOT_FOUND`: 연결된 Lab simulation 없음
 - `LAB_JOB_ID_REQUIRED`: Lab 작업 식별자 없음
-- `SIMULATION_LOG_UPSTREAM_ERROR`: Lab 비재시도 오류 또는 응답 계약 불일치
-- `SIMULATION_LOG_UPSTREAM_UNAVAILABLE`: 재시도 가능한 Lab 연결/timeout 실패
+- `SIMULATION_LOG_UPSTREAM_ERROR`: Lab 연결 실패·timeout·비 JSON 오류 또는 정상 응답 계약 불일치
+- Lab JSON 오류 본문은 로컬 `code` 형식으로 재작성하지 않고 status/body 그대로 전달한다.
+
+## GET /api/v1/jobs/{jobId}/log/sections
+
+설명:
+본인이 소유한 실행 작업에 연결된 Lab `simulation.log`의 전체 완결 section 개수를 직접 프록시한다. Public Job UUID를 저장된 `(ownerAccountId, labJobId)`에 매핑하며, API 서버는 조회 결과를 DB 또는 메모리에 캐싱하지 않는다. 실행 중에는 Lab 파일에 새 완결 section이 생길 때마다 반환 값이 증가할 수 있다.
+
+Request Path:
+- `jobId` (`string`, required): API 서버 실행 작업 UUID
+
+Request Query:
+- 없음
+
+Request Body:
+- 없음
+
+Response `200 OK`:
+
+```json
+{
+  "total_sections": 125
+}
+```
+
+Response Fields:
+- `total_sections` (`integer`, required, `0..`): 응답 snapshot 시점에 Lab이 계산한 전체 완결 dash section 수
+- 로그가 아직 없거나 비어 있으면 `0`이다.
+
+현재 구현 규칙:
+- `WorkbenchAccessService`로 Job 존재와 소유권을 먼저 검증하고 저장된 `ownerAccountId`를 Lab `user_uuid`, `labJobId`를 Lab `simulation_id`로 사용한다.
+- 매 요청마다 `GET https://lab.cmsl-kookmin.com/api/v1/users/{ownerAccountId}/simulations/{labJobId}/log/sections`를 query 없이 호출한다. Gateway API Key와 `X-Request-ID`를 포함하며 timeout은 30초다.
+- 정상 응답은 `total_sections` 하나만 가진 strict snake_case DTO로 검증하고 그대로 반환한다.
+- Lab JSON 오류는 HTTP 상태와 JSON 본문을 그대로 반환한다. 연결 실패, timeout, 비 JSON 오류 또는 malformed `200` 응답은 `502 SIMULATION_LOG_UPSTREAM_ERROR`로 변환한다.
+- API 서버는 section 개수를 DB·메모리에 저장하지 않으며 polling scheduler, singleflight 또는 MySQL advisory lock을 사용하지 않는다.
+
+Status Code:
+- `200`: 전체 완결 section 개수 조회 성공
+- `401`: 인증 실패 또는 Lab이 반환한 API Key 오류
+- `403`: 실행 작업 접근 권한 없음
+- `404`: API 서버 Job이 없거나 Lab이 반환한 simulation not found
+- `409`: Job에 `labJobId`가 없음
+- `5xx`: Lab이 반환한 JSON 오류의 원본 상태 또는 로컬 프록시 조립 실패 `502`
+
+Error:
+- `UNAUTHORIZED`: 인증 실패
+- `FORBIDDEN`: 접근 권한 없음
+- `NOT_FOUND`: API 서버 실행 작업 없음
+- `LAB_JOB_ID_REQUIRED`: Lab 작업 식별자 없음
+- `SIMULATION_LOG_UPSTREAM_ERROR`: Lab 연결 실패·timeout·비 JSON 오류 또는 정상 응답 계약 불일치
+- Lab JSON 오류 본문은 로컬 `code` 형식으로 재작성하지 않고 status/body 그대로 전달한다.
 
 ## POST /api/v1/jobs/{jobId}/cancel
 
@@ -3638,8 +3772,8 @@ Response Fields:
 - `summary.currentTemperature`: 실행 중 현재 온도, 없으면 `null`.
 - `summary.solidFraction`: 실행 중 고상 비율, 없으면 `null`.
 - `summary.walltime`: 실행이 사용한 누적 wallclock 초, 없으면 `null`.
-- `summary.logExcerpt`: 표준 로그 tail 텍스트(최대 200줄), 없으면 `null`.
-- `summary.logTotalLines`: 표준 로그 전체 라인 수, 없으면 `null`.
+- `summary.logExcerpt`: 조회 시점의 현재 `simulation.log` section snapshot(최대 512 KiB 원본 분할), 없으면 `null`.
+- `summary.logTotalLines`: 위 현재 section의 라인 수, 없으면 `null`.
 - `summary.basicExcerpt`: BASIC.DAT tail 텍스트, 없으면 `null`.
 - `summary.basicTotalLines`: BASIC.DAT 전체 라인 수, 없으면 `null`.
 - `summary.fileCatalogMode`: 파일 카탈로그 노출 모드. 현재 항상 `live` 이며, 이는 결과 detail 응답에서는 출력 파일 목록을 같이 내려주지 않고 필드 파일 목록 API 호출 시점에 lab 서버에서 라이브로 가져온다는 의미다. (백엔드는 출력 파일 메타데이터를 DB 에 보관하지 않는다.)
@@ -3989,6 +4123,8 @@ Response Headers:
 
 현재 구현 규칙:
 - API 서버는 각 프론트 요청마다 대응하는 Lab 청크 하나만 조회하고 반환한다.
+- 같은 사용자·Lab job·일반 output field·timestep의 Lab 청크 요청은 API 프로세스당 최대 2개, 모든 일반/Dohyen 청크 합계는 프로세스당 최대 8개만 동시에 실행한다. 대기 중인 API 요청은 아직 Lab/Cloudflare 요청을 만들지 않는다.
+- permit은 한 청크의 내부 HTTP 재시도와 backoff가 모두 끝날 때까지 유지된다. 제한은 process-local이므로 여러 worker/pod에서는 `설정값 × worker 수 × pod 수`로 실제 상한이 증가한다.
 - 청크 본문을 UTF-8로 decode하거나 PVTR/VTR 파일로 분리하지 않으며, 다른 청크와 합치지 않는다.
 - `application/octet-stream`, non-empty body, `X-Content-Version`, `X-Chunk-Number`, `X-Total-Chunks`, `Content-Range`를 검증한 뒤 원본 상태와 메타데이터를 전달한다.
 - manifest 이후 파일이 변경되어 Lab이 `409`를 반환하면 프론트는 기존 청크를 폐기하고 manifest부터 다시 조회한다.
@@ -4229,6 +4365,8 @@ Response Headers:
 현재 구현 규칙:
 - API 서버는 Lab Gateway `GET /api/v1/pfm/users/{user_uuid}/simulations/{lab_job_id}/derived-outputs/dohyen/{output_timestep}/content/{chunk_number}?content_version={content_version}`를 호출한다.
 - 각 프론트 요청마다 대응하는 Lab 청크 하나만 조회하고 원본 bytes와 필수 네 응답 헤더를 전달한다.
+- 같은 사용자·Lab job·Dohyen output timestep의 Lab 청크 요청은 API 프로세스당 최대 2개다. 일반 output 청크와 함께 프로세스 전체 최대 8개 제한을 공유하며, permit 대기 중에는 Lab/Cloudflare 요청을 만들지 않는다.
+- permit은 해당 청크의 내부 HTTP 재시도와 backoff까지 포함한다. 제한은 process-local이므로 다중 worker/pod의 전역 상한을 보장하지 않는다.
 - 프론트가 같은 version의 청크를 순서대로 연결하고 manifest의 `files[].offsetBytes/sizeBytes` 범위로 PVTR/VTR을 복원한다.
 - Lab이 snapshot 변경 `409`를 반환하면 프론트는 기존 청크를 폐기하고 Dohyen manifest부터 다시 조회한다.
 - 네 청크 헤더는 CORS 응답에 expose된다.
@@ -4278,7 +4416,7 @@ Response `200 OK`:
 - `fileId` 를 디코딩해 (`INPUT`/`OUTPUT`/`LOG`/`METADATA`, 필드명, 타임스텝, 파일명) 을 복원한다. 디코딩에 실패하면 404 를 반환한다.
 - INPUT 타입은 연결된 `simulation_jobs`의 제출 시점 Lab request snapshot(`input_content` 또는 `input_path`)을 우선 응답한다. 마이그레이션 이전 job처럼 snapshot이 없으면 시뮬레이션 엔터티의 `input_preview_content` 또는 `latest_input_path`를 legacy fallback으로 응답한다. 신규 응답은 `lab-simulation-request.json`이며 실제 solver input 원문이 아니다.
 - OUTPUT 파일은 lab 서버의 download 엔드포인트를 프록시해 응답한다.
-- LOG 파일은 lab 서버 텍스트 엔드포인트(`/log`) 를 프록시한다.
+- LOG 파일은 Lab `/log/sections`에서 전체 개수를 조회한 뒤 `/log?section={total_sections-1}`의 최신 section snapshot을 `simulation.log` attachment로 프록시한다. section이 아직 없으면 기존과 같이 Lab의 section not found 응답을 따른다. 과거 전체 section을 재조립한 파일이 아니다.
 - BASIC.DAT 는 lab 서버 텍스트 엔드포인트(`/basic`) 를 프록시한다.
 - 결과 파일 메타데이터를 DB 에 보관하지 않으므로 본 엔드포인트는 lab 서버 sync 를 수행하지 않는다.
 

@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Clock,
   Check,
+  ListChecks,
   Loader,
   Loader2,
   Pencil,
@@ -52,7 +53,9 @@ import {
   type SimulationSummary,
 } from '@/lib/api/simulations';
 import { formatRelativeTime } from '@/lib/utils';
+import { BulkSessionDeleteDialog } from '@/components/simulation/sessions/BulkSessionDeleteDialog';
 import { SessionDeleteDialog } from '@/components/simulation/sessions/SessionListView';
+import type { BulkChatSessionDeleteResult } from '@/components/simulation/sessions/useBulkChatSessionDeletion';
 import { useChatSessions } from '@/components/simulation/sessions/useChatSessions';
 import {
   useSimulationJobResults,
@@ -76,6 +79,7 @@ interface SimulationTreeSidebarProps {
   simulationRefreshKey?: number;
   jobResultRefreshKey?: number;
   actionsDisabled?: boolean;
+  sessionMutationLockedIds?: ReadonlySet<string>;
   visualizationSelectionDisabled?: boolean;
   optimisticallyDeletingSessionId?: string | null;
   isOptimisticSessionDeletePending?: boolean;
@@ -94,6 +98,10 @@ interface SimulationTreeSidebarProps {
     session: ChatSessionSummary,
     response: DeleteChatSessionResponse,
   ) => void;
+  onBulkDeleteSessionsStarted?: (
+    sessions: readonly ChatSessionSummary[],
+  ) => void;
+  onBulkDeletedSessions?: (result: BulkChatSessionDeleteResult) => void;
   onRenamedSession?: (
     previous: ChatSessionSummary,
     updated: UpdateChatSessionResponse,
@@ -248,6 +256,7 @@ function SimulationTreeSidebarContent({
   simulationRefreshKey,
   jobResultRefreshKey,
   actionsDisabled = false,
+  sessionMutationLockedIds = new Set<string>(),
   visualizationSelectionDisabled,
   optimisticallyDeletingSessionId = null,
   isOptimisticSessionDeletePending = false,
@@ -260,6 +269,8 @@ function SimulationTreeSidebarContent({
   onDeleteSessionStarted,
   onDeleteSessionFailed,
   onDeletedSession,
+  onBulkDeleteSessionsStarted,
+  onBulkDeletedSessions,
   onRenamedSession,
 }: SimulationTreeSidebarProps & { jobResults: SimulationJobResultsState }) {
   const { language, t } = useOptionalLanguage();
@@ -279,11 +290,13 @@ function SimulationTreeSidebarContent({
   );
   const [jobErrorBySimulationId, setJobErrorBySimulationId] = useState<Record<string, string>>({});
   const [deleteTarget, setDeleteTarget] = useState<ChatSessionSummary | null>(null);
+  const [isBulkDeleteDialogOpen, setIsBulkDeleteDialogOpen] = useState(false);
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
   const renameButtonRefs = useRef(new Map<string, HTMLButtonElement>());
   const pendingRenameFocusIdRef = useRef<string | null>(null);
   const deleteTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const bulkDeleteTriggerRef = useRef<HTMLButtonElement | null>(null);
   const newSessionButtonRef = useRef<HTMLButtonElement | null>(null);
   const jobRequestsBySimulationIdRef = useRef(new Map<string, Promise<void>>());
   const forceJobReloadSimulationIdsRef = useRef(new Set<string>());
@@ -386,7 +399,7 @@ function SimulationTreeSidebarContent({
       return next;
     });
 
-    // The selected Simulation has the page-level WebSocket/polling owner. An
+    // The selected Simulation has the page-level HTTP polling owner. An
     // expanded non-current Simulation has no other Lab synchronization owner,
     // so its local list refresh must request an upstream sync itself.
     const request = (async () => {
@@ -946,6 +959,26 @@ function SimulationTreeSidebarContent({
       onDeleteSessionFailed?.(target);
     }
   };
+  const completeBulkDelete = (result: BulkChatSessionDeleteResult) => {
+    if (onBulkDeletedSessions) {
+      onBulkDeletedSessions(result);
+      return;
+    }
+
+    refreshCurrentPage();
+    if (result.deleted.some(item => item.response.deletedSimulationCount > 0)) {
+      void refreshSimulations();
+      void refreshJobs();
+    }
+  };
+
+  const isBulkDeleteDisabled = actionsDisabled
+    || isOptimisticSessionDeletePending
+    || sessionsLoading
+    || !!deletingSessionId
+    || !!renamingSessionId
+    || !!editingSessionId
+    || !!deleteTarget;
 
   return (
     <>
@@ -1047,6 +1080,22 @@ function SimulationTreeSidebarContent({
             </Button>
           )}
         </form>
+
+        <Button
+          ref={bulkDeleteTriggerRef}
+          type="button"
+          variant="outline"
+          size="sm"
+          className="mt-2 h-9 w-full justify-center border-[var(--pfm-border,#e2e8f0)] text-xs text-[var(--pfm-status-danger,#b23b47)] hover:border-[var(--pfm-status-danger,#b23b47)] hover:text-[var(--pfm-status-danger,#b23b47)] [@media(pointer:coarse)]:h-11"
+          disabled={isBulkDeleteDisabled}
+          onClick={() => setIsBulkDeleteDialogOpen(true)}
+          title={t('simulation2.sidebar.bulkDelete')}
+          aria-haspopup="dialog"
+          aria-expanded={isBulkDeleteDialogOpen}
+        >
+          <ListChecks className="mr-2 h-3.5 w-3.5" />
+          {t('simulation2.sidebar.bulkDelete')}
+        </Button>
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto p-3">
@@ -1068,12 +1117,21 @@ function SimulationTreeSidebarContent({
               const isEditingSession = editingSessionId === node.id;
               const isDeletingSession = deletingSessionId === node.id;
               const isRenamingSession = renamingSessionId === node.id;
+              const isSessionMutationLocked = sessionMutationLockedIds.has(node.id);
               const isSessionActionPending = actionsDisabled
                 || isDeletingSession
                 || isRenamingSession;
               const disableSessionSelect = isSessionActionPending;
-              const disableRename = isSessionActionPending || !sessionSummary || !!deleteTarget;
-              const disableDelete = isSessionActionPending || !sessionSummary || isEditingSession || !!renamingSessionId || isOptimisticSessionDeletePending;
+              const disableRename = isSessionActionPending
+                || isSessionMutationLocked
+                || !sessionSummary
+                || !!deleteTarget;
+              const disableDelete = isSessionActionPending
+                || isSessionMutationLocked
+                || !sessionSummary
+                || isEditingSession
+                || !!renamingSessionId
+                || isOptimisticSessionDeletePending;
               const rowRenameError = renameError?.sessionId === node.id ? renameError.message : null;
               const rowRenameErrorId = `pfm-session-rename-error-${encodeURIComponent(node.id)}`;
               return (
@@ -1123,7 +1181,12 @@ function SimulationTreeSidebarContent({
                           size="icon"
                           className="h-9 w-9 shrink-0 text-[var(--pfm-primary,#1d4ed8)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                           onClick={() => void saveRename(sessionSummary)}
-                          disabled={isRenamingSession || actionsDisabled || isDeletingSession}
+                          disabled={
+                            isRenamingSession
+                            || actionsDisabled
+                            || isDeletingSession
+                            || isSessionMutationLocked
+                          }
                           title={t('simulation2.sidebar.saveTitle')}
                         >
                           {isRenamingSession ? (
@@ -1271,6 +1334,18 @@ function SimulationTreeSidebarContent({
           else newSessionButtonRef.current?.focus();
         }}
         onConfirm={() => void confirmDelete()}
+      />
+      <BulkSessionDeleteDialog
+        open={isBulkDeleteDialogOpen}
+        currentSessionId={currentSessionId}
+        lockedSessionIds={sessionMutationLockedIds}
+        returnFocusRef={bulkDeleteTriggerRef}
+        fallbackFocusRef={newSessionButtonRef}
+        onOpenChange={setIsBulkDeleteDialogOpen}
+        onDeleteStarted={(targets) => {
+          onBulkDeleteSessionsStarted?.(targets);
+        }}
+        onDeleteCompleted={completeBulkDelete}
       />
     </>
   );
@@ -1428,12 +1503,6 @@ function SimulationTreeJob({
   const meta = JOB_STATUS_META[job.status];
   const StatusIcon = meta.Icon;
   const canCancel = job.status === 'submitted' || job.status === 'pending' || job.status === 'running';
-  const canSelect = !!onSelectJob && !actionsDisabled;
-  const selectTitle = canSelect
-    ? t('simulation2.sidebar.selectJob')
-    : actionsDisabled
-      ? t('simulation2.sidebar.selectionPending')
-      : t('simulation2.sidebar.selectJobUnavailable');
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(job.title);
   const [isSavingTitle, setIsSavingTitle] = useState(false);
