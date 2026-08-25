@@ -192,7 +192,7 @@ version·순서·canonical/runtime identity 대조에만 사용하고 runtime �
 
 - Owner: `components/simulation/workbench/workbenchPreferencesStorage.ts`
 - 목적: 재접속 후 구조적 workbench disclosure의 마지막 open 상태 복원
-- 저장하지 않는 값: 좌측 Workspace overlay open/폭, 다른 panel 폭·높이, 활성 route/tab, modal/form 상태, resource UUID와 API payload
+- 저장하지 않는 값: 좌측 Workspace sidebar open/폭, 다른 panel 폭·높이, 활성 route/tab, modal/form 상태, resource UUID와 API payload
 - 실패 처리: storage 접근 실패, JSON/schema 손상 또는 알 수 없는 값은 component 기본값으로 복구
 
 | Field | Type | Required | 설명 |
