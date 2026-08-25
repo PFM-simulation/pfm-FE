@@ -686,18 +686,21 @@ count를 직접 읽는다. Adapter는 root DTO와 문서화된 `append` event를
   query section은 non-negative integer다.
 - 표시 순서는 작은 section 번호의 과거 원문이 위, 큰 section 번호의 최신 원문이 아래다. Section은
   별도 badge나 번호 UI를 만들지 않고 원문 사이의 `--------------------------------` 한 줄로만 구분한다.
-- 사용자가 viewport 맨 위에 도달하면 잠시 과거 로그 loading 상태를 표시하고 다음 과거 section을
-  현재 최소 section보다 하나 작은 번호부터 같은 50줄 정책으로 추가한다. 원문을 prepend한 뒤 이전
-  `scrollHeight` 차이를 반영해 읽던 위치를 보존하며 section `0`에 도달하면 과거 조회를 종료한다.
+- 사용자가 viewport 맨 위에 도달하면 과거 로그 loading 상태를 표시하고 다음 과거 section을 현재 최소
+  section보다 하나 작은 번호부터 같은 50줄 정책으로 순차 요청한다. 50줄 window 전체를 기다리지 않고
+  각 section 응답을 검증·cache한 즉시 원문을 위에 prepend한다. 매 응답 전후 `scrollHeight` 차이를
+  누적 반영해 읽던 위치를 보존하며 section `0`에 도달하면 과거 조회를 종료한다.
 - 조회한 모든 section은 Job UUID별 탭 메모리 `Map`에 저장한다. 안정적인 `section_id`를 cache
   identity로 쓰고, 숫자 section은 오래된 `0`부터 최신 방향으로 증가하는 stable index mapping으로
   관리한다. Cache와 로그 원문은 새로고침 전까지만 유지하며 `sessionStorage`, `localStorage`,
   IndexedDB에는 저장하지 않는다.
 - Section count와 section snapshot은 원자적 한 응답이 아니므로 전후 count가 다르면 부분 mapping을
   게시하지 않고 count/current부터 최대 두 번 다시 읽는다. 같은 ID의 낮은 revision snapshot은 cache의
-  최신 본문을 덮지 않는다. Polling 중 최신 index가 커지면 이전 최신 index 다음 번호부터 새 최신
-  index까지 누락된 section을 오름차순으로 조회해 기존 cache 뒤에 연결하고, 최신 section의 append는
-  화면 맨 아래에 반영한다. Count-stable한 최신 section을 검증하면 해당 원문은 즉시
+  최신 본문을 덮지 않는다. Polling 중 최신 index가 여러 단계 커지면 마지막 UI 표시 index 다음
+  번호부터 새 최신 index까지 누락 section을 오름차순으로 요청한다. 각 응답을 검증·cache한 즉시 UI 표시
+  index를 한 단계 전진시켜 원문을 화면 아래에 반영하고, 최신 section의 append도 즉시 반영한다.
+  Forward catch-up 도중 실패하면 이미 연속으로 게시한 section은 유지하되 최신 target에 도달하기 전에는
+  cursor polling을 시작하지 않고 다음 snapshot에서 이어서 복구한다. Count-stable한 최신 section을 검증하면 해당 원문은 즉시
   `snapshotReady=true`로 게시한다. 초기 50줄을 채우는 과거 section 보강이 중간에 실패해도 최신 원문과
   그때까지 연속으로 조립된 원문은 숨기지 않는다.
 - 현재 section/count/cursor 갱신 오류와 과거 50줄 추가 로드 오류는 별도 UI 상태다. 초기 bootstrap의

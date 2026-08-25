@@ -103,6 +103,7 @@ export function cacheLatestJobLogSection(
   entry: JobLogMemoryCacheEntry,
   snapshot: JobLogSectionResponse,
   totalSections: number,
+  publishLatest = true,
 ): boolean {
   if (totalSections === 0 || snapshot.section !== totalSections - 1) return false;
 
@@ -122,8 +123,9 @@ export function cacheLatestJobLogSection(
   }
 
   entry.totalSections = totalSections;
-  entry.latestSectionIndex = snapshot.section;
-  return cacheSectionAtStableIndex(entry, snapshot);
+  const cached = cacheSectionAtStableIndex(entry, snapshot);
+  if (cached && publishLatest) entry.latestSectionIndex = snapshot.section;
+  return cached;
 }
 
 export function cacheJobLogSection(
@@ -165,6 +167,10 @@ export function getLatestJobLogCursor(
   entry: JobLogMemoryCacheEntry,
 ): string | null {
   if (!entry.isSnapshotReady || entry.latestSectionIndex === null) return null;
+  if (
+    entry.totalSections === null
+    || entry.latestSectionIndex !== entry.totalSections - 1
+  ) return null;
   return getCachedSection(entry, entry.latestSectionIndex)?.cursor ?? null;
 }
 
@@ -223,6 +229,16 @@ export function hasCachedJobLogSection(
   sectionIndex: number,
 ): boolean {
   return getCachedSection(entry, sectionIndex) !== null;
+}
+
+/** Advances the newest UI-visible section only after its stable index is cached. */
+export function publishLatestJobLogSection(
+  entry: JobLogMemoryCacheEntry,
+  sectionIndex: number,
+): boolean {
+  if (!hasCachedJobLogSection(entry, sectionIndex)) return false;
+  entry.latestSectionIndex = sectionIndex;
+  return true;
 }
 
 export function getLatestLoadedJobLogSectionIndex(
