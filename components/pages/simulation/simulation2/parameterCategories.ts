@@ -43,62 +43,62 @@ type CategorizationParameter = {
 const parameterCategoryEntries = [
   ['elements-composition', {
     id: 'elements-composition',
-    number: 2,
+    number: 1,
     label: { en: 'Elements & Composition', ko: '합금 원소 및 조성' },
   }],
   ['phases', {
     id: 'phases',
-    number: 3,
+    number: 2,
     label: { en: 'Phases', ko: '상' },
   }],
   ['grains', {
     id: 'grains',
-    number: 4,
+    number: 3,
     label: { en: 'Grains', ko: '결정립' },
   }],
   ['nucleation', {
     id: 'nucleation',
-    number: 5,
+    number: 4,
     label: { en: 'Nucleation', ko: '핵생성' },
   }],
   ['process-conditions', {
     id: 'process-conditions',
-    number: 6,
+    number: 5,
     label: { en: 'Process Conditions', ko: '공정 조건' },
   }],
   ['domain-grid', {
     id: 'domain-grid',
-    number: 7,
+    number: 6,
     label: { en: 'Domain & Grid', ko: '계산 영역 및 격자' },
   }],
   ['phase-field-parameters', {
     id: 'phase-field-parameters',
-    number: 8,
+    number: 7,
     label: { en: 'Phase-Field Parameters', ko: '상장 파라미터' },
   }],
   ['anisotropy', {
     id: 'anisotropy',
-    number: 9,
+    number: 8,
     label: { en: 'Anisotropy', ko: '이방성' },
   }],
   ['thermodynamics', {
     id: 'thermodynamics',
-    number: 10,
+    number: 9,
     label: { en: 'Thermodynamics', ko: '열역학' },
   }],
   ['diffusion', {
     id: 'diffusion',
-    number: 11,
+    number: 10,
     label: { en: 'Diffusion', ko: '확산' },
   }],
   ['molar-volumes', {
     id: 'molar-volumes',
-    number: 12,
+    number: 11,
     label: { en: 'Molar Volumes', ko: '몰 부피' },
   }],
   ['output-configuration', {
     id: 'output-configuration',
-    number: 13,
+    number: 12,
     label: { en: 'Output Configuration', ko: '출력 설정' },
   }],
 ] as const satisfies readonly (readonly [ParameterCategoryId, ParameterCategoryDefinition])[];

@@ -57,7 +57,6 @@ export function Navigation({ currentPage, currentPath }: NavigationProps) {
       label: t('nav.simulation.tools'),
       subItems: [
         { key: 'simulation2', path: '/simulation2', label: t('nav.simulation.chat') },
-        { key: 'cmslCluster', path: 'https://icape.kr/', label: t('nav.simulation.cluster'), external: true },
       ]
     },
   ];
@@ -147,20 +146,7 @@ export function Navigation({ currentPage, currentPath }: NavigationProps) {
                   className="absolute left-0 top-full z-50 min-w-48 rounded-lg border border-border bg-background py-2 shadow-lg animate-in slide-in-from-top-2 duration-200 motion-reduce:animate-none"
                 >
                   {item.subItems.map((subItem, index) => {
-                    const isActiveSubItem = !subItem.external && activePath === subItem.path;
-
-                    if (subItem.external) {
-                      return (
-                        <a
-                          key={subItem.key}
-                          href={subItem.path}
-                          onClick={() => setOpenDropdown(null)}
-                          className="block min-h-11 w-full px-4 py-3 text-left text-sm font-medium transition-colors duration-150 hover:bg-primary/5 hover:text-primary motion-reduce:transition-none"
-                        >
-                          {subItem.label}
-                        </a>
-                      );
-                    }
+                    const isActiveSubItem = activePath === subItem.path;
 
                     return (
                       <button

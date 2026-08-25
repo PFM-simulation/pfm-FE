@@ -6,6 +6,7 @@ import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { CmsImage } from '@/components/cms/CmsImage';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { deleteCmsRecord } from '@/lib/api/cms';
 import { EditMemberPage } from '@/components/pages/cms/EditMemberPage';
 import { EditAlumniPage } from '@/components/pages/cms/EditAlumniPage';
 import {
@@ -30,7 +31,6 @@ import {
   useCmsPagesQuery,
   useOptionalCmsPageContentQuery,
 } from '@/hooks/useCmsQueries';
-import { useCmsRecordDelete } from '@/components/pages/admin/useCmsRecordDelete';
 
 type ContentView = 'members' | 'emeritus' | 'alumni' | 'pages' | 'popups';
 type EditView =
@@ -359,27 +359,6 @@ export function AdminPage2({
                   {t('admin.cms.members.add')}
                 </Button>
               </div>
-              {membersQuery.isError && (
-                <QueryErrorState
-                  error={membersQuery.error}
-                  title={membersHaveSnapshot
-                    ? 'Members could not be refreshed. Showing the last loaded list.'
-                    : 'Members could not be loaded.'}
-                  isFetching={membersQuery.isFetching}
-                  onRetry={() => { void membersQuery.refetch(); }}
-                />
-              )}
-              {deleteStates.members.error !== null && (
-                <div className="mb-4">
-                  <ApiErrorNotice
-                    error={deleteStates.members.error}
-                    title="The member could not be deleted."
-                    audience="admin"
-                    showDetails
-                    compact
-                  />
-                </div>
-              )}
               <div className="space-y-2">
                 {membersQuery.isLoading && <p>{t('admin.cms.members.loading')}</p>}
                 {membersQuery.isSuccess && members.length === 0 && (
@@ -543,27 +522,6 @@ export function AdminPage2({
                   {t('admin.cms.alumni.add')}
                 </Button>
               </div>
-              {alumniQuery.isError && (
-                <QueryErrorState
-                  error={alumniQuery.error}
-                  title={alumniHaveSnapshot
-                    ? 'Alumni could not be refreshed. Showing the last loaded list.'
-                    : 'Alumni could not be loaded.'}
-                  isFetching={alumniQuery.isFetching}
-                  onRetry={() => { void alumniQuery.refetch(); }}
-                />
-              )}
-              {deleteStates.alumni.error !== null && (
-                <div className="mb-4">
-                  <ApiErrorNotice
-                    error={deleteStates.alumni.error}
-                    title="The alumni record could not be deleted."
-                    audience="admin"
-                    showDetails
-                    compact
-                  />
-                </div>
-              )}
               <div className="space-y-2">
                 {alumniQuery.isLoading && <p>{t('admin.cms.alumni.loading')}</p>}
                 {alumniQuery.isSuccess && alumni.length === 0 && (
@@ -606,22 +564,8 @@ export function AdminPage2({
               <div className="flex justify-between items-center mb-4">
                 <h3 className="text-xl font-bold">Page Content Management</h3>
               </div>
-              {pagesQuery.isError && (
-                <QueryErrorState
-                  error={pagesQuery.error}
-                  title={pagesHaveSnapshot
-                    ? 'Page contents could not be refreshed. Showing the last loaded list.'
-                    : 'Page contents could not be loaded.'}
-                  isFetching={pagesQuery.isFetching}
-                  onRetry={() => { void pagesQuery.refetch(); }}
-                />
-              )}
               <div className="space-y-2">
-                {pagesQuery.isLoading && <p>Loading pages...</p>}
-                {pagesQuery.isSuccess && pages.length === 0 && (
-                  <p className="text-sm text-muted-foreground">No page contents are available.</p>
-                )}
-                {pagesHaveSnapshot && pages.map(page => (
+                {loading ? <p>Loading pages...</p> : pages.map(page => (
                   // ⬇️ 이 부분을 수정하여 중복된 버튼을 제거합니다. ⬇️
                   <div key={page.page_key} className="flex items-center justify-between p-2 border rounded-md">
                     <p className="font-semibold">
@@ -639,79 +583,30 @@ export function AdminPage2({
             <div>
               <div className="flex justify-between items-center mb-4">
                 <h3 className="text-xl font-bold">Popup Management</h3>
-                <Button
-                  disabled={!popupsHaveSnapshot || deleteStates.popups.pendingId !== null}
-                  onClick={() => setEditView({ type: 'popup' })}
-                >
-                  Add New Popup
-                </Button>
+                <Button onClick={() => setEditView({ type: 'popup' })}>Add New Popup</Button>
               </div>
-              {popupsQuery.isError && (
-                <QueryErrorState
-                  error={popupsQuery.error}
-                  title={popupsHaveSnapshot
-                    ? 'Popups could not be refreshed. Showing the last loaded list.'
-                    : 'Popups could not be loaded.'}
-                  isFetching={popupsQuery.isFetching}
-                  onRetry={() => { void popupsQuery.refetch(); }}
-                />
-              )}
-              {deleteStates.popups.error !== null && (
-                <div className="mb-4">
-                  <ApiErrorNotice
-                    error={deleteStates.popups.error}
-                    title="The popup could not be deleted."
-                    audience="admin"
-                    showDetails
-                    compact
-                  />
-                </div>
-              )}
               <div className="space-y-2">
-                {popupsQuery.isLoading && <p>Loading popups...</p>}
-                {popupsQuery.isSuccess && popups.length === 0 && (
-                  <p className="text-sm text-muted-foreground">No popups have been registered.</p>
-                )}
-                {popupsHaveSnapshot && popups.map(popup => {
-                  const isDeleting = deleteStates.popups.pendingId === popup.id;
-                  const hasPendingDelete = deleteStates.popups.pendingId !== null;
-
-                  return (
-                    <div
-                      key={popup.id}
-                      className="grid grid-cols-1 gap-3 rounded-md border p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-start">
-                          <span className="block max-w-full whitespace-normal break-words text-sm font-semibold leading-6 sm:max-w-[28rem] sm:text-base">
-                            {popup.title}
-                          </span>
-                          <Badge variant={popup.is_active ? 'default' : 'outline'} className="shrink-0 sm:mt-1">
-                            {popup.is_active ? 'Active' : 'Inactive'}
-                          </Badge>
-                        </div>
-                      </div>
-                      <div className="flex shrink-0 gap-2 sm:justify-end">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={hasPendingDelete}
-                          onClick={() => setEditView({ type: 'popup', id: popup.id })}
-                        >
-                          Edit
-                        </Button>
-                        <Button
-                          variant="destructive"
-                          size="sm"
-                          disabled={hasPendingDelete}
-                          onClick={() => { void handleDeletePopup(popup.id); }}
-                        >
-                          {isDeleting ? 'Deleting...' : 'Delete'}
-                        </Button>
+                {loading ? <p>Loading popups...</p> : popups.map(popup => (
+                  <div
+                    key={popup.id}
+                    className="grid grid-cols-1 gap-3 rounded-md border p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-start">
+                        <span className="block max-w-full whitespace-normal break-words text-sm font-semibold leading-6 sm:max-w-[28rem] sm:text-base">
+                          {popup.title}
+                        </span>
+                        <Badge variant={popup.is_active ? 'default' : 'outline'} className="shrink-0 sm:mt-1">
+                          {popup.is_active ? 'Active' : 'Inactive'}
+                        </Badge>
                       </div>
                     </div>
-                  );
-                })}
+                    <div className="flex shrink-0 gap-2 sm:justify-end">
+                      <Button variant="outline" size="sm" onClick={() => setEditView({ type: 'popup', id: popup.id })}>Edit</Button>
+                      <Button variant="destructive" size="sm" onClick={() => handleDeletePopup(popup.id)}>Delete</Button>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           )}

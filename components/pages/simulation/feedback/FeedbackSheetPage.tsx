@@ -57,7 +57,6 @@ import {
   type FeedbackFormRow,
 } from '@/lib/api/feedbackForms';
 import { getErrorMessage } from '@/lib/cmsUtils';
-import { getCompleteCollectionQueryOptions } from '@/lib/queryPolicies';
 import { cn } from '@/lib/utils';
 import { useServerDraftReconciliation } from '@/hooks/useServerDraftReconciliation';
 
@@ -440,11 +439,10 @@ export function FeedbackSheetPage({
     setPendingAction(null);
   }, []);
 
-  const formsQueryKey = buildFeedbackFormQueryKeys.allForms();
   const formsQuery = useQuery({
-    queryKey: formsQueryKey,
+    queryKey: buildFeedbackFormQueryKeys.allForms(),
     queryFn: listAllFeedbackForms,
-    ...getCompleteCollectionQueryOptions(queryClient.getQueryState(formsQueryKey)?.error),
+    ...FEEDBACK_MUTABLE_QUERY_OPTIONS,
     enabled: canUseFeedback,
   });
   const forms = useMemo(() => formsQuery.data ?? [], [formsQuery.data]);
@@ -460,14 +458,10 @@ export function FeedbackSheetPage({
     () => ({ jobId: activeJobId || undefined }),
     [activeJobId],
   );
-  const rowsQueryKey = buildFeedbackFormQueryKeys.allRows(
-    selectedFormId ?? '',
-    rowQueryParams,
-  );
   const rowsQuery = useQuery({
-    queryKey: rowsQueryKey,
+    queryKey: buildFeedbackFormQueryKeys.allRows(selectedFormId ?? '', rowQueryParams),
     queryFn: () => listAllFeedbackFormRows(selectedFormId ?? '', rowQueryParams),
-    ...getCompleteCollectionQueryOptions(queryClient.getQueryState(rowsQueryKey)?.error),
+    ...FEEDBACK_MUTABLE_QUERY_OPTIONS,
     enabled: canUseFeedback && !!selectedFormId,
   });
   const rows = useMemo(() => rowsQuery.data ?? [], [rowsQuery.data]);
