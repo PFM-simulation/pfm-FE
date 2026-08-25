@@ -491,7 +491,7 @@ export async function getJobLogUpdates(
   return parseJobLogUpdateResponse(payload);
 }
 
-/** Reads the current number of complete Lab log sections. */
+/** Reads the current number of addressable Lab log sections. */
 export async function getJobLogSectionCount(
   jobId: string,
   requestOptions?: JobReadRequestOptions,

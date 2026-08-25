@@ -20,7 +20,7 @@ export interface JobLogMemoryCacheEntry {
   jobId: string;
   sectionsById: Map<string, CachedJobLogSection>;
   sectionIdsByIndex: Map<number, string>;
-  totalCompleteSections: number | null;
+  totalSections: number | null;
   latestSectionIndex: number | null;
   isSnapshotReady: boolean;
 }
@@ -90,7 +90,7 @@ export function getJobLogMemoryCache(jobId: string): JobLogMemoryCacheEntry {
     jobId,
     sectionsById: new Map(),
     sectionIdsByIndex: new Map(),
-    totalCompleteSections: null,
+    totalSections: null,
     latestSectionIndex: null,
     isSnapshotReady: false,
   };
@@ -102,14 +102,16 @@ export function getJobLogMemoryCache(jobId: string): JobLogMemoryCacheEntry {
 export function cacheLatestJobLogSection(
   entry: JobLogMemoryCacheEntry,
   snapshot: JobLogSectionResponse,
-  totalCompleteSections: number,
+  totalSections: number,
 ): boolean {
-  const previousTotalCompleteSections = entry.totalCompleteSections;
+  if (totalSections === 0 || snapshot.section !== totalSections - 1) return false;
+
+  const previousTotalSections = entry.totalSections;
   const mappedLatestSectionId = entry.sectionIdsByIndex.get(snapshot.section);
   if (
     (
-      previousTotalCompleteSections !== null
-      && totalCompleteSections < previousTotalCompleteSections
+      previousTotalSections !== null
+      && totalSections < previousTotalSections
     )
     || (
       mappedLatestSectionId !== undefined
@@ -119,7 +121,7 @@ export function cacheLatestJobLogSection(
     clearCachedSections(entry);
   }
 
-  entry.totalCompleteSections = totalCompleteSections;
+  entry.totalSections = totalSections;
   entry.latestSectionIndex = snapshot.section;
   return cacheSectionAtStableIndex(entry, snapshot);
 }
@@ -134,7 +136,7 @@ export function cacheJobLogSection(
 /** Clears an invalidated upstream log snapshot while retaining the Job key. */
 export function resetJobLogMemoryCache(entry: JobLogMemoryCacheEntry): void {
   clearCachedSections(entry);
-  entry.totalCompleteSections = null;
+  entry.totalSections = null;
   entry.isSnapshotReady = false;
 }
 
@@ -155,7 +157,7 @@ export function markJobLogSnapshotEmpty(
   entry: JobLogMemoryCacheEntry,
 ): void {
   clearCachedSections(entry);
-  entry.totalCompleteSections = 0;
+  entry.totalSections = 0;
   entry.isSnapshotReady = true;
 }
 
@@ -262,7 +264,7 @@ export function readJobLogViewModel(
   if (!entry.isSnapshotReady) return null;
   const latestSectionIndex = entry.latestSectionIndex;
   if (latestSectionIndex === null) {
-    return entry.totalCompleteSections === 0
+    return entry.totalSections === 0
       ? {
           jobId: entry.jobId,
           log: '',

@@ -650,7 +650,8 @@ count를 직접 읽는다. Adapter는 root DTO와 문서화된 `append` event를
 
 - 인증과 Job identity mapping은 위 endpoint와 같다. Query와 body는 없다.
 - Exact `200` response는 `{ "total_sections": integer }` 한 필드이며 값은 `0..`이다.
-  로그가 없거나 비어 있으면 `0`이다.
+  이는 조회 가능한 section 개수이므로 유효한 section query 범위는
+  `0..total_sections-1`이다. 로그가 없거나 비어 있으면 `0`이다.
 - API 서버는 section count를 DB나 memory에 cache하지 않고 매 요청마다 Lab을 조회한다.
 
 #### 현재 frontend section 조립과 조회 정책
@@ -658,20 +659,19 @@ count를 직접 읽는다. Adapter는 root DTO와 문서화된 `append` event를
 - 표시 대상은 현재 active workflow Job을 우선하고, 없으면 현재 Simulation의 최신 active Job을
   사용한다. Active Job이 없을 때만 선택 Result의 Job, 선택 Job, workflow 또는 최신 Job으로
   fallback한다.
-- Panel을 열거나 수동 새로고침하면 `/log/sections` → 가장 큰 최신 section 후보 → `/log/sections`
-  순으로 읽고 전후 count가 같은 snapshot만 ready cache로 게시한다. `total_sections`가 완료 section
-  수인 계약도 지원하기 위해 먼저 `section=total_sections`의 실행 중 section을 조회하고, 없으면
-  `section=total_sections-1`을 최신 완료 section으로 사용한다. 두 count가 다르면 최대 두 번 bootstrap을
-  다시 시작한다. 대상이 active Job이면 bootstrap 완료 3초 뒤 최신 snapshot의 opaque cursor를 조회하는
-  completion-based polling을 사용한다. 중첩 polling 요청은 만들지 않으며 inactive fallback Job은 자동
-  polling하지 않는다.
-- 선택한 Job의 Lab 작업 ID가 아직 없어서 `409 LAB_JOB_ID_REQUIRED`가 발생하거나, section count가
-  `0`인 상태에서 current section이 `404`이면 실패가 아니라 `totalLines=0`인 정상 empty snapshot으로
-  게시한다. Active Job은 empty 상태에서도 3초 follow를 유지해 로그 section이 생성되면 같은 bootstrap
-  경로로 실제 원문을 교체한다. `401|403`, contract 오류와 그 밖의 upstream 실패는 empty로 낮추지 않는다.
+- Panel을 열거나 수동 새로고침하면 `/log/sections` → `section=total_sections-1` →
+  `/log/sections` 순으로 읽고 전후 count가 같은 snapshot만 ready cache로 게시한다.
+  `total_sections=0`이면 section endpoint를 호출하지 않고 count를 한 번 더 확인한 뒤 정상 empty
+  snapshot으로 게시한다. 두 count가 다르면 최대 두 번 bootstrap을 다시 시작한다. 대상이 active
+  Job이면 bootstrap 완료 3초 뒤 최신 snapshot의 opaque cursor를 조회하는 completion-based polling을
+  사용한다. 중첩 polling 요청은 만들지 않으며 inactive fallback Job은 자동 polling하지 않는다.
+- 선택한 Job의 Lab 작업 ID가 아직 없어서 `409 LAB_JOB_ID_REQUIRED`가 발생하거나 section count가
+  안정적으로 `0`이면 실패가 아니라 `totalLines=0`인 정상 empty snapshot으로 게시한다. Active Job은
+  empty 상태에서도 3초 follow를 유지해 로그 section이 생성되면 같은 bootstrap 경로로 실제 원문을
+  교체한다. `401|403`, contract 오류와 그 밖의 upstream 실패는 empty로 낮추지 않는다.
 - Cursor batch가 `append` event만 포함하면 배열 순서대로 stable `section_id`의 기존 본문 끝에
   `content`를 그대로 붙이고 `total_lines`, `revision`, cursor를 갱신한다. 선행 newline은 제거하거나
-  재생성하지 않는다. Append에서 `complete=true`로 전환되면 완결 section count도 변하므로 event를
+  재생성하지 않는다. Append에서 `complete=true`로 전환되면 조회 가능 section count가 바뀔 수 있으므로 event를
   직접 적용하지 않고 full snapshot으로 복구한다. 동일 section의 낮거나 같은 revision, 줄 수 감소
   또는 identity 불일치도 append하지 않는다.
 - `has_more=true`이면 3초를 기다리지 않고 non-null `next_cursor`로 backlog를 즉시 이어서 읽는다.
@@ -689,7 +689,7 @@ count를 직접 읽는다. Adapter는 root DTO와 문서화된 `append` event를
 - 사용자가 viewport 맨 위에 도달하면 잠시 과거 로그 loading 상태를 표시하고 다음 과거 section을
   현재 최소 section보다 하나 작은 번호부터 같은 50줄 정책으로 추가한다. 원문을 prepend한 뒤 이전
   `scrollHeight` 차이를 반영해 읽던 위치를 보존하며 section `0`에 도달하면 과거 조회를 종료한다.
-- 모든 조회 완료 section은 Job UUID별 탭 메모리 `Map`에 저장한다. 안정적인 `section_id`를 cache
+- 조회한 모든 section은 Job UUID별 탭 메모리 `Map`에 저장한다. 안정적인 `section_id`를 cache
   identity로 쓰고, 숫자 section은 오래된 `0`부터 최신 방향으로 증가하는 stable index mapping으로
   관리한다. Cache와 로그 원문은 새로고침 전까지만 유지하며 `sessionStorage`, `localStorage`,
   IndexedDB에는 저장하지 않는다.
