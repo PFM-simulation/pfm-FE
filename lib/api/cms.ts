@@ -1,5 +1,4 @@
 import { ApiError, apiRequest, publicApiRequest } from '../apiClient';
-import { collectStableCmsTraversal } from './cmsStableTraversal';
 import { encodePathSegment, withQuery } from './http';
 
 export type CmsResourceName =

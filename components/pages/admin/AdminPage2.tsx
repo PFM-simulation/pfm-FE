@@ -6,7 +6,6 @@ import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { CmsImage } from '@/components/cms/CmsImage';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { deleteCmsRecord } from '@/lib/api/cms';
 import { EditMemberPage } from '@/components/pages/cms/EditMemberPage';
 import { EditAlumniPage } from '@/components/pages/cms/EditAlumniPage';
 import {
@@ -31,6 +30,7 @@ import {
   useCmsPagesQuery,
   useOptionalCmsPageContentQuery,
 } from '@/hooks/useCmsQueries';
+import { useCmsRecordDelete } from '@/components/pages/admin/useCmsRecordDelete';
 
 type ContentView = 'members' | 'emeritus' | 'alumni' | 'pages' | 'popups';
 type EditView =
@@ -565,7 +565,8 @@ export function AdminPage2({
                 <h3 className="text-xl font-bold">Page Content Management</h3>
               </div>
               <div className="space-y-2">
-                {loading ? <p>Loading pages...</p> : pages.map(page => (
+                {pagesQuery.isLoading && <p>Loading pages...</p>}
+                {pagesHaveSnapshot && pages.map(page => (
                   // ⬇️ 이 부분을 수정하여 중복된 버튼을 제거합니다. ⬇️
                   <div key={page.page_key} className="flex items-center justify-between p-2 border rounded-md">
                     <p className="font-semibold">
@@ -586,7 +587,8 @@ export function AdminPage2({
                 <Button onClick={() => setEditView({ type: 'popup' })}>Add New Popup</Button>
               </div>
               <div className="space-y-2">
-                {loading ? <p>Loading popups...</p> : popups.map(popup => (
+                {popupsQuery.isLoading && <p>Loading popups...</p>}
+                {popupsHaveSnapshot && popups.map(popup => (
                   <div
                     key={popup.id}
                     className="grid grid-cols-1 gap-3 rounded-md border p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start"
