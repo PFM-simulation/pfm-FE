@@ -12,24 +12,19 @@ import {
 } from '@/lib/api/jobs';
 import {
   appendLatestJobLogEvents,
-  cacheJobLogSection,
-  cacheLatestJobLogSection,
-  getCachedJobLogSectionLineCount,
   getLatestJobLogCursor,
-  getLatestLoadedJobLogSectionIndex,
   getJobLogMemoryCache,
   getNextOlderJobLogSectionIndex,
-  hasCachedJobLogSection,
   hasOlderJobLogSections,
-  JOB_LOG_PAGE_LINE_COUNT,
-  markJobLogSnapshotEmpty,
-  markJobLogSnapshotPending,
-  markJobLogSnapshotReady,
   readJobLogViewModel,
   resetJobLogMemoryCache,
   type JobLogMemoryCacheEntry,
   type JobLogViewModel,
 } from './jobLogMemoryCache';
+import {
+  loadJobLogLineWindow,
+  synchronizeJobLogSnapshot,
+} from './jobLogSnapshotService';
 
 interface UseJobLogOptions {
   jobId: string | null;
@@ -70,131 +65,9 @@ const INITIAL_JOB_LOG_STATE: JobLogInternalState = {
 
 const JOB_LOG_POLL_INTERVAL_MS = 3_000;
 const JOB_LOG_MAX_CURSOR_BATCHES_PER_SYNC = 100;
-const JOB_LOG_MAX_SNAPSHOT_ATTEMPTS = 2;
-
-type ReadSection = (sectionIndex: number) => Promise<JobLogSectionResponse>;
-type ReadSectionCount = () => Promise<number>;
 type ReadUpdates = (cursor: string) => Promise<JobLogUpdateResponse>;
 type JobLogReadReason = 'initial' | 'poll' | 'manual';
 type JobLogCursorSyncResult = 'applied' | 'resync' | 'reset';
-
-async function loadJobLogLineWindow(
-  cache: JobLogMemoryCacheEntry,
-  startSectionIndex: number,
-  readSection: ReadSection,
-): Promise<boolean> {
-  let loadedLineCount = 0;
-  let sectionIndex = startSectionIndex;
-
-  while (
-    sectionIndex >= 0
-    && loadedLineCount < JOB_LOG_PAGE_LINE_COUNT
-  ) {
-    const cachedLineCount = getCachedJobLogSectionLineCount(cache, sectionIndex);
-    if (cachedLineCount !== null) {
-      loadedLineCount += cachedLineCount;
-    } else {
-      const snapshot = await readSection(sectionIndex);
-      if (!cacheJobLogSection(cache, snapshot)) return false;
-      loadedLineCount += snapshot.total_lines;
-    }
-    sectionIndex -= 1;
-  }
-  return true;
-}
-
-async function loadNewerJobLogSectionGap(
-  cache: JobLogMemoryCacheEntry,
-  previousLatestSectionIndex: number,
-  latestSectionIndex: number,
-  readSection: ReadSection,
-): Promise<boolean> {
-  for (
-    let sectionIndex = previousLatestSectionIndex + 1;
-    sectionIndex < latestSectionIndex;
-    sectionIndex += 1
-  ) {
-    if (getCachedJobLogSectionLineCount(cache, sectionIndex) !== null) continue;
-    const snapshot = await readSection(sectionIndex);
-    if (!cacheJobLogSection(cache, snapshot)) return false;
-  }
-  return true;
-}
-
-async function synchronizeJobLogSnapshot(
-  cache: JobLogMemoryCacheEntry,
-  readSectionCount: ReadSectionCount,
-  readSection: ReadSection,
-): Promise<void> {
-  markJobLogSnapshotPending(cache);
-
-  for (
-    let attempt = 0;
-    attempt < JOB_LOG_MAX_SNAPSHOT_ATTEMPTS;
-    attempt += 1
-  ) {
-    // A section rollover changes the count. Reading the count on both sides
-    // prevents pairing a latest section with stale upper bounds.
-    let countBeforeCurrent: number;
-    try {
-      countBeforeCurrent = await readSectionCount();
-    } catch (error) {
-      if (isJobLogUnavailableError(error)) {
-        markJobLogSnapshotEmpty(cache);
-        return;
-      }
-      throw error;
-    }
-
-    if (countBeforeCurrent === 0) {
-      let confirmedEmptyCount: number;
-      try {
-        confirmedEmptyCount = await readSectionCount();
-      } catch (error) {
-        if (!isJobLogUnavailableError(error)) throw error;
-        markJobLogSnapshotEmpty(cache);
-        return;
-      }
-      if (confirmedEmptyCount !== 0) continue;
-      markJobLogSnapshotEmpty(cache);
-      return;
-    }
-
-    const currentSection = await readSection(countBeforeCurrent - 1);
-    const countAfterCurrent = await readSectionCount();
-    if (countBeforeCurrent !== countAfterCurrent) continue;
-
-    const previousLatestSectionIndex = getLatestLoadedJobLogSectionIndex(cache);
-    const cachedCurrent = cacheLatestJobLogSection(
-      cache,
-      currentSection,
-      countAfterCurrent,
-    );
-    const retainedPreviousLatest = previousLatestSectionIndex !== null
-      && hasCachedJobLogSection(cache, previousLatestSectionIndex);
-    const loadedNewerGap = cachedCurrent && (
-      !retainedPreviousLatest
-      || previousLatestSectionIndex >= currentSection.section
-      || await loadNewerJobLogSectionGap(
-        cache,
-        previousLatestSectionIndex,
-        currentSection.section,
-        readSection,
-      )
-    );
-    const loadedWindow = loadedNewerGap && await loadJobLogLineWindow(
-      cache,
-      currentSection.section,
-      readSection,
-    );
-    if (loadedWindow) {
-      markJobLogSnapshotReady(cache);
-      return;
-    }
-  }
-
-  throw new Error('job log section indices changed while synchronizing.');
-}
 
 async function synchronizeJobLogCursor(
   cache: JobLogMemoryCacheEntry,
@@ -343,6 +216,7 @@ export function useJobLog({
 
     const requestPromise = (async () => {
       let cursorSyncResult: JobLogCursorSyncResult = 'resync';
+      let snapshotOlderError: unknown | null | undefined;
       const currentCursor = reason === 'poll'
         ? getLatestJobLogCursor(cache)
         : null;
@@ -372,11 +246,13 @@ export function useJobLog({
         }));
       }
       if (cursorSyncResult !== 'applied') {
-        await synchronizeJobLogSnapshot(
+        const snapshotResult = await synchronizeJobLogSnapshot(
           cache,
           readSectionCount,
           readSection,
+          isJobLogUnavailableError,
         );
+        snapshotOlderError = snapshotResult.olderError;
       }
 
       if (
@@ -388,6 +264,9 @@ export function useJobLog({
         ...current,
         data: readJobLogViewModel(cache),
         error: null,
+        olderError: snapshotOlderError === undefined
+          ? current.olderError
+          : snapshotOlderError,
         isLoading: false,
         isRefreshing: false,
         hasOlder: hasOlderJobLogSections(cache),
