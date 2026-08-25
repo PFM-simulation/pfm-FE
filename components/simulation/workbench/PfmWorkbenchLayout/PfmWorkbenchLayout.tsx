@@ -6,8 +6,8 @@ import { createPortal } from 'react-dom';
 import {
   GripHorizontal,
   GripVertical,
+  Menu,
   PanelLeftClose,
-  PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
 } from 'lucide-react';
@@ -17,6 +17,11 @@ import { Button } from '@/components/ui/button';
 import { useApplyCssVariables } from '@/hooks/useCssVariables';
 import { cn } from '@/lib/utils';
 import styles from './PfmWorkbenchLayout.module.css';
+import {
+  readWorkbenchDisclosurePreference,
+  WORKBENCH_DISCLOSURE_KEYS,
+  writeWorkbenchDisclosurePreference,
+} from '../workbenchPreferencesStorage';
 
 interface PfmWorkbenchLayoutProps {
   workspaceTitle: string;
@@ -38,6 +43,7 @@ interface CompactSidebarToggleAnchor {
 
 const DEFAULT_SIDEBAR_WIDTH = 336;
 const MIN_SIDEBAR_WIDTH = 240;
+const MAX_SIDEBAR_WIDTH = 512;
 const DEFAULT_CONTEXT_WIDTH = 330;
 const MIN_CONTEXT_WIDTH = 260;
 const WORKBENCH_MAIN_MIN_WIDTH = 420;
@@ -89,17 +95,11 @@ function getFocusableElements(container: HTMLElement | null): HTMLElement[] {
 }
 
 function getGridTemplateColumns(
-  isSidebarOpen: boolean,
   isContextOpen: boolean,
-  sidebarWidth: number,
   contextWidth: number,
   isMainStageSnapped: boolean,
 ) {
   const columns: string[] = [];
-
-  if (isSidebarOpen) {
-    columns.push(`${sidebarWidth}px`, `${WORKBENCH_RESIZE_HANDLE_WIDTH}px`);
-  }
 
   columns.push(isMainStageSnapped ? '0px' : `minmax(${WORKBENCH_MAIN_MIN_WIDTH}px,1fr)`);
 
@@ -137,7 +137,6 @@ export function PfmWorkbenchLayout({
   const previousContextOpenRef = useRef(false);
   const previousSidebarSelectionSignalRef = useRef(sidebarSelectionSignal);
   const focusWorkspaceAfterSidebarSelectionRef = useRef(false);
-  const sidebarWidthRef = useRef(DEFAULT_SIDEBAR_WIDTH);
   const contextWidthRef = useRef(DEFAULT_CONTEXT_WIDTH);
   const mainStageSnapOwnerRef = useRef<WorkbenchResizablePanel | null>(null);
   const panelResizeDragRef = useRef<{
@@ -156,7 +155,13 @@ export function PfmWorkbenchLayout({
     startY: number;
     startHeight: number;
   } | null>(null);
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const sidebarOverlayResizeDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startWidth: number;
+  } | null>(null);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isSidebarManuallyOpened, setIsSidebarManuallyOpened] = useState(false);
   const [isContextOpen, setIsContextOpen] = useState(true);
   const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_SIDEBAR_WIDTH);
   const [contextWidth, setContextWidth] = useState(DEFAULT_CONTEXT_WIDTH);
@@ -167,7 +172,6 @@ export function PfmWorkbenchLayout({
   const [isCompactLayout, setIsCompactLayout] = useState(false);
   const [isLayoutReady, setIsLayoutReady] = useState(false);
   const [compactSidebarToggleAnchor, setCompactSidebarToggleAnchor] = useState<CompactSidebarToggleAnchor | null>(null);
-  sidebarWidthRef.current = sidebarWidth;
   contextWidthRef.current = contextWidth;
   mainStageSnapOwnerRef.current = mainStageSnapOwner;
   const isCompactDrawerOpen = isCompactLayout && (isSidebarOpen || isContextOpen);
@@ -206,13 +210,23 @@ export function PfmWorkbenchLayout({
 
   const gridTemplateColumns = useMemo(() => (
     getGridTemplateColumns(
-      isSidebarOpen,
       isContextOpen,
-      sidebarWidth,
       contextWidth,
       isMainStageSnapped,
     )
-  ), [contextWidth, isContextOpen, isMainStageSnapped, isSidebarOpen, sidebarWidth]);
+  ), [contextWidth, isContextOpen, isMainStageSnapped]);
+
+  const getSidebarOverlayWidthLimit = useCallback(() => {
+    const gridWidth = renderedGridWidth
+      || workbenchGridRef.current?.getBoundingClientRect().width
+      || 0;
+    if (gridWidth <= 0) return MAX_SIDEBAR_WIDTH;
+
+    return Math.max(
+      MIN_SIDEBAR_WIDTH,
+      Math.min(MAX_SIDEBAR_WIDTH, gridWidth - 44),
+    );
+  }, [renderedGridWidth]);
 
   const getPanelWidthLimit = useCallback((
     panel: WorkbenchResizablePanel,
@@ -222,20 +236,20 @@ export function PfmWorkbenchLayout({
     const gridWidth = renderedGridWidth
       || workbenchGridRef.current?.getBoundingClientRect().width
       || 0;
-    const currentPanelWidth = panel === 'sidebar' ? sidebarWidth : contextWidth;
-    const otherPanelWidth = otherPanelWidthOverride ?? (panel === 'sidebar'
-      ? (isContextOpen ? contextWidth : 0)
-      : (isSidebarOpen ? sidebarWidth : 0));
-    const activeHandleCount = Number(isSidebarOpen) + Number(isContextOpen);
+    if (panel === 'sidebar') return getSidebarOverlayWidthLimit();
+
+    const currentPanelWidth = contextWidth;
+    const otherPanelWidth = otherPanelWidthOverride ?? 0;
+    const activeHandleCount = Number(isContextOpen);
     const handleWidth = activeHandleCount * WORKBENCH_RESIZE_HANDLE_WIDTH;
     const mainStageWidth = reserveMainStage ? WORKBENCH_MAIN_MIN_WIDTH : 0;
     const availableWidth = gridWidth - otherPanelWidth - handleWidth - mainStageWidth;
-    const minWidth = panel === 'sidebar' ? MIN_SIDEBAR_WIDTH : MIN_CONTEXT_WIDTH;
+    const minWidth = MIN_CONTEXT_WIDTH;
 
     if (gridWidth <= 0) return Math.max(minWidth, currentPanelWidth);
 
     return Math.max(minWidth, availableWidth);
-  }, [contextWidth, isContextOpen, isSidebarOpen, renderedGridWidth, sidebarWidth]);
+  }, [contextWidth, getSidebarOverlayWidthLimit, isContextOpen, renderedGridWidth]);
 
   const setPanelWidth = useCallback((
     panel: WorkbenchResizablePanel,
@@ -246,7 +260,7 @@ export function PfmWorkbenchLayout({
       setSidebarWidth(clampPanelWidth(
         width,
         MIN_SIDEBAR_WIDTH,
-        getPanelWidthLimit('sidebar', reserveMainStage),
+        getSidebarOverlayWidthLimit(),
       ));
       return;
     }
@@ -256,7 +270,77 @@ export function PfmWorkbenchLayout({
       MIN_CONTEXT_WIDTH,
       getPanelWidthLimit('context', reserveMainStage),
     ));
-  }, [getPanelWidthLimit]);
+  }, [getPanelWidthLimit, getSidebarOverlayWidthLimit]);
+
+  const updateSidebarOverlayWidth = useCallback((width: number) => {
+    setSidebarWidth(clampPanelWidth(
+      width,
+      MIN_SIDEBAR_WIDTH,
+      getSidebarOverlayWidthLimit(),
+    ));
+  }, [getSidebarOverlayWidthLimit]);
+
+  const handleSidebarOverlayResizePointerDown = useCallback((
+    event: PointerEvent<HTMLButtonElement>,
+  ) => {
+    event.preventDefault();
+    event.currentTarget.focus();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    sidebarOverlayResizeDragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startWidth: sidebarPanelRef.current?.getBoundingClientRect().width || sidebarWidth,
+    };
+  }, [sidebarWidth]);
+
+  const handleSidebarOverlayResizePointerMove = useCallback((
+    event: PointerEvent<HTMLButtonElement>,
+  ) => {
+    const dragState = sidebarOverlayResizeDragRef.current;
+    if (!dragState || dragState.pointerId !== event.pointerId) return;
+
+    event.preventDefault();
+    updateSidebarOverlayWidth(dragState.startWidth + event.clientX - dragState.startX);
+  }, [updateSidebarOverlayWidth]);
+
+  const handleSidebarOverlayResizePointerEnd = useCallback((
+    event: PointerEvent<HTMLButtonElement>,
+  ) => {
+    const dragState = sidebarOverlayResizeDragRef.current;
+    if (!dragState || dragState.pointerId !== event.pointerId) return;
+
+    sidebarOverlayResizeDragRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  }, []);
+
+  const handleSidebarOverlayResizeKeyDown = useCallback((
+    event: KeyboardEvent<HTMLButtonElement>,
+  ) => {
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      updateSidebarOverlayWidth(sidebarWidth - WORKBENCH_PANEL_WIDTH_KEYBOARD_STEP);
+      return;
+    }
+
+    if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      updateSidebarOverlayWidth(sidebarWidth + WORKBENCH_PANEL_WIDTH_KEYBOARD_STEP);
+      return;
+    }
+
+    if (event.key === 'Home') {
+      event.preventDefault();
+      updateSidebarOverlayWidth(MIN_SIDEBAR_WIDTH);
+      return;
+    }
+
+    if (event.key === 'End') {
+      event.preventDefault();
+      updateSidebarOverlayWidth(getSidebarOverlayWidthLimit());
+    }
+  }, [getSidebarOverlayWidthLimit, sidebarWidth, updateSidebarOverlayWidth]);
 
   const commitPanelWidths = useCallback((
     panel: WorkbenchResizablePanel,
@@ -277,83 +361,55 @@ export function PfmWorkbenchLayout({
     panel: WorkbenchResizablePanel,
     requestedPanelWidth: number,
   ) => {
+    if (panel === 'sidebar') {
+      setMainStageSnapOwner(null);
+      updateSidebarOverlayWidth(requestedPanelWidth);
+      return;
+    }
+
     const gridWidth = renderedGridWidth
       || workbenchGridRef.current?.getBoundingClientRect().width
       || 0;
-    const activeHandleCount = Number(isSidebarOpen) + Number(isContextOpen);
+    const activeHandleCount = Number(isContextOpen);
     const panelBudget = Math.max(
       0,
       gridWidth - WORKBENCH_MAIN_MIN_WIDTH - (activeHandleCount * WORKBENCH_RESIZE_HANDLE_WIDTH),
     );
-    const panelMinWidth = panel === 'sidebar' ? MIN_SIDEBAR_WIDTH : MIN_CONTEXT_WIDTH;
-    const isOtherPanelOpen = panel === 'sidebar' ? isContextOpen : isSidebarOpen;
-    const otherPanelMinWidth = panel === 'sidebar' ? MIN_CONTEXT_WIDTH : MIN_SIDEBAR_WIDTH;
-    const otherPanelWidth = panel === 'sidebar' ? contextWidth : sidebarWidth;
-    const nextOtherPanelWidth = isOtherPanelOpen
-      ? clampPanelWidth(otherPanelWidth, otherPanelMinWidth, panelBudget - panelMinWidth)
-      : undefined;
+    const panelMinWidth = MIN_CONTEXT_WIDTH;
     const nextPanelWidth = clampPanelWidth(
       requestedPanelWidth,
       panelMinWidth,
-      panelBudget - (nextOtherPanelWidth ?? 0),
+      panelBudget,
     );
 
     setMainStageSnapOwner(null);
-    commitPanelWidths(panel, nextPanelWidth, nextOtherPanelWidth);
+    commitPanelWidths(panel, nextPanelWidth);
   }, [
     commitPanelWidths,
-    contextWidth,
     isContextOpen,
-    isSidebarOpen,
     renderedGridWidth,
-    sidebarWidth,
+    updateSidebarOverlayWidth,
   ]);
 
   const reconcileSnappedPanelWidthsForOpenState = useCallback((
-    nextSidebarOpen: boolean,
+    _nextSidebarOpen: boolean,
     nextContextOpen: boolean,
   ) => {
-    if (mainStageSnapOwner === null) return;
-    const snapOwnerIsOpen = mainStageSnapOwner === 'sidebar'
-      ? nextSidebarOpen
-      : nextContextOpen;
-    if (!snapOwnerIsOpen) return;
+    if (mainStageSnapOwner !== 'context' || !nextContextOpen) return;
 
     const gridWidth = renderedGridWidth
       || workbenchGridRef.current?.getBoundingClientRect().width
       || 0;
     if (gridWidth <= 0) return;
 
-    const handleWidth = (Number(nextSidebarOpen) + Number(nextContextOpen))
-      * WORKBENCH_RESIZE_HANDLE_WIDTH;
-    const panelBudget = Math.max(0, gridWidth - handleWidth);
-
-    if (mainStageSnapOwner === 'sidebar') {
-      const nextContextWidth = nextContextOpen
-        ? clampPanelWidth(
-          contextWidth,
-          MIN_CONTEXT_WIDTH,
-          panelBudget - MIN_SIDEBAR_WIDTH,
-        )
-        : 0;
-      setSidebarWidth(Math.max(MIN_SIDEBAR_WIDTH, panelBudget - nextContextWidth));
-      if (nextContextOpen) setContextWidth(nextContextWidth);
-      return;
-    }
-
-    const nextSidebarWidth = nextSidebarOpen
-      ? clampPanelWidth(
-        sidebarWidth,
-        MIN_SIDEBAR_WIDTH,
-        panelBudget - MIN_CONTEXT_WIDTH,
-      )
-      : 0;
-    setContextWidth(Math.max(MIN_CONTEXT_WIDTH, panelBudget - nextSidebarWidth));
-    if (nextSidebarOpen) setSidebarWidth(nextSidebarWidth);
-  }, [contextWidth, mainStageSnapOwner, renderedGridWidth, sidebarWidth]);
+    setContextWidth(Math.max(
+      MIN_CONTEXT_WIDTH,
+      gridWidth - WORKBENCH_RESIZE_HANDLE_WIDTH,
+    ));
+  }, [mainStageSnapOwner, renderedGridWidth]);
 
   const reconcileVisiblePanelWidthsForOpenState = useCallback((
-    nextSidebarOpen: boolean,
+    _nextSidebarOpen: boolean,
     nextContextOpen: boolean,
   ) => {
     const gridWidth = renderedGridWidth
@@ -361,36 +417,11 @@ export function PfmWorkbenchLayout({
       || 0;
     if (gridWidth <= 0) return;
 
-    const handleWidth = (Number(nextSidebarOpen) + Number(nextContextOpen))
-      * WORKBENCH_RESIZE_HANDLE_WIDTH;
+    const handleWidth = Number(nextContextOpen) * WORKBENCH_RESIZE_HANDLE_WIDTH;
     const panelBudget = Math.max(
       0,
       gridWidth - WORKBENCH_MAIN_MIN_WIDTH - handleWidth,
     );
-
-    if (nextSidebarOpen && nextContextOpen) {
-      const nextSidebarWidth = clampPanelWidth(
-        sidebarWidth,
-        MIN_SIDEBAR_WIDTH,
-        panelBudget - MIN_CONTEXT_WIDTH,
-      );
-      const nextContextWidth = clampPanelWidth(
-        contextWidth,
-        MIN_CONTEXT_WIDTH,
-        panelBudget - nextSidebarWidth,
-      );
-      setSidebarWidth(nextSidebarWidth);
-      setContextWidth(nextContextWidth);
-      return;
-    }
-
-    if (nextSidebarOpen) {
-      setSidebarWidth(clampPanelWidth(
-        sidebarWidth,
-        MIN_SIDEBAR_WIDTH,
-        panelBudget,
-      ));
-    }
 
     if (nextContextOpen) {
       setContextWidth(clampPanelWidth(
@@ -399,7 +430,7 @@ export function PfmWorkbenchLayout({
         panelBudget,
       ));
     }
-  }, [contextWidth, renderedGridWidth, sidebarWidth]);
+  }, [contextWidth, renderedGridWidth]);
 
   const handlePanelResizePointerDown = useCallback((
     panel: WorkbenchResizablePanel,
@@ -413,21 +444,20 @@ export function PfmWorkbenchLayout({
     const startWidth = panel === 'sidebar' ? startSidebarWidth : startContextWidth;
     const startOtherWidth = panel === 'sidebar'
       ? (isContextOpen ? startContextWidth : 0)
-      : (isSidebarOpen ? startSidebarWidth : 0);
+      : 0;
     const gridWidth = renderedGridWidth
       || workbenchGridRef.current?.getBoundingClientRect().width
       || 0;
-    const activeHandleCount = Number(isSidebarOpen) + Number(isContextOpen);
+    const activeHandleCount = Number(isContextOpen);
     const startMainStageWidth = Math.max(
       0,
       gridWidth
-        - (isSidebarOpen ? startSidebarWidth : 0)
         - (isContextOpen ? startContextWidth : 0)
         - (activeHandleCount * WORKBENCH_RESIZE_HANDLE_WIDTH),
     );
     const otherPanelMinimumWidth = panel === 'sidebar'
       ? (isContextOpen ? MIN_CONTEXT_WIDTH : 0)
-      : (isSidebarOpen ? MIN_SIDEBAR_WIDTH : 0);
+      : 0;
     panelResizeDragRef.current = {
       panel,
       pointerId: event.pointerId,
@@ -444,7 +474,6 @@ export function PfmWorkbenchLayout({
     getPanelWidthLimit,
     isContextOpen,
     isMainStageSnapped,
-    isSidebarOpen,
     mainStageSnapOwner,
     renderedGridWidth,
     sidebarWidth,
@@ -460,7 +489,7 @@ export function PfmWorkbenchLayout({
       ? dragState.startWidth + deltaX
       : dragState.startWidth - deltaX;
     const panelMinWidth = dragState.panel === 'sidebar' ? MIN_SIDEBAR_WIDTH : MIN_CONTEXT_WIDTH;
-    const isOtherPanelOpen = dragState.panel === 'sidebar' ? isContextOpen : isSidebarOpen;
+    const isOtherPanelOpen = dragState.panel === 'sidebar' && isContextOpen;
     const otherPanelMinWidth = dragState.panel === 'sidebar' ? MIN_CONTEXT_WIDTH : MIN_SIDEBAR_WIDTH;
 
     // Visible main: hold it at 420px through the dead-zone, then jump the grid track to 0px.
@@ -586,7 +615,7 @@ export function PfmWorkbenchLayout({
       dragState.startWidth,
       isOtherPanelOpen ? dragState.startOtherWidth : undefined,
     );
-  }, [commitPanelWidths, isContextOpen, isSidebarOpen]);
+  }, [commitPanelWidths, isContextOpen]);
 
   const handlePanelResizePointerEnd = useCallback((event: PointerEvent<HTMLButtonElement>) => {
     const dragState = panelResizeDragRef.current;
@@ -604,7 +633,7 @@ export function PfmWorkbenchLayout({
   ) => {
     const currentWidth = panel === 'sidebar' ? sidebarWidth : contextWidth;
     const direction = panel === 'sidebar' ? 1 : -1;
-    const isOtherPanelOpen = panel === 'sidebar' ? isContextOpen : isSidebarOpen;
+    const isOtherPanelOpen = panel === 'sidebar' && isContextOpen;
     const otherPanelWidth = panel === 'sidebar' ? contextWidth : sidebarWidth;
     const otherPanelMinWidth = panel === 'sidebar' ? MIN_CONTEXT_WIDTH : MIN_SIDEBAR_WIDTH;
     const reservedOtherPanelWidth = isOtherPanelOpen ? otherPanelMinWidth : 0;
@@ -649,11 +678,10 @@ export function PfmWorkbenchLayout({
         const gridWidth = renderedGridWidth
           || workbenchGridRef.current?.getBoundingClientRect().width
           || 0;
-        const activeHandleCount = Number(isSidebarOpen) + Number(isContextOpen);
+        const activeHandleCount = Number(isContextOpen);
         const currentMainStageWidth = Math.max(
           0,
           gridWidth
-            - (isSidebarOpen ? sidebarWidth : 0)
             - (isContextOpen ? contextWidth : 0)
             - (activeHandleCount * WORKBENCH_RESIZE_HANDLE_WIDTH),
         );
@@ -718,7 +746,6 @@ export function PfmWorkbenchLayout({
     contextWidth,
     getPanelWidthLimit,
     isContextOpen,
-    isSidebarOpen,
     mainStageSnapOwner,
     renderedGridWidth,
     restoreMainStageWithPanelWidth,
@@ -785,6 +812,11 @@ export function PfmWorkbenchLayout({
 
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') {
+      setIsSidebarOpen(false);
+      setIsSidebarManuallyOpened(false);
+      setIsContextOpen(
+        readWorkbenchDisclosurePreference(WORKBENCH_DISCLOSURE_KEYS.rightSidebar) ?? true,
+      );
       setIsCompactLayout(false);
       setIsLayoutReady(true);
       return;
@@ -797,6 +829,7 @@ export function PfmWorkbenchLayout({
 
       if (previousIsCompactLayoutRef.current !== nextIsCompactLayout) {
         const activeElement = document.activeElement;
+        setIsSidebarManuallyOpened(false);
         previousSidebarOpenRef.current = false;
         previousContextOpenRef.current = false;
         if (nextIsCompactLayout) {
@@ -820,52 +853,34 @@ export function PfmWorkbenchLayout({
           }
         } else {
           const gridWidth = workbenchGridRef.current?.getBoundingClientRect().width || 0;
-          const snapOwner = mainStageSnapOwnerRef.current;
+          const snapOwner = mainStageSnapOwnerRef.current === 'context' ? 'context' : null;
+          if (mainStageSnapOwnerRef.current === 'sidebar') setMainStageSnapOwner(null);
           if (gridWidth > 0) {
             const panelBudget = Math.max(
               0,
-              gridWidth - (2 * WORKBENCH_RESIZE_HANDLE_WIDTH)
+              gridWidth - WORKBENCH_RESIZE_HANDLE_WIDTH
                 - (snapOwner === null ? WORKBENCH_MAIN_MIN_WIDTH : 0),
             );
-            if (snapOwner === 'sidebar') {
-              const nextContextWidth = clampPanelWidth(
-                contextWidthRef.current,
-                MIN_CONTEXT_WIDTH,
-                panelBudget - MIN_SIDEBAR_WIDTH,
-              );
-              setContextWidth(nextContextWidth);
-              setSidebarWidth(Math.max(MIN_SIDEBAR_WIDTH, panelBudget - nextContextWidth));
-            } else if (snapOwner === 'context') {
-              const nextSidebarWidth = clampPanelWidth(
-                sidebarWidthRef.current,
-                MIN_SIDEBAR_WIDTH,
-                panelBudget - MIN_CONTEXT_WIDTH,
-              );
-              setSidebarWidth(nextSidebarWidth);
-              setContextWidth(Math.max(MIN_CONTEXT_WIDTH, panelBudget - nextSidebarWidth));
+            if (snapOwner === 'context') {
+              setContextWidth(Math.max(MIN_CONTEXT_WIDTH, panelBudget));
             } else {
-              const nextSidebarWidth = clampPanelWidth(
-                sidebarWidthRef.current,
-                MIN_SIDEBAR_WIDTH,
-                panelBudget - MIN_CONTEXT_WIDTH,
-              );
-              const nextContextWidth = clampPanelWidth(
+              setContextWidth(clampPanelWidth(
                 contextWidthRef.current,
                 MIN_CONTEXT_WIDTH,
-                panelBudget - nextSidebarWidth,
-              );
-              setSidebarWidth(nextSidebarWidth);
-              setContextWidth(nextContextWidth);
+                panelBudget,
+              ));
             }
             setRenderedGridWidth(Math.round(gridWidth));
           }
-          setIsSidebarOpen(true);
-          setIsContextOpen(true);
+          setIsSidebarOpen(false);
+          setIsContextOpen(
+            readWorkbenchDisclosurePreference(WORKBENCH_DISCLOSURE_KEYS.rightSidebar) ?? true,
+          );
           const shouldMoveFocusBeforeMainStageSnap = snapOwner !== null
             && activeElement instanceof HTMLElement
             && mainStageRef.current?.contains(activeElement);
           if (shouldMoveFocusBeforeMainStageSnap) {
-            (snapOwner === 'sidebar' ? sidebarTriggerRef : contextTriggerRef).current?.focus();
+            contextTriggerRef.current?.focus();
           } else if (activeElement === sidebarCloseRef.current) {
             requestAnimationFrame(() => sidebarTriggerRef.current?.focus());
           } else if (activeElement === contextCloseRef.current) {
@@ -1039,82 +1054,28 @@ export function PfmWorkbenchLayout({
       const roundedGridWidth = Math.round(gridWidth);
       setRenderedGridWidth(current => current === roundedGridWidth ? current : roundedGridWidth);
 
-      const activeHandleCount = Number(isSidebarOpen) + Number(isContextOpen);
-      const handleWidth = activeHandleCount * WORKBENCH_RESIZE_HANDLE_WIDTH;
-      const snapOwnerIsOpen = mainStageSnapOwner === 'sidebar'
-        ? isSidebarOpen
-        : mainStageSnapOwner === 'context' && isContextOpen;
+      const sidebarWidthLimit = Math.max(
+        MIN_SIDEBAR_WIDTH,
+        Math.min(MAX_SIDEBAR_WIDTH, gridWidth - 44),
+      );
+      if (sidebarWidth > sidebarWidthLimit) setSidebarWidth(sidebarWidthLimit);
 
+      const snapOwnerIsOpen = mainStageSnapOwner === 'context' && isContextOpen;
       if (mainStageSnapOwner !== null && !snapOwnerIsOpen) {
         setMainStageSnapOwner(null);
         return;
       }
 
+      const handleWidth = Number(isContextOpen) * WORKBENCH_RESIZE_HANDLE_WIDTH;
       const panelBudget = Math.max(
         0,
         gridWidth - (mainStageSnapOwner === null ? WORKBENCH_MAIN_MIN_WIDTH : 0) - handleWidth,
       );
 
-      if (mainStageSnapOwner !== null) {
-        if (isSidebarOpen && isContextOpen) {
-          if (mainStageSnapOwner === 'sidebar') {
-            const nextContextWidth = clampPanelWidth(
-              contextWidth,
-              MIN_CONTEXT_WIDTH,
-              panelBudget - MIN_SIDEBAR_WIDTH,
-            );
-            const nextSidebarWidth = Math.max(MIN_SIDEBAR_WIDTH, panelBudget - nextContextWidth);
-            if (nextSidebarWidth !== sidebarWidth) setSidebarWidth(nextSidebarWidth);
-            if (nextContextWidth !== contextWidth) setContextWidth(nextContextWidth);
-            return;
-          }
-
-          const nextSidebarWidth = clampPanelWidth(
-            sidebarWidth,
-            MIN_SIDEBAR_WIDTH,
-            panelBudget - MIN_CONTEXT_WIDTH,
-          );
-          const nextContextWidth = Math.max(MIN_CONTEXT_WIDTH, panelBudget - nextSidebarWidth);
-          if (nextSidebarWidth !== sidebarWidth) setSidebarWidth(nextSidebarWidth);
-          if (nextContextWidth !== contextWidth) setContextWidth(nextContextWidth);
-          return;
-        }
-
-        if (isSidebarOpen) {
-          const nextSidebarWidth = Math.max(MIN_SIDEBAR_WIDTH, panelBudget);
-          if (nextSidebarWidth !== sidebarWidth) setSidebarWidth(nextSidebarWidth);
-        }
-
-        if (isContextOpen) {
-          const nextContextWidth = Math.max(MIN_CONTEXT_WIDTH, panelBudget);
-          if (nextContextWidth !== contextWidth) setContextWidth(nextContextWidth);
-        }
-        return;
-      }
-
-      if (isSidebarOpen && isContextOpen) {
-        const nextSidebarWidth = clampPanelWidth(
-          sidebarWidth,
-          MIN_SIDEBAR_WIDTH,
-          panelBudget - MIN_CONTEXT_WIDTH,
-        );
-        const nextContextWidth = clampPanelWidth(
-          contextWidth,
-          MIN_CONTEXT_WIDTH,
-          panelBudget - nextSidebarWidth,
-        );
-        if (nextSidebarWidth !== sidebarWidth) setSidebarWidth(nextSidebarWidth);
+      if (mainStageSnapOwner === 'context') {
+        const nextContextWidth = Math.max(MIN_CONTEXT_WIDTH, panelBudget);
         if (nextContextWidth !== contextWidth) setContextWidth(nextContextWidth);
         return;
-      }
-
-      if (isSidebarOpen) {
-        const nextSidebarWidth = clampPanelWidth(
-          sidebarWidth,
-          MIN_SIDEBAR_WIDTH,
-          panelBudget,
-        );
-        if (nextSidebarWidth !== sidebarWidth) setSidebarWidth(nextSidebarWidth);
       }
 
       if (isContextOpen) {
@@ -1142,7 +1103,6 @@ export function PfmWorkbenchLayout({
     isCompactLayout,
     isContextOpen,
     isLayoutReady,
-    isSidebarOpen,
     mainStageSnapOwner,
     sidebarWidth,
   ]);
@@ -1197,11 +1157,21 @@ export function PfmWorkbenchLayout({
   useEffect(() => {
     if (previousSidebarSelectionSignalRef.current === sidebarSelectionSignal) return;
     previousSidebarSelectionSignalRef.current = sidebarSelectionSignal;
-    if (!isCompactLayout || !isLayoutReady || !isSidebarOpen) return;
+    if (!isLayoutReady || !isSidebarOpen) return;
+    if (!isCompactLayout && isSidebarManuallyOpened) return;
 
-    focusWorkspaceAfterSidebarSelectionRef.current = true;
+    focusWorkspaceAfterSidebarSelectionRef.current = isCompactLayout;
+    if (!isCompactLayout && sidebarPanelRef.current?.contains(document.activeElement)) {
+      workspaceTitleRef.current?.focus();
+    }
     setIsSidebarOpen(false);
-  }, [isCompactLayout, isLayoutReady, isSidebarOpen, sidebarSelectionSignal]);
+  }, [
+    isCompactLayout,
+    isLayoutReady,
+    isSidebarManuallyOpened,
+    isSidebarOpen,
+    sidebarSelectionSignal,
+  ]);
 
   useEffect(() => {
     if (!isCompactLayout || !isLayoutReady) return;
@@ -1222,46 +1192,70 @@ export function PfmWorkbenchLayout({
   }, [isCompactLayout, isContextOpen, isLayoutReady]);
 
   const toggleSidebar = useCallback(() => {
-    const nextSidebarOpen = !isSidebarOpen;
+    if (isSidebarOpen) {
+      setIsSidebarOpen(false);
+      setIsSidebarManuallyOpened(false);
+      return;
+    }
+
     if (isCompactLayout) {
       setIsContextOpen(false);
-      if (!isSidebarOpen) captureCompactSidebarToggleAnchor();
-    } else if (isSidebarOpen && mainStageSnapOwner === 'sidebar') {
-      setMainStageSnapOwner(null);
-      reconcileVisiblePanelWidthsForOpenState(nextSidebarOpen, isContextOpen);
-    } else if (mainStageSnapOwner !== null) {
-      reconcileSnappedPanelWidthsForOpenState(nextSidebarOpen, isContextOpen);
+      setIsSidebarManuallyOpened(false);
+      captureCompactSidebarToggleAnchor();
     } else {
-      reconcileVisiblePanelWidthsForOpenState(nextSidebarOpen, isContextOpen);
+      setIsSidebarManuallyOpened(true);
     }
-    setIsSidebarOpen(nextSidebarOpen);
+    setIsSidebarOpen(true);
   }, [
     captureCompactSidebarToggleAnchor,
     isCompactLayout,
-    isContextOpen,
     isSidebarOpen,
-    mainStageSnapOwner,
-    reconcileSnappedPanelWidthsForOpenState,
-    reconcileVisiblePanelWidthsForOpenState,
   ]);
+
+  const handleEdgeRevealPointerEnter = useCallback((event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== 'mouse' || isCompactLayout || isSidebarOpen) return;
+
+    setIsSidebarManuallyOpened(false);
+    setIsSidebarOpen(true);
+  }, [isCompactLayout, isSidebarOpen]);
+
+  const handleMainStagePointerEnter = useCallback((event: PointerEvent<HTMLElement>) => {
+    if (
+      event.pointerType !== 'mouse'
+      || isCompactLayout
+      || !isSidebarOpen
+      || isSidebarManuallyOpened
+    ) return;
+
+    if (sidebarPanelRef.current?.contains(document.activeElement)) {
+      sidebarTriggerRef.current?.focus();
+    }
+    setIsSidebarOpen(false);
+  }, [isCompactLayout, isSidebarManuallyOpened, isSidebarOpen]);
 
   const toggleContextPanel = useCallback(() => {
     const nextContextOpen = !isContextOpen;
     if (isCompactLayout) {
       setIsSidebarOpen(false);
+      setIsSidebarManuallyOpened(false);
     } else if (isContextOpen && mainStageSnapOwner === 'context') {
       setMainStageSnapOwner(null);
-      reconcileVisiblePanelWidthsForOpenState(isSidebarOpen, nextContextOpen);
+      reconcileVisiblePanelWidthsForOpenState(false, nextContextOpen);
     } else if (mainStageSnapOwner !== null) {
-      reconcileSnappedPanelWidthsForOpenState(isSidebarOpen, nextContextOpen);
+      reconcileSnappedPanelWidthsForOpenState(false, nextContextOpen);
     } else {
-      reconcileVisiblePanelWidthsForOpenState(isSidebarOpen, nextContextOpen);
+      reconcileVisiblePanelWidthsForOpenState(false, nextContextOpen);
     }
     setIsContextOpen(nextContextOpen);
+    if (!isCompactLayout) {
+      writeWorkbenchDisclosurePreference(
+        WORKBENCH_DISCLOSURE_KEYS.rightSidebar,
+        nextContextOpen,
+      );
+    }
   }, [
     isCompactLayout,
     isContextOpen,
-    isSidebarOpen,
     mainStageSnapOwner,
     reconcileSnappedPanelWidthsForOpenState,
     reconcileVisiblePanelWidthsForOpenState,
@@ -1269,6 +1263,7 @@ export function PfmWorkbenchLayout({
 
   const closeCompactDrawers = useCallback(() => {
     setIsSidebarOpen(false);
+    setIsSidebarManuallyOpened(false);
     setIsContextOpen(false);
   }, []);
 
@@ -1276,17 +1271,22 @@ export function PfmWorkbenchLayout({
     panel: 'sidebar' | 'context',
     event: KeyboardEvent<HTMLElement>,
   ) => {
-    if (!isCompactLayout) return;
-
     const panelElement = panel === 'sidebar' ? sidebarPanelRef.current : contextPanelRef.current;
     if (!panelElement?.contains(document.activeElement)) return;
 
     if (event.key === 'Escape' && !event.defaultPrevented) {
       event.preventDefault();
-      if (panel === 'sidebar') setIsSidebarOpen(false);
-      else setIsContextOpen(false);
+      if (panel === 'sidebar') {
+        setIsSidebarOpen(false);
+        setIsSidebarManuallyOpened(false);
+        if (!isCompactLayout) sidebarTriggerRef.current?.focus();
+      } else if (isCompactLayout) {
+        setIsContextOpen(false);
+      }
       return;
     }
+
+    if (!isCompactLayout) return;
 
     if (event.key !== 'Tab') return;
 
@@ -1311,7 +1311,8 @@ export function PfmWorkbenchLayout({
   const workbenchVariables = useMemo(() => ({
     '--pfm-workbench-height': workbenchHeight === null ? null : `${workbenchHeight}px`,
     '--workbench-grid-columns': gridTemplateColumns,
-  }), [gridTemplateColumns, workbenchHeight]);
+    '--pfm-workspace-overlay-width': `${sidebarWidth}px`,
+  }), [gridTemplateColumns, sidebarWidth, workbenchHeight]);
 
   useApplyCssVariables(workbenchSectionRef, workbenchVariables);
 
@@ -1373,7 +1374,7 @@ export function PfmWorkbenchLayout({
                 aria-expanded={isSidebarOpen}
                 aria-controls="pfm-workbench-sidebar"
               >
-                {isSidebarOpen ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
+                <Menu className="h-4 w-4" />
               </Button>
               <div className={styles.workspaceHeading}>
                 <h1
@@ -1414,6 +1415,11 @@ export function PfmWorkbenchLayout({
             data-drawer-open={isCompactDrawerOpen ? 'true' : 'false'}
             data-main-stage-snapped={isMainStageSnapped ? 'true' : 'false'}
           >
+            <div
+              aria-hidden="true"
+              className={styles.edgeRevealZone}
+              onPointerEnter={handleEdgeRevealPointerEnter}
+            />
             <aside
               id="pfm-workbench-sidebar"
               ref={sidebarPanelRef}
@@ -1422,8 +1428,8 @@ export function PfmWorkbenchLayout({
               data-layout-ready={isLayoutReady ? 'true' : 'false'}
               role={isCompactLayout && isSidebarOpen ? 'dialog' : undefined}
               aria-modal={isCompactLayout && isSidebarOpen ? true : undefined}
-              aria-label={isCompactLayout && isSidebarOpen ? t('simulation2.sidebar.workspace') : undefined}
-              aria-hidden={isCompactLayout && !isSidebarOpen ? true : undefined}
+              aria-label={t('simulation2.sidebar.workspace')}
+              aria-hidden={!isSidebarOpen ? true : undefined}
               tabIndex={-1}
               onKeyDown={event => handleCompactPanelKeyDown('sidebar', event)}
               onTransitionEnd={event => {
@@ -1448,7 +1454,10 @@ export function PfmWorkbenchLayout({
                   className={styles.panelToggle}
                   data-pfm-sidebar-toggle="drawer"
                   style={compactSidebarToggleStyle}
-                  onClick={() => setIsSidebarOpen(false)}
+                  onClick={() => {
+                    setIsSidebarOpen(false);
+                    setIsSidebarManuallyOpened(false);
+                  }}
                   title={t('simulation2.layout.leftClose')}
                   aria-label={t('simulation2.layout.leftClose')}
                   tabIndex={isCompactLayout ? 0 : -1}
@@ -1457,41 +1466,37 @@ export function PfmWorkbenchLayout({
                 </Button>
               </div>
               <div className={styles.panelBody}>{sidebar}</div>
+              {isSidebarOpen && !isCompactLayout && (
+                <button
+                  ref={sidebarResizeHandleRef}
+                  type="button"
+                  className={cn(styles.columnResizeHandle, styles.sidebarOverlayResizeHandle)}
+                  title={t('simulation2.layout.leftResize')}
+                  aria-label={t('simulation2.layout.leftResize')}
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-valuemin={MIN_SIDEBAR_WIDTH}
+                  aria-valuemax={Math.round(getSidebarOverlayWidthLimit())}
+                  aria-valuenow={Math.round(sidebarWidth)}
+                  aria-valuetext={`${Math.round(sidebarWidth)}px`}
+                  onPointerDown={handleSidebarOverlayResizePointerDown}
+                  onPointerMove={handleSidebarOverlayResizePointerMove}
+                  onPointerUp={handleSidebarOverlayResizePointerEnd}
+                  onPointerCancel={handleSidebarOverlayResizePointerEnd}
+                  onLostPointerCapture={handleSidebarOverlayResizePointerEnd}
+                  onKeyDown={handleSidebarOverlayResizeKeyDown}
+                >
+                  <GripVertical className="h-6 w-3" />
+                </button>
+              )}
             </aside>
-
-            {isSidebarOpen && !isCompactLayout && (
-              <button
-                ref={sidebarResizeHandleRef}
-                type="button"
-                className={styles.columnResizeHandle}
-                title={t('simulation2.layout.leftResize')}
-                aria-label={t('simulation2.layout.leftResize')}
-                role="separator"
-                aria-orientation="vertical"
-                aria-valuemin={MIN_SIDEBAR_WIDTH}
-                aria-valuemax={Math.round(getPanelWidthLimit(
-                  'sidebar',
-                  false,
-                  isContextOpen ? MIN_CONTEXT_WIDTH : 0,
-                ))}
-                aria-valuenow={Math.round(sidebarWidth)}
-                aria-valuetext={`${Math.round(sidebarWidth)}px`}
-                onPointerDown={(event) => handlePanelResizePointerDown('sidebar', event)}
-                onPointerMove={handlePanelResizePointerMove}
-                onPointerUp={handlePanelResizePointerEnd}
-                onPointerCancel={handlePanelResizePointerEnd}
-                onLostPointerCapture={handlePanelResizePointerEnd}
-                onKeyDown={(event) => handlePanelResizeKeyDown('sidebar', event)}
-              >
-                <GripVertical className="h-6 w-3" />
-              </button>
-            )}
 
             <main
               ref={mainStageRef}
               className={styles.mainStage}
               aria-hidden={isCompactDrawerOpen || isMainStageSnapped ? true : undefined}
               data-snapped={isMainStageSnapped ? 'true' : 'false'}
+              onPointerEnter={handleMainStagePointerEnter}
             >
               <div className={styles.mainStageContent} hidden={isMainStageSnapped}>
                 {children}
@@ -1511,7 +1516,7 @@ export function PfmWorkbenchLayout({
                 aria-valuemax={Math.round(getPanelWidthLimit(
                   'context',
                   false,
-                  isSidebarOpen ? MIN_SIDEBAR_WIDTH : 0,
+                  0,
                 ))}
                 aria-valuenow={Math.round(contextWidth)}
                 aria-valuetext={`${Math.round(contextWidth)}px`}

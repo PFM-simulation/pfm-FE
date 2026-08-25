@@ -103,6 +103,7 @@ const DIAGNOSTIC_LABELS: Record<string, string> = {
   failureCategory: 'Failure category',
   actionGuide: 'Action guide',
   source: 'Source',
+  closeCode: 'WebSocket close code',
 };
 
 const DIAGNOSTIC_KEYS = Object.keys(DIAGNOSTIC_LABELS);
@@ -200,10 +201,19 @@ function stringifyDiagnosticValue(value: unknown): string {
 
 function extractInvalidFields(details: Record<string, unknown> | null): string[] {
   if (!details) return [];
-  const invalidFields = details.invalidFields;
-  if (!Array.isArray(invalidFields)) return [];
+
+  const invalidFields = Array.isArray(details.invalidFields)
+    ? details.invalidFields
+    : [];
+  const singleField = typeof details.field === 'string'
+    ? details.field.trim()
+    : '';
+
   return Array.from(new Set(
-    invalidFields
+    [
+      ...invalidFields,
+      ...(singleField ? [singleField] : []),
+    ]
       .filter((field): field is string => typeof field === 'string')
       .map(field => field.trim())
       .filter(Boolean),
@@ -211,9 +221,12 @@ function extractInvalidFields(details: Record<string, unknown> | null): string[]
 }
 
 function extractValidationErrors(details: Record<string, unknown> | null): ValidationErrorItem[] {
-  if (!details || !Array.isArray(details.validationErrors)) return [];
+  if (!details) return [];
 
-  return details.validationErrors
+  const validationErrors = Array.isArray(details.validationErrors)
+    ? details.validationErrors
+    : [];
+  const normalizedErrors = validationErrors
     .filter(isRecord)
     .map((item) => {
       const field =
@@ -237,6 +250,26 @@ function extractValidationErrors(details: Record<string, unknown> | null): Valid
         maximum: item.maximum,
       };
     });
+
+  if (normalizedErrors.length > 0) return normalizedErrors;
+
+  const field = typeof details.field === 'string' ? details.field.trim() : '';
+  if (!field) return [];
+
+  const reason = typeof details.reason === 'string' ? details.reason : undefined;
+  const message = typeof details.message === 'string'
+    ? details.message
+    : reason ?? 'Validation failed';
+
+  return [{
+    field,
+    sourceField: typeof details.sourceField === 'string' ? details.sourceField : undefined,
+    reason,
+    message,
+    actual: details.actual,
+    minimum: details.minimum,
+    maximum: details.maximum,
+  }];
 }
 
 function extractDiagnostics(details: Record<string, unknown> | null): DiagnosticItem[] {

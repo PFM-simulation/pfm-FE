@@ -151,8 +151,9 @@ export function cloneEditableParams(
  * Applies a comma-separated editor list to the canonical parameter rows.
  * Phase rows are an indexed Lab family whose active length is controlled by
  * NPHAT. Empty comma items are ignored, the remaining values are compacted to
- * PH1, PH2, ..., and NPHAT is kept in sync without a separate visible editor.
- * The API server remains responsible for validating the Lab parser's range.
+ * existing PH1, PH2, ... rows, and NPHAT is kept in sync without a separate
+ * visible editor. Runtime identities are never synthesized beyond the current
+ * dictionary contract.
  */
 export function applyManualParameterListValues(
   params: EditableSimulationParameters,
@@ -220,6 +221,16 @@ export function haveSameManualParameterIdentities<
   ));
 }
 
+function haveSameManualParameterRuntimeIdentities(
+  left: readonly { inputName: string; actualInputName?: string | null }[],
+  right: readonly { inputName: string; actualInputName?: string | null }[],
+): boolean {
+  return left.length === right.length && left.every((parameter, index) => (
+    parameter.inputName === right[index].inputName
+    && parameter.actualInputName === right[index].actualInputName
+  ));
+}
+
 export function createManualSimulationParameterDraft(
   dictionary: SimulationParameterDictionary,
 ): EditableSimulationParameters {
@@ -248,8 +259,8 @@ export function createManualSimulationParameterDraftFromInputPayload(
 }
 
 /**
- * Applies converted runtime literals to a selected template only when the
- * dictionary version, order, and public identities are exactly compatible.
+ * Applies a converted payload only when the dictionary version, order,
+ * canonical identities, and authoritative runtime spellings all match.
  */
 export function applySimulationInputPayloadToTemplateDraft(
   templateDraft: EditableSimulationParameters,
@@ -262,9 +273,10 @@ export function applySimulationInputPayloadToTemplateDraft(
       templateDraft.parameters,
       conversion.requestPayload.parameters,
     )
-    || !templateDraft.parameters.every((parameter, index) => (
-      parameter.actualInputName === conversion.requestPayload.parameters[index].actualInputName
-    ))
+    || !haveSameManualParameterRuntimeIdentities(
+      templateDraft.parameters,
+      conversion.requestPayload.parameters,
+    )
   ) {
     return null;
   }

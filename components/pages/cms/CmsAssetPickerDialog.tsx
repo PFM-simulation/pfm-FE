@@ -3,6 +3,7 @@
 import { useRef } from 'react';
 
 import { CmsAssetBrowser, CmsAssetKind } from '@/components/pages/cms/CmsAssetBrowser';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 import {
   Dialog,
   DialogContent,
@@ -16,6 +17,7 @@ interface CmsAssetPickerDialogProps {
   open: boolean;
   title?: string;
   description?: string;
+  browserAriaLabel?: string;
   assetKind?: CmsAssetKind;
   initialFiles?: File[];
   onOpenChange: (open: boolean) => void;
@@ -24,14 +26,18 @@ interface CmsAssetPickerDialogProps {
 
 export function CmsAssetPickerDialog({
   open,
-  title = 'CMS 자산 선택',
-  description = '로컬 파일을 CMS에 업로드하거나 기존 CMS 자산을 선택합니다.',
+  title,
+  description,
+  browserAriaLabel,
   assetKind = 'any',
   initialFiles,
   onOpenChange,
   onSelectAsset,
 }: CmsAssetPickerDialogProps) {
+  const { t } = useLanguage();
   const openerRef = useRef<HTMLElement | null>(null);
+  const resolvedTitle = title ?? t('admin.cms.assets.pickerTitle');
+  const resolvedDescription = description ?? t('admin.cms.assets.pickerDescription');
 
   const restoreOpenerFocus = () => {
     const opener = openerRef.current;
@@ -61,11 +67,11 @@ export function CmsAssetPickerDialog({
         }}
       >
         <DialogHeader className="shrink-0 border-b px-4 py-4 pr-12 sm:px-6">
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          <DialogTitle>{resolvedTitle}</DialogTitle>
+          <DialogDescription>{resolvedDescription}</DialogDescription>
         </DialogHeader>
         <div
-          aria-label={`${title} 탐색기`}
+          aria-label={browserAriaLabel ?? t('admin.cms.assets.pickerRegion')}
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 [scrollbar-gutter:stable] sm:px-6"
           role="region"
           tabIndex={0}

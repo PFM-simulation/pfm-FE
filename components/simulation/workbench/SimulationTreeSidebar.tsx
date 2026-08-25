@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Clock,
   Check,
+  ListChecks,
   Loader,
   Loader2,
   Pencil,
@@ -32,6 +33,13 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import {
   type ChatSessionSummary,
@@ -52,7 +60,9 @@ import {
   type SimulationSummary,
 } from '@/lib/api/simulations';
 import { formatRelativeTime } from '@/lib/utils';
+import { BulkSessionDeleteDialog } from '@/components/simulation/sessions/BulkSessionDeleteDialog';
 import { SessionDeleteDialog } from '@/components/simulation/sessions/SessionListView';
+import type { BulkChatSessionDeleteResult } from '@/components/simulation/sessions/useBulkChatSessionDeletion';
 import { useChatSessions } from '@/components/simulation/sessions/useChatSessions';
 import {
   useSimulationJobResults,
@@ -64,6 +74,56 @@ import type { ChatSessionNode, JobNode, SimulationNode } from './types';
 const JOB_TREE_PAGE_SIZE = 8;
 const NON_CURRENT_JOB_POLL_INTERVAL_MS = 5_000;
 const NON_CURRENT_RECONCILIATION_MAX_ATTEMPTS = 8;
+
+type SimulationStatusFilter = SimulationStatus | 'all';
+
+const SIMULATION_STATUS_FILTERS: readonly SimulationStatusFilter[] = [
+  'all',
+  'draft',
+  'ready',
+  'queued',
+  'running',
+  'completed',
+  'failed',
+];
+
+const SIMULATION_STATUS_COLOR_META: Record<
+  SimulationStatusFilter,
+  { controlClassName: string; dotClassName: string }
+> = {
+  all: {
+    controlClassName: 'border-slate-300 bg-slate-50 text-slate-700',
+    dotClassName: 'bg-slate-500',
+  },
+  draft: {
+    controlClassName: 'border-slate-300 bg-slate-50 text-slate-600',
+    dotClassName: 'bg-slate-400',
+  },
+  ready: {
+    controlClassName: 'border-cyan-200 bg-cyan-50 text-cyan-700',
+    dotClassName: 'bg-cyan-500',
+  },
+  queued: {
+    controlClassName: 'border-amber-200 bg-amber-50 text-amber-700',
+    dotClassName: 'bg-amber-500',
+  },
+  running: {
+    controlClassName: 'border-blue-200 bg-blue-50 text-blue-700',
+    dotClassName: 'bg-blue-500',
+  },
+  completed: {
+    controlClassName: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+    dotClassName: 'bg-emerald-500',
+  },
+  failed: {
+    controlClassName: 'border-rose-200 bg-rose-50 text-rose-700',
+    dotClassName: 'bg-rose-500',
+  },
+};
+
+function isSimulationStatusFilter(value: string): value is SimulationStatusFilter {
+  return (SIMULATION_STATUS_FILTERS as readonly string[]).includes(value);
+}
 
 interface SimulationTreeSidebarProps {
   currentSessionId: string | null;
@@ -95,6 +155,10 @@ interface SimulationTreeSidebarProps {
     session: ChatSessionSummary,
     response: DeleteChatSessionResponse,
   ) => void;
+  onBulkDeleteSessionsStarted?: (
+    sessions: readonly ChatSessionSummary[],
+  ) => void;
+  onBulkDeletedSessions?: (result: BulkChatSessionDeleteResult) => void;
   onRenamedSession?: (
     previous: ChatSessionSummary,
     updated: UpdateChatSessionResponse,
@@ -262,11 +326,15 @@ function SimulationTreeSidebarContent({
   onDeleteSessionStarted,
   onDeleteSessionFailed,
   onDeletedSession,
+  onBulkDeleteSessionsStarted,
+  onBulkDeletedSessions,
   onRenamedSession,
 }: SimulationTreeSidebarProps & { jobResults: SimulationJobResultsState }) {
   const { language, t } = useOptionalLanguage();
   const isVisualizationSelectionDisabled = visualizationSelectionDisabled ?? actionsDisabled;
   const [expandedSessions, setExpandedSessions] = useState<Set<string>>(() => new Set());
+  const [simulationStatusFilter, setSimulationStatusFilter] =
+    useState<SimulationStatusFilter>('all');
   const [jobPageBySimulationId, setJobPageBySimulationId] = useState<Record<string, number>>({});
   const [jobsBySimulationId, setJobsBySimulationId] = useState<Record<string, JobSummary[]>>({});
   const [simulationSnapshotsById, setSimulationSnapshotsById] = useState<
@@ -281,11 +349,13 @@ function SimulationTreeSidebarContent({
   );
   const [jobErrorBySimulationId, setJobErrorBySimulationId] = useState<Record<string, string>>({});
   const [deleteTarget, setDeleteTarget] = useState<ChatSessionSummary | null>(null);
+  const [isBulkDeleteDialogOpen, setIsBulkDeleteDialogOpen] = useState(false);
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
   const renameButtonRefs = useRef(new Map<string, HTMLButtonElement>());
   const pendingRenameFocusIdRef = useRef<string | null>(null);
   const deleteTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const bulkDeleteTriggerRef = useRef<HTMLButtonElement | null>(null);
   const newSessionButtonRef = useRef<HTMLButtonElement | null>(null);
   const jobRequestsBySimulationIdRef = useRef(new Map<string, Promise<void>>());
   const forceJobReloadSimulationIdsRef = useRef(new Set<string>());
@@ -338,8 +408,30 @@ function SimulationTreeSidebarContent({
     error: simulationError,
     loading: simulationsLoading,
     refresh: refreshSimulations,
-  } = useSimulationList({ refreshKey: simulationRefreshKey });
+  } = useSimulationList({
+    refreshKey: simulationRefreshKey,
+    status: simulationStatusFilter === 'all' ? undefined : simulationStatusFilter,
+  });
   simulationsRef.current = simulations;
+  const statusFilteredSessions = useMemo(() => {
+    if (simulationStatusFilter === 'all') return displayedSessions;
+
+    const simulationOrderById = new Map(
+      simulations.map((simulation, index) => [simulation.simulationId, index]),
+    );
+    return displayedSessions
+      .filter(session => (
+        session.linkedSimulationId !== null
+        && simulationOrderById.has(session.linkedSimulationId)
+      ))
+      .sort((left, right) => {
+        const leftOrder = simulationOrderById.get(left.linkedSimulationId ?? '')
+          ?? Number.MAX_SAFE_INTEGER;
+        const rightOrder = simulationOrderById.get(right.linkedSimulationId ?? '')
+          ?? Number.MAX_SAFE_INTEGER;
+        return leftOrder - rightOrder;
+      });
+  }, [displayedSessions, simulationStatusFilter, simulations]);
   const {
     jobs,
     error: jobError,
@@ -662,7 +754,7 @@ function SimulationTreeSidebarContent({
   );
   const nodes = useMemo(
     () => buildSessionNodes({
-      sessions: displayedSessions,
+      sessions: statusFilteredSessions,
       simulations,
       currentSessionId,
       currentSimulationId,
@@ -677,7 +769,7 @@ function SimulationTreeSidebarContent({
       currentSimulationStatus,
       currentSimulationTitle,
       jobNodesBySimulationId,
-      displayedSessions,
+      statusFilteredSessions,
       simulationSnapshotsById,
       simulations,
     ],
@@ -709,8 +801,8 @@ function SimulationTreeSidebarContent({
     });
   }, [simulations]);
   const sessionSummaryById = useMemo(
-    () => new Map(displayedSessions.map(session => [session.sessionId, session])),
-    [displayedSessions],
+    () => new Map(statusFilteredSessions.map(session => [session.sessionId, session])),
+    [statusFilteredSessions],
   );
   const expandedNonCurrentSimulationIds = useMemo(
     () => Array.from(new Set(
@@ -948,6 +1040,34 @@ function SimulationTreeSidebarContent({
       onDeleteSessionFailed?.(target);
     }
   };
+  const completeBulkDelete = (result: BulkChatSessionDeleteResult) => {
+    if (onBulkDeletedSessions) {
+      onBulkDeletedSessions(result);
+      return;
+    }
+
+    refreshCurrentPage();
+    if (result.deleted.some(item => item.response.deletedSimulationCount > 0)) {
+      void refreshSimulations();
+      void refreshJobs();
+    }
+  };
+
+  const isBulkDeleteDisabled = actionsDisabled
+    || isOptimisticSessionDeletePending
+    || sessionsLoading
+    || !!deletingSessionId
+    || !!renamingSessionId
+    || !!editingSessionId
+    || !!deleteTarget;
+  const selectSimulationStatusFilter = (nextFilter: SimulationStatusFilter) => {
+    if (nextFilter === simulationStatusFilter) return;
+    setSimulationStatusFilter(nextFilter);
+    if (sessionSafePage !== 1) goToSessionPage(1);
+  };
+  const selectedSimulationStatusLabel = simulationStatusFilter === 'all'
+    ? t('simulation2.sidebar.statusAll')
+    : simulationStatusFilter;
 
   return (
     <>
@@ -988,6 +1108,61 @@ function SimulationTreeSidebarContent({
               <Plus className="h-3.5 w-3.5" />
             </Button>
           </div>
+        </div>
+
+        <div className="mb-3 space-y-1.5">
+          <span
+            id="simulation-status-filter-label"
+            className="block text-[11px] font-semibold uppercase tracking-wide text-[var(--pfm-text-muted,#64748b)]"
+          >
+            status
+          </span>
+          <Select
+            value={simulationStatusFilter}
+            onValueChange={(value) => {
+              if (isSimulationStatusFilter(value)) {
+                selectSimulationStatusFilter(value);
+              }
+            }}
+          >
+            <SelectTrigger
+              className={`h-9 text-xs font-medium ${SIMULATION_STATUS_COLOR_META[simulationStatusFilter].controlClassName}`}
+              aria-labelledby="simulation-status-filter-label"
+              title={`${t('simulation2.sidebar.statusFilter')}: ${selectedSimulationStatusLabel}`}
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <span
+                  className={`h-2 w-2 shrink-0 rounded-full ${SIMULATION_STATUS_COLOR_META[simulationStatusFilter].dotClassName}`}
+                  aria-hidden="true"
+                />
+                <SelectValue>{selectedSimulationStatusLabel}</SelectValue>
+              </span>
+            </SelectTrigger>
+            <SelectContent position="popper" align="start" sideOffset={4}>
+              {SIMULATION_STATUS_FILTERS.map((statusFilter) => {
+                const visibleLabel = statusFilter === 'all'
+                  ? t('simulation2.sidebar.statusAll')
+                  : statusFilter;
+
+                return (
+                  <SelectItem
+                    key={statusFilter}
+                    value={statusFilter}
+                    textValue={visibleLabel}
+                    className="text-xs"
+                  >
+                    <span className="flex items-center gap-2">
+                      <span
+                        className={`h-2 w-2 shrink-0 rounded-full ${SIMULATION_STATUS_COLOR_META[statusFilter].dotClassName}`}
+                        aria-hidden="true"
+                      />
+                      <span>{visibleLabel}</span>
+                    </span>
+                  </SelectItem>
+                );
+              })}
+            </SelectContent>
+          </Select>
         </div>
 
         <div className="mb-3 flex min-h-10 items-center justify-between gap-2 rounded-[var(--pfm-radius-control,0.5rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-3 py-1.5 text-xs text-[var(--pfm-text-muted,#64748b)]">
@@ -1049,6 +1224,22 @@ function SimulationTreeSidebarContent({
             </Button>
           )}
         </form>
+
+        <Button
+          ref={bulkDeleteTriggerRef}
+          type="button"
+          variant="outline"
+          size="sm"
+          className="mt-2 h-9 w-full justify-center border-[var(--pfm-border,#e2e8f0)] text-xs text-[var(--pfm-status-danger,#b23b47)] hover:border-[var(--pfm-status-danger,#b23b47)] hover:text-[var(--pfm-status-danger,#b23b47)] [@media(pointer:coarse)]:h-11"
+          disabled={isBulkDeleteDisabled}
+          onClick={() => setIsBulkDeleteDialogOpen(true)}
+          title={t('simulation2.sidebar.bulkDelete')}
+          aria-haspopup="dialog"
+          aria-expanded={isBulkDeleteDialogOpen}
+        >
+          <ListChecks className="mr-2 h-3.5 w-3.5" />
+          {t('simulation2.sidebar.bulkDelete')}
+        </Button>
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto p-3">
@@ -1060,7 +1251,11 @@ function SimulationTreeSidebarContent({
         )}
 
         {nodes.length === 0 && !isLoading ? (
-          <p className="px-2 py-4 text-[13px] text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.sidebar.noSessions')}</p>
+          <p className="px-2 py-4 text-[13px] text-[var(--pfm-text-muted,#64748b)]">
+            {simulationStatusFilter === 'all'
+              ? t('simulation2.sidebar.noSessions')
+              : `${t('simulation2.sidebar.noSessionsForStatus')} status=${simulationStatusFilter}`}
+          </p>
         ) : (
           <div className="space-y-1">
             {nodes.map(node => {
@@ -1179,6 +1374,16 @@ function SimulationTreeSidebarContent({
                           }`}
                           aria-current={isActiveSession ? 'true' : undefined}
                         >
+                          {node.simulation && (
+                            <>
+                              <span
+                                className={`h-2 w-2 shrink-0 rounded-full ${SIMULATION_STATUS_COLOR_META[node.simulation.status].dotClassName}`}
+                                title={`status=${node.simulation.status}`}
+                                aria-hidden="true"
+                              />
+                              <span className="sr-only">status={node.simulation.status}</span>
+                            </>
+                          )}
                           <span className="min-w-0 flex-1 truncate" title={node.title}>{node.title || t('simulation2.sidebar.untitledSession')}</span>
                           <span className="shrink-0 text-xs text-[var(--pfm-text-muted,#64748b)]">
                             {node.updatedAt ? formatRelativeTime(node.updatedAt) : '-'}
@@ -1287,6 +1492,18 @@ function SimulationTreeSidebarContent({
           else newSessionButtonRef.current?.focus();
         }}
         onConfirm={() => void confirmDelete()}
+      />
+      <BulkSessionDeleteDialog
+        open={isBulkDeleteDialogOpen}
+        currentSessionId={currentSessionId}
+        lockedSessionIds={sessionMutationLockedIds}
+        returnFocusRef={bulkDeleteTriggerRef}
+        fallbackFocusRef={newSessionButtonRef}
+        onOpenChange={setIsBulkDeleteDialogOpen}
+        onDeleteStarted={(targets) => {
+          onBulkDeleteSessionsStarted?.(targets);
+        }}
+        onDeleteCompleted={completeBulkDelete}
       />
     </>
   );

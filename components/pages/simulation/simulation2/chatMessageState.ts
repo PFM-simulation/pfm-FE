@@ -36,7 +36,9 @@ function getApiChatMessageDeliveryStatus(
 ): ChatMessage['deliveryStatus'] {
   if (message.role !== 'user') return undefined;
 
-  return message.status === 'pending' ? 'sending' : 'sent';
+  // A server DTO proves that transport delivery has completed. The independent
+  // processingStatus below tracks whether the LLM worker is still responding.
+  return 'sent';
 }
 
 /** Maps the authoritative API DTO collection to chat UI view models. */

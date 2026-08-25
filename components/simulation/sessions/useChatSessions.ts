@@ -145,6 +145,7 @@ export function useChatSessions({
     title = '',
     { inFlightKey }: LoadSessionsOptions = {},
   ): Promise<ListChatSessionsResponse | null> => {
+    let resolvedTargetPage = targetPage;
     const requestSeq = requestSeqRef.current + 1;
     requestSeqRef.current = requestSeq;
     setLoading(true);
@@ -152,15 +153,15 @@ export function useChatSessions({
 
     try {
       const requestKey = inFlightKey
-        ? `${inFlightKey}:${targetPage}:${title.trim()}`
+        ? `${inFlightKey}:${resolvedTargetPage}:${title.trim()}`
         : null;
       let request = requestKey
         ? listRequestsByKeyRef.current.get(requestKey)
         : undefined;
 
       if (!request) {
-        request = listChatSessions(buildListParams(title, targetPage))
-          .then(response => normalizeListResponse(response, targetPage));
+        request = listChatSessions(buildListParams(title, resolvedTargetPage))
+          .then(response => normalizeListResponse(response, resolvedTargetPage));
 
         if (requestKey) {
           listRequestsByKeyRef.current.set(requestKey, request);
@@ -173,8 +174,31 @@ export function useChatSessions({
         }
       }
 
-      const response = await request;
+      let response = await request;
       if (requestSeqRef.current !== requestSeq) return null;
+
+      // Deleting enough rows can remove the requested last page. Preserve the
+      // user's current page when possible, but publish only an existing page.
+      // Every invalid response lowers the requested positive integer page, so
+      // concurrent deletions cannot leave page metadata paired with stale rows.
+      let hasValidPageSnapshot = false;
+      while (!hasValidPageSnapshot) {
+        const responseTotalPages = Math.max(
+          1,
+          Math.ceil(response.total / CHAT_SESSION_PAGE_SIZE),
+        );
+        if (resolvedTargetPage <= responseTotalPages) {
+          hasValidPageSnapshot = true;
+          continue;
+        }
+
+        response = normalizeListResponse(
+          await listChatSessions(buildListParams(title, responseTotalPages)),
+          responseTotalPages,
+        );
+        if (requestSeqRef.current !== requestSeq) return null;
+        resolvedTargetPage = responseTotalPages;
+      }
 
       const pendingDeleteId = deletingSessionIdRef.current;
       const includesPendingDelete = pendingDeleteId !== null
@@ -208,7 +232,9 @@ export function useChatSessions({
   useEffect(() => {
     // StrictMode replays the same effect generation in development. Reuse only that
     // generation's request so a later refreshKey still starts a fresh server read.
-    void loadSessions(1, committedTitleRef.current, {
+    // External invalidation revalidates the visible page. Search transitions own
+    // the explicit reset to page one and must not be conflated with refreshes.
+    void loadSessions(pageRef.current, committedTitleRef.current, {
       inFlightKey: `effect:${refreshKey ?? 0}`,
     });
 

@@ -29,7 +29,7 @@ export function Header() {
         className="container flex h-16 items-center px-4 sm:h-20 xl:px-8"
         data-pfm-global-header-primary="true"
       >
-        <div className="flex items-center gap-4 sm:gap-8 min-[1280px]:gap-4 min-[1440px]:gap-8">
+        <div className="flex shrink-0 items-center gap-4 sm:gap-8 min-[1280px]:gap-4 min-[1600px]:gap-8">
           <Link
             href="/"
             className="group flex flex-shrink-0 items-center justify-center"
@@ -44,7 +44,7 @@ export function Header() {
               priority
             />
           </Link>
-          <div className="hidden flex-col items-start leading-tight sm:flex">
+          <div className="hidden flex-col items-start leading-tight sm:flex min-[1280px]:hidden min-[1600px]:flex">
             <span className="whitespace-nowrap text-sm font-semibold tracking-tight text-foreground/80 lg:text-[15px] min-[1280px]:text-xs min-[1440px]:text-[15px]">
               {t('header.line1')}
             </span>

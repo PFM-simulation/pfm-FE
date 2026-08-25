@@ -1,4 +1,4 @@
-import { apiRequest, type ApiRequestOptions } from '../apiClient';
+import { ApiError, apiRequest, type ApiRequestOptions } from '../apiClient';
 import {
   encodePathSegment,
   withQuery,
@@ -124,11 +124,13 @@ export interface StopPendingJobResponse {
 
 export type CancelJobResponse = CancelledJobResponse | StopPendingJobResponse;
 
+/** Exact snake_case DTO returned by `GET /jobs/{jobId}/log?lines=N`. */
 export interface JobLogRecentLinesResponse {
   log: string;
   total_lines: number;
 }
 
+/** Exact snake_case DTO returned by `GET /jobs/{jobId}/log?section=N`. */
 export interface JobLogSectionResponse {
   section_id: string;
   section: number;
@@ -140,164 +142,78 @@ export interface JobLogSectionResponse {
   has_more: boolean;
 }
 
-export interface JobLogEvent {
-  type: 'append' | 'complete' | 'section';
+/** Exact append payload documented for `GET /jobs/{jobId}/log?cursor=...`. */
+export interface JobLogAppendEvent {
+  type: 'append';
   section_id: string;
-  section?: number;
-  content?: string;
-  log?: string;
-  total_lines?: number;
-  complete?: boolean;
+  content: string;
+  total_lines: number;
+  complete: boolean;
   revision: number;
 }
 
-export interface JobLogUpdatesResponse {
-  events: JobLogEvent[];
+/**
+ * Control-only normalization for cursor events whose complete field contract
+ * is not published. Callers must recover through a validated section snapshot.
+ */
+export interface JobLogResyncEvent {
+  type: 'complete' | 'section';
+}
+
+export type JobLogUpdateEvent = JobLogAppendEvent | JobLogResyncEvent;
+
+/** Validated cursor batch with non-append events reduced to resync signals. */
+export interface JobLogUpdateResponse {
+  events: JobLogUpdateEvent[];
   next_cursor: string | null;
   reset: boolean;
   has_more: boolean;
 }
 
-export interface JobLogSectionsResponse {
+/** Exact snake_case DTO returned by `GET /jobs/{jobId}/log/sections`. */
+export interface JobLogSectionCountResponse {
   total_sections: number;
 }
 
+const JOB_LOG_RECENT_LINES_RESPONSE_FIELDS: ReadonlySet<string> = new Set([
+  'log',
+  'total_lines',
+]);
+
+const JOB_LOG_SECTION_RESPONSE_FIELDS: ReadonlySet<string> = new Set([
+  'section_id',
+  'section',
+  'log',
+  'total_lines',
+  'complete',
+  'revision',
+  'cursor',
+  'has_more',
+]);
+
+const JOB_LOG_UPDATE_RESPONSE_FIELDS: ReadonlySet<string> = new Set([
+  'events',
+  'next_cursor',
+  'reset',
+  'has_more',
+]);
+
+const JOB_LOG_APPEND_EVENT_FIELDS: ReadonlySet<string> = new Set([
+  'type',
+  'section_id',
+  'content',
+  'total_lines',
+  'complete',
+  'revision',
+]);
+
+const JOB_LOG_SECTION_COUNT_RESPONSE_FIELDS: ReadonlySet<string> = new Set([
+  'total_sections',
+]);
+
+const MAX_JOB_LOG_CURSOR_LENGTH = 256;
+
 export type JobReadRequestOptions = Partial<Pick<ApiRequestOptions, 'signal' | 'timeoutMs'>>;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
-}
-
-function isNonNegativeInteger(value: unknown): value is number {
-  return typeof value === 'number'
-    && Number.isSafeInteger(value)
-    && value >= 0;
-}
-
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === 'string' && value.trim().length > 0;
-}
-
-function parseJobLogRecentLinesResponse(payload: unknown): JobLogRecentLinesResponse {
-  if (!isRecord(payload)) {
-    throw new Error('Job log recent-lines response must be an object.');
-  }
-
-  if (typeof payload.log !== 'string' || !isNonNegativeInteger(payload.total_lines)) {
-    throw new Error('Job log recent-lines response has an invalid shape.');
-  }
-
-  return { log: payload.log, total_lines: payload.total_lines };
-}
-
-function parseJobLogSectionResponse(payload: unknown): JobLogSectionResponse {
-  if (!isRecord(payload)) {
-    throw new Error('Job log section response must be an object.');
-  }
-
-  if (
-    !isNonEmptyString(payload.section_id)
-    || !isNonNegativeInteger(payload.section)
-    || typeof payload.log !== 'string'
-    || !isNonNegativeInteger(payload.total_lines)
-    || typeof payload.complete !== 'boolean'
-    || !isNonNegativeInteger(payload.revision)
-    || !isNonEmptyString(payload.cursor)
-    || typeof payload.has_more !== 'boolean'
-  ) {
-    throw new Error('Job log section response has an invalid shape.');
-  }
-
-  return {
-    section_id: payload.section_id,
-    section: payload.section,
-    log: payload.log,
-    total_lines: payload.total_lines,
-    complete: payload.complete,
-    revision: payload.revision,
-    cursor: payload.cursor,
-    has_more: payload.has_more,
-  };
-}
-
-function parseJobLogEvent(payload: unknown): JobLogEvent {
-  if (!isRecord(payload)) throw new Error('Job log event must be an object.');
-  if (
-    (payload.type !== 'append' && payload.type !== 'complete' && payload.type !== 'section')
-    || !isNonEmptyString(payload.section_id)
-    || !isNonNegativeInteger(payload.revision)
-  ) {
-    throw new Error('Job log event identity is invalid.');
-  }
-
-  if (
-    payload.section !== undefined && !isNonNegativeInteger(payload.section)
-    || payload.content !== undefined && typeof payload.content !== 'string'
-    || payload.log !== undefined && typeof payload.log !== 'string'
-    || payload.total_lines !== undefined && !isNonNegativeInteger(payload.total_lines)
-    || payload.complete !== undefined && typeof payload.complete !== 'boolean'
-  ) {
-    throw new Error('Job log event fields are invalid.');
-  }
-
-  if (
-    payload.type === 'append'
-    && (typeof payload.content !== 'string' || !isNonNegativeInteger(payload.total_lines))
-  ) {
-    throw new Error('Job log append event is incomplete.');
-  }
-  if (
-    payload.type === 'section'
-    && (
-      !isNonNegativeInteger(payload.section)
-      || typeof payload.log !== 'string'
-      || !isNonNegativeInteger(payload.total_lines)
-      || typeof payload.complete !== 'boolean'
-    )
-  ) {
-    throw new Error('Job log section event is incomplete.');
-  }
-
-  const event: JobLogEvent = {
-    type: payload.type,
-    section_id: payload.section_id,
-    revision: payload.revision,
-  };
-  if (isNonNegativeInteger(payload.section)) event.section = payload.section;
-  if (typeof payload.content === 'string') event.content = payload.content;
-  if (typeof payload.log === 'string') event.log = payload.log;
-  if (isNonNegativeInteger(payload.total_lines)) event.total_lines = payload.total_lines;
-  if (typeof payload.complete === 'boolean') event.complete = payload.complete;
-  return event;
-}
-
-function parseJobLogUpdatesResponse(payload: unknown): JobLogUpdatesResponse {
-  if (!isRecord(payload)) {
-    throw new Error('Job log update response must be an object.');
-  }
-  if (
-    !Array.isArray(payload.events)
-    || (payload.next_cursor !== null && !isNonEmptyString(payload.next_cursor))
-    || typeof payload.reset !== 'boolean'
-    || typeof payload.has_more !== 'boolean'
-  ) {
-    throw new Error('Job log update response has an invalid shape.');
-  }
-
-  return {
-    events: payload.events.map(parseJobLogEvent),
-    next_cursor: payload.next_cursor as string | null,
-    reset: payload.reset,
-    has_more: payload.has_more,
-  };
-}
-
-function parseJobLogSectionsResponse(payload: unknown): JobLogSectionsResponse {
-  if (!isRecord(payload) || !isNonNegativeInteger(payload.total_sections)) {
-    throw new Error('Job log sections response has an invalid shape.');
-  }
-  return { total_sections: payload.total_sections };
-}
 
 export function isTerminalJobStatus(status: JobStatus | null | undefined): boolean {
   return status === 'completed' || status === 'failed' || status === 'cancelled';
@@ -309,6 +225,170 @@ export function isCancellableJobStatus(status: JobStatus | null | undefined): bo
 
 export function isActiveJobStatus(status: JobStatus | null | undefined): boolean {
   return isCancellableJobStatus(status);
+}
+
+/** Identifies log endpoint responses that mean the Lab log resource is not available yet. */
+export function isJobLogUnavailableError(error: unknown): boolean {
+  return error instanceof ApiError && (
+    error.status === 404
+    || (
+      error.status === 409
+      && error.code === 'LAB_JOB_ID_REQUIRED'
+    )
+  );
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isNonNegativeSafeInteger(value: unknown): value is number {
+  return typeof value === 'number'
+    && Number.isSafeInteger(value)
+    && value >= 0;
+}
+
+function hasExactFields(
+  payload: Record<string, unknown>,
+  expectedFields: ReadonlySet<string>,
+): boolean {
+  const fields = Object.keys(payload);
+  return fields.length === expectedFields.size
+    && fields.every(field => expectedFields.has(field));
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function parseJobLogRecentLinesResponse(
+  payload: unknown,
+): JobLogRecentLinesResponse {
+  if (
+    !isRecord(payload)
+    || !hasExactFields(payload, JOB_LOG_RECENT_LINES_RESPONSE_FIELDS)
+    || typeof payload.log !== 'string'
+    || !isNonNegativeSafeInteger(payload.total_lines)
+  ) {
+    throw new Error('job log recent-lines response does not match the documented contract.');
+  }
+
+  return payload as unknown as JobLogRecentLinesResponse;
+}
+
+function parseJobLogSectionResponse(
+  payload: unknown,
+  expectedSection: number,
+): JobLogSectionResponse {
+  if (
+    !isRecord(payload)
+    || !hasExactFields(payload, JOB_LOG_SECTION_RESPONSE_FIELDS)
+  ) {
+    throw new Error('job log section response must contain the documented fields only.');
+  }
+
+  const {
+    section_id: sectionId,
+    section,
+    log,
+    total_lines: totalLines,
+    complete,
+    revision,
+    cursor,
+    has_more: hasMore,
+  } = payload;
+  if (
+    !isNonEmptyString(sectionId)
+    || section !== expectedSection
+    || typeof log !== 'string'
+    || !isNonNegativeSafeInteger(totalLines)
+    || typeof complete !== 'boolean'
+    || !isNonNegativeSafeInteger(revision)
+    || !isNonEmptyString(cursor)
+    || cursor.length > MAX_JOB_LOG_CURSOR_LENGTH
+    || typeof hasMore !== 'boolean'
+  ) {
+    throw new Error('job log section response does not match the documented contract.');
+  }
+
+  return payload as unknown as JobLogSectionResponse;
+}
+
+function parseJobLogSectionCountResponse(
+  payload: unknown,
+): JobLogSectionCountResponse {
+  if (
+    !isRecord(payload)
+    || !hasExactFields(payload, JOB_LOG_SECTION_COUNT_RESPONSE_FIELDS)
+    || !isNonNegativeSafeInteger(payload.total_sections)
+  ) {
+    throw new Error('job log section count response does not match the documented contract.');
+  }
+
+  return payload as unknown as JobLogSectionCountResponse;
+}
+
+function parseJobLogUpdateEvent(payload: unknown): JobLogUpdateEvent {
+  if (!isRecord(payload)) {
+    throw new Error('job log update event must be an object.');
+  }
+
+  if (payload.type === 'complete' || payload.type === 'section') {
+    // The public contract names these event types but does not publish their
+    // complete field sets. Treat them only as a signal for a strict snapshot
+    // resync instead of guessing at an upstream schema.
+    return { type: payload.type };
+  }
+
+  if (
+    payload.type !== 'append'
+    || !hasExactFields(payload, JOB_LOG_APPEND_EVENT_FIELDS)
+    || !isNonEmptyString(payload.section_id)
+    || typeof payload.content !== 'string'
+    || !isNonNegativeSafeInteger(payload.total_lines)
+    || typeof payload.complete !== 'boolean'
+    || !isNonNegativeSafeInteger(payload.revision)
+  ) {
+    throw new Error('job log update event does not match the documented contract.');
+  }
+
+  return payload as unknown as JobLogAppendEvent;
+}
+
+function parseJobLogUpdateResponse(payload: unknown): JobLogUpdateResponse {
+  if (
+    !isRecord(payload)
+    || !hasExactFields(payload, JOB_LOG_UPDATE_RESPONSE_FIELDS)
+  ) {
+    throw new Error('job log update response does not match the documented contract.');
+  }
+
+  const {
+    events,
+    next_cursor: nextCursor,
+    reset,
+    has_more: hasMore,
+  } = payload;
+  const normalizedNextCursor = nextCursor === null
+    ? null
+    : isNonEmptyString(nextCursor) && nextCursor.length <= MAX_JOB_LOG_CURSOR_LENGTH
+      ? nextCursor
+      : undefined;
+  if (
+    !Array.isArray(events)
+    || normalizedNextCursor === undefined
+    || typeof reset !== 'boolean'
+    || typeof hasMore !== 'boolean'
+  ) {
+    throw new Error('job log update response does not match the documented contract.');
+  }
+
+  return {
+    events: events.map(parseJobLogUpdateEvent),
+    next_cursor: normalizedNextCursor,
+    reset,
+    has_more: hasMore,
+  };
 }
 
 export function submitSimulationJob(
@@ -365,10 +445,12 @@ export function getHistoricalJobInputPayload(
 
 export function getHistoricalJobInputFile(
   jobId: string,
+  requestOptions?: JobReadRequestOptions,
 ): Promise<HistoricalJobInputFile> {
-  return apiRequest<HistoricalJobInputFile>(
-    `/api/v1/jobs/${encodePathSegment(jobId)}/input`,
-  );
+  const path = `/api/v1/jobs/${encodePathSegment(jobId)}/input`;
+  return requestOptions
+    ? apiRequest<HistoricalJobInputFile>(path, requestOptions)
+    : apiRequest<HistoricalJobInputFile>(path);
 }
 
 export function listSimulationJobs(
@@ -391,51 +473,88 @@ export function getJob(
     : apiRequest<JobDetail>(path);
 }
 
-/** Reads recent Lab log lines without creating a server-side polling snapshot. */
-export function getJobLogRecentLines(
+/** Reads the latest Lab log lines when no completed section is addressable yet. */
+export async function getJobLogRecentLines(
   jobId: string,
   lines?: number,
-  requestOptions: JobReadRequestOptions = {},
+  requestOptions?: JobReadRequestOptions,
 ): Promise<JobLogRecentLinesResponse> {
-  return apiRequest<unknown>(
+  if (
+    lines !== undefined
+    && (!Number.isSafeInteger(lines) || lines < 1 || lines > 1_000)
+  ) {
+    throw new RangeError('job log lines must be a safe integer from 1 to 1000.');
+  }
+
+  const payload = await apiRequest<unknown>(
     withQuery(`/api/v1/jobs/${encodePathSegment(jobId)}/log`, { lines }),
-    requestOptions,
-  ).then(parseJobLogRecentLinesResponse);
+    {
+      cache: 'no-store',
+      ...requestOptions,
+    },
+  );
+
+  return parseJobLogRecentLinesResponse(payload);
 }
 
-/** Bootstraps one chronological Lab log section and its opaque cursor. */
-export function getJobLogSection(
+/** Reads one stable Lab log section (`0` is the oldest; larger is newer). */
+export async function getJobLogSection(
   jobId: string,
   section: number,
-  requestOptions: JobReadRequestOptions = {},
+  requestOptions?: JobReadRequestOptions,
 ): Promise<JobLogSectionResponse> {
-  return apiRequest<unknown>(
+  if (!Number.isSafeInteger(section) || section < 0) {
+    throw new RangeError('job log section must be a non-negative safe integer.');
+  }
+
+  const payload = await apiRequest<unknown>(
     withQuery(`/api/v1/jobs/${encodePathSegment(jobId)}/log`, { section }),
-    requestOptions,
-  ).then(parseJobLogSectionResponse);
+    {
+      cache: 'no-store',
+      ...requestOptions,
+    },
+  );
+
+  return parseJobLogSectionResponse(payload, section);
 }
 
-/** Reads the next ordered Lab log event batch for an opaque cursor. */
-export function getJobLogUpdates(
+/** Reads and validates one opaque-cursor update batch for a live Job log. */
+export async function getJobLogUpdates(
   jobId: string,
   cursor: string,
-  requestOptions: JobReadRequestOptions = {},
-): Promise<JobLogUpdatesResponse> {
-  return apiRequest<unknown>(
+  requestOptions?: JobReadRequestOptions,
+): Promise<JobLogUpdateResponse> {
+  if (!isNonEmptyString(cursor) || cursor.length > MAX_JOB_LOG_CURSOR_LENGTH) {
+    throw new RangeError(
+      `job log cursor must contain from 1 to ${MAX_JOB_LOG_CURSOR_LENGTH} characters.`,
+    );
+  }
+
+  const payload = await apiRequest<unknown>(
     withQuery(`/api/v1/jobs/${encodePathSegment(jobId)}/log`, { cursor }),
-    requestOptions,
-  ).then(parseJobLogUpdatesResponse);
+    {
+      cache: 'no-store',
+      ...requestOptions,
+    },
+  );
+
+  return parseJobLogUpdateResponse(payload);
 }
 
-/** Reads the number of completed chronological Lab log sections. */
-export function getJobLogSections(
+/** Reads the current number of addressable Lab log sections. */
+export async function getJobLogSectionCount(
   jobId: string,
-  requestOptions: JobReadRequestOptions = {},
-): Promise<JobLogSectionsResponse> {
-  return apiRequest<unknown>(
+  requestOptions?: JobReadRequestOptions,
+): Promise<JobLogSectionCountResponse> {
+  const payload = await apiRequest<unknown>(
     `/api/v1/jobs/${encodePathSegment(jobId)}/log/sections`,
-    requestOptions,
-  ).then(parseJobLogSectionsResponse);
+    {
+      cache: 'no-store',
+      ...requestOptions,
+    },
+  );
+
+  return parseJobLogSectionCountResponse(payload);
 }
 
 export function cancelJob(jobId: string): Promise<CancelJobResponse> {

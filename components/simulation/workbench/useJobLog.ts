@@ -5,317 +5,578 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   getJobLogRecentLines,
   getJobLogSection,
-  getJobLogSections,
+  getJobLogSectionCount,
   getJobLogUpdates,
-  type JobLogEvent,
+  isJobLogUnavailableError,
   type JobLogSectionResponse,
+  type JobLogUpdateResponse,
 } from '@/lib/api/jobs';
+import {
+  appendLatestJobLogEvents,
+  getLatestJobLogCursor,
+  getJobLogMemoryCache,
+  getNextOlderJobLogSectionIndex,
+  hasOlderJobLogSections,
+  readJobLogViewModel,
+  resetJobLogMemoryCache,
+  type JobLogMemoryCacheEntry,
+  type JobLogViewModel,
+} from './jobLogMemoryCache';
+import {
+  loadJobLogLineWindow,
+  synchronizeJobLogSnapshot,
+} from './jobLogSnapshotService';
 
 interface UseJobLogOptions {
   jobId: string | null;
   enabled: boolean;
-  pollingEnabled: boolean;
-}
-
-export interface JobLogViewModel {
-  jobId: string;
-  sectionId: string | null;
-  section: number | null;
-  log: string;
-  totalLines: number;
-  complete: boolean;
-  revision: number;
-  isRecentLines: boolean;
+  follow: boolean;
 }
 
 export interface JobLogState {
   data: JobLogViewModel | null;
   error: unknown | null;
+  olderError: unknown | null;
   isLoading: boolean;
   isRefreshing: boolean;
+  isLoadingOlder: boolean;
+  hasOlder: boolean;
+  olderLoadVersion: number;
 }
 
-const JOB_LOG_POLL_INTERVAL_MS = 2_000;
-const INITIAL_JOB_LOG_STATE: JobLogState = {
+interface JobLogInternalState extends JobLogState {
+  targetJobId: string | null;
+}
+
+const EMPTY_JOB_LOG_STATE: JobLogState = {
   data: null,
   error: null,
+  olderError: null,
   isLoading: false,
   isRefreshing: false,
+  isLoadingOlder: false,
+  hasOlder: false,
+  olderLoadVersion: 0,
 };
 
+const INITIAL_JOB_LOG_STATE: JobLogInternalState = {
+  targetJobId: null,
+  ...EMPTY_JOB_LOG_STATE,
+};
+
+const JOB_LOG_POLL_INTERVAL_MS = 3_000;
+const JOB_LOG_MAX_CURSOR_BATCHES_PER_SYNC = 100;
+type ReadUpdates = (cursor: string) => Promise<JobLogUpdateResponse>;
 type JobLogReadReason = 'initial' | 'poll' | 'manual';
+type JobLogCursorSyncResult = 'applied' | 'resync' | 'reset';
 
-interface JobLogReadSnapshot {
-  data: JobLogViewModel;
-  cursor: string | null;
-  hasMore: boolean;
-}
+async function synchronizeJobLogCursor(
+  cache: JobLogMemoryCacheEntry,
+  initialCursor: string,
+  readUpdates: ReadUpdates,
+): Promise<JobLogCursorSyncResult> {
+  const visitedCursors = new Set<string>();
+  let cursor = initialCursor;
 
-function toJobLogSectionViewModel(
-  jobId: string,
-  section: JobLogSectionResponse,
-): JobLogViewModel {
-  return {
-    jobId,
-    sectionId: section.section_id,
-    section: section.section,
-    log: section.log,
-    totalLines: section.total_lines,
-    complete: section.complete,
-    revision: section.revision,
-    isRecentLines: false,
-  };
-}
+  for (
+    let batchIndex = 0;
+    batchIndex < JOB_LOG_MAX_CURSOR_BATCHES_PER_SYNC;
+    batchIndex += 1
+  ) {
+    if (visitedCursors.has(cursor)) return 'resync';
+    visitedCursors.add(cursor);
 
-/** Applies Lab events in wire order without reconstructing append newlines. */
-function applyJobLogEvents(
-  jobId: string,
-  initialData: JobLogViewModel | null,
-  events: readonly JobLogEvent[],
-): JobLogViewModel | null {
-  return events.reduce<JobLogViewModel | null>((current, event) => {
-    if (event.type === 'section') {
-      return {
-        jobId,
-        sectionId: event.section_id,
-        section: event.section as number,
-        log: event.log as string,
-        totalLines: event.total_lines as number,
-        complete: event.complete as boolean,
-        revision: event.revision,
-        isRecentLines: false,
-      };
+    const update = await readUpdates(cursor);
+    if (update.reset) return 'reset';
+    if (update.events.some(event => event.type !== 'append')) return 'resync';
+    if (update.events.some(event => event.type === 'append' && event.complete)) {
+      // Completion changes `/log/sections`; refresh count and current together
+      // instead of applying the final content against a stale latest index.
+      return 'resync';
     }
 
-    if (!current || current.sectionId !== event.section_id) return current;
+    const appended = appendLatestJobLogEvents(
+      cache,
+      update.events.filter(event => event.type === 'append'),
+      update.next_cursor,
+      update.has_more,
+    );
+    if (!appended) return 'resync';
+    if (!update.has_more) return 'applied';
+    if (!update.next_cursor) return 'resync';
 
-    if (event.type === 'append') {
-      return {
-        ...current,
-        log: `${current.log}${event.content as string}`,
-        totalLines: event.total_lines as number,
-        complete: event.complete ?? current.complete,
-        revision: event.revision,
-      };
-    }
+    cursor = update.next_cursor;
+  }
 
-    return {
-      ...current,
-      totalLines: event.total_lines ?? current.totalLines,
-      complete: true,
-      revision: event.revision,
-    };
-  }, initialData);
+  return 'resync';
 }
 
-/** Owns one cancellable client-side section/cursor lifecycle for a Job log. */
+/**
+ * Owns section bootstrap, cursor append updates, tab-memory cache and
+ * completion-based polling. External DTOs never cross the view-model boundary.
+ */
 export function useJobLog({
   jobId,
   enabled,
-  pollingEnabled,
+  follow,
 }: UseJobLogOptions) {
-  const [state, setState] = useState<JobLogState>(INITIAL_JOB_LOG_STATE);
-  const resourceGenerationRef = useRef(0);
-  const requestControllerRef = useRef<AbortController | null>(null);
-  const pollTimeoutRef = useRef<number | null>(null);
-  const inFlightRequestRef = useRef<Promise<void> | null>(null);
-  const dataRef = useRef<JobLogViewModel | null>(null);
-  const cursorRef = useRef<string | null>(null);
-  const pollingEnabledRef = useRef(pollingEnabled);
-  pollingEnabledRef.current = pollingEnabled;
-  const readJobLogRef = useRef<(reason: JobLogReadReason) => Promise<void>>(
-    async () => undefined,
-  );
+  const [state, setState] = useState<JobLogInternalState>(INITIAL_JOB_LOG_STATE);
+  const requestGenerationRef = useRef(0);
+  const lifecycleControllerRef = useRef<AbortController | null>(null);
+  const refreshPromiseRef = useRef<Promise<void> | null>(null);
+  const olderPromiseRef = useRef<Promise<boolean> | null>(null);
+  const sectionRequestPromisesRef = useRef<
+    Map<number, Promise<JobLogSectionResponse>>
+  >(new Map());
+  const pollingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const synchronizeRef = useRef<
+    (reason?: JobLogReadReason) => Promise<void>
+  >(() => Promise.resolve());
 
-  const clearPollTimeout = useCallback(() => {
-    if (pollTimeoutRef.current === null) return;
-    window.clearTimeout(pollTimeoutRef.current);
-    pollTimeoutRef.current = null;
+  const clearPollingTimer = useCallback(() => {
+    if (pollingTimerRef.current === null) return;
+    clearTimeout(pollingTimerRef.current);
+    pollingTimerRef.current = null;
   }, []);
 
-  const readJobLog = useCallback((reason: JobLogReadReason): Promise<void> => {
+  const readSectionSingleFlight = useCallback((
+    targetJobId: string,
+    sectionIndex: number,
+    signal: AbortSignal,
+  ): Promise<JobLogSectionResponse> => {
+    const requests = sectionRequestPromisesRef.current;
+    const inFlight = requests.get(sectionIndex);
+    if (inFlight) return inFlight;
+
+    const request = getJobLogSection(
+      targetJobId,
+      sectionIndex,
+      { signal },
+    ).finally(() => {
+      if (requests.get(sectionIndex) === request) {
+        requests.delete(sectionIndex);
+      }
+    });
+    requests.set(sectionIndex, request);
+    return request;
+  }, []);
+
+  const synchronize = useCallback((
+    reason: JobLogReadReason = 'manual',
+  ): Promise<void> => {
     if (!enabled || !jobId) return Promise.resolve();
+    if (olderPromiseRef.current) {
+      return olderPromiseRef.current.then(() => synchronizeRef.current(reason));
+    }
+    if (refreshPromiseRef.current) return refreshPromiseRef.current;
+    clearPollingTimer();
 
-    clearPollTimeout();
-    const existingRequest = inFlightRequestRef.current;
-    if (existingRequest) return existingRequest;
+    const generation = requestGenerationRef.current;
+    const controller = lifecycleControllerRef.current;
+    if (!controller || controller.signal.aborted) return Promise.resolve();
 
-    const resourceGeneration = resourceGenerationRef.current;
-    const requestController = new AbortController();
-    const requestOptions = { signal: requestController.signal };
-    requestControllerRef.current = requestController;
-    let shouldScheduleNextPoll = false;
-
+    const cache = getJobLogMemoryCache(jobId);
+    const ensureCurrentRequest = () => {
+      if (
+        controller.signal.aborted
+        || requestGenerationRef.current !== generation
+      ) throw new Error('job log request was superseded.');
+    };
+    const readSection = async (sectionIndex: number) => {
+      const response = await readSectionSingleFlight(
+        jobId,
+        sectionIndex,
+        controller.signal,
+      );
+      ensureCurrentRequest();
+      return response;
+    };
+    const readSectionCount = async () => {
+      const response = await getJobLogSectionCount(
+        jobId,
+        { signal: controller.signal },
+      );
+      ensureCurrentRequest();
+      return response.total_sections;
+    };
+    const readUpdates = async (cursor: string) => {
+      const response = await getJobLogUpdates(
+        jobId,
+        cursor,
+        { signal: controller.signal },
+      );
+      ensureCurrentRequest();
+      return response;
+    };
     setState(current => ({
-      data: current.data,
+      ...current,
       error: null,
       isLoading: current.data === null,
-      isRefreshing: reason === 'manual' && current.data !== null,
+      isRefreshing: current.data !== null,
     }));
 
-    const bootstrapLatestSection = async (): Promise<JobLogReadSnapshot> => {
-      const sections = await getJobLogSections(jobId, requestOptions);
-      if (sections.total_sections === 0) {
-        const recentLines = await getJobLogRecentLines(jobId, undefined, requestOptions);
-        return {
-          data: {
-            jobId,
-            sectionId: null,
-            section: null,
-            log: recentLines.log,
-            totalLines: recentLines.total_lines,
-            complete: false,
-            revision: 0,
-            isRecentLines: true,
-          },
-          cursor: null,
-          hasMore: false,
-        };
-      }
+    const requestPromise = (async () => {
+      let cursorSyncResult: JobLogCursorSyncResult = 'resync';
+      let snapshotOlderError: unknown | null | undefined;
+      let synchronizedData: JobLogViewModel | undefined;
+      const currentCursor = reason === 'poll'
+        ? getLatestJobLogCursor(cache)
+        : null;
 
-      const section = await getJobLogSection(
-        jobId,
-        sections.total_sections - 1,
-        requestOptions,
-      );
-      return {
-        data: toJobLogSectionViewModel(jobId, section),
-        cursor: section.cursor,
-        hasMore: section.has_more,
-      };
-    };
-
-    const readCursorBatches = async (
-      initialData: JobLogViewModel,
-      initialCursor: string,
-    ): Promise<JobLogReadSnapshot | null> => {
-      let data: JobLogViewModel | null = initialData;
-      let cursor: string | null = initialCursor;
-      let batchCount = 0;
-
-      while (cursor) {
-        const updates = await getJobLogUpdates(jobId, cursor, requestOptions);
-        data = applyJobLogEvents(jobId, updates.reset ? null : data, updates.events);
-        cursor = updates.next_cursor;
-        batchCount += 1;
-
-        if (!cursor || !data) return null;
-        if (!updates.has_more) return { data, cursor, hasMore: false };
-        if (batchCount % 8 === 0) await Promise.resolve();
-      }
-
-      return null;
-    };
-
-    const request = (async () => {
-      try {
-        let snapshot: JobLogReadSnapshot;
-        const shouldBootstrap = reason !== 'poll' || cursorRef.current === null || dataRef.current === null;
-        if (shouldBootstrap) {
-          snapshot = await bootstrapLatestSection();
-          if (snapshot.cursor && snapshot.hasMore) {
-            snapshot = await readCursorBatches(snapshot.data, snapshot.cursor)
-              ?? await bootstrapLatestSection();
-          }
-        } else {
-          snapshot = await readCursorBatches(dataRef.current, cursorRef.current)
-            ?? await bootstrapLatestSection();
+      if (currentCursor) {
+        try {
+          cursorSyncResult = await synchronizeJobLogCursor(
+            cache,
+            currentCursor,
+            readUpdates,
+          );
+        } catch (cursorError) {
+          if (controller.signal.aborted) throw cursorError;
+          // Invalid/expired cursors and malformed update batches recover from
+          // the strict snapshot path in the same completion-based poll.
+          cursorSyncResult = 'resync';
         }
+      }
 
-        if (
-          requestController.signal.aborted
-          || resourceGenerationRef.current !== resourceGeneration
-        ) return;
-
-        dataRef.current = snapshot.data;
-        cursorRef.current = snapshot.cursor;
-        setState({
-          data: snapshot.data,
-          error: null,
-          isLoading: false,
+      if (cursorSyncResult === 'reset') {
+        resetJobLogMemoryCache(cache);
+        setState(current => ({
+          ...current,
+          data: null,
+          isLoading: true,
           isRefreshing: false,
-        });
-        shouldScheduleNextPoll = pollingEnabledRef.current;
-      } catch (error) {
+        }));
+      }
+      if (cursorSyncResult !== 'applied') {
+        const snapshotResult = await synchronizeJobLogSnapshot(
+          cache,
+          readSectionCount,
+          readSection,
+          isJobLogUnavailableError,
+          () => {
+            if (
+              controller.signal.aborted
+              || requestGenerationRef.current !== generation
+            ) return;
+
+            setState(current => ({
+              ...current,
+              data: readJobLogViewModel(cache),
+              error: null,
+              isLoading: false,
+              isRefreshing: true,
+              hasOlder: hasOlderJobLogSections(cache),
+            }));
+          },
+        );
+        snapshotOlderError = snapshotResult.olderError;
+
+        const cachedSnapshot = readJobLogViewModel(cache);
+        if (cachedSnapshot?.loadedSectionCount === 0) {
+          try {
+            const recentLines = await getJobLogRecentLines(
+              jobId,
+              undefined,
+              { signal: controller.signal },
+            );
+            ensureCurrentRequest();
+            synchronizedData = {
+              jobId,
+              log: recentLines.log,
+              totalLines: recentLines.total_lines,
+              loadedSectionCount: 0,
+            };
+          } catch (recentLinesError) {
+            if (!isJobLogUnavailableError(recentLinesError)) {
+              throw recentLinesError;
+            }
+            synchronizedData = cachedSnapshot;
+          }
+        }
+      }
+
+      if (
+        controller.signal.aborted
+        || requestGenerationRef.current !== generation
+      ) return;
+
+      setState(current => ({
+        ...current,
+        data: synchronizedData ?? readJobLogViewModel(cache),
+        error: null,
+        olderError: snapshotOlderError === undefined
+          ? current.olderError
+          : snapshotOlderError,
+        isLoading: false,
+        isRefreshing: false,
+        hasOlder: hasOlderJobLogSections(cache),
+      }));
+    })()
+      .catch(error => {
         if (
-          requestController.signal.aborted
-          || resourceGenerationRef.current !== resourceGeneration
+          controller.signal.aborted
+          || requestGenerationRef.current !== generation
         ) return;
 
         setState(current => ({
-          data: current.data,
+          ...current,
           error,
           isLoading: false,
           isRefreshing: false,
         }));
-      }
-    })();
+      })
+      .finally(() => {
+        if (refreshPromiseRef.current === requestPromise) {
+          refreshPromiseRef.current = null;
+        }
 
-    inFlightRequestRef.current = request;
-    const finalizeRequest = () => {
-      if (requestControllerRef.current === requestController) {
-        requestControllerRef.current = null;
-      }
-      if (inFlightRequestRef.current === request) {
-        inFlightRequestRef.current = null;
-      }
-      if (
-        shouldScheduleNextPoll
-        && pollingEnabledRef.current
-        && !requestController.signal.aborted
-        && resourceGenerationRef.current === resourceGeneration
-      ) {
-        pollTimeoutRef.current = window.setTimeout(() => {
-          pollTimeoutRef.current = null;
-          void readJobLogRef.current('poll');
+        if (
+          controller.signal.aborted
+          || requestGenerationRef.current !== generation
+          || !enabled
+          || !follow
+          || olderPromiseRef.current !== null
+        ) return;
+
+        clearPollingTimer();
+        pollingTimerRef.current = setTimeout(() => {
+          pollingTimerRef.current = null;
+          if (requestGenerationRef.current !== generation) return;
+          void synchronizeRef.current('poll');
         }, JOB_LOG_POLL_INTERVAL_MS);
-      }
-    };
-    void request.then(finalizeRequest, finalizeRequest);
-    return request;
-  }, [clearPollTimeout, enabled, jobId]);
+      });
 
-  readJobLogRef.current = readJobLog;
+    refreshPromiseRef.current = requestPromise;
+    return requestPromise;
+  }, [
+    clearPollingTimer,
+    enabled,
+    follow,
+    jobId,
+    readSectionSingleFlight,
+  ]);
 
   useEffect(() => {
-    resourceGenerationRef.current += 1;
-    clearPollTimeout();
-    requestControllerRef.current?.abort();
-    requestControllerRef.current = null;
-    inFlightRequestRef.current = null;
-    dataRef.current = null;
-    cursorRef.current = null;
-    setState(INITIAL_JOB_LOG_STATE);
-    if (enabled && jobId) void readJobLogRef.current('initial');
+    synchronizeRef.current = synchronize;
+  }, [synchronize]);
+
+  useEffect(() => {
+    requestGenerationRef.current += 1;
+    const generation = requestGenerationRef.current;
+    clearPollingTimer();
+    lifecycleControllerRef.current?.abort();
+    refreshPromiseRef.current = null;
+    olderPromiseRef.current = null;
+    sectionRequestPromisesRef.current = new Map();
+
+    if (!enabled || !jobId) {
+      lifecycleControllerRef.current = null;
+      setState(INITIAL_JOB_LOG_STATE);
+      return undefined;
+    }
+
+    const cache = getJobLogMemoryCache(jobId);
+    const cachedData = readJobLogViewModel(cache);
+    const controller = new AbortController();
+    lifecycleControllerRef.current = controller;
+    setState({
+      targetJobId: jobId,
+      data: cachedData,
+      error: null,
+      olderError: null,
+      isLoading: cachedData === null,
+      isRefreshing: cachedData !== null,
+      isLoadingOlder: false,
+      hasOlder: hasOlderJobLogSections(cache),
+      olderLoadVersion: 0,
+    });
+    void synchronizeRef.current('initial');
 
     return () => {
-      resourceGenerationRef.current += 1;
-      clearPollTimeout();
-      requestControllerRef.current?.abort();
-      requestControllerRef.current = null;
-      inFlightRequestRef.current = null;
-      dataRef.current = null;
-      cursorRef.current = null;
+      if (requestGenerationRef.current === generation) {
+        requestGenerationRef.current += 1;
+      }
+      clearPollingTimer();
+      controller.abort();
+      if (lifecycleControllerRef.current === controller) {
+        lifecycleControllerRef.current = null;
+      }
+      refreshPromiseRef.current = null;
+      olderPromiseRef.current = null;
     };
-  }, [clearPollTimeout, enabled, jobId]);
+  }, [clearPollingTimer, enabled, follow, jobId]);
 
-  useEffect(() => {
-    if (!pollingEnabled) {
-      clearPollTimeout();
-      return;
-    }
-    if (!enabled || !jobId || pollTimeoutRef.current !== null) return;
-    if (inFlightRequestRef.current) return;
-    pollTimeoutRef.current = window.setTimeout(() => {
-      pollTimeoutRef.current = null;
-      void readJobLogRef.current('poll');
-    }, JOB_LOG_POLL_INTERVAL_MS);
-  }, [clearPollTimeout, enabled, jobId, pollingEnabled]);
+  const refresh = useCallback(() => {
+    clearPollingTimer();
+    return synchronizeRef.current('manual');
+  }, [clearPollingTimer]);
 
-  const refresh = useCallback(async () => {
-    cursorRef.current = null;
-    await readJobLogRef.current('manual');
-  }, []);
+  const loadOlder = useCallback((): Promise<boolean> => {
+    if (!enabled || !jobId) return Promise.resolve(false);
+    if (olderPromiseRef.current) return olderPromiseRef.current;
 
-  return { ...state, refresh };
+    const generation = requestGenerationRef.current;
+    const controller = lifecycleControllerRef.current;
+    const cache = getJobLogMemoryCache(jobId);
+    if (!controller || controller.signal.aborted) return Promise.resolve(false);
+
+    clearPollingTimer();
+    const pendingRefresh = refreshPromiseRef.current;
+    const readSection = async (sectionIndex: number) => {
+      const response = await readSectionSingleFlight(
+        jobId,
+        sectionIndex,
+        controller.signal,
+      );
+      if (
+        controller.signal.aborted
+        || requestGenerationRef.current !== generation
+      ) throw new Error('job log request was superseded.');
+      return response;
+    };
+    setState(current => ({
+      ...current,
+      olderError: null,
+      isLoadingOlder: true,
+    }));
+
+    const requestPromise = Promise.resolve(pendingRefresh)
+      .then(async () => {
+        if (
+          controller.signal.aborted
+          || requestGenerationRef.current !== generation
+        ) return false;
+
+        clearPollingTimer();
+        if (!hasOlderJobLogSections(cache)) {
+          setState(current => ({
+            ...current,
+            isLoadingOlder: false,
+            hasOlder: false,
+            olderError: null,
+          }));
+          return false;
+        }
+
+        const nextOlderSectionIndex = getNextOlderJobLogSectionIndex(cache);
+        if (nextOlderSectionIndex === null) {
+          setState(current => ({
+            ...current,
+            isLoadingOlder: false,
+            hasOlder: false,
+            olderError: null,
+          }));
+          return false;
+        }
+
+        const beforeSectionCount =
+          readJobLogViewModel(cache)?.loadedSectionCount ?? 0;
+        let publishedSectionCount = beforeSectionCount;
+        const loadedWindow = await loadJobLogLineWindow(
+          cache,
+          nextOlderSectionIndex,
+          readSection,
+          () => {
+            if (
+              controller.signal.aborted
+              || requestGenerationRef.current !== generation
+            ) return;
+
+            const data = readJobLogViewModel(cache);
+            const nextSectionCount = data?.loadedSectionCount ?? 0;
+            if (nextSectionCount <= publishedSectionCount) return;
+            publishedSectionCount = nextSectionCount;
+            setState(current => ({
+              ...current,
+              data,
+              olderError: null,
+              isLoadingOlder: true,
+              hasOlder: hasOlderJobLogSections(cache),
+              olderLoadVersion: current.olderLoadVersion + 1,
+            }));
+          },
+        );
+        if (!loadedWindow) {
+          throw new Error('job log section indices changed while loading older logs.');
+        }
+
+        if (
+          controller.signal.aborted
+          || requestGenerationRef.current !== generation
+        ) return false;
+
+        const data = readJobLogViewModel(cache);
+        const didLoadOlderSections =
+          (data?.loadedSectionCount ?? 0) > beforeSectionCount;
+        setState(current => ({
+          ...current,
+          data,
+          olderError: null,
+          isLoadingOlder: false,
+          hasOlder: hasOlderJobLogSections(cache),
+        }));
+        return didLoadOlderSections;
+      })
+      .catch(error => {
+        if (
+          controller.signal.aborted
+          || requestGenerationRef.current !== generation
+        ) return false;
+
+        setState(current => ({
+          ...current,
+          olderError: error,
+          isLoadingOlder: false,
+        }));
+        return false;
+      })
+      .finally(() => {
+        const isCurrentRequest = olderPromiseRef.current === requestPromise;
+        if (isCurrentRequest) {
+          olderPromiseRef.current = null;
+        }
+
+        if (
+          !isCurrentRequest
+          || controller.signal.aborted
+          || requestGenerationRef.current !== generation
+          || !enabled
+          || !follow
+        ) return;
+
+        clearPollingTimer();
+        pollingTimerRef.current = setTimeout(() => {
+          pollingTimerRef.current = null;
+          if (requestGenerationRef.current !== generation) return;
+          void synchronizeRef.current('poll');
+        }, JOB_LOG_POLL_INTERVAL_MS);
+      });
+
+    olderPromiseRef.current = requestPromise;
+    return requestPromise;
+  }, [
+    clearPollingTimer,
+    enabled,
+    follow,
+    jobId,
+    readSectionSingleFlight,
+  ]);
+
+  const {
+    targetJobId: stateTargetJobId,
+    ...currentJobLogState
+  } = state;
+  const visibleState = stateTargetJobId === jobId
+    ? currentJobLogState
+    : {
+        ...EMPTY_JOB_LOG_STATE,
+        isLoading: enabled && jobId !== null,
+      };
+
+  return {
+    ...visibleState,
+    isFollowing: enabled && follow && jobId !== null,
+    refresh,
+    loadOlder,
+  };
 }

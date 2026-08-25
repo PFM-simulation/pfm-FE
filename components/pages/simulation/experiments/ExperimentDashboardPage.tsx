@@ -199,7 +199,7 @@ export function ExperimentDashboardPage({ user }: { user: AuthUser }) {
   const jobQueries = useQueries({
     queries: summaries.map(summary => ({
       queryKey: buildAdminQueryKeys.jobs(summary.simulationId),
-      // This route does not mount Simulation2's Job monitor. Its polling
+      // This route does not mount Simulation2's WebSocket monitor. Its polling
       // request must be the Lab synchronization owner rather than repeatedly
       // reading an unchanged DB cache.
       queryFn: () => listSimulationJobs(summary.simulationId, { sync: true }),

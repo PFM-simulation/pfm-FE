@@ -140,8 +140,8 @@ import {
 
 const TIMESTEP_COMMIT_DEBOUNCE_MS = 450;
 const DEFAULT_VTK_TIMESTEP_JUMP_SIZE = 5;
-const DEFAULT_VIEWER_BACKGROUND_COLOR = '#060709';
-const FALLBACK_VIEWER_BACKGROUND_RGB: [number, number, number] = [0.025, 0.029, 0.035];
+const DEFAULT_VIEWER_BACKGROUND_COLOR = '#ffffff';
+const FALLBACK_VIEWER_BACKGROUND_RGB: [number, number, number] = [1, 1, 1];
 const DEFAULT_PROFILE_LINE_COLOR = '#f97316';
 const FALLBACK_PROFILE_LINE_RGB: [number, number, number] = [0.976, 0.451, 0.086];
 const DEFAULT_ANALYSIS_SERIES_COLORS = [
@@ -518,6 +518,7 @@ interface VtkPolyDataInstance extends VtkDeletable {
   getLines: () => VtkCellArrayInstance;
   getPolys: () => VtkCellArrayInstance;
   getPointData: () => VtkPointDataInstance;
+  modified?: () => void;
 }
 
 interface VtkFactory<TInstance> {
@@ -601,15 +602,16 @@ function moveTimestepByIndex(timesteps: number[], current: number | null, delta:
   return timesteps[nextIndex];
 }
 
-function createPolyData(model: VtkRectilinearPointCloud, runtime: VtkRuntime) {
+function createPolyData(
+  model: VtkRectilinearPointCloud,
+  runtime: VtkRuntime,
+  renderMode: VtkRenderMode,
+) {
   const polyData = runtime.vtkPolyData.newInstance();
   const points = runtime.vtkPoints.newInstance();
   points.setData(model.points, 3);
   polyData.setPoints(points);
-  polyData.getVerts().setData(createVertexCells(model.pointCount));
-  if (model.surfaceCells.length > 0) {
-    polyData.getPolys().setData(model.surfaceCells);
-  }
+  applyRenderModeToPolyData(polyData, renderMode, model);
 
   if (model.scalars && model.scalarName) {
     const scalars = runtime.vtkDataArray.newInstance({
@@ -764,6 +766,23 @@ function getEffectiveRenderMode(
 ): VtkRenderMode {
   if (renderMode === 'points') return 'points';
   return model && model.surfaceCellCount > 0 ? renderMode : 'points';
+}
+
+function applyRenderModeToPolyData(
+  polyData: VtkPolyDataInstance,
+  renderMode: VtkRenderMode,
+  model: VtkRectilinearPointCloud,
+) {
+  const effectiveRenderMode = getEffectiveRenderMode(renderMode, model);
+
+  if (effectiveRenderMode === 'points') {
+    polyData.getPolys().setData(new Uint32Array());
+    polyData.getVerts().setData(createVertexCells(model.pointCount));
+  } else {
+    polyData.getVerts().setData(new Uint32Array());
+    polyData.getPolys().setData(model.surfaceCells);
+  }
+  polyData.modified?.();
 }
 
 function applyRenderModeToActor(
@@ -3132,7 +3151,7 @@ export function VtkResultViewer({
 
     try {
       const model = buildViewerModel(cache.currentContent, cache.currentTimestep);
-      const polyData = createPolyData(model, scene.runtime);
+      const polyData = createPolyData(model, scene.runtime, selectedRenderModeRef.current);
       activePolyDataRef.current?.delete?.();
       activePolyDataRef.current = polyData;
 
@@ -3182,6 +3201,10 @@ export function VtkResultViewer({
     const scene = sceneRef.current;
     if (!sceneReady || !scene) return;
 
+    const activePolyData = activePolyDataRef.current;
+    if (activePolyData && renderedModel) {
+      applyRenderModeToPolyData(activePolyData, selectedRenderMode, renderedModel);
+    }
     applyRenderModeToActor(scene.actor, selectedRenderMode, renderedModel);
     scene.genericRenderWindow.getRenderWindow().render();
     scheduleCameraAxesUpdate();
@@ -3322,7 +3345,11 @@ export function VtkResultViewer({
   }, [cache.currentTimestep, cache.timesteps, commitTimestep, handleTimestepJumpSizeCommit]);
 
   const timestepSkipControlsNode = (
-    <div className="flex min-w-0 items-center gap-2 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-2">
+    <div className={cn(
+      'flex min-w-0 items-center gap-2',
+      !timestepControlsPortalElement
+        && 'rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-2',
+    )}>
         <span className="min-w-0 truncate text-xs font-medium text-[var(--pfm-text-muted,#5d6b7c)]">
           {t('simulation2.vtk.timestepJumpSize')}
         </span>

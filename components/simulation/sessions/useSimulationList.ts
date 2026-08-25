@@ -12,6 +12,7 @@ import {
 
 import {
   listSimulations,
+  type SimulationStatus,
   type SimulationSummary,
 } from '@/lib/api/simulations';
 import { ApiError } from '@/lib/apiClient';
@@ -27,6 +28,7 @@ export {
 
 interface UseSimulationListOptions {
   refreshKey?: number;
+  status?: SimulationStatus;
 }
 
 interface UseSimulationListResult {
@@ -50,7 +52,10 @@ interface SimulationListRequest {
 
 const SIMULATION_LIST_SNAPSHOT_MAX_ATTEMPTS = 3;
 
-async function listAllSimulations(signal: AbortSignal): Promise<SimulationSummary[]> {
+async function listAllSimulations(
+  signal: AbortSignal,
+  status?: SimulationStatus,
+): Promise<SimulationSummary[]> {
   // Offset pages are ordered by mutable updatedAt. A row moving between page
   // reads can otherwise duplicate one ID and omit another while still reaching
   // `total`. Publish only a complete, duplicate-free pass; bounded restarts
@@ -63,9 +68,13 @@ async function listAllSimulations(signal: AbortSignal): Promise<SimulationSummar
 
     while (true) {
       const data = await listSimulations({
+        status,
         page: nextPage,
         size: SIMULATION_LIST_FETCH_SIZE,
       }, { signal });
+      if (status && data.items.some(simulation => simulation.status !== status)) {
+        throw new Error('Filtered simulation list response contains an unexpected status.');
+      }
       if (expectedTotal === null) {
         expectedTotal = data.total;
       } else if (data.total !== expectedTotal) {
@@ -98,8 +107,10 @@ async function listAllSimulations(signal: AbortSignal): Promise<SimulationSummar
 
 export function useSimulationList({
   refreshKey,
+  status,
 }: UseSimulationListOptions = {}): UseSimulationListResult {
   const [items, setItems] = useState<SimulationSummary[] | null>(null);
+  const [itemsRequestKey, setItemsRequestKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(1);
@@ -109,6 +120,7 @@ export function useSimulationList({
   const listRequestsByKeyRef = useRef(
     new Map<string, SimulationListRequest>(),
   );
+  const statusRequestKey = status ?? 'all';
 
   const loadSimulations = useCallback(async (inFlightKey?: string) => {
     const requestSeq = requestSeqRef.current + 1;
@@ -117,7 +129,7 @@ export function useSimulationList({
     setError(null);
 
     try {
-      const requestKey = inFlightKey ?? `refresh:${requestSeq}`;
+      const requestKey = `${statusRequestKey}:${inFlightKey ?? `refresh:${requestSeq}`}`;
       const previousRequestKey = activeRequestKeyRef.current;
       if (previousRequestKey && previousRequestKey !== requestKey) {
         listRequestsByKeyRef.current.get(previousRequestKey)?.controller.abort();
@@ -128,7 +140,7 @@ export function useSimulationList({
 
       if (!inFlight || inFlight.controller.signal.aborted) {
         const controller = new AbortController();
-        const request = listAllSimulations(controller.signal);
+        const request = listAllSimulations(controller.signal, status);
         inFlight = { controller, request };
         listRequestsByKeyRef.current.set(requestKey, inFlight);
 
@@ -146,6 +158,7 @@ export function useSimulationList({
       const collected = await inFlight.request;
       if (requestSeqRef.current !== requestSeq) return;
       setItems(collected);
+      setItemsRequestKey(statusRequestKey);
       setPage(1);
     } catch (err) {
       if (requestSeqRef.current !== requestSeq) return;
@@ -158,7 +171,7 @@ export function useSimulationList({
         setLoading(false);
       }
     }
-  }, []);
+  }, [status, statusRequestKey]);
 
   const refresh = useCallback(
     () => loadSimulations(),
@@ -184,7 +197,8 @@ export function useSimulationList({
     };
   }, [loadSimulations, refreshKey]);
 
-  const allItems = useMemo(() => items ?? [], [items]);
+  const currentItems = itemsRequestKey === statusRequestKey ? items : null;
+  const allItems = useMemo(() => currentItems ?? [], [currentItems]);
   const totalPages = Math.max(1, Math.ceil(allItems.length / SIMULATION_LIST_PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const visible = useMemo(
@@ -197,7 +211,7 @@ export function useSimulationList({
   const showPagination = allItems.length > SIMULATION_LIST_PAGE_SIZE;
 
   return {
-    items,
+    items: currentItems,
     allItems,
     visible,
     error,

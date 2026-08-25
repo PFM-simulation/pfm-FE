@@ -234,6 +234,7 @@ export function WorkbenchTabs({
             <Tabs
               value={resultMode}
               onValueChange={value => onResultModeChange(value as WorkbenchResultMode)}
+              data-result-mode={resultMode}
               className={styles.resultTabs}
             >
               <div className={styles.resultNavigation}>
