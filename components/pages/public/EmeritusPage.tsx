@@ -1,12 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-
 import { EmeritusProfessorProfile } from '@/components/pages/public/EmeritusProfessorProfile';
 import type { FacultyProfileContent } from '@/components/pages/public/ProfessorProfile';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { ScrollAnimation } from '@/components/public-site/ScrollAnimation';
-import { getOptionalCmsPageContent } from '@/lib/api/cms';
+import { useOptionalCmsPageContentQuery } from '@/hooks/useCmsQueries';
 
 interface EmeritusPageContent {
   profiles?: FacultyProfileContent[];
@@ -14,42 +12,14 @@ interface EmeritusPageContent {
 
 export function EmeritusPage() {
   const { t } = useLanguage();
-  const [profiles, setProfiles] = useState<FacultyProfileContent[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [hasError, setHasError] = useState(false);
+  const profileQuery = useOptionalCmsPageContentQuery<EmeritusPageContent>('emeritus');
+  const profiles = Array.isArray(profileQuery.data?.profiles) ? profileQuery.data.profiles : [];
 
-  useEffect(() => {
-    let active = true;
-
-    const fetchProfiles = async () => {
-      setLoading(true);
-      setHasError(false);
-
-      try {
-        const data = await getOptionalCmsPageContent<EmeritusPageContent>('emeritus');
-        if (active) setProfiles(Array.isArray(data?.profiles) ? data.profiles : []);
-      } catch (error) {
-        console.error('Failed to load CMS emeritus profiles', error);
-        if (active) {
-          setProfiles([]);
-          setHasError(true);
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-
-    void fetchProfiles();
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  if (loading) {
+  if (profileQuery.isLoading) {
     return <p className="p-20 text-center text-muted-foreground">{t('emeritus.loading')}</p>;
   }
 
-  if (hasError) {
+  if (profileQuery.isError) {
     return <p className="p-20 text-center text-destructive">{t('emeritus.loadError')}</p>;
   }
 

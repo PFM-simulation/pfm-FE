@@ -20,7 +20,7 @@
 | Access/refresh token | PFM auth service | browser `sessionStorage` | 실제 값 로그/문서/응답 예시에 노출 금지 |
 | Chat/session/simulation/job/result | PFM API server | 화면 state/query cache | API response 원본을 장기 저장하지 않음 |
 | Job 로그 section | Lab `simulation.log` / PFM API server | Job UUID별 탭 memory `Map`; stable `section_id` 본문/cursor/revision cache + 오래된 0부터 최신 방향으로 증가하는 index mapping + ready/empty snapshot flag | Ready cache의 cursor append와 원문 또는 확인된 0줄 empty 상태만 표시하며 reset 때 폐기하고 새로고침 시 소멸; browser storage와 DB에는 쓰지 않음 |
-| CMS content/asset metadata | PFM API server | 화면 state/query cache | `public/`는 사용자 업로드 DB가 아님 |
+| CMS content/asset metadata | PFM API server | 화면/form state와 query cache | `professor` singleton, ordered `emeritus.profiles[]`, Member/Alumni record와 asset ID를 저장하며 `public/`는 사용자 업로드 DB가 아님 |
 | Feedback form/column/row | PFM API server | 화면 state/query cache | soft delete는 backend가 수행 |
 | Manual/chat draft | browser `sessionStorage` | Zustand persisted state | 탭 범위이며 server entity가 아님 |
 | VTK content | PFM/Lab result storage | browser memory LRU + IndexedDB | localStorage에는 payload를 쓰지 않음 |
