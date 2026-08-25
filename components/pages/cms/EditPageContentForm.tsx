@@ -10,6 +10,13 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Trash2, Plus } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CmsAssetPickerDialog } from '@/components/pages/cms/CmsAssetPickerDialog';
+import {
+  FacultyProfileEditor,
+  type FacultyProfileContent,
+} from '@/components/pages/cms/FacultyProfileEditor';
+import { useLanguage } from '@/components/providers/LanguageProvider';
+import type { CmsAssetDto } from '@/lib/api/cms';
 import { getErrorMessage } from '@/lib/cmsUtils';
 import {
   invalidateCmsPageFamily,
@@ -32,11 +39,6 @@ interface PublicationOption {
   journal?: string | null;
 }
 
-interface TimelineItem {
-  period: string;
-  description: string;
-}
-
 interface ResearchMediaItem {
   url?: string;
   type?: string;
@@ -53,8 +55,7 @@ interface ResearchSectionEditor {
   [key: string]: unknown;
 }
 
-interface PageEditorContent {
-  title?: string;
+interface PageEditorContent extends FacultyProfileContent {
   title_ko?: string;
   subtitle?: string;
   subtitle_ko?: string;
@@ -62,15 +63,10 @@ interface PageEditorContent {
   research_sections?: ResearchSectionEditor[];
   related_publications_title?: string;
   related_publication_ids?: number[];
-  education?: TimelineItem[];
-  experience?: TimelineItem[];
-  awards_and_honors?: TimelineItem[];
-  research_interests?: string[];
-  profile_image_url?: string;
-  [key: string]: unknown;
 }
 
 export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProps) {
+  const { t } = useLanguage();
   const queryClient = useQueryClient();
   const pageQuery = useCmsPageContentQuery<PageEditorContent>(pageKey);
   const publicationsQuery = useAllCmsRecordsQuery<PublicationOption>(
@@ -79,20 +75,16 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
   const [content, setContent] = useState<PageEditorContent | null>(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
+  const [facultyImagePickerOpen, setFacultyImagePickerOpen] = useState(false);
   const allPublications = useMemo(
     () => [...(publicationsQuery.data ?? [])].sort((a, b) => b.year - a.year),
     [publicationsQuery.data],
   );
 
-  // Professor 전용 상태
-  const [textBlocks, setTextBlocks] = useState({
-    education: '', experience: '', awards_and_honors: '', research_interests: ''
-  });
-
   const { hasConflict, reloadServerDraft } = useServerDraftReconciliation({
     scopeKey: `pages:${pageKey}`,
     snapshot: pageQuery.data,
-    draft: { content, textBlocks },
+    draft: content,
     toDraft: (data) => {
       const processedContent: PageEditorContent = data
         ? {
@@ -101,21 +93,9 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
             representative_media: data.representative_media || { url: '', type: 'image', alt: '' },
           }
         : { research_sections: [] };
-      const nextTextBlocks = pageKey === 'professor' && data
-        ? {
-            education: (data.education || []).map((item) => `${item.period} | ${item.description}`).join('\n'),
-            experience: (data.experience || []).map((item) => `${item.period} | ${item.description}`).join('\n'),
-            awards_and_honors: (data.awards_and_honors || []).map((item) => `${item.period} | ${item.description}`).join('\n'),
-            research_interests: (data.research_interests || []).join('\n'),
-          }
-        : { education: '', experience: '', awards_and_honors: '', research_interests: '' };
-
-      return { content: processedContent, textBlocks: nextTextBlocks };
+      return processedContent;
     },
-    applyDraft: (nextDraft) => {
-      setContent(nextDraft.content);
-      setTextBlocks(nextDraft.textBlocks);
-    },
+    applyDraft: setContent,
   });
 
   // --- Common Handlers ---
@@ -194,15 +174,6 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
     try {
       const finalContent = { ...content };
 
-      if (pageKey === 'professor') {
-        // Professor 데이터 가공 로직 (기존 유지)
-        finalContent.education = textBlocks.education.split('\n').filter(line => line.includes('|')).map(line => ({ period: line.split('|')[0].trim(), description: line.split('|')[1].trim() }));
-        finalContent.experience = textBlocks.experience.split('\n').filter(line => line.includes('|')).map(line => ({ period: line.split('|')[0].trim(), description: line.split('|')[1].trim() }));
-        finalContent.awards_and_honors = textBlocks.awards_and_honors.split('\n').filter(line => line.includes('|')).map(line => ({ period: line.split('|')[0].trim(), description: line.split('|')[1].trim() }));
-        finalContent.research_interests = textBlocks.research_interests.split('\n').filter(line => line.trim() !== '');
-
-      }
-
       const updatedPage = await updateCmsPageContent(pageKey, finalContent);
       await invalidateCmsPageFamily(queryClient, pageKey, updatedPage.content);
       setMessage('페이지가 성공적으로 저장되었습니다.');
@@ -248,10 +219,21 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
         <form onSubmit={handleSubmit} className="space-y-6">
 
           {pageKey === 'professor' ? (
-             // ... Professor Form (기존과 동일, 생략 없이 유지 필요시 위 코드 참고) ...
-             // 코드 간결화를 위해 여기서는 Research Page에 집중합니다.
-             // 실제 적용 시에는 기존 Professor 폼 코드를 여기에 그대로 두세요.
-             <div className="text-muted-foreground">Professor Page Editing... (기존 코드 유지)</div>
+            <FacultyProfileEditor
+              profileId="professor-profile"
+              profile={content ?? {}}
+              onChange={(nextProfile) => setContent((current) => ({
+                ...(current ?? {}),
+                ...nextProfile,
+              }))}
+              onSelectImage={() => setFacultyImagePickerOpen(true)}
+              onRemoveImage={() => setContent((current) => {
+                const nextContent = { ...(current ?? {}) };
+                delete nextContent.profile_image_asset_id;
+                delete nextContent.profile_image_url;
+                return nextContent;
+              })}
+            />
           ) : (
             // =======================================================
             // 🆕 Research Page 편집 (Dynamic Sections)
@@ -468,6 +450,26 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
           </div>
           {message && <p className="text-center pt-2">{message}</p>}
         </form>
+        {pageKey === 'professor' && (
+          <CmsAssetPickerDialog
+            open={facultyImagePickerOpen}
+            title={t('admin.cms.faculty.imagePickerTitle')}
+            description={t('admin.cms.faculty.imagePickerDescription')}
+            browserAriaLabel={t('admin.cms.faculty.imagePickerRegion')}
+            assetKind="image"
+            onOpenChange={setFacultyImagePickerOpen}
+            onSelectAsset={(asset: CmsAssetDto) => {
+              setContent((current) => {
+                const nextContent = {
+                  ...(current ?? {}),
+                  profile_image_asset_id: asset.assetId,
+                };
+                delete nextContent.profile_image_url;
+                return nextContent;
+              });
+            }}
+          />
+        )}
       </CardContent>
     </Card>
   );

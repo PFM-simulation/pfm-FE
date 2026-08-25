@@ -1,28 +1,39 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Building2, BookOpen, Calendar } from 'lucide-react';
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { useLanguage } from '@/components/providers/LanguageProvider';
-import { ScrollAnimation } from '@/components/public-site/ScrollAnimation'; // ScrollAnimation 임포트
-import { getErrorMessage } from '@/lib/cmsUtils';
-import { useAllCmsRecordsQuery } from '@/hooks/useCmsQueries';
+import { useState } from 'react';
+import { BookOpen, Building2, Calendar } from 'lucide-react';
 
-// DB 스키마 타입 정의
-interface Alumni {
-  id: number;
-  name: string;
-  degree: string;
-  thesis: string | null;
-  current_position: string | null;
-  achievements: string[] | null;
-  graduation_year: string;
+import { CmsImage } from '@/components/cms/CmsImage';
+import { useLanguage } from '@/components/providers/LanguageProvider';
+import {
+  ALUMNI_GROUPS,
+  getAlumniCategoryLabel,
+} from '@/components/public-site/peopleCategories';
+import { ScrollAnimation } from '@/components/public-site/ScrollAnimation';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useAllCmsRecordsQuery } from '@/hooks/useCmsQueries';
+import { resolveCmsAssetContentUrl } from '@/lib/cmsUtils';
+import type { Alumni } from '@/types';
+
+function getDegreeColor(degree: string): string {
+  if (degree.trim() === 'Research Professor') {
+    return 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-300';
+  }
+  if (degree.includes('Ph.D.')) {
+    return 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300';
+  }
+  if (degree.includes('M.S.')) {
+    return 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300';
+  }
+  return 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-300';
+}
+
+function sortAlumni(a: Alumni, b: Alumni): number {
+  const yearA = Number.parseInt(a.graduation_year || '0', 10);
+  const yearB = Number.parseInt(b.graduation_year || '0', 10);
+  if (yearB !== yearA) return yearB - yearA;
+  return (a.name || '').localeCompare(b.name || '');
 }
 
 export function AlumniPage() {
@@ -31,69 +42,48 @@ export function AlumniPage() {
   const alumni = alumniQuery.data ?? [];
   const [activeFilter, setActiveFilter] = useState<string | null>(null);
 
-  // 학위별 색상 지정
-  const getDegreeColor = (degree: string) => {
-    if (degree.includes('Ph.D.')) return 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-300';
-    if (degree.includes('M.S.')) return 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300';
-    return 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-300';
-  };
-
-  // 데이터 그룹화 및 정렬 (졸업연도 내림차순 -> 이름 오름차순)
-  const sortLogic = (a: Alumni, b: Alumni) => {
-    const yearA = parseInt(a.graduation_year || '0');
-    const yearB = parseInt(b.graduation_year || '0');
-    if (yearB !== yearA) return yearB - yearA;
-    return (a.name || '').localeCompare(b.name || '');
-  };
-
-  const groupedAlumni = {
-    'Ph.D.': alumni.filter(a => a.degree.includes('Ph.D.')).sort(sortLogic),
-    'M.S.': alumni.filter(a => a.degree.includes('M.S.')).sort(sortLogic),
-  };
-
-  const alumniGroups = [
-    { title: 'Doctoral Alumni (Ph.D.)', key: 'Ph.D.', members: groupedAlumni['Ph.D.'] },
-    { title: 'Master\'s Alumni (M.S.)', key: 'M.S.', members: groupedAlumni['M.S.'] },
-  ];
-
-  const handleFilterClick = (degree: string) => {
-    setActiveFilter(activeFilter === degree ? null : degree);
-  };
-
-  const displayedGroups = activeFilter 
-    ? alumniGroups.filter(group => group.key === activeFilter)
+  const alumniGroups = ALUMNI_GROUPS.map((group) => ({
+    ...group,
+    members: alumni.filter((person) => group.matches(person.degree)).sort(sortAlumni),
+  }));
+  const hasVisibleAlumni = alumniGroups.some((group) => group.members.length > 0);
+  const displayedGroups = activeFilter
+    ? alumniGroups.filter((group) => group.key === activeFilter)
     : alumniGroups;
 
-  if (alumniQuery.isLoading) return <div className="text-center py-20 text-muted-foreground">Loading alumni data...</div>;
-  if (alumniQuery.error) return <div className="text-center py-20 text-red-500">{getErrorMessage(alumniQuery.error)}</div>;
+  if (alumniQuery.isLoading) {
+    return <div className="py-20 text-center text-muted-foreground">{t('alumni.loading')}</div>;
+  }
+
+  if (alumniQuery.isError) {
+    return <div className="py-20 text-center text-destructive">{t('alumni.loadError')}</div>;
+  }
 
   return (
-    <div className="max-w-[1400px] mx-auto px-4 sm:px-8 lg:px-16 py-12 space-y-12">
-      {/* 헤더 섹션 */}
+    <div className="mx-auto max-w-[1400px] space-y-12 px-4 py-12 sm:px-8 lg:px-16">
       <ScrollAnimation>
-        <div className="text-center space-y-4">
+        <div className="space-y-4 text-center">
           <h1 className="text-3xl font-bold text-primary sm:text-4xl">{t('alumni.header.title')}</h1>
-          <p className="text-lg text-muted-foreground sm:text-xl max-w-2xl mx-auto">
+          <p className="mx-auto max-w-2xl text-lg text-muted-foreground sm:text-xl">
             {t('alumni.header.desc')}
           </p>
         </div>
       </ScrollAnimation>
 
-      {/* 필터 통계 카드 */}
       <ScrollAnimation delay={100}>
-        <div className="grid grid-cols-2 max-w-2xl mx-auto gap-4 sm:gap-6">
+        <div className="mx-auto grid max-w-4xl grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-6">
           {alumniGroups.map((group) => group.members.length > 0 && (
             <button
               key={group.key}
               type="button"
               aria-pressed={activeFilter === group.key}
               className="min-h-11 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-              onClick={() => handleFilterClick(group.key)}
+              onClick={() => setActiveFilter(activeFilter === group.key ? null : group.key)}
             >
-              <Card className={`h-full elegant-shadow text-center transition-all duration-300 motion-reduce:transition-none ${activeFilter === group.key ? 'ring-2 ring-primary bg-primary/5' : 'hover:bg-muted/50'}`}>
+              <Card className={`h-full text-center elegant-shadow transition-all duration-300 motion-reduce:transition-none ${activeFilter === group.key ? 'bg-primary/5 ring-2 ring-primary' : 'hover:bg-muted/50'}`}>
                 <CardContent className="pt-6">
-                  <div className="text-3xl font-bold text-primary mb-1">{group.members.length}</div>
-                  <p className="text-sm font-medium text-muted-foreground">{group.key} Alumni</p>
+                  <div className="mb-1 text-3xl font-bold text-primary">{group.members.length}</div>
+                  <p className="text-sm font-medium text-muted-foreground">{t(group.categoryLabelKey)}</p>
                 </CardContent>
               </Card>
             </button>
@@ -101,66 +91,74 @@ export function AlumniPage() {
         </div>
       </ScrollAnimation>
 
-      {/* 졸업생 리스트 섹션 */}
-      {displayedGroups.map(group => group.members.length > 0 && (
+      {displayedGroups.map((group) => group.members.length > 0 && (
         <ScrollAnimation key={group.key} delay={200}>
           <div className="space-y-6">
             <div className="flex items-center gap-4">
-              <h2 className="text-2xl font-bold text-primary">{group.title}</h2>
-              <div className="h-px bg-muted flex-grow" />
+              <h2 className="text-2xl font-bold text-primary">{t(group.groupLabelKey)}</h2>
+              <div className="h-px flex-grow bg-muted" />
             </div>
-            
+
             <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {group.members.map((person) => (
-                <Card key={person.id} className="hover:shadow-lg transition-all duration-300 border-muted/60 flex flex-col">
-                  <CardHeader className="pb-3">
-                    <div className="flex justify-between items-start">
-                      <div className="space-y-2">
-                        <CardTitle className="text-xl font-bold">{person.name}</CardTitle>
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <Badge className={getDegreeColor(person.degree)}>{person.degree}</Badge>
-                          <span className="text-xs text-muted-foreground flex items-center bg-muted px-2 py-1 rounded-md">
-                            <Calendar className="h-3 w-3 mr-1" />
-                            Class of {person.graduation_year}
-                          </span>
+              {group.members.map((person) => {
+                const profileImageUrl = resolveCmsAssetContentUrl(person.image_asset_ids?.[0]);
+
+                return (
+                  <Card key={person.id} className="flex flex-col border-muted/60 transition-all duration-300 hover:shadow-lg">
+                    <CardHeader className="pb-3">
+                      <div className="flex items-start gap-4">
+                        <CmsImage
+                          src={profileImageUrl}
+                          alt={person.name}
+                          className="h-32 w-24 shrink-0 rounded-md border object-cover"
+                          width={96}
+                          height={128}
+                        />
+                        <div className="min-w-0 space-y-2">
+                          <CardTitle className="text-xl font-bold">{person.name}</CardTitle>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge className={getDegreeColor(person.degree)}>
+                              {getAlumniCategoryLabel(person.degree, t)}
+                            </Badge>
+                            <span className="flex items-center rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">
+                              <Calendar className="mr-1 h-3 w-3" />
+                              {t('alumni.classOf')} {person.graduation_year}
+                            </span>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  </CardHeader>
-                  
-                  <CardContent className="space-y-4 flex-grow">
-                    {/* 현재 직위 */}
-                    {person.current_position && (
-                      <div className="flex items-start gap-2 text-sm text-foreground/90 bg-primary/5 p-3 rounded-lg border border-primary/10">
-                        <Building2 className="h-4 w-4 mt-0.5 text-primary shrink-0" />
-                        <span className="font-semibold">{person.current_position}</span>
-                      </div>
-                    )}
-                    
-                    {/* 논문 제목 */}
-                    {person.thesis && (
-                      <div className="space-y-1.5">
-                        <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                          <BookOpen className="h-3 w-3" />
-                          Thesis
+                    </CardHeader>
+
+                    <CardContent className="flex-grow space-y-4">
+                      {person.current_position && (
+                        <div className="flex items-start gap-2 rounded-lg border border-primary/10 bg-primary/5 p-3 text-sm text-foreground/90">
+                          <Building2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                          <span className="font-semibold">{person.current_position}</span>
                         </div>
-                        <p className="text-sm text-muted-foreground italic leading-relaxed line-clamp-3" title={person.thesis}>
-                          &quot;{person.thesis}&quot;
-                        </p>
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-              ))}
+                      )}
+
+                      {person.thesis && (
+                        <div className="space-y-1.5">
+                          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                            <BookOpen className="h-3 w-3" />
+                            {t('alumni.thesis')}
+                          </div>
+                          <p className="line-clamp-3 text-sm italic leading-relaxed text-muted-foreground" title={person.thesis}>
+                            &quot;{person.thesis}&quot;
+                          </p>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                );
+              })}
             </div>
           </div>
         </ScrollAnimation>
       ))}
 
-      {!alumniQuery.isLoading && alumni.length === 0 && (
-        <div className="text-center py-20 text-muted-foreground">
-          No alumni records found.
-        </div>
+      {!hasVisibleAlumni && (
+        <div className="py-20 text-center text-muted-foreground">{t('alumni.empty')}</div>
       )}
     </div>
   );

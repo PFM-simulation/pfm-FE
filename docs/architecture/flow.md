@@ -19,10 +19,13 @@
 5. browser request는 same-origin `/api/v1/cms/**`로 전송되고 catch-all proxy가 PFM API로 전달한다.
 6. 전체 CMS record/asset 목록이 필요한 query는 `cmsStableTraversal.ts`를 통해 모든 page의 `page/size/total`, page별 item 수와 ID 중복을 검증하고 첫 page를 다시 확인한다. 순회 중 목록이 바뀌면 전체 순회를 한 번만 다시 시작하며, 두 번째에도 일관된 snapshot을 만들지 못하면 부분 배열을 게시하지 않는다.
 7. CMS record의 generic `data`를 page 경계에서 표시용 model로 좁힌다.
+8. `/people/professor`는 `professor` page의 단일 profile을 공통 교수 표현에 전달한다. `/people/emeritus`는 `emeritus.content.profiles[]`를 배열 순서대로 명예교수 전용 wrapper에 전달하며, 교수 항목 중 `experience` 경력만 제외한다.
+9. Members는 `position=Researcher`를 Postdoctoral Researcher 다음 group으로 분류하고, Alumni는 `degree=Research Professor` → `Ph.D.` → `M.S.` 순서로 비어 있지 않은 group만 표시한다. `Research Professor`의 한국어 tab/group label은 `연구교수`다.
+10. Alumni의 `image_asset_ids[0]`이 있으면 대표 사진을 표시하고, 없으면 별도 빈 이미지 영역 없이 text card를 표시한다.
 
 - Validation: CMS asset URL은 `lib/cmsUtils.ts`가 허용 경계로 정규화한다. 전체 목록 수집은 page metadata, exact item 수, 양의 safe-integer unique ID와 confirmation page가 모두 일치하고 100-page client safety cap 안에 있어야 성공한다.
-- Empty state: 목록/페이지 데이터가 없으면 각 공개 화면의 empty/fallback content를 표시한다.
-- Error state: 조회 실패를 loading과 구분하고 기존 static shell을 유지한다.
+- Empty state: 목록/페이지 데이터가 없으면 각 공개 화면의 empty/fallback content를 표시한다. 명예교수 목록이 비었거나 Member/Alumni에 표시 가능한 canonical record가 없으면 localized empty 안내를 표시하고, 개별 빈 category는 숨긴다.
+- Error state: 조회 실패를 loading과 구분하고 기존 static shell을 유지한다. People 화면은 localized 독립 오류 상태를 표시한다.
 - Permission: public CMS read에는 bearer token을 보내지 않는다.
 - Retry/recovery: mutable CMS query는 stale time 0과 window-focus revalidation을 사용한다. Pagination consistency mismatch는 adapter 내부에서 한 번만 전체 재순회하고, `CMS_PAGINATION_INCOMPLETE` 뒤에는 bounded 전체 목록 query의 focus/reconnect/remount 자동 순회를 중단해 기존 snapshot을 유지한 채 오류 화면의 명시적 재조회만 제공한다.
 - Side effects: language 선택은 `app-language` localStorage와 `<html lang>`에 반영한다.
@@ -400,10 +403,15 @@
 10. CMS members/alumni/pages/popups 목록은 초기 조회 실패와 기존 snapshot을 유지한 재조회 실패를 구분하고 수동 재시도를 제공한다. `useCmsRecordDelete`는 resource별 exact row의 pending ID와 ref lock을 소유해 반복 삭제와 편집·추가를 잠그고, 실패는 목록을 비우지 않고 별도 오류로 표시한다.
 11. `useAdminInputPreview`는 request ID와 현재 simulation ID를 함께 소유한다. A의 preview 요청 중 B로 선택이 바뀌거나 page가 unmount되면 A의 success/error ownership을 무효화하며, owner가 다른 mutation state와 preview snapshot도 새 선택에 노출하지 않는다.
 12. `useCmsAssetDelete`는 CMS asset hard delete의 고정 target과 ref lock을 소유한다. 화면은 파일명, 전체 경로와 Asset ID 확인 dialog를 표시하고 confirm에서만 dispatch한다. 실패 시 target과 선택을 유지해 취소 또는 명시적 재시도를 허용하며 `409 CONFLICT`는 참조 중인 자산 안내로 표시한다.
+13. CMS content 화면의 명예교수 하위 탭은 `GET /api/v1/cms/pages/emeritus`로 page document를 불러와 `profiles[]`를 공개 순서대로 목록에 표시한다. startup bootstrap 직전의 `404 NOT_FOUND`만 optional CMS adapter가 빈 page state로 좁혀 최초 등록 진입을 허용하며, 그 밖의 조회 오류는 오류·재시도 상태로 보존한다.
+14. 명예교수 등록·수정 form은 교수 profile 항목 중 `experience` 경력만 제외하는 전용 editor를 사용한다. 신규 등록은 `profiles[]` 끝에 추가하고, 수정은 선택한 배열 항목만 교체하며, 삭제·순서 변경을 포함한 모든 mutation은 `PATCH /api/v1/admin/cms/pages/emeritus`로 ordered array 전체를 저장한다.
+15. faculty page 저장은 원본 page/profile JSON object에 알려진 field만 반영해 편집기가 알지 못하는 field를 보존한다. 프로필 이미지는 먼저 CMS asset을 선택한 뒤 `profile_image_asset_id`로 연결하고, 제거 시 기존 asset ID와 URL field를 함께 제거한다.
+16. Member 편집은 canonical `position=Researcher` 선택지를 제공한다. Alumni 편집은 기존 `degree` 값을 보존하면서 `Research Professor`를 선택할 수 있고, 대표 사진 교체는 `image_asset_ids=[assetId]`, 제거는 `image_asset_ids=[]`로 저장한다.
+17. CMS content 목록과 수정 form의 label, loading/error/empty/success 상태는 `LanguageProvider`의 EN/KO 상태를 사용한다. 인물 입력값 자체는 언어별로 복제하지 않는다.
 
 - Validation: query의 허용 enum/page/size를 `adminUrlState.ts`가 정규화한다.
 - Empty state: 각 panel이 성공한 빈 snapshot일 때만 독립 empty state를 표시한다.
-- Error state: auth, 초기 query, snapshot을 유지한 재조회, mutation 오류를 panel/guard 수준에서 구분한다.
+- Error state: auth, 초기 query, snapshot을 유지한 재조회, mutation 오류를 panel/guard 수준에서 구분한다. 명예교수 저장에서 page `404`가 반환되면 API server의 bootstrap 미적용 상태임을 EN/KO로 안내하며 입력값을 유지한다.
 - Permission: UI와 backend 모두 admin 검사; node/feedback의 `kmu_cmsl` 권한이 admin 전체 권한으로 확대되지 않는다.
 - Retry/recovery: 수동 refresh, active Job polling, mutation별 재시도.
 - Side effects: URL replace, query invalidation, PFM resource mutation.

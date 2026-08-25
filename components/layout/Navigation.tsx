@@ -28,6 +28,7 @@ export function Navigation({ currentPage, currentPath }: NavigationProps) {
       label: t('nav.people'),
       subItems: [
         { key: 'professor', path: '/people/professor', label: t('nav.professor') },
+        { key: 'emeritus', path: '/people/emeritus', label: t('nav.emeritus') },
         { key: 'members', path: '/people/members', label: t('nav.members') },
         { key: 'alumni', path: '/people/alumni', label: t('nav.alumni') }
       ]

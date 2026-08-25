@@ -6,6 +6,7 @@ import {
   buildCmsQueryKeys,
   collectAllCmsRecords,
   getCmsPageContent,
+  getOptionalCmsPageContent,
   getCmsRecordData,
   listCmsPages,
   listCmsRecords,
@@ -72,6 +73,18 @@ export function useCmsPageContentQuery<TContent extends object = CmsData>(
   return useQuery<TContent | null>({
     queryKey: buildCmsQueryKeys.page(pageKey),
     queryFn: ({ signal }) => getCmsPageContent<TContent>(pageKey, signal),
+    enabled: enabled && !!pageKey,
+    ...mutableCmsQueryOptions,
+  });
+}
+
+export function useOptionalCmsPageContentQuery<TContent extends object = CmsData>(
+  pageKey: string,
+  enabled = true,
+) {
+  return useQuery<TContent | null>({
+    queryKey: buildCmsQueryKeys.page(pageKey),
+    queryFn: ({ signal }) => getOptionalCmsPageContent<TContent>(pageKey, signal),
     enabled: enabled && !!pageKey,
     ...mutableCmsQueryOptions,
   });
