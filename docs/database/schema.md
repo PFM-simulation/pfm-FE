@@ -20,7 +20,7 @@
 | Access/refresh token | PFM auth service | browser `sessionStorage` | 실제 값 로그/문서/응답 예시에 노출 금지 |
 | Chat/session/simulation/job/result | PFM API server | 화면 state/query cache | API response 원본을 장기 저장하지 않음 |
 | Job 로그 section | Lab `simulation.log` / PFM API server | Job UUID별 탭 memory `Map`; stable `section_id` 본문/cursor/revision cache + 오래된 0부터 최신 방향으로 증가하는 index mapping + ready/empty snapshot flag | Ready cache의 cursor append와 원문 또는 확인된 0줄 empty 상태만 표시하며 reset 때 폐기하고 새로고침 시 소멸; browser storage와 DB에는 쓰지 않음 |
-| CMS content/asset metadata | PFM API server | 화면 state/query cache | `public/`는 사용자 업로드 DB가 아님 |
+| CMS content/asset metadata | PFM API server | 화면/form state와 query cache | `professor` singleton, ordered `emeritus.profiles[]`, Member/Alumni record와 asset ID를 저장하며 `public/`는 사용자 업로드 DB가 아님 |
 | Feedback form/column/row | PFM API server | 화면 state/query cache | soft delete는 backend가 수행 |
 | Manual/chat draft | browser `sessionStorage` | Zustand persisted state | 탭 범위이며 server entity가 아님 |
 | VTK content | PFM/Lab result storage | browser memory LRU + IndexedDB | localStorage에는 payload를 쓰지 않음 |
@@ -192,14 +192,13 @@ version·순서·canonical/runtime identity 대조에만 사용하고 runtime �
 
 - Owner: `components/simulation/workbench/workbenchPreferencesStorage.ts`
 - 목적: 재접속 후 구조적 workbench disclosure의 마지막 open 상태 복원
-- 저장하지 않는 값: panel 폭·높이, 활성 route/tab, modal/form 상태, resource UUID와 API payload
+- 저장하지 않는 값: 좌측 Workspace overlay open/폭, 다른 panel 폭·높이, 활성 route/tab, modal/form 상태, resource UUID와 API payload
 - 실패 처리: storage 접근 실패, JSON/schema 손상 또는 알 수 없는 값은 component 기본값으로 복구
 
 | Field | Type | Required | 설명 |
 | --- | --- | --- | --- |
 | `version` | integer enum `1` | 예 | storage schema version |
 | `disclosures` | object<string, boolean> | 예 | stable disclosure key별 open 여부 |
-| `disclosures.layout.left-sidebar` | boolean | 아니오 | desktop 좌측 sidebar |
 | `disclosures.layout.right-sidebar` | boolean | 아니오 | desktop 우측 context sidebar |
 | `disclosures.panel.job-log` | boolean | 아니오 | 하단 Job log panel |
 | `disclosures.context.*` | boolean | 아니오 | Chat/Result/Visualization 우측 section별 open 여부 |

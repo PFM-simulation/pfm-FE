@@ -19,10 +19,13 @@
 5. browser request는 same-origin `/api/v1/cms/**`로 전송되고 catch-all proxy가 PFM API로 전달한다.
 6. 전체 CMS record/asset 목록이 필요한 query는 `cmsStableTraversal.ts`를 통해 모든 page의 `page/size/total`, page별 item 수와 ID 중복을 검증하고 첫 page를 다시 확인한다. 순회 중 목록이 바뀌면 전체 순회를 한 번만 다시 시작하며, 두 번째에도 일관된 snapshot을 만들지 못하면 부분 배열을 게시하지 않는다.
 7. CMS record의 generic `data`를 page 경계에서 표시용 model로 좁힌다.
+8. `/people/professor`는 `professor` page의 단일 profile을 공통 교수 표현에 전달한다. `/people/emeritus`는 `emeritus.content.profiles[]`를 배열 순서대로 명예교수 전용 wrapper에 전달하며, 교수 항목 중 `experience` 경력만 제외한다.
+9. Members는 `position=Researcher`를 Postdoctoral Researcher 다음 group으로 분류하고, Alumni는 `degree=Research Professor` → `Ph.D.` → `M.S.` 순서로 비어 있지 않은 group만 표시한다. `Research Professor`의 한국어 tab/group label은 `연구교수`다.
+10. Alumni의 `image_asset_ids[0]`이 있으면 대표 사진을 표시하고, 없으면 별도 빈 이미지 영역 없이 text card를 표시한다.
 
 - Validation: CMS asset URL은 `lib/cmsUtils.ts`가 허용 경계로 정규화한다. 전체 목록 수집은 page metadata, exact item 수, 양의 safe-integer unique ID와 confirmation page가 모두 일치하고 100-page client safety cap 안에 있어야 성공한다.
-- Empty state: 목록/페이지 데이터가 없으면 각 공개 화면의 empty/fallback content를 표시한다.
-- Error state: 조회 실패를 loading과 구분하고 기존 static shell을 유지한다.
+- Empty state: 목록/페이지 데이터가 없으면 각 공개 화면의 empty/fallback content를 표시한다. 명예교수 목록이 비었거나 Member/Alumni에 표시 가능한 canonical record가 없으면 localized empty 안내를 표시하고, 개별 빈 category는 숨긴다.
+- Error state: 조회 실패를 loading과 구분하고 기존 static shell을 유지한다. People 화면은 localized 독립 오류 상태를 표시한다.
 - Permission: public CMS read에는 bearer token을 보내지 않는다.
 - Retry/recovery: mutable CMS query는 stale time 0과 window-focus revalidation을 사용한다. Pagination consistency mismatch는 adapter 내부에서 한 번만 전체 재순회하고, `CMS_PAGINATION_INCOMPLETE` 뒤에는 bounded 전체 목록 query의 focus/reconnect/remount 자동 순회를 중단해 기존 snapshot을 유지한 채 오류 화면의 명시적 재조회만 제공한다.
 - Side effects: language 선택은 `app-language` localStorage와 `<html lang>`에 반영한다.
@@ -88,7 +91,7 @@
 1. `ChatSessionEntryGate`는 URL session이 없으면 session 생성/선택 UI를 연다.
 2. 사용자가 title을 입력하면 `POST /chat-sessions`로 session을 생성한다.
 3. URL의 `session` query와 현재 selection을 새 session ID로 맞춘다.
-4. session 선택 시 session detail, messages와 linked simulation을 fresh request로 조회한다. URL session을 workflow로 복원하는 초기 hydration은 session/simulation 목록 invalidation을 발생시키지 않는다. 복원 generation과 session별 message mutation revision이 모두 최신인 응답만 게시하며, 빠른 A → B → A 선택에서도 이전 GET snapshot을 재사용하지 않는다. Messages는 session detail에 포함되지 않는 별도 server resource이므로 message GET이 성공하면 함께 시작한 detail 요청의 완료를 기다리지 않고 snapshot을 즉시 독립 적용한다. Detail 조회가 이후 실패해도 이미 성공한 message snapshot을 폐기하지 않는다. 기존 session의 composer는 첫 authoritative message snapshot이 성공하기 전까지 잠근다. 따라서 이력 조회 실패 뒤 과거와 같은 문구를 전송해 과거 row를 새 전송 성공으로 오인하지 않는다. 새로 생성되어 message가 없음이 확정된 session만 별도 GET 없이 즉시 history-ready로 취급한다. 이 사실은 현재 탭의 60초 one-shot `sessionStorage` marker로 URL 전환까지만 전달하고 첫 복원에서 소비한다. API의 `status=pending` user message는 세션 전환과 10분 timeout 경과 후에도 `deliveryStatus=sent`와 assistant 응답 대기 UI를 복원한다. 이 표시는 현재 message snapshot, 마지막으로 확인한 session별 server pending 집합 또는 local sending operation에서 파생하며, 실제 POST가 진행 중인 optimistic message만 `deliveryStatus=sending`이다. Timeout 전에는 composer도 잠근다. Pending session은 첫 authoritative history가 준비되는 즉시, URL 복원이 계속 중이어도 session/simulation detail과 분리된 message 전용 sequence로 3초 간격 GET을 계속한다. 서버 terminal 상태가 확인되면 message polling을 끝낸 다음 session과 linked simulation을 한 번 갱신한다. 복원이 아직 진행 중이면 related-resource refresh는 복원 완료 직후 수행한다. 따라서 detail 요청이 지연되거나 멈춰도 후속 assistant message 조회는 중단되지 않는다. 10분 이상 같은 pending이 남으면 backend의 “다음 POST에서 stale pending 정리” 계약에 진입할 수 있도록 준비 문구와 `sent` 상태는 유지한 채 composer 잠금만 해제하고 timeout 안내를 표시한다. Authoritative GET에서 pending을 확인한 session은 다른 session으로 이동해도 rename/delete만 잠그고 selection은 허용하며, 다시 조회한 terminal snapshot에서 잠금을 해제한다. Chat scroll 위치와 title/delete 편집 상태는 session identity가 바뀔 때 초기화해 이전 session의 UI 상태가 새 session에 누수되지 않게 한다. Simulation inventory는 mutable `updatedAt DESC` offset page를 ID 중복과 `total` 변화 없이 끝까지 읽은 pass만 게시하고, 이동한 row가 page 경계에서 빠지면 최대 3회 전체 순회를 다시 시작한다. 불완전 pass는 기존 화면 snapshot을 덮지 않는다. Job 복원은 Job 목록 hook의 같은 simulation snapshot을 기다려 active/uncertain Job을 판정하므로 별도 Job 목록 요청을 만들지 않으며, linked simulation이 `queued|running`이면 초기 Result 목록 조회도 생략한다.
+4. session 선택 시 session detail, messages와 linked simulation을 fresh request로 조회한다. URL session을 workflow로 복원하는 초기 hydration은 session/simulation 목록 invalidation을 발생시키지 않는다. 복원 generation과 session별 message mutation revision이 모두 최신인 응답만 게시하며, 빠른 A → B → A 선택에서도 이전 GET snapshot을 재사용하지 않는다. Messages는 session detail에 포함되지 않는 별도 server resource이므로 message GET이 성공하면 함께 시작한 detail 요청의 완료를 기다리지 않고 snapshot을 즉시 독립 적용한다. Detail 조회가 이후 실패해도 이미 성공한 message snapshot을 폐기하지 않는다. 기존 session의 composer는 첫 authoritative message snapshot이 성공하기 전까지 잠근다. 따라서 이력 조회 실패 뒤 과거와 같은 문구를 전송해 과거 row를 새 전송 성공으로 오인하지 않는다. 새로 생성되어 message가 없음이 확정된 session만 별도 GET 없이 즉시 history-ready로 취급한다. 이 사실은 현재 탭의 60초 one-shot `sessionStorage` marker로 URL 전환까지만 전달하고 첫 복원에서 소비한다. API의 `status=pending` user message는 세션 전환과 10분 timeout 경과 후에도 `deliveryStatus=sent`와 assistant 응답 대기 UI를 복원한다. 이 표시는 현재 message snapshot, 마지막으로 확인한 session별 server pending 집합 또는 local sending operation에서 파생하며, 실제 POST가 진행 중인 optimistic message만 `deliveryStatus=sending`이다. Timeout 전에는 composer도 잠근다. Pending session은 첫 authoritative history가 준비되는 즉시, URL 복원이 계속 중이어도 session/simulation detail과 분리된 message 전용 sequence로 3초 간격 GET을 계속한다. 서버 terminal 상태가 확인되면 message polling을 끝낸 다음 session과 linked simulation을 한 번 갱신한다. 복원이 아직 진행 중이면 related-resource refresh는 복원 완료 직후 수행한다. 따라서 detail 요청이 지연되거나 멈춰도 후속 assistant message 조회는 중단되지 않는다. 10분 이상 같은 pending이 남으면 backend의 “다음 POST에서 stale pending 정리” 계약에 진입할 수 있도록 준비 문구와 `sent` 상태는 유지한 채 composer 잠금만 해제하고 timeout 안내를 표시한다. Authoritative GET에서 pending을 확인한 session은 다른 session으로 이동해도 rename/delete만 잠그고 selection은 허용하며, 다시 조회한 terminal snapshot에서 잠금을 해제한다. Chat scroll 위치와 title/delete 편집 상태는 session identity가 바뀔 때 초기화해 이전 session의 UI 상태가 새 session에 누수되지 않게 한다. Simulation inventory는 mutable `updatedAt DESC` offset page를 ID 중복과 `total` 변화 없이 끝까지 읽은 pass만 게시하고, 이동한 row가 page 경계에서 빠지면 최대 3회 전체 순회를 다시 시작한다. 불완전 pass는 기존 화면 snapshot을 덮지 않는다. Sidebar의 새로고침·새 세션 control 아래에 있는 `status` 색상 dropdown을 선택하면 같은 status query를 모든 Simulation page에 적용하고, 그 응답 순서대로 현재 Chat Session page에서 연결된 session만 표시한다. `all`은 status query를 생략하며 filter 변경은 server resource나 browser storage를 수정하지 않는다. Job 복원은 Job 목록 hook의 같은 simulation snapshot을 기다려 active/uncertain Job을 판정하므로 별도 Job 목록 요청을 만들지 않으며, linked simulation이 `queued|running`이면 초기 Result 목록 조회도 생략한다.
 5. chat input은 session별 `sessionStorage` draft로 저장한다.
 6. 메시지 전송 시 ref 기반 동기 lock으로 같은 render tick의 Enter/click 중복 진입을 막고 optimistic UI message를 `sending`으로 표시한 뒤 `POST /messages`의 `202 Accepted`를 최대 30초 동안 기다린다. Worker 처리 완료는 POST 연결을 유지하지 않고 GET polling으로 관찰하며, 10분은 server pending의 stale 판정 기준으로만 사용한다. 전송 작업은 `{sessionId, clientMessageId}` identity와 phase(`sending|pending|uncertain|failed`)로 추적한다. 사용자가 다른 session으로 이동해도 원 session의 작업을 완료 처리하거나 취소하지 않으며, session 생성 도중 이동한 경우에도 생성된 session에 원 message 전송을 계속하고 오류 시 그 session draft를 복구한다.
 7. `202` response의 user/assistant message를 한 번의 state update로 server ID/시간에 맞춰 원자적으로 병합하고, 수락된 message가 갱신한 정렬/마지막 message metadata를 반영하도록 session 목록을 한 번 갱신한다. Pending은 message resource만 즉시 한 번 호출한 뒤 완료된 요청 기준 3초 간격으로 순차 조회해 Worker가 저장한 terminal user/assistant message와 각 `status`를 화면에 반영한다. GET/POST message의 `status` 누락, `null`, 빈 문자열과 미지원 값은 추론하지 않고 계약 오류로 처리한다. Assistant deduplication은 content가 아니라 server message ID를 사용하므로 같은 문구의 서로 다른 응답을 숨기지 않는다. Pending polling이나 workbench refresh에서 새 server user message가 먼저 확인되면, 기존 server ID에 없던 message와 같은 내용의 local `sending` message를 client ID 기준으로 일대일 조정해 서버 ID를 가진 message 하나만 남긴다. 서버 row가 확인되는 즉시 transport는 `sent`로 전환하고, LLM 진행 여부는 독립적인 `processingStatus=pending`으로 유지한다. 이미 표시된 과거 server message는 동일 문구여도 local message와 합치지 않는다. Timeout된 과거 pending을 정리하기 위해 보낸 다음 POST가 수락되면 message history를 한 번 fresh 조회해 과거 row의 server `failed` 전환도 즉시 반영한다. Message mutation 전에 시작한 refresh, 이전 session generation 또는 더 오래된 message refresh sequence의 결과는 버린다. Stale POST 성공 응답과 그 callback의 reconciliation GET은 operation/draft 소유권만 조정하고 UI message snapshot을 직접 게시하지 않으며, 현재 session이면 진행 중인 restore가 끝난 뒤 fresh workbench refresh를 요청한다. Authoritative row가 해당 local operation을 확인하면 아직 그 operation이 소유한 동일-content draft도 함께 제거한다. POST 오류 시에는 history GET을 기다리기 전에 owner가 일치하는 원 session draft를 먼저 보존해 중간 session 전환·reload에도 원문을 잃지 않는다. POST 결과가 불확실하면 authoritative history를 조회해 stored message와 조정한다. 성공한 fresh 조회에서 새 row가 3회 연속 관찰되지 않을 때만 local delivery를 `failed`로 전환하며, GET 오류는 POST 미반영 증거로 사용하지 않고 `uncertain`을 유지한다.
@@ -294,8 +297,8 @@
 11. 결과 Overview 중앙에는 선택 Result의 `ResultExplorerPanel`만 표시한다. Job/Result 목록은 같은 공유 snapshot과 선택 callback을 유지한 채 우측 `ResultContextPanel`의 결과 목록 disclosure로 이동하며, 좁은 panel에서는 wide table 대신 Job 제목·상태·상대 시각, Result 상태·짧은 ID와 필요한 icon action만 있는 세로형 compact row를 사용해 가로 overflow를 만들지 않는다. Chat·Parameters·Result Explorer·Visualization을 포함한 모든 우측 panel에는 중앙 화면·상위 tab·좌측 sidebar의 기존 제어와 중복되는 별도 결과 작업 disclosure를 두지 않는다. Result 세부 카드는 Result·파일 메타데이터, BASIC excerpt, 시각화 진입과 owning Job의 실제 `AA_PFM_input.TXT`를 표시한다. Input 원문은 inline에서 자동 줄바꿈하고 기존 전체 화면 modal로 확대할 수 있지만 다운로드 action은 제공하지 않는다. Log excerpt와 Result 파일 다운로드 action도 제공하지 않으며 Job 로그 조회는 하단 `JobLogConsolePanel`이 전담한다.
 12. Job 로그는 `WorkbenchTabs` 아래의 별도 `JobLogConsolePanel`에 둔다. Panel은 main stage와 같은 좌우 경계를 사용하고 header tab으로 자유롭게 접고 펼치며, 좌우 sidebar sash와 같은 inset grip을 가진 위쪽 separator를 pointer drag 또는 keyboard로 움직여 높이를 조절한다. 펼친 header의 Job selector는 현재 chat session과 1:1로 연결된 Simulation의 공유 Job 목록 snapshot을 사용해 제목·status·짧은 UUID로 대상을 구분한다. 선택 변경은 Result 선택이나 Job monitor를 바꾸거나 Job 목록 API를 추가 호출하지 않고 기존 `useJobLog` generation만 교체한다. 사용자가 특정 Job을 선택하면 그 Job이 최우선이며, 자동 선택에서는 현재 active workflow Job, 현재 Simulation의 최신 active Job 순서로 우선하고 active Job이 없을 때만 선택 Result의 Job, 선택 Job, workflow/latest Job으로 fallback한다. 선택 대상이 `submitted|pending|running`이면 completion-based 3초 follow를 사용하고 terminal이면 fresh snapshot 후 정지한다.
 13. Panel을 열면 `/log/sections` → `section=total_sections-1` → `/log/sections` 순으로 bootstrap하고 두 count가 같은 snapshot만 ready로 게시한다. Section query의 유효 범위는 `0..total_sections-1`이며 `total_sections=0`이면 section endpoint를 호출하지 않고 count를 한 번 더 확인해 0줄 정상 empty snapshot으로 표시한다. 초기 화면은 최신 section부터 번호를 감소시키며 API `total_lines` 합계가 50 이상일 때까지 읽고 작은 section 번호의 과거 원문이 위에 오도록 조립한다. 아직 Lab Job ID가 없는 `409 LAB_JOB_ID_REQUIRED`도 정상 empty snapshot으로 표시한다. Active Job은 empty 상태를 포함해 요청 완료 3초 뒤 다시 조회하며 중첩 요청을 만들지 않는다.
-14. Cursor batch의 `append` event는 배열 순서대로 가장 큰 최신 index의 stable `section_id` 원문 아래에 이어붙인다. `append.content`의 선행 newline은 제거하거나 다시 만들지 않는다. `has_more=true`는 non-null `next_cursor`로 즉시 drain하며 반복 cursor 또는 100 batch 상한에서는 full snapshot으로 수렴한다. `reset=true`는 해당 Job cache를 비우고, `complete|section` event, append의 `complete=true` 전환 또는 identity/revision 단절은 외부 field를 추측하지 않고 count-stable snapshot으로 재동기화한다. 재동기화에서 더 큰 최신 index가 확인되면 기존 최신 다음 번호부터 새 최신까지 누락 section을 오름차순으로 보충해 화면 아래에 이어 붙인다.
-15. 로그 section 사이에는 번호나 별도 section UI 대신 `--------------------------------`를 넣는다. 사용자가 맨 위까지 스크롤하면 loading 상태를 표시하면서 현재 최소 section보다 하나 작은 번호부터 합계 50줄이 될 때까지 추가하고, prepend 전후 높이 차이를 보정해 읽던 위치를 유지한다. `section=0`에 도달하면 과거 조회를 종료한다.
+14. Cursor batch의 `append` event는 배열 순서대로 가장 큰 최신 index의 stable `section_id` 원문 아래에 이어붙인다. `append.content`의 선행 newline은 제거하거나 다시 만들지 않는다. `has_more=true`는 non-null `next_cursor`로 즉시 drain하며 반복 cursor 또는 100 batch 상한에서는 full snapshot으로 수렴한다. `reset=true`는 해당 Job cache를 비우고, `complete|section` event, append의 `complete=true` 전환 또는 identity/revision 단절은 외부 field를 추측하지 않고 count-stable snapshot으로 재동기화한다. 재동기화에서 최신 index가 `10 → 20 → 30`처럼 크게 증가해도 마지막 UI 표시 index 다음 번호부터 새 최신까지 누락 section을 오름차순으로 요청한다. 각 section 응답을 검증한 즉시 cache와 화면 아래에 이어 붙이며 target 최신 index 도달 전에는 cursor polling을 시작하지 않는다.
+15. 로그 section 사이에는 번호나 별도 section UI 대신 `--------------------------------`를 넣는다. 사용자가 맨 위까지 스크롤하면 loading 상태를 표시하면서 현재 최소 section보다 하나 작은 번호부터 합계 50줄이 될 때까지 순차 요청한다. Window 전체 응답을 모아두지 않고 section 하나가 도착할 때마다 즉시 화면 위에 prepend하며, 매번 직전 높이와의 차이를 누적 보정해 읽던 위치를 유지한다. `section=0`에 도달하면 과거 조회를 종료한다.
 16. 조회한 모든 section은 Job UUID별 탭 memory cache에 남긴다. Stable `section_id`별 본문/cursor/revision, 오래된 `0`부터 최신 방향으로 증가하는 stable index Map과 snapshot ready 여부를 분리하고 낮은 revision은 무시한다. Snapshot 조회 중 count가 변하면 cache를 ready로 게시하지 않고 최대 두 번 다시 읽는다. Count-stable한 최신 section이 검증되면 즉시 ready로 게시하며, 초기 50줄 과거 보강이 실패해도 최신 원문과 그때까지 연속으로 조립된 원문은 유지하고 과거 로드 재시도 상태만 표시한다. Panel을 닫거나 다른 Job을 본 뒤 돌아와도 같은 탭에서는 ready cache를 먼저 표시하지만 browser storage에는 저장하지 않는다.
 
 - Selection: pane별 timestep은 page state에 반영하며, 동일 result viewer 재마운트나 metadata 갱신은 catalog에 남아 있는 사용자 선택을 첫 timestep으로 덮어쓰지 않는다.
@@ -400,10 +403,15 @@
 10. CMS members/alumni/pages/popups 목록은 초기 조회 실패와 기존 snapshot을 유지한 재조회 실패를 구분하고 수동 재시도를 제공한다. `useCmsRecordDelete`는 resource별 exact row의 pending ID와 ref lock을 소유해 반복 삭제와 편집·추가를 잠그고, 실패는 목록을 비우지 않고 별도 오류로 표시한다.
 11. `useAdminInputPreview`는 request ID와 현재 simulation ID를 함께 소유한다. A의 preview 요청 중 B로 선택이 바뀌거나 page가 unmount되면 A의 success/error ownership을 무효화하며, owner가 다른 mutation state와 preview snapshot도 새 선택에 노출하지 않는다.
 12. `useCmsAssetDelete`는 CMS asset hard delete의 고정 target과 ref lock을 소유한다. 화면은 파일명, 전체 경로와 Asset ID 확인 dialog를 표시하고 confirm에서만 dispatch한다. 실패 시 target과 선택을 유지해 취소 또는 명시적 재시도를 허용하며 `409 CONFLICT`는 참조 중인 자산 안내로 표시한다.
+13. CMS content 화면의 명예교수 하위 탭은 `GET /api/v1/cms/pages/emeritus`로 page document를 불러와 `profiles[]`를 공개 순서대로 목록에 표시한다. startup bootstrap 직전의 `404 NOT_FOUND`만 optional CMS adapter가 빈 page state로 좁혀 최초 등록 진입을 허용하며, 그 밖의 조회 오류는 오류·재시도 상태로 보존한다.
+14. 명예교수 등록·수정 form은 교수 profile 항목 중 `experience` 경력만 제외하는 전용 editor를 사용한다. 신규 등록은 `profiles[]` 끝에 추가하고, 수정은 선택한 배열 항목만 교체하며, 삭제·순서 변경을 포함한 모든 mutation은 `PATCH /api/v1/admin/cms/pages/emeritus`로 ordered array 전체를 저장한다.
+15. faculty page 저장은 원본 page/profile JSON object에 알려진 field만 반영해 편집기가 알지 못하는 field를 보존한다. 프로필 이미지는 먼저 CMS asset을 선택한 뒤 `profile_image_asset_id`로 연결하고, 제거 시 기존 asset ID와 URL field를 함께 제거한다.
+16. Member 편집은 canonical `position=Researcher` 선택지를 제공한다. Alumni 편집은 기존 `degree` 값을 보존하면서 `Research Professor`를 선택할 수 있고, 대표 사진 교체는 `image_asset_ids=[assetId]`, 제거는 `image_asset_ids=[]`로 저장한다.
+17. CMS content 목록과 수정 form의 label, loading/error/empty/success 상태는 `LanguageProvider`의 EN/KO 상태를 사용한다. 인물 입력값 자체는 언어별로 복제하지 않는다.
 
 - Validation: query의 허용 enum/page/size를 `adminUrlState.ts`가 정규화한다.
 - Empty state: 각 panel이 성공한 빈 snapshot일 때만 독립 empty state를 표시한다.
-- Error state: auth, 초기 query, snapshot을 유지한 재조회, mutation 오류를 panel/guard 수준에서 구분한다.
+- Error state: auth, 초기 query, snapshot을 유지한 재조회, mutation 오류를 panel/guard 수준에서 구분한다. 명예교수 저장에서 page `404`가 반환되면 API server의 bootstrap 미적용 상태임을 EN/KO로 안내하며 입력값을 유지한다.
 - Permission: UI와 backend 모두 admin 검사; node/feedback의 `kmu_cmsl` 권한이 admin 전체 권한으로 확대되지 않는다.
 - Retry/recovery: 수동 refresh, active Job polling, mutation별 재시도.
 - Side effects: URL replace, query invalidation, PFM resource mutation.
@@ -431,22 +439,24 @@
 
 EmailJS 설정·SDK 호출·provider 실패 매핑은 전용 client 경계에 두고, 공개 page component는 form state와 사용자 피드백만 소유한다.
 
-## 16. Workbench disclosure 상태 복원
+## 16. Workbench disclosure와 Workspace overlay
 
 - Actor: `/simulation2` workbench 사용자
-- Entry point: workbench 재접속 또는 sidebar/context section/Job log panel toggle
+- Entry point: workbench 재접속, Workspace hamburger/edge hover 또는 context section/Job log panel toggle
 
 ### Steps
 
 1. Client hydration 뒤 `pfm-workbench-preferences-v1`의 version과 boolean disclosure 값을 검증한다.
-2. 저장값이 있으면 desktop 좌·우 sidebar, 우측 section과 하단 Job log panel의 open 상태를 복원하고, 없거나 유효하지 않으면 component 기본값을 사용한다.
-3. 사용자가 구조적 disclosure를 접거나 펼치면 해당 stable key만 갱신하고 다른 preference는 유지한다.
-4. Compact layout의 좌·우 drawer는 화면을 가리는 일시 overlay이므로 compact 진입 시 닫는다. Desktop 복귀 시 마지막 desktop sidebar preference를 다시 적용한다.
-5. 저장 실패는 UI toggle을 막지 않으며 현재 component state로 계속 동작한다.
+2. 저장값이 있으면 desktop 우측 Context, 우측 section과 하단 Job log panel의 open 상태를 복원하고, 없거나 유효하지 않으면 component 기본값을 사용한다.
+3. 좌측 Workspace는 저장값과 무관하게 `/simulation2` 진입 시 닫힌 상태로 시작한다. Desktop에서는 hamburger click 또는 왼쪽 12px edge의 mouse pointer 진입으로 main stage 위에 연다. Edge hover로 연 경우에만 중앙 main stage로 pointer가 이동하거나 session을 선택할 때 자동으로 닫고, hamburger로 수동 연 경우에는 hamburger 재클릭 또는 `Escape` 전까지 열린 상태를 유지한다.
+4. Workspace open/close와 폭 조절은 중앙 main grid track을 변경하지 않으며 API와 workflow state를 변경하지 않는다.
+5. 사용자가 영속 구조 disclosure를 접거나 펼치면 해당 stable key만 갱신하고 다른 preference는 유지한다.
+6. Compact layout의 좌·우 drawer는 화면을 가리는 modal overlay이므로 layout mode 진입 시 닫고 edge hover를 적용하지 않는다.
+7. 저장 실패는 영속 UI toggle을 막지 않으며 현재 component state로 계속 동작한다.
 
 - Validation: schema version 1, stable key 조회 시 boolean 여부.
 - Side effects: browser `localStorage` 갱신만 수행하며 API 호출과 workflow/server state 전이는 없음.
-- Persistence: browser profile 범위. Panel 크기, 활성 navigation, modal/form state와 resource identity는 저장하지 않음.
+- Persistence: browser profile 범위. Workspace open/width, 다른 panel 크기, 활성 navigation, modal/form state와 resource identity는 저장하지 않음.
 
 ## 공통 실패 처리 원칙
 

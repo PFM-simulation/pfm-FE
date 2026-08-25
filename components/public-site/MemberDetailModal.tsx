@@ -4,6 +4,8 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Mail, GraduationCap, Building, Award } from 'lucide-react';
 import { Member } from '@/types';
 import { CmsImage } from '@/components/cms/CmsImage';
+import { useLanguage } from '@/components/providers/LanguageProvider';
+import { getMemberPositionLabel } from '@/components/public-site/peopleCategories';
 import { getCmsMediaUrl } from '@/lib/cmsUtils';
 
 interface MemberDetailModalProps {
@@ -12,10 +14,11 @@ interface MemberDetailModalProps {
 }
 
 export function MemberDetailModal({ member, onClose }: MemberDetailModalProps) {
+  const { t } = useLanguage();
   const openerRef = useRef<HTMLElement | null>(null);
 
   if (!member) return null;
-  const researchTopics = member.research_focus.split(' / ').map(t => t.trim());
+  const researchTopics = member.research_focus.split(' / ').map(topic => topic.trim()).filter(Boolean);
   const memberImageUrl = getCmsMediaUrl(member, 'image_url', 'image_asset_id');
 
   const restoreOpenerFocus = () => {
@@ -61,7 +64,9 @@ export function MemberDetailModal({ member, onClose }: MemberDetailModalProps) {
             />
             <div className="flex-1 sm:pt-2">
               <DialogTitle className="text-3xl sm:text-4xl text-primary">{member.name}</DialogTitle>
-              <DialogDescription className="text-lg sm:text-xl mt-1">{member.position}</DialogDescription>
+              <DialogDescription className="text-lg sm:text-xl mt-1">
+                {getMemberPositionLabel(member.position, t)}
+              </DialogDescription>
               <div className="flex items-center justify-center sm:justify-start gap-2 mt-4 sm:mt-6 text-sm sm:text-base text-muted-foreground">
                 <Mail className="h-5 w-5" />
                 <span>{member.email}</span>
@@ -72,7 +77,7 @@ export function MemberDetailModal({ member, onClose }: MemberDetailModalProps) {
           <CardContent className="px-4 pb-6 sm:px-8 sm:pb-8 space-y-6 pt-0">
             <div className="space-y-3">
               <h4 className="font-semibold text-primary flex items-center gap-2">
-                <GraduationCap className="h-5 w-5" /> Research Focus
+                <GraduationCap className="h-5 w-5" /> {t('members.detail.researchFocus')}
               </h4>
               {/* ⬇️ 단순 <p> 태그 대신 리스트 형식으로 변경 */}
               <ul className="grid grid-cols-1 gap-2">
@@ -87,13 +92,13 @@ export function MemberDetailModal({ member, onClose }: MemberDetailModalProps) {
              {/* --- ⬇️ 모바일에서 1열, md 이상에서 2열로 변경 ⬇️ --- */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6">
               <div className="space-y-2">
-                <h4 className="font-semibold text-primary flex items-center gap-2"><Building className="h-5 w-5" /> Education</h4>
+                <h4 className="font-semibold text-primary flex items-center gap-2"><Building className="h-5 w-5" /> {t('members.detail.education')}</h4>
                 <ul className="list-disc list-inside text-muted-foreground space-y-1">
                   {(member.education || []).map((edu, i) => <li key={i}>{edu}</li>)}
                 </ul>
               </div>
               <div className="space-y-2">
-                <h4 className="font-semibold text-primary flex items-center gap-2"><Award className="h-5 w-5" /> Experience/Awards</h4>
+                <h4 className="font-semibold text-primary flex items-center gap-2"><Award className="h-5 w-5" /> {t('members.detail.experienceAwards')}</h4>
                 <ul className="list-disc list-inside text-muted-foreground space-y-1">
                   {(member.awards || []).map((award, i) => <li key={i}>{award}</li>)}
                 </ul>

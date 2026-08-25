@@ -8,7 +8,9 @@
 | Query cache | TanStack Query | 마지막 성공 API response | 아니오 | admin, experiments, node monitoring |
 | Feature read snapshot | `/simulation2` page/feature hook | resource key별 마지막 성공 API response | 아니오 | session/simulation 목록, message history, Job/Result 목록, 선택 Result detail, Job UUID별 cached Job log section |
 | Workflow view state | `Simulation2Page`/feature hook | 현재 UI orchestration | 일부 draft만 | selection, progress, stage, error |
-| Workbench disclosure preference | `workbenchPreferencesStorage`/표현 hook | component state + browser `localStorage` | 예 | desktop 좌·우 sidebar, 우측 context section, Job log panel open 여부 |
+| Workbench disclosure preference | `workbenchPreferencesStorage`/표현 hook | component state + browser `localStorage` | 예 | desktop 우측 context, 우측 context section, Job log panel open 여부 |
+| Workspace overlay disclosure | `PfmWorkbenchLayout` | component state | 아니오 | `closed`, edge hover 자동 열림, hamburger 수동 고정 열림 |
+| Sidebar Simulation status filter | `SimulationTreeSidebar` | component state | 아니오 | `all`, `draft`, `ready`, `queued`, `running`, `completed`, `failed` |
 | Bulk session deletion state | `BulkSessionDeleteDialog`/`useBulkChatSessionDeletion` | component/hook state | 아니오 | modal step, page 간 선택 Map, 확인 입력, 순차 삭제 진행률과 session별 실패 |
 | Admin Simulation selection | `useAdminUrlState`/`AdminPage3` | URL `simulationId`/`jobId`/`resultId` | URL | 상세 모달 open 여부와 모달 내부 Job/Result 선택 |
 | Form state | 각 form/component | 사용자 입력 | 기능별 | login, CMS edit, run review |
@@ -22,7 +24,7 @@
 
 UI는 backend resource status를 임의로 확정하지 않는다. create/update response 또는 후속 조회가 성공했을 때만 server state를 갱신한다. Simulation inventory의 mutable offset pagination은 ID 중복/`total` 변화를 검사하고 최대 3회 전체 pass를 다시 읽으며, 완전한 단일 pass가 아니면 기존 snapshot을 교체하지 않는다.
 
-Workbench disclosure preference는 browser profile 범위의 UI 설정이다. Desktop 좌·우 sidebar, 우측 context section과 하단 Job log panel의 마지막 open 여부만 `pfm-workbench-preferences-v1`에 기록하고 다시 접속하면 복원한다. Panel 폭·높이, 활성 route/tab, modal, 편집 상태와 session/Simulation/Job/Result 식별자는 저장하지 않는다. Compact drawer는 화면을 가리는 일시 overlay이므로 layout mode 진입 시 닫고 desktop으로 돌아올 때 저장된 desktop sidebar 상태를 복원한다. 저장소가 없거나 schema가 손상되면 각 component의 기존 기본값을 사용한다.
+Workbench disclosure preference는 browser profile 범위의 UI 설정이다. Desktop 우측 context, 우측 context section과 하단 Job log panel의 마지막 open 여부만 `pfm-workbench-preferences-v1`에 기록하고 다시 접속하면 복원한다. 좌측 Workspace는 main stage 위에 표시되는 일시 overlay이므로 `/simulation2` 진입과 compact/desktop layout mode 전환 때 닫고 open 여부를 저장하지 않는다. Panel 폭·높이, 활성 route/tab, modal, 편집 상태와 session/Simulation/Job/Result 식별자도 저장하지 않는다. 저장소가 없거나 schema가 손상되면 각 component의 기존 기본값을 사용한다.
 
 다중 session 삭제의 선택 Map과 확인 input은 modal instance에만 존재하고 browser storage에 저장하지 않는다. Modal page 이동은 선택 snapshot을 유지하지만 실제 삭제 성공으로 취급하지 않는다. 선택 후 session이 message 처리나 URL 복원 상태로 잠기면 해당 session을 선택에서 제거하고 기존 확인 input도 무효화한다. Exact `삭제` 입력 뒤 단건 DELETE가 성공한 session만 client draft/message operation 정리와 목록 invalidation 대상이 되며, 실패 session은 server state를 추측하지 않고 실패 result와 함께 선택 상태에 남긴다. 현재 session workflow는 해당 session의 DELETE 성공 응답이 집계된 경우에만 초기화한다.
 
@@ -135,6 +137,19 @@ Terminal status를 관찰한 뒤 늦게 도착한 non-terminal snapshot은 무�
 | Manual alloy type | `aluminum`, `ndfeb` | simulation adapter |
 | CMS resource | `notices`, `gallery`, `publications`, `projects`, `members`, `alumni`, `popups` | CMS adapter |
 | Member 표시 직책 카테고리 | `Emeritus Professor`, `Research Professor`, `Postdoctoral Researcher`, `Ph.D. Student`, `M.S. Student`, `Undergraduate Student` | `EditMemberPage`/`MembersPage`가 소유하는 frontend-only 분류. Backend CMS의 `position`은 free-form string |
+| Sidebar Simulation status filter | `all`, `draft`, `ready`, `queued`, `running`, `completed`, `failed` | `SimulationTreeSidebar`; `all`은 API query를 생략하는 UI-only 값 |
+
+### People CMS 표시 계약
+
+| 영역 | 저장 계약 | UI 파생 상태 |
+| --- | --- | --- |
+| Professor | CMS page key `professor`의 단일 profile object | 공통 faculty profile view model 한 개 |
+| Emeritus Professors | CMS page key `emeritus`의 `profiles[]`; 배열 순서가 표시 순서 | 관리 목록은 ordered profile view model, 등록·수정 화면은 선택한 배열 index의 profile form state이며 교수 field 중 `experience`는 표시·편집에서 제외 |
+| Members | `position`: `Research Professor`, `Postdoctoral Researcher`, `Researcher`, `Ph.D. Student`, `M.S. Student`, `Undergraduate Student` | 빈 group은 숨기고 현재 언어의 group/filter/badge label을 계산 |
+| Alumni | `degree`: `Research Professor`, `Ph.D.`, `M.S.`를 category wire value로 사용 | `Research Professors` → `Ph.D.` → `M.S.` 순서의 비어 있지 않은 group; 한국어 `Research Professor` label은 `연구교수` |
+| Alumni image | `image_asset_ids` 배열; 첫 asset ID가 대표 사진 | 사진이 있을 때만 카드 이미지 영역 표시 |
+
+인물 입력값은 한 번만 저장하며 EN/KO별 복제 field를 만들지 않는다. `LanguageProvider`의 `en|ko` 상태는 navigation, section, category, loading/error/empty, 관리자 form label에만 적용한다. 교수·명예교수 page form은 로드한 원본 JSON을 form state로 유지해 이 UI가 알지 못하는 field를 저장 시 보존한다. 졸업생 사진을 교체하면 `image_asset_ids=[선택 ID]`, 제거하면 빈 배열을 mutation body에 넣는다.
 
 ## 상태 전이
 
@@ -206,10 +221,11 @@ Job monitor는 HTTP polling만 사용한다. Canonical snapshot은 `GET /jobs/{j
 | loading/following | empty/following | Lab Job ID가 아직 없거나 조회 가능 section이 없음 | `409 LAB_JOB_ID_REQUIRED`, 또는 연속 두 번의 count `0` | section endpoint를 호출하지 않고 0줄 ready snapshot 표시; active Job은 다음 3초 tick 유지 |
 | following | following | active Job의 이전 조회 완료 + 3초 | 동일 Job generation, in-flight 없음, current cursor 존재 | cursor batch의 ordered `append.content`를 현재 section 아래에 그대로 붙이고 다음 completion-based timer 예약 |
 | following | following | cursor 응답 `has_more=true` | non-null·미방문 `next_cursor`, 최대 100 batch | 3초를 기다리지 않고 backlog를 즉시 drain한 뒤 한 번만 view model 게시 |
-| following | resync | `reset=true`, `complete|section` event, append `complete=true`, cursor 단절 | 동일 Job generation | reset이면 cache를 비우고 count → 최신 section 후보 → count strict snapshot으로 복구; 최신 index가 증가했으면 누락된 큰 번호 section을 오름차순 보충 |
+| following | resync | `reset=true`, `complete|section` event, append `complete=true`, cursor 단절 | 동일 Job generation | reset이면 cache를 비우고 count → 최신 section 후보 → count strict snapshot으로 복구; 최신 index가 증가했으면 마지막 표시 index 다음부터 누락 section을 오름차순 요청하고 응답마다 view model 게시 |
 | ready/following | loading/replaced | 사용자가 현재 session의 다른 Job 선택 | option이 공유 Job snapshot 또는 current workflow fallback에 존재 | 이전 generation 요청 취소, 선택 Job cache hydrate 후 fresh 조회 |
-| ready/following | loading-older | viewport가 맨 위 + 과거 section 존재 | 현재 최소 section index `>0` | 현재 최소 index보다 하나 작은 section부터 번호를 감소시키며 API line 합계 50 이상까지 cache/API 순차 조립 |
-| loading-older | ready/following | 과거 window 성공 | 동일 Job generation | 과거 원문 prepend, scroll-height 차이로 anchor 보존 |
+| ready/following | loading-older | viewport가 맨 위 + 과거 section 존재 | 현재 최소 section index `>0` | 현재 최소 index보다 하나 작은 section부터 번호를 감소시키며 API line 합계 50 이상까지 순차 요청 |
+| loading-older | loading-older | 과거 section 한 건 성공 | 동일 Job generation, stable section index | 응답 즉시 cache/view model에 prepend하고 증가한 높이만큼 scroll anchor 누적 보정 |
+| loading-older | ready/following | 과거 50줄 window 성공 | 동일 Job generation | 마지막 응답을 반영한 상태에서 loading 종료, 다음 과거 index 여부 갱신 |
 | loading/following | error | current section/count/cursor HTTP·contract 오류 | abort가 아닌 현재 generation 오류 | 마지막 cache view와 수동 refresh 유지; active Job은 다음 3초 tick 예약 |
 | loading/loading-older | ready/following + older-error | 초기 또는 추가 과거 section 오류 | count-stable 최신 section이 ready이고 abort가 아닌 현재 generation 오류 | 조회한 최신·연속 원문과 follow 상태를 유지하고 상단 overlay retry 제공 |
 | older-error | loading-older | 사용자가 다시 시도 | 같은 Job과 더 작은 과거 section index 존재 | 실패한 50줄 window를 다시 요청 |
@@ -226,8 +242,9 @@ index로 보존한다. Count와 current snapshot이 원자적이지 않으므로
 ready로 게시하지 않고 bootstrap을 최대 두 번 다시 시작한다. 같은 ID의 낮은 revision snapshot은 더
 최신인 cache 본문을 덮지 않는다. Count-stable한 최신 section은 즉시 snapshot ready로 게시하며, 50줄
 과거 보강 중 실패하면 최신 section부터 연속으로 확보된 cache는 표시와 cursor polling에 유지한다. Runtime polling에서 최신 index가 증가하면
-이전 최신 index 다음 번호부터 새 최신 index까지 누락 section을 오름차순으로 조회하고 cache와 화면의
-맨 아래에 연결한다.
+마지막 UI 표시 index 다음 번호부터 새 최신 index까지 누락 section을 오름차순으로 조회하고, 각 응답 직후
+표시 index와 view model을 한 단계씩 전진시킨다. Forward gap 중단 시 이미 게시한 원문은 유지하지만 확인된
+전체 section 수에 도달하기 전에는 cursor를 사용하지 않고 다음 snapshot으로 이어서 복구한다.
 Active Job의 후속 tick은 current cursor로 update batch를 읽고 `append` event만 배열 순서대로
 원문 끝에 적용한다. `content`의 선행 newline은 그대로 보존한다. Append의 `complete=true` 전환은
 section count 재조회 대상으로 처리한다. `complete|section` event의 전체

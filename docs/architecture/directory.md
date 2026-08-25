@@ -41,6 +41,7 @@
 | `/` | `HomePage` | public | 홈/CMS 콘텐츠 |
 | `/introduction` | `IntroductionPage` | public | 연구실 소개 |
 | `/people/professor` | `ProfessorPage` | public | 교수 소개 |
+| `/people/emeritus` | `EmeritusPage` | public | 명예교수 목록 |
 | `/people/members` | `MembersPage` | public | 구성원 목록 |
 | `/people/alumni` | `AlumniPage` | public | 졸업생 목록 |
 | `/publications` | `PublicationsPage` | public | 연구 성과 |
@@ -88,11 +89,11 @@
 | `components/layout/` | 사이트 shell/navigation | `Header.tsx`, `Navigation.tsx`, `Footer.tsx` |
 | `components/common/` | 횡단 오류 표시 | `ApiErrorNotice.tsx`, `ApiErrorDetailsPanel.tsx` |
 | `components/providers/` | 전역 provider | `LanguageProvider.tsx` |
-| `components/public-site/` | 공개 페이지 재사용 표현 | carousel, slider, modal, animation |
+| `components/public-site/` | 공개 페이지 재사용 표현과 People category mapping | carousel, slider, `MemberDetailModal.tsx`, `peopleCategories.ts`, animation |
 | `components/cms/` | CMS asset 표현 | `CmsImage.tsx` |
-| `components/pages/public/` | 공개 route 화면 | Home, People, Research, Contact |
+| `components/pages/public/` | 공개 route 화면과 교수 profile 표현, 경력을 제외하는 명예교수 wrapper | Home, People, `ProfessorProfile.tsx`, `EmeritusProfessorProfile.tsx`, Research, Contact |
 | `components/pages/board/` | CMS board 목록/상세/편집과 guard | Notice, Gallery, `CmsAdminRouteGuard.tsx` |
-| `components/pages/cms/` | CMS page/record/asset 편집기와 asset 삭제 lifecycle | edit forms, asset picker/browser, `useCmsAssetDelete.ts` |
+| `components/pages/cms/` | CMS page/record/asset 편집기와 asset 삭제 lifecycle | edit forms, `FacultyProfileEditor.tsx`, `EmeritusFacultyProfileEditor.tsx`, `EditEmeritusProfessorPage.tsx`, asset picker/browser, `useCmsAssetDelete.ts` |
 | `components/pages/auth/` | PFM 로그인 화면과 이메일 인증 lifecycle | `LoginPage.tsx`, `useEmailVerificationFlow.ts` |
 | `components/pages/admin/` | 통합 admin page와 panel, resource mutation lifecycle | `AdminPage3.tsx`, Result metadata/direct VTK panel, URL state, `useAdminInputPreview.ts`, `useCmsRecordDelete.ts` |
 | `components/node-monitoring/` | Lab node 상태 표현 | monitoring panel/query panel |
@@ -120,10 +121,10 @@
 | `components/pages/simulation/simulation2/useJobMonitorSession.ts` | generation-scoped 3초 HTTP events/detail polling과 terminal convergence lifecycle |
 | `components/pages/simulation/simulation2/useHistoricalJobInputSelection.ts` | dialog open generation에 귀속된 과거 Job 목록·미리보기·import lifecycle |
 | `components/pages/simulation/experiments/useExperimentDashboardData.ts` | Experiment 목록과 detail/Job/Feedback enrichment query 조립 |
-| `components/simulation/workbench/useJobLog.ts` | exact section/count/cursor adapter와 snapshot service를 조합하는 active Job의 completion-based 3초 증분 polling, backlog drain과 오류 상태 분리 |
-| `components/simulation/workbench/jobLogSnapshotService.ts` | count-stable 최신 section 게시와 실패 격리된 50줄 과거 section 보강 |
+| `components/simulation/workbench/useJobLog.ts` | exact section/count/cursor adapter와 snapshot service를 조합하는 active Job의 completion-based 3초 증분 polling, 최신 catch-up·과거 추가 로드의 응답별 view model 게시, backlog drain과 오류 상태 분리 |
+| `components/simulation/workbench/jobLogSnapshotService.ts` | count-stable 최신 후보 확인, 마지막 표시 index부터 응답 단위로 전진하는 section gap catch-up과 실패 격리된 50줄 과거 보강 |
 | `components/simulation/workbench/jobLogMemoryCache.ts` | stable `section_id`별 본문/cursor/revision, 0부터 최신 방향으로 증가하는 section index와 ready/empty snapshot 상태를 Job UUID별 탭 memory `Map`으로 보존하고 append 및 과거→최신 view model 조립 |
-| `components/simulation/workbench/workbenchPreferencesStorage.ts` | 좌·우 sidebar, 우측 section과 Job log panel의 open 여부를 저장하는 versioned browser `localStorage` adapter |
+| `components/simulation/workbench/workbenchPreferencesStorage.ts` | 우측 context sidebar, 우측 section과 Job log panel의 open 여부를 저장하는 versioned browser `localStorage` adapter. 좌측 Workspace overlay는 저장하지 않음 |
 | `components/simulation/workbench/usePersistentWorkbenchDisclosure.ts` | stable key별 workbench disclosure preference hydration과 변경 반영 |
 | `components/simulation/results/useResultExplorerData.ts` | Result detail 조회와 Result owning Job의 실제 input preview lifecycle |
 | `components/simulation/viewer/useVtkTimestepCache.ts` | timestep window, active Job 10초 metadata polling, load/prefetch와 memory state |

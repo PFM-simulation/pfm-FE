@@ -1,7 +1,6 @@
 'use client';
 
 export const WORKBENCH_DISCLOSURE_KEYS = {
-  leftSidebar: 'layout.left-sidebar',
   rightSidebar: 'layout.right-sidebar',
   jobLogPanel: 'panel.job-log',
   chatProgress: 'context.chat.progress',

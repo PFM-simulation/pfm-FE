@@ -10,6 +10,7 @@ import {
   markJobLogSnapshotEmpty,
   markJobLogSnapshotPending,
   markJobLogSnapshotReady,
+  publishLatestJobLogSection,
   type JobLogMemoryCacheEntry,
 } from './jobLogMemoryCache';
 
@@ -21,6 +22,7 @@ export type ReadJobLogSection = (
 
 type ReadJobLogSectionCount = () => Promise<number>;
 type IsJobLogUnavailableError = (error: unknown) => boolean;
+type PublishJobLogProgress = () => void;
 
 export interface JobLogSnapshotSyncResult {
   olderError: unknown | null;
@@ -31,6 +33,7 @@ export async function loadJobLogLineWindow(
   cache: JobLogMemoryCacheEntry,
   startSectionIndex: number,
   readSection: ReadJobLogSection,
+  publishProgress?: PublishJobLogProgress,
 ): Promise<boolean> {
   let loadedLineCount = 0;
   let sectionIndex = startSectionIndex;
@@ -46,6 +49,7 @@ export async function loadJobLogLineWindow(
       const snapshot = await readSection(sectionIndex);
       if (!cacheJobLogSection(cache, snapshot)) return false;
       loadedLineCount += snapshot.total_lines;
+      publishProgress?.();
     }
     sectionIndex -= 1;
   }
@@ -57,15 +61,19 @@ async function loadNewerJobLogSectionGap(
   previousLatestSectionIndex: number,
   latestSectionIndex: number,
   readSection: ReadJobLogSection,
+  publishProgress?: PublishJobLogProgress,
 ): Promise<boolean> {
   for (
     let sectionIndex = previousLatestSectionIndex + 1;
-    sectionIndex < latestSectionIndex;
+    sectionIndex <= latestSectionIndex;
     sectionIndex += 1
   ) {
-    if (getCachedJobLogSectionLineCount(cache, sectionIndex) !== null) continue;
-    const snapshot = await readSection(sectionIndex);
-    if (!cacheJobLogSection(cache, snapshot)) return false;
+    if (getCachedJobLogSectionLineCount(cache, sectionIndex) === null) {
+      const snapshot = await readSection(sectionIndex);
+      if (!cacheJobLogSection(cache, snapshot)) return false;
+    }
+    if (!publishLatestJobLogSection(cache, sectionIndex)) return false;
+    publishProgress?.();
   }
   return true;
 }
@@ -79,6 +87,7 @@ export async function synchronizeJobLogSnapshot(
   readSectionCount: ReadJobLogSectionCount,
   readSection: ReadJobLogSection,
   isUnavailableError: IsJobLogUnavailableError,
+  publishProgress?: PublishJobLogProgress,
 ): Promise<JobLogSnapshotSyncResult> {
   markJobLogSnapshotPending(cache);
 
@@ -123,32 +132,49 @@ export async function synchronizeJobLogSnapshot(
       cache,
       currentSection,
       countAfterCurrent,
+      false,
     );
     if (!cachedCurrent) continue;
 
     try {
       const retainedPreviousLatest = previousLatestSectionIndex !== null
         && hasCachedJobLogSection(cache, previousLatestSectionIndex);
-      const loadedNewerGap = (
-        !retainedPreviousLatest
-        || previousLatestSectionIndex >= currentSection.section
-        || await loadNewerJobLogSectionGap(
+      markJobLogSnapshotReady(cache);
+
+      if (
+        retainedPreviousLatest
+        && previousLatestSectionIndex < currentSection.section
+      ) {
+        const loadedNewerGap = await loadNewerJobLogSectionGap(
           cache,
           previousLatestSectionIndex,
           currentSection.section,
           readSection,
-        )
-      );
-      const loadedWindow = loadedNewerGap && await loadJobLogLineWindow(
+          publishProgress,
+        );
+        if (!loadedNewerGap) continue;
+      } else {
+        if (!publishLatestJobLogSection(cache, currentSection.section)) continue;
+        publishProgress?.();
+      }
+
+      const loadedWindow = await loadJobLogLineWindow(
         cache,
         currentSection.section,
         readSection,
+        publishProgress,
       );
       if (!loadedWindow) continue;
 
-      markJobLogSnapshotReady(cache);
       return { olderError: null };
     } catch (olderError) {
+      if (getLatestLoadedJobLogSectionIndex(cache) !== currentSection.section) {
+        // A failed forward catch-up is a current-log refresh error. The hook
+        // keeps every section already published, then retries by snapshot
+        // because the cache exposes no cursor until it reaches the target.
+        throw olderError;
+      }
+
       // The latest snapshot is already validated and cached. Publish it (and
       // any contiguous history loaded before the failure) with a retryable
       // older-log error instead of failing the entire panel.

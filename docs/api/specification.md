@@ -408,6 +408,20 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 - public request는 token과 refresh pipeline을 사용하지 않는다.
 - `/simulation2` 보호 guard가 기본 login 경로로 이동할 때는 현재의 내부 `pathname + search + hash`를 검증한 뒤 `next`로 보존한다. 외부 origin이거나 login 자체를 가리키는 값은 폐기하고 기본 내부 경로를 사용한다.
 
+### Simulation 목록 상태 필터 adapter
+
+- `lib/api/simulations.ts`의 `listSimulations`는 `GET /api/v1/simulations`에 optional
+  `status=draft|ready|queued|running|completed|failed` query를 전달한다. 생략하면 기존 전체 목록
+  계약을 유지한다.
+- `useSimulationList`는 선택 status를 모든 offset page 요청에 동일하게 적용하고, 응답 item의
+  status가 요청값과 다르면 해당 snapshot을 게시하지 않는다. 상태별 응답 순서는 upstream의
+  `updatedAt DESC`, `createdAt DESC`를 유지한다.
+- 왼쪽 workbench sidebar는 새로고침·새 세션 control 아래에 API enum 순서의 색상 status
+  dropdown을 표시한다. 선택한 status 응답의 Simulation ID와 현재 Chat Session page의
+  `linkedSimulationId`를 결합해 일치하는 session만 표시하고, status 응답 순서로 정렬한다.
+  `all`은 query를 생략하는 UI-only 값이다.
+- Status filter 선택은 비영속 UI state이며 Chat Session이나 Simulation을 수정하지 않는다.
+
 ### Response decode
 
 - 204 또는 empty body는 `undefined`다.
@@ -420,6 +434,19 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
   `details.validationErrors[]`뿐 아니라 current dictionary 사전 대조가 반환하는 단일
   `details.field`/`details.reason`도 같은 validation field와 error item으로 정규화한다.
 - 비표준 오류는 `UNKNOWN_ERROR`와 HTTP status를 사용한다.
+
+### People CMS adapter
+
+`lib/api/cms.ts`의 기존 public/admin helper만 사용하며 People 전용 endpoint를 추가하지 않는다. 전체 upstream status, auth와 error 계약은 [외부 API 서버 명세](../../.codex/ref_docs/API_specification.md)를 따른다.
+
+- `GET /api/v1/cms/pages/professor`: 단일 profile content를 조회한다.
+- `GET /api/v1/cms/pages/emeritus`: `{ profiles: FacultyProfile[] }`를 조회하며 배열 순서를 표시 순서로 보존한다. 공개 명예교수 화면과 관리자 명예교수 form은 교수 field 중 `experience` 경력을 제외한다. API server startup bootstrap이 완료되기 전의 `404 NOT_FOUND`는 `getOptionalCmsPageContent`가 관리자·공개 명예교수 화면에서 `null`로 좁혀 빈 목록으로 표현하며, 그 밖의 인증·network·server 오류는 그대로 전달한다.
+- `PATCH /api/v1/admin/cms/pages/{pageKey}`: 관리자가 `professor` 또는 `emeritus`의 전체 content JSON을 저장한다. form은 원본 object의 알 수 없는 field를 보존한다.
+- `GET /api/v1/cms/members`: `position="Researcher"`를 canonical 연구원 category로 해석한다.
+- `GET /api/v1/cms/alumni`: `degree="Research Professor"`를 연구교수 category로 해석하고 `image_asset_ids[0]`을 선택적 대표 사진으로 사용한다.
+- Member/Alumni create/update는 기존 `/api/v1/admin/cms/{resourceName}` helper를 사용한다. Alumni 사진 교체는 `image_asset_ids: [assetId]`, 제거는 `image_asset_ids: []`다.
+- `FacultyProfile`의 `name`은 필수이고 `title`, `department`, `profile_image_asset_id`, `contact.phone|email|office`, `research_interests[]`, `education[]`, `experience[]`, `awards_and_honors[]`는 선택이다. 이력 item은 `period`, `description` string을 사용한다. 명예교수 UI는 이 계약에서 `experience[]`를 제외한 field만 표시·편집한다.
+- 동적 인물 값은 EN/KO 공용이며 `_ko` request field를 만들지 않는다. 번역은 navigation, category, section, 상태와 관리자 form label에만 적용한다.
 
 ### Chat message adapter
 
@@ -519,9 +546,18 @@ UTF-8 `AA_PFM_input.TXT` 원문을 읽는다. 전체 upstream field/status/error
   nullable label fallback으로 새 category Map에 삽입한다. 비어 있지 않은 category는 Map
   순서의 가로 스크롤 하위 tablist를 구성하고 선택한 category의 입력만 표시한다. 추가·삭제된
   항목은 다음 응답에서 자동 반영하고 알려지지 않은 family도 미분류 그룹에 보존해 렌더링한다.
+- Current dictionary에서 label이 nullable인 family는 canonical `inputName` 의미로 분류한다.
+  `ANTITRAPPING_PH*`는 Phase-Field, `MAX_DRVF_PH*`·`[IJK]NUCL*`·
+  `TERMINATION_MATRIX_FRACTION`은 Nucleation, `THETA*_[XYZ]*`는 Grains,
+  `[IJK]M`은 Domain & Grid, `MSTEP_MAX`는 Process Conditions, EBSD/RAW/PPM
+  output control은 Output Configuration에 둔다. 이 규칙은 API field inventory나 PUT
+  identity를 복제하지 않으며, 여전히 알 수 없는 새 family만 미분류에 남긴다.
 - 사용자 표시 이름은 API의 non-null `parameterLabel`을 우선하고, label이 없으면 별도의
   canonical `inputName -> friendly name` Map과 indexed family 규칙을 사용한다. 이 Map은
   표시 전용이며 API identity, field inventory, PUT payload에는 사용하지 않는다.
+- Parameters 입력 UI는 사용자 표시 이름을 label로 유지하면서 각 입력 바로 아래에 canonical
+  DTO `inputName`을 작은 보조 텍스트로 노출한다. 반복 parameter를 하나의 입력으로 합치면
+  포함된 `inputName` 전체를 API 응답 순서대로 표시하며 identity나 전송 payload는 변경하지 않는다.
 - Parameters 저장 owner는 render state와 독립적인 in-flight token을 PUT dispatch 전에 확보해 동일 화면의 빠른 반복 입력이 두 번의 저장 요청을 만들지 못하게 한다. 완료 callback은 자신의 token이 여전히 현재 operation일 때만 lock을 해제한다.
 
 ### AA_PFM_input.txt 변환 adapter
@@ -686,18 +722,21 @@ count를 직접 읽는다. Adapter는 root DTO와 문서화된 `append` event를
   query section은 non-negative integer다.
 - 표시 순서는 작은 section 번호의 과거 원문이 위, 큰 section 번호의 최신 원문이 아래다. Section은
   별도 badge나 번호 UI를 만들지 않고 원문 사이의 `--------------------------------` 한 줄로만 구분한다.
-- 사용자가 viewport 맨 위에 도달하면 잠시 과거 로그 loading 상태를 표시하고 다음 과거 section을
-  현재 최소 section보다 하나 작은 번호부터 같은 50줄 정책으로 추가한다. 원문을 prepend한 뒤 이전
-  `scrollHeight` 차이를 반영해 읽던 위치를 보존하며 section `0`에 도달하면 과거 조회를 종료한다.
+- 사용자가 viewport 맨 위에 도달하면 과거 로그 loading 상태를 표시하고 다음 과거 section을 현재 최소
+  section보다 하나 작은 번호부터 같은 50줄 정책으로 순차 요청한다. 50줄 window 전체를 기다리지 않고
+  각 section 응답을 검증·cache한 즉시 원문을 위에 prepend한다. 매 응답 전후 `scrollHeight` 차이를
+  누적 반영해 읽던 위치를 보존하며 section `0`에 도달하면 과거 조회를 종료한다.
 - 조회한 모든 section은 Job UUID별 탭 메모리 `Map`에 저장한다. 안정적인 `section_id`를 cache
   identity로 쓰고, 숫자 section은 오래된 `0`부터 최신 방향으로 증가하는 stable index mapping으로
   관리한다. Cache와 로그 원문은 새로고침 전까지만 유지하며 `sessionStorage`, `localStorage`,
   IndexedDB에는 저장하지 않는다.
 - Section count와 section snapshot은 원자적 한 응답이 아니므로 전후 count가 다르면 부분 mapping을
   게시하지 않고 count/current부터 최대 두 번 다시 읽는다. 같은 ID의 낮은 revision snapshot은 cache의
-  최신 본문을 덮지 않는다. Polling 중 최신 index가 커지면 이전 최신 index 다음 번호부터 새 최신
-  index까지 누락된 section을 오름차순으로 조회해 기존 cache 뒤에 연결하고, 최신 section의 append는
-  화면 맨 아래에 반영한다. Count-stable한 최신 section을 검증하면 해당 원문은 즉시
+  최신 본문을 덮지 않는다. Polling 중 최신 index가 여러 단계 커지면 마지막 UI 표시 index 다음
+  번호부터 새 최신 index까지 누락 section을 오름차순으로 요청한다. 각 응답을 검증·cache한 즉시 UI 표시
+  index를 한 단계 전진시켜 원문을 화면 아래에 반영하고, 최신 section의 append도 즉시 반영한다.
+  Forward catch-up 도중 실패하면 이미 연속으로 게시한 section은 유지하되 최신 target에 도달하기 전에는
+  cursor polling을 시작하지 않고 다음 snapshot에서 이어서 복구한다. Count-stable한 최신 section을 검증하면 해당 원문은 즉시
   `snapshotReady=true`로 게시한다. 초기 50줄을 채우는 과거 section 보강이 중간에 실패해도 최신 원문과
   그때까지 연속으로 조립된 원문은 숨기지 않는다.
 - 현재 section/count/cursor 갱신 오류와 과거 50줄 추가 로드 오류는 별도 UI 상태다. 초기 bootstrap의

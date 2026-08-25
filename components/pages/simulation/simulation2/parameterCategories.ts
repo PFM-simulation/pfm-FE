@@ -262,13 +262,19 @@ export const UNCATEGORIZED_PARAMETER_CATEGORY_ID = 'uncategorized';
 const inputNameCategoryMatchers = [
   ['elements-composition', /^(?:NABT|AB\d+|WF\d+)$/],
   ['phases', /^(?:NPHAT|PH\d+|MATRIX|PRIMARY)$/],
-  ['grains', /^(?:NG\d+|CYCLE\d*)$/],
-  ['nucleation', /^(?:IRAD|[IJK]WALL|NUCL_|NPERIOD|CRITDF|TUNDER|HETERO_NUCL_)/],
-  ['process-conditions', /^(?:TSTART|COOLRATE|TEMGRAD[XYZ]?|LATENT_HEA[RT]_|TEMP_PROFILE_)/],
-  ['domain-grid', /^(?:[IJK]MORI|NP[XYZ]|D[XYZ]L|BCTYPE)$/],
+  ['grains', /^(?:NG\d+|CYCLE\d*|THETA\d+_[XYZ]\d+)$/],
+  [
+    'nucleation',
+    /^(?:IRAD|[IJK]WALL|[IJK]NUCL\d+|NUCL_|NPERIOD|CRITDF|MAX_DRVF_PH\d+|TUNDER|HETERO_NUCL_|TERMINATION_MATRIX_FRACTION)/,
+  ],
+  [
+    'process-conditions',
+    /^(?:TSTART|COOLRATE|TEMGRAD[XYZ]?|LATENT_HEA[RT]_|TEMP_PROFILE_|MSTEP_MAX)/,
+  ],
+  ['domain-grid', /^(?:[IJK]M(?:ORI)?|NP[XYZ]|D[XYZ]L|BCTYPE)$/],
   [
     'phase-field-parameters',
-    /^(?:WIDTHINT|AAA2|SIGMASL(?:_PH\d+)?|SIGMASS|GBMOB|CNOISE\d*|TIFACTOR)$/,
+    /^(?:WIDTHINT|AAA2|ANTITRAPPING_PH\d+|SIGMASL(?:_PH\d+)?|SIGMASS|GBMOB|CNOISE\d*|TIFACTOR)$/,
   ],
   [
     'anisotropy',
@@ -277,7 +283,10 @@ const inputNameCategoryMatchers = [
   ['thermodynamics', /^(?:ITMIN|ITMAX|NSPA|LSTAR)$/],
   ['diffusion', /^(?:IDIAG|DIFFUSIVITY_FNAME|DIFFUSION_)/],
   ['molar-volumes', /^VM_/],
-  ['output-configuration', /^(?:M_(?:BASIC|GRAPHIC|MEMORY|PERF)|OUTPUT_|VTK_|PERF_)/],
+  [
+    'output-configuration',
+    /^(?:M_(?:BASIC|GRAPHIC|MEMORY|PERF)|OUTPUT_|VTK_|PERF_|EBSD_VIEW_DIRECTION|GB_MISORI_THRESHOLD|(?:PPM_IMAGE|RAW)_DATA_LIST)/,
+  ],
 ] as const satisfies readonly (readonly [ParameterCategoryId, RegExp])[];
 
 const parameterLabelCategoryMatchers = [

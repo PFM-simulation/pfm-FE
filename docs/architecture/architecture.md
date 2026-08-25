@@ -67,6 +67,8 @@ Browser -> ContactPage -> lib/contactEmailClient -> EmailJS browser SDK
 - UI 컴포넌트는 PFM endpoint를 직접 조립하지 않는다.
 - `app/api/v1/[...path]/route.ts`는 비즈니스 판단 없이 HTTP request/response를 upstream으로 전달한다.
 
+People 공개 화면과 관리자 편집기는 새 endpoint를 만들지 않고 기존 CMS adapter를 공유한다. `professor` page는 단일 프로필 객체, `emeritus` page는 표시 순서가 보존되는 `profiles[]`를 사용한다. 명예교수는 교수 프로필의 표시·편집 항목을 재사용하되 `experience` 경력 항목은 공개 화면과 관리자 폼에서 제외한다. 구성원과 졸업생은 각각 `members`, `alumni` resource의 canonical 영문 값을 저장하고 `LanguageProvider`가 UI label만 번역한다. 졸업생 `degree=Research Professor`의 한국어 UI label은 `연구교수`이며, 대표 사진은 `image_asset_ids[0]`을 읽는다. 브라우저는 asset URL이나 mutation endpoint를 직접 조립하지 않는다.
+
 ### 서버/인프라 경계
 
 - `app/api/health/route.ts`는 Lab health endpoint를 5초 제한으로 조회한다.
@@ -186,7 +188,7 @@ TanStack Query는 관리자, 실험 dashboard, node monitoring처럼 cache/refet
 | Historical Lab solver input | `ResultJobInputPreview`/과거 실행 가져오기 → `getHistoricalJobInputFile` → `GET /api/v1/jobs/{jobId}/input` | API 서버가 소유권과 저장된 Lab mapping을 검증해 반환한 실제 `AA_PFM_input.TXT`만 표시. Job detail의 outbound JSON snapshot과 분리하고 선택 변경 시 stale request를 abort |
 | Job monitor HTTP polling | `useJobMonitorSession.ts` → `lib/api/jobs.ts` | 3초마다 events `sync=true` → detail `sync=false`를 순차 조회하고 terminal에서 Result/Simulation을 수렴 |
 | Direct VTK result | Result 화면/Admin → `lib/api/results.ts` → `VtkResultViewer` | Result detail/fields/files/timesteps/content를 읽고 PVTR/VTR을 browser vtk.js로 렌더링. Active Job metadata는 10초 polling하고 terminal에서 final fresh read |
-| Lab Job log | `JobLogTargetSelect.tsx`/`JobLogConsolePanel.tsx` → `useJobLog.ts`/`jobLogMemoryCache.ts` → `lib/api/jobs.ts` | 현재 session에서 선택한 Job의 `total_sections-1` 최신 section을 count-stable하게 bootstrap한 뒤 active 상태에서는 opaque cursor를 요청 완료 3초 후 조회한다. 유효 index는 `0..total_sections-1`이고 `section=0`은 가장 오래되며 더 큰 최신 index가 확인되면 누락 section을 오름차순 보충한다. `append` 원문은 최신 `section_id` cache 아래에 붙이고 backlog는 즉시 drain하며 reset·section 전환은 strict snapshot으로 재동기화한다 |
+| Lab Job log | `JobLogTargetSelect.tsx`/`JobLogConsolePanel.tsx` → `useJobLog.ts`/`jobLogSnapshotService.ts`/`jobLogMemoryCache.ts` → `lib/api/jobs.ts` | 현재 session에서 선택한 Job의 `total_sections-1` 최신 section을 count-stable하게 bootstrap한 뒤 active 상태에서는 opaque cursor를 요청 완료 3초 후 조회한다. 유효 index는 `0..total_sections-1`이고 `section=0`은 가장 오래되며 더 큰 최신 index가 확인되면 마지막 표시 index 다음부터 오름차순 요청해 각 응답 직후 화면을 한 section씩 전진시킨다. `append` 원문은 최신 `section_id` cache 아래에 붙이고 backlog는 즉시 drain하며 reset·section 전환은 strict snapshot으로 재동기화한다 |
 | Lab health | `/api/health` | 5초 timeout, JSON object가 아니면 502 |
 | PyCalphad | `/api/phase-calculator/*` → Python | 120초 process timeout, 입력/출력 크기 제한 |
 | Gemini | `/api/chat` | `GEMINI_API_KEY`, JSON 응답 강제, 레거시 전용 |
@@ -227,6 +229,7 @@ override가 있으면 `PFM_PHASE_CALCULATOR_PYTHON`을 최우선으로 사용한
 | Simulation workbench 조회는 resource별 단일 feature hook snapshot을 공유 | mount, hydration, 복수 consumer가 같은 GET을 반복하는 문제 방지 | hydration은 invalidate하지 않고 mutation/terminal event가 관련 resource를 한 번만 갱신 |
 | VTK cache를 memory LRU + pinned IndexedDB로 계층화 | 재방문·재탐색 다운로드를 없애면서 큰 XML payload가 렌더링 메모리를 고갈시키는 문제 방지 | memory 250/200 MiB, persistent 기본 4 GiB 및 browser quota 90% |
 | PyCalphad를 별도 process/runtime 경계에 배치 | Python 의존성과 Next UI 분리 | 로컬 child process와 Vercel function 두 실행 경로 |
+| People 인물 분류는 기존 CMS page/resource 계약을 재사용 | 새 endpoint 없이 교수·명예교수·구성원·졸업생 관리 경계를 일관되게 유지 | `professor` singleton, 경력을 제외한 `emeritus.profiles[]` UI, canonical category 값과 CMS asset ID 사용 |
 | 백엔드 전체 명세를 `.codex/ref_docs`로 분리 | frontend 소유 계약과 외부 계약 혼동 방지 | 루트 docs는 실제 frontend surface와 mapping만 문서화 |
 
 ## 관련 문서
