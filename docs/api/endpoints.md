@@ -72,7 +72,7 @@
 | GET | `/api/v1/thermodynamic-databases/{tdbFile}/preview` | PFM auth | TDB 원문 preview |
 | GET | `/api/v1/thermodynamic-databases/{tdbFile}/capabilities` | PFM auth | TDB 원소/상 capability |
 | POST | `/api/v1/simulations` | PFM auth | Simulation 생성 또는 historical source 복제 |
-| GET | `/api/v1/simulations` | PFM auth | Simulation 목록 |
+| GET | `/api/v1/simulations` | PFM auth | 전체 또는 `status`로 필터링한 Simulation 목록 |
 | GET | `/api/v1/simulations/{simulationId}` | PFM auth | Simulation 상세 |
 | PUT | `/api/v1/simulations/{simulationId}/parameters` | PFM auth | Canonical identity와 exact runtime 철자를 포함한 manual parameter 교체 |
 | GET | `/api/v1/simulations/{simulationId}/input-preview` | PFM auth | 현재 Simulation의 backend outbound JSON snapshot인 `lab-simulation-request.json` preview. 관리자 상세 화면 전용이며 Parameters 화면은 사용하지 않음 |

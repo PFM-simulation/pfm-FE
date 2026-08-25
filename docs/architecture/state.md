@@ -9,6 +9,7 @@
 | Feature read snapshot | `/simulation2` page/feature hook | resource key별 마지막 성공 API response | 아니오 | session/simulation 목록, message history, Job/Result 목록, 선택 Result detail, Job UUID별 cached Job log section |
 | Workflow view state | `Simulation2Page`/feature hook | 현재 UI orchestration | 일부 draft만 | selection, progress, stage, error |
 | Workbench disclosure preference | `workbenchPreferencesStorage`/표현 hook | component state + browser `localStorage` | 예 | desktop 좌·우 sidebar, 우측 context section, Job log panel open 여부 |
+| Sidebar Simulation status filter | `SimulationTreeSidebar` | component state | 아니오 | `all`, `draft`, `ready`, `queued`, `running`, `completed`, `failed` |
 | Bulk session deletion state | `BulkSessionDeleteDialog`/`useBulkChatSessionDeletion` | component/hook state | 아니오 | modal step, page 간 선택 Map, 확인 입력, 순차 삭제 진행률과 session별 실패 |
 | Admin Simulation selection | `useAdminUrlState`/`AdminPage3` | URL `simulationId`/`jobId`/`resultId` | URL | 상세 모달 open 여부와 모달 내부 Job/Result 선택 |
 | Form state | 각 form/component | 사용자 입력 | 기능별 | login, CMS edit, run review |
@@ -135,6 +136,7 @@ Terminal status를 관찰한 뒤 늦게 도착한 non-terminal snapshot은 무�
 | Manual alloy type | `aluminum`, `ndfeb` | simulation adapter |
 | CMS resource | `notices`, `gallery`, `publications`, `projects`, `members`, `alumni`, `popups` | CMS adapter |
 | Member 표시 직책 카테고리 | `Emeritus Professor`, `Research Professor`, `Postdoctoral Researcher`, `Ph.D. Student`, `M.S. Student`, `Undergraduate Student` | `EditMemberPage`/`MembersPage`가 소유하는 frontend-only 분류. Backend CMS의 `position`은 free-form string |
+| Sidebar Simulation status filter | `all`, `draft`, `ready`, `queued`, `running`, `completed`, `failed` | `SimulationTreeSidebar`; `all`은 API query를 생략하는 UI-only 값 |
 
 ## 상태 전이
 
