@@ -123,7 +123,7 @@
 | `components/simulation/workbench/useJobLog.ts` | exact section/count/cursor adapter와 snapshot service를 조합하는 active Job의 completion-based 3초 증분 polling, 최신 catch-up·과거 추가 로드의 응답별 view model 게시, backlog drain과 오류 상태 분리 |
 | `components/simulation/workbench/jobLogSnapshotService.ts` | count-stable 최신 후보 확인, 마지막 표시 index부터 응답 단위로 전진하는 section gap catch-up과 실패 격리된 50줄 과거 보강 |
 | `components/simulation/workbench/jobLogMemoryCache.ts` | stable `section_id`별 본문/cursor/revision, 0부터 최신 방향으로 증가하는 section index와 ready/empty snapshot 상태를 Job UUID별 탭 memory `Map`으로 보존하고 append 및 과거→최신 view model 조립 |
-| `components/simulation/workbench/workbenchPreferencesStorage.ts` | 좌·우 sidebar, 우측 section과 Job log panel의 open 여부를 저장하는 versioned browser `localStorage` adapter |
+| `components/simulation/workbench/workbenchPreferencesStorage.ts` | 우측 context sidebar, 우측 section과 Job log panel의 open 여부를 저장하는 versioned browser `localStorage` adapter. 좌측 Workspace overlay는 저장하지 않음 |
 | `components/simulation/workbench/usePersistentWorkbenchDisclosure.ts` | stable key별 workbench disclosure preference hydration과 변경 반영 |
 | `components/simulation/results/useResultExplorerData.ts` | Result detail 조회와 Result owning Job의 실제 input preview lifecycle |
 | `components/simulation/viewer/useVtkTimestepCache.ts` | timestep window, active Job 10초 metadata polling, load/prefetch와 memory state |

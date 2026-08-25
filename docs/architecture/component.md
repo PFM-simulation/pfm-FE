@@ -32,7 +32,7 @@
 
 공통 shadcn 의미 토큰은 채널 값이므로 `hsl(var(--token))`으로 소비한다. 반면 `--pfm-*`처럼 완성된 색상 값을 담는 PFM 토큰은 `var(--pfm-*)`로 직접 소비하며 다시 `hsl()`로 감싸지 않는다. PFM 기능 스타일은 `pfm-*`/`--pfm-*` 네임스페이스와 `/simulation2` 기능 경계를 유지한다. 단순 색상·간격·배치·상태 표현은 Tailwind utility를 우선하고, pseudo-element, container query, 낮은 높이 viewport 대응처럼 구조가 복합적인 규칙은 해당 기능의 CSS Module이 소유한다.
 
-`components/layout/**`는 사이트 공통 Header/Footer/navigation을 소유한다. 현재 route와 auth-visible action을 표시할 수 있지만 시뮬레이션 use case를 실행하지 않는다. Desktop과 mobile의 `PFM Tools`는 내부 `/simulation2` 진입점과 외부 `https://icape.kr/` CMSL Cluster 이동을 동일하게 제공한다.
+`components/layout/**`는 사이트 공통 Header/Footer/navigation을 소유한다. 현재 route와 auth-visible action을 표시할 수 있지만 시뮬레이션 use case를 실행하지 않는다. Desktop과 mobile의 `PFM Tools`는 내부 `/simulation2` 진입점과 외부 `https://icape.kr/` CMSL Cluster 이동을 동일하게 제공한다. Global Header는 desktop navigation이 시작되는 1280~1599px 구간에서 긴 연구실명을 숨기고 로고만 유지하며, 1600px 이상에서 연구실명을 다시 표시한다. 브랜드 영역은 내부 텍스트보다 작게 축소되지 않아 navigation category와 겹치지 않는다.
 
 ### 공개 사이트/CMS
 
@@ -138,10 +138,10 @@ Simulation2Page
 | `usePfmDraftStore.ts` | chat/recent file/uncertain create의 session draft |
 | `usePfmParameterDraftStore.ts` | manual parameter의 현재 탭 `sessionStorage` draft |
 
-`PfmWorkbenchLayout`은 global Header 아래의 가용 viewport를 border/radius/shadow 없는 edge-to-edge 화면으로 채우고, desktop에서 `SimulationTreeSidebar / mainStage(WorkbenchTabs) / ContextPanel`의 세 폭을 소유한다. 좌우 panel은 pixel 기반 최소폭(240px/260px)을 유지하되 고정 최대폭을 두지 않는다. 유효 최대폭은 매 resize 시점의 workbench container 폭에서 반대편 열린 panel의 최소폭과 8px sash들을 뺀 값이며, 한쪽만 열리면 sash를 제외한 container 전체 폭까지 확장할 수 있다. Desktop 좌·우 panel의 open 여부는 stable browser preference로 복원하며 compact drawer open 여부는 영속화하지 않는다.
+`PfmWorkbenchLayout`은 global Header 아래의 가용 viewport를 border/radius/shadow 없는 edge-to-edge 화면으로 채운다. Desktop의 `SimulationTreeSidebar`는 main stage의 grid track이 아니라 왼쪽 위에 겹쳐지는 Workspace overlay이며 `/simulation2` 진입 시 기본으로 닫힌다. Command bar의 hamburger 또는 main stage 왼쪽 12px edge에 mouse pointer가 들어오면 열린다. Edge hover로 연 overlay만 pointer가 중앙 main stage로 이동하거나 session을 선택할 때 자동으로 닫히며, hamburger로 수동 연 overlay는 hamburger 재클릭 또는 `Escape` 전까지 유지한다. Overlay가 열려도 `mainStage(WorkbenchTabs)` 폭은 변하지 않는다. Overlay 폭은 240–512px 범위에서 조절할 수 있지만 open 여부와 폭을 browser preference로 저장하지 않는다. 우측 `ContextPanel`만 desktop grid track과 8px sash를 사용하고 최소 260px을 유지하며, 마지막 open 여부는 stable browser preference로 복원한다. Compact(`<=1279px`)에서는 좌·우 모두 기존 modal drawer 경계를 사용하고 layout mode 진입 시 닫는다.
 
 Job 로그 panel은 `PfmWorkbenchLayout` 바깥이나 좌우 sidebar grid에 추가하지 않고 `mainStage`의
-`WorkbenchTabs` 바로 아래 형제 요소로 둔다. 따라서 좌우 panel의 open/resize와 관계없이 현재
+`WorkbenchTabs` 바로 아래 형제 요소로 둔다. 따라서 Workspace overlay의 open/resize와 관계없이 현재
 main stage의 좌우 경계를 그대로 공유하고, 자체 높이만 좌우 sidebar sash와 같은 inset grip을
 가진 위쪽 separator로 조절한다. 사용자가 panel selector에서 고른 현재 session Job이 있으면 이를
 가장 먼저 사용한다. 명시 선택이 없으면 active workflow 또는 현재 Simulation의 latest active Job을
@@ -151,9 +151,9 @@ stable browser preference로 복원하지만 높이와 Job target 선택은 현�
 
 우측 `ContextPanel`은 카드 묶음 대신 VS Code Explorer형 평면 section header와 하단 divider를 사용한다. Chat과 Parameters는 같은 stable preference key를 사용해 `ChatContextPanel` disclosure 상태를 공유하고, Result Explorer와 Visualization은 section별 stable key를 사용한다. Result Overview의 Job/Result 목록은 중앙에서 제거하고 `ResultContextPanel`의 결과 목록 disclosure로 이동한다. 이 목록은 같은 `useSimulationJobResults` snapshot과 선택 callback을 재사용하며, 우측 최소폭에서도 가로 overflow가 생기지 않도록 MPI·기술 상세·wide table header를 생략한 세로형 compact row로 Job 제목·상태·상대 시각과 Result 상태·짧은 ID 및 필요한 icon action만 표시한다. 긴 문자열은 panel 폭에서 말줄임하며 목록 이동만으로 추가 API를 호출하지 않는다. 모든 우측 panel은 중앙 화면·상위 tab·좌측 sidebar에 이미 있는 결과 실행 action을 별도 disclosure로 중복 렌더링하지 않고, 각 tab에 고유한 상태·설정·목록만 제공한다. 저장값이 없는 section은 기존 기본값을 사용해 항상 보이던 section을 펼치고 timestep 이동 section만 접는다. 접기/펼치기는 browser-local UI preference이며 API 호출·workflow state를 변경하거나 section content를 unmount하지 않는다. Node Monitoring의 우측 slot은 현재 별도 기능이 없어 비어 있는 상태를 유지한다.
 
-Desktop pointer resize는 VS Code SplitView의 **중앙 표시 snap 경계와 sibling 폭 분배**를 벤치마킹한다. 확대하려는 panel은 먼저 중앙의 420px 초과 여유 폭을 사용하고, 이어서 반대편 panel을 최소폭까지 줄인다. 중앙은 표시 중에는 420px 아래로 줄지 않으며, 그 뒤 사용자의 raw drag 의도상 잔여 중앙 폭이 절반인 210px 경계에 도달하면 `420px -> 0px`으로 snap된다. VS Code의 방향별 comparator까지 반영해 좌측 sash(`main`이 snap-after)는 210px 이하, 우측 sash(`main`이 snap-before)는 210px 미만에서 숨긴다. snap 직후 해제된 중앙 폭은 raw pointer 이동량만 확대 panel에 반영하고 나머지는 반대 panel에 보존하며, 추가 outward drag에 따라 확대 panel이 container 기반 최대폭까지 도달한다. 역방향 복원 경계는 반대 panel에 남은 축소 여유를 210px에서 차감해 계산하고, 좌측은 경계 초과, 우측은 경계 이상에서 복원한다.
+Desktop pointer resize의 중앙 snap은 grid에 참여하는 우측 `ContextPanel`에만 적용한다. 우측 panel은 먼저 중앙의 420px 초과 여유 폭을 사용하고, 사용자의 raw drag 의도상 잔여 중앙 폭이 절반인 210px 미만이 되면 `420px -> 0px`으로 snap된다. Workspace overlay의 sash는 240–512px 범위에서 overlay 자체 폭만 바꾸며 중앙 폭, 우측 panel 폭과 snap owner를 변경하지 않는다.
 
-Snap은 overlay를 만들지 않고 중앙 grid track을 0으로 바꾸며 내부 wrapper만 `hidden(display:none)` 처리하므로 `WorkbenchTabs`, tree/context의 local state, polling, Result/VTK cache의 component instance는 유지된다. Keyboard `End`와 최소폭에서의 추가 확대는 snap, `Home`과 snap 상태의 축소는 복원으로 연결한다. Container 폭 변경 자체는 snap event를 만들지 않는다. 중앙 표시 상태에서는 좌우 폭을 줄여 420px을 보존하고, snap 상태에서는 snap을 만든 panel을 기준으로 container 변경과 panel open/close를 재분배한다. snap owner panel을 닫으면 중앙을 복원한다. Compact(`<=1279px`)에서는 이 desktop snap 표시를 적용하지 않고 기존 좌우 drawer overlay 계약을 사용한다.
+우측 Context snap은 별도 overlay를 만들지 않고 중앙 grid track을 0으로 바꾸며 내부 wrapper만 `hidden(display:none)` 처리하므로 `WorkbenchTabs`, context의 local state, polling, Result/VTK cache의 component instance는 유지된다. Keyboard `End`와 최소폭에서의 추가 확대는 snap, `Home`과 snap 상태의 축소는 복원으로 연결한다. Container 폭 변경 자체는 snap event를 만들지 않고, snap owner인 우측 Context를 닫으면 중앙을 복원한다. Compact(`<=1279px`)에서는 desktop snap을 적용하지 않는다.
 
 Chat과 Parameters 화면은 별도의 고정 `max-width`나 외곽 card shell을 두지 않고 중앙 영역 전체 폭으로 확장한다. Chat 메시지와 입력 frame, Parameters 편집 본문은 각각 viewport 기반 `clamp()` 내부 gutter를 사용한다.
 
@@ -217,7 +217,8 @@ Chat과 Parameters 화면은 별도의 고정 `max-width`나 외곽 card shell�
 | chat DTO/view model 변환과 in-flight operation | `chatMessageState` + `useChatMessageOperations` |
 | rendered input preview와 loading/error | `Simulation2Page` transient workflow/view state |
 | input preview 대형 modal open | `InputFilePreviewDialog` local UI state |
-| workbench 구조적 disclosure open | `usePersistentWorkbenchDisclosure` + `workbenchPreferencesStorage` (`localStorage`) |
+| 영속 workbench 구조적 disclosure open | `usePersistentWorkbenchDisclosure` + `workbenchPreferencesStorage` (`localStorage`) |
+| 좌측 Workspace overlay open/width | `PfmWorkbenchLayout` local UI state; open은 기본 닫힘이며 비영속 |
 | pane별 VTK timestep 선택 | `Simulation2Page`; viewer 재마운트 시 초기 선택으로 재주입 |
 | chat 입력/recent file/불확실 create | `usePfmDraftStore` (`sessionStorage`) |
 | 새 빈 chat session URL handoff | `newEmptyChatSessionMarker` (`sessionStorage`, one-shot) |
