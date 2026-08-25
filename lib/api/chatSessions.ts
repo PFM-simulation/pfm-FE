@@ -113,6 +113,8 @@ export interface ListChatSessionsResponse {
   total: number;
 }
 
+export type ListChatSessionsRequestOptions = Partial<Pick<ApiRequestOptions, 'signal'>>;
+
 export interface ListChatSessionMessagesResponse {
   items: ChatMessage[];
 }
@@ -177,10 +179,10 @@ function parseChatMessageListResponse(
   if (!isRecord(response) || !Array.isArray(response.items)) {
     throw new Error('chat session messages response.items must be an array.');
   }
-  const items = response.items;
-
   return {
-    items: items.map((message, index) => parseChatMessage(message, `items[${index}]`)),
+    items: response.items.map((message, index) => (
+      parseChatMessage(message, `items[${index}]`)
+    )),
   };
 }
 
@@ -209,6 +211,9 @@ function parseSendChatMessageResponse(
   if (assistantMessage !== null && assistantMessage.role !== 'assistant') {
     throw new Error('assistantMessage.role must be assistant.');
   }
+  if (assistantMessage !== null && assistantMessage.status !== 'completed') {
+    throw new Error('assistantMessage.status must be completed when the message is present.');
+  }
   if (userMessage.status === 'pending' && assistantMessage !== null) {
     throw new Error('assistantMessage must be null while userMessage.status is pending.');
   }
@@ -218,6 +223,9 @@ function parseSendChatMessageResponse(
   }
   if (response.simulationDraft !== null && !isRecord(response.simulationDraft)) {
     throw new Error('simulationDraft must be an object or null.');
+  }
+  if (userMessage.status === 'pending' && response.simulationDraft !== null) {
+    throw new Error('simulationDraft must be null while userMessage.status is pending.');
   }
 
   return {
@@ -259,13 +267,17 @@ export interface DeleteChatSessionResponse {
 
 export function listChatSessions(
   params: ListChatSessionsParams = {},
+  options: ListChatSessionsRequestOptions = {},
 ): Promise<ListChatSessionsResponse> {
   const title = params.title?.trim();
   return apiRequest<ListChatSessionsResponse>(withQuery('/api/v1/chat-sessions', {
     title,
     page: params.page,
     size: params.size,
-  }), { cache: 'no-store' });
+  }), {
+    ...options,
+    cache: 'no-store',
+  });
 }
 
 export function createChatSession(body: CreateChatSessionBody): Promise<CreateChatSessionResponse> {

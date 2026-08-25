@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   AlertCircle,
-  Download,
   Loader2,
   RefreshCw,
 } from 'lucide-react';
@@ -65,12 +64,6 @@ interface FetchState<T> {
   isFetching: boolean;
 }
 
-interface MutationState {
-  error: unknown;
-  isError: boolean;
-  isPending: boolean;
-}
-
 interface FieldFileFilterValues {
   page: string;
   size: string;
@@ -80,7 +73,6 @@ interface FieldFileFilterValues {
 }
 
 interface AdminSimulationResultsPanelProps {
-  downloadResultFile: MutationState;
   fallbackFieldNames: string[];
   fieldFileFilters: FieldFileFilterValues;
   fieldFiles: FetchState<ResultFieldFilesResponse>;
@@ -92,11 +84,6 @@ interface AdminSimulationResultsPanelProps {
   selectedResultId: string;
   selectedResultStatus?: string | null;
   selectedResultSummary?: ResultDetail['summary'] | null;
-  onDownloadResultFile: (
-    resultId: string,
-    fileId: string,
-    fallbackFilename: string,
-  ) => void;
   onFieldFileFiltersChange: (filters: FieldFileFilterValues) => void;
   onLoadFieldFiles: (
     fieldName: string,
@@ -123,7 +110,6 @@ function DetailItem({
 }
 
 export function AdminSimulationResultsPanel({
-  downloadResultFile,
   fallbackFieldNames,
   fieldFileFilters,
   fieldFiles,
@@ -135,7 +121,6 @@ export function AdminSimulationResultsPanel({
   selectedResultId,
   selectedResultStatus,
   selectedResultSummary,
-  onDownloadResultFile,
   onFieldFileFiltersChange,
   onLoadFieldFiles,
   onLoadFields,
@@ -284,7 +269,6 @@ export function AdminSimulationResultsPanel({
                       <TableRow>
                         <TableHead>Name</TableHead>
                         <TableHead>Type</TableHead>
-                        <TableHead>Download</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -293,26 +277,11 @@ export function AdminSimulationResultsPanel({
                           <TableRow key={file.fileId}>
                             <TableCell>{file.name}</TableCell>
                             <TableCell>{file.type}</TableCell>
-                            <TableCell>
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                disabled={downloadResultFile.isPending}
-                                onClick={() => onDownloadResultFile(
-                                  selectedResultId,
-                                  file.fileId,
-                                  file.name,
-                                )}
-                              >
-                                <Download className="mr-2 h-4 w-4" />
-                                Download
-                              </Button>
-                            </TableCell>
                           </TableRow>
                         ))
                       ) : (
                         <TableRow>
-                          <TableCell colSpan={3} className="text-center text-muted-foreground">
+                          <TableCell colSpan={2} className="text-center text-muted-foreground">
                             No basic files.
                           </TableCell>
                         </TableRow>
@@ -374,14 +343,6 @@ export function AdminSimulationResultsPanel({
                     <AdminErrorDescription error={fieldFiles.error} />
                   </Alert>
                 )}
-                {downloadResultFile.isError && (
-                  <Alert variant="destructive">
-                    <AlertCircle className="h-4 w-4" />
-                    <AlertTitle>Download failed</AlertTitle>
-                    <AdminErrorDescription error={downloadResultFile.error} />
-                  </Alert>
-                )}
-
                 {!resultFields.data && fallbackFieldNames.length > 0 && (
                   <div className="flex flex-wrap gap-2">
                     {fallbackFieldNames.map((field) => (
@@ -523,7 +484,6 @@ export function AdminSimulationResultsPanel({
                             <TableHead>Name</TableHead>
                             <TableHead>Timestep</TableHead>
                             <TableHead>Size</TableHead>
-                            <TableHead>Download</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -536,26 +496,11 @@ export function AdminSimulationResultsPanel({
                                 <TableCell>{file.name}</TableCell>
                                 <TableCell>{formatNullableNumber(file.timestep)}</TableCell>
                                 <TableCell>{formatBytes(file.sizeBytes)}</TableCell>
-                                <TableCell>
-                                  <Button
-                                    variant="outline"
-                                    size="sm"
-                                    disabled={downloadResultFile.isPending}
-                                    onClick={() => onDownloadResultFile(
-                                      selectedResultId,
-                                      file.fileId,
-                                      file.name,
-                                    )}
-                                  >
-                                    <Download className="mr-2 h-4 w-4" />
-                                    Download
-                                  </Button>
-                                </TableCell>
                               </TableRow>
                             ))
                           ) : (
                             <TableRow>
-                              <TableCell colSpan={5} className="text-center text-muted-foreground">
+                              <TableCell colSpan={4} className="text-center text-muted-foreground">
                                 No files returned.
                               </TableCell>
                             </TableRow>

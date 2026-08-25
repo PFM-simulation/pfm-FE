@@ -413,7 +413,12 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 - 204 또는 empty body는 `undefined`다.
 - 성공 body는 JSON으로 parse한다. Binary는 `downloadBinary`가 별도 처리한다.
 - 표준 error envelope는 `ApiError`로 변환한다.
-- FastAPI 422 `detail[]`은 `VALIDATION_ERROR`와 `invalidFields`, `validationErrors`로 변환한다.
+- Controller 진입 전 FastAPI/Pydantic 형식 오류는 애플리케이션 `error` envelope가 아니라
+  `{"detail":[...]}`의 `HTTPValidationError`로 온다. `lib/apiClient.ts`는 `loc`, `type`, `msg`를
+  보존해 `VALIDATION_ERROR`의 `invalidFields`, `validationErrors`로 변환한다.
+- Service 검증 실패는 `error.code="VALIDATION_ERROR"` envelope를 사용한다. 배열형
+  `details.validationErrors[]`뿐 아니라 current dictionary 사전 대조가 반환하는 단일
+  `details.field`/`details.reason`도 같은 validation field와 error item으로 정규화한다.
 - 비표준 오류는 `UNKNOWN_ERROR`와 HTTP status를 사용한다.
 
 ### Chat message adapter
@@ -421,10 +426,13 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 - `lib/api/chatSessions.ts`는 `GET /api/v1/chat-sessions/{sessionId}/messages`의 각 message를 `messageId`, `role`, `content`, `status`, `createdAt` DTO로 소비한다.
 - Canonical `status`는 필수 문자열 enum `pending|completed|failed`다. `pending`은 LLM assistant 응답 처리 중이며, `completed`와 `failed`는 terminal 상태다.
 - `POST /api/v1/chat-sessions/{sessionId}/messages`는 message를 `pending`으로 저장한 뒤 `202 Accepted`로 수락하고, Worker 완료는 같은 resource의 GET으로 관찰한다. 프런트는 POST를 장기 LLM 요청으로 기다리지 않고 30초 수락 timeout만 적용한다.
-- Canonical GET/POST message DTO는 위 `status`를 필수로 노출한다. GET 목록과 POST 응답 모두 누락, 명시적 `null`, 빈 문자열과 미지원 enum을 계약 오류로 처리하며 legacy omission을 추론해 보정하지 않는다.
-- Adapter는 GET message 목록과 POST message 응답에서 `messageId`, `role`, `content`, `createdAt`, `status`를 runtime 검증한다. POST의 `userMessage.role`은 `user`, non-null `assistantMessage.role`은 `assistant`여야 하며 `assistantMessage` field 자체는 반드시 존재하는 `null | message`다. `userMessage.status=pending`이면 아직 응답이 준비되지 않은 상태이므로 `assistantMessage`는 `null`이어야 한다.
+- Canonical GET/POST message DTO는 위 `status`를 필수로 노출한다. Adapter는 누락, `null`, 빈 문자열과 미지원 enum을 계약 오류로 처리하며 주변 message 배열로 상태를 추론하지 않는다.
+- Adapter는 GET message 목록과 POST message 응답에서 `messageId`, `role`, `content`, `createdAt`과 정규화된 `status`를 runtime 검증한다. POST의 `userMessage.role`은 `user`, non-null `assistantMessage.role`은 `assistant`여야 하며 `assistantMessage` field 자체는 반드시 존재하는 `null | message`다. `userMessage.status=pending`이면 아직 응답이 준비되지 않은 상태이므로 `assistantMessage`는 `null`이어야 한다.
+- POST의 non-null `assistantMessage.status`는 `completed`여야 한다. 신규 수락 응답에서
+  `userMessage.status=pending`이면 `assistantMessage`와 `simulationDraft`가 모두 `null`이어야 하며,
+  adapter는 이 불변식을 runtime에서 검증한다.
 - Mutable chat session 목록/detail/messages GET은 `cache: no-store`로 요청해 복원과 3초 polling이 브라우저 HTTP cache의 과거 pending snapshot을 재사용하지 않게 한다.
-- user message의 `status=pending`은 message request timeout 경과 여부와 무관하게 UI view model의 `deliveryStatus=sending`으로 변환하고 assistant 응답 대기 문구를 유지한다. `createdAt`부터 10분 이상 pending이면 `processingTimedOut=true`로 파생해 stale cleanup용 다음 POST만 허용하며, `sent`로 바꾸지 않는다. 이 파생 상태는 server `status`를 변경하지 않는다. `completed|failed`는 서버에 저장된 terminal message이므로 그때만 `sent`로 변환하고, transport 결과를 확인하지 못한 local-only `deliveryStatus=failed`와 구분한다.
+- API DTO로 확인된 user message는 서버 저장이 완료된 것이므로 `status`와 무관하게 UI view model의 `deliveryStatus=sent`로 변환한다. `status=pending`은 별도 `processingStatus=pending`으로 보존해 assistant 응답 대기 문구를 유지한다. 서버 확인 전 optimistic message만 `deliveryStatus=sending`이며 transport 결과를 확인하지 못한 local-only message는 `failed`가 될 수 있다. `createdAt`부터 10분 이상 pending이면 `processingTimedOut=true`로 파생해 stale cleanup용 다음 POST만 허용하되 delivery와 server `status`는 변경하지 않는다.
 - `status=completed`인데 다음 user message 전까지 non-empty assistant message가 없거나 POST 응답의 `assistantMessage`가 `null`/빈 본문인 경우, 전달 성공 상태는 유지하되 별도 응답 부재 안내를 표시한다. `completed`를 `pending`으로 되돌리거나 assistant가 있다고 추측하지 않는다.
 - 모든 message의 server `status`를 UI `processingStatus`로 보존한다. Assistant bubble은 `pending|completed|failed`를 직접 표시하며, `failed`는 alert로 노출한다. User message의 `status=failed`도 terminal delivery와 assistant 처리 실패를 별도로 표시한다.
 - session 복원과 workbench refresh는 message 목록에 `role=user,status=pending`이 하나라도 있으면 timeout 경과 후에도 assistant 응답 대기 UI를 표시한다. 새 message 전송 잠금에는 timeout 전의 active pending user message만 사용한다.
@@ -454,6 +462,26 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
   monitor 교체는 재시도하지 않으며, 화면 복귀와 명시적 새로고침은 현재 identity의 새 HTTP
   확인 구간을 연다. Job monitor는 same-origin HTTP 요청만 사용하고 access token을 query에 싣지 않는다.
 
+### Historical Job solver input adapter
+
+`lib/api/jobs.ts`의 `getHistoricalJobInputFile`은 보호된
+`GET /api/v1/jobs/{jobId}/input`을 호출해 해당 Job이 실제 Lab 실행에 사용한
+UTF-8 `AA_PFM_input.TXT` 원문을 읽는다. 전체 upstream field/status/error 계약은
+[외부 API 서버 명세](../../.codex/ref_docs/API_specification.md)의 해당 절을 따른다.
+
+- 응답은 `jobId`, Job `title`, nullable `description`, `filename`, `content`,
+  `contentEncoding="utf-8"`, `mediaType="text/plain"`, `sizeBytes`를 가진다.
+- 이 원문은 Job detail의 `inputFile`과 의미가 다르다. Job detail의 필드는 제출 당시
+  `lab-simulation-request.json` outbound snapshot이므로 Result 실행 파라미터 UI에 사용하지 않는다.
+- Result Overview는 선택 Result의 `jobId`만 adapter에 전달한다. Lab 사용자 ID나 Lab Job ID,
+  내부 경로를 browser에서 조립하거나 전송하지 않는다.
+- `useResultJobInputPreview`는 API DTO를 읽기 전용 preview view model로 축소하고, 선택 Job이
+  바뀌면 이전 request를 abort한다. 응답 `jobId`와 현재 대상이 다르면 stale 응답을 폐기한다.
+- 원문은 inline 자동 줄바꿈과 전체 화면 modal에서만 표시하고 다운로드, 로그,
+  Zustand 또는 browser storage에 저장하지 않는다.
+- `401`, `403`, `404`, `409`, `502`, `503`과 upstream error envelope는 공통
+  `ApiError`로 정규화하며 Result 상세 본문과 독립된 오류 및 수동 재시도를 제공한다.
+
 ### Lab parameter dictionary와 수동 parameter adapter
 
 `lib/api/simulations.ts`의 수동 parameter 연동은 API 서버의
@@ -466,12 +494,23 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 - API DTO의 유일한 parameter identity는 대문자 `inputName`이다.
   nullable `parameterLabel`은 표시 metadata이며 identity 비교에 사용하지 않는다.
 - `actualInputName`은 identity나 React key가 아니라 current dictionary가 제공하는 exact
-  Lab runtime 철자다. 저장 snapshot, preview, PUT과 Job input payload에서 변형 없이 보존한다.
-- template 상세, input payload 변환, input preview, simulation parameter PUT과
-  historical input payload는 endpoint별 계약에 따라 runtime 철자 유무가 다르다. Dictionary,
-  template, preview, PUT과 historical payload는
-  `{ inputName, actualInputName, parameterLabel, value }`를 사용하고, raw input 변환 응답은
-  `{ inputName, parameterLabel, value }`만 반환한다.
+  Lab runtime 철자다. 저장 snapshot, raw input 변환, preview, PUT과 Job input payload에서
+  변형 없이 보존한다.
+- Dictionary의 definition entry만 `actualInputName`이 nullable이다. Dictionary copy-ready
+  payload, template 상세, input payload 변환, input preview, simulation parameter PUT과
+  historical input payload의 parameter item은 모두 exact
+  `{ inputName, actualInputName, parameterLabel, value }`를 사용한다.
+- 신규 PUT의 `inputName`은 `^[A-Z_][A-Z0-9_]*$`, `actualInputName`은
+  `^[A-Za-z_][A-Za-z0-9_]*$`이며 둘은 대소문자를 무시하면 같아야 한다. Exact runtime 철자는
+  PUT 시점 current dictionary와도 일치해야 하고, `parameterLabel`은 identity가 아닌 표시
+  metadata라서 성공 응답에서 server가 current label로 다시 결정할 수 있다.
+- 과거 GET snapshot에서 `actualInputName`이 빠진 경우는 읽기 호환으로만 허용한다. 신규 PUT
+  전에 current dictionary 응답으로 보강하며 `inputName`, label 또는 대문자화로 생성하지 않는다.
+- `PUT /api/v1/simulations/{simulationId}/parameters`의 top-level과 item은 strict/exact shape다.
+  DTO 누락·타입·pattern 오류의 `422`는 FastAPI `detail[].loc`이
+  `body.parameters.{index}.actualInputName` 같은 위치를 가리킨다. DTO 통과 후 stale dictionary,
+  unknown identity 또는 current exact 철자 불일치는 application `VALIDATION_ERROR`의
+  `details.field`/`details.reason`으로 오며 공통 error adapter가 같은 field 오류로 승격한다.
 - 편집 UI는 DTO를 직접 사용하지 않고 adapter에서 별도 view model로 변환한다.
   반복 표시용 이름과 순번은 nullable label, 알려진 indexed Lab identity family,
   응답 순서로 파생한다. API identity는 계속 `inputName`만 사용한다.
@@ -494,11 +533,13 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 
 - 성공 응답의 `requestPayload.parameterDictionaryVersion`과 ordered
   `parameters[]`를 수동 파라미터 draft로 변환한다.
-- `parameters[].inputName`은 identity로 보존하고 nullable `parameterLabel`은
-  표시 metadata로만 유지한다.
-- 변환 응답에는 `actualInputName`이 없으므로 선택 template이 있으면 template detail,
-  없으면 같은 version의 live dictionary `requestPayload`와 identity/order를 대조해 exact
-  runtime 철자를 결합한다. 값이 일치하지 않으면 임의 추론하지 않고 import를 중단한다.
+- 각 item의 `inputName`, required `actualInputName`, nullable `parameterLabel`과
+  exact `string|null` value를 응답에서 직접 보존한다. Runtime 철자를 template/dictionary,
+  canonical identity 또는 label에서 재생성하지 않는다.
+- Adapter는 root/nested exact field, 두 dictionary version 일치, positive count와 배열 길이,
+  중복 없는 canonical identity, `actualInputName` 형식과 case-insensitive identity 일치를
+  runtime에서 검증한다. 이미 불러온 selected template 또는 live dictionary와 version, 순서,
+  `inputName`, exact `actualInputName`이 다르면 값을 합치지 않고 import를 중단한다.
 - `parameters[].value`의 exact runtime literal과 `null`을 그대로 보존한다.
 - `unmappedInputNames`는 사용자 확인 정보이며 parameter key로 전송하지 않는다.
 - 파일만으로 input template, alloy family, TDB 또는 MPI 값을 추정하지 않는다.
@@ -554,53 +595,146 @@ Result HTTP API와 browser vtk.js를 사용한다. 전체 upstream field/status/
 - Manifest/chunk의 retryable 전송 실패는 250ms, 500ms, 1초 간격으로 최대 3회 재시도한다.
   Chunk snapshot `409`는 기존 chunk를 폐기하고 새 manifest부터 한 번 다시 시작한다. Viewer는
   마지막 정상 frame을 유지하고 사용자의 timestep 재선택/새로고침으로 명시적 재시도를 제공한다.
-- Field/timestep/colormap/camera/representation은 browser view state다. 현재 화면 PNG는 vtk.js
-  capture 또는 canvas fallback으로, scalar/probe/profile/statistics는 CSV로 browser에서
-  내려받는다. 서버 visualization ID, session, readiness, cleanup 또는 export Job 상태는 만들지 않는다.
+- Field/timestep/colormap/camera/representation/background color는 browser view state다. Representation
+  기본값은 `surface`, background color 기본값은 흰색(`#ffffff`)이며 `surface|wireframe`은 polygon
+  cell, `points`는 vertex cell만 활성화한다. 대용량
+  rectilinear data는 축별 stride와 끝점을 보존해 polygon topology를 유지하고, quad를 만들 수 없는
+  실제 point/line-only data만 `points`로 폴백한다. 현재 화면 PNG는 vtk.js capture 또는 canvas
+  fallback으로, scalar/probe/profile/statistics는 CSV로 browser에서 내려받는다. 서버 visualization
+  ID, session, readiness, cleanup 또는 export Job 상태는 만들지 않는다.
 
 수동 parameter PUT과 historical Job input payload도 canonical `inputName`과 별도로
 required `actualInputName`을 보존한다. `actualInputName.toUpperCase()`는 `inputName`과
 같아야 하지만 대소문자를 canonical 값으로 덮어쓰거나 label에서 추론하지 않는다.
 
-### Job log adapter
+### Job log 외부 계약과 frontend 연동
 
-`lib/api/jobs.ts`의 `getJobLog`는 보호된 upstream
-`GET /api/v1/jobs/{jobId}/log`를 same-origin proxy로 호출한다. 전체 upstream
-field/status/error 계약은
-[외부 API 서버 명세](../../.codex/ref_docs/API_specification.md)의 해당 절을 따른다.
+계약 source of truth는 [외부 API 서버 명세](../../.codex/ref_docs/API_specification.md)의
+`GET /api/v1/jobs/{jobId}/log`와 `GET /api/v1/jobs/{jobId}/log/sections` 절이다.
+갱신된 API는 API 서버가 누적 snapshot과 polling metadata를 합성하던 기존 계약을 제거하고,
+Lab의 recent-lines/section/cursor DTO를 strict snake_case로 직접 프록시한다.
 
-- client는 public API Job UUID만 전송하며 query parameter를 추가하지 않는다. Lab 사용자 UUID와
-  Lab simulation ID는 backend adapter가 소유하며 browser에 전달하지 않는다.
-- `/simulation2` 결과 탭 우측 sidebar의 마지막 `JobLogContextPanel`은 선택된 Result의
-  Job을 우선한다. Result가 없으면 현재 workflow Job, terminal simulation 복원처럼
-  workflow Job ID도 없으면 현재 simulation의 최신 Job을 대상으로 현재 section snapshot을 조회한다.
-- 결과 개요 sidebar가 활성화되고 대상 Job이 있으면 즉시 첫 snapshot을 조회한다. 응답의
-  `polling=true`인 동안 각 요청이 완료된 뒤 `pollAfterMilliseconds`만큼 기다려 같은 URL을
-  순차 조회하며, `polling=false`에서 중단한다. Workbench refresh는 진행 중인 같은 요청을
-  공유하고 별도 병렬 요청을 만들지 않는다.
-- 정상 응답의 `log`는 재해석하거나 가공하지 않고 monospace 원문으로 표시하며
-  `totalLines`는 현재 section의 줄 수다. `message`와 snapshot을 독립적으로 처리하고
-  `stale=true`이면 마지막 정상 snapshot임을 안내한다. `error`는 정상 응답에서 `null`이다.
-- HTTP 401/403/404/409/502/503은 공통 `ApiError` 경계로 전달하며 응답에 polling 간격이
-  없으므로 client가 임의 자동 polling을 만들지 않는다. 오류 panel은 사용자가 명시적으로 누를 수 있는 재시도 action을 제공한다.
-- Result, Job 또는 탭이 바뀌면 진행 중 요청과 예약 timer를 취소하고 로그 상태를 비워
-  늦은 응답이 새 Job 화면을 덮지 않게 한다.
-- 로그 조회는 read-only이며 frontend store나 browser storage에 원문을 저장하지 않는다.
+현재 frontend는 구형 camelCase aggregate DTO를 제거하고 `lib/api/jobs.ts`의
+`getJobLogSection`, `getJobLogUpdates`, `getJobLogSectionCount`로 section snapshot, cursor update,
+count를 직접 읽는다. Adapter는 root DTO와 문서화된 `append` event를 검증하고,
+`useJobLog.ts`가 section 조립·증분 폴링·cache lifecycle을 소유하며
+`JobLogConsolePanel.tsx`에는 내부 view model만 전달한다. Recent-lines mode는 호출하지 않는다.
+
+#### `GET /api/v1/jobs/{jobId}/log`
+
+- 인증: PFM bearer auth
+- Path: public API Job UUID인 `jobId`만 사용한다. Lab user UUID와 Lab `simulation_id`는
+  API 서버가 소유 Job mapping에서 결정하며 browser request에 포함하지 않는다.
+- Body: 없음
+- Query: `lines`, `section`, `cursor` 중 최대 하나만 보낸다.
+
+| Mode | Query | 제약 | Exact `200` response |
+| --- | --- | --- | --- |
+| 최근 줄 | 생략 또는 `lines` | `lines`는 integer `1..1000`; 생략 시 Lab 기본 `100` | `{ log, total_lines }` |
+| Section snapshot | `section` | non-negative integer; `0`이 가장 오래되며 큰 번호일수록 최신 | `{ section_id, section, log, total_lines, complete, revision, cursor, has_more }` |
+| Cursor update | `cursor` | opaque string, 길이 `1..256` | `{ events, next_cursor, reset, has_more }` |
+
+- 세 response는 서로 다른 exact DTO다. API 서버는 `jobId`, camelCase alias,
+  `polling`, `pollAfterMilliseconds`, `stale`, `message`를 성공 body에 추가하지 않는다.
+- Recent-lines의 `log`는 string, `total_lines`는 non-negative integer다. 빈 로그는
+  `{ "log": "", "total_lines": 0 }`이다.
+- Section snapshot은 원문 `log`와 opaque `cursor`를 그대로 보존한다. `complete`는 현재
+  section의 완결 여부이고 전체 Job이나 client polling의 terminal 신호가 아니다.
+- Cursor response의 `events[].type`은 `append|complete|section`이다. 배열 순서를 유지하며
+  `append.content`의 선행 newline을 제거하거나 재생성하지 않는다. `section` event는 현재
+  snapshot 교체, `reset=true`는 client memory cache 초기화를 뜻한다.
+- `has_more=true`이면 `next_cursor`로 backlog를 즉시 이어서 조회할 수 있다. `next_cursor=null`의
+  복구 방식은 Lab 계약을 따르며 client가 임의 cursor를 만들지 않는다.
+
+#### `GET /api/v1/jobs/{jobId}/log/sections`
+
+- 인증과 Job identity mapping은 위 endpoint와 같다. Query와 body는 없다.
+- Exact `200` response는 `{ "total_sections": integer }` 한 필드이며 값은 `0..`이다.
+  로그가 없거나 비어 있으면 `0`이다.
+- API 서버는 section count를 DB나 memory에 cache하지 않고 매 요청마다 Lab을 조회한다.
+
+#### 현재 frontend section 조립과 조회 정책
+
+- 표시 대상은 현재 active workflow Job을 우선하고, 없으면 현재 Simulation의 최신 active Job을
+  사용한다. Active Job이 없을 때만 선택 Result의 Job, 선택 Job, workflow 또는 최신 Job으로
+  fallback한다.
+- Panel을 열거나 수동 새로고침하면 `/log/sections` → 가장 큰 최신 section 후보 → `/log/sections`
+  순으로 읽고 전후 count가 같은 snapshot만 ready cache로 게시한다. `total_sections`가 완료 section
+  수인 계약도 지원하기 위해 먼저 `section=total_sections`의 실행 중 section을 조회하고, 없으면
+  `section=total_sections-1`을 최신 완료 section으로 사용한다. 두 count가 다르면 최대 두 번 bootstrap을
+  다시 시작한다. 대상이 active Job이면 bootstrap 완료 3초 뒤 최신 snapshot의 opaque cursor를 조회하는
+  completion-based polling을 사용한다. 중첩 polling 요청은 만들지 않으며 inactive fallback Job은 자동
+  polling하지 않는다.
+- 선택한 Job의 Lab 작업 ID가 아직 없어서 `409 LAB_JOB_ID_REQUIRED`가 발생하거나, section count가
+  `0`인 상태에서 current section이 `404`이면 실패가 아니라 `totalLines=0`인 정상 empty snapshot으로
+  게시한다. Active Job은 empty 상태에서도 3초 follow를 유지해 로그 section이 생성되면 같은 bootstrap
+  경로로 실제 원문을 교체한다. `401|403`, contract 오류와 그 밖의 upstream 실패는 empty로 낮추지 않는다.
+- Cursor batch가 `append` event만 포함하면 배열 순서대로 stable `section_id`의 기존 본문 끝에
+  `content`를 그대로 붙이고 `total_lines`, `revision`, cursor를 갱신한다. 선행 newline은 제거하거나
+  재생성하지 않는다. Append에서 `complete=true`로 전환되면 완결 section count도 변하므로 event를
+  직접 적용하지 않고 full snapshot으로 복구한다. 동일 section의 낮거나 같은 revision, 줄 수 감소
+  또는 identity 불일치도 append하지 않는다.
+- `has_more=true`이면 3초를 기다리지 않고 non-null `next_cursor`로 backlog를 즉시 이어서 읽는다.
+  한 sync에서 같은 cursor가 반복되거나 100 batch에 도달하거나 usable next cursor가 없으면 임의
+  cursor를 만들지 않고 full snapshot으로 수렴한다.
+- `reset=true`는 해당 Job의 section/cursor memory cache를 비운 뒤 bootstrap한다. 외부 명세가
+  `complete|section` event의 전체 field set을 공개하지 않으므로 frontend는 그 값을 추측해 적용하지
+  않고 두 event를 strict section snapshot 재동기화 신호로만 사용한다.
+- `section=0`이 가장 오래된 로그이고 section 번호가 커질수록 최신 로그다. 한 번의 초기/과거 page는
+  현재 가장 큰 최신 section에서 시작해 section 번호를 하나씩 줄이면서 API `total_lines` 합계가
+  50 이상이 될 때까지 필요한 수의 연속 section을 읽는다. Section 수는 page 크기의 기준이 아니며
+  query section은 non-negative integer다.
+- 표시 순서는 작은 section 번호의 과거 원문이 위, 큰 section 번호의 최신 원문이 아래다. Section은
+  별도 badge나 번호 UI를 만들지 않고 원문 사이의 `--------------------------------` 한 줄로만 구분한다.
+- 사용자가 viewport 맨 위에 도달하면 잠시 과거 로그 loading 상태를 표시하고 다음 과거 section을
+  현재 최소 section보다 하나 작은 번호부터 같은 50줄 정책으로 추가한다. 원문을 prepend한 뒤 이전
+  `scrollHeight` 차이를 반영해 읽던 위치를 보존하며 section `0`에 도달하면 과거 조회를 종료한다.
+- 모든 조회 완료 section은 Job UUID별 탭 메모리 `Map`에 저장한다. 안정적인 `section_id`를 cache
+  identity로 쓰고, 숫자 section은 오래된 `0`부터 최신 방향으로 증가하는 stable index mapping으로
+  관리한다. Cache와 로그 원문은 새로고침 전까지만 유지하며 `sessionStorage`, `localStorage`,
+  IndexedDB에는 저장하지 않는다.
+- Section count와 section snapshot은 원자적 한 응답이 아니므로 전후 count가 다르면 부분 mapping을
+  게시하지 않고 count/current부터 최대 두 번 다시 읽는다. 같은 ID의 낮은 revision snapshot은 cache의
+  최신 본문을 덮지 않는다. Polling 중 최신 index가 커지면 이전 최신 index 다음 번호부터 새 최신
+  index까지 누락된 section을 오름차순으로 조회해 기존 cache 뒤에 연결하고, 최신 section의 append는
+  화면 맨 아래에 반영한다. Bootstrap이 연속된 50줄 window를 조립한 뒤에만 `snapshotReady=true`가
+  되며, 중간 실패로 남은 부분 cache는 view model이나 다음 cursor polling의 시작점으로 사용하지 않는다.
+- 현재 section/count/cursor 갱신 오류와 과거 50줄 추가 로드 오류는 별도 UI 상태다. 과거 로드만
+  실패하면 active Job follow 상태는 유지하고 상단 overlay에서 같은 과거 window를 다시 요청한다.
+
+#### 오류와 frontend adapter 경계
+
+- API 서버의 local auth/access/mapping 오류는 `401|403|404|409`와 애플리케이션 error envelope를
+  사용한다. `labJobId`가 없으면 `409 LAB_JOB_ID_REQUIRED`다.
+- Query 타입 오류는 Controller 전 FastAPI `422 {"detail":[...]}`일 수 있다. Lab이 반환한
+  query 조합·범위·cursor 오류와 그 밖의 JSON 오류는 원본 HTTP status/body가 그대로 전달될 수
+  있으므로 모든 오류가 공통 `error.code` envelope라고 가정하지 않는다.
+- Lab 연결 실패, timeout, non-JSON error 또는 malformed `2xx`는
+  `502 SIMULATION_LOG_UPSTREAM_ERROR`로 변환된다. API 서버의 Lab timeout은 30초다.
+- Query mode별 upstream DTO와 내부 panel view model을 분리한다. Section/count/cursor root와
+  문서화된 append event의 exact field/type은 adapter에서 검증한다. 전체 field set이 공개되지 않은
+  `complete|section` event는 type만 내부 resync signal로 정규화하고 payload field를 UI/cache에
+  적용하지 않는다. 원문, opaque cursor와 event 적용 결과는 탭 memory에만 두며 browser storage나
+  운영 로그에 저장하지 않는다.
+- `/log/sections`는 별도 contract/parser로 다루며 section response나 현재 표시 원문에서
+  `total_sections`를 추론하지 않는다. UI의 3초 completion-based polling과 50줄 window는 frontend
+  정책이며 외부 response에 존재하지 않는 `polling`, delay, stale metadata를 가정하지 않는다.
 
 ### Simulation/Result upstream 재점검과 지원 상태
 
 Endpoint helper가 존재하는 것만으로 frontend 기능이 연결된 것으로 보지 않는다. 실제 HTTP 호출은
-사용자 action, 결과 표시 또는 파일 다운로드, 오류 표시까지 한 화면 흐름으로 끝나야 한다.
-`/simulation2`와 `/cmsl20043`의 결과 표면은 모두 `resultId` 기반 metadata/file/download와
+사용자 action, 결과 표시 또는 오류 표시까지 한 화면 흐름으로 끝나야 한다.
+`/simulation2`와 `/cmsl20043`의 결과 표면은 모두 `resultId` 기반 metadata/file catalog와
 browser vtk.js만 사용한다.
 
 | Endpoint/그룹 | 현재 frontend 상태 | 표시·정책 경계 |
 | --- | --- | --- |
 | Job events/detail HTTP polling | 사용 | 3초마다 events `sync=true`를 완료한 뒤 detail `sync=false`를 읽어 canonical 상태·event·오류를 `ChatContextPanel`에 표시한다. |
 | `PATCH /api/v1/jobs/{jobId}` | 사용 | Sidebar의 Job 이름 편집 action과 fresh Job 목록 조회까지 연결한다. |
+| Job log와 `/log/sections` | 사용 | Exact snake_case section/count/cursor adapter, active Job의 3초 completion-based cursor polling, append/backlog drain과 snapshot 복구, 50줄 상단 추가 로드, `section_id` 기반 탭 memory cache를 하단 panel에 연결한다. Recent-lines mode는 호출하지 않는다. |
 | `PATCH /api/v1/simulations/{simulationId}` | 의도적 미지원; frontend helper 제거 | Chat session PATCH가 연결된 Simulation title도 동기화한다. 독립 Simulation title 정책이 정해지기 전에는 역방향 rename을 추가하지 않는다. |
 | Result detail/fields/files/timesteps/content | 사용 | Simulation과 Admin이 같은 typed adapter를 통해 metadata를 표시하고 VTK manifest/chunk를 browser에서 렌더한다. |
-| Result file download | 사용 | API가 제공한 `fileId`를 그대로 사용한다. `{resultId,fileId}`별 operation으로 같은 파일만 중복 차단하고 서로 다른 파일은 독립 다운로드하며 오류도 파일 행별로 표시한다. |
+| Result file download | 미사용; frontend helper 제거 | Simulation과 Admin은 파일 metadata만 표시하며 Result artifact 다운로드 action이나 binary adapter를 제공하지 않는다. |
 | `/api/v1/visualizations*`와 WebSocket | 레거시; frontend 미사용 | Trame 종속 계약이므로 helper, session/readiness, background call을 만들지 않는다. |
 | Server animation/composite/export | 미지원 | 확인된 HTTP 대체 계약이 없다. Browser vtk.js의 현재 화면 PNG, 다중 pane과 CSV export 범위만 제공한다. |
 

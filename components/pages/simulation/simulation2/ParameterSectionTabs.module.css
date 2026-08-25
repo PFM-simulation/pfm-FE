@@ -1,0 +1,144 @@
+.navigation {
+  position: relative;
+  z-index: 4;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--pfm-text, #132238);
+  background: var(
+    --workbench-secondary-nav-surface,
+    var(--pfm-surface-subtle, #f7f9fc)
+  );
+}
+
+.tabList {
+  display: flex;
+  width: 100%;
+  height: var(--pfm-touch-target, 44px);
+  align-items: flex-end;
+  flex-wrap: nowrap;
+  gap: 14px;
+  padding: 3px 14px 0 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-inline: contain;
+  scroll-padding-inline: 14px;
+  scrollbar-width: none;
+}
+
+.tabList::-webkit-scrollbar {
+  display: none;
+}
+
+.tabTrigger {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  min-width: 0;
+  height: 36px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px;
+  scroll-margin-inline: 14px;
+  border: 0;
+  border-radius: var(--pfm-radius-control, 8px);
+  color: var(--pfm-text-muted, #5d6b7c);
+  background: transparent;
+  box-shadow: none;
+  text-align: left;
+  white-space: nowrap;
+  transition:
+    color var(--pfm-transition, 180ms ease),
+    background-color var(--pfm-transition, 180ms ease);
+}
+
+.tabTrigger::before,
+.tabTrigger::after {
+  position: absolute;
+  bottom: 0;
+  display: none;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  content: '';
+}
+
+.tabTrigger:hover {
+  color: var(--pfm-primary, #07539a);
+  background: color-mix(in srgb, var(--pfm-primary-soft, #e7f1fb) 72%, transparent);
+}
+
+.tabTrigger[aria-selected='true'] {
+  z-index: 2;
+  color: var(--pfm-primary-strong, #053f76);
+  border-radius: 11px 11px 0 0;
+  background: var(--pfm-surface, #fff);
+}
+
+.tabTrigger[aria-selected='true']::before,
+.tabTrigger[aria-selected='true']::after {
+  display: block;
+}
+
+.tabList > .tabTrigger:first-child[aria-selected='true']::before {
+  display: none;
+}
+
+.tabTrigger[aria-selected='true']::before {
+  left: -14px;
+  border-bottom-right-radius: 14px;
+  box-shadow: 7px 7px 0 7px var(--pfm-surface, #fff);
+}
+
+.tabTrigger[aria-selected='true']::after {
+  right: -14px;
+  border-bottom-left-radius: 14px;
+  box-shadow: -7px 7px 0 7px var(--pfm-surface, #fff);
+}
+
+.tabTrigger:focus-visible {
+  outline: var(--pfm-focus-ring-width, 2px) solid var(--pfm-focus-ring-color, #07539a);
+  outline-offset: 1px;
+}
+
+.tabIcon {
+  width: 0.9375rem;
+  height: 0.9375rem;
+  flex: 0 0 auto;
+  color: color-mix(
+    in srgb,
+    var(--pfm-primary, #07539a) 80%,
+    var(--pfm-text-muted, #5d6b7c)
+  );
+}
+
+.tabLabel {
+  max-width: 8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--pfm-font-size-xs, 12px);
+  font-weight: 650;
+}
+
+.detailLabel {
+  color: var(--pfm-text-muted, #64748b);
+  font-size: 0.625rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (pointer: coarse) {
+  .tabList {
+    height: 52px;
+    padding-top: 4px;
+  }
+
+  .tabTrigger {
+    height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tabTrigger {
+    transition: none;
+  }
+}

@@ -1,0 +1,206 @@
+.panel {
+  --workbench-bottom-panel-header-height: 36px;
+  --workbench-bottom-panel-resize-height: 8px;
+
+  box-sizing: border-box;
+  display: grid;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: var(--workbench-bottom-panel-height);
+  max-height: 100%;
+  flex: 0 0 auto;
+  grid-template-rows:
+    var(--workbench-bottom-panel-resize-height)
+    var(--workbench-bottom-panel-header-height)
+    minmax(0, 1fr);
+  align-self: stretch;
+  overflow: hidden;
+  color: var(--pfm-text, #132238);
+  background: var(--pfm-surface, #fff);
+  font-family: var(--pfm-font-sans, Pretendard, Inter, sans-serif);
+}
+
+.panel[data-open='false'] {
+  height: var(--workbench-bottom-panel-header-height);
+  grid-template-rows: var(--workbench-bottom-panel-header-height);
+}
+
+.resizeHandle {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  height: var(--workbench-bottom-panel-resize-height);
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  outline: none;
+  color: var(--pfm-text-muted, #5d6b7c);
+  cursor: row-resize;
+  touch-action: none;
+  background: var(--pfm-surface-inset, #eef3f8);
+  transition:
+    color var(--pfm-transition, 180ms ease),
+    background-color var(--pfm-transition, 180ms ease);
+}
+
+.resizeHandle[hidden] {
+  display: none;
+}
+
+.resizeGrip {
+  width: 24px;
+  height: 12px;
+  flex: 0 0 auto;
+  opacity: 0.5;
+  pointer-events: none;
+  transition:
+    opacity var(--pfm-transition, 180ms ease),
+    transform var(--pfm-transition, 180ms ease);
+}
+
+.resizeHandle:hover,
+.resizeHandle:focus-visible,
+.panel[data-resizing='true'] .resizeHandle {
+  color: var(--pfm-primary, #07539a);
+  background: var(--pfm-primary-soft, #e7f1fb);
+}
+
+.resizeHandle:hover .resizeGrip,
+.resizeHandle:focus-visible .resizeGrip,
+.panel[data-resizing='true'] .resizeGrip {
+  opacity: 1;
+  transform: scaleX(1.18);
+}
+
+.resizeHandle:focus-visible {
+  outline: var(--pfm-focus-ring-width, 2px) solid var(--pfm-focus-ring-color, #07539a);
+  outline-offset: -2px;
+}
+
+.header {
+  box-sizing: border-box;
+  display: flex;
+  min-width: 0;
+  height: var(--workbench-bottom-panel-header-height);
+  align-items: stretch;
+  justify-content: space-between;
+  border-top: 1px solid var(--pfm-border, #d9e2ec);
+  border-bottom: 1px solid var(--pfm-border, #d9e2ec);
+  background: var(--pfm-surface, #fff);
+}
+
+.panel[data-open='true'] .header {
+  border-top: 0;
+}
+
+.tabTrigger {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  height: 100%;
+  align-items: center;
+  gap: 7px;
+  padding: 0 12px;
+  border: 0;
+  color: var(--pfm-text-muted, #5d6b7c);
+  background: transparent;
+  font: inherit;
+  font-size: var(--pfm-font-size-xs, 12px);
+  font-weight: 650;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    color var(--pfm-transition, 180ms ease),
+    background-color var(--pfm-transition, 180ms ease);
+}
+
+.tabTrigger::after {
+  position: absolute;
+  right: 12px;
+  bottom: 0;
+  left: 12px;
+  height: 2px;
+  opacity: 0;
+  background: var(--pfm-primary, #07539a);
+  content: '';
+  transition: opacity var(--pfm-transition, 180ms ease);
+}
+
+.panel[data-open='true'] .tabTrigger {
+  color: var(--pfm-text, #132238);
+}
+
+.panel[data-open='true'] .tabTrigger::after {
+  opacity: 1;
+}
+
+.tabTrigger:hover {
+  color: var(--pfm-primary-strong, #053f76);
+  background: color-mix(in srgb, var(--pfm-primary-soft, #e7f1fb) 52%, transparent);
+}
+
+.tabTrigger:focus-visible {
+  outline: var(--pfm-focus-ring-width, 2px) solid var(--pfm-focus-ring-color, #07539a);
+  outline-offset: -2px;
+}
+
+.tabTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.disclosureIcon {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+}
+
+.headerActions {
+  display: flex;
+  min-width: 0;
+  height: 100%;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 6px;
+}
+
+.content {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--pfm-surface, #fff);
+}
+
+@media (pointer: coarse) {
+  .panel {
+    --workbench-bottom-panel-header-height: var(--pfm-touch-target, 44px);
+    --workbench-bottom-panel-resize-height: 14px;
+  }
+
+  .tabTrigger {
+    min-height: var(--pfm-touch-target, 44px);
+    padding-inline: 14px;
+  }
+}
+
+@media (max-width: 599px) and (orientation: portrait) {
+  .tabTrigger {
+    max-width: calc(100% - 44px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .resizeHandle,
+  .resizeGrip,
+  .tabTrigger,
+  .tabTrigger::after {
+    transition: none;
+  }
+}

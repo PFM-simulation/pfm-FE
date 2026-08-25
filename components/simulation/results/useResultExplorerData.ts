@@ -3,17 +3,135 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
 
 import {
-  downloadResultFile,
   getResult,
   type ResultDetail,
   type ResultSummary,
 } from '@/lib/api/results';
+import {
+  getHistoricalJobInputFile,
+  type HistoricalJobInputFile,
+  type JobReadRequestOptions,
+} from '@/lib/api/jobs';
+
+export interface ResultJobInputPreviewViewModel {
+  jobId: string;
+  jobTitle: string;
+  jobDescription: string | null;
+  filename: string;
+  content: string;
+  sizeBytes: number;
+}
+
+interface ResultJobInputPreviewHookOptions {
+  jobId: string | null;
+  requestJobInputFile?: (
+    jobId: string,
+    requestOptions?: JobReadRequestOptions,
+  ) => Promise<HistoricalJobInputFile>;
+}
+
+function toResultJobInputPreviewViewModel(
+  inputFile: HistoricalJobInputFile,
+): ResultJobInputPreviewViewModel {
+  return {
+    jobId: inputFile.jobId,
+    jobTitle: inputFile.title,
+    jobDescription: inputFile.description,
+    filename: inputFile.filename,
+    content: inputFile.content,
+    sizeBytes: inputFile.sizeBytes,
+  };
+}
+
+/** Loads the immutable Lab solver input owned by the selected Result's Job. */
+export function useResultJobInputPreview({
+  jobId,
+  requestJobInputFile = getHistoricalJobInputFile,
+}: ResultJobInputPreviewHookOptions) {
+  const [inputFileState, setInputFileState] = useState<{
+    jobId: string;
+    inputFile: ResultJobInputPreviewViewModel;
+  } | null>(null);
+  const [loadingJobId, setLoadingJobId] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<{
+    jobId: string;
+    error: unknown;
+  } | null>(null);
+  const [retrySequence, setRetrySequence] = useState(0);
+  const requestGenerationRef = useRef(0);
+
+  useEffect(() => {
+    const requestGeneration = requestGenerationRef.current + 1;
+    requestGenerationRef.current = requestGeneration;
+    setErrorState(null);
+
+    if (!jobId) {
+      setInputFileState(null);
+      setLoadingJobId(null);
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    setInputFileState(current => current?.jobId === jobId ? current : null);
+    setLoadingJobId(jobId);
+
+    void requestJobInputFile(jobId, { signal: controller.signal })
+      .then(inputFile => {
+        if (
+          controller.signal.aborted
+          || requestGenerationRef.current !== requestGeneration
+        ) return;
+        if (inputFile.jobId !== jobId) {
+          setErrorState({
+            jobId,
+            error: new Error('Historical Job input response did not match the requested Job.'),
+          });
+          return;
+        }
+
+        setInputFileState({
+          jobId,
+          inputFile: toResultJobInputPreviewViewModel(inputFile),
+        });
+      })
+      .catch(error => {
+        if (
+          controller.signal.aborted
+          || requestGenerationRef.current !== requestGeneration
+        ) return;
+        setErrorState({ jobId, error });
+      })
+      .finally(() => {
+        if (
+          !controller.signal.aborted
+          && requestGenerationRef.current === requestGeneration
+        ) {
+          setLoadingJobId(null);
+        }
+      });
+
+    return () => {
+      requestGenerationRef.current += 1;
+      controller.abort();
+    };
+  }, [jobId, requestJobInputFile, retrySequence]);
+
+  const retry = useCallback(() => {
+    setRetrySequence(sequence => sequence + 1);
+  }, []);
+
+  return {
+    inputFile: inputFileState?.jobId === jobId ? inputFileState.inputFile : null,
+    isLoading: loadingJobId === jobId,
+    error: errorState?.jobId === jobId ? errorState.error : null,
+    retry,
+  };
+}
 
 function getSummaryArray(
   summary: ResultDetail['summary'],
@@ -41,17 +159,6 @@ function pickResultField(fields: string[], currentSelectedField: string | null) 
   if (fields.length === 0) return currentSelectedField;
   if (currentSelectedField && fields.includes(currentSelectedField)) return currentSelectedField;
   return fields.includes('phase') ? 'phase' : fields[0];
-}
-
-function saveBlobDownload(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
 }
 
 interface ResultDetailHookOptions {
@@ -183,120 +290,6 @@ export function useResultDetail({
     detailLoading,
     detailError,
     loadDetail,
-  };
-}
-
-interface ResultDownloadHookOptions {
-  resultId: string | null;
-}
-
-interface ResultDownloadFile {
-  fileId: string;
-  name?: string;
-}
-
-type ResultDownloadFileState =
-  | { status: 'pending' }
-  | { status: 'error'; error: unknown };
-
-interface ResultDownloadState {
-  resultId: string | null;
-  byFileId: ReadonlyMap<string, ResultDownloadFileState>;
-}
-
-interface ResultDownloadHookResult {
-  downloadStatesByFileId: ReadonlyMap<string, ResultDownloadFileState>;
-  downloadFile: (file: ResultDownloadFile) => Promise<void>;
-}
-
-const EMPTY_RESULT_DOWNLOAD_STATE: ReadonlyMap<string, ResultDownloadFileState> = new Map();
-
-function getResultDownloadOperationKey(resultId: string, fileId: string): string {
-  return JSON.stringify([resultId, fileId]);
-}
-
-export function useResultDownload({
-  resultId,
-}: ResultDownloadHookOptions): ResultDownloadHookResult {
-  const [downloadState, setDownloadState] = useState<ResultDownloadState>(() => ({
-    resultId,
-    byFileId: new Map(),
-  }));
-  const resultGenerationRef = useRef(0);
-  const currentResultIdRef = useRef(resultId);
-  const inFlightDownloadsRef = useRef(new Map<string, symbol>());
-
-  useLayoutEffect(() => {
-    currentResultIdRef.current = resultId;
-    resultGenerationRef.current += 1;
-    inFlightDownloadsRef.current.clear();
-    setDownloadState({ resultId, byFileId: new Map() });
-  }, [resultId]);
-
-  const downloadFile = useCallback(async (file: ResultDownloadFile) => {
-    if (!resultId || !file.fileId) return;
-
-    const requestResultId = resultId;
-    const generation = resultGenerationRef.current;
-    const operationKey = getResultDownloadOperationKey(requestResultId, file.fileId);
-    if (inFlightDownloadsRef.current.has(operationKey)) return;
-
-    const token = Symbol(`result-download:${file.fileId}`);
-    inFlightDownloadsRef.current.set(operationKey, token);
-    const isCurrentOperation = () => (
-      currentResultIdRef.current === requestResultId
-      && resultGenerationRef.current === generation
-      && inFlightDownloadsRef.current.get(operationKey) === token
-    );
-
-    setDownloadState(current => {
-      const next = new Map<string, ResultDownloadFileState>(
-        current.resultId === requestResultId ? current.byFileId : undefined,
-      );
-      next.set(file.fileId, { status: 'pending' });
-      return { resultId: requestResultId, byFileId: next };
-    });
-    try {
-      const download = await downloadResultFile(
-        requestResultId,
-        file.fileId,
-        file.name || file.fileId,
-      );
-      if (!isCurrentOperation()) return;
-      saveBlobDownload(download.blob, download.filename);
-    } catch (err) {
-      if (!isCurrentOperation()) return;
-      setDownloadState(current => {
-        if (current.resultId !== requestResultId) return current;
-        const next = new Map(current.byFileId);
-        next.set(file.fileId, { status: 'error', error: err });
-        return { ...current, byFileId: next };
-      });
-    } finally {
-      const shouldPublishCompletion = isCurrentOperation();
-      if (inFlightDownloadsRef.current.get(operationKey) === token) {
-        inFlightDownloadsRef.current.delete(operationKey);
-      }
-      if (!shouldPublishCompletion) return;
-      setDownloadState(current => {
-        if (
-          current.resultId !== requestResultId
-          || current.byFileId.get(file.fileId)?.status !== 'pending'
-        ) return current;
-        const next = new Map(current.byFileId);
-        next.delete(file.fileId);
-        return { ...current, byFileId: next };
-      });
-    }
-  }, [resultId]);
-
-  const downloadStatesByFileId = downloadState.resultId === resultId
-    ? downloadState.byFileId
-    : EMPTY_RESULT_DOWNLOAD_STATE;
-
-  return {
-    downloadStatesByFileId,
-    downloadFile,
   };
 }
 

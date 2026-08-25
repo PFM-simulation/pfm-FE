@@ -17,6 +17,11 @@ import { Button } from '@/components/ui/button';
 import { useApplyCssVariables } from '@/hooks/useCssVariables';
 import { cn } from '@/lib/utils';
 import styles from './PfmWorkbenchLayout.module.css';
+import {
+  readWorkbenchDisclosurePreference,
+  WORKBENCH_DISCLOSURE_KEYS,
+  writeWorkbenchDisclosurePreference,
+} from '../workbenchPreferencesStorage';
 
 interface PfmWorkbenchLayoutProps {
   workspaceTitle: string;
@@ -785,6 +790,12 @@ export function PfmWorkbenchLayout({
 
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') {
+      setIsSidebarOpen(
+        readWorkbenchDisclosurePreference(WORKBENCH_DISCLOSURE_KEYS.leftSidebar) ?? true,
+      );
+      setIsContextOpen(
+        readWorkbenchDisclosurePreference(WORKBENCH_DISCLOSURE_KEYS.rightSidebar) ?? true,
+      );
       setIsCompactLayout(false);
       setIsLayoutReady(true);
       return;
@@ -859,8 +870,12 @@ export function PfmWorkbenchLayout({
             }
             setRenderedGridWidth(Math.round(gridWidth));
           }
-          setIsSidebarOpen(true);
-          setIsContextOpen(true);
+          setIsSidebarOpen(
+            readWorkbenchDisclosurePreference(WORKBENCH_DISCLOSURE_KEYS.leftSidebar) ?? true,
+          );
+          setIsContextOpen(
+            readWorkbenchDisclosurePreference(WORKBENCH_DISCLOSURE_KEYS.rightSidebar) ?? true,
+          );
           const shouldMoveFocusBeforeMainStageSnap = snapOwner !== null
             && activeElement instanceof HTMLElement
             && mainStageRef.current?.contains(activeElement);
@@ -1235,6 +1250,12 @@ export function PfmWorkbenchLayout({
       reconcileVisiblePanelWidthsForOpenState(nextSidebarOpen, isContextOpen);
     }
     setIsSidebarOpen(nextSidebarOpen);
+    if (!isCompactLayout) {
+      writeWorkbenchDisclosurePreference(
+        WORKBENCH_DISCLOSURE_KEYS.leftSidebar,
+        nextSidebarOpen,
+      );
+    }
   }, [
     captureCompactSidebarToggleAnchor,
     isCompactLayout,
@@ -1258,6 +1279,12 @@ export function PfmWorkbenchLayout({
       reconcileVisiblePanelWidthsForOpenState(isSidebarOpen, nextContextOpen);
     }
     setIsContextOpen(nextContextOpen);
+    if (!isCompactLayout) {
+      writeWorkbenchDisclosurePreference(
+        WORKBENCH_DISCLOSURE_KEYS.rightSidebar,
+        nextContextOpen,
+      );
+    }
   }, [
     isCompactLayout,
     isContextOpen,

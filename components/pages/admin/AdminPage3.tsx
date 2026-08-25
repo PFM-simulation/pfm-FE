@@ -76,7 +76,6 @@ import {
 import {
   clampPageSize,
   parseOptionalInteger,
-  saveBlobDownload,
 } from '@/components/pages/admin/adminFormatters';
 import { AdminPage } from '@/components/pages/admin/AdminPage';
 import { AdminPage2 } from '@/components/pages/admin/AdminPage2';
@@ -93,7 +92,6 @@ import {
   UserRole,
   UserStatus,
   buildAdminQueryKeys,
-  downloadResultFile,
   getSimulation,
   getJob,
   getResult,
@@ -207,6 +205,7 @@ export function AdminPage3() {
   const previousSimulationIdRef = useRef(selectedSimulationId);
   const selectedResultIdRef = useRef(selectedResultId);
   const pendingSelectedResultIdRef = useRef<string | null>(null);
+  const simulationDetailOpenerRef = useRef<HTMLElement | null>(null);
   const reconciledTerminalJobsRef = useRef(new Set<string>());
   const resultMaterializationTrackersRef = useRef(
     new Map<string, AdminResultMaterializationTracker>(),
@@ -215,6 +214,29 @@ export function AdminPage3() {
     async () => undefined,
   );
   const selectedSimulationIdentityRef = useRef(selectedSimulationId);
+  const openSimulationDetail = useCallback((simulationId: string) => {
+    simulationDetailOpenerRef.current = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    pendingSelectedResultIdRef.current = '';
+    selectedResultIdRef.current = '';
+    replaceQuery({
+      simulationId,
+      jobId: null,
+      resultId: null,
+    });
+  }, [replaceQuery]);
+
+  const closeSimulationDetail = useCallback(() => {
+    pendingSelectedResultIdRef.current = '';
+    selectedResultIdRef.current = '';
+    replaceQuery({
+      simulationId: null,
+      jobId: null,
+      resultId: null,
+    });
+  }, [replaceQuery]);
+
   useEffect(() => {
     const pendingResultId = pendingSelectedResultIdRef.current;
     if (pendingResultId !== null && pendingResultId !== selectedResultId) {
@@ -585,28 +607,6 @@ export function AdminPage3() {
     onCancelled: () => setCancelJobId(null),
   });
 
-  const downloadResultFileMutation = useMutation({
-    mutationFn: async ({
-      resultId,
-      fileId,
-      fallbackFilename,
-    }: {
-      resultId: string;
-      fileId: string;
-      fallbackFilename: string;
-    }) => downloadResultFile(resultId, fileId, fallbackFilename),
-    onSuccess: ({ blob, filename }) => {
-      saveBlobDownload(blob, filename);
-    },
-    onError: (error) => {
-      toast({
-        title: 'File download failed',
-        description: formatAdminError(error),
-        variant: 'destructive',
-      });
-    },
-  });
-
   const buildFieldFileParams = useCallback((overrides: Partial<FieldFileFilterState> = {}) => {
     const nextFilters = { ...fieldFileFilters, ...overrides };
     const page = Math.max(1, parseOptionalInteger(nextFilters.page) ?? 1);
@@ -797,14 +797,14 @@ export function AdminPage3() {
         description: 'The selected simulation is no longer available.',
         variant: 'destructive',
       });
-      replaceQuery(getAdminNotFoundQueryCleanup('simulation'));
+      closeSimulationDetail();
     }
   }, [
     activeTab,
     selectedSimulationId,
     selectedSimulationQuery.isError,
     selectedSimulationQuery.error,
-    replaceQuery,
+    closeSimulationDetail,
     toast,
   ]);
 
@@ -940,14 +940,6 @@ export function AdminPage3() {
     }
   }, [resultsQuery, selectedResultId, selectedResultQuery]);
 
-  const handleDownloadResultFile = useCallback((
-    resultId: string,
-    fileId: string,
-    fallbackFilename: string,
-  ) => {
-    downloadResultFileMutation.mutate({ resultId, fileId, fallbackFilename });
-  }, [downloadResultFileMutation]);
-
   if (authSessionStatus === 'loading') {
     return <AdminGuardLoading />;
   }
@@ -1000,7 +992,7 @@ export function AdminPage3() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 md:px-6 md:py-8">
+    <div className="mx-auto max-w-screen-2xl px-4 py-6 md:px-6 md:py-8">
       <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div>
           <div className="flex items-center gap-2">
@@ -1048,7 +1040,7 @@ export function AdminPage3() {
         onValueChange={(value) => replaceQuery({ tab: value, page: 1 })}
         className="space-y-4"
       >
-        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 xl:max-w-6xl xl:grid-cols-8">
+        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 xl:grid-cols-8">
           <TabsTrigger value="overview">{t('admin.tabs.system')}</TabsTrigger>
           <TabsTrigger value="account-requests">{t('admin.tabs.requests')}</TabsTrigger>
           <TabsTrigger value="users">{t('admin.tabs.users')}</TabsTrigger>
@@ -1108,163 +1100,172 @@ export function AdminPage3() {
         </TabsContent>
 
         <TabsContent value="simulations" className="space-y-4">
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(360px,0.85fr)]">
-            <AdminSimulationsPanel
-              simulations={{
-                data: simulationsQuery.data,
-                error: simulationsQuery.error,
-                isError: simulationsQuery.isError,
-                isFetching: simulationsQuery.isFetching,
-                isLoading: simulationsQuery.isLoading,
-              }}
-              simulationStatus={simulationStatus}
-              ownerUserId={ownerUserId}
-              requestPage={requestPage}
-              requestSize={requestSize}
-              selectedSimulationId={selectedSimulationId}
-              onStatusChange={(status) => replaceQuery({
-                status: status === 'all' ? null : status,
-                page: 1,
-              })}
-              onOwnerUserIdChange={(nextOwnerUserId) => replaceQuery({
-                ownerUserId: nextOwnerUserId || null,
-                page: 1,
-              })}
-              onSizeChange={(size) => replaceQuery({
-                size,
-                page: 1,
-              })}
-              onPageChange={(page) => replaceQuery({ page })}
-              onSelectSimulation={(simulationId) => {
-                pendingSelectedResultIdRef.current = '';
-                selectedResultIdRef.current = '';
-                replaceQuery({
-                  simulationId,
-                  jobId: null,
-                  resultId: null,
-                });
-              }}
-            />
+          <AdminSimulationsPanel
+            simulations={{
+              data: simulationsQuery.data,
+              error: simulationsQuery.error,
+              isError: simulationsQuery.isError,
+              isFetching: simulationsQuery.isFetching,
+              isLoading: simulationsQuery.isLoading,
+            }}
+            simulationStatus={simulationStatus}
+            ownerUserId={ownerUserId}
+            requestPage={requestPage}
+            requestSize={requestSize}
+            onStatusChange={(status) => replaceQuery({
+              status: status === 'all' ? null : status,
+              page: 1,
+            })}
+            onOwnerUserIdChange={(nextOwnerUserId) => replaceQuery({
+              ownerUserId: nextOwnerUserId || null,
+              page: 1,
+            })}
+            onSizeChange={(size) => replaceQuery({
+              size,
+              page: 1,
+            })}
+            onPageChange={(page) => replaceQuery({ page })}
+            onSelectSimulation={openSimulationDetail}
+          />
 
-            <AdminSimulationDetailPanel
-              selectedSimulationId={selectedSimulationId}
-              simulation={selectedSimulationQuery.data}
-              simulationError={selectedSimulationQuery.error}
-              isSimulationError={selectedSimulationQuery.isError}
-              isSimulationLoading={selectedSimulationQuery.isLoading}
-              ownerName={selectedSimulationSummary?.owner.name ?? null}
-              ownerUserId={selectedSimulationSummary?.owner.userId ?? null}
-              lastExecutedAt={selectedSimulationSummary?.lastExecutedAt ?? null}
-              inputPreview={inputPreview.data}
-              inputPreviewError={inputPreview.error}
-              isInputPreviewError={inputPreview.isError}
-              isInputPreviewPending={inputPreview.isPending}
-              onLoadInputPreview={inputPreview.load}
+          <Dialog
+            open={activeTab === 'simulations' && !!selectedSimulationId}
+            onOpenChange={(open) => {
+              if (!open) closeSimulationDetail();
+            }}
+          >
+            <DialogContent
+              className="flex max-h-[calc(100dvh-1rem)] min-h-0 w-[calc(100vw-1rem)] max-w-[96vw] flex-col gap-0 overflow-hidden p-0 sm:max-h-[92dvh] sm:max-w-[1440px]"
+              onCloseAutoFocus={(event) => {
+                const opener = simulationDetailOpenerRef.current;
+                simulationDetailOpenerRef.current = null;
+                if (!opener?.isConnected) return;
+
+                event.preventDefault();
+                opener.focus({ preventScroll: true });
+              }}
             >
+              <DialogHeader className="sr-only">
+                <DialogTitle>Simulation detail</DialogTitle>
+                <DialogDescription>
+                  Read-only Simulation, Job, and Result information for the selected simulation.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">
+                <AdminSimulationDetailPanel
+                  selectedSimulationId={selectedSimulationId}
+                  simulation={selectedSimulationQuery.data}
+                  simulationError={selectedSimulationQuery.error}
+                  isSimulationError={selectedSimulationQuery.isError}
+                  isSimulationLoading={selectedSimulationQuery.isLoading}
+                  ownerName={selectedSimulationSummary?.owner.name ?? null}
+                  ownerUserId={selectedSimulationSummary?.owner.userId ?? null}
+                  lastExecutedAt={selectedSimulationSummary?.lastExecutedAt ?? null}
+                  inputPreview={inputPreview.data}
+                  inputPreviewError={inputPreview.error}
+                  isInputPreviewError={inputPreview.isError}
+                  isInputPreviewPending={inputPreview.isPending}
+                  onLoadInputPreview={inputPreview.load}
+                >
+                  <AdminSimulationJobsPanel
+                    jobs={{
+                      data: jobsQuery.data,
+                      error: jobsQuery.error,
+                      isError: jobsQuery.isError,
+                      isFetching: jobsQuery.isFetching,
+                      isLoading: jobsQuery.isLoading,
+                    }}
+                    selectedJob={{
+                      data: selectedJobParentMatches ? selectedJobQuery.data : undefined,
+                      error: selectedJobQuery.error,
+                      isError: selectedJobQuery.isError,
+                      isLoading: selectedJobQuery.isLoading,
+                    }}
+                    jobEvents={{
+                      data: jobEventsQuery.data,
+                      error: jobEventsQuery.error,
+                      isError: jobEventsQuery.isError,
+                      isFetching: jobEventsQuery.isFetching,
+                      isLoading: jobEventsQuery.isLoading,
+                    }}
+                    selectedJobId={selectedJobId}
+                    selectedJobStatus={selectedJobStatus}
+                    selectedJobIsActive={selectedJobIsActive}
+                    canCancelSelectedJob={canCancelSelectedJob}
+                    isSyncPending={syncJobMutation.isPending}
+                    syncJob={{
+                      error: syncJobMutation.error,
+                      isError: syncJobMutation.isError,
+                    }}
+                    cancelJob={{
+                      error: cancelJobMutation.error,
+                      isError: cancelJobMutation.isError,
+                    }}
+                    onCacheRefresh={() => {
+                      jobsQuery.refetch();
+                      if (selectedJobId) {
+                        selectedJobQuery.refetch();
+                        jobEventsQuery.refetch();
+                      }
+                    }}
+                    onSyncJob={(jobId) => {
+                      if (selectedJobParentMatches) syncJobMutation.mutate(jobId);
+                    }}
+                    onCancelJob={(jobId) => {
+                      if (selectedJobParentMatches) setCancelJobId(jobId);
+                    }}
+                    onSelectJob={(jobId) => replaceQuery({ jobId })}
+                  />
 
-              <AdminSimulationJobsPanel
-                jobs={{
-                  data: jobsQuery.data,
-                  error: jobsQuery.error,
-                  isError: jobsQuery.isError,
-                  isFetching: jobsQuery.isFetching,
-                  isLoading: jobsQuery.isLoading,
-                }}
-                selectedJob={{
-                  data: selectedJobParentMatches ? selectedJobQuery.data : undefined,
-                  error: selectedJobQuery.error,
-                  isError: selectedJobQuery.isError,
-                  isLoading: selectedJobQuery.isLoading,
-                }}
-                jobEvents={{
-                  data: jobEventsQuery.data,
-                  error: jobEventsQuery.error,
-                  isError: jobEventsQuery.isError,
-                  isFetching: jobEventsQuery.isFetching,
-                  isLoading: jobEventsQuery.isLoading,
-                }}
-                selectedJobId={selectedJobId}
-                selectedJobStatus={selectedJobStatus}
-                selectedJobIsActive={selectedJobIsActive}
-                canCancelSelectedJob={canCancelSelectedJob}
-                isSyncPending={syncJobMutation.isPending}
-                syncJob={{
-                  error: syncJobMutation.error,
-                  isError: syncJobMutation.isError,
-                }}
-                cancelJob={{
-                  error: cancelJobMutation.error,
-                  isError: cancelJobMutation.isError,
-                }}
-                onCacheRefresh={() => {
-                  jobsQuery.refetch();
-                  if (selectedJobId) {
-                    selectedJobQuery.refetch();
-                    jobEventsQuery.refetch();
-                  }
-                }}
-                onSyncJob={(jobId) => {
-                  if (selectedJobParentMatches) syncJobMutation.mutate(jobId);
-                }}
-                onCancelJob={(jobId) => {
-                  if (selectedJobParentMatches) setCancelJobId(jobId);
-                }}
-                onSelectJob={(jobId) => replaceQuery({ jobId })}
-              />
-
-              <AdminSimulationResultsPanel
-                results={{
-                  data: resultsQuery.data,
-                  error: resultsQuery.error,
-                  isError: resultsQuery.isError,
-                  isFetching: resultsQuery.isFetching,
-                  isLoading: resultsQuery.isLoading,
-                }}
-                selectedResult={{
-                  data: selectedResultQuery.data,
-                  error: selectedResultQuery.error,
-                  isError: selectedResultQuery.isError,
-                  isLoading: selectedResultQuery.isLoading,
-                }}
-                resultFields={{
-                  data: resultFieldsQuery.data,
-                  error: resultFieldsQuery.error,
-                  isError: resultFieldsQuery.isError,
-                  isFetching: resultFieldsQuery.isFetching,
-                }}
-                fieldFiles={{
-                  data: fieldFilesQuery.data ?? null,
-                  error: fieldFilesQuery.error,
-                  isError: fieldFilesQuery.isError,
-                  isFetching: fieldFilesQuery.isFetching,
-                }}
-                resultFieldItems={resultFields}
-                fallbackFieldNames={fallbackFieldNames}
-                selectedResultId={selectedResultId}
-                selectedResultStatus={selectedResultFromList?.status}
-                selectedResultSummary={selectedResultSummary}
-                selectedFieldName={selectedFieldName}
-                fieldFileFilters={fieldFileFilters}
-                downloadResultFile={{
-                  error: downloadResultFileMutation.error,
-                  isError: downloadResultFileMutation.isError,
-                  isPending: downloadResultFileMutation.isPending,
-                }}
-                onRefreshResults={handleRefreshResults}
-                onSelectResult={(resultId) => {
-                  pendingSelectedResultIdRef.current = resultId;
-                  selectedResultIdRef.current = resultId;
-                  replaceQuery({ resultId });
-                }}
-                onDownloadResultFile={handleDownloadResultFile}
-                onLoadFields={() => {
-                  void resultFieldsQuery.refetch();
-                }}
-                onFieldFileFiltersChange={setFieldFileFilters}
-                onLoadFieldFiles={loadFieldFiles}
-              />
-            </AdminSimulationDetailPanel>
-          </div>
+                  <AdminSimulationResultsPanel
+                    results={{
+                      data: resultsQuery.data,
+                      error: resultsQuery.error,
+                      isError: resultsQuery.isError,
+                      isFetching: resultsQuery.isFetching,
+                      isLoading: resultsQuery.isLoading,
+                    }}
+                    selectedResult={{
+                      data: selectedResultQuery.data,
+                      error: selectedResultQuery.error,
+                      isError: selectedResultQuery.isError,
+                      isLoading: selectedResultQuery.isLoading,
+                    }}
+                    resultFields={{
+                      data: resultFieldsQuery.data,
+                      error: resultFieldsQuery.error,
+                      isError: resultFieldsQuery.isError,
+                      isFetching: resultFieldsQuery.isFetching,
+                    }}
+                    fieldFiles={{
+                      data: fieldFilesQuery.data ?? null,
+                      error: fieldFilesQuery.error,
+                      isError: fieldFilesQuery.isError,
+                      isFetching: fieldFilesQuery.isFetching,
+                    }}
+                    resultFieldItems={resultFields}
+                    fallbackFieldNames={fallbackFieldNames}
+                    selectedResultId={selectedResultId}
+                    selectedResultStatus={selectedResultFromList?.status}
+                    selectedResultSummary={selectedResultSummary}
+                    selectedFieldName={selectedFieldName}
+                    fieldFileFilters={fieldFileFilters}
+                    onRefreshResults={handleRefreshResults}
+                    onSelectResult={(resultId) => {
+                      pendingSelectedResultIdRef.current = resultId;
+                      selectedResultIdRef.current = resultId;
+                      replaceQuery({ resultId });
+                    }}
+                    onLoadFields={() => {
+                      void resultFieldsQuery.refetch();
+                    }}
+                    onFieldFileFiltersChange={setFieldFileFilters}
+                    onLoadFieldFiles={loadFieldFiles}
+                  />
+                </AdminSimulationDetailPanel>
+              </div>
+            </DialogContent>
+          </Dialog>
         </TabsContent>
 
         <TabsContent value="cms-posts" className="space-y-4">

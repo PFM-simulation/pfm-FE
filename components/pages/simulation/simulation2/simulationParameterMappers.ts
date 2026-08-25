@@ -249,6 +249,16 @@ export function haveSameManualParameterIdentities<
   ));
 }
 
+function haveSameManualParameterRuntimeIdentities(
+  left: readonly { inputName: string; actualInputName?: string | null }[],
+  right: readonly { inputName: string; actualInputName?: string | null }[],
+): boolean {
+  return left.length === right.length && left.every((parameter, index) => (
+    parameter.inputName === right[index].inputName
+    && parameter.actualInputName === right[index].actualInputName
+  ));
+}
+
 export function createManualSimulationParameterDraft(
   dictionary: SimulationParameterDictionary,
 ): EditableSimulationParameters {
@@ -277,8 +287,8 @@ export function createManualSimulationParameterDraftFromInputPayload(
 }
 
 /**
- * Applies converted runtime literals to a selected template only when the
- * dictionary version, order, and public identities are exactly compatible.
+ * Applies a converted payload only when the dictionary version, order,
+ * canonical identities, and authoritative runtime spellings all match.
  */
 export function applySimulationInputPayloadToTemplateDraft(
   templateDraft: EditableSimulationParameters,
@@ -291,6 +301,10 @@ export function applySimulationInputPayloadToTemplateDraft(
       templateDraft.parameters,
       conversion.requestPayload.parameters,
     )
+    || !haveSameManualParameterRuntimeIdentities(
+      templateDraft.parameters,
+      conversion.requestPayload.parameters,
+    )
   ) {
     return null;
   }
@@ -299,6 +313,8 @@ export function applySimulationInputPayloadToTemplateDraft(
     ...templateDraft,
     parameters: templateDraft.parameters.map((parameter, index) => ({
       ...parameter,
+      actualInputName: conversion.requestPayload.parameters[index].actualInputName,
+      parameterLabel: conversion.requestPayload.parameters[index].parameterLabel,
       value: conversion.requestPayload.parameters[index].value,
     })),
   };

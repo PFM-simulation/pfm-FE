@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useMemo } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
-  Download,
   Eye,
   FileArchive,
   FileText,
@@ -28,7 +27,6 @@ import {
   getResultFieldNames,
   makeResultSummary,
   useResultDetail,
-  useResultDownload,
 } from '@/components/simulation/results/useResultExplorerData';
 import { usePfmDraftStore } from '@/components/simulation/sessions/usePfmDraftStore';
 import {
@@ -38,6 +36,7 @@ import {
   RESULT_SUBTLE_SURFACE_STYLE,
   RESULT_SURFACE_STYLE,
 } from '@/components/simulation/results/ResultPresentation';
+import { ResultJobInputPreview } from '@/components/simulation/results/ResultJobInputPreview';
 
 interface ResultExplorerPanelProps {
   resultId: string | null;
@@ -112,53 +111,28 @@ function ExcerptBlock({ label, text, totalLines }: { label: string; text: unknow
   );
 }
 
-function FileRow({
-  file,
-  downloading,
-  downloadError,
-  onDownload,
-}: {
+function FileSummaryRow({ file }: {
   file: Pick<ResultFileSummary, 'fileId' | 'name' | 'type'> & { sizeBytes?: number | null; fieldName?: string; timestep?: number | null };
-  downloading: boolean;
-  downloadError?: unknown;
-  onDownload: () => void;
 }) {
   return (
-    <div className="space-y-1.5">
-      <div
-        className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[var(--pfm-radius-control,8px)] border px-3 py-2.5 text-[13px]"
-        style={RESULT_SURFACE_STYLE}
-      >
-        <div className="min-w-0">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <FileArchive className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
-            <span className="truncate font-medium" title={file.name || file.fileId}>
-              {file.name || file.fileId || 'download'}
-            </span>
-          </div>
-          <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-[var(--pfm-text-muted,#64748b)]">
-            <span>{file.type}</span>
-            {file.fieldName && <span>{file.fieldName}</span>}
-            {file.timestep !== undefined && file.timestep !== null && <span>timestep {file.timestep}</span>}
-            {'sizeBytes' in file && <span>{formatBytes(file.sizeBytes)}</span>}
-          </div>
+    <div
+      className="rounded-[var(--pfm-radius-control,8px)] border px-3 py-2.5 text-[13px]"
+      style={RESULT_SURFACE_STYLE}
+    >
+      <div className="min-w-0">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <FileArchive className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
+          <span className="truncate font-medium" title={file.name || file.fileId}>
+            {file.name || file.fileId || 'file'}
+          </span>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="min-h-9 rounded-[var(--pfm-radius-control,8px)] text-[13px] [@media(pointer:coarse)]:min-h-11"
-          disabled={downloading || !file.fileId}
-          onClick={onDownload}
-          title="파일 다운로드"
-        >
-          {downloading ? <Loader2 className="mr-1 h-3 w-3 animate-spin motion-reduce:animate-none" /> : <Download className="mr-1 h-3 w-3" />}
-          받기
-        </Button>
+        <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs text-[var(--pfm-text-muted,#64748b)]">
+          <span>{file.type}</span>
+          {file.fieldName && <span>{file.fieldName}</span>}
+          {file.timestep !== undefined && file.timestep !== null && <span>timestep {file.timestep}</span>}
+          {'sizeBytes' in file && <span>{formatBytes(file.sizeBytes)}</span>}
+        </div>
       </div>
-      {downloadError != null && (
-        <ApiErrorNotice error={downloadError} title="기본 파일 다운로드 실패" compact />
-      )}
     </div>
   );
 }
@@ -192,11 +166,6 @@ export function ResultExplorerPanel({
     selectedField,
     setPreferredField,
   });
-  const {
-    downloadStatesByFileId,
-    downloadFile,
-  } = useResultDownload({ resultId });
-
   const resultSummary = makeResultSummary(resultId ?? '', detail, initialResult);
   const resultStatusMeta = resultSummary ? RESULT_STATUS_META[resultSummary.status] : null;
   const ResultStatusIcon = resultStatusMeta?.Icon;
@@ -210,26 +179,18 @@ export function ResultExplorerPanel({
   useEffect(() => {
     if (!detail) return;
 
-    const logExcerpt = typeof detail.summary.logExcerpt === 'string'
-      ? detail.summary.logExcerpt.trim()
-      : '';
     const basicExcerpt = typeof detail.summary.basicExcerpt === 'string'
       ? detail.summary.basicExcerpt.trim()
       : '';
-    const sections = [
-      logExcerpt ? `# Log excerpt\n${logExcerpt}` : '',
-      basicExcerpt ? `# BASIC excerpt\n${basicExcerpt}` : '',
-    ].filter(Boolean);
-
-    if (sections.length === 0) return;
+    if (!basicExcerpt) return;
 
     setRecentSimulationFile({
       simulationId: detail.simulationId,
       resultId: detail.resultId,
       fileId: `${detail.resultId}:excerpt`,
-      name: 'Result Explorer excerpts',
+      name: 'Result Explorer BASIC excerpt',
       source: 'result-excerpt',
-      content: sections.join('\n\n'),
+      content: `# BASIC excerpt\n${basicExcerpt}`,
       metadata: {
         resultStatus: detail.status,
         fileCount: detail.files.length,
@@ -396,6 +357,10 @@ export function ResultExplorerPanel({
           )}
         </section>
 
+        <ResultJobInputPreview
+          jobId={resultSummary?.jobId ?? detail?.jobId ?? null}
+        />
+
         <section className="space-y-2.5">
           <h4 className="flex items-center gap-1.5 text-[13px] font-semibold">
             <FileText className="h-3.5 w-3.5 text-muted-foreground" />
@@ -405,26 +370,17 @@ export function ResultExplorerPanel({
             <p className="text-[13px] text-[var(--pfm-text-muted,#64748b)]">상세 응답에 포함된 파일이 없습니다.</p>
           ) : (
             <div className="space-y-1.5">
-              {files.map((file) => {
-                const downloadState = downloadStatesByFileId.get(file.fileId);
-                return (
-                  <FileRow
-                    key={file.fileId}
-                    file={file}
-                    downloading={downloadState?.status === 'pending'}
-                    downloadError={downloadState?.status === 'error'
-                      ? downloadState.error
-                      : undefined}
-                    onDownload={() => void downloadFile(file)}
-                  />
-                );
-              })}
+              {files.map((file) => (
+                <FileSummaryRow
+                  key={file.fileId}
+                  file={file}
+                />
+              ))}
             </div>
           )}
         </section>
 
-        <div className="grid gap-3 lg:grid-cols-2">
-          <ExcerptBlock label="Log excerpt" text={summary.logExcerpt} totalLines={summary.logTotalLines} />
+        <div>
           <ExcerptBlock label="BASIC excerpt" text={summary.basicExcerpt} totalLines={summary.basicTotalLines} />
         </div>
       </CardContent>
