@@ -99,7 +99,10 @@ export function JobLogConsolePanel({
 
     const prependAnchor = prependAnchorRef.current;
     if (prependAnchor) {
-      if (olderLoadVersion <= prependAnchor.olderLoadVersion) return;
+      if (olderLoadVersion <= prependAnchor.olderLoadVersion) {
+        if (!isLoadingOlder) prependAnchorRef.current = null;
+        return;
+      }
 
       viewport.scrollTop = (
         viewport.scrollHeight
@@ -107,7 +110,13 @@ export function JobLogConsolePanel({
         + prependAnchor.scrollTop
       );
       previousScrollTopRef.current = viewport.scrollTop;
-      prependAnchorRef.current = null;
+      prependAnchorRef.current = isLoadingOlder
+        ? {
+            scrollHeight: viewport.scrollHeight,
+            scrollTop: viewport.scrollTop,
+            olderLoadVersion,
+          }
+        : null;
       shouldFollowBottomRef.current = false;
       return;
     }
@@ -116,7 +125,13 @@ export function JobLogConsolePanel({
       viewport.scrollTop = viewport.scrollHeight;
       previousScrollTopRef.current = viewport.scrollTop;
     }
-  }, [data?.loadedSectionCount, data?.log, jobId, olderLoadVersion]);
+  }, [
+    data?.loadedSectionCount,
+    data?.log,
+    isLoadingOlder,
+    jobId,
+    olderLoadVersion,
+  ]);
 
   const requestOlderLogs = useCallback(() => {
     const viewport = viewportRef.current;

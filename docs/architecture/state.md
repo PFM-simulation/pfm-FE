@@ -206,10 +206,11 @@ Job monitor는 HTTP polling만 사용한다. Canonical snapshot은 `GET /jobs/{j
 | loading/following | empty/following | Lab Job ID가 아직 없거나 조회 가능 section이 없음 | `409 LAB_JOB_ID_REQUIRED`, 또는 연속 두 번의 count `0` | section endpoint를 호출하지 않고 0줄 ready snapshot 표시; active Job은 다음 3초 tick 유지 |
 | following | following | active Job의 이전 조회 완료 + 3초 | 동일 Job generation, in-flight 없음, current cursor 존재 | cursor batch의 ordered `append.content`를 현재 section 아래에 그대로 붙이고 다음 completion-based timer 예약 |
 | following | following | cursor 응답 `has_more=true` | non-null·미방문 `next_cursor`, 최대 100 batch | 3초를 기다리지 않고 backlog를 즉시 drain한 뒤 한 번만 view model 게시 |
-| following | resync | `reset=true`, `complete|section` event, append `complete=true`, cursor 단절 | 동일 Job generation | reset이면 cache를 비우고 count → 최신 section 후보 → count strict snapshot으로 복구; 최신 index가 증가했으면 누락된 큰 번호 section을 오름차순 보충 |
+| following | resync | `reset=true`, `complete|section` event, append `complete=true`, cursor 단절 | 동일 Job generation | reset이면 cache를 비우고 count → 최신 section 후보 → count strict snapshot으로 복구; 최신 index가 증가했으면 마지막 표시 index 다음부터 누락 section을 오름차순 요청하고 응답마다 view model 게시 |
 | ready/following | loading/replaced | 사용자가 현재 session의 다른 Job 선택 | option이 공유 Job snapshot 또는 current workflow fallback에 존재 | 이전 generation 요청 취소, 선택 Job cache hydrate 후 fresh 조회 |
-| ready/following | loading-older | viewport가 맨 위 + 과거 section 존재 | 현재 최소 section index `>0` | 현재 최소 index보다 하나 작은 section부터 번호를 감소시키며 API line 합계 50 이상까지 cache/API 순차 조립 |
-| loading-older | ready/following | 과거 window 성공 | 동일 Job generation | 과거 원문 prepend, scroll-height 차이로 anchor 보존 |
+| ready/following | loading-older | viewport가 맨 위 + 과거 section 존재 | 현재 최소 section index `>0` | 현재 최소 index보다 하나 작은 section부터 번호를 감소시키며 API line 합계 50 이상까지 순차 요청 |
+| loading-older | loading-older | 과거 section 한 건 성공 | 동일 Job generation, stable section index | 응답 즉시 cache/view model에 prepend하고 증가한 높이만큼 scroll anchor 누적 보정 |
+| loading-older | ready/following | 과거 50줄 window 성공 | 동일 Job generation | 마지막 응답을 반영한 상태에서 loading 종료, 다음 과거 index 여부 갱신 |
 | loading/following | error | current section/count/cursor HTTP·contract 오류 | abort가 아닌 현재 generation 오류 | 마지막 cache view와 수동 refresh 유지; active Job은 다음 3초 tick 예약 |
 | loading/loading-older | ready/following + older-error | 초기 또는 추가 과거 section 오류 | count-stable 최신 section이 ready이고 abort가 아닌 현재 generation 오류 | 조회한 최신·연속 원문과 follow 상태를 유지하고 상단 overlay retry 제공 |
 | older-error | loading-older | 사용자가 다시 시도 | 같은 Job과 더 작은 과거 section index 존재 | 실패한 50줄 window를 다시 요청 |
@@ -226,8 +227,9 @@ index로 보존한다. Count와 current snapshot이 원자적이지 않으므로
 ready로 게시하지 않고 bootstrap을 최대 두 번 다시 시작한다. 같은 ID의 낮은 revision snapshot은 더
 최신인 cache 본문을 덮지 않는다. Count-stable한 최신 section은 즉시 snapshot ready로 게시하며, 50줄
 과거 보강 중 실패하면 최신 section부터 연속으로 확보된 cache는 표시와 cursor polling에 유지한다. Runtime polling에서 최신 index가 증가하면
-이전 최신 index 다음 번호부터 새 최신 index까지 누락 section을 오름차순으로 조회하고 cache와 화면의
-맨 아래에 연결한다.
+마지막 UI 표시 index 다음 번호부터 새 최신 index까지 누락 section을 오름차순으로 조회하고, 각 응답 직후
+표시 index와 view model을 한 단계씩 전진시킨다. Forward gap 중단 시 이미 게시한 원문은 유지하지만 확인된
+전체 section 수에 도달하기 전에는 cursor를 사용하지 않고 다음 snapshot으로 이어서 복구한다.
 Active Job의 후속 tick은 current cursor로 update batch를 읽고 `append` event만 배열 순서대로
 원문 끝에 적용한다. `content`의 선행 newline은 그대로 보존한다. Append의 `complete=true` 전환은
 section count 재조회 대상으로 처리한다. `complete|section` event의 전체

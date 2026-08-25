@@ -251,6 +251,21 @@ export function useJobLog({
           readSectionCount,
           readSection,
           isJobLogUnavailableError,
+          () => {
+            if (
+              controller.signal.aborted
+              || requestGenerationRef.current !== generation
+            ) return;
+
+            setState(current => ({
+              ...current,
+              data: readJobLogViewModel(cache),
+              error: null,
+              isLoading: false,
+              isRefreshing: true,
+              hasOlder: hasOlderJobLogSections(cache),
+            }));
+          },
         );
         snapshotOlderError = snapshotResult.olderError;
       }
@@ -431,10 +446,30 @@ export function useJobLog({
 
         const beforeSectionCount =
           readJobLogViewModel(cache)?.loadedSectionCount ?? 0;
+        let publishedSectionCount = beforeSectionCount;
         const loadedWindow = await loadJobLogLineWindow(
           cache,
           nextOlderSectionIndex,
           readSection,
+          () => {
+            if (
+              controller.signal.aborted
+              || requestGenerationRef.current !== generation
+            ) return;
+
+            const data = readJobLogViewModel(cache);
+            const nextSectionCount = data?.loadedSectionCount ?? 0;
+            if (nextSectionCount <= publishedSectionCount) return;
+            publishedSectionCount = nextSectionCount;
+            setState(current => ({
+              ...current,
+              data,
+              olderError: null,
+              isLoadingOlder: true,
+              hasOlder: hasOlderJobLogSections(cache),
+              olderLoadVersion: current.olderLoadVersion + 1,
+            }));
+          },
         );
         if (!loadedWindow) {
           throw new Error('job log section indices changed while loading older logs.');
@@ -454,8 +489,6 @@ export function useJobLog({
           olderError: null,
           isLoadingOlder: false,
           hasOlder: hasOlderJobLogSections(cache),
-          olderLoadVersion: current.olderLoadVersion
-            + (didLoadOlderSections ? 1 : 0),
         }));
         return didLoadOlderSections;
       })
