@@ -6,14 +6,55 @@ import {
   useState,
   type KeyboardEvent,
 } from 'react';
+import {
+  Atom,
+  Axis3d,
+  CircleDot,
+  CircleHelp,
+  Cuboid,
+  FileOutput,
+  Gauge,
+  Grid3X3,
+  Hexagon,
+  Layers3,
+  Move3d,
+  Settings2,
+  Thermometer,
+  Waves,
+  type LucideIcon,
+} from 'lucide-react';
 
-import { cn } from '@/lib/utils';
-
-import { createParameterCategoryDictionary } from './parameterCategories';
+import {
+  createParameterCategoryDictionary,
+  type ParameterCategoryId,
+  UNCATEGORIZED_PARAMETER_CATEGORY_ID,
+} from './parameterCategories';
+import styles from './ParameterSectionTabs.module.css';
 
 const PHASE_COUNT_INPUT_NAME = 'NPHAT';
 
 export const PARAMETER_INPUT_SETUP_SECTION_ID = 'input-setup';
+
+const PARAMETER_CATEGORY_ICON_DICTIONARY = {
+  'elements-composition': Atom,
+  phases: Layers3,
+  grains: Hexagon,
+  nucleation: CircleDot,
+  'process-conditions': Gauge,
+  'domain-grid': Grid3X3,
+  'phase-field-parameters': Waves,
+  anisotropy: Axis3d,
+  thermodynamics: Thermometer,
+  diffusion: Move3d,
+  'molar-volumes': Cuboid,
+  'output-configuration': FileOutput,
+} satisfies Readonly<Record<ParameterCategoryId, LucideIcon>>;
+
+const PARAMETER_SECTION_ICON_DICTIONARY: ReadonlyMap<string, LucideIcon> = new Map([
+  [PARAMETER_INPUT_SETUP_SECTION_ID, Settings2],
+  ...Object.entries(PARAMETER_CATEGORY_ICON_DICTIONARY),
+  [UNCATEGORIZED_PARAMETER_CATEGORY_ID, CircleHelp],
+]);
 
 interface ParameterSectionSource {
   inputName: string;
@@ -22,7 +63,6 @@ interface ParameterSectionSource {
 
 export interface ParameterSectionTabItem {
   id: string;
-  numberLabel: string;
   label: string;
   detail?: string;
 }
@@ -62,15 +102,11 @@ export function useParameterSectionNavigation(
     return [
       {
         id: PARAMETER_INPUT_SETUP_SECTION_ID,
-        numberLabel: '01',
         label: language === 'ko' ? '입력 설정' : 'Input setup',
         detail: language === 'ko' ? '템플릿 · TDB · 파일' : 'Template · TDB · File',
       },
       ...parameterGroups.map(category => ({
         id: category.id,
-        numberLabel: category.number === null
-          ? '-'
-          : String(category.number).padStart(2, '0'),
         label: category.label[language],
         detail: language === 'ko'
           ? `${category.parameters.length}개`
@@ -120,7 +156,52 @@ export function ParameterSectionTabs({
   ariaLabel,
   onSectionChange,
 }: ParameterSectionTabsProps) {
+  const tabListRef = useRef<HTMLDivElement>(null);
   const tabRefs = useRef(new Map<string, HTMLButtonElement>());
+
+  useEffect(() => {
+    const tabList = tabListRef.current;
+    if (!tabList) return;
+
+    const scrollTabsFromVerticalWheel = (event: WheelEvent) => {
+      if (
+        event.ctrlKey
+        || event.deltaY === 0
+        || Math.abs(event.deltaY) <= Math.abs(event.deltaX)
+      ) {
+        return;
+      }
+
+      const maximumScrollLeft = tabList.scrollWidth - tabList.clientWidth;
+      if (maximumScrollLeft <= 0) return;
+
+      const horizontalDelta = event.deltaMode === WheelEvent.DOM_DELTA_LINE
+        ? event.deltaY * 16
+        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+          ? event.deltaY * tabList.clientWidth
+          : event.deltaY;
+      const canScrollInWheelDirection = horizontalDelta > 0
+        ? tabList.scrollLeft < maximumScrollLeft
+        : horizontalDelta < 0 && tabList.scrollLeft > 0;
+
+      // At either horizontal edge, keep the default vertical page scroll.
+      if (!canScrollInWheelDirection) return;
+
+      event.preventDefault();
+      tabList.scrollLeft = Math.min(
+        maximumScrollLeft,
+        Math.max(0, tabList.scrollLeft + horizontalDelta),
+      );
+    };
+
+    tabList.addEventListener('wheel', scrollTabsFromVerticalWheel, {
+      passive: false,
+    });
+
+    return () => {
+      tabList.removeEventListener('wheel', scrollTabsFromVerticalWheel);
+    };
+  }, []);
 
   const activateSectionAtIndex = (index: number) => {
     const nextSection = sections[index];
@@ -152,15 +233,17 @@ export function ParameterSectionTabs({
   };
 
   return (
-    <div className="min-w-0 overflow-hidden rounded-t-[var(--pfm-radius-panel,12px)] border-b border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-2 py-1 [@media(pointer:fine)]:pt-2 sm:px-3">
+    <div className={styles.navigation}>
       <div
+        ref={tabListRef}
         role="tablist"
         aria-label={ariaLabel}
         aria-orientation="horizontal"
-        className="flex w-full max-w-full flex-nowrap gap-1.5 overflow-x-auto overflow-y-hidden overscroll-x-contain [-ms-overflow-style:none] [scrollbar-width:none] hover:[scrollbar-width:thin] [&::-webkit-scrollbar]:hidden hover:[&::-webkit-scrollbar]:block hover:[&::-webkit-scrollbar]:h-1.5"
+        className={styles.tabList}
       >
         {sections.map((section, index) => {
           const isActive = section.id === activeSectionId;
+          const SectionIcon = PARAMETER_SECTION_ICON_DICTIONARY.get(section.id) ?? CircleHelp;
 
           return (
             <button
@@ -179,34 +262,17 @@ export function ParameterSectionTabs({
               aria-controls={getParameterSectionPanelId(idPrefix, section.id)}
               tabIndex={isActive ? 0 : -1}
               title={section.detail ? `${section.label} · ${section.detail}` : section.label}
-              className={cn(
-                'group inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-[var(--pfm-radius-control,0.5rem)] border px-2 py-0 text-left transition-colors',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)] focus-visible:ring-offset-2',
-                '[@media(pointer:coarse)]:h-11',
-                isActive
-                  ? 'border-[var(--pfm-primary,#07539a)] bg-[var(--pfm-primary,#07539a)] text-white shadow-sm'
-                  : 'border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#132238)] hover:border-[var(--pfm-primary,#07539a)] hover:bg-[var(--pfm-surface-subtle,#f7f9fc)]',
-              )}
+              className={styles.tabTrigger}
               onClick={() => onSectionChange(section.id)}
               onKeyDown={event => handleTabKeyDown(event, index)}
             >
-              <span
-                className={cn(
-                  'font-mono text-[0.6875rem] font-bold tabular-nums',
-                  isActive ? 'text-white' : 'text-[var(--pfm-primary,#07539a)]',
-                )}
+              <SectionIcon
+                className={styles.tabIcon}
                 aria-hidden="true"
-              >
-                {section.numberLabel}
-              </span>
-              <span className="max-w-32 truncate text-xs font-semibold">{section.label}</span>
+              />
+              <span className={styles.tabLabel}>{section.label}</span>
               {section.detail && (
-                <span
-                  className={cn(
-                    'text-[0.625rem] tabular-nums',
-                    isActive ? 'text-white/75' : 'text-[var(--pfm-text-muted,#64748b)]',
-                  )}
-                >
+                <span className={styles.detailLabel}>
                   {section.detail}
                 </span>
               )}

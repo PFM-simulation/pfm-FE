@@ -20,20 +20,24 @@
 }
 
 .visualizationView {
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
 }
 
 .visualizationCanvas {
-  height: 100%;
+  min-width: 0;
   min-height: 0;
+  flex: 1 1 auto;
   overflow: hidden;
   background: #050b14;
 }
 
 .emptyVisualization {
   display: flex;
-  height: 100%;
+  min-width: 0;
   min-height: 0;
+  flex: 1 1 auto;
   align-items: center;
   justify-content: center;
   padding: 24px;
@@ -75,13 +79,6 @@
   line-height: 1.55;
 }
 
-.emptyAction {
-  min-height: var(--pfm-control-height, 36px) !important;
-  margin-top: 18px;
-  border-radius: var(--pfm-radius-control, 8px) !important;
-  font-size: var(--pfm-font-size-md, 14px) !important;
-}
-
 .resultView {
   overflow-x: hidden;
   overflow-y: auto;
@@ -93,12 +90,6 @@
   width: 100%;
   min-width: 0;
   min-height: 100%;
-}
-
-@media (pointer: coarse) {
-  .emptyAction {
-    min-height: var(--pfm-touch-target, 44px) !important;
-  }
 }
 
 @media (max-width: 599px) and (orientation: portrait) {
@@ -137,7 +128,4 @@
     font-size: var(--pfm-font-size-xs, 12px);
   }
 
-  .emptyAction {
-    margin-top: 10px;
-  }
 }

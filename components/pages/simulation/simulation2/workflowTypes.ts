@@ -48,8 +48,10 @@ export interface ChatMessage {
   role: 'user' | 'assistant' | 'system';
   content: string;
   timestamp: Date;
+  /** Client-to-API transport state. A persisted API message is always sent. */
   deliveryStatus?: 'sending' | 'sent' | 'failed';
   deliveryError?: string;
+  /** API-owned LLM worker lifecycle, independent from transport delivery. */
   processingStatus?: 'pending' | 'completed' | 'failed';
   processingTimedOut?: boolean;
   assistantResponseMissing?: boolean;

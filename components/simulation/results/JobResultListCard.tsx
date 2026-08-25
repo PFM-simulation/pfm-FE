@@ -66,6 +66,8 @@ interface JobResultListCardProps {
   selectedResultId?: string | null;
   selectedJobId?: string | null;
   resultSyncFeedback?: JobResultSyncFeedback | null;
+  // Narrow workbench context panels use a vertical summary instead of the wide table.
+  compact?: boolean;
   // true 면 Card / CardHeader / CardContent 래퍼 없이 본문만 렌더한다.
   // 통합 탭 카드 (WorkspaceTabsCard) 안에서 사용한다.
   bare?: boolean;
@@ -134,6 +136,7 @@ function JobResultListCardContent({
   selectedResultId = null,
   selectedJobId = null,
   resultSyncFeedback = null,
+  compact = false,
   bare = false,
 }: JobResultListCardProps & { jobResults: SimulationJobResultsState }) {
   const { t } = useOptionalLanguage();
@@ -205,6 +208,200 @@ function JobResultListCardContent({
           </CardTitle>
         </CardHeader>
         <CardContent>{emptyBody}</CardContent>
+      </Card>
+    );
+  }
+
+  if (compact) {
+    const compactBody = (
+      <div className="min-w-0 space-y-2 text-[var(--pfm-text,#0f172a)]">
+        <div className="flex min-w-0 items-center gap-1">
+          <div className="min-w-0 flex-1">{simulationTitleRow}</div>
+          {refreshButton}
+        </div>
+
+        {error && (
+          <Alert variant="destructive" className="min-w-0 py-2">
+            <AlertCircle className="h-4 w-4" />
+            <AlertDescription className="min-w-0 break-words text-[13px]">{error}</AlertDescription>
+          </Alert>
+        )}
+
+        {jobsLoading && (!jobs || jobs.length === 0) && (
+          <div className="flex items-center justify-center gap-2 py-4 text-[13px] text-[var(--pfm-text-muted,#64748b)]">
+            <Loader2 className="h-4 w-4 animate-spin text-muted-foreground motion-reduce:animate-none" />
+            <span>{t('simulation2.jobResults.loadingTasks')}</span>
+          </div>
+        )}
+
+        {!jobsLoading && jobs && jobs.length === 0 && (
+          <p className="text-[13px] text-[var(--pfm-text-muted,#64748b)]">
+            {t('simulation2.jobResults.noTasks')}
+          </p>
+        )}
+
+        {jobs && jobs.length > 0 && (
+          <ul className="min-w-0 space-y-1.5">
+            {jobs.map((job) => {
+              const jobMeta = JOB_STATUS_META[job.status];
+              const JobStatusIcon = jobMeta.Icon;
+              const result = resultsByJobId.get(job.jobId) ?? null;
+              const resultMeta = result ? RESULT_STATUS_META[result.status] : null;
+              const ResultStatusIcon = resultMeta?.Icon;
+              const feedbackState = resultSyncFeedback?.jobId === job.jobId
+                ? resultSyncFeedback.state
+                : null;
+              const isResultSelected = !!result && selectedResultId === result.resultId;
+              const isJobSelected = selectedJobId === job.jobId
+                || (selectedJobId === null && isResultSelected);
+              const canSelectJob = !!onSelectJob && !actionsDisabled;
+              const canSelectResult = !!result && !!onSelectResult;
+              const canOpenFeedbackForJob = canOpenFeedbackSheet
+                && !!onOpenFeedbackSheet
+                && isTerminalJobStatus(job.status);
+              const selectJobTitle = canSelectJob
+                ? t('simulation2.jobResults.selectJob')
+                : actionsDisabled
+                  ? t('simulation2.jobResults.requestPending')
+                  : t('simulation2.jobResults.selectJobUnavailable');
+              const selectResultTitle = canSelectResult
+                ? t('simulation2.jobResults.selectResult')
+                : t('simulation2.jobResults.selectResultUnavailable');
+              const noResultReason = feedbackState === 'syncing'
+                ? t('simulation2.jobResults.resultSyncing')
+                : t(getNoResultReasonKey(job.status, feedbackState));
+              const cancelActionTitle = actionsDisabled
+                ? t('simulation2.jobResults.requestPending')
+                : t('simulation2.jobResults.cancelJob');
+
+              return (
+                <li
+                  key={job.jobId}
+                  className="min-w-0 overflow-hidden rounded-[var(--pfm-radius-control,8px)] border"
+                  style={isJobSelected
+                    ? {
+                        ...RESULT_SURFACE_STYLE,
+                        backgroundColor: 'var(--pfm-primary-soft, #e0e7ff)',
+                      }
+                    : RESULT_SURFACE_STYLE}
+                >
+                  <div className="flex min-w-0 items-start gap-1 px-2.5 py-2">
+                    <button
+                      type="button"
+                      className="min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#1e3a5f)] disabled:cursor-not-allowed"
+                      disabled={!canSelectJob}
+                      aria-pressed={isJobSelected}
+                      onClick={() => onSelectJob?.(job)}
+                      title={`${job.title || job.jobId}: ${selectJobTitle}`}
+                    >
+                      <span className={`block truncate text-[13px] font-semibold ${job.title ? '' : 'font-mono'}`}>
+                        {job.title || job.jobId.slice(0, 12)}
+                      </span>
+                      <span className="mt-1 flex min-w-0 items-center gap-1.5">
+                        <PfmStatusPill
+                          label={t(jobMeta.labelKey)}
+                          tone={getJobStatusTone(job.status)}
+                          icon={JobStatusIcon}
+                          animated={job.status === 'running'}
+                        />
+                        <span className="min-w-0 truncate text-[11px] text-[var(--pfm-text-muted,#64748b)]">
+                          {formatRelativeTime(job.submittedAt)}
+                        </span>
+                      </span>
+                    </button>
+
+                    <div className="flex shrink-0 items-center gap-0.5">
+                      {canOpenFeedbackForJob && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 rounded-[var(--pfm-radius-control,8px)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                          onClick={() => onOpenFeedbackSheet?.(job.jobId)}
+                          title={t('simulation2.jobResults.openFeedback')}
+                          aria-label={t('simulation2.jobResults.openFeedback')}
+                        >
+                          <FileSpreadsheet className="h-3.5 w-3.5 text-[var(--pfm-status-success,#166a4f)]" />
+                        </Button>
+                      )}
+                      {isCancellableJobStatus(job.status) && onCancelJob && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 rounded-[var(--pfm-radius-control,8px)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                          onClick={() => onCancelJob(job.jobId)}
+                          disabled={actionsDisabled}
+                          title={cancelActionTitle}
+                          aria-label={cancelActionTitle}
+                        >
+                          <StopCircle className="h-3.5 w-3.5 text-[var(--pfm-status-danger,#b23b47)]" />
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="min-w-0 border-t px-2.5 py-1.5" style={RESULT_SUBTLE_SURFACE_STYLE}>
+                    {result && resultMeta && ResultStatusIcon ? (
+                      <button
+                        type="button"
+                        disabled={!canSelectResult}
+                        aria-pressed={isResultSelected}
+                        onClick={() => onSelectResult?.(result)}
+                        title={`${result.resultId}: ${selectResultTitle}`}
+                        className="flex min-h-8 w-full min-w-0 items-center gap-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#1e3a5f)] disabled:cursor-default [@media(pointer:coarse)]:min-h-11"
+                      >
+                        <PfmStatusPill
+                          label={t(resultMeta.labelKey)}
+                          tone={getResultStatusTone(result.status)}
+                          icon={ResultStatusIcon}
+                        />
+                        <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-[var(--pfm-text-muted,#64748b)]">
+                          {result.resultId.slice(0, 12)}
+                        </span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!canSelectJob || feedbackState === 'syncing'}
+                        onClick={() => onSelectJob?.(job)}
+                        title={noResultReason}
+                        className="flex min-h-8 w-full min-w-0 items-center gap-1.5 text-left text-xs text-[var(--pfm-text-muted,#64748b)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#1e3a5f)] disabled:cursor-not-allowed [@media(pointer:coarse)]:min-h-11"
+                      >
+                        {feedbackState === 'syncing' ? (
+                          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin motion-reduce:animate-none" />
+                        ) : (
+                          <MinusCircle className="h-3.5 w-3.5 shrink-0" />
+                        )}
+                        <span className="min-w-0 truncate">
+                          {feedbackState === 'syncing'
+                            ? t('simulation2.jobResults.resultSyncing')
+                            : feedbackState === 'empty'
+                              ? t('simulation2.jobResults.resultNone')
+                              : t('simulation2.jobResults.resultCheck')}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    );
+
+    if (bare) return compactBody;
+
+    return (
+      <Card className="min-w-0 shadow-none" style={RESULT_SURFACE_STYLE}>
+        <CardHeader className="p-4 md:p-5">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <PlayCircle className="h-4 w-4" />
+            {t('simulation2.jobResults.cardTitle')}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="min-w-0 p-4 pt-0 md:p-5 md:pt-0">
+          {compactBody}
+        </CardContent>
       </Card>
     );
   }

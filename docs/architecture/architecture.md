@@ -2,7 +2,7 @@
 
 ## 문서 목적과 기준
 
-이 문서는 `pfm-FE` 저장소가 실제로 소유하는 런타임 경계, 의존성 방향, 인증 및 외부 연동 방식을 설명하는 프로젝트 기준 문서다. 백엔드의 전체 계약은 사용자 관리 참고자료인 [API 서버 명세](../../.codex/ref_docs/api-server-api-specification.md)를 따른다. 이 문서와 참고자료가 다르면 프런트엔드 구현 여부는 현재 소스가, upstream 계약은 참고자료가 기준이다. 현재 frontend runtime은 PFM 연동에 HTTP만 사용하며 참고자료의 Trame/WebSocket 계약은 레거시로 소비하지 않는다.
+이 문서는 `pfm-FE` 저장소가 실제로 소유하는 런타임 경계, 의존성 방향, 인증 및 외부 연동 방식을 설명하는 프로젝트 기준 문서다. 백엔드의 전체 계약은 사용자 관리 참고자료인 [API 서버 명세](../../.codex/ref_docs/API_specification.md)를 따른다. 이 문서와 참고자료가 다르면 프런트엔드 구현 여부는 현재 소스가, upstream 계약은 참고자료가 기준이다. 현재 frontend runtime은 PFM 연동에 HTTP만 사용하며 참고자료의 Trame/WebSocket 계약은 레거시로 소비하지 않는다.
 
 ## 시스템 요약
 
@@ -166,10 +166,10 @@ UI guard는 가시성과 이동을 제어할 뿐 authorization의 보안 경계�
 
 TanStack Query는 관리자, 실험 dashboard, node monitoring처럼 cache/refetch가 필요한 server state를 담당한다. `/simulation2` workflow의 연속 전이는 page와 feature hook이 관리하고, 복구가 필요한 draft만 Zustand로 저장한다.
 
-`/simulation2`의 session/simulation 목록과 선택 simulation의 Job/Result 목록은 resource별 단일 feature fetch hook이 조회 snapshot을 소유한다. URL과 서버 응답을 workflow state로 복원하는 hydration은 mutation이나 목록 invalidation으로 취급하지 않는다. 여러 화면 소비자는 같은 snapshot을 공유하고, mutation 성공과 terminal Job 전이는 영향받은 resource owner에 한 번만 refresh를 요청한다. Result availability와 최신 Result 선택도 같은 Result 목록 snapshot에서 파생하되 terminal 확인은 현재 `jobId`에 속한 Result만 인정한다. Active simulation 선택은 Job 목록만 먼저 조회하고 초기 Result 목록은 생략하며, Job 복원은 이 hook의 같은 simulation snapshot을 기다려 사용한다. 같은 `resultId`의 detail은 page가 in-flight request와 선택 snapshot을 공유해 Result Explorer와 visualization 진입이 재사용하고, 응답 시점의 session/simulation/result identity가 바뀌었으면 화면 상태에 반영하지 않는다. Viewer용 Result identity는 `visualizableResultId`와 `visualizationResultId`로 의미를 분리하며 둘 다 backend Result UUID다. 별도 visualization/session ID는 생성하거나 Zustand와 browser storage에 저장하지 않는다.
+`/simulation2`의 session/simulation 목록과 선택 simulation의 Job/Result 목록은 resource별 단일 feature fetch hook이 조회 snapshot을 소유한다. URL과 서버 응답을 workflow state로 복원하는 hydration은 mutation이나 목록 invalidation으로 취급하지 않는다. 여러 화면 소비자는 같은 snapshot을 공유하고, mutation 성공과 terminal Job 전이는 영향받은 resource owner에 한 번만 refresh를 요청한다. Result availability, 최신 Result 후보와 Visualization selector option도 같은 Result 목록 snapshot에서 파생하되 terminal 확인은 현재 `jobId`에 속한 Result만 인정한다. Selector draft는 현재 session·Simulation 범위의 비영속 UI state이고 명시적 열기·교체 전에는 viewer source를 바꾸지 않는다. Active simulation 선택은 Job 목록만 먼저 조회하고 초기 Result 목록은 생략하며, Job 복원은 이 hook의 같은 simulation snapshot을 기다려 사용한다. 같은 `resultId`의 detail은 page가 in-flight request와 선택 snapshot을 공유해 Result Explorer와 visualization 진입이 재사용하고, 응답 시점의 session/simulation/result identity가 바뀌었으면 화면 상태에 반영하지 않는다. Viewer용 Result identity는 `visualizableResultId`와 `visualizationResultId`로 의미를 분리하며 둘 다 backend Result UUID다. 별도 visualization/session ID는 생성하거나 Zustand와 browser storage에 저장하지 않는다.
 
 - 인증 token, chat/parameter draft, 새 빈 chat session one-shot handoff와 불확실한 create marker: 탭 범위 `sessionStorage`
-- VTK cache 설정과 언어: `localStorage`
+- VTK cache 설정, 언어와 workbench disclosure preference: `localStorage`
 - VTK XML payload: 메모리 byte-LRU와 IndexedDB persistent cache
 - PFM 도메인 resource: PFM API 서버가 source of truth
 
@@ -180,10 +180,12 @@ TanStack Query는 관리자, 실험 dashboard, node monitoring처럼 cache/refet
 | 외부 시스템 | Adapter/진입점 | 계약과 실패 경계 |
 | --- | --- | --- |
 | PFM API server | `lib/api/*` → `lib/apiClient.ts` → `/api/v1/*` | 외부 명세 기준, proxy 500/502 정규화 |
+| Lab input payload converter | `convertSimulationInputPayload` → `POST /api/v1/simulation-input-payloads` | exact root/nested DTO, dictionary version/count/order와 canonical `inputName`·required exact `actualInputName`을 검증하고 원문은 저장하지 않음 |
 | Lab input preview renderer | `previewSimulationInput` → `POST /api/v1/simulation-input-previews` | canonical `inputName`과 exact `actualInputName`, 실행 옵션으로 `AA_PFM_input.TXT`를 읽기 전용 렌더링; Job/file lifecycle 없음 |
+| Historical Lab solver input | `ResultJobInputPreview`/과거 실행 가져오기 → `getHistoricalJobInputFile` → `GET /api/v1/jobs/{jobId}/input` | API 서버가 소유권과 저장된 Lab mapping을 검증해 반환한 실제 `AA_PFM_input.TXT`만 표시. Job detail의 outbound JSON snapshot과 분리하고 선택 변경 시 stale request를 abort |
 | Job monitor HTTP polling | `useJobMonitorSession.ts` → `lib/api/jobs.ts` | 3초마다 events `sync=true` → detail `sync=false`를 순차 조회하고 terminal에서 Result/Simulation을 수렴 |
 | Direct VTK result | Result 화면/Admin → `lib/api/results.ts` → `VtkResultViewer` | Result detail/fields/files/timesteps/content를 읽고 PVTR/VTR을 browser vtk.js로 렌더링. Active Job metadata는 10초 polling하고 terminal에서 final fresh read |
-| Lab Job log tail | `JobLogContextPanel.tsx` → `useJobLog.ts` → `lib/api/jobs.ts` | 결과 sidebar 마지막에서 선택 Result Job을 우선해 최근 100줄을 5초 간격으로 순차 조회하고 browser storage에는 저장하지 않음 |
+| Lab Job log | `JobLogTargetSelect.tsx`/`JobLogConsolePanel.tsx` → `useJobLog.ts`/`jobLogMemoryCache.ts` → `lib/api/jobs.ts` | 현재 session에서 선택한 Job의 가장 큰 최신 section 후보를 `total_sections`와 count-stable하게 bootstrap한 뒤 active 상태에서는 opaque cursor를 요청 완료 3초 후 조회한다. `section=0`은 가장 오래되며 더 큰 최신 index가 확인되면 누락 section을 오름차순 보충한다. `append` 원문은 최신 `section_id` cache 아래에 붙이고 backlog는 즉시 drain하며 reset·section 전환은 strict snapshot으로 재동기화한다 |
 | Lab health | `/api/health` | 5초 timeout, JSON object가 아니면 502 |
 | PyCalphad | `/api/phase-calculator/*` → Python | 120초 process timeout, 입력/출력 크기 제한 |
 | Gemini | `/api/chat` | `GEMINI_API_KEY`, JSON 응답 강제, 레거시 전용 |

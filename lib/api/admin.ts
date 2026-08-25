@@ -2,14 +2,12 @@ import { apiRequest } from '../apiClient';
 import {
   encodePathSegment,
   withQuery,
-  type BinaryDownload,
 } from './http';
 import {
   cancelJob as cancelJobApi,
   type CancelJobResponse,
 } from './jobs';
 import {
-  downloadResultFile as downloadResultFileApi,
   getResult as getResultApi,
   type ListResultFieldFilesParams,
   listResultFieldFiles as listResultFieldFilesApi,
@@ -183,8 +181,6 @@ export interface ListAdminSimulationsParams {
   size?: number;
 }
 
-export type ResultFileDownload = BinaryDownload;
-
 export const buildAdminQueryKeys = {
   root: ['pfm', 'v2'] as const,
   systemHealth: () => ['pfm', 'v2', 'system', 'health'] as const,
@@ -335,12 +331,4 @@ export function listResultFieldFiles(
   params: ListResultFieldFilesParams = {},
 ): Promise<ResultFieldFilesResponse> {
   return listResultFieldFilesApi(resultId, fieldName, params);
-}
-
-export async function downloadResultFile(
-  resultId: string,
-  fileId: string,
-  fallbackFilename = fileId,
-): Promise<ResultFileDownload> {
-  return downloadResultFileApi(resultId, fileId, fallbackFilename);
 }

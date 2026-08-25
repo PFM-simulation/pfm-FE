@@ -113,6 +113,8 @@ export interface ListChatSessionsResponse {
   total: number;
 }
 
+export type ListChatSessionsRequestOptions = Partial<Pick<ApiRequestOptions, 'signal'>>;
+
 export interface ListChatSessionMessagesResponse {
   items: ChatMessage[];
 }
@@ -129,7 +131,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function parseChatMessage(
   message: unknown,
   responseField: string,
-  options: { missingStatusFallback?: ChatMessageProcessingStatus } = {},
 ): ChatMessage {
   if (!isRecord(message)) {
     throw new Error(`${responseField} must be a chat message object.`);
@@ -137,12 +138,7 @@ function parseChatMessage(
   const messageId = message.messageId;
   const role = message.role;
   const content = message.content;
-  // Some deployed legacy read-only history responses omit processing status.
-  // Use a collection-level fallback only when surrounding rows prove that the
-  // turn is terminal; POST responses and ambiguous trailing users stay strict.
-  const status = message.status === undefined && options.missingStatusFallback
-    ? options.missingStatusFallback
-    : message.status;
+  const status = message.status;
   const createdAt = message.createdAt;
   if (typeof messageId !== 'string' || !messageId.trim()) {
     throw new Error(`${responseField}.messageId must be a non-empty string.`);
@@ -177,45 +173,15 @@ function parseChatMessage(
   };
 }
 
-function inferLegacyHistoryStatus(
-  items: unknown[],
-  messageIndex: number,
-): ChatMessageProcessingStatus | undefined {
-  const message = items[messageIndex];
-  if (!isRecord(message) || message.status !== undefined) return undefined;
-
-  if (message.role === 'assistant' || message.role === 'system') {
-    return 'completed';
-  }
-  if (message.role !== 'user') return undefined;
-
-  // A later assistant or user row proves that this legacy user turn no longer
-  // owns the active processing slot. A trailing user without status remains
-  // ambiguous and must not be normalized to completed, which would stop polls.
-  for (let index = messageIndex + 1; index < items.length; index += 1) {
-    const nextMessage = items[index];
-    if (!isRecord(nextMessage)) continue;
-    if (nextMessage.role === 'assistant' || nextMessage.role === 'user') {
-      return 'completed';
-    }
-  }
-
-  return undefined;
-}
-
 function parseChatMessageListResponse(
   response: unknown,
 ): ListChatSessionMessagesResponse {
   if (!isRecord(response) || !Array.isArray(response.items)) {
     throw new Error('chat session messages response.items must be an array.');
   }
-  const items = response.items;
-
   return {
-    items: items.map((message, index) => (
-      parseChatMessage(message, `items[${index}]`, {
-        missingStatusFallback: inferLegacyHistoryStatus(items, index),
-      })
+    items: response.items.map((message, index) => (
+      parseChatMessage(message, `items[${index}]`)
     )),
   };
 }
@@ -245,6 +211,9 @@ function parseSendChatMessageResponse(
   if (assistantMessage !== null && assistantMessage.role !== 'assistant') {
     throw new Error('assistantMessage.role must be assistant.');
   }
+  if (assistantMessage !== null && assistantMessage.status !== 'completed') {
+    throw new Error('assistantMessage.status must be completed when the message is present.');
+  }
   if (userMessage.status === 'pending' && assistantMessage !== null) {
     throw new Error('assistantMessage must be null while userMessage.status is pending.');
   }
@@ -254,6 +223,9 @@ function parseSendChatMessageResponse(
   }
   if (response.simulationDraft !== null && !isRecord(response.simulationDraft)) {
     throw new Error('simulationDraft must be an object or null.');
+  }
+  if (userMessage.status === 'pending' && response.simulationDraft !== null) {
+    throw new Error('simulationDraft must be null while userMessage.status is pending.');
   }
 
   return {
@@ -295,13 +267,17 @@ export interface DeleteChatSessionResponse {
 
 export function listChatSessions(
   params: ListChatSessionsParams = {},
+  options: ListChatSessionsRequestOptions = {},
 ): Promise<ListChatSessionsResponse> {
   const title = params.title?.trim();
   return apiRequest<ListChatSessionsResponse>(withQuery('/api/v1/chat-sessions', {
     title,
     page: params.page,
     size: params.size,
-  }), { cache: 'no-store' });
+  }), {
+    ...options,
+    cache: 'no-store',
+  });
 }
 
 export function createChatSession(body: CreateChatSessionBody): Promise<CreateChatSessionResponse> {

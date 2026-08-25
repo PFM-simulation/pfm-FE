@@ -8,11 +8,130 @@ import {
 } from 'react';
 
 import {
-  downloadResultFile,
   getResult,
   type ResultDetail,
   type ResultSummary,
 } from '@/lib/api/results';
+import {
+  getHistoricalJobInputFile,
+  type HistoricalJobInputFile,
+  type JobReadRequestOptions,
+} from '@/lib/api/jobs';
+
+export interface ResultJobInputPreviewViewModel {
+  jobId: string;
+  jobTitle: string;
+  jobDescription: string | null;
+  filename: string;
+  content: string;
+  sizeBytes: number;
+}
+
+interface ResultJobInputPreviewHookOptions {
+  jobId: string | null;
+  requestJobInputFile?: (
+    jobId: string,
+    requestOptions?: JobReadRequestOptions,
+  ) => Promise<HistoricalJobInputFile>;
+}
+
+function toResultJobInputPreviewViewModel(
+  inputFile: HistoricalJobInputFile,
+): ResultJobInputPreviewViewModel {
+  return {
+    jobId: inputFile.jobId,
+    jobTitle: inputFile.title,
+    jobDescription: inputFile.description,
+    filename: inputFile.filename,
+    content: inputFile.content,
+    sizeBytes: inputFile.sizeBytes,
+  };
+}
+
+/** Loads the immutable Lab solver input owned by the selected Result's Job. */
+export function useResultJobInputPreview({
+  jobId,
+  requestJobInputFile = getHistoricalJobInputFile,
+}: ResultJobInputPreviewHookOptions) {
+  const [inputFileState, setInputFileState] = useState<{
+    jobId: string;
+    inputFile: ResultJobInputPreviewViewModel;
+  } | null>(null);
+  const [loadingJobId, setLoadingJobId] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<{
+    jobId: string;
+    error: unknown;
+  } | null>(null);
+  const [retrySequence, setRetrySequence] = useState(0);
+  const requestGenerationRef = useRef(0);
+
+  useEffect(() => {
+    const requestGeneration = requestGenerationRef.current + 1;
+    requestGenerationRef.current = requestGeneration;
+    setErrorState(null);
+
+    if (!jobId) {
+      setInputFileState(null);
+      setLoadingJobId(null);
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    setInputFileState(current => current?.jobId === jobId ? current : null);
+    setLoadingJobId(jobId);
+
+    void requestJobInputFile(jobId, { signal: controller.signal })
+      .then(inputFile => {
+        if (
+          controller.signal.aborted
+          || requestGenerationRef.current !== requestGeneration
+        ) return;
+        if (inputFile.jobId !== jobId) {
+          setErrorState({
+            jobId,
+            error: new Error('Historical Job input response did not match the requested Job.'),
+          });
+          return;
+        }
+
+        setInputFileState({
+          jobId,
+          inputFile: toResultJobInputPreviewViewModel(inputFile),
+        });
+      })
+      .catch(error => {
+        if (
+          controller.signal.aborted
+          || requestGenerationRef.current !== requestGeneration
+        ) return;
+        setErrorState({ jobId, error });
+      })
+      .finally(() => {
+        if (
+          !controller.signal.aborted
+          && requestGenerationRef.current === requestGeneration
+        ) {
+          setLoadingJobId(null);
+        }
+      });
+
+    return () => {
+      requestGenerationRef.current += 1;
+      controller.abort();
+    };
+  }, [jobId, requestJobInputFile, retrySequence]);
+
+  const retry = useCallback(() => {
+    setRetrySequence(sequence => sequence + 1);
+  }, []);
+
+  return {
+    inputFile: inputFileState?.jobId === jobId ? inputFileState.inputFile : null,
+    isLoading: loadingJobId === jobId,
+    error: errorState?.jobId === jobId ? errorState.error : null,
+    retry,
+  };
+}
 
 function getSummaryArray(
   summary: ResultDetail['summary'],
@@ -40,17 +159,6 @@ function pickResultField(fields: string[], currentSelectedField: string | null) 
   if (fields.length === 0) return currentSelectedField;
   if (currentSelectedField && fields.includes(currentSelectedField)) return currentSelectedField;
   return fields.includes('phase') ? 'phase' : fields[0];
-}
-
-function saveBlobDownload(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
 }
 
 interface ResultDetailHookOptions {
@@ -182,51 +290,6 @@ export function useResultDetail({
     detailLoading,
     detailError,
     loadDetail,
-  };
-}
-
-interface ResultDownloadHookOptions {
-  resultId: string | null;
-}
-
-export function useResultDownload({ resultId }: ResultDownloadHookOptions) {
-  const [downloadingFileId, setDownloadingFileId] = useState<string | null>(null);
-  const [basicDownloadError, setBasicDownloadError] = useState<unknown | null>(null);
-  const requestSeqRef = useRef(0);
-
-  useEffect(() => {
-    requestSeqRef.current += 1;
-    setDownloadingFileId(null);
-    setBasicDownloadError(null);
-  }, [resultId]);
-
-  const downloadFile = useCallback(async (
-    file: { fileId: string; name?: string },
-  ) => {
-    const requestSeq = requestSeqRef.current + 1;
-    requestSeqRef.current = requestSeq;
-    if (!resultId || !file.fileId) return;
-
-    setDownloadingFileId(file.fileId);
-    setBasicDownloadError(null);
-    try {
-      const download = await downloadResultFile(resultId, file.fileId, file.name || file.fileId);
-      if (requestSeqRef.current !== requestSeq) return;
-      saveBlobDownload(download.blob, download.filename);
-    } catch (err) {
-      if (requestSeqRef.current !== requestSeq) return;
-      setBasicDownloadError(err);
-    } finally {
-      if (requestSeqRef.current === requestSeq) {
-        setDownloadingFileId(null);
-      }
-    }
-  }, [resultId]);
-
-  return {
-    downloadingFileId,
-    basicDownloadError,
-    downloadFile,
   };
 }
 
