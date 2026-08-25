@@ -211,7 +211,7 @@ Job monitor는 HTTP polling만 사용한다. Canonical snapshot은 `GET /jobs/{j
 | ready/following | loading-older | viewport가 맨 위 + 과거 section 존재 | 현재 최소 section index `>0` | 현재 최소 index보다 하나 작은 section부터 번호를 감소시키며 API line 합계 50 이상까지 cache/API 순차 조립 |
 | loading-older | ready/following | 과거 window 성공 | 동일 Job generation | 과거 원문 prepend, scroll-height 차이로 anchor 보존 |
 | loading/following | error | current section/count/cursor HTTP·contract 오류 | abort가 아닌 현재 generation 오류 | 마지막 cache view와 수동 refresh 유지; active Job은 다음 3초 tick 예약 |
-| loading-older | older-error | 과거 section 오류 | abort가 아닌 현재 generation 오류 | follow 상태를 유지하고 상단 overlay retry 제공 |
+| loading/loading-older | ready/following + older-error | 초기 또는 추가 과거 section 오류 | count-stable 최신 section이 ready이고 abort가 아닌 현재 generation 오류 | 조회한 최신·연속 원문과 follow 상태를 유지하고 상단 overlay retry 제공 |
 | older-error | loading-older | 사용자가 다시 시도 | 같은 Job과 더 작은 과거 section index 존재 | 실패한 50줄 window를 다시 요청 |
 | any open | closed/replaced | panel close 또는 대상 Job 변경 | generation 증가 | timer/request 취소; 새 Job의 memory cache hydrate 또는 empty state |
 
@@ -224,8 +224,8 @@ Job monitor는 HTTP polling만 사용한다. Canonical snapshot은 `GET /jobs/{j
 Module-scoped cache는 Job UUID별 `Map`이고, 가져온 모든 원문을 stable `section_id`와 stable 숫자
 index로 보존한다. Count와 current snapshot이 원자적이지 않으므로 전후 count가 다르면 부분 mapping을
 ready로 게시하지 않고 bootstrap을 최대 두 번 다시 시작한다. 같은 ID의 낮은 revision snapshot은 더
-최신인 cache 본문을 덮지 않는다. 50줄 연속 window 조립이 끝난 cache만 snapshot ready이며, 중간 실패의
-부분 cache는 표시하거나 cursor polling에 사용하지 않는다. Runtime polling에서 최신 index가 증가하면
+최신인 cache 본문을 덮지 않는다. Count-stable한 최신 section은 즉시 snapshot ready로 게시하며, 50줄
+과거 보강 중 실패하면 최신 section부터 연속으로 확보된 cache는 표시와 cursor polling에 유지한다. Runtime polling에서 최신 index가 증가하면
 이전 최신 index 다음 번호부터 새 최신 index까지 누락 section을 오름차순으로 조회하고 cache와 화면의
 맨 아래에 연결한다.
 Active Job의 후속 tick은 current cursor로 update batch를 읽고 `append` event만 배열 순서대로

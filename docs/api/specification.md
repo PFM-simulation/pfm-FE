@@ -617,7 +617,7 @@ Lab의 recent-lines/section/cursor DTO를 strict snake_case로 직접 프록시�
 현재 frontend는 구형 camelCase aggregate DTO를 제거하고 `lib/api/jobs.ts`의
 `getJobLogSection`, `getJobLogUpdates`, `getJobLogSectionCount`로 section snapshot, cursor update,
 count를 직접 읽는다. Adapter는 root DTO와 문서화된 `append` event를 검증하고,
-`useJobLog.ts`가 section 조립·증분 폴링·cache lifecycle을 소유하며
+`jobLogSnapshotService.ts`와 `useJobLog.ts`가 section 조립·증분 폴링·cache lifecycle을 소유하며
 `JobLogConsolePanel.tsx`에는 내부 view model만 전달한다. Recent-lines mode는 호출하지 않는다.
 
 #### `GET /api/v1/jobs/{jobId}/log`
@@ -697,10 +697,12 @@ count를 직접 읽는다. Adapter는 root DTO와 문서화된 `append` event를
   게시하지 않고 count/current부터 최대 두 번 다시 읽는다. 같은 ID의 낮은 revision snapshot은 cache의
   최신 본문을 덮지 않는다. Polling 중 최신 index가 커지면 이전 최신 index 다음 번호부터 새 최신
   index까지 누락된 section을 오름차순으로 조회해 기존 cache 뒤에 연결하고, 최신 section의 append는
-  화면 맨 아래에 반영한다. Bootstrap이 연속된 50줄 window를 조립한 뒤에만 `snapshotReady=true`가
-  되며, 중간 실패로 남은 부분 cache는 view model이나 다음 cursor polling의 시작점으로 사용하지 않는다.
-- 현재 section/count/cursor 갱신 오류와 과거 50줄 추가 로드 오류는 별도 UI 상태다. 과거 로드만
-  실패하면 active Job follow 상태는 유지하고 상단 overlay에서 같은 과거 window를 다시 요청한다.
+  화면 맨 아래에 반영한다. Count-stable한 최신 section을 검증하면 해당 원문은 즉시
+  `snapshotReady=true`로 게시한다. 초기 50줄을 채우는 과거 section 보강이 중간에 실패해도 최신 원문과
+  그때까지 연속으로 조립된 원문은 숨기지 않는다.
+- 현재 section/count/cursor 갱신 오류와 과거 50줄 추가 로드 오류는 별도 UI 상태다. 초기 bootstrap의
+  과거 보강 또는 상단 추가 로드만 실패하면 이미 조회한 로그와 active Job follow 상태는 유지하고 상단
+  overlay에서 같은 과거 window를 다시 요청한다.
 
 #### 오류와 frontend adapter 경계
 
