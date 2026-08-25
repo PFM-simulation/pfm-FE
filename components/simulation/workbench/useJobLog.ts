@@ -121,21 +121,6 @@ async function loadNewerJobLogSectionGap(
   return true;
 }
 
-async function readLatestJobLogSection(
-  totalCompleteSections: number,
-  readSection: ReadSection,
-): Promise<JobLogSectionResponse> {
-  if (totalCompleteSections === 0) return readSection(0);
-
-  try {
-    // A running Job may have one incomplete section after all completed ones.
-    return await readSection(totalCompleteSections);
-  } catch (error) {
-    if (!isJobLogUnavailableError(error)) throw error;
-    return readSection(totalCompleteSections - 1);
-  }
-}
-
 async function synchronizeJobLogSnapshot(
   cache: JobLogMemoryCacheEntry,
   readSectionCount: ReadSectionCount,
@@ -148,8 +133,8 @@ async function synchronizeJobLogSnapshot(
     attempt < JOB_LOG_MAX_SNAPSHOT_ATTEMPTS;
     attempt += 1
   ) {
-    // A section rollover changes the complete count. Reading the count on both
-    // sides prevents pairing a latest section with stale upper bounds.
+    // A section rollover changes the count. Reading the count on both sides
+    // prevents pairing a latest section with stale upper bounds.
     let countBeforeCurrent: number;
     try {
       countBeforeCurrent = await readSectionCount();
@@ -161,20 +146,21 @@ async function synchronizeJobLogSnapshot(
       throw error;
     }
 
-    let currentSection: JobLogSectionResponse;
-    try {
-      currentSection = await readLatestJobLogSection(
-        countBeforeCurrent,
-        readSection,
-      );
-    } catch (error) {
-      if (countBeforeCurrent !== 0 || !isJobLogUnavailableError(error)) throw error;
-
-      const confirmedEmptyCount = await readSectionCount();
+    if (countBeforeCurrent === 0) {
+      let confirmedEmptyCount: number;
+      try {
+        confirmedEmptyCount = await readSectionCount();
+      } catch (error) {
+        if (!isJobLogUnavailableError(error)) throw error;
+        markJobLogSnapshotEmpty(cache);
+        return;
+      }
       if (confirmedEmptyCount !== 0) continue;
       markJobLogSnapshotEmpty(cache);
       return;
     }
+
+    const currentSection = await readSection(countBeforeCurrent - 1);
     const countAfterCurrent = await readSectionCount();
     if (countBeforeCurrent !== countAfterCurrent) continue;
 

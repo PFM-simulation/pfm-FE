@@ -201,9 +201,9 @@ Job monitor는 HTTP polling만 사용한다. Canonical snapshot은 `GET /jobs/{j
 
 | From | To | Trigger | Validator | Side effect |
 | --- | --- | --- | --- | --- |
-| closed | loading | panel open + 대상 Job 존재 | public Job UUID 존재 | ready 탭 cache를 먼저 hydrate하고 count → 가장 큰 최신 section 후보 → count를 single-flight 조회 |
+| closed | loading | panel open + 대상 Job 존재 | public Job UUID 존재 | ready 탭 cache를 먼저 hydrate하고 count → `section=total_sections-1` → count를 single-flight 조회 |
 | loading | ready/following | current section/count 성공 | exact snake_case DTO, 전후 count 일치, 동일 Job generation | 최신 index부터 감소시킨 `total_lines >= 50` 연속 window 조립 후 snapshot ready와 과거→최신 view model 게시 |
-| loading/following | empty/following | Lab Job ID 또는 current section이 아직 없음 | `409 LAB_JOB_ID_REQUIRED`, 또는 count `0`과 current section `404` 조합 | 오류를 게시하지 않고 0줄 ready snapshot 표시; active Job은 다음 3초 tick 유지 |
+| loading/following | empty/following | Lab Job ID가 아직 없거나 조회 가능 section이 없음 | `409 LAB_JOB_ID_REQUIRED`, 또는 연속 두 번의 count `0` | section endpoint를 호출하지 않고 0줄 ready snapshot 표시; active Job은 다음 3초 tick 유지 |
 | following | following | active Job의 이전 조회 완료 + 3초 | 동일 Job generation, in-flight 없음, current cursor 존재 | cursor batch의 ordered `append.content`를 현재 section 아래에 그대로 붙이고 다음 completion-based timer 예약 |
 | following | following | cursor 응답 `has_more=true` | non-null·미방문 `next_cursor`, 최대 100 batch | 3초를 기다리지 않고 backlog를 즉시 drain한 뒤 한 번만 view model 게시 |
 | following | resync | `reset=true`, `complete|section` event, append `complete=true`, cursor 단절 | 동일 Job generation | reset이면 cache를 비우고 count → 최신 section 후보 → count strict snapshot으로 복구; 최신 index가 증가했으면 누락된 큰 번호 section을 오름차순 보충 |
@@ -217,9 +217,9 @@ Job monitor는 HTTP polling만 사용한다. Canonical snapshot은 `GET /jobs/{j
 
 `section=0`은 가장 오래된 원문이며 큰 section 번호일수록 최신이다. 화면은 contiguous index를 작은
 번호부터 배치하고 section 사이에 `--------------------------------`만 넣는다. `/log/sections`의
-`total_sections`는 완료된 section 수이므로 실행 중 section 후보인 `section=total_sections`를 먼저
-조회하고, 없으면 `section=total_sections-1`을 최신 완료 section으로 사용한다. Initial/older window의
-page 단위는 section 수가 아니라 API `total_lines` 합계 50줄이다.
+`total_sections`는 조회 가능한 section 개수이고 유효 범위는 `0..total_sections-1`이다. 따라서
+최신 section은 `section=total_sections-1`로 조회하며 `total_sections=0`이면 section API를 호출하지
+않는다. Initial/older window의 page 단위는 section 수가 아니라 API `total_lines` 합계 50줄이다.
 
 Module-scoped cache는 Job UUID별 `Map`이고, 가져온 모든 원문을 stable `section_id`와 stable 숫자
 index로 보존한다. Count와 current snapshot이 원자적이지 않으므로 전후 count가 다르면 부분 mapping을
