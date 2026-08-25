@@ -140,6 +140,37 @@
   border-right: 1px solid var(--pfm-border, #d9e2ec);
 }
 
+.leftPanel,
+.leftPanel[data-open='false'] {
+  position: absolute;
+  z-index: 35;
+  inset: 0 auto 0 0;
+  display: flex;
+  width: min(var(--pfm-workspace-overlay-width, 336px), calc(100% - 44px));
+  max-width: 512px;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateX(-102%);
+  box-shadow: var(--pfm-shadow-overlay, 0 20px 56px -24px rgb(15 31 51 / 42%));
+  transition:
+    transform var(--pfm-transition, 180ms ease),
+    visibility var(--pfm-transition, 180ms ease);
+}
+
+.leftPanel[data-open='true'][data-layout-ready='true'] {
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateX(0);
+}
+
+.edgeRevealZone {
+  position: absolute;
+  z-index: 30;
+  inset: 0 auto 0 0;
+  display: none;
+  width: 12px;
+}
+
 .rightPanel {
   border-left: 1px solid var(--pfm-border, #d9e2ec);
 }
@@ -217,6 +248,12 @@
   transition:
     color var(--pfm-transition, 180ms ease),
     background-color var(--pfm-transition, 180ms ease);
+}
+
+.sidebarOverlayResizeHandle {
+  position: absolute;
+  z-index: 36;
+  inset: 0 0 0 auto;
 }
 
 .columnResizeHandle:hover {
@@ -532,12 +569,18 @@
 
 @media (min-width: 1280px) {
   .workbenchGrid {
-    grid-template-columns: var(--workbench-grid-columns, 336px 8px minmax(420px, 1fr) 8px 330px);
+    grid-template-columns: var(--workbench-grid-columns, minmax(420px, 1fr) 8px 330px);
   }
 
   .columnResizeHandle,
   .heightResizeHandle {
     display: flex;
+  }
+}
+
+@media (min-width: 1280px) and (pointer: fine) {
+  .edgeRevealZone {
+    display: block;
   }
 }
 
