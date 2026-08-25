@@ -190,51 +190,22 @@ export function applyManualParameterListValues(
     const normalizedValue = value?.trim();
     return normalizedValue ? [normalizedValue] : [];
   });
-  const phaseParameterByIndex = new Map(
-    indexedPhaseParameters.map(({ parameter, index }) => [index, parameter]),
-  );
-  const referencePhase = indexedPhaseParameters
-    .slice()
-    .sort((left, right) => left.index - right.index)[0].parameter;
-  const actualInputNameMatch = /^(.*?)([1-9]\d*)$/.exec(
-    referencePhase.actualInputName ?? referencePhase.inputName,
-  );
-  const actualInputNamePrefix = actualInputNameMatch?.[1] ?? 'PH';
-  const visiblePhaseRowCount = Math.max(normalizedPhaseValues.length, 1);
-  const nextPhaseParameters = Array.from({ length: visiblePhaseRowCount }, (_, offset) => {
-    const phaseIndex = offset + 1;
-    const existingParameter = phaseParameterByIndex.get(phaseIndex);
-    const inputName = `PH${phaseIndex}`;
-    const derivedActualInputName = `${actualInputNamePrefix}${phaseIndex}`;
+  const boundedPhaseValues = normalizedPhaseValues.slice(0, indexedPhaseParameters.length);
 
-    return {
-      ...(existingParameter ?? referencePhase),
-      inputName,
-      actualInputName: derivedActualInputName.toUpperCase() === inputName
-        ? derivedActualInputName
-        : inputName,
-      parameterName: PHASE_PARAMETER,
-      occurrence: phaseIndex,
-      value: normalizedPhaseValues[offset] ?? null,
-    };
-  });
-  const firstPhasePosition = params.parameters.findIndex(
-    parameter => parameter.parameterName === PHASE_PARAMETER,
-  );
-  const parametersWithoutPhases = params.parameters
-    .filter(parameter => parameter.parameterName !== PHASE_PARAMETER)
-    .map(parameter => (
-      parameter.inputName === PHASE_COUNT_INPUT_NAME
-        ? { ...parameter, value: String(normalizedPhaseValues.length) }
-        : parameter
-    ));
-  const phaseInsertPosition = params.parameters
-    .slice(0, firstPhasePosition)
-    .filter(parameter => parameter.parameterName !== PHASE_PARAMETER)
-    .length;
-  parametersWithoutPhases.splice(phaseInsertPosition, 0, ...nextPhaseParameters);
+  return {
+    ...params,
+    parameters: params.parameters.map((parameter) => {
+      if (parameter.inputName === PHASE_COUNT_INPUT_NAME) {
+        return { ...parameter, value: String(boundedPhaseValues.length) };
+      }
+      if (parameter.parameterName !== PHASE_PARAMETER) return parameter;
 
-  return { ...params, parameters: parametersWithoutPhases };
+      return {
+        ...parameter,
+        value: boundedPhaseValues[parameter.occurrence - 1] ?? null,
+      };
+    }),
+  };
 }
 
 export function haveSameManualParameterIdentities<
@@ -291,6 +262,9 @@ export function applySimulationInputPayloadToTemplateDraft(
       templateDraft.parameters,
       conversion.requestPayload.parameters,
     )
+    || !templateDraft.parameters.every((parameter, index) => (
+      parameter.actualInputName === conversion.requestPayload.parameters[index].actualInputName
+    ))
   ) {
     return null;
   }
@@ -299,6 +273,8 @@ export function applySimulationInputPayloadToTemplateDraft(
     ...templateDraft,
     parameters: templateDraft.parameters.map((parameter, index) => ({
       ...parameter,
+      actualInputName: conversion.requestPayload.parameters[index].actualInputName,
+      parameterLabel: conversion.requestPayload.parameters[index].parameterLabel,
       value: conversion.requestPayload.parameters[index].value,
     })),
   };

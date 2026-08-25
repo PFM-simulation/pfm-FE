@@ -7,6 +7,12 @@ export type ApiErrorCode =
   | 'VALIDATION_ERROR'
   | 'CONFLICT'
   | 'UPSTREAM_LAB_ERROR'
+  | 'UPSTREAM_LAB_CONTRACT_ERROR'
+  | 'LAB_PARAMETER_DICTIONARY_UNAVAILABLE'
+  | 'LEGACY_PARAMETER_MIGRATION_BLOCKED'
+  | 'LEGACY_PARAMETER_MIGRATION_FAILED'
+  | 'LAB_JOB_ID_REQUIRED'
+  | 'SIMULATION_LOG_UPSTREAM_ERROR'
   | 'UPSTREAM_REQUEST_ERROR'
   | 'AUTHENTICATED_ACCOUNT_NOT_IN_REQUEST_CONTEXT'
   | 'UNKNOWN_ERROR'
@@ -73,6 +79,11 @@ const ERROR_TITLES: Record<string, string> = {
   SIMULATION_INPUT_VALIDATION_ERROR: '입력 파일을 확인해주세요',
   LAB_SIMULATION_INPUT_CONVERSION_UNAVAILABLE: '입력 파일 변환 서비스에 연결할 수 없습니다',
   UPSTREAM_LAB_CONTRACT_ERROR: '입력 파일 변환 결과를 확인할 수 없습니다',
+  LAB_PARAMETER_DICTIONARY_UNAVAILABLE: '파라미터 사전을 불러올 수 없습니다',
+  LEGACY_PARAMETER_MIGRATION_BLOCKED: '현재 실행 상태에서는 파라미터를 변환할 수 없습니다',
+  LEGACY_PARAMETER_MIGRATION_FAILED: '기존 파라미터를 안전하게 변환하지 못했습니다',
+  LAB_JOB_ID_REQUIRED: '랩서버 작업 식별자가 없습니다',
+  SIMULATION_LOG_UPSTREAM_ERROR: '랩서버 로그를 불러오지 못했습니다',
   UPSTREAM_REQUEST_ERROR: '결과 정보를 불러오지 못했습니다',
   CONFIGURATION_ERROR: '환경 설정이 필요합니다',
   UNKNOWN_ERROR: '요청을 처리하지 못했습니다',
@@ -152,12 +163,23 @@ function getCategory(code: string, status?: number): ApiErrorCategory {
   }
   if (code === 'FORBIDDEN' || status === 403) return 'permission';
   if (code === 'NOT_FOUND' || status === 404) return 'notFound';
-  if (code === 'VALIDATION_ERROR' || status === 422) return 'validation';
-  if (code === 'CONFLICT' || status === 409) return 'conflict';
+  if (
+    code === 'VALIDATION_ERROR'
+    || code === 'LEGACY_PARAMETER_MIGRATION_FAILED'
+    || status === 422
+  ) return 'validation';
+  if (
+    code === 'CONFLICT'
+    || code === 'LEGACY_PARAMETER_MIGRATION_BLOCKED'
+    || code === 'LAB_JOB_ID_REQUIRED'
+    || status === 409
+  ) return 'conflict';
   if (
     code === 'UPSTREAM_LAB_ERROR'
     || code === 'LAB_SIMULATION_INPUT_CONVERSION_UNAVAILABLE'
     || code === 'UPSTREAM_LAB_CONTRACT_ERROR'
+    || code === 'LAB_PARAMETER_DICTIONARY_UNAVAILABLE'
+    || code === 'SIMULATION_LOG_UPSTREAM_ERROR'
     || code === 'UPSTREAM_REQUEST_ERROR'
     || status === 502
     || status === 503

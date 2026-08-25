@@ -2,7 +2,7 @@
 
 ## 문서 목적과 기준
 
-이 문서는 `pfm-FE` 저장소가 실제로 소유하는 런타임 경계, 의존성 방향, 인증 및 외부 연동 방식을 설명하는 프로젝트 기준 문서다. 백엔드의 전체 계약은 사용자 관리 참고자료인 [API 서버 명세](../../.codex/ref_docs/api-server-api-specification.md)를 따른다. 이 문서와 참고자료가 다르면 프런트엔드 구현 여부는 현재 소스가, upstream 계약은 참고자료가 기준이다. 현재 frontend runtime은 PFM 연동에 HTTP만 사용하며 참고자료의 Trame/WebSocket 계약은 레거시로 소비하지 않는다.
+이 문서는 `pfm-FE` 저장소가 실제로 소유하는 런타임 경계, 의존성 방향, 인증 및 외부 연동 방식을 설명하는 프로젝트 기준 문서다. 백엔드의 전체 계약은 사용자 관리 참고자료인 [API 서버 명세](../../.codex/ref_docs/API_specification.md)를 따른다. 이 문서와 참고자료가 다르면 프런트엔드 구현 여부는 현재 소스가, upstream 계약은 참고자료가 기준이다. 현재 frontend runtime은 PFM 연동에 HTTP만 사용하며 참고자료의 Trame/WebSocket 계약은 레거시로 소비하지 않는다.
 
 ## 시스템 요약
 

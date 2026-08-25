@@ -87,6 +87,8 @@ export interface ManualSimulationParameterValue {
 export interface ConvertedSimulationParameterValue {
   /** Uppercase canonical identity returned by the input conversion endpoint. */
   inputName: string;
+  /** Exact runtime spelling returned by the input conversion endpoint. */
+  actualInputName: string;
   /** Nullable display metadata. Never use this field as an identity. */
   parameterLabel: string | null;
   value: string | null;

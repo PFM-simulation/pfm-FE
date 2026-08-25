@@ -2,7 +2,7 @@
 
 ## 범위와 source of truth
 
-이 문서는 `pfm-FE`가 직접 구현하는 Next.js/Vercel HTTP endpoint의 계약서다. `/api/v1/{path}`가 전달하는 PFM backend endpoint별 body/status/error는 이 저장소의 소유 계약이 아니며 [외부 API 서버 명세](../../.codex/ref_docs/api-server-api-specification.md)를 따른다.
+이 문서는 `pfm-FE`가 직접 구현하는 Next.js/Vercel HTTP endpoint의 계약서다. `/api/v1/{path}`가 전달하는 PFM backend endpoint별 body/status/error는 이 저장소의 소유 계약이 아니며 [외부 API 서버 명세](../../.codex/ref_docs/API_specification.md)를 따른다.
 
 [엔드포인트 목록](endpoints.md)의 “pfm-FE가 직접 소유하는 HTTP endpoint”와 이 문서의 endpoint set은 동일해야 한다.
 
@@ -487,15 +487,15 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 `lib/api/simulations.ts`의 `convertSimulationInputPayload`는 보호된 upstream
 `POST /api/v1/simulation-input-payloads`에 UTF-8 파일 전체 원문을
 `{ "content": string }`으로 전송한다. 전체 upstream field/status/error 계약은
-[외부 API 서버 명세](../../.codex/ref_docs/api-server-api-specification.md)의 해당 절을 따른다.
+[외부 API 서버 명세](../../.codex/ref_docs/API_specification.md)의 해당 절을 따른다.
 
 - 성공 응답의 `requestPayload.parameterDictionaryVersion`과 ordered
   `parameters[]`를 수동 파라미터 draft로 변환한다.
-- `parameters[].inputName`은 identity로 보존하고 nullable `parameterLabel`은
-  표시 metadata로만 유지한다.
-- 변환 응답에는 `actualInputName`이 없으므로 선택 template이 있으면 template detail,
-  없으면 같은 version의 live dictionary `requestPayload`와 identity/order를 대조해 exact
-  runtime 철자를 결합한다. 값이 일치하지 않으면 임의 추론하지 않고 import를 중단한다.
+- `parameters[].inputName`은 identity, required `actualInputName`은 exact runtime 철자,
+  nullable `parameterLabel`은 표시 metadata로 각각 분리해 보존한다.
+- 변환 응답과 같은 version의 live dictionary 또는 선택 template의 identity/order 및
+  `actualInputName`이 정확히 일치할 때만 값을 결합한다. Runtime 철자를 `inputName`이나
+  label에서 재생성하거나 대소문자를 정규화하지 않으며 불일치하면 import를 중단한다.
 - `parameters[].value`의 exact runtime literal과 `null`을 그대로 보존한다.
 - `unmappedInputNames`는 사용자 확인 정보이며 parameter key로 전송하지 않는다.
 - 파일만으로 input template, alloy family, TDB 또는 MPI 값을 추정하지 않는다.
@@ -508,7 +508,7 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 `POST /api/v1/simulation-input-previews`에 저장된 canonical parameter snapshot과
 현재 실행 옵션을 전송하고 `{ "preview": string }`의 UTF-8 `AA_PFM_input.TXT`
 원문을 받는다. 전체 upstream field/status/error 계약은
-[외부 API 서버 명세](../../.codex/ref_docs/api-server-api-specification.md)의 해당 절을 따른다.
+[외부 API 서버 명세](../../.codex/ref_docs/API_specification.md)의 해당 절을 따른다.
 
 - request는 `simulationName`, `alloyType`, `inputTemplate`, nullable
   `inputTemplateVersion`, nullable `tdbFile`, `parameterDictionaryVersion`, ordered
@@ -531,7 +531,7 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 
 `/simulation2`와 Admin 결과 화면은 server viewer session/readiness 없이 `lib/api/results.ts`의 보호된
 Result HTTP API와 browser vtk.js를 사용한다. 전체 upstream field/status/error 계약은
-[외부 API 서버 명세](../../.codex/ref_docs/api-server-api-specification.md)를 따른다.
+[외부 API 서버 명세](../../.codex/ref_docs/API_specification.md)를 따른다.
 
 - 공유 `GET /api/v1/simulations/{simulationId}/results` snapshot에서 선택 Job과 같은
   `jobId`의 Result를 찾고, `GET /api/v1/results/{resultId}`의 `summary.fields`와
@@ -561,25 +561,29 @@ required `actualInputName`을 보존한다. `actualInputName.toUpperCase()`는 `
 
 ### Job log adapter
 
-`lib/api/jobs.ts`의 `getJobLog`는 보호된 upstream
-`GET /api/v1/jobs/{jobId}/log`를 same-origin proxy로 호출한다. 전체 upstream
-field/status/error 계약은
+`lib/api/jobs.ts`의 Job log adapter는 보호된 upstream
+`GET /api/v1/jobs/{jobId}/log`와 `GET /api/v1/jobs/{jobId}/log/sections`를
+same-origin proxy로 호출한다. 전체 upstream field/status/error 계약은
 [외부 API 서버 명세](../../.codex/ref_docs/API_specification.md)의 해당 절을 따른다.
 
-- client는 public API Job UUID만 전송하며 query parameter를 추가하지 않는다. Lab 사용자 UUID와
-  Lab simulation ID는 backend adapter가 소유하며 browser에 전달하지 않는다.
+- client는 public API Job UUID와 `lines`, `section`, `cursor` 중 하나만 전송한다. Lab 사용자
+  UUID와 Lab simulation ID는 backend adapter가 소유하며 browser에 전달하지 않는다.
 - `/simulation2` 결과 탭 우측 sidebar의 마지막 `JobLogContextPanel`은 선택된 Result의
   Job을 우선한다. Result가 없으면 현재 workflow Job, terminal simulation 복원처럼
   workflow Job ID도 없으면 현재 simulation의 최신 Job을 대상으로 현재 section snapshot을 조회한다.
-- 결과 개요 sidebar가 활성화되고 대상 Job이 있으면 즉시 첫 snapshot을 조회한다. 응답의
-  `polling=true`인 동안 각 요청이 완료된 뒤 `pollAfterMilliseconds`만큼 기다려 같은 URL을
-  순차 조회하며, `polling=false`에서 중단한다. Workbench refresh는 진행 중인 같은 요청을
-  공유하고 별도 병렬 요청을 만들지 않는다.
-- 정상 응답의 `log`는 재해석하거나 가공하지 않고 monospace 원문으로 표시하며
-  `totalLines`는 현재 section의 줄 수다. `message`와 snapshot을 독립적으로 처리하고
-  `stale=true`이면 마지막 정상 snapshot임을 안내한다. `error`는 정상 응답에서 `null`이다.
-- HTTP 401/403/404/409/502/503은 공통 `ApiError` 경계로 전달하며 응답에 polling 간격이
-  없으므로 client가 임의 자동 재시도를 만들지 않는다.
+- 결과 개요 sidebar가 활성화되고 대상 Job이 있으면 `/log/sections`를 먼저 읽는다. 완결 section이
+  있으면 `total_sections - 1`을 `section`으로 전달해 최신 snapshot과 cursor를 bootstrap하고,
+  아직 없으면 query 없는 recent-lines 응답을 표시한다.
+- active Job은 2초 간격의 순차 client polling으로 cursor update batch를 읽는다. Event는 응답
+  순서대로 적용하고 `append.content`의 선행 newline을 보존한다. `section` event는 snapshot을
+  교체하고 `reset=true`는 기존 snapshot을 비운 뒤 event를 적용한다.
+- `has_more=true`이면 `next_cursor`로 즉시 backlog를 이어 읽는다. `next_cursor=null`이거나 reset
+  batch만으로 snapshot을 복원할 수 없으면 `/log/sections`부터 다시 bootstrap한다. Terminal Job은
+  최초 fresh snapshot만 읽고 자동 polling하지 않는다.
+- 정상 upstream snake_case DTO는 adapter에서 검증하고 hook의 camelCase view model로 변환한 뒤
+  panel에 전달한다. `log`는 재해석하거나 가공하지 않으며 `total_lines`는 화면의 줄 수로 표시한다.
+- HTTP 401/403/404/409/422/5xx는 공통 `ApiError` 경계로 전달하고 오류 뒤 임의 polling을 추가하지
+  않는다. Workbench refresh는 진행 중인 같은 요청을 공유하고 fresh bootstrap을 수행한다.
 - Result, Job 또는 탭이 바뀌면 진행 중 요청과 예약 timer를 취소하고 로그 상태를 비워
   늦은 응답이 새 Job 화면을 덮지 않게 한다.
 - 로그 조회는 read-only이며 frontend store나 browser storage에 원문을 저장하지 않는다.
@@ -621,7 +625,7 @@ browser vtk.js만 사용한다.
 ## PFM upstream mapping 원칙
 
 - endpoint index와 현재 사용 범위는 [endpoints.md](endpoints.md)에 있다.
-- request/response의 모든 upstream field, nullability, enum, status, error code는 [외부 API 서버 명세](../../.codex/ref_docs/api-server-api-specification.md)를 따른다.
+- request/response의 모든 upstream field, nullability, enum, status, error code는 [외부 API 서버 명세](../../.codex/ref_docs/API_specification.md)를 따른다.
 - frontend `lib/api/*` DTO가 외부 명세와 다르면 adapter를 수정한 뒤 이 문서를 갱신한다.
 - 현재 frontend runtime의 PFM 연동은 same-origin HTTP catch-all proxy만 사용한다.
 - 외부 명세에만 있고 `lib/api/*`에서 사용하지 않는 endpoint를 frontend 지원 기능으로 간주하지 않는다.

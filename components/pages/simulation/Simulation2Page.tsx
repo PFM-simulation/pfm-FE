@@ -712,9 +712,13 @@ export function Simulation2Page({
   const [selectedResultDetail, setSelectedResultDetail] = useState<ResultDetail | null>(null);
   const [selectedResultField, setSelectedResultField] = useState<string | null>(null);
   const resultJobLogJobId = selectedResultSummary?.jobId ?? selectedJobId ?? jobLogJobId;
+  const resultJobLogJobStatus = jobResults.jobs?.find(
+    job => job.jobId === resultJobLogJobId,
+  )?.status ?? (workflow.jobId === resultJobLogJobId ? workflow.jobStatus : null);
   const jobLog = useJobLog({
     jobId: resultJobLogJobId,
     enabled: workbenchTab === 'results' && workbenchResultMode === 'explorer',
+    pollingEnabled: isActiveJobStatus(resultJobLogJobStatus),
   });
   const canViewNodeMonitoring = canAccessNodeMonitoring(userRole);
   const canUseFeedback = canUseFeedbackFeature(userRole);

@@ -124,20 +124,42 @@ export interface StopPendingJobResponse {
 
 export type CancelJobResponse = CancelledJobResponse | StopPendingJobResponse;
 
-export interface JobLogResponse {
-  jobId: string;
-  sectionId: string | null;
-  section: number | null;
+export interface JobLogRecentLinesResponse {
   log: string;
-  totalLines: number;
+  total_lines: number;
+}
+
+export interface JobLogSectionResponse {
+  section_id: string;
+  section: number;
+  log: string;
+  total_lines: number;
   complete: boolean;
   revision: number;
-  hasMore: boolean;
-  polling: boolean;
-  pollAfterMilliseconds: number;
-  stale: boolean;
-  message: string | null;
-  error: null;
+  cursor: string;
+  has_more: boolean;
+}
+
+export interface JobLogEvent {
+  type: 'append' | 'complete' | 'section';
+  section_id: string;
+  section?: number;
+  content?: string;
+  log?: string;
+  total_lines?: number;
+  complete?: boolean;
+  revision: number;
+}
+
+export interface JobLogUpdatesResponse {
+  events: JobLogEvent[];
+  next_cursor: string | null;
+  reset: boolean;
+  has_more: boolean;
+}
+
+export interface JobLogSectionsResponse {
+  total_sections: number;
 }
 
 export type JobReadRequestOptions = Partial<Pick<ApiRequestOptions, 'signal' | 'timeoutMs'>>;
@@ -152,82 +174,129 @@ function isNonNegativeInteger(value: unknown): value is number {
     && value >= 0;
 }
 
-function parseJobLogResponse(payload: unknown, expectedJobId: string): JobLogResponse {
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function parseJobLogRecentLinesResponse(payload: unknown): JobLogRecentLinesResponse {
   if (!isRecord(payload)) {
-    throw new Error('Job log response must be an object.');
+    throw new Error('Job log recent-lines response must be an object.');
   }
 
-  const {
-    jobId,
-    sectionId,
-    section,
-    log,
-    totalLines,
-    complete,
-    revision,
-    hasMore,
-    polling,
-    pollAfterMilliseconds,
-    stale,
-    message,
-    error,
-  } = payload;
+  if (typeof payload.log !== 'string' || !isNonNegativeInteger(payload.total_lines)) {
+    throw new Error('Job log recent-lines response has an invalid shape.');
+  }
 
-  if (jobId !== expectedJobId) {
-    throw new Error('Job log response jobId does not match the requested Job.');
+  return { log: payload.log, total_lines: payload.total_lines };
+}
+
+function parseJobLogSectionResponse(payload: unknown): JobLogSectionResponse {
+  if (!isRecord(payload)) {
+    throw new Error('Job log section response must be an object.');
   }
-  if (sectionId !== null && (typeof sectionId !== 'string' || !sectionId.trim())) {
-    throw new Error('Job log response sectionId must be a non-empty string or null.');
-  }
-  if (section !== null && !isNonNegativeInteger(section)) {
-    throw new Error('Job log response section must be a non-negative integer or null.');
-  }
-  if (typeof log !== 'string') {
-    throw new Error('Job log response log must be a string.');
-  }
-  if (!isNonNegativeInteger(totalLines)) {
-    throw new Error('Job log response totalLines must be a non-negative integer.');
-  }
-  if (typeof complete !== 'boolean') {
-    throw new Error('Job log response complete must be a boolean.');
-  }
-  if (!isNonNegativeInteger(revision)) {
-    throw new Error('Job log response revision must be a non-negative integer.');
-  }
-  if (typeof hasMore !== 'boolean' || typeof polling !== 'boolean') {
-    throw new Error('Job log response polling state is invalid.');
-  }
+
   if (
-    !isNonNegativeInteger(pollAfterMilliseconds)
-    || pollAfterMilliseconds > 30_000
+    !isNonEmptyString(payload.section_id)
+    || !isNonNegativeInteger(payload.section)
+    || typeof payload.log !== 'string'
+    || !isNonNegativeInteger(payload.total_lines)
+    || typeof payload.complete !== 'boolean'
+    || !isNonNegativeInteger(payload.revision)
+    || !isNonEmptyString(payload.cursor)
+    || typeof payload.has_more !== 'boolean'
   ) {
-    throw new Error('Job log response pollAfterMilliseconds must be between 0 and 30000.');
-  }
-  if (typeof stale !== 'boolean') {
-    throw new Error('Job log response stale must be a boolean.');
-  }
-  if (message !== null && typeof message !== 'string') {
-    throw new Error('Job log response message must be a string or null.');
-  }
-  if (error !== null) {
-    throw new Error('Job log response error must be null.');
+    throw new Error('Job log section response has an invalid shape.');
   }
 
   return {
-    jobId,
-    sectionId: sectionId as string | null,
-    section: section as number | null,
-    log,
-    totalLines,
-    complete,
-    revision,
-    hasMore,
-    polling,
-    pollAfterMilliseconds,
-    stale,
-    message: message as string | null,
-    error: null,
+    section_id: payload.section_id,
+    section: payload.section,
+    log: payload.log,
+    total_lines: payload.total_lines,
+    complete: payload.complete,
+    revision: payload.revision,
+    cursor: payload.cursor,
+    has_more: payload.has_more,
   };
+}
+
+function parseJobLogEvent(payload: unknown): JobLogEvent {
+  if (!isRecord(payload)) throw new Error('Job log event must be an object.');
+  if (
+    (payload.type !== 'append' && payload.type !== 'complete' && payload.type !== 'section')
+    || !isNonEmptyString(payload.section_id)
+    || !isNonNegativeInteger(payload.revision)
+  ) {
+    throw new Error('Job log event identity is invalid.');
+  }
+
+  if (
+    payload.section !== undefined && !isNonNegativeInteger(payload.section)
+    || payload.content !== undefined && typeof payload.content !== 'string'
+    || payload.log !== undefined && typeof payload.log !== 'string'
+    || payload.total_lines !== undefined && !isNonNegativeInteger(payload.total_lines)
+    || payload.complete !== undefined && typeof payload.complete !== 'boolean'
+  ) {
+    throw new Error('Job log event fields are invalid.');
+  }
+
+  if (
+    payload.type === 'append'
+    && (typeof payload.content !== 'string' || !isNonNegativeInteger(payload.total_lines))
+  ) {
+    throw new Error('Job log append event is incomplete.');
+  }
+  if (
+    payload.type === 'section'
+    && (
+      !isNonNegativeInteger(payload.section)
+      || typeof payload.log !== 'string'
+      || !isNonNegativeInteger(payload.total_lines)
+      || typeof payload.complete !== 'boolean'
+    )
+  ) {
+    throw new Error('Job log section event is incomplete.');
+  }
+
+  const event: JobLogEvent = {
+    type: payload.type,
+    section_id: payload.section_id,
+    revision: payload.revision,
+  };
+  if (isNonNegativeInteger(payload.section)) event.section = payload.section;
+  if (typeof payload.content === 'string') event.content = payload.content;
+  if (typeof payload.log === 'string') event.log = payload.log;
+  if (isNonNegativeInteger(payload.total_lines)) event.total_lines = payload.total_lines;
+  if (typeof payload.complete === 'boolean') event.complete = payload.complete;
+  return event;
+}
+
+function parseJobLogUpdatesResponse(payload: unknown): JobLogUpdatesResponse {
+  if (!isRecord(payload)) {
+    throw new Error('Job log update response must be an object.');
+  }
+  if (
+    !Array.isArray(payload.events)
+    || (payload.next_cursor !== null && !isNonEmptyString(payload.next_cursor))
+    || typeof payload.reset !== 'boolean'
+    || typeof payload.has_more !== 'boolean'
+  ) {
+    throw new Error('Job log update response has an invalid shape.');
+  }
+
+  return {
+    events: payload.events.map(parseJobLogEvent),
+    next_cursor: payload.next_cursor as string | null,
+    reset: payload.reset,
+    has_more: payload.has_more,
+  };
+}
+
+function parseJobLogSectionsResponse(payload: unknown): JobLogSectionsResponse {
+  if (!isRecord(payload) || !isNonNegativeInteger(payload.total_sections)) {
+    throw new Error('Job log sections response has an invalid shape.');
+  }
+  return { total_sections: payload.total_sections };
 }
 
 export function isTerminalJobStatus(status: JobStatus | null | undefined): boolean {
@@ -322,15 +391,51 @@ export function getJob(
     : apiRequest<JobDetail>(path);
 }
 
-/** Reads the current Lab log section snapshot mapped by the public API Job UUID. */
-export function getJobLog(
+/** Reads recent Lab log lines without creating a server-side polling snapshot. */
+export function getJobLogRecentLines(
+  jobId: string,
+  lines?: number,
+  requestOptions: JobReadRequestOptions = {},
+): Promise<JobLogRecentLinesResponse> {
+  return apiRequest<unknown>(
+    withQuery(`/api/v1/jobs/${encodePathSegment(jobId)}/log`, { lines }),
+    requestOptions,
+  ).then(parseJobLogRecentLinesResponse);
+}
+
+/** Bootstraps one chronological Lab log section and its opaque cursor. */
+export function getJobLogSection(
+  jobId: string,
+  section: number,
+  requestOptions: JobReadRequestOptions = {},
+): Promise<JobLogSectionResponse> {
+  return apiRequest<unknown>(
+    withQuery(`/api/v1/jobs/${encodePathSegment(jobId)}/log`, { section }),
+    requestOptions,
+  ).then(parseJobLogSectionResponse);
+}
+
+/** Reads the next ordered Lab log event batch for an opaque cursor. */
+export function getJobLogUpdates(
+  jobId: string,
+  cursor: string,
+  requestOptions: JobReadRequestOptions = {},
+): Promise<JobLogUpdatesResponse> {
+  return apiRequest<unknown>(
+    withQuery(`/api/v1/jobs/${encodePathSegment(jobId)}/log`, { cursor }),
+    requestOptions,
+  ).then(parseJobLogUpdatesResponse);
+}
+
+/** Reads the number of completed chronological Lab log sections. */
+export function getJobLogSections(
   jobId: string,
   requestOptions: JobReadRequestOptions = {},
-): Promise<JobLogResponse> {
+): Promise<JobLogSectionsResponse> {
   return apiRequest<unknown>(
-    `/api/v1/jobs/${encodePathSegment(jobId)}/log`,
+    `/api/v1/jobs/${encodePathSegment(jobId)}/log/sections`,
     requestOptions,
-  ).then(payload => parseJobLogResponse(payload, jobId));
+  ).then(parseJobLogSectionsResponse);
 }
 
 export function cancelJob(jobId: string): Promise<CancelJobResponse> {

@@ -1,20 +1,20 @@
 'use client';
 
-import { FileText, Loader2, TriangleAlert } from 'lucide-react';
+import { FileText, Loader2 } from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
-import type { JobLogResponse } from '@/lib/api/jobs';
+import type { JobLogViewModel } from './useJobLog';
 
 interface JobLogContextPanelProps {
   jobId: string | null;
-  data: JobLogResponse | null;
+  data: JobLogViewModel | null;
   error: unknown | null;
   isLoading: boolean;
   isRefreshing: boolean;
 }
 
-/** Displays the selected Result Job's current read-only Lab log section snapshot. */
+/** Displays the selected Result Job's current read-only Lab log view model. */
 export function JobLogContextPanel({
   jobId,
   data,
@@ -23,11 +23,7 @@ export function JobLogContextPanel({
   isRefreshing,
 }: JobLogContextPanelProps) {
   const { t } = useOptionalLanguage();
-  const hasReadableSnapshot = !!data && (
-    data.message === null
-    || data.log.length > 0
-    || data.totalLines > 0
-  );
+  const hasReadableSnapshot = !!data && (data.log.length > 0 || data.totalLines > 0);
 
   return (
     <section
@@ -71,16 +67,7 @@ export function JobLogContextPanel({
             />
           )}
 
-          {!isLoading && data?.stale && (
-            <div role="status" className="space-y-2 rounded-[var(--pfm-radius-panel,0.75rem)] border border-[color:color-mix(in_srgb,var(--pfm-status-warning,#a15c07)_30%,transparent)] bg-[var(--pfm-status-warning-soft,#fef3c7)] p-3 text-xs text-[var(--pfm-status-warning,#a15c07)]">
-              <div className="flex items-center gap-2 font-semibold">
-                <TriangleAlert className="h-4 w-4 shrink-0" />
-                {t('simulation2.jobLog.stale')}
-              </div>
-            </div>
-          )}
-
-          {!isLoading && data?.message && (
+          {!isLoading && data && !hasReadableSnapshot && (
             <div className="rounded-[var(--pfm-radius-panel,0.75rem)] border border-dashed border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f8fafc)] p-4 text-xs leading-5 text-[var(--pfm-text-muted,#64748b)]">
               {t('simulation2.jobLog.notFound')}
             </div>
@@ -89,7 +76,11 @@ export function JobLogContextPanel({
           {hasReadableSnapshot && data && (
             <>
               <div className="flex items-center justify-between gap-3 text-[11px] text-[var(--pfm-text-muted,#64748b)]" aria-live="polite">
-                <span>{t('simulation2.jobLog.currentSection')}</span>
+                <span>
+                  {data.isRecentLines || data.section === null
+                    ? t('simulation2.jobLog.recentLines')
+                    : `${t('simulation2.jobLog.currentSection')} ${data.section + 1}`}
+                </span>
                 <span>
                   {t('simulation2.jobLog.total')} {data.totalLines}{t('simulation2.jobLog.linesUnit')}
                 </span>
