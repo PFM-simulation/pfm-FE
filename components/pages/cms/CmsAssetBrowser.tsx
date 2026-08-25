@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ChevronDown,
   ChevronRight,
@@ -20,8 +20,17 @@ import {
 } from 'lucide-react';
 
 import { CmsImage } from '@/components/cms/CmsImage';
-import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -37,13 +46,15 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   CmsAssetDto,
   UpdateCmsAssetRequestDto,
+  buildCmsQueryKeys,
   collectAllCmsAssets,
-  deleteCmsAsset,
   importCmsAsset,
   updateCmsAsset,
   uploadCmsAsset,
 } from '@/lib/api/cms';
 import { getErrorMessage, resolveCmsAssetContentUrl, resolveCmsAssetUrl } from '@/lib/cmsUtils';
+import { getCompleteCollectionQueryOptions } from '@/lib/queryPolicies';
+import { useCmsAssetDelete } from '@/components/pages/cms/useCmsAssetDelete';
 
 export type CmsAssetBrowserMode = 'manage' | 'select';
 export type CmsAssetKind = 'any' | 'image';
@@ -71,6 +82,10 @@ type CmsAssetEditMode = 'rename' | 'move' | null;
 type CmsUploadMutationVariables = {
   files: File[];
   targetFolderPath: string;
+};
+type CmsUploadMutationResult = {
+  uploadedAssets: CmsAssetDto[];
+  failedFiles: Array<{ fileName: string; error: unknown }>;
 };
 type CmsFolderTreeNode = {
   path: string;
@@ -267,14 +282,15 @@ function buildFolderEntries(
   ];
 }
 
-function mergeAssets(primaryAssets: CmsAssetDto[], secondaryAssets: CmsAssetDto[]): CmsAssetDto[] {
-  const assetMap = new Map<number, CmsAssetDto>();
-
-  [...primaryAssets, ...secondaryAssets].forEach((asset) => {
-    assetMap.set(asset.assetId, asset);
-  });
-
-  return Array.from(assetMap.values());
+function assetMatchesList(
+  asset: CmsAssetDto,
+  searchTerm: string,
+  contentTypePrefix?: string,
+): boolean {
+  if (contentTypePrefix && !asset.contentType.startsWith(contentTypePrefix)) return false;
+  const normalizedSearch = searchTerm.trim().toLocaleLowerCase();
+  if (!normalizedSearch) return true;
+  return `${asset.fileName} ${asset.sourceRelativePath}`.toLocaleLowerCase().includes(normalizedSearch);
 }
 
 function renderAssetIcon(asset: CmsAssetDto) {
@@ -285,12 +301,10 @@ function renderAssetIcon(asset: CmsAssetDto) {
 }
 
 function CmsAssetPreview({ asset }: { asset: CmsAssetDto | null }) {
-  const { t } = useLanguage();
-
   if (!asset) {
     return (
       <div className="flex h-full min-h-[280px] items-center justify-center rounded-md border border-dashed p-6 text-sm text-muted-foreground">
-        {t('admin.cms.assets.previewEmpty')}
+        파일을 선택하면 미리보기가 표시됩니다.
       </div>
     );
   }
@@ -314,7 +328,7 @@ function CmsAssetPreview({ asset }: { asset: CmsAssetDto | null }) {
           <iframe title={asset.fileName} src={contentUrl} className="h-[360px] w-full" />
         ) : (
           <div className="p-6 text-center text-sm text-muted-foreground">
-            {t('admin.cms.assets.previewUnsupported')}
+            이 파일 형식은 브라우저 미리보기를 제공하지 않습니다.
           </div>
         )}
       </div>
@@ -325,11 +339,11 @@ function CmsAssetPreview({ asset }: { asset: CmsAssetDto | null }) {
           <dd>{asset.assetId}</dd>
         </div>
         <div className="grid grid-cols-[120px_minmax(0,1fr)] gap-2">
-          <dt className="text-muted-foreground">{t('admin.cms.assets.fileName')}</dt>
+          <dt className="text-muted-foreground">파일명</dt>
           <dd className="break-all">{asset.fileName}</dd>
         </div>
         <div className="grid grid-cols-[120px_minmax(0,1fr)] gap-2">
-          <dt className="text-muted-foreground">{t('admin.cms.assets.path')}</dt>
+          <dt className="text-muted-foreground">경로</dt>
           <dd className="break-all">{asset.sourceRelativePath}</dd>
         </div>
         <div className="grid grid-cols-[120px_minmax(0,1fr)] gap-2">
@@ -337,7 +351,7 @@ function CmsAssetPreview({ asset }: { asset: CmsAssetDto | null }) {
           <dd>{asset.contentType}</dd>
         </div>
         <div className="grid grid-cols-[120px_minmax(0,1fr)] gap-2">
-          <dt className="text-muted-foreground">{t('admin.cms.assets.size')}</dt>
+          <dt className="text-muted-foreground">크기</dt>
           <dd>{formatBytes(asset.sizeBytes)}</dd>
         </div>
       </dl>
@@ -351,13 +365,13 @@ export function CmsAssetBrowser({
   initialFiles,
   onSelectAsset,
 }: CmsAssetBrowserProps) {
-  const { language, t } = useLanguage();
+  const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const initialFilesUploadRef = useRef<File[] | null>(null);
   const [currentPath, setCurrentPath] = useState(ROOT_FOLDER);
   const [searchTerm, setSearchTerm] = useState('');
   const [importSourcePath, setImportSourcePath] = useState('');
-  const [localAssets, setLocalAssets] = useState<CmsAssetDto[]>([]);
+  const [partialUploadError, setPartialUploadError] = useState('');
   const [selectedAssetId, setSelectedAssetId] = useState<number | null>(null);
   const [dropActive, setDropActive] = useState(false);
   const [assetEditMode, setAssetEditMode] = useState<CmsAssetEditMode>(null);
@@ -371,35 +385,76 @@ export function CmsAssetBrowser({
   const [uploadDialogExpandedFolderPaths, setUploadDialogExpandedFolderPaths] = useState<Set<string>>(
     () => new Set([ROOT_FOLDER]),
   );
+  const handleAssetDeleteStart = useCallback(() => setPartialUploadError(''), []);
+  const handleAssetDeleted = useCallback((assetId: number) => {
+    setSelectedAssetId(previousAssetId => previousAssetId === assetId ? null : previousAssetId);
+  }, []);
+  const {
+    close: closeDeleteConfirmation,
+    confirm: confirmDeleteAsset,
+    errorMessage: deleteError,
+    isPending: deleteIsPending,
+    open: openDeleteConfirmation,
+    target: deleteTarget,
+  } = useCmsAssetDelete({
+    onDeleteStart: handleAssetDeleteStart,
+    onDeleted: handleAssetDeleted,
+  });
   const contentTypePrefix = assetKind === 'image' ? 'image/' : undefined;
+  const assetQueryParams = useMemo(() => ({
+    search: searchTerm || undefined,
+    contentTypePrefix,
+  }), [contentTypePrefix, searchTerm]);
+  const assetsQueryKey = buildCmsQueryKeys.allAssets(assetQueryParams);
 
   const assetsQuery = useQuery({
-    queryKey: ['cms-assets', { searchTerm, contentTypePrefix }],
-    queryFn: () => collectAllCmsAssets({
-      search: searchTerm || undefined,
-      contentTypePrefix,
-    }),
+    queryKey: assetsQueryKey,
+    queryFn: ({ signal }) => collectAllCmsAssets(assetQueryParams, signal),
     retry: false,
+    ...getCompleteCollectionQueryOptions(queryClient.getQueryState(assetsQueryKey)?.error),
   });
 
-  const uploadMutation = useMutation({
+  const uploadMutation = useMutation<CmsUploadMutationResult, unknown, CmsUploadMutationVariables>({
+    onMutate: () => setPartialUploadError(''),
     mutationFn: async ({ files, targetFolderPath }: CmsUploadMutationVariables) => {
       const normalizedTargetFolderPath = normalizeAssetPath(targetFolderPath.trim());
       const uploadedAssets: CmsAssetDto[] = [];
+      const failedFiles: CmsUploadMutationResult['failedFiles'] = [];
       for (const file of files) {
         const sourceRelativePath = normalizedTargetFolderPath
           ? buildAssetPath(normalizedTargetFolderPath, file.name)
           : undefined;
-        uploadedAssets.push(await uploadCmsAsset(file, {
-          sourceRelativePath,
-          contentType: file.type || undefined,
-        }));
+        try {
+          uploadedAssets.push(await uploadCmsAsset(file, {
+            sourceRelativePath,
+            contentType: file.type || undefined,
+          }));
+        } catch (error) {
+          failedFiles.push({ fileName: file.name, error });
+        }
       }
 
-      return uploadedAssets;
+      if (uploadedAssets.length === 0 && failedFiles[0]) throw failedFiles[0].error;
+      return { uploadedAssets, failedFiles };
     },
-    onSuccess: (uploadedAssets) => {
-      setLocalAssets((previousAssets) => mergeAssets(previousAssets, uploadedAssets));
+    onSuccess: async ({ uploadedAssets, failedFiles }) => {
+      const matchingAssets = uploadedAssets.filter(asset => (
+        assetMatchesList(asset, searchTerm, contentTypePrefix)
+      ));
+      queryClient.setQueryData<CmsAssetDto[]>(
+        buildCmsQueryKeys.allAssets(assetQueryParams),
+        (current) => {
+          const byId = new Map((current ?? []).map(asset => [asset.assetId, asset]));
+          matchingAssets.forEach(asset => byId.set(asset.assetId, asset));
+          return Array.from(byId.values());
+        },
+      );
+      await queryClient.invalidateQueries({ queryKey: buildCmsQueryKeys.assetsRoot() });
+      if (failedFiles.length > 0) {
+        setPartialUploadError(
+          `${uploadedAssets.length} file(s) uploaded; ${failedFiles.length} failed: ${failedFiles.map(item => item.fileName).join(', ')}`,
+        );
+      }
       setUploadDialogFiles([]);
       setUploadFolderPathDraft(ROOT_FOLDER);
       if (uploadedAssets[0]) {
@@ -416,25 +471,18 @@ export function CmsAssetBrowser({
   });
 
   const importMutation = useMutation({
+    onMutate: () => setPartialUploadError(''),
     mutationFn: importCmsAsset,
-    onSuccess: (asset) => {
-      setLocalAssets((previousAssets) => mergeAssets(previousAssets, [asset]));
+    onSuccess: async (asset) => {
+      queryClient.setQueryData(buildCmsQueryKeys.asset(asset.assetId), asset);
+      await queryClient.invalidateQueries({ queryKey: buildCmsQueryKeys.assetsRoot() });
       setSelectedAssetId(asset.assetId);
       setImportSourcePath('');
     },
   });
 
-  const deleteMutation = useMutation({
-    mutationFn: deleteCmsAsset,
-    onSuccess: (_result, assetId) => {
-      const numericAssetId = Number(assetId);
-      setLocalAssets((previousAssets) => previousAssets.filter((asset) => asset.assetId !== numericAssetId));
-      setSelectedAssetId((previousAssetId) => previousAssetId === numericAssetId ? null : previousAssetId);
-      void assetsQuery.refetch();
-    },
-  });
-
   const updateMutation = useMutation({
+    onMutate: () => setPartialUploadError(''),
     mutationFn: ({
       assetId,
       requestDto,
@@ -442,21 +490,18 @@ export function CmsAssetBrowser({
       assetId: number | string;
       requestDto: UpdateCmsAssetRequestDto;
     }) => updateCmsAsset(assetId, requestDto),
-    onSuccess: (asset) => {
-      setLocalAssets((previousAssets) => mergeAssets(previousAssets, [asset]));
+    onSuccess: async (asset) => {
+      queryClient.setQueryData(buildCmsQueryKeys.asset(asset.assetId), asset);
+      await queryClient.invalidateQueries({ queryKey: buildCmsQueryKeys.assetsRoot() });
       setSelectedAssetId(asset.assetId);
       setCurrentPath(getAssetDirectoryPath(asset));
       setAssetEditMode(null);
       setFileNameDraft('');
       setFolderPathDraft('');
-      void assetsQuery.refetch();
     },
   });
 
-  const allAssets = useMemo(
-    () => mergeAssets(assetsQuery.data ?? [], localAssets),
-    [assetsQuery.data, localAssets],
-  );
+  const allAssets = useMemo(() => assetsQuery.data ?? [], [assetsQuery.data]);
   const visibleAssets = useMemo(
     () => assetKind === 'image' ? allAssets.filter(isImageAsset) : allAssets,
     [allAssets, assetKind],
@@ -613,7 +658,6 @@ export function CmsAssetBrowser({
 
   const uploadError = uploadMutation.error ? getErrorMessage(uploadMutation.error) : '';
   const importError = importMutation.error ? getErrorMessage(importMutation.error) : '';
-  const deleteError = deleteMutation.error ? getErrorMessage(deleteMutation.error) : '';
   const updateError = updateMutation.error ? getErrorMessage(updateMutation.error) : '';
   const listError = assetsQuery.error ? getErrorMessage(assetsQuery.error) : '';
   const selectedAssetDirectoryPath = selectedAsset ? getAssetDirectoryPath(selectedAsset) : ROOT_FOLDER;
@@ -633,11 +677,9 @@ export function CmsAssetBrowser({
     <div className="space-y-4">
       {assetsQuery.isError && (
         <Alert variant="destructive">
-          <AlertTitle>{t('admin.cms.assets.listUnavailableTitle')}</AlertTitle>
+          <AlertTitle>CMS 자산 목록 API를 사용할 수 없습니다.</AlertTitle>
           <AlertDescription>
-            {listError} {t('admin.cms.assets.listUnavailablePrefix')}{' '}
-            <code>GET /api/v1/admin/cms/assets</code>{' '}
-            {t('admin.cms.assets.listUnavailableSuffix')}
+            {listError} 목록 조회용 `GET /api/v1/admin/cms/assets` 계약이 필요합니다. 업로드하거나 가져온 자산은 이 화면에서 계속 선택할 수 있습니다.
           </AlertDescription>
         </Alert>
       )}
@@ -648,8 +690,7 @@ export function CmsAssetBrowser({
           <Input
             value={searchTerm}
             onChange={(event) => setSearchTerm(event.target.value)}
-            placeholder={t('admin.cms.assets.searchPlaceholder')}
-            aria-label={t('admin.cms.assets.searchAria')}
+            placeholder="파일명 또는 경로 검색"
             className="pl-9"
           />
         </div>
@@ -671,11 +712,11 @@ export function CmsAssetBrowser({
             ) : (
               <Upload className="mr-2 h-4 w-4" />
             )}
-            {t('admin.cms.assets.upload')}
+            업로드
           </Button>
           <Button type="button" variant="outline" onClick={() => void assetsQuery.refetch()}>
             <RefreshCw className="mr-2 h-4 w-4" />
-            {t('admin.cms.assets.refresh')}
+            새로고침
           </Button>
         </div>
       </div>
@@ -695,13 +736,13 @@ export function CmsAssetBrowser({
           openUploadTargetDialog(event.dataTransfer.files);
         }}
       >
-        {t('admin.cms.assets.dropHint')}
+        로컬 파일을 여기에 드래그하면 저장 폴더를 선택한 뒤 CMS 자산으로 업로드합니다.
       </div>
 
-      {(uploadError || importError || deleteError || updateError) && (
+      {(uploadError || partialUploadError || importError || deleteError || updateError) && (
         <Alert variant="destructive">
-          <AlertTitle>{t('admin.cms.assets.operationFailed')}</AlertTitle>
-          <AlertDescription>{uploadError || importError || deleteError || updateError}</AlertDescription>
+          <AlertTitle>CMS 자산 작업 실패</AlertTitle>
+          <AlertDescription>{uploadError || partialUploadError || importError || deleteError || updateError}</AlertDescription>
         </Alert>
       )}
 
@@ -714,19 +755,15 @@ export function CmsAssetBrowser({
         <DialogContent className="max-h-[88vh] max-w-[92vw] overflow-hidden sm:max-w-[720px]">
           <form className="space-y-4" onSubmit={handleUploadTargetSubmit}>
             <DialogHeader>
-              <DialogTitle>{t('admin.cms.assets.uploadDialogTitle')}</DialogTitle>
+              <DialogTitle>CMS 저장 폴더 선택</DialogTitle>
               <DialogDescription>
-                {t('admin.cms.assets.uploadDialogDescriptionPrefix')}{' '}
-                {uploadDialogFiles.length}{language === 'ko' ? '' : ' '}
-                {t('admin.cms.assets.uploadDialogDescriptionSuffix')}
+                선택한 {uploadDialogFiles.length}개 파일을 저장할 CMS 폴더를 지정합니다.
               </DialogDescription>
             </DialogHeader>
 
             <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
               <div className="space-y-2">
-                <Label htmlFor="cms-upload-target-folder-path">
-                  {t('admin.cms.assets.targetFolderPath')}
-                </Label>
+                <Label htmlFor="cms-upload-target-folder-path">저장 폴더 경로</Label>
                 <Input
                   id="cms-upload-target-folder-path"
                   value={uploadFolderPathDraft}
@@ -736,9 +773,7 @@ export function CmsAssetBrowser({
                 />
                 <p className="break-all text-xs text-muted-foreground">/{uploadTargetDisplayPath}</p>
                 <div className="rounded-md border">
-                  <div className="border-b px-3 py-2 text-sm font-medium">
-                    {t('admin.cms.assets.folders')}
-                  </div>
+                  <div className="border-b px-3 py-2 text-sm font-medium">폴더</div>
                   <ScrollArea className="h-[240px]">
                     <div className="space-y-1 p-2">
                       {uploadDialogFolderTreeNodes.map((folderNode) => {
@@ -755,7 +790,7 @@ export function CmsAssetBrowser({
                           >
                             <button
                               type="button"
-                              aria-label={`${folderNode.name} ${t('admin.cms.assets.folder')} ${expanded ? t('admin.cms.assets.collapse') : t('admin.cms.assets.expand')}`}
+                              aria-label={`${folderNode.name} 폴더 ${expanded ? '접기' : '펼치기'}`}
                               className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-background/80 disabled:opacity-30"
                               disabled={!folderNode.hasChildren || uploadMutation.isPending}
                               onClick={() => toggleUploadTargetFolderExpanded(folderNode.path)}
@@ -784,7 +819,7 @@ export function CmsAssetBrowser({
               </div>
 
               <div className="space-y-2">
-                <Label>{t('admin.cms.assets.uploadFiles')}</Label>
+                <Label>업로드 파일</Label>
                 <div className="rounded-md border">
                   <ScrollArea className="h-[305px]">
                     <div className="divide-y">
@@ -804,16 +839,12 @@ export function CmsAssetBrowser({
             </div>
 
             <div className="space-y-1 rounded-md bg-muted/40 p-3 text-xs text-muted-foreground">
-              <p className="font-medium text-foreground">{t('admin.cms.assets.destinationPaths')}</p>
+              <p className="font-medium text-foreground">저장될 경로</p>
               {uploadPreviewPaths.map((path) => (
                 <p key={path} className="break-all">/{path}</p>
               ))}
               {uploadDialogFiles.length > uploadPreviewPaths.length && (
-                <p>
-                  {t('admin.cms.assets.additionalFilesPrefix')}{' '}
-                  {uploadDialogFiles.length - uploadPreviewPaths.length}{language === 'ko' ? '' : ' '}
-                  {t('admin.cms.assets.additionalFilesSuffix')}
-                </p>
+                <p>외 {uploadDialogFiles.length - uploadPreviewPaths.length}개 파일</p>
               )}
             </div>
 
@@ -824,22 +855,81 @@ export function CmsAssetBrowser({
                 disabled={uploadMutation.isPending}
                 onClick={closeUploadTargetDialog}
               >
-                {t('admin.action.cancel')}
+                취소
               </Button>
               <Button type="submit" disabled={uploadDialogFiles.length === 0 || uploadMutation.isPending}>
                 {uploadMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                {t('admin.cms.assets.upload')}
+                업로드
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
+      <AlertDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) closeDeleteConfirmation();
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>CMS 자산을 영구 삭제할까요?</AlertDialogTitle>
+            <AlertDialogDescription>
+              삭제하면 CMS 자산 정보와 저장된 파일 본문이 함께 제거되며 복구할 수 없습니다.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          {deleteTarget && (
+            <dl className="space-y-2 rounded-md border bg-muted/30 p-3 text-sm">
+              <div className="grid grid-cols-[72px_minmax(0,1fr)] gap-2">
+                <dt className="text-muted-foreground">파일명</dt>
+                <dd className="break-all font-medium">{deleteTarget.fileName}</dd>
+              </div>
+              <div className="grid grid-cols-[72px_minmax(0,1fr)] gap-2">
+                <dt className="text-muted-foreground">경로</dt>
+                <dd className="break-all">/{getAssetDisplayPath(deleteTarget)}</dd>
+              </div>
+              <div className="grid grid-cols-[72px_minmax(0,1fr)] gap-2">
+                <dt className="text-muted-foreground">Asset ID</dt>
+                <dd>#{deleteTarget.assetId}</dd>
+              </div>
+            </dl>
+          )}
+
+          {deleteError && (
+            <Alert variant="destructive">
+              <AlertTitle>CMS 자산 삭제 실패</AlertTitle>
+              <AlertDescription>{deleteError}</AlertDescription>
+            </Alert>
+          )}
+
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleteIsPending}>
+              취소
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={!deleteTarget || deleteIsPending}
+              onClick={(event) => {
+                event.preventDefault();
+                confirmDeleteAsset();
+              }}
+            >
+              {deleteIsPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {deleteIsPending
+                ? '삭제 중...'
+                : deleteError
+                  ? '삭제 다시 시도'
+                  : '영구 삭제'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <div className="grid gap-4 lg:min-h-[560px] lg:grid-cols-[220px_minmax(0,1fr)_360px]">
         <div className="rounded-md border">
-          <div className="border-b px-3 py-2 text-sm font-medium">
-            {t('admin.cms.assets.folders')}
-          </div>
+          <div className="border-b px-3 py-2 text-sm font-medium">폴더</div>
           <ScrollArea className="h-[min(52dvh,520px)] min-h-[220px]">
             <div className="space-y-1 p-2">
               {folderTreeNodes.map((folderNode) => {
@@ -856,7 +946,7 @@ export function CmsAssetBrowser({
                   >
                     <button
                       type="button"
-                      aria-label={`${folderNode.name} ${t('admin.cms.assets.folder')} ${expanded ? t('admin.cms.assets.collapse') : t('admin.cms.assets.expand')}`}
+                      aria-label={`${folderNode.name} 폴더 ${expanded ? '접기' : '펼치기'}`}
                       className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-background/80 disabled:opacity-30"
                       disabled={!folderNode.hasChildren}
                       onClick={() => toggleFolderExpanded(folderNode.path)}
@@ -888,9 +978,7 @@ export function CmsAssetBrowser({
               <p className="truncate text-sm font-medium">
                 /{currentPath || ROOT_LABEL}
               </p>
-              <p className="text-xs text-muted-foreground">
-                {entries.length}{language === 'ko' ? '' : ' '}{t('admin.cms.assets.items')}
-              </p>
+              <p className="text-xs text-muted-foreground">{entries.length}개 항목</p>
             </div>
           </div>
           <ScrollArea className="h-[min(52dvh,520px)] min-h-[220px]">
@@ -898,12 +986,12 @@ export function CmsAssetBrowser({
               {assetsQuery.isLoading && allAssets.length === 0 && (
                 <div className="flex items-center justify-center gap-2 p-8 text-sm text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  {t('admin.cms.assets.loading')}
+                  CMS 자산을 불러오는 중입니다.
                 </div>
               )}
               {!assetsQuery.isLoading && entries.length === 0 && (
                 <div className="p-8 text-center text-sm text-muted-foreground">
-                  {t('admin.cms.assets.empty')}
+                  표시할 자산이 없습니다.
                 </div>
               )}
               {entries.map((entry) => {
@@ -956,8 +1044,8 @@ export function CmsAssetBrowser({
 
         <div className="rounded-md border">
           <div className="border-b px-3 py-2">
-            <p className="text-sm font-medium">{t('admin.cms.assets.preview')}</p>
-            <p className="text-xs text-muted-foreground">{t('admin.cms.assets.previewDescription')}</p>
+            <p className="text-sm font-medium">미리보기</p>
+            <p className="text-xs text-muted-foreground">선택 자산을 확인하고 콘텐츠에 연결합니다.</p>
           </div>
           <ScrollArea className="h-[min(52dvh,520px)] min-h-[220px]">
             <div className="space-y-4 p-3">
@@ -970,7 +1058,7 @@ export function CmsAssetBrowser({
                     disabled={!selectedAsset || (assetKind === 'image' && selectedAsset ? !isImageAsset(selectedAsset) : false)}
                     onClick={() => selectedAsset && onSelectAsset?.(selectedAsset)}
                   >
-                    {t('admin.cms.assets.select')}
+                    선택
                   </Button>
                 )}
                 {mode === 'manage' && (
@@ -978,15 +1066,15 @@ export function CmsAssetBrowser({
                     <Button
                       type="button"
                       variant="destructive"
-                      disabled={!selectedAsset || deleteMutation.isPending || updateMutation.isPending}
-                      onClick={() => selectedAsset && deleteMutation.mutate(selectedAsset.assetId)}
+                      disabled={!selectedAsset || deleteIsPending || updateMutation.isPending}
+                      onClick={() => selectedAsset && openDeleteConfirmation(selectedAsset)}
                     >
-                      {deleteMutation.isPending ? (
+                      {deleteIsPending ? (
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                       ) : (
                         <Trash2 className="mr-2 h-4 w-4" />
                       )}
-                      {t('admin.cms.action.delete')}
+                      삭제
                     </Button>
                     <Button
                       type="button"
@@ -995,7 +1083,7 @@ export function CmsAssetBrowser({
                       onClick={startAssetRename}
                     >
                       <Pencil className="mr-2 h-4 w-4" />
-                      {t('admin.cms.assets.rename')}
+                      이름 변경
                     </Button>
                     <Button
                       type="button"
@@ -1004,7 +1092,7 @@ export function CmsAssetBrowser({
                       onClick={startAssetMove}
                     >
                       <Move className="mr-2 h-4 w-4" />
-                      {t('admin.cms.assets.move')}
+                      폴더 이동
                     </Button>
                   </>
                 )}
@@ -1014,7 +1102,7 @@ export function CmsAssetBrowser({
                 <form className="space-y-3 rounded-md border p-3" onSubmit={handleAssetEditSubmit}>
                   {assetEditMode === 'rename' ? (
                     <div className="space-y-2">
-                      <Label htmlFor="cms-asset-file-name">{t('admin.cms.assets.fileName')}</Label>
+                      <Label htmlFor="cms-asset-file-name">파일명</Label>
                       <Input
                         id="cms-asset-file-name"
                         value={fileNameDraft}
@@ -1024,7 +1112,7 @@ export function CmsAssetBrowser({
                     </div>
                   ) : (
                     <div className="space-y-2">
-                      <Label htmlFor="cms-asset-folder-path">{t('admin.cms.assets.folderPath')}</Label>
+                      <Label htmlFor="cms-asset-folder-path">폴더 경로</Label>
                       <Input
                         id="cms-asset-folder-path"
                         value={folderPathDraft}
@@ -1039,17 +1127,17 @@ export function CmsAssetBrowser({
                   <div className="flex flex-wrap gap-2">
                     <Button type="submit" disabled={!canSubmitAssetEdit || updateMutation.isPending}>
                       {updateMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                      {t('admin.cms.action.save')}
+                      저장
                     </Button>
                     <Button type="button" variant="outline" onClick={cancelAssetEdit}>
-                      {t('admin.action.cancel')}
+                      취소
                     </Button>
                   </div>
                 </form>
               )}
 
               <div className="space-y-2 border-t pt-4">
-                <Label htmlFor="cms-import-source-path">{t('admin.cms.assets.importPath')}</Label>
+                <Label htmlFor="cms-import-source-path">참조 스토리지 경로 가져오기</Label>
                 <div className="flex gap-2">
                   <Input
                     id="cms-import-source-path"
@@ -1064,11 +1152,11 @@ export function CmsAssetBrowser({
                     onClick={() => importMutation.mutate({ sourceRelativePath: importSourcePath.trim() })}
                   >
                     {importMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                    {t('admin.cms.assets.import')}
+                    가져오기
                   </Button>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  {t('admin.cms.assets.importHint')}
+                  서버 참조 스토리지에 이미 있는 파일을 CMS 자산으로 가져올 때 사용합니다.
                 </p>
               </div>
             </div>

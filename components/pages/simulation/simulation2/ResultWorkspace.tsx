@@ -1,17 +1,11 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Eye, Loader2, StopCircle } from 'lucide-react';
+import { Eye, EyeOff, Loader2, StopCircle } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { ResultExplorerPanel } from '@/components/simulation/results/ResultExplorerPanel';
 import { VtkResultViewer } from '@/components/simulation/viewer/VtkResultViewer';
-import {
-  DEFAULT_VTK_CACHE_PREFERENCES,
-  getVtkCacheMaxMultiplier,
-  normalizeVtkCachePreferences,
-  type VtkCachePreferences,
-} from '@/components/simulation/viewer/vtkCachePreferences';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import {
   clampVisualizationColumnSplitPercent,
@@ -24,6 +18,7 @@ import {
   type VisualizationSplitMode,
 } from '@/components/simulation/viewer/visualizationSplitLayout';
 import type { ResultDetail, ResultSummary } from '@/lib/api/results';
+import type { JobStatus } from '@/lib/api/jobs';
 import { cn } from '@/lib/utils';
 
 interface ResultWorkspaceProps {
@@ -46,11 +41,15 @@ interface ResultWorkspaceProps {
   onFirstTimestepLoaded?: () => void;
   showVisualization: boolean;
   visualizationResultId: string | null;
+  visualizationJobStatus: JobStatus | null;
   canStopJob: boolean;
   isStopJobDisabled: boolean;
   stopJobButtonTitle: string;
   isCancelJobPending: boolean;
   onStopWorkflow: () => void | Promise<unknown>;
+  canCloseVisualization: boolean;
+  isCloseVisualizationPending: boolean;
+  onCloseVisualization: () => void | Promise<void>;
   fieldsAvailable: string[];
   visualizationSplitMode?: VisualizationSplitMode;
   visualizationPaneFields?: Array<string | null>;
@@ -70,9 +69,6 @@ interface ResultWorkspaceProps {
     fieldName: string | null,
   ) => void;
   onVisualizationSplitCapabilitiesChange?: (capabilities: VisualizationSplitCapabilities) => void;
-  vtkCachePreferences?: VtkCachePreferences;
-  onVtkCacheIntervalChange?: (interval: number) => void;
-  onVtkCacheMultiplierChange?: (multiplier: number) => void;
 }
 
 function ResultWorkspaceHeader({
@@ -81,6 +77,10 @@ function ResultWorkspaceHeader({
   stopJobButtonTitle,
   isCancelJobPending,
   onStopWorkflow,
+  actionsDisabled,
+  canCloseVisualization,
+  isCloseVisualizationPending,
+  onCloseVisualization,
 }: Pick<
   ResultWorkspaceProps,
   | 'canStopJob'
@@ -88,6 +88,10 @@ function ResultWorkspaceHeader({
   | 'stopJobButtonTitle'
   | 'isCancelJobPending'
   | 'onStopWorkflow'
+  | 'actionsDisabled'
+  | 'canCloseVisualization'
+  | 'isCloseVisualizationPending'
+  | 'onCloseVisualization'
 >) {
   const { t } = useOptionalLanguage();
 
@@ -95,7 +99,7 @@ function ResultWorkspaceHeader({
     <div
       className={cn(
         'flex min-h-11 items-center justify-between gap-2 border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-3 py-1.5 max-sm:flex-col max-sm:items-start max-sm:py-2 md:px-4',
-        canStopJob
+        canStopJob || canCloseVisualization
           ? '[@media(max-height:536px)]:min-h-0 [@media(max-height:536px)]:py-0.5'
           : '[@media(max-height:536px)]:hidden',
       )}
@@ -123,6 +127,24 @@ function ResultWorkspaceHeader({
             <span className="text-xs">{t('simulation2.resultWorkspace.stop')}</span>
           </Button>
         )}
+        {canCloseVisualization && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-9 flex-shrink-0 rounded-[var(--pfm-radius-control,8px)] px-2.5 text-xs text-[var(--pfm-text-muted,#5d6b7c)] hover:bg-[var(--pfm-surface-subtle,#f7f9fc)] hover:text-[var(--pfm-text,#132238)] [@media(pointer:coarse)]:h-11"
+            disabled={actionsDisabled || isCloseVisualizationPending}
+            title={t('simulation2.closeVisualization')}
+            onClick={() => void onCloseVisualization()}
+          >
+            {isCloseVisualizationPending ? (
+              <Loader2 className="mr-1 h-4 w-4 animate-spin max-md:h-3 max-md:w-3 motion-reduce:animate-none" />
+            ) : (
+              <EyeOff className="mr-1 h-4 w-4 max-md:h-3 max-md:w-3" />
+            )}
+            <span className="text-xs">{t('simulation2.close')}</span>
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -130,6 +152,7 @@ function ResultWorkspaceHeader({
 
 function ViewerBody({
   resultId,
+  jobStatus,
   fieldName,
   initialTimestep,
   fieldsAvailable,
@@ -145,12 +168,9 @@ function ViewerBody({
   preferExternalTools = false,
   showViewerChrome = true,
   fillContainer = false,
-  cachePreferences,
-  cacheMaxMultiplier,
-  onCacheIntervalChange,
-  onCacheMultiplierChange,
 }: {
   resultId: string | null;
+  jobStatus: JobStatus | null;
   fieldName: string | null;
   initialTimestep?: number | null;
   fieldsAvailable: string[];
@@ -161,10 +181,6 @@ function ViewerBody({
   preferExternalTools?: boolean;
   showViewerChrome?: boolean;
   fillContainer?: boolean;
-  cachePreferences: VtkCachePreferences;
-  cacheMaxMultiplier: number;
-  onCacheIntervalChange: (interval: number) => void;
-  onCacheMultiplierChange: (multiplier: number) => void;
   onFirstTimestepLoaded?: () => void;
   externalLoadingLabel?: string | null;
   onCurrentTimestepChange?: (timestep: number | null) => void;
@@ -187,6 +203,7 @@ function ViewerBody({
   return (
     <VtkResultViewer
       resultId={resultId}
+      jobStatus={jobStatus}
       fieldName={fieldName}
       initialTimestep={initialTimestep}
       fieldsAvailable={fieldsAvailable}
@@ -202,10 +219,6 @@ function ViewerBody({
       viewerChromePortalElement={viewerChromePortalElement}
       showViewerChrome={showViewerChrome}
       fillContainer={fillContainer}
-      cachePreferences={cachePreferences}
-      cacheMaxMultiplier={cacheMaxMultiplier}
-      onCacheIntervalChange={onCacheIntervalChange}
-      onCacheMultiplierChange={onCacheMultiplierChange}
     />
   );
 }
@@ -240,11 +253,15 @@ export function ResultWorkspace({
   onFirstTimestepLoaded,
   showVisualization,
   visualizationResultId,
+  visualizationJobStatus,
   canStopJob,
   isStopJobDisabled,
   stopJobButtonTitle,
   isCancelJobPending,
   onStopWorkflow,
+  canCloseVisualization,
+  isCloseVisualizationPending,
+  onCloseVisualization,
   fieldsAvailable,
   visualizationSplitMode = 'single',
   visualizationPaneFields = [],
@@ -257,9 +274,6 @@ export function ResultWorkspace({
   onVisualizationPaneTimestepRendered,
   onVisualizationPaneLoadingError,
   onVisualizationSplitCapabilitiesChange,
-  vtkCachePreferences = DEFAULT_VTK_CACHE_PREFERENCES,
-  onVtkCacheIntervalChange = () => undefined,
-  onVtkCacheMultiplierChange = () => undefined,
 }: ResultWorkspaceProps) {
   const { t } = useOptionalLanguage();
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
@@ -271,11 +285,15 @@ export function ResultWorkspace({
   const [splitSurfaceSize, setSplitSurfaceSize] = useState({ width: 0, height: 0 });
   const [visualizationChromePortalElement, setVisualizationChromePortalElement] = useState<HTMLDivElement | null>(null);
   const headerProps = {
+    actionsDisabled,
     canStopJob,
     isStopJobDisabled,
     stopJobButtonTitle,
     isCancelJobPending,
     onStopWorkflow,
+    canCloseVisualization,
+    isCloseVisualizationPending,
+    onCloseVisualization,
   };
 
   const shouldShowExplorer = mode !== 'viewer';
@@ -286,21 +304,6 @@ export function ResultWorkspace({
     selectedVisualizationPane,
   );
   const isSplitMode = visualizationSplitMode !== 'single';
-  const cacheMaxMultiplier = getVtkCacheMaxMultiplier();
-  const effectiveVtkCachePreferences = normalizeVtkCachePreferences(
-    vtkCachePreferences,
-    cacheMaxMultiplier,
-  );
-
-  useEffect(() => {
-    if (vtkCachePreferences.multiplier <= cacheMaxMultiplier) return;
-    onVtkCacheMultiplierChange(cacheMaxMultiplier);
-  }, [
-    cacheMaxMultiplier,
-    onVtkCacheMultiplierChange,
-    vtkCachePreferences.multiplier,
-  ]);
-
   useEffect(() => {
     if (selectedPaneIndex !== selectedVisualizationPane) {
       onSelectedVisualizationPaneChange?.(selectedPaneIndex);
@@ -513,6 +516,7 @@ export function ResultWorkspace({
       >
         <ViewerBody
           resultId={visualizationResultId}
+          jobStatus={visualizationJobStatus}
           fieldName={paneFieldName}
           initialTimestep={visualizationPaneTimesteps[paneIndex] ?? null}
           fieldsAvailable={fieldsAvailable}
@@ -537,10 +541,6 @@ export function ResultWorkspace({
           }}
           showViewerChrome={!isSplitMode || isSelected}
           fillContainer
-          cachePreferences={effectiveVtkCachePreferences}
-          cacheMaxMultiplier={cacheMaxMultiplier}
-          onCacheIntervalChange={onVtkCacheIntervalChange}
-          onCacheMultiplierChange={onVtkCacheMultiplierChange}
         />
         {isSplitMode && (
           <span className="pointer-events-none absolute left-1/2 top-2 z-30 max-w-[calc(100%-5rem)] -translate-x-1/2 truncate rounded-full border border-white/15 bg-slate-950/70 px-2.5 py-1 text-xs font-medium text-white/90 shadow-sm backdrop-blur">

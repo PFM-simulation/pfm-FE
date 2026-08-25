@@ -3,7 +3,6 @@ import type {
   JobStatus,
   SimulationParametersDto,
   SimulationStatus,
-  VisualizationStatus,
 } from '@/lib/api/sharedTypes';
 import type {
   ManualSimulationAlloyType,
@@ -13,13 +12,35 @@ export type {
   JobEvent,
   SimulationParametersDto,
   SimulationStatus,
-  VisualizationStatus,
 } from '@/lib/api/sharedTypes';
 export type {
   ManualSimulationAlloyType,
 } from '@/lib/api/simulations';
 export type VisualizationAvailability = 'checking' | 'available' | 'unavailable' | 'error';
-export type BackendAction = 'cancel-job' | 'open-viz' | 'close-viz' | 'resync-viz';
+export interface ResultAvailabilityRefresh {
+  visualizableResultId: string | null;
+  materialized: boolean;
+  succeeded: boolean;
+}
+export type BackendAction = 'cancel-job' | 'open-viz' | 'close-viz';
+
+export type VisualizationPreparationPhase =
+  | 'idle'
+  | 'loading'
+  | 'ready'
+  | 'failed'
+  | 'cancelled';
+
+/** Result HTTP 조회와 direct VTK viewer 준비만 표현하는 UI 상태다. */
+export interface VisualizationPreparationState {
+  phase: VisualizationPreparationPhase;
+  resultId: string | null;
+  startedAt: number | null;
+  lastCheckedAt: number | null;
+  lastError: string | null;
+}
+
+export type DirectVisualizationStatus = 'active';
 
 export interface ChatMessage {
   id?: string;
@@ -27,8 +48,13 @@ export interface ChatMessage {
   role: 'user' | 'assistant' | 'system';
   content: string;
   timestamp: Date;
+  /** Client-to-API transport state. A persisted API message is always sent. */
   deliveryStatus?: 'sending' | 'sent' | 'failed';
   deliveryError?: string;
+  /** API-owned LLM worker lifecycle, independent from transport delivery. */
+  processingStatus?: 'pending' | 'completed' | 'failed';
+  processingTimedOut?: boolean;
+  assistantResponseMissing?: boolean;
 }
 
 export type WorkflowStage =
@@ -100,11 +126,11 @@ export interface WorkflowState {
   jobStatus: JobStatus | null;
   /** 취소 요청은 완료 전까지 별도 transient 상태로 유지한다. */
   cancelRequested: boolean;
-  resultId: string | null;
+  /** 준비 중이거나 렌더링 중인 VTK viewer의 Result identity. 가용 Result/Explorer 선택과 분리한다. */
+  visualizationResultId: string | null;
   visualizableResultId: string | null;
   visualizationAvailability: VisualizationAvailability;
-  visualizationId: string | null;
-  visualizationStatus: VisualizationStatus | null;
+  visualizationStatus: DirectVisualizationStatus | null;
   stage: WorkflowStage;
   progress: number;
   currentStep: string;

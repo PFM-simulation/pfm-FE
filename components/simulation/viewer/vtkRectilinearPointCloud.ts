@@ -492,6 +492,26 @@ function uniqueSorted(values: number[]): number[] {
   return Array.from(new Set(values)).sort((left, right) => left - right);
 }
 
+function getStructuredSamplingStrides(
+  dimensions: [number, number, number],
+  linearSampleStep: number,
+): [number, number, number] {
+  const activeAxisCount = dimensions.filter(dimension => dimension > 1).length;
+  if (linearSampleStep <= 1 || activeAxisCount === 0) return [1, 1, 1];
+
+  const activeAxisStride = Math.max(
+    1,
+    Math.ceil(linearSampleStep ** (1 / activeAxisCount)),
+  );
+  return dimensions.map(dimension => (
+    dimension > 1 ? activeAxisStride : 1
+  )) as [number, number, number];
+}
+
+function shouldKeepStructuredIndex(index: number, dimension: number, stride: number): boolean {
+  return index === 0 || index === dimension - 1 || index % stride === 0;
+}
+
 function createSurfaceCellsFromGridIndices(gridIndices: number[]): Uint32Array {
   const pointByGridIndex = new Map<string, number>();
   const iValues: number[] = [];
@@ -534,8 +554,6 @@ function createSurfaceCellsFromGridIndices(gridIndices: number[]): Uint32Array {
         const i1 = uniqueI[iIndex + 1];
         const k0 = uniqueK[kIndex];
         const k1 = uniqueK[kIndex + 1];
-        if (i1 - i0 !== 1 || k1 - k0 !== 1) continue;
-
         addQuad([
           pointByGridIndex.get(gridKey(i0, j, k0)),
           pointByGridIndex.get(gridKey(i1, j, k0)),
@@ -553,8 +571,6 @@ function createSurfaceCellsFromGridIndices(gridIndices: number[]): Uint32Array {
         const i1 = uniqueI[iIndex + 1];
         const j0 = uniqueJ[jIndex];
         const j1 = uniqueJ[jIndex + 1];
-        if (i1 - i0 !== 1 || j1 - j0 !== 1) continue;
-
         addQuad([
           pointByGridIndex.get(gridKey(i0, j0, k)),
           pointByGridIndex.get(gridKey(i1, j0, k)),
@@ -572,8 +588,6 @@ function createSurfaceCellsFromGridIndices(gridIndices: number[]): Uint32Array {
         const j1 = uniqueJ[jIndex + 1];
         const k0 = uniqueK[kIndex];
         const k1 = uniqueK[kIndex + 1];
-        if (j1 - j0 !== 1 || k1 - k0 !== 1) continue;
-
         addQuad([
           pointByGridIndex.get(gridKey(i, j0, k0)),
           pointByGridIndex.get(gridKey(i, j1, k0)),
@@ -633,7 +647,6 @@ export function buildRectilinearPointCloud(
   ] as const;
   let firstScalarName: string | null = null;
   let bounds: [number, number, number, number, number, number] | null = null;
-  let visited = 0;
   let dataMode: 'point' | 'cell' = pieces[0].dataMode;
 
   pieces.forEach(piece => {
@@ -654,10 +667,18 @@ export function buildRectilinearPointCloud(
       const nx = Math.max(1, piece.x.length - 1);
       const ny = Math.max(1, piece.y.length - 1);
       const nz = Math.max(1, piece.z.length - 1);
+      const [xStride, yStride, zStride] = getStructuredSamplingStrides(
+        [nx, ny, nz],
+        sampleStep,
+      );
       for (let zIndex = 0; zIndex < nz; zIndex += 1) {
         for (let yIndex = 0; yIndex < ny; yIndex += 1) {
           for (let xIndex = 0; xIndex < nx; xIndex += 1) {
-            if (visited % sampleStep === 0) {
+            if (
+              shouldKeepStructuredIndex(xIndex, nx, xStride)
+              && shouldKeepStructuredIndex(yIndex, ny, yStride)
+              && shouldKeepStructuredIndex(zIndex, nz, zStride)
+            ) {
               const x = getCellCenter(piece.x, xIndex);
               const y = getCellCenter(piece.y, yIndex);
               const z = getCellCenter(piece.z, zIndex);
@@ -691,17 +712,24 @@ export function buildRectilinearPointCloud(
               }
             }
             scalarIndex += 1;
-            visited += 1;
           }
         }
       }
       return;
     }
 
+    const [xStride, yStride, zStride] = getStructuredSamplingStrides(
+      [piece.x.length, piece.y.length, piece.z.length],
+      sampleStep,
+    );
     for (let zIndex = 0; zIndex < piece.z.length; zIndex += 1) {
       for (let yIndex = 0; yIndex < piece.y.length; yIndex += 1) {
         for (let xIndex = 0; xIndex < piece.x.length; xIndex += 1) {
-          if (visited % sampleStep === 0) {
+          if (
+            shouldKeepStructuredIndex(xIndex, piece.x.length, xStride)
+            && shouldKeepStructuredIndex(yIndex, piece.y.length, yStride)
+            && shouldKeepStructuredIndex(zIndex, piece.z.length, zStride)
+          ) {
             const x = piece.x[xIndex];
             const y = piece.y[yIndex];
             const z = piece.z[zIndex];
@@ -731,7 +759,6 @@ export function buildRectilinearPointCloud(
             }
           }
           scalarIndex += 1;
-          visited += 1;
         }
       }
     }

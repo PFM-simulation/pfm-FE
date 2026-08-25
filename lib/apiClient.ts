@@ -1,4 +1,5 @@
 import { authTokenStorage } from './authTokenStorage';
+import { notifyAuthSessionLost, resetAuthSessionLoss } from './authSessionEvents';
 
 export const PFM_API_BASE_URL =
   getPfmApiBaseUrl();
@@ -25,6 +26,12 @@ export interface ApiRequestOptions extends RequestInit {
 
 const REFRESH_TIMEOUT_MS = 10_000;
 export const DEFAULT_API_RETRY_LIMIT = 2;
+
+let authSessionGeneration = 0;
+let refreshFlight: {
+  promise: Promise<RefreshResponse>;
+  controller: AbortController;
+} | null = null;
 
 const RETRYABLE_HTTP_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
 const NON_RETRYABLE_HTTP_STATUSES = new Set([400, 401, 403, 404, 409, 422]);
@@ -171,14 +178,38 @@ function readRefreshToken(): string | null {
 
 function writeTokens(accessToken: string, refreshToken: string) {
   if (typeof window === 'undefined') return;
+  resetAuthSessionLoss();
   authTokenStorage.writeTokens({ accessToken, refreshToken });
   scheduleProactiveRefresh();
 }
 
-function dropTokens() {
+/**
+ * Explicit credential replacement/removal is a session boundary. Abort the
+ * previous session's refresh and make any response that still arrives unable
+ * to write credentials back into storage.
+ */
+export function invalidateAuthRefreshSession(): void {
+  authSessionGeneration += 1;
+  const staleFlight = refreshFlight;
+  refreshFlight = null;
+  staleFlight?.controller.abort(new DOMException('Auth session changed', 'AbortError'));
+}
+
+function assertCurrentRefreshSession(generation: number, refreshToken: string): void {
+  if (
+    generation !== authSessionGeneration
+    || readRefreshToken() !== refreshToken
+  ) {
+    throw new DOMException('Auth session changed', 'AbortError');
+  }
+}
+
+function dropTokens(reason: 'missing-refresh-token' | 'refresh-rejected' | 'unauthorized-after-refresh') {
   if (typeof window === 'undefined') return;
+  invalidateAuthRefreshSession();
   authTokenStorage.clearTokens();
   cancelProactiveRefresh();
+  notifyAuthSessionLost(reason);
 }
 
 // ── Proactive refresh ──
@@ -187,7 +218,22 @@ function dropTokens() {
 // 401 → refresh → retry 의 reactive 경로는 그대로 두고, 사용자가 보는 hiccup 만 줄인다.
 
 const REFRESH_LEAD_MS = 60_000; // 만료 60s 전 미리 갱신
+const REFRESH_RETRY_MS = 30_000;
 let refreshScheduleTimer: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleProactiveRefreshRetry(): void {
+  if (typeof window === 'undefined' || !readRefreshToken()) return;
+  if (refreshScheduleTimer) clearTimeout(refreshScheduleTimer);
+
+  refreshScheduleTimer = setTimeout(async () => {
+    refreshScheduleTimer = null;
+    try {
+      await refreshAccessToken();
+    } catch (error) {
+      if (!isNamedError(error, 'AbortError')) scheduleProactiveRefreshRetry();
+    }
+  }, REFRESH_RETRY_MS);
+}
 
 function decodeJwtExp(token: string): number | null {
   try {
@@ -219,7 +265,9 @@ export function scheduleProactiveRefresh(): void {
     // 이미 만료되었거나 lead window 내. 즉시 갱신 시도.
     refreshAccessToken()
       .then(() => scheduleProactiveRefresh())
-      .catch(() => {});
+      .catch((error: unknown) => {
+        if (!isNamedError(error, 'AbortError')) scheduleProactiveRefreshRetry();
+      });
     return;
   }
 
@@ -228,8 +276,8 @@ export function scheduleProactiveRefresh(): void {
     try {
       await refreshAccessToken();
       // refreshAccessToken → writeTokens → scheduleProactiveRefresh 가 자동 재예약
-    } catch {
-      // 실패해도 다음 보호된 호출이 401 → reactive refresh 로 처리
+    } catch (error) {
+      if (!isNamedError(error, 'AbortError')) scheduleProactiveRefreshRetry();
     }
   }, delayMs);
 }
@@ -255,8 +303,6 @@ export interface RefreshResponse {
   tokenType: string;
   expiresIn: number;
 }
-
-let refreshInFlight: Promise<RefreshResponse> | null = null;
 
 function createRequestSignal(
   signal: AbortSignal | null | undefined,
@@ -309,16 +355,19 @@ async function fetchWithTimeout(
 }
 
 export async function refreshAccessToken(): Promise<RefreshResponse> {
-  if (refreshInFlight) return refreshInFlight;
+  if (refreshFlight) return refreshFlight.promise;
 
   const refreshToken = readRefreshToken();
   if (!refreshToken) {
+    dropTokens('missing-refresh-token');
     throw new ApiError(401, {
       error: { code: 'UNAUTHORIZED', message: 'no refresh token' },
     });
   }
 
-  refreshInFlight = (async () => {
+  const generation = authSessionGeneration;
+  const controller = new AbortController();
+  const promise: Promise<RefreshResponse> = (async () => {
     try {
       // 다른 /api/v1 호출과 동일한 same-origin proxy를 사용한다.
       // refresh만 backend로 직행하면 cross-origin 실패로 조용히 로그아웃될 수 있다.
@@ -326,10 +375,11 @@ export async function refreshAccessToken(): Promise<RefreshResponse> {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ refreshToken }),
+        signal: controller.signal,
       }, REFRESH_TIMEOUT_MS);
+      assertCurrentRefreshSession(generation, refreshToken);
 
       if (!res.ok) {
-        dropTokens();
         let body: ApiErrorBody;
         try {
           body = await res.json();
@@ -347,18 +397,26 @@ export async function refreshAccessToken(): Promise<RefreshResponse> {
             },
           };
         }
+        assertCurrentRefreshSession(generation, refreshToken);
+        if (res.status === 400 || res.status === 401 || res.status === 403) {
+          dropTokens('refresh-rejected');
+        }
         throw new ApiError(res.status, body);
       }
 
       const data = (await res.json()) as RefreshResponse;
+      assertCurrentRefreshSession(generation, refreshToken);
       writeTokens(data.accessToken, data.refreshToken);
       return data;
     } finally {
-      refreshInFlight = null;
+      if (refreshFlight?.promise === promise) {
+        refreshFlight = null;
+      }
     }
   })();
 
-  return refreshInFlight;
+  refreshFlight = { promise, controller };
+  return promise;
 }
 
 // ── core fetch ──
@@ -445,8 +503,20 @@ async function doFetch(
   return fetchWithTimeout(url, { ...fetchOptions, headers }, timeoutMs);
 }
 
-function applyNewAccessTokenHeader(res: Response) {
-  if (typeof window === 'undefined') return;
+function applyNewAccessTokenHeader(
+  res: Response,
+  generation: number,
+  requestAccessToken: string | null,
+) {
+  // A response may rotate only the token that this client actually sourced
+  // from the active session. This deliberately rejects rotation headers on
+  // tokenless/best-effort requests such as logout after local credentials were
+  // already cleared.
+  if (typeof window === 'undefined' || !requestAccessToken) return;
+  if (
+    generation !== authSessionGeneration
+    || readAccessToken() !== requestAccessToken
+  ) return;
   const newToken = res.headers.get('X-New-Access-Token');
   if (newToken) {
     authTokenStorage.writeAccessToken(newToken);
@@ -469,16 +539,42 @@ export async function authFetch(
   const shouldRefresh =
     config.refreshOnUnauthorized !== false && !NO_REFRESH_PATHS.has(apiPath);
 
-  let res = await doFetch(url, options, readAccessToken());
-  applyNewAccessTokenHeader(res);
+  const generation = authSessionGeneration;
+  let requestAccessToken = readAccessToken();
+  let res = await doFetch(url, options, requestAccessToken);
+  if (generation !== authSessionGeneration) {
+    throw new DOMException('Auth session changed', 'AbortError');
+  }
+  applyNewAccessTokenHeader(res, generation, requestAccessToken);
 
   if (res.status === 401 && shouldRefresh) {
     try {
       const refreshed = await refreshAccessToken();
-      res = await doFetch(url, options, refreshed.accessToken);
-      applyNewAccessTokenHeader(res);
-    } catch {
-      // refresh failed: keep the original 401 response for the caller.
+      requestAccessToken = refreshed.accessToken;
+      res = await doFetch(url, options, requestAccessToken);
+      if (generation !== authSessionGeneration) {
+        throw new DOMException('Auth session changed', 'AbortError');
+      }
+      applyNewAccessTokenHeader(res, generation, requestAccessToken);
+      if (res.status === 401) {
+        if (readAccessToken() === requestAccessToken) {
+          dropTokens('unauthorized-after-refresh');
+        } else {
+          throw new DOMException('Auth credentials changed', 'AbortError');
+        }
+      }
+    } catch (error) {
+      if (generation !== authSessionGeneration) {
+        throw new DOMException('Auth session changed', 'AbortError');
+      }
+      // A retryable refresh failure is not proof that the session is invalid.
+      // Preserve credentials and surface that failure instead of logging out.
+      if (
+        !(error instanceof ApiError)
+        || (error.status !== 400 && error.status !== 401 && error.status !== 403)
+      ) {
+        throw error;
+      }
     }
   }
 

@@ -22,6 +22,14 @@ export interface ElectricPotentialConversionEvent {
   status: 'processing' | 'completed' | 'idle' | 'restore' | 'activate-cached';
 }
 
+interface ActiveElectricPotentialRequest {
+  paneIndex: number;
+  resultId: string;
+  timestep: number;
+  generation: number;
+  controller: AbortController;
+}
+
 interface ElectricPotentialPanelProps {
   resultId: string | null;
   timestep: number | null;
@@ -43,53 +51,112 @@ export function ElectricPotentialPanel({
   const { toast } = useToast();
   const requestCache = useVtkRequestCache();
   const buttonRef = useRef<HTMLButtonElement | null>(null);
-  const requestControllerRef = useRef<AbortController | null>(null);
+  const onConversionStateChangeRef = useRef(onConversionStateChange);
+  const currentIdentityRef = useRef({ paneIndex, resultId, timestep });
+  const activeRequestRef = useRef<ActiveElectricPotentialRequest | null>(null);
+  const requestGenerationRef = useRef(0);
   const [isRunning, setIsRunning] = useState(false);
   const hasSourceField = fieldsAvailable.includes(ELECTRIC_POTENTIAL_SOURCE_FIELD);
+  onConversionStateChangeRef.current = onConversionStateChange;
+  currentIdentityRef.current = { paneIndex, resultId, timestep };
 
-  useEffect(() => () => requestControllerRef.current?.abort(), []);
+  useEffect(() => {
+    const activeRequest = activeRequestRef.current;
+    if (
+      !activeRequest
+      || (
+        activeRequest.paneIndex === paneIndex
+        && activeRequest.resultId === resultId
+        && activeRequest.timestep === timestep
+      )
+    ) return;
+
+    requestGenerationRef.current += 1;
+    activeRequestRef.current = null;
+    activeRequest.controller.abort();
+    setIsRunning(false);
+    onConversionStateChangeRef.current({
+      paneIndex: activeRequest.paneIndex,
+      resultId: activeRequest.resultId,
+      timestep: activeRequest.timestep,
+      status: 'idle',
+    });
+  }, [paneIndex, resultId, timestep]);
+
+  useEffect(() => () => {
+    requestGenerationRef.current += 1;
+    const activeRequest = activeRequestRef.current;
+    activeRequestRef.current = null;
+    activeRequest?.controller.abort();
+    if (activeRequest) {
+      onConversionStateChangeRef.current({
+        paneIndex: activeRequest.paneIndex,
+        resultId: activeRequest.resultId,
+        timestep: activeRequest.timestep,
+        status: 'idle',
+      });
+    }
+  }, []);
 
   const toggleElectricPotential = async () => {
     if (
       !resultId
       || timestep === null
       || isRunning
+      || activeRequestRef.current !== null
       || (!isElectricPotentialActive && !hasSourceField)
     ) return;
 
     const shouldRestoreFocus = document.activeElement === buttonRef.current;
     const request = { paneIndex, resultId, timestep };
     if (isElectricPotentialActive) {
-      onConversionStateChange({ ...request, status: 'restore' });
-      return;
-    }
-    if (requestCache.hasContent(
-      resultId,
-      ELECTRIC_POTENTIAL_FIELD,
-      timestep,
-      true,
-    )) {
-      onConversionStateChange({ ...request, status: 'activate-cached' });
+      onConversionStateChangeRef.current({ ...request, status: 'restore' });
       return;
     }
 
+    const generation = requestGenerationRef.current + 1;
+    requestGenerationRef.current = generation;
     const controller = new AbortController();
-    requestControllerRef.current?.abort();
-    requestControllerRef.current = controller;
+    activeRequestRef.current?.controller.abort();
+    const activeRequest: ActiveElectricPotentialRequest = {
+      ...request,
+      generation,
+      controller,
+    };
+    activeRequestRef.current = activeRequest;
+    const isCurrentRequest = () => (
+      activeRequestRef.current === activeRequest
+      && requestGenerationRef.current === generation
+      && currentIdentityRef.current.paneIndex === activeRequest.paneIndex
+      && currentIdentityRef.current.resultId === activeRequest.resultId
+      && currentIdentityRef.current.timestep === activeRequest.timestep
+    );
     setIsRunning(true);
-    onConversionStateChange({ ...request, status: 'processing' });
 
     try {
+      const hasCachedContent = await requestCache.hasContentAsync(
+        resultId,
+        ELECTRIC_POTENTIAL_FIELD,
+        timestep,
+        true,
+      );
+      if (!isCurrentRequest()) return;
+      if (hasCachedContent) {
+        onConversionStateChangeRef.current({ ...request, status: 'activate-cached' });
+        return;
+      }
+
+      onConversionStateChangeRef.current({ ...request, status: 'processing' });
       await runElectricPotentialAnalysis(resultId, timestep, {
         priority: 'high',
         signal: controller.signal,
       });
-      if (!controller.signal.aborted) {
-        onConversionStateChange({ ...request, status: 'completed' });
+      if (!controller.signal.aborted && isCurrentRequest()) {
+        onConversionStateChangeRef.current({ ...request, status: 'completed' });
       }
     } catch (error) {
-      onConversionStateChange({ ...request, status: 'idle' });
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || !isCurrentRequest()) return;
+      onConversionStateChangeRef.current({ ...request, status: 'idle' });
 
       const normalized = normalizeApiError(error);
       toast({
@@ -98,8 +165,8 @@ export function ElectricPotentialPanel({
         description: normalized.userMessage,
       });
     } finally {
-      if (requestControllerRef.current === controller) {
-        requestControllerRef.current = null;
+      if (isCurrentRequest()) {
+        activeRequestRef.current = null;
         setIsRunning(false);
         if (shouldRestoreFocus) {
           window.requestAnimationFrame(() => buttonRef.current?.focus());

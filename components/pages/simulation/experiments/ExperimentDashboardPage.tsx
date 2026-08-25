@@ -1,7 +1,6 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import {
   AlertCircle,
@@ -51,32 +50,24 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import {
-  getSimulation,
-  listAdminSimulations,
-  listSimulationJobs,
-  type JobSummary,
-} from '@/lib/api/admin';
-import {
-  listAllFeedbackFormRows,
-  listAllFeedbackForms,
-} from '@/lib/api/feedbackForms';
 import type { AuthUser } from '@/lib/auth';
 import {
-  buildAnnotationByJobId,
   buildExperimentCsv,
   filterAndSortExperimentRows,
   formatComposition,
+  getEnrichmentDisplayValue,
   getExperimentDate,
   getExperimentOutcome,
-  getLatestJob,
+  getRowEnrichmentStatus,
   type ExperimentDashboardRow,
+  type ExperimentEnrichmentStatus,
   type ExperimentOutcomeFilter,
   type ExperimentSortKey,
 } from './experimentDashboardHelpers';
-
-const PAGE_SIZE = 20;
-const EMPTY_ANNOTATION = { purpose: '', bugReport: '', failureReason: '' };
+import {
+  EXPERIMENT_DASHBOARD_PAGE_SIZE,
+  useExperimentDashboardData,
+} from './useExperimentDashboardData';
 
 const OUTCOME_OPTIONS: Array<{ value: ExperimentOutcomeFilter; label: string }> = [
   { value: 'all', label: '전체 결과' },
@@ -110,6 +101,13 @@ function formatDateTime(value: string | null | undefined): string {
 
 function outcomeBadge(row: ExperimentDashboardRow) {
   const outcome = getExperimentOutcome(row);
+  if (outcome === 'unknown') {
+    return row.enrichment.jobs === 'error' ? (
+      <Badge variant="outline" className="border-red-200 bg-red-50 text-red-700">결과 확인 실패</Badge>
+    ) : (
+      <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-700">결과 확인 중</Badge>
+    );
+  }
   if (outcome === 'success') {
     return <Badge className="border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-50">성공</Badge>;
   }
@@ -120,6 +118,16 @@ function outcomeBadge(row: ExperimentDashboardRow) {
     return <Badge className="border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-50">진행 중</Badge>;
   }
   return <Badge variant="outline" className="text-slate-500">미실행</Badge>;
+}
+
+function RowEnrichmentBadge({ row }: { row: ExperimentDashboardRow }) {
+  const status = getRowEnrichmentStatus(row);
+  if (status === 'complete') return null;
+  return status === 'error' ? (
+    <Badge variant="outline" className="border-red-200 bg-red-50 text-[10px] text-red-700">일부 정보 오류</Badge>
+  ) : (
+    <Badge variant="outline" className="border-amber-200 bg-amber-50 text-[10px] text-amber-700">정보 확인 중</Badge>
+  );
 }
 
 function MetricCard({
@@ -153,7 +161,21 @@ function MetricCard({
   );
 }
 
-function AnnotationText({ value, empty = '미작성' }: { value: string; empty?: string }) {
+function AnnotationText({
+  value,
+  status,
+  empty = '미작성',
+}: {
+  value: string;
+  status: ExperimentEnrichmentStatus;
+  empty?: string;
+}) {
+  if (status === 'loading') {
+    return <span className="text-xs text-amber-700">확인 중...</span>;
+  }
+  if (status === 'error') {
+    return <span className="text-xs font-medium text-red-700">불러오기 실패</span>;
+  }
   return value ? (
     <span className="line-clamp-2 text-xs leading-5 text-slate-700" title={value}>{value}</span>
   ) : (
@@ -163,7 +185,6 @@ function AnnotationText({ value, empty = '미작성' }: { value: string; empty?:
 
 export function ExperimentDashboardPage({ user }: { user: AuthUser }) {
   const router = useRouter();
-  const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState('');
   const [outcome, setOutcome] = useState<ExperimentOutcomeFilter>('all');
@@ -174,66 +195,20 @@ export function ExperimentDashboardPage({ user }: { user: AuthUser }) {
   const [sort, setSort] = useState<ExperimentSortKey>('date-desc');
   const [selectedSimulationId, setSelectedSimulationId] = useState<string | null>(null);
 
-  const simulationsQuery = useQuery({
-    queryKey: ['experimentDashboard', 'simulations', page, PAGE_SIZE],
-    queryFn: () => listAdminSimulations({ page, size: PAGE_SIZE }),
-    enabled: user.role === 'admin',
-  });
-  const summaries = useMemo(() => simulationsQuery.data?.items ?? [], [simulationsQuery.data?.items]);
-
-  const detailQueries = useQueries({
-    queries: summaries.map(summary => ({
-      queryKey: ['experimentDashboard', 'simulation', summary.simulationId],
-      queryFn: () => getSimulation(summary.simulationId),
-      enabled: user.role === 'admin',
-    })),
-  });
-  const jobQueries = useQueries({
-    queries: summaries.map(summary => ({
-      queryKey: ['experimentDashboard', 'jobs', summary.simulationId],
-      queryFn: () => listSimulationJobs(summary.simulationId, { sync: false }),
-      enabled: user.role === 'admin',
-      refetchInterval: (queryState: { state: { data?: { items?: JobSummary[] } } }) => (
-        queryState.state.data?.items?.some(job => ['submitted', 'pending', 'running'].includes(job.status))
-          ? 5_000
-          : false
-      ),
-    })),
-  });
-
-  // annotation 매핑은 전체 폼/응답을 알아야 정확하므로 부분 페이지가 아닌 전 페이지를 순회한다.
-  const formsQuery = useQuery({
-    queryKey: ['experimentDashboard', 'feedbackForms'],
-    queryFn: () => listAllFeedbackForms(),
-    enabled: user.role === 'admin',
-  });
-  const forms = useMemo(() => formsQuery.data ?? [], [formsQuery.data]);
-  const feedbackRowQueries = useQueries({
-    queries: forms.map(form => ({
-      queryKey: ['experimentDashboard', 'feedbackRows', form.formId],
-      queryFn: () => listAllFeedbackFormRows(form.formId),
-      enabled: user.role === 'admin',
-    })),
-  });
-
-  const annotationByJobId = useMemo(() => buildAnnotationByJobId(
-    forms.map((form, index) => ({
-      form,
-      rows: feedbackRowQueries[index]?.data ?? [],
-    })),
-  ), [feedbackRowQueries, forms]);
-
-  const rows = useMemo<ExperimentDashboardRow[]>(() => summaries.map((summary, index) => {
-    const jobs = jobQueries[index]?.data?.items ?? [];
-    const latestJob = getLatestJob(jobs);
-    return {
-      summary,
-      detail: detailQueries[index]?.data,
-      jobs,
-      latestJob,
-      annotation: latestJob ? annotationByJobId.get(latestJob.jobId) ?? EMPTY_ANNOTATION : EMPTY_ANNOTATION,
-    };
-  }), [annotationByJobId, detailQueries, jobQueries, summaries]);
+  const {
+    simulationsQuery,
+    simulationsHaveSnapshot,
+    summaries,
+    rows,
+    summary: {
+      outcomeCounts,
+      knownOutcomeCount,
+      hasEnrichmentError,
+      hasIncompleteEnrichment,
+    },
+    isDashboardRefreshing,
+    refreshAll,
+  } = useExperimentDashboardData({ user, page });
 
   const simulationTypes = useMemo(() => Array.from(new Set(
     rows.map(row => row.detail?.simulationType).filter((value): value is string => Boolean(value)),
@@ -253,16 +228,13 @@ export function ExperimentDashboardPage({ user }: { user: AuthUser }) {
   }), [alloySystem, dateFrom, dateTo, outcome, query, rows, simulationType, sort]);
 
   const selectedRow = rows.find(row => row.summary.simulationId === selectedSimulationId) ?? null;
-  const successfulCount = rows.filter(row => getExperimentOutcome(row) === 'success').length;
-  const failedCount = rows.filter(row => getExperimentOutcome(row) === 'failed').length;
-  const inProgressCount = rows.filter(row => getExperimentOutcome(row) === 'in-progress').length;
-  const isEnrichmentLoading = detailQueries.some(item => item.isLoading) || jobQueries.some(item => item.isLoading);
-
-  const refreshAll = async () => {
-    await queryClient.invalidateQueries({ queryKey: ['experimentDashboard'] });
-  };
+  const canExportCsv = filteredRows.length > 0
+    && !hasIncompleteEnrichment
+    && !isDashboardRefreshing
+    && !simulationsQuery.isError;
 
   const downloadCsv = () => {
+    if (!canExportCsv) return;
     const csv = `\uFEFF${buildExperimentCsv(filteredRows)}`;
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const anchor = document.createElement('a');
@@ -315,11 +287,17 @@ export function ExperimentDashboardPage({ user }: { user: AuthUser }) {
             <Button variant="outline" size="sm" onClick={() => router.push('/simulation2')}>
               <ArrowLeft className="h-4 w-4" /> 워크벤치
             </Button>
-            <Button variant="outline" size="sm" onClick={downloadCsv} disabled={filteredRows.length === 0}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={downloadCsv}
+              disabled={!canExportCsv}
+              title={!canExportCsv && filteredRows.length > 0 ? '상세, Job, Feedback 정보를 모두 확인한 뒤 내보낼 수 있습니다.' : undefined}
+            >
               <Download className="h-4 w-4" /> CSV 내보내기
             </Button>
-            <Button size="sm" onClick={() => void refreshAll()} disabled={simulationsQuery.isFetching}>
-              <RefreshCw className={`h-4 w-4 ${simulationsQuery.isFetching ? 'animate-spin' : ''}`} /> 새로고침
+            <Button size="sm" onClick={() => void refreshAll()} disabled={isDashboardRefreshing}>
+              <RefreshCw className={`h-4 w-4 ${isDashboardRefreshing ? 'animate-spin' : ''}`} /> 새로고침
             </Button>
           </div>
         </header>
@@ -332,12 +310,26 @@ export function ExperimentDashboardPage({ user }: { user: AuthUser }) {
           </AlertDescription>
         </Alert>
 
-        <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <MetricCard icon={<Beaker className="h-5 w-5" />} label="전체 실험" value={rows.length} detail="현재 페이지" className="bg-slate-100 text-slate-700" />
-          <MetricCard icon={<CheckCircle2 className="h-5 w-5" />} label="성공" value={successfulCount} detail={rows.length ? `${Math.round((successfulCount / rows.length) * 100)}%` : '0%'} className="bg-emerald-50 text-emerald-700" />
-          <MetricCard icon={<XCircle className="h-5 w-5" />} label="실패/취소" value={failedCount} detail={rows.length ? `${Math.round((failedCount / rows.length) * 100)}%` : '0%'} className="bg-red-50 text-red-700" />
-          <MetricCard icon={<Loader2 className={`h-5 w-5 ${inProgressCount ? 'animate-spin' : ''}`} />} label="진행 중" value={inProgressCount} detail="실시간 갱신" className="bg-blue-50 text-blue-700" />
-        </section>
+        {rows.length > 0 && hasIncompleteEnrichment && (
+          <Alert className={hasEnrichmentError ? 'border-red-200 bg-red-50 text-red-950' : 'border-amber-200 bg-amber-50 text-amber-950'}>
+            {hasEnrichmentError ? <AlertCircle className="h-4 w-4" /> : <Loader2 className="h-4 w-4 animate-spin" />}
+            <AlertTitle className="text-sm">
+              {hasEnrichmentError ? '일부 실험 정보를 불러오지 못했습니다' : '실험 정보를 확인하고 있습니다'}
+            </AlertTitle>
+            <AlertDescription className="text-xs">
+              실패하거나 아직 도착하지 않은 상세, Job, Feedback 데이터는 미실행·미작성으로 계산하지 않습니다. 모든 정보가 확인될 때까지 CSV 내보내기도 사용할 수 없습니다.
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {simulationsHaveSnapshot && (
+          <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <MetricCard icon={<Beaker className="h-5 w-5" />} label="전체 실험" value={rows.length} detail="현재 페이지" className="bg-slate-100 text-slate-700" />
+            <MetricCard icon={<CheckCircle2 className="h-5 w-5" />} label="성공" value={outcomeCounts.success} detail={knownOutcomeCount ? `${Math.round((outcomeCounts.success / knownOutcomeCount) * 100)}% · 확인 ${knownOutcomeCount}건` : '확인된 결과 없음'} className="bg-emerald-50 text-emerald-700" />
+            <MetricCard icon={<XCircle className="h-5 w-5" />} label="실패/취소" value={outcomeCounts.failed} detail={knownOutcomeCount ? `${Math.round((outcomeCounts.failed / knownOutcomeCount) * 100)}% · 확인 ${knownOutcomeCount}건` : '확인된 결과 없음'} className="bg-red-50 text-red-700" />
+            <MetricCard icon={<Loader2 className={`h-5 w-5 ${outcomeCounts['in-progress'] ? 'animate-spin' : ''}`} />} label="진행 중" value={outcomeCounts['in-progress']} detail={outcomeCounts.unknown ? `${outcomeCounts.unknown}건 결과 확인 필요` : '실시간 갱신'} className="bg-blue-50 text-blue-700" />
+          </section>
+        )}
 
         <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="grid gap-3 border-b border-slate-200 p-4 md:grid-cols-2 xl:grid-cols-[minmax(220px,1.5fr)_160px_160px_160px_150px_150px_170px]">
@@ -365,11 +357,31 @@ export function ExperimentDashboardPage({ user }: { user: AuthUser }) {
             </Select>
           </div>
 
-          {simulationsQuery.isError ? (
-            <div className="p-4"><ApiErrorNotice error={simulationsQuery.error} showDetails audience="admin" /></div>
-          ) : simulationsQuery.isLoading ? (
+          {simulationsQuery.isError && (
+            <div className="space-y-2 p-4">
+              <ApiErrorNotice
+                error={simulationsQuery.error}
+                title={simulationsHaveSnapshot
+                  ? '실험 이력을 새로고침하지 못했습니다. 마지막으로 불러온 목록을 표시합니다.'
+                  : '실험 이력을 불러오지 못했습니다.'}
+                showDetails
+                audience="admin"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={simulationsQuery.isFetching}
+                onClick={() => { void simulationsQuery.refetch(); }}
+              >
+                다시 시도
+              </Button>
+            </div>
+          )}
+
+          {!simulationsHaveSnapshot && simulationsQuery.isLoading ? (
             <div className="flex min-h-72 items-center justify-center gap-2 text-sm text-slate-500"><Loader2 className="h-5 w-5 animate-spin" /> 실험 이력을 불러오는 중...</div>
-          ) : (
+          ) : simulationsHaveSnapshot ? (
             <div className="overflow-x-auto">
               <Table className="min-w-[1420px] text-xs">
                 <TableHeader>
@@ -386,31 +398,38 @@ export function ExperimentDashboardPage({ user }: { user: AuthUser }) {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredRows.length ? filteredRows.map(row => (
-                    <TableRow key={row.summary.simulationId} className="cursor-pointer align-top hover:bg-slate-50/80" onClick={() => setSelectedSimulationId(row.summary.simulationId)}>
-                      <TableCell className="whitespace-nowrap font-mono text-[11px] text-slate-600">{formatDateTime(getExperimentDate(row))}</TableCell>
-                      <TableCell><p className="font-medium text-slate-900">{row.summary.owner.name}</p><p className="mt-0.5 max-w-32 truncate font-mono text-[10px] text-slate-400">{row.summary.owner.userId}</p></TableCell>
-                      <TableCell className="font-semibold text-slate-900">{row.detail?.alloySystem ?? (isEnrichmentLoading ? '...' : '-')}</TableCell>
-                      <TableCell>{formatComposition(row.detail)}</TableCell>
-                      <TableCell><Badge variant="secondary" className="font-normal">{row.detail?.simulationType ?? '-'}</Badge></TableCell>
-                      <TableCell><AnnotationText value={row.annotation.purpose} /></TableCell>
-                      <TableCell>{outcomeBadge(row)}</TableCell>
-                      <TableCell><AnnotationText value={[row.annotation.bugReport, row.annotation.failureReason].filter(Boolean).join(' · ')} /></TableCell>
-                      <TableCell className="text-right"><Button type="button" variant="ghost" size="sm" className="h-7 text-xs">보기</Button></TableCell>
-                    </TableRow>
-                  )) : (
+                  {filteredRows.length ? filteredRows.map(row => {
+                    const rowEnrichmentStatus = getRowEnrichmentStatus(row);
+                    return (
+                      <TableRow
+                        key={row.summary.simulationId}
+                        className={`cursor-pointer align-top hover:bg-slate-50/80 ${rowEnrichmentStatus === 'error' ? 'bg-red-50/30' : rowEnrichmentStatus === 'loading' ? 'bg-amber-50/30' : ''}`}
+                        onClick={() => setSelectedSimulationId(row.summary.simulationId)}
+                      >
+                        <TableCell className="whitespace-nowrap font-mono text-[11px] text-slate-600">{formatDateTime(getExperimentDate(row))}</TableCell>
+                        <TableCell><p className="font-medium text-slate-900">{row.summary.owner.name}</p><p className="mt-0.5 max-w-32 truncate font-mono text-[10px] text-slate-400">{row.summary.owner.userId}</p></TableCell>
+                        <TableCell className="font-semibold text-slate-900">{getEnrichmentDisplayValue(row.detail?.alloySystem, row.enrichment.detail)}</TableCell>
+                        <TableCell>{getEnrichmentDisplayValue(row.enrichment.detail === 'complete' ? formatComposition(row.detail) : null, row.enrichment.detail)}</TableCell>
+                        <TableCell><Badge variant="secondary" className="font-normal">{getEnrichmentDisplayValue(row.detail?.simulationType, row.enrichment.detail)}</Badge></TableCell>
+                        <TableCell><AnnotationText value={row.annotation.purpose} status={row.enrichment.annotation} /></TableCell>
+                        <TableCell><div className="flex flex-col items-start gap-1">{outcomeBadge(row)}<RowEnrichmentBadge row={row} /></div></TableCell>
+                        <TableCell><AnnotationText value={[row.annotation.bugReport, row.annotation.failureReason].filter(Boolean).join(' · ')} status={row.enrichment.annotation} /></TableCell>
+                        <TableCell className="text-right"><Button type="button" variant="ghost" size="sm" className="h-7 text-xs">보기</Button></TableCell>
+                      </TableRow>
+                    );
+                  }) : (
                     <TableRow><TableCell colSpan={9} className="h-52 text-center text-sm text-slate-500">조건에 맞는 실험이 없습니다.</TableCell></TableRow>
                   )}
                 </TableBody>
               </Table>
             </div>
-          )}
+          ) : null}
 
           <div className="flex flex-col gap-2 border-t border-slate-200 px-4 py-3 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
             <span>현재 페이지 {filteredRows.length}건 · 서버 페이지 {page}</span>
             <div className="flex items-center gap-2">
               <Button variant="outline" size="sm" className="h-8" disabled={page <= 1 || simulationsQuery.isFetching} onClick={() => setPage(value => Math.max(1, value - 1))}><ChevronLeft className="h-4 w-4" /> 이전</Button>
-              <Button variant="outline" size="sm" className="h-8" disabled={summaries.length < PAGE_SIZE || simulationsQuery.isFetching} onClick={() => setPage(value => value + 1)}>다음 <ChevronRight className="h-4 w-4" /></Button>
+              <Button variant="outline" size="sm" className="h-8" disabled={summaries.length < EXPERIMENT_DASHBOARD_PAGE_SIZE || simulationsQuery.isFetching} onClick={() => setPage(value => value + 1)}>다음 <ChevronRight className="h-4 w-4" /></Button>
             </div>
           </div>
         </section>
@@ -424,25 +443,33 @@ export function ExperimentDashboardPage({ user }: { user: AuthUser }) {
                 <div className="flex flex-wrap items-center gap-2 pr-8">
                   <DialogTitle>{selectedRow.summary.title}</DialogTitle>
                   {outcomeBadge(selectedRow)}
+                  <RowEnrichmentBadge row={selectedRow} />
                 </div>
                 <DialogDescription>{selectedRow.summary.owner.name} · {formatDateTime(getExperimentDate(selectedRow))}</DialogDescription>
               </DialogHeader>
+              {getRowEnrichmentStatus(selectedRow) !== 'complete' && (
+                <Alert className={getRowEnrichmentStatus(selectedRow) === 'error' ? 'border-red-200 bg-red-50 text-red-950' : 'border-amber-200 bg-amber-50 text-amber-950'}>
+                  {getRowEnrichmentStatus(selectedRow) === 'error' ? <AlertCircle className="h-4 w-4" /> : <Loader2 className="h-4 w-4 animate-spin" />}
+                  <AlertTitle className="text-sm">실험 정보가 완전하지 않습니다</AlertTitle>
+                  <AlertDescription className="text-xs">확인되지 않은 값은 빈 값이나 미실행 상태로 간주하지 않습니다. 새로고침 후 다시 확인해 주세요.</AlertDescription>
+                </Alert>
+              )}
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {[
-                  ['합금', selectedRow.detail?.alloySystem ?? '-'],
-                  ['조성', formatComposition(selectedRow.detail)],
-                  ['실험 종류', selectedRow.detail?.simulationType ?? '-'],
-                  ['Job 상태', selectedRow.latestJob?.status ?? selectedRow.summary.status],
+                  ['합금', getEnrichmentDisplayValue(selectedRow.detail?.alloySystem, selectedRow.enrichment.detail)],
+                  ['조성', getEnrichmentDisplayValue(selectedRow.enrichment.detail === 'complete' ? formatComposition(selectedRow.detail) : null, selectedRow.enrichment.detail)],
+                  ['실험 종류', getEnrichmentDisplayValue(selectedRow.detail?.simulationType, selectedRow.enrichment.detail)],
+                  ['Job 상태', getEnrichmentDisplayValue(selectedRow.latestJob?.status ?? selectedRow.summary.status, selectedRow.enrichment.jobs)],
                 ].map(([label, value]) => <div key={label} className="rounded-lg border bg-slate-50 p-3"><p className="text-[11px] font-medium text-slate-500">{label}</p><p className="mt-1 break-words text-sm font-medium text-slate-900">{value}</p></div>)}
               </div>
               <div className="grid gap-3 lg:grid-cols-3">
-                <div className="rounded-lg border p-3"><p className="text-xs font-semibold text-slate-700">테스트 목적</p><p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">{selectedRow.annotation.purpose || 'Feedback Sheet에서 작성하세요.'}</p></div>
-                <div className="rounded-lg border p-3"><p className="text-xs font-semibold text-slate-700">버그 리포트</p><p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">{selectedRow.annotation.bugReport || '작성된 내용이 없습니다.'}</p></div>
-                <div className="rounded-lg border p-3"><p className="text-xs font-semibold text-slate-700">실패 예상 원인</p><p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">{selectedRow.annotation.failureReason || '작성된 내용이 없습니다.'}</p></div>
+                <div className="rounded-lg border p-3"><p className="text-xs font-semibold text-slate-700">테스트 목적</p><p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">{getEnrichmentDisplayValue(selectedRow.annotation.purpose, selectedRow.enrichment.annotation, 'Feedback Sheet에서 작성하세요.')}</p></div>
+                <div className="rounded-lg border p-3"><p className="text-xs font-semibold text-slate-700">버그 리포트</p><p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">{getEnrichmentDisplayValue(selectedRow.annotation.bugReport, selectedRow.enrichment.annotation, '작성된 내용이 없습니다.')}</p></div>
+                <div className="rounded-lg border p-3"><p className="text-xs font-semibold text-slate-700">실패 예상 원인</p><p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">{getEnrichmentDisplayValue(selectedRow.annotation.failureReason, selectedRow.enrichment.annotation, '작성된 내용이 없습니다.')}</p></div>
               </div>
               <div>
                 <p className="mb-2 text-xs font-semibold text-slate-700">자동 생성 파라미터</p>
-                <pre className="max-h-72 overflow-auto rounded-lg bg-slate-950 p-4 font-mono text-xs leading-5 text-slate-100">{JSON.stringify(selectedRow.detail?.parameters ?? {}, null, 2)}</pre>
+                <pre className="max-h-72 overflow-auto rounded-lg bg-slate-950 p-4 font-mono text-xs leading-5 text-slate-100">{selectedRow.enrichment.detail === 'complete' ? JSON.stringify(selectedRow.detail?.parameters ?? {}, null, 2) : getEnrichmentDisplayValue(null, selectedRow.enrichment.detail)}</pre>
               </div>
               <div className="grid gap-2 rounded-lg border bg-slate-50 p-3 font-mono text-[11px] text-slate-500 sm:grid-cols-2">
                 <span>Simulation: {selectedRow.summary.simulationId}</span>

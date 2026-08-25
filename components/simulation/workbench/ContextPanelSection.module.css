@@ -1,0 +1,127 @@
+.section {
+  min-width: 0;
+  border-bottom: 1px solid var(--pfm-border, #d9e2ec);
+  color: var(--pfm-text, #132238);
+  background: var(--pfm-surface, #fff);
+}
+
+.header {
+  display: flex;
+  min-width: 0;
+  min-height: 36px;
+  align-items: stretch;
+  background: var(--pfm-surface-subtle, #f7f9fc);
+  background: color-mix(
+    in srgb,
+    var(--pfm-surface-subtle, #f7f9fc) 82%,
+    var(--pfm-surface, #fff)
+  );
+}
+
+.heading {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+}
+
+.trigger {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  cursor: pointer;
+  appearance: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px;
+  border: 0;
+  color: var(--pfm-text, #132238);
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  transition: background-color var(--pfm-transition, 180ms ease);
+}
+
+.trigger:hover {
+  background: var(--pfm-surface-inset, #eef3f8);
+}
+
+.trigger:focus-visible {
+  z-index: 1;
+  outline: var(--pfm-focus-ring-width, 2px) solid var(--pfm-focus-ring-color, #07539a);
+  outline-offset: calc(var(--pfm-focus-ring-width, 2px) * -1);
+  background: var(--pfm-primary-soft, #e7f1fb);
+}
+
+.chevron {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  color: var(--pfm-text-muted, #5d6b7c);
+  transform: rotate(0deg);
+  transition: transform var(--pfm-transition, 180ms ease);
+}
+
+.trigger[aria-expanded='true'] .chevron {
+  transform: rotate(90deg);
+}
+
+.title {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  font-size: var(--pfm-font-size-xs, 12px);
+  font-weight: 650;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.titleAccessory {
+  display: flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  align-items: center;
+  margin-left: auto;
+  padding-left: 8px;
+}
+
+.accessory {
+  display: flex;
+  min-height: 36px;
+  flex: 0 0 auto;
+  align-items: center;
+  padding-right: 8px;
+}
+
+.content {
+  min-width: 0;
+  padding: 12px;
+  background: var(--pfm-surface, #fff);
+}
+
+.content[hidden] {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .header,
+  .trigger,
+  .accessory {
+    min-height: var(--pfm-touch-target, 44px);
+  }
+
+  .accessory :global(button),
+  .accessory :global([role='button']) {
+    min-width: var(--pfm-touch-target, 44px);
+    min-height: var(--pfm-touch-target, 44px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trigger,
+  .chevron {
+    transition: none;
+  }
+}

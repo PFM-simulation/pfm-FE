@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Calendar, GraduationCap, Mail } from 'lucide-react';
 
 import { CmsImage } from '@/components/cms/CmsImage';
@@ -13,7 +13,7 @@ import {
 import { ScrollAnimation } from '@/components/public-site/ScrollAnimation';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardTitle } from '@/components/ui/card';
-import { collectAllCmsRecords } from '@/lib/api/cms';
+import { useAllCmsRecordsQuery } from '@/hooks/useCmsQueries';
 import { getCmsMediaUrl } from '@/lib/cmsUtils';
 import type { Member } from '@/types';
 
@@ -39,39 +39,13 @@ function getPositionColor(position: string): string {
 export function MembersPage() {
   const { language, t } = useLanguage();
   const [selectedMember, setSelectedMember] = useState<Member | null>(null);
-  const [members, setMembers] = useState<Member[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [hasError, setHasError] = useState(false);
+  const membersQuery = useAllCmsRecordsQuery<Member>('members');
+  const members = useMemo(
+    () => [...(membersQuery.data ?? [])]
+      .sort((a, b) => (a.display_order ?? 99) - (b.display_order ?? 99)),
+    [membersQuery.data],
+  );
   const [activeFilter, setActiveFilter] = useState<string | null>(null);
-
-  useEffect(() => {
-    let active = true;
-
-    const fetchMembers = async () => {
-      setLoading(true);
-      setHasError(false);
-
-      try {
-        const data = await collectAllCmsRecords<Member>('members');
-        if (active) {
-          setMembers([...data].sort((a, b) => (a.display_order ?? 99) - (b.display_order ?? 99)));
-        }
-      } catch (error) {
-        console.error('Failed to load CMS members', error);
-        if (active) {
-          setMembers([]);
-          setHasError(true);
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-
-    void fetchMembers();
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const renderResearchFocus = (focus: string) => {
     const topics = focus.split(' / ').map((topic) => topic.trim()).filter(Boolean);
@@ -96,11 +70,11 @@ export function MembersPage() {
     ? memberGroups.filter((group) => group.position === activeFilter)
     : memberGroups;
 
-  if (loading) {
+  if (membersQuery.isLoading) {
     return <p className="p-12 text-center text-muted-foreground">{t('members.loading')}</p>;
   }
 
-  if (hasError) {
+  if (membersQuery.isError) {
     return <p className="p-12 text-center text-destructive">{t('members.loadError')}</p>;
   }
 

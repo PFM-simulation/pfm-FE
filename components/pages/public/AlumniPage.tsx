@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { BookOpen, Building2, Calendar } from 'lucide-react';
 
 import { CmsImage } from '@/components/cms/CmsImage';
@@ -12,7 +12,7 @@ import {
 import { ScrollAnimation } from '@/components/public-site/ScrollAnimation';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { collectAllCmsRecords } from '@/lib/api/cms';
+import { useAllCmsRecordsQuery } from '@/hooks/useCmsQueries';
 import { resolveCmsAssetContentUrl } from '@/lib/cmsUtils';
 import type { Alumni } from '@/types';
 
@@ -38,37 +38,9 @@ function sortAlumni(a: Alumni, b: Alumni): number {
 
 export function AlumniPage() {
   const { t } = useLanguage();
-  const [alumni, setAlumni] = useState<Alumni[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [hasError, setHasError] = useState(false);
+  const alumniQuery = useAllCmsRecordsQuery<Alumni>('alumni');
+  const alumni = alumniQuery.data ?? [];
   const [activeFilter, setActiveFilter] = useState<string | null>(null);
-
-  useEffect(() => {
-    let active = true;
-
-    const fetchAlumni = async () => {
-      setLoading(true);
-      setHasError(false);
-
-      try {
-        const data = await collectAllCmsRecords<Alumni>('alumni');
-        if (active) setAlumni(data);
-      } catch (error) {
-        console.error('Failed to load CMS alumni', error);
-        if (active) {
-          setAlumni([]);
-          setHasError(true);
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-
-    void fetchAlumni();
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const alumniGroups = ALUMNI_GROUPS.map((group) => ({
     ...group,
@@ -79,11 +51,11 @@ export function AlumniPage() {
     ? alumniGroups.filter((group) => group.key === activeFilter)
     : alumniGroups;
 
-  if (loading) {
+  if (alumniQuery.isLoading) {
     return <div className="py-20 text-center text-muted-foreground">{t('alumni.loading')}</div>;
   }
 
-  if (hasError) {
+  if (alumniQuery.isError) {
     return <div className="py-20 text-center text-destructive">{t('alumni.loadError')}</div>;
   }
 

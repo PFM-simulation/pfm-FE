@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -23,13 +23,10 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
   ApiError,
-  clearTokens,
-  confirmEmailVerification,
   createAccountRequest,
   getMyAccountRequestStatus,
   login,
   requestPasswordResetCode,
-  requestEmailVerification,
   resetPassword,
   type AccountRequestResponse,
   type AccountRequestStatus,
@@ -38,7 +35,8 @@ import { CheckCircle2, KeyRound, Loader2, Search } from 'lucide-react';
 import {
   navigateToPostLoginDestination,
   resolvePostLoginDestination,
-} from './postLoginRedirect';
+} from '@/lib/authRedirect';
+import { useEmailVerificationFlow } from './useEmailVerificationFlow';
 
 type SignupFormState = {
   name: string;
@@ -131,45 +129,6 @@ function getStatusLookupErrorMessage(error: unknown) {
   return '신청 상태를 조회하는 중 오류가 발생했습니다.';
 }
 
-function getEmailVerificationErrorMessage(error: unknown) {
-  if (error instanceof ApiError) {
-    if (error.code === 'EMAIL_VERIFICATION_CODE_INVALID') {
-      return '인증 코드가 올바르지 않거나 만료되었습니다.';
-    }
-    if (error.code === 'EMAIL_ALREADY_USED') {
-      return '이미 다른 계정에서 인증한 이메일입니다.';
-    }
-    if (error.code === 'EMAIL_VERIFICATION_NOT_REQUIRED') {
-      return '이 계정은 이메일 인증이 필요하지 않습니다. 다시 로그인해 주세요.';
-    }
-    if (error.code === 'EMAIL_ALREADY_VERIFIED') {
-      return '이미 이메일 인증이 완료된 계정입니다. 다시 로그인해 주세요.';
-    }
-    if (
-      error.code === 'EMAIL_SMTP_CONFIGURATION_INVALID' ||
-      error.code === 'EMAIL_SMTP_AUTH_FAILED' ||
-      error.code === 'EMAIL_SMTP_DELIVERY_FAILED'
-    ) {
-      return '인증 메일 발송 설정에 문제가 있습니다. 관리자에게 문의해 주세요.';
-    }
-    if (error.code === 'UNAUTHORIZED') {
-      return '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.';
-    }
-    if (error.code === 'FORBIDDEN') {
-      return '현재 계정 상태로 이메일 인증을 진행할 수 없습니다.';
-    }
-    if (error.code === 'VALIDATION_ERROR' || error.status === 400 || error.status === 422) {
-      return '이메일 주소 또는 인증 코드를 확인해 주세요.';
-    }
-    if (error.status === 409) {
-      return '현재 이메일 인증 요청을 처리할 수 없습니다. 다시 로그인해 주세요.';
-    }
-    return error.message;
-  }
-
-  return '이메일 인증 처리 중 오류가 발생했습니다.';
-}
-
 function getPasswordResetErrorMessage(error: unknown) {
   if (error instanceof ApiError) {
     if (error.code === 'PASSWORD_RESET_CODE_INVALID') {
@@ -233,6 +192,7 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const loginOperationRef = useRef<symbol | null>(null);
 
   const [signupOpen, setSignupOpen] = useState(false);
   const [signupForm, setSignupForm] = useState<SignupFormState>(INITIAL_SIGNUP_FORM);
@@ -244,15 +204,6 @@ export function LoginPage() {
   const [statusLoading, setStatusLoading] = useState(false);
   const [statusError, setStatusError] = useState('');
   const [statusResult, setStatusResult] = useState<RequestStatusView | null>(null);
-
-  const [emailVerificationOpen, setEmailVerificationOpen] = useState(false);
-  const [emailVerificationLoginId, setEmailVerificationLoginId] = useState('');
-  const [emailVerificationEmail, setEmailVerificationEmail] = useState('');
-  const [emailVerificationCode, setEmailVerificationCode] = useState('');
-  const [emailVerificationRequestLoading, setEmailVerificationRequestLoading] = useState(false);
-  const [emailVerificationConfirmLoading, setEmailVerificationConfirmLoading] = useState(false);
-  const [emailVerificationError, setEmailVerificationError] = useState('');
-  const [emailVerificationSuccess, setEmailVerificationSuccess] = useState('');
 
   const [passwordResetOpen, setPasswordResetOpen] = useState(false);
   const [passwordResetForm, setPasswordResetForm] = useState<PasswordResetFormState>(
@@ -270,6 +221,27 @@ export function LoginPage() {
     navigateToPostLoginDestination(destination);
   };
 
+  const {
+    open: emailVerificationOpen,
+    loginId: emailVerificationLoginId,
+    email: emailVerificationEmail,
+    code: emailVerificationCode,
+    requestLoading: emailVerificationRequestLoading,
+    confirmLoading: emailVerificationConfirmLoading,
+    error: emailVerificationError,
+    success: emailVerificationSuccess,
+    close: closeEmailVerification,
+    confirmCode: handleEmailVerificationConfirm,
+    onOpenChange: handleEmailVerificationOpenChange,
+    openForUser: openEmailVerificationForUser,
+    requestCode: handleEmailVerificationRequest,
+    setCode: setEmailVerificationCode,
+    setEmail: setEmailVerificationEmail,
+  } = useEmailVerificationFlow({
+    formatDateTime,
+    onVerified: redirectAfterAuthentication,
+  });
+
   const updateSignupForm = (field: keyof SignupFormState, value: string) => {
     setSignupError('');
     setSignupForm((current) => ({ ...current, [field]: value }));
@@ -280,26 +252,9 @@ export function LoginPage() {
     setPasswordResetForm((current) => ({ ...current, [field]: value }));
   };
 
-  const resetEmailVerificationState = () => {
-    setEmailVerificationOpen(false);
-    setEmailVerificationLoginId('');
-    setEmailVerificationEmail('');
-    setEmailVerificationCode('');
-    setEmailVerificationRequestLoading(false);
-    setEmailVerificationConfirmLoading(false);
-    setEmailVerificationError('');
-    setEmailVerificationSuccess('');
-  };
-
-  const handleEmailVerificationOpenChange = (open: boolean) => {
-    if (open) {
-      setEmailVerificationOpen(true);
-      return;
-    }
-
-    clearTokens();
-    resetEmailVerificationState();
-  };
+  useEffect(() => () => {
+    loginOperationRef.current = null;
+  }, []);
 
   const resetPasswordResetState = () => {
     setPasswordResetOpen(false);
@@ -339,18 +294,20 @@ export function LoginPage() {
       return;
     }
 
+    if (loginOperationRef.current !== null) return;
+    const loginOperation = Symbol(`login:${userId.trim()}`);
+    loginOperationRef.current = loginOperation;
+
     setLoading(true);
     setError('');
 
     try {
       const response = await login({ userId, password });
       if (!response.user.emailVerified) {
-        setEmailVerificationLoginId(response.user.loginId);
-        setEmailVerificationEmail(response.user.email ?? '');
-        setEmailVerificationCode('');
-        setEmailVerificationError('');
-        setEmailVerificationSuccess('이메일 인증을 완료해야 PFM 워크벤치에 접속할 수 있습니다.');
-        setEmailVerificationOpen(true);
+        openEmailVerificationForUser({
+          loginId: response.user.loginId,
+          email: response.user.email,
+        });
         return;
       }
 
@@ -359,7 +316,10 @@ export function LoginPage() {
       setError(getLoginErrorMessage(err));
       focusField('userId');
     } finally {
-      setLoading(false);
+      if (loginOperationRef.current === loginOperation) {
+        loginOperationRef.current = null;
+        setLoading(false);
+      }
     }
   };
 
@@ -440,83 +400,6 @@ export function LoginPage() {
       focusField('status-user-id');
     } finally {
       setStatusLoading(false);
-    }
-  };
-
-  const handleEmailVerificationRequest = async (event: React.FormEvent) => {
-    event.preventDefault();
-    const email = emailVerificationEmail.trim();
-
-    if (!email) {
-      setEmailVerificationError('인증할 이메일 주소를 입력해 주세요.');
-      focusField('verification-email');
-      return;
-    }
-
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setEmailVerificationError('올바른 이메일 주소를 입력해 주세요.');
-      focusField('verification-email');
-      return;
-    }
-
-    setEmailVerificationRequestLoading(true);
-    setEmailVerificationError('');
-
-    try {
-      const response = await requestEmailVerification({ email });
-      setEmailVerificationEmail(response.email);
-      setEmailVerificationSuccess(
-        `인증 코드가 발송되었습니다. 만료 시각: ${formatDateTime(response.expiresAt)}`,
-      );
-    } catch (err: unknown) {
-      setEmailVerificationError(getEmailVerificationErrorMessage(err));
-      focusField('verification-email');
-    } finally {
-      setEmailVerificationRequestLoading(false);
-    }
-  };
-
-  const handleEmailVerificationConfirm = async (event: React.FormEvent) => {
-    event.preventDefault();
-    const email = emailVerificationEmail.trim();
-    const code = emailVerificationCode.trim();
-
-    if (!email) {
-      setEmailVerificationError('인증할 이메일 주소를 입력해 주세요.');
-      focusField('verification-email');
-      return;
-    }
-
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setEmailVerificationError('올바른 이메일 주소를 입력해 주세요.');
-      focusField('verification-email');
-      return;
-    }
-
-    if (!/^\d{6}$/.test(code)) {
-      setEmailVerificationError('인증 코드는 6자리 숫자로 입력해 주세요.');
-      focusField('verification-code');
-      return;
-    }
-
-    setEmailVerificationConfirmLoading(true);
-    setEmailVerificationError('');
-
-    try {
-      const response = await confirmEmailVerification({ email, code });
-      if (response.emailVerified) {
-        setEmailVerificationSuccess('이메일 인증이 완료되었습니다. 워크벤치로 이동합니다.');
-        redirectAfterAuthentication();
-        return;
-      }
-
-      setEmailVerificationError('이메일 인증 완료 여부를 확인할 수 없습니다. 다시 시도해 주세요.');
-      focusField('verification-code');
-    } catch (err: unknown) {
-      setEmailVerificationError(getEmailVerificationErrorMessage(err));
-      focusField('verification-code');
-    } finally {
-      setEmailVerificationConfirmLoading(false);
     }
   };
 
@@ -1151,10 +1034,7 @@ export function LoginPage() {
                 inputMode="email"
                 autoComplete="email"
                 value={emailVerificationEmail}
-                onChange={(event) => {
-                  setEmailVerificationEmail(event.target.value);
-                  setEmailVerificationError('');
-                }}
+                onChange={(event) => setEmailVerificationEmail(event.target.value)}
                 placeholder="researcher@example.com"
                 aria-invalid={Boolean(emailVerificationError)}
                 aria-describedby={emailVerificationError ? 'email-verification-error' : undefined}
@@ -1184,10 +1064,7 @@ export function LoginPage() {
                 pattern="[0-9]{6}"
                 maxLength={6}
                 value={emailVerificationCode}
-                onChange={(event) => {
-                  setEmailVerificationCode(event.target.value.replace(/\D/g, ''));
-                  setEmailVerificationError('');
-                }}
+                onChange={(event) => setEmailVerificationCode(event.target.value)}
                 placeholder="6자리 숫자"
                 aria-invalid={Boolean(emailVerificationError)}
                 aria-describedby={emailVerificationError ? 'email-verification-error' : undefined}
@@ -1217,10 +1094,7 @@ export function LoginPage() {
                 variant="outline"
                 className="min-h-11 sm:flex-1"
                 disabled={emailVerificationRequestLoading || emailVerificationConfirmLoading}
-                onClick={() => {
-                  clearTokens();
-                  resetEmailVerificationState();
-                }}
+                onClick={closeEmailVerification}
               >
                 다시 로그인
               </Button>

@@ -68,6 +68,14 @@ async function proxy(request: NextRequest): Promise<NextResponse> {
   const body = request.method === 'GET' || request.method === 'HEAD'
     ? undefined
     : await request.arrayBuffer();
+  const upstreamController = new AbortController();
+  const abortFromClient = () => upstreamController.abort(request.signal.reason);
+
+  if (request.signal.aborted) {
+    abortFromClient();
+  } else {
+    request.signal.addEventListener('abort', abortFromClient, { once: true });
+  }
 
   try {
     const response = await fetch(targetUrl, {
@@ -75,6 +83,7 @@ async function proxy(request: NextRequest): Promise<NextResponse> {
       headers: createProxyRequestHeaders(request),
       body,
       redirect: 'manual',
+      signal: upstreamController.signal,
     });
 
     return new NextResponse(response.body, {
@@ -93,6 +102,8 @@ async function proxy(request: NextRequest): Promise<NextResponse> {
       },
       { status: 502 },
     );
+  } finally {
+    request.signal.removeEventListener('abort', abortFromClient);
   }
 }
 

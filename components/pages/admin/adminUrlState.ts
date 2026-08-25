@@ -43,7 +43,6 @@ export interface AdminUrlState {
   selectedSimulationId: string;
   selectedJobId: string;
   selectedResultId: string;
-  selectedVisualizationId: string;
   requestPage: number;
   requestSize: number;
 }
@@ -133,7 +132,6 @@ export function readAdminUrlState(searchParams: SearchParamReader): AdminUrlStat
     selectedSimulationId: searchParams.get('simulationId') || '',
     selectedJobId: searchParams.get('jobId') || '',
     selectedResultId: searchParams.get('resultId') || '',
-    selectedVisualizationId: searchParams.get('visualizationId') || '',
     requestPage: parseAdminPageParam(searchParams.get('page')),
     requestSize: parseAdminPageSizeParam(searchParams.get('size')),
   };
@@ -187,27 +185,24 @@ export function getAdminSimulationSelectionReset(
     selectedSimulationId,
     selectedJobId,
     selectedResultId,
-    selectedVisualizationId,
   }: Pick<
     AdminUrlState,
     | 'selectedSimulationId'
     | 'selectedJobId'
     | 'selectedResultId'
-    | 'selectedVisualizationId'
   >,
 ): AdminQueryUpdates | null {
   if (previousSimulationId === selectedSimulationId) return null;
 
-  return selectedJobId || selectedResultId || selectedVisualizationId
-    ? { jobId: null, resultId: null, visualizationId: null }
+  return selectedJobId || selectedResultId
+    ? { jobId: null, resultId: null }
     : null;
 }
 
 export type AdminNotFoundEntity =
   | 'simulation'
   | 'job'
-  | 'result'
-  | 'visualization';
+  | 'result';
 
 export function getAdminNotFoundQueryCleanup(entity: AdminNotFoundEntity): AdminQueryUpdates {
   switch (entity) {
@@ -216,9 +211,7 @@ export function getAdminNotFoundQueryCleanup(entity: AdminNotFoundEntity): Admin
     case 'job':
       return { jobId: null };
     case 'result':
-      return { resultId: null, visualizationId: null };
-    case 'visualization':
-      return { visualizationId: null };
+      return { resultId: null };
   }
 }
 

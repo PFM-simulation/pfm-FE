@@ -37,6 +37,12 @@ export interface LoadedVisualizationContent<
   pieceFiles: LoadedVisualizationContentFile[];
 }
 
+interface LoadedVisualizationContentChunk {
+  bytes: Uint8Array;
+  start: number;
+  end: number;
+}
+
 interface LoadChunkedVisualizationContentOptions<
   TManifest extends VisualizationContentManifest,
 > {
@@ -50,6 +56,7 @@ interface LoadChunkedVisualizationContentOptions<
 }
 
 export const VISUALIZATION_CONTENT_SNAPSHOT_RESTART_LIMIT = 1;
+export const VISUALIZATION_CONTENT_MAX_CONCURRENT_REQUESTS = 2;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
@@ -192,10 +199,9 @@ async function loadVisualizationChunk(
   path: string,
   manifest: VisualizationContentManifest,
   chunkNumber: number,
-  expectedStart: number,
   priority?: 'high' | 'low' | 'auto',
   signal?: AbortSignal,
-): Promise<Uint8Array> {
+): Promise<LoadedVisualizationContentChunk> {
   return withVisualizationContentRetry(async () => {
     const response = await authFetch(path, { priority, signal });
     if (!response.ok) throw await createApiErrorFromResponse(response);
@@ -220,7 +226,6 @@ async function loadVisualizationChunk(
       || responseChunkNumber !== chunkNumber
       || responseTotalChunks !== manifest.totalChunks
       || !contentRange
-      || contentRange.start !== expectedStart
       || contentRange.total !== manifest.totalSizeBytes
       || contentRange.end >= manifest.totalSizeBytes
       || bytes.byteLength === 0
@@ -229,8 +234,96 @@ async function loadVisualizationChunk(
       throw contractError('시각화 content chunk 응답 형식이 올바르지 않습니다.');
     }
 
-    return bytes;
+    return {
+      bytes,
+      start: contentRange.start,
+      end: contentRange.end,
+    };
   }, signal);
+}
+
+/**
+ * Manifest snapshot의 chunk를 제한된 worker 수로 요청하고, 응답은 chunk
+ * 번호의 byte range 순서로만 확정한다. 하나가 실패하면 나머지 요청을
+ * 중단해 서로 다른 snapshot이나 부분 stream이 조립 단계에 도달하지 않게 한다.
+ */
+async function loadVisualizationChunksInParallel<
+  TManifest extends VisualizationContentManifest,
+>(
+  manifest: TManifest,
+  buildChunkPath: LoadChunkedVisualizationContentOptions<TManifest>['buildChunkPath'],
+  priority?: 'high' | 'low' | 'auto',
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
+  const stream = new Uint8Array(manifest.totalSizeBytes);
+  const chunkAbortController = new AbortController();
+  const forwardCallerAbort = () => chunkAbortController.abort(signal?.reason);
+
+  if (signal?.aborted) {
+    forwardCallerAbort();
+  } else {
+    signal?.addEventListener('abort', forwardCallerAbort, { once: true });
+  }
+
+  try {
+    const chunkRanges: Array<{ start: number; end: number } | null> = Array.from(
+      { length: manifest.totalChunks },
+      () => null,
+    );
+    let nextChunkIndex = 0;
+    const loadNextChunk = async () => {
+      while (true) {
+        const chunkIndex = nextChunkIndex;
+        nextChunkIndex += 1;
+
+        if (chunkIndex >= manifest.totalChunks) return;
+
+        const chunkNumber = chunkIndex + 1;
+        const chunk = await loadVisualizationChunk(
+          buildChunkPath(manifest, chunkNumber),
+          manifest,
+          chunkNumber,
+          priority,
+          chunkAbortController.signal,
+        );
+
+        if (chunk.start + chunk.bytes.byteLength > stream.byteLength) {
+          throw contractError('시각화 content chunk 크기가 manifest와 일치하지 않습니다.');
+        }
+
+        stream.set(chunk.bytes, chunk.start);
+        chunkRanges[chunkIndex] = {
+          start: chunk.start,
+          end: chunk.end,
+        };
+      }
+    };
+    const workerCount = Math.min(
+      VISUALIZATION_CONTENT_MAX_CONCURRENT_REQUESTS,
+      manifest.totalChunks,
+    );
+
+    await Promise.all(Array.from({ length: workerCount }, () => loadNextChunk()));
+    let expectedStart = 0;
+
+    for (const chunkRange of chunkRanges) {
+      if (chunkRange === null || chunkRange.start !== expectedStart) {
+        throw contractError('시각화 content chunk 범위가 manifest와 일치하지 않습니다.');
+      }
+      expectedStart = chunkRange.end + 1;
+    }
+
+    if (expectedStart !== manifest.totalSizeBytes) {
+      throw contractError('시각화 content 전체 크기가 manifest와 일치하지 않습니다.');
+    }
+
+    return stream;
+  } catch (error) {
+    chunkAbortController.abort(error);
+    throw error;
+  } finally {
+    signal?.removeEventListener('abort', forwardCallerAbort);
+  }
 }
 
 function decodeVisualizationFiles<TManifest extends VisualizationContentManifest>(
@@ -275,28 +368,12 @@ export async function loadChunkedVisualizationContent<
     const manifest = await loadManifest();
 
     try {
-      const stream = new Uint8Array(manifest.totalSizeBytes);
-      let writeOffset = 0;
-
-      for (let chunkNumber = 1; chunkNumber <= manifest.totalChunks; chunkNumber += 1) {
-        const chunk = await loadVisualizationChunk(
-          buildChunkPath(manifest, chunkNumber),
-          manifest,
-          chunkNumber,
-          writeOffset,
-          priority,
-          signal,
-        );
-        if (writeOffset + chunk.byteLength > stream.byteLength) {
-          throw contractError('시각화 content chunk 크기가 manifest와 일치하지 않습니다.');
-        }
-        stream.set(chunk, writeOffset);
-        writeOffset += chunk.byteLength;
-      }
-
-      if (writeOffset !== manifest.totalSizeBytes) {
-        throw contractError('시각화 content 전체 크기가 manifest와 일치하지 않습니다.');
-      }
+      const stream = await loadVisualizationChunksInParallel(
+        manifest,
+        buildChunkPath,
+        priority,
+        signal,
+      );
 
       return decodeVisualizationFiles(manifest, stream);
     } catch (error) {

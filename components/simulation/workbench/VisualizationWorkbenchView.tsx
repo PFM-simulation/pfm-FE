@@ -1,33 +1,65 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Eye, Loader2 } from 'lucide-react';
+import { Eye } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
-import { Button } from '@/components/ui/button';
 import styles from './WorkbenchView.module.css';
+import {
+  VisualizationResultSelector,
+  type VisualizationResultOption,
+} from './VisualizationResultSelector';
 
 interface VisualizationWorkbenchViewProps {
   showVisualization: boolean;
-  canOpenVisualization: boolean;
-  openVisualizationTitle: string;
+  resultOptions: VisualizationResultOption[];
+  selectedResultId: string | null;
+  currentResultId: string | null;
+  isLoadingResults: boolean;
+  hasResultsError: boolean;
   visualizationPending: boolean;
-  onOpenVisualization: () => void | Promise<void>;
+  canCancelVisualizationPreparation: boolean;
+  actionsDisabled?: boolean;
+  onSelectedResultChange: (resultId: string) => void;
+  onOpenSelectedResult: () => void | Promise<void>;
+  onCancelVisualizationPreparation: () => void | Promise<void>;
   children: ReactNode;
 }
 
 export function VisualizationWorkbenchView({
   showVisualization,
-  canOpenVisualization,
-  openVisualizationTitle,
+  resultOptions,
+  selectedResultId,
+  currentResultId,
+  isLoadingResults,
+  hasResultsError,
   visualizationPending,
-  onOpenVisualization,
+  canCancelVisualizationPreparation,
+  actionsDisabled = false,
+  onSelectedResultChange,
+  onOpenSelectedResult,
+  onCancelVisualizationPreparation,
   children,
 }: VisualizationWorkbenchViewProps) {
   const { t } = useOptionalLanguage();
 
   return (
     <div className={styles.visualizationView}>
+      <VisualizationResultSelector
+        options={resultOptions}
+        selectedResultId={selectedResultId}
+        currentResultId={currentResultId}
+        isVisualizationActive={showVisualization}
+        isLoadingResults={isLoadingResults}
+        hasResultsError={hasResultsError}
+        visualizationPending={visualizationPending}
+        canCancelVisualizationPreparation={canCancelVisualizationPreparation}
+        disabled={actionsDisabled}
+        onSelectedResultChange={onSelectedResultChange}
+        onOpenSelectedResult={onOpenSelectedResult}
+        onCancelVisualizationPreparation={onCancelVisualizationPreparation}
+      />
+
       {showVisualization ? (
         <div className={styles.visualizationCanvas}>
           {children}
@@ -40,17 +72,6 @@ export function VisualizationWorkbenchView({
             </div>
             <p className={styles.emptyTitle}>{t('simulation2.visualization.emptyTitle')}</p>
             <p className={styles.emptyDescription}>{t('simulation2.visualization.emptyDescription')}</p>
-            <Button
-              type="button"
-              size="sm"
-              className={styles.emptyAction}
-              disabled={!canOpenVisualization || visualizationPending}
-              title={openVisualizationTitle}
-              onClick={() => void onOpenVisualization()}
-            >
-              {visualizationPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Eye className="mr-1.5 h-3.5 w-3.5" />}
-              {t('simulation2.openVisualization')}
-            </Button>
           </div>
         </div>
       )}

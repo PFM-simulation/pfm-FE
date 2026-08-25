@@ -27,6 +27,10 @@ import {
   VTK_CACHE_BROWSER_BYTE_BUDGET,
   VTK_CACHE_BROWSER_CLEANUP_TARGET_BYTES,
 } from './vtkCachePreferences';
+import {
+  VtkIndexedDbCache,
+  VTK_INDEXED_DB_BASE_BUDGET_BYTES,
+} from './VtkIndexedDbCache';
 
 export const VTK_SHARED_CONTENT_CACHE_MAX_BYTES = VTK_CACHE_BROWSER_BYTE_BUDGET;
 export const VTK_SHARED_CONTENT_CACHE_CLEANUP_TARGET_BYTES = VTK_CACHE_BROWSER_CLEANUP_TARGET_BYTES;
@@ -49,6 +53,12 @@ export interface VtkRequestCacheStats {
   maxByteSize: number;
   cleanupTargetByteSize: number;
   entryCount: number;
+  persistentByteSize: number;
+  persistentMaxByteSize: number;
+  persistentEntryCount: number;
+  persistentAvailable: boolean;
+  persistentReady: boolean;
+  persistentCapacityReached: boolean;
   hits: number;
   misses: number;
   prefetchHits: number;
@@ -59,6 +69,8 @@ export interface VtkRequestCacheStats {
 
 interface MetadataRequestOptions {
   refresh?: boolean;
+  refreshAfterInFlight?: boolean;
+  shouldRefreshAfterInFlight?: () => boolean;
   onProgress?: (catalog: ResultFieldTimestepCatalog) => void;
 }
 
@@ -100,6 +112,8 @@ export function getVtkContentByteSize(data: ResultFieldTimestepContentResponse):
 }
 
 export class VtkRequestCache {
+  private requestEpoch = 0;
+
   private maxContentBytes: number;
 
   private cleanupTargetBytes: number;
@@ -120,6 +134,10 @@ export class VtkRequestCache {
   private readonly contentRequests = new Map<string, ContentRequest>();
 
   private readonly contentCache = new Map<string, CachedContent>();
+
+  private readonly persistentContentCache: VtkIndexedDbCache | null;
+
+  private readonly contentPersistWrites = new Map<string, Promise<boolean>>();
 
   private contentCacheBytes = 0;
 
@@ -150,7 +168,11 @@ export class VtkRequestCache {
       Math.max(1, Math.trunc(cleanupTargetBytes)),
     );
     this.dataSource = dataSource;
+    this.persistentContentCache = dataSource === apiVtkResultDataSource
+      ? new VtkIndexedDbCache()
+      : null;
     this.statsSnapshot = this.createStatsSnapshot();
+    this.persistentContentCache?.subscribe(() => this.emitStats());
   }
 
   setMaxContentBytes(maxContentBytes: number) {
@@ -188,6 +210,7 @@ export class VtkRequestCache {
     options: MetadataRequestOptions = {},
   ) {
     const key = metadataKey(resultId, fieldName);
+    const requestEpoch = this.requestEpoch;
     const cachedMetadata = this.metadataCache.get(key);
     if (options.refresh !== true && cachedMetadata) {
       return Promise.resolve(cachedMetadata);
@@ -200,10 +223,34 @@ export class VtkRequestCache {
     }
 
     const existingRequest = this.metadataRequests.get(key);
-    if (existingRequest) return existingRequest;
+    if (existingRequest) {
+      if (options.refreshAfterInFlight === true) {
+        return existingRequest
+          .then(
+            () => undefined,
+            () => undefined,
+          )
+          .then(() => {
+            if (
+              requestEpoch !== this.requestEpoch
+              || options.shouldRefreshAfterInFlight?.() === false
+            ) {
+              throw createAbortError();
+            }
+            return this.getTimesteps(resultId, fieldName, {
+              ...options,
+              refresh: true,
+              refreshAfterInFlight: false,
+            });
+          });
+      }
+      return existingRequest;
+    }
 
     const request = this.dataSource.listTimesteps(resultId, fieldName)
       .then(async metadata => {
+        if (requestEpoch !== this.requestEpoch) throw createAbortError();
+
         // timesteps 응답은 total_timesteps 개수만 계약이고 실제 label 은 files 목록에서 읽어야
         // 한다. files 순회는 lab 전체 파일 집계라 비용이 크므로(명세: 화면 진입 시 1회 권장),
         // refresh 폴링에서 total 이 캐시와 같으면 기존 label 을 재사용해 순회를 생략한다.
@@ -212,20 +259,19 @@ export class VtkRequestCache {
         if (
           previousCatalog
           && previousCatalog.total_timesteps === metadata.total_timesteps
-          && previousCatalog.timesteps.length > 0
+          && previousCatalog.timesteps.length >= metadata.total_timesteps
         ) {
           const catalog: ResultFieldTimestepCatalog = {
             ...metadata,
             timesteps: previousCatalog.timesteps,
           };
+          if (requestEpoch !== this.requestEpoch) throw createAbortError();
           this.metadataCache.set(key, catalog);
           return catalog;
         }
 
-        const reusableLabels = (
-          previousCatalog
-          && metadata.total_timesteps > previousCatalog.total_timesteps
-        )
+        const reusableLabels = previousCatalog
+          && metadata.total_timesteps >= previousCatalog.total_timesteps
           ? previousCatalog.timesteps
           : partialCatalog?.total_timesteps === metadata.total_timesteps
             ? partialCatalog.timesteps
@@ -237,6 +283,7 @@ export class VtkRequestCache {
           {
             existingLabels: reusableLabels,
             onPage: partialTimesteps => {
+              if (requestEpoch !== this.requestEpoch) return;
               const partial: ResultFieldTimestepCatalog = {
                 ...metadata,
                 timesteps: partialTimesteps,
@@ -250,6 +297,7 @@ export class VtkRequestCache {
           ...metadata,
           timesteps,
         };
+        if (requestEpoch !== this.requestEpoch) throw createAbortError();
         this.metadataCache.set(key, catalog);
         this.partialMetadataCache.delete(key);
         return catalog;
@@ -305,13 +353,8 @@ export class VtkRequestCache {
       }
     }
     if (!request) {
-      if (isPrefetch) {
-        this.prefetchCacheMisses += 1;
-      } else {
-        this.cacheMisses += 1;
-      }
-      this.emitStats();
       const controller = new AbortController();
+      const requestEpoch = this.requestEpoch;
       const nextRequest: ContentRequest = {
         controller,
         promise: Promise.resolve(null as unknown as ResultFieldTimestepContentResponse),
@@ -333,7 +376,9 @@ export class VtkRequestCache {
         });
       nextRequest.promise = loadContent
         .then(data => {
-          if (!nextRequest.cancelled) this.storeContent(requestedKey, data);
+          if (!nextRequest.cancelled && requestEpoch === this.requestEpoch) {
+            this.storeContent(requestedKey, data);
+          }
           return data;
         })
         .finally(() => {
@@ -366,6 +411,32 @@ export class VtkRequestCache {
     return this.contentCache.has(contentKey(resultId, fieldName, timestep, true));
   }
 
+  async hasContentAsync(
+    resultId: string,
+    fieldName: string,
+    timestep: number,
+    includePieces = true,
+  ): Promise<boolean> {
+    if (this.hasContent(resultId, fieldName, timestep, includePieces)) return true;
+    if (!this.persistentContentCache) return false;
+
+    const requestedKey = contentKey(resultId, fieldName, timestep, includePieces);
+    const fullPieceKey = includePieces
+      ? null
+      : contentKey(resultId, fieldName, timestep, true);
+    await this.waitForPersistentWrite(requestedKey);
+    if (await this.persistentContentCache.has(requestedKey)) return true;
+    if (!fullPieceKey) return false;
+
+    await this.waitForPersistentWrite(fullPieceKey);
+    return this.persistentContentCache.has(fullPieceKey);
+  }
+
+  canPersistMoreContent() {
+    const stats = this.persistentContentCache?.getStats();
+    return !!stats?.available && !stats.capacityReached;
+  }
+
   recordDemandHit() {
     this.cacheHits += 1;
     this.emitStats();
@@ -379,14 +450,19 @@ export class VtkRequestCache {
   ) {
     const key = contentKey(resultId, fieldName, timestep, includePieces);
     const cachedContent = this.contentCache.get(key);
-    if (!cachedContent) return;
-
-    this.contentCache.delete(key);
-    this.contentCacheBytes = Math.max(0, this.contentCacheBytes - cachedContent.sizeBytes);
+    if (cachedContent) {
+      this.contentCache.delete(key);
+      this.contentCacheBytes = Math.max(0, this.contentCacheBytes - cachedContent.sizeBytes);
+    }
+    const pendingWrite = this.contentPersistWrites.get(key);
+    void (pendingWrite ?? Promise.resolve()).finally(() => {
+      void this.persistentContentCache?.delete(key);
+    });
     this.emitStats();
   }
 
   clear() {
+    this.requestEpoch += 1;
     this.metadataRequests.clear();
     this.metadataCache.clear();
     this.partialMetadataCache.clear();
@@ -407,12 +483,103 @@ export class VtkRequestCache {
     this.emitStats();
   }
 
+  private async loadContent(
+    requestedKey: string,
+    fullPieceKey: string | null,
+    resultId: string,
+    fieldName: string,
+    timestep: number,
+    includePieces: boolean,
+    isPrefetch: boolean,
+    params: GetResultFieldTimestepContentParams,
+    signal: AbortSignal,
+    request: ContentRequest,
+  ): Promise<ResultFieldTimestepContentResponse> {
+    const persistent = await this.getPersistentContent(requestedKey, fullPieceKey);
+    if (persistent) {
+      if (signal.aborted) throw createAbortError();
+      if (isPrefetch) {
+        this.prefetchCacheHits += 1;
+      } else {
+        this.cacheHits += 1;
+      }
+      this.storeContentInMemory(persistent.key, persistent.data);
+      this.emitStats();
+      return persistent.data;
+    }
+
+    if (isPrefetch) {
+      this.prefetchCacheMisses += 1;
+    } else {
+      this.cacheMisses += 1;
+    }
+    this.emitStats();
+
+    const data = await (
+      this.dataSource === apiVtkResultDataSource && isElectricPotentialField(fieldName)
+        ? loadElectricPotentialContent(resultId, timestep, {
+          includePieces: true,
+          priority: params.priority,
+          signal,
+        })
+        : this.dataSource.getContent(resultId, fieldName, timestep, {
+          includePieces,
+          priority: params.priority,
+          signal,
+        })
+    );
+    if (!request.cancelled) this.storeContent(requestedKey, data);
+    return data;
+  }
+
+  private async getPersistentContent(
+    requestedKey: string,
+    fullPieceKey: string | null,
+  ): Promise<{ key: string; data: ResultFieldTimestepContentResponse } | null> {
+    if (!this.persistentContentCache) return null;
+
+    await this.waitForPersistentWrite(requestedKey);
+    const requested = await this.persistentContentCache.get(requestedKey);
+    if (requested) return { key: requestedKey, data: requested };
+    if (!fullPieceKey) return null;
+
+    await this.waitForPersistentWrite(fullPieceKey);
+    const fullPiece = await this.persistentContentCache.get(fullPieceKey);
+    return fullPiece ? { key: fullPieceKey, data: fullPiece } : null;
+  }
+
+  private async waitForPersistentWrite(key: string): Promise<void> {
+    try {
+      await this.contentPersistWrites.get(key);
+    } catch {
+      // A failed persistent write falls through to the normal IndexedDB/network lookup.
+    }
+  }
+
   private storeContent(key: string, data: ResultFieldTimestepContentResponse) {
+    const sizeBytes = getVtkContentByteSize(data);
+    this.storeContentInMemory(key, data, sizeBytes);
+
+    if (this.persistentContentCache) {
+      const write = this.persistentContentCache.put(key, data, sizeBytes);
+      this.contentPersistWrites.set(key, write);
+      void write.finally(() => {
+        if (this.contentPersistWrites.get(key) === write) {
+          this.contentPersistWrites.delete(key);
+        }
+      });
+    }
+  }
+
+  private storeContentInMemory(
+    key: string,
+    data: ResultFieldTimestepContentResponse,
+    sizeBytes = getVtkContentByteSize(data),
+  ) {
     const previous = this.contentCache.get(key);
     if (previous) {
       this.contentCacheBytes -= previous.sizeBytes;
     }
-    const sizeBytes = getVtkContentByteSize(data);
     this.contentCache.delete(key);
     this.contentCache.set(key, { data, sizeBytes });
     this.contentCacheBytes += sizeBytes;
@@ -438,11 +605,19 @@ export class VtkRequestCache {
   }
 
   private createStatsSnapshot(): VtkRequestCacheStats {
+    const persistentStats = this.persistentContentCache?.getStats();
     return {
       byteSize: this.contentCacheBytes,
       maxByteSize: this.maxContentBytes,
       cleanupTargetByteSize: this.cleanupTargetBytes,
       entryCount: this.contentCache.size,
+      persistentByteSize: persistentStats?.byteSize ?? 0,
+      persistentMaxByteSize: persistentStats?.maxByteSize
+        ?? VTK_INDEXED_DB_BASE_BUDGET_BYTES,
+      persistentEntryCount: persistentStats?.entryCount ?? 0,
+      persistentAvailable: persistentStats?.available ?? false,
+      persistentReady: persistentStats?.ready ?? false,
+      persistentCapacityReached: persistentStats?.capacityReached ?? false,
       hits: this.cacheHits,
       misses: this.cacheMisses,
       prefetchHits: this.prefetchCacheHits,

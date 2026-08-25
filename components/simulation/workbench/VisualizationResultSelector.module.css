@@ -1,0 +1,144 @@
+.selectorBar {
+  display: flex;
+  min-width: 0;
+  min-height: 50px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--pfm-border, #d9e2ec);
+  background: var(--pfm-surface, #fff);
+}
+
+.selectorGroup {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.label {
+  flex: 0 0 auto;
+  color: var(--pfm-text-muted, #5d6b7c);
+  font-family: var(--pfm-font-sans, Pretendard, Inter, sans-serif);
+  font-size: var(--pfm-font-size-xs, 12px);
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.trigger {
+  width: min(440px, 42vw);
+  min-width: 180px;
+  height: 32px;
+  min-height: 32px;
+  border-color: var(--pfm-border, #d9e2ec);
+  border-radius: var(--pfm-radius-control, 8px);
+  color: var(--pfm-text, #132238);
+  background: var(--pfm-surface-subtle, #f7f9fc);
+  box-shadow: none;
+  font-family: var(--pfm-font-sans, Pretendard, Inter, sans-serif);
+  font-size: var(--pfm-font-size-xs, 12px);
+  font-weight: 600;
+}
+
+.trigger:hover:not(:disabled) {
+  border-color: var(--pfm-border-strong, #b8c6d5);
+  background: var(--pfm-primary-soft, #e7f1fb);
+}
+
+.trigger:focus-visible {
+  outline: var(--pfm-focus-ring-width, 2px) solid var(--pfm-focus-ring-color, #07539a);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+
+.content {
+  width: min(520px, calc(100vw - 16px));
+  max-height: min(420px, calc(100dvh - 24px));
+  border-color: var(--pfm-border, #d9e2ec);
+  border-radius: var(--pfm-radius-control, 8px);
+  background: var(--pfm-surface, #fff);
+  box-shadow: 0 10px 30px rgb(15 23 42 / 14%);
+}
+
+.item {
+  min-height: 38px;
+  padding-top: 8px;
+  padding-right: 10px;
+  padding-bottom: 8px;
+  color: var(--pfm-text, #132238);
+  font-family: var(--pfm-font-sans, Pretendard, Inter, sans-serif);
+  font-size: var(--pfm-font-size-xs, 12px);
+  line-height: 1.45;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.currentResult {
+  min-width: 0;
+  max-width: 220px;
+  overflow: hidden;
+  padding: 3px 7px;
+  border: 1px solid color-mix(in srgb, var(--pfm-primary, #07539a) 16%, transparent);
+  border-radius: 999px;
+  color: var(--pfm-primary, #07539a);
+  background: var(--pfm-primary-soft, #e7f1fb);
+  font-family: var(--pfm-font-sans, Pretendard, Inter, sans-serif);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actionButton,
+.cancelButton {
+  min-height: 32px !important;
+  flex: 0 0 auto;
+  border-radius: var(--pfm-radius-control, 8px) !important;
+  font-size: var(--pfm-font-size-xs, 12px) !important;
+}
+
+.cancelButton {
+  border-color: var(--pfm-status-warning, #a15c07) !important;
+  color: var(--pfm-status-warning, #a15c07) !important;
+}
+
+@media (pointer: coarse) {
+  .trigger,
+  .actionButton,
+  .cancelButton {
+    min-height: var(--pfm-touch-target, 44px) !important;
+  }
+
+  .item {
+    min-height: var(--pfm-touch-target, 44px);
+  }
+}
+
+@media (max-width: 760px) {
+  .selectorBar {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .selectorGroup {
+    flex-wrap: wrap;
+  }
+
+  .trigger {
+    width: 100%;
+    flex: 1 1 220px;
+  }
+
+  .currentResult {
+    max-width: 100%;
+  }
+
+  .actionButton,
+  .cancelButton {
+    width: 100%;
+  }
+}

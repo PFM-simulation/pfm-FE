@@ -1,9 +1,7 @@
 import { apiRequest } from '../apiClient';
 import {
-  downloadBinary,
   encodePathSegment,
   withQuery,
-  type BinaryDownload,
 } from './http';
 import {
   loadChunkedVisualizationContent,
@@ -89,8 +87,6 @@ export interface ResultFieldTimestepContentManifest extends VisualizationContent
   physicalTime: number | null;
 }
 
-export type ResultFileDownload = BinaryDownload;
-
 function buildResultFieldFilesQuery(params: ListResultFieldFilesParams) {
   if (params.timestep !== undefined && params.timestep !== null) {
     return {
@@ -172,9 +168,10 @@ export async function listResultFieldTimestepLabels(
     ? options.existingLabels.filter(label => Number.isFinite(label))
     : [];
   const labels = new Set<number>(existingLabels);
-  // Re-read a partially filled last page, but skip pages that are known to be
-  // complete. A growing result refresh therefore requests only its new tail.
-  let page = Math.floor(existingLabels.length / 100) + 1;
+  // A field may have multiple files for one timestep, so label count cannot be
+  // converted into a files-page offset. Re-read from page 1 when a cached
+  // catalog is incomplete; the Set still avoids duplicate labels.
+  let page = 1;
 
   while (true) {
     const response = await listResultFieldFiles(resultId, fieldName, {
@@ -303,13 +300,4 @@ export async function getResultFieldTimestepContent(
     })),
     total_piece_files: loaded.pieceFiles.length,
   };
-}
-
-export function downloadResultFile(
-  resultId: string,
-  fileId: string,
-  fallbackFilename = fileId,
-): Promise<ResultFileDownload> {
-  const path = `/api/v1/results/${encodePathSegment(resultId)}/files/${encodePathSegment(fileId)}/download`;
-  return downloadBinary(path, fallbackFilename);
 }

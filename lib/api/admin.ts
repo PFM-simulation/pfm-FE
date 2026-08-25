@@ -1,15 +1,14 @@
 import { apiRequest } from '../apiClient';
+import type { UserRole, UserStatus } from './accountTypes';
 import {
   encodePathSegment,
   withQuery,
-  type BinaryDownload,
 } from './http';
 import {
   cancelJob as cancelJobApi,
   type CancelJobResponse,
 } from './jobs';
 import {
-  downloadResultFile as downloadResultFileApi,
   getResult as getResultApi,
   type ListResultFieldFilesParams,
   listResultFieldFiles as listResultFieldFilesApi,
@@ -20,21 +19,6 @@ import type {
   InputPreview,
   SimulationDetail,
 } from './simulations';
-import {
-  createVisualization as createVisualizationApi,
-  deleteVisualization as deleteVisualizationApi,
-  downloadVisualizationScreenshot as downloadVisualizationScreenshotApi,
-  getVisualization as getVisualizationApi,
-  updateVisualization as updateVisualizationApi,
-  type CreateVisualizationBody as VisualizationCreateVisualizationBody,
-  type CreateVisualizationResponse as VisualizationCreateVisualizationResponse,
-  type DeleteVisualizationResponse,
-  type UpdateVisualizationBody as VisualizationUpdateVisualizationBody,
-  type UpdateVisualizationResponse as VisualizationUpdateVisualizationResponse,
-  type VisualizationDetail as VisualizationDetailDto,
-  type VisualizationScreenshotDownload as VisualizationScreenshotDownloadDto,
-  type VisualizationScreenshotParams as VisualizationScreenshotParamsDto,
-} from './visualizations';
 import type {
   Composition,
   JobDetail,
@@ -54,7 +38,6 @@ import type {
   SimulationStatus,
   SimulationWarning,
   SyncOption as SharedSyncOption,
-  VisualizationStatus,
 } from './sharedTypes';
 
 export type {
@@ -78,19 +61,17 @@ export type {
   SimulationDetail,
   SimulationStatus,
   SimulationWarning,
-  VisualizationStatus,
 };
 
 export type AccountRequestStatus = 'pending' | 'approved' | 'rejected';
-export type UserRole = 'user' | 'admin' | 'kmu_cmsl';
-export type UserStatus = 'active' | 'inactive';
+export type { UserRole, UserStatus } from './accountTypes';
 export type SyncOption = Required<Pick<SharedSyncOption, 'sync'>>;
 
 export interface CurrentAccount {
   userId: string;
   loginId: string;
   name: string;
-  organization?: string | null;
+  organization: string | null;
   role: UserRole;
   status: UserStatus;
 }
@@ -200,53 +181,46 @@ export interface ListAdminSimulationsParams {
   size?: number;
 }
 
-export type ResultFileDownload = BinaryDownload;
-
-export type CreateVisualizationBody = VisualizationCreateVisualizationBody;
-export type CreateVisualizationResponse = VisualizationCreateVisualizationResponse;
-export type VisualizationDetail = VisualizationDetailDto;
-export type UpdateVisualizationBody = VisualizationUpdateVisualizationBody;
-export type UpdateVisualizationResponse = VisualizationUpdateVisualizationResponse;
-export type CloseVisualizationResponse = DeleteVisualizationResponse;
-export type VisualizationScreenshotParams = VisualizationScreenshotParamsDto;
-export type VisualizationScreenshotDownload = VisualizationScreenshotDownloadDto;
-
 export const buildAdminQueryKeys = {
-  root: ['pfmAdmin'] as const,
-  authMe: () => ['pfmAdmin', 'auth', 'me'] as const,
-  systemHealth: () => ['pfmAdmin', 'system', 'health'] as const,
-  systemReady: () => ['pfmAdmin', 'system', 'ready'] as const,
-  accountRequestsRoot: () => ['pfmAdmin', 'accountRequests'] as const,
+  root: ['pfm', 'v2'] as const,
+  systemHealth: () => ['pfm', 'v2', 'system', 'health'] as const,
+  systemReady: () => ['pfm', 'v2', 'system', 'ready'] as const,
+  accountRequestsRoot: () => ['pfm', 'v2', 'accountRequests'] as const,
   accountRequests: (params: ListAdminAccountRequestsParams = {}) =>
-    ['pfmAdmin', 'accountRequests', 'list', params] as const,
-  users: () => ['pfmAdmin', 'users', 'list'] as const,
+    ['pfm', 'v2', 'accountRequests', 'list', params] as const,
+  users: () => ['pfm', 'v2', 'users', 'list'] as const,
+  simulationsRoot: () => ['pfm', 'v2', 'simulations'] as const,
+  simulationsListRoot: () => ['pfm', 'v2', 'simulations', 'list'] as const,
   simulations: (params: ListAdminSimulationsParams = {}) =>
-    ['pfmAdmin', 'simulations', 'list', params] as const,
+    ['pfm', 'v2', 'simulations', 'list', params] as const,
   simulationDetail: (simulationId: string) =>
-    ['pfmAdmin', 'simulations', 'detail', simulationId] as const,
-  jobs: (simulationId: string, options: SyncOption) =>
-    ['pfmAdmin', 'jobs', 'list', simulationId, options] as const,
-  jobDetail: (jobId: string, options: SyncOption) =>
-    ['pfmAdmin', 'jobs', 'detail', jobId, options] as const,
-  jobEvents: (jobId: string, options: SyncOption) =>
-    ['pfmAdmin', 'jobs', 'events', jobId, options] as const,
+    ['pfm', 'v2', 'simulations', simulationId, 'detail'] as const,
+  jobsRoot: () => ['pfm', 'v2', 'jobs'] as const,
+  jobs: (simulationId: string, options?: SyncOption) => {
+    void options;
+    return ['pfm', 'v2', 'jobs', 'bySimulation', simulationId] as const;
+  },
+  job: (jobId: string) => ['pfm', 'v2', 'jobs', jobId] as const,
+  jobDetail: (jobId: string, options?: SyncOption) => {
+    void options;
+    return ['pfm', 'v2', 'jobs', jobId, 'detail'] as const;
+  },
+  jobEvents: (jobId: string, options?: SyncOption) => {
+    void options;
+    return ['pfm', 'v2', 'jobs', jobId, 'events'] as const;
+  },
+  resultsRoot: () => ['pfm', 'v2', 'results'] as const,
   simulationResults: (simulationId: string) =>
-    ['pfmAdmin', 'results', 'list', simulationId] as const,
+    ['pfm', 'v2', 'results', 'bySimulation', simulationId] as const,
   resultDetail: (resultId: string) =>
-    ['pfmAdmin', 'results', 'detail', resultId] as const,
+    ['pfm', 'v2', 'results', resultId, 'detail'] as const,
   resultFields: (resultId: string) =>
-    ['pfmAdmin', 'results', 'fields', resultId] as const,
+    ['pfm', 'v2', 'results', resultId, 'fields'] as const,
   resultFieldFiles: (
     resultId: string,
     fieldName: string,
     params: ListResultFieldFilesParams = {},
-  ) => ['pfmAdmin', 'results', 'fieldFiles', resultId, fieldName, params] as const,
-  visualizationDetail: (visualizationId: string) =>
-    ['pfmAdmin', 'visualizations', 'detail', visualizationId] as const,
-  visualizationReadiness: (visualizationId: string) =>
-    ['pfmAdmin', 'visualizations', 'readiness', visualizationId] as const,
-  visualizationViewState: (visualizationId: string) =>
-    ['pfmAdmin', 'visualizations', 'viewState', visualizationId] as const,
+  ) => ['pfm', 'v2', 'results', resultId, 'fields', fieldName, 'files', params] as const,
 };
 
 export function getCurrentAccount(): Promise<CurrentAccount> {
@@ -357,43 +331,4 @@ export function listResultFieldFiles(
   params: ListResultFieldFilesParams = {},
 ): Promise<ResultFieldFilesResponse> {
   return listResultFieldFilesApi(resultId, fieldName, params);
-}
-
-export async function downloadResultFile(
-  resultId: string,
-  fileId: string,
-  fallbackFilename = fileId,
-): Promise<ResultFileDownload> {
-  return downloadResultFileApi(resultId, fileId, fallbackFilename);
-}
-
-export function createVisualization(
-  resultId: string,
-  body: CreateVisualizationBody,
-): Promise<CreateVisualizationResponse> {
-  return createVisualizationApi(resultId, body);
-}
-
-export function getVisualization(visualizationId: string): Promise<VisualizationDetail> {
-  return getVisualizationApi(visualizationId);
-}
-
-export function updateVisualization(
-  visualizationId: string,
-  body: UpdateVisualizationBody,
-): Promise<UpdateVisualizationResponse> {
-  return updateVisualizationApi(visualizationId, body);
-}
-
-export function closeVisualization(
-  visualizationId: string,
-): Promise<CloseVisualizationResponse> {
-  return deleteVisualizationApi(visualizationId);
-}
-
-export async function getVisualizationScreenshot(
-  visualizationId: string,
-  params: VisualizationScreenshotParams = {},
-): Promise<VisualizationScreenshotDownload> {
-  return downloadVisualizationScreenshotApi(visualizationId, params);
 }

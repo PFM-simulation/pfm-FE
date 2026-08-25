@@ -1,4 +1,5 @@
 import { apiRequest } from '../apiClient';
+import type { ApiErrorCode } from './errors';
 import { encodePathSegment, withQuery } from './http';
 
 export type FeedbackRole = 'admin' | 'kmu_cmsl';
@@ -114,12 +115,231 @@ export const FEEDBACK_FORM_ROW_PAGE_SIZE = 50;
 const FEEDBACK_FORM_MAX_PAGE_SIZE = 100;
 const FEEDBACK_FORM_MAX_TRAVERSED_PAGES = 50;
 
+type FeedbackTraversalResource = 'forms' | 'rows';
+
+type FeedbackTraversalMismatchReason =
+  | 'invalid-page-shape'
+  | 'page-mismatch'
+  | 'page-size-mismatch'
+  | 'total-mismatch'
+  | 'item-count-mismatch'
+  | 'invalid-item-id'
+  | 'duplicate-item-id'
+  | 'traversal-limit-exceeded';
+
+interface FeedbackTraversalMismatchDetails {
+  reason: FeedbackTraversalMismatchReason;
+  expectedPage?: number;
+  actualPage?: unknown;
+  expectedSize?: number;
+  actualSize?: unknown;
+  actualTotal?: unknown;
+  expectedItemCount?: number;
+  actualItemCount?: unknown;
+}
+
+interface FeedbackTraversalPage<TItem> {
+  items: TItem[];
+  page: number;
+  size: number;
+  total: number;
+}
+
+/**
+ * 전체 목록이 필요하지만 안전 순회 한도 안에서 서버의 total을 충족하지 못한 경우다.
+ * 부분 배열을 정상 데이터로 게시하지 않도록 안정적인 code와 사용자용 메시지를 유지한다.
+ */
+export class FeedbackTraversalIncompleteError extends Error {
+  readonly code = 'FEEDBACK_PAGINATION_INCOMPLETE' satisfies ApiErrorCode;
+  readonly status = 502;
+  readonly details: Record<string, unknown>;
+
+  constructor(
+    resource: FeedbackTraversalResource,
+    collectedCount: number,
+    expectedTotal: number,
+    mismatch: FeedbackTraversalMismatchDetails = { reason: 'item-count-mismatch' },
+  ) {
+    super('Feedback 데이터를 완전히 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
+    this.name = 'FeedbackTraversalIncompleteError';
+    this.details = {
+      resource,
+      collectedCount,
+      expectedTotal,
+      maxTraversedPages: FEEDBACK_FORM_MAX_TRAVERSED_PAGES,
+      retryable: false,
+      ...mismatch,
+    };
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isNonNegativeSafeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isPositiveSafeInteger(value: unknown): value is number {
+  return isNonNegativeSafeInteger(value) && value > 0;
+}
+
+function throwFeedbackTraversalIncomplete(
+  resource: FeedbackTraversalResource,
+  collectedCount: number,
+  expectedTotal: number,
+  mismatch: FeedbackTraversalMismatchDetails,
+): never {
+  throw new FeedbackTraversalIncompleteError(
+    resource,
+    collectedCount,
+    expectedTotal,
+    mismatch,
+  );
+}
+
+function parseFeedbackTraversalPage<TItem>(
+  candidate: unknown,
+  resource: FeedbackTraversalResource,
+  collectedCount: number,
+  expectedPage: number,
+  expectedSize: number,
+  expectedTotal: number | null,
+): FeedbackTraversalPage<TItem> {
+  if (
+    !isRecord(candidate)
+    || !Array.isArray(candidate.items)
+    || !isPositiveSafeInteger(candidate.page)
+    || !isPositiveSafeInteger(candidate.size)
+    || !isNonNegativeSafeInteger(candidate.total)
+  ) {
+    throwFeedbackTraversalIncomplete(
+      resource,
+      collectedCount,
+      expectedTotal ?? 0,
+      { reason: 'invalid-page-shape' },
+    );
+  }
+  if (candidate.page !== expectedPage) {
+    throwFeedbackTraversalIncomplete(resource, collectedCount, expectedTotal ?? candidate.total, {
+      reason: 'page-mismatch',
+      expectedPage,
+      actualPage: candidate.page,
+    });
+  }
+  if (candidate.size !== expectedSize) {
+    throwFeedbackTraversalIncomplete(resource, collectedCount, expectedTotal ?? candidate.total, {
+      reason: 'page-size-mismatch',
+      expectedSize,
+      actualSize: candidate.size,
+    });
+  }
+  if (expectedTotal !== null && candidate.total !== expectedTotal) {
+    throwFeedbackTraversalIncomplete(resource, collectedCount, expectedTotal, {
+      reason: 'total-mismatch',
+      actualTotal: candidate.total,
+    });
+  }
+
+  const stableTotal = expectedTotal ?? candidate.total;
+  const firstItemOffset = (expectedPage - 1) * expectedSize;
+  const expectedItemCount = Math.max(
+    0,
+    Math.min(expectedSize, stableTotal - firstItemOffset),
+  );
+  if (candidate.items.length !== expectedItemCount) {
+    throwFeedbackTraversalIncomplete(resource, collectedCount, stableTotal, {
+      reason: 'item-count-mismatch',
+      expectedItemCount,
+      actualItemCount: candidate.items.length,
+    });
+  }
+
+  return {
+    items: candidate.items as TItem[],
+    page: candidate.page,
+    size: candidate.size,
+    total: candidate.total,
+  };
+}
+
+async function collectAllFeedbackPages<TItem>(
+  resource: FeedbackTraversalResource,
+  loadPage: (page: number, size: number) => Promise<unknown>,
+  getItemId: (item: unknown) => unknown,
+): Promise<TItem[]> {
+  const collected: TItem[] = [];
+  const seenItemIds = new Set<string>();
+  let expectedTotal: number | null = null;
+
+  for (let page = 1; page <= FEEDBACK_FORM_MAX_TRAVERSED_PAGES; page += 1) {
+    const response = parseFeedbackTraversalPage<TItem>(
+      await loadPage(page, FEEDBACK_FORM_MAX_PAGE_SIZE),
+      resource,
+      collected.length,
+      page,
+      FEEDBACK_FORM_MAX_PAGE_SIZE,
+      expectedTotal,
+    );
+    if (expectedTotal === null) {
+      expectedTotal = response.total;
+      if (
+        Math.ceil(expectedTotal / FEEDBACK_FORM_MAX_PAGE_SIZE)
+        > FEEDBACK_FORM_MAX_TRAVERSED_PAGES
+      ) {
+        throwFeedbackTraversalIncomplete(resource, 0, expectedTotal, {
+          reason: 'traversal-limit-exceeded',
+        });
+      }
+    }
+
+    for (const item of response.items) {
+      const itemId = getItemId(item);
+      if (
+        typeof itemId !== 'string'
+        || !itemId.trim()
+        || itemId !== itemId.trim()
+      ) {
+        throwFeedbackTraversalIncomplete(resource, collected.length, expectedTotal, {
+          reason: 'invalid-item-id',
+        });
+      }
+      const normalizedItemId = itemId.trim();
+      if (seenItemIds.has(normalizedItemId)) {
+        throwFeedbackTraversalIncomplete(resource, collected.length, expectedTotal, {
+          reason: 'duplicate-item-id',
+        });
+      }
+      seenItemIds.add(normalizedItemId);
+    }
+    collected.push(...response.items);
+
+    if (collected.length === expectedTotal) return collected;
+  }
+
+  throwFeedbackTraversalIncomplete(resource, collected.length, expectedTotal ?? 0, {
+    reason: 'traversal-limit-exceeded',
+  });
+}
+
 export const buildFeedbackFormQueryKeys = {
-  root: ['pfmFeedbackForms'] as const,
-  forms: (params: ListFeedbackFormsParams = {}) => ['pfmFeedbackForms', 'forms', params] as const,
-  form: (formId: string) => ['pfmFeedbackForms', 'form', formId] as const,
+  root: ['pfm', 'v2', 'feedbackForms'] as const,
+  formsRoot: () => ['pfm', 'v2', 'feedbackForms', 'list'] as const,
+  forms: (params: ListFeedbackFormsParams = {}) =>
+    ['pfm', 'v2', 'feedbackForms', 'list', 'page', params] as const,
+  allForms: () => ['pfm', 'v2', 'feedbackForms', 'list', 'all'] as const,
+  formRoot: (formId: string) => ['pfm', 'v2', 'feedbackForms', formId] as const,
+  form: (formId: string) => ['pfm', 'v2', 'feedbackForms', formId, 'detail'] as const,
+  rowsRoot: (formId: string) => ['pfm', 'v2', 'feedbackForms', formId, 'rows'] as const,
   rows: (formId: string, params: ListFeedbackFormRowsParams = {}) =>
-    ['pfmFeedbackForms', 'rows', formId, params] as const,
+    ['pfm', 'v2', 'feedbackForms', formId, 'rows', 'page', params] as const,
+  allRows: (
+    formId: string,
+    params: Pick<ListFeedbackFormRowsParams, 'jobId' | 'authorUserId'> = {},
+  ) => ['pfm', 'v2', 'feedbackForms', formId, 'rows', 'all', params] as const,
+  row: (formId: string, rowId: string) =>
+    ['pfm', 'v2', 'feedbackForms', formId, 'rows', rowId] as const,
 };
 
 export function canUseFeedbackFeature(role: string | null | undefined): role is FeedbackRole {
@@ -143,17 +363,11 @@ export function listFeedbackForms(
  * 누락되므로, 시트 선택 UI 는 이 함수를 사용한다.
  */
 export async function listAllFeedbackForms(): Promise<FeedbackForm[]> {
-  const collected: FeedbackForm[] = [];
-  let page = 1;
-
-  while (page <= FEEDBACK_FORM_MAX_TRAVERSED_PAGES) {
-    const response = await listFeedbackForms({ page, size: FEEDBACK_FORM_MAX_PAGE_SIZE });
-    collected.push(...response.items);
-    if (collected.length >= response.total || response.items.length === 0) break;
-    page += 1;
-  }
-
-  return collected;
+  return collectAllFeedbackPages(
+    'forms',
+    (page, size) => listFeedbackForms({ page, size }),
+    item => isRecord(item) ? item.formId : null,
+  );
 }
 
 /**
@@ -165,21 +379,11 @@ export async function listAllFeedbackFormRows(
   formId: string,
   params: Pick<ListFeedbackFormRowsParams, 'jobId' | 'authorUserId'> = {},
 ): Promise<FeedbackFormRow[]> {
-  const collected: FeedbackFormRow[] = [];
-  let page = 1;
-
-  while (page <= FEEDBACK_FORM_MAX_TRAVERSED_PAGES) {
-    const response = await listFeedbackFormRows(formId, {
-      ...params,
-      page,
-      size: FEEDBACK_FORM_MAX_PAGE_SIZE,
-    });
-    collected.push(...response.items);
-    if (collected.length >= response.total || response.items.length === 0) break;
-    page += 1;
-  }
-
-  return collected;
+  return collectAllFeedbackPages(
+    'rows',
+    (page, size) => listFeedbackFormRows(formId, { ...params, page, size }),
+    item => isRecord(item) ? item.rowId : null,
+  );
 }
 
 export function createFeedbackForm(body: CreateFeedbackFormBody): Promise<FeedbackForm> {

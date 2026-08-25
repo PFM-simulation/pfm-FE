@@ -14,7 +14,7 @@ interface CmsAdminRouteGuardProps {
 }
 
 export function CmsAdminRouteGuard({ children, returnTo, safeHref }: CmsAdminRouteGuardProps) {
-  const { adminUser, loading, accessState } = useCmsAdminUser();
+  const { adminUser, loading, accessState, retry } = useCmsAdminUser();
 
   if (loading || accessState === 'loading') {
     return (
@@ -60,6 +60,38 @@ export function CmsAdminRouteGuard({ children, returnTo, safeHref }: CmsAdminRou
     );
   }
 
+  if (accessState === 'inactive' || accessState === 'unverified') {
+    const isInactive = accessState === 'inactive';
+    return (
+      <section
+        aria-labelledby="cms-admin-account-restricted-title"
+        className="container flex min-h-[60vh] items-center justify-center px-4 py-16"
+      >
+        <div className="w-full max-w-lg rounded-2xl border bg-card p-6 text-center shadow-sm sm:p-8">
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 text-amber-800">
+            <ShieldX aria-hidden="true" className="h-6 w-6" />
+          </span>
+          <h1 id="cms-admin-account-restricted-title" className="mt-4 text-2xl font-semibold text-foreground">
+            {isInactive ? '활성 관리자 계정이 필요합니다' : '이메일 인증이 필요합니다'}
+          </h1>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground" role="alert">
+            {isInactive
+              ? '관리자 권한은 있지만 계정이 활성 상태가 아니므로 편집 화면을 열 수 없습니다.'
+              : '관리자 권한은 확인되었지만 이메일 인증이 완료되지 않아 편집 화면을 열 수 없습니다.'}
+          </p>
+          <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-center">
+            <Button asChild className="min-h-11" variant="outline">
+              <Link href={safeHref}>게시판으로 돌아가기</Link>
+            </Button>
+            <Button className="min-h-11" onClick={retry}>
+              권한 다시 확인
+            </Button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   if (accessState === 'error') {
     return (
       <section
@@ -73,8 +105,8 @@ export function CmsAdminRouteGuard({ children, returnTo, safeHref }: CmsAdminRou
           <p className="mt-2 text-sm leading-6 text-muted-foreground" role="alert">
             연결 상태를 확인한 뒤 다시 시도해 주세요. 확인되지 않은 상태에서는 편집 화면을 열지 않습니다.
           </p>
-          <Button asChild className="mt-6 min-h-11" variant="outline">
-            <Link href={safeHref}>게시판으로 돌아가기</Link>
+          <Button className="mt-6 min-h-11" variant="outline" onClick={retry}>
+            다시 시도
           </Button>
         </div>
       </section>

@@ -7,7 +7,6 @@ import {
   type JobStatus,
 } from '@/lib/api/jobs';
 import type {
-  SimulationStatus,
   SimulationWarning,
   WorkflowErrorDetails,
   WorkflowStage,
@@ -17,31 +16,25 @@ export const JOB_POLL_INTERVAL_MS = 3000;
 export const JOB_POLL_FAILURE_NOTICE_THRESHOLD = 3;
 export const JOB_POLL_REQUEST_TIMEOUT_MS = 10000;
 export const JOB_POLLING_STATUS_OPERATION = 'jobPollingStatus';
+export const RESULT_MATERIALIZATION_POLL_INITIAL_DELAY_MS = 3000;
+export const RESULT_MATERIALIZATION_POLL_MAX_DELAY_MS = 30000;
+export const RESULT_MATERIALIZATION_POLL_MAX_ATTEMPTS = 8;
+export const RESULT_MATERIALIZATION_POLL_MAX_DURATION_MS = 180000;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
-
-const MANUAL_PARAMETER_WRITABLE_SIMULATION_STATUSES = new Set<SimulationStatus>([
-  'draft',
-  'ready',
-]);
-const MANUAL_PARAMETER_BLOCKED_STAGES = new Set<WorkflowStage>([
-  'submitting',
-  'queued',
-  'running',
-]);
 
 export function isWorkflowJobActive(
   jobStatus: JobStatus | null,
   stage: WorkflowStage,
 ): boolean {
   // A new submission starts before its Job status replaces the previous
-  // terminal snapshot, so the local submitting boundary always stays locked.
+  // terminal snapshot, so the local submitting boundary stays workflow-active.
   if (stage === 'submitting') return true;
 
   // Once a Job status is known it is authoritative. In particular, a terminal
-  // status must release parameter editing even if a queued/running stage from
+  // status must release workflow activity even if a queued/running stage from
   // an earlier render is still present.
   if (jobStatus !== null) return isActiveJobStatus(jobStatus);
 
@@ -49,23 +42,12 @@ export function isWorkflowJobActive(
   return stage === 'queued' || stage === 'running';
 }
 /**
- * `PUT /api/v1/simulations/{id}/parameters` 는 시뮬레이션이 `draft`/`ready` 일 때만 허용되고
- * `queued`/`running`/`completed`/`failed` 에서는 409 다. 같은 값을 다시 저장하는 no-op 재저장은
- * 백엔드가 정상 성공으로 처리하므로 변경 여부는 저장 가능 판정에 넣지 않는다.
- *
- * `simulationStatus` 는 백엔드 조회 시점에만 갱신되어 잡 진행 중에는 stale 할 수 있으므로,
- * 잡 상태를 실시간으로 반영하는 `stage` 도 함께 본다. 다만 채팅/시각화/오류 같은 UI stage는
- * 저장 계약과 무관하므로 실제 제출·대기·실행 stage만 차단한다.
+ * A Simulation keeps one editable parameter snapshot across Job attempts.
+ * Only the Job that is actively consuming that snapshot locks the editor;
+ * submitted, pending, terminal, and absent Job states remain editable.
  */
-export function canReplaceManualParameters(
-  simulationStatus: SimulationStatus | null,
-  stage: WorkflowStage,
-): boolean {
-  if (simulationStatus !== null && !MANUAL_PARAMETER_WRITABLE_SIMULATION_STATUSES.has(simulationStatus)) {
-    return false;
-  }
-
-  return !MANUAL_PARAMETER_BLOCKED_STAGES.has(stage);
+export function canEditSimulationParameters(jobStatus: JobStatus | null): boolean {
+  return jobStatus !== 'running';
 }
 
 function isHiddenMissingField(field: string): boolean {
@@ -160,7 +142,6 @@ const SAFE_WORKFLOW_ERROR_DETAIL_KEYS = [
   'failureCategory',
   'actionGuide',
   'source',
-  'closeCode',
 ] as const;
 
 function getSafeWorkflowErrorDetails(
@@ -250,20 +231,6 @@ export function toDisplayError(error: string | unknown): WorkflowErrorDetails {
   }
 
   return toWorkflowErrorDetails(error);
-}
-
-export function createVisualizationWebSocketError(closeCode: number): WorkflowErrorDetails {
-  return {
-    code: 'UPSTREAM_LAB_ERROR',
-    message: '실시간 시각화 연결이 불안정합니다. viewer는 계속 사용할 수 있습니다.',
-    details: {
-      operation: 'visualizationWebSocket',
-      retryable: false,
-      failureCategory: 'upstream_unavailable',
-      actionGuide: '시각화 동기화를 다시 시도하거나 잠시 후 viewer를 새로 여세요.',
-      closeCode,
-    },
-  };
 }
 
 export function saveBlobDownload(blob: Blob, filename: string): void {

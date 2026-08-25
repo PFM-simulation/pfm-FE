@@ -72,12 +72,6 @@ export interface CreateSimulationBody {
 export const LAB_SIMULATION_PREVIEW_FILENAME = 'lab-simulation-request.json';
 export const AA_PFM_INPUT_FILENAME = 'AA_PFM_input.TXT';
 
-export interface UpdateSimulationBody {
-  title?: string;
-  /** Legacy chat/LLM typed draft only. Manual Lab parameters use PUT /parameters. */
-  parameters?: SimulationParametersDto;
-}
-
 export type ManualSimulationAlloyType = 'aluminum' | 'ndfeb';
 
 export interface ManualSimulationParameterValue {
@@ -93,6 +87,8 @@ export interface ManualSimulationParameterValue {
 export interface ConvertedSimulationParameterValue {
   /** Uppercase canonical identity returned by the input conversion endpoint. */
   inputName: string;
+  /** Exact runtime spelling returned by the current Lab dictionary. */
+  actualInputName: string;
   /** Nullable display metadata. Never use this field as an identity. */
   parameterLabel: string | null;
   value: string | null;
@@ -261,6 +257,115 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+const SHA256_HEX_PATTERN = /^[a-f0-9]{64}$/;
+const CANONICAL_INPUT_NAME_PATTERN = /^[A-Z_][A-Z0-9_]*$/;
+const ACTUAL_INPUT_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const INPUT_PAYLOAD_CONVERSION_FIELDS = [
+  'dictionaryVersion',
+  'parameterCount',
+  'requestPayload',
+  'unmappedInputNames',
+] as const;
+const INPUT_PAYLOAD_REQUEST_FIELDS = [
+  'parameterDictionaryVersion',
+  'parameters',
+] as const;
+const CONVERTED_PARAMETER_FIELDS = [
+  'inputName',
+  'actualInputName',
+  'parameterLabel',
+  'value',
+] as const;
+
+function hasExactFields(
+  value: Record<string, unknown>,
+  expectedFields: readonly string[],
+): boolean {
+  const actualFields = Object.keys(value);
+  return actualFields.length === expectedFields.length
+    && expectedFields.every(field => Object.prototype.hasOwnProperty.call(value, field));
+}
+
+/**
+ * Validates the strict public conversion DTO before it enters editable state.
+ * Runtime spelling is authoritative upstream data and must never be rebuilt
+ * from the canonical identity or display label.
+ */
+function parseSimulationInputPayloadConversion(
+  response: unknown,
+): SimulationInputPayloadConversion {
+  if (!isRecord(response) || !hasExactFields(response, INPUT_PAYLOAD_CONVERSION_FIELDS)) {
+    throw new Error('simulation input payload conversion response has an invalid root shape.');
+  }
+
+  const {
+    dictionaryVersion,
+    parameterCount,
+    requestPayload,
+    unmappedInputNames,
+  } = response;
+  if (
+    typeof dictionaryVersion !== 'string'
+    || !SHA256_HEX_PATTERN.test(dictionaryVersion)
+    || typeof parameterCount !== 'number'
+    || !Number.isSafeInteger(parameterCount)
+    || parameterCount <= 0
+    || !isRecord(requestPayload)
+    || !hasExactFields(requestPayload, INPUT_PAYLOAD_REQUEST_FIELDS)
+    || requestPayload.parameterDictionaryVersion !== dictionaryVersion
+    || !Array.isArray(requestPayload.parameters)
+    || requestPayload.parameters.length !== parameterCount
+    || !Array.isArray(unmappedInputNames)
+    || unmappedInputNames.some(inputName => typeof inputName !== 'string')
+  ) {
+    throw new Error('simulation input payload conversion response violates its documented contract.');
+  }
+
+  const seenInputNames = new Set<string>();
+  const parameters = requestPayload.parameters.map((parameter, index) => {
+    if (!isRecord(parameter) || !hasExactFields(parameter, CONVERTED_PARAMETER_FIELDS)) {
+      throw new Error(`converted parameter at index ${index} has an invalid shape.`);
+    }
+
+    const {
+      inputName,
+      actualInputName,
+      parameterLabel,
+      value,
+    } = parameter;
+    if (
+      typeof inputName !== 'string'
+      || !CANONICAL_INPUT_NAME_PATTERN.test(inputName)
+      || seenInputNames.has(inputName)
+      || typeof actualInputName !== 'string'
+      || !ACTUAL_INPUT_NAME_PATTERN.test(actualInputName)
+      || actualInputName.toUpperCase() !== inputName
+      || (parameterLabel !== null && typeof parameterLabel !== 'string')
+      || (value !== null && typeof value !== 'string')
+    ) {
+      throw new Error(`converted parameter at index ${index} violates its documented contract.`);
+    }
+
+    seenInputNames.add(inputName);
+    return {
+      inputName,
+      actualInputName,
+      parameterLabel: parameterLabel as string | null,
+      value: value as string | null,
+    };
+  });
+
+  return {
+    dictionaryVersion,
+    parameterCount,
+    requestPayload: {
+      parameterDictionaryVersion: dictionaryVersion,
+      parameters,
+    },
+    unmappedInputNames: [...unmappedInputNames] as string[],
+  };
+}
+
 function normalizeSimulationDetail(
   response: SimulationDetailResponseDto,
 ): SimulationDetail {
@@ -272,7 +377,7 @@ function normalizeSimulationDetail(
 
 export function listSimulations(
   params: ListSimulationsParams = {},
-  options: Pick<ApiRequestOptions, 'signal'> = {},
+  options: Partial<Pick<ApiRequestOptions, 'signal'>> = {},
 ): Promise<ListSimulationsResponse> {
   return apiRequest<ListSimulationsResponse>(
     withQuery('/api/v1/simulations', params),
@@ -301,24 +406,6 @@ export async function getSimulation(simulationId: string): Promise<SimulationDet
   return normalizeSimulationDetail(response);
 }
 
-export async function updateSimulation(
-  simulationId: string,
-  body: UpdateSimulationBody,
-): Promise<SimulationDetail> {
-  const response = await apiRequest<SimulationDetailResponseDto>(
-    `/api/v1/simulations/${encodePathSegment(simulationId)}`,
-    {
-      method: 'PATCH',
-      body: JSON.stringify({
-        ...(body.title !== undefined ? { title: body.title } : {}),
-        ...(body.parameters !== undefined ? { parameters: body.parameters } : {}),
-      }),
-    },
-  );
-
-  return normalizeSimulationDetail(response);
-}
-
 export function getSimulationParameterDictionary(): Promise<SimulationParameterDictionary> {
   return apiRequest<SimulationParameterDictionary>('/api/v1/simulation-parameter-dictionary');
 }
@@ -331,13 +418,15 @@ export function listSimulationInputTemplates(): Promise<SimulationInputTemplateL
  * Converts an AA_PFM_input.TXT document into the current public parameter
  * dictionary without inferring a template, alloy family, TDB, or MPI option.
  */
-export function convertSimulationInputPayload(
+export async function convertSimulationInputPayload(
   content: string,
 ): Promise<SimulationInputPayloadConversion> {
-  return apiRequest<SimulationInputPayloadConversion>('/api/v1/simulation-input-payloads', {
+  const response = await apiRequest<unknown>('/api/v1/simulation-input-payloads', {
     method: 'POST',
     body: JSON.stringify({ content }),
   });
+
+  return parseSimulationInputPayloadConversion(response);
 }
 
 /**
@@ -421,12 +510,6 @@ export async function replaceManualSimulationParameters(
   );
 
   return normalizeSimulationDetail(response);
-}
-
-export function getSimulationInputPreview(simulationId: string): Promise<InputPreview> {
-  // Parameter workspace previews are always derived from the current Simulation.
-  // Historical Lab Job inputs use the separate jobs API and must not feed this card.
-  return apiRequest<InputPreview>(`/api/v1/simulations/${encodePathSegment(simulationId)}/input-preview`);
 }
 
 export function submitSimulationJob(

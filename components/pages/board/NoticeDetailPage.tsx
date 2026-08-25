@@ -1,19 +1,22 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Paperclip, ArrowLeft } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { deleteCmsRecord, getCmsRecordData } from '@/lib/api/cms';
+import { buildCmsQueryKeys, deleteCmsRecord } from '@/lib/api/cms';
 import { useCmsAdminUser } from '@/hooks/useCmsAdminUser';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import {
+  getErrorMessage,
   parseCmsAssetIdList,
   resolveCmsAssetContentUrl,
   resolveCmsAssetUrl,
   resolveCmsHtmlAssetUrls,
 } from '@/lib/cmsUtils';
+import { invalidateCmsRecordFamily, useCmsRecordQuery } from '@/hooks/useCmsQueries';
 
 interface Attachment { name: string; url: string; }
 interface NoticeDetail {
@@ -36,11 +39,12 @@ function isAttachmentCandidate(value: unknown): value is Partial<Attachment> & {
 
 export function NoticeDetailPage({ id }: NoticeDetailPageProps) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { language } = useLanguage();
   const { adminUser } = useCmsAdminUser();
 
-  const [notice, setNotice] = useState<NoticeDetail | null>(null);
-  const [loading, setLoading] = useState(true);
+  const noticeQuery = useCmsRecordQuery<NoticeDetail>('notices', id);
+  const notice = noticeQuery.data ?? null;
 
   // 3. 언어 선택 헬퍼
   const getContent = (data: NoticeDetail | null, field: 'title' | 'content') => {
@@ -55,25 +59,30 @@ export function NoticeDetailPage({ id }: NoticeDetailPageProps) {
     return text.replace(/(&nbsp;|&#160;|&#xA0;|\u00A0|&amp;nbsp;)/gi, ' ');
   };
 
-  useEffect(() => {
-    const fetchNotice = async () => {
-      if (!id) return;
-      setLoading(true);
-      const data = await getCmsRecordData<NoticeDetail>('notices', id);
-      setNotice(data);
-      setLoading(false);
-    };
-    fetchNotice();
-  }, [id]);
-
   const handleDelete = async (noticeId: number) => {
     if (window.confirm('정말로 이 공지사항을 삭제하시겠습니까?')) {
       await deleteCmsRecord('notices', noticeId);
+      queryClient.removeQueries({
+        queryKey: buildCmsQueryKeys.record('notices', noticeId),
+        exact: true,
+      });
+      await invalidateCmsRecordFamily(queryClient, 'notices');
       router.push('/board/news');
     }
   };
 
-  if (loading) return <p className="text-center p-8">Loading notice...</p>;
+  if (noticeQuery.isLoading) return <p className="text-center p-8">Loading notice...</p>;
+  if (noticeQuery.isError) {
+    return (
+      <div className="space-y-4 p-8 text-center">
+        <p>{getErrorMessage(noticeQuery.error, 'Notice not found.')}</p>
+        <div className="flex justify-center gap-2">
+          <Button variant="outline" onClick={() => void noticeQuery.refetch()}>다시 시도</Button>
+          <Button variant="outline" onClick={() => router.push('/board/news')}>목록으로 돌아가기</Button>
+        </div>
+      </div>
+    );
+  }
   if (!notice) return <p className="text-center p-8">Notice not found.</p>;
   const assetAttachments = (parseCmsAssetIdList(notice.attachment_asset_ids) ?? [])
     .map(assetId => ({

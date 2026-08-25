@@ -2,9 +2,9 @@
 
 ## 결론
 
-`pfm-FE` 저장소에는 애플리케이션 데이터베이스, ORM, migration 또는 persistence entity가 없다. MySQL을 포함한 PFM 도메인 영속성은 별도 PFM API 서버가 소유하며 이 저장소는 HTTP/WebSocket DTO만 소비한다.
+`pfm-FE` 저장소에는 애플리케이션 데이터베이스, ORM, migration 또는 persistence entity가 없다. MySQL을 포함한 PFM 도메인 영속성은 별도 PFM API 서버가 소유하며 이 저장소는 HTTP DTO만 소비한다.
 
-따라서 이 문서에 frontend가 소유하지 않는 `users`, `simulations`, `jobs`, `results` 등의 table/column을 복제하지 않는다. Backend의 공개 계약은 [외부 API 서버 명세](../../.codex/ref_docs/api-server-api-specification.md)를 참고하며 DB schema 자체는 backend 저장소의 migration/schema 문서가 source of truth다.
+따라서 이 문서에 frontend가 소유하지 않는 `users`, `simulations`, `jobs`, `results` 등의 table/column을 복제하지 않는다. Backend의 공개 계약은 [외부 API 서버 명세](../../.codex/ref_docs/API_specification.md)를 참고하며 DB schema 자체는 backend 저장소의 migration/schema 문서가 source of truth다.
 
 ## DB table inventory
 
@@ -19,11 +19,13 @@
 | 사용자/role/email verification | PFM API server | current user DTO만 메모리/query cache | UI guard가 server authorization을 대체하지 않음 |
 | Access/refresh token | PFM auth service | browser `sessionStorage` | 실제 값 로그/문서/응답 예시에 노출 금지 |
 | Chat/session/simulation/job/result | PFM API server | 화면 state/query cache | API response 원본을 장기 저장하지 않음 |
-| CMS content/asset metadata | PFM API server | 화면/form state | `professor` singleton, ordered `emeritus.profiles[]`, Member/Alumni record와 asset ID를 저장하며 `public/`는 사용자 업로드 DB가 아님 |
+| Job 로그 section | Lab `simulation.log` / PFM API server | Job UUID별 탭 memory `Map`; stable `section_id` 본문/cursor/revision cache + 오래된 0부터 최신 방향으로 증가하는 index mapping + ready/empty snapshot flag | Ready cache의 cursor append와 원문 또는 확인된 0줄 empty 상태만 표시하며 reset 때 폐기하고 새로고침 시 소멸; browser storage와 DB에는 쓰지 않음 |
+| CMS content/asset metadata | PFM API server | 화면 state/query cache | `public/`는 사용자 업로드 DB가 아님 |
 | Feedback form/column/row | PFM API server | 화면 state/query cache | soft delete는 backend가 수행 |
-| Manual/chat draft | browser storage | Zustand persisted state | server entity가 아님 |
-| VTK content | PFM/Lab result storage | browser memory LRU | localStorage/IndexedDB에 payload를 쓰지 않음 |
-| Language/cache preference | browser localStorage | 작은 JSON/string | 사용자 환경설정 |
+| Manual/chat draft | browser `sessionStorage` | Zustand persisted state | 탭 범위이며 server entity가 아님 |
+| VTK content | PFM/Lab result storage | browser memory LRU + IndexedDB | localStorage에는 payload를 쓰지 않음 |
+| Language preference | browser localStorage | 작은 string | 사용자 환경설정 |
+| Workbench disclosure preference | browser localStorage | 작은 versioned boolean map | 구조적 panel open 상태만 저장하고 resource identity와 payload는 저장하지 않음 |
 
 ## Browser storage schema
 
@@ -51,23 +53,42 @@ Browser storage는 관계형 DB가 아니며 FK, index, unique constraint 또는
 | value | string enum | 예 | 없음 | 아니오 | 아니오 | 현재 `true`만 기록 |
 
 `beginSession()`과 `clearTokens()`는 token뿐 아니라 기존 `pfm_auth_session:*` flag를 함께 정리한다.
+`pfm_auth_session:feedback-prompt-session-id`는 boolean flag가 아니라 현재 로그인 탭의
+피드백 팝업 억제 bucket을 식별하는 임의 문자열이며 같은 정리 경계를 사용한다.
+
+### `sessionStorage`: `pfm-new-empty-chat-session-v1`
+
+- Owner: `lib/newEmptyChatSessionMarker.ts`
+- 목적: `POST /chat-sessions` 직후 비어 있음이 확정된 session ID를 URL hydration 경계까지 전달
+- 수명: 현재 탭에서 한 번 읽으면 즉시 삭제하며, 생성 후 60초가 지나거나 session ID가 다르면 사용하지 않음
+- 실패 fallback: storage를 읽거나 쓸 수 없으면 기존 session과 동일하게 fresh message history 성공 전까지 composer를 잠금
+
+| Field | Type | Required | Default | 설명 |
+| --- | --- | --- | --- | --- |
+| `sessionId` | string | 예 | 없음 | 방금 생성되어 message가 없는 chat session ID |
+| `createdAt` | number | 예 | 없음 | marker 생성 시각의 Unix epoch milliseconds |
 
 ### `sessionStorage`: `pfm-draft-store-v1`
 
 - Owner: `components/simulation/sessions/usePfmDraftStore.ts`
-- Zustand persisted version: `5`
-- TTL: 12시간(명시적 cleanup action이 실행될 때 적용)
+- Zustand persisted version: `9`
+- TTL: chat input과 recent simulation file만 12시간(명시적 cleanup action이 실행될 때 적용)
+- 불확실 Job create marker: 시간만으로 결과를 확정할 수 없으므로 자동 TTL 삭제하지 않으며 reconciliation/사용자 확인 또는 store reset에서만 제거
 - Soft delete: 해당 없음; key/action으로 즉시 제거
 
 #### Root
 
 | Field | Type | Required | Default | 설명 |
 | --- | --- | --- | --- | --- |
+| `state.ownerUserId` | string 또는 null | 예 | `null` | persisted payload를 소유한 인증 사용자 ID |
 | `state.chatInputs` | object<string, PfmChatDraft> | 예 | `{}` | chat session별 미전송 입력 |
 | `state.recentSimulationFile` | PfmRecentSimulationFile 또는 null | 예 | `null` | 최근 generated/result 파일 |
 | `state.uncertainJobSubmissions` | object<string, PfmUncertainCreateMarker> | 예 | `{}` | simulation별 create 결과 불확실 marker |
-| `state.uncertainVisualizationCreations` | object<string, PfmUncertainCreateMarker> | 예 | `{}` | result별 create 결과 불확실 marker |
-| `version` | integer | 예 | `5` | Zustand migration version |
+| `version` | integer | 예 | `9` | Zustand migration version |
+
+현재 viewer의 `visualizationResultId`는 page workflow의 비영속 Result 선택 state이며 이 persisted store에 저장하지 않는다. Direct VTK viewer는 backend visualization ID, session, readiness 또는 export Job reference를 만들거나 저장하지 않는다. Result metadata와 VTK content는 browser memory/IndexedDB cache lifecycle만 따른다.
+
+Version 8 payload는 owner-bound chat input, recent simulation file과 uncertain Job marker를 보존하면서 legacy visualization marker/export reference만 제거한다. Owner가 없거나 version 7 이하인 payload는 계정 경계를 보장할 수 없어 초기화한다.
 
 #### `PfmChatDraft`
 
@@ -108,22 +129,22 @@ file entity가 아니라 교체 가능한 browser recent item이다.
 
 Marker는 성공 resource가 아니라 reconciliation 필요 상태다. Marker만으로 POST 성공/실패를 단정하지 않는다.
 
-### `localStorage`: `pfm-parameter-draft-store-v1`
+### `sessionStorage`: `pfm-parameter-draft-store-v1`
 
 - Owner: `components/simulation/sessions/usePfmParameterDraftStore.ts`
-- Zustand persisted version: `6`
+- Zustand persisted version: `7`
 - TTL: 12시간
-- Migration: version 6 미만 draft는 exact `actualInputName` runtime 철자가 없어 안전하게
-  변환할 수 없으므로 폐기
+- Migration: owner가 없는 version 6 이하 draft는 계정 경계를 보장할 수 없으므로 폐기
 
 #### Root
 
 | Field | Type | Required | Default | 설명 |
 | --- | --- | --- | --- | --- |
+| `state.ownerUserId` | string 또는 null | 예 | `null` | persisted parameter draft를 소유한 인증 사용자 ID |
 | `state.parameterDrafts` | object<string, PfmParameterDraft> | 예 | `{}` | simulation별 manual parameter draft |
-| `version` | integer | 예 | `6` | Zustand migration version |
+| `version` | integer | 예 | `7` | Zustand migration version |
 
-Map key는 simulation ID이고 생성 전 draft는 `__new-manual-simulation__`이다.
+Map key는 simulation ID이고 생성 전 draft는 `__new-manual-simulation__`이다. Store는 token과 같은 현재 탭의 `sessionStorage`에만 존재하므로 다른 탭/계정이 같은 browser profile에서 값을 덮지 않는다. 인증 bootstrap이 다른 owner를 확인하거나 logout/auth-loss가 발생하면 현재 탭의 전체 draft를 초기화한다.
 
 #### `PfmParameterDraft`
 
@@ -157,23 +178,9 @@ Draft는 server parameter entity가 아니다. 저장 성공 후 server response
 
 `AA_PFM_input.txt` import도 이 기존 draft schema만 사용한다. 업로드 원문, 파일명,
 `unmappedInputNames`는 `localStorage`/`sessionStorage`에 기록하지 않으며, 변환 응답의
-canonical `inputName`을 선택 template 또는 같은 version의 live dictionary와 대조해
-exact `actualInputName`을 결합한 뒤 nullable label과 exact `string|null` 값을
-`params.parameters`에 반영한다.
-
-### `localStorage`: VTK cache preference
-
-#### `pfm.vtk.cache-preferences.v2`
-
-| Field | Type | Required | Default | 범위/설명 |
-| --- | --- | --- | --- | --- |
-| `interval` | integer | 예 | `1` | 1 이상, cache/prefetch timestep 간격 |
-| `multiplier` | integer | 예 | `5` | 0~100, 앞/뒤 window 배수 |
-
-- Window capacity: `multiplier * 2 + 1`
-- Legacy read key: `pfm.vtk.cache-preferences.v1`
-- Legacy `previousSteps`, `nextSteps` 중 큰 값을 multiplier로 migration한다.
-- 실제 VTK response byte는 이 storage에 저장하지 않는다.
+canonical `inputName`, required exact `actualInputName`, nullable label과 exact
+`string|null` 값을 직접 보존한다. 선택 template 또는 같은 version의 live dictionary는
+version·순서·canonical/runtime identity 대조에만 사용하고 runtime 철자를 재생성하지 않는다.
 
 ### `localStorage`: `app-language`
 
@@ -181,7 +188,42 @@ exact `actualInputName`을 결합한 뒤 nullable label과 exact `string|null` �
 | --- | --- | --- | --- | --- |
 | value | string | 아니오 | `en` | `en`, `ko`; document language에도 반영 |
 
-## Memory-only cache schema
+### `localStorage`: `pfm-workbench-preferences-v1`
+
+- Owner: `components/simulation/workbench/workbenchPreferencesStorage.ts`
+- 목적: 재접속 후 구조적 workbench disclosure의 마지막 open 상태 복원
+- 저장하지 않는 값: panel 폭·높이, 활성 route/tab, modal/form 상태, resource UUID와 API payload
+- 실패 처리: storage 접근 실패, JSON/schema 손상 또는 알 수 없는 값은 component 기본값으로 복구
+
+| Field | Type | Required | 설명 |
+| --- | --- | --- | --- |
+| `version` | integer enum `1` | 예 | storage schema version |
+| `disclosures` | object<string, boolean> | 예 | stable disclosure key별 open 여부 |
+| `disclosures.layout.left-sidebar` | boolean | 아니오 | desktop 좌측 sidebar |
+| `disclosures.layout.right-sidebar` | boolean | 아니오 | desktop 우측 context sidebar |
+| `disclosures.panel.job-log` | boolean | 아니오 | 하단 Job log panel |
+| `disclosures.context.*` | boolean | 아니오 | Chat/Result/Visualization 우측 section별 open 여부 |
+
+`localStorage` read/write가 보안 설정이나 quota 등으로 실패해도 `LanguageProvider`는 예외를 UI 경계 밖으로 전파하지 않고 현재 탭의 in-memory 언어 선택과 `<html lang>`을 유지한다.
+
+### `localStorage`: `pfm-feedback-prompt-deferrals-v1`
+
+- Owner: `components/pages/simulation/simulation2/feedbackPromptDeferralStorage.ts`
+- 목적: terminal Job 피드백 팝업에서 `나중에`를 선택한 Job을 현재 로그인 세션 동안 다시 묻지 않음
+- 로그인 세션 경계: `sessionStorage`의 `pfm_auth_session:feedback-prompt-session-id`
+- Cleanup: write 시 최근 로그인 세션 bucket 8개만 유지. 새 로그인/logout/auth-loss 뒤에는
+  session marker가 바뀌거나 제거되므로 이전 bucket을 읽지 않음
+
+| Field | Type | Required | 설명 |
+| --- | --- | --- | --- |
+| `version` | integer enum `1` | 예 | storage schema version |
+| `sessions` | object<string, FeedbackPromptSessionDeferrals> | 예 | session marker별 억제 목록 |
+| `sessions.*.jobIds` | string[] | 예 | `나중에`를 누른 exact public Job UUID 목록 |
+| `sessions.*.updatedAt` | number | 예 | bucket 정리 순서를 위한 epoch milliseconds |
+
+Token, 사용자 정보, Job 응답과 피드백 내용은 이 storage에 저장하지 않는다.
+
+## VTK browser cache schema
 
 ### VTK request/content cache
 
@@ -189,13 +231,17 @@ exact `actualInputName`을 결합한 뒤 nullable label과 exact `string|null` �
 | --- | --- |
 | Entry identity | result/field/timestep/`includePieces` 기준; derived field는 전기화학 전위 분석 source(`dohyen` wire key)로 구분 |
 | Entry state | `loading`, `ready`, `error` |
-| Budget trigger | 250 MiB |
-| Cleanup target | 200 MiB |
-| Background warm target | 200 MiB |
-| Eviction | byte 기준 LRU |
-| Persistence | 없음; reload/tab 종료 시 소멸 |
+| Memory budget trigger | 250 MiB |
+| Memory cleanup target | 200 MiB |
+| Persistent store | IndexedDB `pfm-vtk-content-cache`, `contents` object store |
+| Persistent metadata | `metadata/stats`에 byte 합계와 entry 개수 저장 |
+| Persistent budget | 기본 4 GiB; 더 큰 browser quota는 origin 전체 사용량 90%까지 자동 확장 |
+| Eviction | memory만 byte 기준 LRU; IndexedDB entry는 자동 퇴출하지 않음 |
+| Persistence | browser가 지원하면 `navigator.storage.persist()` 요청 |
 
-Cache entry 개수는 용량 판정에 사용하지 않는다. Root와 piece XML의 response byte metadata를 합산한다.
+Root와 piece XML의 response byte metadata를 합산해 용량을 계산한다. 선택 field에서 발견한
+모든 timestep은 자동으로 IndexedDB에 저장하며, browser quota가 4 GiB보다 작으면 origin
+전체 사용량이 추정 quota의 90%를 넘지 않는 범위로 제한한다.
 
 ## 관계와 cardinality
 
@@ -206,14 +252,14 @@ Frontend browser storage에는 관계형 FK가 없다. 논리 관계만 다음�
 | chat draft key | PFM chat session ID | 0..1 draft / session | session delete 시 UI가 draft 정리 | DB FK 아님 |
 | parameter draft key | PFM simulation ID | 0..1 draft / simulation | save/delete/select flow에서 정리 | DB FK 아님 |
 | uncertain Job marker | PFM simulation ID | 0..1 marker / simulation | reconciliation 후 제거 | 성공 resource 아님 |
-| uncertain visualization marker | PFM result ID | 0..1 marker / result | reconciliation/확인 후 제거 | 성공 resource 아님 |
 | recent file | simulation/result/file ID | 최대 1개 global recent item | 새 item으로 교체 | 참조 무결성 없음 |
 
 ## 인증/보안 저장 규칙
 
 - token은 `localStorage`, cookie, URL, persisted Zustand store에 복제하지 않는다.
 - token/credential을 console, error details, screenshot filename 또는 문서 예시에 기록하지 않는다.
-- refresh 실패/logout 시 access, refresh와 auth-session flag를 함께 제거한다.
+- refresh 400/401/403 거부, refresh 뒤 재요청 401 또는 logout 시 access, refresh와 auth-session flag를 함께 제거한다. 진행 중 refresh는 generation 무효화와 abort로 늦은 응답이 token을 복원하지 못하게 한다.
+- refresh의 network/timeout/408/425/429/5xx 오류는 session 무효화 근거로 쓰지 않고 token을 유지한 채 제한된 간격으로 재시도한다.
 - 브라우저 storage는 XSS에 대한 secret vault가 아니다. CSP/입력 sanitization과 짧은 token lifetime은 backend/deployment에서 함께 관리해야 한다.
 
 ## Migration 규칙

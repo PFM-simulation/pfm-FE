@@ -1,12 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { getCmsPageContent, updateCmsPageContent } from '@/lib/api/cms';
+import { updateCmsPageContent } from '@/lib/api/cms';
 import { getErrorMessage } from '@/lib/cmsUtils';
+import { invalidateCmsPageFamily, useCmsPageContentQuery } from '@/hooks/useCmsQueries';
+import { useServerDraftReconciliation } from '@/hooks/useServerDraftReconciliation';
+import { CmsDraftConflictAlert } from '@/components/pages/cms/CmsDraftConflictAlert';
+import { CmsEditorLoadError } from '@/components/pages/cms/CmsEditorLoadError';
 
 interface HomeContentItem {
   id?: number | string;
@@ -39,22 +44,19 @@ interface EditHomePageFormProps {
 }
 
 export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
+  const queryClient = useQueryClient();
+  const pageQuery = useCmsPageContentQuery<HomePageEditorContent>('home');
   const [content, setContent] = useState<HomePageEditorContent | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
 
-  // 초기 데이터 로드
-  useEffect(() => {
-    const fetchContent = async () => {
-      setLoading(true);
-      const data = await getCmsPageContent<HomePageEditorContent>('home');
-      
-      // 데이터가 없으면 빈 객체로 초기화하여 오류 방지
-      setContent(data || {});
-      setLoading(false);
-    };
-    fetchContent();
-  }, []);
+  const { hasConflict, reloadServerDraft } = useServerDraftReconciliation({
+    scopeKey: 'pages:home',
+    snapshot: pageQuery.data,
+    draft: content,
+    toDraft: (data) => data || {},
+    applyDraft: setContent,
+  });
 
   // 배열 데이터 수정 핸들러 (Capabilities, Topics, Highlights 등)
   const handleInputChange = (section: string, index: number, field: string, value: string) => {
@@ -106,7 +108,8 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
     setLoading(true);
     setMessage('');
     try {
-      await updateCmsPageContent('home', content);
+      const updatedPage = await updateCmsPageContent('home', content);
+      await invalidateCmsPageFamily(queryClient, 'home', updatedPage.content);
       
       setMessage('메인 페이지 콘텐츠가 성공적으로 저장되었습니다.');
       // 저장 후 잠시 대기했다가 뒤로가기 (선택사항)
@@ -118,7 +121,17 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
     }
   };
 
-  if (loading) return <p className="text-center p-8">Loading Home Page Editor...</p>;
+  if (loading || pageQuery.isLoading) return <p className="text-center p-8">Loading Home Page Editor...</p>;
+
+  if (pageQuery.isError) {
+    return (
+      <CmsEditorLoadError
+        error={pageQuery.error}
+        onRetry={() => void pageQuery.refetch()}
+        onBack={onBack}
+      />
+    );
+  }
 
   return (
     <Card className="w-full">
@@ -128,7 +141,8 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
           각 섹션별로 영어(English)와 한국어(Korean) 탭을 전환하여 내용을 입력해주세요.
         </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
+        <CmsDraftConflictAlert hasConflict={hasConflict} onReload={reloadServerDraft} />
         <form onSubmit={handleSubmit} className="space-y-8">
           
           {/* -------------------------------------------------------

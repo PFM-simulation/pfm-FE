@@ -1,14 +1,20 @@
 # 아키텍처 규칙 - pfm-FE
 
-이 프로젝트는 명확한 계층형 아키텍처를 따른다. 책임과 의존성 방향을 반드시 분리한다.
+이 프로젝트는 기능 우선 계층형 아키텍처를 따른다. 책임과 의존성 방향을 반드시 분리한다.
 
 [디렉토리 구조]
-- `src/pages`
-- `src/components`
-- `src/hooks`
-- `src/services`
-- `src/stores`
-- `src/types`
+- `app/features/<feature>/controllers`
+- `app/features/<feature>/services`
+- `app/features/<feature>/repositories`
+- `app/features/<feature>/schemas`
+- `app/features/<feature>/entities`
+- `app/core`
+- `app/shared`
+
+[기능 모듈 배치]
+- `login`, `post`, `talk` 같은 기능/도메인 폴더를 바깥 경계로 우선한다.
+- 활성 profile에서 사용하는 `controllers`, `services`, `repositories`, `schemas`, `entities`, `components`, `hooks` 같은 계층 폴더는 각 기능 폴더 안에 둔다.
+- 여러 기능에서 공유하는 설정, 공통 middleware, 공통 client만 shared/core/infrastructure에 둔다.
 
 [계층 책임]
 - Presentation/API 계층은 요청 파싱, 응답 변환, 라우팅, 화면 조립만 담당한다.
@@ -24,13 +30,14 @@
 
 [프로필별 아키텍처]
 
-### React
-- page는 라우팅 단위 화면 조립을 담당한다.
-- component는 재사용 가능한 UI와 표시 책임을 담당한다.
-- hook은 화면 상태, 비동기 흐름, UI 유스케이스를 캡슐화한다.
-- service는 API 호출과 외부 클라이언트 경계만 담당한다.
-- store는 전역 상태를 담당하고 서버 응답 원본을 무분별하게 복제하지 않는다.
-- 권장 흐름: Page -> Hook/Store -> Service -> API.
+### FastAPI
+- 기능 경계는 `app/features/<feature>` 아래에 둔다. 예: login, post, talk.
+- HTTP 엔드포인트는 각 기능의 controller/router 계층에 두고 비즈니스 판단은 같은 기능의 service 계층으로 위임한다.
+- service 계층은 유스케이스 단위 메서드를 제공하고 같은 기능의 repository 또는 외부 연동 client를 조합한다.
+- repository 계층은 DB 접근만 담당하며 HTTP 요청/응답 객체를 알지 못해야 한다.
+- Pydantic schema는 요청/응답 계약이고 ORM entity는 저장 모델이다. 두 모델은 같은 기능 폴더 안에서도 혼용하지 않는다.
+- 공통 설정, DB session, 인증 dependency처럼 여러 기능이 공유하는 요소만 core/shared에 둔다.
+- 권장 흐름: Controller -> Service -> Repository -> DB, 단 각 계층은 같은 기능 폴더 안에 둔다.
 
 ## 외부 연동 계층
 - 외부 HTTP/SDK 연동은 client 또는 adapter 모듈 뒤에 둔다.

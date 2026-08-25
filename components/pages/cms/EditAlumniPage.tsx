@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { CmsImage } from '@/components/cms/CmsImage';
 import { CmsAssetPickerDialog } from '@/components/pages/cms/CmsAssetPickerDialog';
 import { useLanguage } from '@/components/providers/LanguageProvider';
-import { createCmsRecord, getCmsRecordData, updateCmsRecord } from '@/lib/api/cms';
-import type { CmsAssetDto } from '@/lib/api/cms';
+import { createCmsRecord, updateCmsRecord, type CmsAssetDto } from '@/lib/api/cms';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -12,6 +12,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { getErrorMessage, resolveCmsAssetContentUrl } from '@/lib/cmsUtils';
+import { invalidateCmsRecordFamily, useCmsRecordQuery } from '@/hooks/useCmsQueries';
+import { useServerDraftReconciliation } from '@/hooks/useServerDraftReconciliation';
+import { CmsDraftConflictAlert } from '@/components/pages/cms/CmsDraftConflictAlert';
+import { CmsEditorLoadError } from '@/components/pages/cms/CmsEditorLoadError';
 
 const ALUMNI_DEGREE_OPTIONS = [
   { value: 'Research Professor', labelKey: 'admin.cms.alumni.degreeResearchProfessor' },
@@ -37,9 +41,9 @@ interface AlumniRecord {
 export function EditAlumniPage({ alumniId, onBack }: EditAlumniPageProps) {
   const { t } = useLanguage();
   const { toast } = useToast();
-  const [loading, setLoading] = useState(Boolean(alumniId));
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [loadError, setLoadError] = useState('');
+  const queryClient = useQueryClient();
+  const alumniQuery = useCmsRecordQuery<AlumniRecord>('alumni', alumniId, !!alumniId);
+  const [loading, setLoading] = useState(false);
   const [imageAssetId, setImageAssetId] = useState<number | string | null>(null);
   const [selectedImageAsset, setSelectedImageAsset] = useState<CmsAssetDto | null>(null);
   const [assetPickerOpen, setAssetPickerOpen] = useState(false);
@@ -53,37 +57,38 @@ export function EditAlumniPage({ alumniId, onBack }: EditAlumniPageProps) {
     achievements: ''
   });
 
-  // 데이터 불러오기 로직 (MembersPage 스타일과 일치)
-  useEffect(() => {
-    const fetchAlumni = async () => {
-      if (!alumniId) return;
-
-      setLoading(true);
-      setLoadFailed(false);
-      setLoadError('');
-      try {
-        const data = await getCmsRecordData<AlumniRecord>('alumni', alumniId);
-        if (data) {
-          setFormData({
+  const { hasConflict, reloadServerDraft } = useServerDraftReconciliation({
+    scopeKey: `alumni:${alumniId ?? 'new'}`,
+    snapshot: alumniId ? alumniQuery.data : null,
+    draft: { formData, imageAssetId, selectedImageAsset },
+    toDraft: (data) => data
+      ? {
+          formData: {
             name: data.name || '',
             degree: data.degree || '',
             graduation_year: data.graduation_year || '',
             thesis: data.thesis || '',
             current_position: data.current_position || '',
-            achievements: (data.achievements || []).join('\n')
-          });
-          setImageAssetId(Array.isArray(data.image_asset_ids) ? (data.image_asset_ids[0] ?? null) : null);
+            achievements: (data.achievements || []).join('\n'),
+          },
+          imageAssetId: Array.isArray(data.image_asset_ids)
+            ? (data.image_asset_ids[0] ?? null)
+            : null,
+          selectedImageAsset: null,
         }
-      } catch (error: unknown) {
-        console.error("Error fetching alumni detail:", error);
-        setLoadFailed(true);
-        setLoadError(getErrorMessage(error));
-      }
-      setLoading(false);
-    };
-
-    fetchAlumni();
-  }, [alumniId]);
+      : {
+          formData: {
+            name: '', degree: 'M.S.', graduation_year: '', thesis: '', current_position: '', achievements: '',
+          },
+          imageAssetId: null,
+          selectedImageAsset: null,
+        },
+    applyDraft: (nextDraft) => {
+      setFormData(nextDraft.formData);
+      setImageAssetId(nextDraft.imageAssetId);
+      setSelectedImageAsset(nextDraft.selectedImageAsset);
+    },
+  });
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
@@ -112,6 +117,7 @@ export function EditAlumniPage({ alumniId, onBack }: EditAlumniPageProps) {
       } else {
         await createCmsRecord<AlumniRecord>('alumni', payload);
       }
+      await invalidateCmsRecordFamily(queryClient, 'alumni');
 
       toast({
         title: t('admin.cms.alumni.saveSuccessTitle'),
@@ -123,44 +129,39 @@ export function EditAlumniPage({ alumniId, onBack }: EditAlumniPageProps) {
       toast({
         variant: "destructive",
         title: t('admin.cms.alumni.saveErrorTitle'),
-        description: getErrorMessage(err, t('admin.cms.alumni.saveErrorDescription'))
+        description: getErrorMessage(err, t('admin.cms.alumni.saveErrorDescription')),
       });
     } finally {
       setLoading(false);
     }
   };
 
-  if (loading && alumniId) {
+  if (alumniId && (loading || alumniQuery.isLoading)) {
     return <p className="p-8 text-center">{t('common.loading')}</p>;
   }
 
-  if (loadFailed) {
+  if (alumniId && alumniQuery.isError) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle>{t('admin.cms.alumni.editTitle')}</CardTitle>
-          <CardDescription>{t('admin.cms.alumni.loadError')} {loadError}</CardDescription>
-        </CardHeader>
-        <CardContent className="flex justify-end">
-          <Button type="button" variant="outline" onClick={onBack}>
-            {t('admin.cms.action.backToList')}
-          </Button>
-        </CardContent>
-      </Card>
+      <CmsEditorLoadError
+        error={alumniQuery.error}
+        onRetry={() => void alumniQuery.refetch()}
+        onBack={onBack}
+      />
     );
   }
 
   return (
     <>
       <Card>
-        <CardHeader>
-          <CardTitle>
-            {alumniId ? t('admin.cms.alumni.editTitle') : t('admin.cms.alumni.addTitle')}
-          </CardTitle>
-          <CardDescription>{t('admin.cms.alumni.description')}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-4">
+      <CardHeader>
+        <CardTitle>
+          {alumniId ? t('admin.cms.alumni.editTitle') : t('admin.cms.alumni.addTitle')}
+        </CardTitle>
+        <CardDescription>{t('admin.cms.alumni.description')}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <CmsDraftConflictAlert hasConflict={hasConflict} onReload={reloadServerDraft} />
+        <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="name">{t('admin.cms.alumni.name')} *</Label>
@@ -286,8 +287,8 @@ export function EditAlumniPage({ alumniId, onBack }: EditAlumniPageProps) {
               {loading ? t('admin.cms.action.saving') : t('admin.cms.alumni.save')}
             </Button>
           </div>
-          </form>
-        </CardContent>
+        </form>
+      </CardContent>
       </Card>
       <CmsAssetPickerDialog
         open={assetPickerOpen}

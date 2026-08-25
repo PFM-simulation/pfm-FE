@@ -1,17 +1,11 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { CmsImage } from '@/components/cms/CmsImage';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import {
-  collectAllCmsRecords,
-  deleteCmsRecord,
-  getOptionalCmsPageContent,
-  isCmsPageNotFoundError,
-  listCmsPages,
-  updateCmsPageContent,
-} from '@/lib/api/cms';
 import { EditMemberPage } from '@/components/pages/cms/EditMemberPage';
 import { EditAlumniPage } from '@/components/pages/cms/EditAlumniPage';
 import {
@@ -25,11 +19,22 @@ import { EditHomePageForm } from '@/components/pages/cms/EditHomePageForm';
 import { EditIntroductionPageForm } from '@/components/pages/cms/EditIntroductionPageForm';
 import { EditPopupPage } from '@/components/pages/cms/EditPopupPage';
 import { useLanguage } from '@/components/providers/LanguageProvider';
+import {
+  isCmsPageNotFoundError,
+  updateCmsPageContent,
+} from '@/lib/api/cms';
 import { getCmsMediaUrl, getErrorMessage, isCmsRecord } from '@/lib/cmsUtils';
+import {
+  invalidateCmsPageFamily,
+  useAllCmsRecordsQuery,
+  useCmsPagesQuery,
+  useOptionalCmsPageContentQuery,
+} from '@/hooks/useCmsQueries';
+import { useCmsRecordDelete } from '@/components/pages/admin/useCmsRecordDelete';
 
 type ContentView = 'members' | 'emeritus' | 'alumni' | 'pages' | 'popups';
 type EditView =
-  | { type: null }
+  | { type: 'list' }
   | { type: 'page'; key: string }
   | { type: 'member' | 'alumni' | 'popup'; id?: number }
   | { type: 'emeritus'; index?: number };
@@ -67,141 +72,89 @@ interface CmsActionFeedback {
   isError?: boolean;
 }
 
+interface QueryErrorStateProps {
+  error: unknown;
+  title: string;
+  isFetching: boolean;
+  onRetry: () => void;
+}
+
+function QueryErrorState({
+  error,
+  title,
+  isFetching,
+  onRetry,
+}: QueryErrorStateProps) {
+  return (
+    <div className="mb-4 space-y-2">
+      <ApiErrorNotice error={error} title={title} audience="admin" showDetails compact />
+      <Button type="button" variant="outline" size="sm" disabled={isFetching} onClick={onRetry}>
+        {isFetching ? 'Retrying...' : 'Retry'}
+      </Button>
+    </div>
+  );
+}
+
 export function AdminPage2({
   embedded = false,
 }: AdminPage2Props) {
   const { t } = useLanguage();
+  const queryClient = useQueryClient();
   const [contentView, setContentView] = useState<ContentView>('members');
-  const [editView, setEditView] = useState<EditView>({ type: null });
-
-  const [members, setMembers] = useState<ManagedMember[]>([]);
-  const [emeritusContent, setEmeritusContent] = useState<EmeritusPageContent | null>(null);
+  const [editView, setEditView] = useState<EditView>({ type: 'list' });
   const [emeritusSaving, setEmeritusSaving] = useState(false);
-  const [alumni, setAlumni] = useState<ManagedAlumni[]>([]);
-  const [pages, setPages] = useState<ManagedPage[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadFailed, setLoadFailed] = useState(false);
   const [actionFeedback, setActionFeedback] = useState<CmsActionFeedback | null>(null);
-  const [popups, setPopups] = useState<ManagedPopup[]>([]);
+  const { canDeleteRecord, deleteRecord, deleteStates } = useCmsRecordDelete();
+  const listIsVisible = editView.type === 'list';
+  const membersQuery = useAllCmsRecordsQuery<ManagedMember & { display_order?: number }>(
+    'members', {}, listIsVisible && contentView === 'members',
+  );
+  const alumniQuery = useAllCmsRecordsQuery<ManagedAlumni>(
+    'alumni', {}, listIsVisible && contentView === 'alumni',
+  );
+  const emeritusQuery = useOptionalCmsPageContentQuery<EmeritusPageContent>(
+    'emeritus', listIsVisible && contentView === 'emeritus',
+  );
+  const pagesQuery = useCmsPagesQuery(listIsVisible && contentView === 'pages');
+  const popupsQuery = useAllCmsRecordsQuery<ManagedPopup>(
+    'popups', {}, listIsVisible && contentView === 'popups',
+  );
+  const members = useMemo(() => [...(membersQuery.data ?? [])]
+    .sort((a, b) => (a.display_order ?? 99) - (b.display_order ?? 99)), [membersQuery.data]);
+  const alumni = useMemo(() => [...(alumniQuery.data ?? [])]
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()), [alumniQuery.data]);
+  const pages = useMemo(() => (pagesQuery.data ?? []).reduce<ManagedPage[]>((items, page) => {
+    if (page.pageKey === 'emeritus') return items;
+    items.push({
+      page_key: page.pageKey,
+      title: isCmsRecord(page.content) && typeof page.content.title === 'string'
+        ? page.content.title
+        : null,
+    });
+    return items;
+  }, []), [pagesQuery.data]);
+  const popups = useMemo(() => [...(popupsQuery.data ?? [])]
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()), [popupsQuery.data]);
 
-  const fetchMembers = useCallback(async () => {
-    setLoading(true);
-    setLoadFailed(false);
-    try {
-      const data = await collectAllCmsRecords<ManagedMember & { display_order?: number }>('members');
-      setMembers(data.sort((a, b) => (a.display_order ?? 99) - (b.display_order ?? 99)));
-    } catch (error) {
-      console.error('Failed to load CMS members', error);
-      setMembers([]);
-      setLoadFailed(true);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  const fetchAlumni = useCallback(async () => {
-    setLoading(true);
-    setLoadFailed(false);
-    try {
-      const data = await collectAllCmsRecords<ManagedAlumni>('alumni');
-      setAlumni(data.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
-    } catch (error) {
-      console.error('Failed to load CMS alumni', error);
-      setAlumni([]);
-      setLoadFailed(true);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  const fetchEmeritus = useCallback(async () => {
-    setLoading(true);
-    setLoadFailed(false);
-    try {
-      const content = await getOptionalCmsPageContent<EmeritusPageContent>('emeritus');
-      setEmeritusContent(content ?? { profiles: [] });
-    } catch (error) {
-      console.error('Failed to load CMS emeritus profiles', error);
-      setEmeritusContent(null);
-      setLoadFailed(true);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-  
-  const fetchPages = useCallback(async () => {
-    setLoading(true);
-    setLoadFailed(false);
-    try {
-      const data = await listCmsPages();
-      const mappedPages = data.reduce<ManagedPage[]>((acc, page) => {
-        if (page.pageKey === 'emeritus') return acc;
-
-        acc.push({
-          page_key: page.pageKey,
-          title: isCmsRecord(page.content) && typeof page.content.title === 'string'
-            ? page.content.title
-            : null,
-        });
-
-        return acc;
-      }, []);
-      setPages(mappedPages);
-    } catch (error) {
-      console.error('Failed to load CMS pages', error);
-      setPages([]);
-      setLoadFailed(true);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  const fetchPopups = useCallback(async () => {
-    setLoading(true);
-    setLoadFailed(false);
-    try {
-      const data = await collectAllCmsRecords<ManagedPopup>('popups');
-      setPopups(data.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()));
-    } catch (error) {
-      console.error('Failed to load CMS popups', error);
-      setPopups([]);
-      setLoadFailed(true);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    setActionFeedback(null);
-    if (contentView === 'members') fetchMembers();
-    if (contentView === 'emeritus') fetchEmeritus();
-    if (contentView === 'alumni') fetchAlumni();
-    if (contentView === 'pages') fetchPages();
-    if (contentView === 'popups') fetchPopups();
-  }, [contentView, fetchMembers, fetchEmeritus, fetchAlumni, fetchPages, fetchPopups]);
+  const membersHaveSnapshot = membersQuery.data !== undefined;
+  const alumniHaveSnapshot = alumniQuery.data !== undefined;
+  const pagesHaveSnapshot = pagesQuery.data !== undefined;
+  const popupsHaveSnapshot = popupsQuery.data !== undefined;
+  const emeritusContent = emeritusQuery.data ?? { profiles: [] };
+  const emeritusProfiles = Array.isArray(emeritusContent.profiles)
+    ? emeritusContent.profiles
+    : [];
 
   const handleDeleteMember = async (id: number) => {
+    if (!canDeleteRecord('members')) return;
     if (!window.confirm(t('admin.cms.members.deleteConfirm'))) return;
-
-    try {
-      await deleteCmsRecord('members', id);
-      setActionFeedback({ translationKey: 'admin.cms.members.deleteSuccess' });
-      await fetchMembers();
-    } catch (error: unknown) {
-      setActionFeedback({
-        translationKey: 'admin.cms.content.deleteError',
-        detail: getErrorMessage(error),
-        isError: true,
-      });
-    }
+    await deleteRecord('members', id);
   };
 
   const saveEmeritusProfiles = async (
     profiles: NonNullable<EmeritusPageContent['profiles']>,
     successTranslationKey: string,
   ) => {
-    if (!emeritusContent) return false;
-
     setEmeritusSaving(true);
     setActionFeedback(null);
     try {
@@ -209,11 +162,9 @@ export function AdminPage2({
         ...emeritusContent,
         profiles,
       };
-      const savedPage = await updateCmsPageContent<EmeritusPageContent>(
-        'emeritus',
-        nextContent,
-      );
-      setEmeritusContent(savedPage.content ?? nextContent);
+      const savedPage = await updateCmsPageContent<EmeritusPageContent>('emeritus', nextContent);
+      const savedContent = savedPage.content ?? nextContent;
+      await invalidateCmsPageFamily(queryClient, 'emeritus', savedContent);
       setActionFeedback({ translationKey: successTranslationKey });
       return true;
     } catch (error: unknown) {
@@ -232,20 +183,14 @@ export function AdminPage2({
 
   const handleDeleteEmeritus = async (index: number) => {
     if (!window.confirm(t('admin.cms.emeritus.deleteConfirm'))) return;
-
-    const profiles = Array.isArray(emeritusContent?.profiles)
-      ? emeritusContent.profiles
-      : [];
     await saveEmeritusProfiles(
-      profiles.filter((_, profileIndex) => profileIndex !== index),
+      emeritusProfiles.filter((_, profileIndex) => profileIndex !== index),
       'admin.cms.emeritus.deleteSuccess',
     );
   };
 
   const handleMoveEmeritus = async (index: number, offset: -1 | 1) => {
-    const profiles = Array.isArray(emeritusContent?.profiles)
-      ? [...emeritusContent.profiles]
-      : [];
+    const profiles = [...emeritusProfiles];
     const targetIndex = index + offset;
     if (targetIndex < 0 || targetIndex >= profiles.length) return;
 
@@ -254,44 +199,19 @@ export function AdminPage2({
   };
 
   const handleDeleteAlumni = async (id: number) => {
+    if (!canDeleteRecord('alumni')) return;
     if (!window.confirm(t('admin.cms.alumni.deleteConfirm'))) return;
-
-    try {
-      await deleteCmsRecord('alumni', id);
-      setActionFeedback({ translationKey: 'admin.cms.alumni.deleteSuccess' });
-      await fetchAlumni();
-    } catch (error: unknown) {
-      setActionFeedback({
-        translationKey: 'admin.cms.content.deleteError',
-        detail: getErrorMessage(error),
-        isError: true,
-      });
-    }
+    await deleteRecord('alumni', id);
   };
 
   const handleDeletePopup = async (id: number) => {
+    if (!canDeleteRecord('popups')) return;
     if (!window.confirm(t('admin.cms.popups.deleteConfirm'))) return;
-
-    try {
-      await deleteCmsRecord('popups', id);
-      setActionFeedback({ translationKey: 'admin.cms.popups.deleteSuccess' });
-      await fetchPopups();
-    } catch (error: unknown) {
-      setActionFeedback({
-        translationKey: 'admin.cms.content.deleteError',
-        detail: getErrorMessage(error),
-        isError: true,
-      });
-    }
+    await deleteRecord('popups', id);
   };
 
   const handleBackToList = () => {
-    setEditView({ type: null });
-    if (contentView === 'members') fetchMembers();
-    if (contentView === 'emeritus') fetchEmeritus();
-    if (contentView === 'alumni') fetchAlumni();
-    if (contentView === 'pages') fetchPages();
-    if (contentView === 'popups') fetchPopups();
+    setEditView({ type: 'list' });
   };
 
   const pageClassName = embedded
@@ -303,7 +223,6 @@ export function AdminPage2({
     if (page.page_key === 'home') return t('admin.cms.pages.home');
     if (page.page_key === 'introduction') return t('admin.cms.pages.introduction');
     if (page.page_key === 'professor') return t('admin.cms.pages.professor');
-    if (page.page_key === 'emeritus') return t('admin.cms.pages.emeritus');
     return page.title || page.page_key;
   };
 
@@ -323,10 +242,6 @@ export function AdminPage2({
     if (degree === 'M.S.') return t('admin.cms.alumni.degreeMs');
     return degree ?? '';
   };
-
-  const emeritusProfiles = Array.isArray(emeritusContent?.profiles)
-    ? emeritusContent.profiles
-    : [];
 
   if (editView.type === 'page' && editView.key === 'home') {
     return (
@@ -368,7 +283,7 @@ export function AdminPage2({
     );
   }
 
-  if (editView.type === 'emeritus' && emeritusContent) {
+  if (editView.type === 'emeritus' && emeritusQuery.isSuccess) {
     return (
       <div className={pageClassName}>
         <EditEmeritusProfessorPage
@@ -376,8 +291,8 @@ export function AdminPage2({
           profileIndex={editView.index}
           onBack={handleBackToList}
           onSaved={(nextContent) => {
-            setEmeritusContent(nextContent);
-            setEditView({ type: null });
+            void invalidateCmsPageFamily(queryClient, 'emeritus', nextContent);
+            setEditView({ type: 'list' });
             setActionFeedback({ translationKey: 'admin.cms.emeritus.saveSuccess' });
           }}
         />
@@ -413,6 +328,7 @@ export function AdminPage2({
               || v === 'pages'
               || v === 'popups'
             ) {
+              setActionFeedback(null);
               setContentView(v);
             }
           }} className="mb-6 flex flex-wrap justify-start">
@@ -436,21 +352,67 @@ export function AdminPage2({
              <div>
               <div className="flex justify-between items-center mb-4">
                 <h3 className="text-xl font-bold">{t('admin.cms.members.management')}</h3>
-                <Button onClick={() => setEditView({ type: 'member' })}>{t('admin.cms.members.add')}</Button>
+                <Button
+                  disabled={!membersHaveSnapshot || deleteStates.members.pendingId !== null}
+                  onClick={() => setEditView({ type: 'member' })}
+                >
+                  {t('admin.cms.members.add')}
+                </Button>
               </div>
+              {membersQuery.isError && (
+                <QueryErrorState
+                  error={membersQuery.error}
+                  title={membersHaveSnapshot
+                    ? 'Members could not be refreshed. Showing the last loaded list.'
+                    : 'Members could not be loaded.'}
+                  isFetching={membersQuery.isFetching}
+                  onRetry={() => { void membersQuery.refetch(); }}
+                />
+              )}
+              {deleteStates.members.error !== null && (
+                <div className="mb-4">
+                  <ApiErrorNotice
+                    error={deleteStates.members.error}
+                    title="The member could not be deleted."
+                    audience="admin"
+                    showDetails
+                    compact
+                  />
+                </div>
+              )}
               <div className="space-y-2">
-                {loading ? (
-                  <p>{t('admin.cms.members.loading')}</p>
-                ) : loadFailed ? (
-                  <p role="alert">{t('admin.cms.content.loadError')}</p>
-                ) : members.length === 0 ? (
+                {membersQuery.isLoading && <p>{t('admin.cms.members.loading')}</p>}
+                {membersQuery.isSuccess && members.length === 0 && (
                   <p className="text-sm text-muted-foreground">{t('admin.cms.members.empty')}</p>
-                ) : members.map(member => (
-                  <div key={member.id} className="flex items-center justify-between p-2 border rounded-md">
-                    <div><p className="font-semibold">{member.name} {member.position && <span className="text-sm text-muted-foreground">({getMemberPositionLabel(member.position)})</span>}</p></div>
-                    <div className="space-x-2"><Button variant="outline" size="sm" onClick={() => setEditView({ type: 'member', id: member.id })}>{t('admin.cms.action.edit')}</Button><Button variant="destructive" size="sm" onClick={() => handleDeleteMember(member.id)}>{t('admin.cms.action.delete')}</Button></div>
-                  </div>
-                ))}
+                )}
+                {membersHaveSnapshot && members.map(member => {
+                  const isDeleting = deleteStates.members.pendingId === member.id;
+                  const hasPendingDelete = deleteStates.members.pendingId !== null;
+
+                  return (
+                    <div key={member.id} className="flex items-center justify-between p-2 border rounded-md">
+                      <div><p className="font-semibold">{member.name} {member.position && <span className="text-sm text-muted-foreground">({getMemberPositionLabel(member.position)})</span>}</p></div>
+                      <div className="space-x-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={hasPendingDelete}
+                          onClick={() => setEditView({ type: 'member', id: member.id })}
+                        >
+                          {t('admin.cms.action.edit')}
+                        </Button>
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          disabled={hasPendingDelete}
+                          onClick={() => { void handleDeleteMember(member.id); }}
+                        >
+                          {isDeleting ? `${t('admin.cms.action.delete')}...` : t('admin.cms.action.delete')}
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -460,31 +422,36 @@ export function AdminPage2({
               <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
                   <h3 className="text-xl font-bold">{t('admin.cms.emeritus.management')}</h3>
-                  <p className="mt-1 text-sm text-muted-foreground">{t('admin.cms.emeritus.description')}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {t('admin.cms.emeritus.description')}
+                  </p>
                 </div>
                 <Button
                   className="shrink-0"
                   onClick={() => setEditView({ type: 'emeritus' })}
-                  disabled={loading || loadFailed || emeritusSaving || !emeritusContent}
+                  disabled={!emeritusQuery.isSuccess || emeritusSaving}
                 >
                   {t('admin.cms.emeritus.add')}
                 </Button>
               </div>
+
+              {emeritusQuery.isError && (
+                <QueryErrorState
+                  error={emeritusQuery.error}
+                  title={t('admin.cms.content.loadError')}
+                  isFetching={emeritusQuery.isFetching}
+                  onRetry={() => { void emeritusQuery.refetch(); }}
+                />
+              )}
+
               <div className="space-y-3">
-                {loading ? (
-                  <p>{t('admin.cms.emeritus.loading')}</p>
-                ) : loadFailed ? (
-                  <div className="flex flex-wrap items-center gap-3">
-                    <p role="alert">{t('admin.cms.content.loadError')}</p>
-                    <Button type="button" variant="outline" size="sm" onClick={fetchEmeritus}>
-                      {t('admin.cms.action.retry')}
-                    </Button>
-                  </div>
-                ) : emeritusProfiles.length === 0 ? (
+                {emeritusQuery.isLoading && <p>{t('admin.cms.emeritus.loading')}</p>}
+                {emeritusQuery.isSuccess && emeritusProfiles.length === 0 && (
                   <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
                     {t('admin.cms.emeritus.empty')}
                   </p>
-                ) : emeritusProfiles.map((profile, index) => {
+                )}
+                {emeritusQuery.isSuccess && emeritusProfiles.map((profile, index) => {
                   const imageUrl = getCmsMediaUrl(
                     profile,
                     'profile_image_url',
@@ -525,7 +492,7 @@ export function AdminPage2({
                           type="button"
                           variant="outline"
                           size="sm"
-                          onClick={() => handleMoveEmeritus(index, -1)}
+                          onClick={() => { void handleMoveEmeritus(index, -1); }}
                           disabled={emeritusSaving || index === 0}
                         >
                           {t('admin.cms.faculty.moveUp')}
@@ -534,7 +501,7 @@ export function AdminPage2({
                           type="button"
                           variant="outline"
                           size="sm"
-                          onClick={() => handleMoveEmeritus(index, 1)}
+                          onClick={() => { void handleMoveEmeritus(index, 1); }}
                           disabled={emeritusSaving || index === emeritusProfiles.length - 1}
                         >
                           {t('admin.cms.faculty.moveDown')}
@@ -552,7 +519,7 @@ export function AdminPage2({
                           type="button"
                           variant="destructive"
                           size="sm"
-                          onClick={() => handleDeleteEmeritus(index)}
+                          onClick={() => { void handleDeleteEmeritus(index); }}
                           disabled={emeritusSaving}
                         >
                           {t('admin.cms.action.delete')}
@@ -569,21 +536,67 @@ export function AdminPage2({
             <div>
               <div className="flex justify-between items-center mb-4">
                 <h3 className="text-xl font-bold">{t('admin.cms.alumni.management')}</h3>
-                <Button onClick={() => setEditView({ type: 'alumni' })}>{t('admin.cms.alumni.add')}</Button>
+                <Button
+                  disabled={!alumniHaveSnapshot || deleteStates.alumni.pendingId !== null}
+                  onClick={() => setEditView({ type: 'alumni' })}
+                >
+                  {t('admin.cms.alumni.add')}
+                </Button>
               </div>
+              {alumniQuery.isError && (
+                <QueryErrorState
+                  error={alumniQuery.error}
+                  title={alumniHaveSnapshot
+                    ? 'Alumni could not be refreshed. Showing the last loaded list.'
+                    : 'Alumni could not be loaded.'}
+                  isFetching={alumniQuery.isFetching}
+                  onRetry={() => { void alumniQuery.refetch(); }}
+                />
+              )}
+              {deleteStates.alumni.error !== null && (
+                <div className="mb-4">
+                  <ApiErrorNotice
+                    error={deleteStates.alumni.error}
+                    title="The alumni record could not be deleted."
+                    audience="admin"
+                    showDetails
+                    compact
+                  />
+                </div>
+              )}
               <div className="space-y-2">
-                {loading ? (
-                  <p>{t('admin.cms.alumni.loading')}</p>
-                ) : loadFailed ? (
-                  <p role="alert">{t('admin.cms.content.loadError')}</p>
-                ) : alumni.length === 0 ? (
+                {alumniQuery.isLoading && <p>{t('admin.cms.alumni.loading')}</p>}
+                {alumniQuery.isSuccess && alumni.length === 0 && (
                   <p className="text-sm text-muted-foreground">{t('admin.cms.alumni.empty')}</p>
-                ) : alumni.map(alum => (
-                  <div key={alum.id} className="flex items-center justify-between p-2 border rounded-md">
-                    <div><p className="font-semibold">{alum.name} {alum.degree && <span className="text-sm text-muted-foreground">({getAlumniDegreeLabel(alum.degree)})</span>}</p></div>
-                    <div className="space-x-2"><Button variant="outline" size="sm" onClick={() => setEditView({ type: 'alumni', id: alum.id })}>{t('admin.cms.action.edit')}</Button><Button variant="destructive" size="sm" onClick={() => handleDeleteAlumni(alum.id)}>{t('admin.cms.action.delete')}</Button></div>
-                  </div>
-                ))}
+                )}
+                {alumniHaveSnapshot && alumni.map(alum => {
+                  const isDeleting = deleteStates.alumni.pendingId === alum.id;
+                  const hasPendingDelete = deleteStates.alumni.pendingId !== null;
+
+                  return (
+                    <div key={alum.id} className="flex items-center justify-between p-2 border rounded-md">
+                      <div><p className="font-semibold">{alum.name} {alum.degree && <span className="text-sm text-muted-foreground">({getAlumniDegreeLabel(alum.degree)})</span>}</p></div>
+                      <div className="space-x-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={hasPendingDelete}
+                          onClick={() => setEditView({ type: 'alumni', id: alum.id })}
+                        >
+                          {t('admin.cms.action.edit')}
+                        </Button>
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          disabled={hasPendingDelete}
+                          onClick={() => { void handleDeleteAlumni(alum.id); }}
+                        >
+                          {isDeleting ? `${t('admin.cms.action.delete')}...` : t('admin.cms.action.delete')}
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -591,19 +604,31 @@ export function AdminPage2({
           {contentView === 'pages' && (
             <div>
               <div className="flex justify-between items-center mb-4">
-                <h3 className="text-xl font-bold">{t('admin.cms.pages.management')}</h3>
+                <h3 className="text-xl font-bold">Page Content Management</h3>
               </div>
+              {pagesQuery.isError && (
+                <QueryErrorState
+                  error={pagesQuery.error}
+                  title={pagesHaveSnapshot
+                    ? 'Page contents could not be refreshed. Showing the last loaded list.'
+                    : 'Page contents could not be loaded.'}
+                  isFetching={pagesQuery.isFetching}
+                  onRetry={() => { void pagesQuery.refetch(); }}
+                />
+              )}
               <div className="space-y-2">
-                {loading ? (
-                  <p>{t('admin.cms.pages.loading')}</p>
-                ) : loadFailed ? (
-                  <p role="alert">{t('admin.cms.content.loadError')}</p>
-                ) : pages.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">{t('admin.cms.pages.empty')}</p>
-                ) : pages.map(page => (
+                {pagesQuery.isLoading && <p>Loading pages...</p>}
+                {pagesQuery.isSuccess && pages.length === 0 && (
+                  <p className="text-sm text-muted-foreground">No page contents are available.</p>
+                )}
+                {pagesHaveSnapshot && pages.map(page => (
+                  // ⬇️ 이 부분을 수정하여 중복된 버튼을 제거합니다. ⬇️
                   <div key={page.page_key} className="flex items-center justify-between p-2 border rounded-md">
-                    <p className="font-semibold">{getPageLabel(page)}</p>
-                    <Button variant="outline" size="sm" onClick={() => setEditView({ type: 'page', key: page.page_key })}>{t('admin.cms.action.edit')}</Button>
+                    <p className="font-semibold">
+                      {/* 'home' 키는 'Home Page'로, 'introduction' 키는 'Introduction Page' 등으로 표시 */}
+                      {getPageLabel(page)}
+                    </p>
+                    <Button variant="outline" size="sm" onClick={() => setEditView({ type: 'page', key: page.page_key })}>Edit</Button>
                   </div>
                 ))}
               </div>
@@ -613,37 +638,80 @@ export function AdminPage2({
           {contentView === 'popups' && (
             <div>
               <div className="flex justify-between items-center mb-4">
-                <h3 className="text-xl font-bold">{t('admin.cms.popups.management')}</h3>
-                <Button onClick={() => setEditView({ type: 'popup' })}>{t('admin.cms.popups.add')}</Button>
+                <h3 className="text-xl font-bold">Popup Management</h3>
+                <Button
+                  disabled={!popupsHaveSnapshot || deleteStates.popups.pendingId !== null}
+                  onClick={() => setEditView({ type: 'popup' })}
+                >
+                  Add New Popup
+                </Button>
               </div>
+              {popupsQuery.isError && (
+                <QueryErrorState
+                  error={popupsQuery.error}
+                  title={popupsHaveSnapshot
+                    ? 'Popups could not be refreshed. Showing the last loaded list.'
+                    : 'Popups could not be loaded.'}
+                  isFetching={popupsQuery.isFetching}
+                  onRetry={() => { void popupsQuery.refetch(); }}
+                />
+              )}
+              {deleteStates.popups.error !== null && (
+                <div className="mb-4">
+                  <ApiErrorNotice
+                    error={deleteStates.popups.error}
+                    title="The popup could not be deleted."
+                    audience="admin"
+                    showDetails
+                    compact
+                  />
+                </div>
+              )}
               <div className="space-y-2">
-                {loading ? (
-                  <p>{t('admin.cms.popups.loading')}</p>
-                ) : loadFailed ? (
-                  <p role="alert">{t('admin.cms.content.loadError')}</p>
-                ) : popups.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">{t('admin.cms.popups.empty')}</p>
-                ) : popups.map(popup => (
-                  <div
-                    key={popup.id}
-                    className="grid grid-cols-1 gap-3 rounded-md border p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-start">
-                        <span className="block max-w-full whitespace-normal break-words text-sm font-semibold leading-6 sm:max-w-[28rem] sm:text-base">
-                          {popup.title}
-                        </span>
-                        <Badge variant={popup.is_active ? 'default' : 'outline'} className="shrink-0 sm:mt-1">
-                          {popup.is_active ? t('admin.cms.popups.active') : t('admin.cms.popups.inactive')}
-                        </Badge>
+                {popupsQuery.isLoading && <p>Loading popups...</p>}
+                {popupsQuery.isSuccess && popups.length === 0 && (
+                  <p className="text-sm text-muted-foreground">No popups have been registered.</p>
+                )}
+                {popupsHaveSnapshot && popups.map(popup => {
+                  const isDeleting = deleteStates.popups.pendingId === popup.id;
+                  const hasPendingDelete = deleteStates.popups.pendingId !== null;
+
+                  return (
+                    <div
+                      key={popup.id}
+                      className="grid grid-cols-1 gap-3 rounded-md border p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-start">
+                          <span className="block max-w-full whitespace-normal break-words text-sm font-semibold leading-6 sm:max-w-[28rem] sm:text-base">
+                            {popup.title}
+                          </span>
+                          <Badge variant={popup.is_active ? 'default' : 'outline'} className="shrink-0 sm:mt-1">
+                            {popup.is_active ? 'Active' : 'Inactive'}
+                          </Badge>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 gap-2 sm:justify-end">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={hasPendingDelete}
+                          onClick={() => setEditView({ type: 'popup', id: popup.id })}
+                        >
+                          Edit
+                        </Button>
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          disabled={hasPendingDelete}
+                          onClick={() => { void handleDeletePopup(popup.id); }}
+                        >
+                          {isDeleting ? 'Deleting...' : 'Delete'}
+                        </Button>
                       </div>
                     </div>
-                    <div className="flex shrink-0 gap-2 sm:justify-end">
-                      <Button variant="outline" size="sm" onClick={() => setEditView({ type: 'popup', id: popup.id })}>{t('admin.cms.action.edit')}</Button>
-                      <Button variant="destructive" size="sm" onClick={() => handleDeletePopup(popup.id)}>{t('admin.cms.action.delete')}</Button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

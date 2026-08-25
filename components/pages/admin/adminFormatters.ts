@@ -41,14 +41,3 @@ export function clampPageSize(value: string) {
   const parsed = parseOptionalInteger(value) ?? 100;
   return Math.min(100, Math.max(1, parsed));
 }
-
-export function saveBlobDownload(blob: Blob, filename: string) {
-  const objectUrl = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = objectUrl;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(objectUrl);
-}

@@ -1,8 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useMemo, useEffect, useRef } from 'react';
 import { ScrollAnimation } from './ScrollAnimation';
-import { collectAllCmsRecords, getCmsPageContent } from '@/lib/api/cms';
 import merge from 'lodash.merge';
 import { ImageCarousel } from './ImageCarousel';
 import { useLanguage } from '@/components/providers/LanguageProvider';
@@ -11,6 +10,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { CmsImage } from '@/components/cms/CmsImage';
 import { usePrefersReducedMotion } from '@/hooks/use-prefers-reduced-motion';
+import { useAllCmsRecordsQuery, useCmsPageContentQuery } from '@/hooks/useCmsQueries';
 import {
     getLocalizedField,
     resolveCmsAssetUrl,
@@ -58,9 +58,21 @@ export function ResearchPageTemplate({ pageKey, defaultContent }: ResearchPageTe
     const { language } = useLanguage();
     const prefersReducedMotion = usePrefersReducedMotion();
     const representativeVideoRef = useRef<HTMLVideoElement>(null);
-    const [content, setContent] = useState<ResearchPageContent | null>(null);
-    const [publications, setPublications] = useState<Publication[]>([]);
-    const [loading, setLoading] = useState(true);
+    const pageQuery = useCmsPageContentQuery<ResearchPageContent>(pageKey);
+    const publicationsQuery = useAllCmsRecordsQuery<Publication>('publications');
+    const content = useMemo(() => {
+        const nextContent = merge({}, defaultContent, pageQuery.data ?? {}) as ResearchPageContent;
+        if (!Array.isArray(nextContent.research_sections)) nextContent.research_sections = [];
+        if (!Array.isArray(nextContent.related_publication_ids)) nextContent.related_publication_ids = [];
+        return nextContent;
+    }, [defaultContent, pageQuery.data]);
+    const publications = useMemo(() => {
+        if (content.related_publication_ids.length === 0) return [];
+        return (publicationsQuery.data ?? [])
+            .filter(pub => content.related_publication_ids.includes(pub.id))
+            .sort((a, b) => b.year - a.year);
+    }, [content.related_publication_ids, publicationsQuery.data]);
+    const loading = pageQuery.isLoading || publicationsQuery.isLoading;
 
     const getContent = (data: LocalizedCmsRecord | null | undefined, field: string) =>
         getLocalizedField(data, field, language);
@@ -72,54 +84,6 @@ export function ResearchPageTemplate({ pageKey, defaultContent }: ResearchPageTe
             <p key={i} className={`whitespace-pre-wrap mb-4 ${className}`} dangerouslySetInnerHTML={{ __html: resolveCmsHtmlAssetUrls(line) }} />
         ));
     };
-
-    useEffect(() => {
-        const fetchData = async () => {
-            setLoading(true);
-            try {
-                const [pageData, pubData] = await Promise.all([
-                    getCmsPageContent<ResearchPageContent>(pageKey),
-                    collectAllCmsRecords<Publication>('publications'),
-                ]);
-
-                const currentContent = merge({}, defaultContent, pageData ?? {}) as ResearchPageContent;
-
-                // 구형 데이터 호환성 체크
-                if (!Array.isArray(currentContent.research_sections)) {
-                    currentContent.research_sections = [];
-                }
-                if (!Array.isArray(currentContent.related_publication_ids)) {
-                    currentContent.related_publication_ids = [];
-                }
-
-                setContent(currentContent);
-
-                if (pubData.length > 0 && currentContent.related_publication_ids.length > 0) {
-                    setPublications(
-                        pubData
-                            .filter(pub => currentContent.related_publication_ids.includes(pub.id))
-                            .sort((a, b) => b.year - a.year),
-                    );
-                } else {
-                    setPublications([]);
-                }
-            } catch (error) {
-                console.error('Failed to load research page content', error);
-                const fallbackContent = merge({}, defaultContent) as ResearchPageContent;
-                fallbackContent.research_sections = Array.isArray(fallbackContent.research_sections)
-                    ? fallbackContent.research_sections
-                    : [];
-                fallbackContent.related_publication_ids = Array.isArray(fallbackContent.related_publication_ids)
-                    ? fallbackContent.related_publication_ids
-                    : [];
-                setContent(fallbackContent);
-                setPublications([]);
-            } finally {
-                setLoading(false);
-            }
-        };
-        fetchData();
-    }, [pageKey, defaultContent]);
 
     useEffect(() => {
         const video = representativeVideoRef.current;
@@ -134,7 +98,6 @@ export function ResearchPageTemplate({ pageKey, defaultContent }: ResearchPageTe
     }, [content, prefersReducedMotion]);
 
     if (loading) return <div className="min-h-screen flex items-center justify-center"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div></div>;
-    if (!content) return <div className="text-center p-20">Failed to load content.</div>;
     const representativeMedia = content.representative_media;
     const representativeMediaUrl = resolveCmsAssetUrl(representativeMedia?.url || '');
 

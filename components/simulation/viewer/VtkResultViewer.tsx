@@ -43,6 +43,7 @@ import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
+import { isActiveJobStatus, type JobStatus } from '@/lib/api/jobs';
 import { cn } from '@/lib/utils';
 
 import { VtkViewerToolbar } from './VtkViewerToolbar';
@@ -126,18 +127,11 @@ import {
   type VtkCameraAxisOverlayVector,
 } from './vtkCameraAxes';
 import {
-  getCacheIntervalForTimestepStep,
   getDirectTimestepInputHint,
   getDirectTimestepMax,
   parseDirectTimestepInput,
   parseTimestepJumpSizeInput,
 } from './vtkTimestepInput';
-import {
-  DEFAULT_VTK_CACHE_PREFERENCES,
-  VTK_CACHE_MAX_MULTIPLIER,
-  type VtkCachePreferences,
-} from './vtkCachePreferences';
-import { TimestepCacheSavingControls } from './TimestepCacheSavingControls';
 import { detachStaleFieldActors } from './vtkFieldTransition';
 import {
   installVtkMobileGestureRecognizer,
@@ -146,8 +140,8 @@ import {
 
 const TIMESTEP_COMMIT_DEBOUNCE_MS = 450;
 const DEFAULT_VTK_TIMESTEP_JUMP_SIZE = 5;
-const DEFAULT_VIEWER_BACKGROUND_COLOR = '#060709';
-const FALLBACK_VIEWER_BACKGROUND_RGB: [number, number, number] = [0.025, 0.029, 0.035];
+const DEFAULT_VIEWER_BACKGROUND_COLOR = '#ffffff';
+const FALLBACK_VIEWER_BACKGROUND_RGB: [number, number, number] = [1, 1, 1];
 const DEFAULT_PROFILE_LINE_COLOR = '#f97316';
 const FALLBACK_PROFILE_LINE_RGB: [number, number, number] = [0.976, 0.451, 0.086];
 const DEFAULT_ANALYSIS_SERIES_COLORS = [
@@ -346,6 +340,7 @@ const VTK_TOOL_HELP_CONTENT_EN: typeof VTK_TOOL_HELP_CONTENT = {
 
 export interface VtkResultViewerProps {
   resultId: string;
+  jobStatus: JobStatus | null;
   fieldName: string;
   initialTimestep?: number | null;
   fieldsAvailable: string[];
@@ -361,10 +356,6 @@ export interface VtkResultViewerProps {
   viewerChromePortalElement?: HTMLElement | null;
   showViewerChrome?: boolean;
   fillContainer?: boolean;
-  cachePreferences?: VtkCachePreferences;
-  cacheMaxMultiplier?: number;
-  onCacheIntervalChange: (interval: number) => void;
-  onCacheMultiplierChange: (multiplier: number) => void;
 }
 
 interface EditableVtkColorStop extends VtkColorStopInput {
@@ -527,6 +518,7 @@ interface VtkPolyDataInstance extends VtkDeletable {
   getLines: () => VtkCellArrayInstance;
   getPolys: () => VtkCellArrayInstance;
   getPointData: () => VtkPointDataInstance;
+  modified?: () => void;
 }
 
 interface VtkFactory<TInstance> {
@@ -610,15 +602,16 @@ function moveTimestepByIndex(timesteps: number[], current: number | null, delta:
   return timesteps[nextIndex];
 }
 
-function createPolyData(model: VtkRectilinearPointCloud, runtime: VtkRuntime) {
+function createPolyData(
+  model: VtkRectilinearPointCloud,
+  runtime: VtkRuntime,
+  renderMode: VtkRenderMode,
+) {
   const polyData = runtime.vtkPolyData.newInstance();
   const points = runtime.vtkPoints.newInstance();
   points.setData(model.points, 3);
   polyData.setPoints(points);
-  polyData.getVerts().setData(createVertexCells(model.pointCount));
-  if (model.surfaceCells.length > 0) {
-    polyData.getPolys().setData(model.surfaceCells);
-  }
+  applyRenderModeToPolyData(polyData, renderMode, model);
 
   if (model.scalars && model.scalarName) {
     const scalars = runtime.vtkDataArray.newInstance({
@@ -773,6 +766,23 @@ function getEffectiveRenderMode(
 ): VtkRenderMode {
   if (renderMode === 'points') return 'points';
   return model && model.surfaceCellCount > 0 ? renderMode : 'points';
+}
+
+function applyRenderModeToPolyData(
+  polyData: VtkPolyDataInstance,
+  renderMode: VtkRenderMode,
+  model: VtkRectilinearPointCloud,
+) {
+  const effectiveRenderMode = getEffectiveRenderMode(renderMode, model);
+
+  if (effectiveRenderMode === 'points') {
+    polyData.getPolys().setData(new Uint32Array());
+    polyData.getVerts().setData(createVertexCells(model.pointCount));
+  } else {
+    polyData.getVerts().setData(new Uint32Array());
+    polyData.getPolys().setData(model.surfaceCells);
+  }
+  polyData.modified?.();
 }
 
 function applyRenderModeToActor(
@@ -1043,7 +1053,10 @@ function formatCacheByteSize(byteSize: number): string {
   if (!Number.isFinite(byteSize) || byteSize <= 0) return '0 B';
   if (byteSize < 1024) return `${Math.trunc(byteSize)} B`;
   if (byteSize < 1024 * 1024) return `${(byteSize / 1024).toFixed(1)} KiB`;
-  return `${(byteSize / (1024 * 1024)).toFixed(1)} MiB`;
+  if (byteSize < 1024 * 1024 * 1024) {
+    return `${(byteSize / (1024 * 1024)).toFixed(1)} MiB`;
+  }
+  return `${(byteSize / (1024 * 1024 * 1024)).toFixed(1)} GiB`;
 }
 
 function formatCacheHitRate(hits: number, misses: number): string {
@@ -2349,6 +2362,7 @@ function VtkToolHelpDialog({
 
 export function VtkResultViewer({
   resultId,
+  jobStatus,
   fieldName,
   initialTimestep = null,
   fieldsAvailable,
@@ -2364,10 +2378,6 @@ export function VtkResultViewer({
   viewerChromePortalElement,
   showViewerChrome = true,
   fillContainer = false,
-  cachePreferences = DEFAULT_VTK_CACHE_PREFERENCES,
-  cacheMaxMultiplier = VTK_CACHE_MAX_MULTIPLIER,
-  onCacheIntervalChange,
-  onCacheMultiplierChange,
 }: VtkResultViewerProps) {
   const { t } = useOptionalLanguage();
   const formControlIdPrefix = useId();
@@ -2497,8 +2507,7 @@ export function VtkResultViewer({
     metadataFieldName: electricPotentialMetadataField,
     enabled: cacheFieldName !== null && electricPotentialMetadataField !== null,
     currentOnly: isElectricPotentialField(cacheFieldName),
-    cacheMultiplier: cachePreferences.multiplier,
-    cacheInterval: cachePreferences.interval,
+    metadataPollingEnabled: isActiveJobStatus(jobStatus),
   });
   const { prefetchBufferedTimesteps, setCurrentTimestep, timesteps } = cache;
   const supplementalFieldCache = useVtkSupplementalFieldCache({
@@ -3142,7 +3151,7 @@ export function VtkResultViewer({
 
     try {
       const model = buildViewerModel(cache.currentContent, cache.currentTimestep);
-      const polyData = createPolyData(model, scene.runtime);
+      const polyData = createPolyData(model, scene.runtime, selectedRenderModeRef.current);
       activePolyDataRef.current?.delete?.();
       activePolyDataRef.current = polyData;
 
@@ -3192,6 +3201,10 @@ export function VtkResultViewer({
     const scene = sceneRef.current;
     if (!sceneReady || !scene) return;
 
+    const activePolyData = activePolyDataRef.current;
+    if (activePolyData && renderedModel) {
+      applyRenderModeToPolyData(activePolyData, selectedRenderMode, renderedModel);
+    }
     applyRenderModeToActor(scene.actor, selectedRenderMode, renderedModel);
     scene.genericRenderWindow.getRenderWindow().render();
     scheduleCameraAxesUpdate();
@@ -3292,18 +3305,12 @@ export function VtkResultViewer({
   }, [applyLockedXzAxis]);
 
   const handleTimelineMove = useCallback((delta: number) => {
-    const alignedInterval = getCacheIntervalForTimestepStep(delta);
-    if (cachePreferences.interval !== alignedInterval) {
-      onCacheIntervalChange(alignedInterval);
-    }
     const timestep = moveTimestepByIndex(cache.timesteps, cache.currentTimestep, delta);
     if (timestep !== null) commitTimestep(timestep);
   }, [
     cache.currentTimestep,
     cache.timesteps,
-    cachePreferences.interval,
     commitTimestep,
-    onCacheIntervalChange,
   ]);
 
   const handleTimestepJumpSizeCommit = useCallback(() => {
@@ -3319,14 +3326,8 @@ export function VtkResultViewer({
     setTimestepJumpSizeError(null);
     setTimestepJumpSizeDraft(String(result.step));
     setTimestepJumpSize(result.step);
-    const alignedInterval = getCacheIntervalForTimestepStep(result.step);
-    if (cachePreferences.interval !== alignedInterval) {
-      onCacheIntervalChange(alignedInterval);
-    }
     return result.step;
   }, [
-    cachePreferences.interval,
-    onCacheIntervalChange,
     timestepJumpSizeDraft,
     timestepJumpSizeMessages,
   ]);
@@ -3344,8 +3345,11 @@ export function VtkResultViewer({
   }, [cache.currentTimestep, cache.timesteps, commitTimestep, handleTimestepJumpSizeCommit]);
 
   const timestepSkipControlsNode = (
-    <div className="space-y-2">
-      <div className="flex min-w-0 items-center gap-2 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-2">
+    <div className={cn(
+      'flex min-w-0 items-center gap-2',
+      !timestepControlsPortalElement
+        && 'rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-2',
+    )}>
         <span className="min-w-0 truncate text-xs font-medium text-[var(--pfm-text-muted,#5d6b7c)]">
           {t('simulation2.vtk.timestepJumpSize')}
         </span>
@@ -3404,15 +3408,6 @@ export function VtkResultViewer({
             {timestepJumpSizeError}
           </span>
         )}
-      </div>
-      <TimestepCacheSavingControls
-        interval={cachePreferences.interval}
-        multiplier={cachePreferences.multiplier}
-        maxMultiplier={cacheMaxMultiplier}
-        disabled={!canUseTimeline}
-        onIntervalChange={onCacheIntervalChange}
-        onMultiplierChange={onCacheMultiplierChange}
-      />
     </div>
   );
 
@@ -3772,7 +3767,8 @@ export function VtkResultViewer({
                 label={t('simulation2.vtk.refresh')}
                 title={t('simulation2.vtk.refreshMetadata')}
                 onClick={() => {
-                  supplementalFieldCache.resetCache();
+                  cache.retryCurrentTimestep();
+                  supplementalFieldCache.retryCurrentTimestep();
                   void cache.refreshMetadata();
                 }}
                 disabled={cache.metadataPending}
@@ -3842,7 +3838,7 @@ export function VtkResultViewer({
         <span
           data-testid="vtk-cache-metrics"
           title={[
-            `${t('simulation2.vtk.statusCacheEntries')} ${cache.requestCacheStats.entryCount}`,
+            `${t('simulation2.vtk.statusCacheEntries')} ${cache.requestCacheStats.persistentEntryCount}`,
             `${t('simulation2.vtk.statusCacheCleanupTarget')} ${formatCacheByteSize(cache.requestCacheStats.cleanupTargetByteSize)}`,
             `${t('simulation2.vtk.statusCachePrefetchHits')} ${cache.requestCacheStats.prefetchHits}`,
             `${t('simulation2.vtk.statusCachePrefetchMisses')} ${cache.requestCacheStats.prefetchMisses}`,
@@ -3851,7 +3847,9 @@ export function VtkResultViewer({
           ].join(' · ')}
         >
           {t('simulation2.vtk.statusCacheMemory')}{' '}
-          {formatCacheByteSize(cache.requestCacheStats.byteSize)}/{formatCacheByteSize(cache.requestCacheStats.maxByteSize)}
+          {cache.requestCacheStats.persistentAvailable
+            ? `${formatCacheByteSize(cache.requestCacheStats.persistentByteSize)}/${formatCacheByteSize(cache.requestCacheStats.persistentMaxByteSize)}`
+            : t('simulation2.vtk.statusCacheUnavailable')}
           {' · '}
           {t('simulation2.vtk.statusCacheHits')} {cache.requestCacheStats.hits}
           {' / '}
