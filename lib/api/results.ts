@@ -1,9 +1,7 @@
 import { apiRequest } from '../apiClient';
 import {
-  downloadBinary,
   encodePathSegment,
   withQuery,
-  type BinaryDownload,
 } from './http';
 import {
   loadChunkedVisualizationContent,
@@ -88,8 +86,6 @@ export interface ResultFieldTimestepContentManifest extends VisualizationContent
   timestep: number;
   physicalTime: number | null;
 }
-
-export type ResultFileDownload = BinaryDownload;
 
 function buildResultFieldFilesQuery(params: ListResultFieldFilesParams) {
   if (params.timestep !== undefined && params.timestep !== null) {
@@ -304,13 +300,4 @@ export async function getResultFieldTimestepContent(
     })),
     total_piece_files: loaded.pieceFiles.length,
   };
-}
-
-export function downloadResultFile(
-  resultId: string,
-  fileId: string,
-  fallbackFilename = fileId,
-): Promise<ResultFileDownload> {
-  const path = `/api/v1/results/${encodePathSegment(resultId)}/files/${encodePathSegment(fileId)}/download`;
-  return downloadBinary(path, fallbackFilename);
 }

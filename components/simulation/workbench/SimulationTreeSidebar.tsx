@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Clock,
   Check,
+  ListChecks,
   Loader,
   Loader2,
   Pencil,
@@ -52,7 +53,9 @@ import {
   type SimulationSummary,
 } from '@/lib/api/simulations';
 import { formatRelativeTime } from '@/lib/utils';
+import { BulkSessionDeleteDialog } from '@/components/simulation/sessions/BulkSessionDeleteDialog';
 import { SessionDeleteDialog } from '@/components/simulation/sessions/SessionListView';
+import type { BulkChatSessionDeleteResult } from '@/components/simulation/sessions/useBulkChatSessionDeletion';
 import { useChatSessions } from '@/components/simulation/sessions/useChatSessions';
 import {
   useSimulationJobResults,
@@ -94,6 +97,10 @@ interface SimulationTreeSidebarProps {
     session: ChatSessionSummary,
     response: DeleteChatSessionResponse,
   ) => void;
+  onBulkDeleteSessionsStarted?: (
+    sessions: readonly ChatSessionSummary[],
+  ) => void;
+  onBulkDeletedSessions?: (result: BulkChatSessionDeleteResult) => void;
   onRenamedSession?: (
     previous: ChatSessionSummary,
     updated: UpdateChatSessionResponse,
@@ -260,6 +267,8 @@ function SimulationTreeSidebarContent({
   onDeleteSessionStarted,
   onDeleteSessionFailed,
   onDeletedSession,
+  onBulkDeleteSessionsStarted,
+  onBulkDeletedSessions,
   onRenamedSession,
 }: SimulationTreeSidebarProps & { jobResults: SimulationJobResultsState }) {
   const { language, t } = useOptionalLanguage();
@@ -279,11 +288,13 @@ function SimulationTreeSidebarContent({
   );
   const [jobErrorBySimulationId, setJobErrorBySimulationId] = useState<Record<string, string>>({});
   const [deleteTarget, setDeleteTarget] = useState<ChatSessionSummary | null>(null);
+  const [isBulkDeleteDialogOpen, setIsBulkDeleteDialogOpen] = useState(false);
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
   const renameButtonRefs = useRef(new Map<string, HTMLButtonElement>());
   const pendingRenameFocusIdRef = useRef<string | null>(null);
   const deleteTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const bulkDeleteTriggerRef = useRef<HTMLButtonElement | null>(null);
   const newSessionButtonRef = useRef<HTMLButtonElement | null>(null);
   const jobRequestsBySimulationIdRef = useRef(new Map<string, Promise<void>>());
   const forceJobReloadSimulationIdsRef = useRef(new Set<string>());
@@ -946,6 +957,26 @@ function SimulationTreeSidebarContent({
       onDeleteSessionFailed?.(target);
     }
   };
+  const completeBulkDelete = (result: BulkChatSessionDeleteResult) => {
+    if (onBulkDeletedSessions) {
+      onBulkDeletedSessions(result);
+      return;
+    }
+
+    refreshCurrentPage();
+    if (result.deleted.some(item => item.response.deletedSimulationCount > 0)) {
+      void refreshSimulations();
+      void refreshJobs();
+    }
+  };
+
+  const isBulkDeleteDisabled = actionsDisabled
+    || isOptimisticSessionDeletePending
+    || sessionsLoading
+    || !!deletingSessionId
+    || !!renamingSessionId
+    || !!editingSessionId
+    || !!deleteTarget;
 
   return (
     <>
@@ -1047,6 +1078,22 @@ function SimulationTreeSidebarContent({
             </Button>
           )}
         </form>
+
+        <Button
+          ref={bulkDeleteTriggerRef}
+          type="button"
+          variant="outline"
+          size="sm"
+          className="mt-2 h-9 w-full justify-center border-[var(--pfm-border,#e2e8f0)] text-xs text-[var(--pfm-status-danger,#b23b47)] hover:border-[var(--pfm-status-danger,#b23b47)] hover:text-[var(--pfm-status-danger,#b23b47)] [@media(pointer:coarse)]:h-11"
+          disabled={isBulkDeleteDisabled}
+          onClick={() => setIsBulkDeleteDialogOpen(true)}
+          title={t('simulation2.sidebar.bulkDelete')}
+          aria-haspopup="dialog"
+          aria-expanded={isBulkDeleteDialogOpen}
+        >
+          <ListChecks className="mr-2 h-3.5 w-3.5" />
+          {t('simulation2.sidebar.bulkDelete')}
+        </Button>
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto p-3">
@@ -1271,6 +1318,18 @@ function SimulationTreeSidebarContent({
           else newSessionButtonRef.current?.focus();
         }}
         onConfirm={() => void confirmDelete()}
+      />
+      <BulkSessionDeleteDialog
+        open={isBulkDeleteDialogOpen}
+        currentSessionId={currentSessionId}
+        lockedSessionIds={sessionMutationLockedIds}
+        returnFocusRef={bulkDeleteTriggerRef}
+        fallbackFocusRef={newSessionButtonRef}
+        onOpenChange={setIsBulkDeleteDialogOpen}
+        onDeleteStarted={(targets) => {
+          onBulkDeleteSessionsStarted?.(targets);
+        }}
+        onDeleteCompleted={completeBulkDelete}
       />
     </>
   );

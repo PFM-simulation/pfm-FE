@@ -44,7 +44,6 @@ interface AdminSimulationsPanelProps {
   ownerUserId: string;
   requestPage: number;
   requestSize: number;
-  selectedSimulationId: string;
   simulationStatus: SimulationStatusFilter;
   simulations: AdminSimulationListState;
   onOwnerUserIdChange: (ownerUserId: string) => void;
@@ -68,7 +67,6 @@ export function AdminSimulationsPanel({
   ownerUserId,
   requestPage,
   requestSize,
-  selectedSimulationId,
   simulationStatus,
   simulations,
   onOwnerUserIdChange,
@@ -149,7 +147,7 @@ export function AdminSimulationsPanel({
         <div className="overflow-x-auto">
           {/*
             리스트 아이템은 한눈에 스캔 가능한 짧은 정보만 노출한다.
-            소유자 UUID, 마지막 실행 시각 등 긴/상세 정보는 우측 상세 패널에서 보여준다.
+            소유자 UUID, Job, Result 등 상세 정보는 선택 시 여는 모달에서 보여준다.
           */}
           <Table>
             <TableHeader>
@@ -158,42 +156,48 @@ export function AdminSimulationsPanel({
                 <TableHead>Owner</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Created</TableHead>
+                <TableHead className="text-right">Details</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {simulations.isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={4} className="text-center text-muted-foreground">
+                  <TableCell colSpan={5} className="text-center text-muted-foreground">
                     Loading simulations...
                   </TableCell>
                 </TableRow>
               ) : simulations.data?.items.length ? (
-                simulations.data.items.map((simulation) => {
-                  const isSelected = selectedSimulationId === simulation.simulationId;
-                  return (
-                    <TableRow
-                      key={simulation.simulationId}
-                      className={`cursor-pointer ${isSelected ? 'bg-muted/70' : ''}`}
-                      onClick={() => onSelectSimulation(simulation.simulationId)}
-                    >
-                      <TableCell className="max-w-[260px] truncate font-medium">
-                        {simulation.title}
-                      </TableCell>
-                      <TableCell className="max-w-[160px] truncate">
-                        {simulation.owner.name}
-                      </TableCell>
-                      <TableCell>
-                        <StatusBadge status={simulation.status} />
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap">
-                        {formatDate(simulation.createdAt)}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })
+                simulations.data.items.map((simulation) => (
+                  <TableRow key={simulation.simulationId}>
+                    <TableCell className="max-w-[260px] truncate font-medium">
+                      {simulation.title}
+                    </TableCell>
+                    <TableCell className="max-w-[160px] truncate">
+                      {simulation.owner.name}
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge status={simulation.status} />
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      {formatDate(simulation.createdAt)}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        aria-haspopup="dialog"
+                        aria-label={`View details for ${simulation.title}`}
+                        onClick={() => onSelectSimulation(simulation.simulationId)}
+                      >
+                        View details
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))
               ) : (
                 <TableRow>
-                  <TableCell colSpan={4} className="text-center text-muted-foreground">
+                  <TableCell colSpan={5} className="text-center text-muted-foreground">
                     {simulationStatus !== 'all' || ownerUserId
                       ? 'No simulations match current filters.'
                       : 'No simulations.'}
