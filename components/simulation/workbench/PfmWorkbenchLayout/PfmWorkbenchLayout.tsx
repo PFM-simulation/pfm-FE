@@ -1368,6 +1368,7 @@ export function PfmWorkbenchLayout({
                 size="icon"
                 className={styles.panelToggle}
                 data-pfm-sidebar-toggle="command"
+                data-manually-opened={isSidebarOpen && isSidebarManuallyOpened ? 'true' : 'false'}
                 onClick={toggleSidebar}
                 title={isSidebarOpen ? t('simulation2.layout.leftClose') : t('simulation2.layout.leftOpen')}
                 aria-label={isSidebarOpen ? t('simulation2.layout.leftClose') : t('simulation2.layout.leftOpen')}
