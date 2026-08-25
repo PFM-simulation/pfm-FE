@@ -17,13 +17,14 @@
 3. route page가 `components/pages/public/**` 또는 `components/pages/board/**`를 조립한다.
 4. 동적 CMS 데이터가 필요한 화면은 canonical CMS query key와 `hooks/useCmsQueries.ts`를 통해 `lib/api/cms.ts`의 public helper를 호출한다.
 5. browser request는 same-origin `/api/v1/cms/**`로 전송되고 catch-all proxy가 PFM API로 전달한다.
-6. CMS record의 generic `data`를 page 경계에서 표시용 model로 좁힌다.
+6. 전체 CMS record/asset 목록이 필요한 query는 `cmsStableTraversal.ts`를 통해 모든 page의 `page/size/total`, page별 item 수와 ID 중복을 검증하고 첫 page를 다시 확인한다. 순회 중 목록이 바뀌면 전체 순회를 한 번만 다시 시작하며, 두 번째에도 일관된 snapshot을 만들지 못하면 부분 배열을 게시하지 않는다.
+7. CMS record의 generic `data`를 page 경계에서 표시용 model로 좁힌다.
 
-- Validation: CMS asset URL은 `lib/cmsUtils.ts`가 허용 경계로 정규화한다.
+- Validation: CMS asset URL은 `lib/cmsUtils.ts`가 허용 경계로 정규화한다. 전체 목록 수집은 page metadata, exact item 수, 양의 safe-integer unique ID와 confirmation page가 모두 일치하고 100-page client safety cap 안에 있어야 성공한다.
 - Empty state: 목록/페이지 데이터가 없으면 각 공개 화면의 empty/fallback content를 표시한다.
 - Error state: 조회 실패를 loading과 구분하고 기존 static shell을 유지한다.
 - Permission: public CMS read에는 bearer token을 보내지 않는다.
-- Retry/recovery: mutable CMS query는 stale time 0과 window-focus revalidation을 사용하고, 오류 화면의 명시적 재조회도 제공한다.
+- Retry/recovery: mutable CMS query는 stale time 0과 window-focus revalidation을 사용한다. Pagination consistency mismatch는 adapter 내부에서 한 번만 전체 재순회하고, `CMS_PAGINATION_INCOMPLETE` 뒤에는 bounded 전체 목록 query의 focus/reconnect/remount 자동 순회를 중단해 기존 snapshot을 유지한 채 오류 화면의 명시적 재조회만 제공한다.
 - Side effects: language 선택은 `app-language` localStorage와 `<html lang>`에 반영한다.
 - Related API: `GET /api/v1/cms/{resourceName}`, `GET /api/v1/cms/{resourceName}/{contentId}`, `GET /api/v1/cms/pages`, `GET /api/v1/cms/pages/{pageKey}`, CMS asset content
 - Persistence: PFM API DB
@@ -36,20 +37,21 @@
 
 ### Steps
 
-1. 사용자가 login ID와 password를 제출한다.
+1. 사용자가 login ID와 password를 제출한다. Component는 API dispatch 전에 ref operation을 확보해 같은 render tick의 중복 로그인을 차단한다.
 2. `lib/auth.ts`가 `POST /api/v1/auth/login`을 호출한다.
 3. 성공 응답의 access/refresh token을 현재 탭 `sessionStorage`에 저장한다.
 4. JWT `exp`가 있으면 만료 60초 전 refresh timer를 예약한다.
-5. `next` query가 안전한 내부 경로이면 그 경로로, 아니면 `/simulation2`로 이동한다.
+5. `lib/authRedirect.ts`가 `next` query를 검증해 안전한 내부 경로이면 그 경로로, 아니면 `/simulation2`로 이동한다.
 6. 보호 요청은 bearer token을 첨부하고 `X-New-Access-Token`을 수신하면 access token을 교체한다.
 7. 401이면 refresh를 single-flight로 실행한 뒤 원 요청을 한 번 재시도한다.
-8. logout은 진행 중인 인증·HTTP 요청을 abort하고 refresh token 폐기를 best-effort로 요청한다. 실행 중인 Simulation/Job에는 취소 요청을 보내지 않는다. 인증 요청 성공 여부와 무관하게 local token/refresh timer를 제거한다. 현재 내부 path/query/hash가 안전하면 login `next`에 보존해 재로그인 후 같은 session으로 돌아오고, active Job snapshot이 있으면 HTTP monitor를 다시 시작해 재연결 안내를 표시한다.
+8. `useEmailVerificationFlow`는 이메일 미인증 계정의 코드 발송/확인을 하나의 ref 기반 operation으로 직렬화한다. Dialog를 닫거나 다른 미인증 계정으로 로그인하면 generation과 계정/email identity를 무효화해 이전 success/error/focus/redirect callback이 새 dialog에 반영되지 않게 한다.
+9. logout은 진행 중인 인증·HTTP 요청을 abort하고 refresh token 폐기를 best-effort로 요청한다. 실행 중인 Simulation/Job에는 취소 요청을 보내지 않는다. 인증 요청 성공 여부와 무관하게 local token/refresh timer를 제거한다. 현재 내부 path/query/hash가 안전하면 login `next`에 보존해 재로그인 후 같은 session으로 돌아오고, active Job snapshot이 있으면 HTTP monitor를 다시 시작해 재연결 안내를 표시한다.
 
 - Validation: 빈 credential과 form mode별 필수 field는 Login page가 먼저 확인하고 서버가 최종 검증한다.
 - Empty state: token이 없으면 login form을 그대로 표시한다.
 - Error state: 401 credential 오류, 403 inactive, email verification 필요 등을 구분해 표시한다.
 - Permission: refresh/login은 public; logout/me는 bearer 인증.
-- Retry/recovery: refresh timeout은 10초, logout revoke는 3초다. 확정된 인증 거부/권한 회수 뒤 보호 route는 guard가 login으로 이동하지만 공개 CMS route는 현재 화면을 유지하고 익명 query로 재검증한다. 일시적 전송/서버 오류는 token을 지우지 않고 30초 간격으로 재시도한다.
+- Retry/recovery: refresh timeout은 10초, logout revoke는 3초다. 확정된 인증 거부/권한 회수 뒤 보호 route는 guard가 login으로 이동하지만 공개 CMS route는 현재 화면을 유지하고 익명 query로 재검증한다. 일시적 전송/서버 오류는 token을 지우지 않고 30초 간격으로 재시도한다. 이메일 인증 dialog를 닫은 뒤 완료된 이전 요청은 사용자 상태나 이동을 재개하지 않는다.
 - Side effects: token pair rotation, timer 예약/해제, 사용자 귀속 Query cache와 draft 정리, 보호 route guard의 이동.
 - Related API: login, refresh, logout, me, email verification, password reset, account request
 - Persistence: token은 `sessionStorage`; 계정/session은 PFM API DB
@@ -66,7 +68,8 @@
 2. token이 있으면 공유 `GET /api/v1/auth/me` 요청으로 현재 계정을 확인하고, 성공한 user ID로 두 Zustand draft store의 owner를 활성화한다.
 3. simulation guard는 `emailVerified=true`, admin guard는 `role=admin`과 active status를 공유 session snapshot에서 검사한다.
 4. 확인 중에는 protected child 대신 loading fallback을 렌더한다.
-5. 조건을 만족할 때만 child에 typed `AuthUser`를 전달한다.
+5. anonymous이거나 email verification이 필요해 기본 login 경로로 이동할 때는 현재의 안전한 내부 `pathname + search + hash`를 `next`로 보존한다.
+6. 조건을 만족할 때만 child에 typed `AuthUser`를 전달한다.
 
 - Validation: UI 조건은 visibility용이며 API 서버 권한 검사가 최종이다.
 - Error state: anonymous redirect, forbidden UI, 전송 오류와 재시도 UI를 구분한다.
@@ -100,6 +103,7 @@
 16. Bulk application hook은 별도 bulk endpoint를 추측하지 않고 확인된 단건 `DELETE /chat-sessions/{sessionId}`를 선택 session마다 한 번씩 순차 호출한다. Lab 결과 삭제를 포함하는 파괴적 요청이므로 병렬 호출과 자동 retry를 하지 않으며, 현재 선택 session은 목록의 마지막에 처리한다.
 17. 모든 호출이 끝나면 session별 성공과 정규화된 실패를 집계한다. 성공 session의 message operation, chat draft와 알려진 linked simulation의 parameter/recent-file/uncertain-create 상태를 정리하고 session 목록은 한 번, 삭제된 simulation이 있으면 simulation 목록도 한 번만 갱신한다. 현재 session은 실제 삭제 성공 목록에 있을 때만 workflow와 URL을 초기화한다.
 18. 일부 session이 `409`, upstream 오류 또는 다른 이유로 실패해도 다른 선택 session의 처리를 되돌리지 않는다. 성공한 항목은 선택에서 제거하고 실패한 session과 사유는 확인 modal에 유지하며, 사용자가 다시 `삭제`를 입력하는 경우에만 실패 항목을 재요청한다.
+19. Assistant message의 LIKE/DISLIKE는 `{sessionId, messageId}`별 ref operation을 먼저 확보한 뒤 PUT한다. 같은 render tick의 반복 조작을 한 요청으로 제한하고, message/session identity가 바뀐 뒤 도착한 응답은 현재 선택을 덮지 않는다.
 
 - Validation: message content는 non-empty이고 message `status`는 `pending|completed|failed` 중 하나여야 한다. stale outgoing sequence/selection/refresh 응답은 현재 화면을 덮지 않는다.
 - Empty state: message가 없으면 example prompt와 안내를 표시한다.
@@ -137,16 +141,17 @@
 8. 편집값은 simulation ID 또는 new-manual key로 현재 탭의 `sessionStorage`에 저장한다.
 9. 저장 시 값 형식, weight fraction, LIQUID matrix 조건, canonical `inputName`과 exact
    runtime `actualInputName`을 포함한 request body를 검증한다.
-10. simulation이 없으면 먼저 `POST /simulations`로 생성한 뒤 `PUT /simulations/{id}/parameters`를 호출한다.
-11. 성공 response의 canonical snapshot으로 applied state를 교체하고 draft/recent file을 정리한다.
-12. 409이면 simulation과 active Job을 다시 조회해 실제 상태를 reconciliation한다.
-13. 과거 Job 이력은 parameter 변경을 막지 않는다. 현재 Job status가 `running`이면 편집 control을 잠그고, 다른 status 또는 Job 없음이 확인되면 같은 simulation의 parameter를 다시 편집·저장한다. Chat session과 simulation의 1:1 연결은 유지하며 후속 실행은 같은 simulation 아래에 Job만 추가한다.
-14. 저장 성공 후 canonical parameter, 선택 template와 현재 TDB를 `POST /simulation-input-previews`에 보내 실제 `AA_PFM_input.TXT`를 렌더링한다. Parameters 본문 하단에는 이 미리보기를 중복 표시하지 않고, 우측 `ChatContextPanel`의 독립 입력 미리보기 disclosure에만 원문과 header 전체보기·download action을 표시한다. 전체보기는 같은 원문을 별도 API 호출 없이 viewport 크기의 읽기 전용 modal로 확대하고, focus trap·Escape/overlay 닫기·trigger focus 복귀를 제공한다. 원본 개행과 공백은 sidebar와 modal 모두에서 유지하고 긴 한 줄은 각 표시 영역 폭 안에서 자동 개행해 가로 스크롤 없이 읽을 수 있게 한다. Endpoint·staging 같은 구현 안내는 노출하지 않는다. Canonical parameter, simulation title, TDB 또는 executable 조건이 바뀔 때만 다시 렌더링하며, 전역 loading이나 Simulation 실행 status 변화만으로 같은 요청을 반복하지 않는다.
-15. 미리보기는 Job, staging directory 또는 server file을 만들지 않는다. 편집이나 TDB 변경 즉시 이전 원문을 무효화하며, historical `/jobs/{jobId}/input`은 과거 실행 가져오기 대화상자와 Result Overview의 실행 파라미터 미리보기에 사용한다. 기존 `/simulations/{id}/input-preview` JSON snapshot은 관리자 화면에만 남긴다.
+10. 저장 owner는 request dispatch 전에 in-flight token을 확보하고 현재 token이 있는 동안 후속 저장 action을 무시한다. 이 lock은 render state 반영 전의 빠른 반복 입력도 막는다. Template runtime metadata의 성공과 오류도 시작 session generation이 현재 owner일 때만 게시한다.
+11. simulation이 없으면 먼저 `POST /simulations`로 생성한 뒤 `PUT /simulations/{id}/parameters`를 호출한다.
+12. 성공 response의 canonical snapshot으로 applied state를 교체하고 draft/recent file을 정리한다. 완료 시 자신이 현재 token owner일 때만 lock을 해제한다.
+13. 409이면 simulation과 active Job을 다시 조회해 실제 상태를 reconciliation한다.
+14. 과거 Job 이력은 parameter 변경을 막지 않는다. 현재 Job status가 `running`이면 편집 control을 잠그고, 다른 status 또는 Job 없음이 확인되면 같은 simulation의 parameter를 다시 편집·저장한다. Chat session과 simulation의 1:1 연결은 유지하며 후속 실행은 같은 simulation 아래에 Job만 추가한다.
+15. 저장 성공 후 canonical parameter, 선택 template와 현재 TDB를 `POST /simulation-input-previews`에 보내 실제 `AA_PFM_input.TXT`를 렌더링한다. Parameters 본문 하단에는 이 미리보기를 중복 표시하지 않고, 우측 `ChatContextPanel`의 독립 입력 미리보기 disclosure에만 원문과 header 전체보기·download action을 표시한다. 전체보기는 같은 원문을 별도 API 호출 없이 viewport 크기의 읽기 전용 modal로 확대하고, focus trap·Escape/overlay 닫기·trigger focus 복귀를 제공한다. 원본 개행과 공백은 sidebar와 modal 모두에서 유지하고 긴 한 줄은 각 표시 영역 폭 안에서 자동 개행해 가로 스크롤 없이 읽을 수 있게 한다. Endpoint·staging 같은 구현 안내는 노출하지 않는다. Canonical parameter, simulation title, TDB 또는 executable 조건이 바뀔 때만 다시 렌더링하며, 전역 loading이나 Simulation 실행 status 변화만으로 같은 요청을 반복하지 않는다.
+16. 미리보기는 Job, staging directory 또는 server file을 만들지 않는다. 편집이나 TDB 변경 즉시 이전 원문을 무효화한다. `useHistoricalJobInputSelection`은 대화상자의 한 open generation에 Job 목록·선택·미리보기·import를 함께 귀속해 닫힌·재조회 후 도착한 stale completion을 폐기한다. 선택한 Job의 `/jobs/{jobId}/input` payload도 현재 import operation과 open generation이 모두 일치할 때만 반영하며 Import 중에는 선택 Job과 control을 잠근다. Historical `/jobs/{jobId}/input`은 Result Overview의 실행 파라미터 미리보기에도 사용하고, 기존 `/simulations/{id}/input-preview` JSON snapshot은 관리자 화면에만 남긴다.
 
 - Validation: UTF-8 파일명/content, parameter identity/version, numeric literal, template version, backend validation.
 - Empty state: template 미선택 또는 blank template은 저장 가능한 필드가 준비될 때까지 실행을 차단한다.
-- Error state: 파일 변환·미리보기 422/502/503과 미매핑 입력명을 각 영역에 표시하고, 저장 validation은 field details, conflict는 dialog와 current server snapshot을 표시한다.
+- Error state: 파일 변환·미리보기 422/502/503과 미매핑 입력명을 각 영역에 표시하고, 저장 validation은 field details, conflict는 dialog와 current server snapshot을 표시한다. 파라미터 저장 click, request-body 생성, simulation 확보, PUT dispatch/response 단계는 runtime literal을 기록하지 않는 `ParameterSave` console 진단과 구체적인 error code를 남기며 `Unknown error`를 사용자 오류 원인으로 사용하지 않는다. 저장·실행을 포함한 workbench action 오류는 우측 ContextPanel 내부에 중복 표시하지 않고 viewport 우측 하단의 닫을 수 있는 독립 팝업으로 표시한다.
 - Permission: resource owner/admin backend 규칙.
 - Retry/recovery: direct PUT의 409는 blind retry하지 않고 현재 Simulation과 Job을 다시 조회한다. 확인된 현재 Job이 `running`이면 편집을 잠그고, Job이 없거나 다른 status이면 같은 simulation에서 draft를 유지해 사용자가 다시 저장할 수 있게 한다. 새 simulation/session을 자동 생성하지 않는다.
 - Side effects: draft move/clear, 공통 workflow transition effect의 session/simulation 목록 1회 refresh, generated input invalidation.
@@ -281,7 +286,7 @@
 3. Result detail의 field 후보와 `GET /results/{resultId}/fields`, `GET /results/{resultId}/fields/{fieldName}/files`, `GET /results/{resultId}/fields/{fieldName}/timesteps`를 함께 사용해 field/timestep catalog를 만든다. 실제 timestep label은 files 응답을 우선하고 timesteps count와 함께 검증한다.
 4. Owning Job이 `submitted|pending|running`이면 metadata를 10초마다 다시 조회한다. Terminal 전환에서는 진행 중 metadata 요청이 끝난 뒤 한 번 더 강제 fresh read한 다음 interval을 중단한다. Terminal viewer 최초 mount와 visible focus도 fresh read하므로 마지막 catalog가 캐시된 중간 snapshot에 고정되지 않는다.
 5. Current timestep의 root/piece 전체 manifest를 `GET /results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content`로 요청한다.
-6. 응답의 root content와 `piece_files`, `total_piece_files`, encoding/media metadata를 검증한다.
+6. 응답의 root content와 `piece_files`, `total_piece_files`, encoding/media metadata를 검증한다. Chunk는 한 manifest snapshot에서 worker 최대 2개로 읽고 chunk 번호별 byte range 순서로만 조립한다.
 7. Root `.pvtr`와 포함된 piece `.vtr` content를 browser의 VTK.js model로 변환한다.
 8. Shared memory request cache와 IndexedDB에 저장하고, catalog의 나머지 timestep도 background에서 자동 저장한다.
 9. Viewer가 field, timestep, colormap, camera, representation과 분석 도구를 browser에서 렌더한다. 기본 `surface`와 `wireframe`은 rectilinear polygon cell만 활성화하고, `points`는 vertex cell만 활성화해 선택 즉시 mapper topology와 actor representation을 함께 바꾼다. 대용량 격자는 축별 stride와 끝점을 보존한 구조적 샘플링으로 surface quad를 유지하며 실제 polygon을 만들 수 없는 데이터만 points로 폴백한다. PNG와 CSV 생성도 browser 기능을 사용한다. 우측 Visualization sidebar는 상태/필드/화면 분할/타임스텝 이동/전기화학 전위/뷰어 도구를 평면 disclosure로 나누고 결과 실행 작업은 표시하지 않으며, 기존 timestep 이동 section만 처음 접고 나머지는 처음 펼친다. 중앙 상단 Result selector는 viewer 활성 여부와 관계없이 유지되어 다른 completed Result로 교체할 수 있고, 준비 중에는 열기·교체 action이 불러오기 취소 action으로 전환된다. 열린 direct viewer의 종료는 중앙 `ResultWorkspace` header에서 제공한다. Disclosure를 닫아도 custom field draft, 전기화학 전위 요청과 VTK tool/timestep portal target을 unmount하지 않는다.
@@ -311,11 +316,12 @@
 
 ### Steps
 
-1. `POST /results/{resultId}/derived-outputs/dohyen`으로 output timestep 생성을 요청한다.
-2. status가 queued/running이면 lifecycle endpoint를 polling한다.
-3. completed이면 root/piece content를 한 응답으로 조회한다.
-4. field가 `ElectricPotential_V`, source timestep이 요청과 같은지 검증한다.
-5. 기존 VTK content pipeline으로 조립하고 선택 pane에 활성화한다.
+1. 사용자 action은 source Result/timestep identity의 single-flight token을 먼저 확보한 뒤 완료 content cache를 비동기로 확인한다. Cache lookup 중에도 같은 control의 중복 action을 받지 않는다.
+2. Cache에 완료 content가 있으면 POST 없이 선택 pane에 활성화하고, 없으면 `POST /results/{resultId}/derived-outputs/dohyen`으로 output timestep 생성을 요청한다.
+3. status가 queued/running이면 lifecycle endpoint를 polling한다.
+4. completed이면 root/piece content를 한 응답으로 조회한다.
+5. field가 `ElectricPotential_V`, source timestep이 요청과 같은지 검증한다.
+6. 기존 VTK content pipeline으로 조립하고 현재 operation token과 일치할 때만 선택 pane에 활성화한다.
 
 - Error state: failed lifecycle의 error code/message 또는 content 형식 오류를 표시한다.
 - Retry/recovery: lifecycle 대기는 2초 간격 최대 150회, completed 뒤 content `409` availability 재확인은 최대 30회로 제한한다. 재시도는 기존 lifecycle을 GET으로 먼저 복원하며 없음/failed일 때만 명시적 사용자 action으로 POST한다. 이미 완료된 cache가 있으면 재생성 대신 activate-cached/restore 경로를 사용한다.
@@ -353,7 +359,7 @@
 
 ### Steps
 
-1. form 목록을 pagination 끝까지 순회해 선택 목록을 만든다. Query 함수는 GET만 수행하며 retry/focus refetch에서 form이나 기본 column을 생성하지 않는다.
+1. form 목록을 pagination 끝까지 순회해 선택 목록을 만든다. Query 함수는 GET만 수행하며 retry/focus refetch에서 form이나 기본 column을 생성하지 않는다. 최초 `total`을 고정하고 각 응답의 requested page/size, exact item 수와 unique `formId`/`rowId`를 검증한다. 50-page 안전 한도 또는 metadata/ID 검증을 통과하지 못하면 부분 목록을 성공 data로 반환하지 않고 status `502`, `retryable=false`인 `FEEDBACK_PAGINATION_INCOMPLETE`로 실패한다.
 2. 선택 form의 column과 row를 조회한다. 기본 column seed는 사용자가 새 form을 명시적으로 만든 직후에만, 이미 존재하는 정규화 이름을 제외하고 실행한다.
 3. 필요하면 `jobId`, `authorUserId` filter를 적용한다.
 4. manager는 form/column을 생성·수정·soft delete한다.
@@ -364,11 +370,15 @@
 9. focus refetch에서 현재 form이 목록에서 사라지면 dirty 초안과 source form ID를 tombstone처럼 유지하고 모든 write를 차단한다. Clean form만 다음 form으로 자동 보정하며, dirty form은 사용자가 삭제 사실을 확인하고 초안을 명시적으로 버린 뒤에만 fallback form으로 이동한다.
 10. form/column write 직전에는 form과 column의 fresh snapshot을, row update/delete 직전에는 해당 Job의 fresh row 목록을 읽어 편집 baseline과 비교한다. 불일치하면 write를 보내지 않고 conflict로 전환한다. Mutation 응답은 exact cache에 즉시 반영하고 column delete는 tombstone을 먼저 게시한 뒤 canonical GET으로 확인한다. API 계약에 version/ETag 조건부 쓰기가 없으므로 이 검사는 best-effort이며 GET과 mutation 사이의 동시 변경을 완전히 막으려면 backend CAS 계약이 필요하다.
 
-- Validation: required column, 존재하는 column ID, column data type, pagination 최대 100/page.
+- Validation: required column, 존재하는 column ID, column data type, pagination 최대 100/page, 전체 순회의 stable total과 unique resource ID.
 - Empty state: form/row 없음, 선택 Job 없음.
 - Error state: 400 validation, 403 role/owner, 404 soft-deleted resource.
-- Retry/recovery: 목록/선택 sheet 재조회. Dirty row 충돌은 row별 server 적용/local 유지로, 삭제 충돌은 새 row 복구 또는 local 폐기로 해결한다.
+- Retry/recovery: 목록/선택 sheet 재조회. `FEEDBACK_PAGINATION_INCOMPLETE`는 50-page client safety cap 전체를 자동으로 반복 순회하지 않고 화면의 명시적 새로고침만 복구 경로로 사용한다. Dirty row 충돌은 row별 server 적용/local 유지로, 삭제 충돌은 새 row 복구 또는 local 폐기로 해결한다.
 - Side effects: PFM API DB의 soft delete/update.
+
+### Experiment dashboard enrichment
+
+`/simulation2/experiments`의 `useExperimentDashboardData`는 최상위 Simulation query와 현재 page의 detail, Job, Feedback annotation query를 조립한다. 초기 실패와 마지막 성공 snapshot을 유지한 재조회 실패를 구분하고 각 source를 `loading|error|complete`로 보존하며, 확인되지 않은 Job을 미실행·실패로, Feedback을 미작성으로 추측하지 않는다. Outcome 집계는 Job enrichment가 `complete`인 row만 사용하고 불완전 row를 `unknown`으로 구분한다. Page는 반환된 row의 필터·표현·CSV intent를 담당하며, 필터된 row가 있고 최상위 목록에 오류가 없고 모든 enrichment가 `complete`이며 관련 query가 refetch 중이 아닐 때만 CSV 내보내기를 허용한다.
 
 ## 14. 통합 관리자
 
@@ -387,10 +397,13 @@
 7. mutation 성공 시 canonical parent ID로 관련 query key를 invalidate/refetch한다. URL의 Job/Result가 선택된 상위 Simulation과 실제로 연결되지 않으면 선택을 지우고 read/write를 차단한다.
 8. 선택한 active Job은 공통 monitor로 events `sync=true` → detail `sync=false`를 3초마다 순차 polling한다. Terminal 전이는 Result domain → Job detail 재확인 → parent Simulation → exact Job 목록 순서까지 수렴시킨다.
 9. CMS/feedback tab은 기존 feature page를 embedded mode로 재사용한다.
+10. CMS members/alumni/pages/popups 목록은 초기 조회 실패와 기존 snapshot을 유지한 재조회 실패를 구분하고 수동 재시도를 제공한다. `useCmsRecordDelete`는 resource별 exact row의 pending ID와 ref lock을 소유해 반복 삭제와 편집·추가를 잠그고, 실패는 목록을 비우지 않고 별도 오류로 표시한다.
+11. `useAdminInputPreview`는 request ID와 현재 simulation ID를 함께 소유한다. A의 preview 요청 중 B로 선택이 바뀌거나 page가 unmount되면 A의 success/error ownership을 무효화하며, owner가 다른 mutation state와 preview snapshot도 새 선택에 노출하지 않는다.
+12. `useCmsAssetDelete`는 CMS asset hard delete의 고정 target과 ref lock을 소유한다. 화면은 파일명, 전체 경로와 Asset ID 확인 dialog를 표시하고 confirm에서만 dispatch한다. 실패 시 target과 선택을 유지해 취소 또는 명시적 재시도를 허용하며 `409 CONFLICT`는 참조 중인 자산 안내로 표시한다.
 
 - Validation: query의 허용 enum/page/size를 `adminUrlState.ts`가 정규화한다.
-- Empty state: 각 panel이 독립 empty state를 표시한다.
-- Error state: auth, query, mutation 오류를 panel/guard 수준에서 구분한다.
+- Empty state: 각 panel이 성공한 빈 snapshot일 때만 독립 empty state를 표시한다.
+- Error state: auth, 초기 query, snapshot을 유지한 재조회, mutation 오류를 panel/guard 수준에서 구분한다.
 - Permission: UI와 backend 모두 admin 검사; node/feedback의 `kmu_cmsl` 권한이 admin 전체 권한으로 확대되지 않는다.
 - Retry/recovery: 수동 refresh, active Job polling, mutation별 재시도.
 - Side effects: URL replace, query invalidation, PFM resource mutation.
@@ -405,18 +418,18 @@
 
 1. name, email, subject, message를 browser에서 검증한다.
 2. 첫 오류 field에 focus를 이동하고 오류 summary를 표시한다.
-3. 통과하면 EmailJS browser SDK `sendForm`을 직접 호출한다.
+3. 통과하면 `lib/contactEmailClient.ts`가 환경 설정과 EmailJS browser SDK `sendForm` 호출을 소유한다. Component의 ref lock은 같은 render tick의 중복 발송을 차단한다.
 4. 성공 시 form을 reset하고 localized success message를 표시한다.
-5. 실패 시 localized error message를 표시한다.
+5. 실패 시 provider error text를 노출하지 않고, 입력 보존과 재시도 방법을 포함한 localized error message를 표시한다.
 
 - Validation: required field와 email 형식.
 - Empty state: 초기 빈 form.
-- Error state: build 시 env 누락은 page import 단계 오류; runtime 전송 실패는 form alert.
+- Error state: build 시 env 누락은 client module 설정 오류; runtime 전송 실패는 SDK 원문을 숨긴 form alert.
 - Permission: public.
 - Retry/recovery: 사용자가 내용을 유지한 채 다시 제출.
 - Side effects: EmailJS 외부 전송. PFM DB 변경 없음.
 
-이 흐름은 현재 component에서 외부 SDK를 직접 호출하는 legacy 예외다. 신규 외부 연동은 client/adapter 경계로 분리한다.
+EmailJS 설정·SDK 호출·provider 실패 매핑은 전용 client 경계에 두고, 공개 page component는 form state와 사용자 피드백만 소유한다.
 
 ## 16. Workbench disclosure 상태 복원
 
@@ -438,6 +451,7 @@
 ## 공통 실패 처리 원칙
 
 - validation, auth, permission, conflict, upstream, unknown 오류를 동일 메시지로 뭉개지 않는다.
+- TanStack Query의 공통 기본값은 `shouldRetryApiRequest`가 retryable로 분류한 오류만 최대 2회 재시도하며, 기능별 query는 필요할 때 자신의 `retry`로 공통 기본값을 대체한다.
 - create timeout은 중복 resource 위험 때문에 read/update와 같은 자동 retry 정책을 쓰지 않는다.
 - UI guard는 서버 authorization을 대체하지 않는다.
 - stale async response는 selection/generation ID가 다르면 폐기한다.

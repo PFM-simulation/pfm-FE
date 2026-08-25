@@ -63,6 +63,7 @@ URL session 복원은 server state hydration이며 mutation이 아니므로 sess
 |  | `DISLIKE` | 부정 평가 | 해당 없음 |
 
 Chat message의 UI-only `deliveryStatus`는 client-to-API transport 상태인 `sending`, `sent`, `failed`이며 API DTO에 저장되는 field가 아니다. 서버 DTO에 user message가 존재하면 저장이 확인된 것이므로 `deliveryStatus=sent`이고, LLM 처리 상태는 별도 `processingStatus=pending|completed|failed`로 보존한다. 서버 확인 전 optimistic message만 `sending`으로 표시한다. GET/POST의 `status`는 필수이며 누락, `null`, 빈 문자열과 미지원 값은 주변 row로 추론하지 않고 contract error로 처리한다. 응답 대기 UI는 현재 session의 API-derived pending message, 마지막으로 확인한 session별 server pending 집합 또는 local sending operation에서 파생한다. Pending이 message 생성 시각부터 message request timeout인 10분 이상 유지되면 `processingTimedOut=true`인 회복 가능 상태로 파생해 준비 문구와 `sent` 상태를 유지하고 composer 잠금만 해제한다. 이는 server status를 terminal로 추측하는 것이 아니라, 다음 POST가 stale pending을 정리할 수 있게 하는 UI recovery boundary다. 기존 session은 현재 session ID와 일치하는 첫 authoritative message snapshot이 성공해야 history-ready가 되며, 그 전에는 composer를 잠근다. 새로 생성되어 비어 있음이 확정된 session은 즉시 history-ready다. 이 정보는 `pfm-new-empty-chat-session-v1` one-shot marker로 URL hydration까지만 전달하며 60초 뒤에는 신뢰하지 않는다. `status=failed`에는 처리 실패 안내를, terminal `completed`인데 usable assistant message가 없는 경우에는 응답 부재 안내를 표시한다. 둘 다 전달 성공과 별도이며, 전달 여부가 불확실한 UI-only `deliveryStatus=failed`와 혼용하지 않는다. Local 전송 작업은 session/client message identity로 소유권을 확인한 뒤에만 갱신·삭제하므로 오래된 callback이 같은 session의 새 작업을 지울 수 없다. `uncertain` 작업은 성공한 authoritative message 조회에서 새 저장 row가 3회 연속 없을 때만 `failed`로 수렴한다. GET 오류는 negative evidence가 아니므로 횟수와 관계없이 `uncertain`을 유지한다. Authoritative GET에서 확인한 session별 pending 여부는 다른 session을 선택한 뒤에도 유지해 해당 session의 rename/delete를 잠그며, session 선택 자체는 허용한다. 이 상태는 Job monitor loading과 별도로 관리하며, active Job 자체는 Chat composer를 잠그지 않는다.
+Message feedback PUT은 `{sessionId, messageId}`별 browser-memory operation이다. 같은 message에는 한 요청만 진행하며 identity가 바뀐 뒤 도착한 success/error/finally callback은 새 message의 선택·pending·오류 state를 갱신하지 않는다.
 
 ### Simulation
 
@@ -150,6 +151,8 @@ Terminal status를 관찰한 뒤 늦게 도착한 non-terminal snapshot은 무�
 | authenticated | authenticated | focus/visibility `GET /auth/me` 일시 실패 | retryable 오류 | 현재 user를 유지하고 중앙 provider에서 재시도 |
 | token present | route allowed | `GET /auth/me` | active/verified/role 조건 | protected child render |
 | token present | denied | `GET /auth/me` 실패/조건 불충족 | route별 guard | redirect 또는 403/error UI |
+
+Login POST는 render state와 별도의 ref operation으로 한 번만 진행한다. Email verification code 발송과 확인은 dialog generation, login ID와 email identity를 함께 소유한다. Dialog close, 다시 로그인 또는 새 미인증 로그인은 generation을 증가시키며, 이전 operation의 늦은 callback은 success/error/focus/redirect와 새 operation의 loading state를 변경하지 않는다.
 
 ### Simulation과 Job
 
@@ -255,7 +258,7 @@ active Job을 자동 선택하고, active 대상이 없을 때 선택 Result/Job
 | any active | error | HTTP/content/contract 오류 | current Result generation 일치 | 마지막 정상 frame 유지, retry 제공 |
 | active | final | owning Job terminal | terminal 시점 fresh metadata 성공 | metadata interval 중단 |
 
-Direct viewer는 server visualization resource나 session 상태를 만들지 않는다. Result detail에서 field 후보를 얻고 `fields`, `files`, `timesteps`, `content` 계약을 통해 VTK XML manifest와 chunk를 받은 뒤 browser의 VTK.js로 직접 렌더링한다. 실제 timestep label은 files 응답을 우선하며 timesteps count와 함께 검증한다. Representation은 `surface|wireframe|points`, 배경색은 기본 흰색(`#ffffff`)인 local view state이며 배경 변경 시 범례 글자 대비도 함께 갱신한다. Surface/wireframe 전이에는 polygon cell만, points 전이에는 vertex cell만 활성화해 actor 속성과 mapper topology를 원자적으로 맞춘다. 대용량 rectilinear model의 샘플링은 축별 stride와 끝점을 보존하고 유지된 이웃 좌표로 quad를 다시 구성한다. Owning Job이 active면 metadata를 10초마다 다시 읽고, terminal 전환 또는 terminal 상태로 mount한 경우 한 번의 강제 fresh read 뒤 interval을 중단한다. Content 요청은 250/500/1000ms backoff로 최대 3회 재시도하고 chunk `409`는 manifest를 한 번만 다시 받은 뒤 재시도한다. Admin도 같은 Result adapter와 direct viewer를 사용한다. PNG와 CSV는 browser 기능으로 제공하며, 확인된 HTTP 계약이 없는 server animation/composite/export는 지원하지 않는다.
+Direct viewer는 server visualization resource나 session 상태를 만들지 않는다. Result detail에서 field 후보를 얻고 `fields`, `files`, `timesteps`, `content` 계약을 통해 VTK XML manifest와 chunk를 받은 뒤 browser의 VTK.js로 직접 렌더링한다. 한 manifest snapshot의 chunk HTTP는 동시 최대 2개로 제한하고 번호별 byte range 순서로만 조립한다. 실제 timestep label은 files 응답을 우선하며 timesteps count와 함께 검증한다. Representation은 `surface|wireframe|points`, 배경색은 기본 흰색(`#ffffff`)인 local view state이며 배경 변경 시 범례 글자 대비도 함께 갱신한다. Surface/wireframe 전이에는 polygon cell만, points 전이에는 vertex cell만 활성화해 actor 속성과 mapper topology를 원자적으로 맞춘다. 대용량 rectilinear model의 샘플링은 축별 stride와 끝점을 보존하고 유지된 이웃 좌표로 quad를 다시 구성한다. Owning Job이 active면 metadata를 10초마다 다시 읽고, terminal 전환 또는 terminal 상태로 mount한 경우 한 번의 강제 fresh read 뒤 interval을 중단한다. Content 요청은 250/500/1000ms backoff로 최대 3회 재시도하고 chunk `409`는 manifest를 한 번만 다시 받은 뒤 재시도한다. Admin도 같은 Result adapter와 direct viewer를 사용한다. PNG와 CSV는 browser 기능으로 제공하며, 확인된 HTTP 계약이 없는 server animation/composite/export는 지원하지 않는다.
 
 ### Result/VTK identity 소유권
 
@@ -274,6 +277,14 @@ Result Job input preview는 실제 Lab `AA_PFM_input.TXT` 원문을 현재 선�
 ### Feedback edit snapshot
 
 Query 함수는 form/column/row GET만 수행한다. Default column 생성은 명시적인 새 form 생성 흐름에만 속한다. Dirty form/column/row는 편집 시작 snapshot을 baseline으로 유지하고, write 직전 fresh GET이 baseline과 다르면 mutation을 차단한다. 성공 mutation response와 delete tombstone은 exact query cache에 즉시 반영한다. Backend 계약에 version/ETag 기반 조건부 write가 없으므로 preflight GET 이후 mutation 전까지의 경쟁은 frontend만으로 원자적으로 차단할 수 없다.
+
+### Query-backed Admin/Experiment state
+
+Admin CMS 목록은 `data === undefined`와 성공 snapshot 유무를 기준으로 초기 오류, 빈 목록, 기존 snapshot을 유지한 재조회 오류를 구분한다. CMS record/asset 전체 목록은 100-page safety cap 안에서 page metadata, exact item 수와 safe-integer unique ID를 확인하고 첫 page confirmation까지 같은 snapshot인 경우에만 query data로 게시한다. Consistency mismatch는 한 번 재순회하며 두 번째에도 실패하면 `CMS_PAGINATION_INCOMPLETE`로 전환하고 부분 배열로 기존 snapshot을 덮지 않는다. `useCmsRecordDelete`는 members/alumni/popups resource별 `pendingId`와 오류를 소유하며 pending 동안 편집·추가·중복 삭제를 잠그고 실패한 목록 snapshot을 보존한다. `useCmsAssetDelete`는 확인 dialog의 고정 target과 ref operation ID를 소유하며 실패 시 선택/target을 보존한다.
+
+`useExperimentDashboardData`는 Experiment의 최상위 Simulation query와 row별 detail, Job, Feedback annotation enrichment를 소유한다. 최상위 초기 오류와 stale snapshot 재조회 오류를 구분해 후자에서는 마지막 성공 목록을 유지하고, 각 source를 `loading|error|complete`로 표시한다. Job enrichment가 불완전한 row의 outcome은 `unknown`이며 확인된 집계에 포함하지 않는다. 최상위 query에 오류가 없고 모든 enrichment가 `complete`이며 관련 query가 refetch 중이 아닐 때만 CSV를 생성한다. Feedback pagination은 최초 `total`, page/size, exact item 수와 unique resource ID가 모두 일치해야 게시한다. `FEEDBACK_PAGINATION_INCOMPLETE` 뒤에는 `getCompleteCollectionQueryOptions`가 focus/reconnect/remount 자동 순회를 중단하고 화면의 명시적 새로고침만 새 순회를 시작한다. Network/5xx처럼 manual-only code가 아닌 오류는 정상 remount 복구를 유지한다.
+
+Admin Simulation input preview는 `{ requestId, simulationId }`를 exact operation identity로 사용한다. 선택 simulation이 바뀌거나 page가 unmount되면 ownership을 무효화하고, success/error callback은 현재 operation과 선택이 모두 일치할 때만 preview state를 갱신한다.
 
 ## Draft와 browser persistence lifecycle
 
@@ -298,6 +309,8 @@ refresh key를 증가시켜 최신 Simulation 상세 반영과 함께 renderer�
 `InputFilePreviewDialog`의 open 여부는 browser storage나 workflow state에 저장하지 않는
 local UI state다. Dialog는 sidebar와 동일한 `inputFileContent`를 읽으며 별도 preview
 요청을 만들지 않고, 편집·재렌더링으로 원문이 `null`이 되면 open 상태도 즉시 닫는다.
+
+Parameter 저장은 render state와 독립적인 transient operation token을 소유하며 current token이 있는 동안 중복 저장을 허용하지 않는다. `useHistoricalJobInputSelection`의 open generation은 목록·선택·미리보기·import 전체를 함께 소유하고 import operation은 별도 single-flight token을 사용한다. 대화상자 close·재조회 후의 stale completion과 대체된 operation의 completion은 current draft나 오류 상태를 갱신하지 않는다.
 
 `ParameterPanel`의 `selectedParameterCategoryId`는 browser storage나 parameter view model에
 저장하지 않는 local UI state다. 값은 현재 동적 12-category Map의 category ID 또는
@@ -343,6 +356,7 @@ Category tablist 위의 수직 우세 wheel `deltaY`는 이동 가능한 방향�
 - request payload cache: memory only, 250 MiB에서 cleanup, 200 MiB까지 축소
 - viewer cache entry와 retry identity는 `resultId + field + timestep`을 exact identity로 사용하고, 공유 content request는 여기에 `includePieces`를 포함한다. `interval`은 prefetch window 선택값일 뿐 content identity에는 들어가지 않는다. 현재 identity가 바뀌거나 viewer가 unmount되면 epoch/abort로 늦은 응답의 state/cache 재진입을 막는다.
 - failed current timestep은 이전 정상 frame을 유지하며 현재 exact entry만 `error`로 기록하고, retry도 그 entry만 다시 요청한다.
+- ElectricPotential 파생 분석은 cache lookup 시작 전에 source identity의 single-flight operation을 확보한다. Cache hit는 새 POST 없이 활성화하고, cache miss만 lifecycle을 시작하며, current operation과 일치하는 completion만 pane state에 반영한다.
 
 ## Validation 책임
 

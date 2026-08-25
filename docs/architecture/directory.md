@@ -92,11 +92,11 @@
 | `components/cms/` | CMS asset 표현 | `CmsImage.tsx` |
 | `components/pages/public/` | 공개 route 화면 | Home, People, Research, Contact |
 | `components/pages/board/` | CMS board 목록/상세/편집과 guard | Notice, Gallery, `CmsAdminRouteGuard.tsx` |
-| `components/pages/cms/` | CMS page/record/asset 편집기 | edit forms, asset picker/browser |
-| `components/pages/auth/` | PFM 로그인 화면과 redirect 계산 | `LoginPage.tsx`, `postLoginRedirect.ts` |
-| `components/pages/admin/` | 통합 admin page와 panel | `AdminPage3.tsx`, Result metadata/direct VTK panel, URL state, query/mutation panels |
+| `components/pages/cms/` | CMS page/record/asset 편집기와 asset 삭제 lifecycle | edit forms, asset picker/browser, `useCmsAssetDelete.ts` |
+| `components/pages/auth/` | PFM 로그인 화면과 이메일 인증 lifecycle | `LoginPage.tsx`, `useEmailVerificationFlow.ts` |
+| `components/pages/admin/` | 통합 admin page와 panel, resource mutation lifecycle | `AdminPage3.tsx`, Result metadata/direct VTK panel, URL state, `useAdminInputPreview.ts`, `useCmsRecordDelete.ts` |
 | `components/node-monitoring/` | Lab node 상태 표현 | monitoring panel/query panel |
-| `components/pages/simulation/` | simulation route-level 화면과 workbench feature 상태 조정 | `Simulation2Page.tsx`, `simulation2/chatMessageState.ts`, `simulation2/useChatMessageOperations.ts`, experiments, feedback |
+| `components/pages/simulation/` | simulation route-level 화면과 workbench feature 상태 조정 | `Simulation2Page.tsx`, `simulation2/chatMessageState.ts`, `simulation2/useChatMessageOperations.ts`, `simulation2/useHistoricalJobInputSelection.ts`, experiment dashboard data hook, feedback |
 | `components/simulation/sessions/` | chat/simulation 목록, 다중 session 삭제 application/UI 경계와 persisted draft | session/list hooks, `BulkSessionDeleteDialog.tsx`, `useBulkChatSessionDeletion.ts`, Zustand stores |
 | `components/simulation/workbench/` | 3-column workbench shell/context | layout, sidebar, tabs, context panels, `ContextPanelSection.tsx`, `ContextInformationDisclosure.tsx`, `InputFilePreviewDialog.tsx`, `VisualizationResultSelector.tsx`, `WorkbenchBottomPanel.tsx`, Job 로그 target selector/console/section hook/tab-memory cache, workbench disclosure preference storage/hook |
 | `components/simulation/results/` | 결과 목록/탐색 orchestration | result explorer, `ResultJobInputPreview.tsx`, Result·owning Job input query hook |
@@ -118,10 +118,13 @@
 | `components/simulation/sessions/usePfmParameterDraftStore.ts` | local persisted manual parameter draft |
 | `components/simulation/sessions/useBulkChatSessionDeletion.ts` | modal 전용 session pagination과 확인된 단건 DELETE의 순차 조합, 부분 성공 result |
 | `components/pages/simulation/simulation2/useJobMonitorSession.ts` | generation-scoped 3초 HTTP events/detail polling과 terminal convergence lifecycle |
+| `components/pages/simulation/simulation2/useHistoricalJobInputSelection.ts` | dialog open generation에 귀속된 과거 Job 목록·미리보기·import lifecycle |
+| `components/pages/simulation/experiments/useExperimentDashboardData.ts` | Experiment 목록과 detail/Job/Feedback enrichment query 조립 |
 | `components/simulation/workbench/useJobLog.ts` | exact section/count/cursor adapter를 조합하는 50줄 window, active Job의 completion-based 3초 증분 polling, backlog drain과 snapshot 복구 |
 | `components/simulation/workbench/jobLogMemoryCache.ts` | stable `section_id`별 본문/cursor/revision, 0부터 최신 방향으로 증가하는 section index와 ready/empty snapshot 상태를 Job UUID별 탭 memory `Map`으로 보존하고 append 및 과거→최신 view model 조립 |
 | `components/simulation/workbench/workbenchPreferencesStorage.ts` | 좌·우 sidebar, 우측 section과 Job log panel의 open 여부를 저장하는 versioned browser `localStorage` adapter |
 | `components/simulation/workbench/usePersistentWorkbenchDisclosure.ts` | stable key별 workbench disclosure preference hydration과 변경 반영 |
+| `components/simulation/results/useResultExplorerData.ts` | Result detail 조회와 Result owning Job의 실제 input preview lifecycle |
 | `components/simulation/viewer/useVtkTimestepCache.ts` | timestep window, active Job 10초 metadata polling, load/prefetch와 memory state |
 
 ## API와 Infrastructure modules
@@ -129,14 +132,18 @@
 | Path | 소유 계약 |
 | --- | --- |
 | `lib/apiClient.ts` | base URL, auth fetch, refresh, common errors/retry |
-| `lib/auth.ts`, `lib/authTokenStorage.ts` | auth DTO/use case와 token storage adapter |
+| `lib/auth.ts`, `lib/authTokenStorage.ts`, `lib/authRedirect.ts` | auth DTO/use case, token storage, 안전한 내부 redirect adapter |
 | `lib/api/http.ts` | query/path encoding과 binary download |
+| `lib/api/accountTypes.ts` | auth/admin이 공유하는 사용자 role/status DTO enum |
 | `lib/api/admin.ts` | admin/system/account/user aggregate adapter |
 | `lib/api/chatSessions.ts` | chat session/message/feedback adapter |
 | `lib/api/cms.ts` | public/admin CMS page, record, asset adapter |
+| `lib/api/cmsStableTraversal.ts` | CMS 전체 목록의 page shape/unique ID 검증, first-page confirmation과 제한된 consistency 재순회 |
 | `lib/api/feedbackForms.ts` | feedback form/column/row adapter |
 | `lib/api/jobs.ts` | Job submit/read/cancel/events/Lab log adapter |
 | `lib/api/simulations.ts` | simulation/template/dictionary/TDB adapter |
+| `lib/contactEmailClient.ts` | 공개 문의 form의 EmailJS SDK client와 실패 매핑 |
+| `lib/queryPolicies.ts` | bounded 전체 목록 query의 focus/reconnect/remount 자동 재순회 차단 정책 |
 | `lib/api/results.ts` | result detail/field/file/timestep/content adapter와 direct VTK HTTP 경계 |
 | `lib/api/resultDerivedOutputs.ts` | 전기화학 전위 파생 분석 adapter (`dohyen` wire contract) |
 | `lib/api/nodeMonitoring.ts` | node count/CPU DTO adapter |

@@ -96,7 +96,7 @@ export function ChatSessionEntryGate() {
   }, [replace]);
 
   return (
-    <main className="pfm-app flex min-h-[calc(100dvh-3rem)] items-center justify-center bg-[var(--pfm-background,#f4f7fb)] p-4 text-[var(--pfm-text,#132238)] sm:min-h-[calc(100dvh-3.5rem)]">
+    <main className="pfm-app flex min-h-[calc(100dvh-3rem)] items-center justify-center bg-[var(--pfm-canvas,#edf2f7)] p-4 text-[var(--pfm-text,#132238)] sm:min-h-[calc(100dvh-3.5rem)]">
       {entryState === 'empty' && (
         <div
           data-testid="chat-session-empty-state"

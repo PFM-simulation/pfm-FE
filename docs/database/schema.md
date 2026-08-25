@@ -204,6 +204,8 @@ version·순서·canonical/runtime identity 대조에만 사용하고 runtime �
 | `disclosures.panel.job-log` | boolean | 아니오 | 하단 Job log panel |
 | `disclosures.context.*` | boolean | 아니오 | Chat/Result/Visualization 우측 section별 open 여부 |
 
+`localStorage` read/write가 보안 설정이나 quota 등으로 실패해도 `LanguageProvider`는 예외를 UI 경계 밖으로 전파하지 않고 현재 탭의 in-memory 언어 선택과 `<html lang>`을 유지한다.
+
 ### `localStorage`: `pfm-feedback-prompt-deferrals-v1`
 
 - Owner: `components/pages/simulation/simulation2/feedbackPromptDeferralStorage.ts`

@@ -50,6 +50,7 @@ import { SimulationTreeSidebar } from '@/components/simulation/workbench/Simulat
 import { VisualizationContextPanel } from '@/components/simulation/workbench/VisualizationContextPanel';
 import type { VisualizationResultOption } from '@/components/simulation/workbench/VisualizationResultSelector';
 import { VisualizationWorkbenchView } from '@/components/simulation/workbench/VisualizationWorkbenchView';
+import { WorkbenchActionErrorPopup } from '@/components/simulation/workbench/WorkbenchActionErrorPopup';
 import { WorkbenchTabs } from '@/components/simulation/workbench/WorkbenchTabs';
 import type {
   JobNode,
@@ -168,8 +169,8 @@ import {
   createManualSimulationParameterDraftFromTemplate,
   createBlankManualSimulationParameterDraftFromTemplate,
   getEditableCanonicalSimulationParameters,
-  getLiquidMatrixParameterError,
   getManualParameterIdentityKey,
+  getReplaceManualSimulationParametersBlocker,
   haveSameManualParameterIdentities,
   matchesManualInputTemplate,
 } from './simulation2/simulationParameterMappers';
@@ -544,6 +545,7 @@ export function Simulation2Page({
   const [isParameterOperationPending, setIsParameterOperationPending] = useState(false);
   const [isParameterDraftHydrating, setIsParameterDraftHydrating] = useState(false);
   const isParameterWorkPending = isParameterOperationPending || isParameterDraftHydrating;
+  const parameterSaveLockTokenRef = useRef<symbol | null>(null);
   const [isChatMessagePending, setIsChatMessagePending] = useState(false);
   const chatSendLockTokenRef = useRef<symbol | null>(null);
   const {
@@ -1189,6 +1191,7 @@ export function Simulation2Page({
     setPendingAction(null);
     setIsParameterOperationPending(false);
     setIsParameterDraftHydrating(false);
+    parameterSaveLockTokenRef.current = null;
     chatSendLockTokenRef.current = null;
     setIsChatMessagePending(false);
     setIsEditing(false);
@@ -1570,6 +1573,7 @@ export function Simulation2Page({
     setWorkflow(INITIAL_WORKFLOW);
     setError(null);
     setIsSessionRestoring(false);
+    parameterSaveLockTokenRef.current = null;
     setIsParameterOperationPending(false);
     setIsParameterDraftHydrating(false);
     chatSendLockTokenRef.current = null;
@@ -4094,6 +4098,22 @@ export function Simulation2Page({
   ]);
 
   // ---------- Update simulation parameters ----------
+  const showParameterSaveBlockedError = useCallback((
+    code: string,
+    message: string,
+    details?: Record<string, unknown>,
+  ) => {
+    const errorDetails = { code, message, details };
+    setError(message);
+    setParameterSaveErrorDetails(errorDetails);
+    setWorkflow(prev => ({
+      ...prev,
+      error: message,
+      errorDetails,
+      currentStep: message,
+    }));
+  }, []);
+
   const ensureManualSimulation = useCallback(async () => {
     if (workflow.simulationId) return workflow.simulationId;
     const operationGeneration = sessionOperationGenerationRef.current;
@@ -4137,45 +4157,87 @@ export function Simulation2Page({
     const isCurrentParameterOperation = () => (
       sessionOperationGenerationRef.current === operationGeneration
     );
-    const compositionValidationError = validateWeightFractionLiterals(
-      expandLegacyWeightFractionValues(
-        params.parameters
-          .filter(parameter => parameter.parameterName === 'Weight fraction of alloy element')
-          .map(parameter => parameter.value),
-      ),
-    );
-    if (compositionValidationError) {
-      const message = compositionValidationError === 'sum'
-        ? '첨가 원소 조성의 합은 1보다 작아야 합니다.'
-        : '조성은 0 이상 1 미만의 중량 분율, E/D 지수 표기 또는 % 값으로 입력해주세요.';
-      setError(message);
-      setWorkflow(prev => ({
-        ...prev,
-        error: message,
-        currentStep: message,
-      }));
-      return null;
+    let resolvedParams = params;
+    if (
+      params.inputTemplate
+      && params.parameters.some(parameter => !parameter.actualInputName)
+    ) {
+      try {
+        const template = await loadSimulationInputTemplate(params.inputTemplate);
+        if (!isCurrentParameterOperation()) {
+          console.error('[ParameterSave] blocked', {
+            code: 'PARAMETER_SAVE_OPERATION_STALE',
+            phase: 'template-runtime-name-resolution',
+            message: '파라미터 저장 준비 중 session 또는 simulation이 변경되었습니다.',
+          });
+          return null;
+        }
+        resolvedParams = applyTemplateActualInputNames(params, template);
+      } catch (templateError: unknown) {
+        if (!isCurrentParameterOperation()) {
+          console.error('[ParameterSave] blocked', {
+            code: 'PARAMETER_SAVE_OPERATION_STALE',
+            phase: 'template-runtime-name-resolution',
+            message: '파라미터 저장 준비 중 session 또는 simulation이 변경되었습니다.',
+          });
+          return null;
+        }
+        const normalizedTemplateError = normalizeApiError(templateError);
+        const message = normalizedTemplateError.code === 'UNKNOWN_ERROR'
+          ? (templateError instanceof Error
+              ? templateError.message
+              : '입력 템플릿의 Lab runtime 이름을 불러오지 못했습니다.')
+          : normalizedTemplateError.userMessage;
+        console.error('[ParameterSave] blocked', {
+          code: normalizedTemplateError.code === 'UNKNOWN_ERROR'
+            ? 'PARAMETER_SAVE_TEMPLATE_METADATA_UNAVAILABLE'
+            : normalizedTemplateError.code,
+          status: normalizedTemplateError.status,
+          phase: 'template-runtime-name-resolution',
+          message,
+          invalidFields: normalizedTemplateError.invalidFields,
+          validationErrors: normalizedTemplateError.validationErrors,
+        });
+        showParameterSaveBlockedError(
+          normalizedTemplateError.code === 'UNKNOWN_ERROR'
+            ? 'PARAMETER_SAVE_TEMPLATE_METADATA_UNAVAILABLE'
+            : normalizedTemplateError.code,
+          message,
+          {
+            phase: 'template-runtime-name-resolution',
+            status: normalizedTemplateError.status,
+            invalidFields: normalizedTemplateError.invalidFields,
+            validationErrors: normalizedTemplateError.validationErrors,
+          },
+        );
+        return null;
+      }
     }
-    const liquidMatrixError = getLiquidMatrixParameterError(params);
-    if (liquidMatrixError) {
-      setError(liquidMatrixError);
-      setWorkflow(prev => ({
-        ...prev,
-        error: liquidMatrixError,
-        currentStep: liquidMatrixError,
-      }));
-      return null;
-    }
-    const requestBody = buildReplaceManualSimulationParametersBody(params);
+
+    const requestBlocker = getReplaceManualSimulationParametersBlocker(resolvedParams);
+    const requestBody = requestBlocker
+      ? null
+      : buildReplaceManualSimulationParametersBody(resolvedParams);
     if (!requestBody) {
-      setError('공식 입력 템플릿을 선택한 뒤 파라미터를 저장해주세요.');
-      setWorkflow(prev => ({
-        ...prev,
-        stage: 'draft',
-        error: '공식 입력 템플릿을 선택한 뒤 파라미터를 저장해주세요.',
-        currentStep: '공식 입력 템플릿을 선택한 뒤 파라미터를 저장해주세요.',
-      }));
-      return;
+      const blocker: {
+        code: string;
+        message: string;
+        details?: Record<string, unknown>;
+      } = requestBlocker ?? {
+        code: 'PARAMETER_SAVE_REQUEST_BODY_UNAVAILABLE',
+        message: '파라미터 저장 요청 본문을 생성하지 못했습니다.',
+      };
+      console.error('[ParameterSave] blocked', {
+        ...blocker,
+        phase: 'request-body',
+        simulationId: workflow.simulationId,
+      });
+      showParameterSaveBlockedError(blocker.code, blocker.message, {
+        ...blocker.details,
+        phase: 'request-body',
+        simulationId: workflow.simulationId,
+      });
+      return null;
     }
 
     const releaseSessionMutationLock = acquireSessionMutationLock(workflow.chatSessionId);
@@ -4184,13 +4246,47 @@ export function Simulation2Page({
     setParameterSaveErrorDetails(null);
     setParameterConflictAlert(null);
 
+    let saveRequestPhase = 'ensure-simulation';
     try {
       const simulationId = await ensureManualSimulation();
-      if (!simulationId || !isCurrentParameterOperation()) return null;
+      if (!simulationId) {
+        console.error('[ParameterSave] blocked', {
+          code: 'PARAMETER_SAVE_SIMULATION_ID_UNAVAILABLE',
+          phase: 'ensure-simulation',
+          message: '파라미터를 저장할 simulation ID를 확보하지 못했습니다.',
+        });
+        showParameterSaveBlockedError(
+          'PARAMETER_SAVE_SIMULATION_ID_UNAVAILABLE',
+          '파라미터를 저장할 simulation ID를 확보하지 못했습니다.',
+          { phase: 'ensure-simulation' },
+        );
+        return null;
+      }
+      if (!isCurrentParameterOperation()) {
+        console.error('[ParameterSave] blocked', {
+          code: 'PARAMETER_SAVE_OPERATION_STALE',
+          phase: 'ensure-simulation',
+          simulationId,
+          message: 'PUT 호출 전에 session 또는 simulation이 변경되었습니다.',
+        });
+        return null;
+      }
       let simDetail: SimulationDetail;
       try {
+        saveRequestPhase = 'put';
+        console.info('[ParameterSave] PUT dispatch', {
+          simulationId,
+          inputTemplate: requestBody.inputTemplate,
+          parameterCount: requestBody.parameters.length,
+        });
         simDetail = await replaceManualSimulationParameters(simulationId, requestBody);
         if (!isCurrentParameterOperation()) {
+          console.error('[ParameterSave] response ignored', {
+            code: 'PARAMETER_SAVE_RESPONSE_STALE',
+            phase: 'put-response',
+            simulationId,
+            message: 'PUT 응답 전에 session 또는 simulation이 변경되었습니다.',
+          });
           setSimulationListRefreshKey(k => k + 1);
           return null;
         }
@@ -4201,12 +4297,13 @@ export function Simulation2Page({
         }
         const initialNormalized = normalizeApiError(initialError);
         if (initialNormalized.category !== 'conflict') throw initialError;
-        if (initialNormalized.retryable === false) throw initialError;
+        if (initialNormalized.retryable !== true) throw initialError;
 
         // input-preview lazy migration and another full-snapshot writer can
         // finish between the editor's last detail read and this PUT. Re-read
         // authoritative state and retry this idempotent full replacement once.
         // A running Job is the only backend execution state that blocks edits.
+        saveRequestPhase = 'conflict-reconciliation';
         const [latestSimulation, { items: latestJobs }] = await Promise.all([
           getSimulation(simulationId),
           readSimulationJobs(simulationId),
@@ -4237,6 +4334,12 @@ export function Simulation2Page({
           throw initialError;
         }
 
+        console.info('[ParameterSave] PUT retry', {
+          simulationId,
+          code: initialNormalized.code,
+          reason: 'server-explicitly-retryable-conflict',
+        });
+        saveRequestPhase = 'put-retry';
         simDetail = await replaceManualSimulationParameters(simulationId, requestBody);
         if (!isCurrentParameterOperation()) {
           setSimulationListRefreshKey(k => k + 1);
@@ -4244,7 +4347,7 @@ export function Simulation2Page({
         }
       }
       const savedParams = getEditableCanonicalSimulationParameters(simDetail.parameters)
-        ?? cloneEditableParams(params);
+        ?? cloneEditableParams(resolvedParams);
 
       appliedEditableParamsRef.current = cloneEditableParams(savedParams);
       setEditableParams(savedParams);
@@ -4272,14 +4375,48 @@ export function Simulation2Page({
 
       setIsEditing(false);
       setParameterSaveErrorDetails(null);
+      console.info('[ParameterSave] PUT success', {
+        simulationId,
+        status: simDetail.status,
+      });
     } catch (err: unknown) {
       if (!isCurrentParameterOperation()) {
+        console.error('[ParameterSave] failure ignored', {
+          code: 'PARAMETER_SAVE_OPERATION_STALE',
+          phase: 'request-failure',
+          message: '저장 요청 실패를 처리하기 전에 session 또는 simulation이 변경되었습니다.',
+        });
         setSimulationListRefreshKey(k => k + 1);
         return null;
       }
       const normalized = normalizeApiError(err);
-      const errorDetails = toWorkflowErrorDetails(err);
-      setError(normalized.userMessage);
+      const failureCode = normalized.code === 'UNKNOWN_ERROR'
+        ? 'PARAMETER_SAVE_UNEXPECTED_ERROR'
+        : normalized.code;
+      const failureMessage = normalized.code === 'UNKNOWN_ERROR' && err instanceof Error
+        ? err.message
+        : normalized.userMessage;
+      console.error('[ParameterSave] failed', {
+        code: failureCode,
+        status: normalized.status,
+        phase: saveRequestPhase,
+        message: failureMessage,
+        invalidFields: normalized.invalidFields,
+        validationErrors: normalized.validationErrors,
+        diagnostics: normalized.diagnostics,
+      });
+      const errorDetails = toWorkflowErrorDetails(
+        normalized.code === 'UNKNOWN_ERROR'
+          ? {
+              code: failureCode,
+              message: failureMessage,
+              details: {
+                errorName: err instanceof Error ? err.name : typeof err,
+              },
+            }
+          : err,
+      );
+      setError(failureMessage);
       setParameterSaveErrorDetails(errorDetails);
       if (normalized.category === 'conflict') {
         parameterConflictReturnFocusRef.current = document.activeElement instanceof HTMLElement
@@ -4294,7 +4431,7 @@ export function Simulation2Page({
       setWorkflow(prev => ({
         ...prev,
         stage: normalized.category === 'conflict' ? prev.stage : 'draft',
-        error: normalized.userMessage,
+        error: failureMessage,
         errorDetails,
         currentStep: normalized.userTitle,
       }));
@@ -4308,9 +4445,12 @@ export function Simulation2Page({
     clearParameterDraft,
     clearRecentSimulationFile,
     ensureManualSimulation,
+    loadSimulationInputTemplate,
     readSimulationJobs,
     monitorActiveJob,
+    showParameterSaveBlockedError,
     workflow.chatSessionId,
+    workflow.simulationId,
   ]);
 
   const getCurrentRunReviewSnapshot = useCallback(() => serializeSnapshot({
@@ -4332,10 +4472,6 @@ export function Simulation2Page({
 
   const hasActiveJob = isWorkflowJobActive(workflow.jobStatus, workflow.stage);
   const isParameterEditorBusy = isParameterWorkPending;
-  const isParameterSaveWorkflowPending = isJobSubmissionUncertain
-    || isChatMessagePending
-    || isRunRequestPending
-    || isRunReviewVerifying;
   const beginRunRequest = useCallback(() => {
     if (runRequestLockRef.current) return null;
     const generation = runOperationGenerationRef.current + 1;
@@ -5131,20 +5267,71 @@ export function Simulation2Page({
 
   const handleSaveParameters = useCallback(async () => {
     const canEditCurrentParameters = canEditSimulationParameters(workflow.jobStatus);
-    if (
-      !editableParams
-      || isParameterSaveWorkflowPending
-      || isParameterEditorBusy
-      || !canEditCurrentParameters
-    ) return;
+    console.info('[ParameterSave] click', {
+      simulationId: workflow.simulationId,
+      jobStatus: workflow.jobStatus,
+      hasEditableParameters: !!editableParams,
+      isParameterEditorBusy,
+    });
+    if (!editableParams) {
+      console.error('[ParameterSave] blocked', {
+        code: 'PARAMETER_SAVE_EDITABLE_PARAMETERS_REQUIRED',
+        phase: 'click-handler',
+        message: '저장할 편집 파라미터가 없습니다.',
+      });
+      showParameterSaveBlockedError(
+        'PARAMETER_SAVE_EDITABLE_PARAMETERS_REQUIRED',
+        '저장할 편집 파라미터가 없습니다.',
+        { phase: 'click-handler' },
+      );
+      return;
+    }
+    if (parameterSaveLockTokenRef.current !== null) return;
+    if (isParameterEditorBusy) {
+      console.error('[ParameterSave] blocked', {
+        code: 'PARAMETER_SAVE_ALREADY_PENDING',
+        phase: 'click-handler',
+        message: '다른 파라미터 작업이 완료될 때까지 저장할 수 없습니다.',
+      });
+      showParameterSaveBlockedError(
+        'PARAMETER_SAVE_ALREADY_PENDING',
+        '다른 파라미터 작업이 완료될 때까지 저장할 수 없습니다.',
+        { phase: 'click-handler' },
+      );
+      return;
+    }
+    if (!canEditCurrentParameters) {
+      console.error('[ParameterSave] blocked', {
+        code: 'PARAMETER_SAVE_RUNNING_JOB_LOCK',
+        phase: 'click-handler',
+        jobStatus: workflow.jobStatus,
+        message: '실행 중인 Job이 현재 파라미터 snapshot을 사용하고 있습니다.',
+      });
+      showParameterSaveBlockedError(
+        'PARAMETER_SAVE_RUNNING_JOB_LOCK',
+        '실행 중인 Job이 현재 파라미터 snapshot을 사용하고 있습니다.',
+        { phase: 'click-handler', jobStatus: workflow.jobStatus },
+      );
+      return;
+    }
 
-    await updateSimulationParameters(editableParams);
+    const saveLockToken = Symbol('parameter-save');
+    parameterSaveLockTokenRef.current = saveLockToken;
+
+    try {
+      await updateSimulationParameters(editableParams);
+    } finally {
+      if (parameterSaveLockTokenRef.current === saveLockToken) {
+        parameterSaveLockTokenRef.current = null;
+      }
+    }
   }, [
     editableParams,
     isParameterEditorBusy,
-    isParameterSaveWorkflowPending,
+    showParameterSaveBlockedError,
     updateSimulationParameters,
     workflow.jobStatus,
+    workflow.simulationId,
   ]);
 
   // ---------- Derived state ----------
@@ -5180,12 +5367,10 @@ export function Simulation2Page({
     && !isSelectedPaneElectricPotentialLoading;
 
   const canEditCurrentParameters = canEditSimulationParameters(workflow.jobStatus);
-  const canSaveParameters = !isParameterSaveWorkflowPending && canEditCurrentParameters;
-  const parameterSaveBlockedReason = isParameterSaveWorkflowPending
-    ? t('simulation2.parameters.saveBlockedPending')
-    : !canEditCurrentParameters
-      ? t('simulation2.parameters.saveBlockedRunning')
-      : undefined;
+  const canSaveParameters = canEditCurrentParameters;
+  const parameterSaveBlockedReason = !canEditCurrentParameters
+    ? t('simulation2.parameters.saveBlockedRunning')
+    : undefined;
   const parameterCompositionValidationError = useMemo(() => (
     editableParams
       ? validateWeightFractionLiterals(
@@ -5822,6 +6007,24 @@ export function Simulation2Page({
     || workflow.stage === 'queued'
     || workflow.stage === 'running';
   const workflowContextError = workflow.errorDetails ?? workflow.error ?? error;
+  const workbenchActionError = runReviewError
+    ? {
+        code: 'SIMULATION_RUN_REVIEW_ERROR',
+        message: runReviewError,
+      }
+    : workflow.errorDetails
+      ?? parameterSaveErrorDetails
+      ?? (workflow.error
+        ? {
+            code: 'WORKFLOW_ACTION_ERROR',
+            message: workflow.error,
+          }
+        : error
+          ? {
+              code: 'WORKBENCH_ACTION_ERROR',
+              message: error,
+            }
+          : null);
 
   // 편집 중인 case 와 일치하는 template 상세만 기본값 출처로 쓴다.
   const currentTemplateDetail: SimulationInputTemplateDetail | null =
@@ -6504,6 +6707,7 @@ export function Simulation2Page({
       </div>
     </PfmWorkbenchLayout>
     </VtkRequestCacheProvider>
+    <WorkbenchActionErrorPopup error={workbenchActionError} />
     <AlertDialog
       open={!!parameterConflictAlert}
       onOpenChange={(open) => {

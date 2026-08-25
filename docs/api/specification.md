@@ -406,6 +406,7 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 - `X-New-Access-Token` response header가 있으면 현재 access token을 교체한다.
 - 401은 login/refresh endpoint를 제외하고 refresh 후 원 요청 1회 재시도한다.
 - public request는 token과 refresh pipeline을 사용하지 않는다.
+- `/simulation2` 보호 guard가 기본 login 경로로 이동할 때는 현재의 내부 `pathname + search + hash`를 검증한 뒤 `next`로 보존한다. 외부 origin이거나 login 자체를 가리키는 값은 폐기하고 기본 내부 경로를 사용한다.
 
 ### Response decode
 
@@ -438,6 +439,7 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 - POST가 `202`로 수락된 pending과 복원된 pending은 message 목록을 즉시 한 번 조회한 뒤 3초 간격으로 순차 조회한다. 첫 authoritative message snapshot이 준비되면 URL session 복원 중이어도 이 주기를 시작하며, session/simulation detail 요청과 분리해 동반 resource가 지연되어도 후속 message GET을 계속한다. User 또는 assistant message에 `status=pending`이 남아 있는 동안 조회하고, 모든 message가 terminal이면 polling을 중단한 뒤 session과 linked simulation을 한 번 갱신한다. 복원이 아직 끝나지 않았다면 이 related-resource refresh는 복원 완료 직후로 넘긴다.
 - Session detail과 message 목록은 독립적으로 적용한다. 두 요청을 동시에 시작하더라도 message success handler는 detail 요청의 settle을 기다리지 않고 현재 generation/session/mutation revision을 확인한 즉시 화면 snapshot과 pending UI를 게시한다. Detail 요청이 실패해도 성공한 message 목록을 폐기하지 않으며, message mutation revision보다 오래된 복원/refresh snapshot은 게시하지 않는다. Stale transport callback의 확인용 GET도 UI snapshot을 직접 게시하지 않고 현재 restore 이후 fresh refresh로 넘긴다.
 - 기존 session에서는 현재 session ID의 첫 fresh message 목록 조회가 성공한 뒤에만 composer를 연다. 이 authoritative baseline이 없으면 과거 동일-content row와 새 전송을 안전하게 구분할 수 없으므로 전송하지 않는다. 생성 직후 비어 있음이 확정된 session은 즉시 baseline이 준비된 것으로 취급하며, 60초 one-shot session marker로 URL hydration 한 번에만 이 사실을 전달한다.
+- Message feedback `PUT /api/v1/chat-sessions/{sessionId}/messages/{messageId}/feedback`은 message identity별 ref single-flight로 호출한다. 같은 message의 연속 LIKE/DISLIKE를 병행하지 않고, session/message가 바뀐 뒤 도착한 응답은 현재 선택 state를 갱신하지 않는다.
 
 ### Job monitor HTTP polling adapter
 
@@ -520,6 +522,7 @@ UTF-8 `AA_PFM_input.TXT` 원문을 읽는다. 전체 upstream field/status/error
 - 사용자 표시 이름은 API의 non-null `parameterLabel`을 우선하고, label이 없으면 별도의
   canonical `inputName -> friendly name` Map과 indexed family 규칙을 사용한다. 이 Map은
   표시 전용이며 API identity, field inventory, PUT payload에는 사용하지 않는다.
+- Parameters 저장 owner는 render state와 독립적인 in-flight token을 PUT dispatch 전에 확보해 동일 화면의 빠른 반복 입력이 두 번의 저장 요청을 만들지 못하게 한다. 완료 callback은 자신의 token이 여전히 현재 operation일 때만 lock을 해제한다.
 
 ### AA_PFM_input.txt 변환 adapter
 
@@ -584,7 +587,7 @@ Result HTTP API와 browser vtk.js를 사용한다. 전체 upstream field/status/
   `0..total_timesteps-1`로 합성하지 않는다.
 - 선택 label의 `GET .../timesteps/{timestep}/content` manifest를 읽고, 같은
   `content_version`으로 1-based chunk를 요청한다. Chunk의 content type, byte range,
-  content version, 번호와 총 개수를 검증한 뒤 root PVTR과 VTR piece를 browser에서 복원한다.
+  content version, 번호와 총 개수를 검증한 뒤 root PVTR과 VTR piece를 browser에서 복원한다. Chunk worker는 한 snapshot당 동시 HTTP 요청을 최대 2개로 제한하고 번호 순서의 byte range로만 stream을 확정한다.
 - owning Job이 `submitted|pending|running`이면 timestep metadata를 10초마다 polling한다.
   `total_timesteps`가 바뀌지 않으면 기존 label catalog를 재사용하고, 늘어난 경우에만 비용이 큰
   files pagination을 다시 읽는다. Job terminal 전환 시 진행 중 요청 뒤 final fresh read 한 번을
@@ -740,7 +743,39 @@ browser vtk.js만 사용한다.
 같은 변경에서 구현한다. 백엔드 endpoint가 존재한다는 이유만으로 adapter나 백그라운드 호출만
 추가하지 않는다.
 
+### CMS 전체 목록 수집 adapter
+
+`lib/api/cms.ts`의 `collectAllCmsRecords`와 `collectAllCmsAssets`는 endpoint/DTO 변환과 public adapter 계약을 유지한다. Page loader를 주입받아 page shape/ID 검증, first-page confirmation, consistency-only 1회 재순회와 `CMS_PAGINATION_INCOMPLETE` 매핑을 수행하는 내부 순회 owner는 `lib/api/cmsStableTraversal.ts`다. Offset pagination의 부분 결과는 정상 목록으로 게시하지 않는다.
+
+- 모든 response의 `page`, `size`, `total`, 해당 page의 exact item 수와 양의 safe-integer unique record/asset ID를 검증한다.
+- 최초 `total`이 100 page의 client safety cap을 넘으면 추가 page를 순회하지 않고 consistency mismatch로 처리한다.
+- 전체 page를 순차 수집한 뒤 같은 size로 page 1을 다시 읽어 total과 ID 순서가 최초 page와 같은지 확인한다.
+- 순회 중 mutation으로 consistency가 깨지면 전체 순회를 한 번만 다시 시작한다.
+- 두 번째 pass도 불완전하면 `CMS_PAGINATION_INCOMPLETE`, status `502`, `details.retryable=false`를 반환하며 수집한 부분 배열은 버린다. 화면의 명시적 재조회가 새 pass를 시작한다.
+- Abort, network와 upstream API 오류는 consistency mismatch로 바꾸거나 내부 재순회하지 않고 원본 그대로 전달한다.
+
+### Feedback 전체 목록 수집 adapter
+
+`lib/api/feedbackForms.ts`의 전체 form/row collector는 각 응답을 런타임에서 검증한 완전한 snapshot만 게시한다.
+
+- 최초 응답의 `total`을 고정하고 모든 page의 requested `page`/`size`, 동일 `total`, exact item 수를 검증한다.
+- Form은 non-empty unique `formId`, row는 non-empty unique `rowId`가 있어야 한다.
+- Page size 100, 최대 50 page를 넘거나 metadata/ID가 불일치하면 부분 배열을 버리고 `FEEDBACK_PAGINATION_INCOMPLETE`, status `502`, `details.retryable=false`로 실패한다.
+- 이 오류 뒤에는 `lib/queryPolicies.ts`가 cached error code를 확인해 window focus, network reconnect와 route remount의 자동 재순회를 막으며 화면의 명시적 새로고침만 새 순회를 시작한다. Network/5xx 등 다른 오류의 정상 remount 복구는 유지한다.
+
+### EmailJS contact client
+
+`lib/contactEmailClient.ts`는 공개 `/contact` form의 외부 EmailJS SDK 경계다.
+
+- 설정: `NEXT_PUBLIC_EMAILJS_SERVICE_ID`, `NEXT_PUBLIC_EMAILJS_TEMPLATE_ID`, `NEXT_PUBLIC_EMAILJS_PUBLIC_KEY`가 모두 필요하다.
+- Request source: browser `HTMLFormElement`의 `from_name`, `from_email`, `subject`, `message` field. UI가 required/email 형식을 먼저 검증한다.
+- Success: SDK promise가 resolve되면 UI가 form을 reset하고 localized success를 표시한다.
+- Failure: SDK 원문이나 provider 내부 정보는 UI로 전달하지 않고 `ContactEmailClientError`로 매핑한다. UI는 입력을 보존하고 수동 재시도 안내만 표시한다.
+- 같은 form의 진행 중 전송은 component ref lock으로 한 번만 dispatch한다. 자동 retry는 수행하지 않는다.
+
 ### Retry classification
+
+`app/providers.tsx`의 QueryClient 기본 `retry`는 `shouldRetryApiRequest`를 사용한다. 아래 retryable 분류만 최대 2회 재시도하며, query가 자신의 `retry`를 명시하면 해당 정책이 공통 기본값을 대체한다.
 
 | 입력 | Retryable |
 | --- | --- |

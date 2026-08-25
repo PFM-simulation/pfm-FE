@@ -202,6 +202,8 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.jobLog.currentJob': 'Current Job',
     'simulation2.jobLog.refresh': 'Refresh Job log',
     'simulation2.jobLog.resize': 'Resize the Job log panel',
+    'simulation2.jobLog.refreshDescription': 'The Lab server log loads automatically when a job is selected.',
+    'simulation2.jobLog.retry': 'Try again',
     'simulation2.jobLog.loading': 'Loading the Lab server log...',
     'simulation2.jobLog.loadingOlder': 'Loading earlier log lines...',
     'simulation2.jobLog.loadingOlderFailed': 'Earlier logs could not be loaded.',
@@ -214,6 +216,8 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.jobLog.section': 'Section',
     'simulation2.jobLog.revision': 'Revision',
     'simulation2.jobLog.total': 'Loaded',
+    'simulation2.jobLog.notFound': 'The first Lab server log section is not available yet.',
+    'simulation2.jobLog.currentSection': 'Current log section',
     'simulation2.jobLog.linesUnit': ' lines',
     'simulation2.jobLog.content': 'Lab server log content',
     'simulation2.jobLog.empty': 'No logs have been generated yet.',
@@ -752,7 +756,7 @@ const translations: Record<Language, Record<string, string>> = {
     'contact.form.send': 'Send Message',
     'contact.form.sending': 'Sending...',
     'contact.success': 'Message sent successfully!',
-    'contact.fail': 'Failed to send message:',
+    'contact.fail': 'The message could not be sent. Your input is still here; please try again shortly.',
     'contact.addr.dept': 'School of Materials Science & Engineering',
     'contact.addr.building': 'Kookmin University Engineering building Room 443',
     'contact.addr.street': '77 Jeongneung-ro, Seongbuk-gu, Seoul, 02707, Korea',
@@ -977,6 +981,8 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.jobLog.currentJob': '현재 작업',
     'simulation2.jobLog.refresh': '작업 로그 새로고침',
     'simulation2.jobLog.resize': '작업 로그 패널 크기 조절',
+    'simulation2.jobLog.refreshDescription': '작업을 선택하면 랩서버 로그를 자동으로 불러옵니다.',
+    'simulation2.jobLog.retry': '다시 시도',
     'simulation2.jobLog.loading': '랩서버 로그를 불러오는 중입니다...',
     'simulation2.jobLog.loadingOlder': '이전 로그를 더 불러오는 중입니다...',
     'simulation2.jobLog.loadingOlderFailed': '이전 로그를 불러오지 못했습니다.',
@@ -989,6 +995,8 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.jobLog.section': '섹션',
     'simulation2.jobLog.revision': '리비전',
     'simulation2.jobLog.total': '불러온 로그',
+    'simulation2.jobLog.notFound': '첫 번째 랩서버 로그 구간이 아직 생성되지 않았습니다.',
+    'simulation2.jobLog.currentSection': '현재 로그 구간',
     'simulation2.jobLog.linesUnit': '줄',
     'simulation2.jobLog.content': '랩서버 로그 내용',
     'simulation2.jobLog.empty': '아직 생성된 로그가 없습니다.',
@@ -1527,7 +1535,7 @@ const translations: Record<Language, Record<string, string>> = {
     'contact.form.send': '전송하기',
     'contact.form.sending': '전송 중...',
     'contact.success': '메시지가 성공적으로 전송되었습니다!',
-    'contact.fail': '전송 실패:',
+    'contact.fail': '메시지를 전송하지 못했습니다. 입력 내용은 유지되었습니다. 잠시 후 다시 시도해 주세요.',
 
     'contact.addr.dept': '국민대학교 신소재공학부',
     'contact.addr.building': '공학관 443호',
@@ -1581,15 +1589,31 @@ const defaultLanguageContext: LanguageContextType = {
   t: (key: string) => translations.en[key] ?? key,
 };
 
+const LANGUAGE_STORAGE_KEY = 'app-language';
+
+function readStoredLanguage(): Language | null {
+  try {
+    const saved = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    return saved === 'en' || saved === 'ko' ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+function persistLanguage(language: Language): void {
+  try {
+    window.localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
+  } catch {
+    // The in-memory preference remains usable when browser storage is unavailable.
+  }
+}
+
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [language, setLanguage] = useState<Language>('en');
 
   useEffect(() => {
-    // 클라이언트에서만 localStorage 접근
-    const saved = localStorage.getItem('app-language');
-    if (saved === 'en' || saved === 'ko') {
-      setLanguage(saved);
-    }
+    const saved = readStoredLanguage();
+    if (saved) setLanguage(saved);
   }, []);
 
   useEffect(() => {
@@ -1598,7 +1622,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
   const setLanguageValue = useCallback((lang: Language) => {
     setLanguage(lang);
-    localStorage.setItem('app-language', lang);
+    persistLanguage(lang);
   }, []);
 
   const toggleLanguage = useCallback(() => {

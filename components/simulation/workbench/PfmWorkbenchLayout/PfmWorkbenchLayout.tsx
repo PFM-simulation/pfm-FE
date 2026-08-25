@@ -1357,8 +1357,6 @@ export function PfmWorkbenchLayout({
       position: 'absolute',
       insetInlineStart: compactSidebarToggleAnchor.insetInlineStart,
       insetBlockStart: compactSidebarToggleAnchor.insetBlockStart,
-      width: compactSidebarToggleAnchor.width,
-      height: compactSidebarToggleAnchor.height,
     };
   }, [compactSidebarToggleAnchor, isCompactLayout]);
 
@@ -1474,7 +1472,7 @@ export function PfmWorkbenchLayout({
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className={cn('h-11 w-11 shrink-0', styles.panelToggle)}
+                  className={styles.panelToggle}
                   data-pfm-sidebar-toggle="drawer"
                   style={compactSidebarToggleStyle}
                   onClick={() => setIsSidebarOpen(false)}
@@ -1583,7 +1581,7 @@ export function PfmWorkbenchLayout({
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className={cn('h-11 w-11 shrink-0', styles.panelToggle)}
+                  className={styles.panelToggle}
                   onClick={() => setIsContextOpen(false)}
                   title={t('simulation2.layout.rightClose')}
                   aria-label={t('simulation2.layout.rightClose')}
