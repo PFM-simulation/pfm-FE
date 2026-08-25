@@ -189,6 +189,7 @@ export function AdminPage3() {
     selectedSimulationId,
     selectedJobId,
     selectedResultId,
+    selectedVisualizationId,
     requestPage,
     requestSize,
     replaceQuery,
@@ -704,10 +705,11 @@ export function AdminPage3() {
       selectedSimulationId,
       selectedJobId,
       selectedResultId,
+      selectedVisualizationId,
     });
     previousSimulationIdRef.current = selectedSimulationId;
     if (correction) replaceQuery(correction);
-  }, [selectedSimulationId, selectedJobId, selectedResultId, replaceQuery]);
+  }, [selectedSimulationId, selectedJobId, selectedResultId, selectedVisualizationId, replaceQuery]);
 
   useEffect(() => {
     setSelectedFieldName('');

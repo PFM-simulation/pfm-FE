@@ -19,7 +19,20 @@ import type { VisualizationPreparationState } from './workflowTypes';
 
 export const VISUALIZATION_READINESS_POLL_INTERVAL_MS = 3_000;
 
-const INITIAL_VISUALIZATION_PREPARATION_STATE: VisualizationPreparationState = {
+type VisualizationSessionPreparationState = Omit<VisualizationPreparationState, 'phase'> & {
+  phase:
+    | 'idle'
+    | 'creating'
+    | 'initializing'
+    | 'retrying'
+    | 'ready'
+    | 'uncertain'
+    | 'failed'
+    | 'cancelled';
+  attempt: number;
+};
+
+const INITIAL_VISUALIZATION_PREPARATION_STATE: VisualizationSessionPreparationState = {
   phase: 'idle',
   resultId: null,
   attempt: 0,
@@ -83,13 +96,15 @@ export function useVisualizationSession() {
   const foregroundOperationIdRef = useRef<number | null>(null);
   const controllersByOperationRef = useRef(new Map<number, AbortController>());
   const identitiesByOperationRef = useRef(new Map<number, ActiveVisualizationSessionIdentity>());
-  const [preparationState, setPreparationState] = useState<VisualizationPreparationState>(
+  const [preparationState, setPreparationState] = useState<VisualizationSessionPreparationState>(
     INITIAL_VISUALIZATION_PREPARATION_STATE,
   );
 
   const updateForegroundPreparationState = useCallback((
     operationId: number,
-    update: (current: VisualizationPreparationState) => VisualizationPreparationState,
+    update: (
+      current: VisualizationSessionPreparationState,
+    ) => VisualizationSessionPreparationState,
   ) => {
     if (foregroundOperationIdRef.current !== operationId) return;
     setPreparationState(update);

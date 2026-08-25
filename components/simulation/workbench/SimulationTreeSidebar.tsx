@@ -79,6 +79,7 @@ interface SimulationTreeSidebarProps {
   simulationRefreshKey?: number;
   jobResultRefreshKey?: number;
   actionsDisabled?: boolean;
+  sessionMutationLockedIds?: ReadonlySet<string>;
   visualizationSelectionDisabled?: boolean;
   optimisticallyDeletingSessionId?: string | null;
   isOptimisticSessionDeletePending?: boolean;
@@ -255,6 +256,7 @@ function SimulationTreeSidebarContent({
   simulationRefreshKey,
   jobResultRefreshKey,
   actionsDisabled = false,
+  sessionMutationLockedIds = new Set<string>(),
   visualizationSelectionDisabled,
   optimisticallyDeletingSessionId = null,
   isOptimisticSessionDeletePending = false,
@@ -397,7 +399,7 @@ function SimulationTreeSidebarContent({
       return next;
     });
 
-    // The selected Simulation has the page-level WebSocket/polling owner. An
+    // The selected Simulation has the page-level HTTP polling owner. An
     // expanded non-current Simulation has no other Lab synchronization owner,
     // so its local list refresh must request an upstream sync itself.
     const request = (async () => {
@@ -1115,12 +1117,21 @@ function SimulationTreeSidebarContent({
               const isEditingSession = editingSessionId === node.id;
               const isDeletingSession = deletingSessionId === node.id;
               const isRenamingSession = renamingSessionId === node.id;
+              const isSessionMutationLocked = sessionMutationLockedIds.has(node.id);
               const isSessionActionPending = actionsDisabled
                 || isDeletingSession
                 || isRenamingSession;
               const disableSessionSelect = isSessionActionPending;
-              const disableRename = isSessionActionPending || !sessionSummary || !!deleteTarget;
-              const disableDelete = isSessionActionPending || !sessionSummary || isEditingSession || !!renamingSessionId || isOptimisticSessionDeletePending;
+              const disableRename = isSessionActionPending
+                || isSessionMutationLocked
+                || !sessionSummary
+                || !!deleteTarget;
+              const disableDelete = isSessionActionPending
+                || isSessionMutationLocked
+                || !sessionSummary
+                || isEditingSession
+                || !!renamingSessionId
+                || isOptimisticSessionDeletePending;
               const rowRenameError = renameError?.sessionId === node.id ? renameError.message : null;
               const rowRenameErrorId = `pfm-session-rename-error-${encodeURIComponent(node.id)}`;
               return (
@@ -1170,7 +1181,12 @@ function SimulationTreeSidebarContent({
                           size="icon"
                           className="h-9 w-9 shrink-0 text-[var(--pfm-primary,#1d4ed8)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                           onClick={() => void saveRename(sessionSummary)}
-                          disabled={isRenamingSession || actionsDisabled || isDeletingSession}
+                          disabled={
+                            isRenamingSession
+                            || actionsDisabled
+                            || isDeletingSession
+                            || isSessionMutationLocked
+                          }
                           title={t('simulation2.sidebar.saveTitle')}
                         >
                           {isRenamingSession ? (
@@ -1487,12 +1503,6 @@ function SimulationTreeJob({
   const meta = JOB_STATUS_META[job.status];
   const StatusIcon = meta.Icon;
   const canCancel = job.status === 'submitted' || job.status === 'pending' || job.status === 'running';
-  const canSelect = !!onSelectJob && !actionsDisabled;
-  const selectTitle = canSelect
-    ? t('simulation2.sidebar.selectJob')
-    : actionsDisabled
-      ? t('simulation2.sidebar.selectionPending')
-      : t('simulation2.sidebar.selectJobUnavailable');
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(job.title);
   const [isSavingTitle, setIsSavingTitle] = useState(false);
