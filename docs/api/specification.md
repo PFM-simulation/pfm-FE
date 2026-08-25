@@ -546,9 +546,18 @@ UTF-8 `AA_PFM_input.TXT` 원문을 읽는다. 전체 upstream field/status/error
   nullable label fallback으로 새 category Map에 삽입한다. 비어 있지 않은 category는 Map
   순서의 가로 스크롤 하위 tablist를 구성하고 선택한 category의 입력만 표시한다. 추가·삭제된
   항목은 다음 응답에서 자동 반영하고 알려지지 않은 family도 미분류 그룹에 보존해 렌더링한다.
+- Current dictionary에서 label이 nullable인 family는 canonical `inputName` 의미로 분류한다.
+  `ANTITRAPPING_PH*`는 Phase-Field, `MAX_DRVF_PH*`·`[IJK]NUCL*`·
+  `TERMINATION_MATRIX_FRACTION`은 Nucleation, `THETA*_[XYZ]*`는 Grains,
+  `[IJK]M`은 Domain & Grid, `MSTEP_MAX`는 Process Conditions, EBSD/RAW/PPM
+  output control은 Output Configuration에 둔다. 이 규칙은 API field inventory나 PUT
+  identity를 복제하지 않으며, 여전히 알 수 없는 새 family만 미분류에 남긴다.
 - 사용자 표시 이름은 API의 non-null `parameterLabel`을 우선하고, label이 없으면 별도의
   canonical `inputName -> friendly name` Map과 indexed family 규칙을 사용한다. 이 Map은
   표시 전용이며 API identity, field inventory, PUT payload에는 사용하지 않는다.
+- Parameters 입력 UI는 사용자 표시 이름을 label로 유지하면서 각 입력 바로 아래에 canonical
+  DTO `inputName`을 작은 보조 텍스트로 노출한다. 반복 parameter를 하나의 입력으로 합치면
+  포함된 `inputName` 전체를 API 응답 순서대로 표시하며 identity나 전송 payload는 변경하지 않는다.
 - Parameters 저장 owner는 render state와 독립적인 in-flight token을 PUT dispatch 전에 확보해 동일 화면의 빠른 반복 입력이 두 번의 저장 요청을 만들지 못하게 한다. 완료 callback은 자신의 token이 여전히 현재 operation일 때만 lock을 해제한다.
 
 ### AA_PFM_input.txt 변환 adapter

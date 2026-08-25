@@ -684,8 +684,12 @@ export function ParameterPanel({
 
                         if (isListParameter) {
                           const inputId = `${groupId}-list`;
+                          const dtoInputNamesId = `${inputId}-dto-input-names`;
                           const descriptionId = `${inputId}-description`;
                           const validationMessageId = `${inputId}-validation`;
+                          const dtoInputNames = parameterNameGroup.parameters
+                            .map(({ parameter }) => parameter.inputName)
+                            .join(', ');
                           const invalidParameters = parameterNameGroup.parameters.filter(({
                             originalIndex,
                           }) => validationParameterIndexes.has(originalIndex));
@@ -775,13 +779,19 @@ export function ParameterPanel({
                                 )}
                                 aria-invalid={isBackendInvalid || undefined}
                                 aria-describedby={isBackendInvalid
-                                  ? `${descriptionId} ${validationMessageId}`
-                                  : descriptionId}
+                                  ? `${dtoInputNamesId} ${descriptionId} ${validationMessageId}`
+                                  : `${dtoInputNamesId} ${descriptionId}`}
                                 className={cn(
                                   'h-9 text-sm [@media(pointer:coarse)]:h-11',
                                   isBackendInvalid && 'border-destructive focus-visible:ring-destructive',
                                 )}
                               />
+                              <p
+                                id={dtoInputNamesId}
+                                className="break-all font-mono text-[0.625rem] leading-4 text-[var(--pfm-text-muted,#94a3b8)]"
+                              >
+                                DTO: {dtoInputNames}
+                              </p>
                               <p
                                 id={descriptionId}
                                 className="text-[0.6875rem] leading-4 text-[var(--pfm-text-muted,#64748b)]"
@@ -817,6 +827,7 @@ export function ParameterPanel({
 
                         const { parameter, originalIndex } = firstParameter;
                         const inputId = `${fieldIdPrefix}-parameter-${originalIndex}`;
+                        const dtoInputNameId = `${inputId}-dto-input-name`;
                         const descriptionId = `${inputId}-description`;
                         const validationMessageId = `${inputId}-validation`;
                         const isBackendInvalid = validationParameterIndexes.has(originalIndex);
@@ -858,13 +869,19 @@ export function ParameterPanel({
                               )}
                               aria-invalid={isBackendInvalid || undefined}
                               aria-describedby={isBackendInvalid
-                                ? `${descriptionId} ${validationMessageId}`
-                                : (showDefaultHint ? descriptionId : undefined)}
+                                ? `${dtoInputNameId} ${showDefaultHint ? `${descriptionId} ` : ''}${validationMessageId}`
+                                : `${dtoInputNameId}${showDefaultHint ? ` ${descriptionId}` : ''}`}
                               className={cn(
                                 'h-9 text-sm [@media(pointer:coarse)]:h-11',
                                 isBackendInvalid && 'border-destructive focus-visible:ring-destructive',
                               )}
                             />
+                            <p
+                              id={dtoInputNameId}
+                              className="break-all font-mono text-[0.625rem] leading-4 text-[var(--pfm-text-muted,#94a3b8)]"
+                            >
+                              DTO: {parameter.inputName}
+                            </p>
                             {showDefaultHint && (
                               <p
                                 id={descriptionId}

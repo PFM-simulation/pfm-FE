@@ -141,8 +141,12 @@ export function PeriodicTableCompositionEditor({
     originalIndex,
   }) => {
     const value = getEffectiveValue(parameter, parameterDefaults);
-    if (!value) return [{ value: null, originalIndex }];
-    return splitLegacyListValue(value).map(item => ({ value: item, originalIndex }));
+    if (!value) return [{ value: null, originalIndex, inputName: parameter.inputName }];
+    return splitLegacyListValue(value).map(item => ({
+      value: item,
+      originalIndex,
+      inputName: parameter.inputName,
+    }));
   }).slice(0, activeCompositionCount ?? undefined);
   const seenElementKeys = new Set<string>();
   const uniqueSelectedElementParameters = selectedElementParameters.flatMap((entry) => {
@@ -164,6 +168,7 @@ export function PeriodicTableCompositionEditor({
       isBase: selectedIndex === 0,
       composition: compositionParameter?.value ?? null,
       compositionOriginalIndex: compositionParameter?.originalIndex ?? null,
+      compositionInputName: compositionParameter?.inputName ?? null,
     };
   });
   const selectedSymbols = selectedEntries.map(entry => entry.symbol);
@@ -448,6 +453,7 @@ export function PeriodicTableCompositionEditor({
                 || (entry.compositionOriginalIndex !== null
                   && invalidParameterIndexes.has(entry.compositionOriginalIndex));
               const inputId = `alloy-composition-${index}`;
+              const dtoInputNameId = `${inputId}-dto-input-name`;
               return (
                 <div
                   key={`${entry.symbol}-${index}`}
@@ -503,6 +509,9 @@ export function PeriodicTableCompositionEditor({
                         aria-label={language === 'ko'
                           ? `${entry.symbol} 조성`
                           : `${entry.symbol} composition`}
+                        aria-describedby={entry.compositionInputName
+                          ? dtoInputNameId
+                          : undefined}
                         aria-invalid={isInvalid || undefined}
                         placeholder={language === 'ko' ? '예: 0.005, 0.5%, 5e-3' : 'e.g. 0.005, 0.5%, 5e-3'}
                         disabled={disabled || compositionParameters.length === 0}
@@ -524,6 +533,14 @@ export function PeriodicTableCompositionEditor({
                           isInvalid && 'border-destructive focus-visible:ring-destructive',
                         )}
                       />
+                      {entry.compositionInputName && (
+                        <p
+                          id={dtoInputNameId}
+                          className="break-all font-mono text-[0.625rem] leading-4 text-[var(--pfm-text-muted,#94a3b8)]"
+                        >
+                          DTO: {entry.compositionInputName}
+                        </p>
+                      )}
                     </div>
                   )}
                   <button
