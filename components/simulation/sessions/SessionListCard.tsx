@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import {
   type ChatSessionSummary,
+  type ChatSessionDeletionType,
   type DeleteChatSessionResponse,
   type UpdateChatSessionResponse,
 } from '@/lib/api/chatSessions';
@@ -88,12 +89,14 @@ export function SessionListCard({
     clearSearch();
   }, [clearSearch]);
 
-  const handleConfirmDelete = useCallback(async () => {
+  const handleConfirmDelete = useCallback(async (
+    deletionType: ChatSessionDeletionType,
+  ) => {
     if (!deleteTarget) return;
 
     const target = deleteTarget;
     setDeleteTarget(null);
-    const response = await deleteSession(target);
+    const response = await deleteSession(target, deletionType);
     if (response) {
       onDeleted?.(target, response);
     }

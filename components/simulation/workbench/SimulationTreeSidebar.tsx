@@ -42,6 +42,7 @@ import {
 } from '@/components/ui/select';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import {
+  type ChatSessionDeletionType,
   type ChatSessionSummary,
   type DeleteChatSessionResponse,
   type UpdateChatSessionResponse,
@@ -1020,21 +1021,23 @@ function SimulationTreeSidebarContent({
       }
     }
   };
-  const confirmDelete = async () => {
+  const confirmDelete = async (deletionType: ChatSessionDeletionType) => {
     if (!deleteTarget) return;
 
     const target = deleteTarget;
     setDeleteTarget(null);
     onDeleteSessionStarted?.(target);
-    const response = await deleteSession(target);
+    const response = await deleteSession(target, deletionType);
     if (response) {
       // Avoid pairing the parent refresh-key update with direct child reloads.
       if (onDeletedSession) {
         onDeletedSession(target, response);
       } else {
         refreshCurrentPage();
-        void refreshSimulations();
-        void refreshJobs();
+        if (response.deletedSimulationCount > 0) {
+          void refreshSimulations();
+          void refreshJobs();
+        }
       }
     } else {
       onDeleteSessionFailed?.(target);
@@ -1491,7 +1494,7 @@ function SimulationTreeSidebarContent({
           if (returnTarget?.isConnected && !returnTarget.disabled) returnTarget.focus();
           else newSessionButtonRef.current?.focus();
         }}
-        onConfirm={() => void confirmDelete()}
+        onConfirm={(deletionType) => void confirmDelete(deletionType)}
       />
       <BulkSessionDeleteDialog
         open={isBulkDeleteDialogOpen}

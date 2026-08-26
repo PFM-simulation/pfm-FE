@@ -31,6 +31,7 @@ import {
   deleteChatSession,
   saveChatMessageFeedback,
   updateChatSession,
+  type ChatSessionDeletionType,
   type ChatMessageFeedbackType,
   type ChatSessionSummary,
   type DeleteChatSessionResponse,
@@ -224,7 +225,9 @@ function ChatPanelHeader({
     }
   };
 
-  const confirmDeleteSession = async () => {
+  const confirmDeleteSession = async (
+    deletionType: ChatSessionDeletionType,
+  ) => {
     if (!deleteTarget || pendingAction === 'delete') return;
 
     const target = deleteTarget;
@@ -233,7 +236,7 @@ function ChatPanelHeader({
     setPendingAction('delete');
     setErrorMessage(null);
     try {
-      const response = await deleteChatSession(target.sessionId);
+      const response = await deleteChatSession(target.sessionId, deletionType);
       onDeletedSession(target, response);
     } catch (error) {
       onDeleteSessionFailed(target);
@@ -352,7 +355,7 @@ function ChatPanelHeader({
           if (returnTarget && !returnTarget.disabled) returnTarget.focus();
           else document.getElementById('simulation-chat-message')?.focus();
         }}
-        onConfirm={() => void confirmDeleteSession()}
+        onConfirm={(deletionType) => void confirmDeleteSession(deletionType)}
       />
     </CardHeader>
   );

@@ -10,6 +10,7 @@ import {
 import {
   deleteChatSession,
   listChatSessions,
+  type ChatSessionDeletionType,
   type ChatSessionSummary,
   type DeleteChatSessionResponse,
   type ListChatSessionsResponse,
@@ -29,6 +30,7 @@ export interface BulkChatSessionDeleteFailure {
 }
 
 export interface BulkChatSessionDeleteResult {
+  deletionType: ChatSessionDeletionType;
   deleted: BulkChatSessionDeleteSuccess[];
   failed: BulkChatSessionDeleteFailure[];
 }
@@ -48,11 +50,13 @@ interface UseBulkChatSessionDeletionResult {
   loadPage: (targetPage: number) => Promise<ListChatSessionsResponse | null>;
   deleteSessions: (
     targets: readonly ChatSessionSummary[],
+    deletionType: ChatSessionDeletionType,
   ) => Promise<BulkChatSessionDeleteResult>;
   reset: () => void;
 }
 
 const EMPTY_DELETE_RESULT: BulkChatSessionDeleteResult = {
+  deletionType: 'soft',
   deleted: [],
   failed: [],
 };
@@ -173,9 +177,13 @@ export function useBulkChatSessionDeletion(): UseBulkChatSessionDeletionResult {
 
   const deleteSessions = useCallback(async (
     targets: readonly ChatSessionSummary[],
+    deletionType: ChatSessionDeletionType,
   ): Promise<BulkChatSessionDeleteResult> => {
     if (deleteLockRef.current || targets.length === 0) {
-      return EMPTY_DELETE_RESULT;
+      return {
+        ...EMPTY_DELETE_RESULT,
+        deletionType,
+      };
     }
 
     deleteLockRef.current = true;
@@ -195,7 +203,10 @@ export function useBulkChatSessionDeletion(): UseBulkChatSessionDeletionResult {
         if (mountedRef.current) setDeletingSessionId(session.sessionId);
 
         try {
-          const response = await deleteChatSession(session.sessionId);
+          const response = await deleteChatSession(
+            session.sessionId,
+            deletionType,
+          );
           deleted.push({ session, response });
         } catch (error) {
           failed.push({
@@ -223,7 +234,7 @@ export function useBulkChatSessionDeletion(): UseBulkChatSessionDeletionResult {
         await loadPage(nextPage);
       }
 
-      return { deleted, failed };
+      return { deletionType, deleted, failed };
     } finally {
       deleteLockRef.current = false;
       if (mountedRef.current) {

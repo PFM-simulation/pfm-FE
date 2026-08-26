@@ -248,8 +248,8 @@ Frontend browser storage에는 관계형 FK가 없다. 논리 관계만 다음�
 
 | From | To | Cardinality | Delete behavior | Notes |
 | --- | --- | --- | --- | --- |
-| chat draft key | PFM chat session ID | 0..1 draft / session | session delete 시 UI가 draft 정리 | DB FK 아님 |
-| parameter draft key | PFM simulation ID | 0..1 draft / simulation | save/delete/select flow에서 정리 | DB FK 아님 |
+| chat draft key | PFM chat session ID | 0..1 draft / session | soft/hard session delete 성공 시 UI가 draft 정리 | DB FK 아님 |
+| parameter draft key | PFM simulation ID | 0..1 draft / simulation | save 또는 soft/hard session delete 성공 시 정리 | DB FK 아님 |
 | uncertain Job marker | PFM simulation ID | 0..1 marker / simulation | reconciliation 후 제거 | 성공 resource 아님 |
 | recent file | simulation/result/file ID | 최대 1개 global recent item | 새 item으로 교체 | 참조 무결성 없음 |
 

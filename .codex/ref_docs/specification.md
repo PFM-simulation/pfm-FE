@@ -870,13 +870,13 @@ Error:
 ## DELETE /api/v1/chat-sessions/{sessionId}
 
 설명:
-대화 세션과 세션에 종속된 채팅 기록, 시뮬레이션, 실행 작업, 실행 이벤트, 결과, 시각화 로컬 레코드를 물리 삭제한다. 삭제 전 세션에 종속된 각 실행 작업의 랩서버 결과 삭제 API를 호출해 실제 output/result 파일을 먼저 삭제한다.
+쿼리의 삭제 방식에 따라 대화 세션을 표시 삭제하거나 물리 삭제한다. `soft`는 DB의 세션 삭제 여부만 갱신하고 하위 로컬 데이터와 랩서버 데이터를 모두 보존한다. `hard`는 기존 동작대로 세션에 종속된 로컬 레코드를 물리 삭제하고, 그 전에 각 실행 작업의 랩서버 결과 삭제 API를 호출해 실제 output/result 파일을 정리한다.
 
 Request Path:
 - `sessionId` (`string`, required): 대화 세션 UUID
 
 Request Query:
-- 없음
+- `deletionType` (`string`, optional, enum `soft|hard`, default `hard`): `soft`는 표시 삭제, `hard`는 영구 삭제
 
 Request Body:
 - 없음
@@ -909,9 +909,27 @@ Response `200 OK`:
 }
 ```
 
+`deletionType=soft` 응답 예시:
+
+```json
+{
+  "sessionId": "session-uuid",
+  "status": "soft_deleted",
+  "deletedSessionCount": 0,
+  "deletedMessageCount": 0,
+  "deletedMessageFeedbackCount": 0,
+  "deletedSimulationCount": 0,
+  "deletedJobCount": 0,
+  "deletedJobEventCount": 0,
+  "deletedResultCount": 0,
+  "deletedVisualizationCount": 0,
+  "labResultDeletions": []
+}
+```
+
 Response Fields:
 - `sessionId`: 삭제 요청 대상 대화 세션 UUID
-- `status`: 삭제 처리 상태, 현재 값 `deleted`
+- `status`: 삭제 처리 상태. 표시 삭제는 `soft_deleted`, 물리 삭제는 `deleted`
 - `deletedSessionCount`: 삭제된 `chat_sessions` 건수
 - `deletedMessageCount`: 삭제된 `chat_messages` 건수
 - `deletedMessageFeedbackCount`: 삭제된 `chat_message_feedbacks` 건수
@@ -930,9 +948,13 @@ Response Fields:
 
 현재 구현 규칙:
 - 삭제 대상 세션은 기존 워크벤치 접근 검증을 통과해야 한다.
-- 세션에 종속된 `submitted`, `pending`, `running` Job은 저장된 `labJobId`로 랩서버 상태를 먼저 조회한다. 랩서버가 `404`를 반환하면 DB에만 남은 고아 Job으로 판정해 세션 삭제를 차단하지 않는다.
-- 활성 Job의 랩서버 Simulation이 존재하거나 `labJobId`가 없어 원격 부재를 확인할 수 없으면 `409`를 반환한다. 상태 조회의 연결 실패·timeout·malformed 응답도 고아로 추정하지 않고 로컬 데이터를 보존한다.
-- 랩서버 결과 삭제는 로컬 DB 삭제보다 먼저 수행한다.
+- `deletionType`을 생략하면 기존 호출과 동일하게 `hard`로 처리한다.
+- `soft`는 `chat_sessions.is_deleted=true`와 `updated_at`만 갱신한다. 하위 행 삭제, 활성 Job 상태 조회, 랩서버 HTTP 호출을 수행하지 않으며 모든 삭제 건수는 `0`, `labResultDeletions`는 빈 배열이다.
+- 표시 삭제된 세션은 일반 세션 목록·상세·메시지 및 새 메시지/시뮬레이션 연결 대상에서 제외된다. 같은 `soft` 요청은 멱등 성공하며, 이후 `hard` 요청으로 영구 삭제할 수 있다.
+- 아래 활성 Job 및 랩서버 삭제 규칙은 `hard`에만 적용한다.
+- `hard`에서 세션에 종속된 `submitted`, `pending`, `running` Job은 저장된 `labJobId`로 랩서버 상태를 먼저 조회한다. 랩서버가 `404`를 반환하면 DB에만 남은 고아 Job으로 판정해 세션 삭제를 차단하지 않는다.
+- `hard`에서 활성 Job의 랩서버 Simulation이 존재하거나 `labJobId`가 없어 원격 부재를 확인할 수 없으면 `409`를 반환한다. 상태 조회의 연결 실패·timeout·malformed 응답도 고아로 추정하지 않고 로컬 데이터를 보존한다.
+- `hard`의 랩서버 결과 삭제는 로컬 DB 삭제보다 먼저 수행한다.
 - 랩서버 결과 삭제 경로는 최신 Lab Server 계약에 따라 `DELETE /api/v1/users/{userUuid}/simulations/{labJobId}/outputs` 를 우선 사용한다. 배포 차이가 있으면 `DELETE /api/v1/users/{userUuid}/simulations/{labJobId}/results`, `DELETE /api/v1/pfm/users/{userUuid}/simulations/{labJobId}/outputs`, `DELETE /api/v1/pfm/users/{userUuid}/simulations/{labJobId}/results` 를 순서대로 후보로 사용한다.
 - 활성 Job 상태 조회에서 랩서버 작업이 이미 없다는 `404`가 확인되면 해당 Job의 결과 DELETE를 생략하고 `status=not_found`로 기록한 뒤 로컬 삭제를 계속한다. 터미널 Job의 결과 DELETE가 `404`인 경우에도 같은 no-op 규칙을 적용한다.
 - 랩서버가 `409` 를 반환하면 로컬 삭제를 수행하지 않고 `409` 를 반환한다.
@@ -944,8 +966,9 @@ Status Code:
 - `401`: 인증 실패
 - `403`: 접근 권한 없음
 - `404`: 세션 없음
-- `409`: 랩서버에 존재하는 활성 작업, 원격 부재를 확인할 수 없는 `labJobId` 없는 활성 작업, 또는 랩서버 결과 삭제가 불가능한 상태
-- `502`: 랩서버 활성 작업 존재 확인 또는 결과 삭제 호출 실패
+- `409`: `hard` 요청에서 랩서버에 존재하는 활성 작업, 원격 부재를 확인할 수 없는 `labJobId` 없는 활성 작업, 또는 랩서버 결과 삭제가 불가능한 상태
+- `422`: `deletionType` 값 오류
+- `502`: `hard` 요청의 랩서버 활성 작업 존재 확인 또는 결과 삭제 호출 실패
 
 Error:
 - `UNAUTHORIZED`: 인증 실패

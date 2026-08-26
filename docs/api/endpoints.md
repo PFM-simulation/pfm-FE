@@ -54,7 +54,7 @@
 | GET | `/api/v1/chat-sessions` | PFM auth | Chat session 목록/검색 |
 | GET | `/api/v1/chat-sessions/{sessionId}` | PFM auth | Chat session 상세 |
 | PATCH | `/api/v1/chat-sessions/{sessionId}` | PFM auth | Chat session title 수정 |
-| DELETE | `/api/v1/chat-sessions/{sessionId}` | PFM auth | Session과 연결 resource 삭제 |
+| DELETE | `/api/v1/chat-sessions/{sessionId}` | PFM auth | `deletionType=soft|hard`에 따른 Session 표시 삭제 또는 영구 삭제 |
 | GET | `/api/v1/chat-sessions/{sessionId}/messages` | PFM auth | 메시지 목록 |
 | POST | `/api/v1/chat-sessions/{sessionId}/messages` | PFM auth | `pending` 메시지 수락(`202`), Worker 결과는 GET polling으로 조회 |
 | PUT | `/api/v1/chat-sessions/{sessionId}/messages/{messageId}/feedback` | PFM auth | Assistant message 평가 저장 |
