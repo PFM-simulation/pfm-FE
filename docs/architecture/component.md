@@ -98,20 +98,21 @@ Simulation2Page
 
 | 모듈 | 소유 책임 |
 | --- | --- |
-| `Simulation2Page.tsx` | 선택된 session/simulation/job/result와 direct viewer를 하나의 workflow로 조정하고, 좌측 Simulation/Job 선택 또는 Result 탭 진입 시 대상 completed Result를 조회해 viewer view state에 반영한다. Visualization Result 후보와 명시 선택은 공유 Result snapshot에서 파생하며 현재 session·Simulation identity로 범위를 제한한다. Job 로그의 명시 선택은 Result/monitor 선택과 분리한다 |
+| `Simulation2Page.tsx` | 선택된 session/simulation/job/result와 direct viewer를 하나의 workflow로 조정한다. URL session 복원에서는 linked Simulation을 Job 목록 조회 identity로 먼저 연결하되, 같은 generation의 Job snapshot이 준비될 때까지 실행 stage와 오류를 공개하지 않고 최종 상태를 한 번에 반영한다. 좌측 Simulation/Job 선택 또는 Result 탭 진입 시 대상 completed Result를 조회해 viewer view state에 반영한다. Visualization Result 후보와 명시 선택은 공유 Result snapshot에서 파생하며 현재 session·Simulation identity로 범위를 제한한다. Job 로그의 명시 선택은 Result/monitor 선택과 분리한다 |
 | `WorkbenchTabs.tsx` | Chat/Parameters/Results 최상위 탭과 Parameters/Results 2차 내비게이션의 조립·접근성 경계를 소유한다. Parameters/Results에서는 1차 inset rail, 한 단계 밝은 2차 rail, 흰 content surface의 3단 표면을 사용한다. 활성 1차 탭은 2차 rail에, 활성 2차 탭은 하위 content에 같은 색과 곡면으로 연결한다 |
 | `workflowTypes.ts` | 화면 workflow view model과 stage enum |
 | `workflowMappers.ts` | backend simulation/job status를 workflow로 변환 |
 | `workflowHelpers.ts` | 저장 가능 조건, error/warning 표시 모델, HTTP monitor polling/backoff 상수 |
 | `chatMessageState.ts` | API message DTO를 UI message view model로 변환하고 authoritative snapshot과 optimistic message를 server/client identity로 병합 |
 | `useChatMessageOperations.ts` | session별 `{clientMessageId, phase, knownServerMessageIds}` operation과 authoritative pending session 집합을 소유하고 draft/message reconciliation을 수행 |
-| `useChatSessions.ts` | sidebar session 목록, pagination과 단건 mutation reconciliation의 단일 조회 owner. 외부 refresh/invalidation은 현재 표시 page를 재검증하고 검색 조건 전환만 page 1로 초기화한다 |
-| `useBulkChatSessionDeletion.ts` | 다중 삭제 modal 전용 session page 조회와 단건 DELETE의 순차 조합을 소유한다. 삭제를 자동 재시도하거나 병렬화하지 않고 session별 성공·실패 및 진행 상태를 내부 service result로 집계한 뒤 modal 목록을 한 번 재검증 |
+| `useChatSessions.ts` | sidebar session 목록, pagination과 삭제 방식이 명시된 단건 mutation reconciliation의 단일 조회 owner. 외부 refresh/invalidation은 현재 표시 page를 재검증하고 검색 조건 전환만 page 1로 초기화한다 |
+| `useBulkChatSessionDeletion.ts` | 다중 삭제 modal 전용 session page 조회와 동일 `soft|hard` 방식의 단건 DELETE 순차 조합을 소유한다. 삭제를 자동 재시도하거나 병렬화하지 않고 session별 성공·실패 및 진행 상태를 내부 service result로 집계한 뒤 modal 목록을 한 번 재검증 |
 | `useSimulationList.ts` | sidebar용 simulation summary catalog와 pagination의 단일 조회 owner. Optional `status` query를 모든 page에 적용하고 다른 상태가 섞인 응답은 게시하지 않음 |
-| `useSimulationJobResults.ts` | 선택 simulation의 Job/Result 목록 단일 owner. Active simulation 선택에서는 초기 Result 조회를 생략하고, Job 복원·목록 UI가 같은 Job snapshot을 사용하며, terminal availability는 같은 Result snapshot에서 현재 Job ID에 속한 completed Result로만 판정 |
+| `useSimulationJobResults.ts` | 선택 simulation의 Job/Result 목록 단일 owner. Active simulation 선택에서는 초기 Result 조회를 생략하고, Job 복원·목록 UI가 같은 generation-scoped Job snapshot을 사용한다. 초기 복원 중 Job 조회가 실패하면 부분 Simulation 상태를 최종 실행 상태로 낮추지 않고 오류 snapshot을 유지하며 명시적 refresh가 같은 owner에서 복원을 재개한다. Terminal availability는 같은 Result snapshot에서 현재 Job ID에 속한 completed Result로만 판정 |
 | `useJobMonitorSession.ts` | 3초마다 Job events `sync=true` 후 detail `sync=false`를 읽는 연속 HTTP polling, terminal bounded convergence, cleanup과 stale response 방지 |
 | `SimulationTreeSidebar.tsx` | session 아래 Simulation/Job 선택과 completed Result 열기 intent를 page에 전달하고 다중 삭제 modal 진입 버튼을 조립한다. 새로고침·새 세션 control 아래의 색상 status dropdown은 `useSimulationList`의 서버 필터 결과와 `linkedSimulationId`를 결합해 현재 page session을 필터링·정렬한다. API endpoint와 삭제/VTK request lifecycle은 직접 소유하지 않는다 |
-| `BulkSessionDeleteDialog.tsx` | sidebar와 분리된 page 목록에서 checkbox 선택을 page 간 보존하고, 선택 목록 재확인과 exact `삭제` 입력을 요구하는 2단계 modal UI를 소유한다. 삭제 진행 중에는 닫기와 재진입을 막고 일부 실패 시 실패 session과 사유를 남겨 명시적으로 다시 시도할 수 있게 함 |
+| `SessionDeletionTypeSelector.tsx` | 단일·다중 삭제 dialog가 공유하는 `soft` 표시 삭제와 `hard` 영구 삭제의 의미·선택 표현. API 호출과 삭제 lifecycle은 소유하지 않음 |
+| `BulkSessionDeleteDialog.tsx` | sidebar와 분리된 page 목록에서 checkbox 선택을 page 간 보존하고, 선택 집합 전체에 적용할 `soft|hard` 방식을 재확인하는 2단계 modal UI를 소유한다. `hard`만 exact `영구 삭제` 입력을 요구하며, 일부 실패 시 실패 session과 사유 및 선택 방식을 남겨 명시적으로 다시 시도할 수 있게 함 |
 | `ChatPanel.tsx` | chat message 입력/전송/feedback, assistant 응답 대기와 assistant message의 `pending|completed|failed` 상태를 표시. Composer는 현재 LLM message 요청 중에만 잠기며 active Job monitor의 loading 상태와 독립적으로 동작 |
 | `ContextPanelSection.tsx` | VS Code Explorer를 기준으로 한 우측 sidebar 전용 평면형 disclosure. 왼쪽 chevron, full-width section header, keyboard toggle과 `aria-expanded/controls`를 제공하고 닫힌 content도 mount한 채 `hidden`으로만 전환해 draft, 실행 요청과 VTK portal 상태를 보존한다. Stable preference key로 마지막 open 상태를 복원함 |
 | `ContextInformationDisclosure.tsx` | 우측 sidebar의 technical resource identity를 기본 비노출 상태로 유지하고, 비버튼 `i` 아이콘의 hover 또는 keyboard focus에서 접근 가능한 UUID 미리보기 tooltip으로 표시 |
