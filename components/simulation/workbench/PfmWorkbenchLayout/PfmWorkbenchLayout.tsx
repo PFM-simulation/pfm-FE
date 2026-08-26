@@ -754,7 +754,13 @@ export function PfmWorkbenchLayout({
   ]);
 
   const updateWorkbenchHeight = useCallback((height: number) => {
-    setWorkbenchHeight(normalizeWorkbenchHeight(height));
+    const nextHeight = normalizeWorkbenchHeight(height);
+
+    // Apply the root height immediately during the drag. All workbench rows,
+    // including the mounted Chat view and the Job Log dock, then reflow from
+    // the same container instead of waiting for a nested panel to resize.
+    workbenchSectionRef.current?.style.setProperty('--pfm-workbench-height', `${nextHeight}px`);
+    setWorkbenchHeight(nextHeight);
   }, []);
 
   const handleWorkbenchHeightPointerDown = useCallback((event: PointerEvent<HTMLButtonElement>) => {
@@ -1587,6 +1593,7 @@ export function PfmWorkbenchLayout({
           aria-valuetext={workbenchHeight === null
             ? t('simulation2.layout.heightAuto')
             : `${renderedWorkbenchHeight || workbenchHeight}px`}
+          data-pfm-workbench-height-resize="true"
           onPointerDown={handleWorkbenchHeightPointerDown}
           onPointerMove={handleWorkbenchHeightPointerMove}
           onPointerUp={handleWorkbenchHeightPointerEnd}

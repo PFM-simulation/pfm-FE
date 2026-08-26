@@ -590,22 +590,48 @@ async function readErrorBody(res: Response): Promise<ApiErrorBody> {
     parsed = null;
   }
 
-  if (parsed && typeof parsed === 'object' && 'error' in parsed) {
-    return parsed as ApiErrorBody;
+  const parsedRecord = isRecord(parsed) ? parsed : null;
+  const errorRecord = parsedRecord && isRecord(parsedRecord.error)
+    ? parsedRecord.error
+    : null;
+  const serverMessage = [
+    errorRecord?.message,
+    parsedRecord?.message,
+    parsedRecord?.Message,
+    typeof parsedRecord?.detail === 'string' ? parsedRecord.detail : null,
+  ].find((value): value is string => (
+    typeof value === 'string' && value.trim().length > 0
+  ))?.trim();
+
+  if (
+    errorRecord
+    && typeof errorRecord.message === 'string'
+    && errorRecord.message.trim().length > 0
+  ) {
+    return {
+      error: {
+        code: typeof errorRecord.code === 'string' && errorRecord.code.trim()
+          ? errorRecord.code
+          : 'UNKNOWN_ERROR',
+        message: errorRecord.message.trim(),
+        details: isRecord(errorRecord.details) ? errorRecord.details : undefined,
+      },
+    };
   }
 
-  if (res.status === 422 && parsed && typeof parsed === 'object' && 'detail' in parsed) {
-    return createValidationErrorBodyFromFastApiDetail((parsed as { detail?: unknown }).detail);
+  if (res.status === 422 && parsedRecord && 'detail' in parsedRecord) {
+    const validationError = createValidationErrorBodyFromFastApiDetail(parsedRecord.detail);
+    if (serverMessage) validationError.error.message = serverMessage;
+    return validationError;
   }
 
   return {
     error: {
-      code: 'UNKNOWN_ERROR',
-      message: `요청 실패 (HTTP ${res.status})`,
-      details:
-        parsed && typeof parsed === 'object'
-          ? (parsed as Record<string, unknown>)
-          : undefined,
+      code: typeof parsedRecord?.code === 'string' && parsedRecord.code.trim()
+        ? parsedRecord.code
+        : 'UNKNOWN_ERROR',
+      message: serverMessage || `요청 실패 (HTTP ${res.status})`,
+      details: parsedRecord ?? undefined,
     },
   };
 }
