@@ -48,6 +48,7 @@ const DEFAULT_PANEL_HEIGHT = 280;
 const DEFAULT_MIN_PANEL_HEIGHT = 160;
 const DEFAULT_MAX_PANEL_HEIGHT = 720;
 const DEFAULT_KEYBOARD_RESIZE_STEP = 24;
+const MIN_REMAINING_WORKSPACE_HEIGHT = 160;
 
 function clampHeight(height: number, minHeight: number, maxHeight: number): number {
   return Math.min(Math.max(Math.round(height), minHeight), maxHeight);
@@ -96,12 +97,40 @@ export function WorkbenchBottomPanel({
     minHeight,
     maxHeight,
   ));
+  const [renderedMaxHeight, setRenderedMaxHeight] = useState(maxHeight);
   const [isResizing, setIsResizing] = useState(false);
   const isOpen = open ?? uncontrolledOpen;
 
   useEffect(() => {
-    setPanelHeight(currentHeight => clampHeight(currentHeight, minHeight, maxHeight));
+    const host = panelRef.current?.parentElement;
+    if (!host) {
+      setRenderedMaxHeight(maxHeight);
+      return undefined;
+    }
+
+    const reconcileMaxHeight = () => {
+      const hostHeight = host.getBoundingClientRect().height;
+      const availableHeight = Math.max(
+        minHeight,
+        Math.floor(hostHeight - MIN_REMAINING_WORKSPACE_HEIGHT),
+      );
+      setRenderedMaxHeight(Math.min(maxHeight, availableHeight));
+    };
+
+    reconcileMaxHeight();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', reconcileMaxHeight);
+      return () => window.removeEventListener('resize', reconcileMaxHeight);
+    }
+
+    const observer = new ResizeObserver(reconcileMaxHeight);
+    observer.observe(host);
+    return () => observer.disconnect();
   }, [maxHeight, minHeight]);
+
+  useEffect(() => {
+    setPanelHeight(currentHeight => clampHeight(currentHeight, minHeight, renderedMaxHeight));
+  }, [minHeight, renderedMaxHeight]);
 
   useEffect(() => {
     if (isOpen) return;
@@ -111,8 +140,14 @@ export function WorkbenchBottomPanel({
   }, [isOpen]);
 
   const updatePanelHeight = useCallback((nextHeight: number) => {
-    setPanelHeight(clampHeight(nextHeight, minHeight, maxHeight));
-  }, [maxHeight, minHeight]);
+    setPanelHeight(clampHeight(nextHeight, minHeight, renderedMaxHeight));
+  }, [minHeight, renderedMaxHeight]);
+
+  const ensurePanelOpen = useCallback(() => {
+    if (isOpen) return;
+    if (open === undefined) setUncontrolledOpen(true);
+    onOpenChange?.(true);
+  }, [isOpen, onOpenChange, open]);
 
   const handleOpenToggle = useCallback(() => {
     const nextIsOpen = !isOpen;
@@ -122,9 +157,8 @@ export function WorkbenchBottomPanel({
   }, [isOpen, onOpenChange, open]);
 
   const handleResizePointerDown = useCallback((event: PointerEvent<HTMLDivElement>) => {
-    if (!isOpen) return;
-
     event.preventDefault();
+    ensurePanelOpen();
     event.currentTarget.focus();
     event.currentTarget.setPointerCapture(event.pointerId);
     resizeDragRef.current = {
@@ -133,7 +167,7 @@ export function WorkbenchBottomPanel({
       startHeight: panelRef.current?.getBoundingClientRect().height || panelHeight,
     };
     setIsResizing(true);
-  }, [isOpen, panelHeight]);
+  }, [ensurePanelOpen, panelHeight]);
 
   const handleResizePointerMove = useCallback((event: PointerEvent<HTMLDivElement>) => {
     const dragState = resizeDragRef.current;
@@ -169,15 +203,16 @@ export function WorkbenchBottomPanel({
         nextHeight = minHeight;
         break;
       case 'End':
-        nextHeight = maxHeight;
+        nextHeight = renderedMaxHeight;
         break;
       default:
         return;
     }
 
     event.preventDefault();
+    ensurePanelOpen();
     updatePanelHeight(nextHeight);
-  }, [keyboardResizeStep, maxHeight, minHeight, panelHeight, updatePanelHeight]);
+  }, [ensurePanelOpen, keyboardResizeStep, minHeight, panelHeight, renderedMaxHeight, updatePanelHeight]);
 
   const panelStyle: BottomPanelStyle = {
     '--workbench-bottom-panel-height': `${panelHeight}px`,
@@ -193,16 +228,16 @@ export function WorkbenchBottomPanel({
     >
       <div
         className={styles.resizeHandle}
+        data-pfm-job-log-height-resize="true"
         role="separator"
         aria-label={resizeAriaLabel}
         aria-orientation="horizontal"
         aria-valuemin={minHeight}
-        aria-valuemax={maxHeight}
+        aria-valuemax={renderedMaxHeight}
         aria-valuenow={panelHeight}
         aria-valuetext={`${panelHeight}px`}
         aria-controls={contentId}
-        tabIndex={isOpen ? 0 : -1}
-        hidden={!isOpen}
+        tabIndex={0}
         onKeyDown={handleResizeKeyDown}
         onPointerDown={handleResizePointerDown}
         onPointerMove={handleResizePointerMove}
