@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { Eye, Loader2, RefreshCw, StopCircle } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
@@ -28,6 +29,7 @@ interface VisualizationResultSelectorProps {
   hasResultsError: boolean;
   visualizationPending: boolean;
   canCancelVisualizationPreparation: boolean;
+  secondaryAction?: ReactNode;
   disabled?: boolean;
   onSelectedResultChange: (resultId: string) => void;
   onOpenSelectedResult: () => void | Promise<void>;
@@ -48,6 +50,7 @@ export function VisualizationResultSelector({
   hasResultsError,
   visualizationPending,
   canCancelVisualizationPreparation,
+  secondaryAction = null,
   disabled = false,
   onSelectedResultChange,
   onOpenSelectedResult,
@@ -135,39 +138,42 @@ export function VisualizationResultSelector({
         )}
       </div>
 
-      {canCancelVisualizationPreparation ? (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className={styles.cancelButton}
-          title={t('simulation2.visualization.cancelPreparation')}
-          onClick={() => void onCancelVisualizationPreparation()}
-        >
-          <StopCircle className="mr-1.5 h-3.5 w-3.5" />
-          {t('simulation2.visualization.cancelPreparation')}
-        </Button>
-      ) : (
-        <Button
-          type="button"
-          size="sm"
-          className={styles.actionButton}
-          disabled={disabled || visualizationPending || !selectedOption || isCurrentResultSelected}
-          title={actionLabel}
-          onClick={() => void onOpenSelectedResult()}
-        >
-          {visualizationPending ? (
-            <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-          ) : isVisualizationActive ? (
-            <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-          ) : (
-            <Eye className="mr-1.5 h-3.5 w-3.5" />
-          )}
-          {visualizationPending
-            ? t('simulation2.visualization.requestPending')
-            : actionLabel}
-        </Button>
-      )}
+      <div className={styles.actionGroup}>
+        {canCancelVisualizationPreparation ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className={styles.cancelButton}
+            title={t('simulation2.visualization.cancelPreparation')}
+            onClick={() => void onCancelVisualizationPreparation()}
+          >
+            <StopCircle className="mr-1.5 h-3.5 w-3.5" />
+            {t('simulation2.visualization.cancelPreparation')}
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            size="sm"
+            className={styles.actionButton}
+            disabled={disabled || visualizationPending || !selectedOption || isCurrentResultSelected}
+            title={actionLabel}
+            onClick={() => void onOpenSelectedResult()}
+          >
+            {visualizationPending ? (
+              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+            ) : isVisualizationActive ? (
+              <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+            ) : (
+              <Eye className="mr-1.5 h-3.5 w-3.5" />
+            )}
+            {visualizationPending
+              ? t('simulation2.visualization.requestPending')
+              : actionLabel}
+          </Button>
+        )}
+        {secondaryAction}
+      </div>
     </div>
   );
 }
