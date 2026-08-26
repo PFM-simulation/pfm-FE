@@ -695,10 +695,10 @@ export function LoginPage() {
                   </CardDescription>
                 </CardHeader>
 
-                <CardContent className="space-y-0 p-0">
+                <CardContent className="space-y-0 bg-[#ffffff] p-0">
                   <form onSubmit={handleLogin} noValidate>
                     <div className="mb-[13px]">
-                      <Label htmlFor="userId" className="mb-[7px] block text-[12px] font-normal uppercase tracking-[0.07em] text-[#252a31]">
+                      <Label htmlFor="userId" className="mb-[7px] block text-[13px] font-normal uppercase tracking-[0.07em] text-[#252a31]">
                         아이디
                       </Label>
                       <Input
@@ -715,12 +715,12 @@ export function LoginPage() {
                         aria-invalid={Boolean(error)}
                         aria-describedby={error ? 'login-error' : undefined}
                         required
-                        className="min-h-11 h-auto rounded-[8px] border-[1.5px] border-[#e8eaf0] bg-[#f8f9fb] px-[14px] py-[11px] text-sm text-[#1f2937] shadow-none placeholder:text-[#aeb6c3] focus-visible:border-[#4f6ef7] focus-visible:bg-white focus-visible:ring-[3px] focus-visible:ring-[rgba(79,110,247,0.1)]"
+                        className="min-h-11 h-auto rounded-[8px] border-[1.5px] border-[#e8eaf0] bg-white px-[14px] py-[11px] text-sm text-[#1f2937] shadow-none placeholder:text-[#aeb6c3] focus-visible:border-[#4f6ef7] focus-visible:bg-white focus-visible:ring-[3px] focus-visible:ring-[rgba(79,110,247,0.1)]"
                       />
                     </div>
 
                     <div className="mb-[13px]">
-                      <Label htmlFor="password" className="mb-[7px] block text-[12px] font-normal uppercase tracking-[0.07em] text-[#252a31]">
+                      <Label htmlFor="password" className="mb-[7px] block text-[13px] font-normal uppercase tracking-[0.07em] text-[#252a31]">
                         비밀번호
                       </Label>
                       <Input
@@ -737,7 +737,7 @@ export function LoginPage() {
                         aria-invalid={Boolean(error)}
                         aria-describedby={error ? 'login-error' : undefined}
                         required
-                        className="min-h-11 h-auto rounded-[8px] border-[1.5px] border-[#e8eaf0] bg-[#f8f9fb] px-[14px] py-[11px] text-sm text-[#1f2937] shadow-none placeholder:text-[#aeb6c3] focus-visible:border-[#4f6ef7] focus-visible:bg-white focus-visible:ring-[3px] focus-visible:ring-[rgba(79,110,247,0.1)]"
+                        className="min-h-11 h-auto rounded-[8px] border-[1.5px] border-[#e8eaf0] bg-white px-[14px] py-[11px] text-sm text-[#1f2937] shadow-none placeholder:text-[#aeb6c3] focus-visible:border-[#4f6ef7] focus-visible:bg-white focus-visible:ring-[3px] focus-visible:ring-[rgba(79,110,247,0.1)]"
                       />
                     </div>
 
@@ -759,8 +759,8 @@ export function LoginPage() {
 
                   <div className="my-[22px] h-px bg-[#f3f4f6]" />
 
-                  <div className="rounded-[8px] border-[1.5px] border-[#e8eaf0] bg-[#f8f9fb] px-4 py-[14px]">
-                    <p className="mb-[5px] text-[12px] uppercase tracking-[0.07em] text-[#252a31]">
+                  <div className="rounded-[8px] border-[1.5px] border-[#e8eaf0] bg-white px-4 py-[14px]">
+                    <p className="mb-[5px] text-[13px] uppercase tracking-[0.07em] text-[#1b1d20]">
                       계정이 없으신가요?
                     </p>
                     <p className="text-[13px] font-light leading-[1.6] text-[#252a31]">
@@ -1118,10 +1118,10 @@ export function LoginPage() {
                         </DialogContent>
                       </Dialog>
                     </div>
-                  </div>
 
-                  <div className="mt-4 rounded-[8px] bg-slate-50 px-3 py-2 text-[13px] font-light leading-[1.6] text-[#252a31]">
-                    계정 또는 비밀번호 변경은 관리자에게 문의해 주세요.
+                    <div className="mt-4 rounded-[8px] px-3 py-2 text-[13px] font-light leading-[1.6] text-[#252a31]">
+                      계정 또는 비밀번호 변경은 관리자에게 문의해 주세요.
+                    </div>
                   </div>
                 </CardContent>
               </div>
