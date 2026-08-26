@@ -260,6 +260,8 @@ interface VisualizationResultTargetSelection {
   resultId: string;
 }
 
+type WorkflowSnapshotRestorePhase = 'idle' | 'loading' | 'error';
+
 function canonicalizeSnapshotValue(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonicalizeSnapshotValue);
   if (value !== null && typeof value === 'object') {
@@ -548,6 +550,12 @@ export function Simulation2Page({
   const [isSessionRestoring, setIsSessionRestoring] = useState(false);
   const isSessionRestoringRef = useRef(isSessionRestoring);
   isSessionRestoringRef.current = isSessionRestoring;
+  const [workflowSnapshotRestorePhase, setWorkflowSnapshotRestorePhase] =
+    useState<WorkflowSnapshotRestorePhase>('idle');
+  const workflowSnapshotRestorePhaseRef = useRef(workflowSnapshotRestorePhase);
+  workflowSnapshotRestorePhaseRef.current = workflowSnapshotRestorePhase;
+  const isWorkflowSnapshotRestoring = workflowSnapshotRestorePhase === 'loading';
+  const isWorkflowSnapshotUnresolved = workflowSnapshotRestorePhase !== 'idle';
   const [isParameterOperationPending, setIsParameterOperationPending] = useState(false);
   const [isParameterDraftHydrating, setIsParameterDraftHydrating] = useState(false);
   const isParameterWorkPending = isParameterOperationPending || isParameterDraftHydrating;
@@ -1588,6 +1596,7 @@ export function Simulation2Page({
     setWorkflow(INITIAL_WORKFLOW);
     setError(null);
     setIsSessionRestoring(false);
+    setWorkflowSnapshotRestorePhase('idle');
     parameterSaveLockTokenRef.current = null;
     setIsParameterOperationPending(false);
     setIsParameterDraftHydrating(false);
@@ -1689,6 +1698,7 @@ export function Simulation2Page({
     const restore = async () => {
       isSessionRestoringRef.current = true;
       setIsSessionRestoring(true);
+      setWorkflowSnapshotRestorePhase('idle');
       setError(null);
       setWorkflow({
         ...INITIAL_WORKFLOW,
@@ -1743,6 +1753,7 @@ export function Simulation2Page({
 
         // 2) No linked simulation → idle workflow
         if (!session.linkedSimulationId) {
+          setWorkflowSnapshotRestorePhase('idle');
           return;
         }
 
@@ -1758,6 +1769,22 @@ export function Simulation2Page({
           simulationId: sim.simulationId,
           simulationStatus: sim.status,
         };
+        const uncertainJobSubmission = uncertainJobSubmissions[sim.simulationId];
+        pendingJobRestoreRef.current = uncertainJobSubmission
+          ? {
+              kind: 'uncertain',
+              chatSessionId: session.sessionId,
+              simulationId: sim.simulationId,
+              restoredStage,
+              knownJobIds: uncertainJobSubmission.knownJobIds,
+            }
+          : {
+              kind: 'snapshot',
+              chatSessionId: session.sessionId,
+              simulationId: sim.simulationId,
+              restoredStage,
+            };
+        setWorkflowSnapshotRestorePhase(uncertainJobSubmission ? 'idle' : 'loading');
         setWorkflow({
           ...INITIAL_WORKFLOW,
           chatSessionId: session.sessionId,
@@ -1773,44 +1800,18 @@ export function Simulation2Page({
           missingFields: sim.missingFields || [],
           warnings: restoredWarnings,
           inputFileContent: null, // input-preview useEffect 가 다시 가져옴
-          stage: restoredStage,
-          currentStep: statusLabels[restoredStage] || '',
-          error: sim.status === 'failed'
-            ? '이전 시뮬레이션이 실패했습니다.'
-            : null,
+          stage: uncertainJobSubmission ? restoredStage : 'idle',
+          currentStep: uncertainJobSubmission
+            ? statusLabels[restoredStage] || ''
+            : statusLabels.idle,
+          error: null,
+          errorDetails: null,
         });
-        if (uncertainJobSubmissions[sim.simulationId]) {
-          pendingJobRestoreRef.current = {
-            kind: 'uncertain',
-            chatSessionId: session.sessionId,
-            simulationId: sim.simulationId,
-            restoredStage,
-            knownJobIds: uncertainJobSubmissions[sim.simulationId].knownJobIds,
-          };
-          return;
-        }
-
-        // 5) Status-based actions
-        // 'running' 시뮬은 잡 polling 만 재개해 진행 상태/이벤트를 따라간다.
-        // 완료 Result의 시각화 준비는 좌측 Simulation/Job 선택 또는 Result 진입이 시작한다.
-        if (sim.status === 'running' || sim.status === 'queued') {
-          pendingJobRestoreRef.current = {
-            kind: 'active',
-            chatSessionId: session.sessionId,
-            simulationId: sim.simulationId,
-            restoredStage,
-          };
-        } else if (sim.status === 'failed') {
-          setWorkflow(prev => ({
-            ...prev,
-            stage: 'failed',
-            error: '이전 시뮬레이션이 실패했습니다.',
-            currentStep: statusLabels.failed,
-          }));
-        }
-        // 'draft' / 'ready' / 'completed' → no further action; user edits or submits
+        if (uncertainJobSubmission) return;
       } catch (err: unknown) {
         if (!isCurrentRestore()) return;
+        pendingJobRestoreRef.current = null;
+        setWorkflowSnapshotRestorePhase('idle');
         if (normalizeApiError(err).status === 404 && loadedSession) {
           try {
             const latestSession = await getChatSession(initialSessionId);
@@ -1877,6 +1878,39 @@ export function Simulation2Page({
     ) return;
 
     const snapshot = currentJobsSnapshot;
+
+    if (
+      pending.kind === 'snapshot'
+      && (!snapshot || snapshot.simulationId !== pending.simulationId)
+    ) {
+      if (jobResults.jobsLoading) {
+        setWorkflowSnapshotRestorePhase('loading');
+        return;
+      }
+      if (jobResults.jobsError) {
+        const restoreError = {
+          code: 'WORKFLOW_RESTORE_ERROR',
+          message: jobResults.jobsError,
+          details: {
+            operation: 'restoreSimulationJobSnapshot',
+            retryable: true,
+          },
+        };
+        setWorkflowSnapshotRestorePhase('error');
+        setWorkflow(prev => prev.chatSessionId === pending.chatSessionId
+          && prev.simulationId === pending.simulationId
+          ? {
+              ...prev,
+              stage: 'idle',
+              currentStep: jobResults.jobsError,
+              error: jobResults.jobsError,
+              errorDetails: restoreError,
+            }
+          : prev);
+        return;
+      }
+      return;
+    }
 
     const applySubmissionUncertainty = () => {
       const uncertainMessage = t('simulation2.job.submissionUncertain');
@@ -2018,11 +2052,42 @@ export function Simulation2Page({
 
     pendingJobRestoreRef.current = null;
     const restoredJob = pickLatestActiveJob(snapshot.items) ?? pickLatestJob(snapshot.items);
-    if (!restoredJob) return;
+    if (!restoredJob) {
+      setWorkflow(prev => {
+        if (
+          prev.chatSessionId !== pending.chatSessionId
+          || prev.simulationId !== pending.simulationId
+        ) return prev;
+        const isFailedSimulation = prev.simulationStatus === 'failed';
+        const failureMessage = isFailedSimulation
+          ? '이전 시뮬레이션이 실패했습니다.'
+          : null;
+        return {
+          ...prev,
+          jobId: null,
+          jobStatus: null,
+          cancelRequested: false,
+          stage: pending.restoredStage,
+          currentStep: statusLabels[pending.restoredStage] || '',
+          error: failureMessage,
+          errorDetails: failureMessage
+            ? {
+                code: 'SIMULATION_RESTORE_FAILED',
+                message: failureMessage,
+              }
+            : null,
+        };
+      });
+      setWorkflowSnapshotRestorePhase('idle');
+      return;
+    }
     const restoredJobStage = mapJobStatusToWorkflowStage(
       restoredJob.status,
       pending.restoredStage,
     );
+    const failureMessage = restoredJob.status === 'failed'
+      ? '이전 시뮬레이션 작업이 실패했습니다.'
+      : null;
     setWorkflow(prev => prev.chatSessionId === pending.chatSessionId
       && prev.simulationId === pending.simulationId
       ? {
@@ -2032,10 +2097,16 @@ export function Simulation2Page({
           cancelRequested: false,
           stage: restoredJobStage,
           currentStep: statusLabels[restoredJobStage] || '',
-          error: restoredJob.status === 'failed' ? prev.error : null,
-          errorDetails: null,
+          error: failureMessage,
+          errorDetails: failureMessage
+            ? {
+                code: 'SIMULATION_JOB_RESTORE_FAILED',
+                message: failureMessage,
+              }
+            : null,
         }
       : prev);
+    setWorkflowSnapshotRestorePhase('idle');
     if (isActiveJobStatus(restoredJob.status)) {
       startJobMonitoringRef.current?.(restoredJob.jobId, pending.simulationId);
       toast({ title: t('simulation2.job.monitorRestored') });
@@ -2049,6 +2120,8 @@ export function Simulation2Page({
   }, [
     clearJobSubmissionUncertain,
     currentJobsSnapshot,
+    jobResults.jobsError,
+    jobResults.jobsLoading,
     pendingJobReconciliationRetryKey,
     refreshTerminalJob,
     statusLabels,
@@ -4486,7 +4559,7 @@ export function Simulation2Page({
   );
 
   const hasActiveJob = isWorkflowJobActive(workflow.jobStatus, workflow.stage);
-  const isParameterEditorBusy = isParameterWorkPending;
+  const isParameterEditorBusy = isParameterWorkPending || isWorkflowSnapshotUnresolved;
   const beginRunRequest = useCallback(() => {
     if (runRequestLockRef.current) return null;
     const generation = runOperationGenerationRef.current + 1;
@@ -4505,6 +4578,7 @@ export function Simulation2Page({
   }, []);
   const canStartSimulation = !!workflow.simulationId
     && !isEditing
+    && !isWorkflowSnapshotUnresolved
     && !isParameterWorkPending
     && !isRunRequestPending
     && !isRunReviewOpen
@@ -5425,6 +5499,7 @@ export function Simulation2Page({
     if (hasActiveJob) return t('simulation2.parameters.runBlockedActive');
     if (
       isSessionRestoring
+      || isWorkflowSnapshotUnresolved
       || isParameterWorkPending
       || isChatMessagePending
       || isRunRequestPending
@@ -5462,6 +5537,7 @@ export function Simulation2Page({
     isRunRequestPending,
     isRunReviewVerifying,
     isSessionRestoring,
+    isWorkflowSnapshotUnresolved,
     t,
     workflow.currentStep,
     workflow.error,
@@ -5636,6 +5712,7 @@ export function Simulation2Page({
     snapshot: SimulationJobListSnapshot | null,
   ) => {
     if (!snapshot) return;
+    if (workflowSnapshotRestorePhaseRef.current !== 'idle') return;
     const identity = sidebarWorkflowIdentityRef.current;
     if (identity.simulationId !== snapshot.simulationId) return;
     if (identity.stage === 'submitting') return;
@@ -6023,25 +6100,32 @@ export function Simulation2Page({
   const showRunProgress = workflow.stage === 'submitting'
     || workflow.stage === 'queued'
     || workflow.stage === 'running';
-  const workflowContextError = workflow.errorDetails ?? workflow.error ?? error;
+  const workflowFallbackError = workflow.error
+    ? {
+        code: 'WORKFLOW_ACTION_ERROR',
+        message: workflow.error,
+      }
+    : null;
+  const workbenchFallbackError = error
+    ? {
+        code: 'WORKBENCH_ACTION_ERROR',
+        message: error,
+      }
+    : null;
+  const workflowContextError = isWorkflowSnapshotRestoring
+    ? null
+    : workflow.errorDetails ?? workflowFallbackError ?? workbenchFallbackError;
   const workbenchActionError = runReviewError
     ? {
         code: 'SIMULATION_RUN_REVIEW_ERROR',
         message: runReviewError,
       }
-    : workflow.errorDetails
-      ?? parameterSaveErrorDetails
-      ?? (workflow.error
-        ? {
-            code: 'WORKFLOW_ACTION_ERROR',
-            message: workflow.error,
-          }
-        : error
-          ? {
-              code: 'WORKBENCH_ACTION_ERROR',
-              message: error,
-            }
-          : null);
+    : isWorkflowSnapshotRestoring
+      ? null
+      : workflow.errorDetails
+        ?? parameterSaveErrorDetails
+        ?? workflowFallbackError
+        ?? workbenchFallbackError;
 
   // 편집 중인 case 와 일치하는 template 상세만 기본값 출처로 쓴다.
   const currentTemplateDetail: SimulationInputTemplateDetail | null =
@@ -6109,6 +6193,7 @@ export function Simulation2Page({
 
   const actionScopedSessionId = chatStateSessionId;
   const isCurrentSessionMutationPending = isSessionRestoring
+    || isWorkflowSnapshotUnresolved
     || isChatMessagePending
     || isCurrentSessionChatMessagePending
     || shouldShowAssistantPending
@@ -6127,7 +6212,7 @@ export function Simulation2Page({
     if (shouldShowAssistantPending && actionScopedSessionId) {
       lockedIds.add(actionScopedSessionId);
     }
-    if (isSessionRestoring && actionScopedSessionId) {
+    if ((isSessionRestoring || isWorkflowSnapshotUnresolved) && actionScopedSessionId) {
       lockedIds.add(actionScopedSessionId);
     }
     return lockedIds;
@@ -6135,6 +6220,7 @@ export function Simulation2Page({
     actionScopedSessionId,
     chatMessagePendingSessionIds,
     isSessionRestoring,
+    isWorkflowSnapshotUnresolved,
     serverPendingChatSessionIds,
     sessionMutationLockIds,
     shouldShowAssistantPending,
@@ -6591,6 +6677,7 @@ export function Simulation2Page({
               events={workflow.events}
               inputFileContent={workflow.inputFileContent}
               isWorkflowPending={isSessionRestoring
+                || isWorkflowSnapshotRestoring
                 || isParameterWorkPending
                 || isChatMessagePending
                 || isStartSimulationPending
@@ -6665,7 +6752,10 @@ export function Simulation2Page({
               : null}
             hasParameters={!!editableParams}
             canStartSimulation={canStartSimulation}
-            isLoading={isSessionRestoring || isParameterWorkPending || isChatMessagePending}
+            isLoading={isSessionRestoring
+              || isWorkflowSnapshotUnresolved
+              || isParameterWorkPending
+              || isChatMessagePending}
             isSaveParametersDisabled={isSaveParametersDisabled}
             isSaveParametersPending={isParameterEditorBusy}
             saveParametersBlockedReason={parameterSaveActionBlockedReason}
