@@ -1,9 +1,11 @@
 'use client';
 
-import type { ReactNode } from 'react';
-import { Eye } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Eye, Maximize2, Minimize2 } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
+import { Button } from '@/components/ui/button';
+import { useToast } from '@/hooks/use-toast';
 import styles from './WorkbenchView.module.css';
 import {
   VisualizationResultSelector,
@@ -42,9 +44,47 @@ export function VisualizationWorkbenchView({
   children,
 }: VisualizationWorkbenchViewProps) {
   const { t } = useOptionalLanguage();
+  const { toast } = useToast();
+  const fullscreenContainerRef = useRef<HTMLDivElement>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      setIsFullscreen(document.fullscreenElement === fullscreenContainerRef.current);
+    };
+
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+  }, []);
+
+  const toggleFullscreen = useCallback(async () => {
+    const container = fullscreenContainerRef.current;
+    if (!container) return;
+
+    try {
+      if (document.fullscreenElement === container) {
+        await document.exitFullscreen();
+        return;
+      }
+      if (document.fullscreenElement) await document.exitFullscreen();
+      await container.requestFullscreen();
+    } catch {
+      toast({
+        variant: 'destructive',
+        title: t('simulation2.visualization.fullscreenFailed'),
+      });
+    }
+  }, [t, toast]);
+  const fullscreenLabel = isFullscreen
+    ? t('simulation2.visualization.exitFullscreen')
+    : t('simulation2.visualization.enterFullscreen');
 
   return (
-    <div className={styles.visualizationView}>
+    <div
+      ref={fullscreenContainerRef}
+      className={styles.visualizationView}
+      data-fullscreen={isFullscreen ? 'true' : 'false'}
+    >
       <VisualizationResultSelector
         options={resultOptions}
         selectedResultId={selectedResultId}
@@ -58,6 +98,24 @@ export function VisualizationWorkbenchView({
         onSelectedResultChange={onSelectedResultChange}
         onOpenSelectedResult={onOpenSelectedResult}
         onCancelVisualizationPreparation={onCancelVisualizationPreparation}
+        secondaryAction={showVisualization ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className={styles.fullscreenButton}
+            title={fullscreenLabel}
+            aria-label={fullscreenLabel}
+            aria-pressed={isFullscreen}
+            onClick={() => void toggleFullscreen()}
+          >
+            {isFullscreen ? (
+              <Minimize2 className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Maximize2 className="h-4 w-4" aria-hidden="true" />
+            )}
+          </Button>
+        ) : null}
       />
 
       {showVisualization ? (

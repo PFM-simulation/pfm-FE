@@ -131,14 +131,6 @@
   white-space: nowrap;
 }
 
-.parameterNavigation {
-  position: relative;
-  z-index: 3;
-  min-width: 0;
-  flex: 0 0 auto;
-  background: var(--workbench-secondary-nav-surface);
-}
-
 .tabContentFrame {
   position: relative;
   z-index: 2;
@@ -155,11 +147,6 @@
   overflow: hidden;
   border-radius: var(--pfm-radius-panel, 12px);
   background: var(--pfm-surface, #fff);
-}
-
-.tabsRoot[data-active-tab='parameters'][data-has-parameter-navigation='true'] .tabContent[data-state='active'] {
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
 }
 
 .tabContent[data-state='inactive'],
@@ -372,9 +359,6 @@
     order: 1;
   }
 
-  .parameterNavigation {
-    order: 1;
-  }
 }
 
 @media (max-width: 932px) and (max-height: 536px) and (orientation: landscape) {
@@ -454,10 +438,6 @@
     min-width: 0;
   }
 
-  .parameterNavigation {
-    grid-column: 2;
-    grid-row: 1;
-  }
 }
 
 @media (max-width: 1279px) {
@@ -478,7 +458,6 @@
 }
 
 @media (min-width: 933px), (min-width: 600px) and (min-height: 537px) {
-  .tabsRoot[data-active-tab='parameters'][data-has-parameter-navigation='true'],
   .tabsRoot[data-active-tab='results'] {
     --workbench-primary-active-tab-surface: var(--workbench-secondary-nav-surface);
   }

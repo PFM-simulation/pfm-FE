@@ -13,6 +13,7 @@ import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
 
 interface ParametersWorkbenchViewProps {
+  parameterNavigation: ReactNode;
   parameterPanel: ReactNode;
   inputPayloadImportError: ReactNode;
   hasParameters: boolean;
@@ -33,6 +34,7 @@ interface ParametersWorkbenchViewProps {
 }
 
 export function ParametersWorkbenchView({
+  parameterNavigation,
   parameterPanel,
   inputPayloadImportError,
   hasParameters,
@@ -61,13 +63,18 @@ export function ParametersWorkbenchView({
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#132238)]">
-      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
+      <div className="min-h-0 flex-1 overflow-hidden">
         {hasParameters ? (
-          <div className="min-h-full min-w-0 w-full bg-[var(--pfm-surface,#fff)]">
-            {parameterPanel}
+          <div className="grid h-full min-h-0 min-w-0 grid-cols-[7rem_minmax(0,1fr)] bg-[var(--pfm-surface,#fff)] max-md:grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)]">
+            <aside className="min-h-0 overflow-hidden border-r border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] max-md:border-b max-md:border-r-0">
+              {parameterNavigation}
+            </aside>
+            <div className="min-h-0 min-w-0 overflow-x-hidden overflow-y-auto overscroll-y-contain">
+              {parameterPanel}
+            </div>
           </div>
         ) : (
-          <div className="flex min-h-full flex-col items-center justify-center bg-[var(--pfm-surface,#fff)] px-5 py-8 text-center">
+          <div className="flex h-full min-h-full flex-col items-center justify-center overflow-x-hidden overflow-y-auto bg-[var(--pfm-surface,#fff)] px-5 py-8 text-center">
             <SlidersHorizontal className="h-7 w-7 text-[var(--pfm-primary,#07539a)]" aria-hidden="true" />
             <h2 className="mt-3 text-base font-semibold">{t('simulation2.parameters.emptyTitle')}</h2>
             <p className="mt-1 max-w-md text-sm leading-6 text-[var(--pfm-text-muted,#5d6b7c)]">
