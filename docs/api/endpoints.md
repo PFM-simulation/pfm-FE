@@ -29,7 +29,7 @@
 
 ## 현재 frontend 런타임이 호출하는 PFM upstream endpoint
 
-아래 URL도 browser에서는 same-origin `/api/v1/*`로 보이지만 계약 owner는 PFM API 서버다. 전체 upstream 계약은 [외부 API 서버 명세](../../.codex/ref_docs/API_specification.md)를 참고한다.
+아래 URL도 browser에서는 same-origin `/api/v1/*`로 보이지만 계약 owner는 PFM API 서버다. 전체 upstream 계약은 [외부 API 서버 명세](../../.codex/ref_docs/specification.md)를 참고한다.
 
 ### 계정과 인증
 
@@ -88,7 +88,7 @@
 | PATCH | `/api/v1/jobs/{jobId}` | PFM auth | Job title 수정 |
 | GET | `/api/v1/jobs/{jobId}/input` | PFM auth | Historical input file |
 | GET | `/api/v1/jobs/{jobId}/input-payload` | PFM auth | Historical `inputName`과 current exact runtime 철자 payload |
-| GET | `/api/v1/jobs/{jobId}/log` | PFM auth | 오래된 순서로 증가하는 section snapshot과 cursor 증분 기반 Job 로그 조회 |
+| GET | `/api/v1/jobs/{jobId}/log` | PFM auth | 최근 줄 또는 오래된 순서로 증가하는 section snapshot과 cursor 증분 기반 Job 로그 조회 |
 | GET | `/api/v1/jobs/{jobId}/log/sections` | PFM auth | 완료된 Job 로그 section 수 조회 |
 | POST | `/api/v1/jobs/{jobId}/cancel` | PFM auth | Job 취소/stop 요청 |
 | GET | `/api/v1/jobs/{jobId}/events` | PFM auth | Job event 목록. Monitor의 `sync=true` Lab 상태 동기화 경계 |

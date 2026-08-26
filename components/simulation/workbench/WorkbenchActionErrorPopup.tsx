@@ -39,28 +39,28 @@ export function WorkbenchActionErrorPopup({ error }: WorkbenchActionErrorPopupPr
 
   return (
     <div
-      className="pointer-events-none fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-[calc(1rem+env(safe-area-inset-right))] z-[70] w-[min(28rem,calc(100vw-2rem))] animate-in fade-in slide-in-from-bottom-2 duration-200 motion-reduce:animate-none"
+      className="pointer-events-none fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] right-[calc(0.75rem+env(safe-area-inset-right))] z-[70] w-[min(22rem,calc(100vw-1.5rem))] animate-in fade-in slide-in-from-bottom-2 duration-200 motion-reduce:animate-none"
       aria-live="assertive"
     >
       <Alert
         variant="destructive"
-        className="pointer-events-auto overflow-hidden border-[color:color-mix(in_srgb,var(--pfm-status-danger,#b23b47)_38%,var(--pfm-border,#e2e8f0))] bg-[var(--pfm-surface,#fff)] pr-12 shadow-[0_18px_52px_rgba(15,35,58,0.22)]"
+        className="pointer-events-auto max-h-[min(22rem,calc(100dvh-1.5rem))] overflow-hidden border-[color:color-mix(in_srgb,var(--pfm-status-danger,#b23b47)_38%,var(--pfm-border,#e2e8f0))] bg-[var(--pfm-surface,#fff)] p-3 pr-11 shadow-[0_18px_52px_rgba(15,35,58,0.22)] [&>svg]:left-3 [&>svg]:top-3 [&>svg~*]:pl-6"
       >
         <span
           className="absolute inset-y-0 left-0 w-1 bg-[var(--pfm-status-danger,#b23b47)]"
           aria-hidden="true"
         />
         <AlertCircle className="h-4 w-4" aria-hidden="true" />
-        <AlertTitle>{normalized.userTitle}</AlertTitle>
-        <AlertDescription className="space-y-2">
-          <p className="break-words text-xs">{normalized.userMessage}</p>
+        <AlertTitle className="pr-1 text-sm">{normalized.userTitle}</AlertTitle>
+        <AlertDescription className="max-h-[18rem] space-y-2 overflow-y-auto overscroll-contain pr-1 [scrollbar-gutter:stable]">
+          <p className="break-words text-xs [overflow-wrap:anywhere]">{normalized.userMessage}</p>
           <ApiErrorDetailsPanel error={error} audience="user" compact />
         </AlertDescription>
         <Button
           type="button"
           variant="ghost"
           size="icon"
-          className="absolute right-2 top-2 h-8 w-8 rounded-full text-[var(--pfm-text-muted,#64748b)] hover:bg-[var(--pfm-surface-subtle,#f8fafc)] hover:text-[var(--pfm-text,#132238)] focus-visible:ring-2 focus-visible:ring-[var(--pfm-focus-ring-color,#07539a)]"
+          className="absolute right-1.5 top-1.5 z-10 h-8 w-8 rounded-full bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text-muted,#64748b)] hover:bg-[var(--pfm-surface-subtle,#f8fafc)] hover:text-[var(--pfm-text,#132238)] focus-visible:ring-2 focus-visible:ring-[var(--pfm-focus-ring-color,#07539a)]"
           aria-label={language === 'ko' ? '오류 알림 닫기' : 'Dismiss error notification'}
           onClick={() => setDismissedErrorKey(errorKey)}
         >

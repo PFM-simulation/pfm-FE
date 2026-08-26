@@ -151,8 +151,9 @@ export function cloneEditableParams(
  * Applies a comma-separated editor list to the canonical parameter rows.
  * Phase rows are an indexed Lab family whose active length is controlled by
  * NPHAT. Empty comma items are ignored, the remaining values are compacted to
- * PH1, PH2, ..., and NPHAT is kept in sync without a separate visible editor.
- * The API server remains responsible for validating the Lab parser's range.
+ * existing PH1, PH2, ... rows, and NPHAT is kept in sync without a separate
+ * visible editor. Runtime identities are never synthesized beyond the current
+ * dictionary contract.
  */
 export function applyManualParameterListValues(
   params: EditableSimulationParameters,
@@ -190,51 +191,22 @@ export function applyManualParameterListValues(
     const normalizedValue = value?.trim();
     return normalizedValue ? [normalizedValue] : [];
   });
-  const phaseParameterByIndex = new Map(
-    indexedPhaseParameters.map(({ parameter, index }) => [index, parameter]),
-  );
-  const referencePhase = indexedPhaseParameters
-    .slice()
-    .sort((left, right) => left.index - right.index)[0].parameter;
-  const actualInputNameMatch = /^(.*?)([1-9]\d*)$/.exec(
-    referencePhase.actualInputName ?? referencePhase.inputName,
-  );
-  const actualInputNamePrefix = actualInputNameMatch?.[1] ?? 'PH';
-  const visiblePhaseRowCount = Math.max(normalizedPhaseValues.length, 1);
-  const nextPhaseParameters = Array.from({ length: visiblePhaseRowCount }, (_, offset) => {
-    const phaseIndex = offset + 1;
-    const existingParameter = phaseParameterByIndex.get(phaseIndex);
-    const inputName = `PH${phaseIndex}`;
-    const derivedActualInputName = `${actualInputNamePrefix}${phaseIndex}`;
+  const boundedPhaseValues = normalizedPhaseValues.slice(0, indexedPhaseParameters.length);
 
-    return {
-      ...(existingParameter ?? referencePhase),
-      inputName,
-      actualInputName: derivedActualInputName.toUpperCase() === inputName
-        ? derivedActualInputName
-        : inputName,
-      parameterName: PHASE_PARAMETER,
-      occurrence: phaseIndex,
-      value: normalizedPhaseValues[offset] ?? null,
-    };
-  });
-  const firstPhasePosition = params.parameters.findIndex(
-    parameter => parameter.parameterName === PHASE_PARAMETER,
-  );
-  const parametersWithoutPhases = params.parameters
-    .filter(parameter => parameter.parameterName !== PHASE_PARAMETER)
-    .map(parameter => (
-      parameter.inputName === PHASE_COUNT_INPUT_NAME
-        ? { ...parameter, value: String(normalizedPhaseValues.length) }
-        : parameter
-    ));
-  const phaseInsertPosition = params.parameters
-    .slice(0, firstPhasePosition)
-    .filter(parameter => parameter.parameterName !== PHASE_PARAMETER)
-    .length;
-  parametersWithoutPhases.splice(phaseInsertPosition, 0, ...nextPhaseParameters);
+  return {
+    ...params,
+    parameters: params.parameters.map((parameter) => {
+      if (parameter.inputName === PHASE_COUNT_INPUT_NAME) {
+        return { ...parameter, value: String(boundedPhaseValues.length) };
+      }
+      if (parameter.parameterName !== PHASE_PARAMETER) return parameter;
 
-  return { ...params, parameters: parametersWithoutPhases };
+      return {
+        ...parameter,
+        value: boundedPhaseValues[parameter.occurrence - 1] ?? null,
+      };
+    }),
+  };
 }
 
 export function haveSameManualParameterIdentities<

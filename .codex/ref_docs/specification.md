@@ -7157,16 +7157,24 @@ Error:
 ## GET /api/v1/admin/simulations
 
 설명:
-관리자가 전체 시뮬레이션 목록을 조회한다.
+관리자가 전체 시뮬레이션 목록을 조회한다. `status`를 지정하면 현재 PFM 실행 상태가 반영된 시뮬레이션 도메인 상태를 기준으로 결과를 필터링하며, 생략하면 기존처럼 모든 상태를 조회한다.
 
 Request Path:
 - 없음
 
 Request Query:
-- `status` (`string`, optional): `draft`, `ready`, `queued`, `running`, `completed`, `failed`
+- `status` (`enum string`, optional): `draft`, `ready`, `queued`, `running`, `completed`, `failed` 중 하나. 대소문자를 구분하지 않는다.
 - `userId` (`string`, optional): 소유자 계정 UUID
 - `page` (`integer`, optional, 기본값 `1`): 페이지 번호
 - `size` (`integer`, optional, 기본값 `20`, 최대 `100`): 페이지 크기
+
+상태 검색 예시:
+
+```http
+GET /api/v1/admin/simulations?status=running
+```
+
+`status=running`이면 `items[].status`가 `running`인 시뮬레이션만 반환한다. `status`를 생략한 요청의 응답 범위와 형식은 기존 계약을 유지한다.
 
 Request Body:
 - 없음
@@ -7207,10 +7215,12 @@ Status Code:
 - `200`: 조회 성공
 - `401`: 인증 실패
 - `403`: 관리자 권한 없음
+- `422`: 지원하지 않는 `status` 또는 유효하지 않은 페이지 Query
 
 Error:
 - `UNAUTHORIZED`: 인증 실패
 - `FORBIDDEN`: 관리자 권한 없음
+- `VALIDATION_ERROR`: `status`가 허용된 시뮬레이션 상태가 아님
 
 ## GET /api/v1/admin/nodes/count
 

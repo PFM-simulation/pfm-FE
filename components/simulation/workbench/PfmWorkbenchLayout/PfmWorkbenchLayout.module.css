@@ -123,7 +123,8 @@
   color: var(--pfm-text-muted, #5d6b7c) !important;
 }
 
-.panelToggle:hover {
+.panelToggle:hover,
+.panelToggle[data-pfm-sidebar-toggle='command'][data-manually-opened='true'] {
   color: var(--pfm-primary, #07539a) !important;
   background: var(--pfm-primary-soft, #e7f1fb) !important;
 }
@@ -169,7 +170,6 @@
   visibility: hidden;
   pointer-events: none;
   transform: translateX(-102%);
-  box-shadow: var(--pfm-shadow-overlay, 0 20px 56px -24px rgb(15 31 51 / 42%));
   transition:
     transform var(--pfm-transition, 180ms ease),
     visibility var(--pfm-transition, 180ms ease);
@@ -201,6 +201,13 @@
   min-height: 0;
   overflow: hidden;
   background: var(--pfm-surface-subtle, #f7f9fc);
+}
+
+.mainStageContent {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .compactPanelHeader {
@@ -372,7 +379,6 @@
     border: 0;
     visibility: hidden;
     pointer-events: none;
-    box-shadow: var(--pfm-shadow-overlay, 0 20px 56px -24px rgb(15 31 51 / 42%));
     transition:
       transform var(--pfm-transition, 180ms ease),
       visibility var(--pfm-transition, 180ms ease);
@@ -387,6 +393,7 @@
   .rightPanel {
     right: 0;
     border-left: 0;
+    box-shadow: var(--pfm-shadow-overlay, 0 20px 56px -24px rgb(15 31 51 / 42%));
     transform: translateX(102%);
   }
 

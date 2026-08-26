@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
 import { Loader2, Play } from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
@@ -126,7 +127,12 @@ import {
   markNewEmptyChatSession,
 } from '@/lib/newEmptyChatSessionMarker';
 import { useToast } from '@/hooks/use-toast';
-import { canAccessNodeMonitoring } from '@/lib/api/nodeMonitoring';
+import {
+  buildNodeMonitoringQueryKeys,
+  canAccessNodeMonitoring,
+  getNodeCpuUsage,
+  NODE_MONITORING_REFETCH_INTERVAL_MS,
+} from '@/lib/api/nodeMonitoring';
 import { canUseFeedbackFeature } from '@/lib/api/feedbackForms';
 import type {
   BackendAction,
@@ -942,6 +948,15 @@ export function Simulation2Page({
     follow: isActiveJobStatus(resultJobLogStatus),
   });
   const canViewNodeMonitoring = canAccessNodeMonitoring(userRole);
+  const preRunNodeCpuUsageQuery = useQuery({
+    queryKey: buildNodeMonitoringQueryKeys.cpuUsage(),
+    queryFn: getNodeCpuUsage,
+    enabled: canViewNodeMonitoring && isRunReviewOpen,
+    staleTime: NODE_MONITORING_REFETCH_INTERVAL_MS,
+    refetchInterval: canViewNodeMonitoring && isRunReviewOpen
+      ? NODE_MONITORING_REFETCH_INTERVAL_MS
+      : false,
+  });
   const canUseFeedback = canUseFeedbackFeature(userRole);
   const canOpenExperimentDashboard = userRole === 'admin';
   const [cancelConfirmation, setCancelConfirmation] = useState<CancelConfirmationRequest | null>(null);
@@ -6467,6 +6482,10 @@ export function Simulation2Page({
       thermodynamicDatabases={thermodynamicDatabases}
       isLoadingThermodynamicDatabases={isLoadingThermodynamicDatabases}
       thermodynamicDatabaseError={thermodynamicDatabaseError}
+      canViewNodeCpuUsage={canViewNodeMonitoring}
+      nodeCpuUsageItems={preRunNodeCpuUsageQuery.data?.nodes}
+      isLoadingNodeCpuUsage={preRunNodeCpuUsageQuery.isLoading}
+      isNodeCpuUsageError={preRunNodeCpuUsageQuery.isError}
       tdbFile={selectedTdbFile}
       onTdbFileChange={setSelectedTdbFile}
       onOpenChange={handleRunReviewOpenChange}

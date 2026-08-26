@@ -124,6 +124,12 @@ export interface StopPendingJobResponse {
 
 export type CancelJobResponse = CancelledJobResponse | StopPendingJobResponse;
 
+/** Exact snake_case DTO returned by `GET /jobs/{jobId}/log?lines=N`. */
+export interface JobLogRecentLinesResponse {
+  log: string;
+  total_lines: number;
+}
+
 /** Exact snake_case DTO returned by `GET /jobs/{jobId}/log?section=N`. */
 export interface JobLogSectionResponse {
   section_id: string;
@@ -168,6 +174,11 @@ export interface JobLogUpdateResponse {
 export interface JobLogSectionCountResponse {
   total_sections: number;
 }
+
+const JOB_LOG_RECENT_LINES_RESPONSE_FIELDS: ReadonlySet<string> = new Set([
+  'log',
+  'total_lines',
+]);
 
 const JOB_LOG_SECTION_RESPONSE_FIELDS: ReadonlySet<string> = new Set([
   'section_id',
@@ -248,6 +259,21 @@ function hasExactFields(
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
+}
+
+function parseJobLogRecentLinesResponse(
+  payload: unknown,
+): JobLogRecentLinesResponse {
+  if (
+    !isRecord(payload)
+    || !hasExactFields(payload, JOB_LOG_RECENT_LINES_RESPONSE_FIELDS)
+    || typeof payload.log !== 'string'
+    || !isNonNegativeSafeInteger(payload.total_lines)
+  ) {
+    throw new Error('job log recent-lines response does not match the documented contract.');
+  }
+
+  return payload as unknown as JobLogRecentLinesResponse;
 }
 
 function parseJobLogSectionResponse(
@@ -445,6 +471,30 @@ export function getJob(
   return requestOptions
     ? apiRequest<JobDetail>(path, requestOptions)
     : apiRequest<JobDetail>(path);
+}
+
+/** Reads the latest Lab log lines when no completed section is addressable yet. */
+export async function getJobLogRecentLines(
+  jobId: string,
+  lines?: number,
+  requestOptions?: JobReadRequestOptions,
+): Promise<JobLogRecentLinesResponse> {
+  if (
+    lines !== undefined
+    && (!Number.isSafeInteger(lines) || lines < 1 || lines > 1_000)
+  ) {
+    throw new RangeError('job log lines must be a safe integer from 1 to 1000.');
+  }
+
+  const payload = await apiRequest<unknown>(
+    withQuery(`/api/v1/jobs/${encodePathSegment(jobId)}/log`, { lines }),
+    {
+      cache: 'no-store',
+      ...requestOptions,
+    },
+  );
+
+  return parseJobLogRecentLinesResponse(payload);
 }
 
 /** Reads one stable Lab log section (`0` is the oldest; larger is newer). */

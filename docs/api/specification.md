@@ -2,7 +2,7 @@
 
 ## 범위와 source of truth
 
-이 문서는 `pfm-FE`가 직접 구현하는 Next.js/Vercel HTTP endpoint의 계약서다. `/api/v1/{path}`가 전달하는 PFM backend endpoint별 body/status/error는 이 저장소의 소유 계약이 아니며 [외부 API 서버 명세](../../.codex/ref_docs/API_specification.md)를 따른다.
+이 문서는 `pfm-FE`가 직접 구현하는 Next.js/Vercel HTTP endpoint의 계약서다. `/api/v1/{path}`가 전달하는 PFM backend endpoint별 body/status/error는 이 저장소의 소유 계약이 아니며 [외부 API 서버 명세](../../.codex/ref_docs/specification.md)를 따른다.
 
 [엔드포인트 목록](endpoints.md)의 “pfm-FE가 직접 소유하는 HTTP endpoint”와 이 문서의 endpoint set은 동일해야 한다.
 
@@ -437,7 +437,7 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 
 ### People CMS adapter
 
-`lib/api/cms.ts`의 기존 public/admin helper만 사용하며 People 전용 endpoint를 추가하지 않는다. 전체 upstream status, auth와 error 계약은 [외부 API 서버 명세](../../.codex/ref_docs/API_specification.md)를 따른다.
+`lib/api/cms.ts`의 기존 public/admin helper만 사용하며 People 전용 endpoint를 추가하지 않는다. 전체 upstream status, auth와 error 계약은 [외부 API 서버 명세](../../.codex/ref_docs/specification.md)를 따른다.
 
 - `GET /api/v1/cms/pages/professor`: 단일 profile content를 조회한다.
 - `GET /api/v1/cms/pages/emeritus`: `{ profiles: FacultyProfile[] }`를 조회하며 배열 순서를 표시 순서로 보존한다. 공개 명예교수 화면과 관리자 명예교수 form은 교수 field 중 `experience` 경력을 제외한다. API server startup bootstrap이 완료되기 전의 `404 NOT_FOUND`는 `getOptionalCmsPageContent`가 관리자·공개 명예교수 화면에서 `null`로 좁혀 빈 목록으로 표현하며, 그 밖의 인증·network·server 오류는 그대로 전달한다.
@@ -494,7 +494,7 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 `lib/api/jobs.ts`의 `getHistoricalJobInputFile`은 보호된
 `GET /api/v1/jobs/{jobId}/input`을 호출해 해당 Job이 실제 Lab 실행에 사용한
 UTF-8 `AA_PFM_input.TXT` 원문을 읽는다. 전체 upstream field/status/error 계약은
-[외부 API 서버 명세](../../.codex/ref_docs/API_specification.md)의 해당 절을 따른다.
+[외부 API 서버 명세](../../.codex/ref_docs/specification.md)의 해당 절을 따른다.
 
 - 응답은 `jobId`, Job `title`, nullable `description`, `filename`, `content`,
   `contentEncoding="utf-8"`, `mediaType="text/plain"`, `sizeBytes`를 가진다.
@@ -565,7 +565,7 @@ UTF-8 `AA_PFM_input.TXT` 원문을 읽는다. 전체 upstream field/status/error
 `lib/api/simulations.ts`의 `convertSimulationInputPayload`는 보호된 upstream
 `POST /api/v1/simulation-input-payloads`에 UTF-8 파일 전체 원문을
 `{ "content": string }`으로 전송한다. 전체 upstream field/status/error 계약은
-[외부 API 서버 명세](../../.codex/ref_docs/API_specification.md)의 해당 절을 따른다.
+[외부 API 서버 명세](../../.codex/ref_docs/specification.md)의 해당 절을 따른다.
 
 - 성공 응답의 `requestPayload.parameterDictionaryVersion`과 ordered
   `parameters[]`를 수동 파라미터 draft로 변환한다.
@@ -588,7 +588,7 @@ UTF-8 `AA_PFM_input.TXT` 원문을 읽는다. 전체 upstream field/status/error
 `POST /api/v1/simulation-input-previews`에 저장된 canonical parameter snapshot과
 현재 실행 옵션을 전송하고 `{ "preview": string }`의 UTF-8 `AA_PFM_input.TXT`
 원문을 받는다. 전체 upstream field/status/error 계약은
-[외부 API 서버 명세](../../.codex/ref_docs/API_specification.md)의 해당 절을 따른다.
+[외부 API 서버 명세](../../.codex/ref_docs/specification.md)의 해당 절을 따른다.
 
 - request는 `simulationName`, `alloyType`, `inputTemplate`, nullable
   `inputTemplateVersion`, nullable `tdbFile`, `parameterDictionaryVersion`, ordered
@@ -611,7 +611,7 @@ UTF-8 `AA_PFM_input.TXT` 원문을 읽는다. 전체 upstream field/status/error
 
 `/simulation2`와 Admin 결과 화면은 server viewer session/readiness 없이 `lib/api/results.ts`의 보호된
 Result HTTP API와 browser vtk.js를 사용한다. 전체 upstream field/status/error 계약은
-[외부 API 서버 명세](../../.codex/ref_docs/API_specification.md)를 따른다.
+[외부 API 서버 명세](../../.codex/ref_docs/specification.md)를 따른다.
 
 - 공유 `GET /api/v1/simulations/{simulationId}/results` snapshot에서 선택 Job과 같은
   `jobId`의 Result를 찾고, `GET /api/v1/results/{resultId}`의 `summary.fields`와
@@ -645,16 +645,17 @@ required `actualInputName`을 보존한다. `actualInputName.toUpperCase()`는 `
 
 ### Job log 외부 계약과 frontend 연동
 
-계약 source of truth는 [외부 API 서버 명세](../../.codex/ref_docs/API_specification.md)의
+계약 source of truth는 [외부 API 서버 명세](../../.codex/ref_docs/specification.md)의
 `GET /api/v1/jobs/{jobId}/log`와 `GET /api/v1/jobs/{jobId}/log/sections` 절이다.
 갱신된 API는 API 서버가 누적 snapshot과 polling metadata를 합성하던 기존 계약을 제거하고,
 Lab의 recent-lines/section/cursor DTO를 strict snake_case로 직접 프록시한다.
 
 현재 frontend는 구형 camelCase aggregate DTO를 제거하고 `lib/api/jobs.ts`의
-`getJobLogSection`, `getJobLogUpdates`, `getJobLogSectionCount`로 section snapshot, cursor update,
-count를 직접 읽는다. Adapter는 root DTO와 문서화된 `append` event를 검증하고,
+`getJobLogRecentLines`, `getJobLogSection`, `getJobLogUpdates`, `getJobLogSectionCount`로 최근 줄,
+section snapshot, cursor update, count를 직접 읽는다. Adapter는 root DTO와 문서화된 `append` event를 검증하고,
 `jobLogSnapshotService.ts`와 `useJobLog.ts`가 section 조립·증분 폴링·cache lifecycle을 소유하며
-`JobLogConsolePanel.tsx`에는 내부 view model만 전달한다. Recent-lines mode는 호출하지 않는다.
+`JobLogConsolePanel.tsx`에는 내부 view model만 전달한다. 완결 section이 없으면 query 없는
+recent-lines mode로 현재 작성 중인 원문을 읽는다.
 
 #### `GET /api/v1/jobs/{jobId}/log`
 
@@ -697,13 +698,13 @@ count를 직접 읽는다. Adapter는 root DTO와 문서화된 `append` event를
   fallback한다.
 - Panel을 열거나 수동 새로고침하면 `/log/sections` → `section=total_sections-1` →
   `/log/sections` 순으로 읽고 전후 count가 같은 snapshot만 ready cache로 게시한다.
-  `total_sections=0`이면 section endpoint를 호출하지 않고 count를 한 번 더 확인한 뒤 정상 empty
-  snapshot으로 게시한다. 두 count가 다르면 최대 두 번 bootstrap을 다시 시작한다. 대상이 active
+  `total_sections=0`이면 section endpoint를 호출하지 않고 count를 한 번 더 확인한 뒤 query 없는
+  recent-lines 응답을 현재 view model로 게시한다. 두 count가 다르면 최대 두 번 bootstrap을 다시 시작한다. 대상이 active
   Job이면 bootstrap 완료 3초 뒤 최신 snapshot의 opaque cursor를 조회하는 completion-based polling을
   사용한다. 중첩 polling 요청은 만들지 않으며 inactive fallback Job은 자동 polling하지 않는다.
 - 선택한 Job의 Lab 작업 ID가 아직 없어서 `409 LAB_JOB_ID_REQUIRED`가 발생하거나 section count가
-  안정적으로 `0`이면 실패가 아니라 `totalLines=0`인 정상 empty snapshot으로 게시한다. Active Job은
-  empty 상태에서도 3초 follow를 유지해 로그 section이 생성되면 같은 bootstrap 경로로 실제 원문을
+  안정적으로 `0`이고 recent-lines도 비어 있으면 실패가 아니라 `totalLines=0`인 정상 empty snapshot으로 게시한다. Active Job은
+  recent-lines 또는 empty 상태에서도 3초 follow를 유지해 로그 section이 생성되면 같은 bootstrap 경로로 실제 원문을
   교체한다. `401|403`, contract 오류와 그 밖의 upstream 실패는 empty로 낮추지 않는다.
 - Cursor batch가 `append` event만 포함하면 배열 순서대로 stable `section_id`의 기존 본문 끝에
   `content`를 그대로 붙이고 `total_lines`, `revision`, cursor를 갱신한다. 선행 newline은 제거하거나
@@ -772,7 +773,7 @@ browser vtk.js만 사용한다.
 | --- | --- | --- |
 | Job events/detail HTTP polling | 사용 | 3초마다 events `sync=true`를 완료한 뒤 detail `sync=false`를 읽어 canonical 상태·event·오류를 `ChatContextPanel`에 표시한다. |
 | `PATCH /api/v1/jobs/{jobId}` | 사용 | Sidebar의 Job 이름 편집 action과 fresh Job 목록 조회까지 연결한다. |
-| Job log와 `/log/sections` | 사용 | Exact snake_case section/count/cursor adapter, active Job의 3초 completion-based cursor polling, append/backlog drain과 snapshot 복구, 50줄 상단 추가 로드, `section_id` 기반 탭 memory cache를 하단 panel에 연결한다. Recent-lines mode는 호출하지 않는다. |
+| Job log와 `/log/sections` | 사용 | Exact snake_case recent-lines/section/count/cursor adapter, active Job의 3초 completion-based polling, append/backlog drain과 snapshot 복구, 50줄 상단 추가 로드, `section_id` 기반 탭 memory cache를 하단 panel에 연결한다. 완결 section이 없으면 recent-lines를 표시한다. |
 | `PATCH /api/v1/simulations/{simulationId}` | 의도적 미지원; frontend helper 제거 | Chat session PATCH가 연결된 Simulation title도 동기화한다. 독립 Simulation title 정책이 정해지기 전에는 역방향 rename을 추가하지 않는다. |
 | Result detail/fields/files/timesteps/content | 사용 | Simulation과 Admin이 같은 typed adapter를 통해 metadata를 표시하고 VTK manifest/chunk를 browser에서 렌더한다. |
 | Result file download | 미사용; frontend helper 제거 | Simulation과 Admin은 파일 metadata만 표시하며 Result artifact 다운로드 action이나 binary adapter를 제공하지 않는다. |
@@ -831,7 +832,7 @@ browser vtk.js만 사용한다.
 ## PFM upstream mapping 원칙
 
 - endpoint index와 현재 사용 범위는 [endpoints.md](endpoints.md)에 있다.
-- request/response의 모든 upstream field, nullability, enum, status, error code는 [외부 API 서버 명세](../../.codex/ref_docs/API_specification.md)를 따른다.
+- request/response의 모든 upstream field, nullability, enum, status, error code는 [외부 API 서버 명세](../../.codex/ref_docs/specification.md)를 따른다.
 - frontend `lib/api/*` DTO가 외부 명세와 다르면 adapter를 수정한 뒤 이 문서를 갱신한다.
 - 현재 frontend runtime의 PFM 연동은 same-origin HTTP catch-all proxy만 사용한다.
 - 외부 명세에만 있고 `lib/api/*`에서 사용하지 않는 endpoint를 frontend 지원 기능으로 간주하지 않는다.

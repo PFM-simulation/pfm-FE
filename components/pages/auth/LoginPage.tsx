@@ -642,7 +642,7 @@ export function LoginPage() {
     <div className="min-h-[680px] bg-[#eef0f5] px-3 py-6 md:px-6 md:py-8">
       <div className="mx-auto flex w-full max-w-[1080px] items-center justify-center">
         <Card className="w-full overflow-hidden rounded-[8px] border-0 bg-white shadow-[0_2px_8px_rgba(0,0,0,0.06),0_20px_60px_rgba(0,0,0,0.08)]">
-          <CardContent className="p-0">
+          <CardContent className="p-0 md:p-0">
             <div className="grid lg:grid-cols-[1.08fr_1fr]">
               <div className="relative overflow-hidden bg-[#1c2340] px-8 py-10 text-white md:px-10 md:py-11">
                 <div className="relative z-10 flex h-full flex-col">
@@ -695,10 +695,10 @@ export function LoginPage() {
                   </CardDescription>
                 </CardHeader>
 
-                <CardContent className="space-y-0 p-0">
+                <CardContent className="space-y-0 bg-[#ffffff] p-0">
                   <form onSubmit={handleLogin} noValidate>
                     <div className="mb-[13px]">
-                      <Label htmlFor="userId" className="mb-[7px] block text-[11px] font-normal uppercase tracking-[0.07em] text-[#6b7280]">
+                      <Label htmlFor="userId" className="mb-[7px] block text-[13px] font-normal uppercase tracking-[0.07em] text-[#252a31]">
                         아이디
                       </Label>
                       <Input
@@ -715,12 +715,12 @@ export function LoginPage() {
                         aria-invalid={Boolean(error)}
                         aria-describedby={error ? 'login-error' : undefined}
                         required
-                        className="min-h-11 h-auto rounded-[8px] border-[1.5px] border-[#e8eaf0] bg-[#f8f9fb] px-[14px] py-[11px] text-sm text-[#1f2937] shadow-none placeholder:text-[#aeb6c3] focus-visible:border-[#4f6ef7] focus-visible:bg-white focus-visible:ring-[3px] focus-visible:ring-[rgba(79,110,247,0.1)]"
+                        className="min-h-11 h-auto rounded-[8px] border-[1.5px] border-[#e8eaf0] bg-white px-[14px] py-[11px] text-sm text-[#1f2937] shadow-none placeholder:text-[#aeb6c3] focus-visible:border-[#4f6ef7] focus-visible:bg-white focus-visible:ring-[3px] focus-visible:ring-[rgba(79,110,247,0.1)]"
                       />
                     </div>
 
                     <div className="mb-[13px]">
-                      <Label htmlFor="password" className="mb-[7px] block text-[11px] font-normal uppercase tracking-[0.07em] text-[#6b7280]">
+                      <Label htmlFor="password" className="mb-[7px] block text-[13px] font-normal uppercase tracking-[0.07em] text-[#252a31]">
                         비밀번호
                       </Label>
                       <Input
@@ -737,7 +737,7 @@ export function LoginPage() {
                         aria-invalid={Boolean(error)}
                         aria-describedby={error ? 'login-error' : undefined}
                         required
-                        className="min-h-11 h-auto rounded-[8px] border-[1.5px] border-[#e8eaf0] bg-[#f8f9fb] px-[14px] py-[11px] text-sm text-[#1f2937] shadow-none placeholder:text-[#aeb6c3] focus-visible:border-[#4f6ef7] focus-visible:bg-white focus-visible:ring-[3px] focus-visible:ring-[rgba(79,110,247,0.1)]"
+                        className="min-h-11 h-auto rounded-[8px] border-[1.5px] border-[#e8eaf0] bg-white px-[14px] py-[11px] text-sm text-[#1f2937] shadow-none placeholder:text-[#aeb6c3] focus-visible:border-[#4f6ef7] focus-visible:bg-white focus-visible:ring-[3px] focus-visible:ring-[rgba(79,110,247,0.1)]"
                       />
                     </div>
 
@@ -759,11 +759,11 @@ export function LoginPage() {
 
                   <div className="my-[22px] h-px bg-[#f3f4f6]" />
 
-                  <div className="rounded-[8px] border-[1.5px] border-[#e8eaf0] bg-[#f8f9fb] px-4 py-[14px]">
-                    <p className="mb-[5px] text-[11px] uppercase tracking-[0.07em] text-[#6b7280]">
+                  <div className="rounded-[8px] border-[1.5px] border-[#e8eaf0] bg-white px-4 py-[14px]">
+                    <p className="mb-[5px] text-[13px] uppercase tracking-[0.07em] text-[#1b1d20]">
                       계정이 없으신가요?
                     </p>
-                    <p className="text-xs font-light leading-[1.6] text-[#6b7280]">
+                    <p className="text-[13px] font-light leading-[1.6] text-[#252a31]">
                       회원가입 신청은 관리자 승인 후 계정으로 전환됩니다.
                     </p>
                     <Dialog open={signupOpen} onOpenChange={setSignupOpen}>
@@ -963,7 +963,7 @@ export function LoginPage() {
                     </Dialog>
 
                     <div className="mt-3 border-t border-[#e8eaf0] pt-3">
-                      <p className="text-xs font-light leading-[1.6] text-[#6b7280]">
+                      <p className="text-[13px] font-light leading-[1.6] text-[#252a31]">
                         인증된 이메일로 비밀번호 재설정 코드를 받을 수 있습니다.
                       </p>
                       <Dialog open={passwordResetOpen} onOpenChange={handlePasswordResetOpenChange}>
@@ -1118,10 +1118,10 @@ export function LoginPage() {
                         </DialogContent>
                       </Dialog>
                     </div>
-                  </div>
 
-                  <div className="mt-4 rounded-[8px] bg-slate-50 px-3 py-2 text-xs font-light leading-[1.6] text-slate-500">
-                    계정 또는 비밀번호 변경은 관리자에게 문의해 주세요.
+                    <div className="mt-4 rounded-[8px] px-3 py-2 text-[13px] font-light leading-[1.6] text-[#252a31]">
+                      계정 또는 비밀번호 변경은 관리자에게 문의해 주세요.
+                    </div>
                   </div>
                 </CardContent>
               </div>
