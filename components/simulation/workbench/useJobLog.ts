@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
+  getJobLogRecentLines,
   getJobLogSection,
   getJobLogSectionCount,
   getJobLogUpdates,
@@ -217,6 +218,7 @@ export function useJobLog({
     const requestPromise = (async () => {
       let cursorSyncResult: JobLogCursorSyncResult = 'resync';
       let snapshotOlderError: unknown | null | undefined;
+      let synchronizedData: JobLogViewModel | undefined;
       const currentCursor = reason === 'poll'
         ? getLatestJobLogCursor(cache)
         : null;
@@ -268,6 +270,29 @@ export function useJobLog({
           },
         );
         snapshotOlderError = snapshotResult.olderError;
+
+        const cachedSnapshot = readJobLogViewModel(cache);
+        if (cachedSnapshot?.loadedSectionCount === 0) {
+          try {
+            const recentLines = await getJobLogRecentLines(
+              jobId,
+              undefined,
+              { signal: controller.signal },
+            );
+            ensureCurrentRequest();
+            synchronizedData = {
+              jobId,
+              log: recentLines.log,
+              totalLines: recentLines.total_lines,
+              loadedSectionCount: 0,
+            };
+          } catch (recentLinesError) {
+            if (!isJobLogUnavailableError(recentLinesError)) {
+              throw recentLinesError;
+            }
+            synchronizedData = cachedSnapshot;
+          }
+        }
       }
 
       if (
@@ -277,7 +302,7 @@ export function useJobLog({
 
       setState(current => ({
         ...current,
-        data: readJobLogViewModel(cache),
+        data: synchronizedData ?? readJobLogViewModel(cache),
         error: null,
         olderError: snapshotOlderError === undefined
           ? current.olderError
