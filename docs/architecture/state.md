@@ -9,7 +9,7 @@
 | Feature read snapshot | `/simulation2` page/feature hook | resource key별 마지막 성공 API response | 아니오 | session/simulation 목록, message history, Job/Result 목록, 선택 Result detail, Job UUID별 cached Job log section |
 | Workflow view state | `Simulation2Page`/feature hook | 현재 UI orchestration | 일부 draft만 | selection, progress, stage, error |
 | Workbench disclosure preference | `workbenchPreferencesStorage`/표현 hook | component state + browser `localStorage` | 예 | desktop 우측 context, 우측 context section, Job log panel open 여부 |
-| Workspace sidebar disclosure | `PfmWorkbenchLayout` | component state | 아니오 | `closed`, edge hover 자동 열림, hamburger 수동 고정 열림 |
+| Workspace overlay disclosure | `PfmWorkbenchLayout` | component state | 아니오 | `closed`, edge hover 자동 열림, hamburger 수동 고정 열림 |
 | Sidebar Simulation status filter | `SimulationTreeSidebar` | component state | 아니오 | `all`, `draft`, `ready`, `queued`, `running`, `completed`, `failed` |
 | Bulk session deletion state | `BulkSessionDeleteDialog`/`useBulkChatSessionDeletion` | component/hook state | 아니오 | modal step, page 간 선택 Map, 확인 입력, 순차 삭제 진행률과 session별 실패 |
 | Admin Simulation selection | `useAdminUrlState`/`AdminPage3` | URL `simulationId`/`jobId`/`resultId` | URL | 상세 모달 open 여부와 모달 내부 Job/Result 선택 |
@@ -24,7 +24,7 @@
 
 UI는 backend resource status를 임의로 확정하지 않는다. create/update response 또는 후속 조회가 성공했을 때만 server state를 갱신한다. Simulation inventory의 mutable offset pagination은 ID 중복/`total` 변화를 검사하고 최대 3회 전체 pass를 다시 읽으며, 완전한 단일 pass가 아니면 기존 snapshot을 교체하지 않는다.
 
-Workbench disclosure preference는 browser profile 범위의 UI 설정이다. Desktop 우측 context, 우측 context section과 하단 Job log panel의 마지막 open 여부만 `pfm-workbench-preferences-v1`에 기록하고 다시 접속하면 복원한다. 좌측 Workspace는 desktop에서 같은 z-index 계층의 main stage를 오른쪽으로 미는 일시 sidebar이며, compact에서는 modal drawer이므로 `/simulation2` 진입과 compact/desktop layout mode 전환 때 닫고 open 여부를 저장하지 않는다. Panel 폭·높이, 활성 route/tab, modal, 편집 상태와 session/Simulation/Job/Result 식별자도 저장하지 않는다. 저장소가 없거나 schema가 손상되면 각 component의 기존 기본값을 사용한다.
+Workbench disclosure preference는 browser profile 범위의 UI 설정이다. Desktop 우측 context, 우측 context section과 하단 Job log panel의 마지막 open 여부만 `pfm-workbench-preferences-v1`에 기록하고 다시 접속하면 복원한다. 좌측 Workspace는 desktop에서 main stage보다 높은 z-index로 그 위를 덮는 일시 overlay이며, compact에서는 modal drawer이므로 `/simulation2` 진입과 compact/desktop layout mode 전환 때 닫고 open 여부를 저장하지 않는다. Panel 폭·높이, 활성 route/tab, modal, 편집 상태와 session/Simulation/Job/Result 식별자도 저장하지 않는다. 저장소가 없거나 schema가 손상되면 각 component의 기존 기본값을 사용한다.
 
 다중 session 삭제의 선택 Map과 확인 input은 modal instance에만 존재하고 browser storage에 저장하지 않는다. Modal page 이동은 선택 snapshot을 유지하지만 실제 삭제 성공으로 취급하지 않는다. 선택 후 session이 message 처리나 URL 복원 상태로 잠기면 해당 session을 선택에서 제거하고 기존 확인 input도 무효화한다. Exact `삭제` 입력 뒤 단건 DELETE가 성공한 session만 client draft/message operation 정리와 목록 invalidation 대상이 되며, 실패 session은 server state를 추측하지 않고 실패 result와 함께 선택 상태에 남긴다. 현재 session workflow는 해당 session의 DELETE 성공 응답이 집계된 경우에만 초기화한다.
 
