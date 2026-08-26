@@ -11,7 +11,6 @@ interface ContextPanelProps {
   chatPanel: ReactNode;
   visualizationPanel: ReactNode;
   resultPanel: ReactNode;
-  nodeMonitoringPanel?: ReactNode;
 }
 
 export function ContextPanel({
@@ -20,13 +19,10 @@ export function ContextPanel({
   chatPanel,
   visualizationPanel,
   resultPanel,
-  nodeMonitoringPanel = null,
 }: ContextPanelProps) {
   const activePanel = activeTab === 'results'
     ? resultMode
-    : activeTab === 'nodeMonitoring'
-      ? 'nodeMonitoring'
-      : 'chat';
+    : 'chat';
   const visitedPanelsRef = useRef(new Set([activePanel]));
   const rootRef = useRef<HTMLDivElement | null>(null);
   const panelRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -72,11 +68,6 @@ export function ContextPanel({
       {visitedPanelsRef.current.has('explorer') && (
         <div ref={element => { panelRefs.current.explorer = element; }} hidden={activePanel !== 'explorer'} className="h-full min-h-0" tabIndex={-1}>
           {resultPanel}
-        </div>
-      )}
-      {visitedPanelsRef.current.has('nodeMonitoring') && (
-        <div ref={element => { panelRefs.current.nodeMonitoring = element; }} hidden={activePanel !== 'nodeMonitoring'} className="h-full min-h-0" tabIndex={-1}>
-          {nodeMonitoringPanel}
         </div>
       )}
     </div>

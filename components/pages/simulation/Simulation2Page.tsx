@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { Loader2, Play } from 'lucide-react';
+import { Loader2, Play, Square } from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { WorkbenchSecondaryActions } from '@/components/simulation/workbench/WorkbenchSecondaryActions';
@@ -5480,7 +5480,9 @@ export function Simulation2Page({
   const canStopJob = !!workflow.jobId
     && isCancellableJobStatus(workflow.jobStatus);
   const canRequestStopJob = canStopJob;
-  const isStopJobDisabled = isBackendActionPending || !canRequestStopJob;
+  const isStopJobDisabled = isBackendActionPending
+    || isCancelRequestPending
+    || !canRequestStopJob;
   const stopJobButtonTitle = isCancelRequestPending
     ? t('simulation2.stopJob.stopPendingTitle')
     : isBackendActionPending
@@ -6501,6 +6503,8 @@ export function Simulation2Page({
     <PfmWorkbenchLayout
       workspaceTitle={workflow.simulationTitle || t('simulation2.title')}
       sidebarSelectionSignal={sidebarSelectionSignal}
+      sidebarEdgeRevealEnabled={workbenchTab === 'chat'}
+      contextPanelEnabled={workbenchTab !== 'nodeMonitoring'}
       toolbarActions={(
         <>
           <Button
@@ -6514,6 +6518,26 @@ export function Simulation2Page({
             {isStartSimulationPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}
             {t('simulation2.toolbar.start')}
           </Button>
+          {canStopJob && (
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              className="h-9 shrink-0 rounded-[var(--pfm-radius-control,8px)] px-3 text-xs font-semibold shadow-none [@media(pointer:coarse)]:h-12"
+              disabled={isStopJobDisabled}
+              onClick={() => void stopWorkflow()}
+              title={stopJobButtonTitle}
+            >
+              {isCancelRequestPending || pendingAction === 'cancel-job' ? (
+                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
+              ) : (
+                <Square className="mr-1.5 h-3.5 w-3.5 fill-current" aria-hidden="true" />
+              )}
+              {isCancelRequestPending
+                ? t('simulation2.toolbar.stopping')
+                : t('simulation2.toolbar.stopSimulation')}
+            </Button>
+          )}
           <WorkbenchSecondaryActions
             onRefresh={refreshWorkbench}
             onOpenExperimentDashboard={canOpenExperimentDashboard
@@ -6627,7 +6651,6 @@ export function Simulation2Page({
         resultMode={workbenchResultMode}
         onTabChange={setWorkbenchTab}
         onResultModeChange={setWorkbenchResultMode}
-        parameterNavigation={parameterSectionNavigationNode}
         chatView={(
           <ChatWorkbenchView>
             {chatPanelNode}
@@ -6635,6 +6658,7 @@ export function Simulation2Page({
         )}
         parameterView={(
           <ParametersWorkbenchView
+            parameterNavigation={parameterSectionNavigationNode}
             parameterPanel={parameterPanelNode}
             inputPayloadImportError={inputPayloadImportErrorDetails
               ? <ApiErrorNotice error={inputPayloadImportErrorDetails} compact />

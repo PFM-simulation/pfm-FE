@@ -1,7 +1,7 @@
 'use client';
 
 import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   GripHorizontal,
@@ -26,6 +26,8 @@ import {
 interface PfmWorkbenchLayoutProps {
   workspaceTitle: string;
   sidebarSelectionSignal?: number;
+  sidebarEdgeRevealEnabled: boolean;
+  contextPanelEnabled: boolean;
   toolbarActions: ReactNode;
   sidebar: ReactNode;
   contextPanel: ReactNode;
@@ -113,6 +115,8 @@ function getGridTemplateColumns(
 export function PfmWorkbenchLayout({
   workspaceTitle,
   sidebarSelectionSignal = 0,
+  sidebarEdgeRevealEnabled,
+  contextPanelEnabled,
   toolbarActions,
   sidebar,
   contextPanel,
@@ -135,6 +139,8 @@ export function PfmWorkbenchLayout({
   const previousIsCompactLayoutRef = useRef<boolean | null>(null);
   const previousSidebarOpenRef = useRef(false);
   const previousContextOpenRef = useRef(false);
+  const previousContextPanelEnabledRef = useRef(contextPanelEnabled);
+  const contextOpenBeforeDisabledRef = useRef(true);
   const previousSidebarSelectionSignalRef = useRef(sidebarSelectionSignal);
   const focusWorkspaceAfterSidebarSelectionRef = useRef(false);
   const contextWidthRef = useRef(DEFAULT_CONTEXT_WIDTH);
@@ -174,8 +180,25 @@ export function PfmWorkbenchLayout({
   const [compactSidebarToggleAnchor, setCompactSidebarToggleAnchor] = useState<CompactSidebarToggleAnchor | null>(null);
   contextWidthRef.current = contextWidth;
   mainStageSnapOwnerRef.current = mainStageSnapOwner;
-  const isCompactDrawerOpen = isCompactLayout && (isSidebarOpen || isContextOpen);
-  const isMainStageSnapped = !isCompactLayout && mainStageSnapOwner !== null;
+  const isContextPanelOpen = contextPanelEnabled && isContextOpen;
+  const isCompactDrawerOpen = isCompactLayout && (isSidebarOpen || isContextPanelOpen);
+  const isMainStageSnapped = !isCompactLayout
+    && mainStageSnapOwner !== null
+    && (mainStageSnapOwner !== 'context' || isContextPanelOpen);
+
+  useLayoutEffect(() => {
+    if (previousContextPanelEnabledRef.current === contextPanelEnabled) return;
+    previousContextPanelEnabledRef.current = contextPanelEnabled;
+
+    if (!contextPanelEnabled) {
+      contextOpenBeforeDisabledRef.current = isContextOpen;
+      setIsContextOpen(false);
+      if (mainStageSnapOwnerRef.current === 'context') setMainStageSnapOwner(null);
+      return;
+    }
+
+    setIsContextOpen(!isCompactLayout && contextOpenBeforeDisabledRef.current);
+  }, [contextPanelEnabled, isCompactLayout, isContextOpen]);
   const assignSidebarCloseRef = useCallback((node: HTMLButtonElement | null) => {
     sidebarCloseRef.current = node;
     if (node && isCompactLayout && isLayoutReady && isSidebarOpen) node.focus();
@@ -210,11 +233,11 @@ export function PfmWorkbenchLayout({
 
   const gridTemplateColumns = useMemo(() => (
     getGridTemplateColumns(
-      isContextOpen,
+      isContextPanelOpen,
       contextWidth,
       isMainStageSnapped,
     )
-  ), [contextWidth, isContextOpen, isMainStageSnapped]);
+  ), [contextWidth, isContextPanelOpen, isMainStageSnapped]);
 
   const getSidebarOverlayWidthLimit = useCallback(() => {
     const gridWidth = renderedGridWidth
@@ -1219,11 +1242,29 @@ export function PfmWorkbenchLayout({
   ]);
 
   const handleEdgeRevealPointerEnter = useCallback((event: PointerEvent<HTMLDivElement>) => {
-    if (event.pointerType !== 'mouse' || isCompactLayout || isSidebarOpen) return;
+    if (
+      !sidebarEdgeRevealEnabled
+      || event.pointerType !== 'mouse'
+      || isCompactLayout
+      || isSidebarOpen
+    ) return;
 
     setIsSidebarManuallyOpened(false);
     setIsSidebarOpen(true);
-  }, [isCompactLayout, isSidebarOpen]);
+  }, [isCompactLayout, isSidebarOpen, sidebarEdgeRevealEnabled]);
+
+  useEffect(() => {
+    if (
+      sidebarEdgeRevealEnabled
+      || !isSidebarOpen
+      || isSidebarManuallyOpened
+    ) return;
+
+    if (sidebarPanelRef.current?.contains(document.activeElement)) {
+      sidebarTriggerRef.current?.focus();
+    }
+    setIsSidebarOpen(false);
+  }, [isSidebarManuallyOpened, isSidebarOpen, sidebarEdgeRevealEnabled]);
 
   const handleMainStagePointerEnter = useCallback((event: PointerEvent<HTMLElement>) => {
     if (
@@ -1399,20 +1440,22 @@ export function PfmWorkbenchLayout({
               <div className={styles.toolbarActions}>
                 {toolbarActions}
               </div>
-              <Button
-                ref={contextTriggerRef}
-                type="button"
-                variant="ghost"
-                size="icon"
-                className={styles.panelToggle}
-                onClick={toggleContextPanel}
-                title={isContextOpen ? t('simulation2.layout.rightClose') : t('simulation2.layout.rightOpen')}
-                aria-label={isContextOpen ? t('simulation2.layout.rightClose') : t('simulation2.layout.rightOpen')}
-                aria-expanded={isContextOpen}
-                aria-controls="pfm-workbench-context"
-              >
-                {isContextOpen ? <PanelRightClose className="h-4 w-4" /> : <PanelRightOpen className="h-4 w-4" />}
-              </Button>
+              {contextPanelEnabled && (
+                <Button
+                  ref={contextTriggerRef}
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className={styles.panelToggle}
+                  onClick={toggleContextPanel}
+                  title={isContextPanelOpen ? t('simulation2.layout.rightClose') : t('simulation2.layout.rightOpen')}
+                  aria-label={isContextPanelOpen ? t('simulation2.layout.rightClose') : t('simulation2.layout.rightOpen')}
+                  aria-expanded={isContextPanelOpen}
+                  aria-controls="pfm-workbench-context"
+                >
+                  {isContextPanelOpen ? <PanelRightClose className="h-4 w-4" /> : <PanelRightOpen className="h-4 w-4" />}
+                </Button>
+              )}
             </div>
           </div>
 
@@ -1422,11 +1465,13 @@ export function PfmWorkbenchLayout({
             data-drawer-open={isCompactDrawerOpen ? 'true' : 'false'}
             data-main-stage-snapped={isMainStageSnapped ? 'true' : 'false'}
           >
-            <div
-              aria-hidden="true"
-              className={styles.edgeRevealZone}
-              onPointerEnter={handleEdgeRevealPointerEnter}
-            />
+            {sidebarEdgeRevealEnabled && (
+              <div
+                aria-hidden="true"
+                className={styles.edgeRevealZone}
+                onPointerEnter={handleEdgeRevealPointerEnter}
+              />
+            )}
             <aside
               id="pfm-workbench-sidebar"
               ref={sidebarPanelRef}
@@ -1510,7 +1555,7 @@ export function PfmWorkbenchLayout({
               </div>
             </main>
 
-            {isContextOpen && !isCompactLayout && (
+            {isContextPanelOpen && !isCompactLayout && (
               <button
                 ref={contextResizeHandleRef}
                 type="button"
@@ -1538,45 +1583,47 @@ export function PfmWorkbenchLayout({
               </button>
             )}
 
-            <aside
-              id="pfm-workbench-context"
-              ref={contextPanelRef}
-              className={cn(styles.sidePanel, styles.rightPanel)}
-              data-open={isContextOpen ? 'true' : 'false'}
-              data-layout-ready={isLayoutReady ? 'true' : 'false'}
-              role={isCompactLayout && isContextOpen ? 'dialog' : undefined}
-              aria-modal={isCompactLayout && isContextOpen ? true : undefined}
-              aria-label={isCompactLayout && isContextOpen ? t('simulation2.context.title') : undefined}
-              aria-hidden={isCompactLayout && !isContextOpen ? true : undefined}
-              tabIndex={-1}
-              onKeyDown={event => handleCompactPanelKeyDown('context', event)}
-              onTransitionEnd={event => {
-                if (
-                  event.target === event.currentTarget
-                  && event.propertyName === 'transform'
-                  && isCompactLayout
-                  && isContextOpen
-                ) contextCloseRef.current?.focus();
-              }}
-            >
-              <div className={styles.compactPanelHeader} aria-hidden={!isCompactLayout ? true : undefined}>
-                <h2 className={styles.compactPanelTitle}>{t('simulation2.context.title')}</h2>
-                <Button
-                  ref={assignContextCloseRef}
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className={styles.panelToggle}
-                  onClick={() => setIsContextOpen(false)}
-                  title={t('simulation2.layout.rightClose')}
-                  aria-label={t('simulation2.layout.rightClose')}
-                  tabIndex={isCompactLayout ? 0 : -1}
-                >
-                  <PanelRightClose className="h-4 w-4" />
-                </Button>
-              </div>
-              <div className={styles.panelBody}>{contextPanel}</div>
-            </aside>
+            {contextPanelEnabled && (
+              <aside
+                id="pfm-workbench-context"
+                ref={contextPanelRef}
+                className={cn(styles.sidePanel, styles.rightPanel)}
+                data-open={isContextPanelOpen ? 'true' : 'false'}
+                data-layout-ready={isLayoutReady ? 'true' : 'false'}
+                role={isCompactLayout && isContextPanelOpen ? 'dialog' : undefined}
+                aria-modal={isCompactLayout && isContextPanelOpen ? true : undefined}
+                aria-label={isCompactLayout && isContextPanelOpen ? t('simulation2.context.title') : undefined}
+                aria-hidden={isCompactLayout && !isContextPanelOpen ? true : undefined}
+                tabIndex={-1}
+                onKeyDown={event => handleCompactPanelKeyDown('context', event)}
+                onTransitionEnd={event => {
+                  if (
+                    event.target === event.currentTarget
+                    && event.propertyName === 'transform'
+                    && isCompactLayout
+                    && isContextPanelOpen
+                  ) contextCloseRef.current?.focus();
+                }}
+              >
+                <div className={styles.compactPanelHeader} aria-hidden={!isCompactLayout ? true : undefined}>
+                  <h2 className={styles.compactPanelTitle}>{t('simulation2.context.title')}</h2>
+                  <Button
+                    ref={assignContextCloseRef}
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className={styles.panelToggle}
+                    onClick={() => setIsContextOpen(false)}
+                    title={t('simulation2.layout.rightClose')}
+                    aria-label={t('simulation2.layout.rightClose')}
+                    tabIndex={isCompactLayout ? 0 : -1}
+                  >
+                    <PanelRightClose className="h-4 w-4" />
+                  </Button>
+                </div>
+                <div className={styles.panelBody}>{contextPanel}</div>
+              </aside>
+            )}
           </div>
         </div>
 

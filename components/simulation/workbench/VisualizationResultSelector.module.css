@@ -100,6 +100,13 @@
   font-size: var(--pfm-font-size-xs, 12px) !important;
 }
 
+.actionGroup {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+
 .cancelButton {
   border-color: var(--pfm-status-warning, #a15c07) !important;
   color: var(--pfm-status-warning, #a15c07) !important;
@@ -140,5 +147,10 @@
   .actionButton,
   .cancelButton {
     width: 100%;
+  }
+
+  .actionGroup {
+    width: 100%;
+    align-items: stretch;
   }
 }

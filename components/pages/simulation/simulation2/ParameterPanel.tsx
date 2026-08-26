@@ -402,8 +402,17 @@ export function ParameterPanel({
           id={getParameterSectionPanelId(fieldIdPrefix, PARAMETER_INPUT_SETUP_SECTION_ID)}
           role="tabpanel"
           aria-labelledby={getParameterSectionTabId(fieldIdPrefix, PARAMETER_INPUT_SETUP_SECTION_ID)}
-          className="grid gap-3 rounded-[var(--pfm-radius-control,0.5rem)] border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] p-3"
+          className="overflow-hidden rounded-[var(--pfm-radius-panel,0.75rem)] border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] shadow-[0_1px_3px_rgb(15_23_42/0.08)]"
         >
+          <div className={styles.sectionHeader}>
+            <span className={styles.sectionHeaderTitle}>
+              {language === 'ko' ? '입력 설정' : 'Input setup'}
+            </span>
+            <span className={styles.sectionHeaderMeta}>
+              {language === 'ko' ? '템플릿 · TDB · 파일' : 'Template · TDB · File'}
+            </span>
+          </div>
+          <div className="grid gap-3 p-4">
           <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
             <div className="min-w-0 space-y-1.5">
               <Label htmlFor={`${fieldIdPrefix}-template`} className="text-xs text-[var(--pfm-text-muted,#64748b)]">
@@ -542,6 +551,7 @@ export function ParameterPanel({
             </div>
           )}
           </div>
+          </div>
         </div>
         )}
 
@@ -605,7 +615,7 @@ export function ParameterPanel({
             id={getParameterSectionPanelId(fieldIdPrefix, activeParameterGroup.id)}
             role="tabpanel"
             aria-labelledby={getParameterSectionTabId(fieldIdPrefix, activeParameterGroup.id)}
-            className="overflow-hidden rounded-[var(--pfm-radius-panel,0.75rem)] border border-[var(--pfm-border,#e2e8f0)]"
+            className="overflow-hidden rounded-[var(--pfm-radius-panel,0.75rem)] border border-[var(--pfm-border,#e2e8f0)] shadow-[0_1px_3px_rgb(15_23_42/0.08)]"
           >
             {[activeParameterGroup].map((category) => {
               const categoryLabel = category.label[language === 'ko' ? 'ko' : 'en'];
@@ -617,29 +627,19 @@ export function ParameterPanel({
               return (
                 <div
                   key={category.id}
-                  className="border-[var(--pfm-border,#e2e8f0)] px-3 last:border-b-0"
+                  className="border-[var(--pfm-border,#e2e8f0)] last:border-b-0"
                 >
                   <div
-                    className="flex min-h-11 items-center gap-3 py-3 text-left text-sm"
+                    className={styles.sectionHeader}
                   >
-                    <span className="flex min-w-0 flex-1 items-center justify-between gap-3 pr-1">
-                      <span className="flex min-w-0 items-center gap-2.5">
-                        <span
-                          className="inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-[var(--pfm-radius-control,0.5rem)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-1.5 font-mono text-[0.6875rem] font-semibold tabular-nums text-[var(--pfm-primary,#07539a)]"
-                          aria-hidden="true"
-                        >
-                          {category.number === null
-                            ? '—'
-                            : String(category.number).padStart(2, '0')}
-                        </span>
-                        <span className="min-w-0 font-semibold">{categoryLabel}</span>
-                      </span>
-                      <span className="shrink-0 text-xs font-normal text-[var(--pfm-text-muted,#64748b)]">
-                        {parameterCountLabel}
-                      </span>
+                    <span className={styles.sectionHeaderTitle}>
+                      {categoryLabel}
+                    </span>
+                    <span className={styles.sectionHeaderMeta}>
+                      {parameterCountLabel}
                     </span>
                   </div>
-                  <div className="pb-3 pt-1">
+                  <div className={styles.sectionContent}>
                     {category.id === 'elements-composition' ? (
                       <PeriodicTableCompositionEditor
                         elementParameters={category.parameters.filter(
