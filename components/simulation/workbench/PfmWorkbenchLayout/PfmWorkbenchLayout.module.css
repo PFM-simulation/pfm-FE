@@ -162,7 +162,7 @@
 .leftPanel,
 .leftPanel[data-open='false'] {
   position: absolute;
-  z-index: 0;
+  z-index: 35;
   inset: 0 auto 0 0;
   display: flex;
   width: min(var(--pfm-workspace-overlay-width, 336px), calc(100% - 44px));
@@ -587,14 +587,6 @@
     grid-template-columns: var(--workbench-grid-columns, minmax(420px, 1fr) 8px 330px);
   }
 
-  .mainStage {
-    transition: margin-inline-start var(--pfm-transition, 180ms ease);
-  }
-
-  .leftPanel[data-open='true'][data-layout-ready='true'] + .mainStage {
-    margin-inline-start: min(var(--pfm-workspace-overlay-width, 336px), calc(100% - 44px));
-  }
-
   .columnResizeHandle,
   .heightResizeHandle {
     display: flex;
@@ -611,7 +603,6 @@
   .columnResizeHandle,
   .heightResizeHandle,
   .sidePanel,
-  .mainStage,
   .columnResizeHandle svg,
   .heightResizeHandle svg {
     transition: none;

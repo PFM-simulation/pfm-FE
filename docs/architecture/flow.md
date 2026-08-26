@@ -439,7 +439,7 @@
 
 EmailJS 설정·SDK 호출·provider 실패 매핑은 전용 client 경계에 두고, 공개 page component는 form state와 사용자 피드백만 소유한다.
 
-## 16. Workbench disclosure와 Workspace sidebar
+## 16. Workbench disclosure와 Workspace overlay
 
 - Actor: `/simulation2` workbench 사용자
 - Entry point: workbench 재접속, Workspace hamburger/edge hover 또는 context section/Job log panel toggle
@@ -448,8 +448,8 @@ EmailJS 설정·SDK 호출·provider 실패 매핑은 전용 client 경계에 �
 
 1. Client hydration 뒤 `pfm-workbench-preferences-v1`의 version과 boolean disclosure 값을 검증한다.
 2. 저장값이 있으면 desktop 우측 Context, 우측 section과 하단 Job log panel의 open 상태를 복원하고, 없거나 유효하지 않으면 component 기본값을 사용한다.
-3. 좌측 Workspace는 저장값과 무관하게 `/simulation2` 진입 시 닫힌 상태로 시작한다. Desktop에서는 hamburger click 또는 왼쪽 12px edge의 mouse pointer 진입으로 열고, 같은 z-index 계층의 중앙 main stage를 현재 sidebar 폭만큼 오른쪽으로 이동시켜 서로 겹치지 않게 한다. Edge hover로 연 경우에만 중앙 main stage로 pointer가 이동하거나 session을 선택할 때 자동으로 닫는다. Hamburger로 수동 연 경우에는 command hamburger가 hover style을 유지하고, hamburger 재클릭 또는 `Escape` 전까지 열린 상태를 유지한다.
-4. Workspace open/close와 폭 조절은 main stage의 왼쪽 경계를 동적으로 이동시키되 우측 Context panel, API와 workflow state를 변경하지 않는다. 좌측 sidebar에는 그림자를 적용하지 않는다.
+3. 좌측 Workspace는 저장값과 무관하게 `/simulation2` 진입 시 닫힌 상태로 시작한다. Desktop에서는 hamburger click 또는 왼쪽 12px edge의 mouse pointer 진입으로 main stage보다 높은 z-index에서 열리고, main stage의 위치와 폭을 변경하지 않은 채 그 위를 동적으로 덮는다. Edge hover로 연 경우에만 중앙 main stage로 pointer가 이동하거나 session을 선택할 때 자동으로 닫는다. Hamburger로 수동 연 경우에는 command hamburger가 hover style을 유지하고, hamburger 재클릭 또는 `Escape` 전까지 열린 상태를 유지한다.
+4. Workspace open/close와 폭 조절은 중앙 main grid track, 우측 Context panel, API와 workflow state를 변경하지 않는다. 좌측 sidebar에는 그림자를 적용하지 않는다.
 5. 사용자가 영속 구조 disclosure를 접거나 펼치면 해당 stable key만 갱신하고 다른 preference는 유지한다.
 6. Compact layout의 좌·우 drawer는 화면을 가리는 modal overlay이므로 layout mode 진입 시 닫고 edge hover를 적용하지 않는다.
 7. 저장 실패는 영속 UI toggle을 막지 않으며 현재 component state로 계속 동작한다.
