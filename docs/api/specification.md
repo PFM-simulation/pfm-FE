@@ -408,6 +408,14 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 - public request는 token과 refresh pipeline을 사용하지 않는다.
 - `/simulation2` 보호 guard가 기본 login 경로로 이동할 때는 현재의 내부 `pathname + search + hash`를 검증한 뒤 `next`로 보존한다. 외부 origin이거나 login 자체를 가리키는 값은 폐기하고 기본 내부 경로를 사용한다.
 
+### Chat session 삭제 adapter
+
+- `lib/api/chatSessions.ts`의 `deleteChatSession`은 `DELETE /api/v1/chat-sessions/{sessionId}`를 호출할 때 `deletionType=soft|hard` query를 항상 명시한다. Upstream 기본값 `hard`에 의존하지 않는다.
+- `soft` 응답은 `status=soft_deleted`, 삭제 건수 전부 `0`, `labResultDeletions=[]`다. 세션은 일반 목록·상세·메시지 API에서 제외되지만 하위 DB 레코드와 Lab 파일은 보존된다.
+- `hard` 응답은 `status=deleted`이며 실제로 삭제한 하위 resource 건수와 Lab 결과 삭제 목록을 반환한다. 활성 Job 또는 Lab 상태에 따라 `409`, `502`가 발생할 수 있다.
+- Adapter는 요청한 삭제 방식과 응답 `status`가 일치하지 않으면 계약 오류로 처리한다.
+- 별도 bulk endpoint는 사용하지 않는다. 다중 삭제 application hook은 선택한 한 삭제 방식을 각 단건 요청에 동일하게 전달하고, 현재 session을 마지막으로 순차 처리하며 자동 retry나 병렬 DELETE를 수행하지 않는다.
+
 ### Simulation 목록 상태 필터 adapter
 
 - `lib/api/simulations.ts`의 `listSimulations`는 `GET /api/v1/simulations`에 optional

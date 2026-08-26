@@ -12,6 +12,7 @@ import {
   deleteChatSession,
   listChatSessions,
   updateChatSession,
+  type ChatSessionDeletionType,
   type ChatSessionSummary,
   type DeleteChatSessionResponse,
   type ListChatSessionsResponse,
@@ -60,6 +61,7 @@ interface UseChatSessionsResult {
   goToPage: (targetPage: number) => void;
   deleteSession: (
     session: ChatSessionSummary,
+    deletionType: ChatSessionDeletionType,
   ) => Promise<DeleteChatSessionResponse | null>;
   renameSession: (
     session: ChatSessionSummary,
@@ -290,6 +292,7 @@ export function useChatSessions({
 
   const deleteSession = useCallback(async (
     session: ChatSessionSummary,
+    deletionType: ChatSessionDeletionType,
   ): Promise<DeleteChatSessionResponse | null> => {
     if (deletingSessionIdRef.current !== null) return null;
 
@@ -315,7 +318,7 @@ export function useChatSessions({
     setPage(nextPage);
 
     try {
-      const response = await deleteChatSession(session.sessionId);
+      const response = await deleteChatSession(session.sessionId, deletionType);
       deletingSessionIdRef.current = null;
       return response;
     } catch (err) {
