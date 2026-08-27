@@ -14,32 +14,38 @@ import {
 
 interface VisualizationWorkbenchViewProps {
   showVisualization: boolean;
+  initialGridPreview?: ReactNode;
   resultOptions: VisualizationResultOption[];
   selectedResultId: string | null;
   currentResultId: string | null;
   isLoadingResults: boolean;
   hasResultsError: boolean;
   visualizationPending: boolean;
+  isCloseVisualizationPending: boolean;
   canCancelVisualizationPreparation: boolean;
   actionsDisabled?: boolean;
   onSelectedResultChange: (resultId: string) => void;
   onOpenSelectedResult: () => void | Promise<void>;
+  onCloseVisualization: () => void | Promise<void>;
   onCancelVisualizationPreparation: () => void | Promise<void>;
   children: ReactNode;
 }
 
 export function VisualizationWorkbenchView({
   showVisualization,
+  initialGridPreview = null,
   resultOptions,
   selectedResultId,
   currentResultId,
   isLoadingResults,
   hasResultsError,
   visualizationPending,
+  isCloseVisualizationPending,
   canCancelVisualizationPreparation,
   actionsDisabled = false,
   onSelectedResultChange,
   onOpenSelectedResult,
+  onCloseVisualization,
   onCancelVisualizationPreparation,
   children,
 }: VisualizationWorkbenchViewProps) {
@@ -78,6 +84,7 @@ export function VisualizationWorkbenchView({
   const fullscreenLabel = isFullscreen
     ? t('simulation2.visualization.exitFullscreen')
     : t('simulation2.visualization.enterFullscreen');
+  const hasVisualizationSurface = showVisualization || initialGridPreview !== null;
 
   return (
     <div
@@ -93,12 +100,14 @@ export function VisualizationWorkbenchView({
         isLoadingResults={isLoadingResults}
         hasResultsError={hasResultsError}
         visualizationPending={visualizationPending}
+        isCloseVisualizationPending={isCloseVisualizationPending}
         canCancelVisualizationPreparation={canCancelVisualizationPreparation}
         disabled={actionsDisabled}
         onSelectedResultChange={onSelectedResultChange}
         onOpenSelectedResult={onOpenSelectedResult}
+        onCloseVisualization={onCloseVisualization}
         onCancelVisualizationPreparation={onCancelVisualizationPreparation}
-        secondaryAction={showVisualization ? (
+        secondaryAction={hasVisualizationSurface ? (
           <Button
             type="button"
             variant="outline"
@@ -118,9 +127,9 @@ export function VisualizationWorkbenchView({
         ) : null}
       />
 
-      {showVisualization ? (
+      {hasVisualizationSurface ? (
         <div className={styles.visualizationCanvas}>
-          {children}
+          {showVisualization ? children : initialGridPreview}
         </div>
       ) : (
         <div className={styles.emptyVisualization}>

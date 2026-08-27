@@ -68,6 +68,8 @@ import {
   type VisualizationSplitMode,
 } from '@/components/simulation/viewer/visualizationSplitLayout';
 import { getResultVisualizationFields } from '@/components/simulation/viewer/visualizationFields';
+import { VtkGridPlaceholder } from '@/components/simulation/viewer/VtkResultViewer';
+import { readVtkGridConfiguration } from '@/components/simulation/viewer/vtkGridPlaceholder';
 import {
   ELECTRIC_POTENTIAL_FIELD,
 } from '@/components/simulation/viewer/electricPotentialSource';
@@ -2774,10 +2776,6 @@ export function Simulation2Page({
     selectedResultSummary?.resultId,
   ]);
 
-  const handleOpenResultVisualization = useCallback((result: ResultSummary, preferredField?: string | null) => {
-    void openResultVisualization(result, preferredField ?? selectedResultField);
-  }, [openResultVisualization, selectedResultField]);
-
   const handleOpenSelectedResultVisualization = useCallback(() => {
     if (!visualizationResultTargetId) return;
     const targetResult = jobResultsRef.current.results?.find(result => (
@@ -5429,6 +5427,22 @@ export function Simulation2Page({
   const showVisualization = !!workflow.visualizationResultId
     && !!selectedResultField
     && workflow.visualizationStatus === 'active';
+  const initialGridConfiguration = useMemo(() => {
+    const appliedParameters = getEditableCanonicalSimulationParameters(workflow.parameters);
+    return readVtkGridConfiguration(
+      appliedParameters?.parameters ?? editableParams?.parameters ?? [],
+    );
+  }, [editableParams?.parameters, workflow.parameters]);
+  const shouldShowInitialGrid = initialGridConfiguration !== null
+    && !showVisualization
+    && (
+      hasActiveJob
+      || isVisualizationPreparing
+      || (
+        !!workflow.jobId
+        && workflow.visualizationAvailability === 'checking'
+      )
+    );
   const activeVisualizationPaneIndex = clampVisualizationPaneIndex(
     effectiveVisualizationSplitMode,
     selectedVisualizationPane,
@@ -5487,13 +5501,6 @@ export function Simulation2Page({
     || !canSaveParameters
     || !editableParams.inputTemplate
     || parameterCompositionValidationError !== null;
-  const startSimulationButtonTitle = canStartSimulation
-    ? isTerminalJobStatus(workflow.jobStatus)
-      ? t('simulation2.toolbar.startRerunTitle')
-      : t('simulation2.toolbar.startReadyTitle')
-    : hasActiveJob
-      ? t('simulation2.parameters.runBlockedActive')
-      : t('simulation2.toolbar.startNeedsParametersTitle');
   const parameterRunBlockedReason = useMemo(() => {
     if (canStartSimulation) return '';
     if (hasActiveJob) return t('simulation2.parameters.runBlockedActive');
@@ -6471,16 +6478,25 @@ export function Simulation2Page({
       && selectedResultSummary.jobId === workflow.jobId
       ? workflow.jobStatus
       : null;
+  const visualizationUsesCurrentJobGrid = !!workflow.jobId && (
+    (
+      selectedResultDetail?.resultId === workflow.visualizationResultId
+      && selectedResultDetail.jobId === workflow.jobId
+    )
+    || (
+      selectedResultSummary?.resultId === workflow.visualizationResultId
+      && selectedResultSummary.jobId === workflow.jobId
+    )
+  );
   const resultWorkspaceProps = {
     selectedResultSummary,
     selectedResultDetail,
     requestResultDetail: loadResultDetail,
     actionsDisabled: isBackendActionPending,
     selectedResultField,
-    visualizationPending: isVisualizationRequestPending,
+    initialGrid: visualizationUsesCurrentJobGrid ? initialGridConfiguration : null,
     onSelectedResultFieldChange: handleSelectedResultFieldChange,
     onSelectedResultDetailChange: handleSelectedResultDetailChange,
-    onOpenResultVisualization: handleOpenResultVisualization,
     showVisualization,
     canStopJob,
     isStopJobDisabled,
@@ -6593,17 +6609,6 @@ export function Simulation2Page({
       contextPanelEnabled={workbenchTab !== 'nodeMonitoring'}
       toolbarActions={(
         <>
-          <Button
-            type="button"
-            size="sm"
-            className="h-9 shrink-0 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-primary,#07539a)] px-3 text-xs font-semibold text-white shadow-none hover:brightness-95 disabled:bg-[var(--pfm-surface-inset,#eef3f8)] disabled:text-[var(--pfm-text-muted,#5d6b7c)] disabled:opacity-100 [@media(pointer:coarse)]:h-12"
-            disabled={isStartSimulationPending || !canStartSimulation}
-            onClick={() => void requestSimulationRun()}
-            title={startSimulationButtonTitle}
-          >
-            {isStartSimulationPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" /> : <Play className="mr-1.5 h-3.5 w-3.5" />}
-            {t('simulation2.toolbar.start')}
-          </Button>
           {canStopJob && (
             <Button
               type="button"
@@ -6736,6 +6741,7 @@ export function Simulation2Page({
           <WorkbenchTabs
         activeTab={workbenchTab}
         resultMode={workbenchResultMode}
+        simulationStatus={workflow.simulationStatus}
         onTabChange={setWorkbenchTab}
         onResultModeChange={setWorkbenchResultMode}
         chatView={(
@@ -6751,7 +6757,6 @@ export function Simulation2Page({
               ? <ApiErrorNotice error={inputPayloadImportErrorDetails} compact />
               : null}
             hasParameters={!!editableParams}
-            canStartSimulation={canStartSimulation}
             isLoading={isSessionRestoring
               || isWorkflowSnapshotUnresolved
               || isParameterWorkPending
@@ -6759,12 +6764,7 @@ export function Simulation2Page({
             isSaveParametersDisabled={isSaveParametersDisabled}
             isSaveParametersPending={isParameterEditorBusy}
             saveParametersBlockedReason={parameterSaveActionBlockedReason}
-            isStartSimulationPending={isStartSimulationPending}
-            isEditing={isEditing}
-            missingFields={displayMissingFields}
-            runBlockedReason={parameterRunBlockedReason}
             onSaveParameters={handleSaveParameters}
-            onStartSimulation={requestSimulationRun}
             onCreateManualDraft={handleCreateManualDraft}
             onImportInputPayloadFile={handleImportSimulationInputFile}
             onShowChat={() => setWorkbenchTab('chat')}
@@ -6773,6 +6773,12 @@ export function Simulation2Page({
         visualizationView={(
           <VisualizationWorkbenchView
             showVisualization={showVisualization}
+            initialGridPreview={shouldShowInitialGrid && initialGridConfiguration ? (
+              <VtkGridPlaceholder
+                grid={initialGridConfiguration}
+                ariaLabel={t('simulation2.visualization.initialGridLabel')}
+              />
+            ) : null}
             resultOptions={visualizationResultOptions}
             selectedResultId={visualizationResultTargetId}
             currentResultId={workflow.visualizationResultId}
@@ -6781,10 +6787,12 @@ export function Simulation2Page({
             )}
             hasResultsError={!!jobResults.resultsError}
             visualizationPending={isVisualizationRequestPending}
+            isCloseVisualizationPending={pendingAction === 'close-viz'}
             canCancelVisualizationPreparation={isVisualizationPreparing}
             actionsDisabled={isBackendActionPending && pendingAction !== 'open-viz'}
             onSelectedResultChange={handleVisualizationResultTargetChange}
             onOpenSelectedResult={handleOpenSelectedResultVisualization}
+            onCloseVisualization={closeCurrentVisualization}
             onCancelVisualizationPreparation={cancelCurrentVisualizationPreparation}
           >
             <ResultWorkspace
@@ -6803,6 +6811,60 @@ export function Simulation2Page({
             />
           </ResultExplorerWorkbenchView>
         )}
+        resultFooter={(
+          <div className="shrink-0 border-t border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5 sm:px-4">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-start">
+              <p
+                id="pfm-results-run-reason"
+                className={canStartSimulation
+                  ? 'text-xs sm:mr-auto'
+                  : 'break-words text-xs leading-5 sm:mr-auto'}
+                style={{
+                  color: canStartSimulation
+                    ? 'var(--pfm-status-success, #166a4f)'
+                    : 'var(--pfm-status-warning, #a15c07)',
+                }}
+              >
+                {canStartSimulation
+                  ? t('simulation2.parameters.runReady')
+                  : parameterRunBlockedReason || (isEditing
+                    ? t('simulation2.parameters.runBlockedUnsaved')
+                    : displayMissingFields.length > 0
+                      ? t('simulation2.parameters.runBlockedMissing')
+                      : t('simulation2.toolbar.startNeedsParametersTitle'))}
+              </p>
+              {canStopJob && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-11 w-full shrink-0 border-[var(--pfm-status-danger,#b23b47)] px-5 font-semibold text-[var(--pfm-status-danger,#b23b47)] hover:bg-[var(--pfm-status-danger-soft,#fff0f1)] hover:text-[var(--pfm-status-danger,#b23b47)] sm:w-auto"
+                  disabled={isStopJobDisabled}
+                  onClick={() => void stopWorkflow()}
+                  title={stopJobButtonTitle}
+                >
+                  {isCancelRequestPending || pendingAction === 'cancel-job' ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                  ) : (
+                    <Square className="mr-2 h-4 w-4 fill-current" aria-hidden="true" />
+                  )}
+                  {t('simulation2.resultWorkspace.stop')}
+                </Button>
+              )}
+              <Button
+                type="button"
+                className="min-h-11 w-full shrink-0 bg-[var(--pfm-primary,#07539a)] px-5 font-semibold text-white hover:brightness-95 sm:w-auto"
+                disabled={isStartSimulationPending || !canStartSimulation}
+                onClick={() => void requestSimulationRun()}
+                aria-describedby={!canStartSimulation ? 'pfm-results-run-reason' : undefined}
+              >
+                {isStartSimulationPending
+                  ? <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                  : <Play className="mr-2 h-4 w-4" aria-hidden="true" />}
+                {t('simulation2.toolbar.start')}
+              </Button>
+            </div>
+          </div>
+        )}
         showNodeMonitoringTab={canViewNodeMonitoring}
         nodeMonitoringView={(
           <div className="h-full min-h-0 overflow-x-hidden overflow-y-auto overscroll-y-contain p-3">
@@ -6815,28 +6877,30 @@ export function Simulation2Page({
         )}
           />
         </div>
-        <JobLogConsolePanel
-          open={isJobLogPanelOpen}
-          onOpenChange={setIsJobLogPanelOpen}
-          jobId={resultJobLogJobId}
-          jobTargets={jobLogTargetOptions}
-          selectedJobTargetId={selectedJobLogTargetId}
-          automaticJobTargetId={automaticJobLogJobId}
-          isJobTargetsLoading={jobResults.jobsLoading}
-          jobTargetsError={jobResults.jobsError}
-          data={jobLog.data}
-          error={jobLog.error}
-          olderError={jobLog.olderError}
-          isLoading={jobLog.isLoading}
-          isRefreshing={jobLog.isRefreshing}
-          isLoadingOlder={jobLog.isLoadingOlder}
-          isFollowing={jobLog.isFollowing}
-          hasOlder={jobLog.hasOlder}
-          olderLoadVersion={jobLog.olderLoadVersion}
-          onJobTargetChange={handleJobLogTargetChange}
-          onRefresh={jobLog.refresh}
-          onLoadOlder={jobLog.loadOlder}
-        />
+        {workbenchTab === 'results' && (
+          <JobLogConsolePanel
+            open={isJobLogPanelOpen}
+            onOpenChange={setIsJobLogPanelOpen}
+            jobId={resultJobLogJobId}
+            jobTargets={jobLogTargetOptions}
+            selectedJobTargetId={selectedJobLogTargetId}
+            automaticJobTargetId={automaticJobLogJobId}
+            isJobTargetsLoading={jobResults.jobsLoading}
+            jobTargetsError={jobResults.jobsError}
+            data={jobLog.data}
+            error={jobLog.error}
+            olderError={jobLog.olderError}
+            isLoading={jobLog.isLoading}
+            isRefreshing={jobLog.isRefreshing}
+            isLoadingOlder={jobLog.isLoadingOlder}
+            isFollowing={jobLog.isFollowing}
+            hasOlder={jobLog.hasOlder}
+            olderLoadVersion={jobLog.olderLoadVersion}
+            onJobTargetChange={handleJobLogTargetChange}
+            onRefresh={jobLog.refresh}
+            onLoadOlder={jobLog.loadOlder}
+          />
+        )}
       </div>
     </PfmWorkbenchLayout>
     </VtkRequestCacheProvider>
