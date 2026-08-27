@@ -42,9 +42,17 @@ export function ContextInformationDisclosure({
           <div
             id={contentId}
             role="tooltip"
-            className={`pointer-events-none invisible absolute right-0 top-full z-50 mt-2 w-56 max-w-[calc(100vw-2rem)] origin-top-right translate-y-1 rounded-[var(--pfm-radius-control,0.5rem)] border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] p-3 text-[var(--pfm-text,#0f172a)] opacity-0 shadow-lg transition-[opacity,transform,visibility] group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100 motion-reduce:transition-none ${contentClassName}`.trim()}
+            className="pointer-events-none invisible absolute right-0 top-full z-50 w-56 max-w-[calc(100vw-2rem)] pt-2 opacity-0 transition-[opacity,visibility] group-hover:pointer-events-auto group-hover:visible group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:visible group-focus-within:opacity-100 motion-reduce:transition-none"
           >
-            {children}
+            <div
+              className={`relative select-text rounded-[var(--pfm-radius-control,0.5rem)] border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] p-3 text-[var(--pfm-text,#0f172a)] shadow-lg ${contentClassName}`.trim()}
+            >
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-[7px] right-[10px] h-3 w-3 rotate-45 border-l border-t border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)]"
+              />
+              {children}
+            </div>
           </div>
         </div>
       </div>

@@ -244,7 +244,15 @@ export async function logout() {
   const accessToken = getAccessToken();
   const refreshToken = getRefreshToken();
   // Visualization client/session만 정리한다. 실행 중인 Job 자체는 취소하지 않는다.
-  await closeVisualizationSessionsForLogout();
+  try {
+    await closeVisualizationSessionsForLogout();
+  } catch {
+    /* best effort */
+  } finally {
+    // 서버 revoke의 성공 여부와 관계없이 refresh 재발급과 자동 로그인을 먼저 차단한다.
+    // 위에서 보관한 token snapshot은 아래 best-effort revoke 요청에만 사용한다.
+    clearAuthSession('logout');
+  }
   try {
     await authFetch(
       '/api/v1/auth/logout',
