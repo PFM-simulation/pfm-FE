@@ -13,24 +13,24 @@
 }
 
 .tabList {
-  display: flex;
+  display: grid;
   width: 100%;
   height: 100%;
-  flex-direction: column;
+  grid-auto-flow: column;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(7, minmax(0, 1fr));
   align-items: stretch;
   gap: 0;
   padding: 0.5rem 0;
   overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior-block: contain;
-  scrollbar-width: thin;
+  overflow-y: hidden;
 }
 
 .tabTrigger {
   position: relative;
   display: flex;
   width: 100%;
-  min-height: 4.5rem;
+  min-height: 0;
   flex: 0 0 auto;
   flex-direction: column;
   align-items: center;
@@ -109,6 +109,7 @@
   }
 
   .tabList {
+    display: flex;
     height: auto;
     min-height: 4.25rem;
     flex-direction: row;

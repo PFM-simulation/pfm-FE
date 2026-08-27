@@ -9,6 +9,7 @@ import {
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
+import { InputFileSyntaxHighlight } from '@/components/simulation/InputFileSyntaxHighlight';
 import { Button } from '@/components/ui/button';
 import { ContextInformationDisclosure } from './ContextInformationDisclosure';
 import { ContextPanelSection } from './ContextPanelSection';
@@ -112,7 +113,7 @@ function InputFilePreviewContent({
     <>
       {inputFileContent ? (
         <pre className="max-h-[360px] w-full min-w-0 max-w-full overflow-x-hidden overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] border-l-2 border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface-subtle,#f8fafc)] p-2 font-mono text-[10px] leading-tight text-[var(--pfm-text,#0f172a)]">
-          {inputFileContent}
+          <InputFileSyntaxHighlight content={inputFileContent} />
         </pre>
       ) : (
         <p className="text-xs text-[var(--pfm-text-muted,#64748b)]">
