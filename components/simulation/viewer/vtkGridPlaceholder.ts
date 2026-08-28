@@ -13,6 +13,15 @@ export interface VtkGridLineData {
   lines: Uint32Array;
 }
 
+export type VtkGridAxis = 0 | 1 | 2;
+export type VtkGridViewPlane = 'xy' | 'xz' | 'yz';
+
+export interface VtkGridViewAxes {
+  horizontalAxis: VtkGridAxis;
+  verticalAxis: VtkGridAxis;
+  normalAxis: VtkGridAxis;
+}
+
 const MAX_GRID_LINES_PER_AXIS = 48;
 const DIMENSION_INPUT_NAMES = [
   ['IMORI', 'IM'],
@@ -116,6 +125,34 @@ function sampleAxisCoordinates(
   return [...coordinates];
 }
 
+const VIEW_PLANE_AXES: Record<VtkGridViewPlane, VtkGridViewAxes> = {
+  xy: { horizontalAxis: 0, verticalAxis: 1, normalAxis: 2 },
+  xz: { horizontalAxis: 0, verticalAxis: 2, normalAxis: 1 },
+  yz: { horizontalAxis: 1, verticalAxis: 2, normalAxis: 0 },
+};
+
+/**
+ * Selects the two-dimensional plane with the largest physical extents. The
+ * thinnest axis becomes the camera normal; ties preserve the canonical XZ view.
+ */
+export function resolveVtkGridViewPlane(grid: VtkGridConfiguration): VtkGridViewPlane {
+  const extents = grid.dimensions.map((dimension, axis) => (
+    (dimension - 1) * grid.spacing[axis]
+  ));
+  const normalAxisPreference: VtkGridAxis[] = [1, 2, 0];
+  const normalAxis = normalAxisPreference.reduce<VtkGridAxis>((selectedAxis, axis) => (
+    extents[axis] < extents[selectedAxis] ? axis : selectedAxis
+  ), normalAxisPreference[0]);
+
+  if (normalAxis === 0) return 'yz';
+  if (normalAxis === 2) return 'xy';
+  return 'xz';
+}
+
+export function getVtkGridViewAxes(viewPlane: VtkGridViewPlane): VtkGridViewAxes {
+  return VIEW_PLANE_AXES[viewPlane];
+}
+
 /**
  * Builds an empty wire grid with the configured physical extents. Large grids
  * are uniformly sampled for preview performance while retaining every outer
@@ -140,23 +177,30 @@ export function buildVtkGridLineData(grid: VtkGridConfiguration): VtkGridLineDat
     lineValues.push(2, startPointId, startPointId + 1);
   };
 
-  const [xCoordinates, yCoordinates, zCoordinates] = axes;
-  const [xExtent, yExtent, zExtent] = extents;
+  const viewPlane = resolveVtkGridViewPlane(grid);
+  const { horizontalAxis, verticalAxis } = getVtkGridViewAxes(viewPlane);
+  const horizontalCoordinates = axes[horizontalAxis];
+  const verticalCoordinates = axes[verticalAxis];
+  const horizontalExtent = extents[horizontalAxis];
+  const verticalExtent = extents[verticalAxis];
+  const createPlanePoint = (
+    horizontalCoordinate: number,
+    verticalCoordinate: number,
+  ): [number, number, number] => {
+    const point: [number, number, number] = [0, 0, 0];
+    point[horizontalAxis] = horizontalCoordinate;
+    point[verticalAxis] = verticalCoordinate;
+    return point;
+  };
 
-  if (grid.dimensions[1] <= 1) {
-    xCoordinates.forEach(x => appendLine([x, 0, 0], [x, 0, zExtent]));
-    zCoordinates.forEach(z => appendLine([0, 0, z], [xExtent, 0, z]));
-  } else {
-    yCoordinates.forEach(y => {
-      zCoordinates.forEach(z => appendLine([0, y, z], [xExtent, y, z]));
-    });
-    xCoordinates.forEach(x => {
-      zCoordinates.forEach(z => appendLine([x, 0, z], [x, yExtent, z]));
-    });
-    xCoordinates.forEach(x => {
-      yCoordinates.forEach(y => appendLine([x, y, 0], [x, y, zExtent]));
-    });
-  }
+  horizontalCoordinates.forEach(horizontalCoordinate => appendLine(
+    createPlanePoint(horizontalCoordinate, 0),
+    createPlanePoint(horizontalCoordinate, verticalExtent),
+  ));
+  verticalCoordinates.forEach(verticalCoordinate => appendLine(
+    createPlanePoint(0, verticalCoordinate),
+    createPlanePoint(horizontalExtent, verticalCoordinate),
+  ));
 
   return {
     points: new Float32Array(pointValues),

@@ -74,9 +74,7 @@ import {
   getGridIndexBounds,
   getVtkLineProfileSamplingMethod,
   getScalarArray,
-  intersectLineWithXzPlane,
   mergeScalarRanges,
-  projectPointerToXzPlane,
   sampleLineProfile,
   type CachedVtkModel,
   type ScalarRangeMode,
@@ -134,18 +132,22 @@ import {
 } from './vtkTimestepInput';
 import { detachStaleFieldActors } from './vtkFieldTransition';
 import {
-  installVtkMobileGestureRecognizer,
+  installVtkViewerInteractionController,
   type VtkTouchGestureInteractor,
 } from './vtkMobileGestureController';
 import {
   buildVtkGridLineData,
+  getVtkGridViewAxes,
+  resolveVtkGridViewPlane,
   type VtkGridConfiguration,
+  type VtkGridViewPlane,
 } from './vtkGridPlaceholder';
 
 const TIMESTEP_COMMIT_DEBOUNCE_MS = 450;
 const DEFAULT_VTK_TIMESTEP_JUMP_SIZE = 5;
-const DEFAULT_VIEWER_BACKGROUND_COLOR = '#ffffff';
-const FALLBACK_VIEWER_BACKGROUND_RGB: [number, number, number] = [1, 1, 1];
+const TRANSPARENT_VIEWER_BACKGROUND_RGBA: [number, number, number, number] = [0, 0, 0, 0];
+const SCALAR_BAR_CONTRAST_BACKGROUND_COLOR = '#ffffff';
+const VTK_VIEWPORT_FIT_PADDING = 1.02;
 const DEFAULT_PROFILE_LINE_COLOR = '#f97316';
 const FALLBACK_PROFILE_LINE_RGB: [number, number, number] = [0.976, 0.451, 0.086];
 const INITIAL_GRID_COLOR_RGB: [number, number, number] = [0.36, 0.49, 0.62];
@@ -254,7 +256,7 @@ const VTK_TOOL_HELP_CONTENT: Record<VtkToolHelpId, {
     title: 'Export 사용법',
     description: '현재 화면과 분석 결과를 파일로 저장합니다.',
     steps: [
-      'PNG는 현재 카메라 각도, zoom, 컬러맵, range, 배경색이 반영된 화면을 저장합니다.',
+      'PNG는 투명 배경 위의 현재 카메라 각도, zoom, 컬러맵, range가 반영된 화면을 저장합니다.',
       'Scalar CSV는 현재 timestep point별 scalar 값을 저장합니다.',
       'Probe CSV는 마지막 probe 결과가 있을 때 활성화됩니다.',
       'Line CSV는 line profile 시작점과 끝점이 선택된 뒤 활성화됩니다.',
@@ -335,7 +337,7 @@ const VTK_TOOL_HELP_CONTENT_EN: typeof VTK_TOOL_HELP_CONTENT = {
     title: 'How to use Export',
     description: 'Saves the current view and analysis results to files.',
     steps: [
-      'PNG saves the current camera angle, zoom, color map, range, and background color.',
+      'PNG saves the current camera angle, zoom, color map, and range on a transparent background.',
       'Scalar CSV saves scalar values for each point in the current timestep.',
       'Probe CSV is enabled when the latest probe result exists.',
       'Line CSV is enabled after line profile start and end points are selected.',
@@ -413,7 +415,7 @@ interface VtkRendererInstance {
   removeActor: (actor: VtkPropInstance) => void;
   resetCamera: (bounds?: [number, number, number, number, number, number]) => void;
   resetCameraClippingRange: (bounds?: [number, number, number, number, number, number]) => void;
-  setBackground: (red: number, green: number, blue: number) => boolean | void;
+  setBackground: (red: number, green: number, blue: number, alpha?: number) => boolean | void;
 }
 
 interface VtkCameraInstance {
@@ -423,6 +425,7 @@ interface VtkCameraInstance {
   orthogonalizeViewUp: () => void;
   setFocalPoint: (x: number, y: number, z: number) => boolean;
   setParallelProjection?: (parallelProjection: boolean) => boolean;
+  setParallelScale?: (parallelScale: number) => boolean;
   setPosition: (x: number, y: number, z: number) => boolean;
   setViewUp: (x: number, y: number, z: number) => boolean;
 }
@@ -753,20 +756,70 @@ function getCanvasDisplayPosition(
   };
 }
 
-function projectPointerToCurrentXzPlane(
+function projectPointerToViewPlaneBounds(
+  event: React.MouseEvent<HTMLDivElement>,
+  bounds: [number, number, number, number, number, number],
+  container: HTMLDivElement,
+  viewPlane: VtkGridViewPlane,
+): [number, number, number] | null {
+  const rect = container.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return null;
+
+  const normalizedX = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+  const normalizedY = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
+  const { horizontalAxis, verticalAxis, normalAxis } = getVtkGridViewAxes(viewPlane);
+  const horizontalBounds = [bounds[horizontalAxis * 2], bounds[(horizontalAxis * 2) + 1]];
+  const verticalBounds = [bounds[verticalAxis * 2], bounds[(verticalAxis * 2) + 1]];
+  const normalBounds = [bounds[normalAxis * 2], bounds[(normalAxis * 2) + 1]];
+  const world: [number, number, number] = [0, 0, 0];
+  world[horizontalAxis] = horizontalBounds[0]
+    + ((horizontalBounds[1] - horizontalBounds[0]) * normalizedX);
+  world[verticalAxis] = verticalBounds[1]
+    - ((verticalBounds[1] - verticalBounds[0]) * normalizedY);
+  world[normalAxis] = (normalBounds[0] + normalBounds[1]) / 2;
+
+  return world;
+}
+
+function intersectLineWithViewPlane(
+  near: [number, number, number],
+  far: [number, number, number],
+  bounds: [number, number, number, number, number, number],
+  viewPlane: VtkGridViewPlane,
+): [number, number, number] | null {
+  const { normalAxis } = getVtkGridViewAxes(viewPlane);
+  const planeCoordinate = (
+    bounds[normalAxis * 2] + bounds[(normalAxis * 2) + 1]
+  ) / 2;
+  const normalDirection = far[normalAxis] - near[normalAxis];
+  if (Math.abs(normalDirection) <= Number.EPSILON) return null;
+
+  const ratio = (planeCoordinate - near[normalAxis]) / normalDirection;
+  const world: [number, number, number] = [
+    near[0] + ((far[0] - near[0]) * ratio),
+    near[1] + ((far[1] - near[1]) * ratio),
+    near[2] + ((far[2] - near[2]) * ratio),
+  ];
+  world[normalAxis] = planeCoordinate;
+
+  return world.every(value => Number.isFinite(value)) ? world : null;
+}
+
+function projectPointerToCurrentViewPlane(
   event: React.MouseEvent<HTMLDivElement>,
   scene: VtkScene,
   model: VtkRectilinearPointCloud,
   container: HTMLDivElement,
+  viewPlane: VtkGridViewPlane,
 ): [number, number, number] | null {
   const apiSpecificRenderWindow = scene.genericRenderWindow.getApiSpecificRenderWindow?.();
   if (!apiSpecificRenderWindow?.displayToWorld) {
-    return projectPointerToXzPlane(
-      event.clientX,
-      event.clientY,
+    return projectPointerToViewPlaneBounds(
+      event,
       model.bounds,
-      container.getBoundingClientRect(),
-    )?.world ?? null;
+      container,
+      viewPlane,
+    );
   }
 
   const displayPosition = getCanvasDisplayPosition(event, apiSpecificRenderWindow, container);
@@ -781,7 +834,7 @@ function projectPointerToCurrentXzPlane(
   );
   if (!near || !far) return null;
 
-  return intersectLineWithXzPlane(near, far, (model.bounds[2] + model.bounds[3]) / 2);
+  return intersectLineWithViewPlane(near, far, model.bounds, viewPlane);
 }
 
 function removeProfileLineFromScene(scene: VtkScene) {
@@ -879,7 +932,7 @@ function generateScalarBarTicks(helper: VtkScalarBarTickHelper) {
 }
 
 function getScalarBarFontColor(backgroundColor: string): 'black' | 'white' {
-  const [red, green, blue] = parseViewerBackgroundColor(backgroundColor);
+  const [red, green, blue] = parseHexColorToNormalizedRgb(backgroundColor, [1, 1, 1]);
   const luminance = (0.2126 * red) + (0.7152 * green) + (0.0722 * blue);
   return luminance >= 0.58 ? 'black' : 'white';
 }
@@ -991,36 +1044,85 @@ function isValidBounds(bounds: [number, number, number, number, number, number])
     && bounds[4] <= bounds[5];
 }
 
-function setCameraToXzPlane(
+function setCameraToViewPlane(
   bounds: [number, number, number, number, number, number],
   camera: VtkCameraInstance,
+  viewPlane: VtkGridViewPlane,
 ) {
-  const centerX = (bounds[0] + bounds[1]) / 2;
-  const centerY = (bounds[2] + bounds[3]) / 2;
-  const centerZ = (bounds[4] + bounds[5]) / 2;
-  const xSpan = Math.max(bounds[1] - bounds[0], 1);
-  const ySpan = Math.max(bounds[3] - bounds[2], 1);
-  const zSpan = Math.max(bounds[5] - bounds[4], 1);
-  const cameraDistance = Math.max(xSpan, ySpan, zSpan) * 2;
+  const center: [number, number, number] = [
+    (bounds[0] + bounds[1]) / 2,
+    (bounds[2] + bounds[3]) / 2,
+    (bounds[4] + bounds[5]) / 2,
+  ];
+  const spans = [
+    Math.max(bounds[1] - bounds[0], 1),
+    Math.max(bounds[3] - bounds[2], 1),
+    Math.max(bounds[5] - bounds[4], 1),
+  ];
+  const { normalAxis, verticalAxis } = getVtkGridViewAxes(viewPlane);
+  const cameraDistance = Math.max(...spans) * 2;
+  const cameraPosition: [number, number, number] = [...center];
+  const viewUp: [number, number, number] = [0, 0, 0];
+  cameraPosition[normalAxis] += cameraDistance;
+  viewUp[verticalAxis] = 1;
 
-  camera.setFocalPoint(centerX, centerY, centerZ);
-  camera.setPosition(centerX, centerY + cameraDistance, centerZ);
-  camera.setViewUp(0, 0, 1);
+  camera.setFocalPoint(...center);
+  camera.setPosition(...cameraPosition);
+  camera.setViewUp(...viewUp);
   camera.setParallelProjection?.(true);
   camera.orthogonalizeViewUp();
 }
 
-function normalizeXzViewUp(viewUp: [number, number, number]): [number, number, number] {
-  const x = Number.isFinite(viewUp[0]) ? viewUp[0] : 0;
-  const z = Number.isFinite(viewUp[2]) ? viewUp[2] : 1;
-  const length = Math.hypot(x, z);
-  if (length <= Number.EPSILON) return [0, 0, 1];
+function normalizeViewUpForPlane(
+  viewUp: [number, number, number],
+  viewPlane: VtkGridViewPlane,
+): [number, number, number] {
+  const { horizontalAxis, verticalAxis } = getVtkGridViewAxes(viewPlane);
+  const horizontalValue = Number.isFinite(viewUp[horizontalAxis]) ? viewUp[horizontalAxis] : 0;
+  const verticalValue = Number.isFinite(viewUp[verticalAxis]) ? viewUp[verticalAxis] : 1;
+  const length = Math.hypot(horizontalValue, verticalValue);
+  const normalizedViewUp: [number, number, number] = [0, 0, 0];
+  if (length <= Number.EPSILON) {
+    normalizedViewUp[verticalAxis] = 1;
+    return normalizedViewUp;
+  }
 
-  return [x / length, 0, z / length];
+  normalizedViewUp[horizontalAxis] = horizontalValue / length;
+  normalizedViewUp[verticalAxis] = verticalValue / length;
+  return normalizedViewUp;
 }
 
-function orientCameraToXzPlane(renderer: VtkRendererInstance) {
-  // PFM 2D grids are laid out as x,1,z, so the fixed 2D view looks along Y.
+function getViewportFitParallelScale(
+  bounds: [number, number, number, number, number, number],
+  viewportSize: [number, number] | null,
+  viewPlane: VtkGridViewPlane,
+): number {
+  const { horizontalAxis, verticalAxis } = getVtkGridViewAxes(viewPlane);
+  const spans = [
+    Math.max(bounds[1] - bounds[0], 0),
+    Math.max(bounds[3] - bounds[2], 0),
+    Math.max(bounds[5] - bounds[4], 0),
+  ];
+  const viewportWidth = viewportSize?.[0] ?? 0;
+  const viewportHeight = viewportSize?.[1] ?? 0;
+  const viewportAspect = viewportWidth > 0 && viewportHeight > 0
+    ? viewportWidth / viewportHeight
+    : 1;
+  const parallelScale = Math.max(
+    spans[verticalAxis] / 2,
+    spans[horizontalAxis] / (2 * viewportAspect),
+  );
+
+  return parallelScale > Number.EPSILON
+    ? parallelScale * VTK_VIEWPORT_FIT_PADDING
+    : 1;
+}
+
+function orientCameraToViewPlane(
+  genericRenderWindow: VtkGenericRenderWindowInstance,
+  viewPlane: VtkGridViewPlane,
+) {
+  const renderer = genericRenderWindow.getRenderer();
   const bounds = renderer.computeVisiblePropBounds();
   if (!isValidBounds(bounds)) {
     renderer.resetCamera();
@@ -1028,14 +1130,19 @@ function orientCameraToXzPlane(renderer: VtkRendererInstance) {
   }
 
   const camera = renderer.getActiveCamera();
-  setCameraToXzPlane(bounds, camera);
+  setCameraToViewPlane(bounds, camera, viewPlane);
   renderer.resetCamera(bounds);
   renderer.resetCameraClippingRange(bounds);
-  setCameraToXzPlane(bounds, camera);
+  setCameraToViewPlane(bounds, camera, viewPlane);
+  const viewportSize = genericRenderWindow.getApiSpecificRenderWindow?.().getSize?.() ?? null;
+  camera.setParallelScale?.(getViewportFitParallelScale(bounds, viewportSize, viewPlane));
   renderer.resetCameraClippingRange(bounds);
 }
 
-function constrainCameraToXzPlaneAxis(renderer: VtkRendererInstance) {
+function constrainCameraToViewPlaneAxis(
+  renderer: VtkRendererInstance,
+  viewPlane: VtkGridViewPlane,
+) {
   const bounds = renderer.computeVisiblePropBounds();
   const camera = renderer.getActiveCamera();
   const focalPoint = camera.getFocalPoint();
@@ -1051,10 +1158,13 @@ function constrainCameraToXzPlaneAxis(renderer: VtkRendererInstance) {
   const cameraDistance = Number.isFinite(distance) && distance > Number.EPSILON
     ? distance
     : fallbackDistance;
-  const viewUp = normalizeXzViewUp(camera.getViewUp());
+  const { normalAxis } = getVtkGridViewAxes(viewPlane);
+  const viewUp = normalizeViewUpForPlane(camera.getViewUp(), viewPlane);
+  const cameraPosition: [number, number, number] = [...focalPoint];
+  cameraPosition[normalAxis] += cameraDistance;
 
   camera.setFocalPoint(focalPoint[0], focalPoint[1], focalPoint[2]);
-  camera.setPosition(focalPoint[0], focalPoint[1] + cameraDistance, focalPoint[2]);
+  camera.setPosition(...cameraPosition);
   camera.setViewUp(...viewUp);
   camera.setParallelProjection?.(true);
   camera.orthogonalizeViewUp();
@@ -1234,10 +1344,6 @@ function parseHexColorToNormalizedRgb(
     parseInt(value.slice(2, 4), 16) / 255,
     parseInt(value.slice(4, 6), 16) / 255,
   ];
-}
-
-function parseViewerBackgroundColor(color: string): [number, number, number] {
-  return parseHexColorToNormalizedRgb(color, FALLBACK_VIEWER_BACKGROUND_RGB);
 }
 
 function downloadTextFile(filename: string, content: string, mimeType = 'text/csv;charset=utf-8') {
@@ -2411,16 +2517,17 @@ export function VtkGridPlaceholder({
   useEffect(() => {
     let cancelled = false;
     let cleanupScene: (() => void) | null = null;
+    const viewPlane = resolveVtkGridViewPlane(grid);
 
     void loadVtkRuntime().then(runtime => {
       const container = containerRef.current;
       if (cancelled || !container) return;
 
       const genericRenderWindow = runtime.vtkGenericRenderWindow.newInstance({
-        background: FALLBACK_VIEWER_BACKGROUND_RGB,
+        background: TRANSPARENT_VIEWER_BACKGROUND_RGBA,
       });
       genericRenderWindow.setContainer(container);
-      const uninstallMobileGestures = installVtkMobileGestureRecognizer(
+      const uninstallViewerInteractions = installVtkViewerInteractionController(
         genericRenderWindow.getInteractor(),
         container,
       );
@@ -2436,12 +2543,13 @@ export function VtkGridPlaceholder({
 
       const renderer = genericRenderWindow.getRenderer();
       renderer.addActor(actor);
-      orientCameraToXzPlane(renderer);
+      orientCameraToViewPlane(genericRenderWindow, viewPlane);
       genericRenderWindow.getRenderWindow().render();
 
       const resizeObserver = typeof ResizeObserver !== 'undefined'
         ? new ResizeObserver(() => {
             genericRenderWindow.resize();
+            orientCameraToViewPlane(genericRenderWindow, viewPlane);
             genericRenderWindow.getRenderWindow().render();
           })
         : null;
@@ -2450,7 +2558,7 @@ export function VtkGridPlaceholder({
       cleanupScene = () => {
         resizeObserver?.disconnect();
         renderer.removeActor(actor);
-        uninstallMobileGestures();
+        uninstallViewerInteractions();
         polyData.delete?.();
         actor.delete?.();
         mapper.delete?.();
@@ -2474,7 +2582,8 @@ export function VtkGridPlaceholder({
       aria-label={ariaLabel}
       data-vtk-field-state="initial-grid"
       data-vtk-grid-dimensions={grid.dimensions.join('x')}
-      className={cn('h-full min-h-[320px] w-full overflow-hidden bg-white', className)}
+      data-vtk-grid-view-plane={resolveVtkGridViewPlane(grid)}
+      className={cn('h-full min-h-[320px] w-full overflow-hidden bg-transparent', className)}
     />
   );
 }
@@ -2512,13 +2621,15 @@ export function VtkResultViewer({
   const hasRenderedRef = useRef(false);
   const hasRenderedInitialTimestepRef = useRef(false);
   const initialGridRef = useRef(initialGrid);
+  const viewPlaneRef = useRef<VtkGridViewPlane>(
+    initialGrid ? resolveVtkGridViewPlane(initialGrid) : 'xz',
+  );
   const hasNotifiedFirstTimestepLoadedRef = useRef(false);
   const onCurrentTimestepChangeRef = useRef(onCurrentTimestepChange);
   const onCurrentTimestepRenderedRef = useRef(onCurrentTimestepRendered);
   const onExternalLoadingErrorRef = useRef(onExternalLoadingError);
   // window.setTimeout 으로 등록하고 window.clearTimeout 으로 해제하므로 브라우저 타이머 id (number).
   const timestepCommitDebounceRef = useRef<number | null>(null);
-  const viewerBackgroundColorRef = useRef(DEFAULT_VIEWER_BACKGROUND_COLOR);
   const selectedRenderModeRef = useRef<VtkRenderMode>(DEFAULT_VTK_RENDER_MODE);
   const cameraAxisFrameRef = useRef<number | null>(null);
   const scalarBarLayoutRef = useRef(DEFAULT_VTK_COLOR_LEGEND_LAYOUT);
@@ -2535,7 +2646,6 @@ export function VtkResultViewer({
   const [isInitialGridVisible, setIsInitialGridVisible] = useState(() => initialGrid !== null);
   const [sceneReady, setSceneReady] = useState(false);
   const [selectedRenderMode, setSelectedRenderMode] = useState<VtkRenderMode>(DEFAULT_VTK_RENDER_MODE);
-  const [viewerBackgroundColor, setViewerBackgroundColor] = useState(DEFAULT_VIEWER_BACKGROUND_COLOR);
   const [activeToolHelp, setActiveToolHelp] = useState<VtkToolHelpId | null>(null);
   const [selectedColorMapId, setSelectedColorMapId] = useState(DEFAULT_VTK_COLOR_MAP_ID);
   const [scalarBarLayout, setScalarBarLayout] = useState(DEFAULT_VTK_COLOR_LEGEND_LAYOUT);
@@ -2573,6 +2683,7 @@ export function VtkResultViewer({
   const colorMapBeforeElectricPotentialRef = useRef(DEFAULT_VTK_COLOR_MAP_ID);
   const { toast } = useToast();
   initialGridRef.current = initialGrid;
+  if (initialGrid) viewPlaneRef.current = resolveVtkGridViewPlane(initialGrid);
 
   useEffect(() => {
     selectedColorMapIdRef.current = selectedColorMapId;
@@ -3065,6 +3176,9 @@ export function VtkResultViewer({
 
   useEffect(() => {
     hasRenderedInitialTimestepRef.current = false;
+    viewPlaneRef.current = initialGridRef.current
+      ? resolveVtkGridViewPlane(initialGridRef.current)
+      : 'xz';
     setIsInitialGridVisible(initialGridRef.current !== null);
   }, [resultId]);
 
@@ -3151,10 +3265,10 @@ export function VtkResultViewer({
         if (cancelled || !container) return;
 
         const genericRenderWindow = runtime.vtkGenericRenderWindow.newInstance({
-          background: parseViewerBackgroundColor(viewerBackgroundColorRef.current),
+          background: TRANSPARENT_VIEWER_BACKGROUND_RGBA,
         });
         genericRenderWindow.setContainer(container);
-        const uninstallMobileGestures = installVtkMobileGestureRecognizer(
+        const uninstallViewerInteractions = installVtkViewerInteractionController(
           genericRenderWindow.getInteractor(),
           container,
         );
@@ -3180,7 +3294,7 @@ export function VtkResultViewer({
         const scalarBarActor = runtime.vtkScalarBarActor.newInstance();
         configureScalarBarActor(
           scalarBarActor,
-          viewerBackgroundColorRef.current,
+          SCALAR_BAR_CONTRAST_BACKGROUND_COLOR,
           scalarBarLayoutRef.current,
         );
 
@@ -3206,6 +3320,14 @@ export function VtkResultViewer({
         const resizeObserver = typeof ResizeObserver !== 'undefined'
           ? new ResizeObserver(() => {
               genericRenderWindow.resize();
+              if (
+                sceneRef.current?.initialGridActorAdded
+                && !hasRenderedInitialTimestepRef.current
+              ) {
+                orientCameraToViewPlane(genericRenderWindow, viewPlaneRef.current);
+                genericRenderWindow.getRenderWindow().render();
+                scheduleCameraAxesUpdate();
+              }
             })
           : null;
         resizeObserver?.observe(container);
@@ -3237,7 +3359,7 @@ export function VtkResultViewer({
           scalarBarActor.delete?.();
           activeLookupTableRef.current?.delete?.();
           activeLookupTableRef.current = null;
-          uninstallMobileGestures();
+          uninstallViewerInteractions();
           profileLineActor.delete?.();
           profileLineMapper.delete?.();
           initialGridActor.delete?.();
@@ -3268,19 +3390,6 @@ export function VtkResultViewer({
   }, [scheduleCameraAxesUpdate]);
 
   useEffect(() => {
-    viewerBackgroundColorRef.current = viewerBackgroundColor;
-
-    const scene = sceneRef.current;
-    if (!sceneReady || !scene) return;
-
-    scene.genericRenderWindow.getRenderer().setBackground(
-      ...parseViewerBackgroundColor(viewerBackgroundColor),
-    );
-    applyScalarBarTextStyle(scene.scalarBarActor, viewerBackgroundColor);
-    scene.genericRenderWindow.getRenderWindow().render();
-  }, [sceneReady, viewerBackgroundColor]);
-
-  useEffect(() => {
     scalarBarLayoutRef.current = scalarBarLayout;
 
     const scene = sceneRef.current;
@@ -3308,6 +3417,8 @@ export function VtkResultViewer({
     }
 
     const polyData = createInitialGridPolyData(initialGrid, scene.runtime);
+    const viewPlane = resolveVtkGridViewPlane(initialGrid);
+    viewPlaneRef.current = viewPlane;
     activeInitialGridPolyDataRef.current?.delete?.();
     activeInitialGridPolyDataRef.current = polyData;
     scene.initialGridMapper.setInputData(polyData);
@@ -3317,7 +3428,7 @@ export function VtkResultViewer({
       renderer.addActor(scene.initialGridActor);
       scene.initialGridActorAdded = true;
     }
-    orientCameraToXzPlane(renderer);
+    orientCameraToViewPlane(scene.genericRenderWindow, viewPlane);
     hasRenderedRef.current = true;
     setIsInitialGridVisible(true);
     scene.genericRenderWindow.getRenderWindow().render();
@@ -3355,10 +3466,10 @@ export function VtkResultViewer({
         setIsInitialGridVisible(false);
       }
       if (!hasRenderedRef.current) {
-        orientCameraToXzPlane(renderer);
+        orientCameraToViewPlane(scene.genericRenderWindow, viewPlaneRef.current);
         hasRenderedRef.current = true;
       } else if (lock2dView) {
-        constrainCameraToXzPlaneAxis(renderer);
+        constrainCameraToViewPlaneAxis(renderer, viewPlaneRef.current);
       }
       applyRenderModeToActor(scene.actor, selectedRenderModeRef.current, model);
       scene.genericRenderWindow.getRenderWindow().render();
@@ -3459,40 +3570,43 @@ export function VtkResultViewer({
     sceneReady,
   ]);
 
-  const applyCurrentXzView = useCallback(() => {
+  const applyCurrentViewPlane = useCallback(() => {
     const scene = sceneRef.current;
     if (!scene) return;
 
-    orientCameraToXzPlane(scene.genericRenderWindow.getRenderer());
+    orientCameraToViewPlane(scene.genericRenderWindow, viewPlaneRef.current);
     scene.genericRenderWindow.getRenderWindow().render();
     scheduleCameraAxesUpdate();
   }, [scheduleCameraAxesUpdate]);
 
-  const applyLockedXzAxis = useCallback(() => {
+  const applyLockedViewPlaneAxis = useCallback(() => {
     const scene = sceneRef.current;
     if (!scene) return;
 
-    constrainCameraToXzPlaneAxis(scene.genericRenderWindow.getRenderer());
+    constrainCameraToViewPlaneAxis(
+      scene.genericRenderWindow.getRenderer(),
+      viewPlaneRef.current,
+    );
     scene.genericRenderWindow.getRenderWindow().render();
     scheduleCameraAxesUpdate();
   }, [scheduleCameraAxesUpdate]);
 
-  const requestLockedXzView = useCallback(() => {
+  const requestLockedViewPlane = useCallback(() => {
     window.requestAnimationFrame(() => {
       if (lock2dView) {
-        applyLockedXzAxis();
+        applyLockedViewPlaneAxis();
       } else {
         updateCameraAxes();
       }
     });
-  }, [applyLockedXzAxis, lock2dView, updateCameraAxes]);
+  }, [applyLockedViewPlaneAxis, lock2dView, updateCameraAxes]);
 
   const handleLock2dViewChange = useCallback((checked: boolean) => {
     setLock2dView(checked);
     if (!checked) return;
 
-    window.requestAnimationFrame(applyLockedXzAxis);
-  }, [applyLockedXzAxis]);
+    window.requestAnimationFrame(applyLockedViewPlaneAxis);
+  }, [applyLockedViewPlaneAxis]);
 
   const handleTimelineMove = useCallback((delta: number) => {
     const timestep = moveTimestepByIndex(cache.timesteps, cache.currentTimestep, delta);
@@ -3624,14 +3738,14 @@ export function VtkResultViewer({
   ]);
 
   const handleResetCamera = useCallback(() => {
-    applyCurrentXzView();
-  }, [applyCurrentXzView]);
+    applyCurrentViewPlane();
+  }, [applyCurrentViewPlane]);
 
   const handleFitCamera = useCallback(() => {
     const scene = sceneRef.current;
     if (!scene) return;
     if (lock2dView) {
-      orientCameraToXzPlane(scene.genericRenderWindow.getRenderer());
+      orientCameraToViewPlane(scene.genericRenderWindow, viewPlaneRef.current);
     } else {
       fitCameraToScreen(scene.genericRenderWindow.getRenderer());
     }
@@ -3656,17 +3770,25 @@ export function VtkResultViewer({
   }, [manualRangeDraft.max, manualRangeDraft.min, t]);
 
   const handleViewerClick = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
+    if (event.shiftKey) return;
+
     const container = containerRef.current;
     const scene = sceneRef.current;
     if (!container || !renderedModel) return;
     const world = scene
-      ? projectPointerToCurrentXzPlane(event, scene, renderedModel, container)
-      : projectPointerToXzPlane(
-        event.clientX,
-        event.clientY,
+      ? projectPointerToCurrentViewPlane(
+        event,
+        scene,
+        renderedModel,
+        container,
+        viewPlaneRef.current,
+      )
+      : projectPointerToViewPlaneBounds(
+        event,
         renderedModel.bounds,
-        container.getBoundingClientRect(),
-      )?.world ?? null;
+        container,
+        viewPlaneRef.current,
+      );
     if (!world) return;
     const nearest = findNearestPointId(renderedModel, world);
     if (!nearest) return;
@@ -3843,22 +3965,6 @@ export function VtkResultViewer({
                 </SelectContent>
               </Select>
 
-              <label
-                htmlFor={`${formControlIdPrefix}-background-color`}
-                className="flex h-9 shrink-0 items-center gap-1 rounded-[var(--pfm-radius-control,8px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-1 text-xs max-sm:h-11 [@media(pointer:coarse)]:h-11"
-                title={t('simulation2.vtk.background')}
-              >
-                <span className="sr-only">{t('simulation2.vtk.background')}</span>
-                <input
-                  id={`${formControlIdPrefix}-background-color`}
-                  name="viewerBackgroundColor"
-                  type="color"
-                  value={viewerBackgroundColor}
-                  aria-label="VTK viewer background color"
-                  className="h-5 w-8 cursor-pointer rounded border border-input bg-transparent p-0"
-                  onChange={event => setViewerBackgroundColor(event.target.value)}
-                />
-              </label>
             </div>
 
             <div
@@ -3874,7 +3980,7 @@ export function VtkResultViewer({
                 id={`${formControlIdPrefix}-timestep`}
                 name="timestep"
                 aria-label={t('simulation2.viewerControl.timestep')}
-                className="pfm-touch-slider min-w-[96px] flex-1 basis-[140px] max-sm:h-11 max-sm:min-w-0 max-sm:basis-0 [@media(pointer:coarse)]:h-11 [@media(max-height:600px)_and_(orientation:landscape)]:h-11 [@media(max-height:600px)_and_(orientation:landscape)]:!min-w-0 [@media(max-height:600px)_and_(orientation:landscape)]:basis-0"
+                className="pfm-vtk-timestep-slider min-w-[96px] flex-1 basis-[140px] max-sm:h-11 max-sm:min-w-0 max-sm:basis-0 [@media(pointer:coarse)]:h-11 [@media(max-height:600px)_and_(orientation:landscape)]:h-11 [@media(max-height:600px)_and_(orientation:landscape)]:!min-w-0 [@media(max-height:600px)_and_(orientation:landscape)]:basis-0"
                 min={cache.firstTimestep ?? 0}
                 max={cache.lastTimestep ?? 0}
                 step={1}
@@ -4912,11 +5018,11 @@ export function VtkResultViewer({
               lineProfileMode ? 'cursor-crosshair' : 'cursor-default',
             )}
             onClick={handleViewerClick}
-            onDoubleClickCapture={requestLockedXzView}
-            onPointerCancelCapture={requestLockedXzView}
-            onPointerMoveCapture={requestLockedXzView}
-            onPointerUpCapture={requestLockedXzView}
-            onWheelCapture={requestLockedXzView}
+            onDoubleClickCapture={requestLockedViewPlane}
+            onPointerCancelCapture={requestLockedViewPlane}
+            onPointerMoveCapture={requestLockedViewPlane}
+            onPointerUpCapture={requestLockedViewPlane}
+            onWheelCapture={requestLockedViewPlane}
           />
           <span id={scalarBarDescriptionId} className="sr-only">
             {scalarBarDescription}
