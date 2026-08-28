@@ -248,14 +248,14 @@
 6. 모든 terminal Job은 events `sync=true` → Job detail `sync=false` → Result domain → Job detail 재확인 → parent simulation → 현재 simulation의 Job 목록 순서의 최종 수렴을 완료할 때까지 3초부터 최대 30초까지 backoff하며 순차 확인한다. Job 목록은 exact `jobId`가 같은 terminal status로 반영된 경우에만 성공 처리하며 실패하거나 아직 active snapshot이면 다음 bounded retry에서 fresh read한다. `completed`는 여기에 현재 Job의 Result record materialization까지 성공 조건으로 요구한다. 중첩 요청은 만들지 않고 최대 8회 또는 180초에서 자동 확인을 중단하며, workbench 새로고침/visible focus에서 GET-only 확인 구간을 다시 연다. Sidebar의 현재 Simulation summary는 목록 replica보다 canonical detail status/title을 우선한다.
 7. 최종 수렴이 성공하면 terminal correction과 Result/Simulation 목록을 함께 반영한다. `failed|cancelled`도 Result domain 또는 parent Simulation 갱신이 실패한 채 monitor를 종료하지 않는다.
 8. 종료 조건 충족 시 polling/convergence timer와 monitor token을 정리한다.
-9. Canonical HTTP snapshot에서 확인한 현재 status, 최근 event와 실행 오류는 chat message stream이 아니라 우측 `ChatContextPanel`의 진행 disclosure에 표시한다. Disclosure가 접혀도 monitor와 workflow 상태는 유지한다. Backend progress 값은 workflow 상태로 유지하되 퍼센트 UI로 표시하지 않는다.
+9. Canonical HTTP snapshot에서 확인한 현재 status와 최근 event는 chat message stream이 아니라 우측 `ChatContextPanel`의 진행 disclosure에 표시한다. Job/Simulation이 terminal `failed`면 upstream 실패 로그 상세를 노출하지 않고 `simulation failed`라는 요약만 표시하며, 범용 action error alert는 띄우지 않는다. Disclosure가 접혀도 monitor와 workflow 상태는 유지한다. Backend progress 값은 workflow 상태로 유지하되 퍼센트 UI로 표시하지 않는다.
 10. workbench가 visible focus를 되찾으면 1.5초 중복 방지 구간 안에서 session/simulation 목록, 현재 session detail/messages와 연결 simulation/Job/Result를 GET-only로 재검증한다. Session 목록은 현재 pagination page를 유지한 채 같은 page를 재조회하며, session을 펼쳐 Job 목록을 조회하거나 session/simulation 관계를 재검증하는 동작도 page를 1로 되돌리지 않는다. 닫힌 Job log panel은 이 focus refresh로 열거나 조회하지 않으며, 열린 panel은 active Job일 때 자체 3초 completion-based section polling을 유지한다.
 11. Sidebar에서 펼친 비현재 Simulation의 Job 목록은 Lab 동기화 조회를 사용하고, 이어서 exact Simulation detail을 읽은 뒤에만 자식 Job과 부모 Simulation snapshot을 함께 게시한다. Detail 응답보다 최신 `updatedAt`의 inventory snapshot이 이미 있으면 늦은 detail은 버린다. Active Job이 있으면 각 요청 완료 5초 뒤 다음 조회를 예약한다. Terminal 보정 중 한 요청만 실패해도 최대 8회까지 같은 completion-based 재시도를 유지하고, 성공한 terminal/collapse/unmount에서는 중단한다. 다시 펼칠 때와 visible focus에서는 재시도 구간을 초기화하고 강제 fresh read한다.
 12. 피드백 기능을 사용할 수 있는 사용자가 terminal Job을 선택하거나 terminal 전이를 확인하면 피드백 팝업을 열기 전에 현재 로그인 세션의 `localStorage` 억제 목록에서 exact `jobId`를 확인한다. 사용자가 `나중에`를 누르면 해당 Job ID를 기록해 같은 로그인 세션에서 다시 선택해도 팝업을 열지 않는다. `Sheet 열기`는 억제 기록을 만들지 않으며 새 로그인 세션은 새 session marker를 사용한다.
 
 - Validation: terminal 상태 역행 차단, current generation과 Job/Simulation identity 일치.
 - Empty state: event 목록이 없어도 Job detail을 상태 source로 사용한다.
-- Error state: events 실패는 monitor를 중단하지 않는다; detail 3회 연속 실패 후 retry 안내를 표시한다.
+- Error state: events 실패는 monitor를 중단하지 않는다; detail 3회 연속 실패 후 retry 안내를 표시한다. 이 transport/polling 오류는 terminal `failed` 실행 결과와 분리해 기존 오류 UI를 유지한다.
 - Permission: 모든 polling snapshot은 same-origin 인증 proxy를 사용한다. Token은 URL, 오류 UI 또는 로그에 남기지 않는다.
 - Retry/recovery: active polling은 일시 오류 뒤 다음 3초 주기에 계속하며 공유 Job/Result snapshot과 순차 확인으로 동일 snapshot 중복 요청을 막는다.
 - Side effects: workflow progress/status/events/result, list refresh와 사용자가 선택한 Job별 feedback prompt deferral.

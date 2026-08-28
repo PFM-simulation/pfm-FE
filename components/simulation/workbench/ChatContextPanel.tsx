@@ -84,6 +84,9 @@ function RunProgressContent({
           >
             {events.slice(-5).map((event) => {
               const isFailed = event.type.toLowerCase().includes('fail');
+              const eventMessage = isFailed
+                ? t('simulation2.status.failed')
+                : event.message;
               return (
                 <div key={event.eventId} className="flex min-w-0 items-start gap-2 text-xs">
                   {isFailed ? (
@@ -92,7 +95,7 @@ function RunProgressContent({
                     <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--pfm-status-success,#166a4f)]" />
                   )}
                   <span className={`min-w-0 break-words [overflow-wrap:anywhere] ${isFailed ? 'text-[var(--pfm-status-danger,#b23b47)]' : 'text-[var(--pfm-text-muted,#64748b)]'}`}>
-                    {event.message}
+                    {eventMessage}
                   </span>
                 </div>
               );

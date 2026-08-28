@@ -6119,9 +6119,22 @@ export function Simulation2Page({
         message: error,
       }
     : null;
+  const isSimulationFailureOutcome = workflow.stage === 'failed'
+    && (
+      workflow.jobStatus === 'failed'
+      || workflow.simulationStatus === 'failed'
+    )
+    && (
+      workflow.errorDetails === null
+      || workflow.errorDetails.code === 'SIMULATION_RESTORE_FAILED'
+      || workflow.errorDetails.code === 'SIMULATION_JOB_RESTORE_FAILED'
+    );
+  const workflowActionError = isSimulationFailureOutcome
+    ? null
+    : workflow.errorDetails ?? workflowFallbackError;
   const workflowContextError = isWorkflowSnapshotRestoring
     ? null
-    : workflow.errorDetails ?? workflowFallbackError ?? workbenchFallbackError;
+    : workflowActionError ?? workbenchFallbackError;
   const workbenchActionError = runReviewError
     ? {
         code: 'SIMULATION_RUN_REVIEW_ERROR',
@@ -6129,9 +6142,8 @@ export function Simulation2Page({
       }
     : isWorkflowSnapshotRestoring
       ? null
-      : workflow.errorDetails
+      : workflowActionError
         ?? parameterSaveErrorDetails
-        ?? workflowFallbackError
         ?? workbenchFallbackError;
 
   // 편집 중인 case 와 일치하는 template 상세만 기본값 출처로 쓴다.
