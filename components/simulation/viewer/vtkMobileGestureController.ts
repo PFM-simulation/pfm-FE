@@ -7,6 +7,14 @@ export interface VtkTouchPosition {
 
 export type VtkTouchPositions = Record<string, VtkTouchPosition>;
 
+interface VtkPointerCallData {
+  position: VtkTouchPosition;
+  deviceType: 'mouse' | 'pen' | 'touch';
+  shiftKey?: boolean;
+  controlKey?: boolean;
+  altKey?: boolean;
+}
+
 export interface VtkTouchGestureInteractor {
   startPinchEvent: (callData: { scale: number; touches: VtkTouchPositions }) => void;
   pinchEvent: (callData: { scale: number; touches: VtkTouchPositions }) => void;
@@ -14,20 +22,13 @@ export interface VtkTouchGestureInteractor {
   startPanEvent: (callData: { translation: [number, number]; touches: VtkTouchPositions }) => void;
   panEvent: (callData: { translation: [number, number]; touches: VtkTouchPositions }) => void;
   endPanEvent: () => void;
-  leftButtonReleaseEvent?: (callData: {
-    position: VtkTouchPosition;
-    deviceType: 'touch';
-  }) => void;
-  leftButtonPressEvent?: (callData: {
-    position: VtkTouchPosition;
-    deviceType: 'touch';
-  }) => void;
-  mouseMoveEvent?: (callData: {
-    position: VtkTouchPosition;
-    deviceType: 'touch';
-  }) => void;
+  leftButtonReleaseEvent?: (callData: VtkPointerCallData) => void;
+  leftButtonPressEvent?: (callData: VtkPointerCallData) => void;
+  mouseMoveEvent?: (callData: VtkPointerCallData) => void;
+  findPokedRenderer?: (x: number, y: number) => unknown;
   render?: () => void;
   setContainer?: (container: HTMLElement | null) => void;
+  setCurrentRenderer?: (renderer: unknown) => void;
 }
 
 type ActiveGesture =
@@ -141,7 +142,7 @@ export function createVtkMobileGestureRecognizer(
   };
 }
 
-export function installVtkMobileGestureRecognizer(
+export function installVtkViewerInteractionController(
   interactor: VtkTouchGestureInteractor,
   container: HTMLElement,
 ): () => void {
@@ -149,6 +150,8 @@ export function installVtkMobileGestureRecognizer(
   const activePointers = new Map<number, VtkTouchPosition>();
   let customGestureActive = false;
   let manualSinglePointerActive = false;
+  let shiftPanPointerId: number | null = null;
+  let shiftPanPosition: VtkTouchPosition | null = null;
 
   const getPointerPosition = (event: PointerEvent): VtkTouchPosition => {
     const canvas = container.querySelector('canvas');
@@ -170,11 +173,43 @@ export function installVtkMobileGestureRecognizer(
     event.preventDefault();
     event.stopImmediatePropagation();
   };
+  const buildShiftPanCallData = (position: VtkTouchPosition): VtkPointerCallData => ({
+    position,
+    deviceType: 'mouse',
+    shiftKey: true,
+    controlKey: false,
+    altKey: false,
+  });
+  const finishShiftPan = (event?: PointerEvent) => {
+    if (shiftPanPointerId === null || !shiftPanPosition) return;
+
+    interactor.leftButtonReleaseEvent?.(buildShiftPanCallData(shiftPanPosition));
+    if (container.hasPointerCapture?.(shiftPanPointerId)) {
+      container.releasePointerCapture?.(shiftPanPointerId);
+    }
+    shiftPanPointerId = null;
+    shiftPanPosition = null;
+    if (event) suppressNativeGesture(event);
+  };
   const resetNativePointerState = () => {
     interactor.setContainer?.(null);
     interactor.setContainer?.(container);
   };
   const handlePointerDown = (event: PointerEvent) => {
+    if (event.pointerType === 'mouse' && event.button === 0 && event.shiftKey) {
+      shiftPanPointerId = event.pointerId;
+      shiftPanPosition = getPointerPosition(event);
+      const renderer = interactor.findPokedRenderer?.(
+        shiftPanPosition.x,
+        shiftPanPosition.y,
+      );
+      if (renderer) interactor.setCurrentRenderer?.(renderer);
+      container.setPointerCapture?.(event.pointerId);
+      interactor.leftButtonPressEvent?.(buildShiftPanCallData(shiftPanPosition));
+      suppressNativeGesture(event);
+      return;
+    }
+
     if (event.pointerType !== 'touch') return;
 
     activePointers.set(event.pointerId, getPointerPosition(event));
@@ -190,6 +225,13 @@ export function installVtkMobileGestureRecognizer(
     suppressNativeGesture(event);
   };
   const handlePointerMove = (event: PointerEvent) => {
+    if (event.pointerId === shiftPanPointerId) {
+      shiftPanPosition = getPointerPosition(event);
+      interactor.mouseMoveEvent?.(buildShiftPanCallData(shiftPanPosition));
+      suppressNativeGesture(event);
+      return;
+    }
+
     if (event.pointerType !== 'touch' || !activePointers.has(event.pointerId)) return;
 
     activePointers.set(event.pointerId, getPointerPosition(event));
@@ -209,6 +251,12 @@ export function installVtkMobileGestureRecognizer(
     suppressNativeGesture(event);
   };
   const handlePointerEnd = (event: PointerEvent) => {
+    if (event.pointerId === shiftPanPointerId) {
+      shiftPanPosition = getPointerPosition(event);
+      finishShiftPan(event);
+      return;
+    }
+
     if (event.pointerType !== 'touch' || !activePointers.has(event.pointerId)) return;
 
     const endedPosition = getPointerPosition(event);
@@ -250,6 +298,7 @@ export function installVtkMobileGestureRecognizer(
     container.removeEventListener('pointermove', handlePointerMove, { capture: true });
     container.removeEventListener('pointerup', handlePointerEnd, { capture: true });
     container.removeEventListener('pointercancel', handlePointerEnd, { capture: true });
+    finishShiftPan();
     controller.reset();
     if (manualSinglePointerActive) {
       const position = activePointers.values().next().value as VtkTouchPosition | undefined;
