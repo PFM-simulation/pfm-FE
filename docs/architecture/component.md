@@ -245,6 +245,9 @@ Chat과 Parameters 화면은 별도의 고정 `max-width`나 외곽 card shell�
 
 ## 오류, Empty state, Loading 계약
 
+- Job/Simulation의 terminal `failed`는 HTTP 또는 UI action 오류와 구분한 실행 결과다. `ChatContextPanel`은 이 상태에서 upstream 실패 로그를 표시하지 않고 `simulation failed`라는 요약 상태만 표시하며, `WorkbenchActionErrorPopup`을 렌더링하지 않는다.
+- Job 제출, polling, refresh 요청 자체가 실패한 경우는 terminal `failed` 결과와 다르므로 기존 `ApiErrorNotice`/action popup 처리를 유지한다.
+
 - Query 기반 panel은 `loading`, `error`, `empty`, `data`를 구분한다.
 - 보호 route는 권한 확인 전 protected child를 렌더하지 않는다.
 - API 오류의 원문 token/header/credential을 UI details로 노출하지 않는다.
