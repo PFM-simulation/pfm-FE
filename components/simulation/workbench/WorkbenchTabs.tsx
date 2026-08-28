@@ -6,18 +6,22 @@ import { FolderSearch, MessageSquare, ScanSearch, ServerCog, SlidersHorizontal }
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import type { SimulationStatus } from '@/lib/api/simulations';
+import { SIMULATION_STATUS_COLOR_META } from './simulationStatusPresentation';
 import type { WorkbenchResultMode, WorkbenchTab } from './types';
 import styles from './WorkbenchTabs.module.css';
 
 interface WorkbenchTabsProps {
   activeTab: WorkbenchTab;
   resultMode: WorkbenchResultMode;
+  simulationStatus: SimulationStatus | null;
   onTabChange: (tab: WorkbenchTab) => void;
   onResultModeChange: (mode: WorkbenchResultMode) => void;
   chatView: ReactNode;
   parameterView: ReactNode;
   visualizationView: ReactNode;
   resultExplorerView: ReactNode;
+  resultFooter: ReactNode;
   nodeMonitoringView?: ReactNode;
   showNodeMonitoringTab?: boolean;
 }
@@ -25,12 +29,14 @@ interface WorkbenchTabsProps {
 export function WorkbenchTabs({
   activeTab,
   resultMode,
+  simulationStatus,
   onTabChange,
   onResultModeChange,
   chatView,
   parameterView,
   visualizationView,
   resultExplorerView,
+  resultFooter,
   nodeMonitoringView = null,
   showNodeMonitoringTab = false,
 }: WorkbenchTabsProps) {
@@ -49,6 +55,13 @@ export function WorkbenchTabs({
   const previousResultModeRef = useRef(resultMode);
   const restoreNodeMonitoringAfterCompactRef = useRef(false);
   const [tabOrientation, setTabOrientation] = useState<'horizontal' | 'vertical'>('horizontal');
+  const resultsTabLabel = t('simulation2.tabs.results');
+  const selectedSimulationStatusLabel = simulationStatus
+    ? t(`simulation2.status.${simulationStatus}`)
+    : null;
+  const resultsTabAccessibleLabel = selectedSimulationStatusLabel
+    ? `${resultsTabLabel}: ${selectedSimulationStatusLabel}`
+    : resultsTabLabel;
 
   visitedTabsRef.current.add(activeTab);
   if (activeTab === 'results') {
@@ -174,11 +187,19 @@ export function WorkbenchTabs({
             ref={resultsTriggerRef}
             value="results"
             className={styles.tabTrigger}
-            aria-label={t('simulation2.tabs.results')}
-            title={t('simulation2.tabs.results')}
+            aria-label={resultsTabAccessibleLabel}
+            title={resultsTabAccessibleLabel}
           >
             <FolderSearch className={styles.tabIcon} />
-            <span className={styles.tabLabel}>{t('simulation2.tabs.results')}</span>
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className={styles.tabLabel}>{resultsTabLabel}</span>
+              {simulationStatus && (
+                <span
+                  className={`h-2 w-2 shrink-0 rounded-full ${SIMULATION_STATUS_COLOR_META[simulationStatus].dotClassName}`}
+                  aria-hidden="true"
+                />
+              )}
+            </span>
           </TabsTrigger>
           {showNodeMonitoringTab && (
             <TabsTrigger
@@ -253,6 +274,7 @@ export function WorkbenchTabs({
                   {visitedResultModesRef.current.has('visualization') ? visualizationView : null}
                 </TabsContent>
               </div>
+              {resultFooter}
             </Tabs>
           ) : null}
         </TabsContent>

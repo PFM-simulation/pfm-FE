@@ -137,6 +137,10 @@ import {
   installVtkMobileGestureRecognizer,
   type VtkTouchGestureInteractor,
 } from './vtkMobileGestureController';
+import {
+  buildVtkGridLineData,
+  type VtkGridConfiguration,
+} from './vtkGridPlaceholder';
 
 const TIMESTEP_COMMIT_DEBOUNCE_MS = 450;
 const DEFAULT_VTK_TIMESTEP_JUMP_SIZE = 5;
@@ -144,6 +148,7 @@ const DEFAULT_VIEWER_BACKGROUND_COLOR = '#ffffff';
 const FALLBACK_VIEWER_BACKGROUND_RGB: [number, number, number] = [1, 1, 1];
 const DEFAULT_PROFILE_LINE_COLOR = '#f97316';
 const FALLBACK_PROFILE_LINE_RGB: [number, number, number] = [0.976, 0.451, 0.086];
+const INITIAL_GRID_COLOR_RGB: [number, number, number] = [0.36, 0.49, 0.62];
 const DEFAULT_ANALYSIS_SERIES_COLORS = [
   '#2563eb',
   '#dc2626',
@@ -342,6 +347,7 @@ export interface VtkResultViewerProps {
   resultId: string;
   jobStatus: JobStatus | null;
   fieldName: string;
+  initialGrid?: VtkGridConfiguration | null;
   initialTimestep?: number | null;
   fieldsAvailable: string[];
   externalLoadingLabel?: string | null;
@@ -366,11 +372,14 @@ interface VtkScene {
   genericRenderWindow: VtkGenericRenderWindowInstance;
   mapper: VtkMapperInstance;
   actor: VtkActorInstance;
+  initialGridMapper: VtkMapperInstance;
+  initialGridActor: VtkActorInstance;
   profileLineMapper: VtkMapperInstance;
   profileLineActor: VtkActorInstance;
   scalarBarActor: VtkScalarBarActorInstance;
   runtime: VtkRuntime;
   actorAdded: boolean;
+  initialGridActorAdded: boolean;
   profileLineActorAdded: boolean;
   scalarBarActorAdded: boolean;
 }
@@ -623,6 +632,27 @@ function createPolyData(
   }
 
   return polyData;
+}
+
+function createInitialGridPolyData(
+  grid: VtkGridConfiguration,
+  runtime: VtkRuntime,
+): VtkPolyDataInstance {
+  const gridData = buildVtkGridLineData(grid);
+  const polyData = runtime.vtkPolyData.newInstance();
+  const points = runtime.vtkPoints.newInstance();
+  points.setData(gridData.points, 3);
+  polyData.setPoints(points);
+  polyData.getLines().setData(gridData.lines);
+  polyData.modified?.();
+  return polyData;
+}
+
+function applyInitialGridStyle(actor: VtkActorInstance) {
+  const property = actor.getProperty();
+  property.setColor?.(...INITIAL_GRID_COLOR_RGB);
+  property.setLineWidth?.(1.25);
+  property.setPointSize?.(1);
 }
 
 function interpolateCoordinate(
@@ -2360,10 +2390,100 @@ function VtkToolHelpDialog({
   );
 }
 
+export interface VtkGridPlaceholderProps {
+  grid: VtkGridConfiguration;
+  ariaLabel?: string;
+  className?: string;
+}
+
+/**
+ * Lightweight vtk.js surface used while the first result timestep is not yet
+ * available. It intentionally renders only the user-configured wire grid.
+ */
+export function VtkGridPlaceholder({
+  grid,
+  ariaLabel = 'Configured simulation grid',
+  className,
+}: VtkGridPlaceholderProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const gridKey = `${grid.dimensions.join('x')}:${grid.spacing.join('x')}`;
+
+  useEffect(() => {
+    let cancelled = false;
+    let cleanupScene: (() => void) | null = null;
+
+    void loadVtkRuntime().then(runtime => {
+      const container = containerRef.current;
+      if (cancelled || !container) return;
+
+      const genericRenderWindow = runtime.vtkGenericRenderWindow.newInstance({
+        background: FALLBACK_VIEWER_BACKGROUND_RGB,
+      });
+      genericRenderWindow.setContainer(container);
+      const uninstallMobileGestures = installVtkMobileGestureRecognizer(
+        genericRenderWindow.getInteractor(),
+        container,
+      );
+      genericRenderWindow.resize();
+
+      const mapper = runtime.vtkMapper.newInstance();
+      const actor = runtime.vtkActor.newInstance();
+      const polyData = createInitialGridPolyData(grid, runtime);
+      mapper.setInputData(polyData);
+      mapper.setScalarVisibility(false);
+      actor.setMapper(mapper);
+      applyInitialGridStyle(actor);
+
+      const renderer = genericRenderWindow.getRenderer();
+      renderer.addActor(actor);
+      orientCameraToXzPlane(renderer);
+      genericRenderWindow.getRenderWindow().render();
+
+      const resizeObserver = typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            genericRenderWindow.resize();
+            genericRenderWindow.getRenderWindow().render();
+          })
+        : null;
+      resizeObserver?.observe(container);
+
+      cleanupScene = () => {
+        resizeObserver?.disconnect();
+        renderer.removeActor(actor);
+        uninstallMobileGestures();
+        polyData.delete?.();
+        actor.delete?.();
+        mapper.delete?.();
+        genericRenderWindow.delete?.();
+      };
+    }).catch(() => {
+      // The full result viewer reports renderer failures once a result exists.
+      // This pre-result surface remains an inert empty canvas on load failure.
+    });
+
+    return () => {
+      cancelled = true;
+      cleanupScene?.();
+    };
+  }, [grid, gridKey]);
+
+  return (
+    <div
+      ref={containerRef}
+      role="img"
+      aria-label={ariaLabel}
+      data-vtk-field-state="initial-grid"
+      data-vtk-grid-dimensions={grid.dimensions.join('x')}
+      className={cn('h-full min-h-[320px] w-full overflow-hidden bg-white', className)}
+    />
+  );
+}
+
 export function VtkResultViewer({
   resultId,
   jobStatus,
   fieldName,
+  initialGrid = null,
   initialTimestep = null,
   fieldsAvailable,
   externalLoadingLabel = null,
@@ -2386,9 +2506,12 @@ export function VtkResultViewer({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<VtkScene | null>(null);
   const activePolyDataRef = useRef<VtkPolyDataInstance | null>(null);
+  const activeInitialGridPolyDataRef = useRef<VtkPolyDataInstance | null>(null);
   const activeProfileLinePolyDataRef = useRef<VtkPolyDataInstance | null>(null);
   const activeLookupTableRef = useRef<VtkColorTransferFunctionInstance | null>(null);
   const hasRenderedRef = useRef(false);
+  const hasRenderedInitialTimestepRef = useRef(false);
+  const initialGridRef = useRef(initialGrid);
   const hasNotifiedFirstTimestepLoadedRef = useRef(false);
   const onCurrentTimestepChangeRef = useRef(onCurrentTimestepChange);
   const onCurrentTimestepRenderedRef = useRef(onCurrentTimestepRendered);
@@ -2409,6 +2532,7 @@ export function VtkResultViewer({
   const [renderError, setRenderError] = useState<string | null>(null);
   const [renderedModel, setRenderedModel] = useState<VtkRectilinearPointCloud | null>(null);
   const [renderedTimestep, setRenderedTimestep] = useState<number | null>(null);
+  const [isInitialGridVisible, setIsInitialGridVisible] = useState(() => initialGrid !== null);
   const [sceneReady, setSceneReady] = useState(false);
   const [selectedRenderMode, setSelectedRenderMode] = useState<VtkRenderMode>(DEFAULT_VTK_RENDER_MODE);
   const [viewerBackgroundColor, setViewerBackgroundColor] = useState(DEFAULT_VIEWER_BACKGROUND_COLOR);
@@ -2448,6 +2572,7 @@ export function VtkResultViewer({
   const previousColorMapFieldRef = useRef<string | null>(null);
   const colorMapBeforeElectricPotentialRef = useRef(DEFAULT_VTK_COLOR_MAP_ID);
   const { toast } = useToast();
+  initialGridRef.current = initialGrid;
 
   useEffect(() => {
     selectedColorMapIdRef.current = selectedColorMapId;
@@ -2939,6 +3064,11 @@ export function VtkResultViewer({
   }, [fieldName, resultId]);
 
   useEffect(() => {
+    hasRenderedInitialTimestepRef.current = false;
+    setIsInitialGridVisible(initialGridRef.current !== null);
+  }, [resultId]);
+
+  useEffect(() => {
     if (cache.currentTimestep !== null && cache.currentEntry?.status === 'ready') {
       if (!hasNotifiedFirstTimestepLoadedRef.current) {
         hasNotifiedFirstTimestepLoadedRef.current = true;
@@ -3035,6 +3165,12 @@ export function VtkResultViewer({
         actor.setMapper(mapper);
         applyRenderModeToActor(actor, DEFAULT_VTK_RENDER_MODE, null);
 
+        const initialGridMapper = runtime.vtkMapper.newInstance();
+        const initialGridActor = runtime.vtkActor.newInstance();
+        initialGridActor.setMapper(initialGridMapper);
+        initialGridMapper.setScalarVisibility(false);
+        applyInitialGridStyle(initialGridActor);
+
         const profileLineMapper = runtime.vtkMapper.newInstance();
         const profileLineActor = runtime.vtkActor.newInstance();
         profileLineActor.setMapper(profileLineMapper);
@@ -3055,11 +3191,14 @@ export function VtkResultViewer({
           genericRenderWindow,
           mapper,
           actor,
+          initialGridMapper,
+          initialGridActor,
           profileLineMapper,
           profileLineActor,
           scalarBarActor,
           runtime,
           actorAdded: false,
+          initialGridActorAdded: false,
           profileLineActorAdded: false,
           scalarBarActorAdded: true,
         };
@@ -3076,6 +3215,9 @@ export function VtkResultViewer({
           if (sceneRef.current?.actorAdded) {
             renderer.removeActor(actor);
           }
+          if (sceneRef.current?.initialGridActorAdded) {
+            renderer.removeActor(initialGridActor);
+          }
           if (sceneRef.current?.profileLineActorAdded) {
             renderer.removeActor(profileLineActor);
           }
@@ -3088,6 +3230,8 @@ export function VtkResultViewer({
           }
           activePolyDataRef.current?.delete?.();
           activePolyDataRef.current = null;
+          activeInitialGridPolyDataRef.current?.delete?.();
+          activeInitialGridPolyDataRef.current = null;
           activeProfileLinePolyDataRef.current?.delete?.();
           activeProfileLinePolyDataRef.current = null;
           scalarBarActor.delete?.();
@@ -3096,6 +3240,8 @@ export function VtkResultViewer({
           uninstallMobileGestures();
           profileLineActor.delete?.();
           profileLineMapper.delete?.();
+          initialGridActor.delete?.();
+          initialGridMapper.delete?.();
           actor.delete?.();
           mapper.delete?.();
           genericRenderWindow.delete?.();
@@ -3146,6 +3292,40 @@ export function VtkResultViewer({
 
   useEffect(() => {
     const scene = sceneRef.current;
+    if (!sceneReady || !scene) return;
+
+    const renderer = scene.genericRenderWindow.getRenderer();
+    if (!initialGrid || hasRenderedInitialTimestepRef.current) {
+      if (scene.initialGridActorAdded) {
+        renderer.removeActor(scene.initialGridActor);
+        scene.initialGridActorAdded = false;
+      }
+      activeInitialGridPolyDataRef.current?.delete?.();
+      activeInitialGridPolyDataRef.current = null;
+      setIsInitialGridVisible(false);
+      scene.genericRenderWindow.getRenderWindow().render();
+      return;
+    }
+
+    const polyData = createInitialGridPolyData(initialGrid, scene.runtime);
+    activeInitialGridPolyDataRef.current?.delete?.();
+    activeInitialGridPolyDataRef.current = polyData;
+    scene.initialGridMapper.setInputData(polyData);
+    scene.initialGridMapper.setScalarVisibility(false);
+    applyInitialGridStyle(scene.initialGridActor);
+    if (!scene.initialGridActorAdded) {
+      renderer.addActor(scene.initialGridActor);
+      scene.initialGridActorAdded = true;
+    }
+    orientCameraToXzPlane(renderer);
+    hasRenderedRef.current = true;
+    setIsInitialGridVisible(true);
+    scene.genericRenderWindow.getRenderWindow().render();
+    scheduleCameraAxesUpdate();
+  }, [initialGrid, resultId, sceneReady, scheduleCameraAxesUpdate]);
+
+  useEffect(() => {
+    const scene = sceneRef.current;
     if (!sceneReady || !scene || !cache.currentContent) return;
     if (isCustomCurrentContentPending) return;
 
@@ -3163,6 +3343,16 @@ export function VtkResultViewer({
       if (!scene.actorAdded) {
         renderer.addActor(scene.actor);
         scene.actorAdded = true;
+      }
+      if (cache.currentTimestep === 0) {
+        hasRenderedInitialTimestepRef.current = true;
+        if (scene.initialGridActorAdded) {
+          renderer.removeActor(scene.initialGridActor);
+          scene.initialGridActorAdded = false;
+        }
+        activeInitialGridPolyDataRef.current?.delete?.();
+        activeInitialGridPolyDataRef.current = null;
+        setIsInitialGridVisible(false);
       }
       if (!hasRenderedRef.current) {
         orientCameraToXzPlane(renderer);
@@ -4702,7 +4892,16 @@ export function VtkResultViewer({
             aria-label={`${t('simulation2.vtk.viewerLabel')}: ${fieldName}`}
             aria-describedby={scalarBarDescriptionId}
             aria-busy={isViewerDataPending}
-            data-vtk-field-state={isViewerDataPending ? 'loading' : renderedModel ? 'ready' : 'empty'}
+            data-vtk-field-state={isInitialGridVisible
+              ? 'initial-grid'
+              : isViewerDataPending
+                ? 'loading'
+                : renderedModel
+                  ? 'ready'
+                  : 'empty'}
+            data-vtk-grid-dimensions={isInitialGridVisible
+              ? initialGrid?.dimensions.join('x')
+              : undefined}
             data-vtk-rendered-timestep={renderedTimestep ?? undefined}
             data-vtk-rendered-scalar={renderedModel?.scalarName ?? undefined}
             data-vtk-scalar-range-min={renderedModel?.scalarRange?.[0] ?? undefined}
@@ -4742,7 +4941,7 @@ export function VtkResultViewer({
             <CameraAxisOverlay axes={cameraAxes} />
           )}
           <VtkTimestepLoadingOverlay
-            visible={isViewerDataPending}
+            visible={isViewerDataPending && !isInitialGridVisible}
             label={externalLoadingLabel ?? timestepLoadingLabel}
           />
         </div>

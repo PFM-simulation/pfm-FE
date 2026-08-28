@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Eye, Loader2, RefreshCw, StopCircle } from 'lucide-react';
+import { Eye, EyeOff, Loader2, StopCircle } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
@@ -28,11 +28,13 @@ interface VisualizationResultSelectorProps {
   isLoadingResults: boolean;
   hasResultsError: boolean;
   visualizationPending: boolean;
+  isCloseVisualizationPending: boolean;
   canCancelVisualizationPreparation: boolean;
   secondaryAction?: ReactNode;
   disabled?: boolean;
   onSelectedResultChange: (resultId: string) => void;
   onOpenSelectedResult: () => void | Promise<void>;
+  onCloseVisualization: () => void | Promise<void>;
   onCancelVisualizationPreparation: () => void | Promise<void>;
 }
 
@@ -49,19 +51,18 @@ export function VisualizationResultSelector({
   isLoadingResults,
   hasResultsError,
   visualizationPending,
+  isCloseVisualizationPending,
   canCancelVisualizationPreparation,
   secondaryAction = null,
   disabled = false,
   onSelectedResultChange,
   onOpenSelectedResult,
+  onCloseVisualization,
   onCancelVisualizationPreparation,
 }: VisualizationResultSelectorProps) {
   const { language, t } = useOptionalLanguage();
   const selectedOption = options.find(option => option.resultId === selectedResultId) ?? null;
   const currentOption = options.find(option => option.resultId === currentResultId) ?? null;
-  const isCurrentResultSelected = isVisualizationActive
-    && !!selectedResultId
-    && selectedResultId === currentResultId;
   const unavailableLabel = hasResultsError
     ? t('simulation2.visualization.resultSelectorError')
     : isLoadingResults
@@ -70,11 +71,12 @@ export function VisualizationResultSelector({
   const triggerLabel = selectedOption
     ? `${selectedOption.jobTitle} · ${getShortResultId(selectedOption.resultId)}`
     : unavailableLabel;
-  const actionLabel = isCurrentResultSelected
-    ? t('simulation2.visualization.currentResult')
-    : isVisualizationActive
-      ? t('simulation2.visualization.replaceResult')
-      : t('simulation2.openVisualization');
+  const actionLabel = isVisualizationActive
+    ? t('simulation2.closeVisualization')
+    : t('simulation2.openVisualization');
+  const isActionPending = isVisualizationActive
+    ? isCloseVisualizationPending
+    : visualizationPending;
   const dateFormatter = new Intl.DateTimeFormat(language === 'ko' ? 'ko-KR' : 'en-US', {
     dateStyle: 'short',
     timeStyle: 'short',
@@ -156,18 +158,22 @@ export function VisualizationResultSelector({
             type="button"
             size="sm"
             className={styles.actionButton}
-            disabled={disabled || visualizationPending || !selectedOption || isCurrentResultSelected}
+            disabled={disabled || isActionPending || (!isVisualizationActive && !selectedOption)}
             title={actionLabel}
-            onClick={() => void onOpenSelectedResult()}
+            onClick={() => void (
+              isVisualizationActive
+                ? onCloseVisualization()
+                : onOpenSelectedResult()
+            )}
           >
-            {visualizationPending ? (
+            {isActionPending ? (
               <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
             ) : isVisualizationActive ? (
-              <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+              <EyeOff className="mr-1.5 h-3.5 w-3.5" />
             ) : (
               <Eye className="mr-1.5 h-3.5 w-3.5" />
             )}
-            {visualizationPending
+            {isActionPending && !isVisualizationActive
               ? t('simulation2.visualization.requestPending')
               : actionLabel}
           </Button>

@@ -9,6 +9,7 @@ import {
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
+import { InputFileSyntaxHighlight } from '@/components/simulation/InputFileSyntaxHighlight';
 import { Button } from '@/components/ui/button';
 import { ContextInformationDisclosure } from './ContextInformationDisclosure';
 import { ContextPanelSection } from './ContextPanelSection';
@@ -83,6 +84,9 @@ function RunProgressContent({
           >
             {events.slice(-5).map((event) => {
               const isFailed = event.type.toLowerCase().includes('fail');
+              const eventMessage = isFailed
+                ? t('simulation2.status.failed')
+                : event.message;
               return (
                 <div key={event.eventId} className="flex min-w-0 items-start gap-2 text-xs">
                   {isFailed ? (
@@ -91,7 +95,7 @@ function RunProgressContent({
                     <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--pfm-status-success,#166a4f)]" />
                   )}
                   <span className={`min-w-0 break-words [overflow-wrap:anywhere] ${isFailed ? 'text-[var(--pfm-status-danger,#b23b47)]' : 'text-[var(--pfm-text-muted,#64748b)]'}`}>
-                    {event.message}
+                    {eventMessage}
                   </span>
                 </div>
               );
@@ -112,7 +116,7 @@ function InputFilePreviewContent({
     <>
       {inputFileContent ? (
         <pre className="max-h-[360px] w-full min-w-0 max-w-full overflow-x-hidden overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] border-l-2 border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface-subtle,#f8fafc)] p-2 font-mono text-[10px] leading-tight text-[var(--pfm-text,#0f172a)]">
-          {inputFileContent}
+          <InputFileSyntaxHighlight content={inputFileContent} />
         </pre>
       ) : (
         <p className="text-xs text-[var(--pfm-text-muted,#64748b)]">

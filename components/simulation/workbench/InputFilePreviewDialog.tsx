@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { FileText, Maximize2 } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
+import { InputFileSyntaxHighlight } from '@/components/simulation/InputFileSyntaxHighlight';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -70,7 +71,7 @@ export function InputFilePreviewDialog({
             aria-label={t('simulation2.inputPreview.contentLabel')}
             className="h-full min-h-0 overflow-auto overscroll-contain whitespace-pre-wrap rounded-[var(--pfm-radius-control,0.5rem)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-4 font-mono text-xs leading-5 text-[var(--pfm-text,#132238)] outline-none [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pfm-primary,#07539a)]"
           >
-            {inputFileContent ?? ''}
+            <InputFileSyntaxHighlight content={inputFileContent ?? ''} />
           </pre>
         </div>
       </DialogContent>
