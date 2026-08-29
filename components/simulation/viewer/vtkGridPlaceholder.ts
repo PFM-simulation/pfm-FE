@@ -8,9 +8,12 @@ export interface VtkGridConfiguration {
   spacing: [number, number, number];
 }
 
-export interface VtkGridLineData {
-  points: Float32Array;
-  lines: Uint32Array;
+export interface VtkGroundPlaneDefinition {
+  origin: [number, number, number];
+  point1: [number, number, number];
+  point2: [number, number, number];
+  xResolution: number;
+  yResolution: number;
 }
 
 export type VtkGridAxis = 0 | 1 | 2;
@@ -22,7 +25,8 @@ export interface VtkGridViewAxes {
   normalAxis: VtkGridAxis;
 }
 
-const MAX_GRID_LINES_PER_AXIS = 48;
+const DEFAULT_GROUND_PLANE_HALF_SIZE = 5;
+const DEFAULT_GROUND_PLANE_RESOLUTION = 1;
 const DIMENSION_INPUT_NAMES = [
   ['IMORI', 'IM'],
   ['JMORI', 'JM'],
@@ -108,23 +112,6 @@ export function readVtkGridConfiguration(
   };
 }
 
-function sampleAxisCoordinates(
-  pointCount: number,
-  spacing: number,
-  maxSamples = MAX_GRID_LINES_PER_AXIS,
-): number[] {
-  if (pointCount <= 1) return [0];
-
-  const sampleCount = Math.min(pointCount, maxSamples);
-  const lastIndex = pointCount - 1;
-  const coordinates = new Set<number>();
-  for (let sampleIndex = 0; sampleIndex < sampleCount; sampleIndex += 1) {
-    const gridIndex = Math.round((sampleIndex * lastIndex) / (sampleCount - 1));
-    coordinates.add(gridIndex * spacing);
-  }
-  return [...coordinates];
-}
-
 const VIEW_PLANE_AXES: Record<VtkGridViewPlane, VtkGridViewAxes> = {
   xy: { horizontalAxis: 0, verticalAxis: 1, normalAxis: 2 },
   xz: { horizontalAxis: 0, verticalAxis: 2, normalAxis: 1 },
@@ -154,56 +141,16 @@ export function getVtkGridViewAxes(viewPlane: VtkGridViewPlane): VtkGridViewAxes
 }
 
 /**
- * Builds an empty wire grid with the configured physical extents. Large grids
- * are uniformly sampled for preview performance while retaining every outer
- * boundary; no timestep scalar or geometry content is added.
+ * Describes the stable XZ ground plane shown before timestep data is available.
+ * Its square display geometry is intentionally independent from simulation
+ * dimensions so a degenerate or high-aspect-ratio grid cannot collapse it.
  */
-export function buildVtkGridLineData(grid: VtkGridConfiguration): VtkGridLineData {
-  const axes = grid.dimensions.map((dimension, axis) => (
-    sampleAxisCoordinates(dimension, grid.spacing[axis])
-  )) as [number[], number[], number[]];
-  const extents = grid.dimensions.map((dimension, axis) => (
-    (dimension - 1) * grid.spacing[axis]
-  )) as [number, number, number];
-  const pointValues: number[] = [];
-  const lineValues: number[] = [];
-
-  const appendLine = (
-    start: [number, number, number],
-    end: [number, number, number],
-  ) => {
-    const startPointId = pointValues.length / 3;
-    pointValues.push(...start, ...end);
-    lineValues.push(2, startPointId, startPointId + 1);
-  };
-
-  const viewPlane = resolveVtkGridViewPlane(grid);
-  const { horizontalAxis, verticalAxis } = getVtkGridViewAxes(viewPlane);
-  const horizontalCoordinates = axes[horizontalAxis];
-  const verticalCoordinates = axes[verticalAxis];
-  const horizontalExtent = extents[horizontalAxis];
-  const verticalExtent = extents[verticalAxis];
-  const createPlanePoint = (
-    horizontalCoordinate: number,
-    verticalCoordinate: number,
-  ): [number, number, number] => {
-    const point: [number, number, number] = [0, 0, 0];
-    point[horizontalAxis] = horizontalCoordinate;
-    point[verticalAxis] = verticalCoordinate;
-    return point;
-  };
-
-  horizontalCoordinates.forEach(horizontalCoordinate => appendLine(
-    createPlanePoint(horizontalCoordinate, 0),
-    createPlanePoint(horizontalCoordinate, verticalExtent),
-  ));
-  verticalCoordinates.forEach(verticalCoordinate => appendLine(
-    createPlanePoint(0, verticalCoordinate),
-    createPlanePoint(horizontalExtent, verticalCoordinate),
-  ));
-
+export function buildVtkGroundPlaneDefinition(): VtkGroundPlaneDefinition {
   return {
-    points: new Float32Array(pointValues),
-    lines: new Uint32Array(lineValues),
+    origin: [-DEFAULT_GROUND_PLANE_HALF_SIZE, 0, -DEFAULT_GROUND_PLANE_HALF_SIZE],
+    point1: [DEFAULT_GROUND_PLANE_HALF_SIZE, 0, -DEFAULT_GROUND_PLANE_HALF_SIZE],
+    point2: [-DEFAULT_GROUND_PLANE_HALF_SIZE, 0, DEFAULT_GROUND_PLANE_HALF_SIZE],
+    xResolution: DEFAULT_GROUND_PLANE_RESOLUTION,
+    yResolution: DEFAULT_GROUND_PLANE_RESOLUTION,
   };
 }

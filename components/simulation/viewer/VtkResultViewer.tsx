@@ -136,7 +136,7 @@ import {
   type VtkTouchGestureInteractor,
 } from './vtkMobileGestureController';
 import {
-  buildVtkGridLineData,
+  buildVtkGroundPlaneDefinition,
   getVtkGridViewAxes,
   resolveVtkGridViewPlane,
   type VtkGridConfiguration,
@@ -150,7 +150,7 @@ const SCALAR_BAR_CONTRAST_BACKGROUND_COLOR = '#ffffff';
 const VTK_VIEWPORT_FIT_PADDING = 1.02;
 const DEFAULT_PROFILE_LINE_COLOR = '#f97316';
 const FALLBACK_PROFILE_LINE_RGB: [number, number, number] = [0.976, 0.451, 0.086];
-const INITIAL_GRID_COLOR_RGB: [number, number, number] = [0.36, 0.49, 0.62];
+const INITIAL_GROUND_PLANE_COLOR_RGB: [number, number, number] = [0.12, 0.2, 0.3];
 const DEFAULT_ANALYSIS_SERIES_COLORS = [
   '#2563eb',
   '#dc2626',
@@ -440,6 +440,7 @@ interface VtkGenericRenderWindowInstance extends VtkDeletable {
 }
 
 interface VtkMapperInstance extends VtkDeletable {
+  setInputConnection: (connection: unknown) => void;
   setInputData: (polyData: VtkPolyDataInstance) => void;
   setColorByArrayName?: (name: string) => void;
   setColorModeToMapScalars: () => void;
@@ -455,8 +456,12 @@ interface VtkColorTransferFunctionInstance extends VtkDeletable {
 }
 
 interface VtkActorProperty {
+  setAmbient?: (ambient: number) => boolean | void;
   setColor?: (red: number, green: number, blue: number) => boolean | void;
+  setDiffuse?: (diffuse: number) => boolean | void;
+  setEdgeVisibility?: (visible: boolean) => boolean | void;
   setLineWidth?: (width: number) => boolean | void;
+  setOpacity?: (opacity: number) => boolean | void;
   setPointSize?: (size: number) => void;
   setRepresentationToPoints?: () => void;
   setRepresentationToSurface?: () => void;
@@ -533,6 +538,10 @@ interface VtkPolyDataInstance extends VtkDeletable {
   modified?: () => void;
 }
 
+interface VtkPlaneSourceInstance extends VtkDeletable {
+  getOutputPort: () => unknown;
+}
+
 interface VtkFactory<TInstance> {
   newInstance: (options?: unknown) => TInstance;
 }
@@ -543,6 +552,7 @@ interface VtkRuntime {
   vtkDataArray: VtkFactory<unknown>;
   vtkGenericRenderWindow: VtkFactory<VtkGenericRenderWindowInstance>;
   vtkMapper: VtkFactory<VtkMapperInstance>;
+  vtkPlaneSource: VtkFactory<VtkPlaneSourceInstance>;
   vtkPoints: VtkFactory<VtkPointsInstance>;
   vtkPolyData: VtkFactory<VtkPolyDataInstance>;
   vtkScalarBarActor: VtkFactory<VtkScalarBarActorInstance>;
@@ -564,6 +574,7 @@ function loadVtkRuntime(): Promise<VtkRuntime> {
       import('@kitware/vtk.js/Common/Core/DataArray'),
       import('@kitware/vtk.js/Rendering/Misc/GenericRenderWindow'),
       import('@kitware/vtk.js/Rendering/Core/Mapper'),
+      import('@kitware/vtk.js/Filters/Sources/PlaneSource'),
       import('@kitware/vtk.js/Common/Core/Points'),
       import('@kitware/vtk.js/Common/DataModel/PolyData'),
     ]).then(([
@@ -574,6 +585,7 @@ function loadVtkRuntime(): Promise<VtkRuntime> {
       dataArrayModule,
       genericRenderWindowModule,
       mapperModule,
+      planeSourceModule,
       pointsModule,
       polyDataModule,
     ]) => ({
@@ -583,6 +595,7 @@ function loadVtkRuntime(): Promise<VtkRuntime> {
       vtkDataArray: getDefaultExport(dataArrayModule) as unknown as VtkFactory<unknown>,
       vtkGenericRenderWindow: getDefaultExport(genericRenderWindowModule) as unknown as VtkFactory<VtkGenericRenderWindowInstance>,
       vtkMapper: getDefaultExport(mapperModule) as unknown as VtkFactory<VtkMapperInstance>,
+      vtkPlaneSource: getDefaultExport(planeSourceModule) as unknown as VtkFactory<VtkPlaneSourceInstance>,
       vtkPoints: getDefaultExport(pointsModule) as unknown as VtkFactory<VtkPointsInstance>,
       vtkPolyData: getDefaultExport(polyDataModule) as unknown as VtkFactory<VtkPolyDataInstance>,
     }));
@@ -637,25 +650,20 @@ function createPolyData(
   return polyData;
 }
 
-function createInitialGridPolyData(
-  grid: VtkGridConfiguration,
+function createInitialGroundPlaneSource(
   runtime: VtkRuntime,
-): VtkPolyDataInstance {
-  const gridData = buildVtkGridLineData(grid);
-  const polyData = runtime.vtkPolyData.newInstance();
-  const points = runtime.vtkPoints.newInstance();
-  points.setData(gridData.points, 3);
-  polyData.setPoints(points);
-  polyData.getLines().setData(gridData.lines);
-  polyData.modified?.();
-  return polyData;
+): VtkPlaneSourceInstance {
+  return runtime.vtkPlaneSource.newInstance(buildVtkGroundPlaneDefinition());
 }
 
-function applyInitialGridStyle(actor: VtkActorInstance) {
+function applyInitialGroundPlaneStyle(actor: VtkActorInstance) {
   const property = actor.getProperty();
-  property.setColor?.(...INITIAL_GRID_COLOR_RGB);
-  property.setLineWidth?.(1.25);
-  property.setPointSize?.(1);
+  property.setRepresentationToSurface?.();
+  property.setColor?.(...INITIAL_GROUND_PLANE_COLOR_RGB);
+  property.setEdgeVisibility?.(false);
+  property.setOpacity?.(0.72);
+  property.setAmbient?.(1);
+  property.setDiffuse?.(0);
 }
 
 function interpolateCoordinate(
@@ -2503,8 +2511,8 @@ export interface VtkGridPlaceholderProps {
 }
 
 /**
- * Lightweight vtk.js surface used while the first result timestep is not yet
- * available. It intentionally renders only the user-configured wire grid.
+ * Lightweight vtk.js ground plane used while the first result timestep is not
+ * yet available. It does not contain backend result geometry or scalar data.
  */
 export function VtkGridPlaceholder({
   grid,
@@ -2517,7 +2525,7 @@ export function VtkGridPlaceholder({
   useEffect(() => {
     let cancelled = false;
     let cleanupScene: (() => void) | null = null;
-    const viewPlane = resolveVtkGridViewPlane(grid);
+    const viewPlane: VtkGridViewPlane = 'xz';
 
     void loadVtkRuntime().then(runtime => {
       const container = containerRef.current;
@@ -2535,11 +2543,11 @@ export function VtkGridPlaceholder({
 
       const mapper = runtime.vtkMapper.newInstance();
       const actor = runtime.vtkActor.newInstance();
-      const polyData = createInitialGridPolyData(grid, runtime);
-      mapper.setInputData(polyData);
+      const groundPlaneSource = createInitialGroundPlaneSource(runtime);
+      mapper.setInputConnection(groundPlaneSource.getOutputPort());
       mapper.setScalarVisibility(false);
       actor.setMapper(mapper);
-      applyInitialGridStyle(actor);
+      applyInitialGroundPlaneStyle(actor);
 
       const renderer = genericRenderWindow.getRenderer();
       renderer.addActor(actor);
@@ -2559,7 +2567,7 @@ export function VtkGridPlaceholder({
         resizeObserver?.disconnect();
         renderer.removeActor(actor);
         uninstallViewerInteractions();
-        polyData.delete?.();
+        groundPlaneSource.delete?.();
         actor.delete?.();
         mapper.delete?.();
         genericRenderWindow.delete?.();
@@ -2580,9 +2588,9 @@ export function VtkGridPlaceholder({
       ref={containerRef}
       role="img"
       aria-label={ariaLabel}
-      data-vtk-field-state="initial-grid"
+      data-vtk-field-state="ground-plane"
       data-vtk-grid-dimensions={grid.dimensions.join('x')}
-      data-vtk-grid-view-plane={resolveVtkGridViewPlane(grid)}
+      data-vtk-grid-view-plane="xz"
       className={cn('h-full min-h-[320px] w-full overflow-hidden bg-transparent', className)}
     />
   );
@@ -2615,7 +2623,7 @@ export function VtkResultViewer({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<VtkScene | null>(null);
   const activePolyDataRef = useRef<VtkPolyDataInstance | null>(null);
-  const activeInitialGridPolyDataRef = useRef<VtkPolyDataInstance | null>(null);
+  const activeInitialGroundPlaneSourceRef = useRef<VtkPlaneSourceInstance | null>(null);
   const activeProfileLinePolyDataRef = useRef<VtkPolyDataInstance | null>(null);
   const activeLookupTableRef = useRef<VtkColorTransferFunctionInstance | null>(null);
   const hasRenderedRef = useRef(false);
@@ -3283,7 +3291,7 @@ export function VtkResultViewer({
         const initialGridActor = runtime.vtkActor.newInstance();
         initialGridActor.setMapper(initialGridMapper);
         initialGridMapper.setScalarVisibility(false);
-        applyInitialGridStyle(initialGridActor);
+        applyInitialGroundPlaneStyle(initialGridActor);
 
         const profileLineMapper = runtime.vtkMapper.newInstance();
         const profileLineActor = runtime.vtkActor.newInstance();
@@ -3352,8 +3360,8 @@ export function VtkResultViewer({
           }
           activePolyDataRef.current?.delete?.();
           activePolyDataRef.current = null;
-          activeInitialGridPolyDataRef.current?.delete?.();
-          activeInitialGridPolyDataRef.current = null;
+          activeInitialGroundPlaneSourceRef.current?.delete?.();
+          activeInitialGroundPlaneSourceRef.current = null;
           activeProfileLinePolyDataRef.current?.delete?.();
           activeProfileLinePolyDataRef.current = null;
           scalarBarActor.delete?.();
@@ -3409,21 +3417,21 @@ export function VtkResultViewer({
         renderer.removeActor(scene.initialGridActor);
         scene.initialGridActorAdded = false;
       }
-      activeInitialGridPolyDataRef.current?.delete?.();
-      activeInitialGridPolyDataRef.current = null;
+      activeInitialGroundPlaneSourceRef.current?.delete?.();
+      activeInitialGroundPlaneSourceRef.current = null;
       setIsInitialGridVisible(false);
       scene.genericRenderWindow.getRenderWindow().render();
       return;
     }
 
-    const polyData = createInitialGridPolyData(initialGrid, scene.runtime);
-    const viewPlane = resolveVtkGridViewPlane(initialGrid);
+    const groundPlaneSource = createInitialGroundPlaneSource(scene.runtime);
+    const viewPlane: VtkGridViewPlane = 'xz';
     viewPlaneRef.current = viewPlane;
-    activeInitialGridPolyDataRef.current?.delete?.();
-    activeInitialGridPolyDataRef.current = polyData;
-    scene.initialGridMapper.setInputData(polyData);
+    activeInitialGroundPlaneSourceRef.current?.delete?.();
+    activeInitialGroundPlaneSourceRef.current = groundPlaneSource;
+    scene.initialGridMapper.setInputConnection(groundPlaneSource.getOutputPort());
     scene.initialGridMapper.setScalarVisibility(false);
-    applyInitialGridStyle(scene.initialGridActor);
+    applyInitialGroundPlaneStyle(scene.initialGridActor);
     if (!scene.initialGridActorAdded) {
       renderer.addActor(scene.initialGridActor);
       scene.initialGridActorAdded = true;
@@ -3461,8 +3469,8 @@ export function VtkResultViewer({
           renderer.removeActor(scene.initialGridActor);
           scene.initialGridActorAdded = false;
         }
-        activeInitialGridPolyDataRef.current?.delete?.();
-        activeInitialGridPolyDataRef.current = null;
+        activeInitialGroundPlaneSourceRef.current?.delete?.();
+        activeInitialGroundPlaneSourceRef.current = null;
         setIsInitialGridVisible(false);
       }
       if (!hasRenderedRef.current) {
@@ -4999,7 +5007,7 @@ export function VtkResultViewer({
             aria-describedby={scalarBarDescriptionId}
             aria-busy={isViewerDataPending}
             data-vtk-field-state={isInitialGridVisible
-              ? 'initial-grid'
+              ? 'ground-plane'
               : isViewerDataPending
                 ? 'loading'
                 : renderedModel
