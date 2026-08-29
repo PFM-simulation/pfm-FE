@@ -65,7 +65,7 @@ function RunProgressContent({
 
       {hasLiveProgress && (
         <div className="flex items-start gap-2 text-xs text-[var(--pfm-text-muted,#64748b)]" aria-live="polite">
-          <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-[var(--pfm-primary,#1d4ed8)] motion-reduce:animate-none" />
+          <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-primary motion-reduce:animate-none" />
           <span className="min-w-0 break-words [overflow-wrap:anywhere]">
             {statusLabel}
           </span>

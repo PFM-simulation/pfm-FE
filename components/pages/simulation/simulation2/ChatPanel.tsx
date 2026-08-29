@@ -252,7 +252,7 @@ function ChatPanelHeader({
         <div className="flex min-w-0 items-center justify-between gap-2">
           <CardTitle className="flex min-w-0 flex-1 items-center gap-2 text-sm">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--pfm-primary-soft,#eff6ff)]">
-              <Bot className="h-4 w-4 text-[var(--pfm-primary,#1d4ed8)]" />
+              <Bot className="h-4 w-4 text-primary" />
             </span>
             {isEditingTitle ? (
               <form className="flex min-w-0 flex-1 items-center gap-1.5" onSubmit={(event) => void saveTitleEdit(event)}>
@@ -310,7 +310,7 @@ function ChatPanelHeader({
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-[var(--pfm-primary,#1d4ed8)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-primary [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                 disabled={actionsDisabled}
                 title={currentSession ? t('simulation2.chat.editSessionTitle') : t('simulation2.chat.editSessionTitleDisabled')}
                 onClick={startTitleEdit}
@@ -374,7 +374,7 @@ function EmptyChatState({
     <div className="space-y-4">
       <div className="flex justify-start gap-3">
         <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[var(--pfm-primary-soft,#eff6ff)]">
-          <Bot className="h-4 w-4 text-[var(--pfm-primary,#1d4ed8)]" />
+          <Bot className="h-4 w-4 text-primary" />
         </div>
         <div className="max-w-[min(42rem,88%)] rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-4 py-3">
           <p className="break-words whitespace-pre-wrap text-sm font-medium text-[var(--pfm-text,#0f172a)]">
@@ -518,7 +518,7 @@ function ChatMessages({
           <div key={messageKey} className={`flex gap-3 ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}>
             {message.role === 'assistant' && (
               <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[var(--pfm-primary-soft,#eff6ff)]">
-                <Bot className="h-4 w-4 text-[var(--pfm-primary,#1d4ed8)]" />
+                <Bot className="h-4 w-4 text-primary" />
               </div>
             )}
             <div className={`min-w-0 rounded-[var(--pfm-radius-panel,0.75rem)] px-4 py-3 ${
@@ -599,11 +599,11 @@ function AssistantPendingMessage() {
   return (
     <div className="flex justify-start gap-3" role="status" aria-live="polite">
       <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[var(--pfm-primary-soft,#eff6ff)]">
-        <Bot className="h-4 w-4 text-[var(--pfm-primary,#1d4ed8)]" />
+        <Bot className="h-4 w-4 text-primary" />
       </div>
       <div className="max-w-[min(42rem,88%)] rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-4 py-3">
         <div className="flex items-center gap-2 text-[13px] text-[var(--pfm-text-muted,#64748b)]">
-          <Loader2 className="h-3.5 w-3.5 flex-shrink-0 animate-spin text-[var(--pfm-primary,#1d4ed8)] motion-reduce:animate-none" />
+          <Loader2 className="h-3.5 w-3.5 flex-shrink-0 animate-spin text-primary motion-reduce:animate-none" />
           <span className="break-words">챗봇이 답변을 생성중입니다.</span>
         </div>
       </div>
