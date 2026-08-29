@@ -1,9 +1,0 @@
-users.json
-_uploads/
-__pycache__/
-*.pyc
-*.sock
-*.log
-venv/
-.env
-pfm-webgui.env
