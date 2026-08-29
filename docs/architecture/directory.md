@@ -152,7 +152,6 @@
 | `lib/api/phaseCalculator.ts` | frontend phase calculator DTO/ordering |
 | `lib/api/health.ts` | Lab health response validator |
 | `lib/api/legacyAiChat.ts` | `/api/chat` 레거시 adapter |
-| `lib/api/legacySimulation.ts` | direct legacy simulation adapter, 신규 사용 금지 |
 | `lib/server/phaseCalculatorProcess.ts` | Node child process adapter |
 
 ## Python phase calculator

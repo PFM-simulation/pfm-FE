@@ -1,9 +1,7 @@
 'use client';
 
 import {
-  useEffect,
   useRef,
-  useState,
   type ComponentProps,
 } from 'react';
 import {
@@ -23,18 +21,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  getHistoricalJobInputFile,
-  getHistoricalJobInputPayload,
-  listHistoricalJobInputs,
-  type HistoricalJobInputFile,
-  type HistoricalJobInputPayload,
-  type HistoricalJobInputSummary,
-} from '@/lib/api/jobs';
-import { normalizeApiError } from '@/lib/api/errors';
+import type { HistoricalJobInputPayload } from '@/lib/api/jobs';
 import { cn } from '@/lib/utils';
 
-const PAGE_SIZE = 100;
+import { useHistoricalJobInputSelection } from './useHistoricalJobInputSelection';
 
 interface HistoricalExperimentImportDialogProps {
   open: boolean;
@@ -55,108 +45,24 @@ export function HistoricalExperimentImportDialog({
   const { language } = useOptionalLanguage();
   const isKorean = language === 'ko';
   const listRegionRef = useRef<HTMLDivElement>(null);
-  const [jobs, setJobs] = useState<HistoricalJobInputSummary[]>([]);
-  const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
-  const [inputFile, setInputFile] = useState<HistoricalJobInputFile | null>(null);
-  const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
-  const [isListLoading, setIsListLoading] = useState(false);
-  const [isPreviewLoading, setIsPreviewLoading] = useState(false);
-  const [isImporting, setIsImporting] = useState(false);
-  const [listError, setListError] = useState<string | null>(null);
-  const [previewError, setPreviewError] = useState<string | null>(null);
-  const [importError, setImportError] = useState<string | null>(null);
-  const [unsupportedTemplateOptions, setUnsupportedTemplateOptions] = useState<string[] | null>(null);
-
-  const loadJobs = async (nextPage: number, append: boolean) => {
-    setIsListLoading(true);
-    setListError(null);
-    try {
-      const response = await listHistoricalJobInputs({
-        page: nextPage,
-        pageSize: PAGE_SIZE,
-      });
-      setJobs(current => append
-        ? [...current, ...response.items]
-        : response.items);
-      setPage(response.page);
-      setTotal(response.total);
-    } catch (error) {
-      setListError(normalizeApiError(error).userMessage);
-    } finally {
-      setIsListLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    setJobs([]);
-    setSelectedJobId(null);
-    setInputFile(null);
-    setTotal(0);
-    setPage(1);
-    setListError(null);
-    setPreviewError(null);
-    setImportError(null);
-    setUnsupportedTemplateOptions(null);
-    void loadJobs(1, false);
-  }, [open]);
-
-  useEffect(() => {
-    if (!selectedJobId) {
-      setInputFile(null);
-      setPreviewError(null);
-      return;
-    }
-
-    let cancelled = false;
-    setIsPreviewLoading(true);
-    setInputFile(null);
-    setPreviewError(null);
-    setImportError(null);
-    setUnsupportedTemplateOptions(null);
-
-    void getHistoricalJobInputFile(selectedJobId)
-      .then((response) => {
-        if (!cancelled) setInputFile(response);
-      })
-      .catch((error) => {
-        if (!cancelled) setPreviewError(normalizeApiError(error).userMessage);
-      })
-      .finally(() => {
-        if (!cancelled) setIsPreviewLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedJobId]);
-
-  const canImport = !!selectedJobId && !isImporting;
-
-  const handleImport = async () => {
-    if (!selectedJobId || !canImport) return;
-    setIsImporting(true);
-    setImportError(null);
-    setUnsupportedTemplateOptions(null);
-    try {
-      const payload = await getHistoricalJobInputPayload(selectedJobId);
-      await onImport(payload);
-    } catch (error) {
-      const normalized = normalizeApiError(error);
-      setImportError(normalized.userMessage);
-      if (normalized.code === 'HISTORICAL_INPUT_TEMPLATE_UNSUPPORTED') {
-        const supportedInputTemplates = normalized.details?.supportedInputTemplates;
-        setUnsupportedTemplateOptions(
-          Array.isArray(supportedInputTemplates)
-            ? supportedInputTemplates.filter((value): value is string => typeof value === 'string')
-            : [],
-        );
-      }
-    } finally {
-      setIsImporting(false);
-    }
-  };
+  const {
+    jobs,
+    selectedJobId,
+    inputFile,
+    total,
+    page,
+    isListLoading,
+    isPreviewLoading,
+    isImporting,
+    listError,
+    previewError,
+    importError,
+    unsupportedTemplateOptions,
+    canImport,
+    loadJobs,
+    selectJob,
+    importSelected,
+  } = useHistoricalJobInputSelection({ open, onImport });
 
   const handleSelectFallbackTemplate = (inputTemplate: string) => {
     onOpenChange(false);
@@ -235,7 +141,8 @@ export function HistoricalExperimentImportDialog({
                     key={job.jobId}
                     type="button"
                     aria-pressed={selectedJobId === job.jobId}
-                    onClick={() => setSelectedJobId(job.jobId)}
+                    disabled={isImporting}
+                    onClick={() => selectJob(job.jobId)}
                     className={cn(
                       'flex min-h-14 w-full flex-col justify-center rounded-[var(--pfm-radius-control,8px)] border px-3 py-2 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)] focus-visible:ring-offset-2 motion-reduce:transition-none',
                       selectedJobId === job.jobId
@@ -256,7 +163,7 @@ export function HistoricalExperimentImportDialog({
                   type="button"
                   variant="outline"
                   className="mt-2 min-h-11 w-full"
-                  disabled={isListLoading}
+                  disabled={isListLoading || isImporting}
                   onClick={() => void loadJobs(page + 1, true)}
                 >
                   {isListLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />}
@@ -363,7 +270,7 @@ export function HistoricalExperimentImportDialog({
             type="button"
             className="min-h-11 bg-[var(--pfm-primary,#07539a)] px-5 font-semibold text-white hover:brightness-95"
             disabled={!canImport}
-            onClick={() => void handleImport()}
+            onClick={() => void importSelected()}
           >
             {isImporting && <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
             {isKorean ? '불러오기' : 'Load'}

@@ -16,10 +16,10 @@ export function resolvePostLoginDestination(
   const candidate = nextValue?.trim();
 
   if (
-    !candidate ||
-    !candidate.startsWith('/') ||
-    candidate.startsWith('//') ||
-    UNSAFE_PATH_CHARACTERS.test(candidate)
+    !candidate
+    || !candidate.startsWith('/')
+    || candidate.startsWith('//')
+    || UNSAFE_PATH_CHARACTERS.test(candidate)
   ) {
     return DEFAULT_POST_LOGIN_PATH;
   }
@@ -34,6 +34,14 @@ export function resolvePostLoginDestination(
   } catch {
     return DEFAULT_POST_LOGIN_PATH;
   }
+}
+
+/** Builds the login URL while preserving only a validated application-local destination. */
+export function buildLoginPathWithNext(currentPath: string, origin: string): string {
+  const destination = resolvePostLoginDestination(currentPath, origin);
+  const loginUrl = new URL(LOGIN_PATH, origin);
+  loginUrl.searchParams.set('next', destination);
+  return `${loginUrl.pathname}${loginUrl.search}`;
 }
 
 export function navigateToPostLoginDestination(destination: string) {

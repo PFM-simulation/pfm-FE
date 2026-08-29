@@ -2,6 +2,7 @@
 
 import React, { useEffect } from 'react';
 
+import { buildLoginPathWithNext } from '@/lib/authRedirect';
 import { useAuthSession } from '@/components/providers/AuthSessionProvider';
 import type { AuthUser } from '@/lib/auth';
 
@@ -37,6 +38,13 @@ function redirectToPath(path: string) {
   window.location.href = path;
 }
 
+function resolveProtectedRouteRedirect(redirectTo: string): string {
+  if (redirectTo !== PFM_LOGIN_PATH) return redirectTo;
+
+  const currentPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  return buildLoginPathWithNext(currentPath, window.location.origin);
+}
+
 export function PfmAuthFallback() {
   return <div className="flex h-[80vh] w-full items-center justify-center">Loading...</div>;
 }
@@ -63,12 +71,12 @@ export function usePfmAuthGate({
 
   useEffect(() => {
     if (status === 'anonymous') {
-      redirectToPath(redirectTo);
+      redirectToPath(resolveProtectedRouteRedirect(redirectTo));
       return;
     }
 
     if (status === 'authenticated' && user && !user.emailVerified) {
-      redirectToPath(redirectTo);
+      redirectToPath(resolveProtectedRouteRedirect(redirectTo));
     }
   }, [redirectTo, status, user]);
 

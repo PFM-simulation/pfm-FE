@@ -271,7 +271,6 @@ Chat과 Parameters 화면은 별도의 고정 `max-width`나 외곽 card shell�
 | 예외 | 현재 위치 | 신규 작업 원칙 |
 | --- | --- | --- |
 | 외부 EmailJS SDK | `ContactPage.tsx` → `lib/contactEmailClient.ts` | UI는 form 검증과 사용자 피드백만 소유하고 SDK 설정·호출·실패 매핑은 전용 client가 소유 |
-| direct legacy backend | `lib/api/legacySimulation.ts` | 신규 사용 금지, PFM proxy 사용 |
 | loose CMS JSON | `lib/api/cms.ts` | resource page 경계에서 명시적 view model로 좁힘 |
 | loose simulation parameter snapshot | `sharedTypes.ts` | canonical/manual mapper에서 검증하고 UI에서 추측하지 않음 |
 
