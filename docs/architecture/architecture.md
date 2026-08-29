@@ -100,11 +100,7 @@ app page/layout
 | Route handler | server adapter, upstream `fetch` | 사용자 workflow 상태와 UI 규칙 |
 | `lib/server/**` | Node/Python process 경계 | client component에서 import |
 
-현재 구현에는 한 가지 명시적 legacy 예외가 있다.
-
-1. `lib/api/legacySimulation.ts`는 `NEXT_PUBLIC_BACKEND_URL`로 레거시 backend에 직접 요청한다.
-
-공개 문의 폼의 EmailJS SDK 호출은 `lib/contactEmailClient.ts` 전용 client 경계로 분리했다. 신규 기능은 남은 legacy 예외를 확장하지 않으며 `lib/api/*`, 전용 external client와 same-origin proxy 경계를 사용한다.
+런타임 PFM 연동은 `lib/api/*`와 same-origin `/api/v1/*` proxy로 일원화되어 있다. 공개 문의 폼의 EmailJS SDK 호출은 `lib/contactEmailClient.ts` 전용 client 경계가 소유한다.
 
 ## 애플리케이션 조립
 
@@ -214,7 +210,6 @@ override가 있으면 `PFM_PHASE_CALCULATOR_PYTHON`을 최우선으로 사용한
 | `NEXT_PUBLIC_EMAILJS_TEMPLATE_ID` | browser | Contact email client | build와 문의 발송에 필요 |
 | `NEXT_PUBLIC_EMAILJS_PUBLIC_KEY` | browser | Contact email client | 공개 EmailJS key |
 | `GEMINI_API_KEY` | server | `/api/chat` | 없으면 500 configuration error |
-| `NEXT_PUBLIC_BACKEND_URL` | browser | legacy simulation adapter | 레거시 전용, 신규 사용 금지 |
 | `VERCEL`, `VERCEL_ENV` | server platform | phase calculator route | Python Vercel function 사용 여부 |
 
 ## 아키텍처 결정 기록

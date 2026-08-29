@@ -2,7 +2,24 @@ import type { FeedbackForm, FeedbackFormRow } from '@/lib/api/feedbackForms';
 import type { AdminSimulationSummary, JobSummary, SimulationDetail } from '@/lib/api/admin';
 
 export type ExperimentOutcomeFilter = 'all' | 'success' | 'failed' | 'in-progress' | 'not-started';
+export type ExperimentOutcome = Exclude<ExperimentOutcomeFilter, 'all'> | 'unknown';
 export type ExperimentSortKey = 'date-desc' | 'date-asc' | 'type-asc' | 'alloy-asc' | 'owner-asc' | 'status-asc';
+export type ExperimentEnrichmentStatus = 'loading' | 'error' | 'complete';
+
+export interface ExperimentEnrichmentState {
+  detail: ExperimentEnrichmentStatus;
+  jobs: ExperimentEnrichmentStatus;
+  annotation: ExperimentEnrichmentStatus;
+}
+
+export type ExperimentOutcomeCounts = Record<ExperimentOutcome, number>;
+
+export interface ExperimentDashboardSummary {
+  outcomeCounts: ExperimentOutcomeCounts;
+  knownOutcomeCount: number;
+  hasEnrichmentError: boolean;
+  hasIncompleteEnrichment: boolean;
+}
 
 export interface ExperimentAnnotation {
   purpose: string;
@@ -13,12 +30,12 @@ export interface ExperimentAnnotation {
 export interface ExperimentDashboardRow {
   summary: AdminSimulationSummary;
   detail?: SimulationDetail;
-  jobs: JobSummary[];
   latestJob?: JobSummary;
   annotation: ExperimentAnnotation;
+  enrichment: ExperimentEnrichmentState;
 }
 
-const EMPTY_ANNOTATION: ExperimentAnnotation = {
+export const EMPTY_EXPERIMENT_ANNOTATION: ExperimentAnnotation = {
   purpose: '',
   bugReport: '',
   failureReason: '',
@@ -50,7 +67,7 @@ export function buildAnnotationByJobId(
 
   formRows.forEach(({ form, rows }) => {
     rows.forEach(row => {
-      const current = annotations.get(row.jobId) ?? EMPTY_ANNOTATION;
+      const current = annotations.get(row.jobId) ?? EMPTY_EXPERIMENT_ANNOTATION;
       const next = Object.fromEntries(
         (Object.keys(ANNOTATION_PATTERNS) as Array<keyof ExperimentAnnotation>).map(key => {
           const value = valueForColumnNames(form, row, ANNOTATION_PATTERNS[key]);
@@ -70,7 +87,9 @@ export function getLatestJob(jobs: JobSummary[]): JobSummary | undefined {
   ))[0];
 }
 
-export function getExperimentOutcome(row: ExperimentDashboardRow): ExperimentOutcomeFilter {
+export function getExperimentOutcome(row: ExperimentDashboardRow): ExperimentOutcome {
+  if (row.enrichment.jobs !== 'complete') return 'unknown';
+
   const status = row.latestJob?.status ?? row.summary.status;
   if (status === 'completed') return 'success';
   if (status === 'failed' || status === 'cancelled') return 'failed';
@@ -78,6 +97,54 @@ export function getExperimentOutcome(row: ExperimentDashboardRow): ExperimentOut
     return 'in-progress';
   }
   return 'not-started';
+}
+
+export function getRowEnrichmentStatus(
+  row: ExperimentDashboardRow,
+): ExperimentEnrichmentStatus {
+  const statuses = Object.values(row.enrichment);
+  if (statuses.includes('error')) return 'error';
+  if (statuses.includes('loading')) return 'loading';
+  return 'complete';
+}
+
+export function getEnrichmentDisplayValue(
+  value: string | null | undefined,
+  status: ExperimentEnrichmentStatus,
+  empty = '-',
+): string {
+  if (status === 'loading') return '확인 중...';
+  if (status === 'error') return '불러오기 실패';
+  return value || empty;
+}
+
+/** Derives only verified dashboard counts and overall enrichment readiness. */
+export function summarizeExperimentDashboardRows(
+  rows: ExperimentDashboardRow[],
+): ExperimentDashboardSummary {
+  const outcomeCounts: ExperimentOutcomeCounts = {
+    success: 0,
+    failed: 0,
+    'in-progress': 0,
+    'not-started': 0,
+    unknown: 0,
+  };
+  let hasEnrichmentError = false;
+  let hasIncompleteEnrichment = false;
+
+  rows.forEach((row) => {
+    outcomeCounts[getExperimentOutcome(row)] += 1;
+    const enrichmentStatus = getRowEnrichmentStatus(row);
+    if (enrichmentStatus === 'error') hasEnrichmentError = true;
+    if (enrichmentStatus !== 'complete') hasIncompleteEnrichment = true;
+  });
+
+  return {
+    outcomeCounts,
+    knownOutcomeCount: rows.length - outcomeCounts.unknown,
+    hasEnrichmentError,
+    hasIncompleteEnrichment,
+  };
 }
 
 export function formatComposition(detail?: SimulationDetail): string {
