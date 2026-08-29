@@ -145,7 +145,7 @@ import {
 
 const TIMESTEP_COMMIT_DEBOUNCE_MS = 450;
 const DEFAULT_VTK_TIMESTEP_JUMP_SIZE = 5;
-const TRANSPARENT_VIEWER_BACKGROUND_RGBA: [number, number, number, number] = [0, 0, 0, 0];
+const WHITE_VIEWER_BACKGROUND_RGBA: [number, number, number, number] = [1, 1, 1, 1];
 const SCALAR_BAR_CONTRAST_BACKGROUND_COLOR = '#ffffff';
 const VTK_VIEWPORT_FIT_PADDING = 1.02;
 const DEFAULT_PROFILE_LINE_COLOR = '#f97316';
@@ -256,7 +256,7 @@ const VTK_TOOL_HELP_CONTENT: Record<VtkToolHelpId, {
     title: 'Export 사용법',
     description: '현재 화면과 분석 결과를 파일로 저장합니다.',
     steps: [
-      'PNG는 투명 배경 위의 현재 카메라 각도, zoom, 컬러맵, range가 반영된 화면을 저장합니다.',
+      'PNG는 흰색 배경 위의 현재 카메라 각도, zoom, 컬러맵, range가 반영된 화면을 저장합니다.',
       'Scalar CSV는 현재 timestep point별 scalar 값을 저장합니다.',
       'Probe CSV는 마지막 probe 결과가 있을 때 활성화됩니다.',
       'Line CSV는 line profile 시작점과 끝점이 선택된 뒤 활성화됩니다.',
@@ -337,7 +337,7 @@ const VTK_TOOL_HELP_CONTENT_EN: typeof VTK_TOOL_HELP_CONTENT = {
     title: 'How to use Export',
     description: 'Saves the current view and analysis results to files.',
     steps: [
-      'PNG saves the current camera angle, zoom, color map, and range on a transparent background.',
+      'PNG saves the current camera angle, zoom, color map, and range on a white background.',
       'Scalar CSV saves scalar values for each point in the current timestep.',
       'Probe CSV is enabled when the latest probe result exists.',
       'Line CSV is enabled after line profile start and end points are selected.',
@@ -2532,7 +2532,7 @@ export function VtkGridPlaceholder({
       if (cancelled || !container) return;
 
       const genericRenderWindow = runtime.vtkGenericRenderWindow.newInstance({
-        background: TRANSPARENT_VIEWER_BACKGROUND_RGBA,
+        background: WHITE_VIEWER_BACKGROUND_RGBA,
       });
       genericRenderWindow.setContainer(container);
       const uninstallViewerInteractions = installVtkViewerInteractionController(
@@ -2591,7 +2591,7 @@ export function VtkGridPlaceholder({
       data-vtk-field-state="ground-plane"
       data-vtk-grid-dimensions={grid.dimensions.join('x')}
       data-vtk-grid-view-plane="xz"
-      className={cn('h-full min-h-[320px] w-full overflow-hidden bg-transparent', className)}
+      className={cn('h-full min-h-[320px] w-full overflow-hidden bg-white', className)}
     />
   );
 }
@@ -3273,7 +3273,7 @@ export function VtkResultViewer({
         if (cancelled || !container) return;
 
         const genericRenderWindow = runtime.vtkGenericRenderWindow.newInstance({
-          background: TRANSPARENT_VIEWER_BACKGROUND_RGBA,
+          background: WHITE_VIEWER_BACKGROUND_RGBA,
         });
         genericRenderWindow.setContainer(container);
         const uninstallViewerInteractions = installVtkViewerInteractionController(
@@ -5021,7 +5021,7 @@ export function VtkResultViewer({
             data-vtk-scalar-range-min={renderedModel?.scalarRange?.[0] ?? undefined}
             data-vtk-scalar-range-max={renderedModel?.scalarRange?.[1] ?? undefined}
             className={cn(
-              'relative z-0 h-full w-full overflow-hidden',
+              'relative z-0 h-full w-full overflow-hidden bg-white',
               fillContainer ? 'min-h-0' : 'min-h-[420px]',
               lineProfileMode ? 'cursor-crosshair' : 'cursor-default',
             )}
