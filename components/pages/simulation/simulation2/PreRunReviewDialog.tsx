@@ -166,7 +166,7 @@ function ReviewRow({
 }) {
   return (
     <div className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2 gap-y-0.5 rounded-[var(--pfm-radius-control,0.5rem)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-3 py-2.5">
-      <Icon className="mt-0.5 h-4 w-4 text-[var(--pfm-primary,#07539a)]" aria-hidden="true" />
+      <Icon className="mt-0.5 h-4 w-4 text-primary" aria-hidden="true" />
       <div className="min-w-0">
         <dt className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--pfm-text-muted,#5d6b7c)]">{label}</dt>
         <dd className="mt-0.5 break-words text-sm font-medium text-[var(--pfm-text,#132238)]">{value}</dd>
@@ -289,7 +289,7 @@ export function PreRunReviewDialog({
             >
               <div className="flex items-start gap-2.5">
                 <BookOpenText
-                  className="mt-0.5 h-4 w-4 shrink-0 text-[var(--pfm-primary,#07539a)]"
+                  className="mt-0.5 h-4 w-4 shrink-0 text-primary"
                   aria-hidden="true"
                 />
                 <div>
@@ -357,7 +357,7 @@ export function PreRunReviewDialog({
             >
               <div className="flex items-start gap-2.5">
                 <Database
-                  className="mt-0.5 h-4 w-4 shrink-0 text-[var(--pfm-primary,#07539a)]"
+                  className="mt-0.5 h-4 w-4 shrink-0 text-primary"
                   aria-hidden="true"
                 />
                 <div>

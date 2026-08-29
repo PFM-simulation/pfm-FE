@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="500" height="500" viewBox="0 0 500 500" role="img" aria-label="CMSL logo">
+<svg xmlns="http://www.w3.org/2000/svg" width="500" height="500" viewBox="0 0 500 500" role="img" aria-label="CMSL logo" style="--primary: 214 100% 27%;">
   <rect width="100%" height="100%" fill="#ffffff"/>
   <text
     x="250"
     y="296"
-    fill="#3a4ca8"
+    fill="hsl(var(--primary))"
     font-family="NotionInter, Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
     font-size="156"
     font-weight="800"

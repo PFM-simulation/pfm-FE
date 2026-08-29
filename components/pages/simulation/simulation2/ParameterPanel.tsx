@@ -396,7 +396,7 @@ export function ParameterPanel({
         </div>
           </div>
 
-          <div className="space-y-3 pt-3">
+          <div className="space-y-3 bg-white pt-3">
         {activeParameterSectionId === PARAMETER_INPUT_SETUP_SECTION_ID && (
         <div
           id={getParameterSectionPanelId(fieldIdPrefix, PARAMETER_INPUT_SETUP_SECTION_ID)}

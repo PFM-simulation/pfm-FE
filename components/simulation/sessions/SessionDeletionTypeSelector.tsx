@@ -78,7 +78,7 @@ export function SessionDeletionTypeSelector({
               className={`mt-0.5 h-4 w-4 shrink-0 ${
                 option.value === 'hard'
                   ? 'text-[var(--pfm-status-danger,#b23b47)]'
-                  : 'text-[var(--pfm-primary,#07539a)]'
+                  : 'text-primary'
               }`}
               aria-hidden="true"
             />

@@ -60,10 +60,16 @@ function formatProfileMetric(value: number | null): string {
   return Number(value.toPrecision(5)).toString();
 }
 
-function SamplingPatternGlyph({ pattern }: { pattern: VtkProfileSamplingPattern }) {
+function SamplingPatternGlyph({
+  pattern,
+  selected,
+}: {
+  pattern: VtkProfileSamplingPattern;
+  selected: boolean;
+}) {
   if (pattern === 'sample-at-cell-boundaries') {
     return (
-      <span className="flex items-center gap-0.5" aria-hidden="true">
+      <span className={cn('flex items-center gap-0.5', selected && 'text-primary')} aria-hidden="true">
         <span className="h-1.5 w-1.5 rounded-full bg-current" />
         <span className="h-3 w-px bg-current opacity-50" />
         <span className="flex gap-px"><span className="h-1.5 w-1.5 rounded-full bg-current" /><span className="h-1.5 w-1.5 rounded-full bg-current" /></span>
@@ -75,7 +81,7 @@ function SamplingPatternGlyph({ pattern }: { pattern: VtkProfileSamplingPattern 
 
   if (pattern === 'sample-at-segment-centers') {
     return (
-      <span className="flex items-center gap-1" aria-hidden="true">
+      <span className={cn('flex items-center gap-1', selected && 'text-primary')} aria-hidden="true">
         <span className="h-3 w-px bg-current opacity-50" />
         <span className="h-1.5 w-1.5 rounded-full bg-current" />
         <span className="h-3 w-px bg-current opacity-50" />
@@ -86,7 +92,7 @@ function SamplingPatternGlyph({ pattern }: { pattern: VtkProfileSamplingPattern 
   }
 
   return (
-    <span className="flex items-center gap-1" aria-hidden="true">
+    <span className={cn('flex items-center gap-1', selected && 'text-primary')} aria-hidden="true">
       {Array.from({ length: 5 }, (_, index) => (
         <span key={index} className="h-1.5 w-1.5 rounded-full bg-current" />
       ))}
@@ -141,7 +147,7 @@ export function ProfileResolutionControl({
     >
       <div className="flex items-center justify-between gap-2">
         <div id={`${inputId}-title`} className="flex items-center gap-1.5 text-xs font-semibold text-[var(--pfm-text,#132238)]">
-          <Ruler className="h-3.5 w-3.5 text-[var(--pfm-primary,#1d4ed8)]" aria-hidden="true" />
+          <Ruler className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
           {t('simulation2.vtk.profileSampling')}
         </div>
         <span className="font-mono text-[11px] text-[var(--pfm-text-muted,#5d6b7c)]">
@@ -175,7 +181,7 @@ export function ProfileResolutionControl({
               )}
             >
               <span>{t(option.labelKey)}</span>
-              <SamplingPatternGlyph pattern={option.value} />
+              <SamplingPatternGlyph pattern={option.value} selected={samplingPattern === option.value} />
             </ToggleGroupItem>
           ))}
         </ToggleGroup>

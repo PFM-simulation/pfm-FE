@@ -105,7 +105,7 @@ function ResultWorkspaceHeader({
       )}
     >
       <h2 className="flex min-w-0 items-center gap-2 text-sm font-semibold text-[var(--pfm-text,#132238)] [@media(max-height:536px)]:hidden">
-        <Eye className="h-4 w-4 text-[var(--pfm-primary,#07539a)]" />
+        <Eye className="h-4 w-4 text-primary" />
         <span className="inline max-sm:hidden">{t('simulation2.resultWorkspace.title')}</span>
         <span className="hidden max-sm:inline">{t('simulation2.resultWorkspace.shortTitle')}</span>
       </h2>

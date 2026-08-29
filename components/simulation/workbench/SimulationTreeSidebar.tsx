@@ -1286,7 +1286,7 @@ function SimulationTreeSidebarContent({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="h-9 w-9 shrink-0 text-[var(--pfm-primary,#1d4ed8)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                          className="h-9 w-9 shrink-0 text-primary [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                           onClick={() => void saveRename(sessionSummary)}
                           disabled={
                             isRenamingSession
@@ -1364,7 +1364,7 @@ function SimulationTreeSidebarContent({
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-[var(--pfm-primary,#1d4ed8)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                            className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-primary [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                             onClick={() => sessionSummary && startRename(sessionSummary)}
                             disabled={disableRename}
                             title={t('simulation2.sidebar.renameSession')}
@@ -1697,7 +1697,7 @@ function SimulationTreeJob({
             type="button"
             variant="ghost"
             size="icon"
-            className="h-9 w-9 shrink-0 text-[var(--pfm-primary,#1d4ed8)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+            className="h-9 w-9 shrink-0 text-primary [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
             disabled={isSavingTitle}
             title={t('simulation2.sidebar.saveTitle')}
             onClick={() => void saveJobRename()}
@@ -1739,7 +1739,7 @@ function SimulationTreeJob({
         onClick={() => onSelectJob?.(sessionId, simulationId, job)}
         title={job.title}
       >
-        <StatusIcon className={`h-3.5 w-3.5 shrink-0 ${meta.className} ${job.status === 'running' ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+        <StatusIcon className={`h-3.5 w-3.5 shrink-0 ${job.status === 'running' ? 'animate-spin text-primary motion-reduce:animate-none' : meta.className}`} />
         <span className="min-w-0 flex-1 truncate">{job.title}</span>
         <StatusBadge label={meta.label} className={meta.className} />
       </button>
@@ -1755,7 +1755,7 @@ function SimulationTreeJob({
           type="button"
           variant="ghost"
           size="icon"
-          className="h-9 w-9 shrink-0 text-[var(--pfm-text-muted,#64748b)] hover:text-[var(--pfm-primary,#1d4ed8)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+          className="h-9 w-9 shrink-0 text-[var(--pfm-text-muted,#64748b)] hover:text-primary [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
           disabled={actionsDisabled}
           title={actionsDisabled
             ? t('simulation2.sidebar.actionPending')

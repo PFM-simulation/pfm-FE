@@ -125,7 +125,7 @@ export function SimulationListCard({
                 </div>
                 <div className="mt-1 flex items-center gap-2 text-xs text-[var(--pfm-text-muted,#64748b)]">
                   <span className={`inline-flex items-center gap-1 ${meta.tone}`}>
-                    <StatusIcon className={`h-2.5 w-2.5 ${animateIcon ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+                    <StatusIcon className={`h-2.5 w-2.5 ${simulation.status === 'ready' || simulation.status === 'running' ? 'text-primary' : ''} ${animateIcon ? 'animate-spin motion-reduce:animate-none' : ''}`} />
                     {meta.label}
                   </span>
                   <span className="truncate">

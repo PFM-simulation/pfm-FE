@@ -69,6 +69,12 @@
   outline-offset: -3px;
 }
 
+@media (min-width: 768px) {
+  .tabTrigger:nth-child(-n + 7) {
+    border-right: 1px solid var(--pfm-border, #d9e2ec);
+  }
+}
+
 .tabIcon {
   width: 1.125rem;
   height: 1.125rem;
