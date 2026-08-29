@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Phase-Field Input File Generator</title>
+<link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+<header id="app-header">
+  <h1>Phase-Field Model Input File Generator</h1>
+  <div class="status-pills">
+    <span class="status-pill" id="tdb-status">
+      <span class="status-dot"></span>TDB: <span id="tdb-status-label">No file selected</span>
+    </span>
+    <span class="status-pill" id="remote-status">
+      <span class="status-dot"></span>Remote: <span id="remote-status-label">Not connected</span>
+    </span>
+    <a class="status-pill" id="admin-link" href="/admin" style="display:none">Admin</a>
+    <form method="post" action="/logout" style="display:inline">
+      <button type="submit" class="status-pill" style="cursor:pointer;">Log out</button>
+    </form>
+  </div>
+</header>
+<script>
+  fetch('/api/whoami').then(r => r.json()).then(data => {
+    if (data.is_admin) document.getElementById('admin-link').style.display = '';
+  }).catch(() => {});
+</script>
+<script src="/static/js/idle_logout.js"></script>
+
+<nav id="menu-bar">
+  <div class="menu">
+    <button class="menu-btn">File</button>
+    <div class="menu-dropdown">
+      <button data-action="new-from-template">New from Template...</button>
+      <button data-action="open-file">Open Input File...</button>
+      <button data-action="save-file">Save (download)</button>
+      <div class="menu-sep"></div>
+      <button data-action="open-file-remote">Open from Remote...</button>
+      <button data-action="save-file-remote">Save to Remote...</button>
+    </div>
+  </div>
+  <div class="menu">
+    <button class="menu-btn">Templates</button>
+    <div class="menu-dropdown" id="templates-menu">
+      <button data-action="save-as-template">Save Preview as Template...</button>
+      <button data-action="manage-templates">Manage User Templates...</button>
+      <div class="menu-sep"></div>
+      <div id="template-list-items"></div>
+    </div>
+  </div>
+  <div class="menu">
+    <button class="menu-btn">Tools</button>
+    <div class="menu-dropdown">
+      <button data-action="validate">Validate Parameters</button>
+      <button data-action="estimate-cost">Estimate Computational Cost</button>
+    </div>
+  </div>
+  <div class="menu">
+    <button class="menu-btn">Help</button>
+    <div class="menu-dropdown">
+      <button data-action="about">About</button>
+    </div>
+  </div>
+</nav>
+
+<main id="main-layout">
+  <section id="editor-panel">
+    <div id="tab-body">
+      <div id="tab-buttons"></div>
+      <div id="tab-content"></div>
+    </div>
+    <div id="action-buttons">
+      <button id="btn-update-preview">Update Preview</button>
+      <button id="btn-validate">Validate</button>
+      <button id="btn-reset-template">Reset to Template</button>
+      <button id="btn-save-file" class="accent">Save to File</button>
+    </div>
+  </section>
+
+  <section id="preview-panel">
+    <div id="preview-header">
+      <span>Preview</span>
+      <div>
+        <button id="btn-open-input-preview">Open Input File...</button>
+        <button id="btn-open-remote-preview" style="display:none">Open from Remote...</button>
+        <button id="btn-save-as-template-preview">Save as Template...</button>
+        <button id="btn-copy-preview">Copy</button>
+      </div>
+    </div>
+    <pre id="preview-text"></pre>
+  </section>
+</main>
+
+<div id="status-bar">Ready</div>
+
+<div id="modal-root"></div>
+<input type="file" id="hidden-file-input" style="display:none" accept=".txt,.TXT">
+<input type="file" id="hidden-tdb-input" style="display:none" accept=".tdb,.TDB,.txt,.TXT">
+
+<script type="module" src="/static/js/main.js"></script>
+</body>
+</html>

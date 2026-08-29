@@ -1,0 +1,17 @@
+# DOMAIN comes from docker-compose.yml's environment: block (which itself
+# reads it from a .env file / your shell -- see docker-compose.yml). Two
+# modes fall out of the same file:
+#   - DOMAIN unset (defaults to ":80" in docker-compose.yml): plain HTTP on
+#     port 80, no certificate -- for a same-LAN test, no domain needed.
+#   - DOMAIN=your-real-domain.com: Caddy automatically requests and renews a
+#     Let's Encrypt certificate for it and serves HTTPS -- nothing else to
+#     configure, no separate certbot step.
+{$DOMAIN} {
+	reverse_proxy app:5056
+
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+	}
+}

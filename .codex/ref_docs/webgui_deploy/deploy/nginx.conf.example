@@ -1,0 +1,33 @@
+# Only needed for Option B (plain venv + systemd, no Docker) -- Option A
+# (Docker) uses Caddy instead (see ../Caddyfile + ../docker-compose.yml),
+# which handles TLS automatically with no separate certbot step.
+#
+# Copy to /etc/nginx/sites-available/pfm-webgui, symlink into
+# sites-enabled, then run certbot --nginx -d <your-domain> to fill in the
+# TLS block automatically (it rewrites this file in place).
+server {
+    listen 80;
+    server_name <your-domain>;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name <your-domain>;
+
+    # ssl_certificate / ssl_certificate_key are added here by certbot.
+
+    add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+
+    client_max_body_size 100M;  # TDB / batch data file uploads
+
+    location / {
+        proxy_pass http://unix:/run/pfm-webgui/gunicorn.sock;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
