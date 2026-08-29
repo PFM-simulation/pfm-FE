@@ -15,7 +15,7 @@
 - 이메일 인증이 완료되지 않은 계정은 로그인, refresh, logout, 내 프로필 조회, 이메일 인증 코드 발송/확인 API만 사용할 수 있다. 비밀번호 재설정 API는 인증된 이메일을 가진 계정만 공개 경로에서 사용할 수 있다. 워크벤치, 관리자, 시스템 보호 API와 WebSocket은 `EMAIL_VERIFICATION_REQUIRED` 로 차단된다.
 - `PFM_ADMIN_LOGIN_ID` 환경변수로 생성된 기본 관리자 계정은 이메일 인증 없이 보호 API를 사용할 수 있는 유일한 예외다.
 - 워크벤치 리소스는 본인 소유자 또는 관리자만 접근할 수 있다.
-- 관리자 API와 시스템 API는 인증 후 서비스 계층에서 관리자 권한을 추가 검증한다. 단, 노드 상태 열람 API와 피드백 form 작성/관리 API는 `admin` 또는 `kmu_cmsl` 역할만 허용한다.
+- 관리자 API와 시스템 API는 인증 후 서비스 계층에서 관리자 권한을 추가 검증한다. 단, 노드 상태 열람 API는 인증된 모든 사용자 역할을 허용하고, 피드백 form 작성/관리 API는 `admin` 또는 `kmu_cmsl` 역할만 허용한다.
 - 본문과 쿼리의 기본 타입 검증은 FastAPI/Pydantic이 수행하며, 형식 오류는 기본적으로 `422 Unprocessable Entity`를 반환한다.
 - 업스트림에서 HTML 오류 페이지를 반환하더라도 API 서버는 그대로 전달하지 않고 항상 JSON 오류 응답으로 변환한다.
 
@@ -67,7 +67,7 @@ FastAPI/Pydantic가 Controller 호출 전에 판별하는 body/path/query 형식
 
 - 계정 요청 상태: `pending`, `approved`, `rejected`
 - 사용자 역할: `user`, `admin`, `kmu_cmsl`
-  - `kmu_cmsl`: 일반 사용자 권한에 노드 상태 열람 API와 피드백 form 작성/관리 권한이 추가된 특수 역할이며, 사용자/시뮬레이션/CMS/시스템 관리자 권한은 없다.
+  - `kmu_cmsl`: 일반 사용자 권한에 피드백 form 작성/관리 권한이 추가된 특수 역할이며, 사용자/시뮬레이션/CMS/시스템 관리자 권한은 없다. 노드 상태 열람 API는 모든 인증 역할이 사용할 수 있다.
 - 사용자 상태: `active`, `inactive`
 - 대화 세션 상태: `active`, `closed`
 - 메시지 역할: `user`, `assistant`, `system`
@@ -7248,7 +7248,7 @@ Error:
 ## GET /api/v1/admin/nodes/count
 
 설명:
-관리자 또는 KMU_CMSL 사용자가 랩서버 Gateway의 워커 노드 개수 모니터링 응답을 조회한다. API 서버는 랩서버 `GET /api/v1/nodes/count` 보호 엔드포인트로 프록시하며, 일반 사용자는 사용할 수 없다.
+인증된 사용자가 역할과 관계없이 랩서버 Gateway의 워커 노드 개수 모니터링 응답을 조회한다. API 서버는 랩서버 `GET /api/v1/nodes/count` 보호 엔드포인트로 프록시한다.
 
 Request Path:
 - 없음
@@ -7275,24 +7275,22 @@ Response Fields:
 Status Code:
 - `200`: 조회 성공
 - `401`: 인증 실패
-- `403`: 노드 상태 열람 권한 없음
 - `502`: 랩서버 노드 모니터링 upstream 호출 실패 또는 응답 형식 오류
 
 Error:
 - `UNAUTHORIZED`: 인증 실패
-- `FORBIDDEN`: 노드 상태 열람 권한 없음
 - `UPSTREAM_REQUEST_ERROR`: 랩서버 노드 모니터링 응답 처리 실패
 
 구현 규칙:
 - Controller는 인증 계정을 Service로 전달만 한다.
-- Service는 `admin` 또는 `kmu_cmsl` 역할인지 검증한 뒤 Lab Gateway facade를 호출한다.
-- `kmu_cmsl` 역할은 노드 상태 열람 API와 피드백 form 작성/관리 API만 추가로 사용할 수 있으며, 사용자 목록/시뮬레이션 목록/CMS 편집 같은 관리자 기능은 사용할 수 없다.
+- Service는 `user`, `admin`, `kmu_cmsl` 인증 역할을 허용한 뒤 Lab Gateway facade를 호출한다.
+- `kmu_cmsl` 역할의 다른 관리자 기능 접근 범위는 변경하지 않는다.
 - API 서버는 lab 서버의 `total_nodes`, `checked_at` 응답을 DTO로 변환해 `totalNodes`, `checkedAt`으로 반환한다.
 
 ## GET /api/v1/admin/nodes/cpu-usage
 
 설명:
-관리자 또는 KMU_CMSL 사용자가 랩서버 Gateway의 워커 노드별 CPU 사용량 모니터링 응답을 조회한다. API 서버는 랩서버 `GET /api/v1/nodes/cpu-usage` 보호 엔드포인트로 프록시하며, 일반 사용자는 사용할 수 없다.
+인증된 사용자가 역할과 관계없이 랩서버 Gateway의 워커 노드별 CPU 사용량 모니터링 응답을 조회한다. API 서버는 랩서버 `GET /api/v1/nodes/cpu-usage` 보호 엔드포인트로 프록시한다.
 
 Request Path:
 - 없음
@@ -7343,18 +7341,16 @@ Response Fields:
 Status Code:
 - `200`: 조회 성공
 - `401`: 인증 실패
-- `403`: 노드 상태 열람 권한 없음
 - `502`: 랩서버 노드 모니터링 upstream 호출 실패 또는 응답 형식 오류
 
 Error:
 - `UNAUTHORIZED`: 인증 실패
-- `FORBIDDEN`: 노드 상태 열람 권한 없음
 - `UPSTREAM_REQUEST_ERROR`: 랩서버 노드 모니터링 응답 처리 실패
 
 구현 규칙:
 - Controller는 인증 계정을 Service로 전달만 한다.
-- Service는 `admin` 또는 `kmu_cmsl` 역할인지 검증한 뒤 Lab Gateway facade를 호출한다.
-- `kmu_cmsl` 역할은 노드 상태 열람 API와 피드백 form 작성/관리 API만 추가로 사용할 수 있으며, 사용자 목록/시뮬레이션 목록/CMS 편집 같은 관리자 기능은 사용할 수 없다.
+- Service는 `user`, `admin`, `kmu_cmsl` 인증 역할을 허용한 뒤 Lab Gateway facade를 호출한다.
+- `kmu_cmsl` 역할의 다른 관리자 기능 접근 범위는 변경하지 않는다.
 - API 서버는 lab 서버의 snake_case 응답을 API 서버 DTO 규칙에 맞춰 camelCase로 반환한다.
 - `availableCpuSlots`는 예약 현황 DB의 확정 여유량이나 새 job 수락 보장이 아니라 조회 시점 CPU 사용량 기반 추정치다. 프론트는 capacity 안내용으로만 표시한다.
 

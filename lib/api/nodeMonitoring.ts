@@ -24,7 +24,7 @@ export interface NodeCpuUsageResponse {
   nodes: NodeCpuUsageItem[];
 }
 
-export type NodeMonitoringRole = 'admin' | 'kmu_cmsl';
+export type NodeMonitoringRole = 'user' | 'admin' | 'kmu_cmsl';
 
 export const NODE_MONITORING_REFETCH_INTERVAL_MS = 15_000;
 
@@ -35,7 +35,7 @@ export const buildNodeMonitoringQueryKeys = {
 };
 
 export function canAccessNodeMonitoring(role: string | null | undefined): role is NodeMonitoringRole {
-  return role === 'admin' || role === 'kmu_cmsl';
+  return role === 'user' || role === 'admin' || role === 'kmu_cmsl';
 }
 
 export function getNodeCount(): Promise<NodeCountResponse> {
