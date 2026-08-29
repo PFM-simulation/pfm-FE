@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin — Phase-Field Input File Generator</title>
+<link rel="stylesheet" href="/static/css/style.css">
+<style>
+  body.admin-body { display: block; height: auto; min-height: 100vh; }
+  #admin-main { max-width: 720px; margin: 0 auto; padding: 1.5rem; }
+  .admin-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 1.25rem; margin-bottom: 1.5rem; box-shadow: var(--shadow-sm);
+  }
+  .admin-card h2 { margin: 0 0 1rem; font-size: 1rem; }
+  table.users-table { width: 100%; border-collapse: collapse; }
+  table.users-table th, table.users-table td {
+    text-align: left; padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--border);
+    font-size: 0.9rem;
+  }
+  table.users-table th { color: var(--text-secondary); font-weight: 600; }
+  .badge-admin {
+    display: inline-block; font-size: 0.75rem; font-weight: 600; color: var(--accent);
+    background: var(--accent-soft); border-radius: 999px; padding: 0.1rem 0.55rem; margin-left: 0.4rem;
+  }
+  .row-actions button { font-size: 0.8rem; padding: 0.3rem 0.55rem; margin-right: 0.35rem; }
+  .row-actions .danger { border-color: var(--red); color: var(--red); background: var(--red-soft); }
+  .row-actions .danger:hover { background: var(--red); color: #fff; }
+  .add-form label { display: block; font-size: 0.85rem; margin: 0.6rem 0 0.25rem; }
+  .add-form input[type="text"], .add-form input[type="password"] {
+    width: 100%; box-sizing: border-box; padding: 0.5rem; font-size: 0.95rem;
+  }
+  .add-form .checkbox-row { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.75rem; }
+  .add-form .checkbox-row input { width: auto; }
+  .add-form button[type="submit"] { margin-top: 1rem; }
+  .form-error { color: var(--red); font-size: 0.85rem; margin-top: 0.6rem; }
+  .totp-panel { display: none; margin-top: 1rem; padding-top: 1rem; border-top: 1px dashed var(--border-strong); }
+  .totp-panel img { display: block; margin: 0.75rem 0; border: 1px solid var(--border); border-radius: 6px; }
+  .totp-panel code { background: var(--surface-2); padding: 0.15rem 0.4rem; border-radius: 4px; }
+  .muted { color: var(--muted); font-size: 0.85rem; }
+</style>
+</head>
+<body class="admin-body">
+<header id="app-header">
+  <h1>Whitelist admin</h1>
+  <div class="status-pills">
+    <a class="status-pill" href="/">&larr; Back to app</a>
+    <form method="post" action="/logout" style="display:inline">
+      <button type="submit" class="status-pill" style="cursor:pointer;">Log out</button>
+    </form>
+  </div>
+</header>
+
+<main id="admin-main">
+  <section class="admin-card">
+    <h2>Users</h2>
+    <table class="users-table">
+      <thead><tr><th>Username</th><th>Idle timeout</th><th>Actions</th></tr></thead>
+      <tbody id="users-tbody"></tbody>
+    </table>
+    <p class="muted">Idle timeout = how long a signed-in session stays valid with no activity before it's forced to log in again.</p>
+    <p class="muted" id="users-empty" style="display:none">No users yet.</p>
+  </section>
+
+  <section class="admin-card">
+    <h2>Add user</h2>
+    <form class="add-form" id="add-user-form">
+      <label for="new-username">Username</label>
+      <input type="text" id="new-username" autocomplete="off" required>
+      <label for="new-password">Password</label>
+      <input type="password" id="new-password" autocomplete="new-password" required minlength="8">
+      <label for="new-password-confirm">Confirm password</label>
+      <input type="password" id="new-password-confirm" autocomplete="new-password" required minlength="8">
+      <div class="checkbox-row">
+        <input type="checkbox" id="new-is-admin">
+        <label for="new-is-admin" style="margin:0;">Grant admin (can manage other users)</label>
+      </div>
+      <button type="submit" class="accent">Create user</button>
+      <div class="form-error" id="add-form-error"></div>
+    </form>
+    <div class="totp-panel" id="add-totp-panel">
+      <p>User created. Have them scan this QR with an authenticator app (Google Authenticator, Authy, 1Password, etc):</p>
+      <img id="add-totp-qr" alt="TOTP QR code" width="200" height="200">
+      <p class="muted">Manual entry secret: <code id="add-totp-secret"></code></p>
+      <button type="button" id="add-totp-done">Done</button>
+    </div>
+  </section>
+</main>
+
+<script>
+const tbody = document.getElementById('users-tbody');
+const usersEmpty = document.getElementById('users-empty');
+let whoami = null;
+
+async function api(path, opts) {
+  const resp = await fetch(path, Object.assign({ headers: { 'Content-Type': 'application/json' } }, opts));
+  const text = await resp.text();
+  let data;
+  try { data = JSON.parse(text); } catch (e) {
+    throw new Error(`Server returned an unexpected response, HTTP ${resp.status}.`);
+  }
+  if (!resp.ok || data.error) throw new Error(data.error || `Request failed: ${path}`);
+  return data;
+}
+
+function renderUsers(users) {
+  tbody.innerHTML = '';
+  usersEmpty.style.display = users.length ? 'none' : 'block';
+  for (const u of users) {
+    const tr = document.createElement('tr');
+
+    const nameTd = document.createElement('td');
+    nameTd.textContent = u.username;
+    if (u.is_admin) {
+      const badge = document.createElement('span');
+      badge.className = 'badge-admin';
+      badge.textContent = 'admin';
+      nameTd.appendChild(badge);
+    }
+    if (u.username === whoami) {
+      const you = document.createElement('span');
+      you.className = 'muted';
+      you.textContent = ' (you)';
+      nameTd.appendChild(you);
+    }
+    tr.appendChild(nameTd);
+
+    const timeoutTd = document.createElement('td');
+    timeoutTd.textContent = u.session_timeout_minutes
+      ? `${u.session_timeout_minutes} min`
+      : `${u.default_session_timeout_minutes} min (default)`;
+    tr.appendChild(timeoutTd);
+
+    const actionsTd = document.createElement('td');
+    actionsTd.className = 'row-actions';
+
+    const toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.textContent = u.is_admin ? 'Revoke admin' : 'Make admin';
+    toggleBtn.onclick = () => setAdmin(u.username, !u.is_admin);
+    actionsTd.appendChild(toggleBtn);
+
+    const resetPwBtn = document.createElement('button');
+    resetPwBtn.type = 'button';
+    resetPwBtn.textContent = 'Reset password';
+    resetPwBtn.onclick = () => resetPassword(u.username);
+    actionsTd.appendChild(resetPwBtn);
+
+    const resetTotpBtn = document.createElement('button');
+    resetTotpBtn.type = 'button';
+    resetTotpBtn.textContent = 'Reset 2FA';
+    resetTotpBtn.onclick = () => resetTotp(u.username);
+    actionsTd.appendChild(resetTotpBtn);
+
+    const timeoutBtn = document.createElement('button');
+    timeoutBtn.type = 'button';
+    timeoutBtn.textContent = 'Set timeout';
+    timeoutBtn.onclick = () => setTimeoutMinutes(u.username, u.session_timeout_minutes, u.default_session_timeout_minutes);
+    actionsTd.appendChild(timeoutBtn);
+
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.className = 'danger';
+    removeBtn.textContent = 'Remove';
+    removeBtn.onclick = () => removeUser(u.username);
+    actionsTd.appendChild(removeBtn);
+
+    tr.appendChild(actionsTd);
+    tbody.appendChild(tr);
+  }
+}
+
+async function loadUsers() {
+  const data = await api('/api/admin/users');
+  whoami = data.you;
+  renderUsers(data.users);
+}
+
+async function setAdmin(username, isAdmin) {
+  if (!isAdmin && !confirm(`Revoke admin rights from '${username}'?`)) return;
+  try {
+    await api(`/api/admin/users/${encodeURIComponent(username)}/set_admin`, {
+      method: 'POST', body: JSON.stringify({ is_admin: isAdmin }),
+    });
+    await loadUsers();
+  } catch (e) { alert(e.message); }
+}
+
+async function removeUser(username) {
+  if (!confirm(`Remove '${username}'? This cannot be undone.`)) return;
+  try {
+    await api(`/api/admin/users/${encodeURIComponent(username)}/remove`, { method: 'POST' });
+    await loadUsers();
+  } catch (e) { alert(e.message); }
+}
+
+async function resetPassword(username) {
+  const password = prompt(`New password for '${username}' (min 8 characters):`);
+  if (!password) return;
+  try {
+    await api(`/api/admin/users/${encodeURIComponent(username)}/reset_password`, {
+      method: 'POST', body: JSON.stringify({ password }),
+    });
+    alert('Password reset.');
+  } catch (e) { alert(e.message); }
+}
+
+async function setTimeoutMinutes(username, current, defaultMinutes) {
+  const answer = prompt(
+    `Idle timeout in minutes for '${username}' (currently ${current ? current + ' (custom)' : defaultMinutes + ' (default)'}).\n`
+    + `Enter a number, or 'default' to reset to ${defaultMinutes} min:`,
+    current || ''
+  );
+  if (answer === null) return;
+  const trimmed = answer.trim();
+  const minutes = trimmed === '' || trimmed.toLowerCase() === 'default' ? null : Number(trimmed);
+  if (minutes !== null && (!Number.isInteger(minutes) || minutes < 1)) {
+    alert('Enter a whole number of minutes (1 or more), or "default".');
+    return;
+  }
+  try {
+    await api(`/api/admin/users/${encodeURIComponent(username)}/set_timeout`, {
+      method: 'POST', body: JSON.stringify({ minutes }),
+    });
+    await loadUsers();
+  } catch (e) { alert(e.message); }
+}
+
+async function resetTotp(username) {
+  if (!confirm(`Reset 2FA for '${username}'? Their current authenticator entry will stop working until they re-scan.`)) return;
+  try {
+    const data = await api(`/api/admin/users/${encodeURIComponent(username)}/reset_totp`, { method: 'POST' });
+    showTotpPanel(data);
+  } catch (e) { alert(e.message); }
+}
+
+function showTotpPanel(data) {
+  document.getElementById('add-totp-qr').src = data.qr_data_uri;
+  document.getElementById('add-totp-secret').textContent = data.totp_secret;
+  document.getElementById('add-totp-panel').style.display = 'block';
+  document.getElementById('add-totp-panel').scrollIntoView({ behavior: 'smooth' });
+}
+
+document.getElementById('add-user-form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const errorEl = document.getElementById('add-form-error');
+  errorEl.textContent = '';
+  const username = document.getElementById('new-username').value.trim();
+  const password = document.getElementById('new-password').value;
+  const confirmPw = document.getElementById('new-password-confirm').value;
+  const isAdmin = document.getElementById('new-is-admin').checked;
+  if (password !== confirmPw) {
+    errorEl.textContent = 'Passwords do not match.';
+    return;
+  }
+  try {
+    const data = await api('/api/admin/users', {
+      method: 'POST', body: JSON.stringify({ username, password, is_admin: isAdmin }),
+    });
+    ev.target.reset();
+    showTotpPanel(data);
+    await loadUsers();
+  } catch (e) {
+    errorEl.textContent = e.message;
+  }
+});
+
+document.getElementById('add-totp-done').addEventListener('click', () => {
+  document.getElementById('add-totp-panel').style.display = 'none';
+});
+
+loadUsers().catch((e) => alert(e.message));
+</script>
+<script src="/static/js/idle_logout.js"></script>
+</body>
+</html>

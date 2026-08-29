@@ -163,7 +163,6 @@
 ## 목록 제외 기준
 
 - `app/api/labserver/**`는 handler file이 없어 endpoint가 아니다.
-- `lib/api/legacySimulation.ts`의 외부 `/api/run-simulation`과 `/api/ws/status/{taskId}`는 pfm-FE 소유 endpoint가 아니며 신규 코드에서 사용하지 않는다.
 - Job monitor WebSocket과 모든 `/api/v1/visualizations*` endpoint는 Trame 기반 레거시 계약이므로 현재 frontend 런타임에서 호출하지 않는다.
 - 시각화는 Result detail/fields/files/timesteps/content HTTP endpoint와 browser vtk.js만 사용한다. 이를 대체할 HTTP server animation/composite/export 계약은 없어 해당 server 기능은 지원하지 않는다.
 - PFM upstream에 존재하지만 현재 frontend 런타임이 호출하지 않는 endpoint는 위 mapping 목록에 추가하지 않는다.

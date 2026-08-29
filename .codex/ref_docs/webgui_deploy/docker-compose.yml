@@ -1,0 +1,53 @@
+services:
+  app:
+    build: .
+    image: pfm-webgui:latest
+    # conda-forge has no linux-aarch64 build of pycalphad, so on arm64 hosts
+    # (Apple Silicon, DGX Spark) this must build/run under amd64 emulation
+    # (QEMU) -- see README for the one-time qemu-user-static/binfmt setup.
+    platform: linux/amd64
+    restart: unless-stopped
+    # Runs as your own host UID/GID (not the image's baked-in "mambauser")
+    # so writes to the bind-mounted users.json/_uploads below don't hit a
+    # permission wall -- set HOST_UID/HOST_GID when invoking compose, e.g.
+    # `HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose up -d --build`.
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    env_file:
+      - pfm-webgui.env   # copy from deploy/pfm-webgui.env.example first
+    # No `ports:` published here on purpose -- Caddy is the one public entry
+    # point (see below) and reaches this container over the internal compose
+    # network by service name (Caddyfile: reverse_proxy app:5056). Uncomment
+    # to also expose it directly, e.g. for debugging without going through Caddy:
+    # ports:
+    #   - "127.0.0.1:5056:5056"
+    volumes:
+      - ./users.json:/app/users.json         # whitelist -- must already exist (see manage_users.py)
+      - ./_uploads:/app/_uploads             # per-user uploaded TDB/data files, survives container restarts
+      # - ~/.ssh:/home/mambauser/.ssh:ro     # only if you want remote-connect's ssh-agent/~/.ssh fallback
+      #                                        to work from inside the container; not needed if you always
+      #                                        supply a password or key_path in the Remote tab's connect form.
+      - ../inputs:/inputs:ro                 # built-in "New from Template..." list (template01_aluminum,
+                                              # template02_ndfeb_ternary, ...) -- read-only, same folder ../webgui/ uses.
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      # Set DOMAIN=your-real-domain.com in a .env file next to this compose
+      # file for real deployment (Caddy then gets you automatic HTTPS on
+      # 443 with no other steps). Left unset, this defaults to plain HTTP on
+      # port 80 -- fine for a same-LAN test, no domain/certificate involved.
+      - DOMAIN=${DOMAIN:-:80}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data      # issued certificates -- MUST persist, or you'll hit Let's Encrypt's rate
+      - caddy_config:/config  # limits re-requesting a cert every time the container is recreated
+
+volumes:
+  caddy_data:
+  caddy_config:

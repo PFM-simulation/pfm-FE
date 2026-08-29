@@ -32,7 +32,7 @@ export function ContextInformationDisclosure({
           <span
             role="img"
             tabIndex={0}
-            className="inline-flex h-8 w-8 cursor-help items-center justify-center rounded-full text-[var(--pfm-text-muted,#64748b)] outline-none transition-colors hover:text-[var(--pfm-primary,#1d4ed8)] focus-visible:text-[var(--pfm-primary,#1d4ed8)] focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#1d4ed8)] focus-visible:ring-offset-2 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+            className="inline-flex h-8 w-8 cursor-help items-center justify-center rounded-full text-[var(--pfm-text-muted,#64748b)] outline-none transition-colors hover:text-primary focus-visible:text-primary focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#1d4ed8)] focus-visible:ring-offset-2 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
             aria-label={previewLabel}
             aria-describedby={contentId}
           >

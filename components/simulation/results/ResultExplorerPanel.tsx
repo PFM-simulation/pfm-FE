@@ -108,7 +108,7 @@ export function ResultExplorerPanel({
       <Card className="shadow-none" style={RESULT_SURFACE_STYLE}>
         <CardHeader className="p-4 md:p-5">
           <CardTitle className="flex min-w-0 items-center gap-2 text-base">
-            <FolderSearch className="h-4 w-4 text-[var(--pfm-primary,#1e3a5f)]" />
+            <FolderSearch className="h-4 w-4 text-primary" />
             <span className="truncate">Result Explorer</span>
           </CardTitle>
         </CardHeader>
@@ -142,7 +142,7 @@ export function ResultExplorerPanel({
     <Card className="shadow-none" style={RESULT_SURFACE_STYLE}>
       <CardHeader className="flex flex-col items-stretch gap-3 p-4 sm:flex-row sm:items-center sm:justify-between md:p-5">
         <CardTitle className="flex min-w-0 items-center gap-2 text-base">
-          <FolderSearch className="h-4 w-4 shrink-0 text-[var(--pfm-primary,#1e3a5f)]" />
+          <FolderSearch className="h-4 w-4 shrink-0 text-primary" />
           <span className="break-words leading-tight">Result Explorer</span>
         </CardTitle>
         <div className="flex flex-shrink-0 items-center self-end gap-1.5 sm:self-auto">

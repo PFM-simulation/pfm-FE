@@ -57,6 +57,7 @@ import {
   type FeedbackFormRow,
 } from '@/lib/api/feedbackForms';
 import { getErrorMessage } from '@/lib/cmsUtils';
+import { getCompleteCollectionQueryOptions } from '@/lib/queryPolicies';
 import { cn } from '@/lib/utils';
 import { useServerDraftReconciliation } from '@/hooks/useServerDraftReconciliation';
 
@@ -439,10 +440,11 @@ export function FeedbackSheetPage({
     setPendingAction(null);
   }, []);
 
+  const formsQueryKey = buildFeedbackFormQueryKeys.allForms();
   const formsQuery = useQuery({
-    queryKey: buildFeedbackFormQueryKeys.allForms(),
+    queryKey: formsQueryKey,
     queryFn: listAllFeedbackForms,
-    ...FEEDBACK_MUTABLE_QUERY_OPTIONS,
+    ...getCompleteCollectionQueryOptions(queryClient.getQueryState(formsQueryKey)?.error),
     enabled: canUseFeedback,
   });
   const forms = useMemo(() => formsQuery.data ?? [], [formsQuery.data]);
@@ -458,10 +460,14 @@ export function FeedbackSheetPage({
     () => ({ jobId: activeJobId || undefined }),
     [activeJobId],
   );
+  const rowsQueryKey = buildFeedbackFormQueryKeys.allRows(
+    selectedFormId ?? '',
+    rowQueryParams,
+  );
   const rowsQuery = useQuery({
-    queryKey: buildFeedbackFormQueryKeys.allRows(selectedFormId ?? '', rowQueryParams),
+    queryKey: rowsQueryKey,
     queryFn: () => listAllFeedbackFormRows(selectedFormId ?? '', rowQueryParams),
-    ...FEEDBACK_MUTABLE_QUERY_OPTIONS,
+    ...getCompleteCollectionQueryOptions(queryClient.getQueryState(rowsQueryKey)?.error),
     enabled: canUseFeedback && !!selectedFormId,
   });
   const rows = useMemo(() => rowsQuery.data ?? [], [rowsQuery.data]);
@@ -2002,7 +2008,7 @@ export function FeedbackSheetPage({
           <section className="h-fit overflow-hidden rounded-[var(--pfm-radius-panel,12px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] shadow-sm">
             <div className="flex items-center justify-between gap-2 border-b border-[var(--pfm-border,#d9e2ec)] px-4 py-3">
               <div className="flex items-center gap-2">
-                <FileSpreadsheet className="h-4 w-4 text-[var(--pfm-primary,#07539a)]" aria-hidden="true" />
+                <FileSpreadsheet className="h-4 w-4 text-primary" aria-hidden="true" />
                 <h2 className="text-sm font-semibold text-[var(--pfm-text,#132238)]">
                   {isExperimenterMode ? '피드백 시트 선택' : 'Sheets'}
                 </h2>
@@ -2062,7 +2068,7 @@ export function FeedbackSheetPage({
               <div className="flex flex-col gap-3 px-5 py-4 lg:flex-row lg:items-start lg:justify-between">
                 <div className="min-w-0">
                   <div className="flex min-w-0 items-center gap-2">
-                    <PencilLine className="h-4 w-4 shrink-0 text-[var(--pfm-primary,#07539a)]" aria-hidden="true" />
+                    <PencilLine className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                     <h2 className="truncate text-xl font-semibold tracking-tight text-[var(--pfm-text,#132238)]">
                       {selectedForm?.name ?? 'Sheet 선택 필요'}
                     </h2>
@@ -2306,7 +2312,7 @@ export function FeedbackSheetPage({
                     <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
                       <div>
                         <div className="flex items-center gap-2">
-                          <Send className="h-4 w-4 text-[var(--pfm-primary,#07539a)]" aria-hidden="true" />
+                          <Send className="h-4 w-4 text-primary" aria-hidden="true" />
                           <h3 className="text-base font-semibold text-[var(--pfm-text,#132238)]">새 응답 작성</h3>
                         </div>
                       </div>
@@ -2364,7 +2370,7 @@ export function FeedbackSheetPage({
                 <section className="overflow-hidden rounded-[var(--pfm-radius-panel,12px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] shadow-sm">
                   <div className="flex flex-col gap-2 border-b border-[var(--pfm-border,#d9e2ec)] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-center gap-2">
-                      <ListChecks className="h-4 w-4 text-[var(--pfm-primary,#07539a)]" aria-hidden="true" />
+                      <ListChecks className="h-4 w-4 text-primary" aria-hidden="true" />
                       <h3 className="text-base font-semibold text-[var(--pfm-text,#132238)]">응답</h3>
                     </div>
                   </div>

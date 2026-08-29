@@ -98,8 +98,9 @@
 | `components/pages/admin/` | 통합 admin page와 panel, resource mutation lifecycle | `AdminPage3.tsx`, Result metadata/direct VTK panel, URL state, `useAdminInputPreview.ts`, `useCmsRecordDelete.ts` |
 | `components/node-monitoring/` | Lab node 상태 표현 | monitoring panel/query panel |
 | `components/pages/simulation/` | simulation route-level 화면과 workbench feature 상태 조정 | `Simulation2Page.tsx`, `simulation2/chatMessageState.ts`, `simulation2/useChatMessageOperations.ts`, `simulation2/useHistoricalJobInputSelection.ts`, experiment dashboard data hook, feedback |
+| `components/simulation/` | simulation 기능이 공유하는 표시 경계 | `InputFileCodeViewer.tsx`, `InputFileSyntaxHighlight.tsx` |
 | `components/simulation/sessions/` | chat/simulation 목록, 단일·다중 session 삭제 application/UI 경계와 persisted draft | session/list hooks, `SessionDeletionTypeSelector.tsx`, `BulkSessionDeleteDialog.tsx`, `useBulkChatSessionDeletion.ts`, Zustand stores |
-| `components/simulation/workbench/` | 3-column workbench shell/context | layout, sidebar, tabs, context panels, `ContextPanelSection.tsx`, `ContextInformationDisclosure.tsx`, `InputFilePreviewDialog.tsx`, `VisualizationResultSelector.tsx`, `WorkbenchBottomPanel.tsx`, Job 로그 target selector/console/section hook/tab-memory cache, workbench disclosure preference storage/hook |
+| `components/simulation/workbench/` | 3-column workbench shell/context | layout, sidebar, tabs, context panels, `ContextPanelSection.tsx`, `ContextInformationDisclosure.tsx`, `InputFilePreviewDialog.tsx`, `InputFileCopyButton.tsx`, `VisualizationResultSelector.tsx`, `WorkbenchBottomPanel.tsx`, Job 로그 target selector/console/section hook/tab-memory cache, workbench disclosure preference storage/hook |
 | `components/simulation/results/` | 결과 목록/탐색 orchestration | result explorer, `ResultJobInputPreview.tsx`, Result·owning Job input query hook |
 | `components/simulation/viewer/` | VTK 데이터/cache/render/control | `VtkResultViewer.tsx`, cache/data source, analysis |
 | `components/reactbits/` | 시각 효과 component | blur, gradient, tilt, background effects |
@@ -152,7 +153,6 @@
 | `lib/api/phaseCalculator.ts` | frontend phase calculator DTO/ordering |
 | `lib/api/health.ts` | Lab health response validator |
 | `lib/api/legacyAiChat.ts` | `/api/chat` 레거시 adapter |
-| `lib/api/legacySimulation.ts` | direct legacy simulation adapter, 신규 사용 금지 |
 | `lib/server/phaseCalculatorProcess.ts` | Node child process adapter |
 
 ## Python phase calculator

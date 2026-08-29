@@ -85,7 +85,7 @@ export function PfmStatusPill({ label, tone, icon: Icon, animated = false }: Pfm
       className="inline-flex min-h-6 items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold"
       style={STATUS_TONE_STYLE[tone]}
     >
-      <Icon className={`h-3.5 w-3.5 ${animated ? 'animate-spin motion-reduce:animate-none' : ''}`} aria-hidden="true" />
+      <Icon className={`h-3.5 w-3.5 ${tone === 'running' ? 'text-primary' : ''} ${animated ? 'animate-spin motion-reduce:animate-none' : ''}`} aria-hidden="true" />
       {label}
     </span>
   );
@@ -119,7 +119,7 @@ export function PfmStatusCallout({
       className={`flex items-start gap-2 rounded-[var(--pfm-radius-panel,12px)] border px-3 py-2.5 text-sm ${className}`}
       style={STATUS_TONE_STYLE[tone]}
     >
-      <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+      <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${tone === 'running' ? 'text-primary' : ''}`} aria-hidden="true" />
       <div className="min-w-0">
         <p className="font-semibold">{title}</p>
         {description ? <p className="mt-0.5 break-words text-xs leading-5">{description}</p> : null}

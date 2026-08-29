@@ -9,11 +9,12 @@ import {
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
-import { InputFileSyntaxHighlight } from '@/components/simulation/InputFileSyntaxHighlight';
+import { InputFileCodeViewer } from '@/components/simulation/InputFileCodeViewer';
 import { Button } from '@/components/ui/button';
 import { ContextInformationDisclosure } from './ContextInformationDisclosure';
 import { ContextPanelSection } from './ContextPanelSection';
 import { InputFilePreviewDialog } from './InputFilePreviewDialog';
+import { InputFileCopyButton } from './InputFileCopyButton';
 import { WORKBENCH_DISCLOSURE_KEYS } from './workbenchPreferencesStorage';
 import type { JobEvent } from '@/lib/api/sharedTypes';
 import { AA_PFM_INPUT_FILENAME } from '@/lib/api/simulations';
@@ -64,7 +65,7 @@ function RunProgressContent({
 
       {hasLiveProgress && (
         <div className="flex items-start gap-2 text-xs text-[var(--pfm-text-muted,#64748b)]" aria-live="polite">
-          <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-[var(--pfm-primary,#1d4ed8)] motion-reduce:animate-none" />
+          <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-primary motion-reduce:animate-none" />
           <span className="min-w-0 break-words [overflow-wrap:anywhere]">
             {statusLabel}
           </span>
@@ -115,9 +116,11 @@ function InputFilePreviewContent({
   return (
     <>
       {inputFileContent ? (
-        <pre className="max-h-[360px] w-full min-w-0 max-w-full overflow-x-hidden overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] border-l-2 border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface-subtle,#f8fafc)] p-2 font-mono text-[10px] leading-tight text-[var(--pfm-text,#0f172a)]">
-          <InputFileSyntaxHighlight content={inputFileContent} />
-        </pre>
+        <InputFileCodeViewer
+          content={inputFileContent}
+          ariaLabel={t('simulation2.inputPreview.contentLabel')}
+          className="max-h-[360px] w-full max-w-full overflow-x-hidden overflow-y-auto border-l-2 border-[var(--pfm-border-strong,#cbd5e1)] text-[10px] leading-tight"
+        />
       ) : (
         <p className="text-xs text-[var(--pfm-text-muted,#64748b)]">
           {t('simulation2.inputPreview.unavailable')}
@@ -195,6 +198,7 @@ export function ChatContextPanel({
           headerAccessory={(
             <div className="flex items-center gap-0.5">
               <InputFilePreviewDialog inputFileContent={inputFileContent} />
+              <InputFileCopyButton content={inputFileContent} />
               <Button
                 type="button"
                 variant="ghost"

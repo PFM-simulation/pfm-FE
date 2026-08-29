@@ -1,6 +1,6 @@
 'use client';
 
-import { useQuery, type QueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 
 import {
   buildCmsQueryKeys,
@@ -17,6 +17,7 @@ import {
   type CmsResourceName,
   type ListCmsResourceParams,
 } from '@/lib/api/cms';
+import { getCompleteCollectionQueryOptions } from '@/lib/queryPolicies';
 
 const mutableCmsQueryOptions = {
   staleTime: 0,
@@ -28,11 +29,13 @@ export function useAllCmsRecordsQuery<TData extends object = CmsData>(
   params: Omit<ListCmsResourceParams, 'page' | 'size'> = {},
   enabled = true,
 ) {
+  const queryClient = useQueryClient();
+  const queryKey = buildCmsQueryKeys.allRecords(resourceName, params);
   return useQuery<CmsRecord<TData>[]>({
-    queryKey: buildCmsQueryKeys.allRecords(resourceName, params),
+    queryKey,
     queryFn: ({ signal }) => collectAllCmsRecords<TData>(resourceName, params, signal),
     enabled,
-    ...mutableCmsQueryOptions,
+    ...getCompleteCollectionQueryOptions(queryClient.getQueryState(queryKey)?.error),
   });
 }
 

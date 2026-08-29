@@ -8,7 +8,6 @@ import {
   cancelProactiveRefresh,
   invalidateAuthRefreshSession,
 } from './apiClient';
-import { closeVisualizationSessionsForLogout } from './api/visualizationSessionRegistry';
 import type { ApiRequestOptions, RefreshResponse } from './apiClient';
 import { authTokenStorage } from './authTokenStorage';
 import { notifyAuthSessionLost, resetAuthSessionLoss } from './authSessionEvents';
@@ -243,31 +242,22 @@ export async function logout() {
   const currentPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
   const accessToken = getAccessToken();
   const refreshToken = getRefreshToken();
-  // Visualization client/session만 정리한다. 실행 중인 Job 자체는 취소하지 않는다.
-  try {
-    await closeVisualizationSessionsForLogout();
-  } catch {
-    /* best effort */
-  } finally {
-    // 서버 revoke의 성공 여부와 관계없이 refresh 재발급과 자동 로그인을 먼저 차단한다.
-    // 위에서 보관한 token snapshot은 아래 best-effort revoke 요청에만 사용한다.
-    clearAuthSession('logout');
-  }
-  try {
-    await authFetch(
-      '/api/v1/auth/logout',
-      {
-        method: 'POST',
-        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
-        body: JSON.stringify(refreshToken ? { refreshToken } : {}),
-        keepalive: true,
-        timeoutMs: 3_000,
-      },
-      { refreshOnUnauthorized: false },
-    );
-  } catch {
-    /* best effort */
-  }
+  // 현재 credential snapshot으로 서버/시각화 정리를 시작한 뒤 같은 tick에서
+  // 로컬 세션을 닫는다. 이미 진행 중인 refresh 응답도 이후 token을 복원할 수 없다.
+  const serverLogout = authFetch(
+    '/api/v1/auth/logout',
+    {
+      method: 'POST',
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+      body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+      keepalive: true,
+      timeoutMs: 3_000,
+    },
+    { refreshOnUnauthorized: false },
+  );
+  clearAuthSession('logout');
+  await Promise.allSettled([serverLogout]);
+
   const loginUrl = new URL('/pfm_chat/login', window.location.origin);
   if (
     currentPath.startsWith('/')
