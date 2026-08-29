@@ -209,7 +209,7 @@ Chat과 Parameters 화면은 별도의 고정 `max-width`나 외곽 card shell�
 | Simulation detail | `lib/api/simulations.ts` | `parameters`가 object가 아니면 `{}`로 정규화 |
 | Simulation/Job status | `workflowMappers.ts` | `WorkflowStage` |
 | `AA_PFM_input.txt` conversion | `lib/api/simulations.ts`, `simulationParameterMappers.ts` | 응답의 required exact `actualInputName`을 직접 보존하고 selected template/live dictionary와 version·순서·canonical/runtime identity를 대조한 editable draft; template/alloy/TDB/MPI는 별도 선택 |
-| `AA_PFM_input.TXT` preview | `lib/api/simulations.ts`, `simulationParameterMappers.ts`, `InputFileSyntaxHighlight.tsx` | canonical `inputName`과 exact runtime 철자를 포함한 parameter 및 실행 옵션을 renderer request로 변환하고, 응답 text의 원문·개행·공백을 보존한 채 구분선·주석·parameter·값을 색상으로 구분해 sidebar·대형 modal에 표시하거나 다운로드 |
+| `AA_PFM_input.TXT` preview | `lib/api/simulations.ts`, `simulationParameterMappers.ts`, `InputFileCodeViewer.tsx`, `InputFileSyntaxHighlight.tsx` | canonical `inputName`과 exact runtime 철자를 포함한 parameter 및 실행 옵션을 renderer request로 변환하고, 응답 text의 원문·개행·공백을 보존한 채 accessibility tree와 복사 action에 포함되지 않는 줄 번호 및 구분선·주석·parameter·값 구문 강조를 sidebar·대형 modal에 표시. 복사·다운로드는 표시 metadata를 제외한 server 원문만 사용 |
 | Job detail/event HTTP snapshot | `workflowMappers.ts` | status/current step/error hint |
 | CMS content DTO | public/board page boundary | resource-specific display record |
 | `professor`/`emeritus` CMS page | People page boundary | 단일 profile 또는 경력을 제외한 ordered profile list view model |
