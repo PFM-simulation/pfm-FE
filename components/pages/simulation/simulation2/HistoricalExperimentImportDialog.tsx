@@ -109,7 +109,7 @@ export function HistoricalExperimentImportDialog({
                     : (isKorean ? '입력 조회 가능한 Job' : 'Jobs with reusable input')}
                 </p>
               </div>
-              <BriefcaseBusiness className="h-4 w-4 text-[var(--pfm-primary,#07539a)]" aria-hidden="true" />
+              <BriefcaseBusiness className="h-4 w-4 text-primary" aria-hidden="true" />
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">

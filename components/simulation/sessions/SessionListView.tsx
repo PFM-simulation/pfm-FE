@@ -321,7 +321,7 @@ export function SessionListView({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-[var(--pfm-primary,#1d4ed8)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                      className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-primary [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                       onClick={() => onSaveRename(session)}
                       disabled={isRenaming || actionsDisabled || isDeleting}
                       title="제목 저장"
@@ -353,7 +353,7 @@ export function SessionListView({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-[var(--pfm-primary,#1d4ed8)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                      className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-primary [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                       onClick={() => onStartRename(session)}
                       disabled={disableRename}
                       title="세션 이름 변경"

@@ -55,7 +55,7 @@ export function InputFilePreviewDialog({
         <DialogHeader className="border-b border-[var(--pfm-border,#d9e2ec)] px-5 py-4 pr-16 text-left">
           <DialogTitle className="flex items-center gap-2 text-base text-[var(--pfm-text,#132238)]">
             <FileText
-              className="h-4 w-4 shrink-0 text-[var(--pfm-primary,#07539a)]"
+              className="h-4 w-4 shrink-0 text-primary"
               aria-hidden="true"
             />
             {t('simulation2.inputPreview.fullScreenTitle')}

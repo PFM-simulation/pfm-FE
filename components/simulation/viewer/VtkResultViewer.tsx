@@ -2308,7 +2308,7 @@ function ToolHelpButton({
       type="button"
       variant="ghost"
       size="icon"
-      className="h-8 w-8 rounded-[var(--pfm-radius-control,8px)] text-[var(--pfm-text-muted,#5d6b7c)] hover:bg-[var(--pfm-primary-soft,#e7f1fb)] hover:text-[var(--pfm-primary,#07539a)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+      className="h-8 w-8 rounded-[var(--pfm-radius-control,8px)] text-[var(--pfm-text-muted,#5d6b7c)] hover:bg-[var(--pfm-primary-soft,#e7f1fb)] hover:text-primary [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
       title={`${label} 도움말`}
       aria-label={`${label} 도움말`}
       onClick={() => onOpen(helpId)}
