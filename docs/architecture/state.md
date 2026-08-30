@@ -370,6 +370,7 @@ Category tablist 위의 수직 우세 wheel `deltaY`는 이동 가능한 방향�
 
 - pane별 현재 timestep은 `Simulation2Page`가 소유하며, 동일 result viewer가 재마운트되면 저장된 값을 초기 선택으로 복원한다.
 - field 변경과 metadata polling 중에도 현재 값이 catalog에 있으면 유지하고, 새 result이거나 값이 유효하지 않을 때만 첫 timestep을 선택한다.
+- timestep slider 위치는 실제 label의 숫자 간격이 아니라 정렬된 catalog index를 사용한다. 따라서 최신 label은 항상 가장 오른쪽에 표시하며, 사용 가능한 label이 하나뿐인 경우에도 오른쪽 끝에 표시한다.
 - owning Job이 `submitted|pending|running`이면 metadata를 10초마다 조회한다. Terminal 전환 또는 terminal viewer mount에서는 진행 중 조회가 끝난 뒤 한 번 더 강제 fresh read하고 interval을 중단한다. Visible focus는 terminal/active 모두 fresh read한다.
 - preference key: `pfm.vtk.cache-preferences.v2`
 - legacy key `v1`을 읽어 `previousSteps`/`nextSteps`를 multiplier로 변환
