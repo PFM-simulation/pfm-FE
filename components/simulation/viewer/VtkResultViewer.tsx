@@ -145,7 +145,7 @@ import {
 
 const TIMESTEP_COMMIT_DEBOUNCE_MS = 450;
 const DEFAULT_VTK_TIMESTEP_JUMP_SIZE = 5;
-const TRANSPARENT_VIEWER_BACKGROUND_RGBA: [number, number, number, number] = [0, 0, 0, 0];
+const WHITE_VIEWER_BACKGROUND_RGBA: [number, number, number, number] = [1, 1, 1, 1];
 const SCALAR_BAR_CONTRAST_BACKGROUND_COLOR = '#ffffff';
 const VTK_VIEWPORT_FIT_PADDING = 1.02;
 const DEFAULT_PROFILE_LINE_COLOR = '#f97316';
@@ -256,7 +256,7 @@ const VTK_TOOL_HELP_CONTENT: Record<VtkToolHelpId, {
     title: 'Export 사용법',
     description: '현재 화면과 분석 결과를 파일로 저장합니다.',
     steps: [
-      'PNG는 투명 배경 위의 현재 카메라 각도, zoom, 컬러맵, range가 반영된 화면을 저장합니다.',
+      'PNG는 흰색 배경 위의 현재 카메라 각도, zoom, 컬러맵, range가 반영된 화면을 저장합니다.',
       'Scalar CSV는 현재 timestep point별 scalar 값을 저장합니다.',
       'Probe CSV는 마지막 probe 결과가 있을 때 활성화됩니다.',
       'Line CSV는 line profile 시작점과 끝점이 선택된 뒤 활성화됩니다.',
@@ -337,7 +337,7 @@ const VTK_TOOL_HELP_CONTENT_EN: typeof VTK_TOOL_HELP_CONTENT = {
     title: 'How to use Export',
     description: 'Saves the current view and analysis results to files.',
     steps: [
-      'PNG saves the current camera angle, zoom, color map, and range on a transparent background.',
+      'PNG saves the current camera angle, zoom, color map, and range on a white background.',
       'Scalar CSV saves scalar values for each point in the current timestep.',
       'Probe CSV is enabled when the latest probe result exists.',
       'Line CSV is enabled after line profile start and end points are selected.',
@@ -618,6 +618,32 @@ function findNearestTimestep(timesteps: number[], value: number | null): number 
   return timesteps.reduce((nearest, timestep) => (
     Math.abs(timestep - value) < Math.abs(nearest - value) ? timestep : nearest
   ), timesteps[0]);
+}
+
+function getTimestepSliderPosition(timesteps: number[], value: number | null): number {
+  if (timesteps.length === 0) return 0;
+  if (timesteps.length === 1) return 1;
+
+  const nearestTimestep = findNearestTimestep(timesteps, value);
+  const timestepIndex = nearestTimestep === null
+    ? 0
+    : timesteps.indexOf(nearestTimestep);
+
+  return Math.max(0, timestepIndex);
+}
+
+function getTimestepAtSliderPosition(
+  timesteps: number[],
+  position: number | null,
+): number | null {
+  if (position === null || timesteps.length === 0) return null;
+
+  const timestepIndex = Math.min(
+    timesteps.length - 1,
+    Math.max(0, Math.round(position)),
+  );
+
+  return timesteps[timestepIndex] ?? null;
 }
 
 function moveTimestepByIndex(timesteps: number[], current: number | null, delta: number): number | null {
@@ -2532,7 +2558,7 @@ export function VtkGridPlaceholder({
       if (cancelled || !container) return;
 
       const genericRenderWindow = runtime.vtkGenericRenderWindow.newInstance({
-        background: TRANSPARENT_VIEWER_BACKGROUND_RGBA,
+        background: WHITE_VIEWER_BACKGROUND_RGBA,
       });
       genericRenderWindow.setContainer(container);
       const uninstallViewerInteractions = installVtkViewerInteractionController(
@@ -2591,7 +2617,7 @@ export function VtkGridPlaceholder({
       data-vtk-field-state="ground-plane"
       data-vtk-grid-dimensions={grid.dimensions.join('x')}
       data-vtk-grid-view-plane="xz"
-      className={cn('h-full min-h-[320px] w-full overflow-hidden bg-transparent', className)}
+      className={cn('h-full min-h-[320px] w-full overflow-hidden bg-white', className)}
     />
   );
 }
@@ -2809,7 +2835,14 @@ export function VtkResultViewer({
     ? t(effectiveRenderModeOption.labelKey)
     : 'Points';
 
-  const currentSliderValue = draftTimestep ?? cache.currentTimestep ?? cache.firstTimestep ?? 0;
+  const currentSliderTimestep = draftTimestep
+    ?? cache.currentTimestep
+    ?? cache.firstTimestep;
+  const currentSliderPosition = getTimestepSliderPosition(
+    cache.timesteps,
+    currentSliderTimestep,
+  );
+  const timestepSliderMax = Math.max(1, cache.timesteps.length - 1);
   const canUseTimeline = cache.timesteps.length > 0;
   const directTimestepMax = getDirectTimestepMax(cache.lastTimestep);
   const directTimestepInputMessages = useMemo(() => ({
@@ -3273,7 +3306,7 @@ export function VtkResultViewer({
         if (cancelled || !container) return;
 
         const genericRenderWindow = runtime.vtkGenericRenderWindow.newInstance({
-          background: TRANSPARENT_VIEWER_BACKGROUND_RGBA,
+          background: WHITE_VIEWER_BACKGROUND_RGBA,
         });
         genericRenderWindow.setContainer(container);
         const uninstallViewerInteractions = installVtkViewerInteractionController(
@@ -3989,13 +4022,18 @@ export function VtkResultViewer({
                 name="timestep"
                 aria-label={t('simulation2.viewerControl.timestep')}
                 className="pfm-vtk-timestep-slider min-w-[96px] flex-1 basis-[140px] max-sm:h-11 max-sm:min-w-0 max-sm:basis-0 [@media(pointer:coarse)]:h-11 [@media(max-height:600px)_and_(orientation:landscape)]:h-11 [@media(max-height:600px)_and_(orientation:landscape)]:!min-w-0 [@media(max-height:600px)_and_(orientation:landscape)]:basis-0"
-                min={cache.firstTimestep ?? 0}
-                max={cache.lastTimestep ?? 0}
+                min={0}
+                max={timestepSliderMax}
                 step={1}
-                value={[currentSliderValue]}
+                value={[currentSliderPosition]}
+                valueText={String(currentSliderTimestep ?? 0)}
                 disabled={!canUseTimeline}
-                onValueChange={value => setDraftTimestep(value[0] ?? null)}
-                onValueCommit={value => commitTimestepDebounced(value[0] ?? null)}
+                onValueChange={value => setDraftTimestep(
+                  getTimestepAtSliderPosition(cache.timesteps, value[0] ?? null),
+                )}
+                onValueCommit={value => commitTimestepDebounced(
+                  getTimestepAtSliderPosition(cache.timesteps, value[0] ?? null),
+                )}
               />
               <div
                 id={controlIds.directTimestep}
@@ -5021,7 +5059,7 @@ export function VtkResultViewer({
             data-vtk-scalar-range-min={renderedModel?.scalarRange?.[0] ?? undefined}
             data-vtk-scalar-range-max={renderedModel?.scalarRange?.[1] ?? undefined}
             className={cn(
-              'relative z-0 h-full w-full overflow-hidden',
+              'relative z-0 h-full w-full overflow-hidden bg-white',
               fillContainer ? 'min-h-0' : 'min-h-[420px]',
               lineProfileMode ? 'cursor-crosshair' : 'cursor-default',
             )}

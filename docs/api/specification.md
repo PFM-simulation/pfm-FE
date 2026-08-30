@@ -640,7 +640,7 @@ Result HTTP API와 browser vtk.js를 사용한다. 전체 upstream field/status/
   Chunk snapshot `409`는 기존 chunk를 폐기하고 새 manifest부터 한 번 다시 시작한다. Viewer는
   마지막 정상 frame을 유지하고 사용자의 timestep 재선택/새로고침으로 명시적 재시도를 제공한다.
 - Field/timestep/colormap/camera/representation은 browser view state다. Representation
-  기본값은 `surface`이며 renderer background는 투명으로 고정한다. `surface|wireframe`은 polygon
+  기본값은 `surface`이며 renderer background는 불투명 흰색으로 고정한다. `surface|wireframe`은 polygon
   cell, `points`는 vertex cell만 활성화한다. 대용량
   rectilinear data는 축별 stride와 끝점을 보존해 polygon topology를 유지하고, quad를 만들 수 없는
   실제 point/line-only data만 `points`로 폴백한다. 현재 화면 PNG는 vtk.js capture 또는 canvas
