@@ -620,6 +620,32 @@ function findNearestTimestep(timesteps: number[], value: number | null): number 
   ), timesteps[0]);
 }
 
+function getTimestepSliderPosition(timesteps: number[], value: number | null): number {
+  if (timesteps.length === 0) return 0;
+  if (timesteps.length === 1) return 1;
+
+  const nearestTimestep = findNearestTimestep(timesteps, value);
+  const timestepIndex = nearestTimestep === null
+    ? 0
+    : timesteps.indexOf(nearestTimestep);
+
+  return Math.max(0, timestepIndex);
+}
+
+function getTimestepAtSliderPosition(
+  timesteps: number[],
+  position: number | null,
+): number | null {
+  if (position === null || timesteps.length === 0) return null;
+
+  const timestepIndex = Math.min(
+    timesteps.length - 1,
+    Math.max(0, Math.round(position)),
+  );
+
+  return timesteps[timestepIndex] ?? null;
+}
+
 function moveTimestepByIndex(timesteps: number[], current: number | null, delta: number): number | null {
   if (timesteps.length === 0) return null;
   const currentIndex = Math.max(0, timesteps.indexOf(current ?? timesteps[0]));
@@ -2809,7 +2835,14 @@ export function VtkResultViewer({
     ? t(effectiveRenderModeOption.labelKey)
     : 'Points';
 
-  const currentSliderValue = draftTimestep ?? cache.currentTimestep ?? cache.firstTimestep ?? 0;
+  const currentSliderTimestep = draftTimestep
+    ?? cache.currentTimestep
+    ?? cache.firstTimestep;
+  const currentSliderPosition = getTimestepSliderPosition(
+    cache.timesteps,
+    currentSliderTimestep,
+  );
+  const timestepSliderMax = Math.max(1, cache.timesteps.length - 1);
   const canUseTimeline = cache.timesteps.length > 0;
   const directTimestepMax = getDirectTimestepMax(cache.lastTimestep);
   const directTimestepInputMessages = useMemo(() => ({
@@ -3989,13 +4022,18 @@ export function VtkResultViewer({
                 name="timestep"
                 aria-label={t('simulation2.viewerControl.timestep')}
                 className="pfm-vtk-timestep-slider min-w-[96px] flex-1 basis-[140px] max-sm:h-11 max-sm:min-w-0 max-sm:basis-0 [@media(pointer:coarse)]:h-11 [@media(max-height:600px)_and_(orientation:landscape)]:h-11 [@media(max-height:600px)_and_(orientation:landscape)]:!min-w-0 [@media(max-height:600px)_and_(orientation:landscape)]:basis-0"
-                min={cache.firstTimestep ?? 0}
-                max={cache.lastTimestep ?? 0}
+                min={0}
+                max={timestepSliderMax}
                 step={1}
-                value={[currentSliderValue]}
+                value={[currentSliderPosition]}
+                valueText={String(currentSliderTimestep ?? 0)}
                 disabled={!canUseTimeline}
-                onValueChange={value => setDraftTimestep(value[0] ?? null)}
-                onValueCommit={value => commitTimestepDebounced(value[0] ?? null)}
+                onValueChange={value => setDraftTimestep(
+                  getTimestepAtSliderPosition(cache.timesteps, value[0] ?? null),
+                )}
+                onValueCommit={value => commitTimestepDebounced(
+                  getTimestepAtSliderPosition(cache.timesteps, value[0] ?? null),
+                )}
               />
               <div
                 id={controlIds.directTimestep}
