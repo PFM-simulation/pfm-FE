@@ -41,11 +41,26 @@ type ContentRequest = {
   consumers: Set<symbol>;
   cancelled: boolean;
   settled: boolean;
+  queueSequence: number | null;
 };
 
 type CachedContent = {
   data: ResultFieldTimestepContentResponse;
   sizeBytes: number;
+};
+
+type QueuedContentLoad = {
+  priority: number;
+  sequence: number;
+  run: () => Promise<ResultFieldTimestepContentResponse>;
+  resolve: (data: ResultFieldTimestepContentResponse) => void;
+  reject: (error: unknown) => void;
+};
+
+type VtkContentCachePriority = 'current' | 'demand' | 'window' | 'background';
+
+type VtkContentRequestParams = GetResultFieldTimestepContentParams & {
+  cachePriority?: VtkContentCachePriority;
 };
 
 export interface VtkRequestCacheStats {
@@ -105,6 +120,21 @@ function normalizeContentByteSize(value: unknown): number {
   return Math.max(0, Math.trunc(value));
 }
 
+function getContentLoadPriority(params: VtkContentRequestParams): number {
+  const cachePriority = params.cachePriority ?? (
+    params.priority === 'high'
+      ? 'current'
+      : params.priority === 'low'
+        ? 'window'
+        : 'demand'
+  );
+
+  if (cachePriority === 'current') return 0;
+  if (cachePriority === 'demand') return 1;
+  if (cachePriority === 'window') return 2;
+  return 3;
+}
+
 export function getVtkContentByteSize(data: ResultFieldTimestepContentResponse): number {
   return normalizeContentByteSize(data.size_bytes)
     + data.piece_files.reduce((total, piece) => (
@@ -139,6 +169,12 @@ export class VtkRequestCache {
   private readonly persistentContentCache: VtkIndexedDbCache | null;
 
   private readonly contentPersistWrites = new Map<string, Promise<boolean>>();
+
+  private readonly contentLoadQueue: QueuedContentLoad[] = [];
+
+  private nextContentLoadSequence = 0;
+
+  private isProcessingContentLoadQueue = false;
 
   private contentCacheBytes = 0;
 
@@ -320,7 +356,7 @@ export class VtkRequestCache {
     resultId: string,
     fieldName: string,
     timestep: number,
-    params: GetResultFieldTimestepContentParams = {},
+    params: VtkContentRequestParams = {},
   ) {
     const isPrefetch = params.priority === 'low';
     const includePieces = isElectricPotentialField(fieldName) || params.includePieces === true;
@@ -365,26 +401,25 @@ export class VtkRequestCache {
         consumers: new Set(),
         cancelled: false,
         settled: false,
+        queueSequence: null,
       };
-      const loadContent = this.dataSource === apiVtkResultDataSource
-        && isElectricPotentialField(fieldName)
-        ? loadElectricPotentialContent(resultId, timestep, {
-          includePieces: true,
-          priority: params.priority,
-          signal: controller.signal,
-        })
-        : this.dataSource.getContent(resultId, fieldName, timestep, {
+      nextRequest.promise = this.enqueueContentLoad(
+        () => this.loadContent(
+          requestedKey,
+          fullPieceKey,
+          resultId,
+          fieldName,
+          timestep,
           includePieces,
-          priority: params.priority,
-          signal: controller.signal,
-        });
-      nextRequest.promise = loadContent
-        .then(data => {
-          if (!nextRequest.cancelled && requestEpoch === this.requestEpoch) {
-            this.storeContent(requestedKey, data);
-          }
-          return data;
-        })
+          isPrefetch,
+          params,
+          requestEpoch,
+          controller.signal,
+          nextRequest,
+        ),
+        getContentLoadPriority(params),
+        nextRequest,
+      )
         .finally(() => {
           nextRequest.settled = true;
           if (this.contentRequests.get(requestedKey) === nextRequest) {
@@ -395,6 +430,7 @@ export class VtkRequestCache {
       requestKey = requestedKey;
       this.contentRequests.set(requestedKey, request);
     } else {
+      this.promoteQueuedContentLoad(request, getContentLoadPriority(params));
       this.inFlightCacheHits += 1;
       this.emitStats();
     }
@@ -487,6 +523,90 @@ export class VtkRequestCache {
     this.emitStats();
   }
 
+  promoteContent(
+    resultId: string,
+    fieldName: string,
+    timestep: number,
+    includePieces = true,
+    priority: VtkContentCachePriority = 'current',
+  ) {
+    const requestedKey = contentKey(resultId, fieldName, timestep, includePieces);
+    const request = this.contentRequests.get(requestedKey);
+    if (!request) return;
+
+    this.promoteQueuedContentLoad(request, getContentLoadPriority({ cachePriority: priority }));
+  }
+
+  /**
+   * Serializes content loading so memory insertion and IndexedDB write registration
+   * follow the shared priority queue instead of nondeterministic response timing.
+   */
+  private enqueueContentLoad(
+    run: QueuedContentLoad['run'],
+    priority: number,
+    request: ContentRequest,
+  ): Promise<ResultFieldTimestepContentResponse> {
+    const sequence = this.nextContentLoadSequence;
+    this.nextContentLoadSequence += 1;
+    request.queueSequence = sequence;
+
+    const promise = new Promise<ResultFieldTimestepContentResponse>((resolve, reject) => {
+      this.contentLoadQueue.push({
+        priority,
+        sequence,
+        run: () => {
+          if (request.queueSequence === sequence) request.queueSequence = null;
+          return run();
+        },
+        resolve,
+        reject,
+      });
+      this.contentLoadQueue.sort((left, right) => (
+        left.priority - right.priority || left.sequence - right.sequence
+      ));
+    });
+
+    void this.processContentLoadQueue();
+    return promise;
+  }
+
+  private promoteQueuedContentLoad(request: ContentRequest, priority: number) {
+    if (request.queueSequence === null) return;
+
+    const queuedLoad = this.contentLoadQueue.find(
+      candidate => candidate.sequence === request.queueSequence,
+    );
+    if (!queuedLoad || queuedLoad.priority <= priority) return;
+
+    queuedLoad.priority = priority;
+    this.contentLoadQueue.sort((left, right) => (
+      left.priority - right.priority || left.sequence - right.sequence
+    ));
+  }
+
+  private async processContentLoadQueue(): Promise<void> {
+    if (this.isProcessingContentLoadQueue) return;
+
+    this.isProcessingContentLoadQueue = true;
+    try {
+      while (this.contentLoadQueue.length > 0) {
+        const queuedLoad = this.contentLoadQueue.shift();
+        if (!queuedLoad) continue;
+
+        try {
+          queuedLoad.resolve(await queuedLoad.run());
+        } catch (error) {
+          queuedLoad.reject(error);
+        }
+      }
+    } finally {
+      this.isProcessingContentLoadQueue = false;
+      if (this.contentLoadQueue.length > 0) {
+        void this.processContentLoadQueue();
+      }
+    }
+  }
+
   private async loadContent(
     requestedKey: string,
     fullPieceKey: string | null,
@@ -495,13 +615,24 @@ export class VtkRequestCache {
     timestep: number,
     includePieces: boolean,
     isPrefetch: boolean,
-    params: GetResultFieldTimestepContentParams,
+    params: VtkContentRequestParams,
+    requestEpoch: number,
     signal: AbortSignal,
     request: ContentRequest,
   ): Promise<ResultFieldTimestepContentResponse> {
+    if (
+      signal.aborted
+      || request.cancelled
+      || requestEpoch !== this.requestEpoch
+    ) throw createAbortError();
+
     const persistent = await this.getPersistentContent(requestedKey, fullPieceKey);
     if (persistent) {
-      if (signal.aborted) throw createAbortError();
+      if (
+        signal.aborted
+        || request.cancelled
+        || requestEpoch !== this.requestEpoch
+      ) throw createAbortError();
       if (isPrefetch) {
         this.prefetchCacheHits += 1;
       } else {
@@ -511,6 +642,12 @@ export class VtkRequestCache {
       this.emitStats();
       return persistent.data;
     }
+
+    if (
+      signal.aborted
+      || request.cancelled
+      || requestEpoch !== this.requestEpoch
+    ) throw createAbortError();
 
     if (isPrefetch) {
       this.prefetchCacheMisses += 1;
@@ -532,7 +669,9 @@ export class VtkRequestCache {
           signal,
         })
     );
-    if (!request.cancelled) this.storeContent(requestedKey, data);
+    if (!request.cancelled && requestEpoch === this.requestEpoch) {
+      this.storeContent(requestedKey, data);
+    }
     return data;
   }
 
