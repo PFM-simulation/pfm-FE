@@ -522,18 +522,18 @@ export function LoginPage() {
       >
         <h1 id="login-page-title" className="sr-only">CMSL 로그인</h1>
 
-        <div className="flex h-[150px] w-full max-w-[400px] items-center justify-center bg-[#f8f9fb] sm:h-[198px]">
+        <div className="flex h-[96px] w-[190px] items-center justify-center sm:h-[112px] sm:w-[220px]">
           <Image
             src="/images/logo1-removebg.png"
             alt="CMSL"
-            width={400}
-            height={225}
+            width={220}
+            height={124}
             priority
-            className="h-full w-full object-contain"
+            className="h-full w-auto object-contain"
           />
         </div>
 
-        <div className="mt-4 w-full max-w-[666px] sm:mt-[18px]">
+        <div className="mt-4 w-full max-w-[500px] sm:mt-[18px]">
                   <form onSubmit={handleLogin} noValidate>
                     <div className="mb-5 sm:mb-[22px]">
                       <Label htmlFor="userId" className="mb-2.5 block text-[16px] font-normal text-[#252a31] sm:mb-3 sm:text-[18px]">
@@ -553,7 +553,7 @@ export function LoginPage() {
                         aria-invalid={Boolean(error)}
                         aria-describedby={error ? 'login-error' : undefined}
                         required
-                        className="h-14 rounded-[10px] border-2 border-[#e8eaf0] bg-white px-5 text-base text-[#1f2937] shadow-none placeholder:text-[#aeb6c3] focus-visible:border-[#4257b8] focus-visible:ring-[3px] focus-visible:ring-[#4257b8]/10 sm:h-[76px] sm:px-6 sm:text-[18px]"
+                        className="h-[52px] rounded-[8px] border-[1.5px] border-[#e8eaf0] bg-white px-4 text-[15px] text-[#1f2937] shadow-none placeholder:text-[#aeb6c3] focus-visible:border-[#4257b8] focus-visible:ring-[3px] focus-visible:ring-[#4257b8]/10 sm:h-14 sm:px-5 sm:text-base"
                       />
                     </div>
 
@@ -575,7 +575,7 @@ export function LoginPage() {
                         aria-invalid={Boolean(error)}
                         aria-describedby={error ? 'login-error' : undefined}
                         required
-                        className="h-14 rounded-[10px] border-2 border-[#e8eaf0] bg-white px-5 text-base text-[#1f2937] shadow-none placeholder:text-[#aeb6c3] focus-visible:border-[#4257b8] focus-visible:ring-[3px] focus-visible:ring-[#4257b8]/10 sm:h-[76px] sm:px-6 sm:text-[18px]"
+                        className="h-[52px] rounded-[8px] border-[1.5px] border-[#e8eaf0] bg-white px-4 text-[15px] text-[#1f2937] shadow-none placeholder:text-[#aeb6c3] focus-visible:border-[#4257b8] focus-visible:ring-[3px] focus-visible:ring-[#4257b8]/10 sm:h-14 sm:px-5 sm:text-base"
                       />
                     </div>
 
@@ -599,7 +599,7 @@ export function LoginPage() {
                     <Button
                       type="submit"
                       disabled={loading}
-                      className="mt-5 h-14 w-full rounded-[8px] bg-[#1c2340] text-base font-semibold text-white shadow-none hover:bg-[#2a3360] sm:h-[70px] sm:text-[18px]"
+                      className="mx-auto mt-6 flex h-16 w-full max-w-[340px] rounded-[8px] bg-[#1c2340] text-base font-semibold text-white shadow-none hover:bg-[#2a3360] sm:h-[66px] sm:text-[18px]"
                     >
                       {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                       {loading ? '로그인 중...' : '로그인'}
