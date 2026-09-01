@@ -450,8 +450,12 @@ Job monitor는 공통 resource envelope가 아닌 구독형 protocol이다. Adap
 일치하지 않으면 적용하지 않는다.
 
 소유 Simulation event WebSocket은 타 사용자 Simulation에 대한 admin aggregate 구독 권한을
-보장하지 않는다. 따라서 Admin/Experiment의 cross-user 목록·상세는 현재 HTTP polling을 유지한다.
-계약 확인 전 user-owned socket을 admin 화면에 임의로 재사용하지 않는다.
+보장하지 않는다. Admin의 초기 resource snapshot 뒤 반복 갱신은 Job 목록 `sync=true`를 Lab 동기화
+owner로 한 번 실행한 뒤 선택 Job detail/events를 `sync=false` cache read로 직렬 실행하며, 전체 promise가 끝난 10초 뒤에만 다음
+사이클을 예약한다. 여기서 `sync` query는 upstream 동기화 계약이며 JavaScript의 동기/비동기 실행
+방식을 뜻하지 않으므로 비동기 scheduling을 위해 임의로 `false`로 바꾸지 않는다. Experiment의
+cross-user 목록·상세는 WebSocket 전환 전까지 기존 HTTP query polling을 유지한다. 계약 확인 전
+user-owned socket을 admin 화면에 임의로 재사용하지 않는다.
 
 ### Chat session 삭제 adapter
 
@@ -869,7 +873,8 @@ browser vtk.js만 사용한다.
 | Result file download | 미사용; frontend helper 제거 | Simulation과 Admin은 파일 metadata만 표시하며 Result artifact 다운로드 action이나 binary adapter를 제공하지 않는다. |
 | 제거된 `POST /api/v1/results/{resultId}/visualizations`와 `/api/v1/visualizations*` | 미지원; frontend helper/store 제거 | 서버 visualization/session/readiness/export resource를 만들지 않는다. |
 | Server animation/composite/export | 미지원 | 확인된 HTTP 대체 계약이 없다. Browser vtk.js의 현재 화면 PNG, 다중 pane과 CSV export 범위만 제공한다. |
-| Admin/Experiment cross-user Simulation refresh | HTTP polling 예외 | 소유 Simulation event WebSocket의 cross-user admin 권한이 확인되지 않아 기존 HTTP query polling을 유지한다. |
+| Admin cross-user active Job refresh | 비동기 HTTP single-flight | Job 목록 `sync=true` → detail/events `sync=false`를 직렬 실행하고 완료 10초 뒤에만 다음 사이클을 예약한다. 선택 변경/unmount는 이전 generation을 abort한다. |
+| Experiment cross-user Simulation refresh | HTTP polling 예외 | 소유 Simulation event WebSocket의 cross-user admin 권한이 확인되지 않아 WebSocket 작업 전까지 기존 HTTP query polling을 유지한다. |
 
 향후 독립 Simulation rename이나 server-side visualization/export를 도입하려면 먼저 title 동기화
 정책 또는 대체 HTTP 계약을 프로젝트 명세에 확정하고, 실제 화면 owner·표시·오류·cleanup을

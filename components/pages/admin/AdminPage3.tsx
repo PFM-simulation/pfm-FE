@@ -44,6 +44,7 @@ import {
   getAdminActiveJobRefetchInterval,
   isActiveJobStatus,
 } from '@/components/pages/admin/adminPolling';
+import { useAdminJobAsyncRefresh } from '@/components/pages/admin/useAdminJobAsyncRefresh';
 import {
   readAdminSimulationResultsSnapshot,
   reconcileAdminTerminalJob,
@@ -86,7 +87,6 @@ import { useAuthSession } from '@/components/providers/AuthSessionProvider';
 import {
   AdminAccountRequest,
   AdminUser,
-  JobDetail,
   type JobStatus,
   JobSummary,
   UserRole,
@@ -338,38 +338,46 @@ export function AdminPage3() {
 
   const jobsQuery = useQuery({
     queryKey: buildAdminQueryKeys.jobs(selectedSimulationId, LAB_SYNC),
-    // The polling request owns Lab synchronization; reading only the DB cache
+    // The serialized refresh owner performs Lab synchronization; reading only the DB cache
     // can otherwise remain active until another screen performs a synced read.
-    queryFn: () => listSimulationJobs(selectedSimulationId, LAB_SYNC),
+    queryFn: ({ signal }) => listSimulationJobs(selectedSimulationId, LAB_SYNC, { signal }),
     ...ADMIN_MUTABLE_QUERY_OPTIONS,
     enabled: canUseAdmin && activeTab === 'simulations' && !!selectedSimulationId,
-    refetchInterval: (query) => {
-      const data = query.state.data as { items: JobSummary[] } | undefined;
-      return getAdminActiveJobRefetchInterval(data?.items);
-    },
+    refetchOnWindowFocus: false,
   });
 
   const selectedJobQuery = useQuery({
     queryKey: buildAdminQueryKeys.jobDetail(selectedJobId, CACHE_ONLY_SYNC),
-    queryFn: () => getJob(selectedJobId, CACHE_ONLY_SYNC),
+    queryFn: ({ signal }) => getJob(selectedJobId, CACHE_ONLY_SYNC, { signal }),
     ...ADMIN_MUTABLE_QUERY_OPTIONS,
     enabled: canUseAdmin && activeTab === 'simulations' && !!selectedSimulationId && !!selectedJobId,
-    refetchInterval: (query) => {
-      const data = query.state.data as JobDetail | undefined;
-      return getAdminActiveJobRefetchInterval(data?.status);
-    },
+    refetchOnWindowFocus: false,
   });
 
   const jobEventsQuery = useQuery({
     queryKey: buildAdminQueryKeys.jobEvents(selectedJobId, CACHE_ONLY_SYNC),
-    queryFn: () => listJobEvents(selectedJobId, CACHE_ONLY_SYNC),
+    queryFn: ({ signal }) => listJobEvents(selectedJobId, CACHE_ONLY_SYNC, { signal }),
     ...ADMIN_MUTABLE_QUERY_OPTIONS,
     enabled: canUseAdmin
       && activeTab === 'simulations'
       && !!selectedSimulationId
       && !!selectedJobId
       && selectedJobQuery.data?.simulationId === selectedSimulationId,
-    refetchInterval: () => getAdminActiveJobRefetchInterval(selectedJobQuery.data?.status),
+    refetchOnWindowFocus: false,
+  });
+
+  const shouldRefreshAdminJobData = (
+    getAdminActiveJobRefetchInterval(jobsQuery.data?.items) !== false
+    || (
+      !!selectedJobId
+      && getAdminActiveJobRefetchInterval(selectedJobQuery.data?.status) !== false
+    )
+  );
+  const { refreshNow: refreshAdminJobData } = useAdminJobAsyncRefresh({
+    enabled: canUseAdmin && activeTab === 'simulations' && !!selectedSimulationId,
+    simulationId: selectedSimulationId,
+    jobId: selectedJobId,
+    shouldRefresh: shouldRefreshAdminJobData,
   });
 
   const scheduleResultMaterializationCheck = useCallback((trackerKey: string) => {
@@ -1019,11 +1027,7 @@ export function AdminPage3() {
               if (activeTab === 'simulations') {
                 simulationsQuery.refetch();
                 if (selectedSimulationId) selectedSimulationQuery.refetch();
-                if (selectedSimulationId) jobsQuery.refetch();
-                if (selectedJobId) {
-                  selectedJobQuery.refetch();
-                  jobEventsQuery.refetch();
-                }
+                if (selectedSimulationId) void refreshAdminJobData();
                 if (selectedSimulationId) resultsQuery.refetch();
                 if (selectedResultId) selectedResultQuery.refetch();
               }
@@ -1202,11 +1206,7 @@ export function AdminPage3() {
                       isError: cancelJobMutation.isError,
                     }}
                     onCacheRefresh={() => {
-                      jobsQuery.refetch();
-                      if (selectedJobId) {
-                        selectedJobQuery.refetch();
-                        jobEventsQuery.refetch();
-                      }
+                      void refreshAdminJobData();
                     }}
                     onSyncJob={(jobId) => {
                       if (selectedJobParentMatches) syncJobMutation.mutate(jobId);

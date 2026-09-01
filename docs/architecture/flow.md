@@ -409,9 +409,9 @@
 3. Overview는 system 상태를 HTTP로 조회하고 node count/CPU는 최초 HTTP snapshot 뒤 node monitor WebSocket으로 Query cache를 갱신한다. Requests/users/simulations 탭은 각 resource를 조회한다.
 4. Simulations tab은 `simulationId`가 없을 때 filter·페이지네이션과 Simulation 요약 목록만 전체 폭으로 표시한다.
 5. 목록의 상세 보기 action은 `simulationId`를 URL에 기록하면서 이전 `jobId`/`resultId`를 지우고, 선택 Simulation의 metadata·Jobs·Results를 읽기 전용 모달에서 표시한다. `simulationId`가 포함된 직접 URL 진입도 같은 모달을 연다.
-6. 상세 모달을 닫거나 선택 Simulation이 404이면 `simulationId`/`jobId`/`resultId`를 한 번에 지워 selection-scoped query와 HTTP polling을 중단한다. 별도의 modal-open boolean은 두지 않는다.
+6. 상세 모달을 닫거나 선택 Simulation이 404이면 `simulationId`/`jobId`/`resultId`를 한 번에 지워 selection-scoped query와 예약된 HTTP 갱신을 중단한다. 별도의 modal-open boolean은 두지 않는다.
 7. mutation 성공 시 canonical parent ID로 관련 query key를 invalidate/refetch한다. URL의 Job/Result가 선택된 상위 Simulation과 실제로 연결되지 않으면 선택을 지우고 read/write를 차단한다.
-8. 선택한 cross-user active Job은 Admin HTTP monitor로 events `sync=true` → detail `sync=false`를 3초마다 순차 polling한다. 소유 Simulation WebSocket이 admin cross-user 권한을 보장하지 않으므로 이 예외를 유지한다. Terminal 전이는 Result domain → Job detail 재확인 → parent Simulation → exact Job 목록 순서까지 수렴시킨다.
+8. 선택한 cross-user active Job의 초기 snapshot을 읽은 뒤, Admin 비동기 HTTP refresh owner가 반복 갱신을 Job 목록 `sync=true` → 선택 Job detail `sync=false` → events `sync=false`의 단일 사이클로 직렬 실행한다. 현재 사이클이 끝난 뒤에만 10초 지연으로 다음 사이클을 예약해 중첩 요청을 만들지 않는다. Simulation/Job 선택 변경은 이전 generation을 abort하고, document가 hidden이면 다음 예약을 지우며 visible/focus에서는 한 번 즉시 갱신한다. 소유 Simulation WebSocket이 admin cross-user 권한을 보장하지 않으므로 이 HTTP 예외를 유지하고, active Job이 없으면 자동 예약을 멈춘다. Terminal 전이는 Result domain → Job detail 재확인 → parent Simulation → exact Job 목록 순서까지 수렴시킨다.
 9. CMS/feedback tab은 기존 feature page를 embedded mode로 재사용한다.
 10. CMS members/alumni/pages/popups 목록은 초기 조회 실패와 기존 snapshot을 유지한 재조회 실패를 구분하고 수동 재시도를 제공한다. `useCmsRecordDelete`는 resource별 exact row의 pending ID와 ref lock을 소유해 반복 삭제와 편집·추가를 잠그고, 실패는 목록을 비우지 않고 별도 오류로 표시한다.
 11. `useAdminInputPreview`는 request ID와 현재 simulation ID를 함께 소유한다. A의 preview 요청 중 B로 선택이 바뀌거나 page가 unmount되면 A의 success/error ownership을 무효화하며, owner가 다른 mutation state와 preview snapshot도 새 선택에 노출하지 않는다.
@@ -426,7 +426,7 @@
 - Empty state: 각 panel이 성공한 빈 snapshot일 때만 독립 empty state를 표시한다.
 - Error state: auth, 초기 query, snapshot을 유지한 재조회, mutation 오류를 panel/guard 수준에서 구분한다. 명예교수 저장에서 page `404`가 반환되면 API server의 bootstrap 미적용 상태임을 EN/KO로 안내하며 입력값을 유지한다.
 - Permission: UI와 backend 모두 admin 검사; node/feedback의 `kmu_cmsl` 권한이 admin 전체 권한으로 확대되지 않는다.
-- Retry/recovery: 수동 refresh, 명시된 Admin/Experiment cross-user active Job HTTP polling 예외, mutation별 재시도.
+- Retry/recovery: 수동 refresh, Admin cross-user active Job의 단일 실행 비동기 HTTP refresh, Experiment cross-user HTTP polling 예외, mutation별 재시도.
 - Side effects: URL replace, query invalidation, PFM resource mutation.
 
 ## 15. 문의 폼과 외부 EmailJS

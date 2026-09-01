@@ -341,6 +341,8 @@ Admin CMS 목록은 `data === undefined`와 성공 snapshot 유무를 기준으�
 
 `useExperimentDashboardData`는 Experiment의 최상위 Simulation query와 row별 detail, Job, Feedback annotation enrichment를 소유한다. 최상위 초기 오류와 stale snapshot 재조회 오류를 구분해 후자에서는 마지막 성공 목록을 유지하고, 각 source를 `loading|error|complete`로 표시한다. Job enrichment가 불완전한 row의 outcome은 `unknown`이며 확인된 집계에 포함하지 않는다. 최상위 query에 오류가 없고 모든 enrichment가 `complete`이며 관련 query가 refetch 중이 아닐 때만 CSV를 생성한다. Feedback pagination은 최초 `total`, page/size, exact item 수와 unique resource ID가 모두 일치해야 게시한다. `FEEDBACK_PAGINATION_INCOMPLETE` 뒤에는 `getCompleteCollectionQueryOptions`가 focus/reconnect/remount 자동 순회를 중단하고 화면의 명시적 새로고침만 새 순회를 시작한다. Network/5xx처럼 manual-only code가 아닌 오류는 정상 remount 복구를 유지한다.
 
+Admin의 선택 Simulation/Job 초기 snapshot은 resource별 Query가 읽고, 이후 반복 갱신은 `useAdminJobAsyncRefresh`가 generation-scoped owner로 소유한다. 한 generation에서는 Job 목록 `sync=true`, 선택 Job detail `sync=false`, events `sync=false`를 순서대로 실행하며, 진행 중인 promise에는 새 interval 실행을 겹치지 않는다. 사이클 완료 후 active 상태일 때만 10초 뒤 다음 실행을 예약한다. Simulation/Job 선택 변경과 unmount는 이전 `AbortController`를 취소하고, hidden document는 예약을 제거하며 visible/focus는 현재 generation을 한 번 즉시 갱신한다.
+
 Admin Simulation input preview는 `{ requestId, simulationId }`를 exact operation identity로 사용한다. 선택 simulation이 바뀌거나 page가 unmount되면 ownership을 무효화하고, success/error callback은 현재 operation과 선택이 모두 일치할 때만 preview state를 갱신한다.
 
 ## Draft와 browser persistence lifecycle

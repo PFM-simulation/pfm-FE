@@ -171,6 +171,7 @@
 
 - 제거된 `POST /api/v1/results/{resultId}/visualizations`와 모든 `/api/v1/visualizations*` endpoint는 목록에 포함하지 않는다.
 - 시각화는 Result detail/fields/files/timesteps/content HTTP endpoint와 browser vtk.js만 사용한다. 이를 대체할 HTTP server animation/composite/export 계약은 없어 해당 server 기능은 지원하지 않는다.
-- Admin/Experiment의 타 사용자 Simulation 목록·상세는 소유 Simulation 전용 event WebSocket의 cross-user admin 권한이 확인되지 않았으므로 기존 HTTP polling을 유지한다. 이 예외를 사용자 Simulation WebSocket에 임의 연결하지 않는다.
+- Admin의 타 사용자 active Job은 Job 목록 `sync=true` → detail/events `sync=false`의 single-flight 비동기 HTTP 사이클로 갱신하며, 완료 10초 뒤에만 다음 실행을 예약한다.
+- Experiment의 타 사용자 Simulation 목록·상세는 소유 Simulation 전용 event WebSocket의 cross-user admin 권한이 확인되지 않았으므로 WebSocket 작업 전까지 기존 HTTP polling을 유지한다. 이 예외를 사용자 Simulation WebSocket에 임의 연결하지 않는다.
 - PFM upstream에 존재하지만 현재 frontend 런타임이 호출하지 않는 endpoint는 위 mapping 목록에 추가하지 않는다.
 - `PATCH /simulations/{id}`는 현재 title owner와 중복되어 의도적으로 지원하지 않는다.

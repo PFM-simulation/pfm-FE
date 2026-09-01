@@ -191,7 +191,9 @@ Job status와 Result `summary.jobStatus`가 해당 실행의 권위 값이고, �
 `running`이 하나라도 있으면 `running`, 아니면 `isExecutable`에 따른 `ready|draft` aggregate다.
 Parameters 입력·파일 가져오기·PyCalphad 재계산·저장은 Job 상태와 독립적이다. Canonical parameter
 교체는 이후 생성하는 Job에만 적용하며 기존·실행 중 Job이 소유한 immutable parameter snapshot은 바꾸지 않는다.
-Admin/Experiment의 타 사용자 Simulation은 owner socket의 cross-user 권한이 확인되지 않았으므로
+Admin/Experiment의 타 사용자 Simulation은 owner socket의 cross-user 권한이 확인되지 않았다.
+Admin active Job은 Job 목록 Lab sync와 cache-only detail/events를 single-flight 비동기 HTTP 사이클로
+직렬화하고 완료 10초 뒤에만 다음 실행을 예약한다. Experiment는 WebSocket 계약을 확정하기 전까지
 기존 TanStack Query HTTP polling을 명시적 예외로 유지한다.
 
 - 인증 token, chat/parameter draft, 새 빈 chat session one-shot handoff와 불확실한 create marker: 탭 범위 `sessionStorage`
