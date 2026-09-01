@@ -168,7 +168,11 @@ function sortTimestepsByDistance(timesteps: number[], center: number | null): nu
   });
 }
 
-function sortTimestepsByIndexDistance(timesteps: number[], center: number): number[] {
+function sortTimestepsByIndexDistance(
+  timesteps: number[],
+  center: number,
+  direction: TimestepTraversalDirection = 0,
+): number[] {
   const catalog = uniqueSortedTimesteps(timesteps);
   const centerIndex = catalog.indexOf(center);
   if (centerIndex < 0) return catalog;
@@ -176,7 +180,12 @@ function sortTimestepsByIndexDistance(timesteps: number[], center: number): numb
   return catalog
     .map((timestep, index) => ({ timestep, distance: Math.abs(index - centerIndex), index }))
     .filter(entry => entry.timestep !== center)
-    .sort((left, right) => left.distance - right.distance || left.index - right.index)
+    .sort((left, right) => (
+      left.distance - right.distance
+      || getTraversalPenalty(left.timestep, center, direction)
+        - getTraversalPenalty(right.timestep, center, direction)
+      || left.index - right.index
+    ))
     .map(entry => entry.timestep);
 }
 
@@ -190,29 +199,6 @@ function getTraversalPenalty(
   const delta = timestep - center;
   const candidateDirection = delta > 0 ? 1 : -1;
   return candidateDirection === direction ? 0 : 1;
-}
-
-function sortTimestepsByTraversalPriority(
-  timesteps: number[],
-  center: number | null,
-  direction: TimestepTraversalDirection,
-): number[] {
-  if (center === null) return [...timesteps].sort((a, b) => a - b);
-
-  return [...timesteps].sort((left, right) => {
-    const distanceDelta = Math.abs(left - center) - Math.abs(right - center);
-    if (distanceDelta !== 0) {
-      return distanceDelta;
-    }
-
-    const traversalDelta = getTraversalPenalty(left, center, direction)
-      - getTraversalPenalty(right, center, direction);
-    if (traversalDelta !== 0) {
-      return traversalDelta;
-    }
-
-    return left - right;
-  });
 }
 
 /**
@@ -397,13 +383,16 @@ export function useVtkTimestepCache({
     );
     if (requestsToAbortCount === 0) return;
 
-    const abortCandidates = sortTimestepsByTraversalPriority(
+    const bufferTimestepSet = new Set(
       Array.from(inFlightTimestepsRef.current.entries())
         .filter(([, request]) => request.kind === 'buffer')
         .map(([timestep]) => timestep),
+    );
+    const abortCandidates = sortTimestepsByIndexDistance(
+      timesteps,
       nextCurrentTimestep,
       traversalDirection,
-    ).reverse();
+    ).filter(timestep => bufferTimestepSet.has(timestep)).reverse();
 
     abortCandidates.slice(0, requestsToAbortCount).forEach(timestep => {
       const request = inFlightTimestepsRef.current.get(timestep);
@@ -414,7 +403,13 @@ export function useVtkTimestepCache({
     });
 
     clearAbortedLoadingEntries(abortedTimesteps);
-  }, [cache, clearAbortedLoadingEntries, maxInFlightRequests, traversalDirection]);
+  }, [
+    cache,
+    clearAbortedLoadingEntries,
+    maxInFlightRequests,
+    timesteps,
+    traversalDirection,
+  ]);
 
   const abortInFlightRequests = useCallback(() => {
     inFlightTimestepsRef.current.forEach(request => {
@@ -624,11 +619,22 @@ export function useVtkTimestepCache({
       }
     }
 
+    if (resultId && fieldName) {
+      requestCache.promoteContent(resultId, fieldName, timestep, true, 'current');
+    }
+
     prepareRequestsForCurrentFetch(timestep);
     setBufferPrefetchTimestep(null);
     currentTimestepRef.current = timestep;
     setCurrentTimestepState(timestep);
-  }, [cache, prepareRequestsForCurrentFetch, requestCache, timesteps]);
+  }, [
+    cache,
+    fieldName,
+    prepareRequestsForCurrentFetch,
+    requestCache,
+    resultId,
+    timesteps,
+  ]);
 
   const retryCurrentTimestep = useCallback(() => {
     const timestep = currentTimestepRef.current;
@@ -746,15 +752,15 @@ export function useVtkTimestepCache({
         - (shouldFetchCurrentTimestep ? 1 : 0),
     );
     const bufferTimestepsToFetch = canFetchBufferTimesteps
-      ? sortTimestepsByTraversalPriority(
-        cacheWindow.filter(timestep => (
+      ? sortTimestepsByIndexDistance(
+        cacheWindow,
+        currentWindowTimestep,
+        traversalDirection,
+      ).filter(timestep => (
           timestep !== currentWindowTimestep
           && !isMatchingIdentity(cache[timestep], resultId, fieldName, timestep)
           && !inFlightTimestepsRef.current.has(timestep)
-        )),
-        currentWindowTimestep,
-        traversalDirection,
-      ).slice(0, availableRequestSlots)
+        )).slice(0, availableRequestSlots)
       : [];
     const timestepsToFetch = [
       ...(shouldFetchCurrentTimestep && currentWindowTimestep !== null
@@ -808,6 +814,7 @@ export function useVtkTimestepCache({
       });
 
       void requestCache.getContent(resultId, fieldName, timestep, {
+        cachePriority: requestKind === 'current' ? 'current' : 'window',
         includePieces: true,
         priority: requestKind === 'current' ? 'high' : 'low',
         signal: controller.signal,
@@ -923,6 +930,14 @@ export function useVtkTimestepCache({
     ? currentEntry.error
     : null;
 
+  // Keep navigation-responsive frames ahead of whole-catalog persistence. The
+  // second phase must not consume network capacity until every window entry is ready.
+  const isPrimaryCacheWindowReady = cacheWindow.length > 0 && cacheWindow.every(timestep => {
+    const entry = cache[timestep];
+    return entry?.status === 'ready'
+      && isMatchingIdentity(entry, resultId, fieldName, timestep);
+  });
+
   useEffect(() => {
     if (
       currentOnly
@@ -932,7 +947,10 @@ export function useVtkTimestepCache({
       || currentTimestep === null
       || currentEntry?.status !== 'ready'
       || metadataPending
-      || !requestCache.canPersistMoreContent()
+      || !isPrimaryCacheWindowReady
+      || !requestCacheStats.persistentReady
+      || !requestCacheStats.persistentAvailable
+      || requestCacheStats.persistentCapacityReached
       || (typeof document !== 'undefined' && document.visibilityState === 'hidden')
     ) {
       return undefined;
@@ -940,19 +958,33 @@ export function useVtkTimestepCache({
 
     let cancelled = false;
     let activeController: AbortController | null = null;
-    const candidates = sortTimestepsByIndexDistance(timesteps, currentTimestep);
+    const candidates = sortTimestepsByIndexDistance(
+      timesteps,
+      currentTimestep,
+      traversalDirection,
+    )
+      .filter(timestep => !cacheWindowSet.has(timestep));
 
     const warmAdjacentTimesteps = async () => {
       for (const timestep of candidates) {
         if (cancelled || !requestCache.canPersistMoreContent()) {
           break;
         }
-        if (requestCache.hasContent(resultId, fieldName, timestep, true)) continue;
+
+        const hasCachedContent = await requestCache.hasContentAsync(
+          resultId,
+          fieldName,
+          timestep,
+          true,
+        );
+        if (cancelled) break;
+        if (hasCachedContent) continue;
 
         const controller = new AbortController();
         activeController = controller;
         try {
           await requestCache.getContent(resultId, fieldName, timestep, {
+            cachePriority: 'background',
             includePieces: true,
             priority: 'low',
             signal: controller.signal,
@@ -976,14 +1008,20 @@ export function useVtkTimestepCache({
     };
   }, [
     canLoad,
+    cacheWindowSet,
     currentOnly,
     currentEntry?.status,
     currentTimestep,
     fieldName,
+    isPrimaryCacheWindowReady,
     metadataPending,
     requestCache,
+    requestCacheStats.persistentAvailable,
+    requestCacheStats.persistentCapacityReached,
+    requestCacheStats.persistentReady,
     resultId,
     timesteps,
+    traversalDirection,
   ]);
   const cachedTimesteps = useMemo(
     () => Object.entries(cache)
