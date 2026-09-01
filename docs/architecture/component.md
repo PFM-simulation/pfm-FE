@@ -61,6 +61,7 @@ People profile 표현 컴포넌트는 조회나 저장을 소유하지 않고 �
 - `components/pages/admin/adminSimulationDetailPanel.tsx`: 선택 Simulation의 읽기 전용 metadata와 Job/Result panel을 상세 모달 body 안에서 조립
 - `components/pages/admin/useAdminInputPreview.ts`: 선택 Simulation에 귀속된 input preview mutation과 stale callback 차단
 - `components/pages/admin/useAdminJobAsyncRefresh.ts`: Admin Job 목록·선택 detail·events를 한 사이클로 직렬화하고 완료 후 다음 갱신을 예약하는 single-flight owner
+- `components/pages/admin/useAdminResultMaterializationRecovery.ts`: terminal Job별 Result 생성 확인과 ordered convergence를 취소 가능한 bounded async promise로 실행하는 recovery owner
 - `components/pages/admin/useCmsRecordDelete.ts`: CMS resource별 삭제 lock, pending/error와 query invalidation
 - `components/pages/admin/admin*Panel.tsx`: resource별 표현과 interaction
 - `components/pages/admin/adminSimulationResultsPanel.tsx`: Result 목록·상세·field/file 탐색과
@@ -68,7 +69,7 @@ People profile 표현 컴포넌트는 조회나 저장을 소유하지 않고 �
 - `components/pages/admin/adminPolling.ts`: active Job 비동기 HTTP refresh의 상태/주기 정책
 - `components/pages/admin/adminUrlState.ts`: query string ↔ admin view state의 pure mapping
 
-Admin panel은 TanStack Query result와 callback을 props로 받는다. endpoint와 mutation body는 `lib/api/admin.ts`, `lib/api/results.ts`, `lib/api/cms.ts`, `lib/api/feedbackForms.ts`가 소유한다. Admin의 타 사용자 active Job은 `useAdminJobAsyncRefresh`가 중첩 없는 비동기 HTTP 사이클로 갱신한다. Experiment의 타 사용자 상태는 소유 Simulation event WebSocket의 cross-user admin 권한이 확인되지 않아 기존 HTTP query polling을 유지한다. Server animation/composite/export는 확인된 대체 계약이 없어 노출하지 않는다.
+Admin panel은 TanStack Query result와 callback을 props로 받는다. endpoint와 mutation body는 `lib/api/admin.ts`, `lib/api/results.ts`, `lib/api/cms.ts`, `lib/api/feedbackForms.ts`가 소유한다. Admin의 타 사용자 active Job은 `useAdminJobAsyncRefresh`가 중첩 없는 비동기 HTTP 사이클로 갱신하고, terminal Result materialization은 `useAdminResultMaterializationRecovery`가 presentation과 분리된 async lifecycle로 수렴시킨다. Experiment의 타 사용자 상태는 소유 Simulation event WebSocket의 cross-user admin 권한이 확인되지 않아 기존 HTTP query polling을 유지한다. Server animation/composite/export는 확인된 대체 계약이 없어 노출하지 않는다.
 
 `hooks/useNodeMonitoringQueries.ts`는 count/CPU HTTP bootstrap과 수동 refresh를 소유하고 node
 event의 통합 snapshot을 두 TanStack Query cache에 원자적으로 반영한다. Node 표현 panel은 query

@@ -45,9 +45,8 @@ import {
   isActiveJobStatus,
 } from '@/components/pages/admin/adminPolling';
 import { useAdminJobAsyncRefresh } from '@/components/pages/admin/useAdminJobAsyncRefresh';
+import { useAdminResultMaterializationRecovery } from '@/components/pages/admin/useAdminResultMaterializationRecovery';
 import {
-  readAdminSimulationResultsSnapshot,
-  reconcileAdminTerminalJob,
   useCancelAdminJobMutation,
   useSyncAdminJobMutation,
 } from '@/components/pages/admin/adminJobMutations';
@@ -87,8 +86,6 @@ import { useAuthSession } from '@/components/providers/AuthSessionProvider';
 import {
   AdminAccountRequest,
   AdminUser,
-  type JobStatus,
-  JobSummary,
   UserRole,
   UserStatus,
   buildAdminQueryKeys,
@@ -139,26 +136,6 @@ const ADMIN_MUTABLE_QUERY_OPTIONS = {
   staleTime: 0,
   refetchOnWindowFocus: true,
 } as const;
-const ADMIN_RESULT_MATERIALIZATION_INITIAL_DELAY_MS = 3_000;
-const ADMIN_RESULT_MATERIALIZATION_MAX_DELAY_MS = 30_000;
-const ADMIN_RESULT_MATERIALIZATION_MAX_ATTEMPTS = 8;
-const ADMIN_RESULT_MATERIALIZATION_MAX_DURATION_MS = 180_000;
-
-interface AdminResultMaterializationTracker {
-  simulationId: string;
-  jobId: string;
-  status: JobStatus;
-  needsConvergence: boolean;
-  snapshotKey: string;
-  attempt: number;
-  startedAt: number;
-  timeoutId: ReturnType<typeof setTimeout> | null;
-  inFlight: boolean;
-}
-
-function getAdminResultMaterializationKey(simulationId: string, jobId: string) {
-  return JSON.stringify([simulationId, jobId]);
-}
 
 function isApiError(error: unknown): error is ApiError {
   return error instanceof ApiError || (
@@ -206,14 +183,6 @@ export function AdminPage3() {
   const selectedResultIdRef = useRef(selectedResultId);
   const pendingSelectedResultIdRef = useRef<string | null>(null);
   const simulationDetailOpenerRef = useRef<HTMLElement | null>(null);
-  const reconciledTerminalJobsRef = useRef(new Set<string>());
-  const resultMaterializationTrackersRef = useRef(
-    new Map<string, AdminResultMaterializationTracker>(),
-  );
-  const checkResultMaterializationRef = useRef<(trackerKey: string) => Promise<void>>(
-    async () => undefined,
-  );
-  const selectedSimulationIdentityRef = useRef(selectedSimulationId);
   const openSimulationDetail = useCallback((simulationId: string) => {
     simulationDetailOpenerRef.current = document.activeElement instanceof HTMLElement
       ? document.activeElement
@@ -246,34 +215,6 @@ export function AdminPage3() {
     pendingSelectedResultIdRef.current = null;
     selectedResultIdRef.current = selectedResultId;
   }, [selectedResultId]);
-
-  const stopResultMaterializationTracking = useCallback((trackerKey: string) => {
-    const tracker = resultMaterializationTrackersRef.current.get(trackerKey);
-    if (!tracker) return;
-    if (tracker.timeoutId !== null) clearTimeout(tracker.timeoutId);
-    resultMaterializationTrackersRef.current.delete(trackerKey);
-  }, []);
-
-  useEffect(() => {
-    selectedSimulationIdentityRef.current = selectedSimulationId;
-    resultMaterializationTrackersRef.current.forEach((tracker, trackerKey) => {
-      if (tracker.simulationId !== selectedSimulationId) {
-        stopResultMaterializationTracking(trackerKey);
-      }
-    });
-    reconciledTerminalJobsRef.current.clear();
-  }, [selectedSimulationId, stopResultMaterializationTracking]);
-
-  useEffect(() => () => {
-    // Prevent an already-started terminal reconciliation from re-arming a
-    // tracker after this page has unmounted.
-    selectedSimulationIdentityRef.current = '';
-    resultMaterializationTrackersRef.current.forEach((tracker) => {
-      if (tracker.timeoutId !== null) clearTimeout(tracker.timeoutId);
-    });
-    resultMaterializationTrackersRef.current.clear();
-    reconciledTerminalJobsRef.current.clear();
-  }, []);
 
   const accountQueryParams = useMemo(
     () => ({
@@ -380,197 +321,6 @@ export function AdminPage3() {
     shouldRefresh: shouldRefreshAdminJobData,
   });
 
-  const scheduleResultMaterializationCheck = useCallback((trackerKey: string) => {
-    const tracker = resultMaterializationTrackersRef.current.get(trackerKey);
-    if (!tracker || tracker.inFlight || tracker.timeoutId !== null) return;
-    if (selectedSimulationIdentityRef.current !== tracker.simulationId) {
-      stopResultMaterializationTracking(trackerKey);
-      return;
-    }
-
-    const now = Date.now();
-    if (
-      tracker.attempt >= ADMIN_RESULT_MATERIALIZATION_MAX_ATTEMPTS
-      || now - tracker.startedAt >= ADMIN_RESULT_MATERIALIZATION_MAX_DURATION_MS
-    ) {
-      stopResultMaterializationTracking(trackerKey);
-      return;
-    }
-
-    const delay = Math.min(
-      ADMIN_RESULT_MATERIALIZATION_INITIAL_DELAY_MS * (2 ** Math.min(tracker.attempt, 4)),
-      ADMIN_RESULT_MATERIALIZATION_MAX_DELAY_MS,
-    );
-    tracker.attempt += 1;
-    tracker.timeoutId = setTimeout(() => {
-      const currentTracker = resultMaterializationTrackersRef.current.get(trackerKey);
-      if (currentTracker !== tracker) return;
-      tracker.timeoutId = null;
-      void checkResultMaterializationRef.current(trackerKey);
-    }, delay);
-  }, [stopResultMaterializationTracking]);
-
-  const checkResultMaterialization = useCallback(async (trackerKey: string) => {
-    const tracker = resultMaterializationTrackersRef.current.get(trackerKey);
-    if (!tracker || tracker.inFlight) return;
-    if (selectedSimulationIdentityRef.current !== tracker.simulationId) {
-      stopResultMaterializationTracking(trackerKey);
-      return;
-    }
-
-    tracker.inFlight = true;
-    try {
-      if (tracker.needsConvergence) {
-        const convergedSnapshot = await reconcileAdminTerminalJob(
-          queryClient,
-          tracker.jobId,
-          tracker.simulationId,
-        );
-        if (resultMaterializationTrackersRef.current.get(trackerKey) !== tracker) return;
-        tracker.status = convergedSnapshot.status ?? tracker.status;
-        tracker.needsConvergence = false;
-        if (tracker.status !== 'completed' || convergedSnapshot.resultMaterialized) {
-          reconciledTerminalJobsRef.current.add(tracker.snapshotKey);
-          stopResultMaterializationTracking(trackerKey);
-          return;
-        }
-      } else if (tracker.status === 'completed') {
-        const results = await readAdminSimulationResultsSnapshot(
-          queryClient,
-          tracker.simulationId,
-        );
-        if (resultMaterializationTrackersRef.current.get(trackerKey) !== tracker) return;
-
-        if (results.items.some(result => result.jobId === tracker.jobId)) {
-          const finalSnapshot = await reconcileAdminTerminalJob(
-            queryClient,
-            tracker.jobId,
-            tracker.simulationId,
-          );
-          if (resultMaterializationTrackersRef.current.get(trackerKey) !== tracker) return;
-          tracker.status = finalSnapshot.status ?? tracker.status;
-          tracker.needsConvergence = false;
-          if (tracker.status !== 'completed' || finalSnapshot.resultMaterialized) {
-            reconciledTerminalJobsRef.current.add(tracker.snapshotKey);
-            stopResultMaterializationTracking(trackerKey);
-            return;
-          }
-        }
-      } else {
-        reconciledTerminalJobsRef.current.add(tracker.snapshotKey);
-        stopResultMaterializationTracking(trackerKey);
-        return;
-      }
-    } catch {
-      // Any failed step reopens the entire ordered terminal convergence chain.
-      tracker.needsConvergence = true;
-    }
-
-    const currentTracker = resultMaterializationTrackersRef.current.get(trackerKey);
-    if (currentTracker !== tracker) return;
-    tracker.inFlight = false;
-    scheduleResultMaterializationCheck(trackerKey);
-  }, [queryClient, scheduleResultMaterializationCheck, stopResultMaterializationTracking]);
-  checkResultMaterializationRef.current = checkResultMaterialization;
-
-  const startResultMaterializationTracking = useCallback((
-    simulationId: string,
-    jobId: string,
-    status: JobStatus,
-    needsConvergence: boolean,
-    snapshotKey: string,
-  ) => {
-    if (selectedSimulationIdentityRef.current !== simulationId) return;
-    const trackerKey = getAdminResultMaterializationKey(simulationId, jobId);
-    reconciledTerminalJobsRef.current.delete(snapshotKey);
-    const existingTracker = resultMaterializationTrackersRef.current.get(trackerKey);
-    if (existingTracker) {
-      existingTracker.status = status;
-      existingTracker.needsConvergence = existingTracker.needsConvergence || needsConvergence;
-      existingTracker.snapshotKey = snapshotKey;
-      return;
-    }
-
-    resultMaterializationTrackersRef.current.set(trackerKey, {
-      simulationId,
-      jobId,
-      status,
-      needsConvergence,
-      snapshotKey,
-      attempt: 0,
-      startedAt: Date.now(),
-      timeoutId: null,
-      inFlight: false,
-    });
-    scheduleResultMaterializationCheck(trackerKey);
-  }, [scheduleResultMaterializationCheck]);
-
-  const reconcileTerminalSnapshot = useCallback((job: JobSummary, simulationId: string) => {
-    const trackerKey = getAdminResultMaterializationKey(simulationId, job.jobId);
-    if (isActiveJobStatus(job.status)) {
-      stopResultMaterializationTracking(trackerKey);
-      return;
-    }
-    const existingTracker = resultMaterializationTrackersRef.current.get(trackerKey);
-    if (existingTracker?.status === job.status) return;
-    if (existingTracker) stopResultMaterializationTracking(trackerKey);
-
-    const snapshotKey = [simulationId, job.jobId, job.status, job.finishedAt ?? ''].join(':');
-    if (reconciledTerminalJobsRef.current.has(snapshotKey)) return;
-
-    reconciledTerminalJobsRef.current.add(snapshotKey);
-    void reconcileAdminTerminalJob(queryClient, job.jobId, simulationId)
-      .then((snapshot) => {
-        const canonicalStatus = snapshot.status ?? job.status;
-        if (canonicalStatus === 'completed' && !snapshot.resultMaterialized) {
-          startResultMaterializationTracking(
-            simulationId,
-            job.jobId,
-            canonicalStatus,
-            false,
-            snapshotKey,
-          );
-          return;
-        }
-        stopResultMaterializationTracking(trackerKey);
-      })
-      .catch(() => {
-        reconciledTerminalJobsRef.current.delete(snapshotKey);
-        startResultMaterializationTracking(
-          simulationId,
-          job.jobId,
-          job.status,
-          true,
-          snapshotKey,
-        );
-      });
-  }, [
-    queryClient,
-    startResultMaterializationTracking,
-    stopResultMaterializationTracking,
-  ]);
-
-  useEffect(() => {
-    if (!selectedSimulationId) return;
-    jobsQuery.data?.items.forEach((job) => reconcileTerminalSnapshot(job, selectedSimulationId));
-  }, [
-    jobsQuery.data?.items,
-    jobsQuery.dataUpdatedAt,
-    reconcileTerminalSnapshot,
-    selectedSimulationId,
-  ]);
-
-  useEffect(() => {
-    const job = selectedJobQuery.data;
-    if (!job) return;
-    reconcileTerminalSnapshot(job, job.simulationId || selectedSimulationId);
-  }, [
-    reconcileTerminalSnapshot,
-    selectedJobQuery.data,
-    selectedJobQuery.dataUpdatedAt,
-    selectedSimulationId,
-  ]);
-
   const resultsQuery = useQuery({
     queryKey: buildAdminQueryKeys.simulationResults(selectedSimulationId),
     queryFn: () => listSimulationResults(selectedSimulationId),
@@ -578,23 +328,14 @@ export function AdminPage3() {
     enabled: canUseAdmin && activeTab === 'simulations' && !!selectedSimulationId,
   });
 
-  useEffect(() => {
-    if (!selectedSimulationId || !resultsQuery.data?.items.length) return;
-    const materializedJobIds = new Set(resultsQuery.data.items.map(result => result.jobId));
-    resultMaterializationTrackersRef.current.forEach((tracker, trackerKey) => {
-      if (
-        tracker.simulationId !== selectedSimulationId
-        || tracker.inFlight
-        || !materializedJobIds.has(tracker.jobId)
-      ) return;
-
-      if (tracker.timeoutId !== null) {
-        clearTimeout(tracker.timeoutId);
-        tracker.timeoutId = null;
-      }
-      void checkResultMaterializationRef.current(trackerKey);
-    });
-  }, [resultsQuery.data?.items, selectedSimulationId]);
+  useAdminResultMaterializationRecovery({
+    enabled: canUseAdmin && activeTab === 'simulations' && !!selectedSimulationId,
+    simulationId: selectedSimulationId,
+    jobs: jobsQuery.data?.items,
+    jobsUpdatedAt: jobsQuery.dataUpdatedAt,
+    selectedJob: selectedJobQuery.data,
+    selectedJobUpdatedAt: selectedJobQuery.dataUpdatedAt,
+  });
 
   const selectedResultQuery = useQuery({
     queryKey: buildAdminQueryKeys.resultDetail(selectedResultId),

@@ -279,8 +279,14 @@ export function listAdminSimulations(
   );
 }
 
-export function getSimulation(simulationId: string): Promise<SimulationDetail> {
-  return apiRequest<SimulationDetail>(`/api/v1/simulations/${encodePathSegment(simulationId)}`);
+export function getSimulation(
+  simulationId: string,
+  requestOptions: AdminReadRequestOptions = {},
+): Promise<SimulationDetail> {
+  return apiRequest<SimulationDetail>(
+    `/api/v1/simulations/${encodePathSegment(simulationId)}`,
+    requestOptions,
+  );
 }
 
 export function getSimulationInputPreview(simulationId: string): Promise<InputPreview> {
@@ -326,8 +332,9 @@ export function cancelJob(jobId: string): Promise<CancelJobResponse> {
 
 export function listSimulationResults(
   simulationId: string,
+  requestOptions: AdminReadRequestOptions = {},
 ): Promise<{ items: ResultSummary[] }> {
-  return listSimulationResultsApi(simulationId);
+  return listSimulationResultsApi(simulationId, requestOptions);
 }
 
 export function getResult(resultId: string): Promise<ResultDetail> {

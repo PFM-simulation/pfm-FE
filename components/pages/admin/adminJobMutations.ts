@@ -20,6 +20,10 @@ const ADMIN_LAB_SYNC = { sync: true } as const;
 
 type AdminSimulationResultsSnapshot = { items: ResultSummary[] };
 
+export interface AdminRecoveryRequestOptions {
+  signal?: AbortSignal;
+}
+
 const resultSnapshotReadTailsByClient = new WeakMap<
   QueryClient,
   Map<string, Promise<void>>
@@ -28,16 +32,25 @@ const resultSnapshotReadTailsByClient = new WeakMap<
 async function fetchFreshAdminQuery<T>(
   queryClient: QueryClient,
   queryKey: readonly unknown[],
-  queryFn: () => Promise<T>,
+  queryFn: (signal?: AbortSignal) => Promise<T>,
+  signal?: AbortSignal,
 ): Promise<T> {
+  signal?.throwIfAborted();
   await queryClient.cancelQueries({ queryKey, exact: true });
-  return queryClient.fetchQuery({ queryKey, queryFn, staleTime: 0, retry: false });
+  signal?.throwIfAborted();
+  return queryClient.fetchQuery({
+    queryKey,
+    queryFn: () => queryFn(signal),
+    staleTime: 0,
+    retry: false,
+  });
 }
 
 /** A simulation has one Result-list owner even when multiple terminal Jobs converge together. */
 export function readAdminSimulationResultsSnapshot(
   queryClient: QueryClient,
   simulationId: string,
+  { signal }: AdminRecoveryRequestOptions = {},
 ): Promise<AdminSimulationResultsSnapshot> {
   let clientTails = resultSnapshotReadTailsByClient.get(queryClient);
   if (!clientTails) {
@@ -54,10 +67,12 @@ export function readAdminSimulationResultsSnapshot(
   // an earlier Result-domain request observed.
   const read = (async () => {
     if (previousTail) await previousTail;
+    signal?.throwIfAborted();
     return fetchFreshAdminQuery(
       queryClient,
       queryKey,
-      () => listSimulationResults(simulationId),
+      requestSignal => listSimulationResults(simulationId, { signal: requestSignal }),
+      signal,
     );
   })();
   const tail = read.then(() => undefined, () => undefined);
@@ -116,19 +131,22 @@ export async function reconcileAdminTerminalJob(
   queryClient: QueryClient,
   jobId: string,
   simulationId: string,
+  { signal }: AdminRecoveryRequestOptions = {},
 ): Promise<AdminTerminalReconciliationResult> {
   const eventsKey = buildAdminQueryKeys.jobEvents(jobId);
   await fetchFreshAdminQuery(
     queryClient,
     eventsKey,
-    () => listJobEvents(jobId, ADMIN_LAB_SYNC),
+    requestSignal => listJobEvents(jobId, ADMIN_LAB_SYNC, { signal: requestSignal }),
+    signal,
   );
 
   const jobDetailKey = buildAdminQueryKeys.jobDetail(jobId);
   const jobDetail = await fetchFreshAdminQuery(
     queryClient,
     jobDetailKey,
-    () => getJob(jobId, ADMIN_CACHE_ONLY_SYNC),
+    requestSignal => getJob(jobId, ADMIN_CACHE_ONLY_SYNC, { signal: requestSignal }),
+    signal,
   );
   const canonicalSimulationId = jobDetail.simulationId || simulationId;
 
@@ -139,11 +157,13 @@ export async function reconcileAdminTerminalJob(
   const results = await readAdminSimulationResultsSnapshot(
     queryClient,
     canonicalSimulationId,
+    { signal },
   );
   const canonicalJobDetail = await fetchFreshAdminQuery(
     queryClient,
     jobDetailKey,
-    () => getJob(jobId, ADMIN_CACHE_ONLY_SYNC),
+    requestSignal => getJob(jobId, ADMIN_CACHE_ONLY_SYNC, { signal: requestSignal }),
+    signal,
   );
   const correctedSimulationId = canonicalJobDetail.simulationId || canonicalSimulationId;
 
@@ -151,14 +171,21 @@ export async function reconcileAdminTerminalJob(
     fetchFreshAdminQuery(
       queryClient,
       buildAdminQueryKeys.simulationDetail(correctedSimulationId),
-      () => getSimulation(correctedSimulationId),
+      requestSignal => getSimulation(correctedSimulationId, { signal: requestSignal }),
+      signal,
     ),
     fetchFreshAdminQuery(
       queryClient,
       buildAdminQueryKeys.jobs(correctedSimulationId),
-      () => listSimulationJobs(correctedSimulationId, ADMIN_CACHE_ONLY_SYNC),
+      requestSignal => listSimulationJobs(
+        correctedSimulationId,
+        ADMIN_CACHE_ONLY_SYNC,
+        { signal: requestSignal },
+      ),
+      signal,
     ),
   ]);
+  signal?.throwIfAborted();
   await Promise.all([
     queryClient.invalidateQueries({
       queryKey: buildAdminQueryKeys.simulationsListRoot(),

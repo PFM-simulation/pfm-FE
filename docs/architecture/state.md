@@ -343,6 +343,8 @@ Admin CMS 목록은 `data === undefined`와 성공 snapshot 유무를 기준으�
 
 Admin의 선택 Simulation/Job 초기 snapshot은 resource별 Query가 읽고, 이후 반복 갱신은 `useAdminJobAsyncRefresh`가 generation-scoped owner로 소유한다. 한 generation에서는 Job 목록 `sync=true`, 선택 Job detail `sync=false`, events `sync=false`를 순서대로 실행하며, 진행 중인 promise에는 새 interval 실행을 겹치지 않는다. 사이클 완료 후 active 상태일 때만 10초 뒤 다음 실행을 예약한다. Simulation/Job 선택 변경과 unmount는 이전 `AbortController`를 취소하고, hidden document는 예약을 제거하며 visible/focus는 현재 generation을 한 번 즉시 갱신한다.
 
+Admin terminal Result materialization은 `useAdminResultMaterializationRecovery`가 Job snapshot별 async run으로 소유한다. 각 run은 최초 ordered convergence를 실행하고 Result가 아직 없으면 3초부터 최대 30초의 abort 가능한 delay와 fresh Result 목록 read를 순서대로 await한다. 최대 8회 또는 180초 상한은 유지하며 같은 Job snapshot의 run은 하나만 존재한다. Simulation/tab 변경과 unmount는 delay와 진행 중 HTTP request에 같은 `AbortSignal`을 전달해 이전 generation을 폐기한다. 상한 종료 snapshot은 완료로 기록하지 않으므로 이후 fresh Job snapshot이 새 bounded run을 열 수 있다.
+
 Admin Simulation input preview는 `{ requestId, simulationId }`를 exact operation identity로 사용한다. 선택 simulation이 바뀌거나 page가 unmount되면 ownership을 무효화하고, success/error callback은 현재 operation과 선택이 모두 일치할 때만 preview state를 갱신한다.
 
 ## Draft와 browser persistence lifecycle

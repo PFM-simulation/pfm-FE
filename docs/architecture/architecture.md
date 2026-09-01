@@ -193,7 +193,9 @@ Parameters 입력·파일 가져오기·PyCalphad 재계산·저장은 Job 상�
 교체는 이후 생성하는 Job에만 적용하며 기존·실행 중 Job이 소유한 immutable parameter snapshot은 바꾸지 않는다.
 Admin/Experiment의 타 사용자 Simulation은 owner socket의 cross-user 권한이 확인되지 않았다.
 Admin active Job은 Job 목록 Lab sync와 cache-only detail/events를 single-flight 비동기 HTTP 사이클로
-직렬화하고 완료 10초 뒤에만 다음 실행을 예약한다. Experiment는 WebSocket 계약을 확정하기 전까지
+직렬화하고 완료 10초 뒤에만 다음 실행을 예약한다. Terminal Result materialization은 presentation의
+timer state가 아니라 terminal Job별 `AbortController`를 가진 bounded async promise가 delay와 ordered
+HTTP convergence를 순서대로 await한다. Experiment는 WebSocket 계약을 확정하기 전까지
 기존 TanStack Query HTTP polling을 명시적 예외로 유지한다.
 
 - 인증 token, chat/parameter draft, 새 빈 chat session one-shot handoff와 불확실한 create marker: 탭 범위 `sessionStorage`
