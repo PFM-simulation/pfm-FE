@@ -55,7 +55,7 @@ export function WorkbenchTabs({
   const previousResultModeRef = useRef(resultMode);
   const restoreNodeMonitoringAfterCompactRef = useRef(false);
   const [tabOrientation, setTabOrientation] = useState<'horizontal' | 'vertical'>('horizontal');
-  const resultsTabLabel = t('simulation2.tabs.results');
+  const resultsTabLabel = t('simulation2.tabs.run');
   const selectedSimulationStatusLabel = simulationStatus
     ? t(`simulation2.status.${simulationStatus}`)
     : null;
