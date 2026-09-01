@@ -14,6 +14,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 import {
   ApiError,
   createAccountRequest,
@@ -181,6 +182,7 @@ function StatusBadge({ status }: { status: AccountRequestStatus['status'] }) {
 }
 
 export function LoginPage() {
+  const { t } = useLanguage();
   const [userId, setUserId] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -518,22 +520,31 @@ export function LoginPage() {
     <div className="relative min-h-[calc(100dvh-4rem)] overflow-x-hidden bg-white text-[#252a31] sm:min-h-[calc(100dvh-5rem)]">
       <section
         aria-labelledby="login-page-title"
-        className="relative mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-[900px] flex-col items-center justify-center px-5 py-10 sm:min-h-[calc(100dvh-5rem)] sm:px-12 lg:px-[118px] lg:py-12"
+        className="relative mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-[900px] flex-col items-center justify-start px-5 pb-10 pt-12 sm:min-h-[calc(100dvh-5rem)] sm:px-12 sm:pb-12 sm:pt-16 lg:px-[118px] lg:pt-20"
       >
         <h1 id="login-page-title" className="sr-only">CMSL 로그인</h1>
 
-        <div className="flex h-[96px] w-[190px] items-center justify-center sm:h-[112px] sm:w-[220px]">
+        <div className="flex h-[144px] w-[285px] items-center justify-center sm:h-[168px] sm:w-[330px]">
           <Image
             src="/images/logo1-removebg.png"
             alt="CMSL"
-            width={220}
-            height={124}
+            width={330}
+            height={186}
             priority
             className="h-full w-auto object-contain"
           />
         </div>
 
-        <div className="mt-4 w-full max-w-[500px] sm:mt-[18px]">
+        <div className="-mt-3 text-center leading-tight text-[#252a31] sm:-mt-4">
+          <p className="text-sm font-semibold tracking-tight text-foreground/80 sm:text-[15px]">
+            {t('header.line1')}
+          </p>
+          <p className="text-sm font-semibold tracking-tight text-foreground/80 sm:text-[15px]">
+            {t('header.line2')}
+          </p>
+        </div>
+
+        <div className="mt-5 w-full max-w-[500px] sm:mt-6">
                   <form onSubmit={handleLogin} noValidate>
                     <div className="mb-5 sm:mb-[22px]">
                       <Label htmlFor="userId" className="mb-2.5 block text-[16px] font-normal text-[#252a31] sm:mb-3 sm:text-[18px]">
@@ -599,7 +610,7 @@ export function LoginPage() {
                     <Button
                       type="submit"
                       disabled={loading}
-                      className="mx-auto mt-6 flex h-16 w-full max-w-[340px] rounded-[8px] bg-[#1c2340] text-base font-semibold text-white shadow-none hover:bg-[#2a3360] sm:h-[66px] sm:text-[18px]"
+                      className="mx-auto mt-6 flex h-16 w-full max-w-[420px] rounded-[8px] bg-[#1c2340] text-base font-semibold text-white shadow-none hover:bg-[#2a3360] sm:h-[66px] sm:text-[18px]"
                     >
                       {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                       {loading ? '로그인 중...' : '로그인'}
