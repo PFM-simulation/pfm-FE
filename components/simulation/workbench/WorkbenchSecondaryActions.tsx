@@ -44,7 +44,7 @@ export function WorkbenchSecondaryActions({
           type="button"
           variant="ghost"
           size="icon"
-          className="h-9 w-9 shrink-0 rounded-[var(--pfm-radius-control,8px)] text-[var(--pfm-text-muted,#5d6b7c)] hover:bg-[var(--pfm-primary-soft,#e7f1fb)] hover:text-[var(--pfm-primary,#07539a)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+          className="h-9 w-9 shrink-0 rounded-[var(--pfm-radius-control,8px)] text-[var(--pfm-text-muted,#5d6b7c)] hover:bg-[var(--pfm-primary-soft,#e7f1fb)] hover:text-primary [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
           onClick={onRefresh}
           title={t('simulation2.toolbar.refresh')}
           aria-label={t('simulation2.toolbar.refresh')}
@@ -87,7 +87,7 @@ export function WorkbenchSecondaryActions({
               type="button"
               variant="ghost"
               size="icon"
-              className="h-11 min-h-11 w-11 min-w-11 shrink-0 rounded-[var(--pfm-radius-control,8px)] text-[var(--pfm-text-muted,#5d6b7c)] hover:bg-[var(--pfm-primary-soft,#e7f1fb)] hover:text-[var(--pfm-primary,#07539a)]"
+              className="h-11 min-h-11 w-11 min-w-11 shrink-0 rounded-[var(--pfm-radius-control,8px)] text-[var(--pfm-text-muted,#5d6b7c)] hover:bg-[var(--pfm-primary-soft,#e7f1fb)] hover:text-primary"
               title={menuLabel}
               aria-label={menuLabel}
             >

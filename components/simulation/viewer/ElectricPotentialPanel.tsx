@@ -103,7 +103,6 @@ export function ElectricPotentialPanel({
       !resultId
       || timestep === null
       || isRunning
-      || activeRequestRef.current !== null
       || (!isElectricPotentialActive && !hasSourceField)
     ) return;
 
@@ -111,6 +110,15 @@ export function ElectricPotentialPanel({
     const request = { paneIndex, resultId, timestep };
     if (isElectricPotentialActive) {
       onConversionStateChangeRef.current({ ...request, status: 'restore' });
+      return;
+    }
+    if (await requestCache.hasContentAsync(
+      resultId,
+      ELECTRIC_POTENTIAL_FIELD,
+      timestep,
+      true,
+    )) {
+      onConversionStateChangeRef.current({ ...request, status: 'activate-cached' });
       return;
     }
 
@@ -132,21 +140,9 @@ export function ElectricPotentialPanel({
       && currentIdentityRef.current.timestep === activeRequest.timestep
     );
     setIsRunning(true);
+    onConversionStateChangeRef.current({ ...request, status: 'processing' });
 
     try {
-      const hasCachedContent = await requestCache.hasContentAsync(
-        resultId,
-        ELECTRIC_POTENTIAL_FIELD,
-        timestep,
-        true,
-      );
-      if (!isCurrentRequest()) return;
-      if (hasCachedContent) {
-        onConversionStateChangeRef.current({ ...request, status: 'activate-cached' });
-        return;
-      }
-
-      onConversionStateChangeRef.current({ ...request, status: 'processing' });
       await runElectricPotentialAnalysis(resultId, timestep, {
         priority: 'high',
         signal: controller.signal,

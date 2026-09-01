@@ -6,6 +6,7 @@ import { Eye, EyeOff, Loader2, StopCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ResultExplorerPanel } from '@/components/simulation/results/ResultExplorerPanel';
 import { VtkResultViewer } from '@/components/simulation/viewer/VtkResultViewer';
+import type { VtkGridConfiguration } from '@/components/simulation/viewer/vtkGridPlaceholder';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import {
   clampVisualizationColumnSplitPercent,
@@ -34,10 +35,9 @@ interface ResultWorkspaceProps {
   hasSelectableResults?: boolean;
   actionsDisabled: boolean;
   selectedResultField: string | null;
-  visualizationPending: boolean;
+  initialGrid?: VtkGridConfiguration | null;
   onSelectedResultFieldChange: (field: string | null) => void;
   onSelectedResultDetailChange?: (detail: ResultDetail) => void;
-  onOpenResultVisualization: (result: ResultSummary, preferredField?: string | null) => void;
   onFirstTimestepLoaded?: () => void;
   showVisualization: boolean;
   visualizationResultId: string | null;
@@ -105,7 +105,7 @@ function ResultWorkspaceHeader({
       )}
     >
       <h2 className="flex min-w-0 items-center gap-2 text-sm font-semibold text-[var(--pfm-text,#132238)] [@media(max-height:536px)]:hidden">
-        <Eye className="h-4 w-4 text-[var(--pfm-primary,#07539a)]" />
+        <Eye className="h-4 w-4 text-primary" />
         <span className="inline max-sm:hidden">{t('simulation2.resultWorkspace.title')}</span>
         <span className="hidden max-sm:inline">{t('simulation2.resultWorkspace.shortTitle')}</span>
       </h2>
@@ -154,6 +154,7 @@ function ViewerBody({
   resultId,
   jobStatus,
   fieldName,
+  initialGrid,
   initialTimestep,
   fieldsAvailable,
   onFieldChange,
@@ -172,6 +173,7 @@ function ViewerBody({
   resultId: string | null;
   jobStatus: JobStatus | null;
   fieldName: string | null;
+  initialGrid?: VtkGridConfiguration | null;
   initialTimestep?: number | null;
   fieldsAvailable: string[];
   onFieldChange: (field: string | null) => void;
@@ -205,6 +207,7 @@ function ViewerBody({
       resultId={resultId}
       jobStatus={jobStatus}
       fieldName={fieldName}
+      initialGrid={initialGrid}
       initialTimestep={initialTimestep}
       fieldsAvailable={fieldsAvailable}
       onFieldChange={onFieldChange}
@@ -246,10 +249,9 @@ export function ResultWorkspace({
   hasSelectableResults = false,
   actionsDisabled,
   selectedResultField,
-  visualizationPending,
+  initialGrid = null,
   onSelectedResultFieldChange,
   onSelectedResultDetailChange,
-  onOpenResultVisualization,
   onFirstTimestepLoaded,
   showVisualization,
   visualizationResultId,
@@ -518,6 +520,7 @@ export function ResultWorkspace({
           resultId={visualizationResultId}
           jobStatus={visualizationJobStatus}
           fieldName={paneFieldName}
+          initialGrid={initialGrid}
           initialTimestep={visualizationPaneTimesteps[paneIndex] ?? null}
           fieldsAvailable={fieldsAvailable}
           onFieldChange={field => {
@@ -658,12 +661,9 @@ export function ResultWorkspace({
           initialDetail={selectedResultDetail}
           requestResultDetail={requestResultDetail}
           hasSelectableResults={hasSelectableResults}
-          actionsDisabled={actionsDisabled}
           selectedField={selectedResultField}
-          visualizationPending={visualizationPending}
           onSelectedFieldChange={onSelectedResultFieldChange}
           onDetailChange={onSelectedResultDetailChange}
-          onOpenVisualization={onOpenResultVisualization}
         />
       )}
 

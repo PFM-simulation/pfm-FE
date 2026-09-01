@@ -4,7 +4,7 @@
 
 `pfm-FE` 저장소에는 애플리케이션 데이터베이스, ORM, migration 또는 persistence entity가 없다. MySQL을 포함한 PFM 도메인 영속성은 별도 PFM API 서버가 소유하며 이 저장소는 HTTP DTO만 소비한다.
 
-따라서 이 문서에 frontend가 소유하지 않는 `users`, `simulations`, `jobs`, `results` 등의 table/column을 복제하지 않는다. Backend의 공개 계약은 [외부 API 서버 명세](../../.codex/ref_docs/API_specification.md)를 참고하며 DB schema 자체는 backend 저장소의 migration/schema 문서가 source of truth다.
+따라서 이 문서에 frontend가 소유하지 않는 `users`, `simulations`, `jobs`, `results` 등의 table/column을 복제하지 않는다. Backend의 공개 계약은 [외부 API 서버 명세](../../.codex/ref_docs/specification.md)를 참고하며 DB schema 자체는 backend 저장소의 migration/schema 문서가 source of truth다.
 
 ## DB table inventory
 
@@ -20,7 +20,7 @@
 | Access/refresh token | PFM auth service | browser `sessionStorage` | 실제 값 로그/문서/응답 예시에 노출 금지 |
 | Chat/session/simulation/job/result | PFM API server | 화면 state/query cache | API response 원본을 장기 저장하지 않음 |
 | Job 로그 section | Lab `simulation.log` / PFM API server | Job UUID별 탭 memory `Map`; stable `section_id` 본문/cursor/revision cache + 오래된 0부터 최신 방향으로 증가하는 index mapping + ready/empty snapshot flag | Ready cache의 cursor append와 원문 또는 확인된 0줄 empty 상태만 표시하며 reset 때 폐기하고 새로고침 시 소멸; browser storage와 DB에는 쓰지 않음 |
-| CMS content/asset metadata | PFM API server | 화면 state/query cache | `public/`는 사용자 업로드 DB가 아님 |
+| CMS content/asset metadata | PFM API server | 화면/form state와 query cache | `professor` singleton, ordered `emeritus.profiles[]`, Member/Alumni record와 asset ID를 저장하며 `public/`는 사용자 업로드 DB가 아님 |
 | Feedback form/column/row | PFM API server | 화면 state/query cache | soft delete는 backend가 수행 |
 | Manual/chat draft | browser `sessionStorage` | Zustand persisted state | 탭 범위이며 server entity가 아님 |
 | VTK content | PFM/Lab result storage | browser memory LRU + IndexedDB | localStorage에는 payload를 쓰지 않음 |
@@ -248,8 +248,8 @@ Frontend browser storage에는 관계형 FK가 없다. 논리 관계만 다음�
 
 | From | To | Cardinality | Delete behavior | Notes |
 | --- | --- | --- | --- | --- |
-| chat draft key | PFM chat session ID | 0..1 draft / session | session delete 시 UI가 draft 정리 | DB FK 아님 |
-| parameter draft key | PFM simulation ID | 0..1 draft / simulation | save/delete/select flow에서 정리 | DB FK 아님 |
+| chat draft key | PFM chat session ID | 0..1 draft / session | soft/hard session delete 성공 시 UI가 draft 정리 | DB FK 아님 |
+| parameter draft key | PFM simulation ID | 0..1 draft / simulation | save 또는 soft/hard session delete 성공 시 정리 | DB FK 아님 |
 | uncertain Job marker | PFM simulation ID | 0..1 marker / simulation | reconciliation 후 제거 | 성공 resource 아님 |
 | recent file | simulation/result/file ID | 최대 1개 global recent item | 새 item으로 교체 | 참조 무결성 없음 |
 

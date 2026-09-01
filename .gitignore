@@ -115,5 +115,4 @@ et --hard *
 *.tmp
 
 .vercel
-
-.test_acc_info
+.DS.Store

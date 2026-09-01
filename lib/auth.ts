@@ -9,7 +9,6 @@ import {
   invalidateAuthRefreshSession,
 } from './apiClient';
 import type { ApiRequestOptions, RefreshResponse } from './apiClient';
-import type { UserRole, UserStatus } from './api/accountTypes';
 import { authTokenStorage } from './authTokenStorage';
 import { notifyAuthSessionLost, resetAuthSessionLoss } from './authSessionEvents';
 import type { AuthSessionLossReason } from './authSessionEvents';
@@ -24,8 +23,6 @@ export interface LoginRequest {
   password: string;
 }
 
-export type { UserRole, UserStatus } from './api/accountTypes';
-
 export interface AuthUser {
   userId: string;
   loginId: string;
@@ -33,9 +30,9 @@ export interface AuthUser {
   emailVerified: boolean;
   emailVerifiedAt: string | null;
   name: string;
-  role: UserRole;
-  status: UserStatus;
-  organization: string | null;
+  role: string;
+  status: string;
+  organization?: string | null;
 }
 
 export interface LoginResponse {
@@ -245,9 +242,8 @@ export async function logout() {
   const currentPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
   const accessToken = getAccessToken();
   const refreshToken = getRefreshToken();
-  // Start best-effort server logout with the current credentials, then close
-  // the local session in the same tick. A refresh response that was already in
-  // flight can no longer restore credentials after this boundary.
+  // 현재 credential snapshot으로 서버/시각화 정리를 시작한 뒤 같은 tick에서
+  // 로컬 세션을 닫는다. 이미 진행 중인 refresh 응답도 이후 token을 복원할 수 없다.
   const serverLogout = authFetch(
     '/api/v1/auth/logout',
     {

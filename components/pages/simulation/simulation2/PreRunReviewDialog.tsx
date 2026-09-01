@@ -2,6 +2,7 @@
 
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ComponentProps,
@@ -38,6 +39,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import type { NodeCpuUsageItem } from '@/lib/api/nodeMonitoring';
 
 const MPI_NODE_OPTIONS = Array.from(
   { length: 30 },
@@ -71,6 +73,10 @@ interface PreRunReviewDialogProps {
   thermodynamicDatabases?: string[];
   isLoadingThermodynamicDatabases?: boolean;
   thermodynamicDatabaseError?: string | null;
+  canViewNodeCpuUsage?: boolean;
+  nodeCpuUsageItems?: NodeCpuUsageItem[];
+  isLoadingNodeCpuUsage?: boolean;
+  isNodeCpuUsageError?: boolean;
   /**
    * 파라미터 편집 화면과 공유하는 TDB 선택값. 선택 상태는 상위가 소유하므로 이 dialog 를
    * 다시 열어도 앞서 고른 파일명이 유지된다. `null` 이면 선택 case 기본 TDB를 사용한다.
@@ -90,6 +96,65 @@ function isValidMpiSlot(value: string): boolean {
   return Number.isSafeInteger(slot) && slot >= 1;
 }
 
+function formatNodeCpuUsage(value: number | null | undefined, locale: string): string | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+
+  return `${value.toLocaleString(locale, {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })}%`;
+}
+
+function NodeOptionLabel({
+  node,
+  cpuUsagePercent,
+  locale,
+  showCpuUsage,
+  isLoading,
+  usageLabel,
+  loadingLabel,
+  unavailableLabel,
+}: {
+  node: string;
+  cpuUsagePercent: number | null | undefined;
+  locale: string;
+  showCpuUsage: boolean;
+  isLoading: boolean;
+  usageLabel: string;
+  loadingLabel: string;
+  unavailableLabel: string;
+}) {
+  const formattedUsage = formatNodeCpuUsage(cpuUsagePercent, locale);
+  const usageText = formattedUsage ?? (isLoading ? '…' : '—');
+  const accessibleUsageText = formattedUsage
+    ? `${usageLabel}: ${formattedUsage}`
+    : isLoading
+      ? loadingLabel
+      : unavailableLabel;
+  const usageTone = formattedUsage === null
+    ? 'border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-inset,#eef3f8)] text-[var(--pfm-text-muted,#5d6b7c)]'
+    : Number(cpuUsagePercent) >= 90
+      ? 'border-[color:color-mix(in_srgb,var(--pfm-status-danger,#b23b47)_30%,transparent)] bg-[var(--pfm-status-danger-soft,#fff0f1)] text-[var(--pfm-status-danger,#b23b47)]'
+      : Number(cpuUsagePercent) >= 70
+        ? 'border-[color:color-mix(in_srgb,var(--pfm-status-warning,#a15c07)_30%,transparent)] bg-[var(--pfm-status-warning-soft,#fef3c7)] text-[var(--pfm-status-warning,#a15c07)]'
+        : 'border-[color:color-mix(in_srgb,var(--pfm-status-info,#1170bd)_30%,transparent)] bg-[var(--pfm-status-info-soft,#e8f2fc)] text-[var(--pfm-status-info,#1170bd)]';
+
+  return (
+    <span className="flex w-full min-w-0 items-center justify-between gap-3">
+      <span className="truncate font-mono">{node}</span>
+      {showCpuUsage && (
+        <span
+          aria-label={accessibleUsageText}
+          title={accessibleUsageText}
+          className={`inline-flex min-w-14 shrink-0 justify-center rounded-full border px-2 py-0.5 text-xs font-semibold tabular-nums ${usageTone}`}
+        >
+          {usageText}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function ReviewRow({
   icon: Icon,
   label,
@@ -101,7 +166,7 @@ function ReviewRow({
 }) {
   return (
     <div className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2 gap-y-0.5 rounded-[var(--pfm-radius-control,0.5rem)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-3 py-2.5">
-      <Icon className="mt-0.5 h-4 w-4 text-[var(--pfm-primary,#07539a)]" aria-hidden="true" />
+      <Icon className="mt-0.5 h-4 w-4 text-primary" aria-hidden="true" />
       <div className="min-w-0">
         <dt className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--pfm-text-muted,#5d6b7c)]">{label}</dt>
         <dd className="mt-0.5 break-words text-sm font-medium text-[var(--pfm-text,#132238)]">{value}</dd>
@@ -122,19 +187,28 @@ export function PreRunReviewDialog({
   thermodynamicDatabases = [],
   isLoadingThermodynamicDatabases = false,
   thermodynamicDatabaseError = null,
+  canViewNodeCpuUsage = false,
+  nodeCpuUsageItems = [],
+  isLoadingNodeCpuUsage = false,
+  isNodeCpuUsageError = false,
   tdbFile = null,
   onTdbFileChange,
   onOpenChange,
   onConfirm,
   onCloseAutoFocus,
 }: PreRunReviewDialogProps) {
-  const { t } = useOptionalLanguage();
+  const { language, t } = useOptionalLanguage();
+  const locale = language === 'ko' ? 'ko-KR' : 'en-US';
   const [jobTitle, setJobTitle] = useState(() => simulationTitle.slice(0, 200));
   const [jobDescription, setJobDescription] = useState('');
   const [mpiNodeRows, setMpiNodeRows] = useState<MpiNodeRow[]>([]);
   const [showMpiValidationErrors, setShowMpiValidationErrors] = useState(false);
   const nextMpiRowIdRef = useRef(1);
   const wasOpenRef = useRef(open);
+  const nodeCpuUsageByName = useMemo(
+    () => new Map(nodeCpuUsageItems.map(node => [node.node, node.cpuUsagePercent])),
+    [nodeCpuUsageItems],
+  );
 
   useEffect(() => {
     if (open && !wasOpenRef.current) {
@@ -215,7 +289,7 @@ export function PreRunReviewDialog({
             >
               <div className="flex items-start gap-2.5">
                 <BookOpenText
-                  className="mt-0.5 h-4 w-4 shrink-0 text-[var(--pfm-primary,#07539a)]"
+                  className="mt-0.5 h-4 w-4 shrink-0 text-primary"
                   aria-hidden="true"
                 />
                 <div>
@@ -283,7 +357,7 @@ export function PreRunReviewDialog({
             >
               <div className="flex items-start gap-2.5">
                 <Database
-                  className="mt-0.5 h-4 w-4 shrink-0 text-[var(--pfm-primary,#07539a)]"
+                  className="mt-0.5 h-4 w-4 shrink-0 text-primary"
                   aria-hidden="true"
                 />
                 <div>
@@ -369,20 +443,43 @@ export function PreRunReviewDialog({
                           >
                             <SelectTrigger
                               id={`run-job-mpi-node-${row.id}`}
-                              className="border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)]"
+                              aria-describedby="run-job-mpi-nodes-help"
+                              className="border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] [&>span:first-child]:flex [&>span:first-child]:w-full"
                             >
-                              <SelectValue />
+                              <SelectValue>
+                                <NodeOptionLabel
+                                  node={row.node}
+                                  cpuUsagePercent={nodeCpuUsageByName.get(row.node)}
+                                  locale={locale}
+                                  showCpuUsage={canViewNodeCpuUsage}
+                                  isLoading={isLoadingNodeCpuUsage}
+                                  usageLabel={t('simulation2.runReview.mpiNodeCpuUsage')}
+                                  loadingLabel={t('simulation2.runReview.mpiNodeCpuUsageLoading')}
+                                  unavailableLabel={t('simulation2.runReview.mpiNodeCpuUsageUnavailable')}
+                                />
+                              </SelectValue>
                             </SelectTrigger>
-                            <SelectContent>
+                            <SelectContent className="min-w-[var(--radix-select-trigger-width)]">
                               {MPI_NODE_OPTIONS.map(node => (
                                 <SelectItem
                                   key={node}
                                   value={node}
+                                  textValue={node}
+                                  className="pr-2 [&>span:last-child]:w-full"
                                   disabled={mpiNodeRows.some(
                                     otherRow => otherRow.id !== row.id && otherRow.node === node,
                                   )}
                                 >
-                                  {node}
+                                  <NodeOptionLabel
+                                    node={node}
+                                    cpuUsagePercent={nodeCpuUsageByName.get(node)}
+                                    locale={locale}
+                                    showCpuUsage={canViewNodeCpuUsage}
+                                    isLoading={isLoadingNodeCpuUsage}
+                                    usageLabel={t('simulation2.runReview.mpiNodeCpuUsage')}
+                                    loadingLabel={t('simulation2.runReview.mpiNodeCpuUsageLoading')}
+                                    unavailableLabel={t('simulation2.runReview.mpiNodeCpuUsageUnavailable')}
+                                  />
                                 </SelectItem>
                               ))}
                             </SelectContent>
@@ -434,7 +531,13 @@ export function PreRunReviewDialog({
                   })}
 
                   <p id="run-job-mpi-nodes-help" className="text-xs text-[var(--pfm-text-muted,#5d6b7c)]">
-                    {t('simulation2.runReview.mpiNodesHelp')}
+                    {isNodeCpuUsageError && canViewNodeCpuUsage
+                      ? t('simulation2.runReview.mpiNodeCpuUsageError')
+                      : isLoadingNodeCpuUsage && canViewNodeCpuUsage
+                        ? t('simulation2.runReview.mpiNodeCpuUsageLoading')
+                        : canViewNodeCpuUsage
+                          ? t('simulation2.runReview.mpiNodesUsageHelp')
+                          : t('simulation2.runReview.mpiNodesHelp')}
                   </p>
                 </div>
               </div>

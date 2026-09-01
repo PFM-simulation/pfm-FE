@@ -36,14 +36,16 @@
 
 ### 공개 사이트/CMS
 
-- `components/pages/public/**`: route 단위 공개 화면
-- `components/public-site/**`: carousel, research template, member modal처럼 여러 공개 화면에서 재사용하는 표현
+- `components/pages/public/**`: route 단위 공개 화면과 `ProfessorProfile`/`EmeritusProfessorProfile` 교수 profile 표현
+- `components/public-site/**`: carousel, research template, member modal과 `peopleCategories.ts`처럼 여러 공개 화면에서 재사용하는 표현·People category mapping
 - `components/pages/board/**`: CMS notice/gallery 목록·상세·편집과 edit guard
-- `components/pages/cms/**`: CMS page/record/asset 편집 전용 UI. `useCmsAssetDelete`가 삭제 target, 동기 lock, mutation과 cache 정리를 소유
+- `components/pages/cms/**`: CMS page/record/asset 편집 전용 UI. `FacultyProfileEditor`와 `EmeritusFacultyProfileEditor`가 교수·명예교수 field 경계를 분리하고, `EditEmeritusProfessorPage`가 명예교수 한 명의 등록·수정을 조립한다. `useCmsAssetDelete`는 asset 삭제 target, 동기 lock, mutation과 cache 정리를 소유
 - `components/cms/CmsImage.tsx`: CMS asset URL 표현 경계
 - `lib/contactEmailClient.ts`: 공개 문의 form의 EmailJS 설정, SDK 호출과 provider 실패 매핑 경계
 
 Public CMS read와 Admin write의 endpoint/DTO adapter는 `lib/api/cms.ts`가 소유한다. 전체 record/asset pagination의 page shape·ID 검증, first-page confirmation, 제한된 consistency 재순회와 incomplete 오류 매핑은 `lib/api/cmsStableTraversal.ts`가 소유한다. CMS DTO의 `data`는 backend가 resource별 JSON을 보존하므로 API 계층에서는 generic record이며, 각 화면이 자신의 view model로 좁힌다.
+
+People profile 표현 컴포넌트는 조회나 저장을 소유하지 않고 좁혀진 프로필 view model만 렌더한다. `ProfessorPage`는 `professor` page의 단일 객체를 전달하고 `EmeritusPage`는 `emeritus.content.profiles[]`를 배열 순서대로 `EmeritusProfessorProfile`에 전달한다. 명예교수 wrapper와 editor는 `experience`를 렌더링하거나 편집하지 않으며 나머지 교수 profile field를 유지한다. 관리자 faculty editor는 알려진 필드만 갱신하고 원본 object의 알 수 없는 JSON field를 보존한다. Member와 Alumni category는 영문 wire value를 유지하며 번역된 label은 화면 경계에서만 계산한다.
 
 ### 인증과 관리자
 
@@ -52,6 +54,8 @@ Public CMS read와 Admin write의 endpoint/DTO adapter는 `lib/api/cms.ts`가 �
 - `lib/authRedirect.ts`: 로그인 화면과 보호 route guard가 공유하는 안전한 내부 `next` 계산과 이동
 - `components/pages/simulation/simulation2/pfmAuthGate.tsx`: verified PFM route guard
 - `hooks/useCmsAdminUser.ts`: CMS edit route의 8초 admin 확인
+- `components/pages/admin/AdminPage2.tsx`: CMS page/member/alumni/popup 목록과 편집 화면 전환. `/cmsl20043?tab=cms-content`의 명예교수 하위 탭은 `emeritus.profiles[]`를 공개 순서대로 보여주고 신규 등록, 개별 수정·삭제, 순서 변경으로 진입시킨다.
+- `components/pages/cms/EditEmeritusProfessorPage.tsx`: 명예교수 한 명의 등록·수정 form. 경력을 제외하는 `EmeritusFacultyProfileEditor`와 asset picker를 조립하고, 기존 page/profile의 알 수 없는 JSON field를 보존한 채 전체 ordered `profiles[]`를 저장한다.
 - `components/pages/admin/AdminPage3.tsx`: admin query/mutation 조립과 tab URL state. Simulations tab은 기본적으로 전체 폭 목록만 렌더링하고, URL `simulationId` 선택이 있을 때 Simulation/Job/Result 상세 모달과 Result metadata/field/file catalog를 연결
 - `components/pages/admin/adminSimulationsPanel.tsx`: Simulation filter·페이지네이션·요약 목록을 표현하고 명시적인 상세 보기 intent만 page 경계로 전달
 - `components/pages/admin/adminSimulationDetailPanel.tsx`: 선택 Simulation의 읽기 전용 metadata와 Job/Result panel을 상세 모달 body 안에서 조립
@@ -94,20 +98,22 @@ Simulation2Page
 
 | 모듈 | 소유 책임 |
 | --- | --- |
-| `Simulation2Page.tsx` | 선택된 session/simulation/job/result와 direct viewer를 하나의 workflow로 조정하고, 좌측 Simulation/Job 선택 또는 Result 탭 진입 시 대상 completed Result를 조회해 viewer view state에 반영한다. Visualization Result 후보와 명시 선택은 공유 Result snapshot에서 파생하며 현재 session·Simulation identity로 범위를 제한한다. Job 로그의 명시 선택은 Result/monitor 선택과 분리한다 |
-| `WorkbenchTabs.tsx` | Chat/Parameters/Results 최상위 탭과 Results 2차 내비게이션의 조립·접근성 경계를 소유한다. Results에서는 1차 inset rail, 한 단계 밝은 2차 rail, 흰 content surface의 3단 표면을 사용하며 활성 1차 탭은 2차 rail에, 활성 2차 탭은 하위 content에 같은 색과 곡면으로 연결한다. Parameters의 category 내비게이션 배치는 `ParametersWorkbenchView`에 위임한다 |
+| `Simulation2Page.tsx` | 선택된 session/simulation/job/result와 direct viewer를 하나의 workflow로 조정한다. URL session 복원에서는 linked Simulation을 Job 목록 조회 identity로 먼저 연결하되, 같은 generation의 Job snapshot이 준비될 때까지 실행 stage와 오류를 공개하지 않고 최종 상태를 한 번에 반영한다. 좌측 Simulation/Job 선택 또는 Result 탭 진입 시 대상 completed Result를 조회해 viewer view state에 반영한다. Visualization Result 후보와 명시 선택은 공유 Result snapshot에서 파생하며 현재 session·Simulation identity로 범위를 제한한다. Job 로그의 명시 선택은 Result/monitor 선택과 분리한다 |
+| `WorkbenchTabs.tsx` | Chat/Parameters/Results 최상위 탭과 Results 2차 내비게이션의 조립·접근성 경계를 소유한다. 선택 세션의 API `SimulationStatus`가 있으면 Results label 옆에 session 행과 동일한 status dot을 표시한다. Results 공용 footer에는 현재 Job이 취소 가능할 때 `중단` action을 Run 바로 왼쪽에 표시한다. Results에서는 1차 inset rail, 한 단계 밝은 2차 rail, 흰 content surface의 3단 표면을 사용하며 활성 1차 탭은 2차 rail에, 활성 2차 탭은 하위 content에 같은 색과 곡면으로 연결한다. Parameters의 category 내비게이션 배치는 `ParametersWorkbenchView`에 위임한다 |
 | `workflowTypes.ts` | 화면 workflow view model과 stage enum |
 | `workflowMappers.ts` | backend simulation/job status를 workflow로 변환 |
 | `workflowHelpers.ts` | 저장 가능 조건, error/warning 표시 모델, HTTP monitor polling/backoff 상수 |
 | `chatMessageState.ts` | API message DTO를 UI message view model로 변환하고 authoritative snapshot과 optimistic message를 server/client identity로 병합 |
 | `useChatMessageOperations.ts` | session별 `{clientMessageId, phase, knownServerMessageIds}` operation과 authoritative pending session 집합을 소유하고 draft/message reconciliation을 수행 |
-| `useChatSessions.ts` | sidebar session 목록, pagination과 단건 mutation reconciliation의 단일 조회 owner. 외부 refresh/invalidation은 현재 표시 page를 재검증하고 검색 조건 전환만 page 1로 초기화한다 |
-| `useBulkChatSessionDeletion.ts` | 다중 삭제 modal 전용 session page 조회와 단건 DELETE의 순차 조합을 소유한다. 삭제를 자동 재시도하거나 병렬화하지 않고 session별 성공·실패 및 진행 상태를 내부 service result로 집계한 뒤 modal 목록을 한 번 재검증 |
+| `useChatSessions.ts` | sidebar session 목록, pagination과 삭제 방식이 명시된 단건 mutation reconciliation의 단일 조회 owner. 외부 refresh/invalidation은 현재 표시 page를 재검증하고 검색 조건 전환만 page 1로 초기화한다 |
+| `useBulkChatSessionDeletion.ts` | 다중 삭제 modal 전용 session page 조회와 동일 `soft|hard` 방식의 단건 DELETE 순차 조합을 소유한다. 삭제를 자동 재시도하거나 병렬화하지 않고 session별 성공·실패 및 진행 상태를 내부 service result로 집계한 뒤 modal 목록을 한 번 재검증 |
 | `useSimulationList.ts` | sidebar용 simulation summary catalog와 pagination의 단일 조회 owner. Optional `status` query를 모든 page에 적용하고 다른 상태가 섞인 응답은 게시하지 않음 |
-| `useSimulationJobResults.ts` | 선택 simulation의 Job/Result 목록 단일 owner. Active simulation 선택에서는 초기 Result 조회를 생략하고, Job 복원·목록 UI가 같은 Job snapshot을 사용하며, terminal availability는 같은 Result snapshot에서 현재 Job ID에 속한 completed Result로만 판정 |
+| `useSimulationJobResults.ts` | 선택 simulation의 Job/Result 목록 단일 owner. Active simulation 선택에서는 초기 Result 조회를 생략하고, Job 복원·목록 UI가 같은 generation-scoped Job snapshot을 사용한다. 초기 복원 중 Job 조회가 실패하면 부분 Simulation 상태를 최종 실행 상태로 낮추지 않고 오류 snapshot을 유지하며 명시적 refresh가 같은 owner에서 복원을 재개한다. Terminal availability는 같은 Result snapshot에서 현재 Job ID에 속한 completed Result로만 판정 |
 | `useJobMonitorSession.ts` | 3초마다 Job events `sync=true` 후 detail `sync=false`를 읽는 연속 HTTP polling, terminal bounded convergence, cleanup과 stale response 방지 |
-| `SimulationTreeSidebar.tsx` | session 아래 Simulation/Job 선택과 completed Result 열기 intent를 page에 전달하고 다중 삭제 modal 진입 버튼을 조립한다. 새로고침·새 세션 control 아래의 색상 status dropdown은 `useSimulationList`의 서버 필터 결과와 `linkedSimulationId`를 결합해 현재 page session을 필터링·정렬한다. API endpoint와 삭제/VTK request lifecycle은 직접 소유하지 않는다 |
-| `BulkSessionDeleteDialog.tsx` | sidebar와 분리된 page 목록에서 checkbox 선택을 page 간 보존하고, 선택 목록 재확인과 exact `삭제` 입력을 요구하는 2단계 modal UI를 소유한다. 삭제 진행 중에는 닫기와 재진입을 막고 일부 실패 시 실패 session과 사유를 남겨 명시적으로 다시 시도할 수 있게 함 |
+| `SimulationTreeSidebar.tsx` | session 아래 Simulation/Job 선택과 completed Result 열기 intent를 page에 전달하고 다중 삭제 modal 진입 버튼을 조립한다. 새로고침·새 세션 control 아래의 색상 status dropdown은 `useSimulationList`의 서버 필터 결과와 `linkedSimulationId`를 결합해 현재 page session을 필터링·정렬한다. Status filter와 session 행의 dot 색상은 `simulationStatusPresentation.ts`를 사용해 Results 탭과 동일하게 유지한다. API endpoint와 삭제/VTK request lifecycle은 직접 소유하지 않는다 |
+| `simulationStatusPresentation.ts` | API `SimulationStatus`별 filter control과 공용 status dot의 색상 class를 정의해 Sidebar와 Workbench tab의 표현 drift를 방지 |
+| `SessionDeletionTypeSelector.tsx` | 단일·다중 삭제 dialog가 공유하는 `soft` 표시 삭제와 `hard` 영구 삭제의 의미·선택 표현. API 호출과 삭제 lifecycle은 소유하지 않음 |
+| `BulkSessionDeleteDialog.tsx` | sidebar와 분리된 page 목록에서 checkbox 선택을 page 간 보존하고, 선택 집합 전체에 적용할 `soft|hard` 방식을 재확인하는 2단계 modal UI를 소유한다. `hard`만 exact `영구 삭제` 입력을 요구하며, 일부 실패 시 실패 session과 사유 및 선택 방식을 남겨 명시적으로 다시 시도할 수 있게 함 |
 | `ChatPanel.tsx` | chat message 입력/전송/feedback, assistant 응답 대기와 assistant message의 `pending|completed|failed` 상태를 표시. Composer는 현재 LLM message 요청 중에만 잠기며 active Job monitor의 loading 상태와 독립적으로 동작 |
 | `ContextPanelSection.tsx` | VS Code Explorer를 기준으로 한 우측 sidebar 전용 평면형 disclosure. 왼쪽 chevron, full-width section header, keyboard toggle과 `aria-expanded/controls`를 제공하고 닫힌 content도 mount한 채 `hidden`으로만 전환해 draft, 실행 요청과 VTK portal 상태를 보존한다. Stable preference key로 마지막 open 상태를 복원함 |
 | `ContextInformationDisclosure.tsx` | 우측 sidebar의 technical resource identity를 기본 비노출 상태로 유지하고, 비버튼 `i` 아이콘의 hover 또는 keyboard focus에서 접근 가능한 UUID 미리보기 tooltip으로 표시. Tooltip은 트리거부터 화살표 꼬리까지 끊기지 않는 pointer 영역을 가진 말풍선이며, 본문에서 UUID를 선택·복사하는 동안 hover/focus 상태를 유지한다 |
@@ -115,26 +121,26 @@ Simulation2Page
 | `InputFilePreviewDialog.tsx` | sidebar가 받은 동일한 input 원문을 별도 조회 없이 viewport 크기의 읽기 전용 modal로 확대한다. Dialog focus/Escape/복귀 경계와 local open state를 소유하고 원문 자동 줄바꿈, 내부 세로 scroll을 유지하며, 원문이 무효화되면 열린 modal을 닫는다 |
 | `ResultContextPanel.tsx` | Result 탐색 sidebar에서 공유 Result 목록을 compact disclosure로 표시한다. 중앙 Result Explorer 및 시각화 화면과 중복되는 결과 작업 action은 표시하지 않음 |
 | `WorkbenchBottomPanel.tsx` | main stage 폭을 그대로 사용하는 흰색 기반 범용 하단 tab surface. 제어/비제어 disclosure와 pointer·keyboard 세로 resize를 소유하고, 좌우 sidebar sash와 같은 inset 배경·grip·hover/focus 상태의 접근 가능한 가로 separator를 제공하며 닫힌 content도 mount한 채 `hidden` 처리 |
-| `JobLogConsolePanel.tsx` | 흰색 하단 panel에 hook의 과거→최신 로그 view model을 표시한다. Header에서 `JobLogTargetSelect`와 수동 새로고침을 제공하고, 맨 위 scroll에서 과거 50줄 window load를 요청한다. 과거 section이 하나씩 prepend될 때마다 직전 `scrollHeight`와 위치를 새 anchor로 갱신해 읽던 지점을 누적 보존한다. 아직 Lab Job ID 또는 첫 section이 없으면 정상 empty를 표시하고, 과거 로드만 실패하면 follow 상태와 분리된 overlay retry를 제공한다 |
+| `JobLogConsolePanel.tsx` | 흰색 하단 panel에 hook의 과거→최신 로그 view model을 표시한다. Header에서 `JobLogTargetSelect`와 수동 새로고침을 제공하고, 맨 위 scroll에서 과거 50줄 window load를 요청한다. 과거 section이 하나씩 prepend될 때마다 직전 `scrollHeight`와 위치를 새 anchor로 갱신해 읽던 지점을 누적 보존한다. 완결 section 전에는 recent-lines를 표시하고 아직 Lab Job ID 또는 로그가 없으면 정상 empty를 표시하며, 과거 로드만 실패하면 follow 상태와 분리된 overlay retry를 제공한다 |
 | `JobLogTargetSelect.tsx` | 현재 chat session의 공유 Job snapshot을 UI option으로 받아 자동 대상 또는 특정 Job 하나를 선택한다. Job 제목·번역된 status·짧은 UUID를 표시하고 keyboard/typeahead, compact touch trigger를 제공하며 API 조회와 Result/Job workflow selection은 수행하지 않는다 |
 | `jobLogSnapshotService.ts` | Count-stable 최신 section 후보, 마지막 UI 표시 section과 50줄 과거 window 조립을 소유한다. Runtime gap은 마지막 표시 index 다음부터 오름차순으로, 과거 window는 현재 최소 index부터 내림차순으로 읽으며 두 경로 모두 각 응답 직후 진행 callback을 보낸다. 과거 보강 실패는 이미 표시한 원문을 숨기지 않는 별도 `olderError` 결과로 반환한다 |
-| `useJobLog.ts` | `jobLogSnapshotService`와 exact section/count/cursor adapter를 조합하고, section별 single-flight/cancellation과 active Job의 요청 완료 기준 3초 cursor polling을 소유한다. Snapshot catch-up과 상단 과거 추가 로드의 진행 callback마다 `JobLogViewModel`을 다시 게시해 section 응답 단위로 화면에 반영한다. `has_more` backlog는 즉시 drain하고 reset·completion·non-append event·cursor 이상은 strict snapshot으로 복구하며 내부 view model과 현재/과거 오류 상태를 분리해 UI에 전달한다 |
+| `useJobLog.ts` | `jobLogSnapshotService`와 exact recent-lines/section/count/cursor adapter를 조합하고, section별 single-flight/cancellation과 active Job의 요청 완료 기준 3초 polling을 소유한다. 완결 section이 없으면 recent-lines를 view model로 변환한다. Snapshot catch-up과 상단 과거 추가 로드의 진행 callback마다 `JobLogViewModel`을 다시 게시해 section 응답 단위로 화면에 반영한다. `has_more` backlog는 즉시 drain하고 reset·completion·non-append event·cursor 이상은 strict snapshot으로 복구하며 내부 view model과 현재/과거 오류 상태를 분리해 UI에 전달한다 |
 | `jobLogMemoryCache.ts` | Job UUID별 탭 memory cache. Stable `section_id`별 본문/cursor/revision과 `0`에서 최신 방향으로 증가하는 stable section index, API가 확인한 전체 section 수, UI에 연속적으로 게시한 최신 index와 snapshot ready 상태를 분리한다. Target 최신 index까지 도달하기 전에는 cursor를 노출하지 않는다. Append batch는 표시된 최신 index의 원문 끝에 선행 newline을 유지해 원자적으로 이어붙이고 낮은 revision은 무시한다 |
 | `workbenchPreferencesStorage.ts` | 구조적 disclosure의 stable key와 version 1 `localStorage` schema를 소유한다. UI component에는 boolean read/write 계약만 제공하며 malformed payload·storage 제한은 기본값으로 안전하게 낮춤 |
 | `usePersistentWorkbenchDisclosure.ts` | hydration 뒤 저장된 open 값을 복원하고 이후 사용자 disclosure 변경을 storage adapter에 반영하는 표현 상태 hook |
 | `WorkbenchActionErrorPopup.tsx` | 파라미터 저장·실행을 포함한 workbench action 오류를 ContextPanel 밖의 viewport 우측 하단에 표시하고, 상세 원인과 접근 가능한 닫기 action을 제공. 팝업 높이는 `min(26rem, 50dvh)`로 제한하며 제목·닫기 action은 고정하고 긴 메시지·상세 영역만 내부 scroll한다. Runtime parameter literal은 표시하지 않음 |
 | `feedbackPromptDeferralStorage.ts` | `나중에`를 선택한 terminal Job ID를 현재 로그인 세션 식별자와 함께 browser storage에 기록하고 팝업 표시 전 조회하는 feature storage adapter |
 | `VisualizationContextPanel.tsx` | Result UUID를 기본적으로 숨기고 `i` 아이콘 hover/focus 미리보기에서만 표시하며, 상태/필드/화면 분할/타임스텝 이동/전기화학 전위/뷰어 도구를 각각 독립 disclosure로 조립. 결과 실행 action은 표시하지 않고, VTK tool/timestep portal target은 disclosure가 닫혀도 mount를 유지 |
-| `VisualizationResultSelector.tsx` | 공유 completed Result option을 Job 제목·짧은 Result UUID·생성 시각으로 표시한다. 비활성 viewer에서는 선택한 Result 열기, 활성 viewer에서는 현재 source와 다른 Result의 명시적 교체 action을 제공하되 dropdown 변경만으로 viewer나 Result Explorer 선택을 변경하지 않는다 |
-| `ParametersWorkbenchView.tsx` | Parameters의 좌측 category navigation rail, 독립적으로 scroll되는 editor 본문과 고정 하단 action bar를 조립한다. Desktop rail은 10rem 폭을 사용하고 compact 화면에서는 본문 위 행으로 전환한다. 하단 bar는 파라미터 저장 버튼을 실행 버튼 바로 왼쪽에 배치하고 각 action의 disabled 사유를 연결해, 긴 parameter 목록의 scroll 위치와 무관하게 저장과 실행을 제공한다 |
+| `VisualizationResultSelector.tsx` | 공유 completed Result option을 Job 제목·짧은 Result UUID·생성 시각으로 표시한다. Action button은 비활성 viewer에서 선택 Result를 열고 활성 viewer에서 현재 시각화를 닫는다. Dropdown 변경만으로 viewer나 Result Explorer 선택을 변경하지 않으며, Result 전환은 닫기 후 열기의 두 단계로 수행한다 |
+| `ParametersWorkbenchView.tsx` | Parameters의 좌측 category navigation rail, 독립적으로 scroll되는 editor 본문과 고정 하단 action bar를 조립한다. Desktop rail은 10rem 폭을 사용하고 compact 화면에서는 본문 위 행으로 전환한다. 하단 bar는 파라미터 저장 버튼과 disabled 사유를 제공해 긴 parameter 목록의 scroll 위치와 무관하게 저장할 수 있게 한다 |
 | `ParameterSectionTabs.tsx` | Input setup과 동적 parameter category의 2차 tablist를 조립한다. 각 item은 순번 대신 섹션 의미를 대표하는 아이콘과 텍스트 label을 함께 표시한다. Desktop에서는 DOM/Map 순서를 유지한 채 좌측 rail의 두 열에 균등 배치하고 최소 행 높이와 rail 내부 세로 scroll로 trigger 간 침범을 막는다. Compact 화면에서는 본문 위의 한 행 가로 scroll tablist로 전환하며, orientation에 맞는 keyboard 탐색과 wheel 경계를 소유한다 |
 | `ParameterPanel.tsx` | API ordered parameter를 동적 12-category Map으로 구성하고 선택한 category panel만 렌더링하되 내부 phase count `NPHAT`는 숨기는 manual parameter editor. `ParametersWorkbenchView`가 제공하는 좌측 2열 하위 tablist와 형제 관계를 이루며 본문은 card/max-width shell 없이 rail을 제외한 main stage 폭을 사용한다. Category 선택은 parameter/API 값과 분리된 local UI state다. 현재 Job status가 정확히 `running`인 동안만 parameter 편집·파일 가져오기·PyCalphad 재계산·저장을 잠그며, Job이 없거나 `submitted|pending|completed|failed|cancelled`이면 편집을 허용한다. 본문 하단에는 저장 action이나 생성 input 미리보기를 렌더링하지 않는다 |
 | `HistoricalExperimentImportDialog.tsx` + `useHistoricalJobInputSelection.ts` | Dialog는 표현과 사용자 intent만 소유하고 hook은 동일 open generation 아래 Job 목록·선택·미리보기·import와 stale completion 차단을 소유 |
 | `parameterCategories.ts` | field inventory 없이 12개 category metadata와 canonical input family 분류를 제공하고 API 응답마다 category Map을 재구성. 최신 dictionary의 anti-trapping·driving-force·nucleation-coordinate·grain-angle·legacy grid·termination·output-control family도 의미별 category로 분류하고, 별도 friendly-name Map으로 nullable label UX 보완 |
-| `simulationParameterMappers.ts` | canonical parameter DTO와 편집 view model 변환, input 변환 응답의 required exact `actualInputName` 보존·current source 대조, 선택 template runtime literal 반영, comma로 입력된 유효 `PH*` 개수에 따른 내부 `NPHAT` 동기화와 제한 없는 UI 확장 |
+| `simulationParameterMappers.ts` | canonical parameter DTO와 편집 view model 변환, input 변환 응답의 required exact `actualInputName` 보존·current source 대조, 선택 template runtime literal 반영, current dictionary가 제공한 `PH*` 행 안에서 comma 입력을 반영하고 내부 `NPHAT`를 동기화 |
 | `PreRunReviewDialog.tsx` | 제출 전 title/description/MPI/TDB 검토 view model |
-| `VisualizationWorkbenchView.tsx` | 중앙 Visualization의 상단 Result selector와 viewer/빈 상태를 조립한다. Selector는 viewer 활성 여부와 무관하게 유지하고 준비 중에는 열기·교체 action을 고유한 불러오기 취소 action으로 전환 |
-| `ResultWorkspace.tsx` | result와 viewer split layout을 조립하고 active viewer header에서 고유한 local 시각화 종료 action을 제공 |
+| `VisualizationWorkbenchView.tsx` | 중앙 Visualization의 상단 Result selector와 viewer/빈 상태를 조립한다. Selector action은 viewer가 닫혀 있으면 선택 Result를 열고, 열려 있으면 현재 viewer를 닫는 toggle로 동작한다. 준비 중에는 이 toggle을 고유한 불러오기 취소 action으로 전환하며, 첫 timestep 전에는 사용자 설정 Grid preview를 viewer surface에 표시 |
+| `ResultWorkspace.tsx` | result와 viewer split layout을 조립하고 active viewer header에서도 selector toggle과 같은 local 시각화 닫기 action을 제공. 사용자 설정 Grid를 각 VTK pane으로 전달해 timestep 0 렌더 전의 임시 actor 수명주기를 유지 |
 | `usePfmDraftStore.ts` | chat/recent file/uncertain create의 session draft |
 | `usePfmParameterDraftStore.ts` | manual parameter의 현재 탭 `sessionStorage` draft |
 
@@ -143,7 +149,7 @@ Parameter 입력 표기에서는 사용자 친화적인 `parameterName`을 label
 입력으로 합치는 UI는 해당 그룹의 `inputName` 전체를 API 응답 순서대로 표시하며 identity와
 편집값은 변경하지 않는다. 주기율표 기반 조성 입력도 같은 표기 계약을 따른다.
 
-`PfmWorkbenchLayout`은 global Header 아래의 가용 viewport를 border/radius/shadow 없는 edge-to-edge 화면으로 채운다. Desktop의 `SimulationTreeSidebar`는 main stage의 grid track이 아니라 왼쪽 위에 겹쳐지는 Workspace overlay이며 `/simulation2` 진입 시 기본으로 닫힌다. Command bar의 hamburger 또는 main stage 왼쪽 12px edge에 mouse pointer가 들어오면 열린다. Edge hover로 연 overlay만 pointer가 중앙 main stage로 이동하거나 session을 선택할 때 자동으로 닫히며, hamburger로 수동 연 overlay는 hamburger 재클릭 또는 `Escape` 전까지 유지한다. Overlay가 열려도 `mainStage(WorkbenchTabs)` 폭은 변하지 않는다. Overlay 폭은 240–512px 범위에서 조절할 수 있지만 open 여부와 폭을 browser preference로 저장하지 않는다. 우측 `ContextPanel`만 desktop grid track과 8px sash를 사용하고 최소 260px을 유지하며, 마지막 open 여부는 stable browser preference로 복원한다. Compact(`<=1279px`)에서는 좌·우 모두 기존 modal drawer 경계를 사용하고 layout mode 진입 시 닫는다.
+`PfmWorkbenchLayout`은 global Header 아래의 가용 viewport를 border/radius/shadow 없는 edge-to-edge 화면으로 채운다. Desktop의 `SimulationTreeSidebar`는 main stage보다 높은 z-index의 Workspace overlay이며 `/simulation2` 진입 시 기본으로 닫힌다. Command bar의 hamburger 또는 main stage 왼쪽 12px edge에 mouse pointer가 들어오면 열리고, `mainStage(WorkbenchTabs)`의 위치와 폭을 변경하지 않은 채 그 위를 동적으로 덮는다. 좌측 sidebar 자체에는 그림자를 적용하지 않는다. Edge hover로 연 overlay만 pointer가 중앙 main stage로 이동하거나 session을 선택할 때 자동으로 닫히며, hamburger로 수동 연 overlay는 hamburger 재클릭 또는 `Escape` 전까지 유지하고 command hamburger에 기존 hover style을 유지한다. Overlay 폭은 240–512px 범위에서 조절할 수 있지만 open 여부와 폭을 browser preference로 저장하지 않는다. 우측 `ContextPanel`만 desktop grid track과 8px sash를 사용하고 최소 260px을 유지하며, 마지막 open 여부는 stable browser preference로 복원한다. Compact(`<=1279px`)에서는 좌·우 모두 기존 modal drawer 경계를 사용하고 layout mode 진입 시 닫되, 좌측 drawer에는 그림자를 적용하지 않는다.
 
 Job 로그 panel은 `PfmWorkbenchLayout` 바깥이나 좌우 sidebar grid에 추가하지 않고 `mainStage`의
 `WorkbenchTabs` 바로 아래 형제 요소로 둔다. 따라서 Workspace overlay의 open/resize와 관계없이 현재
@@ -162,28 +168,28 @@ Desktop pointer resize의 중앙 snap은 grid에 참여하는 우측 `ContextPan
 
 Chat과 Parameters 화면은 별도의 고정 `max-width`나 외곽 card shell을 두지 않고 중앙 영역 전체 폭으로 확장한다. Chat 메시지와 입력 frame, Parameters 편집 본문은 각각 viewport 기반 `clamp()` 내부 gutter를 사용한다.
 
-`WorkflowState`는 server entity가 아니라 UI view model이다. API response를 그대로 store에 장기 복제하지 않고, 현재 화면을 그리는 데 필요한 id/status/progress/error와 사용자가 편집 중인 값만 유지한다. `visualizableResultId`는 열 수 있는 최신 Result, `visualizationResultId`는 현재 렌더링할 Result source로 의미를 분리하며 둘 다 backend Result UUID다. Visualization selector의 draft Result ID는 이 둘과 별도의 page local UI state이며 명시적 열기·교체 전에는 viewer source를 바꾸지 않는다. 별도 visualization/session ID는 생성하거나 복제하지 않는다. Result 목록처럼 여러 영역이 소비하는 server data는 resource owner의 동일 snapshot을 전달하며, page가 같은 목록을 별도로 다시 조회하지 않는다. Result detail은 page가 `resultId`별 in-flight request와 현재 선택 snapshot을 소유하고 Result Explorer와 visualization 진입 경로에 전달하며, 선택 generation이 바뀐 stale 응답은 폐기한다.
+`WorkflowState`는 server entity가 아니라 UI view model이다. API response를 그대로 store에 장기 복제하지 않고, 현재 화면을 그리는 데 필요한 id/status/progress/error와 사용자가 편집 중인 값만 유지한다. `visualizableResultId`는 열 수 있는 최신 Result, `visualizationResultId`는 현재 렌더링할 Result source로 의미를 분리하며 둘 다 backend Result UUID다. Visualization selector의 draft Result ID는 이 둘과 별도의 page local UI state이며 명시적 열기 전에는 viewer source를 바꾸지 않는다. 별도 visualization/session ID는 생성하거나 복제하지 않는다. Result 목록처럼 여러 영역이 소비하는 server data는 resource owner의 동일 snapshot을 전달하며, page가 같은 목록을 별도로 다시 조회하지 않는다. Result detail은 page가 `resultId`별 in-flight request와 현재 선택 snapshot을 소유하고 Result Explorer와 visualization 진입 경로에 전달하며, 선택 generation이 바뀐 stale 응답은 폐기한다.
 
 ### 결과와 VTK viewer
 
 | 모듈 | 경계 |
 | --- | --- |
 | `components/simulation/results/**` | result/field/file 탐색과 선택. 전달받은 동일 result detail snapshot 또는 in-flight request를 재사용 |
-| `ResultJobInputPreview.tsx` | 선택 Result의 owning Job ID를 feature hook에 전달하고 실제 Lab `AA_PFM_input.TXT` 원문을 읽기 전용 inline preview와 기존 전체 화면 modal로 표시한다. Loading/error/retry UI만 소유하며 Job 상세의 outbound JSON `inputFile`은 사용하지 않는다 |
 | `vtkResultDataSource.ts` | viewer가 소비하는 result API facade |
 | `lib/api/visualizationContentChunks.ts` | 일반/파생 result content manifest 검증, 동시 최대 2개의 bounded chunk 조회, chunk 번호별 byte range 순서 검증과 PVTR/VTR 복원 |
 | `useVtkTimestepCache.ts` | timestep 선택 복원, window, fetch/prefetch, failure retention |
 | `VtkRequestCache.tsx` | root/piece request byte-LRU provider |
-| `VtkResultViewer.tsx` | vtk.js scene lifecycle과 도구 orchestration. `surface|wireframe`에서는 polygon cell만, `points`에서는 vertex cell만 활성화해 representation 변경을 실제 mapper topology와 함께 적용 |
+| `VtkResultViewer.tsx` | vtk.js scene lifecycle과 도구 orchestration. `surface|wireframe`에서는 polygon cell만, `points`에서는 vertex cell만 활성화해 representation 변경을 실제 mapper topology와 함께 적용. 결과가 오기 전에는 vtk.js `PlaneSource` 기반 XZ Ground Plane actor를 표시하고 timestep 0이 실제 렌더된 같은 frame에서 제거 |
+| `vtkGridPlaceholder.ts` | canonical Grid 파라미터를 검증하고, backend 결과 이전에 표시할 시뮬레이션 격자 크기와 독립된 단일 quad의 정사각형 XZ Ground Plane 정의를 제공 |
 | `vtkRectilinearPointCloud.ts` | PVTR/VTR rectilinear 좌표·scalar view model 변환. 대용량 데이터는 축별 stride와 각 축 끝점을 보존해 샘플링하고 유지된 인접 격자점으로 surface quad를 구성 |
 | `vtkAnalysis.ts` | renderer 독립 계산/분석 |
 | `VtkViewerToolbar.tsx`, control components | 사용자 입력과 접근 가능한 control UI |
 
-`/simulation2`와 Admin의 Viewer는 backend visualization session 없이 Result detail의 field 후보를 선택하고 result timesteps/files/content를 직접 읽어 렌더한다. Active Job에서는 timestep metadata를 10초 polling하고 terminal 전환에서 final fresh read 뒤 중단한다. Field/timestep/colormap/camera/representation/background color, 현재 화면 PNG와 CSV export는 `VtkResultViewer`의 browser vtk.js view state다. 대체 HTTP 계약이 없는 server animation/composite/export는 제공하지 않는다.
+`/simulation2`와 Admin의 Viewer는 backend visualization session 없이 Result detail의 field 후보를 선택하고 result timesteps/files/content를 직접 읽어 렌더한다. Active Job에서는 timestep metadata를 10초 polling하고 terminal 전환에서 final fresh read 뒤 중단한다. Field/timestep/colormap/camera/representation, 현재 화면 PNG와 CSV export는 `VtkResultViewer`의 browser vtk.js view state다. 대체 HTTP 계약이 없는 server animation/composite/export는 제공하지 않는다.
 
-`VtkResultViewer`의 기본 렌더링 방식은 `surface`, 기본 배경색은 흰색(`#ffffff`)이다. 사용자가 배경색을 바꾸면 local view state에만 반영하며 범례 글자색은 배경 휘도에 맞춰 조정한다. `surface`와 `wireframe`은 같은 polygon topology에 서로 다른 vtk.js actor representation을 적용하고 vertex primitive를 함께 그리지 않는다. `points`로 바꾸면 polygon을 비우고 모든 렌더 point의 vertex cell을 활성화한다. 20만 point 제한이 필요한 rectilinear grid도 선형 순번 샘플링 대신 축별 stride와 끝점을 보존해 surface quad를 유지한다. 두 축 이상으로 quad를 만들 수 없는 실제 point/line-only 데이터만 `points`로 자동 폴백한다.
+`VtkResultViewer`의 기본 렌더링 방식은 `surface`이며 renderer와 canvas는 불투명 흰색 배경을 사용한다. Backend timestep content가 도착하기 전에는 시뮬레이션 격자 크기와 독립된 반투명 정사각형 XZ Ground Plane을 `vtkPlaneSource`의 단일 quad로 렌더링하고 edge 표시는 비활성화한다. XZ 정면 카메라와 실제 canvas 종횡비를 기준으로 `parallelScale`을 계산해 2% 여백만 두므로 격자의 한 축이 한 점이거나 X/Z 물리 길이 비율이 커도 기본 Ground Plane은 선으로 축소되지 않는다. Shift+왼쪽 버튼 drag는 카메라를 회전하지 않고 현재 평면을 화면 평면에서 이동한다. `surface`와 `wireframe`은 같은 polygon topology에 서로 다른 vtk.js actor representation을 적용하고 vertex primitive를 함께 그리지 않는다. `points`로 바꾸면 polygon을 비우고 모든 렌더 point의 vertex cell을 활성화한다. 20만 point 제한이 필요한 rectilinear grid도 선형 순번 샘플링 대신 축별 stride와 끝점을 보존해 surface quad를 유지한다. 두 축 이상으로 quad를 만들 수 없는 실제 point/line-only 데이터만 `points`로 자동 폴백한다.
 
-`ResultExplorerPanel`의 Overview 세부 카드는 Result 메타데이터와 파일 메타데이터, BASIC excerpt, 시각화 진입, owning Job이 실제 사용한 `AA_PFM_input.TXT` 원문을 제공한다. Solver input은 `useResultJobInputPreview`가 선택 Job generation에 맞춰 조회하고 별도 view model로 변환하며, 선택 변경 시 이전 요청과 응답을 폐기한다. Job 로그 원문은 중복 표시하지 않고 하단 `JobLogConsolePanel`에서만 조회·표시한다. Simulation과 Admin 모두 Result 파일 다운로드 action과 binary adapter를 제공하지 않는다.
+`ResultExplorerPanel`의 Overview 세부 카드는 Result ID·상태·완료 시각과 Job 상태·온도만 제공한다. 직접 시각화를 여는 action과 별도의 시각화 field 선택 section, 파일 개수·Simulation 상태·전체 크기·현재 timestep·solid fraction·walltime, 기본 파일 목록, BASIC excerpt와 owning Job의 `AA_PFM_input.TXT` 미리보기는 표시하지 않는다. Result 시각화 열기·닫기는 Visualization 하위 탭의 `VisualizationResultSelector`가 전담한다. Job 로그 원문은 하단 `JobLogConsolePanel`에서만 조회·표시한다. Simulation과 Admin 모두 Result 파일 다운로드 action과 binary adapter를 제공하지 않는다.
 
 ## Props와 View model 규칙
 
@@ -203,10 +209,11 @@ Chat과 Parameters 화면은 별도의 고정 `max-width`나 외곽 card shell�
 | Simulation detail | `lib/api/simulations.ts` | `parameters`가 object가 아니면 `{}`로 정규화 |
 | Simulation/Job status | `workflowMappers.ts` | `WorkflowStage` |
 | `AA_PFM_input.txt` conversion | `lib/api/simulations.ts`, `simulationParameterMappers.ts` | 응답의 required exact `actualInputName`을 직접 보존하고 selected template/live dictionary와 version·순서·canonical/runtime identity를 대조한 editable draft; template/alloy/TDB/MPI는 별도 선택 |
-| `AA_PFM_input.TXT` preview | `lib/api/simulations.ts`, `simulationParameterMappers.ts` | canonical `inputName`과 exact runtime 철자를 포함한 parameter 및 실행 옵션을 renderer request로 변환하고 응답 text를 그대로 sidebar·대형 modal에 표시하거나 다운로드 |
+| `AA_PFM_input.TXT` preview | `lib/api/simulations.ts`, `simulationParameterMappers.ts`, `InputFileCodeViewer.tsx`, `InputFileSyntaxHighlight.tsx` | canonical `inputName`과 exact runtime 철자를 포함한 parameter 및 실행 옵션을 renderer request로 변환하고, 응답 text의 원문·개행·공백을 보존한 채 accessibility tree와 복사 action에 포함되지 않는 줄 번호 및 구분선·주석·parameter·값 구문 강조를 sidebar·대형 modal에 표시. 복사·다운로드는 표시 metadata를 제외한 server 원문만 사용 |
 | Job detail/event HTTP snapshot | `workflowMappers.ts` | status/current step/error hint |
-| Historical Job solver input | `lib/api/jobs.ts`, `useResultExplorerData.ts` | 실제 Lab `AA_PFM_input.TXT` DTO를 선택 Result의 Job에 한정된 읽기 전용 preview view model로 변환. Job detail의 outbound request snapshot과 혼용하지 않음 |
 | CMS content DTO | public/board page boundary | resource-specific display record |
+| `professor`/`emeritus` CMS page | People page boundary | 단일 profile 또는 경력을 제외한 ordered profile list view model |
+| `members.position`, `alumni.degree` | People category mapper | 현재 언어의 group/filter/badge label |
 | TDB capabilities | `lib/api/phaseCalculator.ts` | calculator database definition |
 | VTK content DTO | `results.ts`, `resultDerivedOutputs.ts` | root/piece content와 viewer shape |
 | API error | `lib/api/errors.ts`, workflow helper | 사용자 메시지, retry/category, 안전한 details |
@@ -238,6 +245,9 @@ Chat과 Parameters 화면은 별도의 고정 `max-width`나 외곽 card shell�
 
 ## 오류, Empty state, Loading 계약
 
+- Job/Simulation의 terminal `failed`는 HTTP 또는 UI action 오류와 구분한 실행 결과다. `ChatContextPanel`은 이 상태에서 upstream 실패 로그를 표시하지 않고 `simulation failed`라는 요약 상태만 표시하며, `WorkbenchActionErrorPopup`을 렌더링하지 않는다.
+- Job 제출, polling, refresh 요청 자체가 실패한 경우는 terminal `failed` 결과와 다르므로 기존 `ApiErrorNotice`/action popup 처리를 유지한다.
+
 - Query 기반 panel은 `loading`, `error`, `empty`, `data`를 구분한다.
 - 보호 route는 권한 확인 전 protected child를 렌더하지 않는다.
 - API 오류의 원문 token/header/credential을 UI details로 노출하지 않는다.
@@ -261,7 +271,6 @@ Chat과 Parameters 화면은 별도의 고정 `max-width`나 외곽 card shell�
 | 예외 | 현재 위치 | 신규 작업 원칙 |
 | --- | --- | --- |
 | 외부 EmailJS SDK | `ContactPage.tsx` → `lib/contactEmailClient.ts` | UI는 form 검증과 사용자 피드백만 소유하고 SDK 설정·호출·실패 매핑은 전용 client가 소유 |
-| direct legacy backend | `lib/api/legacySimulation.ts` | 신규 사용 금지, PFM proxy 사용 |
 | loose CMS JSON | `lib/api/cms.ts` | resource page 경계에서 명시적 view model로 좁힘 |
 | loose simulation parameter snapshot | `sharedTypes.ts` | canonical/manual mapper에서 검증하고 UI에서 추측하지 않음 |
 

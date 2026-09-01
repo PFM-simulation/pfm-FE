@@ -268,7 +268,6 @@ PFM 인증과 시뮬레이션 API 호출은 브라우저에서 same-origin `/api
 | `NEXT_PUBLIC_EMAILJS_TEMPLATE_ID` | Yes | 위와 동일 |
 | `NEXT_PUBLIC_EMAILJS_PUBLIC_KEY` | Yes | 위와 동일 |
 | `GEMINI_API_KEY` | Yes | 서버 전용. `api/chat.js`에서 사용. |
-| `NEXT_PUBLIC_BACKEND_URL` | Legacy | `lib/api/legacySimulation.ts` 전용. 신규 코드 금지. |
 
 PFM API URL이 누락되면 same-origin proxy가 `500 CONFIGURATION_ERROR`를 반환한다. LLM worker URL은 PFM API origin으로 사용하지 않는다. 자세한 계약은 [아키텍처 문서의 환경 변수 절](docs/architecture/architecture.md#환경-변수)에 정리했다.
 

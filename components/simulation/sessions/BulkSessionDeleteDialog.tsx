@@ -29,14 +29,18 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import type { ChatSessionSummary } from '@/lib/api/chatSessions';
+import type {
+  ChatSessionDeletionType,
+  ChatSessionSummary,
+} from '@/lib/api/chatSessions';
 import { formatRelativeTime } from '@/lib/utils';
+import { SessionDeletionTypeSelector } from './SessionDeletionTypeSelector';
 import {
   useBulkChatSessionDeletion,
   type BulkChatSessionDeleteResult,
 } from './useBulkChatSessionDeletion';
 
-const DELETE_CONFIRMATION_TEXT = '삭제';
+const HARD_DELETE_CONFIRMATION_TEXT = '영구 삭제';
 
 interface BulkSessionDeleteDialogProps {
   open: boolean;
@@ -98,6 +102,8 @@ export function BulkSessionDeleteDialog({
     Map<string, ChatSessionSummary>
   >(() => new Map());
   const [confirmationValue, setConfirmationValue] = useState('');
+  const [deletionType, setDeletionType] =
+    useState<ChatSessionDeletionType>('soft');
   const [isConfirming, setIsConfirming] = useState(false);
   const [deleteResult, setDeleteResult] =
     useState<BulkChatSessionDeleteResult | null>(null);
@@ -115,6 +121,7 @@ export function BulkSessionDeleteDialog({
     setStep('select');
     setSelectedSessions(new Map());
     setConfirmationValue('');
+    setDeletionType('soft');
     setIsConfirming(false);
     setDeleteResult(null);
     void loadPage(1);
@@ -250,7 +257,10 @@ export function BulkSessionDeleteDialog({
       || isDeleteInteractionLocked
       || hasLockedSelectedSession
       || orderedSelectedSessions.length === 0
-      || confirmationValue !== DELETE_CONFIRMATION_TEXT
+      || (
+        deletionType === 'hard'
+        && confirmationValue !== HARD_DELETE_CONFIRMATION_TEXT
+      )
     ) return;
 
     const targets = orderedSelectedSessions;
@@ -258,7 +268,7 @@ export function BulkSessionDeleteDialog({
     setIsConfirming(true);
     try {
       onDeleteStarted(targets);
-      const result = await deleteSessions(targets);
+      const result = await deleteSessions(targets, deletionType);
       onDeleteCompleted(result);
 
       if (result.failed.length === 0) {
@@ -283,8 +293,12 @@ export function BulkSessionDeleteDialog({
     ? `${selectedSessions.size.toLocaleString()}개 선택`
     : `${selectedSessions.size.toLocaleString()} selected`;
   const progressLabel = language === 'ko'
-    ? `${completedDeleteCount.toLocaleString()} / ${totalDeleteCount.toLocaleString()}개 처리 중`
-    : `Deleting ${completedDeleteCount.toLocaleString()} / ${totalDeleteCount.toLocaleString()}`;
+    ? `${completedDeleteCount.toLocaleString()} / ${totalDeleteCount.toLocaleString()}개 ${
+      deletionType === 'soft' ? '목록에서 삭제 중' : '영구 삭제 중'
+    }`
+    : `${deletionType === 'soft' ? 'Removing' : 'Permanently deleting'} ${
+      completedDeleteCount.toLocaleString()
+    } / ${totalDeleteCount.toLocaleString()}`;
   const untitledLabel = t('simulation2.sidebar.untitledSession');
 
   return (
@@ -495,9 +509,15 @@ export function BulkSessionDeleteDialog({
           }}
         >
           <DialogHeader className="border-b border-[var(--pfm-border,#e2e8f0)] px-6 py-5 pr-12">
-            <DialogTitle>{t('simulation2.sidebar.bulkDeleteConfirmTitle')}</DialogTitle>
+            <DialogTitle>
+              {deletionType === 'soft'
+                ? t('simulation2.sidebar.bulkDeleteSoftConfirmTitle')
+                : t('simulation2.sidebar.bulkDeleteConfirmTitle')}
+            </DialogTitle>
             <DialogDescription>
-              {t('simulation2.sidebar.bulkDeleteConfirmDescription')}
+              {deletionType === 'soft'
+                ? t('simulation2.sidebar.bulkDeleteSoftConfirmDescription')
+                : t('simulation2.sidebar.bulkDeleteConfirmDescription')}
             </DialogDescription>
           </DialogHeader>
 
@@ -513,8 +533,12 @@ export function BulkSessionDeleteDialog({
                 <Alert>
                   <AlertDescription>
                     {language === 'ko'
-                      ? `${deleteResult.deleted.length.toLocaleString()}개 세션을 삭제했습니다.`
-                      : `${deleteResult.deleted.length.toLocaleString()} sessions deleted.`}
+                      ? `${deleteResult.deleted.length.toLocaleString()}개 세션을 ${
+                        deleteResult.deletionType === 'soft' ? '목록에서 삭제했습니다.' : '영구 삭제했습니다.'
+                      }`
+                      : `${deleteResult.deleted.length.toLocaleString()} sessions ${
+                        deleteResult.deletionType === 'soft' ? 'removed from the list.' : 'permanently deleted.'
+                      }`}
                   </AlertDescription>
                 </Alert>
               )}
@@ -559,31 +583,44 @@ export function BulkSessionDeleteDialog({
                 </div>
               </div>
 
-              <div>
-                <label
-                  htmlFor="bulk-session-delete-confirmation"
-                  className="text-sm font-medium"
-                >
-                  {t('simulation2.sidebar.bulkDeleteConfirmInputLabel')}
-                </label>
-                <Input
-                  id="bulk-session-delete-confirmation"
-                  autoFocus
-                  className="mt-2 h-10 [@media(pointer:coarse)]:h-11"
-                  value={confirmationValue}
-                  disabled={isDeleteInteractionLocked}
-                  autoComplete="off"
-                  placeholder={DELETE_CONFIRMATION_TEXT}
-                  aria-describedby="bulk-session-delete-confirmation-help"
-                  onChange={event => setConfirmationValue(event.target.value)}
-                />
-                <p
-                  id="bulk-session-delete-confirmation-help"
-                  className="mt-2 text-xs text-[var(--pfm-text-muted,#64748b)]"
-                >
-                  {t('simulation2.sidebar.bulkDeleteConfirmInputHelp')}
-                </p>
-              </div>
+              <SessionDeletionTypeSelector
+                idPrefix="bulk-session-delete"
+                value={deletionType}
+                disabled={isDeleteInteractionLocked}
+                onChange={(nextDeletionType) => {
+                  setDeletionType(nextDeletionType);
+                  setConfirmationValue('');
+                  setDeleteResult(null);
+                }}
+              />
+
+              {deletionType === 'hard' && (
+                <div>
+                  <label
+                    htmlFor="bulk-session-delete-confirmation"
+                    className="text-sm font-medium"
+                  >
+                    {t('simulation2.sidebar.hardDeleteConfirmInputLabel')}
+                  </label>
+                  <Input
+                    id="bulk-session-delete-confirmation"
+                    autoFocus
+                    className="mt-2 h-10 [@media(pointer:coarse)]:h-11"
+                    value={confirmationValue}
+                    disabled={isDeleteInteractionLocked}
+                    autoComplete="off"
+                    placeholder={HARD_DELETE_CONFIRMATION_TEXT}
+                    aria-describedby="bulk-session-delete-confirmation-help"
+                    onChange={event => setConfirmationValue(event.target.value)}
+                  />
+                  <p
+                    id="bulk-session-delete-confirmation-help"
+                    className="mt-2 text-xs text-[var(--pfm-text-muted,#64748b)]"
+                  >
+                    {t('simulation2.sidebar.hardDeleteConfirmInputHelp')}
+                  </p>
+                </div>
+              )}
 
               {isDeleteInteractionLocked && (
                 <p
@@ -617,13 +654,16 @@ export function BulkSessionDeleteDialog({
               </Button>
               <Button
                 type="submit"
-                variant="destructive"
+                variant={deletionType === 'hard' ? 'destructive' : 'default'}
                 className="[@media(pointer:coarse)]:min-h-11"
                 disabled={
                   isDeleteInteractionLocked
                   || hasLockedSelectedSession
                   || selectedSessions.size === 0
-                  || confirmationValue !== DELETE_CONFIRMATION_TEXT
+                  || (
+                    deletionType === 'hard'
+                    && confirmationValue !== HARD_DELETE_CONFIRMATION_TEXT
+                  )
                 }
               >
                 {isDeleteInteractionLocked ? (
@@ -631,7 +671,9 @@ export function BulkSessionDeleteDialog({
                 ) : (
                   <Trash2 className="mr-2 h-4 w-4" />
                 )}
-                {t('simulation2.sidebar.bulkDeleteConfirmAction')}
+                {deletionType === 'hard'
+                  ? t('simulation2.sidebar.hardDeleteAction')
+                  : t('simulation2.sidebar.softDeleteAction')}
               </Button>
             </DialogFooter>
           </form>

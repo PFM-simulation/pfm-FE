@@ -22,8 +22,13 @@
 }
 
 .panel[data-open='false'] {
-  height: var(--workbench-bottom-panel-header-height);
-  grid-template-rows: var(--workbench-bottom-panel-header-height);
+  height: calc(
+    var(--workbench-bottom-panel-resize-height)
+    + var(--workbench-bottom-panel-header-height)
+  );
+  grid-template-rows:
+    var(--workbench-bottom-panel-resize-height)
+    var(--workbench-bottom-panel-header-height);
 }
 
 .resizeHandle {
@@ -45,10 +50,6 @@
   transition:
     color var(--pfm-transition, 180ms ease),
     background-color var(--pfm-transition, 180ms ease);
-}
-
-.resizeHandle[hidden] {
-  display: none;
 }
 
 .resizeGrip {

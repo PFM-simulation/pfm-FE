@@ -5,7 +5,6 @@ import {
   FileUp,
   Loader2,
   MessageSquareText,
-  Play,
   SlidersHorizontal,
 } from 'lucide-react';
 
@@ -17,16 +16,10 @@ interface ParametersWorkbenchViewProps {
   parameterPanel: ReactNode;
   inputPayloadImportError: ReactNode;
   hasParameters: boolean;
-  canStartSimulation: boolean;
   isLoading: boolean;
   isSaveParametersDisabled: boolean;
   isSaveParametersPending: boolean;
   saveParametersBlockedReason?: string;
-  isStartSimulationPending: boolean;
-  isEditing: boolean;
-  missingFields: string[];
-  runBlockedReason?: string;
-  onStartSimulation: () => void | Promise<void>;
   onSaveParameters: () => void | Promise<void>;
   onCreateManualDraft: () => void | Promise<void>;
   onImportInputPayloadFile: (file: File) => void | Promise<void>;
@@ -38,16 +31,10 @@ export function ParametersWorkbenchView({
   parameterPanel,
   inputPayloadImportError,
   hasParameters,
-  canStartSimulation,
   isLoading,
   isSaveParametersDisabled,
   isSaveParametersPending,
   saveParametersBlockedReason,
-  isStartSimulationPending,
-  isEditing,
-  missingFields,
-  runBlockedReason,
-  onStartSimulation,
   onSaveParameters,
   onCreateManualDraft,
   onImportInputPayloadFile,
@@ -55,12 +42,6 @@ export function ParametersWorkbenchView({
 }: ParametersWorkbenchViewProps) {
   const { t } = useOptionalLanguage();
   const inputPayloadFileRef = useRef<HTMLInputElement>(null);
-  const blockedReason = runBlockedReason || (isEditing
-    ? t('simulation2.parameters.runBlockedUnsaved')
-    : missingFields.length > 0
-      ? t('simulation2.parameters.runBlockedMissing')
-      : t('simulation2.toolbar.startNeedsParametersTitle'));
-
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#132238)]">
       <div className="min-h-0 flex-1 overflow-hidden">
@@ -75,7 +56,7 @@ export function ParametersWorkbenchView({
           </div>
         ) : (
           <div className="flex h-full min-h-full flex-col items-center justify-center overflow-x-hidden overflow-y-auto bg-[var(--pfm-surface,#fff)] px-5 py-8 text-center">
-            <SlidersHorizontal className="h-7 w-7 text-[var(--pfm-primary,#07539a)]" aria-hidden="true" />
+            <SlidersHorizontal className="h-7 w-7 text-primary" aria-hidden="true" />
             <h2 className="mt-3 text-base font-semibold">{t('simulation2.parameters.emptyTitle')}</h2>
             <p className="mt-1 max-w-md text-sm leading-6 text-[var(--pfm-text-muted,#5d6b7c)]">
               {t('simulation2.parameters.emptyDescription')}
@@ -135,19 +116,6 @@ export function ParametersWorkbenchView({
         <div className="shrink-0 border-t border-[var(--pfm-border,#d9e2ec)] bg-[color:var(--pfm-surface,#fff)] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5 sm:px-4">
           <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0 flex-1 space-y-1">
-              {/* Run 버튼의 설명은 이 문단을 그대로 참조한다. 같은 문장을 sr-only 로 한 번 더 두면
-                  스크린리더가 문단과 버튼 설명으로 두 번 읽는다. */}
-              <p
-                id="pfm-parameters-run-reason"
-                className={canStartSimulation ? 'text-xs' : 'break-words text-xs leading-5'}
-                style={{
-                  color: canStartSimulation
-                    ? 'var(--pfm-status-success, #166a4f)'
-                    : 'var(--pfm-status-warning, #a15c07)',
-                }}
-              >
-                {canStartSimulation ? t('simulation2.parameters.runReady') : blockedReason}
-              </p>
               {isSaveParametersDisabled && saveParametersBlockedReason && (
                 <p
                   id="pfm-parameters-save-reason"
@@ -173,18 +141,6 @@ export function ParametersWorkbenchView({
                 {isSaveParametersPending
                   ? t('simulation2.parameters.saving')
                   : t('simulation2.parameters.save')}
-              </Button>
-              <Button
-                type="button"
-                className="min-h-11 flex-1 shrink-0 bg-[var(--pfm-primary,#07539a)] px-5 font-semibold text-white hover:brightness-95 sm:flex-none"
-                disabled={isStartSimulationPending || !canStartSimulation}
-                onClick={() => void onStartSimulation()}
-                aria-describedby={!canStartSimulation ? 'pfm-parameters-run-reason' : undefined}
-              >
-                {isStartSimulationPending
-                  ? <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                  : <Play className="mr-2 h-4 w-4" aria-hidden="true" />}
-                {t('simulation2.toolbar.start')}
               </Button>
             </div>
           </div>

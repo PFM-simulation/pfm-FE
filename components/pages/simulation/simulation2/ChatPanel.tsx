@@ -1,13 +1,6 @@
 'use client';
 
-import React, {
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type FormEvent,
-} from 'react';
+import React, { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   Bot,
@@ -38,6 +31,7 @@ import {
   deleteChatSession,
   saveChatMessageFeedback,
   updateChatSession,
+  type ChatSessionDeletionType,
   type ChatMessageFeedbackType,
   type ChatSessionSummary,
   type DeleteChatSessionResponse,
@@ -170,19 +164,8 @@ function ChatPanelHeader({
   const titleErrorId = useId();
   const editTitleButtonRef = useRef<HTMLButtonElement | null>(null);
   const deleteSessionButtonRef = useRef<HTMLButtonElement | null>(null);
-  const renderedSessionIdRef = useRef(currentSession?.sessionId ?? null);
   const sessionTitle = getSessionTitle(currentSession, t);
   const actionsDisabled = isBackendActionPending || pendingAction !== null || !currentSession;
-
-  useEffect(() => {
-    const nextSessionId = currentSession?.sessionId ?? null;
-    if (renderedSessionIdRef.current === nextSessionId) return;
-    renderedSessionIdRef.current = nextSessionId;
-    setIsEditingTitle(false);
-    setTitleInput(currentSession?.title ?? '');
-    setDeleteTarget(null);
-    setErrorMessage(null);
-  }, [currentSession?.sessionId, currentSession?.title]);
 
   useEffect(() => {
     if (!isEditingTitle) {
@@ -242,7 +225,9 @@ function ChatPanelHeader({
     }
   };
 
-  const confirmDeleteSession = async () => {
+  const confirmDeleteSession = async (
+    deletionType: ChatSessionDeletionType,
+  ) => {
     if (!deleteTarget || pendingAction === 'delete') return;
 
     const target = deleteTarget;
@@ -251,7 +236,7 @@ function ChatPanelHeader({
     setPendingAction('delete');
     setErrorMessage(null);
     try {
-      const response = await deleteChatSession(target.sessionId);
+      const response = await deleteChatSession(target.sessionId, deletionType);
       onDeletedSession(target, response);
     } catch (error) {
       onDeleteSessionFailed(target);
@@ -267,7 +252,7 @@ function ChatPanelHeader({
         <div className="flex min-w-0 items-center justify-between gap-2">
           <CardTitle className="flex min-w-0 flex-1 items-center gap-2 text-sm">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--pfm-primary-soft,#eff6ff)]">
-              <Bot className="h-4 w-4 text-[var(--pfm-primary,#1d4ed8)]" />
+              <Bot className="h-4 w-4 text-primary" />
             </span>
             {isEditingTitle ? (
               <form className="flex min-w-0 flex-1 items-center gap-1.5" onSubmit={(event) => void saveTitleEdit(event)}>
@@ -325,7 +310,7 @@ function ChatPanelHeader({
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-[var(--pfm-primary,#1d4ed8)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-primary [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                 disabled={actionsDisabled}
                 title={currentSession ? t('simulation2.chat.editSessionTitle') : t('simulation2.chat.editSessionTitleDisabled')}
                 onClick={startTitleEdit}
@@ -370,7 +355,7 @@ function ChatPanelHeader({
           if (returnTarget && !returnTarget.disabled) returnTarget.focus();
           else document.getElementById('simulation-chat-message')?.focus();
         }}
-        onConfirm={() => void confirmDeleteSession()}
+        onConfirm={(deletionType) => void confirmDeleteSession(deletionType)}
       />
     </CardHeader>
   );
@@ -389,7 +374,7 @@ function EmptyChatState({
     <div className="space-y-4">
       <div className="flex justify-start gap-3">
         <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[var(--pfm-primary-soft,#eff6ff)]">
-          <Bot className="h-4 w-4 text-[var(--pfm-primary,#1d4ed8)]" />
+          <Bot className="h-4 w-4 text-primary" />
         </div>
         <div className="max-w-[min(42rem,88%)] rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-4 py-3">
           <p className="break-words whitespace-pre-wrap text-sm font-medium text-[var(--pfm-text,#0f172a)]">
@@ -425,50 +410,18 @@ function AssistantMessageFeedbackControls({
   const [selectedFeedback, setSelectedFeedback] = useState<ChatMessageFeedbackType | null>(null);
   const [pendingFeedback, setPendingFeedback] = useState<ChatMessageFeedbackType | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const feedbackOperationRef = useRef<{
-    messageId: string;
-    sessionId: string;
-  } | null>(null);
-  const feedbackIdentityRef = useRef({ messageId, sessionId });
-
-  useLayoutEffect(() => {
-    feedbackIdentityRef.current = { messageId, sessionId };
-    feedbackOperationRef.current = null;
-    setSelectedFeedback(null);
-    setPendingFeedback(null);
-    setErrorMessage(null);
-
-    return () => {
-      feedbackOperationRef.current = null;
-    };
-  }, [messageId, sessionId]);
 
   const saveFeedback = async (feedbackType: ChatMessageFeedbackType) => {
-    if (feedbackOperationRef.current !== null) return;
-
-    const operation = {
-      messageId,
-      sessionId,
-    };
-    feedbackOperationRef.current = operation;
-    const isCurrentOperation = () => (
-      feedbackOperationRef.current === operation
-      && feedbackIdentityRef.current.messageId === operation.messageId
-      && feedbackIdentityRef.current.sessionId === operation.sessionId
-    );
+    if (pendingFeedback) return;
 
     setPendingFeedback(feedbackType);
     setErrorMessage(null);
     try {
       const response = await saveChatMessageFeedback(sessionId, messageId, { feedbackType });
-      if (!isCurrentOperation()) return;
       setSelectedFeedback(response.feedbackType);
     } catch (error) {
-      if (!isCurrentOperation()) return;
       setErrorMessage(toDisplayError(error).message);
     } finally {
-      if (!isCurrentOperation()) return;
-      feedbackOperationRef.current = null;
       setPendingFeedback(null);
     }
   };
@@ -565,7 +518,7 @@ function ChatMessages({
           <div key={messageKey} className={`flex gap-3 ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}>
             {message.role === 'assistant' && (
               <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[var(--pfm-primary-soft,#eff6ff)]">
-                <Bot className="h-4 w-4 text-[var(--pfm-primary,#1d4ed8)]" />
+                <Bot className="h-4 w-4 text-primary" />
               </div>
             )}
             <div className={`min-w-0 rounded-[var(--pfm-radius-panel,0.75rem)] px-4 py-3 ${
@@ -600,27 +553,6 @@ function ChatMessages({
                     {t('simulation2.chat.deliverySent')}
                   </span>
                 )}
-                {message.role === 'assistant' && message.processingStatus && (
-                  <span
-                    className="inline-flex items-center gap-1"
-                    role={message.processingStatus === 'failed' ? 'alert' : 'status'}
-                  >
-                    {message.processingStatus === 'pending' && (
-                      <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" />
-                    )}
-                    {message.processingStatus === 'completed' && (
-                      <CheckCircle2 className="h-3 w-3" />
-                    )}
-                    {message.processingStatus === 'failed' && (
-                      <AlertCircle className="h-3 w-3" />
-                    )}
-                    {message.processingStatus === 'pending'
-                      ? t('simulation2.chat.assistantStatusPending')
-                      : message.processingStatus === 'completed'
-                        ? t('simulation2.chat.assistantStatusCompleted')
-                        : t('simulation2.chat.assistantStatusFailed')}
-                  </span>
-                )}
               </div>
               {message.role === 'user' && message.deliveryStatus === 'failed' && (
                 <div className="mt-2 border-t border-[color:color-mix(in_srgb,var(--pfm-status-danger,#b23b47)_25%,transparent)] pt-2 text-xs">
@@ -650,26 +582,6 @@ function ChatMessages({
                   {message.deliveryError}
                 </p>
               )}
-              {message.role === 'user'
-                && message.deliveryStatus === 'sent'
-                && message.processingStatus === 'failed' && (
-                <p className="mt-2 border-t border-white/30 pt-2 text-xs text-white/90" role="alert">
-                  {t('simulation2.chat.responseProcessingFailed')}
-                </p>
-              )}
-              {message.role === 'user'
-                && message.deliveryStatus === 'sent'
-                && message.assistantResponseMissing && (
-                <p className="mt-2 border-t border-white/30 pt-2 text-xs text-white/90" role="alert">
-                  {t('simulation2.chat.assistantResponseMissing')}
-                </p>
-              )}
-              {message.role === 'user'
-                && message.processingTimedOut && (
-                <p className="mt-2 border-t border-white/30 pt-2 text-xs text-white/90" role="alert">
-                  {t('simulation2.chat.responseProcessingTimedOut')}
-                </p>
-              )}
             </div>
             {message.role === 'user' && (
               <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[var(--pfm-primary,#1d4ed8)]">
@@ -684,17 +596,15 @@ function ChatMessages({
 }
 
 function AssistantPendingMessage() {
-  const { t } = useOptionalLanguage();
-
   return (
     <div className="flex justify-start gap-3" role="status" aria-live="polite">
       <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[var(--pfm-primary-soft,#eff6ff)]">
-        <Bot className="h-4 w-4 text-[var(--pfm-primary,#1d4ed8)]" />
+        <Bot className="h-4 w-4 text-primary" />
       </div>
       <div className="max-w-[min(42rem,88%)] rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-4 py-3">
         <div className="flex items-center gap-2 text-[13px] text-[var(--pfm-text-muted,#64748b)]">
-          <Loader2 className="h-3.5 w-3.5 flex-shrink-0 animate-spin text-[var(--pfm-primary,#1d4ed8)] motion-reduce:animate-none" />
-          <span className="break-words">{t('simulation2.chat.assistantPending')}</span>
+          <Loader2 className="h-3.5 w-3.5 flex-shrink-0 animate-spin text-primary motion-reduce:animate-none" />
+          <span className="break-words">챗봇이 답변을 생성중입니다.</span>
         </div>
       </div>
     </div>
@@ -795,12 +705,6 @@ export function ChatPanel({
   }, []);
 
   useEffect(() => {
-    // Scroll preference belongs to a session. A previous session scrolled away
-    // from the bottom must not hide a newly restored pending-response bubble.
-    shouldAutoScrollRef.current = true;
-  }, [chatSessionId]);
-
-  useEffect(() => {
     if (isActive && shouldAutoScrollRef.current) {
       const scrollBehavior = typeof window.matchMedia === 'function'
         && window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -832,9 +736,7 @@ export function ChatPanel({
           className="min-h-0 flex-1"
         >
           <div className="w-full px-[clamp(0.75rem,2vw,2rem)] py-[clamp(1rem,2vh,1.5rem)]">
-            {messages.length === 0
-              && !isWorkflowActive
-              && !isAwaitingAssistantResponse ? (
+            {messages.length === 0 && !isWorkflowActive ? (
               <EmptyChatState
                 displayNickname={displayNickname}
                 examplePrompts={examplePrompts}
@@ -859,7 +761,7 @@ export function ChatPanel({
         <div className="shrink-0 border-t border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-[clamp(0.75rem,2vw,2rem)] py-[clamp(0.625rem,1.25vh,0.875rem)]">
           <div className="w-full space-y-2">
             {sendBlockedReason && (
-              <p className="text-xs text-[var(--pfm-status-warning,#a15c07)]" role="status">
+              <p className="text-xs text-[var(--pfm-warning,#b45309)]" role="status">
                 {sendBlockedReason}
               </p>
             )}

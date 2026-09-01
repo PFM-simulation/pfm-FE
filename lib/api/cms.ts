@@ -1,4 +1,4 @@
-import { apiRequest, publicApiRequest } from '../apiClient';
+import { ApiError, apiRequest, publicApiRequest } from '../apiClient';
 import { collectStableCmsTraversal } from './cmsStableTraversal';
 import { encodePathSegment, withQuery } from './http';
 
@@ -266,6 +266,26 @@ export async function getCmsPageContent<TContent extends object = CmsData>(
   const response = await getCmsPage<TContent>(pageKey, signal);
 
   return response.content ?? null;
+}
+
+export function isCmsPageNotFoundError(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404;
+}
+
+/**
+ * Reads an optional CMS page while preserving authentication, network, and
+ * server failures as query errors.
+ */
+export async function getOptionalCmsPageContent<TContent extends object = CmsData>(
+  pageKey: string,
+  signal?: AbortSignal,
+): Promise<TContent | null> {
+  try {
+    return await getCmsPageContent<TContent>(pageKey, signal);
+  } catch (error: unknown) {
+    if (isCmsPageNotFoundError(error)) return null;
+    throw error;
+  }
 }
 
 export function updateCmsPageContent<TContent extends object = CmsData>(

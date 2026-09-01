@@ -80,6 +80,24 @@
   overflow-wrap: anywhere;
 }
 
+.workspaceSubtitle {
+  display: inline-flex;
+  max-width: 100%;
+  min-height: 18px;
+  align-items: center;
+  overflow: hidden;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border: 1px solid var(--pfm-border, #d9e2ec);
+  border-radius: 999px;
+  color: var(--pfm-text-muted, #5d6b7c);
+  background: var(--pfm-surface-inset, #eef3f8);
+  font-size: var(--pfm-font-size-xs, 12px);
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .toolbarCluster {
   display: flex;
   min-width: 0;
@@ -105,7 +123,8 @@
   color: var(--pfm-text-muted, #5d6b7c) !important;
 }
 
-.panelToggle:hover {
+.panelToggle:hover,
+.panelToggle[data-pfm-sidebar-toggle='command'][data-manually-opened='true'] {
   color: var(--pfm-primary, #07539a) !important;
   background: var(--pfm-primary-soft, #e7f1fb) !important;
 }
@@ -151,7 +170,6 @@
   visibility: hidden;
   pointer-events: none;
   transform: translateX(-102%);
-  box-shadow: var(--pfm-shadow-overlay, 0 20px 56px -24px rgb(15 31 51 / 42%));
   transition:
     transform var(--pfm-transition, 180ms ease),
     visibility var(--pfm-transition, 180ms ease);
@@ -188,12 +206,8 @@
 .mainStageContent {
   width: 100%;
   height: 100%;
-  min-width: 0;
   min-height: 0;
-}
-
-.mainStageContent[hidden] {
-  display: none;
+  overflow: hidden;
 }
 
 .compactPanelHeader {
@@ -365,7 +379,6 @@
     border: 0;
     visibility: hidden;
     pointer-events: none;
-    box-shadow: var(--pfm-shadow-overlay, 0 20px 56px -24px rgb(15 31 51 / 42%));
     transition:
       transform var(--pfm-transition, 180ms ease),
       visibility var(--pfm-transition, 180ms ease);
@@ -380,6 +393,7 @@
   .rightPanel {
     right: 0;
     border-left: 0;
+    box-shadow: var(--pfm-shadow-overlay, 0 20px 56px -24px rgb(15 31 51 / 42%));
     transform: translateX(102%);
   }
 
@@ -447,6 +461,10 @@
 
   .workspaceTitle {
     font-size: var(--pfm-font-size-md, 14px);
+  }
+
+  .workspaceSubtitle {
+    max-width: 6rem;
   }
 
   .toolbarCluster {
@@ -536,6 +554,10 @@
   .workspaceTitle {
     max-height: 2.5em;
     -webkit-line-clamp: 2;
+  }
+
+  .workspaceSubtitle {
+    max-width: 9rem;
   }
 
   .toolbarActions {

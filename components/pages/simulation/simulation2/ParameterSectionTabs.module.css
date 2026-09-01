@@ -55,11 +55,10 @@
 
 .tabTrigger:hover {
   color: var(--pfm-primary, #07539a);
-  background: color-mix(in srgb, var(--pfm-primary-soft, #e7f1fb) 72%, transparent);
+  background: color-mix(in srgb, var(--pfm-primary-soft, #e7f1fb) 68%, transparent);
 }
 
 .tabTrigger[aria-selected='true'] {
-  z-index: 2;
   color: var(--pfm-primary-strong, #053f76);
   border-left-color: var(--pfm-primary, #07539a);
   background: var(--pfm-surface, #fff);
@@ -69,6 +68,7 @@
 }
 
 .tabTrigger:focus-visible {
+  z-index: 1;
   outline: var(--pfm-focus-ring-width, 2px) solid var(--pfm-focus-ring-color, #07539a);
   outline-offset: -3px;
 }

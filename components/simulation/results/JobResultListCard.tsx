@@ -179,7 +179,7 @@ function JobResultListCardContent({
       className="flex items-center gap-2 rounded-[var(--pfm-radius-control,8px)] border px-3 py-2"
       style={RESULT_SUBTLE_SURFACE_STYLE}
     >
-      <FlaskConical className="h-4 w-4 flex-shrink-0 text-[var(--pfm-primary,#1e3a5f)]" />
+      <FlaskConical className="h-4 w-4 flex-shrink-0 text-primary" />
       <span className="truncate text-[13px] font-medium text-[var(--pfm-text,#0f172a)]" title={simulationTitle ?? simulationId}>
         {simulationTitle || t('simulation2.jobResults.untitledSimulation')}
       </span>
@@ -482,14 +482,6 @@ function JobResultListCardContent({
                     const cancelActionTitle = actionsDisabled
                       ? t('simulation2.jobResults.requestPending')
                       : t('simulation2.jobResults.cancelJob');
-                    const visualizationActionTitle = isVisualizationPending || actionsDisabled
-                      ? t('simulation2.jobResults.requestPending')
-                      : canOpenVisualization
-                        ? t('simulation2.jobResults.openVisualization')
-                        : result
-                          ? t('simulation2.jobResults.visualizationCompletedOnly')
-                          : t('simulation2.jobResults.visualizationNoResult');
-
                     return (
                       <tr
                         key={job.jobId}
@@ -561,7 +553,7 @@ function JobResultListCardContent({
                                 onClick={() => onSelectJob?.(job)}
                                 title={feedbackState === 'syncing' ? noResultReason : selectJobTitle}
                                 aria-label={feedbackState === 'syncing' ? noResultReason : selectJobTitle}
-                                className="inline-flex min-h-9 items-center gap-1.5 text-left text-[13px] font-medium text-[var(--pfm-text-muted,#64748b)] hover:text-[var(--pfm-primary,#1e3a5f)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#1e3a5f)] disabled:cursor-not-allowed disabled:hover:text-[var(--pfm-text-muted,#64748b)] [@media(pointer:coarse)]:min-h-11"
+                                className="inline-flex min-h-9 items-center gap-1.5 text-left text-[13px] font-medium text-[var(--pfm-text-muted,#64748b)] hover:text-[var(--pfm-primary,#1e3a5f)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#1e3a5f)] disabled:cursor-not-allowed disabled:hover:text-[var(--pfm-text-muted,#64748b)] [&:not(:disabled):hover>svg]:text-primary [@media(pointer:coarse)]:min-h-11"
                               >
                                 {feedbackState === 'syncing' ? (
                                   <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
@@ -626,8 +618,17 @@ function JobResultListCardContent({
                                 className="h-9 w-9 flex-shrink-0 rounded-[var(--pfm-radius-control,8px)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                                 onClick={() => result && canOpenVisualization && onOpenResultVisualization(result)}
                                 disabled={actionsDisabled || !canOpenVisualization || isVisualizationPending}
-                                title={visualizationActionTitle}
-                                aria-label={visualizationActionTitle}
+                                title={
+                                  isVisualizationPending
+                                    ? '시각화 요청 중'
+                                    : actionsDisabled
+                                      ? '요청 처리 중'
+                                    : canOpenVisualization
+                                      ? '결과 시각화 열기'
+                                      : result
+                                        ? '완료된 결과만 시각화할 수 있습니다'
+                                        : '연결된 결과가 없습니다'
+                                }
                               >
                                 <span className="relative grid place-items-center">
                                   <Eye className={`h-3.5 w-3.5 text-primary transition-opacity motion-reduce:transition-none ${isVisualizationPending ? 'opacity-20' : 'opacity-100'}`} />
@@ -643,7 +644,7 @@ function JobResultListCardContent({
                           <details className="group" style={RESULT_SUBTLE_SURFACE_STYLE}>
                             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-3 text-[13px] font-semibold text-[var(--pfm-primary,#1e3a5f)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pfm-primary,#1e3a5f)] [&::-webkit-details-marker]:hidden">
                               {t('simulation2.jobResults.technicalDetails')}
-                              <ChevronDown aria-hidden="true" className="h-4 w-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+                              <ChevronDown aria-hidden="true" className="h-4 w-4 text-primary transition-transform group-open:rotate-180 motion-reduce:transition-none" />
                             </summary>
                             <dl className="space-y-2 border-t px-3 py-3 text-xs">
                               <div className="grid grid-cols-[5rem_minmax(0,1fr)] gap-2">

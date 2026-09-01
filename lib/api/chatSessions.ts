@@ -241,6 +241,8 @@ export type LabResultDeletionStatus =
   | 'not_found'
   | 'no_lab_job';
 
+export type ChatSessionDeletionType = 'soft' | 'hard';
+
 export interface LabResultDeletion {
   jobId: string;
   labJobId: string | null;
@@ -251,9 +253,8 @@ export interface LabResultDeletion {
   message: string;
 }
 
-export interface DeleteChatSessionResponse {
+interface DeleteChatSessionResponseBase {
   sessionId: string;
-  status: 'deleted';
   deletedSessionCount: number;
   deletedMessageCount: number;
   deletedMessageFeedbackCount: number;
@@ -264,6 +265,20 @@ export interface DeleteChatSessionResponse {
   deletedVisualizationCount: number;
   labResultDeletions: LabResultDeletion[];
 }
+
+export interface SoftDeleteChatSessionResponse
+  extends DeleteChatSessionResponseBase {
+  status: 'soft_deleted';
+}
+
+export interface HardDeleteChatSessionResponse
+  extends DeleteChatSessionResponseBase {
+  status: 'deleted';
+}
+
+export type DeleteChatSessionResponse =
+  | SoftDeleteChatSessionResponse
+  | HardDeleteChatSessionResponse;
 
 export function listChatSessions(
   params: ListChatSessionsParams = {},
@@ -349,8 +364,21 @@ export function saveChatMessageFeedback(
 
 export function deleteChatSession(
   sessionId: string,
+  deletionType: ChatSessionDeletionType,
 ): Promise<DeleteChatSessionResponse> {
-  return apiRequest<DeleteChatSessionResponse>(`/api/v1/chat-sessions/${encodePathSegment(sessionId)}`, {
+  return apiRequest<DeleteChatSessionResponse>(withQuery(
+    `/api/v1/chat-sessions/${encodePathSegment(sessionId)}`,
+    { deletionType },
+  ), {
     method: 'DELETE',
+  }).then((response) => {
+    const expectedStatus = deletionType === 'soft' ? 'soft_deleted' : 'deleted';
+    if (response.status !== expectedStatus) {
+      throw new Error(
+        `chat session ${deletionType} deletion response.status must be ${expectedStatus}.`,
+      );
+    }
+
+    return response;
   });
 }

@@ -245,7 +245,7 @@ async function loadVisualizationChunk(
 /**
  * Manifest snapshot의 chunk를 제한된 worker 수로 요청하고, 응답은 chunk
  * 번호의 byte range 순서로만 확정한다. 하나가 실패하면 나머지 요청을
- * 중단해 서로 다른 snapshot이나 부분 stream이 조립 단계에 도달하지 않게 한다.
+ * 서로 다른 snapshot이나 부분 stream이 조립 단계에 도달하지 않게 한다.
  */
 async function loadVisualizationChunksInParallel<
   TManifest extends VisualizationContentManifest,

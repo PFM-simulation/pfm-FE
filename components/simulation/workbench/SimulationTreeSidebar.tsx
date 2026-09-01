@@ -42,6 +42,7 @@ import {
 } from '@/components/ui/select';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import {
+  type ChatSessionDeletionType,
   type ChatSessionSummary,
   type DeleteChatSessionResponse,
   type UpdateChatSessionResponse,
@@ -69,61 +70,17 @@ import {
   type SimulationJobResultsState,
 } from '@/components/simulation/sessions/useSimulationJobResults';
 import { useSimulationList } from '@/components/simulation/sessions/useSimulationList';
+import {
+  isSimulationStatusFilter,
+  SIMULATION_STATUS_COLOR_META,
+  SIMULATION_STATUS_FILTERS,
+  type SimulationStatusFilter,
+} from './simulationStatusPresentation';
 import type { ChatSessionNode, JobNode, SimulationNode } from './types';
 
 const JOB_TREE_PAGE_SIZE = 8;
 const NON_CURRENT_JOB_POLL_INTERVAL_MS = 5_000;
 const NON_CURRENT_RECONCILIATION_MAX_ATTEMPTS = 8;
-
-type SimulationStatusFilter = SimulationStatus | 'all';
-
-const SIMULATION_STATUS_FILTERS: readonly SimulationStatusFilter[] = [
-  'all',
-  'draft',
-  'ready',
-  'queued',
-  'running',
-  'completed',
-  'failed',
-];
-
-const SIMULATION_STATUS_COLOR_META: Record<
-  SimulationStatusFilter,
-  { controlClassName: string; dotClassName: string }
-> = {
-  all: {
-    controlClassName: 'border-slate-300 bg-slate-50 text-slate-700',
-    dotClassName: 'bg-slate-500',
-  },
-  draft: {
-    controlClassName: 'border-slate-300 bg-slate-50 text-slate-600',
-    dotClassName: 'bg-slate-400',
-  },
-  ready: {
-    controlClassName: 'border-cyan-200 bg-cyan-50 text-cyan-700',
-    dotClassName: 'bg-cyan-500',
-  },
-  queued: {
-    controlClassName: 'border-amber-200 bg-amber-50 text-amber-700',
-    dotClassName: 'bg-amber-500',
-  },
-  running: {
-    controlClassName: 'border-blue-200 bg-blue-50 text-blue-700',
-    dotClassName: 'bg-blue-500',
-  },
-  completed: {
-    controlClassName: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-    dotClassName: 'bg-emerald-500',
-  },
-  failed: {
-    controlClassName: 'border-rose-200 bg-rose-50 text-rose-700',
-    dotClassName: 'bg-rose-500',
-  },
-};
-
-function isSimulationStatusFilter(value: string): value is SimulationStatusFilter {
-  return (SIMULATION_STATUS_FILTERS as readonly string[]).includes(value);
-}
 
 interface SimulationTreeSidebarProps {
   currentSessionId: string | null;
@@ -1020,21 +977,23 @@ function SimulationTreeSidebarContent({
       }
     }
   };
-  const confirmDelete = async () => {
+  const confirmDelete = async (deletionType: ChatSessionDeletionType) => {
     if (!deleteTarget) return;
 
     const target = deleteTarget;
     setDeleteTarget(null);
     onDeleteSessionStarted?.(target);
-    const response = await deleteSession(target);
+    const response = await deleteSession(target, deletionType);
     if (response) {
       // Avoid pairing the parent refresh-key update with direct child reloads.
       if (onDeletedSession) {
         onDeletedSession(target, response);
       } else {
         refreshCurrentPage();
-        void refreshSimulations();
-        void refreshJobs();
+        if (response.deletedSimulationCount > 0) {
+          void refreshSimulations();
+          void refreshJobs();
+        }
       }
     } else {
       onDeleteSessionFailed?.(target);
@@ -1327,7 +1286,7 @@ function SimulationTreeSidebarContent({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="h-9 w-9 shrink-0 text-[var(--pfm-primary,#1d4ed8)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                          className="h-9 w-9 shrink-0 text-primary [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                           onClick={() => void saveRename(sessionSummary)}
                           disabled={
                             isRenamingSession
@@ -1405,7 +1364,7 @@ function SimulationTreeSidebarContent({
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-[var(--pfm-primary,#1d4ed8)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                            className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-primary [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                             onClick={() => sessionSummary && startRename(sessionSummary)}
                             disabled={disableRename}
                             title={t('simulation2.sidebar.renameSession')}
@@ -1491,7 +1450,7 @@ function SimulationTreeSidebarContent({
           if (returnTarget?.isConnected && !returnTarget.disabled) returnTarget.focus();
           else newSessionButtonRef.current?.focus();
         }}
-        onConfirm={() => void confirmDelete()}
+        onConfirm={(deletionType) => void confirmDelete(deletionType)}
       />
       <BulkSessionDeleteDialog
         open={isBulkDeleteDialogOpen}
@@ -1738,7 +1697,7 @@ function SimulationTreeJob({
             type="button"
             variant="ghost"
             size="icon"
-            className="h-9 w-9 shrink-0 text-[var(--pfm-primary,#1d4ed8)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+            className="h-9 w-9 shrink-0 text-primary [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
             disabled={isSavingTitle}
             title={t('simulation2.sidebar.saveTitle')}
             onClick={() => void saveJobRename()}
@@ -1780,7 +1739,7 @@ function SimulationTreeJob({
         onClick={() => onSelectJob?.(sessionId, simulationId, job)}
         title={job.title}
       >
-        <StatusIcon className={`h-3.5 w-3.5 shrink-0 ${meta.className} ${job.status === 'running' ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+        <StatusIcon className={`h-3.5 w-3.5 shrink-0 ${job.status === 'running' ? 'animate-spin text-primary motion-reduce:animate-none' : meta.className}`} />
         <span className="min-w-0 flex-1 truncate">{job.title}</span>
         <StatusBadge label={meta.label} className={meta.className} />
       </button>
@@ -1796,7 +1755,7 @@ function SimulationTreeJob({
           type="button"
           variant="ghost"
           size="icon"
-          className="h-9 w-9 shrink-0 text-[var(--pfm-text-muted,#64748b)] hover:text-[var(--pfm-primary,#1d4ed8)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+          className="h-9 w-9 shrink-0 text-[var(--pfm-text-muted,#64748b)] hover:text-primary [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
           disabled={actionsDisabled}
           title={actionsDisabled
             ? t('simulation2.sidebar.actionPending')

@@ -15,7 +15,7 @@
 - 이메일 인증이 완료되지 않은 계정은 로그인, refresh, logout, 내 프로필 조회, 이메일 인증 코드 발송/확인 API만 사용할 수 있다. 비밀번호 재설정 API는 인증된 이메일을 가진 계정만 공개 경로에서 사용할 수 있다. 워크벤치, 관리자, 시스템 보호 API와 WebSocket은 `EMAIL_VERIFICATION_REQUIRED` 로 차단된다.
 - `PFM_ADMIN_LOGIN_ID` 환경변수로 생성된 기본 관리자 계정은 이메일 인증 없이 보호 API를 사용할 수 있는 유일한 예외다.
 - 워크벤치 리소스는 본인 소유자 또는 관리자만 접근할 수 있다.
-- 관리자 API와 시스템 API는 인증 후 서비스 계층에서 관리자 권한을 추가 검증한다. 단, 노드 상태 열람 API와 피드백 form 작성/관리 API는 `admin` 또는 `kmu_cmsl` 역할만 허용한다.
+- 관리자 API와 시스템 API는 인증 후 서비스 계층에서 관리자 권한을 추가 검증한다. 단, 노드 상태 열람 API는 인증된 모든 사용자 역할을 허용하고, 피드백 form 작성/관리 API는 `admin` 또는 `kmu_cmsl` 역할만 허용한다.
 - 본문과 쿼리의 기본 타입 검증은 FastAPI/Pydantic이 수행하며, 형식 오류는 기본적으로 `422 Unprocessable Entity`를 반환한다.
 - 업스트림에서 HTML 오류 페이지를 반환하더라도 API 서버는 그대로 전달하지 않고 항상 JSON 오류 응답으로 변환한다.
 
@@ -67,7 +67,7 @@ FastAPI/Pydantic가 Controller 호출 전에 판별하는 body/path/query 형식
 
 - 계정 요청 상태: `pending`, `approved`, `rejected`
 - 사용자 역할: `user`, `admin`, `kmu_cmsl`
-  - `kmu_cmsl`: 일반 사용자 권한에 노드 상태 열람 API와 피드백 form 작성/관리 권한이 추가된 특수 역할이며, 사용자/시뮬레이션/CMS/시스템 관리자 권한은 없다.
+  - `kmu_cmsl`: 일반 사용자 권한에 피드백 form 작성/관리 권한이 추가된 특수 역할이며, 사용자/시뮬레이션/CMS/시스템 관리자 권한은 없다. 노드 상태 열람 API는 모든 인증 역할이 사용할 수 있다.
 - 사용자 상태: `active`, `inactive`
 - 대화 세션 상태: `active`, `closed`
 - 메시지 역할: `user`, `assistant`, `system`
@@ -870,13 +870,13 @@ Error:
 ## DELETE /api/v1/chat-sessions/{sessionId}
 
 설명:
-대화 세션과 세션에 종속된 채팅 기록, 시뮬레이션, 실행 작업, 실행 이벤트, 결과, 시각화 로컬 레코드를 물리 삭제한다. 삭제 전 세션에 종속된 각 실행 작업의 랩서버 결과 삭제 API를 호출해 실제 output/result 파일을 먼저 삭제한다.
+쿼리의 삭제 방식에 따라 대화 세션을 표시 삭제하거나 물리 삭제한다. `soft`는 DB의 세션 삭제 여부만 갱신하고 하위 로컬 데이터와 랩서버 데이터를 모두 보존한다. `hard`는 기존 동작대로 세션에 종속된 로컬 레코드를 물리 삭제하고, 그 전에 각 실행 작업의 랩서버 결과 삭제 API를 호출해 실제 output/result 파일을 정리한다.
 
 Request Path:
 - `sessionId` (`string`, required): 대화 세션 UUID
 
 Request Query:
-- 없음
+- `deletionType` (`string`, optional, enum `soft|hard`, default `hard`): `soft`는 표시 삭제, `hard`는 영구 삭제
 
 Request Body:
 - 없음
@@ -909,9 +909,27 @@ Response `200 OK`:
 }
 ```
 
+`deletionType=soft` 응답 예시:
+
+```json
+{
+  "sessionId": "session-uuid",
+  "status": "soft_deleted",
+  "deletedSessionCount": 0,
+  "deletedMessageCount": 0,
+  "deletedMessageFeedbackCount": 0,
+  "deletedSimulationCount": 0,
+  "deletedJobCount": 0,
+  "deletedJobEventCount": 0,
+  "deletedResultCount": 0,
+  "deletedVisualizationCount": 0,
+  "labResultDeletions": []
+}
+```
+
 Response Fields:
 - `sessionId`: 삭제 요청 대상 대화 세션 UUID
-- `status`: 삭제 처리 상태, 현재 값 `deleted`
+- `status`: 삭제 처리 상태. 표시 삭제는 `soft_deleted`, 물리 삭제는 `deleted`
 - `deletedSessionCount`: 삭제된 `chat_sessions` 건수
 - `deletedMessageCount`: 삭제된 `chat_messages` 건수
 - `deletedMessageFeedbackCount`: 삭제된 `chat_message_feedbacks` 건수
@@ -930,9 +948,13 @@ Response Fields:
 
 현재 구현 규칙:
 - 삭제 대상 세션은 기존 워크벤치 접근 검증을 통과해야 한다.
-- 세션에 종속된 `submitted`, `pending`, `running` Job은 저장된 `labJobId`로 랩서버 상태를 먼저 조회한다. 랩서버가 `404`를 반환하면 DB에만 남은 고아 Job으로 판정해 세션 삭제를 차단하지 않는다.
-- 활성 Job의 랩서버 Simulation이 존재하거나 `labJobId`가 없어 원격 부재를 확인할 수 없으면 `409`를 반환한다. 상태 조회의 연결 실패·timeout·malformed 응답도 고아로 추정하지 않고 로컬 데이터를 보존한다.
-- 랩서버 결과 삭제는 로컬 DB 삭제보다 먼저 수행한다.
+- `deletionType`을 생략하면 기존 호출과 동일하게 `hard`로 처리한다.
+- `soft`는 `chat_sessions.is_deleted=true`와 `updated_at`만 갱신한다. 하위 행 삭제, 활성 Job 상태 조회, 랩서버 HTTP 호출을 수행하지 않으며 모든 삭제 건수는 `0`, `labResultDeletions`는 빈 배열이다.
+- 표시 삭제된 세션은 일반 세션 목록·상세·메시지 및 새 메시지/시뮬레이션 연결 대상에서 제외된다. 같은 `soft` 요청은 멱등 성공하며, 이후 `hard` 요청으로 영구 삭제할 수 있다.
+- 아래 활성 Job 및 랩서버 삭제 규칙은 `hard`에만 적용한다.
+- `hard`에서 세션에 종속된 `submitted`, `pending`, `running` Job은 저장된 `labJobId`로 랩서버 상태를 먼저 조회한다. 랩서버가 `404`를 반환하면 DB에만 남은 고아 Job으로 판정해 세션 삭제를 차단하지 않는다.
+- `hard`에서 활성 Job의 랩서버 Simulation이 존재하거나 `labJobId`가 없어 원격 부재를 확인할 수 없으면 `409`를 반환한다. 상태 조회의 연결 실패·timeout·malformed 응답도 고아로 추정하지 않고 로컬 데이터를 보존한다.
+- `hard`의 랩서버 결과 삭제는 로컬 DB 삭제보다 먼저 수행한다.
 - 랩서버 결과 삭제 경로는 최신 Lab Server 계약에 따라 `DELETE /api/v1/users/{userUuid}/simulations/{labJobId}/outputs` 를 우선 사용한다. 배포 차이가 있으면 `DELETE /api/v1/users/{userUuid}/simulations/{labJobId}/results`, `DELETE /api/v1/pfm/users/{userUuid}/simulations/{labJobId}/outputs`, `DELETE /api/v1/pfm/users/{userUuid}/simulations/{labJobId}/results` 를 순서대로 후보로 사용한다.
 - 활성 Job 상태 조회에서 랩서버 작업이 이미 없다는 `404`가 확인되면 해당 Job의 결과 DELETE를 생략하고 `status=not_found`로 기록한 뒤 로컬 삭제를 계속한다. 터미널 Job의 결과 DELETE가 `404`인 경우에도 같은 no-op 규칙을 적용한다.
 - 랩서버가 `409` 를 반환하면 로컬 삭제를 수행하지 않고 `409` 를 반환한다.
@@ -944,8 +966,9 @@ Status Code:
 - `401`: 인증 실패
 - `403`: 접근 권한 없음
 - `404`: 세션 없음
-- `409`: 랩서버에 존재하는 활성 작업, 원격 부재를 확인할 수 없는 `labJobId` 없는 활성 작업, 또는 랩서버 결과 삭제가 불가능한 상태
-- `502`: 랩서버 활성 작업 존재 확인 또는 결과 삭제 호출 실패
+- `409`: `hard` 요청에서 랩서버에 존재하는 활성 작업, 원격 부재를 확인할 수 없는 `labJobId` 없는 활성 작업, 또는 랩서버 결과 삭제가 불가능한 상태
+- `422`: `deletionType` 값 오류
+- `502`: `hard` 요청의 랩서버 활성 작업 존재 확인 또는 결과 삭제 호출 실패
 
 Error:
 - `UNAUTHORIZED`: 인증 실패
@@ -7155,16 +7178,24 @@ Error:
 ## GET /api/v1/admin/simulations
 
 설명:
-관리자가 전체 시뮬레이션 목록을 조회한다.
+관리자가 전체 시뮬레이션 목록을 조회한다. `status`를 지정하면 현재 PFM 실행 상태가 반영된 시뮬레이션 도메인 상태를 기준으로 결과를 필터링하며, 생략하면 기존처럼 모든 상태를 조회한다.
 
 Request Path:
 - 없음
 
 Request Query:
-- `status` (`string`, optional): `draft`, `ready`, `queued`, `running`, `completed`, `failed`
+- `status` (`enum string`, optional): `draft`, `ready`, `queued`, `running`, `completed`, `failed` 중 하나. 대소문자를 구분하지 않는다.
 - `userId` (`string`, optional): 소유자 계정 UUID
 - `page` (`integer`, optional, 기본값 `1`): 페이지 번호
 - `size` (`integer`, optional, 기본값 `20`, 최대 `100`): 페이지 크기
+
+상태 검색 예시:
+
+```http
+GET /api/v1/admin/simulations?status=running
+```
+
+`status=running`이면 `items[].status`가 `running`인 시뮬레이션만 반환한다. `status`를 생략한 요청의 응답 범위와 형식은 기존 계약을 유지한다.
 
 Request Body:
 - 없음
@@ -7205,15 +7236,17 @@ Status Code:
 - `200`: 조회 성공
 - `401`: 인증 실패
 - `403`: 관리자 권한 없음
+- `422`: 지원하지 않는 `status` 또는 유효하지 않은 페이지 Query
 
 Error:
 - `UNAUTHORIZED`: 인증 실패
 - `FORBIDDEN`: 관리자 권한 없음
+- `VALIDATION_ERROR`: `status`가 허용된 시뮬레이션 상태가 아님
 
 ## GET /api/v1/admin/nodes/count
 
 설명:
-관리자 또는 KMU_CMSL 사용자가 랩서버 Gateway의 워커 노드 개수 모니터링 응답을 조회한다. API 서버는 랩서버 `GET /api/v1/nodes/count` 보호 엔드포인트로 프록시하며, 일반 사용자는 사용할 수 없다.
+인증된 사용자가 역할과 관계없이 랩서버 Gateway의 워커 노드 개수 모니터링 응답을 조회한다. API 서버는 랩서버 `GET /api/v1/nodes/count` 보호 엔드포인트로 프록시한다.
 
 Request Path:
 - 없음
@@ -7240,24 +7273,22 @@ Response Fields:
 Status Code:
 - `200`: 조회 성공
 - `401`: 인증 실패
-- `403`: 노드 상태 열람 권한 없음
 - `502`: 랩서버 노드 모니터링 upstream 호출 실패 또는 응답 형식 오류
 
 Error:
 - `UNAUTHORIZED`: 인증 실패
-- `FORBIDDEN`: 노드 상태 열람 권한 없음
 - `UPSTREAM_REQUEST_ERROR`: 랩서버 노드 모니터링 응답 처리 실패
 
 구현 규칙:
 - Controller는 인증 계정을 Service로 전달만 한다.
-- Service는 `admin` 또는 `kmu_cmsl` 역할인지 검증한 뒤 Lab Gateway facade를 호출한다.
-- `kmu_cmsl` 역할은 노드 상태 열람 API와 피드백 form 작성/관리 API만 추가로 사용할 수 있으며, 사용자 목록/시뮬레이션 목록/CMS 편집 같은 관리자 기능은 사용할 수 없다.
+- Service는 `user`, `admin`, `kmu_cmsl` 인증 역할을 허용한 뒤 Lab Gateway facade를 호출한다.
+- `kmu_cmsl` 역할의 다른 관리자 기능 접근 범위는 변경하지 않는다.
 - API 서버는 lab 서버의 `total_nodes`, `checked_at` 응답을 DTO로 변환해 `totalNodes`, `checkedAt`으로 반환한다.
 
 ## GET /api/v1/admin/nodes/cpu-usage
 
 설명:
-관리자 또는 KMU_CMSL 사용자가 랩서버 Gateway의 워커 노드별 CPU 사용량 모니터링 응답을 조회한다. API 서버는 랩서버 `GET /api/v1/nodes/cpu-usage` 보호 엔드포인트로 프록시하며, 일반 사용자는 사용할 수 없다.
+인증된 사용자가 역할과 관계없이 랩서버 Gateway의 워커 노드별 CPU 사용량 모니터링 응답을 조회한다. API 서버는 랩서버 `GET /api/v1/nodes/cpu-usage` 보호 엔드포인트로 프록시한다.
 
 Request Path:
 - 없음
@@ -7308,18 +7339,16 @@ Response Fields:
 Status Code:
 - `200`: 조회 성공
 - `401`: 인증 실패
-- `403`: 노드 상태 열람 권한 없음
 - `502`: 랩서버 노드 모니터링 upstream 호출 실패 또는 응답 형식 오류
 
 Error:
 - `UNAUTHORIZED`: 인증 실패
-- `FORBIDDEN`: 노드 상태 열람 권한 없음
 - `UPSTREAM_REQUEST_ERROR`: 랩서버 노드 모니터링 응답 처리 실패
 
 구현 규칙:
 - Controller는 인증 계정을 Service로 전달만 한다.
-- Service는 `admin` 또는 `kmu_cmsl` 역할인지 검증한 뒤 Lab Gateway facade를 호출한다.
-- `kmu_cmsl` 역할은 노드 상태 열람 API와 피드백 form 작성/관리 API만 추가로 사용할 수 있으며, 사용자 목록/시뮬레이션 목록/CMS 편집 같은 관리자 기능은 사용할 수 없다.
+- Service는 `user`, `admin`, `kmu_cmsl` 인증 역할을 허용한 뒤 Lab Gateway facade를 호출한다.
+- `kmu_cmsl` 역할의 다른 관리자 기능 접근 범위는 변경하지 않는다.
 - API 서버는 lab 서버의 snake_case 응답을 API 서버 DTO 규칙에 맞춰 camelCase로 반환한다.
 - `availableCpuSlots`는 예약 현황 DB의 확정 여유량이나 새 job 수락 보장이 아니라 조회 시점 CPU 사용량 기반 추정치다. 프론트는 capacity 안내용으로만 표시한다.
 

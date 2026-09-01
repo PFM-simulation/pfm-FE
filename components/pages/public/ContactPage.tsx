@@ -37,7 +37,6 @@ export function ContactPage() {
   const sendEmail = async (e: React.FormEvent) => {
     e.preventDefault();
     if (sendInFlightRef.current) return;
-
     setMessage('');
     setMessageTone(null);
 
@@ -81,8 +80,7 @@ export function ContactPage() {
       setMessageTone('success');
       if (form.current === formElement) formElement.reset();
     } catch {
-      // The adapter deliberately hides provider/internal error details. Keep
-      // the user's input and expose only localized recovery guidance.
+      // Keep provider/internal error details behind the adapter boundary.
       setMessage(t('contact.fail'));
       setMessageTone('error');
     } finally {

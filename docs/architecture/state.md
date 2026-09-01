@@ -11,7 +11,7 @@
 | Workbench disclosure preference | `workbenchPreferencesStorage`/표현 hook | component state + browser `localStorage` | 예 | desktop 우측 context, 우측 context section, Job log panel open 여부 |
 | Workspace overlay disclosure | `PfmWorkbenchLayout` | component state | 아니오 | `closed`, edge hover 자동 열림, hamburger 수동 고정 열림 |
 | Sidebar Simulation status filter | `SimulationTreeSidebar` | component state | 아니오 | `all`, `draft`, `ready`, `queued`, `running`, `completed`, `failed` |
-| Bulk session deletion state | `BulkSessionDeleteDialog`/`useBulkChatSessionDeletion` | component/hook state | 아니오 | modal step, page 간 선택 Map, 확인 입력, 순차 삭제 진행률과 session별 실패 |
+| Bulk session deletion state | `BulkSessionDeleteDialog`/`useBulkChatSessionDeletion` | component/hook state | 아니오 | modal step, page 간 선택 Map, `soft|hard` 방식, hard 확인 입력, 순차 삭제 진행률과 session별 실패 |
 | Admin Simulation selection | `useAdminUrlState`/`AdminPage3` | URL `simulationId`/`jobId`/`resultId` | URL | 상세 모달 open 여부와 모달 내부 Job/Result 선택 |
 | Form state | 각 form/component | 사용자 입력 | 기능별 | login, CMS edit, run review |
 | Auth token state | `authTokenStorage` | `sessionStorage` | 탭 session | access/refresh token |
@@ -24,13 +24,17 @@
 
 UI는 backend resource status를 임의로 확정하지 않는다. create/update response 또는 후속 조회가 성공했을 때만 server state를 갱신한다. Simulation inventory의 mutable offset pagination은 ID 중복/`total` 변화를 검사하고 최대 3회 전체 pass를 다시 읽으며, 완전한 단일 pass가 아니면 기존 snapshot을 교체하지 않는다.
 
-Workbench disclosure preference는 browser profile 범위의 UI 설정이다. Desktop 우측 context, 우측 context section과 하단 Job log panel의 마지막 open 여부만 `pfm-workbench-preferences-v1`에 기록하고 다시 접속하면 복원한다. 좌측 Workspace는 main stage 위에 표시되는 일시 overlay이므로 `/simulation2` 진입과 compact/desktop layout mode 전환 때 닫고 open 여부를 저장하지 않는다. Panel 폭·높이, 활성 route/tab, modal, 편집 상태와 session/Simulation/Job/Result 식별자도 저장하지 않는다. 저장소가 없거나 schema가 손상되면 각 component의 기존 기본값을 사용한다.
+Workbench disclosure preference는 browser profile 범위의 UI 설정이다. Desktop 우측 context, 우측 context section과 하단 Job log panel의 마지막 open 여부만 `pfm-workbench-preferences-v1`에 기록하고 다시 접속하면 복원한다. 좌측 Workspace는 desktop에서 main stage보다 높은 z-index로 그 위를 덮는 일시 overlay이며, compact에서는 modal drawer이므로 `/simulation2` 진입과 compact/desktop layout mode 전환 때 닫고 open 여부를 저장하지 않는다. Panel 폭·높이, 활성 route/tab, modal, 편집 상태와 session/Simulation/Job/Result 식별자도 저장하지 않는다. 저장소가 없거나 schema가 손상되면 각 component의 기존 기본값을 사용한다.
 
-다중 session 삭제의 선택 Map과 확인 input은 modal instance에만 존재하고 browser storage에 저장하지 않는다. Modal page 이동은 선택 snapshot을 유지하지만 실제 삭제 성공으로 취급하지 않는다. 선택 후 session이 message 처리나 URL 복원 상태로 잠기면 해당 session을 선택에서 제거하고 기존 확인 input도 무효화한다. Exact `삭제` 입력 뒤 단건 DELETE가 성공한 session만 client draft/message operation 정리와 목록 invalidation 대상이 되며, 실패 session은 server state를 추측하지 않고 실패 result와 함께 선택 상태에 남긴다. 현재 session workflow는 해당 session의 DELETE 성공 응답이 집계된 경우에만 초기화한다.
+단일·다중 session 삭제 UI의 기본 방식은 `soft`이고 frontend adapter는 upstream 기본값 `hard`에 의존하지 않도록 모든 DELETE에 선택한 `deletionType`을 명시한다. `soft`는 일반 API에서 세션을 제외하지만 하위 server/Lab 데이터를 보존하고, `hard`는 하위 resource와 Lab 결과를 영구 삭제한다. 두 방식 모두 성공한 세션은 더 이상 일반 API로 접근할 수 없으므로 client draft/message operation을 정리하고 현재 session workflow를 초기화한다. 하위 Simulation/Job 목록의 삭제 갱신은 응답의 실제 삭제 건수가 있는 `hard` 성공에서만 수행한다.
+
+다중 session 삭제의 선택 Map, 삭제 방식과 hard 확인 input은 modal instance에만 존재하고 browser storage에 저장하지 않는다. Modal page 이동은 선택 snapshot을 유지하지만 실제 삭제 성공으로 취급하지 않는다. 선택 후 session이 message 처리나 URL 복원 상태로 잠기면 해당 session을 선택에서 제거하고 기존 확인 input도 무효화한다. `soft`는 별도 문구 입력 없이 확인하고, `hard`는 exact `영구 삭제` 입력 뒤에만 요청한다. 단건 DELETE가 성공한 session만 client state 정리와 목록 invalidation 대상이 되며, 실패 session은 server state를 추측하지 않고 실패 result와 함께 선택 상태에 남긴다. 현재 session workflow는 해당 session의 DELETE 성공 응답이 집계된 경우에만 초기화한다.
 
 관리자 Simulation 상세 모달은 독립적인 open state를 저장하지 않고 active Simulations tab과 URL `simulationId`에서 파생한다. 목록에서 새 Simulation을 선택하거나 모달을 닫을 때 `jobId`와 `resultId`도 함께 초기화해 서로 다른 Simulation의 하위 선택이 남지 않게 한다.
 
 URL session 복원은 server state hydration이며 mutation이 아니므로 session/simulation 목록 refresh를 발생시키지 않는다. 복원과 workbench refresh는 session generation, resource별 refresh sequence와 session별 message mutation revision을 모두 확인해 가장 최신 snapshot만 게시한다. Session 목록의 현재 pagination page는 `useChatSessions`의 local view state다. Workbench refresh, visible-focus 재검증과 session/Job 조회에 동반된 외부 invalidation은 현재 page를 유지하며, 검색 조건을 제출하거나 해제할 때만 page 1로 초기화한다. 삭제로 마지막 page가 사라지면 새 total의 마지막 유효 page로 보정한다. Stale message transport callback의 POST response와 reconciliation read는 operation/draft만 수렴시키며 화면 snapshot을 직접 게시하지 않고, 현재 session restore가 끝난 뒤 sequence-guarded fresh refresh를 사용한다. Session detail과 messages는 독립 resource이므로 message success snapshot은 동시에 시작한 detail 요청이 settle되기 전에 게시할 수 있고, 한쪽 실패가 다른 쪽의 성공 snapshot, 특히 pending indicator를 폐기하지 않는다. Pending message polling은 첫 history-ready snapshot 이후에는 URL 복원 중에도 message 전용 sequence와 timer를 사용해 session/simulation 요청 지연과 독립적으로 계속한다. 복원 중 terminal을 확인하면 related-resource refresh intent를 보존하고 복원 완료 직후 실행한다. 수락된 AI message는 session 정렬 metadata가 바뀌므로 session 목록을 한 번 갱신하고, `draftUpdateAllowed=true`이거나 연결 simulation identity/status가 실제로 바뀐 경우에만 simulation 목록을 한 번 갱신한다. Create/update/delete와 terminal Job 확인도 영향받은 resource의 단일 owner에 한 번만 refresh를 요청한다. 같은 event에서 parent callback, child hook과 workflow status effect가 각각 같은 resource를 갱신하지 않는다. Job/Result 목록의 mutation 후 refresh는 mutation 전에 시작한 in-flight GET의 응답을 최신 결과로 채택하지 않고, 그 요청이 끝난 뒤 fresh read를 한 번 실행한다. 동일 terminal/cancel transition key로 동시 진입한 consumer는 그 fresh read를 공유한다. Result availability와 최신 completed Result는 공유 Result 목록 snapshot에서 파생하며, terminal 전이는 현재 Job ID와 일치하는 Result만 사용한다.
+
+Linked Simulation을 가진 URL session의 실행 workflow hydration은 `idle|loading|error`인 별도 Job snapshot 복원 phase를 사용한다. `loading` 동안 Simulation status는 Job 목록 owner를 활성화하는 내부 snapshot일 뿐이며 실행 stage나 오류 UI의 최종 source가 아니다. 같은 session/simulation generation의 Job snapshot이 도착하면 active Job, active가 없으면 최신 terminal Job, Job이 없으면 Simulation status 순으로 최종 상태를 한 번만 게시한다. `error` phase에서는 최신 Job을 알 수 없으므로 실행·파라미터 mutation을 차단하고 마지막 Simulation status로 성공·실패·취소를 추측하지 않는다. 명시적 새로고침으로 같은 Job snapshot을 확인하면 phase를 `idle`로 끝내고 일반 Job reconciliation에 소유권을 넘긴다.
 
 ## Backend 계약 enum
 
@@ -141,6 +145,18 @@ Terminal status를 관찰한 뒤 늦게 도착한 non-terminal snapshot은 무�
 | Member 표시 직책 카테고리 | `Emeritus Professor`, `Research Professor`, `Postdoctoral Researcher`, `Ph.D. Student`, `M.S. Student`, `Undergraduate Student` | `EditMemberPage`/`MembersPage`가 소유하는 frontend-only 분류. Backend CMS의 `position`은 free-form string |
 | Sidebar Simulation status filter | `all`, `draft`, `ready`, `queued`, `running`, `completed`, `failed` | `SimulationTreeSidebar`; `all`은 API query를 생략하는 UI-only 값 |
 
+### People CMS 표시 계약
+
+| 영역 | 저장 계약 | UI 파생 상태 |
+| --- | --- | --- |
+| Professor | CMS page key `professor`의 단일 profile object | 공통 faculty profile view model 한 개 |
+| Emeritus Professors | CMS page key `emeritus`의 `profiles[]`; 배열 순서가 표시 순서 | 관리 목록은 ordered profile view model, 등록·수정 화면은 선택한 배열 index의 profile form state이며 교수 field 중 `experience`는 표시·편집에서 제외 |
+| Members | `position`: `Research Professor`, `Postdoctoral Researcher`, `Researcher`, `Ph.D. Student`, `M.S. Student`, `Undergraduate Student` | 빈 group은 숨기고 현재 언어의 group/filter/badge label을 계산 |
+| Alumni | `degree`: `Research Professor`, `Ph.D.`, `M.S.`를 category wire value로 사용 | `Research Professors` → `Ph.D.` → `M.S.` 순서의 비어 있지 않은 group; 한국어 `Research Professor` label은 `연구교수` |
+| Alumni image | `image_asset_ids` 배열; 첫 asset ID가 대표 사진 | 사진이 있을 때만 카드 이미지 영역 표시 |
+
+인물 입력값은 한 번만 저장하며 EN/KO별 복제 field를 만들지 않는다. `LanguageProvider`의 `en|ko` 상태는 navigation, section, category, loading/error/empty, 관리자 form label에만 적용한다. 교수·명예교수 page form은 로드한 원본 JSON을 form state로 유지해 이 UI가 알지 못하는 field를 저장 시 보존한다. 졸업생 사진을 교체하면 `image_asset_ids=[선택 ID]`, 제거하면 빈 배열을 mutation body에 넣는다.
+
 ## 상태 전이
 
 ### 인증 session
@@ -199,6 +215,8 @@ Backend가 정확한 transition을 소유한다. UI mapping은 다음과 같다.
 | any active | replaced | 다른 Job monitor 시작 | generation 증가 | 이전 응답 무시, 이전 timer 정리 |
 
 Job monitor는 HTTP polling만 사용한다. Canonical snapshot은 `GET /jobs/{jobId}/events?sync=true` 다음 `GET /jobs/{jobId}?sync=false` 순서로 즉시 읽고, Job이 active(`submitted|pending|running`)인 동안 3초 interval tick으로 같은 순서를 반복한다. In-flight 중 발생한 추가 tick/trigger는 같은 generation의 trailing snapshot 한 번으로 coalesce하고, Job 또는 Simulation identity가 바뀐 뒤 도착한 응답은 폐기한다. Active simulation 선택 시 Job 목록 owner만 실행하고 초기 Result 목록은 생략하며, session 복원은 현재 simulation과 generation이 일치하는 Job snapshot을 기다려 active/uncertain Job을 판정한다. Job이 terminal일 때 공유 Job/Result 목록 owner를 갱신하고, Result availability는 같은 Result snapshot 중 현재 `jobId`에 속한 completed Result에서 파생한다. Active 상태에서는 불필요한 Result 목록과 최종 simulation status 조회를 생략한다.
+
+초기 session 복원 snapshot과 복원 이후의 일반 Job list reconciliation은 동시에 같은 snapshot을 workflow에 적용하지 않는다. 초기 복원 phase가 첫 authoritative Job snapshot을 소비하고 종료한 뒤에만 후속 snapshot이 monitor/reconciliation 경계로 전달된다. 따라서 부모 Simulation의 `failed` 중간 snapshot 뒤 최신 Job의 `cancelled`가 도착하는 경우에도 실패 stage나 오류 popup을 먼저 게시하지 않는다.
 
 모든 terminal 상태는 events → pre-Result Job detail → Result domain → post-Result Job detail → parent Simulation → exact current Job list의 ordered convergence가 성공할 때까지 3초부터 최대 30초 backoff로 최대 8회 또는 180초까지 순차 재확인한다. Job list가 실패하거나 해당 row가 아직 active/다른 terminal status이면 완료 key를 기록하지 않고 다음 fresh read를 허용한다. `completed`는 현재 Job의 Result record materialization도 성공 조건에 포함한다. Sidebar의 현재 Simulation은 list replica보다 canonical detail snapshot을 우선한다. 펼친 비현재 Simulation은 Job 목록을 `sync=true`로 읽은 뒤 exact Simulation detail까지 성공해야 자식/부모 snapshot을 함께 게시하고, 더 최신 inventory보다 늦은 detail은 버린다. Terminal 보정 오류도 최대 8회까지 재시도하며 성공한 terminal/collapse/unmount에서 중단하고 re-expand/visible focus에서 새 확인 구간을 연다. 상한 뒤에는 timer를 정리하고 workbench 새로고침/visible focus가 새 GET-only 확인 구간을 연다. 불확실 Job create reconciliation도 같은 상한과 재개 규칙을 사용한다. Active Job detail snapshot 오류는 3회 연속 실패 후 사용자에게 표시하되 3초 polling은 유지한다.
 
@@ -265,7 +283,7 @@ active Job을 자동 선택하고, active 대상이 없을 때 선택 Result/Job
 | any active | error | HTTP/content/contract 오류 | current Result generation 일치 | 마지막 정상 frame 유지, retry 제공 |
 | active | final | owning Job terminal | terminal 시점 fresh metadata 성공 | metadata interval 중단 |
 
-Direct viewer는 server visualization resource나 session 상태를 만들지 않는다. Result detail에서 field 후보를 얻고 `fields`, `files`, `timesteps`, `content` 계약을 통해 VTK XML manifest와 chunk를 받은 뒤 browser의 VTK.js로 직접 렌더링한다. 한 manifest snapshot의 chunk HTTP는 동시 최대 2개로 제한하고 번호별 byte range 순서로만 조립한다. 실제 timestep label은 files 응답을 우선하며 timesteps count와 함께 검증한다. Representation은 `surface|wireframe|points`, 배경색은 기본 흰색(`#ffffff`)인 local view state이며 배경 변경 시 범례 글자 대비도 함께 갱신한다. Surface/wireframe 전이에는 polygon cell만, points 전이에는 vertex cell만 활성화해 actor 속성과 mapper topology를 원자적으로 맞춘다. 대용량 rectilinear model의 샘플링은 축별 stride와 끝점을 보존하고 유지된 이웃 좌표로 quad를 다시 구성한다. Owning Job이 active면 metadata를 10초마다 다시 읽고, terminal 전환 또는 terminal 상태로 mount한 경우 한 번의 강제 fresh read 뒤 interval을 중단한다. Content 요청은 250/500/1000ms backoff로 최대 3회 재시도하고 chunk `409`는 manifest를 한 번만 다시 받은 뒤 재시도한다. Admin도 같은 Result adapter와 direct viewer를 사용한다. PNG와 CSV는 browser 기능으로 제공하며, 확인된 HTTP 계약이 없는 server animation/composite/export는 지원하지 않는다.
+Direct viewer는 server visualization resource나 session 상태를 만들지 않는다. Result detail에서 field 후보를 얻고 `fields`, `files`, `timesteps`, `content` 계약을 통해 VTK XML manifest와 chunk를 받은 뒤 browser의 VTK.js로 직접 렌더링한다. 한 manifest snapshot의 chunk HTTP는 동시 최대 2개로 제한하고 번호별 byte range 순서로만 조립한다. 실제 timestep label은 files 응답을 우선하며 timesteps count와 함께 검증한다. Representation은 `surface|wireframe|points`인 local view state이며 renderer 배경은 불투명 흰색으로 고정한다. Shift+왼쪽 버튼 drag는 회전 상태가 아니라 camera pan 상태로 전환한다. Surface/wireframe 전이에는 polygon cell만, points 전이에는 vertex cell만 활성화해 actor 속성과 mapper topology를 원자적으로 맞춘다. 대용량 rectilinear model의 샘플링은 축별 stride와 끝점을 보존하고 유지된 이웃 좌표로 quad를 다시 구성한다. Owning Job이 active면 metadata를 10초마다 다시 읽고, terminal 전환 또는 terminal 상태로 mount한 경우 한 번의 강제 fresh read 뒤 interval을 중단한다. Content 요청은 250/500/1000ms backoff로 최대 3회 재시도하고 chunk `409`는 manifest를 한 번만 다시 받은 뒤 재시도한다. Admin도 같은 Result adapter와 direct viewer를 사용한다. PNG와 CSV는 browser 기능으로 제공하며, 확인된 HTTP 계약이 없는 server animation/composite/export는 지원하지 않는다.
 
 ### Result/VTK identity 소유권
 
@@ -354,6 +372,7 @@ Category tablist 위의 수직 우세 wheel `deltaY`는 이동 가능한 방향�
 
 - pane별 현재 timestep은 `Simulation2Page`가 소유하며, 동일 result viewer가 재마운트되면 저장된 값을 초기 선택으로 복원한다.
 - field 변경과 metadata polling 중에도 현재 값이 catalog에 있으면 유지하고, 새 result이거나 값이 유효하지 않을 때만 첫 timestep을 선택한다.
+- timestep slider 위치는 실제 label의 숫자 간격이 아니라 정렬된 catalog index를 사용한다. 따라서 최신 label은 항상 가장 오른쪽에 표시하며, 사용 가능한 label이 하나뿐인 경우에도 오른쪽 끝에 표시한다.
 - owning Job이 `submitted|pending|running`이면 metadata를 10초마다 조회한다. Terminal 전환 또는 terminal viewer mount에서는 진행 중 조회가 끝난 뒤 한 번 더 강제 fresh read하고 interval을 중단한다. Visible focus는 terminal/active 모두 fresh read한다.
 - preference key: `pfm.vtk.cache-preferences.v2`
 - legacy key `v1`을 읽어 `previousSteps`/`nextSteps`를 multiplier로 변환

@@ -29,7 +29,7 @@
 
 ## 현재 frontend 런타임이 호출하는 PFM upstream endpoint
 
-아래 URL도 browser에서는 same-origin `/api/v1/*`로 보이지만 계약 owner는 PFM API 서버다. 전체 upstream 계약은 [외부 API 서버 명세](../../.codex/ref_docs/API_specification.md)를 참고한다.
+아래 URL도 browser에서는 same-origin `/api/v1/*`로 보이지만 계약 owner는 PFM API 서버다. 전체 upstream 계약은 [외부 API 서버 명세](../../.codex/ref_docs/specification.md)를 참고한다.
 
 ### 계정과 인증
 
@@ -54,7 +54,7 @@
 | GET | `/api/v1/chat-sessions` | PFM auth | Chat session 목록/검색 |
 | GET | `/api/v1/chat-sessions/{sessionId}` | PFM auth | Chat session 상세 |
 | PATCH | `/api/v1/chat-sessions/{sessionId}` | PFM auth | Chat session title 수정 |
-| DELETE | `/api/v1/chat-sessions/{sessionId}` | PFM auth | Session과 연결 resource 삭제 |
+| DELETE | `/api/v1/chat-sessions/{sessionId}` | PFM auth | `deletionType=soft|hard`에 따른 Session 표시 삭제 또는 영구 삭제 |
 | GET | `/api/v1/chat-sessions/{sessionId}/messages` | PFM auth | 메시지 목록 |
 | POST | `/api/v1/chat-sessions/{sessionId}/messages` | PFM auth | `pending` 메시지 수락(`202`), Worker 결과는 GET polling으로 조회 |
 | PUT | `/api/v1/chat-sessions/{sessionId}/messages/{messageId}/feedback` | PFM auth | Assistant message 평가 저장 |
@@ -88,7 +88,7 @@
 | PATCH | `/api/v1/jobs/{jobId}` | PFM auth | Job title 수정 |
 | GET | `/api/v1/jobs/{jobId}/input` | PFM auth | Historical input file |
 | GET | `/api/v1/jobs/{jobId}/input-payload` | PFM auth | Historical `inputName`과 current exact runtime 철자 payload |
-| GET | `/api/v1/jobs/{jobId}/log` | PFM auth | 오래된 순서로 증가하는 section snapshot과 cursor 증분 기반 Job 로그 조회 |
+| GET | `/api/v1/jobs/{jobId}/log` | PFM auth | 최근 줄 또는 오래된 순서로 증가하는 section snapshot과 cursor 증분 기반 Job 로그 조회 |
 | GET | `/api/v1/jobs/{jobId}/log/sections` | PFM auth | 완료된 Job 로그 section 수 조회 |
 | POST | `/api/v1/jobs/{jobId}/cancel` | PFM auth | Job 취소/stop 요청 |
 | GET | `/api/v1/jobs/{jobId}/events` | PFM auth | Job event 목록. Monitor의 `sync=true` Lab 상태 동기화 경계 |
@@ -163,7 +163,6 @@
 ## 목록 제외 기준
 
 - `app/api/labserver/**`는 handler file이 없어 endpoint가 아니다.
-- `lib/api/legacySimulation.ts`의 외부 `/api/run-simulation`과 `/api/ws/status/{taskId}`는 pfm-FE 소유 endpoint가 아니며 신규 코드에서 사용하지 않는다.
 - Job monitor WebSocket과 모든 `/api/v1/visualizations*` endpoint는 Trame 기반 레거시 계약이므로 현재 frontend 런타임에서 호출하지 않는다.
 - 시각화는 Result detail/fields/files/timesteps/content HTTP endpoint와 browser vtk.js만 사용한다. 이를 대체할 HTTP server animation/composite/export 계약은 없어 해당 server 기능은 지원하지 않는다.
 - PFM upstream에 존재하지만 현재 frontend 런타임이 호출하지 않는 endpoint는 위 mapping 목록에 추가하지 않는다.

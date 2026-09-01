@@ -2,7 +2,7 @@
 
 ## 문서 목적과 기준
 
-이 문서는 `pfm-FE` 저장소가 실제로 소유하는 런타임 경계, 의존성 방향, 인증 및 외부 연동 방식을 설명하는 프로젝트 기준 문서다. 백엔드의 전체 계약은 사용자 관리 참고자료인 [API 서버 명세](../../.codex/ref_docs/API_specification.md)를 따른다. 이 문서와 참고자료가 다르면 프런트엔드 구현 여부는 현재 소스가, upstream 계약은 참고자료가 기준이다. 현재 frontend runtime은 PFM 연동에 HTTP만 사용하며 참고자료의 Trame/WebSocket 계약은 레거시로 소비하지 않는다.
+이 문서는 `pfm-FE` 저장소가 실제로 소유하는 런타임 경계, 의존성 방향, 인증 및 외부 연동 방식을 설명하는 프로젝트 기준 문서다. 백엔드의 전체 계약은 사용자 관리 참고자료인 [API 서버 명세](../../.codex/ref_docs/specification.md)를 따른다. 이 문서와 참고자료가 다르면 프런트엔드 구현 여부는 현재 소스가, upstream 계약은 참고자료가 기준이다. 현재 frontend runtime은 PFM 연동에 HTTP만 사용하며 참고자료의 Trame/WebSocket 계약은 레거시로 소비하지 않는다.
 
 ## 시스템 요약
 
@@ -67,6 +67,8 @@ Browser -> ContactPage -> lib/contactEmailClient -> EmailJS browser SDK
 - UI 컴포넌트는 PFM endpoint를 직접 조립하지 않는다.
 - `app/api/v1/[...path]/route.ts`는 비즈니스 판단 없이 HTTP request/response를 upstream으로 전달한다.
 
+People 공개 화면과 관리자 편집기는 새 endpoint를 만들지 않고 기존 CMS adapter를 공유한다. `professor` page는 단일 프로필 객체, `emeritus` page는 표시 순서가 보존되는 `profiles[]`를 사용한다. 명예교수는 교수 프로필의 표시·편집 항목을 재사용하되 `experience` 경력 항목은 공개 화면과 관리자 폼에서 제외한다. 구성원과 졸업생은 각각 `members`, `alumni` resource의 canonical 영문 값을 저장하고 `LanguageProvider`가 UI label만 번역한다. 졸업생 `degree=Research Professor`의 한국어 UI label은 `연구교수`이며, 대표 사진은 `image_asset_ids[0]`을 읽는다. 브라우저는 asset URL이나 mutation endpoint를 직접 조립하지 않는다.
+
 ### 서버/인프라 경계
 
 - `app/api/health/route.ts`는 Lab health endpoint를 5초 제한으로 조회한다.
@@ -98,11 +100,7 @@ app page/layout
 | Route handler | server adapter, upstream `fetch` | 사용자 workflow 상태와 UI 규칙 |
 | `lib/server/**` | Node/Python process 경계 | client component에서 import |
 
-현재 구현에는 한 가지 명시적 legacy 예외가 있다.
-
-1. `lib/api/legacySimulation.ts`는 `NEXT_PUBLIC_BACKEND_URL`로 레거시 backend에 직접 요청한다.
-
-공개 문의 폼의 EmailJS SDK 호출은 `lib/contactEmailClient.ts` 전용 client 경계로 분리했다. 신규 기능은 남은 legacy 예외를 확장하지 않으며 `lib/api/*`, 전용 external client와 same-origin proxy 경계를 사용한다.
+런타임 PFM 연동은 `lib/api/*`와 same-origin `/api/v1/*` proxy로 일원화되어 있다. 공개 문의 폼의 EmailJS SDK 호출은 `lib/contactEmailClient.ts` 전용 client 경계가 소유한다.
 
 ## 애플리케이션 조립
 
@@ -214,7 +212,6 @@ override가 있으면 `PFM_PHASE_CALCULATOR_PYTHON`을 최우선으로 사용한
 | `NEXT_PUBLIC_EMAILJS_TEMPLATE_ID` | browser | Contact email client | build와 문의 발송에 필요 |
 | `NEXT_PUBLIC_EMAILJS_PUBLIC_KEY` | browser | Contact email client | 공개 EmailJS key |
 | `GEMINI_API_KEY` | server | `/api/chat` | 없으면 500 configuration error |
-| `NEXT_PUBLIC_BACKEND_URL` | browser | legacy simulation adapter | 레거시 전용, 신규 사용 금지 |
 | `VERCEL`, `VERCEL_ENV` | server platform | phase calculator route | Python Vercel function 사용 여부 |
 
 ## 아키텍처 결정 기록
@@ -229,6 +226,7 @@ override가 있으면 `PFM_PHASE_CALCULATOR_PYTHON`을 최우선으로 사용한
 | Simulation workbench 조회는 resource별 단일 feature hook snapshot을 공유 | mount, hydration, 복수 consumer가 같은 GET을 반복하는 문제 방지 | hydration은 invalidate하지 않고 mutation/terminal event가 관련 resource를 한 번만 갱신 |
 | VTK cache를 memory LRU + pinned IndexedDB로 계층화 | 재방문·재탐색 다운로드를 없애면서 큰 XML payload가 렌더링 메모리를 고갈시키는 문제 방지 | memory 250/200 MiB, persistent 기본 4 GiB 및 browser quota 90% |
 | PyCalphad를 별도 process/runtime 경계에 배치 | Python 의존성과 Next UI 분리 | 로컬 child process와 Vercel function 두 실행 경로 |
+| People 인물 분류는 기존 CMS page/resource 계약을 재사용 | 새 endpoint 없이 교수·명예교수·구성원·졸업생 관리 경계를 일관되게 유지 | `professor` singleton, 경력을 제외한 `emeritus.profiles[]` UI, canonical category 값과 CMS asset ID 사용 |
 | 백엔드 전체 명세를 `.codex/ref_docs`로 분리 | frontend 소유 계약과 외부 계약 혼동 방지 | 루트 docs는 실제 frontend surface와 mapping만 문서화 |
 
 ## 관련 문서

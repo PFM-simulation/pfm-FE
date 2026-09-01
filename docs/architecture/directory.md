@@ -41,6 +41,7 @@
 | `/` | `HomePage` | public | 홈/CMS 콘텐츠 |
 | `/introduction` | `IntroductionPage` | public | 연구실 소개 |
 | `/people/professor` | `ProfessorPage` | public | 교수 소개 |
+| `/people/emeritus` | `EmeritusPage` | public | 명예교수 목록 |
 | `/people/members` | `MembersPage` | public | 구성원 목록 |
 | `/people/alumni` | `AlumniPage` | public | 졸업생 목록 |
 | `/publications` | `PublicationsPage` | public | 연구 성과 |
@@ -88,17 +89,18 @@
 | `components/layout/` | 사이트 shell/navigation | `Header.tsx`, `Navigation.tsx`, `Footer.tsx` |
 | `components/common/` | 횡단 오류 표시 | `ApiErrorNotice.tsx`, `ApiErrorDetailsPanel.tsx` |
 | `components/providers/` | 전역 provider | `LanguageProvider.tsx` |
-| `components/public-site/` | 공개 페이지 재사용 표현 | carousel, slider, modal, animation |
+| `components/public-site/` | 공개 페이지 재사용 표현과 People category mapping | carousel, slider, `MemberDetailModal.tsx`, `peopleCategories.ts`, animation |
 | `components/cms/` | CMS asset 표현 | `CmsImage.tsx` |
-| `components/pages/public/` | 공개 route 화면 | Home, People, Research, Contact |
+| `components/pages/public/` | 공개 route 화면과 교수 profile 표현, 경력을 제외하는 명예교수 wrapper | Home, People, `ProfessorProfile.tsx`, `EmeritusProfessorProfile.tsx`, Research, Contact |
 | `components/pages/board/` | CMS board 목록/상세/편집과 guard | Notice, Gallery, `CmsAdminRouteGuard.tsx` |
-| `components/pages/cms/` | CMS page/record/asset 편집기와 asset 삭제 lifecycle | edit forms, asset picker/browser, `useCmsAssetDelete.ts` |
+| `components/pages/cms/` | CMS page/record/asset 편집기와 asset 삭제 lifecycle | edit forms, `FacultyProfileEditor.tsx`, `EmeritusFacultyProfileEditor.tsx`, `EditEmeritusProfessorPage.tsx`, asset picker/browser, `useCmsAssetDelete.ts` |
 | `components/pages/auth/` | PFM 로그인 화면과 이메일 인증 lifecycle | `LoginPage.tsx`, `useEmailVerificationFlow.ts` |
 | `components/pages/admin/` | 통합 admin page와 panel, resource mutation lifecycle | `AdminPage3.tsx`, Result metadata/direct VTK panel, URL state, `useAdminInputPreview.ts`, `useCmsRecordDelete.ts` |
 | `components/node-monitoring/` | Lab node 상태 표현 | monitoring panel/query panel |
 | `components/pages/simulation/` | simulation route-level 화면과 workbench feature 상태 조정 | `Simulation2Page.tsx`, `simulation2/chatMessageState.ts`, `simulation2/useChatMessageOperations.ts`, `simulation2/useHistoricalJobInputSelection.ts`, experiment dashboard data hook, feedback |
-| `components/simulation/sessions/` | chat/simulation 목록, 다중 session 삭제 application/UI 경계와 persisted draft | session/list hooks, `BulkSessionDeleteDialog.tsx`, `useBulkChatSessionDeletion.ts`, Zustand stores |
-| `components/simulation/workbench/` | 3-column workbench shell/context | layout, sidebar, tabs, context panels, `ContextPanelSection.tsx`, `ContextInformationDisclosure.tsx`, `InputFilePreviewDialog.tsx`, `VisualizationResultSelector.tsx`, `WorkbenchBottomPanel.tsx`, Job 로그 target selector/console/section hook/tab-memory cache, workbench disclosure preference storage/hook |
+| `components/simulation/` | simulation 기능이 공유하는 표시 경계 | `InputFileCodeViewer.tsx`, `InputFileSyntaxHighlight.tsx` |
+| `components/simulation/sessions/` | chat/simulation 목록, 단일·다중 session 삭제 application/UI 경계와 persisted draft | session/list hooks, `SessionDeletionTypeSelector.tsx`, `BulkSessionDeleteDialog.tsx`, `useBulkChatSessionDeletion.ts`, Zustand stores |
+| `components/simulation/workbench/` | 3-column workbench shell/context | layout, sidebar, tabs, context panels, `ContextPanelSection.tsx`, `ContextInformationDisclosure.tsx`, `InputFilePreviewDialog.tsx`, `InputFileCopyButton.tsx`, `VisualizationResultSelector.tsx`, `WorkbenchBottomPanel.tsx`, Job 로그 target selector/console/section hook/tab-memory cache, workbench disclosure preference storage/hook |
 | `components/simulation/results/` | 결과 목록/탐색 orchestration | result explorer, `ResultJobInputPreview.tsx`, Result·owning Job input query hook |
 | `components/simulation/viewer/` | VTK 데이터/cache/render/control | `VtkResultViewer.tsx`, cache/data source, analysis |
 | `components/reactbits/` | 시각 효과 component | blur, gradient, tilt, background effects |
@@ -151,7 +153,6 @@
 | `lib/api/phaseCalculator.ts` | frontend phase calculator DTO/ordering |
 | `lib/api/health.ts` | Lab health response validator |
 | `lib/api/legacyAiChat.ts` | `/api/chat` 레거시 adapter |
-| `lib/api/legacySimulation.ts` | direct legacy simulation adapter, 신규 사용 금지 |
 | `lib/server/phaseCalculatorProcess.ts` | Node child process adapter |
 
 ## Python phase calculator

@@ -303,7 +303,7 @@ export function ExperimentDashboardPage({ user }: { user: AuthUser }) {
         </header>
 
         <Alert className="border-blue-200 bg-blue-50/70 text-blue-950">
-          <CircleDashed className="h-4 w-4 text-blue-700" />
+          <CircleDashed className="h-4 w-4 text-primary" />
           <AlertTitle className="text-sm">자동 기록 활성화</AlertTitle>
           <AlertDescription className="text-xs text-blue-800">
             사용자가 파라미터를 확정하고 시뮬레이션을 시작하면 사용자·합금·조성·실험 일시·생성 파라미터·Job 결과가 자동 기록됩니다. 테스트 목적·버그·실패 원인은 Job에 연결된 Feedback Sheet에서 작성합니다.
@@ -327,7 +327,7 @@ export function ExperimentDashboardPage({ user }: { user: AuthUser }) {
             <MetricCard icon={<Beaker className="h-5 w-5" />} label="전체 실험" value={rows.length} detail="현재 페이지" className="bg-slate-100 text-slate-700" />
             <MetricCard icon={<CheckCircle2 className="h-5 w-5" />} label="성공" value={outcomeCounts.success} detail={knownOutcomeCount ? `${Math.round((outcomeCounts.success / knownOutcomeCount) * 100)}% · 확인 ${knownOutcomeCount}건` : '확인된 결과 없음'} className="bg-emerald-50 text-emerald-700" />
             <MetricCard icon={<XCircle className="h-5 w-5" />} label="실패/취소" value={outcomeCounts.failed} detail={knownOutcomeCount ? `${Math.round((outcomeCounts.failed / knownOutcomeCount) * 100)}% · 확인 ${knownOutcomeCount}건` : '확인된 결과 없음'} className="bg-red-50 text-red-700" />
-            <MetricCard icon={<Loader2 className={`h-5 w-5 ${outcomeCounts['in-progress'] ? 'animate-spin' : ''}`} />} label="진행 중" value={outcomeCounts['in-progress']} detail={outcomeCounts.unknown ? `${outcomeCounts.unknown}건 결과 확인 필요` : '실시간 갱신'} className="bg-blue-50 text-blue-700" />
+            <MetricCard icon={<Loader2 className={`h-5 w-5 text-primary ${outcomeCounts['in-progress'] ? 'animate-spin' : ''}`} />} label="진행 중" value={outcomeCounts['in-progress']} detail={outcomeCounts.unknown ? `${outcomeCounts.unknown}건 결과 확인 필요` : '실시간 갱신'} className="bg-blue-50 text-blue-700" />
           </section>
         )}
 

@@ -1,8 +1,9 @@
 'use client';
 
 import { AlertCircle, Check, ChevronLeft, ChevronRight, Loader2, Pencil, Trash2, X } from 'lucide-react';
-import type { ComponentProps } from 'react';
+import { useEffect, useId, useState, type ComponentProps } from 'react';
 
+import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
   AlertDialog,
@@ -16,8 +17,14 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import type { ChatSessionSummary } from '@/lib/api/chatSessions';
+import type {
+  ChatSessionDeletionType,
+  ChatSessionSummary,
+} from '@/lib/api/chatSessions';
 import { formatRelativeTime } from '@/lib/utils';
+import { SessionDeletionTypeSelector } from './SessionDeletionTypeSelector';
+
+const HARD_DELETE_CONFIRMATION_TEXT = '영구 삭제';
 
 interface RenameError {
   sessionId: string;
@@ -64,7 +71,7 @@ interface SessionListViewProps {
 interface DeleteSessionDialogProps {
   session: ChatSessionSummary | null;
   onOpenChange: (open: boolean) => void;
-  onConfirm: () => void;
+  onConfirm: (deletionType: ChatSessionDeletionType) => void;
   onCloseAutoFocus?: ComponentProps<typeof AlertDialogContent>['onCloseAutoFocus'];
 }
 
@@ -124,25 +131,76 @@ export function SessionDeleteDialog({
   onConfirm,
   onCloseAutoFocus,
 }: DeleteSessionDialogProps) {
+  const { t } = useOptionalLanguage();
+  const deletionTypeId = useId();
+  const confirmationInputId = useId();
+  const [deletionType, setDeletionType] =
+    useState<ChatSessionDeletionType>('soft');
+  const [confirmationValue, setConfirmationValue] = useState('');
   const title = session?.title || '제목 없음';
+  const isHardDelete = deletionType === 'hard';
+  const canConfirm = !isHardDelete
+    || confirmationValue === HARD_DELETE_CONFIRMATION_TEXT;
+
+  useEffect(() => {
+    setDeletionType('soft');
+    setConfirmationValue('');
+  }, [session?.sessionId]);
 
   return (
     <AlertDialog open={!!session} onOpenChange={onOpenChange}>
       <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <AlertDialogHeader>
-          <AlertDialogTitle>세션을 삭제할까요?</AlertDialogTitle>
+          <AlertDialogTitle>{t('simulation2.sidebar.sessionDeleteTitle')}</AlertDialogTitle>
           <AlertDialogDescription>
-            &quot;{title}&quot; 세션과 연결된 채팅 기록, 시뮬레이션, 실행 결과가 삭제됩니다.
-            이 작업은 되돌릴 수 없습니다.
+            &quot;{title}&quot; {t('simulation2.sidebar.sessionDeleteDescription')}
           </AlertDialogDescription>
         </AlertDialogHeader>
+        <SessionDeletionTypeSelector
+          idPrefix={deletionTypeId}
+          value={deletionType}
+          onChange={(nextDeletionType) => {
+            setDeletionType(nextDeletionType);
+            setConfirmationValue('');
+          }}
+        />
+        {isHardDelete && (
+          <div>
+            <label htmlFor={confirmationInputId} className="text-sm font-medium">
+              {t('simulation2.sidebar.hardDeleteConfirmInputLabel')}
+            </label>
+            <Input
+              id={confirmationInputId}
+              autoFocus
+              className="mt-2 h-10 [@media(pointer:coarse)]:h-11"
+              value={confirmationValue}
+              autoComplete="off"
+              placeholder={HARD_DELETE_CONFIRMATION_TEXT}
+              aria-describedby={`${confirmationInputId}-help`}
+              onChange={event => setConfirmationValue(event.target.value)}
+            />
+            <p
+              id={`${confirmationInputId}-help`}
+              className="mt-2 text-xs text-[var(--pfm-text-muted,#64748b)]"
+            >
+              {t('simulation2.sidebar.hardDeleteConfirmInputHelp')}
+            </p>
+          </div>
+        )}
         <AlertDialogFooter>
-          <AlertDialogCancel className="[@media(pointer:coarse)]:min-h-11">취소</AlertDialogCancel>
+          <AlertDialogCancel className="[@media(pointer:coarse)]:min-h-11">
+            {t('simulation2.sidebar.deleteCancel')}
+          </AlertDialogCancel>
           <AlertDialogAction
-            className="bg-destructive text-destructive-foreground hover:bg-destructive/90 [@media(pointer:coarse)]:min-h-11"
-            onClick={onConfirm}
+            className={`${isHardDelete
+              ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90'
+              : ''} [@media(pointer:coarse)]:min-h-11`}
+            disabled={!canConfirm}
+            onClick={() => onConfirm(deletionType)}
           >
-            삭제
+            {isHardDelete
+              ? t('simulation2.sidebar.hardDeleteAction')
+              : t('simulation2.sidebar.softDeleteAction')}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -263,7 +321,7 @@ export function SessionListView({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-[var(--pfm-primary,#1d4ed8)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                      className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-primary [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                       onClick={() => onSaveRename(session)}
                       disabled={isRenaming || actionsDisabled || isDeleting}
                       title="제목 저장"
@@ -295,7 +353,7 @@ export function SessionListView({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-[var(--pfm-primary,#1d4ed8)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                      className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-primary [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
                       onClick={() => onStartRename(session)}
                       disabled={disableRename}
                       title="세션 이름 변경"
