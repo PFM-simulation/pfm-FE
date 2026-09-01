@@ -145,7 +145,7 @@ export function getParameterSectionPanelId(idPrefix: string, sectionId: string):
 }
 
 /**
- * Compact, horizontally scrollable section navigation for the parameter editor.
+ * Compact, two-row horizontally scrollable section navigation for the parameter editor.
  * Arrow keys move and activate the neighboring section so the selected panel and
  * keyboard focus always stay in sync.
  */
@@ -158,6 +158,7 @@ export function ParameterSectionTabs({
 }: ParameterSectionTabsProps) {
   const tabListRef = useRef<HTMLDivElement>(null);
   const tabRefs = useRef(new Map<string, HTMLButtonElement>());
+  const columnCount = Math.max(1, Math.ceil(sections.length / 2));
 
   useEffect(() => {
     const tabList = tabListRef.current;
@@ -263,6 +264,10 @@ export function ParameterSectionTabs({
               tabIndex={isActive ? 0 : -1}
               title={section.detail ? `${section.label} · ${section.detail}` : section.label}
               className={styles.tabTrigger}
+              style={{
+                gridColumn: (index % columnCount) + 1,
+                gridRow: Math.floor(index / columnCount) + 1,
+              }}
               onClick={() => onSectionChange(section.id)}
               onKeyDown={event => handleTabKeyDown(event, index)}
             >

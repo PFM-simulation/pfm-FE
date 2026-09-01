@@ -535,7 +535,7 @@ UTF-8 `AA_PFM_input.TXT` 원문을 읽는다. 전체 upstream field/status/error
 - Parameters UI의 12개 카테고리는 label/순서만 가진 `Map`이며 고정 field inventory를
   보유하지 않는다. 매 응답의 ordered `parameters[]` 전체를 canonical `inputName` family와
   nullable label fallback으로 새 category Map에 삽입한다. 비어 있지 않은 category는 Map
-  순서의 가로 스크롤 하위 tablist를 구성하고 선택한 category의 입력만 표시한다. 추가·삭제된
+  순서의 2행 가로 스크롤 하위 tablist를 구성하고 선택한 category의 입력만 표시한다. 추가·삭제된
   항목은 다음 응답에서 자동 반영하고 알려지지 않은 family도 미분류 그룹에 보존해 렌더링한다.
 - Current dictionary에서 label이 nullable인 family는 canonical `inputName` 의미로 분류한다.
   `ANTITRAPPING_PH*`는 Phase-Field, `MAX_DRVF_PH*`·`[IJK]NUCL*`·
