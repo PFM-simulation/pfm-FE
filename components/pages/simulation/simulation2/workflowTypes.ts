@@ -138,8 +138,6 @@ export interface WorkflowState {
   errorDetails: WorkflowErrorDetails | null;
   events: JobEvent[];
   fieldsAvailable: string[];
-  totalTimesteps: number;
-  currentTimestep: number;
   inputFileContent: string | null;
   parameters: WorkflowParameters;
   isExecutable: boolean;

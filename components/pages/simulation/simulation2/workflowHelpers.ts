@@ -12,14 +12,11 @@ import type {
   WorkflowStage,
 } from './workflowTypes';
 
-export const JOB_POLL_INTERVAL_MS = 3000;
-export const JOB_POLL_FAILURE_NOTICE_THRESHOLD = 3;
-export const JOB_POLL_REQUEST_TIMEOUT_MS = 10000;
-export const JOB_POLLING_STATUS_OPERATION = 'jobPollingStatus';
-export const RESULT_MATERIALIZATION_POLL_INITIAL_DELAY_MS = 3000;
-export const RESULT_MATERIALIZATION_POLL_MAX_DELAY_MS = 30000;
-export const RESULT_MATERIALIZATION_POLL_MAX_ATTEMPTS = 8;
-export const RESULT_MATERIALIZATION_POLL_MAX_DURATION_MS = 180000;
+export const JOB_RECONCILIATION_INITIAL_DELAY_MS = 3000;
+export const RESULT_MATERIALIZATION_RECONCILIATION_INITIAL_DELAY_MS = 3000;
+export const RESULT_MATERIALIZATION_RECONCILIATION_MAX_DELAY_MS = 30000;
+export const RESULT_MATERIALIZATION_RECONCILIATION_MAX_ATTEMPTS = 8;
+export const RESULT_MATERIALIZATION_RECONCILIATION_MAX_DURATION_MS = 180000;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -41,15 +38,6 @@ export function isWorkflowJobActive(
   // Before the first Job detail arrives, retain the stage-based safety lock.
   return stage === 'queued' || stage === 'running';
 }
-/**
- * A Simulation keeps one editable parameter snapshot across Job attempts.
- * Only the Job that is actively consuming that snapshot locks the editor;
- * submitted, pending, terminal, and absent Job states remain editable.
- */
-export function canEditSimulationParameters(jobStatus: JobStatus | null): boolean {
-  return jobStatus !== 'running';
-}
-
 function isHiddenMissingField(field: string): boolean {
   return field.toLowerCase() === 'llmvalidation';
 }
@@ -187,33 +175,6 @@ export function toWorkflowErrorDetails(error: unknown): WorkflowErrorDetails {
     details: getSafeWorkflowErrorDetails(normalized),
     status: normalized.status,
   };
-}
-
-export function createJobPollingFailureError(
-  error: unknown,
-  consecutiveFailures: number,
-): WorkflowErrorDetails {
-  const normalized = normalizeApiError(error);
-
-  return {
-    code: normalized.code,
-    message: normalized.message,
-    details: {
-      ...(getSafeWorkflowErrorDetails(normalized) ?? {}),
-      operation: JOB_POLLING_STATUS_OPERATION,
-      retryable: true,
-      failureCategory: 'polling_status_unavailable',
-      actionGuide: '작업 상태 확인에 실패했습니다. 네트워크가 복구되면 자동으로 다시 시도합니다.',
-      consecutiveFailures,
-    },
-    status: normalized.status,
-  };
-}
-
-export function isJobPollingFailureError(
-  errorDetails: WorkflowErrorDetails | null | undefined,
-): boolean {
-  return errorDetails?.details?.operation === JOB_POLLING_STATUS_OPERATION;
 }
 
 export function isJobSubmissionUncertaintyError(

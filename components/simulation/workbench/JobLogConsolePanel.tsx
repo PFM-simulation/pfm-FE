@@ -215,15 +215,15 @@ export function JobLogConsolePanel({
         {data && (
           <div className={styles.metadata} aria-label={t('simulation2.jobLog.metadata')}>
             <span
-              className={styles.pollingStatus}
-              data-polling={isFollowing && !error ? 'true' : 'false'}
+              className={styles.followingStatus}
+              data-following={isFollowing && !error ? 'true' : 'false'}
             >
               <span className={styles.statusDot} aria-hidden="true" />
               {error
-                ? t('simulation2.jobLog.pollingPaused')
+                ? t('simulation2.jobLog.followError')
                 : isFollowing
-                  ? t('simulation2.jobLog.polling')
-                  : t('simulation2.jobLog.pollingComplete')}
+                  ? t('simulation2.jobLog.following')
+                  : t('simulation2.jobLog.snapshotLoaded')}
             </span>
             <span>
               {t('simulation2.jobLog.total')} {data.totalLines}

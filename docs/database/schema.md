@@ -255,7 +255,9 @@ Frontend browser storage에는 관계형 FK가 없다. 논리 관계만 다음�
 
 ## 인증/보안 저장 규칙
 
-- token은 `localStorage`, cookie, URL, persisted Zustand store에 복제하지 않는다.
+- Token은 `localStorage`, cookie, navigation URL 또는 persisted Zustand store에 복제하지 않는다.
+  Native WebSocket 인증만 연결 생성 시 direct PFM URL의 transient `accessToken` query를 사용하며
+  이 credential URL 자체를 state/cache/storage에 보존하지 않는다.
 - token/credential을 console, error details, screenshot filename 또는 문서 예시에 기록하지 않는다.
 - refresh 400/401/403 거부, refresh 뒤 재요청 401 또는 logout 시 access, refresh와 auth-session flag를 함께 제거한다. 진행 중 refresh는 generation 무효화와 abort로 늦은 응답이 token을 복원하지 못하게 한다.
 - refresh의 network/timeout/408/425/429/5xx 오류는 session 무효화 근거로 쓰지 않고 token을 유지한 채 제한된 간격으로 재시도한다.

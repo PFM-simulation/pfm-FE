@@ -26,8 +26,6 @@ export interface NodeCpuUsageResponse {
 
 export type NodeMonitoringRole = 'user' | 'admin' | 'kmu_cmsl';
 
-export const NODE_MONITORING_REFETCH_INTERVAL_MS = 15_000;
-
 export const buildNodeMonitoringQueryKeys = {
   root: ['pfm', 'v2', 'nodeMonitoring'] as const,
   count: () => ['pfm', 'v2', 'nodeMonitoring', 'count'] as const,
