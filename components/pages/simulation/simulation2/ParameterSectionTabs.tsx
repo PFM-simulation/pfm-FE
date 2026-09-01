@@ -145,9 +145,9 @@ export function getParameterSectionPanelId(idPrefix: string, sectionId: string):
 }
 
 /**
- * Compact, two-row horizontally scrollable section navigation for the parameter editor.
- * Arrow keys move and activate the neighboring section so the selected panel and
- * keyboard focus always stay in sync.
+ * Persistent two-column section rail for the parameter editor. The rail becomes
+ * horizontally scrollable on compact screens while keeping the selected panel and
+ * keyboard focus in sync.
  */
 export function ParameterSectionTabs({
   sections,
@@ -158,11 +158,24 @@ export function ParameterSectionTabs({
 }: ParameterSectionTabsProps) {
   const tabListRef = useRef<HTMLDivElement>(null);
   const tabRefs = useRef(new Map<string, HTMLButtonElement>());
-  const columnCount = Math.max(1, Math.ceil(sections.length / 2));
+  const rowCount = Math.max(1, Math.ceil(sections.length / 2));
+  const [orientation, setOrientation] = useState<'horizontal' | 'vertical'>('vertical');
+
+  useEffect(() => {
+    const compactViewport = window.matchMedia('(max-width: 767px)');
+    const updateOrientation = () => {
+      setOrientation(compactViewport.matches ? 'horizontal' : 'vertical');
+    };
+
+    updateOrientation();
+    compactViewport.addEventListener('change', updateOrientation);
+
+    return () => compactViewport.removeEventListener('change', updateOrientation);
+  }, []);
 
   useEffect(() => {
     const tabList = tabListRef.current;
-    if (!tabList) return;
+    if (!tabList || orientation !== 'horizontal') return;
 
     const scrollTabsFromVerticalWheel = (event: WheelEvent) => {
       if (
@@ -202,7 +215,7 @@ export function ParameterSectionTabs({
     return () => {
       tabList.removeEventListener('wheel', scrollTabsFromVerticalWheel);
     };
-  }, []);
+  }, [orientation]);
 
   const activateSectionAtIndex = (index: number) => {
     const nextSection = sections[index];
@@ -218,9 +231,15 @@ export function ParameterSectionTabs({
   ) => {
     let nextIndex: number | null = null;
 
-    if (event.key === 'ArrowRight') {
+    if (
+      (orientation === 'horizontal' && event.key === 'ArrowRight')
+      || (orientation === 'vertical' && event.key === 'ArrowDown')
+    ) {
       nextIndex = (currentIndex + 1) % sections.length;
-    } else if (event.key === 'ArrowLeft') {
+    } else if (
+      (orientation === 'horizontal' && event.key === 'ArrowLeft')
+      || (orientation === 'vertical' && event.key === 'ArrowUp')
+    ) {
       nextIndex = (currentIndex - 1 + sections.length) % sections.length;
     } else if (event.key === 'Home') {
       nextIndex = 0;
@@ -234,12 +253,12 @@ export function ParameterSectionTabs({
   };
 
   return (
-    <div className={styles.navigation}>
+    <div className={styles.navigation} data-orientation={orientation}>
       <div
         ref={tabListRef}
         role="tablist"
         aria-label={ariaLabel}
-        aria-orientation="horizontal"
+        aria-orientation={orientation}
         className={styles.tabList}
       >
         {sections.map((section, index) => {
@@ -265,8 +284,8 @@ export function ParameterSectionTabs({
               title={section.detail ? `${section.label} · ${section.detail}` : section.label}
               className={styles.tabTrigger}
               style={{
-                gridColumn: (index % columnCount) + 1,
-                gridRow: Math.floor(index / columnCount) + 1,
+                gridColumn: Math.floor(index / rowCount) + 1,
+                gridRow: (index % rowCount) + 1,
               }}
               onClick={() => onSectionChange(section.id)}
               onKeyDown={event => handleTabKeyDown(event, index)}

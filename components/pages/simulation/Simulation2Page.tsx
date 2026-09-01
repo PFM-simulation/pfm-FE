@@ -6621,7 +6621,6 @@ export function Simulation2Page({
         resultMode={workbenchResultMode}
         onTabChange={setWorkbenchTab}
         onResultModeChange={setWorkbenchResultMode}
-        parameterNavigation={parameterSectionNavigationNode}
         chatView={(
           <ChatWorkbenchView>
             {chatPanelNode}
@@ -6629,6 +6628,7 @@ export function Simulation2Page({
         )}
         parameterView={(
           <ParametersWorkbenchView
+            parameterNavigation={parameterSectionNavigationNode}
             parameterPanel={parameterPanelNode}
             inputPayloadImportError={inputPayloadImportErrorDetails
               ? <ApiErrorNotice error={inputPayloadImportErrorDetails} compact />

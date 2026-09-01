@@ -44,15 +44,15 @@ export function WorkbenchActionErrorPopup({ error }: WorkbenchActionErrorPopupPr
     >
       <Alert
         variant="destructive"
-        className="pointer-events-auto overflow-hidden border-[color:color-mix(in_srgb,var(--pfm-status-danger,#b23b47)_38%,var(--pfm-border,#e2e8f0))] bg-[var(--pfm-surface,#fff)] pr-12 shadow-[0_18px_52px_rgba(15,35,58,0.22)]"
+        className="pointer-events-auto flex max-h-[min(26rem,50dvh)] flex-col overflow-hidden border-[color:color-mix(in_srgb,var(--pfm-status-danger,#b23b47)_38%,var(--pfm-border,#e2e8f0))] bg-[var(--pfm-surface,#fff)] pr-12 shadow-[0_18px_52px_rgba(15,35,58,0.22)]"
       >
         <span
           className="absolute inset-y-0 left-0 w-1 bg-[var(--pfm-status-danger,#b23b47)]"
           aria-hidden="true"
         />
         <AlertCircle className="h-4 w-4" aria-hidden="true" />
-        <AlertTitle>{normalized.userTitle}</AlertTitle>
-        <AlertDescription className="space-y-2">
+        <AlertTitle className="shrink-0">{normalized.userTitle}</AlertTitle>
+        <AlertDescription className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-1 [scrollbar-gutter:stable]">
           <p className="break-words text-xs">{normalized.userMessage}</p>
           <ApiErrorDetailsPanel error={error} audience="user" compact />
         </AlertDescription>
@@ -60,7 +60,7 @@ export function WorkbenchActionErrorPopup({ error }: WorkbenchActionErrorPopupPr
           type="button"
           variant="ghost"
           size="icon"
-          className="absolute right-2 top-2 h-8 w-8 rounded-full text-[var(--pfm-text-muted,#64748b)] hover:bg-[var(--pfm-surface-subtle,#f8fafc)] hover:text-[var(--pfm-text,#132238)] focus-visible:ring-2 focus-visible:ring-[var(--pfm-focus-ring-color,#07539a)]"
+          className="absolute right-2 top-2 z-10 h-8 w-8 rounded-full text-[var(--pfm-text-muted,#64748b)] hover:bg-[var(--pfm-surface-subtle,#f8fafc)] hover:text-[var(--pfm-text,#132238)] focus-visible:ring-2 focus-visible:ring-[var(--pfm-focus-ring-color,#07539a)]"
           aria-label={language === 'ko' ? '오류 알림 닫기' : 'Dismiss error notification'}
           onClick={() => setDismissedErrorKey(errorKey)}
         >
