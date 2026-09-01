@@ -615,7 +615,7 @@ export function LoginPage() {
                     <Button
                       type="submit"
                       disabled={loading}
-                      className="mt-6 flex h-64 w-full rounded-[4px] bg-[#1c2340] text-base font-semibold text-white shadow-none hover:bg-[#2a3360] sm:h-[264px] sm:text-[18px] md:h-[264px]"
+                      className="mt-6 flex h-[52px] w-full rounded-[4px] bg-[#1c2340] text-base font-semibold text-white shadow-none hover:bg-[#2a3360] sm:h-14 sm:text-[18px] md:h-14"
                     >
                       {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                       {loading ? t('auth.login.loading') : t('auth.login.submit')}
