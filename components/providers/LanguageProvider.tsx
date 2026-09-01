@@ -1093,6 +1093,7 @@ const translations: Record<Language, Record<string, string>> = {
 
     // Authentication
     'auth.login.pageTitle': 'CMSL Login',
+    'auth.login.backHome': 'Back to home',
     'auth.login.userId': 'User ID',
     'auth.login.userIdPlaceholder': 'Enter your user ID',
     'auth.login.password': 'Password',
@@ -2280,6 +2281,7 @@ const translations: Record<Language, Record<string, string>> = {
     'header.line2': '계산재료과학 연구실',
     // 인증
     'auth.login.pageTitle': 'CMSL 로그인',
+    'auth.login.backHome': '홈으로 돌아가기',
     'auth.login.userId': '아이디',
     'auth.login.userIdPlaceholder': '아이디를 입력하세요',
     'auth.login.password': '비밀번호',

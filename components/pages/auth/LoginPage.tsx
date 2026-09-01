@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -25,7 +26,7 @@ import {
   type AccountRequestResponse,
   type AccountRequestStatus,
 } from '@/lib/auth';
-import { CheckCircle2, Loader2, Search } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, Loader2, Search } from 'lucide-react';
 import {
   navigateToPostLoginDestination,
   resolvePostLoginDestination,
@@ -523,6 +524,16 @@ export function LoginPage() {
 
   return (
     <div className="relative min-h-[calc(100dvh-4rem)] overflow-x-hidden bg-white text-[#252a31] sm:min-h-[calc(100dvh-5rem)]">
+      <Link
+        href="/"
+        replace
+        aria-label={t('auth.login.backHome')}
+        title={t('auth.login.backHome')}
+        className="absolute left-4 top-4 z-10 flex h-11 w-11 items-center justify-center rounded-[4px] text-[#252a31] transition-colors hover:bg-[#f3f4f6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4257b8] focus-visible:ring-offset-2 sm:left-6 sm:top-6"
+      >
+        <ChevronLeft aria-hidden="true" className="h-7 w-7" />
+      </Link>
+
       <section
         aria-labelledby="login-page-title"
         className="relative mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-[900px] flex-col items-center justify-start px-5 pb-10 pt-12 sm:min-h-[calc(100dvh-5rem)] sm:px-12 sm:pb-12 sm:pt-16 lg:px-[118px] lg:pt-20"
