@@ -536,10 +536,10 @@ export function LoginPage() {
         </div>
 
         <div className="-mt-3 text-center leading-tight text-[#252a31] sm:-mt-4">
-          <p className="text-sm font-semibold tracking-tight text-foreground/80 sm:text-[15px]">
+          <p className="text-[28px] font-semibold tracking-tight text-foreground/80 sm:text-[30px]">
             {t('header.line1')}
           </p>
-          <p className="text-sm font-semibold tracking-tight text-foreground/80 sm:text-[15px]">
+          <p className="text-[28px] font-semibold tracking-tight text-foreground/80 sm:text-[30px]">
             {t('header.line2')}
           </p>
         </div>
@@ -610,7 +610,7 @@ export function LoginPage() {
                     <Button
                       type="submit"
                       disabled={loading}
-                      className="mx-auto mt-6 flex h-16 w-full max-w-[420px] rounded-[8px] bg-[#1c2340] text-base font-semibold text-white shadow-none hover:bg-[#2a3360] sm:h-[66px] sm:text-[18px]"
+                      className="mt-6 flex h-16 w-full rounded-[8px] bg-[#1c2340] text-base font-semibold text-white shadow-none hover:bg-[#2a3360] sm:h-[66px] sm:text-[18px]"
                     >
                       {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                       {loading ? '로그인 중...' : '로그인'}
