@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, Play, Square } from 'lucide-react';
 
@@ -776,6 +776,9 @@ export function Simulation2Page({
     WORKBENCH_DISCLOSURE_KEYS.jobLogPanel,
     false,
   );
+  useLayoutEffect(() => {
+    if (workbenchResultMode === 'visualization') setIsJobLogPanelOpen(false);
+  }, [setIsJobLogPanelOpen, workbenchResultMode]);
   const [jobLogTargetSelection, setJobLogTargetSelection] =
     useState<JobLogTargetSelection | null>(null);
   const [visualizationToolsPortalElement, setVisualizationToolsPortalElement] = useState<HTMLDivElement | null>(null);
