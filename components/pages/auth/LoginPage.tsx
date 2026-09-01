@@ -610,7 +610,7 @@ export function LoginPage() {
                     <Button
                       type="submit"
                       disabled={loading}
-                      className="relative left-1/2 mt-6 flex h-32 w-[200%] max-w-[calc(100vw-2.5rem)] -translate-x-1/2 rounded-[8px] bg-[#1c2340] text-base font-semibold text-white shadow-none hover:bg-[#2a3360] sm:h-[132px] sm:text-[18px]"
+                      className="mt-6 flex h-32 w-full rounded-[8px] bg-[#1c2340] text-base font-semibold text-white shadow-none hover:bg-[#2a3360] sm:h-[132px] sm:text-[18px]"
                     >
                       {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                       {loading ? '로그인 중...' : '로그인'}
