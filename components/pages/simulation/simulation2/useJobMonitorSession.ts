@@ -16,16 +16,19 @@ import {
   type JobStatus,
 } from '@/lib/api/jobs';
 import {
-  createJobPollingFailureError,
-  isJobPollingFailureError,
+  subscribeJobMonitor,
+  type JobMonitorEvent,
+} from '@/lib/api/jobMonitor';
+import {
+  WebSocketClientError,
+  type WebSocketSubscription,
+} from '@/lib/api/websocket';
+import {
   isJobSubmissionUncertaintyError,
-  JOB_POLL_FAILURE_NOTICE_THRESHOLD,
-  JOB_POLL_INTERVAL_MS,
-  JOB_POLL_REQUEST_TIMEOUT_MS,
-  RESULT_MATERIALIZATION_POLL_INITIAL_DELAY_MS,
-  RESULT_MATERIALIZATION_POLL_MAX_ATTEMPTS,
-  RESULT_MATERIALIZATION_POLL_MAX_DELAY_MS,
-  RESULT_MATERIALIZATION_POLL_MAX_DURATION_MS,
+  RESULT_MATERIALIZATION_RECONCILIATION_INITIAL_DELAY_MS,
+  RESULT_MATERIALIZATION_RECONCILIATION_MAX_ATTEMPTS,
+  RESULT_MATERIALIZATION_RECONCILIATION_MAX_DELAY_MS,
+  RESULT_MATERIALIZATION_RECONCILIATION_MAX_DURATION_MS,
 } from './workflowHelpers';
 import {
   getStableJobStatus,
@@ -75,7 +78,15 @@ interface UseJobMonitorSessionResult {
 }
 
 const JOB_DETAIL_CACHE_ONLY_SYNC = { sync: false } as const;
-const JOB_EVENTS_REALTIME_SYNC = { sync: true } as const;
+const JOB_EVENTS_EVENT_SYNC = { sync: true } as const;
+const JOB_MONITOR_RECOVERY_REQUEST_TIMEOUT_MS = 10_000;
+const JOB_MONITOR_STREAM_OPERATION = 'jobMonitorWebSocket';
+
+function isJobSnapshotRefreshEvent(event: JobMonitorEvent): boolean {
+  return event.type === 'status'
+    || event.type === 'outputs_snapshot'
+    || event.type === 'output_changed';
+}
 
 export function useJobMonitorSession({
   jobId,
@@ -86,15 +97,12 @@ export function useJobMonitorSession({
   refreshSimulationStatus,
   refreshSimulationListForTerminalJob,
 }: UseJobMonitorSessionOptions): UseJobMonitorSessionResult {
-  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const jobMonitorSubscriptionRef = useRef<WebSocketSubscription | null>(null);
   const terminalAvailabilityAttemptRef = useRef(0);
   const terminalAvailabilityStartedAtRef = useRef<number | null>(null);
-  const terminalResultMaterializedRef = useRef(false);
-  const terminalConvergenceStatusRef = useRef<JobStatus | null>(null);
   const terminalAvailabilityTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const jobPollingInFlightGenerationRef = useRef<number | null>(null);
-  const jobPollingPendingGenerationRef = useRef<number | null>(null);
-  const jobPollingFailureCountRef = useRef(0);
+  const jobRefreshInFlightGenerationRef = useRef<number | null>(null);
+  const jobRefreshPendingGenerationRef = useRef<number | null>(null);
   const jobMonitorTokenGenerationRef = useRef(0);
   const jobMonitorTokenRef = useRef<JobMonitorToken | null>(null);
   const workflowJobSnapshotRef = useRef<{
@@ -123,49 +131,48 @@ export function useJobMonitorSession({
     invalidateJobMonitorTokenModel(jobMonitorTokenRefs, token);
   }, [jobMonitorTokenRefs]);
 
-  const stopJobPolling = useCallback(() => {
-    if (pollIntervalRef.current) {
-      clearInterval(pollIntervalRef.current);
-      pollIntervalRef.current = null;
-    }
-    jobPollingInFlightGenerationRef.current = null;
-    jobPollingPendingGenerationRef.current = null;
-    jobPollingFailureCountRef.current = 0;
+  const stopJobMonitorConnection = useCallback(() => {
+    jobMonitorSubscriptionRef.current?.cleanup();
+    jobMonitorSubscriptionRef.current = null;
+    jobRefreshInFlightGenerationRef.current = null;
+    jobRefreshPendingGenerationRef.current = null;
   }, []);
 
-  const stopTerminalAvailabilityPolling = useCallback(() => {
+  const stopTerminalAvailabilityReconciliation = useCallback(() => {
     if (terminalAvailabilityTimeoutRef.current) {
       clearTimeout(terminalAvailabilityTimeoutRef.current);
       terminalAvailabilityTimeoutRef.current = null;
     }
     terminalAvailabilityAttemptRef.current = 0;
     terminalAvailabilityStartedAtRef.current = null;
-    terminalResultMaterializedRef.current = false;
-    terminalConvergenceStatusRef.current = null;
   }, []);
 
   const stopJobMonitoring = useCallback(() => {
-    stopJobPolling();
-    stopTerminalAvailabilityPolling();
+    stopJobMonitorConnection();
+    stopTerminalAvailabilityReconciliation();
     invalidateJobMonitorToken();
   }, [
     invalidateJobMonitorToken,
-    stopJobPolling,
-    stopTerminalAvailabilityPolling,
+    stopJobMonitorConnection,
+    stopTerminalAvailabilityReconciliation,
   ]);
 
   const cleanupJobMonitorSession = useCallback(() => {
     stopJobMonitoring();
   }, [stopJobMonitoring]);
 
-  const pollJobStatus = useCallback(async (nextJobId: string, token?: JobMonitorToken | null) => {
+  const refreshJobStatusSnapshot = useCallback(async (
+    nextJobId: string,
+    token?: JobMonitorToken | null,
+  ) => {
     if (!isCurrentJobMonitorToken(token)) return null;
 
     try {
-      const data = await getJob(nextJobId, JOB_DETAIL_CACHE_ONLY_SYNC, { timeoutMs: JOB_POLL_REQUEST_TIMEOUT_MS });
+      const data = await getJob(nextJobId, JOB_DETAIL_CACHE_ONLY_SYNC, {
+        timeoutMs: JOB_MONITOR_RECOVERY_REQUEST_TIMEOUT_MS,
+      });
       if (!isCurrentJobMonitorToken(token)) return null;
 
-      jobPollingFailureCountRef.current = 0;
       const previousObservedStatus = workflowJobSnapshotRef.current.jobId === nextJobId
         ? workflowJobSnapshotRef.current.status
         : null;
@@ -186,14 +193,16 @@ export function useJobMonitorSession({
           && isTerminalJobStatus(data.status)
           && previousJobStatus !== data.status;
         const newStage = mapJobStatusToWorkflowStage(newJobStatus, prev.stage);
-        const shouldClearPollingFailure = isJobPollingFailureError(prev.errorDetails);
+        const shouldClearMonitorFailure = (
+          prev.errorDetails?.details?.operation === JOB_MONITOR_STREAM_OPERATION
+        );
         const shouldClearSubmissionUncertainty = (
           isJobSubmissionUncertaintyError(prev.errorDetails)
           && data.status !== 'submitted'
         );
         const shouldClearTransientError = (
           isNewJob
-          || shouldClearPollingFailure
+          || shouldClearMonitorFailure
           || shouldClearSubmissionUncertainty
           || isTerminalCorrection
         );
@@ -225,35 +234,25 @@ export function useJobMonitorSession({
       });
 
       return observedStatus;
-    } catch (err) {
-      if (!isCurrentJobMonitorToken(token)) return null;
-
-      const consecutiveFailures = jobPollingFailureCountRef.current + 1;
-      jobPollingFailureCountRef.current = consecutiveFailures;
-
-      if (consecutiveFailures >= JOB_POLL_FAILURE_NOTICE_THRESHOLD) {
-        const pollingError = createJobPollingFailureError(err, consecutiveFailures);
-        setWorkflow(prev => {
-          if (!isCurrentJobMonitorToken(token)) return prev;
-          if (token && prev.simulationId !== token.simulationId) return prev;
-          return {
-            ...prev,
-            error: pollingError.message,
-            errorDetails: pollingError,
-            currentStep: '작업 상태 확인 재시도 중',
-          };
-        });
-      }
-
+    } catch {
       return null;
     }
   }, [isCurrentJobMonitorToken, setWorkflow, statusLabels]);
 
-  const fetchJobEvents = useCallback(async (nextJobId: string, token?: JobMonitorToken | null) => {
+  const fetchJobEvents = useCallback(async (
+    nextJobId: string,
+    token?: JobMonitorToken | null,
+  ) => {
     if (!isCurrentJobMonitorToken(token)) return false;
 
     try {
-      const data = await listJobEvents(nextJobId, JOB_EVENTS_REALTIME_SYNC, { timeoutMs: JOB_POLL_REQUEST_TIMEOUT_MS });
+      const data = await listJobEvents(
+        nextJobId,
+        JOB_EVENTS_EVENT_SYNC,
+        {
+          timeoutMs: JOB_MONITOR_RECOVERY_REQUEST_TIMEOUT_MS,
+        },
+      );
       if (!isCurrentJobMonitorToken(token)) return false;
       setWorkflow(prev => {
         if (!isCurrentJobMonitorToken(token)) return prev;
@@ -274,11 +273,11 @@ export function useJobMonitorSession({
   ) => {
     if (!isCurrentJobMonitorToken(token)) return null;
 
-    // The sync request refreshes the backend source of truth first. The following
-    // cache-only detail read must stay ordered after it; the browser never invents status values.
+    // WebSocket events are change signals. The ordered HTTP sync converts raw
+    // Lab states into canonical Job/Event DTOs without a recurring browser timer.
     const eventsSynced = await fetchJobEvents(nextJobId, token);
     if (!isCurrentJobMonitorToken(token)) return null;
-    const status = await pollJobStatus(nextJobId, token);
+    const status = await refreshJobStatusSnapshot(nextJobId, token);
     if (!isCurrentJobMonitorToken(token) || status === null) return null;
 
     if (!isTerminalJobStatus(status)) {
@@ -304,7 +303,7 @@ export function useJobMonitorSession({
     // Result-domain synchronization can correct the Job and parent Simulation.
     // Re-read both only after that synchronization has completed so monitor
     // shutdown cannot freeze a pre-materialization terminal snapshot.
-    const statusAfterResult = await pollJobStatus(nextJobId, token);
+    const statusAfterResult = await refreshJobStatusSnapshot(nextJobId, token);
     if (!isCurrentJobMonitorToken(token)) return null;
     const statusConfirmedAfterResult = statusAfterResult !== null
       && isTerminalJobStatus(statusAfterResult);
@@ -345,7 +344,7 @@ export function useJobMonitorSession({
     refreshVisualizationAvailability,
     fetchJobEvents,
     isCurrentJobMonitorToken,
-    pollJobStatus,
+    refreshJobStatusSnapshot,
     refreshSimulationListForTerminalJob,
     refreshSimulationStatus,
     setWorkflow,
@@ -369,15 +368,18 @@ export function useJobMonitorSession({
     token: JobMonitorToken,
   ) => {
     if (!isCurrentJobMonitorToken(token)) return;
+    if (terminalAvailabilityTimeoutRef.current) return;
+
     const now = Date.now();
     const startedAt = terminalAvailabilityStartedAtRef.current ?? now;
     terminalAvailabilityStartedAtRef.current = startedAt;
     const attempt = terminalAvailabilityAttemptRef.current;
     if (
-      attempt >= RESULT_MATERIALIZATION_POLL_MAX_ATTEMPTS
-      || now - startedAt >= RESULT_MATERIALIZATION_POLL_MAX_DURATION_MS
+      attempt >= RESULT_MATERIALIZATION_RECONCILIATION_MAX_ATTEMPTS
+      || now - startedAt >= RESULT_MATERIALIZATION_RECONCILIATION_MAX_DURATION_MS
     ) {
-      stopTerminalAvailabilityPolling();
+      stopTerminalAvailabilityReconciliation();
+      stopJobMonitorConnection();
       invalidateJobMonitorToken(token);
       setWorkflow(prev => prev.simulationId === simulationId
         && prev.jobId === nextJobId
@@ -395,12 +397,9 @@ export function useJobMonitorSession({
         : prev);
       return;
     }
-    if (terminalAvailabilityTimeoutRef.current) {
-      clearTimeout(terminalAvailabilityTimeoutRef.current);
-    }
     const delay = Math.min(
-      RESULT_MATERIALIZATION_POLL_INITIAL_DELAY_MS * (2 ** Math.min(attempt, 4)),
-      RESULT_MATERIALIZATION_POLL_MAX_DELAY_MS,
+      RESULT_MATERIALIZATION_RECONCILIATION_INITIAL_DELAY_MS * (2 ** Math.min(attempt, 4)),
+      RESULT_MATERIALIZATION_RECONCILIATION_MAX_DELAY_MS,
     );
     terminalAvailabilityAttemptRef.current = attempt + 1;
     terminalAvailabilityTimeoutRef.current = setTimeout(() => {
@@ -411,7 +410,8 @@ export function useJobMonitorSession({
     invalidateJobMonitorToken,
     isCurrentJobMonitorToken,
     setWorkflow,
-    stopTerminalAvailabilityPolling,
+    stopJobMonitorConnection,
+    stopTerminalAvailabilityReconciliation,
   ]);
 
   const refreshTerminalAvailability = useCallback(async (
@@ -425,11 +425,9 @@ export function useJobMonitorSession({
       const snapshot = await refreshJobMonitorSnapshot(nextJobId, simulationId, token);
       if (!isCurrentJobMonitorToken(token)) return;
       if (snapshot && isTerminalJobStatus(snapshot.status)) {
-        terminalConvergenceStatusRef.current = snapshot.status;
-        terminalResultMaterializedRef.current = snapshot.status !== 'completed'
-          || snapshot.resultMaterialized;
         if (snapshot.converged) {
-          stopTerminalAvailabilityPolling();
+          stopJobMonitorConnection();
+          stopTerminalAvailabilityReconciliation();
           invalidateJobMonitorToken(token);
           return;
         }
@@ -446,7 +444,8 @@ export function useJobMonitorSession({
     isCurrentJobMonitorToken,
     refreshJobMonitorSnapshot,
     scheduleTerminalAvailabilityRefresh,
-    stopTerminalAvailabilityPolling,
+    stopJobMonitorConnection,
+    stopTerminalAvailabilityReconciliation,
   ]);
   refreshTerminalAvailabilityRef.current = refreshTerminalAvailability;
 
@@ -455,44 +454,41 @@ export function useJobMonitorSession({
     simulationId: string,
     token?: JobMonitorToken | null,
   ): Promise<void> => {
-    const pollingGeneration = token?.generation ?? jobMonitorTokenGenerationRef.current;
+    const refreshGeneration = token?.generation ?? jobMonitorTokenGenerationRef.current;
     if (!isCurrentJobMonitorToken(token)) return;
-    if (jobPollingInFlightGenerationRef.current !== null) {
-      if (jobPollingInFlightGenerationRef.current === pollingGeneration) {
-        jobPollingPendingGenerationRef.current = pollingGeneration;
+    if (jobRefreshInFlightGenerationRef.current !== null) {
+      if (jobRefreshInFlightGenerationRef.current === refreshGeneration) {
+        jobRefreshPendingGenerationRef.current = refreshGeneration;
       }
       return;
     }
 
-    jobPollingInFlightGenerationRef.current = pollingGeneration;
+    jobRefreshInFlightGenerationRef.current = refreshGeneration;
 
     try {
       const snapshot = await refreshJobMonitorSnapshot(nextJobId, simulationId, token);
       if (!snapshot || !isCurrentJobMonitorToken(token)) return;
 
       if (isTerminalJobStatus(snapshot.status)) {
-        stopJobPolling();
-        terminalConvergenceStatusRef.current = snapshot.status;
-        terminalResultMaterializedRef.current = snapshot.status !== 'completed'
-          || snapshot.resultMaterialized;
         if (!snapshot.converged && token) {
           scheduleTerminalAvailabilityRefresh(nextJobId, simulationId, token);
           return;
         }
-        stopTerminalAvailabilityPolling();
+        stopJobMonitorConnection();
+        stopTerminalAvailabilityReconciliation();
         invalidateJobMonitorToken(token);
       }
     } finally {
       const shouldRunTrailingRefresh = (
-        jobPollingInFlightGenerationRef.current === pollingGeneration
-        && jobPollingPendingGenerationRef.current === pollingGeneration
+        jobRefreshInFlightGenerationRef.current === refreshGeneration
+        && jobRefreshPendingGenerationRef.current === refreshGeneration
         && isCurrentJobMonitorToken(token)
       );
-      if (jobPollingInFlightGenerationRef.current === pollingGeneration) {
-        jobPollingInFlightGenerationRef.current = null;
+      if (jobRefreshInFlightGenerationRef.current === refreshGeneration) {
+        jobRefreshInFlightGenerationRef.current = null;
       }
-      if (jobPollingPendingGenerationRef.current === pollingGeneration) {
-        jobPollingPendingGenerationRef.current = null;
+      if (jobRefreshPendingGenerationRef.current === refreshGeneration) {
+        jobRefreshPendingGenerationRef.current = null;
       }
       if (shouldRunTrailingRefresh) {
         void refreshMonitoredJobRef.current(nextJobId, simulationId, token);
@@ -503,48 +499,142 @@ export function useJobMonitorSession({
     isCurrentJobMonitorToken,
     refreshJobMonitorSnapshot,
     scheduleTerminalAvailabilityRefresh,
-    stopJobPolling,
-    stopTerminalAvailabilityPolling,
+    stopJobMonitorConnection,
+    stopTerminalAvailabilityReconciliation,
   ]);
   refreshMonitoredJobRef.current = refreshMonitoredJob;
 
-  const startJobPolling = useCallback((
+  const reportJobMonitorStreamError = useCallback((
+    code: string,
+    message: string,
+    retryable: boolean,
+    token: JobMonitorToken,
+  ) => {
+    if (!isCurrentJobMonitorToken(token)) return;
+
+    setWorkflow(prev => {
+      if (!isCurrentJobMonitorToken(token)) return prev;
+      if (prev.simulationId !== token.simulationId || prev.jobId !== token.jobId) return prev;
+
+      return {
+        ...prev,
+        error: message,
+        errorDetails: {
+          code,
+          message,
+          details: {
+            operation: JOB_MONITOR_STREAM_OPERATION,
+            retryable,
+          },
+        },
+      };
+    });
+  }, [isCurrentJobMonitorToken, setWorkflow]);
+
+  const startJobMonitorConnection = useCallback((
     nextJobId: string,
     simulationId: string,
     token: JobMonitorToken,
   ) => {
     if (!isCurrentJobMonitorToken(token)) return;
 
-    if (pollIntervalRef.current) {
-      clearInterval(pollIntervalRef.current);
-      pollIntervalRef.current = null;
+    try {
+      const subscription = subscribeJobMonitor(nextJobId, {
+        simulationId,
+        sync: true,
+        channels: ['status', 'outputs'],
+        onEvent: event => {
+          if (!isCurrentJobMonitorToken(token)) return;
+
+          if (event.type === 'error') {
+            reportJobMonitorStreamError(event.code, event.message, true, token);
+            void refreshMonitoredJobRef.current(nextJobId, simulationId, token);
+            return;
+          }
+          if (isJobSnapshotRefreshEvent(event)) {
+            void refreshMonitoredJobRef.current(nextJobId, simulationId, token);
+          }
+        },
+        onConnectionStateChange: snapshot => {
+          if (!isCurrentJobMonitorToken(token) || snapshot.state !== 'open') return;
+
+          setWorkflow(prev => {
+            if (prev.simulationId !== simulationId || prev.jobId !== nextJobId) return prev;
+            if (prev.errorDetails?.details?.operation !== JOB_MONITOR_STREAM_OPERATION) return prev;
+
+            return {
+              ...prev,
+              error: null,
+              errorDetails: null,
+            };
+          });
+          void refreshMonitoredJobRef.current(nextJobId, simulationId, token);
+        },
+        onError: error => {
+          if (!isCurrentJobMonitorToken(token)) return;
+
+          reportJobMonitorStreamError(error.code, error.message, error.retryable, token);
+          void refreshMonitoredJobRef.current(nextJobId, simulationId, token);
+        },
+      });
+
+      if (!isCurrentJobMonitorToken(token)) {
+        subscription.cleanup();
+        return;
+      }
+      jobMonitorSubscriptionRef.current = subscription;
+    } catch (error) {
+      const monitorError = error instanceof WebSocketClientError
+        ? error
+        : new WebSocketClientError(
+          'WEBSOCKET_CONNECTION_ERROR',
+          'The Job monitor connection could not be started.',
+          true,
+        );
+      reportJobMonitorStreamError(
+        monitorError.code,
+        monitorError.message,
+        monitorError.retryable,
+        token,
+      );
     }
+
+    // The initial cache read keeps restoration usable even when the socket is
+    // still connecting. Subsequent reads are driven only by WebSocket signals.
     void refreshMonitoredJob(nextJobId, simulationId, token);
-    pollIntervalRef.current = setInterval(() => {
-      void refreshMonitoredJob(nextJobId, simulationId, token);
-    }, JOB_POLL_INTERVAL_MS);
-  }, [isCurrentJobMonitorToken, refreshMonitoredJob]);
+  }, [
+    isCurrentJobMonitorToken,
+    refreshMonitoredJob,
+    reportJobMonitorStreamError,
+    setWorkflow,
+  ]);
 
   const startJobMonitoring = useCallback((nextJobId: string, simulationId: string) => {
     const currentToken = jobMonitorTokenRef.current;
+    const connectionState = jobMonitorSubscriptionRef.current
+      ?.getConnectionSnapshot().state;
+    const isConnectionActive = connectionState === 'connecting'
+      || connectionState === 'open'
+      || connectionState === 'reconnecting';
     if (
       currentToken?.jobId === nextJobId
       && currentToken.simulationId === simulationId
       && isCurrentJobMonitorToken(currentToken)
+      && isConnectionActive
     ) return;
-    stopJobPolling();
-    stopTerminalAvailabilityPolling();
+    stopJobMonitorConnection();
+    stopTerminalAvailabilityReconciliation();
     if (workflowJobSnapshotRef.current.jobId !== nextJobId) {
       workflowJobSnapshotRef.current = { jobId: nextJobId, status: null };
     }
     const token = createJobMonitorToken(nextJobId, simulationId);
-    startJobPolling(nextJobId, simulationId, token);
+    startJobMonitorConnection(nextJobId, simulationId, token);
   }, [
     createJobMonitorToken,
     isCurrentJobMonitorToken,
-    startJobPolling,
-    stopJobPolling,
-    stopTerminalAvailabilityPolling,
+    startJobMonitorConnection,
+    stopJobMonitorConnection,
+    stopTerminalAvailabilityReconciliation,
   ]);
 
   const refreshTerminalJob = useCallback((nextJobId: string, simulationId: string) => {

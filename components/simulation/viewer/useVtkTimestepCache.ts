@@ -6,6 +6,7 @@ import {
   type ResultFieldTimestepCatalog,
   type ResultFieldTimestepContentResponse,
 } from '@/lib/api/results';
+import { subscribeResultEvents } from '@/lib/api/resourceEvents';
 
 import {
   useVtkRequestCache,
@@ -17,7 +18,6 @@ import {
   normalizeVtkCacheMultiplier,
 } from './vtkCachePreferences';
 
-export const VTK_TIMESTEP_METADATA_POLL_MS = 10_000;
 export const VTR_PIECE_RESPONSE_TIMEOUT_MESSAGE = '렌더링 가능한 VTR piece가 없습니다.';
 export const VTK_TIMESTEP_MAX_IN_FLIGHT_REQUESTS = 6;
 export const VTK_TIMESTEP_RETAINED_CACHE_EXTRA = 4;
@@ -60,8 +60,7 @@ interface UseVtkTimestepCacheParams {
   cacheMultiplier?: number;
   cacheInterval?: number;
   maxInFlightRequests?: number;
-  metadataPollMs?: number;
-  metadataPollingEnabled?: boolean;
+  metadataStreamingEnabled?: boolean;
   retainedCacheExtra?: number;
   currentOnly?: boolean;
 }
@@ -69,6 +68,7 @@ interface UseVtkTimestepCacheParams {
 interface RefreshMetadataOptions {
   silent?: boolean;
   refresh?: boolean;
+  forceLabelRefresh?: boolean;
   refreshAfterInFlight?: boolean;
   authoritativeForResource?: boolean;
 }
@@ -308,8 +308,7 @@ export function useVtkTimestepCache({
   cacheMultiplier = VTK_CACHE_DEFAULT_MULTIPLIER,
   cacheInterval = 1,
   maxInFlightRequests = VTK_TIMESTEP_MAX_IN_FLIGHT_REQUESTS,
-  metadataPollMs = VTK_TIMESTEP_METADATA_POLL_MS,
-  metadataPollingEnabled = false,
+  metadataStreamingEnabled = false,
   retainedCacheExtra = VTK_TIMESTEP_RETAINED_CACHE_EXTRA,
   currentOnly = false,
 }: UseVtkTimestepCacheParams): UseVtkTimestepCacheResult {
@@ -326,6 +325,7 @@ export function useVtkTimestepCache({
   const [cache, setCache] = useState<Record<number, VtkTimestepCacheEntry>>({});
   const [metadataPending, setMetadataPending] = useState(false);
   const [metadataError, setMetadataError] = useState<unknown | null>(null);
+  const [metadataStreamError, setMetadataStreamError] = useState<unknown | null>(null);
   const [bufferPrefetchTimestep, setBufferPrefetchTimestep] = useState<number | null>(null);
   const [traversalDirection, setTraversalDirection] = useState<TimestepTraversalDirection>(0);
   const latestWindowRef = useRef<Set<number>>(new Set());
@@ -465,6 +465,7 @@ export function useVtkTimestepCache({
     setFirstTimestep(provisionalTimestep);
     setLastTimestep(provisionalTimestep);
     setMetadataError(null);
+    setMetadataStreamError(null);
     setBufferPrefetchTimestep(null);
     setTraversalDirection(0);
     resetCache();
@@ -538,6 +539,7 @@ export function useVtkTimestepCache({
     try {
       const response = await requestCache.getTimesteps(resultId, metadataFieldName, {
         refresh: options.refresh !== false,
+        forceLabelRefresh: options.forceLabelRefresh === true,
         refreshAfterInFlight: options.refreshAfterInFlight === true,
         shouldRefreshAfterInFlight: options.refreshAfterInFlight === true
           ? isCurrentResource
@@ -552,7 +554,7 @@ export function useVtkTimestepCache({
 
       setMetadataError(error);
     } finally {
-      // A silent poll may become the latest logical subscriber of the same
+      // A silent refresh may become the latest logical subscriber of the same
       // shared in-flight request that originally raised the visible pending
       // state. Whichever subscriber is latest owns closing that state.
       if (canApplyRequest()) setMetadataPending(false);
@@ -562,17 +564,37 @@ export function useVtkTimestepCache({
   useEffect(() => {
     if (!canLoad) return;
 
-    void refreshMetadata(metadataPollingEnabled
-      ? { refresh: false }
-      : {
-          refresh: true,
-          refreshAfterInFlight: true,
-          authoritativeForResource: true,
-        });
-    const interval = metadataPollingEnabled
-      ? window.setInterval(() => {
-          void refreshMetadata({ silent: true });
-        }, metadataPollMs)
+    void refreshMetadata({
+      refresh: true,
+      refreshAfterInFlight: true,
+      authoritativeForResource: true,
+    });
+
+    const subscription = metadataStreamingEnabled && resultId && metadataFieldName
+      ? subscribeResultEvents(resultId, {
+          channels: ['outputs'],
+          fields: [metadataFieldName],
+          onEvent: event => {
+            if (event.type === 'error') {
+              setMetadataStreamError(event.data);
+              return;
+            }
+            if (event.type === 'heartbeat' || event.channel !== 'outputs') return;
+
+            setMetadataStreamError(null);
+            void refreshMetadata({
+              silent: true,
+              refresh: true,
+              forceLabelRefresh: true,
+              refreshAfterInFlight: true,
+              authoritativeForResource: true,
+            });
+          },
+          onConnectionStateChange: snapshot => {
+            if (snapshot.state === 'open') setMetadataStreamError(null);
+          },
+          onError: setMetadataStreamError,
+        })
       : null;
 
     const handleVisibilityChange = () => {
@@ -583,10 +605,10 @@ export function useVtkTimestepCache({
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
-      if (interval !== null) window.clearInterval(interval);
+      subscription?.cleanup();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [canLoad, metadataPollingEnabled, metadataPollMs, refreshMetadata]);
+  }, [canLoad, metadataFieldName, metadataStreamingEnabled, refreshMetadata, resultId]);
 
   const setCurrentTimestep = useCallback((timestep: number) => {
     if (!Number.isFinite(timestep) || !timesteps.includes(timestep)) return;
@@ -1019,7 +1041,9 @@ export function useVtkTimestepCache({
     currentEntry,
     metadataPending,
     contentPending,
-    metadataError,
+    metadataError: metadataError ?? (
+      canLoad && metadataStreamingEnabled ? metadataStreamError : null
+    ),
     contentError,
     pieceResponseError,
     requestCacheStats,

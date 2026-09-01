@@ -15,6 +15,8 @@ import {
   listSimulationResults,
   type ResultSummary,
 } from '@/lib/api/results';
+import { subscribeSimulationEvents } from '@/lib/api/resourceEvents';
+import type { SimulationDetail } from '@/lib/api/simulations';
 import { ApiError } from '@/lib/apiClient';
 
 interface UseSimulationJobResultsOptions {
@@ -43,6 +45,7 @@ export interface SimulationJobResultSyncOutcome {
 }
 
 export interface SimulationJobResultsState {
+  simulation: SimulationDetail | null;
   jobs: JobSummary[] | null;
   results: ResultSummary[] | null;
   jobsSnapshot: SimulationJobListSnapshot | null;
@@ -53,6 +56,7 @@ export interface SimulationJobResultsState {
   resultsLoading: boolean;
   error: string | null;
   loading: boolean;
+  getSimulationEventRevision: () => number;
   readJobs: (simulationId: string) => Promise<SimulationJobListSnapshot>;
   refreshJobs: () => Promise<SimulationJobListSnapshot | null>;
   refreshResults: () => Promise<SimulationResultListSnapshot | null>;
@@ -68,6 +72,11 @@ export function useSimulationJobResults({
   refreshKey,
   loadResultsOnSimulationChange = true,
 }: UseSimulationJobResultsOptions): SimulationJobResultsState {
+  const [simulationEventSnapshot, setSimulationEventSnapshot] = useState<{
+    simulationId: string;
+    selectionGeneration: number;
+    detail: SimulationDetail;
+  } | null>(null);
   const [jobsSnapshot, setJobsSnapshot] = useState<SimulationJobListSnapshot | null>(null);
   const [resultsSnapshot, setResultsSnapshot] = useState<SimulationResultListSnapshot | null>(null);
   const [jobsErrorState, setJobsErrorState] = useState<{
@@ -92,12 +101,17 @@ export function useSimulationJobResults({
   const jobsRequestSeqRef = useRef(0);
   const resultsRequestSeqRef = useRef(0);
   const jobResultSyncSeqRef = useRef(0);
+  const simulationEventRevisionRef = useRef(0);
   const jobsRequestsBySimulationIdRef = useRef(
     new Map<string, ReturnType<typeof listSimulationJobs>>(),
   );
   const resultsRequestsBySimulationIdRef = useRef(
     new Map<string, ReturnType<typeof listSimulationResults>>(),
   );
+  const knownResultReadyJobIdsRef = useRef<{
+    simulationId: string | null;
+    ids: Set<string>;
+  }>({ simulationId, ids: new Set() });
   const freshJobsRequestsBySimulationIdRef = useRef(
     new Map<string, {
       eventKey: string;
@@ -122,6 +136,7 @@ export function useSimulationJobResults({
   } | null>(null);
   loadResultsOnSimulationChangeRef.current = loadResultsOnSimulationChange;
   if (selectionRef.current.simulationId !== simulationId) {
+    simulationEventRevisionRef.current += 1;
     selectionRef.current = {
       simulationId,
       generation: selectionRef.current.generation + 1,
@@ -132,6 +147,10 @@ export function useSimulationJobResults({
     resultsRequestsBySimulationIdRef.current.clear();
     freshJobsRequestsBySimulationIdRef.current.clear();
     freshResultsRequestsBySimulationIdRef.current.clear();
+    knownResultReadyJobIdsRef.current = {
+      simulationId,
+      ids: new Set(),
+    };
   }
   simulationIdRef.current = simulationId;
 
@@ -262,6 +281,11 @@ export function useSimulationJobResults({
     freshResultsRequestsBySimulationIdRef.current.get(targetSimulationId)?.request
       ?? requestResultsTransport(targetSimulationId)
   ), [requestResultsTransport]);
+
+  const getSimulationEventRevision = useCallback(
+    () => simulationEventRevisionRef.current,
+    [],
+  );
 
   const readJobs = useCallback(async (
     targetSimulationId: string,
@@ -624,9 +648,98 @@ export function useSimulationJobResults({
     };
   }, [refreshJobs, refreshKey, refreshResults, simulationId]);
 
+  useEffect(() => {
+    if (
+      !simulationId
+      || resultsSnapshot?.simulationId !== simulationId
+      || resultsSnapshot.selectionGeneration !== selectionRef.current.generation
+    ) return;
+
+    const tracker = knownResultReadyJobIdsRef.current;
+    if (tracker.simulationId !== simulationId) {
+      knownResultReadyJobIdsRef.current = {
+        simulationId,
+        ids: new Set(resultsSnapshot.items.map(result => result.jobId)),
+      };
+      return;
+    }
+    resultsSnapshot.items.forEach(result => tracker.ids.add(result.jobId));
+  }, [resultsSnapshot, simulationId]);
+
+  useEffect(() => {
+    if (!simulationId) return;
+
+    const targetSimulationId = simulationId;
+    const selectionGeneration = selectionRef.current.generation;
+    const knownResultReadyJobIds = knownResultReadyJobIdsRef.current.ids;
+    const subscription = subscribeSimulationEvents(targetSimulationId, {
+      onEvent: event => {
+        if (
+          simulationIdRef.current !== targetSimulationId
+          || selectionRef.current.generation !== selectionGeneration
+        ) return;
+
+        if (event.type === 'error') {
+          setJobsErrorState({
+            simulationId: targetSimulationId,
+            selectionGeneration,
+            message: event.data.message,
+          });
+          return;
+        }
+        if (event.type !== 'snapshot' && event.type !== 'updated') return;
+
+        const requestSeq = jobsRequestSeqRef.current + 1;
+        jobsRequestSeqRef.current = requestSeq;
+        simulationEventRevisionRef.current += 1;
+        setSimulationEventSnapshot({
+          simulationId: targetSimulationId,
+          selectionGeneration,
+          detail: event.data.simulation,
+        });
+        setJobsSnapshot({
+          simulationId: targetSimulationId,
+          selectionGeneration,
+          items: event.data.jobs,
+          requestSeq,
+        });
+        setJobsLoadingState(null);
+        setJobsErrorState(null);
+
+        const newlyReadyJobIds = event.data.resultReadyJobIds.filter(
+          jobId => !knownResultReadyJobIds.has(jobId),
+        );
+        event.data.resultReadyJobIds.forEach(jobId => knownResultReadyJobIds.add(jobId));
+        if (newlyReadyJobIds.length > 0) {
+          void refreshResultsAfterMutation(
+            `simulation-events:${event.sequence}:${newlyReadyJobIds.join(',')}`,
+          );
+        }
+      },
+      onError: socketError => {
+        if (
+          socketError.retryable
+          || simulationIdRef.current !== targetSimulationId
+          || selectionRef.current.generation !== selectionGeneration
+        ) return;
+        setJobsErrorState({
+          simulationId: targetSimulationId,
+          selectionGeneration,
+          message: socketError.message,
+        });
+      },
+    });
+
+    return () => subscription.cleanup();
+  }, [refreshResultsAfterMutation, simulationId]);
+
   const jobs = jobsSnapshot?.simulationId === simulationId
     && jobsSnapshot.selectionGeneration === selectionRef.current.generation
     ? jobsSnapshot.items
+    : null;
+  const simulation = simulationEventSnapshot?.simulationId === simulationId
+    && simulationEventSnapshot.selectionGeneration === selectionRef.current.generation
+    ? simulationEventSnapshot.detail
     : null;
   const results = resultsSnapshot?.simulationId === simulationId
     && resultsSnapshot.selectionGeneration === selectionRef.current.generation
@@ -650,6 +763,7 @@ export function useSimulationJobResults({
     && resultsLoadingState.selectionGeneration === selectionRef.current.generation;
 
   return {
+    simulation,
     jobs,
     results,
     jobsSnapshot: jobs === null ? null : jobsSnapshot,
@@ -660,6 +774,7 @@ export function useSimulationJobResults({
     resultsLoading,
     error: jobsError ?? resultsError,
     loading: jobsLoading || resultsLoading,
+    getSimulationEventRevision,
     readJobs,
     refreshJobs,
     refreshResults,

@@ -66,8 +66,6 @@
 | `/cmsl2004` | redirect | admin target | `/cmsl20043?tab=cms-posts`로 이동 |
 | `/cmsl20042` | redirect | admin target | `/cmsl20043?tab=cms-content`로 이동 |
 
-`app/api/labserver/**`는 현재 route file이 없는 빈 디렉토리이므로 공개 route로 간주하지 않는다.
-
 ### 프런트엔드 소유 HTTP route
 
 | Path | Handler | 역할 |
@@ -113,28 +111,31 @@
 | --- | --- |
 | `hooks/useCmsAdminUser.ts` | CMS edit route의 admin 확인 |
 | `hooks/useLabHealthCheck.ts` | `/api/health` mutation state |
-| `hooks/useNodeMonitoringQueries.ts` | node count/CPU TanStack Query |
+| `hooks/useNodeMonitoringQueries.ts` | node count/CPU HTTP bootstrap·수동 refresh와 node event WebSocket의 TanStack Query cache 반영 |
 | `hooks/use-mobile.ts` | responsive breakpoint |
 | `hooks/use-prefers-reduced-motion.ts` | motion preference |
 | `components/simulation/sessions/usePfmDraftStore.ts` | session-scoped chat/file/uncertain Job-create draft |
 | `components/simulation/sessions/usePfmParameterDraftStore.ts` | local persisted manual parameter draft |
 | `components/simulation/sessions/useBulkChatSessionDeletion.ts` | modal 전용 session pagination과 확인된 단건 DELETE의 순차 조합, 부분 성공 result |
-| `components/pages/simulation/simulation2/useJobMonitorSession.ts` | generation-scoped 3초 HTTP events/detail polling과 terminal convergence lifecycle |
+| `components/pages/simulation/simulation2/useJobMonitorSession.ts` | generation-scoped Job status/output WebSocket, event-driven HTTP snapshot과 terminal convergence lifecycle |
 | `components/pages/simulation/simulation2/useHistoricalJobInputSelection.ts` | dialog open generation에 귀속된 과거 Job 목록·미리보기·import lifecycle |
 | `components/pages/simulation/experiments/useExperimentDashboardData.ts` | Experiment 목록과 detail/Job/Feedback enrichment query 조립 |
-| `components/simulation/workbench/useJobLog.ts` | exact section/count/cursor adapter와 snapshot service를 조합하는 active Job의 completion-based 3초 증분 polling, 최신 catch-up·과거 추가 로드의 응답별 view model 게시, backlog drain과 오류 상태 분리 |
+| `components/simulation/workbench/useJobLog.ts` | exact section/count/cursor REST bootstrap/recovery와 Job log WebSocket을 조합하고 최신 catch-up·과거 추가 로드, backlog drain과 오류 상태를 분리 |
 | `components/simulation/workbench/jobLogSnapshotService.ts` | count-stable 최신 후보 확인, 마지막 표시 index부터 응답 단위로 전진하는 section gap catch-up과 실패 격리된 50줄 과거 보강 |
 | `components/simulation/workbench/jobLogMemoryCache.ts` | stable `section_id`별 본문/cursor/revision, 0부터 최신 방향으로 증가하는 section index와 ready/empty snapshot 상태를 Job UUID별 탭 memory `Map`으로 보존하고 append 및 과거→최신 view model 조립 |
 | `components/simulation/workbench/workbenchPreferencesStorage.ts` | 우측 context sidebar, 우측 section과 Job log panel의 open 여부를 저장하는 versioned browser `localStorage` adapter. 좌측 Workspace overlay는 저장하지 않음 |
 | `components/simulation/workbench/usePersistentWorkbenchDisclosure.ts` | stable key별 workbench disclosure preference hydration과 변경 반영 |
 | `components/simulation/results/useResultExplorerData.ts` | Result detail 조회와 Result owning Job의 실제 input preview lifecycle |
-| `components/simulation/viewer/useVtkTimestepCache.ts` | timestep window, active Job 10초 metadata polling, load/prefetch와 memory state |
+| `components/simulation/viewer/useVtkTimestepCache.ts` | timestep window, active Result output event 기반 metadata refresh, load/prefetch와 memory state |
 
 ## API와 Infrastructure modules
 
 | Path | 소유 계약 |
 | --- | --- |
 | `lib/apiClient.ts` | base URL, auth fetch, refresh, common errors/retry |
+| `lib/api/websocket.ts` | direct PFM `ws:`/`wss:` URL, access-token query, reconnect/auth-loss/cleanup transport |
+| `lib/api/resourceEvents.ts` | Chat/catalog/Simulation/Result/node 공통 event envelope와 endpoint별 strict DTO/subscription adapter |
+| `lib/api/jobMonitor.ts` | Job monitor subscribe/ping protocol과 status/scalar/image/log/output/derived-output event allowlist |
 | `lib/auth.ts`, `lib/authTokenStorage.ts`, `lib/authRedirect.ts` | auth DTO/use case, token storage, 안전한 내부 redirect adapter |
 | `lib/api/http.ts` | query/path encoding과 binary download |
 | `lib/api/accountTypes.ts` | auth/admin이 공유하는 사용자 role/status DTO enum |
@@ -143,7 +144,7 @@
 | `lib/api/cms.ts` | public/admin CMS page, record, asset adapter |
 | `lib/api/cmsStableTraversal.ts` | CMS 전체 목록의 page shape/unique ID 검증, first-page confirmation과 제한된 consistency 재순회 |
 | `lib/api/feedbackForms.ts` | feedback form/column/row adapter |
-| `lib/api/jobs.ts` | Job submit/read/cancel/events/Lab log adapter |
+| `lib/api/jobs.ts` | Job submit/read/cancel/events와 Job log REST bootstrap/recovery adapter |
 | `lib/api/simulations.ts` | simulation/template/dictionary/TDB adapter |
 | `lib/contactEmailClient.ts` | 공개 문의 form의 EmailJS SDK client와 실패 매핑 |
 | `lib/queryPolicies.ts` | bounded 전체 목록 query의 focus/reconnect/remount 자동 재순회 차단 정책 |

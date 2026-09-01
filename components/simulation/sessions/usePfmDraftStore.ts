@@ -6,7 +6,7 @@ import {
   persist,
 } from 'zustand/middleware';
 
-export const PFM_DRAFT_STORE_VERSION = 8;
+export const PFM_DRAFT_STORE_VERSION = 9;
 const PFM_DRAFT_TTL_MS = 12 * 60 * 60 * 1000;
 export const PFM_RECENT_FILE_CONTENT_STORE_SAFE_MAX_LENGTH = 1024 * 1024;
 const NEW_CHAT_SESSION_DRAFT_KEY = '__new-chat-session__';
@@ -37,11 +37,6 @@ export interface PfmUncertainCreateMarker {
   knownJobIds?: string[];
 }
 
-export interface PfmVisualizationExportJobReference {
-  exportJobId: string;
-  updatedAt: number;
-}
-
 interface SetRecentSimulationFileInput {
   simulationId: string;
   resultId?: string | null;
@@ -57,21 +52,12 @@ interface PfmDraftStoreState {
   chatInputs: Record<string, PfmChatDraft>;
   recentSimulationFile: PfmRecentSimulationFile | null;
   uncertainJobSubmissions: Record<string, PfmUncertainCreateMarker>;
-  uncertainVisualizationCreations: Record<string, PfmUncertainCreateMarker>;
-  uncertainVisualizationExports: Record<string, PfmUncertainCreateMarker>;
-  visualizationExportJobs: Record<string, PfmVisualizationExportJobReference>;
   setChatInput: (chatSessionId: string | null, value: string) => void;
   clearChatInput: (chatSessionId: string | null) => void;
   setRecentSimulationFile: (file: SetRecentSimulationFileInput) => void;
   clearRecentSimulationFile: (simulationId?: string | null) => void;
   markJobSubmissionUncertain: (simulationId: string, knownJobIds?: string[]) => void;
   clearJobSubmissionUncertain: (simulationId: string) => void;
-  markVisualizationCreationUncertain: (resultId: string) => void;
-  clearVisualizationCreationUncertain: (resultId: string) => void;
-  markVisualizationExportUncertain: (visualizationId: string) => void;
-  clearVisualizationExportUncertain: (visualizationId: string) => void;
-  rememberVisualizationExportJob: (visualizationId: string, exportJobId: string) => void;
-  forgetVisualizationExportJob: (visualizationId: string) => void;
   cleanupExpiredDrafts: () => void;
   activatePfmDraftOwner: (userId: string) => void;
   resetPfmDraftStore: () => void;
@@ -82,9 +68,6 @@ interface PfmDraftPersistedState {
   chatInputs: Record<string, PfmChatDraft>;
   recentSimulationFile: PfmRecentSimulationFile | null;
   uncertainJobSubmissions: Record<string, PfmUncertainCreateMarker>;
-  uncertainVisualizationCreations: Record<string, PfmUncertainCreateMarker>;
-  uncertainVisualizationExports: Record<string, PfmUncertainCreateMarker>;
-  visualizationExportJobs: Record<string, PfmVisualizationExportJobReference>;
 }
 
 function createEmptyPersistedState(ownerUserId: string | null = null): PfmDraftPersistedState {
@@ -93,9 +76,6 @@ function createEmptyPersistedState(ownerUserId: string | null = null): PfmDraftP
     chatInputs: {},
     recentSimulationFile: null,
     uncertainJobSubmissions: {},
-    uncertainVisualizationCreations: {},
-    uncertainVisualizationExports: {},
-    visualizationExportJobs: {},
   };
 }
 
@@ -135,9 +115,10 @@ export function migratePfmDraftStore(
     ? state.ownerUserId
     : null;
 
-  // Older persisted payloads were not bound to an authenticated owner. Keeping
-  // them would expose one user's drafts to the next user in the same browser.
-  if (version < PFM_DRAFT_STORE_VERSION || !ownerUserId) {
+  // Version 8 is owner-bound and can safely retain its non-visualization data.
+  // Earlier or unknown future shapes reset instead of crossing user boundaries.
+  const isSupportedPersistedVersion = version === 8 || version === PFM_DRAFT_STORE_VERSION;
+  if (!isSupportedPersistedVersion || !ownerUserId) {
     return createEmptyPersistedState();
   }
 
@@ -145,29 +126,16 @@ export function migratePfmDraftStore(
     ? state.chatInputs as Record<string, PfmChatDraft>
     : {};
 
-  if (version === PFM_DRAFT_STORE_VERSION) {
-    return {
-      ownerUserId,
-      chatInputs,
-      recentSimulationFile: isRecord(state.recentSimulationFile)
-        ? state.recentSimulationFile as unknown as PfmRecentSimulationFile
-        : null,
-      uncertainJobSubmissions: isRecord(state.uncertainJobSubmissions)
-        ? state.uncertainJobSubmissions as Record<string, PfmUncertainCreateMarker>
-        : {},
-      uncertainVisualizationCreations: isRecord(state.uncertainVisualizationCreations)
-        ? state.uncertainVisualizationCreations as Record<string, PfmUncertainCreateMarker>
-        : {},
-      uncertainVisualizationExports: isRecord(state.uncertainVisualizationExports)
-        ? state.uncertainVisualizationExports as Record<string, PfmUncertainCreateMarker>
-        : {},
-      visualizationExportJobs: isRecord(state.visualizationExportJobs)
-        ? state.visualizationExportJobs as Record<string, PfmVisualizationExportJobReference>
-        : {},
-    };
-  }
-
-  return createEmptyPersistedState();
+  return {
+    ownerUserId,
+    chatInputs,
+    recentSimulationFile: isRecord(state.recentSimulationFile)
+      ? state.recentSimulationFile as unknown as PfmRecentSimulationFile
+      : null,
+    uncertainJobSubmissions: isRecord(state.uncertainJobSubmissions)
+      ? state.uncertainJobSubmissions as Record<string, PfmUncertainCreateMarker>
+      : {},
+  };
 }
 
 export const usePfmDraftStore = create<PfmDraftStoreState>()(
@@ -177,9 +145,6 @@ export const usePfmDraftStore = create<PfmDraftStoreState>()(
       chatInputs: {},
       recentSimulationFile: null,
       uncertainJobSubmissions: {},
-      uncertainVisualizationCreations: {},
-      uncertainVisualizationExports: {},
-      visualizationExportJobs: {},
       setChatInput: (chatSessionId, value) => {
         const key = getPfmChatDraftKey(chatSessionId);
 
@@ -248,58 +213,6 @@ export const usePfmDraftStore = create<PfmDraftStoreState>()(
           return { uncertainJobSubmissions };
         });
       },
-      markVisualizationCreationUncertain: (resultId) => {
-        set((state) => ({
-          uncertainVisualizationCreations: {
-            ...state.uncertainVisualizationCreations,
-            [resultId]: { updatedAt: Date.now() },
-          },
-        }));
-      },
-      clearVisualizationCreationUncertain: (resultId) => {
-        set((state) => {
-          const uncertainVisualizationCreations = {
-            ...state.uncertainVisualizationCreations,
-          };
-          delete uncertainVisualizationCreations[resultId];
-          return { uncertainVisualizationCreations };
-        });
-      },
-      markVisualizationExportUncertain: (visualizationId) => {
-        set((state) => ({
-          uncertainVisualizationExports: {
-            ...state.uncertainVisualizationExports,
-            [visualizationId]: { updatedAt: Date.now() },
-          },
-        }));
-      },
-      clearVisualizationExportUncertain: (visualizationId) => {
-        set((state) => {
-          const uncertainVisualizationExports = {
-            ...state.uncertainVisualizationExports,
-          };
-          delete uncertainVisualizationExports[visualizationId];
-          return { uncertainVisualizationExports };
-        });
-      },
-      rememberVisualizationExportJob: (visualizationId, exportJobId) => {
-        set((state) => ({
-          visualizationExportJobs: {
-            ...state.visualizationExportJobs,
-            [visualizationId]: {
-              exportJobId,
-              updatedAt: Date.now(),
-            },
-          },
-        }));
-      },
-      forgetVisualizationExportJob: (visualizationId) => {
-        set((state) => {
-          const visualizationExportJobs = { ...state.visualizationExportJobs };
-          delete visualizationExportJobs[visualizationId];
-          return { visualizationExportJobs };
-        });
-      },
       cleanupExpiredDrafts: () => {
         const now = Date.now();
 
@@ -337,9 +250,6 @@ export const usePfmDraftStore = create<PfmDraftStoreState>()(
         chatInputs: state.chatInputs,
         recentSimulationFile: state.recentSimulationFile,
         uncertainJobSubmissions: state.uncertainJobSubmissions,
-        uncertainVisualizationCreations: state.uncertainVisualizationCreations,
-        uncertainVisualizationExports: state.uncertainVisualizationExports,
-        visualizationExportJobs: state.visualizationExportJobs,
       }),
       migrate: migratePfmDraftStore,
     },

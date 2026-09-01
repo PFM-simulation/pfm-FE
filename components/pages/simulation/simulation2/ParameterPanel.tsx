@@ -141,8 +141,6 @@ interface ParameterPanelProps {
   inputPayloadImportErrorDetails?: WorkflowState['errorDetails'] | null;
   displayMissingFields: string[];
   isLoading: boolean;
-  /** 현재 Job status가 `running`일 때만 모든 파라미터 입력을 잠그는지 여부. */
-  isEditingLocked?: boolean;
   warnings: WorkflowState['warnings'];
   onInputTemplateChange: (inputTemplate: string) => void | Promise<void>;
   onTdbFileChange?: (tdbFile: string | null) => void;
@@ -183,7 +181,6 @@ export function ParameterPanel({
   inputPayloadImportErrorDetails = null,
   displayMissingFields,
   isLoading,
-  isEditingLocked = false,
   warnings,
   onInputTemplateChange,
   onTdbFileChange,
@@ -422,7 +419,7 @@ export function ParameterPanel({
                 id={`${fieldIdPrefix}-template`}
                 name="inputTemplate"
                 value={selectedTemplate}
-                disabled={isLoading || isEditingLocked}
+                disabled={isLoading}
                 aria-describedby={templateChoiceHelpId}
                 onChange={event => handleTemplateSelection(event.target.value)}
                 className="flex h-10 w-full rounded-[var(--pfm-radius-control,0.5rem)] border border-input bg-background px-3 py-2 text-sm shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:h-11"
@@ -471,7 +468,7 @@ export function ParameterPanel({
                 id={`${fieldIdPrefix}-tdb-file`}
                 name="tdbFile"
                 value={selectedTdbFile ?? ''}
-                disabled={isLoading || isEditingLocked || isLoadingThermodynamicDatabases}
+                disabled={isLoading || isLoadingThermodynamicDatabases}
                 aria-describedby={tdbFileHelpId}
                 onChange={event => onTdbFileChange?.(event.target.value || null)}
                 className="flex h-10 w-full rounded-[var(--pfm-radius-control,0.5rem)] border border-input bg-background px-3 py-2 text-sm shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:h-11"
@@ -504,7 +501,7 @@ export function ParameterPanel({
             type="file"
             accept=".txt,text/plain"
             className="sr-only"
-            disabled={isLoading || isEditingLocked}
+            disabled={isLoading}
             aria-describedby={inputPayloadHelpId}
             onChange={(event) => {
               const file = event.currentTarget.files?.[0];
@@ -516,7 +513,7 @@ export function ParameterPanel({
             type="button"
             variant="outline"
             className="min-h-10 shrink-0"
-            disabled={isLoading || isEditingLocked}
+            disabled={isLoading}
             onClick={() => inputPayloadFileRef.current?.click()}
           >
             <FileUp className="mr-2 h-4 w-4" aria-hidden="true" />
@@ -653,7 +650,7 @@ export function ParameterPanel({
                         )}
                         parameterDefaults={parameterDefaults}
                         language={language}
-                        disabled={isLoading || isEditingLocked}
+                        disabled={isLoading}
                         invalidParameterIndexes={validationParameterIndexes}
                         compositionValidationError={compositionValidationError}
                         database={phaseCalculatorDatabase}
@@ -732,7 +729,7 @@ export function ParameterPanel({
                                 name={`parameter-list-${firstParameter.originalIndex}`}
                                 type="text"
                                 inputMode="text"
-                                disabled={isLoading || isEditingLocked}
+                                disabled={isLoading}
                                 value={activeListParameterNamesRef.current.has(
                                   parameterNameGroup.parameterName,
                                 )
@@ -855,7 +852,7 @@ export function ParameterPanel({
                               name={`parameters.${originalIndex}.value`}
                               type="text"
                               inputMode="text"
-                              disabled={isLoading || isEditingLocked}
+                              disabled={isLoading}
                               value={parameter.value ?? ''}
                               placeholder={showDefaultHint ? defaultValue : undefined}
                               onChange={event => onParameterValueChange(

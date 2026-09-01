@@ -135,6 +135,58 @@ export function cacheJobLogSection(
   return cacheSectionAtStableIndex(entry, snapshot);
 }
 
+/** Applies an authoritative monitor snapshot without accepting index/revision gaps. */
+export function applyLatestJobLogSectionSnapshot(
+  entry: JobLogMemoryCacheEntry,
+  snapshot: JobLogSectionResponse,
+): boolean {
+  const previousLatestSectionIndex = entry.latestSectionIndex;
+
+  if (previousLatestSectionIndex === null) {
+    if (
+      entry.sectionsById.size > 0
+      || entry.sectionIdsByIndex.size > 0
+      || (entry.totalSections !== null && entry.totalSections !== 0)
+    ) return false;
+  } else {
+    if (entry.totalSections !== previousLatestSectionIndex + 1) return false;
+    if (
+      snapshot.section !== previousLatestSectionIndex
+      && snapshot.section !== previousLatestSectionIndex + 1
+    ) return false;
+
+    if (snapshot.section === previousLatestSectionIndex + 1) {
+      const previousSection = getCachedSection(entry, previousLatestSectionIndex);
+      if (!previousSection?.complete) return false;
+    }
+
+    if (snapshot.section === previousLatestSectionIndex) {
+      const currentSection = getCachedSection(entry, previousLatestSectionIndex);
+      if (
+        !currentSection
+        || currentSection.sectionId !== snapshot.section_id
+        || snapshot.revision < currentSection.revision
+        || snapshot.total_lines < currentSection.totalLines
+        || (currentSection.complete && !snapshot.complete)
+      ) return false;
+
+      if (
+        snapshot.revision === currentSection.revision
+        && (
+          snapshot.log !== currentSection.log
+          || snapshot.total_lines !== currentSection.totalLines
+          || snapshot.complete !== currentSection.complete
+        )
+      ) return false;
+    }
+  }
+
+  const totalSections = snapshot.section + 1;
+  if (!cacheLatestJobLogSection(entry, snapshot, totalSections)) return false;
+  markJobLogSnapshotReady(entry);
+  return readJobLogViewModel(entry) !== null;
+}
+
 /** Clears an invalidated upstream log snapshot while retaining the Job key. */
 export function resetJobLogMemoryCache(entry: JobLogMemoryCacheEntry): void {
   clearCachedSections(entry);

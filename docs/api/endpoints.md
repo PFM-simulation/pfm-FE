@@ -8,6 +8,7 @@
 - `PFM auth`: PFM access token 필요
 - `admin`: active admin 필요
 - `admin|kmu_cmsl`: 두 role 중 하나 필요
+- `PFM WS auth`: PFM access token 필요. Browser adapter가 PFM API server에 직접 `ws:`/`wss:`로 연결하고 `accessToken` query를 사용
 - `pass-through`: proxy 자체는 인증하지 않고 upstream의 인증 규칙을 그대로 적용
 - `internal adapter`: 다른 frontend route가 배포 runtime에서 호출하는 adapter; 별도 인증 구현 없음
 
@@ -29,7 +30,7 @@
 
 ## 현재 frontend 런타임이 호출하는 PFM upstream endpoint
 
-아래 URL도 browser에서는 same-origin `/api/v1/*`로 보이지만 계약 owner는 PFM API 서버다. 전체 upstream 계약은 [외부 API 서버 명세](../../.codex/ref_docs/specification.md)를 참고한다.
+아래 HTTP URL은 browser에서 same-origin `/api/v1/*`로 보이지만 계약 owner는 PFM API 서버다. WebSocket URL은 Next.js proxy를 통과하지 않고 configured PFM API origin에 직접 연결한다. 전체 upstream 계약은 [외부 API 서버 명세](../../.codex/ref_docs/specification.md)를 참고한다.
 
 ### 계정과 인증
 
@@ -56,8 +57,9 @@
 | PATCH | `/api/v1/chat-sessions/{sessionId}` | PFM auth | Chat session title 수정 |
 | DELETE | `/api/v1/chat-sessions/{sessionId}` | PFM auth | `deletionType=soft|hard`에 따른 Session 표시 삭제 또는 영구 삭제 |
 | GET | `/api/v1/chat-sessions/{sessionId}/messages` | PFM auth | 메시지 목록 |
-| POST | `/api/v1/chat-sessions/{sessionId}/messages` | PFM auth | `pending` 메시지 수락(`202`), Worker 결과는 GET polling으로 조회 |
+| POST | `/api/v1/chat-sessions/{sessionId}/messages` | PFM auth | `pending` 메시지 수락(`202`), Worker 결과는 message event WebSocket으로 수신 |
 | PUT | `/api/v1/chat-sessions/{sessionId}/messages/{messageId}/feedback` | PFM auth | Assistant message 평가 저장 |
+| WS | `/api/v1/chat-sessions/{sessionId}/events/ws` | PFM WS auth | 전체 message `snapshot|updated`와 heartbeat/error 수신 |
 
 ### Simulation catalog와 resource
 
@@ -71,17 +73,19 @@
 | GET | `/api/v1/thermodynamic-databases` | PFM auth | TDB 목록 |
 | GET | `/api/v1/thermodynamic-databases/{tdbFile}/preview` | PFM auth | TDB 원문 preview |
 | GET | `/api/v1/thermodynamic-databases/{tdbFile}/capabilities` | PFM auth | TDB 원소/상 capability |
+| WS | `/api/v1/catalogs/events/ws` | PFM WS auth | Opaque aggregate catalog version 변경 수신 후 사용 중인 HTTP catalog 재조회 |
 | POST | `/api/v1/simulations` | PFM auth | Simulation 생성 또는 historical source 복제 |
 | GET | `/api/v1/simulations` | PFM auth | 전체 또는 `status`로 필터링한 Simulation 목록 |
 | GET | `/api/v1/simulations/{simulationId}` | PFM auth | Simulation 상세 |
-| PUT | `/api/v1/simulations/{simulationId}/parameters` | PFM auth | Canonical identity와 exact runtime 철자를 포함한 manual parameter 교체 |
+| PUT | `/api/v1/simulations/{simulationId}/parameters` | PFM auth | Canonical identity와 exact runtime 철자를 포함한 manual parameter 교체. Job 상태와 관계없이 호출할 수 있으며 기존·실행 중 Job의 immutable parameter snapshot은 변경하지 않음 |
 | GET | `/api/v1/simulations/{simulationId}/input-preview` | PFM auth | 현재 Simulation의 backend outbound JSON snapshot인 `lab-simulation-request.json` preview. 관리자 상세 화면 전용이며 Parameters 화면은 사용하지 않음 |
+| WS | `/api/v1/simulations/{simulationId}/events/ws` | PFM WS auth | 소유 Simulation의 전체 Job snapshot, output count와 Result 준비 Job ID 수신 |
 
 ### Job
 
 | Method | URL | Auth | 설명 |
 | --- | --- | --- | --- |
-| POST | `/api/v1/simulations/{simulationId}/jobs` | PFM auth | Job 제출 |
+| POST | `/api/v1/simulations/{simulationId}/jobs` | PFM auth | 독립 Job 제출. 기존 active Job은 차단 조건이 아니며 `409`는 canonical/prepared snapshot precondition으로 처리. 성공 직후 부모 `queued`를 합성하지 않음 |
 | GET | `/api/v1/simulations/{simulationId}/jobs` | PFM auth | Simulation Job 목록 |
 | GET | `/api/v1/job-inputs` | PFM auth | Historical Job input 목록 |
 | GET | `/api/v1/jobs/{jobId}` | PFM auth | Job 상세 조회. Monitor는 events `sync=true` 뒤 detail `sync=false` 사용 |
@@ -92,6 +96,7 @@
 | GET | `/api/v1/jobs/{jobId}/log/sections` | PFM auth | 완료된 Job 로그 section 수 조회 |
 | POST | `/api/v1/jobs/{jobId}/cancel` | PFM auth | Job 취소/stop 요청 |
 | GET | `/api/v1/jobs/{jobId}/events` | PFM auth | Job event 목록. Monitor의 `sync=true` Lab 상태 동기화 경계 |
+| WS | `/api/v1/jobs/{jobId}/monitor/ws` | PFM WS auth | Status, scalar, image, log, output, derived-output 구독형 monitor |
 
 ### Result, field content와 derived output
 
@@ -101,13 +106,14 @@
 | GET | `/api/v1/results/{resultId}` | PFM auth | Result 상세 |
 | GET | `/api/v1/results/{resultId}/fields` | PFM auth | Field catalog |
 | GET | `/api/v1/results/{resultId}/fields/{fieldName}/files` | PFM auth | Field file 목록 |
-| GET | `/api/v1/results/{resultId}/fields/{fieldName}/timesteps` | PFM auth | Field timestep 목록 |
+| GET | `/api/v1/results/{resultId}/fields/{fieldName}/timesteps` | PFM auth | Field timestep 개수(`total_timesteps`). 실제 label은 field file 목록의 `items[].timestep`에서 수집 |
 | GET | `/api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content` | PFM auth | root/piece VTK 논리 stream manifest |
 | GET | `/api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content/{chunkNumber}` | PFM auth | manifest snapshot의 VTK 바이너리 chunk |
 | POST | `/api/v1/results/{resultId}/derived-outputs/dohyen` | PFM auth | ElectricPotential 파생 결과 생성 |
 | GET | `/api/v1/results/{resultId}/derived-outputs/dohyen/{outputTimestep}` | PFM auth | 파생 결과 lifecycle 조회 |
 | GET | `/api/v1/results/{resultId}/derived-outputs/dohyen/{outputTimestep}/content` | PFM auth | 파생 root/piece VTK 논리 stream manifest |
 | GET | `/api/v1/results/{resultId}/derived-outputs/dohyen/{outputTimestep}/content/{chunkNumber}` | PFM auth | 파생 manifest snapshot의 VTK 바이너리 chunk |
+| WS | `/api/v1/results/{resultId}/events/ws` | PFM WS auth | 선택 outputs/derived_outputs snapshot과 변경 이벤트 수신 |
 
 ### Public/Admin CMS
 
@@ -142,6 +148,7 @@
 | GET | `/api/v1/admin/simulations` | admin | 전체 simulation 목록 |
 | GET | `/api/v1/admin/nodes/count` | admin\|kmu_cmsl | Node 수/상태 조회 |
 | GET | `/api/v1/admin/nodes/cpu-usage` | admin\|kmu_cmsl | Node CPU/capacity 조회 |
+| WS | `/api/v1/admin/nodes/monitor/ws` | PFM WS auth | 모든 인증 role이 node count/CPU 통합 snapshot과 변경 이벤트 수신 |
 
 ### Feedback form
 
@@ -162,8 +169,8 @@
 
 ## 목록 제외 기준
 
-- `app/api/labserver/**`는 handler file이 없어 endpoint가 아니다.
-- Job monitor WebSocket과 모든 `/api/v1/visualizations*` endpoint는 Trame 기반 레거시 계약이므로 현재 frontend 런타임에서 호출하지 않는다.
+- 제거된 `POST /api/v1/results/{resultId}/visualizations`와 모든 `/api/v1/visualizations*` endpoint는 목록에 포함하지 않는다.
 - 시각화는 Result detail/fields/files/timesteps/content HTTP endpoint와 browser vtk.js만 사용한다. 이를 대체할 HTTP server animation/composite/export 계약은 없어 해당 server 기능은 지원하지 않는다.
+- Admin/Experiment의 타 사용자 Simulation 목록·상세는 소유 Simulation 전용 event WebSocket의 cross-user admin 권한이 확인되지 않았으므로 기존 HTTP polling을 유지한다. 이 예외를 사용자 Simulation WebSocket에 임의 연결하지 않는다.
 - PFM upstream에 존재하지만 현재 frontend 런타임이 호출하지 않는 endpoint는 위 mapping 목록에 추가하지 않는다.
 - `PATCH /simulations/{id}`는 현재 title owner와 중복되어 의도적으로 지원하지 않는다.
