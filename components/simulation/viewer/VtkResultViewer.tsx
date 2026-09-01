@@ -2652,8 +2652,9 @@ export function VtkResultViewer({
   const activeInitialGroundPlaneSourceRef = useRef<VtkPlaneSourceInstance | null>(null);
   const activeProfileLinePolyDataRef = useRef<VtkPolyDataInstance | null>(null);
   const activeLookupTableRef = useRef<VtkColorTransferFunctionInstance | null>(null);
-  const hasRenderedRef = useRef(false);
-  const hasRenderedInitialTimestepRef = useRef(false);
+  const hasFittedCurrentResultCameraRef = useRef(false);
+  const renderedResultIdsRef = useRef<Set<string>>(new Set());
+  const resultIdRef = useRef(resultId);
   const initialGridRef = useRef(initialGrid);
   const viewPlaneRef = useRef<VtkGridViewPlane>(
     initialGrid ? resolveVtkGridViewPlane(initialGrid) : 'xz',
@@ -2717,6 +2718,7 @@ export function VtkResultViewer({
   const colorMapBeforeElectricPotentialRef = useRef(DEFAULT_VTK_COLOR_MAP_ID);
   const { toast } = useToast();
   initialGridRef.current = initialGrid;
+  resultIdRef.current = resultId;
   if (initialGrid) viewPlaneRef.current = resolveVtkGridViewPlane(initialGrid);
 
   useEffect(() => {
@@ -3216,11 +3218,14 @@ export function VtkResultViewer({
   }, [fieldName, resultId]);
 
   useEffect(() => {
-    hasRenderedInitialTimestepRef.current = false;
+    hasFittedCurrentResultCameraRef.current = false;
     viewPlaneRef.current = initialGridRef.current
       ? resolveVtkGridViewPlane(initialGridRef.current)
       : 'xz';
-    setIsInitialGridVisible(initialGridRef.current !== null);
+    setIsInitialGridVisible(
+      initialGridRef.current !== null
+      && !renderedResultIdsRef.current.has(resultId),
+    );
   }, [resultId]);
 
   useEffect(() => {
@@ -3363,7 +3368,7 @@ export function VtkResultViewer({
               genericRenderWindow.resize();
               if (
                 sceneRef.current?.initialGridActorAdded
-                && !hasRenderedInitialTimestepRef.current
+                && !renderedResultIdsRef.current.has(resultIdRef.current)
               ) {
                 orientCameraToViewPlane(genericRenderWindow, viewPlaneRef.current);
                 genericRenderWindow.getRenderWindow().render();
@@ -3409,7 +3414,7 @@ export function VtkResultViewer({
           mapper.delete?.();
           genericRenderWindow.delete?.();
           sceneRef.current = null;
-          hasRenderedRef.current = false;
+          hasFittedCurrentResultCameraRef.current = false;
           setCameraAxes([]);
           setSceneReady(false);
         };
@@ -3445,7 +3450,7 @@ export function VtkResultViewer({
     if (!sceneReady || !scene) return;
 
     const renderer = scene.genericRenderWindow.getRenderer();
-    if (!initialGrid || hasRenderedInitialTimestepRef.current) {
+    if (!initialGrid || renderedResultIdsRef.current.has(resultId)) {
       if (scene.initialGridActorAdded) {
         renderer.removeActor(scene.initialGridActor);
         scene.initialGridActorAdded = false;
@@ -3470,7 +3475,6 @@ export function VtkResultViewer({
       scene.initialGridActorAdded = true;
     }
     orientCameraToViewPlane(scene.genericRenderWindow, viewPlane);
-    hasRenderedRef.current = true;
     setIsInitialGridVisible(true);
     scene.genericRenderWindow.getRenderWindow().render();
     scheduleCameraAxesUpdate();
@@ -3496,24 +3500,25 @@ export function VtkResultViewer({
         renderer.addActor(scene.actor);
         scene.actorAdded = true;
       }
-      if (!hasRenderedInitialTimestepRef.current) {
-        hasRenderedInitialTimestepRef.current = true;
-        if (scene.initialGridActorAdded) {
-          renderer.removeActor(scene.initialGridActor);
-          scene.initialGridActorAdded = false;
-        }
-        activeInitialGroundPlaneSourceRef.current?.delete?.();
-        activeInitialGroundPlaneSourceRef.current = null;
-        setIsInitialGridVisible(false);
+      if (scene.initialGridActorAdded) {
+        renderer.removeActor(scene.initialGridActor);
+        scene.initialGridActorAdded = false;
       }
-      if (!hasRenderedRef.current) {
+      activeInitialGroundPlaneSourceRef.current?.delete?.();
+      activeInitialGroundPlaneSourceRef.current = null;
+      const shouldFitCurrentResultCamera = !hasFittedCurrentResultCameraRef.current;
+      if (shouldFitCurrentResultCamera) {
         orientCameraToViewPlane(scene.genericRenderWindow, viewPlaneRef.current);
-        hasRenderedRef.current = true;
       } else if (lock2dView) {
         constrainCameraToViewPlaneAxis(renderer, viewPlaneRef.current);
       }
       applyRenderModeToActor(scene.actor, selectedRenderModeRef.current, model);
       scene.genericRenderWindow.getRenderWindow().render();
+      if (shouldFitCurrentResultCamera) {
+        hasFittedCurrentResultCameraRef.current = true;
+      }
+      renderedResultIdsRef.current.add(resultId);
+      setIsInitialGridVisible(false);
       scheduleCameraAxesUpdate();
       setRenderedModel(model);
       setRenderedTimestep(cache.currentTimestep);
@@ -3533,6 +3538,7 @@ export function VtkResultViewer({
     isCustomCurrentContentPending,
     lock2dView,
     prefetchBufferedTimesteps,
+    resultId,
     sceneReady,
     scheduleCameraAxesUpdate,
   ]);
