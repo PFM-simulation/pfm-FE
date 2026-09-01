@@ -44,6 +44,13 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+@media (min-width: 1280px) {
+  .tabList[data-tab-count='4'] {
+    width: min(100%, 48rem) !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(14rem, 1.35fr);
+  }
+}
+
 .tabTrigger {
   position: relative;
   z-index: 1;
