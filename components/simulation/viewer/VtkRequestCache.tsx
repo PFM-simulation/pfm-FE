@@ -69,6 +69,7 @@ export interface VtkRequestCacheStats {
 
 interface MetadataRequestOptions {
   refresh?: boolean;
+  forceLabelRefresh?: boolean;
   refreshAfterInFlight?: boolean;
   shouldRefreshAfterInFlight?: () => boolean;
   onProgress?: (catalog: ResultFieldTimestepCatalog) => void;
@@ -258,6 +259,7 @@ export class VtkRequestCache {
         const partialCatalog = this.partialMetadataCache.get(key);
         if (
           previousCatalog
+          && options.forceLabelRefresh !== true
           && previousCatalog.total_timesteps === metadata.total_timesteps
           && previousCatalog.timesteps.length >= metadata.total_timesteps
         ) {
@@ -270,7 +272,9 @@ export class VtkRequestCache {
           return catalog;
         }
 
-        const reusableLabels = previousCatalog
+        const reusableLabels = options.forceLabelRefresh === true
+          ? undefined
+          : previousCatalog
           && metadata.total_timesteps >= previousCatalog.total_timesteps
           ? previousCatalog.timesteps
           : partialCatalog?.total_timesteps === metadata.total_timesteps

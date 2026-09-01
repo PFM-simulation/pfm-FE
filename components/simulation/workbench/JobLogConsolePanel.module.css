@@ -81,7 +81,7 @@
   white-space: nowrap;
 }
 
-.pollingStatus {
+.followingStatus {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -97,7 +97,7 @@
   background: var(--pfm-text-muted, #64748b);
 }
 
-.pollingStatus[data-polling='true'] .statusDot {
+.followingStatus[data-following='true'] .statusDot {
   background: var(--pfm-status-success, #2f855a);
   box-shadow: 0 0 0 3px rgb(47 133 90 / 18%);
 }

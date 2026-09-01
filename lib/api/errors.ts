@@ -8,12 +8,29 @@ export type ApiErrorCode =
   | 'CONFLICT'
   | 'UPSTREAM_LAB_ERROR'
   | 'UPSTREAM_LAB_CONTRACT_ERROR'
+  | 'UPSTREAM_NOT_FOUND'
+  | 'UPSTREAM_EARLY_CLOSE'
+  | 'UPSTREAM_UNAVAILABLE'
+  | 'UPSTREAM_MESSAGE_FORMAT_ERROR'
+  | 'UPSTREAM_MESSAGE_CONTRACT_ERROR'
   | 'LAB_PARAMETER_DICTIONARY_UNAVAILABLE'
   | 'LEGACY_PARAMETER_MIGRATION_BLOCKED'
   | 'LEGACY_PARAMETER_MIGRATION_FAILED'
   | 'LAB_JOB_ID_REQUIRED'
   | 'SIMULATION_LOG_UPSTREAM_ERROR'
   | 'UPSTREAM_REQUEST_ERROR'
+  | 'CATALOG_UNAVAILABLE'
+  | 'NODE_STATUS_UNAVAILABLE'
+  | 'INVALID_WEBSOCKET_SUBSCRIPTION'
+  | 'WEBSOCKET_CLIENT_TOO_SLOW'
+  | 'WEBSOCKET_CONFIGURATION_ERROR'
+  | 'WEBSOCKET_CONNECTION_ERROR'
+  | 'WEBSOCKET_RECONNECT_EXHAUSTED'
+  | 'WEBSOCKET_MESSAGE_FORMAT_ERROR'
+  | 'WEBSOCKET_MESSAGE_CONTRACT_ERROR'
+  | 'WEBSOCKET_SEND_ERROR'
+  | 'WEBSOCKET_OPEN_HANDLER_ERROR'
+  | 'WEBSOCKET_CONSUMER_ERROR'
   | 'AUTHENTICATED_ACCOUNT_NOT_IN_REQUEST_CONTEXT'
   | 'CMS_PAGINATION_INCOMPLETE'
   | 'FEEDBACK_PAGINATION_INCOMPLETE'
@@ -72,9 +89,26 @@ const ERROR_TITLES: Record<string, string> = {
   AUTHENTICATED_ACCOUNT_NOT_IN_REQUEST_CONTEXT: '세션이 만료되었습니다',
   FORBIDDEN: '접근 권한이 없습니다',
   NOT_FOUND: '대상을 찾을 수 없습니다',
-  VALIDATION_ERROR: '수정이 필요한 파라미터가 있습니다',
+  VALIDATION_ERROR: '요청 입력값을 확인해 주세요',
   CONFLICT: '현재 상태에서는 수행할 수 없습니다',
   UPSTREAM_LAB_ERROR: '랩서버 요청에 실패했습니다',
+  UPSTREAM_NOT_FOUND: '랩서버 스트림을 찾을 수 없습니다',
+  UPSTREAM_EARLY_CLOSE: '랩서버 스트림 연결이 중단되었습니다',
+  UPSTREAM_UNAVAILABLE: '랩서버 스트림에 연결할 수 없습니다',
+  UPSTREAM_MESSAGE_FORMAT_ERROR: '랩서버 이벤트 형식이 올바르지 않습니다',
+  UPSTREAM_MESSAGE_CONTRACT_ERROR: '랩서버 이벤트 계약이 올바르지 않습니다',
+  CATALOG_UNAVAILABLE: '카탈로그 변경 스트림에 연결할 수 없습니다',
+  NODE_STATUS_UNAVAILABLE: '노드 상태 스트림에 연결할 수 없습니다',
+  INVALID_WEBSOCKET_SUBSCRIPTION: '실시간 구독 조건을 확인해 주세요',
+  WEBSOCKET_CLIENT_TOO_SLOW: '실시간 연결이 지연되어 종료되었습니다',
+  WEBSOCKET_CONFIGURATION_ERROR: '실시간 연결 설정을 확인해 주세요',
+  WEBSOCKET_CONNECTION_ERROR: '실시간 연결에 실패했습니다',
+  WEBSOCKET_RECONNECT_EXHAUSTED: '실시간 연결을 복구하지 못했습니다',
+  WEBSOCKET_MESSAGE_FORMAT_ERROR: '실시간 이벤트 형식이 올바르지 않습니다',
+  WEBSOCKET_MESSAGE_CONTRACT_ERROR: '실시간 이벤트 계약이 올바르지 않습니다',
+  WEBSOCKET_SEND_ERROR: '실시간 구독 요청을 보내지 못했습니다',
+  WEBSOCKET_OPEN_HANDLER_ERROR: '실시간 구독을 시작하지 못했습니다',
+  WEBSOCKET_CONSUMER_ERROR: '실시간 이벤트를 화면에 반영하지 못했습니다',
   SIMULATION_INPUT_FILE_NAME_INVALID: '입력 파일을 확인해주세요',
   SIMULATION_INPUT_FILE_ENCODING_INVALID: '입력 파일을 확인해주세요',
   SIMULATION_INPUT_TEMPLATE_MISMATCH: '입력 템플릿을 확인해주세요',
@@ -170,6 +204,7 @@ function getCategory(code: string, status?: number): ApiErrorCategory {
   if (code === 'NOT_FOUND' || status === 404) return 'notFound';
   if (
     code === 'VALIDATION_ERROR'
+    || code === 'INVALID_WEBSOCKET_SUBSCRIPTION'
     || code === 'LEGACY_PARAMETER_MIGRATION_FAILED'
     || status === 422
   ) return 'validation';
@@ -181,6 +216,22 @@ function getCategory(code: string, status?: number): ApiErrorCategory {
   ) return 'conflict';
   if (
     code === 'UPSTREAM_LAB_ERROR'
+    || code === 'UPSTREAM_NOT_FOUND'
+    || code === 'UPSTREAM_EARLY_CLOSE'
+    || code === 'UPSTREAM_UNAVAILABLE'
+    || code === 'UPSTREAM_MESSAGE_FORMAT_ERROR'
+    || code === 'UPSTREAM_MESSAGE_CONTRACT_ERROR'
+    || code === 'CATALOG_UNAVAILABLE'
+    || code === 'NODE_STATUS_UNAVAILABLE'
+    || code === 'WEBSOCKET_CLIENT_TOO_SLOW'
+    || code === 'WEBSOCKET_CONFIGURATION_ERROR'
+    || code === 'WEBSOCKET_CONNECTION_ERROR'
+    || code === 'WEBSOCKET_RECONNECT_EXHAUSTED'
+    || code === 'WEBSOCKET_MESSAGE_FORMAT_ERROR'
+    || code === 'WEBSOCKET_MESSAGE_CONTRACT_ERROR'
+    || code === 'WEBSOCKET_SEND_ERROR'
+    || code === 'WEBSOCKET_OPEN_HANDLER_ERROR'
+    || code === 'WEBSOCKET_CONSUMER_ERROR'
     || code === 'LAB_SIMULATION_INPUT_CONVERSION_UNAVAILABLE'
     || code === 'UPSTREAM_LAB_CONTRACT_ERROR'
     || code === 'LAB_PARAMETER_DICTIONARY_UNAVAILABLE'
@@ -358,6 +409,25 @@ export function normalizeApiError(error: unknown): NormalizedApiError {
 
 export function getInvalidFields(error: unknown): string[] {
   return normalizeApiError(error).invalidFields;
+}
+
+/**
+ * Distinguishes canonical parameter-body validation from unrelated request DTO errors.
+ * Only FastAPI locations rooted at `body.parameters` may return the workflow to editing.
+ */
+export function isParameterBodyValidationError(error: unknown): boolean {
+  const normalized = normalizeApiError(error);
+  if (
+    normalized.category !== 'validation'
+    || normalized.validationErrors.length === 0
+  ) {
+    return false;
+  }
+
+  return normalized.validationErrors.every(({ sourceField }) => (
+    sourceField === 'body.parameters'
+    || sourceField?.startsWith('body.parameters.') === true
+  ));
 }
 
 export function isAmbiguousCreateError(error: unknown): boolean {

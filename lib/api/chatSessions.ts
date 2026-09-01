@@ -262,7 +262,6 @@ interface DeleteChatSessionResponseBase {
   deletedJobCount: number;
   deletedJobEventCount: number;
   deletedResultCount: number;
-  deletedVisualizationCount: number;
   labResultDeletions: LabResultDeletion[];
 }
 
@@ -337,7 +336,7 @@ export function sendChatSessionMessage(
     method: 'POST',
     body: JSON.stringify(body),
     // The endpoint only persists a pending message and returns 202. Worker
-    // completion is observed through GET /messages polling, not this request.
+    // completion is observed through the session messages event WebSocket.
     timeoutMs: options.timeoutMs ?? CHAT_MESSAGE_ACCEPT_TIMEOUT_MS,
   };
   if (options.signal) requestOptions.signal = options.signal;

@@ -258,7 +258,10 @@ git push -u origin develop
 Copy `.env.example` to `.env.local` for local development. `.env.local` is
 intentionally ignored by Git and must contain machine-local values only.
 
-PFM 인증과 시뮬레이션 API 호출은 브라우저에서 same-origin `/api/v1/*`로 요청하고 `app/api/v1/[...path]`가 PFM API 서버의 같은 path로 전달한다. Vercel의 Production, Preview, Development 환경에 아래 값을 등록한다.
+PFM HTTP 인증·시뮬레이션 호출은 browser의 same-origin `/api/v1/*`를 거쳐
+`app/api/v1/[...path]`가 PFM API 서버에 전달한다. Chat/catalog/Simulation/Job/Result/node 변경
+WebSocket은 같은 PFM base URL의 scheme을 `ws:`/`wss:`로 바꿔 API 서버에 직접 연결한다.
+Vercel의 Production, Preview, Development 환경에 아래 값을 등록한다.
 
 | Variable | Required | Description |
 | --- | --- | --- |
@@ -269,7 +272,10 @@ PFM 인증과 시뮬레이션 API 호출은 브라우저에서 same-origin `/api
 | `NEXT_PUBLIC_EMAILJS_PUBLIC_KEY` | Yes | 위와 동일 |
 | `GEMINI_API_KEY` | Yes | 서버 전용. `api/chat.js`에서 사용. |
 
-PFM API URL이 누락되면 same-origin proxy가 `500 CONFIGURATION_ERROR`를 반환한다. LLM worker URL은 PFM API origin으로 사용하지 않는다. 자세한 계약은 [아키텍처 문서의 환경 변수 절](docs/architecture/architecture.md#환경-변수)에 정리했다.
+PFM API URL이 누락되면 same-origin proxy가 `500 CONFIGURATION_ERROR`를 반환하고 direct
+WebSocket도 시작할 수 없다. Browser WebSocket은 access token query를 사용하므로 credential URL을
+로그나 문서에 기록하지 않는다. LLM worker URL은 PFM API origin으로 사용하지 않는다. 자세한 계약은
+[아키텍처 문서의 환경 변수 절](docs/architecture/architecture.md#환경-변수)에 정리했다.
 
 ---
 

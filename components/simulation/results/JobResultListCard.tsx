@@ -482,14 +482,6 @@ function JobResultListCardContent({
                     const cancelActionTitle = actionsDisabled
                       ? t('simulation2.jobResults.requestPending')
                       : t('simulation2.jobResults.cancelJob');
-                    const visualizationActionTitle = actionsDisabled
-                      ? t('simulation2.jobResults.requestPending')
-                      : canOpenVisualization
-                        ? t('simulation2.jobResults.openVisualization')
-                        : result
-                          ? t('simulation2.jobResults.visualizationCompletedOnly')
-                          : t('simulation2.jobResults.visualizationNoResult');
-
                     return (
                       <tr
                         key={job.jobId}

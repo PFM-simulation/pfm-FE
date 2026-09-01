@@ -2777,7 +2777,7 @@ export function VtkResultViewer({
     metadataFieldName: electricPotentialMetadataField,
     enabled: cacheFieldName !== null && electricPotentialMetadataField !== null,
     currentOnly: isElectricPotentialField(cacheFieldName),
-    metadataPollingEnabled: isActiveJobStatus(jobStatus),
+    metadataStreamingEnabled: isActiveJobStatus(jobStatus),
   });
   const { prefetchBufferedTimesteps, setCurrentTimestep, timesteps } = cache;
   const supplementalFieldCache = useVtkSupplementalFieldCache({
@@ -3496,7 +3496,7 @@ export function VtkResultViewer({
         renderer.addActor(scene.actor);
         scene.actorAdded = true;
       }
-      if (cache.currentTimestep === 0) {
+      if (!hasRenderedInitialTimestepRef.current) {
         hasRenderedInitialTimestepRef.current = true;
         if (scene.initialGridActorAdded) {
           renderer.removeActor(scene.initialGridActor);

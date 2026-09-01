@@ -1,4 +1,6 @@
 import { isAmbiguousCreateError, normalizeApiError } from '@/lib/api/errors';
+import { subscribeResultEvents } from '@/lib/api/resourceEvents';
+import { WebSocketClientError } from '@/lib/api/websocket';
 import {
   getDohyenDerivedOutputContent,
   getDohyenDerivedOutputState,
@@ -12,31 +14,8 @@ import type {
 
 export const ELECTRIC_POTENTIAL_WIRE_FIELD = 'ElectricPotential_V';
 export const ELECTRIC_POTENTIAL_SOURCE_FIELD = 'iP1';
-export const ELECTRIC_POTENTIAL_POLL_MS = 2_000;
-// Derived analysis has no documented SLA. Stop client-side waiting after about
-// five minutes and let the user explicitly resume the existing operation.
-export const ELECTRIC_POTENTIAL_ANALYSIS_MAX_POLLS = 150;
-// No backend publication SLA is exposed. Bound only the post-completion
-// readiness window (about 60 seconds); a user-triggered Refresh starts a new GET-only attempt.
-export const ELECTRIC_POTENTIAL_CONTENT_READINESS_MAX_POLLS = 30;
 
 export const ELECTRIC_POTENTIAL_FIELD = ELECTRIC_POTENTIAL_WIRE_FIELD;
-
-export class ElectricPotentialAnalysisPollingError extends Error {
-  readonly code = 'CONFLICT';
-
-  readonly status = 409;
-
-  readonly details = {
-    retryable: true,
-    actionGuide: 'Electric-potential analysis is still running. Retry to resume waiting for the existing operation.',
-  };
-
-  constructor() {
-    super('Electric-potential analysis did not reach a terminal state within the polling window.');
-    this.name = 'ElectricPotentialAnalysisPollingError';
-  }
-}
 
 export class ElectricPotentialContentReadinessError extends Error {
   readonly code = 'CONFLICT';
@@ -76,23 +55,6 @@ function createAbortError(): Error {
   return error;
 }
 
-function waitForPoll(signal?: AbortSignal): Promise<void> {
-  if (signal?.aborted) return Promise.reject(createAbortError());
-
-  return new Promise((resolve, reject) => {
-    const timeoutId = window.setTimeout(() => {
-      signal?.removeEventListener('abort', handleAbort);
-      resolve();
-    }, ELECTRIC_POTENTIAL_POLL_MS);
-    const handleAbort = () => {
-      window.clearTimeout(timeoutId);
-      reject(createAbortError());
-    };
-
-    signal?.addEventListener('abort', handleAbort, { once: true });
-  });
-}
-
 function createFailedAnalysisError(state: DohyenDerivedOutputState): Error {
   const error = new Error(state.errorMessage || 'ElectricPotential analysis failed.');
   error.name = state.errorCode || 'ElectricPotentialAnalysisError';
@@ -110,20 +72,80 @@ async function waitForCompletedAnalysis(
   initialState: DohyenDerivedOutputState,
   params: ElectricPotentialRequestParams,
 ): Promise<DohyenDerivedOutputState> {
-  let state = initialState;
-  let pollCount = 0;
+  if (initialState.status === 'failed') throw createFailedAnalysisError(initialState);
+  if (initialState.status === 'completed') return initialState;
+  if (params.signal?.aborted) throw createAbortError();
 
-  while (state.status === 'queued' || state.status === 'running') {
-    if (pollCount >= ELECTRIC_POTENTIAL_ANALYSIS_MAX_POLLS) {
-      throw new ElectricPotentialAnalysisPollingError();
+  return new Promise<DohyenDerivedOutputState>((resolve, reject) => {
+    let settled = false;
+    let subscription: ReturnType<typeof subscribeResultEvents> | null = null;
+
+    const cleanup = () => {
+      params.signal?.removeEventListener('abort', handleAbort);
+      subscription?.cleanup();
+      subscription = null;
+    };
+    const settle = (
+      outcome: { state: DohyenDerivedOutputState } | { error: unknown },
+    ) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if ('error' in outcome) {
+        reject(outcome.error);
+      } else {
+        resolve(outcome.state);
+      }
+    };
+    const handleAbort = () => settle({ error: createAbortError() });
+
+    params.signal?.addEventListener('abort', handleAbort, { once: true });
+
+    try {
+      subscription = subscribeResultEvents(resultId, {
+        channels: ['derived_outputs'],
+        outputTimesteps: [outputTimestep],
+        onEvent: event => {
+          if (event.type === 'error') {
+            // The transport correlates this public error with the following
+            // close code. It may refresh auth or reconnect; only terminal
+            // transport onError settles this operation.
+            return;
+          }
+          if (
+            event.type !== 'snapshot'
+            && event.type !== 'updated'
+          ) return;
+          if (event.channel !== 'derived_outputs') return;
+
+          const state = event.data.items.find(
+            item => item.outputTimestep === outputTimestep,
+          );
+          if (!state || state.status === 'queued' || state.status === 'running') return;
+          if (state.status === 'failed') {
+            settle({ error: createFailedAnalysisError(state) });
+            return;
+          }
+          settle({ state });
+        },
+        onError: error => {
+          if (!error.retryable) settle({ error });
+        },
+        onConnectionStateChange: snapshot => {
+          if (snapshot.state !== 'closed') return;
+          settle({
+            error: new WebSocketClientError(
+              'WEBSOCKET_CONNECTION_ERROR',
+              'The electric-potential update stream closed before the analysis completed.',
+              true,
+            ),
+          });
+        },
+      });
+    } catch (error) {
+      settle({ error });
     }
-    pollCount += 1;
-    await waitForPoll(params.signal);
-    state = await getDohyenDerivedOutputState(resultId, outputTimestep, params);
-  }
-
-  if (state.status === 'failed') throw createFailedAnalysisError(state);
-  return state;
+  });
 }
 
 /**
@@ -183,34 +205,16 @@ export async function loadElectricPotentialContent(
   );
   await waitForCompletedAnalysis(resultId, outputTimestep, initialState, requestParams);
 
-  // The lifecycle may report completed shortly before the PVTR/VTR artifact is
-  // readable. The backend contract represents that transient state as 409
-  // CONFLICT, so keep polling instead of presenting it as a terminal failure.
-  let conflictPolls = 0;
-  while (true) {
-    try {
-      return await getDohyenDerivedOutputContent(resultId, outputTimestep, {
-        ...params,
-        includePieces: true,
-      });
-    } catch (error) {
-      const normalized = normalizeApiError(error);
-      if (normalized.status !== 409 || normalized.code !== 'CONFLICT') throw error;
-      while (true) {
-        if (conflictPolls >= ELECTRIC_POTENTIAL_CONTENT_READINESS_MAX_POLLS) {
-          throw new ElectricPotentialContentReadinessError();
-        }
-        conflictPolls += 1;
-
-        await waitForPoll(params.signal);
-        const state = await getDohyenDerivedOutputState(
-          resultId,
-          outputTimestep,
-          requestParams,
-        );
-        if (state.status === 'failed') throw createFailedAnalysisError(state);
-        if (state.status === 'completed') break;
-      }
+  try {
+    return await getDohyenDerivedOutputContent(resultId, outputTimestep, {
+      ...params,
+      includePieces: true,
+    });
+  } catch (error) {
+    const normalized = normalizeApiError(error);
+    if (normalized.status === 409 && normalized.code === 'CONFLICT') {
+      throw new ElectricPotentialContentReadinessError();
     }
+    throw error;
   }
 }

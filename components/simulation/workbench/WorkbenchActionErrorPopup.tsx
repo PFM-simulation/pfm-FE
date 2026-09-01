@@ -44,15 +44,15 @@ export function WorkbenchActionErrorPopup({ error }: WorkbenchActionErrorPopupPr
     >
       <Alert
         variant="destructive"
-        className="pointer-events-auto max-h-[min(22rem,calc(100dvh-1.5rem))] overflow-hidden border-[color:color-mix(in_srgb,var(--pfm-status-danger,#b23b47)_38%,var(--pfm-border,#e2e8f0))] bg-[var(--pfm-surface,#fff)] p-3 pr-11 shadow-[0_18px_52px_rgba(15,35,58,0.22)] [&>svg]:left-3 [&>svg]:top-3 [&>svg~*]:pl-6"
+        className="pointer-events-auto flex max-h-[min(26rem,50dvh)] flex-col overflow-hidden border-[color:color-mix(in_srgb,var(--pfm-status-danger,#b23b47)_38%,var(--pfm-border,#e2e8f0))] bg-[var(--pfm-surface,#fff)] p-3 pr-11 shadow-[0_18px_52px_rgba(15,35,58,0.22)] [&>svg]:left-3 [&>svg]:top-3 [&>svg~*]:pl-6"
       >
         <span
           className="absolute inset-y-0 left-0 w-1 bg-[var(--pfm-status-danger,#b23b47)]"
           aria-hidden="true"
         />
         <AlertCircle className="h-4 w-4" aria-hidden="true" />
-        <AlertTitle className="pr-1 text-sm">{normalized.userTitle}</AlertTitle>
-        <AlertDescription className="max-h-[18rem] space-y-2 overflow-y-auto overscroll-contain pr-1 [scrollbar-gutter:stable]">
+        <AlertTitle className="shrink-0 pr-1 text-sm">{normalized.userTitle}</AlertTitle>
+        <AlertDescription className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-1 [scrollbar-gutter:stable]">
           <p className="break-words text-xs [overflow-wrap:anywhere]">{normalized.userMessage}</p>
           <ApiErrorDetailsPanel error={error} audience="user" compact />
         </AlertDescription>

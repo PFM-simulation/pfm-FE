@@ -54,6 +54,7 @@ import {
   type JobStatus,
   type JobSummary,
 } from '@/lib/api/jobs';
+import { subscribeSimulationEvents } from '@/lib/api/resourceEvents';
 import {
   getSimulation,
   type SimulationDetail,
@@ -79,8 +80,6 @@ import {
 import type { ChatSessionNode, JobNode, SimulationNode } from './types';
 
 const JOB_TREE_PAGE_SIZE = 8;
-const NON_CURRENT_JOB_POLL_INTERVAL_MS = 5_000;
-const NON_CURRENT_RECONCILIATION_MAX_ATTEMPTS = 8;
 
 interface SimulationTreeSidebarProps {
   currentSessionId: string | null;
@@ -297,7 +296,7 @@ function SimulationTreeSidebarContent({
   const [simulationSnapshotsById, setSimulationSnapshotsById] = useState<
     Record<string, SimulationDetail>
   >({});
-  const [reconciliationFailuresBySimulationId, setReconciliationFailuresBySimulationId] =
+  const [, setReconciliationFailuresBySimulationId] =
     useState<Record<string, number>>({});
   const [terminalReconciliationPendingSimulationIds, setTerminalReconciliationPendingSimulationIds]
     = useState<Set<string>>(() => new Set());
@@ -316,6 +315,7 @@ function SimulationTreeSidebarContent({
   const newSessionButtonRef = useRef<HTMLButtonElement | null>(null);
   const jobRequestsBySimulationIdRef = useRef(new Map<string, Promise<void>>());
   const forceJobReloadSimulationIdsRef = useRef(new Set<string>());
+  const streamRevisionBySimulationIdRef = useRef(new Map<string, number>());
   const expandedNonCurrentSimulationIdsRef = useRef(new Set<string>());
   const jobsBySimulationIdRef = useRef(jobsBySimulationId);
   const jobResultsSimulationIdRef = useRef(currentSimulationId);
@@ -437,25 +437,30 @@ function SimulationTreeSidebarContent({
       return next;
     });
 
-    // The selected Simulation has the page-level HTTP polling owner. An
-    // expanded non-current Simulation has no other Lab synchronization owner,
-    // so its local list refresh must request an upstream sync itself.
+    // The selected Simulation has a page-level synchronization owner. This
+    // REST path is the explicit recovery boundary for a non-current Simulation.
     const request = (async () => {
       let repeat: boolean;
       do {
         forceJobReloadSimulationIdsRef.current.delete(simulationId);
+        const streamRevisionAtStart =
+          streamRevisionBySimulationIdRef.current.get(simulationId) ?? 0;
         let synchronizedJobItems: JobSummary[] | null = null;
         try {
           const response = await listSimulationJobs(simulationId, { sync: true });
           synchronizedJobItems = response.items;
           // Lab sync may also reconcile the owning Simulation status. Read that
           // canonical parent before publishing a terminal child snapshot so the
-          // two sidebar badges cannot diverge after polling stops.
+          // two sidebar badges cannot diverge during REST recovery.
           const listSnapshotBeforeDetail = simulationsRef.current.find(
             simulation => simulation.simulationId === simulationId,
           );
           const synchronizedSimulation = await getSimulation(simulationId);
-          if (isMountedRef.current) {
+          if (
+            isMountedRef.current
+            && (streamRevisionBySimulationIdRef.current.get(simulationId) ?? 0)
+              === streamRevisionAtStart
+          ) {
             const latestListSnapshot = simulationsRef.current.find(
               simulation => simulation.simulationId === simulationId,
             );
@@ -514,7 +519,11 @@ function SimulationTreeSidebarContent({
             });
           }
         } catch (error: unknown) {
-          if (isMountedRef.current) {
+          if (
+            isMountedRef.current
+            && (streamRevisionBySimulationIdRef.current.get(simulationId) ?? 0)
+              === streamRevisionAtStart
+          ) {
             const synchronizedJobsAreActive = synchronizedJobItems?.some(
               job => isActiveJobStatus(job.status),
             ) === true;
@@ -762,40 +771,25 @@ function SimulationTreeSidebarContent({
     [statusFilteredSessions],
   );
   const expandedNonCurrentSimulationIds = useMemo(
-    () => Array.from(new Set(
-      nodes.flatMap((node) => (
-        expandedSessions.has(node.id)
-        && node.simulation
-        && node.simulation.id !== currentSimulationId
-          ? [node.simulation.id]
+    () => {
+      const listedSimulationIds = new Set(
+        simulations.map(simulation => simulation.simulationId),
+      );
+
+      return Array.from(new Set(statusFilteredSessions.flatMap(session => (
+        expandedSessions.has(session.sessionId)
+        && session.linkedSimulationId !== null
+        && session.linkedSimulationId !== currentSimulationId
+        && listedSimulationIds.has(session.linkedSimulationId)
+          ? [session.linkedSimulationId]
           : []
-      )),
-    )),
-    [currentSimulationId, expandedSessions, nodes],
-  );
-  const activeExpandedNonCurrentSimulationIds = useMemo(
-    () => expandedNonCurrentSimulationIds.filter((simulationId) => {
-      const simulationJobs = jobsBySimulationId[simulationId];
-      const hasActiveJob = simulationJobs?.some(job => isActiveJobStatus(job.status)) === true;
-      const terminalReconciliationPending =
-        terminalReconciliationPendingSimulationIds.has(simulationId);
-      const reconciliationAttempts = reconciliationFailuresBySimulationId[simulationId] ?? 0;
-      if (terminalReconciliationPending) {
-        return reconciliationAttempts < NON_CURRENT_RECONCILIATION_MAX_ATTEMPTS;
-      }
-      if (hasActiveJob) return true;
-      const hasUnreconciledError = Boolean(jobErrorBySimulationId[simulationId]);
-      if (simulationJobs === undefined || hasUnreconciledError) {
-        return reconciliationAttempts < NON_CURRENT_RECONCILIATION_MAX_ATTEMPTS;
-      }
-      return false;
-    }),
+      ))));
+    },
     [
-      expandedNonCurrentSimulationIds,
-      jobErrorBySimulationId,
-      jobsBySimulationId,
-      reconciliationFailuresBySimulationId,
-      terminalReconciliationPendingSimulationIds,
+      currentSimulationId,
+      expandedSessions,
+      simulations,
+      statusFilteredSessions,
     ],
   );
   expandedNonCurrentSimulationIdsRef.current = new Set(expandedNonCurrentSimulationIds);
@@ -825,33 +819,90 @@ function SimulationTreeSidebarContent({
   }, [expandedNonCurrentSimulationIds, loadJobsForSimulation]);
 
   useEffect(() => {
-    if (activeExpandedNonCurrentSimulationIds.length === 0) return;
+    if (expandedNonCurrentSimulationIds.length === 0) return;
 
-    let cancelled = false;
-    let timeout: number | null = null;
-    const pollAfterPreviousCompletion = async () => {
-      if (document.visibilityState === 'visible') {
-        await Promise.all(activeExpandedNonCurrentSimulationIds.map(
-          simulationId => loadJobsForSimulation(simulationId, { force: true }),
-        ));
-      }
-      if (!cancelled) {
-        timeout = window.setTimeout(
-          () => void pollAfterPreviousCompletion(),
-          NON_CURRENT_JOB_POLL_INTERVAL_MS,
-        );
-      }
-    };
-    timeout = window.setTimeout(
-      () => void pollAfterPreviousCompletion(),
-      NON_CURRENT_JOB_POLL_INTERVAL_MS,
-    );
+    let disposed = false;
+    const subscriptions = expandedNonCurrentSimulationIds.map(simulationId => (
+      subscribeSimulationEvents(simulationId, {
+        onEvent: event => {
+          const canApplyEvent = !disposed
+            && isMountedRef.current
+            && currentSimulationIdRef.current !== simulationId
+            && expandedNonCurrentSimulationIdsRef.current.has(simulationId);
+          if (!canApplyEvent || event.type === 'heartbeat') return;
+
+          if (event.type === 'error') {
+            const normalizedError = normalizeApiError({
+              code: event.data.code,
+              message: event.data.message,
+              details: event.data.details,
+            });
+            setJobErrorBySimulationId(current => ({
+              ...current,
+              [simulationId]: normalizedError.userMessage,
+            }));
+            return;
+          }
+
+          streamRevisionBySimulationIdRef.current.set(
+            simulationId,
+            (streamRevisionBySimulationIdRef.current.get(simulationId) ?? 0) + 1,
+          );
+
+          setJobsBySimulationId(current => ({
+            ...current,
+            [simulationId]: event.data.jobs,
+          }));
+          setSimulationSnapshotsById(current => ({
+            ...current,
+            [simulationId]: event.data.simulation,
+          }));
+          setLoadingJobSimulationIds(current => {
+            if (!current.has(simulationId)) return current;
+            const next = new Set(current);
+            next.delete(simulationId);
+            return next;
+          });
+          setJobErrorBySimulationId(current => {
+            if (!current[simulationId]) return current;
+            const next = { ...current };
+            delete next[simulationId];
+            return next;
+          });
+          setReconciliationFailuresBySimulationId(current => {
+            if (!current[simulationId]) return current;
+            const next = { ...current };
+            delete next[simulationId];
+            return next;
+          });
+          setTerminalReconciliationPendingSimulationIds(current => {
+            if (!current.has(simulationId)) return current;
+            const next = new Set(current);
+            next.delete(simulationId);
+            terminalReconciliationPendingSimulationIdsRef.current = next;
+            return next;
+          });
+        },
+        onError: error => {
+          const canApplyError = !disposed
+            && isMountedRef.current
+            && currentSimulationIdRef.current !== simulationId
+            && expandedNonCurrentSimulationIdsRef.current.has(simulationId);
+          if (!canApplyError) return;
+
+          setJobErrorBySimulationId(current => ({
+            ...current,
+            [simulationId]: normalizeApiError(error).userMessage,
+          }));
+        },
+      })
+    ));
 
     return () => {
-      cancelled = true;
-      if (timeout !== null) window.clearTimeout(timeout);
+      disposed = true;
+      subscriptions.forEach(subscription => subscription.cleanup());
     };
-  }, [activeExpandedNonCurrentSimulationIds, loadJobsForSimulation]);
+  }, [expandedNonCurrentSimulationIds]);
 
   useEffect(() => {
     if (previousJobResultRefreshKeyRef.current === jobResultRefreshKey) return;

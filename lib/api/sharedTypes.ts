@@ -24,19 +24,16 @@ export const RESULT_STATUSES = ['completed', 'failed'] as const;
 
 export type ResultStatus = (typeof RESULT_STATUSES)[number];
 
-export const RESULT_FILE_TYPES = ['input', 'output', 'log', 'metadata'] as const;
-
-export type ResultFileType = (typeof RESULT_FILE_TYPES)[number];
-
-export const VISUALIZATION_STATUSES = [
-  'created',
-  'active',
-  'closing',
-  'closed',
-  'failed',
+export const RESULT_FILE_TYPES = [
+  'input',
+  'output',
+  'log',
+  'metadata',
+  'image',
+  'other',
 ] as const;
 
-export type VisualizationStatus = (typeof VISUALIZATION_STATUSES)[number];
+export type ResultFileType = (typeof RESULT_FILE_TYPES)[number];
 
 export interface Composition {
   solutes: Record<string, number>;

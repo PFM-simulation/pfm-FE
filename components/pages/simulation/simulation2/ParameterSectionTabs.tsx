@@ -145,9 +145,9 @@ export function getParameterSectionPanelId(idPrefix: string, sectionId: string):
 }
 
 /**
- * Persistent section rail for the parameter editor. The rail becomes horizontally
- * scrollable on compact screens while keeping the selected panel and keyboard focus
- * in sync.
+ * Persistent two-column section rail for the parameter editor. The rail becomes
+ * horizontally scrollable on compact screens while keeping the selected panel and
+ * keyboard focus in sync.
  */
 export function ParameterSectionTabs({
   sections,
@@ -158,6 +158,7 @@ export function ParameterSectionTabs({
 }: ParameterSectionTabsProps) {
   const tabListRef = useRef<HTMLDivElement>(null);
   const tabRefs = useRef(new Map<string, HTMLButtonElement>());
+  const rowCount = Math.max(1, Math.ceil(sections.length / 2));
   const [orientation, setOrientation] = useState<'horizontal' | 'vertical'>('vertical');
 
   useEffect(() => {
@@ -282,6 +283,10 @@ export function ParameterSectionTabs({
               tabIndex={isActive ? 0 : -1}
               title={section.detail ? `${section.label} · ${section.detail}` : section.label}
               className={styles.tabTrigger}
+              style={{
+                gridColumn: Math.floor(index / rowCount) + 1,
+                gridRow: (index % rowCount) + 1,
+              }}
               onClick={() => onSectionChange(section.id)}
               onKeyDown={event => handleTabKeyDown(event, index)}
             >
