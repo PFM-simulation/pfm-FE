@@ -1,22 +1,15 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -31,7 +24,7 @@ import {
   type AccountRequestResponse,
   type AccountRequestStatus,
 } from '@/lib/auth';
-import { CheckCircle2, KeyRound, Loader2, Search } from 'lucide-react';
+import { CheckCircle2, Loader2, Search } from 'lucide-react';
 import {
   navigateToPostLoginDestination,
   resolvePostLoginDestination,
@@ -522,66 +515,28 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-[680px] bg-[#eef0f5] px-3 py-6 md:px-6 md:py-8">
-      <div className="mx-auto flex w-full max-w-[1080px] items-center justify-center">
-        <Card className="w-full overflow-hidden rounded-[8px] border-0 bg-white shadow-[0_2px_8px_rgba(0,0,0,0.06),0_20px_60px_rgba(0,0,0,0.08)]">
-          <CardContent className="p-0 md:p-0">
-            <div className="grid lg:grid-cols-[1.08fr_1fr]">
-              <div className="relative overflow-hidden bg-[#1c2340] px-8 py-10 text-white md:px-10 md:py-11">
-                <div className="relative z-10 flex h-full flex-col">
-                  <div className="mb-12 flex items-center gap-3">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-[8px] border border-white/15 bg-white/10 text-[10px] font-semibold tracking-[0.02em] text-white">
-                      CMSL
-                    </div>
-                    <div className="text-[11px] font-light leading-[1.5] text-white/55">
-                      Computational Materials
-                      <br />
-                      Science Laboratory
-                    </div>
-                  </div>
+    <div className="relative min-h-[calc(100dvh-4rem)] overflow-x-hidden bg-white text-[#252a31] sm:min-h-[calc(100dvh-5rem)]">
+      <section
+        aria-labelledby="login-page-title"
+        className="relative mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-[900px] flex-col items-center justify-center px-5 py-10 sm:min-h-[calc(100dvh-5rem)] sm:px-12 lg:px-[118px] lg:py-12"
+      >
+        <h1 id="login-page-title" className="sr-only">CMSL 로그인</h1>
 
-                  <h1 className="mt-5 text-[28px] font-semibold leading-[1.25] text-white">
-                    CMSL
-                    <br />
-                    Account Login
-                  </h1>
-                  <div className="mt-auto space-y-0.5">
-                    <div className="flex gap-3 border-t border-white/10 py-3.5">
-                      <span className="min-w-[14px] pt-0.5 text-[10px] font-medium tracking-[0.05em] text-white/30">01</span>
-                      <div>
-                        <p className="mb-1 text-[11px] uppercase tracking-[0.06em] text-white/40">Access Policy</p>
-                        <p className="text-[12.5px] font-light leading-[1.55] text-white/65">
-                          신규 사용자는 회원가입 신청 후 관리자 승인을 받아야 합니다.
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex gap-3 border-t border-white/10 py-3.5">
-                      <span className="min-w-[14px] pt-0.5 text-[10px] font-medium tracking-[0.05em] text-white/30">02</span>
-                      <div>
-                        <p className="mb-1 text-[11px] uppercase tracking-[0.06em] text-white/40">Account Status</p>
-                        <p className="text-[12.5px] font-light leading-[1.55] text-white/65">
-                          신청 상태는 로그인 화면의 회원가입 요청 모달에서 확인할 수 있습니다.
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
+        <div className="flex h-[150px] w-full max-w-[400px] items-center justify-center bg-[#f8f9fb] sm:h-[198px]">
+          <Image
+            src="/images/logo1-removebg.png"
+            alt="CMSL"
+            width={400}
+            height={225}
+            priority
+            className="h-full w-full object-contain"
+          />
+        </div>
 
-              <div className="bg-white px-8 py-10 md:px-10 md:py-11">
-                <CardHeader className="space-y-0 border-0 p-0">
-                  <CardTitle className="text-2xl font-semibold text-[#111827]">
-                    로그인
-                  </CardTitle>
-                  <CardDescription className="mb-[30px] mt-1 text-[13px] font-light text-[#6b7280]">
-                    승인된 CMSL 계정 정보로 로그인하세요.
-                  </CardDescription>
-                </CardHeader>
-
-                <CardContent className="space-y-0 bg-[#ffffff] p-0">
+        <div className="mt-4 w-full max-w-[666px] sm:mt-[18px]">
                   <form onSubmit={handleLogin} noValidate>
-                    <div className="mb-[13px]">
-                      <Label htmlFor="userId" className="mb-[7px] block text-[13px] font-normal uppercase tracking-[0.07em] text-[#252a31]">
+                    <div className="mb-5 sm:mb-[22px]">
+                      <Label htmlFor="userId" className="mb-2.5 block text-[16px] font-normal text-[#252a31] sm:mb-3 sm:text-[18px]">
                         아이디
                       </Label>
                       <Input
@@ -598,12 +553,12 @@ export function LoginPage() {
                         aria-invalid={Boolean(error)}
                         aria-describedby={error ? 'login-error' : undefined}
                         required
-                        className="min-h-11 h-auto rounded-[8px] border-[1.5px] border-[#e8eaf0] bg-white px-[14px] py-[11px] text-sm text-[#1f2937] shadow-none placeholder:text-[#aeb6c3] focus-visible:border-[#4f6ef7] focus-visible:bg-white focus-visible:ring-[3px] focus-visible:ring-[rgba(79,110,247,0.1)]"
+                        className="h-14 rounded-[10px] border-2 border-[#e8eaf0] bg-white px-5 text-base text-[#1f2937] shadow-none placeholder:text-[#aeb6c3] focus-visible:border-[#4257b8] focus-visible:ring-[3px] focus-visible:ring-[#4257b8]/10 sm:h-[76px] sm:px-6 sm:text-[18px]"
                       />
                     </div>
 
-                    <div className="mb-[13px]">
-                      <Label htmlFor="password" className="mb-[7px] block text-[13px] font-normal uppercase tracking-[0.07em] text-[#252a31]">
+                    <div>
+                      <Label htmlFor="password" className="mb-2.5 block text-[16px] font-normal text-[#252a31] sm:mb-3 sm:text-[18px]">
                         비밀번호
                       </Label>
                       <Input
@@ -620,14 +575,31 @@ export function LoginPage() {
                         aria-invalid={Boolean(error)}
                         aria-describedby={error ? 'login-error' : undefined}
                         required
-                        className="min-h-11 h-auto rounded-[8px] border-[1.5px] border-[#e8eaf0] bg-white px-[14px] py-[11px] text-sm text-[#1f2937] shadow-none placeholder:text-[#aeb6c3] focus-visible:border-[#4f6ef7] focus-visible:bg-white focus-visible:ring-[3px] focus-visible:ring-[rgba(79,110,247,0.1)]"
+                        className="h-14 rounded-[10px] border-2 border-[#e8eaf0] bg-white px-5 text-base text-[#1f2937] shadow-none placeholder:text-[#aeb6c3] focus-visible:border-[#4257b8] focus-visible:ring-[3px] focus-visible:ring-[#4257b8]/10 sm:h-[76px] sm:px-6 sm:text-[18px]"
                       />
+                    </div>
+
+                    <div className="mt-2.5 flex items-center justify-between gap-4 text-[14px] text-[#171717] sm:text-[16px]">
+                      <button
+                        type="button"
+                        onClick={() => setSignupOpen(true)}
+                        className="rounded-sm underline-offset-4 transition-colors hover:text-[#4257b8] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4257b8] focus-visible:ring-offset-2"
+                      >
+                        회원가입
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handlePasswordResetOpenChange(true)}
+                        className="rounded-sm underline-offset-4 transition-colors hover:text-[#4257b8] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4257b8] focus-visible:ring-offset-2"
+                      >
+                        비밀번호 찾기
+                      </button>
                     </div>
 
                     <Button
                       type="submit"
                       disabled={loading}
-                      className="mt-[18px] min-h-11 h-auto w-full rounded-[8px] bg-[#1c2340] py-[13px] text-sm font-medium text-white hover:bg-[#2a3360]"
+                      className="mt-5 h-14 w-full rounded-[8px] bg-[#1c2340] text-base font-semibold text-white shadow-none hover:bg-[#2a3360] sm:h-[70px] sm:text-[18px]"
                     >
                       {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                       {loading ? '로그인 중...' : '로그인'}
@@ -640,25 +612,8 @@ export function LoginPage() {
                     )}
                   </form>
 
-                  <div className="my-[22px] h-px bg-[#f3f4f6]" />
-
-                  <div className="rounded-[8px] border-[1.5px] border-[#e8eaf0] bg-white px-4 py-[14px]">
-                    <p className="mb-[5px] text-[13px] uppercase tracking-[0.07em] text-[#1b1d20]">
-                      계정이 없으신가요?
-                    </p>
-                    <p className="text-[13px] font-light leading-[1.6] text-[#252a31]">
-                      회원가입 신청은 관리자 승인 후 계정으로 전환됩니다.
-                    </p>
+                  <>
                     <Dialog open={signupOpen} onOpenChange={setSignupOpen}>
-                      <DialogTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="mt-3 min-h-11 h-auto w-full rounded-[8px] border-[#cfd5df] bg-white py-2.5 text-sm"
-                        >
-                          회원가입 요청
-                        </Button>
-                      </DialogTrigger>
                       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[640px]">
                         <DialogHeader>
                           <DialogTitle>회원가입 요청</DialogTitle>
@@ -845,21 +800,7 @@ export function LoginPage() {
                       </DialogContent>
                     </Dialog>
 
-                    <div className="mt-3 border-t border-[#e8eaf0] pt-3">
-                      <p className="text-[13px] font-light leading-[1.6] text-[#252a31]">
-                        인증된 이메일로 비밀번호 재설정 코드를 받을 수 있습니다.
-                      </p>
-                      <Dialog open={passwordResetOpen} onOpenChange={handlePasswordResetOpenChange}>
-                        <DialogTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            className="mt-3 min-h-11 h-auto w-full rounded-[8px] border-[#cfd5df] bg-white py-2.5 text-sm"
-                          >
-                            <KeyRound className="mr-2 h-4 w-4" />
-                            내 비밀번호 찾기
-                          </Button>
-                        </DialogTrigger>
+                    <Dialog open={passwordResetOpen} onOpenChange={handlePasswordResetOpenChange}>
                         <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[560px]">
                           <DialogHeader>
                             <DialogTitle>내 비밀번호 찾기</DialogTitle>
@@ -999,19 +940,10 @@ export function LoginPage() {
                             </p>
                           )}
                         </DialogContent>
-                      </Dialog>
-                    </div>
-
-                    <div className="mt-4 rounded-[8px] px-3 py-2 text-[13px] font-light leading-[1.6] text-[#252a31]">
-                      계정 또는 비밀번호 변경은 관리자에게 문의해 주세요.
-                    </div>
-                  </div>
-                </CardContent>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+                    </Dialog>
+                  </>
+        </div>
+      </section>
 
       <Dialog open={emailVerificationOpen} onOpenChange={handleEmailVerificationOpenChange}>
         <DialogContent className="sm:max-w-[520px]">
