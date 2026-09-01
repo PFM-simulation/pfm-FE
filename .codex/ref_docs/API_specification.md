@@ -2633,7 +2633,6 @@ Request Query:
 Request Body:
 - `title` (`string`, required, 1~200자): 시뮬레이션 공간 안에서 실행을 구분할 제목. 가장자리 공백 제거 후 빈 문자열일 수 없다.
 - `description` (`string`, optional, 최대 2000자): 실행 조건, 목적 또는 비교 기준 설명. 빈 문자열은 저장 시 `null`로 정규화한다.
-- `autoVisualization` (`boolean`, required): 자동 시각화 요청 여부
 - `mpiNodes` (`string[]`, optional, 기본값 `[]`): Lab에 전달할 MPI 노드/슬롯 목록. 빈 배열이면 payload에서 생략해 Lab의 live 자동 배정을 사용한다.
 - `tdbFile` (`string`, optional, 최대 255자): TDB 목록 API가 반환한 exact 파일명. 생략하거나 `null`이면 payload에서 생략해 선택 template의 기본 TDB를 유지한다.
 
@@ -2643,7 +2642,6 @@ Request Body:
 {
   "title": "냉각 속도 비교 실험",
   "description": "NDFEB TDB 적용",
-  "autoVisualization": false,
   "mpiNodes": [],
   "tdbFile": "NDFEB_minimal.TDB"
 }

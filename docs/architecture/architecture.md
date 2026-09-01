@@ -157,6 +157,8 @@ UI guard는 가시성과 이동을 제어할 뿐 authorization의 보안 경계�
 
 `lib/apiClient.ts`는 오류를 `ApiError { status, code, message, details }`로 정규화한다. FastAPI 422 `detail[]`도 `VALIDATION_ERROR`와 camelCase field 정보로 변환하되 `parameters` 아래의 Lab parameter 이름은 원형을 보존한다.
 
+공통 validation 제목은 요청 입력 오류로 표시하고 feature 경계가 원본 `sourceField`를 사용해 복구 행동을 결정한다. Job 제출의 422에서는 `body.parameters` 하위 오류만 parameter editor로 보내고 top-level Job DTO 오류는 실행 요청 실패로 남겨 transport 필드가 시뮬레이션 parameter로 노출되지 않게 한다.
+
 - retry 가능 기본 HTTP 상태: `408`, `425`, `429`, `500`, `502`, `503`, `504`
 - retry 금지 기본 HTTP 상태: `400`, `401`, `403`, `404`, `409`, `422`
 - server의 `details.retryable`이 있으면 그것이 최우선이다.

@@ -204,12 +204,12 @@
 7. confirm 직전 현재 server snapshot이 사용자가 검토한 snapshot과 같은지 다시 비교한다.
 8. Job 목록을 다시 조회하고 request 전 known Job IDs를 기록한다.
 9. 현재 chat session의 `linkedSimulationId`와 실행 대상 simulation ID가 같은지 확인한다.
-10. `POST /simulations/{id}/jobs`를 `autoVisualization=false`로 호출한다. 새 chat session이나 simulation은 생성하지 않는다.
+10. `POST /simulations/{id}/jobs`를 title, optional description, MPI nodes, TDB override로 호출한다. 새 chat session이나 simulation은 생성하지 않는다.
 11. 성공 시 Job ID/status를 workflow에 반영하고 monitor를 시작한다. 제출 직후에는 결과 목록을 조회하지 않고 terminal Job을 확인한 monitor가 결과 availability를 조회한다. `submitted|pending|running` 동안 모든 Run 진입점은 비활성 상태를 유지하고 terminal Job을 확인한 뒤에만 다시 활성화한다.
 
 - Validation: title 1~200자, active Job 차단, canonical contract, preview 일치, 선택 TDB/MPI는 제출 시점 옵션.
 - Empty state: input preview나 simulation ID가 없으면 review/submit을 차단한다.
-- Error state: 409는 blind retry하지 않고 simulation/Job을 재조회한다.
+- Error state: 409는 blind retry하지 않고 simulation/Job을 재조회한다. 422의 원본 위치가 `body.parameters` 하위인 경우에만 parameter 편집 상태로 돌아가며, 그 밖의 Job body 형식 오류는 실행 요청 실패로 표시한다.
 - Permission: owner/admin backend 규칙.
 - Retry/recovery: 408/502/504, upstream/unknown network 오류는 create 결과가 불확실하므로 자동 POST 재시도 금지.
 - Side effects: Run request lock, uncertain marker, result/viewer selection reset, list refresh.

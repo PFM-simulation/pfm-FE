@@ -120,7 +120,10 @@ import {
   type ResultDetail,
   type ResultSummary,
 } from '@/lib/api/results';
-import { normalizeApiError } from '@/lib/api/errors';
+import {
+  isParameterBodyValidationError,
+  normalizeApiError,
+} from '@/lib/api/errors';
 import {
   consumeNewEmptyChatSessionMarker,
   markNewEmptyChatSession,
@@ -1136,8 +1139,10 @@ export function Simulation2Page({
       && isTerminalJobStatus(workflow.jobStatus)
     )
   ) || isJobSubmissionUncertain || isCancelRequestPending;
-  const workflowErrorCategory = useMemo(
-    () => workflow.errorDetails ? normalizeApiError(workflow.errorDetails).category : null,
+  const hasWorkflowParameterBodyValidationError = useMemo(
+    () => workflow.errorDetails
+      ? isParameterBodyValidationError(workflow.errorDetails)
+      : false,
     [workflow.errorDetails],
   );
   const beginBackendAction = useCallback((action: BackendAction) => {
@@ -3384,8 +3389,6 @@ export function Simulation2Page({
         // title 은 백엔드 필수 필드(1~200자, trim 후 비어 있을 수 없음)라 항상 보낸다.
         title: metadata.title,
         ...(metadata.description ? { description: metadata.description } : {}),
-        // Result는 browser VTK.js로 직접 표시하므로 legacy server visualization 자동 생성은 비활성화한다.
-        autoVisualization: false,
         ...(metadata.tdbFile ? { tdbFile: metadata.tdbFile } : {}),
         ...(metadata.mpiNodes.length > 0 ? { mpiNodes: metadata.mpiNodes } : {}),
       });
@@ -3586,22 +3589,32 @@ export function Simulation2Page({
         return;
       }
 
-      // Lab now validates the selected case's template version at job-submission
-      // time rather than at parameter-save time (the PUT no longer checks it).
-      // A validation failure here may just mean the template went stale between
-      // save and submit, so point the user back at re-saving before retrying.
-      const submissionFailureMessage = isValidation
+      // Only validation rooted at the canonical parameter body belongs to the
+      // editor. Top-level Job DTO errors are execution-request failures and must
+      // not make transport fields look like simulation parameters.
+      const isParameterValidation = isParameterBodyValidationError(err);
+      const submissionFailureMessage = isParameterValidation
         ? `작업 제출 실패: ${normalized.message} 입력 템플릿이 최신이 아닐 수 있습니다. 파라미터를 다시 확인하고 저장한 뒤 실행해주세요.`
-        : `작업 제출 실패: ${normalized.message}`;
+        : isValidation
+          ? `작업 제출 요청 실패: ${normalized.message}`
+          : `작업 제출 실패: ${normalized.message}`;
+      const submissionErrorDetails = {
+        ...toWorkflowErrorDetails(err),
+        message: submissionFailureMessage,
+      };
 
       setWorkflow(prev => ({
         ...prev,
-        stage: isValidation ? 'draft' : 'failed',
+        stage: isParameterValidation ? 'draft' : 'failed',
         error: submissionFailureMessage,
-        errorDetails: toWorkflowErrorDetails(err),
-        currentStep: isValidation ? normalized.userTitle : statusLabels.failed,
+        errorDetails: submissionErrorDetails,
+        currentStep: isParameterValidation
+          ? '수정이 필요한 파라미터가 있습니다'
+          : isValidation
+            ? '작업 제출 요청을 확인해 주세요'
+            : statusLabels.failed,
       }));
-      if (isValidation) {
+      if (isParameterValidation) {
         setIsEditing(true);
       }
     }
@@ -5432,7 +5445,7 @@ export function Simulation2Page({
     if (workflow.stage === 'cancelled') {
       return t('simulation2.parameters.runBlockedCancelled');
     }
-    if (workflowErrorCategory === 'validation' || workflow.stage === 'draft') {
+    if (hasWorkflowParameterBodyValidationError || workflow.stage === 'draft') {
       return t('simulation2.parameters.runBlockedValidation');
     }
     return workflow.currentStep || t('simulation2.toolbar.startNeedsParametersTitle');
@@ -5452,10 +5465,10 @@ export function Simulation2Page({
     workflow.error,
     workflow.simulationId,
     workflow.stage,
-    workflowErrorCategory,
+    hasWorkflowParameterBodyValidationError,
   ]);
   const parameterPanelError = parameterSaveErrorDetails ?? (
-    workflow.errorDetails && workflowErrorCategory === 'validation'
+    workflow.errorDetails && hasWorkflowParameterBodyValidationError
       ? workflow.errorDetails
       : null
   );

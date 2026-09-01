@@ -66,7 +66,7 @@ const ERROR_TITLES: Record<string, string> & Record<ApiErrorCode, string> = {
   AUTHENTICATED_ACCOUNT_NOT_IN_REQUEST_CONTEXT: '세션이 만료되었습니다',
   FORBIDDEN: '접근 권한이 없습니다',
   NOT_FOUND: '대상을 찾을 수 없습니다',
-  VALIDATION_ERROR: '수정이 필요한 파라미터가 있습니다',
+  VALIDATION_ERROR: '요청 입력값을 확인해 주세요',
   CONFLICT: '현재 상태에서는 수행할 수 없습니다',
   UPSTREAM_LAB_ERROR: '랩서버 요청에 실패했습니다',
   SIMULATION_INPUT_FILE_NAME_INVALID: '입력 파일을 확인해주세요',
@@ -335,6 +335,25 @@ export function normalizeApiError(error: unknown): NormalizedApiError {
 
 export function getInvalidFields(error: unknown): string[] {
   return normalizeApiError(error).invalidFields;
+}
+
+/**
+ * Distinguishes canonical parameter-body validation from unrelated request DTO errors.
+ * Only FastAPI locations rooted at `body.parameters` may return the workflow to editing.
+ */
+export function isParameterBodyValidationError(error: unknown): boolean {
+  const normalized = normalizeApiError(error);
+  if (
+    normalized.category !== 'validation'
+    || normalized.validationErrors.length === 0
+  ) {
+    return false;
+  }
+
+  return normalized.validationErrors.every(({ sourceField }) => (
+    sourceField === 'body.parameters'
+    || sourceField?.startsWith('body.parameters.') === true
+  ));
 }
 
 export function isAmbiguousCreateError(error: unknown): boolean {

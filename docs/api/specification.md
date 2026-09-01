@@ -430,6 +430,7 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 - Controller 진입 전 FastAPI/Pydantic 형식 오류는 애플리케이션 `error` envelope가 아니라
   `{"detail":[...]}`의 `HTTPValidationError`로 온다. `lib/apiClient.ts`는 `loc`, `type`, `msg`를
   보존해 `VALIDATION_ERROR`의 `invalidFields`, `validationErrors`로 변환한다.
+- 공통 `VALIDATION_ERROR` 제목은 특정 feature를 가정하지 않고 "요청 입력값을 확인해 주세요"로 표시한다. Job 제출에서는 원본 `sourceField`가 `body.parameters` 또는 그 하위인 검증 오류만 parameter 편집 안내로 분류하고, 그 밖의 422 body 오류는 실행 요청 형식 실패로 표시한다.
 - Service 검증 실패는 `error.code="VALIDATION_ERROR"` envelope를 사용한다. 배열형
   `details.validationErrors[]`뿐 아니라 current dictionary 사전 대조가 반환하는 단일
   `details.field`/`details.reason`도 같은 validation field와 error item으로 정규화한다.
@@ -459,6 +460,9 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 
 - `lib/api/jobs.ts`가 Job events/detail HTTP 경로와 DTO를 소유한다. UI component는 endpoint나
   `sync` query를 직접 조립하지 않는다.
+- `submitSimulationJob`은 `POST /api/v1/simulations/{simulationId}/jobs`에 required `title`,
+  optional nullable `description`, optional `mpiNodes`, optional nullable `tdbFile`만 직렬화한다.
+  Request DTO는 strict/exact shape이며 서버 visualization session용 호환 필드를 추가하지 않는다.
 - monitor 시작 시 즉시 한 번, 이후 3초마다
   `GET /api/v1/jobs/{jobId}/events?sync=true`를 완료한 뒤
   `GET /api/v1/jobs/{jobId}?sync=false`를 순차 호출한다. Events 요청이 Lab 상태와 파생

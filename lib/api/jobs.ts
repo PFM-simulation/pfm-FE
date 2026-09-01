@@ -22,7 +22,6 @@ export type {
 export interface SubmitSimulationJobBody {
   title: string;
   description?: string | null;
-  autoVisualization: boolean;
   mpiNodes?: string[];
   tdbFile?: string | null;
 }
@@ -382,7 +381,6 @@ export function submitSimulationJob(
       ...(body.description !== undefined
         ? { description: normalizedDescription === '' ? null : normalizedDescription }
         : {}),
-      autoVisualization: body.autoVisualization,
       ...(body.mpiNodes !== undefined ? { mpiNodes: body.mpiNodes } : {}),
       ...(body.tdbFile != null && body.tdbFile.trim() !== '' ? { tdbFile: body.tdbFile.trim() } : {}),
     }),

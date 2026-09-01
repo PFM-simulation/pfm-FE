@@ -82,6 +82,8 @@ Simulation status와 과거 Job 이력은 Parameters UI의 편집 잠금 기준�
 
 Run request는 첫 click 시 ref 기반 동기 lock과 UI pending state를 함께 설정한다. 실행 전 검토와 Job create 중에는 모든 Run 진입점을 비활성화하고, create 성공 후에는 active Job 상태가 lock을 이어받아 terminal 상태를 확인할 때까지 중복 제출을 막는다.
 
+Job create가 422로 실패하면 FastAPI 원본 `sourceField`로 UI 복구 상태를 결정한다. 모든 검증 항목이 `body.parameters` 또는 그 하위일 때만 `draft` 단계와 parameter 편집 상태로 복귀한다. Top-level Job DTO를 포함한 그 밖의 body 오류는 `failed`로 남겨 실행 요청 실패로 표시하고 parameter panel에 전달하지 않는다.
+
 ### Job
 
 | 값 | 의미 | Active | 취소 가능 | Parameter 편집 잠금 | Terminal |
@@ -370,6 +372,7 @@ Category tablist 위의 수직 우세 wheel `deltaY`는 이동 가능한 방향�
 | HTTP shape와 upstream auth/permission | PFM API server |
 | DTO path/query/body serialization | `lib/api/*` |
 | 공통 error/422 normalization | `lib/apiClient.ts` |
+| Job 422 parameter/body 복구 분류 | `lib/api/errors.ts` + `Simulation2Page` workflow |
 | manual parameter 저장 가능 status | `workflowHelpers.ts` + backend 409 |
 | Job terminal 상태 역행 차단 | `workflowMappers.ts`, monitor hook |
 | HTTP polling identity/generation | `lib/api/jobs.ts` + `useJobMonitorSession.ts` |
