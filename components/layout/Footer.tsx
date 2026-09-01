@@ -2,10 +2,14 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 
 export function Footer() {
+  const pathname = usePathname();
   const { t } = useLanguage();
+
+  if (pathname === '/pfm_chat/login') return null;
 
   return (
     <footer className="border-t bg-muted/50 mt-16">
