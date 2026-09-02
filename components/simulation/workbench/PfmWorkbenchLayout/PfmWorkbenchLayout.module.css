@@ -70,6 +70,13 @@
   background: var(--pfm-primary-soft, #e7f1fb) !important;
 }
 
+.sidebarCloseToggle {
+  position: absolute;
+  z-index: 37;
+  inset-block-start: 5px;
+  inset-inline-start: 6px;
+}
+
 .workbenchGrid {
   position: relative;
   isolation: isolate;
@@ -371,11 +378,6 @@
     background: var(--pfm-surface, #fff);
   }
 
-  .leftCompactPanelHeader {
-    position: relative;
-    justify-content: flex-start;
-    padding: 0;
-  }
 }
 
 @media (max-width: 639px) {
