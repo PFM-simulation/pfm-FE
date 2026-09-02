@@ -1,52 +1,25 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Eye, Maximize2, Minimize2 } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import styles from './WorkbenchView.module.css';
-import {
-  VisualizationResultSelector,
-  type VisualizationResultOption,
-} from './VisualizationResultSelector';
 
 interface VisualizationWorkbenchViewProps {
   showVisualization: boolean;
   initialGridPreview?: ReactNode;
-  resultOptions: VisualizationResultOption[];
-  selectedResultId: string | null;
-  currentResultId: string | null;
-  isLoadingResults: boolean;
-  hasResultsError: boolean;
-  visualizationPending: boolean;
-  isCloseVisualizationPending: boolean;
-  canCancelVisualizationPreparation: boolean;
-  actionsDisabled?: boolean;
-  onSelectedResultChange: (resultId: string) => void;
-  onOpenSelectedResult: () => void | Promise<void>;
-  onCloseVisualization: () => void | Promise<void>;
-  onCancelVisualizationPreparation: () => void | Promise<void>;
+  viewActionsPortalElement?: HTMLElement | null;
   children: ReactNode;
 }
 
 export function VisualizationWorkbenchView({
   showVisualization,
   initialGridPreview = null,
-  resultOptions,
-  selectedResultId,
-  currentResultId,
-  isLoadingResults,
-  hasResultsError,
-  visualizationPending,
-  isCloseVisualizationPending,
-  canCancelVisualizationPreparation,
-  actionsDisabled = false,
-  onSelectedResultChange,
-  onOpenSelectedResult,
-  onCloseVisualization,
-  onCancelVisualizationPreparation,
+  viewActionsPortalElement = null,
   children,
 }: VisualizationWorkbenchViewProps) {
   const { t } = useOptionalLanguage();
@@ -92,22 +65,8 @@ export function VisualizationWorkbenchView({
       className={styles.visualizationView}
       data-fullscreen={isFullscreen ? 'true' : 'false'}
     >
-      <VisualizationResultSelector
-        options={resultOptions}
-        selectedResultId={selectedResultId}
-        currentResultId={currentResultId}
-        isVisualizationActive={showVisualization}
-        isLoadingResults={isLoadingResults}
-        hasResultsError={hasResultsError}
-        visualizationPending={visualizationPending}
-        isCloseVisualizationPending={isCloseVisualizationPending}
-        canCancelVisualizationPreparation={canCancelVisualizationPreparation}
-        disabled={actionsDisabled}
-        onSelectedResultChange={onSelectedResultChange}
-        onOpenSelectedResult={onOpenSelectedResult}
-        onCloseVisualization={onCloseVisualization}
-        onCancelVisualizationPreparation={onCancelVisualizationPreparation}
-        secondaryAction={hasVisualizationSurface ? (
+      {viewActionsPortalElement && hasVisualizationSurface
+        ? createPortal(
           <Button
             type="button"
             variant="outline"
@@ -123,9 +82,10 @@ export function VisualizationWorkbenchView({
             ) : (
               <Maximize2 className="h-4 w-4" aria-hidden="true" />
             )}
-          </Button>
-        ) : null}
-      />
+          </Button>,
+          viewActionsPortalElement,
+        )
+        : null}
 
       {hasVisualizationSurface ? (
         <div className={styles.visualizationCanvas}>

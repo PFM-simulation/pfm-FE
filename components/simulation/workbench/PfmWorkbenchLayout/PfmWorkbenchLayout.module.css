@@ -1,5 +1,6 @@
 .workbenchSection {
   --pfm-available-workbench-height: calc(100vh - 3.5rem);
+  --workbench-primary-nav-surface: var(--pfm-surface-inset, #eef3f8);
 
   box-sizing: border-box;
   height: var(--pfm-workbench-height, var(--pfm-available-workbench-height));
@@ -38,66 +39,6 @@
   box-shadow: none;
 }
 
-.commandBar {
-  position: relative;
-  z-index: 30;
-  display: flex;
-  min-height: 56px;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--pfm-border, #d9e2ec);
-  background: color-mix(in srgb, var(--pfm-surface, #fff) 96%, var(--pfm-primary-soft, #e7f1fb));
-}
-
-.commandBar[data-drawer-open='true'] {
-  pointer-events: none;
-}
-
-.workspaceIdentity {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  align-items: center;
-  gap: 8px;
-}
-
-.workspaceHeading {
-  min-width: 0;
-}
-
-.workspaceTitle {
-  display: -webkit-box;
-  max-height: 2.5em;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  color: var(--pfm-text, #132238);
-  font-size: var(--pfm-font-size-lg, 16px);
-  font-weight: 650;
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-}
-
-.workspaceSubtitle {
-  display: inline-flex;
-  max-width: 100%;
-  min-height: 18px;
-  align-items: center;
-  overflow: hidden;
-  margin-top: 2px;
-  padding: 1px 6px;
-  border: 1px solid var(--pfm-border, #d9e2ec);
-  border-radius: 999px;
-  color: var(--pfm-text-muted, #5d6b7c);
-  background: var(--pfm-surface-inset, #eef3f8);
-  font-size: var(--pfm-font-size-xs, 12px);
-  line-height: 1.25;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .toolbarCluster {
   display: flex;
   min-width: 0;
@@ -124,9 +65,16 @@
 }
 
 .panelToggle:hover,
-.panelToggle[data-pfm-sidebar-toggle='command'][data-manually-opened='true'] {
+.panelToggle[data-pfm-sidebar-toggle='navigation'][data-manually-opened='true'] {
   color: var(--pfm-primary, #07539a) !important;
   background: var(--pfm-primary-soft, #e7f1fb) !important;
+}
+
+.sidebarCloseToggle {
+  position: absolute;
+  z-index: 37;
+  inset-block-start: 5px;
+  inset-inline-start: 6px;
 }
 
 .workbenchGrid {
@@ -191,6 +139,12 @@
 
 .rightPanel {
   border-left: 1px solid var(--pfm-border, #d9e2ec);
+}
+
+.contextHeaderExtension {
+  height: 46px;
+  flex: 0 0 46px;
+  background: var(--workbench-primary-nav-surface);
 }
 
 .mainStage {
@@ -335,6 +289,11 @@
     height: var(--pfm-touch-target, 44px) !important;
   }
 
+  .contextHeaderExtension {
+    height: 52px;
+    flex-basis: 52px;
+  }
+
   .columnResizeHandle::after {
     position: absolute;
     inset: 0 -18px;
@@ -360,6 +319,10 @@
   }
 
   .columnResizeHandle {
+    display: none;
+  }
+
+  .contextHeaderExtension {
     display: none;
   }
 
@@ -415,11 +378,6 @@
     background: var(--pfm-surface, #fff);
   }
 
-  .leftCompactPanelHeader {
-    position: relative;
-    justify-content: flex-start;
-    padding: 0;
-  }
 }
 
 @media (max-width: 639px) {
@@ -454,21 +412,8 @@
     box-shadow: none;
   }
 
-  .commandBar {
-    min-height: 56px;
-    padding: 6px 8px;
-  }
-
-  .workspaceTitle {
-    font-size: var(--pfm-font-size-md, 14px);
-  }
-
-  .workspaceSubtitle {
-    max-width: 6rem;
-  }
-
   .toolbarCluster {
-    max-width: min(53vw, 200px);
+    max-width: min(42vw, 176px);
   }
 
   .toolbarActions {
@@ -485,55 +430,6 @@
 
 }
 
-@media (max-width: 479px) and (orientation: portrait) {
-  .commandBar {
-    display: grid;
-    min-height: 96px;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
-  }
-
-  .workspaceIdentity,
-  .toolbarCluster {
-    width: 100%;
-  }
-
-  .workspaceHeading {
-    flex: 1;
-  }
-
-  .toolbarCluster {
-    max-width: none;
-  }
-
-  .toolbarActions {
-    max-width: none;
-    overflow-x: visible;
-  }
-}
-
-@media (min-width: 640px) and (max-width: 767px) and (orientation: portrait) {
-  .commandBar {
-    display: grid;
-    min-height: 104px;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
-  }
-
-  .workspaceIdentity,
-  .toolbarCluster {
-    width: 100%;
-  }
-
-  .workspaceHeading {
-    flex: 1;
-  }
-
-  .toolbarCluster {
-    max-width: none;
-  }
-}
-
 @media (max-width: 932px) and (max-height: 536px) and (orientation: landscape) {
   .workbenchSection {
     padding: 0;
@@ -546,23 +442,15 @@
     box-shadow: none;
   }
 
-  .commandBar {
-    min-height: 48px;
-    padding-block: 2px;
-  }
-
-  .workspaceTitle {
-    max-height: 2.5em;
-    -webkit-line-clamp: 2;
-  }
-
-  .workspaceSubtitle {
-    max-width: 9rem;
+  .toolbarCluster {
+    width: 100%;
+    flex-direction: column;
+    gap: 2px;
   }
 
   .toolbarActions {
-    max-width: 196px;
-    overflow-x: auto;
+    max-width: 100%;
+    overflow-x: hidden;
     scrollbar-width: none;
   }
 
@@ -575,11 +463,6 @@
 @media (min-width: 640px) and (max-width: 1279px) {
   .drawerBackdrop {
     inset-block-start: var(--pfm-drawer-viewport-top, calc(3.5rem + 1px));
-  }
-
-  .commandBar {
-    min-height: 60px;
-    padding-inline: 16px;
   }
 
   .sidePanel,

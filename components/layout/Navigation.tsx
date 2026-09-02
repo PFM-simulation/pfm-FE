@@ -120,8 +120,8 @@ export function Navigation({ currentPage, currentPath }: NavigationProps) {
                 type="button"
                 className={`flex min-h-11 items-center gap-1 whitespace-nowrap px-2 py-4 text-base font-medium transition-all duration-200 motion-reduce:transition-none min-[1440px]:px-4 min-[1440px]:text-lg ${
                   currentPage === item.key || (item.key === 'simulation' && (activePath === '/simulation2' || activePath.startsWith('/simulation2/')))
-                    ? 'text-primary bg-primary/5 border-b-2 border-primary'
-                    : 'text-foreground hover:text-primary hover:bg-primary/5'
+                    ? 'text-primary border-b-2 border-primary'
+                    : 'text-foreground hover:text-primary'
                 }`}
                 aria-expanded={openDropdown === item.key}
                 aria-controls={`navigation-${item.key}-submenu`}
@@ -173,8 +173,8 @@ export function Navigation({ currentPage, currentPath }: NavigationProps) {
               href={item.path}
               className={`block min-h-11 whitespace-nowrap px-2 py-4 text-base font-medium transition-all duration-200 motion-reduce:transition-none min-[1440px]:px-4 min-[1440px]:text-lg ${
                 (currentPage === item.key || (item.key === 'home' && currentPage === ''))
-                  ? 'text-primary bg-primary/5 border-b-2 border-primary'
-                  : 'text-foreground hover:text-primary hover:bg-primary/5'
+                  ? 'text-primary border-b-2 border-primary'
+                  : 'text-foreground hover:text-primary'
               }`}
             >
               {item.label}

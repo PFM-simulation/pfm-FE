@@ -523,7 +523,7 @@ export function LoginPage() {
   };
 
   return (
-    <div className="relative min-h-[calc(100dvh-4rem)] overflow-x-hidden bg-white text-[#252a31] sm:min-h-[calc(100dvh-5rem)]">
+    <div className="relative min-h-dvh overflow-x-hidden bg-white text-[#252a31]">
       <Link
         href="/"
         replace
@@ -536,7 +536,7 @@ export function LoginPage() {
 
       <section
         aria-labelledby="login-page-title"
-        className="relative mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-[900px] flex-col items-center justify-start px-5 pb-10 pt-12 sm:min-h-[calc(100dvh-5rem)] sm:px-12 sm:pb-12 sm:pt-16 lg:px-[118px] lg:pt-20"
+        className="relative mx-auto flex min-h-dvh w-full max-w-[900px] flex-col items-center justify-start px-5 pb-10 pt-12 sm:px-12 sm:pb-12 sm:pt-16 lg:px-[118px] lg:pt-20"
       >
         <h1 id="login-page-title" className="sr-only">{t('auth.login.pageTitle')}</h1>
 
@@ -637,6 +637,11 @@ export function LoginPage() {
                         {error}
                       </p>
                     )}
+
+                    <footer className="mt-6 text-center text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                      <p>{t('footer.address')}</p>
+                      <p className="mt-1">{t('footer.rights')}</p>
+                    </footer>
                   </form>
 
                   <>

@@ -6,6 +6,7 @@ export const WORKBENCH_DISCLOSURE_KEYS = {
   chatProgress: 'context.chat.progress',
   inputPreview: 'context.chat.input-preview',
   resultList: 'context.results.result-list',
+  visualizationResult: 'context.visualization.result',
   visualizationStatus: 'context.visualization.status',
   visualizationField: 'context.visualization.field',
   visualizationSplitMode: 'context.visualization.split-mode',

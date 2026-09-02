@@ -3,26 +3,26 @@
 import type { ReactNode } from 'react';
 import { useEffect, useRef } from 'react';
 
-import type { WorkbenchResultMode, WorkbenchTab } from './types';
+import type { WorkbenchTab } from './types';
 
 interface ContextPanelProps {
   activeTab: WorkbenchTab;
-  resultMode: WorkbenchResultMode;
   chatPanel: ReactNode;
   visualizationPanel: ReactNode;
-  resultPanel: ReactNode;
+  nodeMonitoringPanel: ReactNode;
 }
 
 export function ContextPanel({
   activeTab,
-  resultMode,
   chatPanel,
   visualizationPanel,
-  resultPanel,
+  nodeMonitoringPanel,
 }: ContextPanelProps) {
   const activePanel = activeTab === 'results'
-    ? resultMode
-    : 'chat';
+    ? 'visualization'
+    : activeTab === 'nodeMonitoring'
+      ? 'nodeMonitoring'
+      : 'chat';
   const visitedPanelsRef = useRef(new Set([activePanel]));
   const rootRef = useRef<HTMLDivElement | null>(null);
   const panelRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -65,9 +65,9 @@ export function ContextPanel({
           {visualizationPanel}
         </div>
       )}
-      {visitedPanelsRef.current.has('explorer') && (
-        <div ref={element => { panelRefs.current.explorer = element; }} hidden={activePanel !== 'explorer'} className="h-full min-h-0" tabIndex={-1}>
-          {resultPanel}
+      {visitedPanelsRef.current.has('nodeMonitoring') && (
+        <div ref={element => { panelRefs.current.nodeMonitoring = element; }} hidden={activePanel !== 'nodeMonitoring'} className="h-full min-h-0" tabIndex={-1}>
+          {nodeMonitoringPanel}
         </div>
       )}
     </div>

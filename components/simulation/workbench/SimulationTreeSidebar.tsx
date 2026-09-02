@@ -1087,11 +1087,10 @@ function SimulationTreeSidebarContent({
         data-refresh-key={simulationRefreshKey ?? 0}
         data-session-refresh-key={refreshKey ?? 0}
       >
-      <div className="border-b border-[var(--pfm-border,#e2e8f0)] p-4">
+      <div className="border-b border-[var(--pfm-border,#e2e8f0)] px-4 pb-4 pt-1">
         <div className="mb-3 flex items-center justify-between gap-3">
-          <div className="min-w-0">
+          <div className="min-w-0 pl-10">
             <h2 className="truncate text-base font-semibold tracking-tight">{t('simulation2.sidebar.workspace')}</h2>
-            <p className="mt-0.5 text-xs text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.sidebar.workspaceDescription')}</p>
           </div>
           <div className="flex items-center gap-1">
             <Button
