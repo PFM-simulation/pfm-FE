@@ -144,7 +144,6 @@ import {
 
 const TIMESTEP_COMMIT_DEBOUNCE_MS = 450;
 const DEFAULT_VTK_TIMESTEP_JUMP_SIZE = 5;
-const WHITE_VIEWER_BACKGROUND_RGBA: [number, number, number, number] = [1, 1, 1, 1];
 const DEFAULT_VIEWER_BACKGROUND_COLOR = '#ffffff';
 const VTK_VIEWPORT_FIT_PADDING = 1.02;
 const DEFAULT_PROFILE_LINE_COLOR = '#f97316';
@@ -620,32 +619,6 @@ function findNearestTimestep(timesteps: number[], value: number | null): number 
   ), timesteps[0]);
 }
 
-function getTimestepSliderPosition(timesteps: number[], value: number | null): number {
-  if (timesteps.length === 0) return 0;
-  if (timesteps.length === 1) return 0;
-
-  const nearestTimestep = findNearestTimestep(timesteps, value);
-  const timestepIndex = nearestTimestep === null
-    ? 0
-    : timesteps.indexOf(nearestTimestep);
-
-  return Math.max(0, timestepIndex);
-}
-
-function getTimestepAtSliderPosition(
-  timesteps: number[],
-  position: number | null,
-): number | null {
-  if (position === null || timesteps.length === 0) return null;
-
-  const timestepIndex = Math.min(
-    timesteps.length - 1,
-    Math.max(0, Math.round(position)),
-  );
-
-  return timesteps[timestepIndex] ?? null;
-}
-
 function moveTimestepByIndex(timesteps: number[], current: number | null, delta: number): number | null {
   if (timesteps.length === 0) return null;
   const currentIndex = Math.max(0, timesteps.indexOf(current ?? timesteps[0]));
@@ -1078,16 +1051,23 @@ function isValidBounds(bounds: [number, number, number, number, number, number])
     && bounds[4] <= bounds[5];
 }
 
+/** Returns the physical center of a VTK grid bounds tuple. */
+function getGridBoundsCenter(
+  bounds: [number, number, number, number, number, number],
+): [number, number, number] {
+  return [
+    (bounds[0] + bounds[1]) / 2,
+    (bounds[2] + bounds[3]) / 2,
+    (bounds[4] + bounds[5]) / 2,
+  ];
+}
+
 function setCameraToViewPlane(
   bounds: [number, number, number, number, number, number],
   camera: VtkCameraInstance,
   viewPlane: VtkGridViewPlane,
 ) {
-  const center: [number, number, number] = [
-    (bounds[0] + bounds[1]) / 2,
-    (bounds[2] + bounds[3]) / 2,
-    (bounds[4] + bounds[5]) / 2,
-  ];
+  const center = getGridBoundsCenter(bounds);
   const spans = [
     Math.max(bounds[1] - bounds[0], 1),
     Math.max(bounds[3] - bounds[2], 1),
@@ -1155,9 +1135,10 @@ function getViewportFitParallelScale(
 function orientCameraToViewPlane(
   genericRenderWindow: VtkGenericRenderWindowInstance,
   viewPlane: VtkGridViewPlane,
+  gridBounds?: [number, number, number, number, number, number],
 ) {
   const renderer = genericRenderWindow.getRenderer();
-  const bounds = renderer.computeVisiblePropBounds();
+  const bounds = gridBounds ?? renderer.computeVisiblePropBounds();
   if (!isValidBounds(bounds)) {
     renderer.resetCamera();
     return;
@@ -2530,98 +2511,6 @@ function VtkToolHelpDialog({
   );
 }
 
-export interface VtkGridPlaceholderProps {
-  grid: VtkGridConfiguration;
-  ariaLabel?: string;
-  className?: string;
-}
-
-/**
- * Lightweight vtk.js ground plane used while the first result timestep is not
- * yet available. It does not contain backend result geometry or scalar data.
- */
-export function VtkGridPlaceholder({
-  grid,
-  ariaLabel = 'Configured simulation grid',
-  className,
-}: VtkGridPlaceholderProps) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const gridKey = `${grid.dimensions.join('x')}:${grid.spacing.join('x')}`;
-
-  useEffect(() => {
-    let cancelled = false;
-    let cleanupScene: (() => void) | null = null;
-    const viewPlane: VtkGridViewPlane = 'xz';
-
-    void loadVtkRuntime().then(runtime => {
-      const container = containerRef.current;
-      if (cancelled || !container) return;
-
-      const genericRenderWindow = runtime.vtkGenericRenderWindow.newInstance({
-        background: WHITE_VIEWER_BACKGROUND_RGBA,
-      });
-      genericRenderWindow.setContainer(container);
-      const uninstallViewerInteractions = installVtkViewerInteractionController(
-        genericRenderWindow.getInteractor(),
-        container,
-      );
-      genericRenderWindow.resize();
-
-      const mapper = runtime.vtkMapper.newInstance();
-      const actor = runtime.vtkActor.newInstance();
-      const groundPlaneSource = createInitialGroundPlaneSource(runtime);
-      mapper.setInputConnection(groundPlaneSource.getOutputPort());
-      mapper.setScalarVisibility(false);
-      actor.setMapper(mapper);
-      applyInitialGroundPlaneStyle(actor);
-
-      const renderer = genericRenderWindow.getRenderer();
-      renderer.addActor(actor);
-      orientCameraToViewPlane(genericRenderWindow, viewPlane);
-      genericRenderWindow.getRenderWindow().render();
-
-      const resizeObserver = typeof ResizeObserver !== 'undefined'
-        ? new ResizeObserver(() => {
-            genericRenderWindow.resize();
-            orientCameraToViewPlane(genericRenderWindow, viewPlane);
-            genericRenderWindow.getRenderWindow().render();
-          })
-        : null;
-      resizeObserver?.observe(container);
-
-      cleanupScene = () => {
-        resizeObserver?.disconnect();
-        renderer.removeActor(actor);
-        uninstallViewerInteractions();
-        groundPlaneSource.delete?.();
-        actor.delete?.();
-        mapper.delete?.();
-        genericRenderWindow.delete?.();
-      };
-    }).catch(() => {
-      // The full result viewer reports renderer failures once a result exists.
-      // This pre-result surface remains an inert empty canvas on load failure.
-    });
-
-    return () => {
-      cancelled = true;
-      cleanupScene?.();
-    };
-  }, [grid, gridKey]);
-
-  return (
-    <div
-      ref={containerRef}
-      role="img"
-      aria-label={ariaLabel}
-      data-vtk-field-state="ground-plane"
-      data-vtk-grid-dimensions={grid.dimensions.join('x')}
-      data-vtk-grid-view-plane="xz"
-      className={cn('h-full min-h-[320px] w-full overflow-hidden bg-white', className)}
-    />
-  );
-}
-
 export function VtkResultViewer({
   resultId,
   jobStatus,
@@ -2680,6 +2569,7 @@ export function VtkResultViewer({
   const [renderError, setRenderError] = useState<string | null>(null);
   const [renderedModel, setRenderedModel] = useState<VtkRectilinearPointCloud | null>(null);
   const [renderedTimestep, setRenderedTimestep] = useState<number | null>(null);
+  const [latestPreparedTimestep, setLatestPreparedTimestep] = useState<number | null>(null);
   const [isInitialGridVisible, setIsInitialGridVisible] = useState(() => initialGrid !== null);
   const [sceneReady, setSceneReady] = useState(false);
   const [selectedRenderMode, setSelectedRenderMode] = useState<VtkRenderMode>(DEFAULT_VTK_RENDER_MODE);
@@ -2798,6 +2688,24 @@ export function VtkResultViewer({
     contentError: supplementalFieldContentError,
   } = supplementalFieldCache;
 
+  const latestCachedTimestep = cache.cachedTimesteps.length > 0
+    ? cache.cachedTimesteps[cache.cachedTimesteps.length - 1]
+    : null;
+
+  useEffect(() => {
+    setLatestPreparedTimestep(null);
+  }, [cacheFieldName, resultId]);
+
+  useEffect(() => {
+    if (latestCachedTimestep === null) return;
+
+    setLatestPreparedTimestep(currentLatest => (
+      currentLatest === null
+        ? latestCachedTimestep
+        : Math.max(currentLatest, latestCachedTimestep)
+    ));
+  }, [latestCachedTimestep]);
+
   const buildViewerModel = useCallback((
     data: Parameters<typeof buildRectilinearPointCloud>[0],
     timestep: number | null,
@@ -2843,13 +2751,25 @@ export function VtkResultViewer({
   const currentSliderTimestep = draftTimestep
     ?? cache.currentTimestep
     ?? cache.firstTimestep;
-  const currentSliderPosition = getTimestepSliderPosition(
-    cache.timesteps,
-    currentSliderTimestep,
+  const sliderTimesteps = useMemo(
+    () => latestPreparedTimestep === null
+      ? []
+      : cache.timesteps.filter(timestep => timestep <= latestPreparedTimestep),
+    [cache.timesteps, latestPreparedTimestep],
   );
-  const timestepSliderMax = Math.max(1, cache.timesteps.length - 1);
+  const hasOnlyZeroTimestep = latestPreparedTimestep === 0
+    && sliderTimesteps.length === 1
+    && sliderTimesteps[0] === 0;
+  const timestepSliderMax = hasOnlyZeroTimestep
+    ? 1
+    : latestPreparedTimestep ?? 0;
+  const currentSliderPosition = hasOnlyZeroTimestep
+    ? timestepSliderMax
+    : currentSliderTimestep === null
+      ? 0
+      : Math.min(timestepSliderMax, Math.max(0, currentSliderTimestep));
   const hasTimesteps = cache.timesteps.length > 0;
-  const canNavigateTimeline = cache.timesteps.length > 1;
+  const canNavigateTimeline = sliderTimesteps.length > 1;
   const currentTimestepIndex = cache.currentTimestep === null
     ? -1
     : cache.timesteps.indexOf(cache.currentTimestep);
@@ -3538,7 +3458,11 @@ export function VtkResultViewer({
       activeInitialGroundPlaneSourceRef.current = null;
       const shouldFitCurrentResultCamera = !hasFittedCurrentResultCameraRef.current;
       if (shouldFitCurrentResultCamera) {
-        orientCameraToViewPlane(scene.genericRenderWindow, viewPlaneRef.current);
+        orientCameraToViewPlane(
+          scene.genericRenderWindow,
+          viewPlaneRef.current,
+          model.bounds,
+        );
       } else if (lock2dView) {
         constrainCameraToViewPlaneAxis(renderer, viewPlaneRef.current);
       }
@@ -4154,10 +4078,10 @@ export function VtkResultViewer({
                 valueText={String(currentSliderTimestep ?? 0)}
                 disabled={!canNavigateTimeline}
                 onValueChange={value => setDraftTimestep(
-                  getTimestepAtSliderPosition(cache.timesteps, value[0] ?? null),
+                  findNearestTimestep(sliderTimesteps, value[0] ?? null),
                 )}
                 onValueCommit={value => commitTimestepDebounced(
-                  getTimestepAtSliderPosition(cache.timesteps, value[0] ?? null),
+                  findNearestTimestep(sliderTimesteps, value[0] ?? null),
                 )}
               />
               <div

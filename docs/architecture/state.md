@@ -408,7 +408,7 @@ Category tablist 위의 수직 우세 wheel `deltaY`는 이동 가능한 방향�
 
 - pane별 현재 timestep은 `Simulation2Page`가 소유하며, 동일 result viewer가 재마운트되면 저장된 값을 초기 선택으로 복원한다.
 - field 변경과 event-driven metadata refresh 중에도 현재 값이 catalog에 있으면 유지하고, 새 result이거나 값이 유효하지 않을 때만 첫 timestep을 선택한다.
-- timestep slider 위치는 실제 label의 숫자 간격이 아니라 정렬된 catalog index를 사용한다. 따라서 최신 label은 항상 가장 오른쪽에 표시하며, 사용 가능한 label이 하나뿐인 경우에도 오른쪽 끝에 표시한다.
+- 청크 조립이 끝나 cache entry가 `ready`가 된 timestep 중 최신 번호는 viewer의 별도 `latestPreparedTimestep` React state에 유지한다. 이 state는 `0`도 유효한 준비 완료 값으로 저장하고, Result/field가 바뀌면 초기화하며 ready cache가 늘어날 때 `useEffect`에서 갱신한다. Timestep slider는 실제 timestep 번호를 좌표로 사용하며 `max`를 `latestPreparedTimestep`과 동일하게 설정한다. 단, 준비된 값이 `0` 하나뿐이면 domain state는 `0`을 유지하면서 표현 좌표만 `0..1`로 두고 timestep `0`의 thumb를 최우측 `1`에 배치한다. Drag 중인 값도 이 범위 안의 backend catalog에서 가장 가까운 실제 timestep으로 매핑한다.
 - content 캐싱은 shared request cache의 단일 저장 priority queue를 사용한다. 현재 화면 요청, 일반 demand, 1순위 sliding-window prefetch, 2순위 whole-catalog background 순으로 선택하고 같은 priority는 FIFO로 처리해 memory 삽입과 IndexedDB write 등록 순서를 고정한다. 현재 catalog index 기준 앞뒤 5개인 sliding window(현재 값을 포함해 최대 11개)를 모두 준비하고, 이 window가 모두 ready가 된 뒤에만 window 밖의 나머지 timestep을 현재 값과 가까운 catalog index 순서로 영속 캐싱한다. 새 pane의 current/window 항목은 아직 실행하지 않은 기존 background 항목보다 우선한다.
 - owning Job이 `submitted|pending|running`이면 Result `outputs` WebSocket을 구독하고 event마다 metadata를 fresh read한다. Terminal/active viewer의 최초 mount와 visible focus, 사용자의 새로고침도 HTTP fresh read를 한 번 수행한다.
 - preference key: `pfm.vtk.cache-preferences.v2`

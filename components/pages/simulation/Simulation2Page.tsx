@@ -67,7 +67,6 @@ import {
   type VisualizationSplitMode,
 } from '@/components/simulation/viewer/visualizationSplitLayout';
 import { getResultVisualizationFields } from '@/components/simulation/viewer/visualizationFields';
-import { VtkGridPlaceholder } from '@/components/simulation/viewer/VtkResultViewer';
 import { readVtkGridConfiguration } from '@/components/simulation/viewer/vtkGridPlaceholder';
 import {
   ELECTRIC_POTENTIAL_FIELD,
@@ -4677,7 +4676,6 @@ export function Simulation2Page({
     [workflow.parameters],
   );
 
-  const hasActiveJob = isWorkflowJobActive(workflow.jobStatus, workflow.stage);
   const isParameterEditorBusy = isParameterWorkPending || isWorkflowSnapshotUnresolved;
   const beginRunRequest = useCallback(() => {
     if (runRequestLockRef.current) return null;
@@ -5536,16 +5534,6 @@ export function Simulation2Page({
       appliedParameters?.parameters ?? editableParams?.parameters ?? [],
     );
   }, [editableParams?.parameters, workflow.parameters]);
-  const shouldShowInitialGrid = initialGridConfiguration !== null
-    && !showVisualization
-    && (
-      hasActiveJob
-      || isVisualizationPreparing
-      || (
-        !!workflow.jobId
-        && workflow.visualizationAvailability === 'checking'
-      )
-    );
   const activeVisualizationPaneIndex = clampVisualizationPaneIndex(
     effectiveVisualizationSplitMode,
     selectedVisualizationPane,
@@ -6925,12 +6913,6 @@ export function Simulation2Page({
         visualizationView={(
           <VisualizationWorkbenchView
             showVisualization={showVisualization}
-            initialGridPreview={shouldShowInitialGrid && initialGridConfiguration ? (
-              <VtkGridPlaceholder
-                grid={initialGridConfiguration}
-                ariaLabel={t('simulation2.visualization.initialGridLabel')}
-              />
-            ) : null}
             viewActionsPortalElement={visualizationViewActionsPortalElement}
           >
             <ResultWorkspace

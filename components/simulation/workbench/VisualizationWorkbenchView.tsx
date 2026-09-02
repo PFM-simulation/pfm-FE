@@ -11,14 +11,12 @@ import styles from './WorkbenchView.module.css';
 
 interface VisualizationWorkbenchViewProps {
   showVisualization: boolean;
-  initialGridPreview?: ReactNode;
   viewActionsPortalElement?: HTMLElement | null;
   children: ReactNode;
 }
 
 export function VisualizationWorkbenchView({
   showVisualization,
-  initialGridPreview = null,
   viewActionsPortalElement = null,
   children,
 }: VisualizationWorkbenchViewProps) {
@@ -57,7 +55,6 @@ export function VisualizationWorkbenchView({
   const fullscreenLabel = isFullscreen
     ? t('simulation2.visualization.exitFullscreen')
     : t('simulation2.visualization.enterFullscreen');
-  const hasVisualizationSurface = showVisualization || initialGridPreview !== null;
 
   return (
     <div
@@ -65,7 +62,7 @@ export function VisualizationWorkbenchView({
       className={styles.visualizationView}
       data-fullscreen={isFullscreen ? 'true' : 'false'}
     >
-      {viewActionsPortalElement && hasVisualizationSurface
+      {viewActionsPortalElement && showVisualization
         ? createPortal(
           <Button
             type="button"
@@ -87,9 +84,9 @@ export function VisualizationWorkbenchView({
         )
         : null}
 
-      {hasVisualizationSurface ? (
+      {showVisualization ? (
         <div className={styles.visualizationCanvas}>
-          {showVisualization ? children : initialGridPreview}
+          {children}
         </div>
       ) : (
         <div className={styles.emptyVisualization}>
