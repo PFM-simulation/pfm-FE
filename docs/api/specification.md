@@ -449,9 +449,17 @@ Job monitor는 공통 resource envelope가 아닌 구독형 protocol이다. Adap
 허용 event와 nested DTO를 allowlist로 검증하고 public `jobId`/`simulationId`가 현재 subscription과
 일치하지 않으면 적용하지 않는다.
 
-소유 Simulation event WebSocket은 타 사용자 Simulation에 대한 admin aggregate 구독 권한을
-보장하지 않는다. 따라서 Admin/Experiment의 cross-user 목록·상세는 현재 HTTP polling을 유지한다.
-계약 확인 전 user-owned socket을 admin 화면에 임의로 재사용하지 않는다.
+Simulation event WebSocket의 공통 권한 계약은 Simulation 소유자 또는 admin이다. Admin 상세는
+초기·수동·visible/focus 복귀 시 HTTP로 Job 목록 `sync=true`와 선택 Job detail/events `sync=false`를
+읽고, active 또는 초기 상태의 선택 Simulation은 `pollIntervalSeconds=10`인 WebSocket snapshot으로
+Simulation detail, 전체 Job 목록과 선택 Job detail Query cache를 갱신한다. 선택 Job 상태가 바뀌면
+persisted events를 HTTP로 한 번 재조회하고 `resultReadyJobIds`가 새로 도착하면 Result 목록을 한 번
+재조회한다. Status filter가 적용될 수 있는 Simulation 목록은 직접 덮지 않고 실제 summary 전이에
+한 번 재조회한다. Experiment는 현재 page에서 Job 목록이 아직 없거나 active Job이 있는 Simulation만
+`pollIntervalSeconds=5`로 구독하고 terminal snapshot 또는 page/unmount에서 연결을 정리한다. 이 값은
+서버 WebSocket producer의 Lab 조회 주기이며 browser HTTP polling timer가 아니다. Terminal Result
+materialization을 확인하는 제한된 후속 HTTP 수렴은 WebSocket 전환 뒤에도 유지한다. 명시적 새로고침은
+실패·종료된 해당 화면의 WebSocket 구독도 새 generation으로 다시 연다.
 
 ### Chat session 삭제 adapter
 
@@ -869,7 +877,8 @@ browser vtk.js만 사용한다.
 | Result file download | 미사용; frontend helper 제거 | Simulation과 Admin은 파일 metadata만 표시하며 Result artifact 다운로드 action이나 binary adapter를 제공하지 않는다. |
 | 제거된 `POST /api/v1/results/{resultId}/visualizations`와 `/api/v1/visualizations*` | 미지원; frontend helper/store 제거 | 서버 visualization/session/readiness/export resource를 만들지 않는다. |
 | Server animation/composite/export | 미지원 | 확인된 HTTP 대체 계약이 없다. Browser vtk.js의 현재 화면 PNG, 다중 pane과 CSV export 범위만 제공한다. |
-| Admin/Experiment cross-user Simulation refresh | HTTP polling 예외 | 소유 Simulation event WebSocket의 cross-user admin 권한이 확인되지 않아 기존 HTTP query polling을 유지한다. |
+| Admin cross-user active Job refresh | Simulation event WebSocket | 초기·수동·visible/focus HTTP snapshot 뒤 `pollIntervalSeconds=10`의 전체 Simulation/Job snapshot을 적용한다. 선택 변경·terminal·unmount에서 구독을 정리하고 Job event/Result 준비는 신호당 HTTP로 한 번 재조회한다. |
+| Experiment cross-user Simulation refresh | page-scoped Simulation event WebSocket | 현재 page의 Job 미확인 또는 active Simulation만 `pollIntervalSeconds=5`로 구독하고 전체 detail/Job snapshot을 Query cache에 적용한다. Terminal·page 변경·unmount에서 구독을 정리한다. |
 
 향후 독립 Simulation rename이나 server-side visualization/export를 도입하려면 먼저 title 동기화
 정책 또는 대체 HTTP 계약을 프로젝트 명세에 확정하고, 실제 화면 owner·표시·오류·cleanup을
