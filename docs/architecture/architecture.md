@@ -191,8 +191,13 @@ Job status와 Result `summary.jobStatus`가 해당 실행의 권위 값이고, �
 `running`이 하나라도 있으면 `running`, 아니면 `isExecutable`에 따른 `ready|draft` aggregate다.
 Parameters 입력·파일 가져오기·PyCalphad 재계산·저장은 Job 상태와 독립적이다. Canonical parameter
 교체는 이후 생성하는 Job에만 적용하며 기존·실행 중 Job이 소유한 immutable parameter snapshot은 바꾸지 않는다.
-Admin/Experiment의 타 사용자 Simulation은 owner socket의 cross-user 권한이 확인되지 않았으므로
-기존 TanStack Query HTTP polling을 명시적 예외로 유지한다.
+Simulation event WebSocket의 공통 권한 계약은 소유자 또는 admin이다. Admin active Job은 초기·수동·
+visible/focus HTTP snapshot 뒤 선택 Simulation WebSocket의 전체 Simulation/Job snapshot으로 Query
+cache를 갱신하며, 선택 Job event와 Result readiness는 event 신호당 HTTP read 한 번으로 보강한다.
+Experiment는 현재 page의 Job 미확인/active Simulation만 page-scoped WebSocket으로 구독한다. Admin은
+10초, Experiment는 5초의 서버 producer 주기를 명시하며 browser HTTP polling timer는 사용하지 않는다.
+Terminal Result materialization은 terminal Job별 `AbortController`를 가진 bounded async promise가
+delay와 ordered HTTP convergence를 순서대로 await한다.
 
 - 인증 token, chat/parameter draft, 새 빈 chat session one-shot handoff와 불확실한 create marker: 탭 범위 `sessionStorage`
 - VTK cache 설정, 언어와 workbench disclosure preference: `localStorage`
@@ -210,7 +215,7 @@ Admin/Experiment의 타 사용자 Simulation은 owner socket의 cross-user 권�
 | Lab input payload converter | `convertSimulationInputPayload` → `POST /api/v1/simulation-input-payloads` | exact root/nested DTO, dictionary version/count/order와 canonical `inputName`·required exact `actualInputName`을 검증하고 원문은 저장하지 않음 |
 | Lab input preview renderer | `previewSimulationInput` → `POST /api/v1/simulation-input-previews` | canonical `inputName`과 exact `actualInputName`, 실행 옵션으로 `AA_PFM_input.TXT`를 읽기 전용 렌더링; Job/file lifecycle 없음 |
 | Historical Lab solver input | `ResultJobInputPreview`/과거 실행 가져오기 → `getHistoricalJobInputFile` → `GET /api/v1/jobs/{jobId}/input` | API 서버가 소유권과 저장된 Lab mapping을 검증해 반환한 실제 `AA_PFM_input.TXT`만 표시. Job detail의 outbound JSON snapshot과 분리하고 선택 변경 시 stale request를 abort |
-| Chat/catalog/Simulation/node events | `Simulation2Page`, resource hooks → `resourceEvents.ts` | 전체 snapshot을 적용하고 catalog version은 opaque invalidation으로만 사용; node event는 HTTP query cache를 교체 |
+| Chat/catalog/Simulation/node events | `Simulation2Page`, Admin/Experiment resource hooks → `resourceEvents.ts` | 전체 snapshot을 적용하고 catalog version은 opaque invalidation으로만 사용. Admin/Experiment는 admin 권한으로 page/selection-scoped Simulation snapshot을 적용하며 node event는 HTTP query cache를 교체 |
 | Job monitor | `useJobMonitorSession.ts` → `jobMonitor.ts` + `jobs.ts` | `status,outputs` event마다 ordered events/detail HTTP snapshot을 한 번 읽고 terminal에서 Result/Simulation을 수렴. Active interval 없음 |
 | Direct VTK result | Result 화면/Admin → `resourceEvents.ts`/`lib/api/results.ts` → `VtkResultViewer` | Active Simulation viewer는 output event로 metadata 변경을 감지하고 Result content HTTP를 읽어 PVTR/VTR을 browser vtk.js로 렌더링. Admin은 HTTP adapter를 공유 |
 | Lab Job log | `JobLogTargetSelect.tsx`/`JobLogConsolePanel.tsx` → `useJobLog.ts`/`jobLogSnapshotService.ts`/`jobLogMemoryCache.ts` → `jobMonitor.ts` + `jobs.ts` | REST로 count-stable 최신 section을 bootstrap한 뒤 active Job의 `log_section|log_updates`를 적용한다. `append` 원문과 backlog를 이어 붙이고 reset·section 전환은 strict REST snapshot으로 재동기화한다 |
