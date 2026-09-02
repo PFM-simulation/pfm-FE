@@ -39,7 +39,7 @@ export function WorkbenchSecondaryActions({
 
   return (
     <>
-      <div className="hidden items-center gap-1.5 sm:flex [@media(max-width:932px)_and_(max-height:536px)]:hidden">
+      <div className="hidden items-center gap-1.5 sm:flex [@media(max-width:932px)_and_(max-height:536px)]:!hidden">
         <Button
           type="button"
           variant="ghost"
@@ -80,7 +80,7 @@ export function WorkbenchSecondaryActions({
         )}
       </div>
 
-      <div className="sm:hidden [@media(max-width:932px)_and_(max-height:536px)]:block">
+      <div className="sm:hidden [@media(max-width:932px)_and_(max-height:536px)]:!block">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button

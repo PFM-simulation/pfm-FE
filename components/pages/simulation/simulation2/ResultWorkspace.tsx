@@ -1,9 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Eye, EyeOff, Loader2, StopCircle } from 'lucide-react';
 
-import { Button } from '@/components/ui/button';
 import { ResultExplorerPanel } from '@/components/simulation/results/ResultExplorerPanel';
 import { VtkResultViewer } from '@/components/simulation/viewer/VtkResultViewer';
 import type { VtkGridConfiguration } from '@/components/simulation/viewer/vtkGridPlaceholder';
@@ -28,12 +26,12 @@ interface ResultWorkspaceProps {
   preferExternalVisualizationTools?: boolean;
   visualizationToolsPortalElement?: HTMLElement | null;
   visualizationTimestepControlsPortalElement?: HTMLElement | null;
+  visualizationStatusPortalElement?: HTMLElement | null;
   selectedResultSummary: ResultSummary | null;
   selectedResultDetail?: ResultDetail | null;
   requestResultDetail?: (resultId: string) => Promise<ResultDetail>;
   /** Task 표에 열람 가능한 결과가 하나라도 있는지 — Result Explorer 빈 상태 문구를 구분한다. */
   hasSelectableResults?: boolean;
-  actionsDisabled: boolean;
   selectedResultField: string | null;
   initialGrid?: VtkGridConfiguration | null;
   onSelectedResultFieldChange: (field: string | null) => void;
@@ -42,14 +40,6 @@ interface ResultWorkspaceProps {
   showVisualization: boolean;
   visualizationResultId: string | null;
   visualizationJobStatus: JobStatus | null;
-  canStopJob: boolean;
-  isStopJobDisabled: boolean;
-  stopJobButtonTitle: string;
-  isCancelJobPending: boolean;
-  onStopWorkflow: () => void | Promise<unknown>;
-  canCloseVisualization: boolean;
-  isCloseVisualizationPending: boolean;
-  onCloseVisualization: () => void | Promise<void>;
   fieldsAvailable: string[];
   visualizationSplitMode?: VisualizationSplitMode;
   visualizationPaneFields?: Array<string | null>;
@@ -71,85 +61,6 @@ interface ResultWorkspaceProps {
   onVisualizationSplitCapabilitiesChange?: (capabilities: VisualizationSplitCapabilities) => void;
 }
 
-function ResultWorkspaceHeader({
-  canStopJob,
-  isStopJobDisabled,
-  stopJobButtonTitle,
-  isCancelJobPending,
-  onStopWorkflow,
-  actionsDisabled,
-  canCloseVisualization,
-  isCloseVisualizationPending,
-  onCloseVisualization,
-}: Pick<
-  ResultWorkspaceProps,
-  | 'canStopJob'
-  | 'isStopJobDisabled'
-  | 'stopJobButtonTitle'
-  | 'isCancelJobPending'
-  | 'onStopWorkflow'
-  | 'actionsDisabled'
-  | 'canCloseVisualization'
-  | 'isCloseVisualizationPending'
-  | 'onCloseVisualization'
->) {
-  const { t } = useOptionalLanguage();
-
-  return (
-    <div
-      className={cn(
-        'flex min-h-11 items-center justify-between gap-2 border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-3 py-1.5 max-sm:flex-col max-sm:items-start max-sm:py-2 md:px-4',
-        canStopJob || canCloseVisualization
-          ? '[@media(max-height:536px)]:min-h-0 [@media(max-height:536px)]:py-0.5'
-          : '[@media(max-height:536px)]:hidden',
-      )}
-    >
-      <h2 className="flex min-w-0 items-center gap-2 text-sm font-semibold text-[var(--pfm-text,#132238)] [@media(max-height:536px)]:hidden">
-        <Eye className="h-4 w-4 text-primary" />
-        <span className="inline max-sm:hidden">{t('simulation2.resultWorkspace.title')}</span>
-        <span className="hidden max-sm:inline">{t('simulation2.resultWorkspace.shortTitle')}</span>
-      </h2>
-      <div className="flex w-auto items-center gap-2 max-sm:w-full max-md:gap-1.5">
-        {canStopJob && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-9 flex-shrink-0 rounded-[var(--pfm-radius-control,8px)] px-2.5 text-xs text-[var(--pfm-status-danger,#b23b47)] hover:bg-[var(--pfm-status-danger-soft,#fff0f1)] hover:text-[var(--pfm-status-danger,#b23b47)] [@media(pointer:coarse)]:h-11"
-            onClick={onStopWorkflow}
-            disabled={isStopJobDisabled}
-            title={stopJobButtonTitle}
-          >
-            {isCancelJobPending ? (
-              <Loader2 className="mr-1 h-4 w-4 animate-spin max-md:h-3 max-md:w-3 motion-reduce:animate-none" />
-            ) : (
-              <StopCircle className="mr-1 h-4 w-4 max-md:h-3 max-md:w-3" />
-            )}
-            <span className="text-xs">{t('simulation2.resultWorkspace.stop')}</span>
-          </Button>
-        )}
-        {canCloseVisualization && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-9 flex-shrink-0 rounded-[var(--pfm-radius-control,8px)] px-2.5 text-xs text-[var(--pfm-text-muted,#5d6b7c)] hover:bg-[var(--pfm-surface-subtle,#f7f9fc)] hover:text-[var(--pfm-text,#132238)] [@media(pointer:coarse)]:h-11"
-            disabled={actionsDisabled || isCloseVisualizationPending}
-            title={t('simulation2.closeVisualization')}
-            onClick={() => void onCloseVisualization()}
-          >
-            {isCloseVisualizationPending ? (
-              <Loader2 className="mr-1 h-4 w-4 animate-spin max-md:h-3 max-md:w-3 motion-reduce:animate-none" />
-            ) : (
-              <EyeOff className="mr-1 h-4 w-4 max-md:h-3 max-md:w-3" />
-            )}
-            <span className="text-xs">{t('simulation2.close')}</span>
-          </Button>
-        )}
-      </div>
-    </div>
-  );
-}
-
 function ViewerBody({
   resultId,
   jobStatus,
@@ -165,6 +76,7 @@ function ViewerBody({
   onExternalLoadingError,
   toolsPortalElement,
   timestepControlsPortalElement,
+  statusPortalElement,
   viewerChromePortalElement,
   preferExternalTools = false,
   showViewerChrome = true,
@@ -179,6 +91,7 @@ function ViewerBody({
   onFieldChange: (field: string | null) => void;
   toolsPortalElement?: HTMLElement | null;
   timestepControlsPortalElement?: HTMLElement | null;
+  statusPortalElement?: HTMLElement | null;
   viewerChromePortalElement?: HTMLElement | null;
   preferExternalTools?: boolean;
   showViewerChrome?: boolean;
@@ -219,6 +132,7 @@ function ViewerBody({
       preferExternalTools={preferExternalTools}
       toolsPortalElement={toolsPortalElement}
       timestepControlsPortalElement={timestepControlsPortalElement}
+      statusPortalElement={statusPortalElement}
       viewerChromePortalElement={viewerChromePortalElement}
       showViewerChrome={showViewerChrome}
       fillContainer={fillContainer}
@@ -243,11 +157,11 @@ export function ResultWorkspace({
   preferExternalVisualizationTools = false,
   visualizationToolsPortalElement = null,
   visualizationTimestepControlsPortalElement = null,
+  visualizationStatusPortalElement = null,
   selectedResultSummary,
   selectedResultDetail = null,
   requestResultDetail,
   hasSelectableResults = false,
-  actionsDisabled,
   selectedResultField,
   initialGrid = null,
   onSelectedResultFieldChange,
@@ -256,14 +170,6 @@ export function ResultWorkspace({
   showVisualization,
   visualizationResultId,
   visualizationJobStatus,
-  canStopJob,
-  isStopJobDisabled,
-  stopJobButtonTitle,
-  isCancelJobPending,
-  onStopWorkflow,
-  canCloseVisualization,
-  isCloseVisualizationPending,
-  onCloseVisualization,
   fieldsAvailable,
   visualizationSplitMode = 'single',
   visualizationPaneFields = [],
@@ -286,18 +192,6 @@ export function ResultWorkspace({
   const [splitRowPercent, setSplitRowPercent] = useState(50);
   const [splitSurfaceSize, setSplitSurfaceSize] = useState({ width: 0, height: 0 });
   const [visualizationChromePortalElement, setVisualizationChromePortalElement] = useState<HTMLDivElement | null>(null);
-  const headerProps = {
-    actionsDisabled,
-    canStopJob,
-    isStopJobDisabled,
-    stopJobButtonTitle,
-    isCancelJobPending,
-    onStopWorkflow,
-    canCloseVisualization,
-    isCloseVisualizationPending,
-    onCloseVisualization,
-  };
-
   const shouldShowExplorer = mode !== 'viewer';
   const shouldShowViewer = mode !== 'explorer';
   const paneLabels = getVisualizationPaneLabels(visualizationSplitMode, t);
@@ -530,6 +424,7 @@ export function ResultWorkspace({
           preferExternalTools={isSelected ? preferExternalVisualizationTools : true}
           toolsPortalElement={isSelected ? visualizationToolsPortalElement : null}
           timestepControlsPortalElement={isSelected ? visualizationTimestepControlsPortalElement : null}
+          statusPortalElement={isSelected ? visualizationStatusPortalElement : null}
           viewerChromePortalElement={isSelected && isSplitMode ? visualizationChromePortalElement : undefined}
           onFirstTimestepLoaded={onFirstTimestepLoaded}
           externalLoadingLabel={visualizationPaneLoadingLabels[paneIndex] ?? null}
@@ -669,7 +564,6 @@ export function ResultWorkspace({
 
       {shouldShowViewer && showVisualization && (
         <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-none border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)]">
-          <ResultWorkspaceHeader {...headerProps} />
           <div className="flex min-h-0 flex-1 flex-col">
             {isSplitMode && (
               <div

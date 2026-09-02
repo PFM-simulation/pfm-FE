@@ -181,7 +181,7 @@ export function JobLogConsolePanel({
       resizeAriaLabel={t('simulation2.jobLog.resize')}
       open={open}
       onOpenChange={onOpenChange}
-      initialHeight={280}
+      initialHeight={200}
       minHeight={160}
       headerActions={open ? (
         <div className={styles.headerControls}>

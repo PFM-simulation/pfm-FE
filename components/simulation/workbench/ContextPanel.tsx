@@ -3,25 +3,21 @@
 import type { ReactNode } from 'react';
 import { useEffect, useRef } from 'react';
 
-import type { WorkbenchResultMode, WorkbenchTab } from './types';
+import type { WorkbenchTab } from './types';
 
 interface ContextPanelProps {
   activeTab: WorkbenchTab;
-  resultMode: WorkbenchResultMode;
   chatPanel: ReactNode;
   visualizationPanel: ReactNode;
-  resultPanel: ReactNode;
 }
 
 export function ContextPanel({
   activeTab,
-  resultMode,
   chatPanel,
   visualizationPanel,
-  resultPanel,
 }: ContextPanelProps) {
   const activePanel = activeTab === 'results'
-    ? resultMode
+    ? 'visualization'
     : 'chat';
   const visitedPanelsRef = useRef(new Set([activePanel]));
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -63,11 +59,6 @@ export function ContextPanel({
       {visitedPanelsRef.current.has('visualization') && (
         <div ref={element => { panelRefs.current.visualization = element; }} hidden={activePanel !== 'visualization'} className="h-full min-h-0" tabIndex={-1}>
           {visualizationPanel}
-        </div>
-      )}
-      {visitedPanelsRef.current.has('explorer') && (
-        <div ref={element => { panelRefs.current.explorer = element; }} hidden={activePanel !== 'explorer'} className="h-full min-h-0" tabIndex={-1}>
-          {resultPanel}
         </div>
       )}
     </div>

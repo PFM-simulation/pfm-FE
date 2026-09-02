@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { Eye, EyeOff, Loader2, StopCircle } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
@@ -20,7 +20,7 @@ export interface VisualizationResultOption {
   createdAt: string;
 }
 
-interface VisualizationResultSelectorProps {
+export interface VisualizationResultSelectorProps {
   options: VisualizationResultOption[];
   selectedResultId: string | null;
   currentResultId: string | null;
@@ -31,6 +31,8 @@ interface VisualizationResultSelectorProps {
   isCloseVisualizationPending: boolean;
   canCancelVisualizationPreparation: boolean;
   secondaryAction?: ReactNode;
+  layout?: 'bar' | 'panel';
+  showLabel?: boolean;
   disabled?: boolean;
   onSelectedResultChange: (resultId: string) => void;
   onOpenSelectedResult: () => void | Promise<void>;
@@ -54,6 +56,8 @@ export function VisualizationResultSelector({
   isCloseVisualizationPending,
   canCancelVisualizationPreparation,
   secondaryAction = null,
+  layout = 'bar',
+  showLabel = true,
   disabled = false,
   onSelectedResultChange,
   onOpenSelectedResult,
@@ -61,6 +65,7 @@ export function VisualizationResultSelector({
   onCancelVisualizationPreparation,
 }: VisualizationResultSelectorProps) {
   const { language, t } = useOptionalLanguage();
+  const selectId = useId();
   const selectedOption = options.find(option => option.resultId === selectedResultId) ?? null;
   const currentOption = options.find(option => option.resultId === currentResultId) ?? null;
   const unavailableLabel = hasResultsError
@@ -83,18 +88,20 @@ export function VisualizationResultSelector({
   });
 
   return (
-    <div className={styles.selectorBar}>
+    <div className={layout === 'panel' ? styles.selectorPanel : styles.selectorBar}>
       <div className={styles.selectorGroup}>
-        <label className={styles.label} htmlFor="visualization-result-select">
-          {t('simulation2.visualization.resultSelectorLabel')}
-        </label>
+        {showLabel && (
+          <label className={styles.label} htmlFor={selectId}>
+            {t('simulation2.visualization.resultSelectorLabel')}
+          </label>
+        )}
         <Select
           value={selectedOption?.resultId ?? ''}
           disabled={disabled || visualizationPending || options.length === 0}
           onValueChange={onSelectedResultChange}
         >
           <SelectTrigger
-            id="visualization-result-select"
+            id={selectId}
             className={styles.trigger}
             aria-label={`${t('simulation2.visualization.resultSelectorLabel')}: ${triggerLabel}`}
             title={selectedOption?.resultId ?? triggerLabel}

@@ -3,8 +3,6 @@ import type { SimulationStatus } from '@/lib/api/simulations';
 
 export type WorkbenchTab = 'chat' | 'parameters' | 'results' | 'nodeMonitoring';
 
-export type WorkbenchResultMode = 'explorer' | 'visualization';
-
 export interface JobNode {
   id: string;
   title: string;

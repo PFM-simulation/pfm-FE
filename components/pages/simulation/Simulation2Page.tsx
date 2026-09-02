@@ -5,11 +5,11 @@ import { useRouter } from 'next/navigation';
 import { Loader2, Play, Square } from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
-import { WorkbenchSecondaryActions } from '@/components/simulation/workbench/WorkbenchSecondaryActions';
 import {
   JobResultListCard,
   type JobResultSyncFeedback,
 } from '@/components/simulation/results/JobResultListCard';
+import { WorkbenchSecondaryActions } from '@/components/simulation/workbench/WorkbenchSecondaryActions';
 import {
   getPfmChatDraftKey,
   usePfmDraftStore,
@@ -44,8 +44,6 @@ import { usePersistentWorkbenchDisclosure } from '@/components/simulation/workbe
 import { WORKBENCH_DISCLOSURE_KEYS } from '@/components/simulation/workbench/workbenchPreferencesStorage';
 import { PfmWorkbenchLayout } from '@/components/simulation/workbench/PfmWorkbenchLayout';
 import { ParametersWorkbenchView } from '@/components/simulation/workbench/ParametersWorkbenchView';
-import { ResultContextPanel } from '@/components/simulation/workbench/ResultContextPanel';
-import { ResultExplorerWorkbenchView } from '@/components/simulation/workbench/ResultExplorerWorkbenchView';
 import { SimulationTreeSidebar } from '@/components/simulation/workbench/SimulationTreeSidebar';
 import { VisualizationContextPanel } from '@/components/simulation/workbench/VisualizationContextPanel';
 import type { VisualizationResultOption } from '@/components/simulation/workbench/VisualizationResultSelector';
@@ -54,7 +52,6 @@ import { WorkbenchActionErrorPopup } from '@/components/simulation/workbench/Wor
 import { WorkbenchTabs } from '@/components/simulation/workbench/WorkbenchTabs';
 import type {
   JobNode,
-  WorkbenchResultMode,
   WorkbenchTab,
 } from '@/components/simulation/workbench/types';
 import { NodeMonitoringQueryPanel } from '@/components/node-monitoring/NodeMonitoringQueryPanel';
@@ -636,8 +633,8 @@ export function Simulation2Page({
   const resultDetailRequestsRef = useRef(
     new Map<string, Promise<ResultDetail>>(),
   );
-  const jobListUserRefreshSequenceRef = useRef(0);
   const jobSelectionGenerationRef = useRef(0);
+  const jobListUserRefreshSequenceRef = useRef(0);
   const visualizationDetailRequestGenerationRef = useRef(0);
   const appliedResultAvailabilitySnapshotRef = useRef<string | null>(null);
   const resultTabVisualizationLoadAttemptRef = useRef<string | null>(null);
@@ -768,18 +765,19 @@ export function Simulation2Page({
     resultsSnapshot: jobResults.resultsSnapshot,
     refreshResults: refreshSimulationResultsAfterMutation,
   });
-  const [workbenchResultMode, setWorkbenchResultMode] = useState<WorkbenchResultMode>('explorer');
   const [isJobLogPanelOpen, setIsJobLogPanelOpen] = usePersistentWorkbenchDisclosure(
     WORKBENCH_DISCLOSURE_KEYS.jobLogPanel,
     false,
   );
   useLayoutEffect(() => {
-    if (workbenchResultMode === 'visualization') setIsJobLogPanelOpen(false);
-  }, [setIsJobLogPanelOpen, workbenchResultMode]);
+    if (workbenchTab === 'results') setIsJobLogPanelOpen(false);
+  }, [setIsJobLogPanelOpen, workbenchTab]);
   const [jobLogTargetSelection, setJobLogTargetSelection] =
     useState<JobLogTargetSelection | null>(null);
   const [visualizationToolsPortalElement, setVisualizationToolsPortalElement] = useState<HTMLDivElement | null>(null);
   const [visualizationTimestepControlsPortalElement, setVisualizationTimestepControlsPortalElement] = useState<HTMLDivElement | null>(null);
+  const [visualizationViewActionsPortalElement, setVisualizationViewActionsPortalElement] = useState<HTMLDivElement | null>(null);
+  const [visualizationStatusPortalElement, setVisualizationStatusPortalElement] = useState<HTMLDivElement | null>(null);
   const [requestedVisualizationSplitMode, setRequestedVisualizationSplitMode] = useState<VisualizationSplitMode>('single');
   const [visualizationSplitCapabilities, setVisualizationSplitCapabilities] = useState<VisualizationSplitCapabilities>(
     DEFAULT_VISUALIZATION_SPLIT_CAPABILITIES,
@@ -2723,7 +2721,6 @@ export function Simulation2Page({
       current?.resultId === result.resultId ? current : null
     ));
     setSelectedResultField(null);
-    setWorkbenchResultMode('explorer');
     setWorkbenchTab('results');
   }, [
     resetVisualizationPreparationState,
@@ -2739,7 +2736,6 @@ export function Simulation2Page({
     const selectionGeneration = jobSelectionGenerationRef.current + 1;
     jobSelectionGenerationRef.current = selectionGeneration;
     setSelectedJobId(jobId);
-    setWorkbenchResultMode('explorer');
     setWorkbenchTab('results');
     jobListUserRefreshSequenceRef.current += 1;
     void jobResultsRef.current.refreshJobsAfterMutation(
@@ -2847,7 +2843,6 @@ export function Simulation2Page({
       setSelectedResultSummary(result);
       setSelectedResultDetail(detail);
       if (options.activateVisualizationView !== false) {
-        setWorkbenchResultMode('visualization');
         setWorkbenchTab('results');
       }
     } finally {
@@ -3482,7 +3477,6 @@ export function Simulation2Page({
         lastError: null,
       });
       if (options.activateVisualizationView !== false) {
-        setWorkbenchResultMode('visualization');
         setWorkbenchTab('results');
       }
       return resultDetail;
@@ -6646,25 +6640,17 @@ export function Simulation2Page({
     selectedResultSummary,
     selectedResultDetail,
     requestResultDetail: loadResultDetail,
-    actionsDisabled: isBackendActionPending,
     selectedResultField,
     initialGrid: visualizationUsesCurrentJobGrid ? initialGridConfiguration : null,
     onSelectedResultFieldChange: handleSelectedResultFieldChange,
     onSelectedResultDetailChange: handleSelectedResultDetailChange,
     showVisualization,
-    canStopJob,
-    isStopJobDisabled,
-    stopJobButtonTitle,
-    isCancelJobPending: pendingAction === 'cancel-job',
-    onStopWorkflow: stopWorkflow,
-    canCloseVisualization: showVisualization,
-    isCloseVisualizationPending: pendingAction === 'close-viz',
-    onCloseVisualization: closeCurrentVisualization,
     visualizationResultId: workflow.visualizationResultId,
     visualizationJobStatus: visualizationOwnerJobStatus,
     preferExternalVisualizationTools: true,
     visualizationToolsPortalElement,
     visualizationTimestepControlsPortalElement,
+    visualizationStatusPortalElement,
     visualizationSplitMode: effectiveVisualizationSplitMode,
     visualizationPaneFields,
     visualizationPaneTimesteps,
@@ -6757,7 +6743,6 @@ export function Simulation2Page({
     />
     <VtkRequestCacheProvider maxContentBytes={VTK_SHARED_CONTENT_CACHE_MAX_BYTES}>
     <PfmWorkbenchLayout
-      workspaceTitle={workflow.simulationTitle || t('simulation2.title')}
       sidebarSelectionSignal={sidebarSelectionSignal}
       sidebarEdgeRevealEnabled={workbenchTab === 'chat'}
       contextPanelEnabled={workbenchTab !== 'nodeMonitoring'}
@@ -6827,7 +6812,6 @@ export function Simulation2Page({
       contextPanel={(
         <ContextPanel
           activeTab={workbenchTab}
-          resultMode={workbenchResultMode}
           chatPanel={(
             <ChatContextPanel
               simulationId={workflow.simulationId}
@@ -6847,7 +6831,51 @@ export function Simulation2Page({
           )}
           visualizationPanel={(
             <VisualizationContextPanel
+              resultSelectorProps={{
+                options: visualizationResultOptions,
+                selectedResultId: visualizationResultTargetId,
+                currentResultId: workflow.visualizationResultId,
+                isVisualizationActive: showVisualization,
+                isLoadingResults: !!workflow.simulationId && (
+                  !isResultTabResultSyncReady || jobResults.resultsLoading
+                ),
+                hasResultsError: !!jobResults.resultsError,
+                visualizationPending: isVisualizationRequestPending,
+                isCloseVisualizationPending: pendingAction === 'close-viz',
+                canCancelVisualizationPreparation: isVisualizationPreparing,
+                disabled: isBackendActionPending && pendingAction !== 'open-viz',
+                onSelectedResultChange: handleVisualizationResultTargetChange,
+                onOpenSelectedResult: handleOpenSelectedResultVisualization,
+                onCloseVisualization: closeCurrentVisualization,
+                onCancelVisualizationPreparation: cancelCurrentVisualizationPreparation,
+              }}
               resultId={workflow.visualizationResultId}
+              resultSummaryContent={(
+                <div className="space-y-3">
+                  <ResultWorkspace
+                    mode="explorer"
+                    className="space-y-3"
+                    {...resultWorkspaceProps}
+                  />
+                  <JobResultListCard
+                    compact
+                    bare
+                    borderless
+                    simulationId={workflow.simulationId}
+                    jobResults={jobResults}
+                    simulationTitle={workflow.simulationTitle}
+                    actionsDisabled={isBackendActionPending}
+                    onCancelJob={cancelJobById}
+                    onSelectJob={handleSelectJobFromResultList}
+                    onSelectResult={handleSelectResult}
+                    canOpenFeedbackSheet={canUseFeedback}
+                    onOpenFeedbackSheet={openFeedbackSheet}
+                    selectedResultId={selectedResultSummary?.resultId ?? null}
+                    selectedJobId={selectedJobId}
+                    resultSyncFeedback={jobResultSyncFeedback}
+                  />
+                </div>
+              )}
               selectedField={selectedResultField}
               fieldsAvailable={workflow.fieldsAvailable}
               visualizationStatus={workflow.visualizationStatus}
@@ -6861,43 +6889,24 @@ export function Simulation2Page({
               onElectricPotentialConversionStateChange={handleElectricPotentialConversionStateChange}
               onFieldChange={handleSelectedResultFieldChange}
               onSplitModeChange={handleVisualizationSplitModeChange}
+              onViewActionsPortalElementChange={setVisualizationViewActionsPortalElement}
+              onStatusPortalElementChange={setVisualizationStatusPortalElement}
               onToolsPortalElementChange={setVisualizationToolsPortalElement}
               onTimestepControlsPortalElementChange={setVisualizationTimestepControlsPortalElement}
-            />
-          )}
-          resultPanel={(
-            <ResultContextPanel
-              resultList={(
-                <JobResultListCard
-                  compact
-                  bare
-                  simulationId={workflow.simulationId}
-                  jobResults={jobResults}
-                  simulationTitle={workflow.simulationTitle}
-                  actionsDisabled={isBackendActionPending}
-                  onCancelJob={cancelJobById}
-                  onSelectJob={handleSelectJobFromResultList}
-                  onSelectResult={handleSelectResult}
-                  canOpenFeedbackSheet={canUseFeedback}
-                  onOpenFeedbackSheet={openFeedbackSheet}
-                  selectedResultId={selectedResultSummary?.resultId ?? null}
-                  selectedJobId={selectedJobId}
-                  resultSyncFeedback={jobResultSyncFeedback}
-                />
-              )}
             />
           )}
         />
       )}
     >
+      {({ navigationLeadingAction, navigationTrailingActions }) => (
       <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
         <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
           <WorkbenchTabs
+        navigationLeadingAction={navigationLeadingAction}
+        navigationTrailingActions={navigationTrailingActions}
         activeTab={workbenchTab}
-        resultMode={workbenchResultMode}
         simulationStatus={workflow.simulationStatus}
         onTabChange={setWorkbenchTab}
-        onResultModeChange={setWorkbenchResultMode}
         chatView={(
           <ChatWorkbenchView>
             {chatPanelNode}
@@ -6933,21 +6942,7 @@ export function Simulation2Page({
                 ariaLabel={t('simulation2.visualization.initialGridLabel')}
               />
             ) : null}
-            resultOptions={visualizationResultOptions}
-            selectedResultId={visualizationResultTargetId}
-            currentResultId={workflow.visualizationResultId}
-            isLoadingResults={!!workflow.simulationId && (
-              !isResultTabResultSyncReady || jobResults.resultsLoading
-            )}
-            hasResultsError={!!jobResults.resultsError}
-            visualizationPending={isVisualizationRequestPending}
-            isCloseVisualizationPending={pendingAction === 'close-viz'}
-            canCancelVisualizationPreparation={isVisualizationPreparing}
-            actionsDisabled={isBackendActionPending && pendingAction !== 'open-viz'}
-            onSelectedResultChange={handleVisualizationResultTargetChange}
-            onOpenSelectedResult={handleOpenSelectedResultVisualization}
-            onCloseVisualization={closeCurrentVisualization}
-            onCancelVisualizationPreparation={cancelCurrentVisualizationPreparation}
+            viewActionsPortalElement={visualizationViewActionsPortalElement}
           >
             <ResultWorkspace
               mode="viewer"
@@ -6955,15 +6950,6 @@ export function Simulation2Page({
               {...resultWorkspaceProps}
             />
           </VisualizationWorkbenchView>
-        )}
-        resultExplorerView={(
-          <ResultExplorerWorkbenchView hasSelectedResult={!!selectedResultSummary}>
-            <ResultWorkspace
-              mode="explorer"
-              className="space-y-3"
-              {...resultWorkspaceProps}
-            />
-          </ResultExplorerWorkbenchView>
         )}
         resultFooter={(
           <div className="shrink-0 border-t border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5 sm:px-4">
@@ -7056,6 +7042,7 @@ export function Simulation2Page({
           />
         )}
       </div>
+      )}
     </PfmWorkbenchLayout>
     </VtkRequestCacheProvider>
     <WorkbenchActionErrorPopup error={workbenchActionError} />

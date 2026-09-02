@@ -3,8 +3,6 @@
 import React, { useCallback, useEffect } from 'react';
 import {
   CheckCircle2,
-  ChevronDown,
-  FolderSearch,
   Loader2,
   RefreshCw,
   XCircle,
@@ -12,7 +10,7 @@ import {
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import {
   type ResultDetail,
   type ResultSummary,
@@ -25,7 +23,6 @@ import {
   getResultStatusTone,
   PfmMetricTile,
   PfmStatusPill,
-  RESULT_SUBTLE_SURFACE_STYLE,
   RESULT_SURFACE_STYLE,
 } from '@/components/simulation/results/ResultPresentation';
 
@@ -64,9 +61,25 @@ function toDisplayValue(value: unknown) {
   return JSON.stringify(value);
 }
 
-function SummaryItem({ label, value }: { label: string; value: unknown }) {
+function SummaryItem({
+  label,
+  value,
+  wrapValue = false,
+}: {
+  label: string;
+  value: unknown;
+  wrapValue?: boolean;
+}) {
   const displayValue = toDisplayValue(value);
-  return <PfmMetricTile label={label} value={displayValue} title={displayValue} />;
+  return (
+    <PfmMetricTile
+      label={label}
+      value={displayValue}
+      title={displayValue}
+      borderless
+      wrapValue={wrapValue}
+    />
+  );
 }
 
 export function ResultExplorerPanel({
@@ -105,14 +118,8 @@ export function ResultExplorerPanel({
 
   if (!resultId) {
     return (
-      <Card className="shadow-none" style={RESULT_SURFACE_STYLE}>
-        <CardHeader className="p-4 md:p-5">
-          <CardTitle className="flex min-w-0 items-center gap-2 text-base">
-            <FolderSearch className="h-4 w-4 text-primary" />
-            <span className="truncate">Result Explorer</span>
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2 p-4 pt-0 text-[13px] leading-5 text-[var(--pfm-text-muted,#64748b)] md:p-5 md:pt-0">
+      <Card className="border-0 shadow-none" style={RESULT_SURFACE_STYLE}>
+        <CardContent className="space-y-2 p-4 text-[13px] leading-5 text-[var(--pfm-text-muted,#64748b)] md:p-5">
           {hasSelectableResults ? (
             <>
               <p className="font-medium text-[var(--pfm-text,#0f172a)]">열람할 결과를 선택해주세요.</p>
@@ -139,27 +146,20 @@ export function ResultExplorerPanel({
   ];
 
   return (
-    <Card className="shadow-none" style={RESULT_SURFACE_STYLE}>
-      <CardHeader className="flex flex-col items-stretch gap-3 p-4 sm:flex-row sm:items-center sm:justify-between md:p-5">
-        <CardTitle className="flex min-w-0 items-center gap-2 text-base">
-          <FolderSearch className="h-4 w-4 shrink-0 text-primary" />
-          <span className="break-words leading-tight">Result Explorer</span>
-        </CardTitle>
-        <div className="flex flex-shrink-0 items-center self-end gap-1.5 sm:self-auto">
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            className="h-9 w-9 rounded-[var(--pfm-radius-control,8px)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-            disabled={detailLoading}
-            onClick={() => void loadDetail()}
-            title="결과 상세 새로고침"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${detailLoading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
-          </Button>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-5 p-4 pt-0 md:p-5 md:pt-0">
+    <Card className="relative border-0 shadow-none" style={RESULT_SURFACE_STYLE}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="absolute right-1 top-1 z-10 !h-6 !w-6 rounded-md p-0 after:absolute after:-inset-2.5 after:content-[''] [&_svg]:!size-3"
+        disabled={detailLoading}
+        onClick={() => void loadDetail()}
+        title="결과 상세 새로고침"
+        aria-label="결과 상세 새로고침"
+      >
+        <RefreshCw className={`h-3 w-3 ${detailLoading ? 'animate-spin motion-reduce:animate-none' : ''}`} aria-hidden="true" />
+      </Button>
+      <CardContent className="space-y-5 p-4 pt-8 md:p-5 md:pt-8">
         {detailError != null && <ApiErrorNotice error={detailError} compact showDetails />}
         {detailLoading && !detail && (
           <div className="flex items-center justify-center py-6">
@@ -168,10 +168,11 @@ export function ResultExplorerPanel({
         )}
 
         <section className="space-y-3" aria-label="Result summary">
-          <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            <SummaryItem label="Result ID" value={resultId} />
+          <dl className="grid gap-2">
+            <SummaryItem label="Result ID" value={resultId} wrapValue />
             <PfmMetricTile
               label="Status"
+              borderless
               value={resultSummary && resultStatusMeta && ResultStatusIcon
                 ? (
                     <PfmStatusPill
@@ -185,22 +186,7 @@ export function ResultExplorerPanel({
             <SummaryItem label="Completed" value={formatDateTime(detail?.completedAt ?? resultSummary?.createdAt)} />
           </dl>
 
-          <details
-            className="group overflow-hidden rounded-[var(--pfm-radius-control,8px)] border sm:hidden"
-            style={RESULT_SUBTLE_SURFACE_STYLE}
-          >
-            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-3 text-[13px] font-semibold text-[var(--pfm-primary,#1e3a5f)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pfm-primary,#1e3a5f)] [&::-webkit-details-marker]:hidden">
-              Technical details
-              <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
-            </summary>
-            <dl className="grid grid-cols-2 gap-2 border-t p-3">
-              {technicalMetrics.map(metric => (
-                <SummaryItem key={metric.label} label={metric.label} value={metric.value} />
-              ))}
-            </dl>
-          </details>
-
-          <dl className="hidden gap-2 sm:grid sm:grid-cols-2">
+          <dl className="grid gap-2">
             {technicalMetrics.map(metric => (
               <SummaryItem key={metric.label} label={metric.label} value={metric.value} />
             ))}
