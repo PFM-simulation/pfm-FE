@@ -54,7 +54,10 @@ import type {
   JobNode,
   WorkbenchTab,
 } from '@/components/simulation/workbench/types';
-import { NodeMonitoringQueryPanel } from '@/components/node-monitoring/NodeMonitoringQueryPanel';
+import {
+  NodeCpuUsagePanel,
+  NodeMonitoringSummaryPanel,
+} from '@/components/node-monitoring/NodeMonitoringPanel';
 import {
   clampVisualizationPaneIndex,
   DEFAULT_VISUALIZATION_SPLIT_CAPABILITIES,
@@ -1001,6 +1004,9 @@ export function Simulation2Page({
   const canViewNodeMonitoring = canAccessNodeMonitoring(userRole);
   const { cpuUsage: preRunNodeCpuUsageQuery } = useNodeMonitoringQueries(
     canViewNodeMonitoring && isRunReviewOpen,
+  );
+  const nodeMonitoringQueries = useNodeMonitoringQueries(
+    canViewNodeMonitoring && workbenchTab === 'nodeMonitoring',
   );
   const canUseFeedback = canUseFeedbackFeature(userRole);
   const canOpenExperimentDashboard = userRole === 'admin';
@@ -6745,39 +6751,17 @@ export function Simulation2Page({
     <PfmWorkbenchLayout
       sidebarSelectionSignal={sidebarSelectionSignal}
       sidebarEdgeRevealEnabled={workbenchTab === 'chat'}
-      contextPanelEnabled={workbenchTab !== 'nodeMonitoring'}
+      contextPanelEnabled
       toolbarActions={(
-        <>
-          {canStopJob && (
-            <Button
-              type="button"
-              size="sm"
-              variant="destructive"
-              className="h-9 shrink-0 rounded-[var(--pfm-radius-control,8px)] px-3 text-xs font-semibold shadow-none [@media(pointer:coarse)]:h-12"
-              disabled={isStopJobDisabled}
-              onClick={() => void stopWorkflow()}
-              title={stopJobButtonTitle}
-            >
-              {isCancelRequestPending || pendingAction === 'cancel-job' ? (
-                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
-              ) : (
-                <Square className="mr-1.5 h-3.5 w-3.5 fill-current" aria-hidden="true" />
-              )}
-              {isCancelRequestPending
-                ? t('simulation2.toolbar.stopping')
-                : t('simulation2.toolbar.stopSimulation')}
-            </Button>
-          )}
-          <WorkbenchSecondaryActions
-            onRefresh={refreshWorkbench}
-            onOpenExperimentDashboard={canOpenExperimentDashboard
-              ? openExperimentDashboard
-              : undefined}
-            onOpenFeedbackSheet={canUseFeedback
-              ? () => openFeedbackSheet(workflow.jobId)
-              : undefined}
-          />
-        </>
+        <WorkbenchSecondaryActions
+          onRefresh={refreshWorkbench}
+          onOpenExperimentDashboard={canOpenExperimentDashboard
+            ? openExperimentDashboard
+            : undefined}
+          onOpenFeedbackSheet={canUseFeedback
+            ? () => openFeedbackSheet(workflow.jobId)
+            : undefined}
+        />
       )}
       sidebar={(
         <SimulationTreeSidebar
@@ -6895,6 +6879,19 @@ export function Simulation2Page({
               onTimestepControlsPortalElementChange={setVisualizationTimestepControlsPortalElement}
             />
           )}
+          nodeMonitoringPanel={(
+            <div className="h-full min-h-0 overflow-x-hidden overflow-y-auto overscroll-y-contain p-3">
+              <NodeMonitoringSummaryPanel
+                compact
+                count={nodeMonitoringQueries.count}
+                cpuUsage={nodeMonitoringQueries.cpuUsage}
+                isRefreshing={nodeMonitoringQueries.isRefreshing}
+                onRefresh={nodeMonitoringQueries.refetchAll}
+                title={t('simulation2.node.queryTitle')}
+                description={t('simulation2.node.queryDescription')}
+              />
+            </div>
+          )}
         />
       )}
     >
@@ -7008,11 +7005,7 @@ export function Simulation2Page({
         showNodeMonitoringTab={canViewNodeMonitoring}
         nodeMonitoringView={(
           <div className="h-full min-h-0 overflow-x-hidden overflow-y-auto overscroll-y-contain p-3">
-            <NodeMonitoringQueryPanel
-              enabled={canViewNodeMonitoring && workbenchTab === 'nodeMonitoring'}
-              title={t('simulation2.node.queryTitle')}
-              description={t('simulation2.node.queryDescription')}
-            />
+            <NodeCpuUsagePanel cpuUsage={nodeMonitoringQueries.cpuUsage} />
           </div>
         )}
           />

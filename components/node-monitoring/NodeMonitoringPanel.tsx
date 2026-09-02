@@ -43,6 +43,14 @@ interface NodeMonitoringPanelProps {
   description?: string;
 }
 
+interface NodeMonitoringSummaryPanelProps extends NodeMonitoringPanelProps {
+  compact?: boolean;
+}
+
+interface NodeCpuUsagePanelProps {
+  cpuUsage: NodeMonitoringReadState<NodeCpuUsageResponse>;
+}
+
 function formatCheckedAt(value: string | null | undefined, locale: string): string {
   if (!value) return '-';
   const date = new Date(value);
@@ -120,26 +128,32 @@ function NodeUsageRow({ node, locale }: { node: NodeCpuUsageItem; locale: string
   );
 }
 
-export function NodeMonitoringPanel({
+export function NodeMonitoringSummaryPanel({
   count,
   cpuUsage,
   isRefreshing,
   onRefresh,
+  compact = false,
   healthStatus,
   title,
   description,
-}: NodeMonitoringPanelProps) {
+}: NodeMonitoringSummaryPanelProps) {
   const { language, t } = useOptionalLanguage();
   const locale = language === 'ko' ? 'ko-KR' : 'en-US';
   const cpuUsageData = cpuUsage.data;
-  const nodeRows = cpuUsageData?.nodes ?? [];
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div className={compact
+        ? 'flex flex-col gap-3'
+        : 'flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between'}>
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-xl font-semibold tracking-tight">{title ?? t('nodeMonitoring.title')}</h2>
+            <h2 className={compact
+              ? 'text-base font-semibold tracking-tight'
+              : 'text-xl font-semibold tracking-tight'}>
+              {title ?? t('nodeMonitoring.title')}
+            </h2>
             {healthStatus === 'unchecked' ? (
               <Badge
                 variant="outline"
@@ -179,6 +193,7 @@ export function NodeMonitoringPanel({
           type="button"
           variant="outline"
           size="sm"
+          className={compact ? 'w-full justify-center' : undefined}
           onClick={onRefresh}
           disabled={isRefreshing}
         >
@@ -194,20 +209,17 @@ export function NodeMonitoringPanel({
       {count.isError && (
         <NodeMonitoringError error={count.error} title={t('nodeMonitoring.countError')} />
       )}
-      {cpuUsage.isError && (
-        <NodeMonitoringError error={cpuUsage.error} title={t('nodeMonitoring.cpuError')} />
-      )}
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className={compact ? 'grid gap-2' : 'grid gap-4 md:grid-cols-3'}>
         <Card>
-          <CardHeader className="pb-2">
+          <CardHeader className={compact ? 'p-3 pb-2' : 'pb-2'}>
             <CardDescription>{t('nodeMonitoring.liveNodes')}</CardDescription>
-            <CardTitle className="flex items-center gap-2 text-3xl">
+            <CardTitle className={`flex items-center gap-2 ${compact ? 'text-2xl' : 'text-3xl'}`}>
               <Server className="h-6 w-6 text-primary" />
               {count.isLoading ? '-' : formatInteger(count.data?.totalNodes, locale)}
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className={compact ? 'px-3 pb-3' : undefined}>
             <p className="text-xs text-muted-foreground">
               {t('nodeMonitoring.checked')} {formatCheckedAt(count.data?.checkedAt, locale)}
             </p>
@@ -215,14 +227,14 @@ export function NodeMonitoringPanel({
         </Card>
 
         <Card>
-          <CardHeader className="pb-2">
+          <CardHeader className={compact ? 'p-3 pb-2' : 'pb-2'}>
             <CardDescription>{t('nodeMonitoring.cpuUsageNodes')}</CardDescription>
-            <CardTitle className="flex items-center gap-2 text-3xl">
+            <CardTitle className={`flex items-center gap-2 ${compact ? 'text-2xl' : 'text-3xl'}`}>
               <Cpu className="h-6 w-6 text-primary" />
               {cpuUsage.isLoading ? '-' : formatInteger(cpuUsageData?.totalNodes, locale)}
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className={compact ? 'px-3 pb-3' : undefined}>
             <p className="text-xs text-muted-foreground">
               {t('nodeMonitoring.checked')} {formatCheckedAt(cpuUsageData?.checkedAt, locale)}
             </p>
@@ -230,27 +242,40 @@ export function NodeMonitoringPanel({
         </Card>
 
         <Card>
-          <CardHeader className="pb-2">
+          <CardHeader className={compact ? 'p-3 pb-2' : 'pb-2'}>
             <CardDescription>{t('nodeMonitoring.reservedCpusPerNode')}</CardDescription>
-            <CardTitle className="flex items-center gap-2 text-3xl">
+            <CardTitle className={`flex items-center gap-2 ${compact ? 'text-2xl' : 'text-3xl'}`}>
               <Activity className="h-6 w-6 text-primary" />
               {cpuUsage.isLoading ? '-' : formatInteger(cpuUsageData?.reservedCpusPerNode, locale)}
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className={compact ? 'px-3 pb-3' : undefined}>
             <p className="text-xs text-muted-foreground">
               {t('nodeMonitoring.reservedDescription')}
             </p>
           </CardContent>
         </Card>
       </div>
+    </div>
+  );
+}
+
+export function NodeCpuUsagePanel({ cpuUsage }: NodeCpuUsagePanelProps) {
+  const { language, t } = useOptionalLanguage();
+  const locale = language === 'ko' ? 'ko-KR' : 'en-US';
+  const nodeRows = cpuUsage.data?.nodes ?? [];
+
+  return (
+    <div className="space-y-4">
+      {cpuUsage.isError && (
+        <NodeMonitoringError error={cpuUsage.error} title={t('nodeMonitoring.cpuError')} />
+      )}
 
       <Card>
-        <CardHeader>
+        <CardHeader className="pb-1 md:pb-1">
           <CardTitle>{t('nodeMonitoring.cpuUsageTitle')}</CardTitle>
-          <CardDescription>{t('nodeMonitoring.cpuUsageDescription')}</CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="pt-0 md:pt-0">
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
@@ -289,6 +314,15 @@ export function NodeMonitoringPanel({
           </div>
         </CardContent>
       </Card>
+    </div>
+  );
+}
+
+export function NodeMonitoringPanel(props: NodeMonitoringPanelProps) {
+  return (
+    <div className="space-y-4">
+      <NodeMonitoringSummaryPanel {...props} />
+      <NodeCpuUsagePanel cpuUsage={props.cpuUsage} />
     </div>
   );
 }

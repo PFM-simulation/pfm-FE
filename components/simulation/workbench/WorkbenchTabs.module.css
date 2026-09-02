@@ -205,7 +205,7 @@
   min-height: 0;
   flex: 1;
   overflow: hidden;
-  border-radius: var(--pfm-radius-panel, 12px);
+  border-radius: var(--pfm-radius-panel, 12px) 0 0 var(--pfm-radius-panel, 12px);
   background: var(--pfm-surface, #fff);
 }
 
@@ -414,6 +414,11 @@
 @media (min-width: 933px), (min-width: 600px) and (min-height: 537px) {
   .tabsRoot[data-active-tab='chat'] .tabContent[data-state='active'] {
     border-top-left-radius: 0;
+  }
+
+  .tabsRoot[data-active-tab='results'] .tabContent[data-state='active'] {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
   }
 }
 

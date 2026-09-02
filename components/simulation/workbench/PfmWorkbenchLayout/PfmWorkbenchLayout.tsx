@@ -1594,6 +1594,7 @@ export function PfmWorkbenchLayout({
                   ) contextCloseRef.current?.focus();
                 }}
               >
+                <div className={styles.contextHeaderExtension} aria-hidden="true" />
                 <div className={styles.compactPanelHeader} aria-hidden={!isCompactLayout ? true : undefined}>
                   <h2 className={styles.compactPanelTitle}>{t('simulation2.context.title')}</h2>
                   <Button

@@ -1,5 +1,6 @@
 .workbenchSection {
   --pfm-available-workbench-height: calc(100vh - 3.5rem);
+  --workbench-primary-nav-surface: var(--pfm-surface-inset, #eef3f8);
 
   box-sizing: border-box;
   height: var(--pfm-workbench-height, var(--pfm-available-workbench-height));
@@ -131,6 +132,12 @@
 
 .rightPanel {
   border-left: 1px solid var(--pfm-border, #d9e2ec);
+}
+
+.contextHeaderExtension {
+  height: 46px;
+  flex: 0 0 46px;
+  background: var(--workbench-primary-nav-surface);
 }
 
 .mainStage {
@@ -275,6 +282,11 @@
     height: var(--pfm-touch-target, 44px) !important;
   }
 
+  .contextHeaderExtension {
+    height: 52px;
+    flex-basis: 52px;
+  }
+
   .columnResizeHandle::after {
     position: absolute;
     inset: 0 -18px;
@@ -300,6 +312,10 @@
   }
 
   .columnResizeHandle {
+    display: none;
+  }
+
+  .contextHeaderExtension {
     display: none;
   }
 
