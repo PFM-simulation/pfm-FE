@@ -40,11 +40,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { ApiError } from '@/lib/apiClient';
-import {
-  getAdminActiveJobRefetchInterval,
-  isActiveJobStatus,
-} from '@/components/pages/admin/adminPolling';
-import { useAdminJobAsyncRefresh } from '@/components/pages/admin/useAdminJobAsyncRefresh';
+import { useAdminSimulationEvents } from '@/components/pages/admin/useAdminSimulationEvents';
 import { useAdminResultMaterializationRecovery } from '@/components/pages/admin/useAdminResultMaterializationRecovery';
 import {
   useCancelAdminJobMutation,
@@ -103,6 +99,7 @@ import {
   reviewAccountRequest,
   updateAdminUser,
 } from '@/lib/api/admin';
+import { isActiveJobStatus } from '@/lib/api/jobs';
 
 interface ReviewDialogState {
   request: AdminAccountRequest;
@@ -279,8 +276,8 @@ export function AdminPage3() {
 
   const jobsQuery = useQuery({
     queryKey: buildAdminQueryKeys.jobs(selectedSimulationId, LAB_SYNC),
-    // The serialized refresh owner performs Lab synchronization; reading only the DB cache
-    // can otherwise remain active until another screen performs a synced read.
+    // HTTP owns initial/manual/focus hydration; the Simulation stream projects
+    // subsequent active Job snapshots into this same cache.
     queryFn: ({ signal }) => listSimulationJobs(selectedSimulationId, LAB_SYNC, { signal }),
     ...ADMIN_MUTABLE_QUERY_OPTIONS,
     enabled: canUseAdmin && activeTab === 'simulations' && !!selectedSimulationId,
@@ -307,18 +304,24 @@ export function AdminPage3() {
     refetchOnWindowFocus: false,
   });
 
-  const shouldRefreshAdminJobData = (
-    getAdminActiveJobRefetchInterval(jobsQuery.data?.items) !== false
+  const shouldSubscribeToAdminJobData = jobsQuery.data?.items === undefined
+    || jobsQuery.data.items.some(job => isActiveJobStatus(job.status))
     || (
       !!selectedJobId
-      && getAdminActiveJobRefetchInterval(selectedJobQuery.data?.status) !== false
-    )
-  );
-  const { refreshNow: refreshAdminJobData } = useAdminJobAsyncRefresh({
+      && (
+        selectedJobQuery.data === undefined
+        || isActiveJobStatus(selectedJobQuery.data.status)
+      )
+    );
+  const {
+    connectionError: adminJobEventError,
+    connectionState: adminJobEventState,
+    refreshNow: refreshAdminJobData,
+  } = useAdminSimulationEvents({
     enabled: canUseAdmin && activeTab === 'simulations' && !!selectedSimulationId,
     simulationId: selectedSimulationId,
     jobId: selectedJobId,
-    shouldRefresh: shouldRefreshAdminJobData,
+    shouldSubscribe: shouldSubscribeToAdminJobData,
   });
 
   const resultsQuery = useQuery({
@@ -937,6 +940,10 @@ export function AdminPage3() {
                     selectedJobStatus={selectedJobStatus}
                     selectedJobIsActive={selectedJobIsActive}
                     canCancelSelectedJob={canCancelSelectedJob}
+                    liveUpdates={{
+                      connectionError: adminJobEventError,
+                      connectionState: adminJobEventState,
+                    }}
                     isSyncPending={syncJobMutation.isPending}
                     syncJob={{
                       error: syncJobMutation.error,
@@ -946,7 +953,7 @@ export function AdminPage3() {
                       error: cancelJobMutation.error,
                       isError: cancelJobMutation.isError,
                     }}
-                    onCacheRefresh={() => {
+                    onRefresh={() => {
                       void refreshAdminJobData();
                     }}
                     onSyncJob={(jobId) => {

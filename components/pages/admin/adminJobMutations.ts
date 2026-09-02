@@ -153,7 +153,7 @@ export async function reconcileAdminTerminalJob(
   // The Result-domain read may materialize a Result and correct both the Job
   // and its parent Simulation. It must finish before either snapshot is read
   // again, otherwise a pre-correction Job/list response can become the final
-  // cache value after terminal polling has already stopped.
+  // cache value after terminal convergence has already stopped.
   const results = await readAdminSimulationResultsSnapshot(
     queryClient,
     canonicalSimulationId,

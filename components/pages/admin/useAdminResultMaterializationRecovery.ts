@@ -7,8 +7,8 @@ import {
   readAdminSimulationResultsSnapshot,
   reconcileAdminTerminalJob,
 } from '@/components/pages/admin/adminJobMutations';
-import { isActiveJobStatus } from '@/components/pages/admin/adminPolling';
 import type { JobDetail, JobStatus, JobSummary } from '@/lib/api/admin';
+import { isActiveJobStatus } from '@/lib/api/jobs';
 
 const INITIAL_RECOVERY_DELAY_MS = 3_000;
 const MAX_RECOVERY_DELAY_MS = 30_000;
