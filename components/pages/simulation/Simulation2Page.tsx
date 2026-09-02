@@ -1009,7 +1009,6 @@ export function Simulation2Page({
     canViewNodeMonitoring && workbenchTab === 'nodeMonitoring',
   );
   const canUseFeedback = canUseFeedbackFeature(userRole);
-  const canOpenExperimentDashboard = userRole === 'admin';
   const [cancelConfirmation, setCancelConfirmation] = useState<CancelConfirmationRequest | null>(null);
   const cancelConfirmationRef = useRef<CancelConfirmationRequest | null>(null);
   const cancelConfirmationReturnFocusRef = useRef<HTMLElement | null>(null);
@@ -1180,10 +1179,6 @@ export function Simulation2Page({
     setFeedbackPromptJob(null);
     const query = jobId ? `?jobId=${encodeURIComponent(jobId)}` : '';
     router.push(`/simulation2/feedback-sheet${query}`);
-  }, [router]);
-
-  const openExperimentDashboard = useCallback(() => {
-    router.push('/simulation2/experiments');
   }, [router]);
 
   useEffect(() => {
@@ -6755,9 +6750,6 @@ export function Simulation2Page({
       toolbarActions={(
         <WorkbenchSecondaryActions
           onRefresh={refreshWorkbench}
-          onOpenExperimentDashboard={canOpenExperimentDashboard
-            ? openExperimentDashboard
-            : undefined}
           onOpenFeedbackSheet={canUseFeedback
             ? () => openFeedbackSheet(workflow.jobId)
             : undefined}
