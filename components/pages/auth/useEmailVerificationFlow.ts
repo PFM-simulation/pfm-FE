@@ -43,6 +43,7 @@ interface OpenEmailVerificationInput {
 interface UseEmailVerificationFlowOptions {
   formatDateTime: (value: string | null | undefined) => string;
   onVerified: () => void;
+  translate: (key: string) => string;
 }
 
 const INITIAL_VIEW_STATE: EmailVerificationViewState = {
@@ -60,48 +61,48 @@ function focusField(fieldId: string) {
   requestAnimationFrame(() => document.getElementById(fieldId)?.focus());
 }
 
-function getEmailVerificationErrorMessage(error: unknown) {
+function getEmailVerificationErrorMessage(error: unknown, translate: (key: string) => string) {
   if (error instanceof ApiError) {
     if (error.code === 'EMAIL_VERIFICATION_CODE_INVALID') {
-      return '인증 코드가 올바르지 않거나 만료되었습니다.';
+      return translate('auth.error.verification.codeRejected');
     }
     if (error.code === 'EMAIL_ALREADY_USED') {
-      return '이미 다른 계정에서 인증한 이메일입니다.';
+      return translate('auth.error.verification.emailUsed');
     }
     if (error.code === 'EMAIL_VERIFICATION_NOT_REQUIRED') {
-      return '이 계정은 이메일 인증이 필요하지 않습니다. 다시 로그인해 주세요.';
+      return translate('auth.error.verification.notRequired');
     }
     if (error.code === 'EMAIL_ALREADY_VERIFIED') {
-      return '이미 이메일 인증이 완료된 계정입니다. 다시 로그인해 주세요.';
+      return translate('auth.error.verification.alreadyVerified');
     }
     if (
       error.code === 'EMAIL_SMTP_CONFIGURATION_INVALID'
       || error.code === 'EMAIL_SMTP_AUTH_FAILED'
       || error.code === 'EMAIL_SMTP_DELIVERY_FAILED'
     ) {
-      return '인증 메일 발송 설정에 문제가 있습니다. 관리자에게 문의해 주세요.';
+      return translate('auth.error.verification.deliveryFailed');
     }
     if (error.code === 'UNAUTHORIZED') {
-      return '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.';
+      return translate('auth.error.verification.sessionExpired');
     }
     if (error.code === 'FORBIDDEN') {
-      return '현재 계정 상태로 이메일 인증을 진행할 수 없습니다.';
+      return translate('auth.error.verification.forbidden');
     }
     if (error.code === 'VALIDATION_ERROR' || error.status === 400 || error.status === 422) {
-      return '이메일 주소 또는 인증 코드를 확인해 주세요.';
+      return translate('auth.error.verification.invalid');
     }
     if (error.status === 409) {
-      return '현재 이메일 인증 요청을 처리할 수 없습니다. 다시 로그인해 주세요.';
+      return translate('auth.error.verification.conflict');
     }
-    return error.message;
   }
 
-  return '이메일 인증 처리 중 오류가 발생했습니다.';
+  return translate('auth.error.verification.failed');
 }
 
 export function useEmailVerificationFlow({
   formatDateTime,
   onVerified,
+  translate,
 }: UseEmailVerificationFlowOptions) {
   const [view, setView] = useState<EmailVerificationViewState>(INITIAL_VIEW_STATE);
   const generationRef = useRef(0);
@@ -154,7 +155,7 @@ export function useEmailVerificationFlow({
       open: true,
       loginId,
       email: email ?? '',
-      success: '이메일 인증을 완료해야 PFM 워크벤치에 접속할 수 있습니다.',
+      success: translate('auth.verification.required'),
     });
   };
 
@@ -189,13 +190,13 @@ export function useEmailVerificationFlow({
     const email = view.email.trim();
 
     if (!email) {
-      setView(current => ({ ...current, error: '인증할 이메일 주소를 입력해 주세요.' }));
+      setView(current => ({ ...current, error: translate('auth.error.verification.emailRequired') }));
       focusField('verification-email');
       return;
     }
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setView(current => ({ ...current, error: '올바른 이메일 주소를 입력해 주세요.' }));
+      setView(current => ({ ...current, error: translate('auth.error.verification.emailInvalid') }));
       focusField('verification-email');
       return;
     }
@@ -212,11 +213,11 @@ export function useEmailVerificationFlow({
       setView(current => ({
         ...current,
         email: response.email,
-        success: `인증 코드가 발송되었습니다. 만료 시각: ${formatDateTime(response.expiresAt)}`,
+        success: `${translate('auth.verification.codeSent')} ${formatDateTime(response.expiresAt)}`,
       }));
     } catch (error) {
       if (!isCurrentIdentity(operation)) return;
-      setView(current => ({ ...current, error: getEmailVerificationErrorMessage(error) }));
+      setView(current => ({ ...current, error: getEmailVerificationErrorMessage(error, translate) }));
       focusField('verification-email');
     } finally {
       const ownsCurrentOperation = ownsOperation(operation);
@@ -233,19 +234,19 @@ export function useEmailVerificationFlow({
     const code = view.code.trim();
 
     if (!email) {
-      setView(current => ({ ...current, error: '인증할 이메일 주소를 입력해 주세요.' }));
+      setView(current => ({ ...current, error: translate('auth.error.verification.emailRequired') }));
       focusField('verification-email');
       return;
     }
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setView(current => ({ ...current, error: '올바른 이메일 주소를 입력해 주세요.' }));
+      setView(current => ({ ...current, error: translate('auth.error.verification.emailInvalid') }));
       focusField('verification-email');
       return;
     }
 
     if (!/^\d{6}$/.test(code)) {
-      setView(current => ({ ...current, error: '인증 코드는 6자리 숫자로 입력해 주세요.' }));
+      setView(current => ({ ...current, error: translate('auth.error.verification.codeInvalid') }));
       focusField('verification-code');
       return;
     }
@@ -261,7 +262,7 @@ export function useEmailVerificationFlow({
       if (response.emailVerified) {
         setView(current => ({
           ...current,
-          success: '이메일 인증이 완료되었습니다. 워크벤치로 이동합니다.',
+          success: translate('auth.verification.complete'),
         }));
         onVerified();
         return;
@@ -269,12 +270,12 @@ export function useEmailVerificationFlow({
 
       setView(current => ({
         ...current,
-        error: '이메일 인증 완료 여부를 확인할 수 없습니다. 다시 시도해 주세요.',
+        error: translate('auth.error.verification.unconfirmed'),
       }));
       focusField('verification-code');
     } catch (error) {
       if (!isCurrentIdentity(operation)) return;
-      setView(current => ({ ...current, error: getEmailVerificationErrorMessage(error) }));
+      setView(current => ({ ...current, error: getEmailVerificationErrorMessage(error, translate) }));
       focusField('verification-code');
     } finally {
       const ownsCurrentOperation = ownsOperation(operation);

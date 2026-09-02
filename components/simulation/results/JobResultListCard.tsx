@@ -462,7 +462,9 @@ function JobResultListCardContent({
                     const hasJobSelectionHandler = !!onSelectJob;
                     const canSelectJob = hasJobSelectionHandler && !actionsDisabled;
                     const canSelectResult = !!result && !!onSelectResult;
-                    const canOpenVisualization = !!result && !!onOpenResultVisualization && result.status === 'completed';
+                    // 실제 시각화 가능 여부는 Result detail의 field/file metadata를
+                    // 여는 단계에서 확인한다. Result status는 진입을 제한하지 않는다.
+                    const canOpenVisualization = !!result && !!onOpenResultVisualization;
                     const isVisualizationPending = !!result
                       && result.resultId === visualizationPendingResultId;
                     const canOpenFeedbackForJob = canOpenFeedbackSheet
@@ -625,9 +627,7 @@ function JobResultListCardContent({
                                       ? '요청 처리 중'
                                     : canOpenVisualization
                                       ? '결과 시각화 열기'
-                                      : result
-                                        ? '완료된 결과만 시각화할 수 있습니다'
-                                        : '연결된 결과가 없습니다'
+                                      : '연결된 결과가 없습니다'
                                 }
                               >
                                 <span className="relative grid place-items-center">

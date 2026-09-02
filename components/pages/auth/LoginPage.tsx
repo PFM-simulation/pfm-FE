@@ -1,26 +1,21 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
+import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 import {
   ApiError,
   createAccountRequest,
@@ -31,7 +26,7 @@ import {
   type AccountRequestResponse,
   type AccountRequestStatus,
 } from '@/lib/auth';
-import { CheckCircle2, KeyRound, Loader2, Search } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, Loader2, Search } from 'lucide-react';
 import {
   navigateToPostLoginDestination,
   resolvePostLoginDestination,
@@ -59,6 +54,8 @@ type RequestStatusView = Pick<
   'requestId' | 'userId' | 'status' | 'requestedAt' | 'reviewedAt'
 >;
 
+type Translate = (key: string) => string;
+
 const INITIAL_SIGNUP_FORM: SignupFormState = {
   name: '',
   userId: '',
@@ -75,79 +72,75 @@ const INITIAL_PASSWORD_RESET_FORM: PasswordResetFormState = {
   confirmPassword: '',
 };
 
-const STATUS_LABELS: Record<AccountRequestStatus['status'], string> = {
-  pending: '승인 대기',
-  approved: '승인 완료',
-  rejected: '반려',
+const STATUS_LABEL_KEYS: Record<AccountRequestStatus['status'], string> = {
+  pending: 'auth.status.pending',
+  approved: 'auth.status.approved',
+  rejected: 'auth.status.rejected',
 };
 
-const STATUS_DESCRIPTIONS: Record<AccountRequestStatus['status'], string> = {
-  pending: '관리자가 신청 내용을 검토하고 있습니다.',
-  approved: '계정이 승인되었습니다. 이제 로그인할 수 있습니다.',
-  rejected: '신청이 반려되었습니다. 필요하면 관리자에게 문의해 주세요.',
+const STATUS_DESCRIPTION_KEYS: Record<AccountRequestStatus['status'], string> = {
+  pending: 'auth.status.pendingDescription',
+  approved: 'auth.status.approvedDescription',
+  rejected: 'auth.status.rejectedDescription',
 };
 
-function getLoginErrorMessage(error: unknown) {
+function getLoginErrorMessage(error: unknown, translate: Translate) {
   if (error instanceof ApiError) {
     if (error.code === 'UNAUTHORIZED') {
-      return '아이디 또는 비밀번호가 올바르지 않습니다.';
+      return translate('auth.error.login.invalidCredentials');
     }
     if (error.code === 'FORBIDDEN') {
-      return '승인되지 않았거나 비활성화된 계정입니다.';
+      return translate('auth.error.login.accountUnavailable');
     }
-    return error.message;
   }
 
-  return '로그인 중 오류가 발생했습니다.';
+  return translate('auth.error.login.failed');
 }
 
-function getSignupErrorMessage(error: unknown) {
+function getSignupErrorMessage(error: unknown, translate: Translate) {
   if (error instanceof ApiError) {
     if (error.code === 'CONFLICT' || error.status === 409) {
-      return '이미 같은 로그인 아이디의 계정이 있거나 처리 대기 중인 신청이 있습니다.';
+      return translate('auth.error.signup.conflict');
     }
     if (error.code === 'VALIDATION_ERROR' || error.status === 422) {
-      return '입력값을 확인해 주세요. 아이디는 4자 이상, 비밀번호는 8자 이상이어야 합니다.';
+      return translate('auth.error.signup.invalid');
     }
-    return error.message;
   }
 
-  return '회원가입 신청 중 오류가 발생했습니다.';
+  return translate('auth.error.signup.failed');
 }
 
-function getStatusLookupErrorMessage(error: unknown) {
+function getStatusLookupErrorMessage(error: unknown, translate: Translate) {
   if (error instanceof ApiError) {
     if (error.code === 'NOT_FOUND' || error.status === 404) {
-      return '해당 로그인 아이디의 신청 내역이 없습니다.';
+      return translate('auth.error.status.notFound');
     }
     if (error.code === 'VALIDATION_ERROR' || error.status === 422) {
-      return '조회할 로그인 아이디를 확인해 주세요.';
+      return translate('auth.error.status.invalid');
     }
-    return error.message;
   }
 
-  return '신청 상태를 조회하는 중 오류가 발생했습니다.';
+  return translate('auth.error.status.failed');
 }
 
-function getPasswordResetErrorMessage(error: unknown) {
+function getPasswordResetErrorMessage(error: unknown, translate: Translate) {
   if (error instanceof ApiError) {
     if (error.code === 'PASSWORD_RESET_CODE_INVALID') {
-      return '계정 정보 또는 인증 코드가 일치하지 않거나 만료되었습니다.';
+      return translate('auth.error.passwordReset.codeRejected');
     }
     if (error.code === 'VALIDATION_ERROR' || error.status === 400 || error.status === 422) {
-      return '로그인 아이디, 이메일, 인증 코드, 새 비밀번호를 확인해 주세요.';
+      return translate('auth.error.passwordReset.invalid');
     }
     if (
       error.code === 'EMAIL_SMTP_CONFIGURATION_INVALID' ||
       error.code === 'EMAIL_SMTP_AUTH_FAILED' ||
       error.code === 'EMAIL_SMTP_DELIVERY_FAILED'
     ) {
-      return '비밀번호 재설정 메일 발송 설정에 문제가 있습니다. 관리자에게 문의해 주세요.';
+      return translate('auth.error.passwordReset.deliveryFailed');
     }
-    return error.message;
   }
 
-  return '비밀번호 재설정 처리 중 오류가 발생했습니다.';
+  return translate('auth.error.passwordReset.failed');
 }
 
 function toStatusView(response: AccountRequestResponse): RequestStatusView {
@@ -160,12 +153,12 @@ function toStatusView(response: AccountRequestResponse): RequestStatusView {
   };
 }
 
-function formatDateTime(value: string | null | undefined) {
+function formatDateTime(value: string | null | undefined, language: 'en' | 'ko') {
   if (!value) return '-';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
 
-  return new Intl.DateTimeFormat('ko-KR', {
+  return new Intl.DateTimeFormat(language === 'ko' ? 'ko-KR' : 'en-US', {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(date);
@@ -175,19 +168,26 @@ function focusField(fieldId: string) {
   requestAnimationFrame(() => document.getElementById(fieldId)?.focus());
 }
 
-function StatusBadge({ status }: { status: AccountRequestStatus['status'] }) {
+function StatusBadge({
+  status,
+  translate,
+}: {
+  status: AccountRequestStatus['status'];
+  translate: Translate;
+}) {
   if (status === 'approved') {
-    return <Badge className="bg-emerald-600 hover:bg-emerald-600">{STATUS_LABELS[status]}</Badge>;
+    return <Badge className="bg-emerald-600 hover:bg-emerald-600">{translate(STATUS_LABEL_KEYS[status])}</Badge>;
   }
 
   if (status === 'rejected') {
-    return <Badge variant="destructive">{STATUS_LABELS[status]}</Badge>;
+    return <Badge variant="destructive">{translate(STATUS_LABEL_KEYS[status])}</Badge>;
   }
 
-  return <Badge variant="secondary">{STATUS_LABELS[status]}</Badge>;
+  return <Badge variant="secondary">{translate(STATUS_LABEL_KEYS[status])}</Badge>;
 }
 
 export function LoginPage() {
+  const { language, t } = useLanguage();
   const [userId, setUserId] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -238,8 +238,9 @@ export function LoginPage() {
     setCode: setEmailVerificationCode,
     setEmail: setEmailVerificationEmail,
   } = useEmailVerificationFlow({
-    formatDateTime,
+    formatDateTime: (value) => formatDateTime(value, language),
     onVerified: redirectAfterAuthentication,
+    translate: t,
   });
 
   const updateSignupForm = (field: keyof SignupFormState, value: string) => {
@@ -283,13 +284,13 @@ export function LoginPage() {
     event.preventDefault();
 
     if (!userId.trim()) {
-      setError('아이디를 입력해 주세요.');
+      setError(t('auth.error.login.userIdRequired'));
       focusField('userId');
       return;
     }
 
     if (!password) {
-      setError('비밀번호를 입력해 주세요.');
+      setError(t('auth.error.login.passwordRequired'));
       focusField('password');
       return;
     }
@@ -313,7 +314,7 @@ export function LoginPage() {
 
       redirectAfterAuthentication();
     } catch (err: unknown) {
-      setError(getLoginErrorMessage(err));
+      setError(getLoginErrorMessage(err, t));
       focusField('userId');
     } finally {
       if (loginOperationRef.current === loginOperation) {
@@ -327,22 +328,22 @@ export function LoginPage() {
     event.preventDefault();
 
     if (signupForm.name.trim().length < 2) {
-      setSignupError('이름은 2자 이상 입력해 주세요.');
+      setSignupError(t('auth.error.signup.nameLength'));
       focusField('signup-name');
       return;
     }
     if (signupForm.userId.trim().length < 4) {
-      setSignupError('로그인 아이디는 4자 이상 입력해 주세요.');
+      setSignupError(t('auth.error.signup.loginIdLength'));
       focusField('signup-user-id');
       return;
     }
     if (signupForm.password.length < 8 || signupForm.password.length > 100) {
-      setSignupError('비밀번호는 8자 이상 100자 이하로 입력해 주세요.');
+      setSignupError(t('auth.error.signup.passwordLength'));
       focusField('signup-password');
       return;
     }
     if (signupForm.purpose.trim().length < 2) {
-      setSignupError('사용 목적은 2자 이상 입력해 주세요.');
+      setSignupError(t('auth.error.signup.purposeLength'));
       focusField('signup-purpose');
       return;
     }
@@ -362,12 +363,12 @@ export function LoginPage() {
 
     try {
       const response = await createAccountRequest(payload);
-      setSignupSuccess('회원가입 신청이 접수되었습니다. 관리자 승인 후 로그인할 수 있습니다.');
+      setSignupSuccess(t('auth.signup.success'));
       setStatusResult(toStatusView(response));
       setStatusLookupUserId(response.userId);
       setSignupForm((current) => ({ ...current, password: '' }));
     } catch (err: unknown) {
-      setSignupError(getSignupErrorMessage(err));
+      setSignupError(getSignupErrorMessage(err, t));
       focusField(err instanceof ApiError && (err.code === 'CONFLICT' || err.status === 409)
         ? 'signup-user-id'
         : 'signup-name');
@@ -381,7 +382,7 @@ export function LoginPage() {
     const lookupUserId = statusLookupUserId.trim() || signupForm.userId.trim();
 
     if (!lookupUserId) {
-      setStatusError('조회할 로그인 아이디를 입력해 주세요.');
+      setStatusError(t('auth.error.status.required'));
       setStatusResult(null);
       focusField('status-user-id');
       return;
@@ -396,7 +397,7 @@ export function LoginPage() {
       setStatusLookupUserId(response.userId);
     } catch (err: unknown) {
       setStatusResult(null);
-      setStatusError(getStatusLookupErrorMessage(err));
+      setStatusError(getStatusLookupErrorMessage(err, t));
       focusField('status-user-id');
     } finally {
       setStatusLoading(false);
@@ -409,18 +410,18 @@ export function LoginPage() {
     const email = passwordResetForm.email.trim();
 
     if (!resetUserId || !email) {
-      setPasswordResetError('로그인 아이디와 인증된 이메일 주소를 입력해 주세요.');
+      setPasswordResetError(t('auth.error.passwordReset.identityRequired'));
       focusField(!resetUserId ? 'password-reset-user-id' : 'password-reset-email');
       return;
     }
 
     if (resetUserId.length < 4) {
-      setPasswordResetError('로그인 아이디는 4자 이상 입력해 주세요.');
+      setPasswordResetError(t('auth.error.passwordReset.loginIdLength'));
       focusField('password-reset-user-id');
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setPasswordResetError('올바른 이메일 주소를 입력해 주세요.');
+      setPasswordResetError(t('auth.error.passwordReset.emailInvalid'));
       focusField('password-reset-email');
       return;
     }
@@ -430,7 +431,7 @@ export function LoginPage() {
     setPasswordResetSuccess('');
 
     try {
-      const response = await requestPasswordResetCode({ userId: resetUserId, email });
+      await requestPasswordResetCode({ userId: resetUserId, email });
       setPasswordResetCodeRequested(true);
       setPasswordResetForm((current) => ({
         ...current,
@@ -440,9 +441,9 @@ export function LoginPage() {
         newPassword: '',
         confirmPassword: '',
       }));
-      setPasswordResetSuccess(response.message);
+      setPasswordResetSuccess(t('auth.passwordReset.codeSent'));
     } catch (err: unknown) {
-      setPasswordResetError(getPasswordResetErrorMessage(err));
+      setPasswordResetError(getPasswordResetErrorMessage(err, t));
       focusField('password-reset-user-id');
     } finally {
       setPasswordResetCodeLoading(false);
@@ -456,19 +457,19 @@ export function LoginPage() {
     const code = passwordResetForm.code.trim();
 
     if (!resetUserId || !email) {
-      setPasswordResetError('로그인 아이디와 인증된 이메일 주소를 입력해 주세요.');
+      setPasswordResetError(t('auth.error.passwordReset.identityRequired'));
       focusField(!resetUserId ? 'password-reset-user-id' : 'password-reset-email');
       return;
     }
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setPasswordResetError('올바른 이메일 주소를 입력해 주세요.');
+      setPasswordResetError(t('auth.error.passwordReset.emailInvalid'));
       focusField('password-reset-email');
       return;
     }
 
     if (!/^\d{6}$/.test(code)) {
-      setPasswordResetError('인증 코드는 6자리 숫자로 입력해 주세요.');
+      setPasswordResetError(t('auth.error.passwordReset.codeInvalid'));
       focusField('password-reset-code');
       return;
     }
@@ -477,13 +478,13 @@ export function LoginPage() {
       passwordResetForm.newPassword.length < 8 ||
       passwordResetForm.newPassword.length > 100
     ) {
-      setPasswordResetError('새 비밀번호는 8자 이상 100자 이하로 입력해 주세요.');
+      setPasswordResetError(t('auth.error.passwordReset.passwordLength'));
       focusField('password-reset-new-password');
       return;
     }
 
     if (passwordResetForm.newPassword !== passwordResetForm.confirmPassword) {
-      setPasswordResetError('새 비밀번호와 비밀번호 확인이 일치하지 않습니다.');
+      setPasswordResetError(t('auth.error.passwordReset.passwordMismatch'));
       focusField('password-reset-confirm-password');
       return;
     }
@@ -500,7 +501,7 @@ export function LoginPage() {
       });
 
       if (response.passwordReset) {
-        setPasswordResetSuccess(response.message);
+        setPasswordResetSuccess(t('auth.passwordReset.success'));
         setPasswordResetCodeRequested(false);
         setPasswordResetForm((current) => ({
           ...current,
@@ -511,10 +512,10 @@ export function LoginPage() {
         return;
       }
 
-      setPasswordResetError('비밀번호 재설정 완료 여부를 확인할 수 없습니다. 다시 시도해 주세요.');
+      setPasswordResetError(t('auth.error.passwordReset.unconfirmed'));
       focusField('password-reset-code');
     } catch (err: unknown) {
-      setPasswordResetError(getPasswordResetErrorMessage(err));
+      setPasswordResetError(getPasswordResetErrorMessage(err, t));
       focusField('password-reset-code');
     } finally {
       setPasswordResetLoading(false);
@@ -522,67 +523,48 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-[680px] bg-[#eef0f5] px-3 py-6 md:px-6 md:py-8">
-      <div className="mx-auto flex w-full max-w-[1080px] items-center justify-center">
-        <Card className="w-full overflow-hidden rounded-[8px] border-0 bg-white shadow-[0_2px_8px_rgba(0,0,0,0.06),0_20px_60px_rgba(0,0,0,0.08)]">
-          <CardContent className="p-0 md:p-0">
-            <div className="grid lg:grid-cols-[1.08fr_1fr]">
-              <div className="relative overflow-hidden bg-[#1c2340] px-8 py-10 text-white md:px-10 md:py-11">
-                <div className="relative z-10 flex h-full flex-col">
-                  <div className="mb-12 flex items-center gap-3">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-[8px] border border-white/15 bg-white/10 text-[10px] font-semibold tracking-[0.02em] text-white">
-                      CMSL
-                    </div>
-                    <div className="text-[11px] font-light leading-[1.5] text-white/55">
-                      Computational Materials
-                      <br />
-                      Science Laboratory
-                    </div>
-                  </div>
+    <div className="relative min-h-[calc(100dvh-4rem)] overflow-x-hidden bg-white text-[#252a31] sm:min-h-[calc(100dvh-5rem)]">
+      <Link
+        href="/"
+        replace
+        aria-label={t('auth.login.backHome')}
+        title={t('auth.login.backHome')}
+        className="absolute left-4 top-4 z-10 flex h-11 w-11 items-center justify-center rounded-[4px] text-[#252a31] transition-colors hover:bg-[#f3f4f6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4257b8] focus-visible:ring-offset-2 sm:left-6 sm:top-6"
+      >
+        <ChevronLeft aria-hidden="true" className="h-7 w-7" />
+      </Link>
 
-                  <h1 className="mt-5 text-[28px] font-semibold leading-[1.25] text-white">
-                    CMSL
-                    <br />
-                    Account Login
-                  </h1>
-                  <div className="mt-auto space-y-0.5">
-                    <div className="flex gap-3 border-t border-white/10 py-3.5">
-                      <span className="min-w-[14px] pt-0.5 text-[10px] font-medium tracking-[0.05em] text-white/30">01</span>
-                      <div>
-                        <p className="mb-1 text-[11px] uppercase tracking-[0.06em] text-white/40">Access Policy</p>
-                        <p className="text-[12.5px] font-light leading-[1.55] text-white/65">
-                          신규 사용자는 회원가입 신청 후 관리자 승인을 받아야 합니다.
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex gap-3 border-t border-white/10 py-3.5">
-                      <span className="min-w-[14px] pt-0.5 text-[10px] font-medium tracking-[0.05em] text-white/30">02</span>
-                      <div>
-                        <p className="mb-1 text-[11px] uppercase tracking-[0.06em] text-white/40">Account Status</p>
-                        <p className="text-[12.5px] font-light leading-[1.55] text-white/65">
-                          신청 상태는 로그인 화면의 회원가입 요청 모달에서 확인할 수 있습니다.
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
+      <section
+        aria-labelledby="login-page-title"
+        className="relative mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-[900px] flex-col items-center justify-start px-5 pb-10 pt-12 sm:min-h-[calc(100dvh-5rem)] sm:px-12 sm:pb-12 sm:pt-16 lg:px-[118px] lg:pt-20"
+      >
+        <h1 id="login-page-title" className="sr-only">{t('auth.login.pageTitle')}</h1>
 
-              <div className="bg-white px-8 py-10 md:px-10 md:py-11">
-                <CardHeader className="space-y-0 border-0 p-0">
-                  <CardTitle className="text-2xl font-semibold text-[#111827]">
-                    로그인
-                  </CardTitle>
-                  <CardDescription className="mb-[30px] mt-1 text-[13px] font-light text-[#6b7280]">
-                    승인된 CMSL 계정 정보로 로그인하세요.
-                  </CardDescription>
-                </CardHeader>
+        <div className="flex h-[144px] w-[285px] items-center justify-center sm:h-[168px] sm:w-[330px]">
+          <Image
+            src="/images/logo1-removebg.png"
+            alt="CMSL"
+            width={330}
+            height={186}
+            priority
+            className="h-full w-auto object-contain"
+          />
+        </div>
 
-                <CardContent className="space-y-0 bg-[#ffffff] p-0">
+        <div className="-mt-3 text-center leading-tight text-[#252a31] sm:-mt-4">
+          <p className="text-[28px] font-semibold tracking-tight text-foreground/80 sm:text-[30px]">
+            {t('header.line1')}
+          </p>
+          <p className="text-[28px] font-semibold tracking-tight text-foreground/80 sm:text-[30px]">
+            {t('header.line2')}
+          </p>
+        </div>
+
+        <div className="mt-5 w-full max-w-[500px] sm:mt-6">
                   <form onSubmit={handleLogin} noValidate>
-                    <div className="mb-[13px]">
-                      <Label htmlFor="userId" className="mb-[7px] block text-[13px] font-normal uppercase tracking-[0.07em] text-[#252a31]">
-                        아이디
+                    <div className="mb-5 sm:mb-[22px]">
+                      <Label htmlFor="userId" className="mb-2.5 block text-[16px] font-normal text-[#252a31] sm:mb-3 sm:text-[18px]">
+                        {t('auth.login.userId')}
                       </Label>
                       <Input
                         id="userId"
@@ -594,17 +576,17 @@ export function LoginPage() {
                           setUserId(event.target.value);
                           setError('');
                         }}
-                        placeholder="아이디를 입력하세요"
+                        placeholder={t('auth.login.userIdPlaceholder')}
                         aria-invalid={Boolean(error)}
                         aria-describedby={error ? 'login-error' : undefined}
                         required
-                        className="min-h-11 h-auto rounded-[8px] border-[1.5px] border-[#e8eaf0] bg-white px-[14px] py-[11px] text-sm text-[#1f2937] shadow-none placeholder:text-[#aeb6c3] focus-visible:border-[#4f6ef7] focus-visible:bg-white focus-visible:ring-[3px] focus-visible:ring-[rgba(79,110,247,0.1)]"
+                        className="h-[52px] rounded-[8px] border-[1.5px] border-[#e8eaf0] bg-white px-4 text-[15px] text-[#1f2937] shadow-none placeholder:text-[#aeb6c3] focus-visible:border-[#4257b8] focus-visible:ring-[3px] focus-visible:ring-[#4257b8]/10 sm:h-14 sm:px-5 sm:text-base"
                       />
                     </div>
 
-                    <div className="mb-[13px]">
-                      <Label htmlFor="password" className="mb-[7px] block text-[13px] font-normal uppercase tracking-[0.07em] text-[#252a31]">
-                        비밀번호
+                    <div>
+                      <Label htmlFor="password" className="mb-2.5 block text-[16px] font-normal text-[#252a31] sm:mb-3 sm:text-[18px]">
+                        {t('auth.login.password')}
                       </Label>
                       <Input
                         id="password"
@@ -616,21 +598,38 @@ export function LoginPage() {
                           setPassword(event.target.value);
                           setError('');
                         }}
-                        placeholder="비밀번호를 입력하세요"
+                        placeholder={t('auth.login.passwordPlaceholder')}
                         aria-invalid={Boolean(error)}
                         aria-describedby={error ? 'login-error' : undefined}
                         required
-                        className="min-h-11 h-auto rounded-[8px] border-[1.5px] border-[#e8eaf0] bg-white px-[14px] py-[11px] text-sm text-[#1f2937] shadow-none placeholder:text-[#aeb6c3] focus-visible:border-[#4f6ef7] focus-visible:bg-white focus-visible:ring-[3px] focus-visible:ring-[rgba(79,110,247,0.1)]"
+                        className="h-[52px] rounded-[8px] border-[1.5px] border-[#e8eaf0] bg-white px-4 text-[15px] text-[#1f2937] shadow-none placeholder:text-[#aeb6c3] focus-visible:border-[#4257b8] focus-visible:ring-[3px] focus-visible:ring-[#4257b8]/10 sm:h-14 sm:px-5 sm:text-base"
                       />
+                    </div>
+
+                    <div className="mt-2.5 flex items-center justify-between gap-4 text-[14px] text-[#171717] sm:text-[16px]">
+                      <button
+                        type="button"
+                        onClick={() => setSignupOpen(true)}
+                        className="rounded-sm underline-offset-4 transition-colors hover:text-[#4257b8] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4257b8] focus-visible:ring-offset-2"
+                      >
+                        {t('auth.login.signup')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handlePasswordResetOpenChange(true)}
+                        className="rounded-sm underline-offset-4 transition-colors hover:text-[#4257b8] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4257b8] focus-visible:ring-offset-2"
+                      >
+                        {t('auth.login.forgotPassword')}
+                      </button>
                     </div>
 
                     <Button
                       type="submit"
                       disabled={loading}
-                      className="mt-[18px] min-h-11 h-auto w-full rounded-[8px] bg-[#1c2340] py-[13px] text-sm font-medium text-white hover:bg-[#2a3360]"
+                      className="mt-6 flex h-[52px] w-full rounded-[4px] bg-[#1c2340] text-base font-semibold text-white shadow-none hover:bg-[#2a3360] sm:h-14 sm:text-[18px] md:h-14"
                     >
                       {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                      {loading ? '로그인 중...' : '로그인'}
+                      {loading ? t('auth.login.loading') : t('auth.login.submit')}
                     </Button>
 
                     {error && (
@@ -640,37 +639,20 @@ export function LoginPage() {
                     )}
                   </form>
 
-                  <div className="my-[22px] h-px bg-[#f3f4f6]" />
-
-                  <div className="rounded-[8px] border-[1.5px] border-[#e8eaf0] bg-white px-4 py-[14px]">
-                    <p className="mb-[5px] text-[13px] uppercase tracking-[0.07em] text-[#1b1d20]">
-                      계정이 없으신가요?
-                    </p>
-                    <p className="text-[13px] font-light leading-[1.6] text-[#252a31]">
-                      회원가입 신청은 관리자 승인 후 계정으로 전환됩니다.
-                    </p>
+                  <>
                     <Dialog open={signupOpen} onOpenChange={setSignupOpen}>
-                      <DialogTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="mt-3 min-h-11 h-auto w-full rounded-[8px] border-[#cfd5df] bg-white py-2.5 text-sm"
-                        >
-                          회원가입 요청
-                        </Button>
-                      </DialogTrigger>
                       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[640px]">
                         <DialogHeader>
-                          <DialogTitle>회원가입 요청</DialogTitle>
+                          <DialogTitle>{t('auth.signup.title')}</DialogTitle>
                           <DialogDescription>
-                            신청이 접수되면 관리자가 Admin Requests 화면에서 승인 또는 반려합니다.
+                            {t('auth.signup.description')}
                           </DialogDescription>
                         </DialogHeader>
 
                         <form className="space-y-4" onSubmit={handleSignupSubmit} noValidate>
                           <div className="grid gap-4 sm:grid-cols-2">
                             <div className="space-y-2">
-                              <Label htmlFor="signup-name">이름</Label>
+                              <Label htmlFor="signup-name">{t('auth.signup.name')}</Label>
                               <Input
                                 id="signup-name"
                                 name="name"
@@ -686,7 +668,7 @@ export function LoginPage() {
                               />
                             </div>
                             <div className="space-y-2">
-                              <Label htmlFor="signup-user-id">로그인 아이디</Label>
+                              <Label htmlFor="signup-user-id">{t('auth.signup.loginId')}</Label>
                               <Input
                                 id="signup-user-id"
                                 name="userId"
@@ -705,7 +687,7 @@ export function LoginPage() {
 
                           <div className="grid gap-4 sm:grid-cols-2">
                             <div className="space-y-2">
-                              <Label htmlFor="signup-password">비밀번호</Label>
+                              <Label htmlFor="signup-password">{t('auth.signup.password')}</Label>
                               <Input
                                 id="signup-password"
                                 name="password"
@@ -722,7 +704,7 @@ export function LoginPage() {
                               />
                             </div>
                             <div className="space-y-2">
-                              <Label htmlFor="signup-organization">소속 기관</Label>
+                              <Label htmlFor="signup-organization">{t('auth.signup.organization')}</Label>
                               <Input
                                 id="signup-organization"
                                 name="organization"
@@ -731,13 +713,13 @@ export function LoginPage() {
                                 onChange={(event) => updateSignupForm('organization', event.target.value)}
                                 className="min-h-11"
                                 maxLength={150}
-                                placeholder="선택 입력"
+                                placeholder={t('auth.signup.optional')}
                               />
                             </div>
                           </div>
 
                           <div className="space-y-2">
-                            <Label htmlFor="signup-purpose">사용 목적</Label>
+                            <Label htmlFor="signup-purpose">{t('auth.signup.purpose')}</Label>
                             <Textarea
                               id="signup-purpose"
                               name="purpose"
@@ -769,7 +751,7 @@ export function LoginPage() {
 
                           <Button type="submit" className="min-h-11 w-full" disabled={signupLoading}>
                             {signupLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                            {signupLoading ? '신청 제출 중...' : '신청 제출'}
+                            {signupLoading ? t('auth.signup.loading') : t('auth.signup.submit')}
                           </Button>
                         </form>
 
@@ -777,15 +759,15 @@ export function LoginPage() {
 
                         <form className="space-y-3" onSubmit={handleStatusLookup} noValidate>
                           <div>
-                            <h3 className="text-sm font-medium text-foreground">신청 상태 조회</h3>
+                            <h3 className="text-sm font-medium text-foreground">{t('auth.status.title')}</h3>
                             <p className="mt-1 text-xs text-muted-foreground">
-                              로그인 아이디로 가장 최근 신청 상태를 확인합니다.
+                              {t('auth.status.description')}
                             </p>
                           </div>
                           <div className="flex flex-col gap-2 sm:flex-row">
                             <div className="flex-1">
                               <Label htmlFor="status-user-id" className="mb-2 block text-sm">
-                                조회할 로그인 아이디
+                                {t('auth.status.lookupLoginId')}
                               </Label>
                               <Input
                                 id="status-user-id"
@@ -796,7 +778,7 @@ export function LoginPage() {
                                   setStatusLookupUserId(event.target.value);
                                   setStatusError('');
                                 }}
-                                placeholder="로그인 아이디"
+                                placeholder={t('auth.status.loginIdPlaceholder')}
                                 aria-invalid={Boolean(statusError)}
                                 aria-describedby={statusError ? 'status-error' : undefined}
                                 className="min-h-11"
@@ -808,7 +790,7 @@ export function LoginPage() {
                               ) : (
                                 <Search className="mr-2 h-4 w-4" />
                               )}
-                              상태 조회
+                              {t('auth.status.lookup')}
                             </Button>
                           </div>
 
@@ -818,19 +800,19 @@ export function LoginPage() {
                                 <div>
                                   <p className="font-medium">{statusResult.userId}</p>
                                   <p className="mt-1 text-xs text-muted-foreground">
-                                    {STATUS_DESCRIPTIONS[statusResult.status]}
+                                    {t(STATUS_DESCRIPTION_KEYS[statusResult.status])}
                                   </p>
                                 </div>
-                                <StatusBadge status={statusResult.status} />
+                                <StatusBadge status={statusResult.status} translate={t} />
                               </div>
                               <dl className="mt-3 grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
                                 <div>
-                                  <dt className="font-medium text-foreground">신청일</dt>
-                                  <dd>{formatDateTime(statusResult.requestedAt)}</dd>
+                                  <dt className="font-medium text-foreground">{t('auth.status.requestedAt')}</dt>
+                                  <dd>{formatDateTime(statusResult.requestedAt, language)}</dd>
                                 </div>
                                 <div>
-                                  <dt className="font-medium text-foreground">검토일</dt>
-                                  <dd>{formatDateTime(statusResult.reviewedAt)}</dd>
+                                  <dt className="font-medium text-foreground">{t('auth.status.reviewedAt')}</dt>
+                                  <dd>{formatDateTime(statusResult.reviewedAt, language)}</dd>
                                 </div>
                               </dl>
                             </div>
@@ -845,33 +827,19 @@ export function LoginPage() {
                       </DialogContent>
                     </Dialog>
 
-                    <div className="mt-3 border-t border-[#e8eaf0] pt-3">
-                      <p className="text-[13px] font-light leading-[1.6] text-[#252a31]">
-                        인증된 이메일로 비밀번호 재설정 코드를 받을 수 있습니다.
-                      </p>
-                      <Dialog open={passwordResetOpen} onOpenChange={handlePasswordResetOpenChange}>
-                        <DialogTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            className="mt-3 min-h-11 h-auto w-full rounded-[8px] border-[#cfd5df] bg-white py-2.5 text-sm"
-                          >
-                            <KeyRound className="mr-2 h-4 w-4" />
-                            내 비밀번호 찾기
-                          </Button>
-                        </DialogTrigger>
+                    <Dialog open={passwordResetOpen} onOpenChange={handlePasswordResetOpenChange}>
                         <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-[560px]">
                           <DialogHeader>
-                            <DialogTitle>내 비밀번호 찾기</DialogTitle>
+                            <DialogTitle>{t('auth.passwordReset.title')}</DialogTitle>
                             <DialogDescription>
-                              로그인 아이디와 인증 완료된 이메일 주소를 입력하면 재설정 코드를 받을 수 있습니다.
+                              {t('auth.passwordReset.description')}
                             </DialogDescription>
                           </DialogHeader>
 
                           <form className="space-y-4" onSubmit={handlePasswordResetCodeRequest} noValidate>
                             <div className="grid gap-4 sm:grid-cols-2">
                               <div className="space-y-2">
-                                <Label htmlFor="password-reset-user-id">로그인 아이디</Label>
+                                <Label htmlFor="password-reset-user-id">{t('auth.signup.loginId')}</Label>
                                 <Input
                                   id="password-reset-user-id"
                                   name="userId"
@@ -887,7 +855,7 @@ export function LoginPage() {
                                 />
                               </div>
                               <div className="space-y-2">
-                                <Label htmlFor="password-reset-email">인증된 이메일</Label>
+                                <Label htmlFor="password-reset-email">{t('auth.passwordReset.verifiedEmail')}</Label>
                                 <Input
                                   id="password-reset-email"
                                   name="email"
@@ -911,14 +879,16 @@ export function LoginPage() {
                               disabled={passwordResetCodeLoading || passwordResetLoading}
                             >
                               {passwordResetCodeLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                              {passwordResetCodeLoading ? '인증 코드 요청 중...' : '이메일 인증 코드 요청'}
+                              {passwordResetCodeLoading
+                                ? t('auth.passwordReset.requestingCode')
+                                : t('auth.passwordReset.requestCode')}
                             </Button>
                           </form>
 
                           {passwordResetCodeRequested && (
                             <form className="space-y-4" onSubmit={handlePasswordResetSubmit} noValidate>
                               <div className="space-y-2">
-                                <Label htmlFor="password-reset-code">인증 코드</Label>
+                                <Label htmlFor="password-reset-code">{t('auth.passwordReset.verificationCode')}</Label>
                                 <Input
                                   id="password-reset-code"
                                   name="code"
@@ -928,7 +898,7 @@ export function LoginPage() {
                                   maxLength={6}
                                   value={passwordResetForm.code}
                                   onChange={(event) => updatePasswordResetForm('code', event.target.value.replace(/\D/g, ''))}
-                                  placeholder="6자리 숫자"
+                                  placeholder={t('auth.passwordReset.sixDigitPlaceholder')}
                                   aria-invalid={Boolean(passwordResetError)}
                                   aria-describedby={passwordResetError ? 'password-reset-error' : undefined}
                                   className="min-h-11"
@@ -938,7 +908,7 @@ export function LoginPage() {
 
                               <div className="grid gap-4 sm:grid-cols-2">
                                 <div className="space-y-2">
-                                  <Label htmlFor="password-reset-new-password">새 비밀번호</Label>
+                                  <Label htmlFor="password-reset-new-password">{t('auth.passwordReset.newPassword')}</Label>
                                   <Input
                                     id="password-reset-new-password"
                                     name="newPassword"
@@ -955,7 +925,7 @@ export function LoginPage() {
                                   />
                                 </div>
                                 <div className="space-y-2">
-                                  <Label htmlFor="password-reset-confirm-password">비밀번호 확인</Label>
+                                  <Label htmlFor="password-reset-confirm-password">{t('auth.passwordReset.confirmPassword')}</Label>
                                   <Input
                                     id="password-reset-confirm-password"
                                     name="confirmPassword"
@@ -979,7 +949,9 @@ export function LoginPage() {
                                 disabled={passwordResetCodeLoading || passwordResetLoading}
                               >
                                 {passwordResetLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                                {passwordResetLoading ? '비밀번호 변경 중...' : '확인'}
+                                {passwordResetLoading
+                                  ? t('auth.passwordReset.changing')
+                                  : t('auth.passwordReset.confirm')}
                               </Button>
                             </form>
                           )}
@@ -999,34 +971,25 @@ export function LoginPage() {
                             </p>
                           )}
                         </DialogContent>
-                      </Dialog>
-                    </div>
-
-                    <div className="mt-4 rounded-[8px] px-3 py-2 text-[13px] font-light leading-[1.6] text-[#252a31]">
-                      계정 또는 비밀번호 변경은 관리자에게 문의해 주세요.
-                    </div>
-                  </div>
-                </CardContent>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+                    </Dialog>
+                  </>
+        </div>
+      </section>
 
       <Dialog open={emailVerificationOpen} onOpenChange={handleEmailVerificationOpenChange}>
         <DialogContent className="sm:max-w-[520px]">
           <DialogHeader>
-            <DialogTitle>이메일 인증이 필요합니다</DialogTitle>
+            <DialogTitle>{t('auth.verification.title')}</DialogTitle>
             <DialogDescription>
               {emailVerificationLoginId
-                ? `${emailVerificationLoginId} 계정은 이메일 인증 후 PFM 워크벤치에 접속할 수 있습니다.`
-                : '이메일 인증 후 PFM 워크벤치에 접속할 수 있습니다.'}
+                ? `${emailVerificationLoginId} ${t('auth.verification.accountDescriptionSuffix')}`
+                : t('auth.verification.description')}
             </DialogDescription>
           </DialogHeader>
 
           <form className="space-y-3" onSubmit={handleEmailVerificationRequest} noValidate>
             <div className="space-y-2">
-              <Label htmlFor="verification-email">이메일</Label>
+              <Label htmlFor="verification-email">{t('auth.verification.email')}</Label>
               <Input
                 id="verification-email"
                 name="email"
@@ -1049,13 +1012,15 @@ export function LoginPage() {
               disabled={emailVerificationRequestLoading || emailVerificationConfirmLoading}
             >
               {emailVerificationRequestLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              {emailVerificationRequestLoading ? '인증 코드 발송 중...' : '인증 코드 발송'}
+              {emailVerificationRequestLoading
+                ? t('auth.verification.sendingCode')
+                : t('auth.verification.sendCode')}
             </Button>
           </form>
 
           <form className="space-y-3" onSubmit={handleEmailVerificationConfirm} noValidate>
             <div className="space-y-2">
-              <Label htmlFor="verification-code">인증 코드</Label>
+              <Label htmlFor="verification-code">{t('auth.verification.code')}</Label>
               <Input
                 id="verification-code"
                 name="code"
@@ -1065,7 +1030,7 @@ export function LoginPage() {
                 maxLength={6}
                 value={emailVerificationCode}
                 onChange={(event) => setEmailVerificationCode(event.target.value)}
-                placeholder="6자리 숫자"
+                placeholder={t('auth.passwordReset.sixDigitPlaceholder')}
                 aria-invalid={Boolean(emailVerificationError)}
                 aria-describedby={emailVerificationError ? 'email-verification-error' : undefined}
                 className="min-h-11"
@@ -1096,7 +1061,7 @@ export function LoginPage() {
                 disabled={emailVerificationRequestLoading || emailVerificationConfirmLoading}
                 onClick={closeEmailVerification}
               >
-                다시 로그인
+                {t('auth.verification.backToLogin')}
               </Button>
               <Button
                 type="submit"
@@ -1104,7 +1069,9 @@ export function LoginPage() {
                 disabled={emailVerificationRequestLoading || emailVerificationConfirmLoading}
               >
                 {emailVerificationConfirmLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                {emailVerificationConfirmLoading ? '인증 확인 중...' : '인증 완료 후 로그인'}
+                {emailVerificationConfirmLoading
+                  ? t('auth.verification.confirming')
+                  : t('auth.verification.confirmAndLogin')}
               </Button>
             </div>
           </form>
