@@ -510,9 +510,18 @@ export function useVtkTimestepCache({
       const receivedTimesteps = uniqueSortedTimesteps(response.timesteps);
       const preferredTimestep = preferredTimestepAfterFieldChangeRef.current
         ?? currentTimestepRef.current;
-      const nextCurrentTimestep = !isComplete && preferredTimestep !== null
-        ? preferredTimestep
-        : pickAvailableTimestep(receivedTimesteps, preferredTimestep);
+      // A files page is only a partial view of the real timestep catalog. Do
+      // not promote its first label to the active frame: page ordering may put
+      // timestep 1 (or a much later label) ahead of timestep 0. Keeping the
+      // selection null leaves the Ground Plane in a pre-timestep state until
+      // the complete, sorted catalog can select its actual first label.
+      const nextCurrentTimestep = preferredTimestep !== null
+        ? isComplete
+          ? pickAvailableTimestep(receivedTimesteps, preferredTimestep)
+          : preferredTimestep
+        : isComplete
+          ? pickAvailableTimestep(receivedTimesteps, null)
+          : null;
       const nextTimesteps = (
         nextCurrentTimestep !== null && !receivedTimesteps.includes(nextCurrentTimestep)
       )

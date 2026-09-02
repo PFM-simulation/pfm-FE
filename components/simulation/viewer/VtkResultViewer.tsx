@@ -3,7 +3,6 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Camera,
   ChevronFirst,
   ChevronLast,
   Check,
@@ -146,7 +145,7 @@ import {
 const TIMESTEP_COMMIT_DEBOUNCE_MS = 450;
 const DEFAULT_VTK_TIMESTEP_JUMP_SIZE = 5;
 const WHITE_VIEWER_BACKGROUND_RGBA: [number, number, number, number] = [1, 1, 1, 1];
-const SCALAR_BAR_CONTRAST_BACKGROUND_COLOR = '#ffffff';
+const DEFAULT_VIEWER_BACKGROUND_COLOR = '#ffffff';
 const VTK_VIEWPORT_FIT_PADDING = 1.02;
 const DEFAULT_PROFILE_LINE_COLOR = '#f97316';
 const FALLBACK_PROFILE_LINE_RGB: [number, number, number] = [0.976, 0.451, 0.086];
@@ -256,7 +255,7 @@ const VTK_TOOL_HELP_CONTENT: Record<VtkToolHelpId, {
     title: 'Export 사용법',
     description: '현재 화면과 분석 결과를 파일로 저장합니다.',
     steps: [
-      'PNG는 흰색 배경 위의 현재 카메라 각도, zoom, 컬러맵, range가 반영된 화면을 저장합니다.',
+      'PNG는 현재 카메라 각도, zoom, 컬러맵, range, 배경색이 반영된 화면을 저장합니다.',
       'Scalar CSV는 현재 timestep point별 scalar 값을 저장합니다.',
       'Probe CSV는 마지막 probe 결과가 있을 때 활성화됩니다.',
       'Line CSV는 line profile 시작점과 끝점이 선택된 뒤 활성화됩니다.',
@@ -337,7 +336,7 @@ const VTK_TOOL_HELP_CONTENT_EN: typeof VTK_TOOL_HELP_CONTENT = {
     title: 'How to use Export',
     description: 'Saves the current view and analysis results to files.',
     steps: [
-      'PNG saves the current camera angle, zoom, color map, and range on a white background.',
+      'PNG saves the current camera angle, zoom, color map, range, and background color.',
       'Scalar CSV saves scalar values for each point in the current timestep.',
       'Probe CSV is enabled when the latest probe result exists.',
       'Line CSV is enabled after line profile start and end points are selected.',
@@ -361,6 +360,7 @@ export interface VtkResultViewerProps {
   preferExternalTools?: boolean;
   toolsPortalElement?: HTMLElement | null;
   timestepControlsPortalElement?: HTMLElement | null;
+  statusPortalElement?: HTMLElement | null;
   viewerChromePortalElement?: HTMLElement | null;
   showViewerChrome?: boolean;
   fillContainer?: boolean;
@@ -622,7 +622,7 @@ function findNearestTimestep(timesteps: number[], value: number | null): number 
 
 function getTimestepSliderPosition(timesteps: number[], value: number | null): number {
   if (timesteps.length === 0) return 0;
-  if (timesteps.length === 1) return 1;
+  if (timesteps.length === 1) return 0;
 
   const nearestTimestep = findNearestTimestep(timesteps, value);
   const timestepIndex = nearestTimestep === null
@@ -2638,6 +2638,7 @@ export function VtkResultViewer({
   preferExternalTools = false,
   toolsPortalElement = null,
   timestepControlsPortalElement = null,
+  statusPortalElement = null,
   viewerChromePortalElement,
   showViewerChrome = true,
   fillContainer = false,
@@ -2665,6 +2666,7 @@ export function VtkResultViewer({
   const onExternalLoadingErrorRef = useRef(onExternalLoadingError);
   // window.setTimeout 으로 등록하고 window.clearTimeout 으로 해제하므로 브라우저 타이머 id (number).
   const timestepCommitDebounceRef = useRef<number | null>(null);
+  const viewerBackgroundColorRef = useRef(DEFAULT_VIEWER_BACKGROUND_COLOR);
   const selectedRenderModeRef = useRef<VtkRenderMode>(DEFAULT_VTK_RENDER_MODE);
   const cameraAxisFrameRef = useRef<number | null>(null);
   const scalarBarLayoutRef = useRef(DEFAULT_VTK_COLOR_LEGEND_LAYOUT);
@@ -2681,6 +2683,7 @@ export function VtkResultViewer({
   const [isInitialGridVisible, setIsInitialGridVisible] = useState(() => initialGrid !== null);
   const [sceneReady, setSceneReady] = useState(false);
   const [selectedRenderMode, setSelectedRenderMode] = useState<VtkRenderMode>(DEFAULT_VTK_RENDER_MODE);
+  const [viewerBackgroundColor, setViewerBackgroundColor] = useState(DEFAULT_VIEWER_BACKGROUND_COLOR);
   const [activeToolHelp, setActiveToolHelp] = useState<VtkToolHelpId | null>(null);
   const [selectedColorMapId, setSelectedColorMapId] = useState(DEFAULT_VTK_COLOR_MAP_ID);
   const [scalarBarLayout, setScalarBarLayout] = useState(DEFAULT_VTK_COLOR_LEGEND_LAYOUT);
@@ -2845,7 +2848,14 @@ export function VtkResultViewer({
     currentSliderTimestep,
   );
   const timestepSliderMax = Math.max(1, cache.timesteps.length - 1);
-  const canUseTimeline = cache.timesteps.length > 0;
+  const hasTimesteps = cache.timesteps.length > 0;
+  const canNavigateTimeline = cache.timesteps.length > 1;
+  const currentTimestepIndex = cache.currentTimestep === null
+    ? -1
+    : cache.timesteps.indexOf(cache.currentTimestep);
+  const canMoveToPreviousTimestep = currentTimestepIndex > 0;
+  const canMoveToNextTimestep = currentTimestepIndex >= 0
+    && currentTimestepIndex < cache.timesteps.length - 1;
   const directTimestepMax = getDirectTimestepMax(cache.lastTimestep);
   const directTimestepInputMessages = useMemo(() => ({
     min: t('simulation2.viewerControl.timestepErrorMin'),
@@ -3311,7 +3321,13 @@ export function VtkResultViewer({
         if (cancelled || !container) return;
 
         const genericRenderWindow = runtime.vtkGenericRenderWindow.newInstance({
-          background: WHITE_VIEWER_BACKGROUND_RGBA,
+          background: [
+            ...parseHexColorToNormalizedRgb(
+              viewerBackgroundColorRef.current,
+              [1, 1, 1],
+            ),
+            1,
+          ],
         });
         genericRenderWindow.setContainer(container);
         const uninstallViewerInteractions = installVtkViewerInteractionController(
@@ -3340,7 +3356,7 @@ export function VtkResultViewer({
         const scalarBarActor = runtime.vtkScalarBarActor.newInstance();
         configureScalarBarActor(
           scalarBarActor,
-          SCALAR_BAR_CONTRAST_BACKGROUND_COLOR,
+          viewerBackgroundColorRef.current,
           scalarBarLayoutRef.current,
         );
 
@@ -3434,6 +3450,20 @@ export function VtkResultViewer({
       cleanupScene?.();
     };
   }, [scheduleCameraAxesUpdate]);
+
+  useEffect(() => {
+    viewerBackgroundColorRef.current = viewerBackgroundColor;
+
+    const scene = sceneRef.current;
+    if (!sceneReady || !scene) return;
+
+    scene.genericRenderWindow.getRenderer().setBackground(
+      ...parseHexColorToNormalizedRgb(viewerBackgroundColor, [1, 1, 1]),
+      1,
+    );
+    applyScalarBarTextStyle(scene.scalarBarActor, viewerBackgroundColor);
+    scene.genericRenderWindow.getRenderWindow().render();
+  }, [sceneReady, viewerBackgroundColor]);
 
   useEffect(() => {
     scalarBarLayoutRef.current = scalarBarLayout;
@@ -3717,7 +3747,7 @@ export function VtkResultViewer({
           title={timestepJumpSizeError ?? t('simulation2.vtk.timestepJumpSize')}
           inputMode="numeric"
           className="h-9 w-16 shrink-0 rounded-[var(--pfm-radius-control,8px)] px-2 text-xs font-mono [@media(pointer:coarse)]:h-11"
-          disabled={!canUseTimeline}
+          disabled={!hasTimesteps}
           onChange={event => {
             setTimestepJumpSizeDraft(event.target.value);
             if (timestepJumpSizeError) setTimestepJumpSizeError(null);
@@ -3738,7 +3768,7 @@ export function VtkResultViewer({
           label={t('simulation2.vtk.previous')}
           iconOnly
           title={t('simulation2.vtk.jumpBackward').replace('{step}', String(timestepJumpSize))}
-          disabled={!canUseTimeline}
+          disabled={!canMoveToPreviousTimestep}
           onClick={() => handleTimelineJump(-1)}
         />
         <LabeledToolbarButton
@@ -3747,7 +3777,7 @@ export function VtkResultViewer({
           label={t('simulation2.vtk.next')}
           iconOnly
           title={t('simulation2.vtk.jumpForward').replace('{step}', String(timestepJumpSize))}
-          disabled={!canUseTimeline}
+          disabled={!canMoveToNextTimestep}
           onClick={() => handleTimelineJump(1)}
         />
         {timestepJumpSizeError && (
@@ -3785,20 +3815,21 @@ export function VtkResultViewer({
   ]);
 
   const handleResetCamera = useCallback(() => {
+    viewPlaneRef.current = initialGridRef.current
+      ? resolveVtkGridViewPlane(initialGridRef.current)
+      : 'xz';
     applyCurrentViewPlane();
   }, [applyCurrentViewPlane]);
 
   const handleFitCamera = useCallback(() => {
     const scene = sceneRef.current;
     if (!scene) return;
-    if (lock2dView) {
-      orientCameraToViewPlane(scene.genericRenderWindow, viewPlaneRef.current);
-    } else {
-      fitCameraToScreen(scene.genericRenderWindow.getRenderer());
-    }
+    // Fit preserves the current view direction. Reset is the separate action
+    // that restores the configured default plane and camera orientation.
+    fitCameraToScreen(scene.genericRenderWindow.getRenderer());
     scene.genericRenderWindow.getRenderWindow().render();
     scheduleCameraAxesUpdate();
-  }, [lock2dView, scheduleCameraAxesUpdate]);
+  }, [scheduleCameraAxesUpdate]);
 
   const handleApplyManualRange = useCallback(() => {
     const min = parseFiniteNumber(manualRangeDraft.min);
@@ -3957,6 +3988,78 @@ export function VtkResultViewer({
     nextCustomStopIdRef.current = DEFAULT_CUSTOM_COLOR_STOPS.length;
   }, []);
 
+  const viewerStatusNode = (
+    <div
+      className={cn(
+        'text-xs text-[var(--pfm-text-muted,#5d6b7c)]',
+        statusPortalElement
+          ? 'grid gap-1.5 break-words leading-5'
+          : 'flex min-h-8 flex-nowrap items-center gap-4 overflow-x-auto overscroll-x-contain border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-3 py-1.5 [scrollbar-width:thin] max-sm:flex-wrap max-sm:gap-x-3 max-sm:gap-y-1 max-sm:overflow-x-hidden [@media(max-height:536px)]:hidden',
+      )}
+      data-testid="vtk-viewer-status"
+    >
+      <span>
+        {t('simulation2.vtk.statusTimestep')} {cache.currentTimestep ?? '-'}
+        {' · '}
+        {cache.totalTimesteps || 0} {t('simulation2.vtk.statusTimestepCount')}
+      </span>
+      {timestepInputError && (
+        <span
+          id={`${formControlIdPrefix}-timestep-input-error`}
+          role="alert"
+          className="font-medium text-destructive"
+        >
+          {timestepInputError}
+        </span>
+      )}
+      {renderedModel && (
+        <span title={formatPhysicalTimeTitle(renderedModel.physicalTime)}>
+          {t('simulation2.vtk.statusPhysicalTime')} {formatPhysicalTimeLabel(renderedModel.physicalTime)}
+        </span>
+      )}
+      <span>
+        {t('simulation2.vtk.statusCache')} {formatTimestepWindow(cache.cacheWindow)}
+        {' · '}
+        {t('simulation2.vtk.statusLoaded')} {cache.cachedTimesteps.length}/{cache.cacheWindow.length}
+      </span>
+      <span
+        data-testid="vtk-cache-metrics"
+        title={[
+          `${t('simulation2.vtk.statusCacheEntries')} ${cache.requestCacheStats.persistentEntryCount}`,
+          `${t('simulation2.vtk.statusCacheCleanupTarget')} ${formatCacheByteSize(cache.requestCacheStats.cleanupTargetByteSize)}`,
+          `${t('simulation2.vtk.statusCachePrefetchHits')} ${cache.requestCacheStats.prefetchHits}`,
+          `${t('simulation2.vtk.statusCachePrefetchMisses')} ${cache.requestCacheStats.prefetchMisses}`,
+          `${t('simulation2.vtk.statusCacheInFlightHits')} ${cache.requestCacheStats.inFlightHits}`,
+          `${t('simulation2.vtk.statusCacheEvictions')} ${cache.requestCacheStats.evictions}`,
+        ].join(' · ')}
+      >
+        {t('simulation2.vtk.statusCacheMemory')}{' '}
+        {cache.requestCacheStats.persistentAvailable
+          ? `${formatCacheByteSize(cache.requestCacheStats.persistentByteSize)}/${formatCacheByteSize(cache.requestCacheStats.persistentMaxByteSize)}`
+          : t('simulation2.vtk.statusCacheUnavailable')}
+        {' · '}
+        {t('simulation2.vtk.statusCacheHits')} {cache.requestCacheStats.hits}
+        {' / '}
+        {t('simulation2.vtk.statusCacheMisses')} {cache.requestCacheStats.misses}
+        {' '}
+        ({formatCacheHitRate(cache.requestCacheStats.hits, cache.requestCacheStats.misses)})
+      </span>
+      {renderedModel && (
+        <span>
+          {t('simulation2.vtk.statusPoints')} {renderedModel.pointCount.toLocaleString()}
+          {renderedModel.sampled ? ` / ${t('simulation2.vtk.statusSource')} ${renderedModel.sourcePointCount.toLocaleString()}` : ''}
+        </span>
+      )}
+      {renderedModel && (
+        <span>
+          {t('simulation2.vtk.statusRender')} {effectiveRenderModeLabel}
+          {selectedRenderMode !== effectiveRenderMode ? ` (${selectedRenderModeLabel} ${t('simulation2.vtk.statusRequested')})` : ''}
+          {renderedModel.surfaceCellCount > 0 ? ` · surface ${renderedModel.surfaceCellCount.toLocaleString()}` : ''}
+        </span>
+      )}
+    </div>
+  );
+
   const viewerChromeNode = showViewerChrome ? (
     <>
       <VtkViewerToolbar
@@ -4012,6 +4115,22 @@ export function VtkResultViewer({
                 </SelectContent>
               </Select>
 
+              <label
+                htmlFor={`${formControlIdPrefix}-background-color`}
+                className="flex h-9 shrink-0 items-center gap-1 rounded-[var(--pfm-radius-control,8px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-1 text-xs max-sm:h-11 [@media(pointer:coarse)]:h-11"
+                title={t('simulation2.vtk.background')}
+              >
+                <span className="sr-only">{t('simulation2.vtk.background')}</span>
+                <input
+                  id={`${formControlIdPrefix}-background-color`}
+                  name="viewerBackgroundColor"
+                  type="color"
+                  value={viewerBackgroundColor}
+                  aria-label={t('simulation2.vtk.background')}
+                  className="h-5 w-8 cursor-pointer rounded border border-input bg-transparent p-0"
+                  onChange={event => setViewerBackgroundColor(event.target.value)}
+                />
+              </label>
             </div>
 
             <div
@@ -4033,7 +4152,7 @@ export function VtkResultViewer({
                 step={1}
                 value={[currentSliderPosition]}
                 valueText={String(currentSliderTimestep ?? 0)}
-                disabled={!canUseTimeline}
+                disabled={!canNavigateTimeline}
                 onValueChange={value => setDraftTimestep(
                   getTimestepAtSliderPosition(cache.timesteps, value[0] ?? null),
                 )}
@@ -4058,7 +4177,7 @@ export function VtkResultViewer({
                   max={directTimestepMax ?? undefined}
                   placeholder={directTimestepMax === null ? '0' : `0-${directTimestepMax}`}
                   className="h-9 w-20 rounded-[var(--pfm-radius-control,8px)] px-2 text-xs font-mono max-sm:h-11 [@media(pointer:coarse)]:h-11"
-                  disabled={!canUseTimeline}
+                  disabled={!hasTimesteps}
                   onChange={event => {
                     setTimestepInputDraft(event.target.value);
                     if (timestepInputError) setTimestepInputError(null);
@@ -4077,7 +4196,7 @@ export function VtkResultViewer({
                   variant="outline"
                   className="w-12"
                   title={t('simulation2.vtk.moveToInputTimestep')}
-                  disabled={!canUseTimeline}
+                  disabled={!hasTimesteps}
                   onClick={handleDirectTimestepCommit}
                 />
               </div>
@@ -4086,7 +4205,7 @@ export function VtkResultViewer({
                 label={t('simulation2.vtk.previous')}
                 iconOnly
                 title={`-1 ${t('simulation2.viewerControl.timestep')}`}
-                disabled={!canUseTimeline}
+                disabled={!canMoveToPreviousTimestep}
                 onClick={() => handleTimelineMove(-1)}
               />
               <LabeledToolbarButton
@@ -4094,7 +4213,7 @@ export function VtkResultViewer({
                 label={t('simulation2.vtk.next')}
                 iconOnly
                 title={`+1 ${t('simulation2.viewerControl.timestep')}`}
-                disabled={!canUseTimeline}
+                disabled={!canMoveToNextTimestep}
                 onClick={() => handleTimelineMove(1)}
               />
             </div>
@@ -4122,12 +4241,6 @@ export function VtkResultViewer({
                 disabled={cache.metadataPending}
               />
               <LabeledToolbarButton
-                icon={<Camera className="h-4 w-4" />}
-                label="Top"
-                title={t('simulation2.vtk.topView')}
-                onClick={handleResetCamera}
-              />
-              <LabeledToolbarButton
                 icon={<Maximize className="h-4 w-4" />}
                 label={t('simulation2.vtk.fit')}
                 title={t('simulation2.vtk.fitToScreen')}
@@ -4144,7 +4257,7 @@ export function VtkResultViewer({
                 label={t('simulation2.vtk.lock2d')}
                 variant={lock2dView ? 'default' : 'ghost'}
                 className={cn(
-                  'w-16',
+                  'min-w-[5.5rem]',
                   lock2dView && 'bg-[var(--pfm-primary,#07539a)] text-white hover:bg-[var(--pfm-primary,#07539a)]/90',
                 )}
                 title={lock2dView ? t('simulation2.vtk.lock2dOnTitle') : t('simulation2.vtk.lock2dOffTitle')}
@@ -4155,6 +4268,7 @@ export function VtkResultViewer({
                 icon={<Download className="h-4 w-4" />}
                 label="PNG"
                 title={t('simulation2.vtk.savePng')}
+                disabled={!renderedModel}
                 onClick={handleDownloadPng}
               />
             </div>
@@ -4162,63 +4276,7 @@ export function VtkResultViewer({
         )}
       </VtkViewerToolbar>
 
-      <div className="flex min-h-8 flex-nowrap items-center gap-4 overflow-x-auto overscroll-x-contain border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-3 py-1.5 text-xs text-[var(--pfm-text-muted,#5d6b7c)] [scrollbar-width:thin] max-sm:flex-wrap max-sm:gap-x-3 max-sm:gap-y-1 max-sm:overflow-x-hidden [@media(max-height:536px)]:hidden">
-        <span>
-          {t('simulation2.vtk.statusTimestep')} {cache.currentTimestep ?? '-'}
-          {' · '}
-          {cache.totalTimesteps || 0} {t('simulation2.vtk.statusTimestepCount')}
-        </span>
-        {timestepInputError && (
-          <span
-            id={`${formControlIdPrefix}-timestep-input-error`}
-            role="alert"
-            className="font-medium text-destructive"
-          >
-            {timestepInputError}
-          </span>
-        )}
-        {renderedModel && (
-          <span title={formatPhysicalTimeTitle(renderedModel.physicalTime)}>
-            {t('simulation2.vtk.statusPhysicalTime')} {formatPhysicalTimeLabel(renderedModel.physicalTime)}
-          </span>
-        )}
-        <span>{t('simulation2.vtk.statusCache')} {formatTimestepWindow(cache.cacheWindow)} · {t('simulation2.vtk.statusLoaded')} {cache.cachedTimesteps.length}/{cache.cacheWindow.length}</span>
-        <span
-          data-testid="vtk-cache-metrics"
-          title={[
-            `${t('simulation2.vtk.statusCacheEntries')} ${cache.requestCacheStats.persistentEntryCount}`,
-            `${t('simulation2.vtk.statusCacheCleanupTarget')} ${formatCacheByteSize(cache.requestCacheStats.cleanupTargetByteSize)}`,
-            `${t('simulation2.vtk.statusCachePrefetchHits')} ${cache.requestCacheStats.prefetchHits}`,
-            `${t('simulation2.vtk.statusCachePrefetchMisses')} ${cache.requestCacheStats.prefetchMisses}`,
-            `${t('simulation2.vtk.statusCacheInFlightHits')} ${cache.requestCacheStats.inFlightHits}`,
-            `${t('simulation2.vtk.statusCacheEvictions')} ${cache.requestCacheStats.evictions}`,
-          ].join(' · ')}
-        >
-          {t('simulation2.vtk.statusCacheMemory')}{' '}
-          {cache.requestCacheStats.persistentAvailable
-            ? `${formatCacheByteSize(cache.requestCacheStats.persistentByteSize)}/${formatCacheByteSize(cache.requestCacheStats.persistentMaxByteSize)}`
-            : t('simulation2.vtk.statusCacheUnavailable')}
-          {' · '}
-          {t('simulation2.vtk.statusCacheHits')} {cache.requestCacheStats.hits}
-          {' / '}
-          {t('simulation2.vtk.statusCacheMisses')} {cache.requestCacheStats.misses}
-          {' '}
-          ({formatCacheHitRate(cache.requestCacheStats.hits, cache.requestCacheStats.misses)})
-        </span>
-        {renderedModel && (
-          <span>
-            {t('simulation2.vtk.statusPoints')} {renderedModel.pointCount.toLocaleString()}
-            {renderedModel.sampled ? ` / ${t('simulation2.vtk.statusSource')} ${renderedModel.sourcePointCount.toLocaleString()}` : ''}
-          </span>
-        )}
-        {renderedModel && (
-          <span>
-            {t('simulation2.vtk.statusRender')} {effectiveRenderModeLabel}
-            {selectedRenderMode !== effectiveRenderMode ? ` (${selectedRenderModeLabel} ${t('simulation2.vtk.statusRequested')})` : ''}
-            {renderedModel.surfaceCellCount > 0 ? ` · surface ${renderedModel.surfaceCellCount.toLocaleString()}` : ''}
-          </span>
-        )}
-      </div>
+      {!statusPortalElement && viewerStatusNode}
     </>
   ) : null;
 
@@ -4234,6 +4292,10 @@ export function VtkResultViewer({
 
       {showViewerChrome && timestepControlsPortalElement
         ? createPortal(timestepSkipControlsNode, timestepControlsPortalElement)
+        : null}
+
+      {showViewerChrome && statusPortalElement
+        ? createPortal(viewerStatusNode, statusPortalElement)
         : null}
 
       {showViewerChrome && (() => {
@@ -4964,7 +5026,14 @@ export function VtkResultViewer({
           <TabsContent value="export" className="mt-3">
             <AnalysisToolHeader helpId="export" label={t('simulation2.vtk.tabExport')} onOpen={setActiveToolHelp} />
             <div className={exportButtonGridClass}>
-              <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={handleDownloadPng}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 text-xs"
+                disabled={!renderedModel}
+                onClick={handleDownloadPng}
+              >
                 <Download className="mr-1 h-3.5 w-3.5" />
                 PNG
               </Button>
@@ -5065,10 +5134,11 @@ export function VtkResultViewer({
             data-vtk-scalar-range-min={renderedModel?.scalarRange?.[0] ?? undefined}
             data-vtk-scalar-range-max={renderedModel?.scalarRange?.[1] ?? undefined}
             className={cn(
-              'relative z-0 h-full w-full overflow-hidden bg-white',
+              'relative z-0 h-full w-full overflow-hidden',
               fillContainer ? 'min-h-0' : 'min-h-[420px]',
               lineProfileMode ? 'cursor-crosshair' : 'cursor-default',
             )}
+            style={{ backgroundColor: viewerBackgroundColor }}
             onClick={handleViewerClick}
             onDoubleClickCapture={requestLockedViewPlane}
             onPointerCancelCapture={requestLockedViewPlane}

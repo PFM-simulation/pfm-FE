@@ -11,6 +11,42 @@
   background: var(--pfm-surface, #fff);
 }
 
+.selectorPanel {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.selectorPanel .selectorGroup {
+  width: 100%;
+  align-items: stretch;
+  flex-direction: column;
+}
+
+.selectorPanel .trigger {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  min-height: 36px;
+}
+
+.selectorPanel .currentResult {
+  width: 100%;
+  max-width: 100%;
+}
+
+.selectorPanel .actionGroup {
+  width: 100%;
+  align-items: stretch;
+}
+
+.selectorPanel .actionButton,
+.selectorPanel .cancelButton {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
 .selectorGroup {
   display: flex;
   min-width: 0;

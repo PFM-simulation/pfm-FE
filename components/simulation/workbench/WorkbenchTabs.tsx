@@ -2,57 +2,50 @@
 
 import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { FolderSearch, MessageSquare, ScanSearch, ServerCog, SlidersHorizontal } from 'lucide-react';
+import { FolderSearch, MessageSquare, ServerCog, SlidersHorizontal } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { SimulationStatus } from '@/lib/api/simulations';
 import { SIMULATION_STATUS_COLOR_META } from './simulationStatusPresentation';
-import type { WorkbenchResultMode, WorkbenchTab } from './types';
+import type { WorkbenchTab } from './types';
 import styles from './WorkbenchTabs.module.css';
 
 interface WorkbenchTabsProps {
   activeTab: WorkbenchTab;
-  resultMode: WorkbenchResultMode;
   simulationStatus: SimulationStatus | null;
   onTabChange: (tab: WorkbenchTab) => void;
-  onResultModeChange: (mode: WorkbenchResultMode) => void;
   chatView: ReactNode;
   parameterView: ReactNode;
   visualizationView: ReactNode;
-  resultExplorerView: ReactNode;
   resultFooter: ReactNode;
   nodeMonitoringView?: ReactNode;
   showNodeMonitoringTab?: boolean;
+  navigationLeadingAction?: ReactNode;
+  navigationTrailingActions?: ReactNode;
 }
 
 export function WorkbenchTabs({
   activeTab,
-  resultMode,
   simulationStatus,
   onTabChange,
-  onResultModeChange,
   chatView,
   parameterView,
   visualizationView,
-  resultExplorerView,
   resultFooter,
   nodeMonitoringView = null,
   showNodeMonitoringTab = false,
+  navigationLeadingAction = null,
+  navigationTrailingActions = null,
 }: WorkbenchTabsProps) {
   const { t } = useOptionalLanguage();
   const visitedTabsRef = useRef<Set<WorkbenchTab>>(new Set(['chat']));
-  const visitedResultModesRef = useRef<Set<WorkbenchResultMode>>(new Set());
   const tabContentFrameRef = useRef<HTMLDivElement | null>(null);
-  const resultContentFrameRef = useRef<HTMLDivElement | null>(null);
   const chatTriggerRef = useRef<HTMLButtonElement | null>(null);
   const parametersTriggerRef = useRef<HTMLButtonElement | null>(null);
   const resultsTriggerRef = useRef<HTMLButtonElement | null>(null);
   const nodesTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const explorerTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const visualizationTriggerRef = useRef<HTMLButtonElement | null>(null);
   const previousActiveTabRef = useRef(activeTab);
-  const previousResultModeRef = useRef(resultMode);
   const restoreNodeMonitoringAfterCompactRef = useRef(false);
   const [tabOrientation, setTabOrientation] = useState<'horizontal' | 'vertical'>('horizontal');
   const resultsTabLabel = t('simulation2.tabs.run');
@@ -64,14 +57,10 @@ export function WorkbenchTabs({
     : resultsTabLabel;
 
   visitedTabsRef.current.add(activeTab);
-  if (activeTab === 'results') {
-    visitedResultModesRef.current.add(resultMode);
-  }
 
   useEffect(() => {
     const activeElement = document.activeElement;
     const primaryTabChanged = previousActiveTabRef.current !== activeTab;
-    const resultModeChanged = previousResultModeRef.current !== resultMode;
     const focusWasHidden = activeElement instanceof HTMLElement
       && !!activeElement.closest('[hidden], [data-state="inactive"]');
     const primaryTabTriggerHadFocus = activeElement === chatTriggerRef.current
@@ -96,18 +85,10 @@ export function WorkbenchTabs({
             ? resultsTriggerRef.current
             : nodesTriggerRef.current;
       trigger?.focus();
-    } else if (
-      resultModeChanged
-      && focusWasHidden
-      && activeElement instanceof HTMLElement
-      && resultContentFrameRef.current?.contains(activeElement)
-    ) {
-      (resultMode === 'explorer' ? explorerTriggerRef.current : visualizationTriggerRef.current)?.focus();
     }
 
     previousActiveTabRef.current = activeTab;
-    previousResultModeRef.current = resultMode;
-  }, [activeTab, resultMode]);
+  }, [activeTab]);
 
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return undefined;
@@ -158,62 +139,74 @@ export function WorkbenchTabs({
       className={styles.tabsRoot}
     >
       <div className={styles.navigation}>
-        <TabsList
-          className={styles.tabList}
-          data-tab-count={showNodeMonitoringTab ? '4' : '3'}
-          aria-label={t('simulation2.title')}
-        >
-          <TabsTrigger
-            ref={chatTriggerRef}
-            value="chat"
-            className={styles.tabTrigger}
-            aria-label={t('simulation2.tabs.chat')}
-            title={t('simulation2.tabs.chat')}
-          >
-            <MessageSquare className={styles.tabIcon} />
-            <span className={styles.tabLabel}>{t('simulation2.tabs.chat')}</span>
-          </TabsTrigger>
-          <TabsTrigger
-            ref={parametersTriggerRef}
-            value="parameters"
-            className={styles.tabTrigger}
-            aria-label={t('simulation2.tabs.parameters')}
-            title={t('simulation2.tabs.parameters')}
-          >
-            <SlidersHorizontal className={styles.tabIcon} />
-            <span className={styles.tabLabel}>{t('simulation2.tabs.parameters')}</span>
-          </TabsTrigger>
-          <TabsTrigger
-            ref={resultsTriggerRef}
-            value="results"
-            className={styles.tabTrigger}
-            aria-label={resultsTabAccessibleLabel}
-            title={resultsTabAccessibleLabel}
-          >
-            <FolderSearch className={styles.tabIcon} />
-            <span className="flex min-w-0 items-center gap-1.5">
-              <span className={styles.tabLabel}>{resultsTabLabel}</span>
-              {simulationStatus && (
-                <span
-                  className={`h-2 w-2 shrink-0 rounded-full ${SIMULATION_STATUS_COLOR_META[simulationStatus].dotClassName}`}
-                  aria-hidden="true"
-                />
-              )}
-            </span>
-          </TabsTrigger>
-          {showNodeMonitoringTab && (
-            <TabsTrigger
-              ref={nodesTriggerRef}
-              value="nodeMonitoring"
-              className={`${styles.tabTrigger} ${styles.advancedTab}`}
-              aria-label={t('simulation2.tabs.nodes')}
-              title={t('simulation2.tabs.nodes')}
-            >
-              <ServerCog className={styles.tabIcon} />
-              <span className={styles.tabLabel}>{t('simulation2.tabs.nodes')}</span>
-            </TabsTrigger>
+        <div className={styles.navigationPrimary}>
+          {navigationLeadingAction && (
+            <div className={styles.navigationLeadingAction}>
+              {navigationLeadingAction}
+            </div>
           )}
-        </TabsList>
+          <TabsList
+            className={styles.tabList}
+            data-tab-count={showNodeMonitoringTab ? '4' : '3'}
+            aria-label={t('simulation2.title')}
+          >
+            <TabsTrigger
+              ref={chatTriggerRef}
+              value="chat"
+              className={styles.tabTrigger}
+              aria-label={t('simulation2.tabs.chat')}
+              title={t('simulation2.tabs.chat')}
+            >
+              <MessageSquare className={styles.tabIcon} />
+              <span className={styles.tabLabel}>{t('simulation2.tabs.chat')}</span>
+            </TabsTrigger>
+            <TabsTrigger
+              ref={parametersTriggerRef}
+              value="parameters"
+              className={styles.tabTrigger}
+              aria-label={t('simulation2.tabs.parameters')}
+              title={t('simulation2.tabs.parameters')}
+            >
+              <SlidersHorizontal className={styles.tabIcon} />
+              <span className={styles.tabLabel}>{t('simulation2.tabs.parameters')}</span>
+            </TabsTrigger>
+            <TabsTrigger
+              ref={resultsTriggerRef}
+              value="results"
+              className={styles.tabTrigger}
+              aria-label={resultsTabAccessibleLabel}
+              title={resultsTabAccessibleLabel}
+            >
+              <FolderSearch className={styles.tabIcon} />
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span className={styles.tabLabel}>{resultsTabLabel}</span>
+                {simulationStatus && (
+                  <span
+                    className={`h-2 w-2 shrink-0 rounded-full ${SIMULATION_STATUS_COLOR_META[simulationStatus].dotClassName}`}
+                    aria-hidden="true"
+                  />
+                )}
+              </span>
+            </TabsTrigger>
+            {showNodeMonitoringTab && (
+              <TabsTrigger
+                ref={nodesTriggerRef}
+                value="nodeMonitoring"
+                className={`${styles.tabTrigger} ${styles.advancedTab}`}
+                aria-label={t('simulation2.tabs.nodes')}
+                title={t('simulation2.tabs.nodes')}
+              >
+                <ServerCog className={styles.tabIcon} />
+                <span className={styles.tabLabel}>{t('simulation2.tabs.nodes')}</span>
+              </TabsTrigger>
+            )}
+          </TabsList>
+        </div>
+        {navigationTrailingActions && (
+          <div className={styles.navigationTrailingActions}>
+            {navigationTrailingActions}
+          </div>
+        )}
       </div>
 
       <div ref={tabContentFrameRef} className={styles.tabContentFrame}>
@@ -237,45 +230,14 @@ export function WorkbenchTabs({
           className={styles.tabContent}
         >
           {visitedTabsRef.current.has('results') ? (
-            <Tabs
-              value={resultMode}
-              onValueChange={value => onResultModeChange(value as WorkbenchResultMode)}
-              data-result-mode={resultMode}
-              className={styles.resultTabs}
-            >
-              <div className={styles.resultNavigation}>
-                <TabsList
-                  className={styles.resultTabList}
-                  aria-label={t('simulation2.tabs.results')}
-                >
-                  <TabsTrigger ref={explorerTriggerRef} value="explorer" className={styles.resultTabTrigger}>
-                    <FolderSearch className={styles.resultTabIcon} />
-                    {t('simulation2.results.overview')}
-                  </TabsTrigger>
-                  <TabsTrigger ref={visualizationTriggerRef} value="visualization" className={styles.resultTabTrigger}>
-                    <ScanSearch className={styles.resultTabIcon} />
-                    {t('simulation2.tabs.visualization')}
-                  </TabsTrigger>
-                </TabsList>
-              </div>
-              <div ref={resultContentFrameRef} className={styles.resultContentFrame}>
-                <TabsContent
-                  value="explorer"
-                  forceMount={visitedResultModesRef.current.has('explorer') ? true : undefined}
-                  className={styles.resultTabContent}
-                >
-                  {visitedResultModesRef.current.has('explorer') ? resultExplorerView : null}
-                </TabsContent>
-                <TabsContent
-                  value="visualization"
-                  forceMount={visitedResultModesRef.current.has('visualization') ? true : undefined}
-                  className={styles.resultTabContent}
-                >
-                  {visitedResultModesRef.current.has('visualization') ? visualizationView : null}
-                </TabsContent>
+            <div className={styles.resultTabs}>
+              <div className={styles.resultContentFrame}>
+                <div className={styles.resultView}>
+                  {visualizationView}
+                </div>
               </div>
               {resultFooter}
-            </Tabs>
+            </div>
           ) : null}
         </TabsContent>
         {showNodeMonitoringTab && (

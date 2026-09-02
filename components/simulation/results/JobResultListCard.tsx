@@ -71,6 +71,8 @@ interface JobResultListCardProps {
   // true 면 Card / CardHeader / CardContent 래퍼 없이 본문만 렌더한다.
   // 통합 탭 카드 (WorkspaceTabsCard) 안에서 사용한다.
   bare?: boolean;
+  // 이미 표면을 가진 팝업 안에서는 내부 구획선을 중복하지 않는다.
+  borderless?: boolean;
 }
 
 export interface JobResultSyncFeedback {
@@ -138,6 +140,7 @@ function JobResultListCardContent({
   resultSyncFeedback = null,
   compact = false,
   bare = false,
+  borderless = false,
 }: JobResultListCardProps & { jobResults: SimulationJobResultsState }) {
   const { t } = useOptionalLanguage();
   const {
@@ -176,7 +179,9 @@ function JobResultListCardContent({
   // 어떤 시뮬레이션의 잡/결과를 보여주는지 명시. 길면 truncate.
   const simulationTitleRow = simulationId ? (
     <div
-      className="flex items-center gap-2 rounded-[var(--pfm-radius-control,8px)] border px-3 py-2"
+      className={`flex items-center gap-2 rounded-[var(--pfm-radius-control,8px)] px-3 py-2 ${
+        borderless ? '' : 'border'
+      }`}
       style={RESULT_SUBTLE_SURFACE_STYLE}
     >
       <FlaskConical className="h-4 w-4 flex-shrink-0 text-primary" />
@@ -277,7 +282,9 @@ function JobResultListCardContent({
               return (
                 <li
                   key={job.jobId}
-                  className="min-w-0 overflow-hidden rounded-[var(--pfm-radius-control,8px)] border"
+                  className={`min-w-0 overflow-hidden rounded-[var(--pfm-radius-control,8px)] ${
+                    borderless ? '' : 'border'
+                  }`}
                   style={isJobSelected
                     ? {
                         ...RESULT_SURFACE_STYLE,
@@ -339,7 +346,10 @@ function JobResultListCardContent({
                     </div>
                   </div>
 
-                  <div className="min-w-0 border-t px-2.5 py-1.5" style={RESULT_SUBTLE_SURFACE_STYLE}>
+                  <div
+                    className={`min-w-0 px-2.5 py-1.5 ${borderless ? '' : 'border-t'}`}
+                    style={RESULT_SUBTLE_SURFACE_STYLE}
+                  >
                     {result && resultMeta && ResultStatusIcon ? (
                       <button
                         type="button"

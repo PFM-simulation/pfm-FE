@@ -133,19 +133,28 @@ interface PfmMetricTileProps {
   value: ReactNode;
   title?: string;
   className?: string;
+  borderless?: boolean;
+  wrapValue?: boolean;
 }
 
-export function PfmMetricTile({ label, value, title, className = '' }: PfmMetricTileProps) {
+export function PfmMetricTile({
+  label,
+  value,
+  title,
+  className = '',
+  borderless = false,
+  wrapValue = false,
+}: PfmMetricTileProps) {
   return (
     <div
-      className={`min-w-0 rounded-[var(--pfm-radius-control,8px)] border px-3 py-2.5 ${className}`}
+      className={`min-w-0 rounded-[var(--pfm-radius-control,8px)] px-3 py-2.5 ${borderless ? '' : 'border'} ${className}`.trim()}
       style={RESULT_SUBTLE_SURFACE_STYLE}
     >
       <dt className="text-xs font-medium uppercase tracking-[0.08em] text-[var(--pfm-text-muted,#64748b)]">
         {label}
       </dt>
       <dd
-        className="mt-1 truncate text-[13px] font-medium text-[var(--pfm-text,#0f172a)]"
+        className={`mt-1 text-[13px] font-medium text-[var(--pfm-text,#0f172a)] ${wrapValue ? 'break-all whitespace-normal' : 'truncate'}`}
         title={title}
       >
         {value}

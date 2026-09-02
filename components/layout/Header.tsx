@@ -25,11 +25,11 @@ export function Header() {
 
   return (
     <header
-      className="sticky top-0 z-50 w-full border-b bg-background/80 backdrop-blur-xl supports-[backdrop-filter]:bg-background/80 transition-all duration-200"
+      className="sticky top-0 z-50 w-full border-b bg-white transition-all duration-200"
       data-site-header="true"
     >
       <div
-        className="container flex h-16 items-center px-4 sm:h-20 xl:px-8"
+        className="mx-auto flex h-[60px] w-full max-w-[1480px] items-center px-4 xl:px-8"
         data-pfm-global-header-primary="true"
       >
         <div className="flex shrink-0 items-center gap-4 sm:gap-8 min-[1280px]:gap-4 min-[1600px]:gap-8">
