@@ -7,7 +7,6 @@ import {
   GripHorizontal,
   GripVertical,
   Menu,
-  PanelLeftClose,
   PanelRightClose,
   PanelRightOpen,
 } from 'lucide-react';
@@ -1367,15 +1366,6 @@ export function PfmWorkbenchLayout({
 
   useApplyCssVariables(workbenchSectionRef, workbenchVariables);
 
-  const compactSidebarHeaderStyle = useMemo<CSSProperties | undefined>(() => {
-    if (!isCompactLayout || !compactSidebarToggleAnchor) return undefined;
-    return {
-      minHeight: Math.max(
-        52,
-        compactSidebarToggleAnchor.insetBlockStart + compactSidebarToggleAnchor.height + 8,
-      ),
-    };
-  }, [compactSidebarToggleAnchor, isCompactLayout]);
   const compactSidebarToggleStyle = useMemo<CSSProperties | undefined>(() => {
     if (!isCompactLayout || !compactSidebarToggleAnchor) return undefined;
     return {
@@ -1439,30 +1429,20 @@ export function PfmWorkbenchLayout({
                 ) sidebarCloseRef.current?.focus();
               }}
             >
-              <div
-                className={cn(styles.compactPanelHeader, styles.leftCompactPanelHeader)}
-                style={compactSidebarHeaderStyle}
-                aria-hidden={!isCompactLayout ? true : undefined}
+              <Button
+                ref={assignSidebarCloseRef}
+                type="button"
+                variant="ghost"
+                size="icon"
+                className={cn(styles.panelToggle, styles.sidebarCloseToggle)}
+                data-pfm-sidebar-toggle="drawer"
+                style={compactSidebarToggleStyle}
+                onClick={toggleSidebar}
+                title={t('simulation2.layout.leftClose')}
+                aria-label={t('simulation2.layout.leftClose')}
               >
-                <Button
-                  ref={assignSidebarCloseRef}
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className={styles.panelToggle}
-                  data-pfm-sidebar-toggle="drawer"
-                  style={compactSidebarToggleStyle}
-                  onClick={() => {
-                    setIsSidebarOpen(false);
-                    setIsSidebarManuallyOpened(false);
-                  }}
-                  title={t('simulation2.layout.leftClose')}
-                  aria-label={t('simulation2.layout.leftClose')}
-                  tabIndex={isCompactLayout ? 0 : -1}
-                >
-                  <PanelLeftClose className="h-4 w-4" />
-                </Button>
-              </div>
+                <Menu className="h-4 w-4" />
+              </Button>
               <div className={styles.panelBody}>{sidebar}</div>
               {isSidebarOpen && !isCompactLayout && (
                 <button
