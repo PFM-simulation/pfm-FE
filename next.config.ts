@@ -1,6 +1,11 @@
 import type { NextConfig } from 'next';
+import path from 'path';
 
 const nextConfig: NextConfig = {
+  // A separate package-lock.json exists in the user home directory. Without
+  // an explicit tracing root, Next.js treats the whole home directory as the
+  // workspace and can stall while starting the local development server.
+  outputFileTracingRoot: path.join(__dirname),
   images: {
     remotePatterns: [
       {

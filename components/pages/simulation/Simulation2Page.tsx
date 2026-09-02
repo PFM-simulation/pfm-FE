@@ -356,17 +356,14 @@ const INITIAL_WORKFLOW: WorkflowState = {
   warnings: [],
 };
 
-function pickLatestCompletedResult(
+function pickLatestVisualizationCandidateResult(
   results: ResultSummary[],
   expectedJobId: string | null = null,
 ): ResultSummary | null {
-  const completed = results.filter(result => (
-    result.status === 'completed'
-    && (!expectedJobId || result.jobId === expectedJobId)
-  ));
-  if (completed.length === 0) return null;
+  const candidates = results.filter(result => !expectedJobId || result.jobId === expectedJobId);
+  if (candidates.length === 0) return null;
 
-  return [...completed].sort((a, b) =>
+  return [...candidates].sort((a, b) =>
     new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   )[0];
 }
@@ -376,12 +373,12 @@ function pickResultTabVisualizationTarget(
   selectedResultId: string | null,
   visualizableResultId: string | null,
 ): ResultSummary | null {
-  const findCompletedResult = (resultId: string | null) => resultId
-    ? results.find(result => result.resultId === resultId && result.status === 'completed') ?? null
+  const findResult = (resultId: string | null) => resultId
+    ? results.find(result => result.resultId === resultId) ?? null
     : null;
 
-  return findCompletedResult(selectedResultId)
-    ?? findCompletedResult(visualizableResultId);
+  return findResult(selectedResultId)
+    ?? findResult(visualizableResultId);
 }
 
 function getVisualizationTargetKey(
@@ -838,7 +835,6 @@ export function Simulation2Page({
     );
 
     return (jobResults.results ?? [])
-      .filter(result => result.status === 'completed')
       .map(result => ({
         resultId: result.resultId,
         jobTitle: jobTitles.get(result.jobId) ?? t('simulation2.visualization.untitledJob'),
@@ -1366,7 +1362,7 @@ export function Simulation2Page({
         keepCheckingIfMissing?: boolean;
       } = {},
     ): string | null => {
-      const latestCompletedResult = pickLatestCompletedResult(
+      const latestVisualizationCandidate = pickLatestVisualizationCandidateResult(
         snapshot.items,
         expectedJobId,
       );
@@ -1388,8 +1384,8 @@ export function Simulation2Page({
         )
         ? {
             ...prev,
-            visualizableResultId: latestCompletedResult?.resultId ?? null,
-            visualizationAvailability: latestCompletedResult
+            visualizableResultId: latestVisualizationCandidate?.resultId ?? null,
+            visualizationAvailability: latestVisualizationCandidate
               ? 'available'
               : keepCheckingIfMissing
                 ? 'checking'
@@ -1397,7 +1393,7 @@ export function Simulation2Page({
           }
         : prev);
 
-      return latestCompletedResult?.resultId ?? null;
+      return latestVisualizationCandidate?.resultId ?? null;
     },
     [],
   );
@@ -2796,7 +2792,7 @@ export function Simulation2Page({
     void selectJobForCurrentSimulation(job.jobId, workflow.simulationId);
   }, [selectJobForCurrentSimulation, workflow.simulationId]);
 
-  // ---------- Open visualization for a completed result ----------
+  // ---------- Open visualization for a result with visualization files ----------
   // Result 탭 자동 로딩과 명시적 action은 같은 direct VTK 진입 경계를 사용한다.
   // 자동 로딩은 Result metadata와 field만 확인하고 viewer 하위 탭을 강제로 열지 않는다.
   const openResultVisualization = useCallback(async (
@@ -2804,7 +2800,6 @@ export function Simulation2Page({
     preferredFieldOverride?: string | null,
     options: OpenVisualizationOptions = {},
   ) => {
-    if (result.status !== 'completed') return;
     const actionGeneration = beginVisualizationAction();
     if (actionGeneration === null) return;
     const visualizationIdentity = sidebarWorkflowIdentityRef.current;
@@ -2868,10 +2863,9 @@ export function Simulation2Page({
 
   const handleOpenSelectedResultVisualization = useCallback(() => {
     if (!visualizationResultTargetId) return;
-    const targetResult = jobResultsRef.current.results?.find(result => (
-      result.resultId === visualizationResultTargetId
-      && result.status === 'completed'
-    )) ?? null;
+    const targetResult = jobResultsRef.current.results?.find(
+      result => result.resultId === visualizationResultTargetId,
+    ) ?? null;
     if (!targetResult) return;
 
     const preferredField = selectedResultSummary?.resultId === targetResult.resultId
@@ -2915,7 +2909,7 @@ export function Simulation2Page({
       return;
     }
 
-    const targetResult = pickLatestCompletedResult(resultSnapshot.items, request.jobId);
+    const targetResult = pickLatestVisualizationCandidateResult(resultSnapshot.items, request.jobId);
     if (!targetResult) {
       setSidebarVisualizationRequest(current => (
         current?.requestId === request.requestId ? null : current
