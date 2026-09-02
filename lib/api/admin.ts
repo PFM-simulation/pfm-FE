@@ -1,5 +1,4 @@
 import { apiRequest } from '../apiClient';
-import type { ApiRequestOptions } from '../apiClient';
 import type { UserRole, UserStatus } from './accountTypes';
 import {
   encodePathSegment,
@@ -67,7 +66,6 @@ export type {
 export type AccountRequestStatus = 'pending' | 'approved' | 'rejected';
 export type { UserRole, UserStatus } from './accountTypes';
 export type SyncOption = Required<Pick<SharedSyncOption, 'sync'>>;
-type AdminReadRequestOptions = Partial<Pick<ApiRequestOptions, 'signal' | 'timeoutMs'>>;
 
 export interface CurrentAccount {
   userId: string;
@@ -279,14 +277,8 @@ export function listAdminSimulations(
   );
 }
 
-export function getSimulation(
-  simulationId: string,
-  requestOptions: AdminReadRequestOptions = {},
-): Promise<SimulationDetail> {
-  return apiRequest<SimulationDetail>(
-    `/api/v1/simulations/${encodePathSegment(simulationId)}`,
-    requestOptions,
-  );
+export function getSimulation(simulationId: string): Promise<SimulationDetail> {
+  return apiRequest<SimulationDetail>(`/api/v1/simulations/${encodePathSegment(simulationId)}`);
 }
 
 export function getSimulationInputPreview(simulationId: string): Promise<InputPreview> {
@@ -296,33 +288,22 @@ export function getSimulationInputPreview(simulationId: string): Promise<InputPr
 export function listSimulationJobs(
   simulationId: string,
   options: SyncOption,
-  requestOptions: AdminReadRequestOptions = {},
 ): Promise<{ items: JobSummary[] }> {
   return apiRequest<{ items: JobSummary[] }>(
     withQuery(`/api/v1/simulations/${encodePathSegment(simulationId)}/jobs`, options),
-    requestOptions,
   );
 }
 
-export function getJob(
-  jobId: string,
-  options: SyncOption,
-  requestOptions: AdminReadRequestOptions = {},
-): Promise<JobDetail> {
-  return apiRequest<JobDetail>(
-    withQuery(`/api/v1/jobs/${encodePathSegment(jobId)}`, options),
-    requestOptions,
-  );
+export function getJob(jobId: string, options: SyncOption): Promise<JobDetail> {
+  return apiRequest<JobDetail>(withQuery(`/api/v1/jobs/${encodePathSegment(jobId)}`, options));
 }
 
 export function listJobEvents(
   jobId: string,
   options: SyncOption,
-  requestOptions: AdminReadRequestOptions = {},
 ): Promise<{ items: JobEvent[] }> {
   return apiRequest<{ items: JobEvent[] }>(
     withQuery(`/api/v1/jobs/${encodePathSegment(jobId)}/events`, options),
-    requestOptions,
   );
 }
 
@@ -332,9 +313,8 @@ export function cancelJob(jobId: string): Promise<CancelJobResponse> {
 
 export function listSimulationResults(
   simulationId: string,
-  requestOptions: AdminReadRequestOptions = {},
 ): Promise<{ items: ResultSummary[] }> {
-  return listSimulationResultsApi(simulationId, requestOptions);
+  return listSimulationResultsApi(simulationId);
 }
 
 export function getResult(resultId: string): Promise<ResultDetail> {
