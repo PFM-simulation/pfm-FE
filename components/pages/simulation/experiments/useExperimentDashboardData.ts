@@ -8,8 +8,8 @@ import {
   getSimulation,
   listAdminSimulations,
   listSimulationJobs,
+  type JobSummary,
 } from '@/lib/api/admin';
-import { isActiveJobStatus } from '@/lib/api/jobs';
 import {
   buildFeedbackFormQueryKeys,
   listAllFeedbackFormRows,
@@ -25,7 +25,6 @@ import {
   type ExperimentDashboardRow,
   type ExperimentEnrichmentStatus,
 } from './experimentDashboardHelpers';
-import { useExperimentSimulationEvents } from './useExperimentSimulationEvents';
 
 export const EXPERIMENT_DASHBOARD_PAGE_SIZE = 20;
 
@@ -74,30 +73,20 @@ export function useExperimentDashboardData({
   const jobQueries = useQueries({
     queries: summaries.map(summary => ({
       queryKey: buildAdminQueryKeys.jobs(summary.simulationId),
-      // HTTP owns initial, focus, and explicit refresh. Active changes are
-      // projected into this cache by the page-scoped Simulation event streams.
+      // This route is the Lab synchronization owner because it does not mount
+      // Simulation2's canonical Job monitor.
       queryFn: () => listSimulationJobs(summary.simulationId, { sync: true }),
       ...EXPERIMENT_MUTABLE_QUERY_OPTIONS,
       enabled: isAdmin,
+      refetchInterval: (queryState: { state: { data?: { items?: JobSummary[] } } }) => (
+        queryState.state.data?.items === undefined
+          || queryState.state.data.items.some(job => (
+            ['submitted', 'pending', 'running'].includes(job.status)
+          ))
+          ? 5_000
+          : false
+      ),
     })),
-  });
-
-  const liveSimulationIdsKey = JSON.stringify(summaries
-    .filter((summary, index) => {
-      const jobs = jobQueries[index]?.data?.items;
-      return jobs === undefined || jobs.some(job => isActiveJobStatus(job.status));
-    })
-    .map(summary => summary.simulationId));
-  const liveSimulationIds = useMemo(
-    () => JSON.parse(liveSimulationIdsKey) as string[],
-    [liveSimulationIdsKey],
-  );
-  const {
-    errorsBySimulationId: simulationEventErrors,
-    restartSubscriptions: restartSimulationEventSubscriptions,
-  } = useExperimentSimulationEvents({
-    enabled: isAdmin,
-    simulationIds: liveSimulationIds,
   });
 
   // Annotation mapping requires the complete form/row collections.
@@ -155,7 +144,7 @@ export function useExperimentDashboardData({
           : detailQuery?.data === undefined
             ? 'loading'
             : 'complete',
-        jobs: simulationEventErrors[summary.simulationId] || jobQuery?.isError
+        jobs: jobQuery?.isError
           ? 'error'
           : jobQuery?.data === undefined
             ? 'loading'
@@ -163,14 +152,7 @@ export function useExperimentDashboardData({
         annotation: annotationEnrichmentStatus,
       },
     };
-  }), [
-    annotationByJobId,
-    annotationEnrichmentStatus,
-    detailQueries,
-    jobQueries,
-    simulationEventErrors,
-    summaries,
-  ]);
+  }), [annotationByJobId, annotationEnrichmentStatus, detailQueries, jobQueries, summaries]);
 
   const summary = useMemo(() => summarizeExperimentDashboardRows(rows), [rows]);
   const isDashboardRefreshing = simulationsQuery.isFetching
@@ -179,13 +161,12 @@ export function useExperimentDashboardData({
     || formsQuery.isFetching
     || feedbackRowQueries.some(query => query.isFetching);
   const refreshAll = useCallback(async () => {
-    restartSimulationEventSubscriptions();
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: buildAdminQueryKeys.simulationsRoot() }),
       queryClient.invalidateQueries({ queryKey: buildAdminQueryKeys.jobsRoot() }),
       queryClient.invalidateQueries({ queryKey: buildFeedbackFormQueryKeys.root }),
     ]);
-  }, [queryClient, restartSimulationEventSubscriptions]);
+  }, [queryClient]);
 
   return {
     simulationsQuery,

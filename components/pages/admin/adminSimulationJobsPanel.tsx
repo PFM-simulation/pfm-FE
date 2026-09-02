@@ -29,7 +29,6 @@ import type {
   JobEvent,
   JobSummary,
 } from '@/lib/api/admin';
-import type { WebSocketConnectionState } from '@/lib/api/websocket';
 
 interface ListState<T> {
   data?: { items: T[] };
@@ -57,16 +56,12 @@ interface AdminSimulationJobsPanelProps {
   isSyncPending: boolean;
   jobEvents: ListState<JobEvent>;
   jobs: ListState<JobSummary>;
-  liveUpdates: {
-    connectionError: string | null;
-    connectionState: WebSocketConnectionState | 'idle';
-  };
   selectedJob: DetailState<JobDetail>;
   selectedJobId: string;
   selectedJobIsActive: boolean;
   selectedJobStatus?: string | null;
   syncJob: MutationErrorState;
-  onRefresh: () => void;
+  onCacheRefresh: () => void;
   onCancelJob: (jobId: string) => void;
   onSelectJob: (jobId: string) => void;
   onSyncJob: (jobId: string) => void;
@@ -93,24 +88,6 @@ function formatSnapshotJson(snapshot: Record<string, unknown> | null | undefined
     return JSON.stringify(snapshot, null, 2);
   } catch {
     return null;
-  }
-}
-
-function getLiveUpdateLabel(
-  connectionState: WebSocketConnectionState | 'idle',
-): string | null {
-  switch (connectionState) {
-    case 'connecting':
-      return 'WebSocket connecting';
-    case 'open':
-      return 'live WebSocket updates';
-    case 'reconnecting':
-      return 'WebSocket reconnecting';
-    case 'closed':
-    case 'failed':
-      return 'WebSocket unavailable';
-    case 'idle':
-      return null;
   }
 }
 
@@ -150,29 +127,23 @@ export function AdminSimulationJobsPanel({
   isSyncPending,
   jobEvents,
   jobs,
-  liveUpdates,
   selectedJob,
   selectedJobId,
   selectedJobIsActive,
   selectedJobStatus,
   syncJob,
-  onRefresh,
+  onCacheRefresh,
   onCancelJob,
   onSelectJob,
   onSyncJob,
 }: AdminSimulationJobsPanelProps) {
-  const liveUpdateLabel = getLiveUpdateLabel(liveUpdates.connectionState);
-
   return (
     <div className="space-y-4 rounded-md border p-3">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="font-medium">Jobs</p>
-            {liveUpdateLabel && <Badge variant="secondary">{liveUpdateLabel}</Badge>}
-          </div>
+          <p className="font-medium">Jobs</p>
           <p className="text-sm text-muted-foreground">
-            Initial and manual reads use HTTP. Active Job changes arrive through the Simulation WebSocket.
+            Cache-only reads use sync=false. Lab sync only runs from the Sync Lab button.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -180,10 +151,10 @@ export function AdminSimulationJobsPanel({
             variant="outline"
             size="sm"
             disabled={jobs.isFetching}
-            onClick={onRefresh}
+            onClick={onCacheRefresh}
           >
             <RefreshCw className="mr-2 h-4 w-4" />
-            Refresh Job Data
+            Cache Refresh
           </Button>
           <Button
             variant="outline"
@@ -287,14 +258,6 @@ export function AdminSimulationJobsPanel({
         </Table>
       </div>
 
-      {liveUpdates.connectionError && (
-        <Alert variant="destructive">
-          <AlertCircle className="h-4 w-4" />
-          <AlertTitle>Live Job updates failed</AlertTitle>
-          <AlertDescription>{liveUpdates.connectionError}</AlertDescription>
-        </Alert>
-      )}
-
       {selectedJobId ? (
         <div className="space-y-4 rounded-md border bg-muted/20 p-3">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
@@ -306,7 +269,9 @@ export function AdminSimulationJobsPanel({
                 buttonLabel="Copy job ID"
               />
             </div>
-            {!selectedJobIsActive && selectedJobStatus ? (
+            {selectedJobIsActive ? (
+              <Badge variant="secondary">cache-only polling every 10s</Badge>
+            ) : selectedJobStatus ? (
               <Badge variant="outline">terminal or idle</Badge>
             ) : null}
           </div>

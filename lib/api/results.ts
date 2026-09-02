@@ -1,4 +1,4 @@
-import { apiRequest, type ApiRequestOptions } from '../apiClient';
+import { apiRequest } from '../apiClient';
 import {
   encodePathSegment,
   withQuery,
@@ -36,8 +36,6 @@ export interface ListResultFieldFilesParams {
   toTimestep?: number;
   refresh?: boolean;
 }
-
-export type ResultReadRequestOptions = Partial<Pick<ApiRequestOptions, 'signal' | 'timeoutMs'>>;
 
 /**
  * direct VTK timesteps metadata 응답.
@@ -104,12 +102,8 @@ function buildResultFieldFilesQuery(params: ListResultFieldFilesParams) {
 
 export function listSimulationResults(
   simulationId: string,
-  requestOptions: ResultReadRequestOptions = {},
 ): Promise<{ items: ResultSummary[] }> {
-  return apiRequest<{ items: ResultSummary[] }>(
-    `/api/v1/simulations/${encodePathSegment(simulationId)}/results`,
-    requestOptions,
-  );
+  return apiRequest<{ items: ResultSummary[] }>(`/api/v1/simulations/${encodePathSegment(simulationId)}/results`);
 }
 
 export function getResult(resultId: string): Promise<ResultDetail> {

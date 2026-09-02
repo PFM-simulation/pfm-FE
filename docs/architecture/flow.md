@@ -394,7 +394,7 @@
 
 ### Experiment dashboard enrichment
 
-`/simulation2/experiments`의 `useExperimentDashboardData`는 최상위 Simulation query와 현재 page의 detail, Job, Feedback annotation query를 조립하고 `useExperimentSimulationEvents`는 page-scoped 구독 집합을 소유한다. 초기 실패와 마지막 성공 snapshot을 유지한 재조회 실패를 구분하고 각 source를 `loading|error|complete`로 보존하며, 확인되지 않은 Job을 미실행·실패로, Feedback을 미작성으로 추측하지 않는다. Outcome 집계는 Job enrichment가 `complete`인 row만 사용하고 불완전 row를 `unknown`으로 구분한다. Page는 반환된 row의 필터·표현·CSV intent를 담당하며, 필터된 row가 있고 최상위 목록에 오류가 없고 모든 enrichment가 `complete`이며 관련 query가 refetch 중이 아닐 때만 CSV 내보내기를 허용한다. Simulation/Job의 초기·명시적·focus snapshot은 HTTP가 담당하고, 현재 page에서 Job 목록이 아직 없거나 active Job이 있는 Simulation은 `pollIntervalSeconds=5`인 event WebSocket의 전체 snapshot을 적용한다. Terminal·page 변경·unmount는 해당 구독과 과거 stream 오류를 정리하고, active subscription의 stream 오류는 row의 Job enrichment 오류로 표시한다.
+`/simulation2/experiments`의 `useExperimentDashboardData`는 최상위 Simulation query와 현재 page의 detail, Job, Feedback annotation query를 조립한다. 초기 실패와 마지막 성공 snapshot을 유지한 재조회 실패를 구분하고 각 source를 `loading|error|complete`로 보존하며, 확인되지 않은 Job을 미실행·실패로, Feedback을 미작성으로 추측하지 않는다. Outcome 집계는 Job enrichment가 `complete`인 row만 사용하고 불완전 row를 `unknown`으로 구분한다. Page는 반환된 row의 필터·표현·CSV intent를 담당하며, 필터된 row가 있고 최상위 목록에 오류가 없고 모든 enrichment가 `complete`이며 관련 query가 refetch 중이 아닐 때만 CSV 내보내기를 허용한다. 이 화면의 cross-user Simulation 조회는 소유 Simulation event WebSocket의 권한 범위가 아니므로 기존 HTTP polling/query 정책을 유지한다.
 
 ## 14. 통합 관리자
 
@@ -409,9 +409,9 @@
 3. Overview는 system 상태를 HTTP로 조회하고 node count/CPU는 최초 HTTP snapshot 뒤 node monitor WebSocket으로 Query cache를 갱신한다. Requests/users/simulations 탭은 각 resource를 조회한다.
 4. Simulations tab은 `simulationId`가 없을 때 filter·페이지네이션과 Simulation 요약 목록만 전체 폭으로 표시한다.
 5. 목록의 상세 보기 action은 `simulationId`를 URL에 기록하면서 이전 `jobId`/`resultId`를 지우고, 선택 Simulation의 metadata·Jobs·Results를 읽기 전용 모달에서 표시한다. `simulationId`가 포함된 직접 URL 진입도 같은 모달을 연다.
-6. 상세 모달을 닫거나 선택 Simulation이 404이면 `simulationId`/`jobId`/`resultId`를 한 번에 지워 selection-scoped query와 WebSocket 구독을 중단한다. 별도의 modal-open boolean은 두지 않는다.
+6. 상세 모달을 닫거나 선택 Simulation이 404이면 `simulationId`/`jobId`/`resultId`를 한 번에 지워 selection-scoped query와 HTTP polling을 중단한다. 별도의 modal-open boolean은 두지 않는다.
 7. mutation 성공 시 canonical parent ID로 관련 query key를 invalidate/refetch한다. URL의 Job/Result가 선택된 상위 Simulation과 실제로 연결되지 않으면 선택을 지우고 read/write를 차단한다.
-8. 선택 Simulation의 초기 Job 목록 `sync=true`, 선택 Job detail/events `sync=false` snapshot을 읽은 뒤, Admin은 `pollIntervalSeconds=10`인 Simulation event WebSocket의 전체 Simulation/Job snapshot을 Query cache에 적용한다. 선택 Job 상태가 바뀌면 persisted events를 HTTP로 한 번 재조회하고 새 `resultReadyJobIds`는 Result 목록을 한 번 갱신한다. 수동 refresh와 visible/focus 복귀는 single-flight HTTP snapshot을 한 번 읽는다. Simulation/Job 선택 변경, terminal snapshot과 unmount는 구독을 정리한다. Terminal Job은 전용 async recovery가 events → pre-Result Job detail → Result domain → post-Result Job detail → parent Simulation → exact Job 목록을 await 순서로 수렴시킨다. Result가 아직 생성되지 않았으면 abort 가능한 3~30초 delay를 사이에 두되 요청을 겹치지 않고 최대 8회 또는 180초에서 종료한다.
+8. 선택한 cross-user active Job은 Admin HTTP monitor로 events `sync=true` → detail `sync=false`를 3초마다 순차 polling한다. 소유 Simulation WebSocket이 admin cross-user 권한을 보장하지 않으므로 이 예외를 유지한다. Terminal 전이는 Result domain → Job detail 재확인 → parent Simulation → exact Job 목록 순서까지 수렴시킨다.
 9. CMS/feedback tab은 기존 feature page를 embedded mode로 재사용한다.
 10. CMS members/alumni/pages/popups 목록은 초기 조회 실패와 기존 snapshot을 유지한 재조회 실패를 구분하고 수동 재시도를 제공한다. `useCmsRecordDelete`는 resource별 exact row의 pending ID와 ref lock을 소유해 반복 삭제와 편집·추가를 잠그고, 실패는 목록을 비우지 않고 별도 오류로 표시한다.
 11. `useAdminInputPreview`는 request ID와 현재 simulation ID를 함께 소유한다. A의 preview 요청 중 B로 선택이 바뀌거나 page가 unmount되면 A의 success/error ownership을 무효화하며, owner가 다른 mutation state와 preview snapshot도 새 선택에 노출하지 않는다.
@@ -426,7 +426,7 @@
 - Empty state: 각 panel이 성공한 빈 snapshot일 때만 독립 empty state를 표시한다.
 - Error state: auth, 초기 query, snapshot을 유지한 재조회, mutation 오류를 panel/guard 수준에서 구분한다. 명예교수 저장에서 page `404`가 반환되면 API server의 bootstrap 미적용 상태임을 EN/KO로 안내하며 입력값을 유지한다.
 - Permission: UI와 backend 모두 admin 검사; node/feedback의 `kmu_cmsl` 권한이 admin 전체 권한으로 확대되지 않는다.
-- Retry/recovery: 수동 refresh, Admin/Experiment Simulation WebSocket의 bounded reconnect, event-triggered one-shot HTTP 보강, terminal Result materialization의 bounded async recovery, mutation별 재시도.
+- Retry/recovery: 수동 refresh, 명시된 Admin/Experiment cross-user active Job HTTP polling 예외, mutation별 재시도.
 - Side effects: URL replace, query invalidation, PFM resource mutation.
 
 ## 15. 문의 폼과 외부 EmailJS
