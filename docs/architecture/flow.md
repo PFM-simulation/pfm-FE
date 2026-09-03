@@ -28,7 +28,7 @@
 - Error state: 조회 실패를 loading과 구분하고 기존 static shell을 유지한다. People 화면은 localized 독립 오류 상태를 표시한다.
 - Permission: public CMS read에는 bearer token을 보내지 않는다.
 - Retry/recovery: mutable CMS query는 stale time 0과 window-focus revalidation을 사용한다. Pagination consistency mismatch는 adapter 내부에서 한 번만 전체 재순회하고, `CMS_PAGINATION_INCOMPLETE` 뒤에는 bounded 전체 목록 query의 focus/reconnect/remount 자동 순회를 중단해 기존 snapshot을 유지한 채 오류 화면의 명시적 재조회만 제공한다.
-- Side effects: language 선택은 `app-language` localStorage와 `<html lang>`에 반영한다.
+- Side effects: website language control 또는 desktop/mobile 공통 Workbench 설정 modal의 language 선택은 `app-language` localStorage와 `<html lang>`에 즉시 반영한다.
 - Related API: `GET /api/v1/cms/{resourceName}`, `GET /api/v1/cms/{resourceName}/{contentId}`, `GET /api/v1/cms/pages`, `GET /api/v1/cms/pages/{pageKey}`, CMS asset content
 - Persistence: PFM API DB
 
@@ -520,6 +520,22 @@ EmailJS 설정·SDK 호출·provider 실패 매핑은 전용 client 경계에 �
 - Validation: 현재 단계 target과 click target의 일치 여부를 component에서 확인하고, spotlight 측정 결과는 tutorial viewport의 padding 안으로 제한한다.
 - Empty/error state: 외부 데이터가 없으므로 별도 loading/error state가 없다.
 - Side effects: dialog-local React state와 재사용한 production layout의 비영속 disclosure state만 변경. API, 인증, 실제 workflow, `localStorage`, `sessionStorage`, IndexedDB와 VTK cache 변경 없음.
+- Persistence: 없음.
+
+## 19. Mobile Workbench presentation
+
+- Actor: phone portrait 또는 낮은 phone landscape의 `/simulation2` 사용자
+- Preconditions: Desktop과 동일한 인증·workflow state. 별도 API 계약이나 mobile 전용 server state 없음
+
+1. Desktop top tab은 simulation 이름·현재 화면·Workspace·Context·More로 구성한 compact top bar와 safe-area 반영 bottom navigation으로 바뀐다.
+2. Workspace와 현재 탭의 우측 Context는 같은 content instance를 유지한 채 bottom sheet로 열리고 backdrop 또는 닫기 action으로 접힌다.
+3. Parameters는 Desktop 좌측 category rail 대신 현재 section button과 section 목록 bottom sheet를 사용하며 form은 한 열 전체 폭으로 흐른다.
+4. Run viewer는 field, 직접 timestep 숫자 입력/이동, refresh와 More만 기본 노출한다. 이전/다음과 fit/reset 등은 More를 펼쳤을 때 표시하고 Mobile에서는 timestep slider와 fullscreen action을 표시하지 않는다.
+5. Node Monitoring의 wide CPU table은 동일 DTO를 사용하는 node list로 바뀌며 CPU progress, available/usable core와 load average를 표시한다.
+6. Mobile Help는 기능 설명만 렌더링한다. Desktop tutorial component와 state는 mobile tree에서 생성하지 않는다.
+
+- Validation: 360/390/430px에서 horizontal overflow가 없어야 하고 bottom navigation은 workbench 하단에 맞아야 한다. 1440px 이상에서는 기존 top navigation, side rail, table, viewer toolbar와 tutorial 진입을 유지한다.
+- Side effects: media query에 따른 presentation 교체만 수행하며 API, workflow, cache와 browser setting 값을 변경하지 않는다.
 - Persistence: 없음.
 
 ## 공통 실패 처리 원칙

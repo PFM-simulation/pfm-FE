@@ -7,6 +7,7 @@ import type { VisualizationPreparationState } from '@/components/pages/simulatio
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
+import { useMobileWorkbenchPresentation } from './useMobileWorkbenchPresentation';
 import styles from './WorkbenchView.module.css';
 
 interface VisualizationWorkbenchViewProps {
@@ -28,6 +29,7 @@ export function VisualizationWorkbenchView({
 }: VisualizationWorkbenchViewProps) {
   const { t } = useOptionalLanguage();
   const { toast } = useToast();
+  const isMobilePresentation = useMobileWorkbenchPresentation() === true;
   const toggleFullscreen = async () => {
     try {
       await onToggleFullscreen();
@@ -55,7 +57,7 @@ export function VisualizationWorkbenchView({
       className={styles.visualizationView}
       data-fullscreen={isFullscreen ? 'true' : 'false'}
     >
-      {showVisualization ? (
+      {showVisualization && !isMobilePresentation ? (
         <div className={styles.fullscreenAction}>
           <Button
             type="button"

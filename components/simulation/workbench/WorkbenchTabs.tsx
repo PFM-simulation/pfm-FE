@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { FolderSearch, MessageSquare, ServerCog, SlidersHorizontal } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
@@ -22,6 +22,7 @@ interface WorkbenchTabsProps {
   resultFooter: ReactNode;
   nodeMonitoringView?: ReactNode;
   showNodeMonitoringTab?: boolean;
+  mobileTitle?: string | null;
   navigationLeadingAction?: ReactNode;
   navigationTrailingActions?: ReactNode;
 }
@@ -37,6 +38,7 @@ export function WorkbenchTabs({
   resultFooter,
   nodeMonitoringView = null,
   showNodeMonitoringTab = false,
+  mobileTitle = null,
   navigationLeadingAction = null,
   navigationTrailingActions = null,
 }: WorkbenchTabsProps) {
@@ -49,8 +51,14 @@ export function WorkbenchTabs({
   const nodesTriggerRef = useRef<HTMLButtonElement | null>(null);
   const previousActiveTabRef = useRef(activeTab);
   const restoreNodeMonitoringAfterCompactRef = useRef(false);
-  const [tabOrientation, setTabOrientation] = useState<'horizontal' | 'vertical'>('horizontal');
   const resultsTabLabel = t('simulation2.tabs.run');
+  const activeTabLabel = activeTab === 'chat'
+    ? t('simulation2.tabs.chat')
+    : activeTab === 'parameters'
+      ? t('simulation2.tabs.parameters')
+      : activeTab === 'nodeMonitoring'
+        ? t('simulation2.tabs.nodes')
+        : resultsTabLabel;
   const selectedSimulationStatusLabel = simulationStatus
     ? t(`simulation2.status.${simulationStatus}`)
     : null;
@@ -95,7 +103,7 @@ export function WorkbenchTabs({
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return undefined;
 
-    const mediaQuery = window.matchMedia('(max-width: 1279px)');
+    const mediaQuery = window.matchMedia('(min-width: 768px) and (max-width: 1279px)');
     const keepAdvancedTabsOutOfCompactNavigation = (isCompact: boolean) => {
       if (isCompact && activeTab === 'nodeMonitoring') {
         restoreNodeMonitoringAfterCompactRef.current = true;
@@ -122,35 +130,32 @@ export function WorkbenchTabs({
     return () => mediaQuery.removeEventListener('change', handleMediaChange);
   }, [activeTab, onTabChange, showNodeMonitoringTab]);
 
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return undefined;
-    const mediaQuery = window.matchMedia('(max-width: 932px) and (max-height: 536px) and (orientation: landscape)');
-    const syncOrientation = (matches: boolean) => setTabOrientation(matches ? 'vertical' : 'horizontal');
-    const handleMediaChange = (event: MediaQueryListEvent) => syncOrientation(event.matches);
-    syncOrientation(mediaQuery.matches);
-    mediaQuery.addEventListener('change', handleMediaChange);
-    return () => mediaQuery.removeEventListener('change', handleMediaChange);
-  }, []);
-
   return (
     <Tabs
       value={activeTab}
       onValueChange={value => onTabChange(value as WorkbenchTab)}
-      orientation={tabOrientation}
+      orientation="horizontal"
       data-active-tab={activeTab}
       data-visualization-fullscreen={isVisualizationFullscreen ? 'true' : 'false'}
       className={styles.tabsRoot}
     >
-      <div className={styles.navigation}>
+      <div className={styles.navigation} data-workbench-top-bar="true">
         <div className={styles.navigationPrimary}>
           {navigationLeadingAction && (
             <div className={styles.navigationLeadingAction}>
               {navigationLeadingAction}
             </div>
           )}
+          <div className={styles.mobileIdentity}>
+            <strong title={mobileTitle || t('simulation2.title')}>
+              {mobileTitle || t('simulation2.title')}
+            </strong>
+            <span>{activeTabLabel}</span>
+          </div>
           <TabsList
             className={styles.tabList}
             data-tab-count={showNodeMonitoringTab ? '4' : '3'}
+            data-workbench-bottom-navigation="true"
             aria-label={t('simulation2.title')}
           >
             <TabsTrigger

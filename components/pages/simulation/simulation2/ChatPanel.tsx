@@ -248,11 +248,11 @@ function ChatPanelHeader({
   };
 
   return (
-    <CardHeader className="shrink-0 border-b border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-4 py-3">
+    <CardHeader className="shrink-0 border-b border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-4 py-3 max-md:px-3 max-md:py-2">
       <div className="space-y-1">
         <div className="flex min-w-0 items-center justify-between gap-2">
           <CardTitle className="flex min-w-0 flex-1 items-center gap-2 text-sm">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--pfm-primary-soft,#eff6ff)]">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--pfm-primary-soft,#eff6ff)] max-md:hidden">
               <Bot className="h-4 w-4 text-primary" />
             </span>
             {isEditingTitle ? (
@@ -408,6 +408,7 @@ function AssistantMessageFeedbackControls({
   sessionId: string;
   messageId: string;
 }) {
+  const { t } = useOptionalLanguage();
   const [selectedFeedback, setSelectedFeedback] = useState<ChatMessageFeedbackType | null>(null);
   const [pendingFeedback, setPendingFeedback] = useState<ChatMessageFeedbackType | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -437,7 +438,7 @@ function AssistantMessageFeedbackControls({
           className="h-8 px-2 text-[11px] [@media(pointer:coarse)]:h-11"
           disabled={pendingFeedback !== null}
           aria-pressed={selectedFeedback === 'LIKE'}
-          title="AI 응답 좋아요"
+          title={t('simulation2.chat.feedbackLikeTitle')}
           onClick={() => void saveFeedback('LIKE')}
         >
           {pendingFeedback === 'LIKE' ? (
@@ -445,7 +446,7 @@ function AssistantMessageFeedbackControls({
           ) : (
             <ThumbsUp className="h-3 w-3" />
           )}
-          좋아요
+          {t('simulation2.chat.feedbackLike')}
         </Button>
         <Button
           type="button"
@@ -454,7 +455,7 @@ function AssistantMessageFeedbackControls({
           className="h-8 px-2 text-[11px] [@media(pointer:coarse)]:h-11"
           disabled={pendingFeedback !== null}
           aria-pressed={selectedFeedback === 'DISLIKE'}
-          title="AI 응답 싫어요"
+          title={t('simulation2.chat.feedbackDislikeTitle')}
           onClick={() => void saveFeedback('DISLIKE')}
         >
           {pendingFeedback === 'DISLIKE' ? (
@@ -462,7 +463,7 @@ function AssistantMessageFeedbackControls({
           ) : (
             <ThumbsDown className="h-3 w-3" />
           )}
-          싫어요
+          {t('simulation2.chat.feedbackDislike')}
         </Button>
       </div>
       {errorMessage && (
@@ -516,7 +517,7 @@ function ChatMessages({
         }
 
         return (
-          <div key={messageKey} className={`flex gap-3 ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+          <div key={messageKey} className={`flex gap-3 max-md:gap-2 ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}>
             {message.role === 'assistant' && (
               <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[var(--pfm-primary-soft,#eff6ff)]">
                 <Bot className="h-4 w-4 text-primary" />
@@ -525,9 +526,9 @@ function ChatMessages({
             <div className={`min-w-0 rounded-[var(--pfm-radius-panel,0.75rem)] px-4 py-3 ${
               message.role === 'user'
                 ? message.deliveryStatus === 'failed'
-                  ? 'max-w-[80%] border border-[color:color-mix(in_srgb,var(--pfm-status-danger,#b23b47)_35%,transparent)] bg-[var(--pfm-status-danger-soft,#fff0f1)] text-[var(--pfm-status-danger,#b23b47)]'
-                  : 'max-w-[80%] bg-[var(--pfm-primary,#1d4ed8)] text-white'
-                : 'max-w-[min(42rem,88%)] bg-[var(--pfm-surface-subtle,#f8fafc)] text-[var(--pfm-text,#0f172a)]'
+                  ? 'max-w-[80%] border border-[color:color-mix(in_srgb,var(--pfm-status-danger,#b23b47)_35%,transparent)] bg-[var(--pfm-status-danger-soft,#fff0f1)] text-[var(--pfm-status-danger,#b23b47)] max-md:max-w-[calc(100%-2.5rem)]'
+                  : 'max-w-[80%] bg-[var(--pfm-primary,#1d4ed8)] text-white max-md:max-w-[calc(100%-2.5rem)]'
+                : 'max-w-[min(42rem,88%)] bg-[var(--pfm-surface-subtle,#f8fafc)] text-[var(--pfm-text,#0f172a)] max-md:max-w-[calc(100%-2.5rem)]'
             }`}>
               {message.role === 'assistant' ? (
                 <MarkdownMessage content={messageText} className="max-md:text-[13px] [overflow-wrap:anywhere]" />
@@ -597,15 +598,17 @@ function ChatMessages({
 }
 
 function AssistantPendingMessage() {
+  const { t } = useOptionalLanguage();
+
   return (
-    <div className="flex justify-start gap-3" role="status" aria-live="polite">
+    <div className="flex justify-start gap-3 max-md:gap-2" role="status" aria-live="polite">
       <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[var(--pfm-primary-soft,#eff6ff)]">
         <Bot className="h-4 w-4 text-primary" />
       </div>
-      <div className="max-w-[min(42rem,88%)] rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-4 py-3">
+      <div className="max-w-[min(42rem,88%)] rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-4 py-3 max-md:max-w-[calc(100%-2.5rem)]">
         <div className="flex items-center gap-2 text-[13px] text-[var(--pfm-text-muted,#64748b)]">
           <Loader2 className="h-3.5 w-3.5 flex-shrink-0 animate-spin text-primary motion-reduce:animate-none" />
-          <span className="break-words">챗봇이 답변을 생성중입니다.</span>
+          <span className="break-words">{t('simulation2.chat.assistantPending')}</span>
         </div>
       </div>
     </div>

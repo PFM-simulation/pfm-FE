@@ -32,6 +32,7 @@ import {
   type ParameterCategoryId,
   UNCATEGORIZED_PARAMETER_CATEGORY_ID,
 } from './parameterCategories';
+import { ParameterSectionSelector } from './ParameterSectionSelector';
 import styles from './ParameterSectionTabs.module.css';
 
 const PHASE_COUNT_INPUT_NAME = 'NPHAT';
@@ -190,72 +191,80 @@ export function ParameterSectionTabs({
   };
 
   return (
-    <div
-      className={styles.navigation}
-      data-collapsed={collapsed ? 'true' : 'false'}
-      data-orientation="vertical"
-    >
-      <div className={styles.collapseControl}>
-        <button
-          type="button"
-          className={styles.collapseToggle}
-          title={collapsed
-            ? t('simulation2.parameters.navigationExpand')
-            : t('simulation2.parameters.navigationCollapse')}
-          aria-label={collapsed
-            ? t('simulation2.parameters.navigationExpand')
-            : t('simulation2.parameters.navigationCollapse')}
-          aria-controls={`${idPrefix}-section-tabs`}
-          aria-expanded={!collapsed}
-          onClick={() => onCollapsedChange(!collapsed)}
-        >
-          {collapsed
-            ? <ChevronsRight className={styles.collapseToggleIcon} aria-hidden="true" />
-            : <ChevronsLeft className={styles.collapseToggleIcon} aria-hidden="true" />}
-        </button>
-      </div>
+    <>
       <div
-        id={`${idPrefix}-section-tabs`}
-        role="tablist"
-        aria-label={ariaLabel}
-        aria-orientation="vertical"
-        className={styles.tabList}
+        className={`${styles.navigation} ${styles.desktopNavigation}`}
+        data-desktop-parameter-section-navigation="true"
+        data-collapsed={collapsed ? 'true' : 'false'}
+        data-orientation="vertical"
       >
-        {sections.map((section, index) => {
-          const isActive = section.id === activeSectionId;
-          const SectionIcon = PARAMETER_SECTION_ICON_DICTIONARY.get(section.id) ?? CircleHelp;
+        <div className={styles.collapseControl}>
+          <button
+            type="button"
+            className={styles.collapseToggle}
+            title={collapsed
+              ? t('simulation2.parameters.navigationExpand')
+              : t('simulation2.parameters.navigationCollapse')}
+            aria-label={collapsed
+              ? t('simulation2.parameters.navigationExpand')
+              : t('simulation2.parameters.navigationCollapse')}
+            aria-controls={`${idPrefix}-section-tabs`}
+            aria-expanded={!collapsed}
+            onClick={() => onCollapsedChange(!collapsed)}
+          >
+            {collapsed
+              ? <ChevronsRight className={styles.collapseToggleIcon} aria-hidden="true" />
+              : <ChevronsLeft className={styles.collapseToggleIcon} aria-hidden="true" />}
+          </button>
+        </div>
+        <div
+          id={`${idPrefix}-section-tabs`}
+          role="tablist"
+          aria-label={ariaLabel}
+          aria-orientation="vertical"
+          className={styles.tabList}
+        >
+          {sections.map((section, index) => {
+            const isActive = section.id === activeSectionId;
+            const SectionIcon = PARAMETER_SECTION_ICON_DICTIONARY.get(section.id) ?? CircleHelp;
 
-          return (
-            <button
-              key={section.id}
-              ref={(element) => {
-                if (element) {
-                  tabRefs.current.set(section.id, element);
-                } else {
-                  tabRefs.current.delete(section.id);
-                }
-              }}
-              id={getParameterSectionTabId(idPrefix, section.id)}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              aria-controls={getParameterSectionPanelId(idPrefix, section.id)}
-              aria-label={section.label}
-              tabIndex={isActive ? 0 : -1}
-              title={section.label}
-              className={styles.tabTrigger}
-              onClick={() => onSectionChange(section.id)}
-              onKeyDown={event => handleTabKeyDown(event, index)}
-            >
-              <SectionIcon
-                className={styles.tabIcon}
-                aria-hidden="true"
-              />
-              <span className={styles.tabLabel}>{section.label}</span>
-            </button>
-          );
-        })}
+            return (
+              <button
+                key={section.id}
+                ref={(element) => {
+                  if (element) {
+                    tabRefs.current.set(section.id, element);
+                  } else {
+                    tabRefs.current.delete(section.id);
+                  }
+                }}
+                id={getParameterSectionTabId(idPrefix, section.id)}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                aria-controls={getParameterSectionPanelId(idPrefix, section.id)}
+                aria-label={section.label}
+                tabIndex={isActive ? 0 : -1}
+                title={section.label}
+                className={styles.tabTrigger}
+                onClick={() => onSectionChange(section.id)}
+                onKeyDown={event => handleTabKeyDown(event, index)}
+              >
+                <SectionIcon
+                  className={styles.tabIcon}
+                  aria-hidden="true"
+                />
+                <span className={styles.tabLabel}>{section.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
-    </div>
+      <ParameterSectionSelector
+        sections={sections}
+        activeSectionId={activeSectionId}
+        onSectionChange={onSectionChange}
+      />
+    </>
   );
 }

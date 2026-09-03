@@ -107,7 +107,7 @@ export function WorkbenchSettingsDialog({
   onVtkRenderingBackendChange,
   onVtkRenderResolutionScaleChange,
 }: WorkbenchSettingsDialogProps) {
-  const { t } = useOptionalLanguage();
+  const { language, setLanguage, t } = useOptionalLanguage();
   const [open, setOpen] = useState(false);
 
   return (
@@ -132,7 +132,41 @@ export function WorkbenchSettingsDialog({
         </DialogHeader>
 
         <div className="min-h-0 space-y-6 overflow-y-auto overscroll-contain px-6 py-5">
-          <section className="space-y-3" aria-labelledby="workbench-shortcuts-title">
+          <section className="space-y-3" aria-labelledby="workbench-language-title">
+            <div className="space-y-1">
+              <h3 id="workbench-language-title" className="text-sm font-semibold text-[var(--pfm-text,#132238)]">
+                {t('simulation2.settings.languageTitle')}
+              </h3>
+              <p className="text-xs leading-5 text-[var(--pfm-text-muted,#5d6b7c)]">
+                {t('simulation2.settings.languageDescription')}
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+              <label className="text-sm text-[var(--pfm-text,#132238)]" htmlFor="workbench-language">
+                {t('simulation2.settings.languageLabel')}
+              </label>
+              <Select
+                value={language}
+                onValueChange={value => {
+                  if (value === 'en' || value === 'ko') setLanguage(value);
+                }}
+              >
+                <SelectTrigger
+                  id="workbench-language"
+                  className="h-9 w-full border-[var(--pfm-border,#d9e2ec)] text-xs sm:w-48"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ko">{t('simulation2.settings.languageKorean')}</SelectItem>
+                  <SelectItem value="en">{t('simulation2.settings.languageEnglish')}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </section>
+
+          <section className="space-y-3 border-t border-[var(--pfm-border-strong,#cbd5e1)] pt-5" aria-labelledby="workbench-shortcuts-title">
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0 space-y-1">
                 <h3 id="workbench-shortcuts-title" className="text-sm font-semibold text-[var(--pfm-text,#132238)]">

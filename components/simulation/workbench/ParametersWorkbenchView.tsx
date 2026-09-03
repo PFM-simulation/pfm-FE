@@ -56,13 +56,13 @@ export function ParametersWorkbenchView({
         {hasParameters ? (
           <div
             className={cn(
-              'grid h-full min-h-0 min-w-0 grid-rows-1 bg-[var(--pfm-surface,#fff)]',
+              'grid h-full min-h-0 min-w-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] bg-[var(--pfm-surface,#fff)] md:grid-rows-1',
               isParameterNavigationCollapsed
-                ? 'grid-cols-[3.75rem_minmax(0,1fr)]'
-                : 'grid-cols-[9rem_minmax(0,1fr)]',
+                ? 'md:grid-cols-[3.75rem_minmax(0,1fr)]'
+                : 'md:grid-cols-[9rem_minmax(0,1fr)]',
             )}
           >
-            <aside className="min-h-0 overflow-hidden border-r border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)]">
+            <aside className="min-h-0 overflow-hidden border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] md:border-b-0 md:border-r">
               {parameterNavigation({
                 collapsed: isParameterNavigationCollapsed,
                 onCollapsedChange: setIsParameterNavigationCollapsed,

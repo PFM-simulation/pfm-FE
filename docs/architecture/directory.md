@@ -134,7 +134,10 @@
 | `components/simulation/workbench/useWorkbenchSettings.ts` | browser-local 설정 hydration과 단축키·renderer·geometry·resolution·IndexedDB 상한·cache policy의 즉시 반영/저장을 조정하는 React hook |
 | `components/simulation/workbench/useWorkbenchKeyboardShortcuts.ts` | 편집 가능한 control과 modal을 제외한 `Alt+숫자` primary tab shortcut listener |
 | `components/simulation/workbench/WorkbenchSettingsDialog.tsx` | 상단 설정 icon과 고정 header/footer·scrollable body를 사용하는 shortcut/rendering/IndexedDB cache 설정 modal |
-| `components/simulation/workbench/WorkbenchHelpMenu.tsx` | 상단 도움말 dropdown과 설명·튜토리얼 dialog 진입점 |
+| `components/simulation/workbench/WorkbenchHelpMenu.tsx` | Desktop 설명·튜토리얼 dropdown과 Mobile 설명 전용 진입점 |
+| `components/simulation/workbench/MobileWorkbenchToolbarMenu.tsx` | Mobile top bar 보조 action을 기존 node 그대로 표시하는 More bottom sheet |
+| `components/simulation/workbench/useMobileWorkbenchPresentation.ts` | workbench phone portrait·낮은 landscape 공통 media query hook |
+| `components/pages/simulation/simulation2/ParameterSectionSelector.tsx` | Desktop parameter rail과 동일 section state를 사용하는 Mobile bottom sheet selector |
 | `components/simulation/workbench/WorkbenchHelpDescriptionDialog.tsx` | 실제 상태를 변경하지 않는 PFM 기능 설명 modal |
 | `components/simulation/workbench/WorkbenchTutorialDialog.tsx` | production Workbench presentation 위에서 진행하는 mock LLM·파라미터·실행·시각화·분석 연습 상태와 상세 안내; overlay/spotlight만 같은 이름의 CSS Module이 소유 |
 | `components/simulation/workbench/WorkbenchTutorialMockSurface.tsx` | production layout/tab/chat/parameter/viewer/context/log component를 실제 화면과 같은 구조로 조립하고 영속화 없는 mock data·callback을 주입하는 튜토리얼 surface |

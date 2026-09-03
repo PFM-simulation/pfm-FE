@@ -128,6 +128,35 @@ function NodeUsageRow({ node, locale }: { node: NodeCpuUsageItem; locale: string
   );
 }
 
+function MobileNodeUsageItem({ node, locale }: { node: NodeCpuUsageItem; locale: string }) {
+  const { t } = useOptionalLanguage();
+  const usageValue = typeof node.cpuUsagePercent === 'number'
+    ? Math.min(100, Math.max(0, node.cpuUsagePercent))
+    : 0;
+
+  return (
+    <article className="border-b border-border px-3 py-3 last:border-b-0">
+      <div className="flex items-center justify-between gap-3">
+        <strong className="min-w-0 truncate font-mono text-sm">{node.node}</strong>
+        <Badge variant={getUsageBadgeVariant(node.cpuUsagePercent)} className="shrink-0 tabular-nums">
+          {typeof node.cpuUsagePercent === 'number' ? `${formatNumber(node.cpuUsagePercent, locale)}%` : '-'}
+        </Badge>
+      </div>
+      <Progress value={usageValue} className="mt-2 h-2" />
+      <div className="mt-2 flex items-center justify-between gap-3 text-xs text-muted-foreground">
+        <span>
+          {formatInteger(node.availableCpuSlots, locale)} / {formatInteger(node.usableCpus, locale)} {t('nodeMonitoring.available')}
+        </span>
+        <span className="shrink-0 tabular-nums">
+          {t('nodeMonitoring.load1m')} {formatNumber(node.loadAverage1m, locale)}
+          {' · '}{formatNumber(node.loadAverage5m, locale)}
+          {' · '}{formatNumber(node.loadAverage15m, locale)}
+        </span>
+      </div>
+    </article>
+  );
+}
+
 export function NodeMonitoringSummaryPanel({
   count,
   cpuUsage,
@@ -271,12 +300,12 @@ export function NodeCpuUsagePanel({ cpuUsage }: NodeCpuUsagePanelProps) {
         <NodeMonitoringError error={cpuUsage.error} title={t('nodeMonitoring.cpuError')} />
       )}
 
-      <Card>
-        <CardHeader className="pb-1 md:pb-1">
-          <CardTitle>{t('nodeMonitoring.cpuUsageTitle')}</CardTitle>
+      <Card className="overflow-hidden max-md:rounded-none max-md:border-x-0">
+        <CardHeader className="pb-1 max-md:p-3 max-md:pb-2 md:pb-1">
+          <CardTitle className="text-base md:text-2xl">{t('nodeMonitoring.cpuUsageTitle')}</CardTitle>
         </CardHeader>
-        <CardContent className="pt-0 md:pt-0">
-          <div className="overflow-x-auto">
+        <CardContent className="p-0 md:px-6 md:pb-6 md:pt-0">
+          <div className="hidden overflow-x-auto md:block">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -311,6 +340,21 @@ export function NodeCpuUsagePanel({ cpuUsage }: NodeCpuUsagePanelProps) {
                 )}
               </TableBody>
             </Table>
+          </div>
+          <div className="divide-y-0 md:hidden" data-mobile-node-list="true">
+            {cpuUsage.isLoading ? (
+              <p className="px-3 py-10 text-center text-sm text-muted-foreground">
+                {t('nodeMonitoring.loading')}
+              </p>
+            ) : nodeRows.length ? (
+              nodeRows.map(node => (
+                <MobileNodeUsageItem key={node.node} node={node} locale={locale} />
+              ))
+            ) : (
+              <p className="px-3 py-10 text-center text-sm text-muted-foreground">
+                {t('nodeMonitoring.empty')}
+              </p>
+            )}
           </div>
         </CardContent>
       </Card>
