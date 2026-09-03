@@ -121,13 +121,13 @@ function TutorialWorkspaceSidebar({ onSessionSelect }: { onSessionSelect: () => 
             >
               <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--pfm-status-success,#166a4f)]" aria-hidden="true" />
               <span className="min-w-0 flex-1 truncate">{t('simulation2.help.tutorial.mockSession')}</span>
-              <span className="shrink-0 text-xs text-[var(--pfm-text-muted,#64748b)]">now</span>
+              <span className="shrink-0 text-xs text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.help.tutorial.mockNow')}</span>
             </button>
           </div>
           <div className="ml-10 border-l border-[var(--pfm-border,#e2e8f0)] pl-2">
             <div className="flex min-h-10 items-center justify-between gap-2 rounded-[var(--pfm-radius-control,0.5rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-2 text-[13px]">
               <span className="truncate">PFM-873K</span>
-              <span className="text-[11px] text-[var(--pfm-status-success,#166a4f)]">draft</span>
+              <span className="text-[11px] text-[var(--pfm-status-success,#166a4f)]">{t('simulation2.help.tutorial.mockDraftShort')}</span>
             </div>
           </div>
           <div className="flex min-h-11 items-center gap-2 rounded-[var(--pfm-radius-control,0.5rem)] px-11 text-[13px] text-[var(--pfm-text-muted,#64748b)]">
@@ -153,7 +153,7 @@ function TutorialParameterPanel({
       <section>
         <div className={parameterStyles.sectionHeader}>
           <h2 className={parameterStyles.sectionHeaderTitle}>{t('simulation2.help.tutorial.mockBasicConditions')}</h2>
-          <span className={parameterStyles.sectionHeaderMeta}>3 fields</span>
+          <span className={parameterStyles.sectionHeaderMeta}>{t('simulation2.help.tutorial.mockFieldCount')}</span>
         </div>
         <div className={parameterStyles.parameterBody}>
           <div className={parameterStyles.catalogParameterGrid}>
@@ -234,7 +234,7 @@ function TutorialVisualizationContext({
       >
         <dl className="space-y-2 text-xs">
           <div><dt className="text-[var(--pfm-text-muted,#64748b)]">Result UUID</dt><dd className="font-mono">tutorial-result-01</dd></div>
-          <div><dt className="text-[var(--pfm-text-muted,#64748b)]">Status</dt><dd>completed</dd></div>
+          <div><dt className="text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.help.tutorial.mockStatus')}</dt><dd>{t('simulation2.status.completed')}</dd></div>
         </dl>
       </ContextInformationDisclosure>
       <div className="min-h-0 flex-1 overflow-auto">
@@ -250,7 +250,7 @@ function TutorialVisualizationContext({
               <h4 className="text-xs font-semibold">{t('simulation2.context.fieldSelection')}</h4>
               <Select defaultValue="phase-field">
                 <SelectTrigger className="h-9 w-full text-xs"><SelectValue /></SelectTrigger>
-                <SelectContent><SelectItem value="phase-field">Phase field</SelectItem></SelectContent>
+                <SelectContent><SelectItem value="phase-field">{t('simulation2.help.tutorial.mockPhaseField')}</SelectItem></SelectContent>
               </Select>
             </div>
             <div className="space-y-2 border-t border-[var(--pfm-border-strong,#cbd5e1)] pt-5">
@@ -306,13 +306,13 @@ function TutorialViewer({
           <>
             <Select defaultValue="phase-field">
               <SelectTrigger className="h-9 w-[168px] shrink-0 rounded-[var(--pfm-radius-control,8px)] text-xs"><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem value="phase-field">Phase field</SelectItem></SelectContent>
+              <SelectContent><SelectItem value="phase-field">{t('simulation2.help.tutorial.mockPhaseField')}</SelectItem></SelectContent>
             </Select>
             {mobileDisclosure}
             <div id={controlIds.settings} className={advancedControlClassName}>
               <Select defaultValue="surface">
                 <SelectTrigger className="h-9 w-[104px] shrink-0 text-xs"><SelectValue /></SelectTrigger>
-                <SelectContent><SelectItem value="surface">Surface</SelectItem></SelectContent>
+                <SelectContent><SelectItem value="surface">{t('simulation2.vtk.renderMode.surface')}</SelectItem></SelectContent>
               </Select>
             </div>
             <div
@@ -362,9 +362,9 @@ function TutorialViewer({
       </div>
       {statusPortalElement ? createPortal(
         <div className="flex h-full min-w-0 items-center gap-3 overflow-hidden px-2 text-[11px] text-[var(--pfm-text-muted,#5d6b7c)]">
-          <span className="whitespace-nowrap font-mono">timestep {timestep} / 100</span>
+          <span className="whitespace-nowrap font-mono">{t('simulation2.vtk.statusTimestep')} {timestep} / 100</span>
           <span className="h-1.5 w-20 overflow-hidden rounded-full bg-current/20"><span className="block h-full rounded-full bg-[var(--pfm-primary,#07539a)]" style={{ width: timelineMoved ? '61%' : '8%' }} /></span>
-          <span className="whitespace-nowrap">cache {timelineMoved ? '61' : '8'} / 101</span>
+          <span className="whitespace-nowrap">{t('simulation2.vtk.statusCaching')} {timelineMoved ? '61' : '8'} / 101</span>
           <span className="whitespace-nowrap">{t('simulation2.vtk.statusPoints')} 75,300 / {t('simulation2.vtk.statusSource')} 274,500</span>
         </div>,
         statusPortalElement,

@@ -1,0 +1,54 @@
+.actionList {
+  display: flex;
+  max-height: calc(72dvh - 76px);
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+.actionList :global([data-workbench-secondary-actions='expanded']) {
+  display: flex !important;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.actionList :global([data-workbench-secondary-actions='compact']) {
+  display: none !important;
+}
+
+.actionList :global(button) {
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: var(--pfm-touch-target, 44px) !important;
+  height: auto !important;
+  justify-content: flex-start !important;
+  gap: 8px;
+  padding: 9px 12px !important;
+  border: 0 !important;
+  border-radius: var(--pfm-radius-control, 8px) !important;
+  color: var(--pfm-text, #132238) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.actionList :global(button:hover) {
+  color: var(--pfm-primary-strong, #053f76) !important;
+  background: var(--pfm-primary-soft, #e7f1fb) !important;
+}
+
+.actionList :global(button[aria-label])::after {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--pfm-font-size-sm, 13px);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  content: attr(aria-label);
+}
+
+.actionList :global(button[aria-label] span:not(.sr-only)) {
+  display: none;
+}

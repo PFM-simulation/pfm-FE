@@ -13,8 +13,33 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { WorkbenchHelpDescriptionDialog } from './WorkbenchHelpDescriptionDialog';
 import { WorkbenchTutorialDialog } from './WorkbenchTutorialDialog';
+import { useMobileWorkbenchPresentation } from './useMobileWorkbenchPresentation';
 
-export function WorkbenchHelpMenu() {
+const HELP_BUTTON_CLASS_NAME = 'h-9 w-9 shrink-0 rounded-[var(--pfm-radius-control,8px)] text-[var(--pfm-text-muted,#5d6b7c)] hover:bg-[var(--pfm-primary-soft,#e7f1fb)] hover:text-primary [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11';
+
+function MobileWorkbenchHelpMenu() {
+  const { t } = useOptionalLanguage();
+  const [descriptionOpen, setDescriptionOpen] = useState(false);
+
+  return (
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className={HELP_BUTTON_CLASS_NAME}
+        title={t('simulation2.help.description.menuLabel')}
+        aria-label={t('simulation2.help.description.menuLabel')}
+        onClick={() => setDescriptionOpen(true)}
+      >
+        <BookOpen className="h-4 w-4" aria-hidden="true" />
+      </Button>
+      <WorkbenchHelpDescriptionDialog open={descriptionOpen} onOpenChange={setDescriptionOpen} />
+    </>
+  );
+}
+
+function DesktopWorkbenchHelpMenu() {
   const { t } = useOptionalLanguage();
   const [descriptionOpen, setDescriptionOpen] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(false);
@@ -27,7 +52,7 @@ export function WorkbenchHelpMenu() {
             type="button"
             variant="ghost"
             size="icon"
-            className="h-9 w-9 shrink-0 rounded-[var(--pfm-radius-control,8px)] text-[var(--pfm-text-muted,#5d6b7c)] hover:bg-[var(--pfm-primary-soft,#e7f1fb)] hover:text-primary [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+            className={HELP_BUTTON_CLASS_NAME}
             title={t('simulation2.help.open')}
             aria-label={t('simulation2.help.open')}
           >
@@ -59,4 +84,16 @@ export function WorkbenchHelpMenu() {
       <WorkbenchHelpDescriptionDialog open={descriptionOpen} onOpenChange={setDescriptionOpen} />
     </>
   );
+}
+
+/**
+ * Desktop keeps the interactive tutorial entry. Mobile renders only the
+ * description action, so tutorial state and its mock workbench never mount.
+ */
+export function WorkbenchHelpMenu() {
+  const isMobilePresentation = useMobileWorkbenchPresentation();
+
+  return isMobilePresentation === false
+    ? <DesktopWorkbenchHelpMenu />
+    : <MobileWorkbenchHelpMenu />;
 }

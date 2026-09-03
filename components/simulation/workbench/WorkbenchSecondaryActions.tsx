@@ -30,12 +30,15 @@ export function WorkbenchSecondaryActions({
   const { t } = useOptionalLanguage();
   const menuLabel = [
     t('simulation2.toolbar.refresh'),
-    ...(onOpenFeedbackSheet ? ['Feedback sheet'] : []),
+    ...(onOpenFeedbackSheet ? [t('simulation2.toolbar.feedbackSheet')] : []),
   ].join(' / ');
 
   return (
     <>
-      <div className="hidden items-center gap-1.5 sm:flex [@media(max-width:932px)_and_(max-height:536px)]:!hidden">
+      <div
+        className="hidden items-center gap-1.5 sm:flex [@media(max-width:932px)_and_(max-height:536px)]:!hidden"
+        data-workbench-secondary-actions="expanded"
+      >
         <Button
           type="button"
           variant="ghost"
@@ -54,15 +57,18 @@ export function WorkbenchSecondaryActions({
             size="sm"
             className="h-9 shrink-0 rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border,#d9e2ec)] px-2.5 text-xs text-[var(--pfm-text-muted,#5d6b7c)] [@media(pointer:coarse)]:h-11"
             onClick={onOpenFeedbackSheet}
-            title="Feedback sheet 열기"
+            title={t('simulation2.toolbar.openFeedbackSheet')}
           >
             <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" />
-            Sheet
+            {t('simulation2.toolbar.feedbackSheetShort')}
           </Button>
         )}
       </div>
 
-      <div className="sm:hidden [@media(max-width:932px)_and_(max-height:536px)]:!block">
+      <div
+        className="sm:hidden [@media(max-width:932px)_and_(max-height:536px)]:!block"
+        data-workbench-secondary-actions="compact"
+      >
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -93,7 +99,7 @@ export function WorkbenchSecondaryActions({
                 onSelect={onOpenFeedbackSheet}
               >
                 <FileSpreadsheet className="h-4 w-4" />
-                Feedback sheet
+                {t('simulation2.toolbar.feedbackSheet')}
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>

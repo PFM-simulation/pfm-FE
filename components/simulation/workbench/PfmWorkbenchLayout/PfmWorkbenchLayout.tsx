@@ -15,6 +15,8 @@ import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
 import { useApplyCssVariables } from '@/hooks/useCssVariables';
 import { cn } from '@/lib/utils';
+import { MobileWorkbenchToolbarMenu } from '../MobileWorkbenchToolbarMenu';
+import { useMobileWorkbenchPresentation } from '../useMobileWorkbenchPresentation';
 import styles from './PfmWorkbenchLayout.module.css';
 import {
   readWorkbenchDisclosurePreference,
@@ -129,6 +131,7 @@ export function PfmWorkbenchLayout({
   children,
 }: PfmWorkbenchLayoutProps) {
   const { t } = useOptionalLanguage();
+  const isMobilePresentation = useMobileWorkbenchPresentation() === true;
   const workbenchGridRef = useRef<HTMLDivElement | null>(null);
   const workbenchSectionRef = useRef<HTMLElement | null>(null);
   const mainStageRef = useRef<HTMLElement | null>(null);
@@ -1556,9 +1559,11 @@ export function PfmWorkbenchLayout({
                   ),
                   navigationTrailingActions: (
                     <div className={styles.toolbarCluster}>
-                      <div className={styles.toolbarActions}>
-                        {toolbarActions}
-                      </div>
+                      {!isMobilePresentation && (
+                        <div className={styles.toolbarActions}>
+                          {toolbarActions}
+                        </div>
+                      )}
                       {contextPanelEnabled && (
                         <Button
                           ref={contextTriggerRef}
@@ -1571,11 +1576,17 @@ export function PfmWorkbenchLayout({
                           aria-label={isContextPanelOpen ? t('simulation2.layout.rightClose') : t('simulation2.layout.rightOpen')}
                           aria-expanded={isContextPanelOpen}
                           aria-controls={contextPanelId}
+                          data-pfm-context-toggle="true"
                         >
                           {isContextPanelOpen
                             ? <ChevronsRight className={styles.contextToggleIcon} />
                             : <ChevronsLeft className={styles.contextToggleIcon} />}
                         </Button>
+                      )}
+                      {isMobilePresentation && (
+                        <MobileWorkbenchToolbarMenu>
+                          {toolbarActions}
+                        </MobileWorkbenchToolbarMenu>
                       )}
                     </div>
                   ),
@@ -1598,6 +1609,7 @@ export function PfmWorkbenchLayout({
                   aria-label={isContextPanelOpen ? t('simulation2.layout.rightClose') : t('simulation2.layout.rightOpen')}
                   aria-expanded={isContextPanelOpen}
                   aria-controls={contextPanelId}
+                  data-pfm-context-toggle="true"
                 >
                   {isContextPanelOpen
                     ? <ChevronsRight className={styles.contextToggleIcon} />

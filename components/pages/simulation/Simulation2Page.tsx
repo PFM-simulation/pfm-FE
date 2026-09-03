@@ -1366,12 +1366,12 @@ export function Simulation2Page({
     clearVisualizationPaneDerivedState();
   }, [clearVisualizationPaneDerivedState]);
 
-  const examplePrompts = [
-    "Al-Si 7% 합금의 등축정 응고 실험 준비해줘.",
-    "Al-Mg 5% 고용체 응고 실험 준비해줘.",
-    "Al-Cu 4% 석출 경화 합금 실험 준비해줘.",
-    "Fe-Nd-B 자석 합금 실험 준비해줘.",
-  ];
+  const examplePrompts = useMemo(() => [
+    t('simulation2.chat.examplePromptAlSi'),
+    t('simulation2.chat.examplePromptAlMg'),
+    t('simulation2.chat.examplePromptAlCu'),
+    t('simulation2.chat.examplePromptFeNdB'),
+  ], [t]);
   const displayNickname = useMemo(() => nickname?.trim() || t('simulation2.userFallback'), [nickname, t]);
 
   const displayMissingFields = useMemo(() => getVisibleMissingFields(workflow.missingFields), [workflow.missingFields]);
@@ -6991,6 +6991,7 @@ export function Simulation2Page({
         isVisualizationFullscreen={isWorkbenchFullscreen}
         navigationLeadingAction={navigationLeadingAction}
         navigationTrailingActions={navigationTrailingActions}
+        mobileTitle={workflow.simulationTitle}
         activeTab={workbenchTab}
         simulationStatus={workflow.simulationStatus}
         onTabChange={setWorkbenchTab}
@@ -7155,7 +7156,7 @@ export function Simulation2Page({
         }}
       >
         <AlertDialogHeader>
-          <AlertDialogTitle>파라미터 저장 충돌</AlertDialogTitle>
+          <AlertDialogTitle>{t('simulation2.parameters.conflictTitle')}</AlertDialogTitle>
           <AlertDialogDescription className="whitespace-pre-wrap break-words">
             {parameterConflictAlert?.message}
           </AlertDialogDescription>
@@ -7165,7 +7166,7 @@ export function Simulation2Page({
         </div>
         <AlertDialogFooter>
           <AlertDialogAction className="[@media(pointer:coarse)]:min-h-11">
-            확인
+            {t('simulation2.confirm')}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -7229,10 +7230,12 @@ export function Simulation2Page({
         }}
       >
         <AlertDialogHeader>
-          <AlertDialogTitle>피드백을 남기겠습니까?</AlertDialogTitle>
+          <AlertDialogTitle>{t('simulation2.feedbackPrompt.title')}</AlertDialogTitle>
           <AlertDialogDescription>
             {feedbackPromptJob
-              ? `작업 ${feedbackPromptJob.jobId}이 ${statusLabels[feedbackPromptJob.status]} 상태로 종료되었습니다. 피드백 시트를 열어 실행 결과를 기록할 수 있습니다.`
+              ? t('simulation2.feedbackPrompt.description')
+                .replace('{jobId}', feedbackPromptJob.jobId)
+                .replace('{status}', statusLabels[feedbackPromptJob.status])
               : ''}
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -7243,7 +7246,7 @@ export function Simulation2Page({
               if (feedbackPromptJob) deferFeedbackPromptForJob(feedbackPromptJob.jobId);
             }}
           >
-            나중에
+            {t('simulation2.feedbackPrompt.later')}
           </AlertDialogCancel>
           <AlertDialogAction
             className="[@media(pointer:coarse)]:min-h-11"
@@ -7251,7 +7254,7 @@ export function Simulation2Page({
               if (feedbackPromptJob) openFeedbackSheet(feedbackPromptJob.jobId);
             }}
           >
-            Sheet 열기
+            {t('simulation2.feedbackPrompt.openSheet')}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

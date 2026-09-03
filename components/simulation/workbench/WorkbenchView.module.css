@@ -169,8 +169,19 @@
   min-height: 100%;
 }
 
-@media (max-width: 599px) and (orientation: portrait) {
-  .chatView,
+@media (max-width: 767px) {
+  .fullscreenAction {
+    display: none;
+  }
+
+  .visualizationCanvas :global([data-vtk-viewer-toolbar='true']) {
+    padding-inline-end: 10px;
+  }
+
+  .chatView {
+    padding: 0;
+  }
+
   .resultView {
     padding: 10px;
   }
@@ -181,7 +192,18 @@
 }
 
 @media (max-width: 932px) and (max-height: 536px) and (orientation: landscape) {
-  .chatView,
+  .fullscreenAction {
+    display: none;
+  }
+
+  .visualizationCanvas :global([data-vtk-viewer-toolbar='true']) {
+    padding-inline-end: 10px;
+  }
+
+  .chatView {
+    padding: 0;
+  }
+
   .resultView {
     padding: 8px;
   }
