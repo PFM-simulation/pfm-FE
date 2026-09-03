@@ -23,6 +23,7 @@ interface TutorialSpotlightLayout {
 
 const SPOTLIGHT_PADDING = 6;
 const VIEWPORT_PADDING = 8;
+const TARGET_SETTLE_FRAME_COUNT = 36;
 
 const TUTORIAL_TARGET_SELECTORS: Record<TutorialTarget, string> = {
   workspace: '[data-pfm-sidebar-toggle="navigation"]',
@@ -91,14 +92,26 @@ export function useTutorialSpotlightLayout(
       return;
     }
 
-    setRect({
+    const nextRect = {
       left,
       top,
       width: right - left,
       height: bottom - top,
       viewportWidth,
       viewportHeight,
-    });
+    };
+
+    setRect(currentRect => (
+      currentRect
+      && currentRect.left === nextRect.left
+      && currentRect.top === nextRect.top
+      && currentRect.width === nextRect.width
+      && currentRect.height === nextRect.height
+      && currentRect.viewportWidth === nextRect.viewportWidth
+      && currentRect.viewportHeight === nextRect.viewportHeight
+        ? currentRect
+        : nextRect
+    ));
   }, [target]);
 
   useLayoutEffect(() => {
@@ -108,25 +121,65 @@ export function useTutorialSpotlightLayout(
       return undefined;
     }
 
-    const targetElement = findTutorialTarget(viewport, target);
-    if (!targetElement) {
-      setRect(null);
-      return undefined;
+    let frameId: number | null = null;
+    let remainingSettleFrames = 0;
+    let observedTarget: HTMLElement | null = null;
+
+    const resizeObserver = new ResizeObserver(() => {
+      scheduleMeasurements(2);
+    });
+
+    const measureCurrentTarget = () => {
+      const targetElement = findTutorialTarget(viewport, target);
+      if (targetElement !== observedTarget) {
+        if (observedTarget) resizeObserver.unobserve(observedTarget);
+        observedTarget = targetElement;
+        if (targetElement) {
+          resizeObserver.observe(targetElement);
+          targetElement.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+      }
+      measureTarget();
+    };
+
+    const runMeasurementFrame = () => {
+      frameId = null;
+      measureCurrentTarget();
+      remainingSettleFrames -= 1;
+      if (remainingSettleFrames > 0) {
+        frameId = window.requestAnimationFrame(runMeasurementFrame);
+      }
+    };
+
+    function scheduleMeasurements(frameCount = TARGET_SETTLE_FRAME_COUNT) {
+      remainingSettleFrames = Math.max(remainingSettleFrames, frameCount);
+      if (frameId === null) frameId = window.requestAnimationFrame(runMeasurementFrame);
     }
 
-    targetElement.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    const frameId = window.requestAnimationFrame(measureTarget);
-    const resizeObserver = new ResizeObserver(measureTarget);
+    const mutationObserver = new MutationObserver(() => scheduleMeasurements());
+    const handleLayoutMotion = () => scheduleMeasurements();
+
     resizeObserver.observe(viewport);
-    resizeObserver.observe(targetElement);
-    viewport.addEventListener('scroll', measureTarget, true);
-    window.addEventListener('resize', measureTarget);
+    mutationObserver.observe(viewport, {
+      attributes: true,
+      attributeFilter: ['aria-expanded', 'class', 'data-layout-ready', 'data-open', 'data-state', 'hidden'],
+      childList: true,
+      subtree: true,
+    });
+    viewport.addEventListener('scroll', handleLayoutMotion, true);
+    viewport.addEventListener('transitionrun', handleLayoutMotion, true);
+    viewport.addEventListener('transitionend', handleLayoutMotion, true);
+    window.addEventListener('resize', handleLayoutMotion);
+    scheduleMeasurements();
 
     return () => {
-      window.cancelAnimationFrame(frameId);
+      if (frameId !== null) window.cancelAnimationFrame(frameId);
       resizeObserver.disconnect();
-      viewport.removeEventListener('scroll', measureTarget, true);
-      window.removeEventListener('resize', measureTarget);
+      mutationObserver.disconnect();
+      viewport.removeEventListener('scroll', handleLayoutMotion, true);
+      viewport.removeEventListener('transitionrun', handleLayoutMotion, true);
+      viewport.removeEventListener('transitionend', handleLayoutMotion, true);
+      window.removeEventListener('resize', handleLayoutMotion);
     };
   }, [measureTarget, target]);
 
