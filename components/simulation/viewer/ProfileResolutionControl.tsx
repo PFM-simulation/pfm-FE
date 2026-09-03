@@ -142,10 +142,10 @@ export function ProfileResolutionControl({
 
   return (
     <section
-      className="space-y-2.5 rounded-[var(--pfm-radius-control,0.5rem)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-2.5"
+      className="space-y-2.5 rounded-[4px] border border-slate-300 bg-slate-50/60 p-2.5 shadow-inner"
       aria-labelledby={`${inputId}-title`}
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2">
         <div id={`${inputId}-title`} className="flex items-center gap-1.5 text-xs font-semibold text-[var(--pfm-text,#132238)]">
           <Ruler className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
           {t('simulation2.vtk.profileSampling')}
@@ -176,7 +176,7 @@ export function ProfileResolutionControl({
               key={option.value}
               value={option.value}
               className={cn(
-                'h-8 w-full justify-between rounded-[var(--pfm-radius-control,0.5rem)] border border-transparent px-2 text-[11px] font-medium [@media(pointer:coarse)]:h-11',
+                'h-8 w-full justify-between rounded-[3px] border border-slate-200 bg-white px-2 text-[11px] font-medium shadow-sm [@media(pointer:coarse)]:h-11',
                 'data-[state=on]:border-[var(--pfm-primary,#07539a)] data-[state=on]:bg-[var(--pfm-primary-soft,#e7f1fb)] data-[state=on]:text-[var(--pfm-primary-strong,#053f76)]',
               )}
             >
@@ -261,7 +261,7 @@ export function ProfileResolutionControl({
         </div>
       )}
 
-      <dl className="grid grid-cols-2 gap-x-3 gap-y-1 border-t border-[var(--pfm-border,#d9e2ec)] pt-2 text-[11px]">
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-1 rounded-[3px] border border-slate-200 bg-white p-2 text-[11px] shadow-inner">
         <dt className="text-[var(--pfm-text-muted,#5d6b7c)]">{t('simulation2.vtk.profileSamplePoints')}</dt>
         <dd className="text-right font-mono">{formatProfileMetric(metrics.sampleCount)}</dd>
         <dt className="text-[var(--pfm-text-muted,#5d6b7c)]">

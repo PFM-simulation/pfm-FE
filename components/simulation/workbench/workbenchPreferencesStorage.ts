@@ -7,11 +7,6 @@ export const WORKBENCH_DISCLOSURE_KEYS = {
   inputPreview: 'context.chat.input-preview',
   resultList: 'context.results.result-list',
   visualizationResult: 'context.visualization.result',
-  visualizationStatus: 'context.visualization.status',
-  visualizationField: 'context.visualization.field',
-  visualizationSplitMode: 'context.visualization.split-mode',
-  visualizationTimestep: 'context.visualization.timestep',
-  visualizationElectricPotential: 'context.visualization.electric-potential',
   visualizationTools: 'context.visualization.tools',
 } as const;
 

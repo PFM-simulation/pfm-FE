@@ -1,17 +1,33 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Columns2, Grid2X2, Square } from 'lucide-react';
 
 import { ResultExplorerPanel } from '@/components/simulation/results/ResultExplorerPanel';
 import { VtkResultViewer } from '@/components/simulation/viewer/VtkResultViewer';
 import type { VtkGridConfiguration } from '@/components/simulation/viewer/vtkGridPlaceholder';
+import type { VtkCacheStrategy } from '@/components/simulation/viewer/vtkCachePreferences';
+import type {
+  VtkGeometryDetail,
+  VtkResolvedRenderingBackend,
+  VtkRenderResolutionScale,
+} from '@/components/simulation/viewer/vtkRenderingPreferences';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   clampVisualizationColumnSplitPercent,
   clampVisualizationPaneIndex,
   clampVisualizationRowSplitPercent,
+  DEFAULT_VISUALIZATION_SPLIT_CAPABILITIES,
   getVisualizationSplitCapabilities,
   getVisualizationPaneLabels,
+  VISUALIZATION_SPLIT_MODE_OPTIONS,
   VISUALIZATION_SPLIT_HANDLE_SIZE_PX,
   type VisualizationSplitCapabilities,
   type VisualizationSplitMode,
@@ -20,12 +36,17 @@ import type { ResultDetail, ResultSummary } from '@/lib/api/results';
 import type { JobStatus } from '@/lib/api/jobs';
 import { cn } from '@/lib/utils';
 
+const SPLIT_MODE_ICONS = {
+  single: Square,
+  'split-2': Columns2,
+  'split-4': Grid2X2,
+} satisfies Record<VisualizationSplitMode, typeof Square>;
+
 interface ResultWorkspaceProps {
   mode?: 'all' | 'explorer' | 'viewer';
   className?: string;
   preferExternalVisualizationTools?: boolean;
   visualizationToolsPortalElement?: HTMLElement | null;
-  visualizationTimestepControlsPortalElement?: HTMLElement | null;
   visualizationStatusPortalElement?: HTMLElement | null;
   selectedResultSummary: ResultSummary | null;
   selectedResultDetail?: ResultDetail | null;
@@ -40,8 +61,13 @@ interface ResultWorkspaceProps {
   showVisualization: boolean;
   visualizationResultId: string | null;
   visualizationJobStatus: JobStatus | null;
+  visualizationCacheStrategy?: VtkCacheStrategy;
+  visualizationGeometryDetail?: VtkGeometryDetail;
+  visualizationRenderingBackend?: VtkResolvedRenderingBackend;
+  visualizationRenderResolutionScale?: VtkRenderResolutionScale;
   fieldsAvailable: string[];
   visualizationSplitMode?: VisualizationSplitMode;
+  visualizationSplitCapabilities?: VisualizationSplitCapabilities;
   visualizationPaneFields?: Array<string | null>;
   visualizationPaneTimesteps?: Array<number | null>;
   visualizationPaneFieldOverrides?: Array<string | null>;
@@ -58,7 +84,69 @@ interface ResultWorkspaceProps {
     paneIndex: number,
     fieldName: string | null,
   ) => void;
+  onVisualizationSplitModeChange?: (mode: VisualizationSplitMode) => void;
   onVisualizationSplitCapabilitiesChange?: (capabilities: VisualizationSplitCapabilities) => void;
+}
+
+function VisualizationSplitModeToolbarSelect({
+  mode,
+  capabilities,
+  onModeChange,
+}: {
+  mode: VisualizationSplitMode;
+  capabilities: VisualizationSplitCapabilities;
+  onModeChange: (mode: VisualizationSplitMode) => void;
+}) {
+  const { t } = useOptionalLanguage();
+  const selectedOption = VISUALIZATION_SPLIT_MODE_OPTIONS.find(option => option.value === mode)
+    ?? VISUALIZATION_SPLIT_MODE_OPTIONS[0];
+  const SelectedIcon = SPLIT_MODE_ICONS[selectedOption.value];
+
+  return (
+    <Select
+      name="visualizationSplitMode"
+      value={mode}
+      onValueChange={value => onModeChange(value as VisualizationSplitMode)}
+    >
+      <SelectTrigger
+        className="h-9 w-[124px] shrink-0 rounded-[var(--pfm-radius-control,8px)] text-xs max-sm:h-11 [@media(pointer:coarse)]:h-11"
+        title={t('simulation2.context.splitMode')}
+        aria-label={t('simulation2.context.splitMode')}
+      >
+        <SelectValue>
+          <span className="flex min-w-0 items-center gap-2">
+            <SelectedIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="truncate">{t(selectedOption.labelKey)}</span>
+          </span>
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        {VISUALIZATION_SPLIT_MODE_OPTIONS.map(option => {
+          const Icon = SPLIT_MODE_ICONS[option.value];
+          const optionLabel = t(option.labelKey);
+          const isAvailable = capabilities[option.value];
+          const optionTitle = isAvailable
+            ? t(option.titleKey)
+            : `${t(option.titleKey)}. ${t('simulation2.context.splitUnavailable')}`;
+
+          return (
+            <SelectItem
+              key={option.value}
+              value={option.value}
+              disabled={!isAvailable}
+              textValue={optionLabel}
+              aria-label={optionTitle}
+            >
+              <span className="flex items-center gap-2">
+                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{optionLabel}</span>
+              </span>
+            </SelectItem>
+          );
+        })}
+      </SelectContent>
+    </Select>
+  );
 }
 
 function ViewerBody({
@@ -67,6 +155,10 @@ function ViewerBody({
   fieldName,
   initialGrid,
   initialTimestep,
+  cacheStrategy,
+  geometryDetail,
+  renderingBackend,
+  renderResolutionScale,
   fieldsAvailable,
   onFieldChange,
   onFirstTimestepLoaded,
@@ -75,9 +167,9 @@ function ViewerBody({
   onCurrentTimestepRendered,
   onExternalLoadingError,
   toolsPortalElement,
-  timestepControlsPortalElement,
   statusPortalElement,
   viewerChromePortalElement,
+  toolbarStartContent,
   preferExternalTools = false,
   showViewerChrome = true,
   fillContainer = false,
@@ -87,12 +179,16 @@ function ViewerBody({
   fieldName: string | null;
   initialGrid?: VtkGridConfiguration | null;
   initialTimestep?: number | null;
+  cacheStrategy?: VtkCacheStrategy;
+  geometryDetail?: VtkGeometryDetail;
+  renderingBackend?: VtkResolvedRenderingBackend;
+  renderResolutionScale?: VtkRenderResolutionScale;
   fieldsAvailable: string[];
   onFieldChange: (field: string | null) => void;
   toolsPortalElement?: HTMLElement | null;
-  timestepControlsPortalElement?: HTMLElement | null;
   statusPortalElement?: HTMLElement | null;
   viewerChromePortalElement?: HTMLElement | null;
+  toolbarStartContent?: React.ReactNode;
   preferExternalTools?: boolean;
   showViewerChrome?: boolean;
   fillContainer?: boolean;
@@ -122,6 +218,10 @@ function ViewerBody({
       fieldName={fieldName}
       initialGrid={initialGrid}
       initialTimestep={initialTimestep}
+      cacheStrategy={cacheStrategy}
+      geometryDetail={geometryDetail}
+      renderingBackend={renderingBackend}
+      renderResolutionScale={renderResolutionScale}
       fieldsAvailable={fieldsAvailable}
       onFieldChange={onFieldChange}
       onFirstTimestepLoaded={onFirstTimestepLoaded}
@@ -131,9 +231,9 @@ function ViewerBody({
       onExternalLoadingError={onExternalLoadingError}
       preferExternalTools={preferExternalTools}
       toolsPortalElement={toolsPortalElement}
-      timestepControlsPortalElement={timestepControlsPortalElement}
       statusPortalElement={statusPortalElement}
       viewerChromePortalElement={viewerChromePortalElement}
+      toolbarStartContent={toolbarStartContent}
       showViewerChrome={showViewerChrome}
       fillContainer={fillContainer}
     />
@@ -156,7 +256,6 @@ export function ResultWorkspace({
   className = '',
   preferExternalVisualizationTools = false,
   visualizationToolsPortalElement = null,
-  visualizationTimestepControlsPortalElement = null,
   visualizationStatusPortalElement = null,
   selectedResultSummary,
   selectedResultDetail = null,
@@ -170,8 +269,13 @@ export function ResultWorkspace({
   showVisualization,
   visualizationResultId,
   visualizationJobStatus,
+  visualizationCacheStrategy,
+  visualizationGeometryDetail,
+  visualizationRenderingBackend,
+  visualizationRenderResolutionScale,
   fieldsAvailable,
   visualizationSplitMode = 'single',
+  visualizationSplitCapabilities = DEFAULT_VISUALIZATION_SPLIT_CAPABILITIES,
   visualizationPaneFields = [],
   visualizationPaneTimesteps = [],
   visualizationPaneFieldOverrides = [],
@@ -181,6 +285,7 @@ export function ResultWorkspace({
   onVisualizationPaneTimestepChange,
   onVisualizationPaneTimestepRendered,
   onVisualizationPaneLoadingError,
+  onVisualizationSplitModeChange,
   onVisualizationSplitCapabilitiesChange,
 }: ResultWorkspaceProps) {
   const { t } = useOptionalLanguage();
@@ -200,6 +305,13 @@ export function ResultWorkspace({
     selectedVisualizationPane,
   );
   const isSplitMode = visualizationSplitMode !== 'single';
+  const splitModeToolbarControl = onVisualizationSplitModeChange ? (
+    <VisualizationSplitModeToolbarSelect
+      mode={visualizationSplitMode}
+      capabilities={visualizationSplitCapabilities}
+      onModeChange={onVisualizationSplitModeChange}
+    />
+  ) : null;
   useEffect(() => {
     if (selectedPaneIndex !== selectedVisualizationPane) {
       onSelectedVisualizationPaneChange?.(selectedPaneIndex);
@@ -416,6 +528,10 @@ export function ResultWorkspace({
           fieldName={paneFieldName}
           initialGrid={initialGrid}
           initialTimestep={visualizationPaneTimesteps[paneIndex] ?? null}
+          cacheStrategy={visualizationCacheStrategy}
+          geometryDetail={visualizationGeometryDetail}
+          renderingBackend={visualizationRenderingBackend}
+          renderResolutionScale={visualizationRenderResolutionScale}
           fieldsAvailable={fieldsAvailable}
           onFieldChange={field => {
             selectVisualizationPane(paneIndex);
@@ -423,9 +539,9 @@ export function ResultWorkspace({
           }}
           preferExternalTools={isSelected ? preferExternalVisualizationTools : true}
           toolsPortalElement={isSelected ? visualizationToolsPortalElement : null}
-          timestepControlsPortalElement={isSelected ? visualizationTimestepControlsPortalElement : null}
           statusPortalElement={isSelected ? visualizationStatusPortalElement : null}
           viewerChromePortalElement={isSelected && isSplitMode ? visualizationChromePortalElement : undefined}
+          toolbarStartContent={isSelected ? splitModeToolbarControl : null}
           onFirstTimestepLoaded={onFirstTimestepLoaded}
           externalLoadingLabel={visualizationPaneLoadingLabels[paneIndex] ?? null}
           onCurrentTimestepChange={timestep => {

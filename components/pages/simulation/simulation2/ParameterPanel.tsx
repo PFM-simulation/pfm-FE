@@ -1,4 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import {
   AlertTriangle,
@@ -9,8 +14,16 @@ import {
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   normalizeApiError,
   type ValidationErrorItem,
@@ -37,13 +50,23 @@ import {
   createParameterCategoryDictionary,
   groupCategorizedParametersByName,
 } from './parameterCategories';
+import {
+  createParameterFormLayout,
+  getParameterLabelWidth,
+  getParameterSelectOptions,
+} from './parameterFormLayout';
 import type { WeightFractionValidationError } from './parameterNumericDraft';
+import { ParameterListFieldEditor } from './ParameterListFieldEditor';
 import { PeriodicTableCompositionEditor } from './PeriodicTableCompositionEditor';
 import {
   getParameterSectionPanelId,
   getParameterSectionTabId,
   PARAMETER_INPUT_SETUP_SECTION_ID,
 } from './ParameterSectionTabs';
+import {
+  getConditionallyHiddenParameterInputNames,
+  getParameterToggleState,
+} from './parameterVisibility';
 import {
   PossiblePhasesPanel,
   type PossiblePhaseCalculationState,
@@ -195,9 +218,6 @@ export function ParameterPanel({
   const inputPayloadFileRef = useRef<HTMLInputElement>(null);
   const lastAutoFocusedTemplateRef = useRef<string | null>(null);
   const phaseCalculationRequestRef = useRef(0);
-  const listParameterNamesRef = useRef(new Set<string>());
-  const activeListParameterNamesRef = useRef(new Set<string>());
-  const [listInputDrafts, setListInputDrafts] = useState<Record<string, string>>({});
   const [phaseCalculation, setPhaseCalculation] = useState<PossiblePhaseCalculationState>({
     status: 'idle',
   });
@@ -235,6 +255,10 @@ export function ParameterPanel({
     || ((isBlankTemplateSelected || !!inputPayloadImportResult)
       && editableParams.parameters.length > 0);
   const parameterCategoryDictionary = createParameterCategoryDictionary(editableParams.parameters);
+  const conditionallyHiddenParameterInputNames = getConditionallyHiddenParameterInputNames(
+    editableParams.parameters,
+    parameterDefaults,
+  );
   const parameterGroups = Array.from(parameterCategoryDictionary.values())
     .map(category => ({
       ...category,
@@ -616,10 +640,24 @@ export function ParameterPanel({
           >
             {[activeParameterGroup].map((category) => {
               const categoryLabel = category.label[language === 'ko' ? 'ko' : 'en'];
+              const visibleCategoryParameters = category.parameters.filter(({
+                parameter,
+                originalIndex,
+              }) => (
+                !conditionallyHiddenParameterInputNames.has(parameter.inputName.toUpperCase())
+                || validationParameterIndexes.has(originalIndex)
+              ));
               const parameterCountLabel = language === 'ko'
-                ? `${category.parameters.length}개 필드`
-                : `${category.parameters.length} ${category.parameters.length === 1 ? 'field' : 'fields'}`;
-              const parameterNameGroups = groupCategorizedParametersByName(category.parameters);
+                ? `${visibleCategoryParameters.length}개 필드`
+                : `${visibleCategoryParameters.length} ${visibleCategoryParameters.length === 1 ? 'field' : 'fields'}`;
+              const parameterNameGroups = groupCategorizedParametersByName(
+                visibleCategoryParameters,
+              );
+              const parameterFormLayout = createParameterFormLayout(
+                category.id,
+                parameterNameGroups,
+                language,
+              );
 
               return (
                 <div
@@ -665,160 +703,65 @@ export function ParameterPanel({
                       />
                     ) : (
                       <>
-                        <div className={cn('grid gap-3', styles.catalogParameterGrid)}>
-                        {parameterNameGroups.map((parameterNameGroup) => {
-                        if (
-                          parameterNameGroup.parameterName === 'Phase'
-                          || parameterNameGroup.parameters.length > 1
-                        ) {
-                          listParameterNamesRef.current.add(parameterNameGroup.parameterName);
+                        <div className={styles.catalogParameterGrid}>
+                        {parameterFormLayout.map((layoutItem) => {
+                        if (layoutItem.kind === 'section') {
+                          return (
+                            <h3
+                              key={`parameter-section-${layoutItem.id}`}
+                              className={styles.parameterSubsectionHeader}
+                            >
+                              {layoutItem.label}
+                            </h3>
+                          );
                         }
-                        const isListParameter = listParameterNamesRef.current.has(
-                          parameterNameGroup.parameterName,
-                        );
+
+                        const { fieldSize, parameterGroup: parameterNameGroup } = layoutItem;
+                        const fieldWidthStyle = {
+                          '--parameter-label-width': getParameterLabelWidth(
+                            parameterNameGroup.parameterName,
+                          ),
+                        } as CSSProperties;
+                        const isListParameter = parameterNameGroup.parameterName === 'Phase'
+                          || parameterNameGroup.parameters.length > 1;
                         const firstParameter = parameterNameGroup.parameters[0];
                         const groupId = `${fieldIdPrefix}-parameter-group-${firstParameter.originalIndex}`;
 
                         if (isListParameter) {
-                          const inputId = `${groupId}-list`;
-                          const dtoInputNamesId = `${inputId}-dto-input-names`;
-                          const descriptionId = `${inputId}-description`;
-                          const validationMessageId = `${inputId}-validation`;
-                          const dtoInputNames = parameterNameGroup.parameters
-                            .map(({ parameter }) => parameter.inputName)
-                            .join(', ');
-                          const invalidParameters = parameterNameGroup.parameters.filter(({
+                          const items = parameterNameGroup.parameters.map(({
+                            parameter,
                             originalIndex,
-                          }) => validationParameterIndexes.has(originalIndex));
-                          const isBackendInvalid = invalidParameters.length > 0;
-                          const validationMessages = invalidParameters.flatMap(({
+                          }) => ({
+                            inputName: parameter.inputName,
                             originalIndex,
-                          }) => getValidationMessages(validationErrors, originalIndex));
-                          const listValue = parameterNameGroup.parameters
-                            .flatMap(({ parameter }) => (
-                              parameter.value === null ? [] : [parameter.value]
-                            ))
-                            .join(',');
-                          const listDefaultValue = parameterDefaults
-                            ? parameterNameGroup.parameters
-                              .flatMap(({ parameter }) => {
-                                const defaultValue = parameterDefaults.get(
-                                  getManualParameterIdentityKey(parameter),
-                                );
-                                return defaultValue === null || defaultValue === undefined
-                                  ? []
-                                  : [defaultValue];
-                              })
-                              .join(',')
-                            : '';
-                          const showListDefaultHint = listValue === '' && listDefaultValue !== '';
+                            value: parameter.value,
+                            defaultValue: parameterDefaults?.get(
+                              getManualParameterIdentityKey(parameter),
+                            ),
+                            isInvalid: validationParameterIndexes.has(originalIndex),
+                            validationMessages: getValidationMessages(
+                              validationErrors,
+                              originalIndex,
+                            ),
+                          }));
+                          const itemsIdentity = items.map(item => item.inputName).join('\u0001');
 
                           return (
-                            <div
-                              key={parameterNameGroup.parameterName}
-                              className="min-w-0 space-y-1.5"
-                            >
-                              <Label
-                                htmlFor={inputId}
-                                className="block min-w-0 text-xs leading-5 text-[var(--pfm-text-muted,#64748b)]"
-                              >
-                                {parameterNameGroup.parameterName}
-                              </Label>
-                              <Input
-                                id={inputId}
-                                name={`parameter-list-${firstParameter.originalIndex}`}
-                                type="text"
-                                inputMode="text"
-                                disabled={isLoading}
-                                value={activeListParameterNamesRef.current.has(
-                                  parameterNameGroup.parameterName,
-                                )
-                                  ? listInputDrafts[parameterNameGroup.parameterName] ?? listValue
-                                  : listValue}
-                                placeholder={showListDefaultHint ? listDefaultValue : undefined}
-                                onFocus={() => {
-                                  activeListParameterNamesRef.current.add(
-                                    parameterNameGroup.parameterName,
-                                  );
-                                  setListInputDrafts(current => ({
-                                    ...current,
-                                    [parameterNameGroup.parameterName]: listValue,
-                                  }));
-                                }}
-                                onChange={(event) => {
-                                  const nextListValue = event.target.value;
-                                  setListInputDrafts(current => ({
-                                    ...current,
-                                    [parameterNameGroup.parameterName]: nextListValue,
-                                  }));
-                                  const nextValues = nextListValue === ''
-                                    ? [null]
-                                    : nextListValue
-                                      .split(',')
-                                      .map(value => value === '' ? null : value);
-                                  onParameterListValueChange(
-                                    parameterNameGroup.parameterName,
-                                    nextValues,
-                                  );
-                                }}
-                                onBlur={() => {
-                                  activeListParameterNamesRef.current.delete(
-                                    parameterNameGroup.parameterName,
-                                  );
-                                  setListInputDrafts(current => ({
-                                    ...current,
-                                    [parameterNameGroup.parameterName]: listValue,
-                                  }));
-                                }}
-                                ref={element => focusFirstParameterForTemplate(
-                                  element,
-                                  firstParameter.originalIndex,
-                                )}
-                                aria-invalid={isBackendInvalid || undefined}
-                                aria-describedby={isBackendInvalid
-                                  ? `${dtoInputNamesId} ${descriptionId} ${validationMessageId}`
-                                  : `${dtoInputNamesId} ${descriptionId}`}
-                                className={cn(
-                                  'h-9 text-sm [@media(pointer:coarse)]:h-11',
-                                  isBackendInvalid && 'border-destructive focus-visible:ring-destructive',
-                                )}
-                              />
-                              <p
-                                id={dtoInputNamesId}
-                                className="break-all font-mono text-[0.625rem] leading-4 text-[var(--pfm-text-muted,#94a3b8)]"
-                              >
-                                DTO: {dtoInputNames}
-                              </p>
-                              <p
-                                id={descriptionId}
-                                className="text-[0.6875rem] leading-4 text-[var(--pfm-text-muted,#64748b)]"
-                              >
-                                {language === 'ko'
-                                  ? '여러 값은 쉼표(,)로 구분하세요.'
-                                  : 'Separate multiple values with commas (,).'}
-                              </p>
-                              {showListDefaultHint && (
-                                <p className="text-[0.6875rem] leading-4 text-[var(--pfm-text-muted,#94a3b8)]">
-                                  {language === 'ko'
-                                    ? `케이스 기본값: ${listDefaultValue}`
-                                    : `Case default: ${listDefaultValue}`}
-                                </p>
+                            <ParameterListFieldEditor
+                              key={`${parameterNameGroup.parameterName}:${itemsIdentity}`}
+                              idPrefix={`${groupId}-list`}
+                              label={parameterNameGroup.parameterName}
+                              items={items}
+                              fieldSize={fieldSize}
+                              language={language}
+                              disabled={isLoading}
+                              fallbackValidationMessage={validationUserMessage}
+                              onValuesChange={values => onParameterListValueChange(
+                                parameterNameGroup.parameterName,
+                                values,
                               )}
-                              {isBackendInvalid && (
-                                <div
-                                  id={validationMessageId}
-                                  role="alert"
-                                  className="space-y-1 text-xs text-destructive"
-                                >
-                                  {Array.from(new Set(
-                                    (validationMessages.length > 0
-                                      ? validationMessages
-                                      : [validationUserMessage]
-                                    ).filter(Boolean),
-                                  )).map(message => <p key={message}>{message}</p>)}
-                                </div>
-                              )}
-                            </div>
+                              onFirstInputRef={focusFirstParameterForTemplate}
+                            />
                           );
                         }
 
@@ -838,46 +781,120 @@ export function ParameterPanel({
                         const showDefaultHint = parameter.value === null
                           && defaultValue !== null
                           && defaultValue !== undefined;
+                        const toggleState = getParameterToggleState(
+                          parameter.inputName,
+                          parameter.value,
+                          defaultValue,
+                        );
+                        const selectOptions = getParameterSelectOptions(
+                          parameter.inputName,
+                          parameter.value,
+                          defaultValue,
+                          language,
+                        );
+                        const effectiveSelectValue = parameter.value ?? defaultValue ?? '';
+                        const fieldDescriptionIds = isBackendInvalid
+                          ? `${dtoInputNameId} ${showDefaultHint ? `${descriptionId} ` : ''}${validationMessageId}`
+                          : `${dtoInputNameId}${showDefaultHint ? ` ${descriptionId}` : ''}`;
 
                         return (
-                          <div key={parameterNameGroup.parameterName} className="min-w-0 space-y-1.5">
+                          <div
+                            key={parameterNameGroup.parameterName}
+                            className={styles.catalogParameterField}
+                            data-field-size={fieldSize}
+                            style={fieldWidthStyle}
+                          >
                             <Label
                               htmlFor={inputId}
-                              className="min-w-0 text-xs leading-5 text-[var(--pfm-text-muted,#64748b)]"
+                              className={styles.parameterFieldLabel}
+                              title={parameterNameGroup.parameterName}
                             >
                               {parameterNameGroup.parameterName}
                             </Label>
-                            <Input
-                              id={inputId}
-                              name={`parameters.${originalIndex}.value`}
-                              type="text"
-                              inputMode="text"
-                              disabled={isLoading}
-                              value={parameter.value ?? ''}
-                              placeholder={showDefaultHint ? defaultValue : undefined}
-                              onChange={event => onParameterValueChange(
-                                parameter.parameterName,
-                                parameter.occurrence,
-                                event.target.value === '' ? null : event.target.value,
-                              )}
-                              ref={element => focusFirstParameterForTemplate(
-                                element,
-                                originalIndex,
-                              )}
-                              aria-invalid={isBackendInvalid || undefined}
-                              aria-describedby={isBackendInvalid
-                                ? `${dtoInputNameId} ${showDefaultHint ? `${descriptionId} ` : ''}${validationMessageId}`
-                                : `${dtoInputNameId}${showDefaultHint ? ` ${descriptionId}` : ''}`}
-                              className={cn(
-                                'h-9 text-sm [@media(pointer:coarse)]:h-11',
-                                isBackendInvalid && 'border-destructive focus-visible:ring-destructive',
-                              )}
-                            />
+                            {toggleState ? (
+                              <div className={styles.checkboxParameterControl}>
+                                <Checkbox
+                                  id={inputId}
+                                  name={`parameters.${originalIndex}.value`}
+                                  className="h-5 w-5"
+                                  disabled={isLoading}
+                                  checked={toggleState.isChecked}
+                                  aria-invalid={isBackendInvalid || undefined}
+                                  aria-describedby={fieldDescriptionIds}
+                                  onCheckedChange={checked => onParameterValueChange(
+                                    parameter.parameterName,
+                                    parameter.occurrence,
+                                    checked === true
+                                      ? toggleState.checkedValue
+                                      : toggleState.uncheckedValue,
+                                  )}
+                                />
+                                <Label htmlFor={inputId} className="cursor-pointer text-xs font-semibold">
+                                  {toggleState.isChecked ? 'ON' : 'OFF'}
+                                </Label>
+                              </div>
+                            ) : selectOptions ? (
+                              <Select
+                                name={`parameters.${originalIndex}.value`}
+                                value={effectiveSelectValue}
+                                disabled={isLoading}
+                                onValueChange={value => onParameterValueChange(
+                                  parameter.parameterName,
+                                  parameter.occurrence,
+                                  value,
+                                )}
+                              >
+                                <SelectTrigger
+                                  id={inputId}
+                                  aria-invalid={isBackendInvalid || undefined}
+                                  aria-describedby={fieldDescriptionIds}
+                                  className={cn(
+                                    'h-8 px-2.5 text-[0.8125rem] [@media(pointer:coarse)]:h-11',
+                                    isBackendInvalid && 'border-destructive focus:ring-destructive',
+                                  )}
+                                >
+                                  <SelectValue placeholder={showDefaultHint ? defaultValue : undefined} />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {selectOptions.map(option => (
+                                    <SelectItem key={option.value} value={option.value}>
+                                      {option.label}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            ) : (
+                              <Input
+                                id={inputId}
+                                name={`parameters.${originalIndex}.value`}
+                                type="text"
+                                inputMode="text"
+                                disabled={isLoading}
+                                value={parameter.value ?? ''}
+                                placeholder={showDefaultHint ? defaultValue : undefined}
+                                onChange={event => onParameterValueChange(
+                                  parameter.parameterName,
+                                  parameter.occurrence,
+                                  event.target.value === '' ? null : event.target.value,
+                                )}
+                                ref={element => focusFirstParameterForTemplate(
+                                  element,
+                                  originalIndex,
+                                )}
+                                aria-invalid={isBackendInvalid || undefined}
+                                aria-describedby={fieldDescriptionIds}
+                                className={cn(
+                                  'h-8 px-2.5 text-[0.8125rem] [@media(pointer:coarse)]:h-11',
+                                  isBackendInvalid && 'border-destructive focus-visible:ring-destructive',
+                                )}
+                              />
+                            )}
                             <p
                               id={dtoInputNameId}
-                              className="break-all font-mono text-[0.625rem] leading-4 text-[var(--pfm-text-muted,#94a3b8)]"
+                              className={styles.parameterIdentityMeta}
+                              title={`(${parameter.inputName})`}
                             >
-                              DTO: {parameter.inputName}
+                              ({parameter.inputName})
                             </p>
                             {showDefaultHint && (
                               <p

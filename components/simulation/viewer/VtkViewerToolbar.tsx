@@ -8,9 +8,7 @@ import { cn } from '@/lib/utils';
 
 export interface VtkViewerToolbarControlIds {
   settings: string;
-  jumpBackward: string;
   directTimestep: string;
-  jumpForward: string;
   camera: string;
 }
 
@@ -39,9 +37,7 @@ export function VtkViewerToolbar({
   const disclosureButtonRef = useRef<HTMLButtonElement>(null);
   const controlIds: VtkViewerToolbarControlIds = {
     settings: `${idPrefix}-settings`,
-    jumpBackward: `${idPrefix}-jump-backward`,
     directTimestep: `${idPrefix}-direct-timestep`,
-    jumpForward: `${idPrefix}-jump-forward`,
     camera: `${idPrefix}-camera`,
   };
   const disclosureLabel = mobileAdvancedExpanded ? hideAdvancedLabel : showAdvancedLabel;
@@ -85,6 +81,7 @@ export function VtkViewerToolbar({
     <div
       role="group"
       aria-label={ariaLabel}
+      data-vtk-viewer-toolbar="true"
       className={cn(
         'flex min-h-11 flex-wrap items-center gap-2 overflow-x-hidden border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-2.5 py-1.5 md:px-3',
         mobileAdvancedExpanded && 'max-sm:max-h-36 max-sm:overflow-y-auto [@media(max-height:536px)]:max-h-20 [@media(max-height:536px)]:overflow-y-auto [@media(max-height:600px)_and_(orientation:landscape)]:max-h-20 [@media(max-height:600px)_and_(orientation:landscape)]:overflow-y-auto',

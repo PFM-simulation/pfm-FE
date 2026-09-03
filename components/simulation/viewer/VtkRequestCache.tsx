@@ -4,6 +4,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useSyncExternalStore,
   type ReactNode,
@@ -24,12 +25,14 @@ import {
   type VtkResultDataSource,
 } from './vtkResultDataSource';
 import {
+  DEFAULT_VTK_CACHE_RETENTION_POLICY,
   VTK_CACHE_BROWSER_BYTE_BUDGET,
   VTK_CACHE_BROWSER_CLEANUP_TARGET_BYTES,
+  type VtkCacheRetentionPolicy,
 } from './vtkCachePreferences';
 import {
   VtkIndexedDbCache,
-  VTK_INDEXED_DB_BASE_BUDGET_BYTES,
+  VTK_INDEXED_DB_DEFAULT_BUDGET_BYTES,
 } from './VtkIndexedDbCache';
 
 export const VTK_SHARED_CONTENT_CACHE_MAX_BYTES = VTK_CACHE_BROWSER_BYTE_BUDGET;
@@ -52,6 +55,7 @@ type CachedContent = {
 type QueuedContentLoad = {
   priority: number;
   sequence: number;
+  request: ContentRequest;
   run: () => Promise<ResultFieldTimestepContentResponse>;
   resolve: (data: ResultFieldTimestepContentResponse) => void;
   reject: (error: unknown) => void;
@@ -176,6 +180,8 @@ export class VtkRequestCache {
 
   private isProcessingContentLoadQueue = false;
 
+  private activeContentLoad: QueuedContentLoad | null = null;
+
   private contentCacheBytes = 0;
 
   private cacheHits = 0;
@@ -198,6 +204,7 @@ export class VtkRequestCache {
     maxContentBytes = VTK_SHARED_CONTENT_CACHE_MAX_BYTES,
     cleanupTargetBytes = VTK_SHARED_CONTENT_CACHE_CLEANUP_TARGET_BYTES,
     dataSource: VtkResultDataSource = apiVtkResultDataSource,
+    persistentMaxContentBytes = VTK_INDEXED_DB_DEFAULT_BUDGET_BYTES,
   ) {
     this.maxContentBytes = Math.max(1, Math.trunc(maxContentBytes));
     this.cleanupTargetBytes = Math.min(
@@ -206,7 +213,7 @@ export class VtkRequestCache {
     );
     this.dataSource = dataSource;
     this.persistentContentCache = dataSource === apiVtkResultDataSource
-      ? new VtkIndexedDbCache()
+      ? new VtkIndexedDbCache(persistentMaxContentBytes)
       : null;
     this.statsSnapshot = this.createStatsSnapshot();
     this.persistentContentCache?.subscribe(() => this.emitStats());
@@ -374,6 +381,7 @@ export class VtkRequestCache {
       if (params.signal?.aborted) return Promise.reject(createAbortError());
       this.contentCache.delete(cachedKey);
       this.contentCache.set(cachedKey, cachedContent);
+      void this.persistentContentCache?.touch(cachedKey).catch(() => undefined);
       if (isPrefetch) {
         this.prefetchCacheHits += 1;
       } else {
@@ -474,7 +482,7 @@ export class VtkRequestCache {
 
   canPersistMoreContent() {
     const stats = this.persistentContentCache?.getStats();
-    return !!stats?.available && !stats.capacityReached;
+    return !!stats?.available && stats.ready && stats.maxByteSize > 0;
   }
 
   recordDemandHit() {
@@ -501,7 +509,7 @@ export class VtkRequestCache {
     this.emitStats();
   }
 
-  clear() {
+  clear({ clearPersistentContent = false }: { clearPersistentContent?: boolean } = {}) {
     this.requestEpoch += 1;
     this.metadataRequests.clear();
     this.metadataCache.clear();
@@ -521,6 +529,11 @@ export class VtkRequestCache {
     this.inFlightCacheHits = 0;
     this.cacheEvictions = 0;
     this.emitStats();
+    if (clearPersistentContent) void this.persistentContentCache?.clear();
+  }
+
+  setPersistentMaxContentBytes(maxContentBytes: number) {
+    this.persistentContentCache?.setMaxByteSize(maxContentBytes);
   }
 
   promoteContent(
@@ -554,6 +567,7 @@ export class VtkRequestCache {
       this.contentLoadQueue.push({
         priority,
         sequence,
+        request,
         run: () => {
           if (request.queueSequence === sequence) request.queueSequence = null;
           return run();
@@ -564,6 +578,7 @@ export class VtkRequestCache {
       this.contentLoadQueue.sort((left, right) => (
         left.priority - right.priority || left.sequence - right.sequence
       ));
+      this.preemptActiveContentLoad(priority);
     });
 
     void this.processContentLoadQueue();
@@ -582,6 +597,15 @@ export class VtkRequestCache {
     this.contentLoadQueue.sort((left, right) => (
       left.priority - right.priority || left.sequence - right.sequence
     ));
+    this.preemptActiveContentLoad(priority);
+  }
+
+  private preemptActiveContentLoad(priority: number) {
+    const activeLoad = this.activeContentLoad;
+    if (!activeLoad || priority !== 0 || activeLoad.priority <= priority) return;
+
+    activeLoad.request.cancelled = true;
+    activeLoad.request.controller.abort();
   }
 
   private async processContentLoadQueue(): Promise<void> {
@@ -593,13 +617,19 @@ export class VtkRequestCache {
         const queuedLoad = this.contentLoadQueue.shift();
         if (!queuedLoad) continue;
 
+        this.activeContentLoad = queuedLoad;
         try {
           queuedLoad.resolve(await queuedLoad.run());
         } catch (error) {
           queuedLoad.reject(error);
+        } finally {
+          if (this.activeContentLoad === queuedLoad) {
+            this.activeContentLoad = null;
+          }
         }
       }
     } finally {
+      this.activeContentLoad = null;
       this.isProcessingContentLoadQueue = false;
       if (this.contentLoadQueue.length > 0) {
         void this.processContentLoadQueue();
@@ -756,7 +786,7 @@ export class VtkRequestCache {
       entryCount: this.contentCache.size,
       persistentByteSize: persistentStats?.byteSize ?? 0,
       persistentMaxByteSize: persistentStats?.maxByteSize
-        ?? VTK_INDEXED_DB_BASE_BUDGET_BYTES,
+        ?? VTK_INDEXED_DB_DEFAULT_BUDGET_BYTES,
       persistentEntryCount: persistentStats?.entryCount ?? 0,
       persistentAvailable: persistentStats?.available ?? false,
       persistentReady: persistentStats?.ready ?? false,
@@ -833,11 +863,17 @@ export function VtkRequestCacheProvider({
   children,
   maxContentBytes = VTK_SHARED_CONTENT_CACHE_MAX_BYTES,
   cleanupTargetBytes = VTK_SHARED_CONTENT_CACHE_CLEANUP_TARGET_BYTES,
+  persistentMaxContentBytes = VTK_INDEXED_DB_DEFAULT_BUDGET_BYTES,
+  cacheScopeKey = null,
+  cacheRetentionPolicy = DEFAULT_VTK_CACHE_RETENTION_POLICY,
   dataSource = apiVtkResultDataSource,
 }: {
   children: ReactNode;
   maxContentBytes?: number;
   cleanupTargetBytes?: number;
+  persistentMaxContentBytes?: number;
+  cacheScopeKey?: string | null;
+  cacheRetentionPolicy?: VtkCacheRetentionPolicy;
   dataSource?: VtkResultDataSource;
 }) {
   const cacheRef = useRef<{
@@ -845,9 +881,15 @@ export function VtkRequestCacheProvider({
     dataSource: VtkResultDataSource;
   } | null>(null);
   const cleanupTimersRef = useRef(new Map<VtkRequestCache, number>());
+  const lastNonNullCacheScopeKeyRef = useRef<string | null>(null);
   if (cacheRef.current === null || cacheRef.current.dataSource !== dataSource) {
     cacheRef.current = {
-      cache: new VtkRequestCache(maxContentBytes, cleanupTargetBytes, dataSource),
+      cache: new VtkRequestCache(
+        maxContentBytes,
+        cleanupTargetBytes,
+        dataSource,
+        persistentMaxContentBytes,
+      ),
       dataSource,
     };
   }
@@ -859,6 +901,24 @@ export function VtkRequestCacheProvider({
   useEffect(() => {
     cacheRef.current?.cache.setCleanupTargetBytes(cleanupTargetBytes);
   }, [cleanupTargetBytes]);
+
+  useEffect(() => {
+    cacheRef.current?.cache.setPersistentMaxContentBytes(persistentMaxContentBytes);
+  }, [persistentMaxContentBytes]);
+
+  useLayoutEffect(() => {
+    if (cacheScopeKey === null) return;
+
+    const previousCacheScopeKey = lastNonNullCacheScopeKeyRef.current;
+    lastNonNullCacheScopeKeyRef.current = cacheScopeKey;
+    if (
+      cacheRetentionPolicy === 'clear-on-result-change'
+      && previousCacheScopeKey !== null
+      && previousCacheScopeKey !== cacheScopeKey
+    ) {
+      cacheRef.current?.cache.clear({ clearPersistentContent: true });
+    }
+  }, [cacheRetentionPolicy, cacheScopeKey]);
 
   useEffect(() => {
     const cache = cacheRef.current?.cache;

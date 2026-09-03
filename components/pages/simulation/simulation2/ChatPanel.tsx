@@ -59,6 +59,7 @@ interface ChatPanelProps {
   isAwaitingAssistantResponse: boolean;
   chatSessionId: string | null;
   input: string;
+  messageInputId?: string;
   onInputChange: (value: string) => void;
   currentSession: ChatSessionSummary | null;
   isBackendActionPending: boolean;
@@ -614,11 +615,12 @@ function AssistantPendingMessage() {
 function ChatInput({
   isActive,
   input,
+  messageInputId = 'simulation-chat-message',
   isMessagePending,
   isSendBlocked,
   onInputChange,
   onSendMessage,
-}: Pick<ChatPanelProps, 'isActive' | 'input' | 'isMessagePending' | 'isSendBlocked' | 'onInputChange' | 'onSendMessage'>) {
+}: Pick<ChatPanelProps, 'isActive' | 'input' | 'messageInputId' | 'isMessagePending' | 'isSendBlocked' | 'onInputChange' | 'onSendMessage'>) {
   const { t } = useOptionalLanguage();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -632,7 +634,7 @@ function ChatInput({
     <div className="flex items-end gap-2">
       <Textarea
         ref={textareaRef}
-        id="simulation-chat-message"
+        id={messageInputId}
         name="message"
         rows={1}
         value={input}
@@ -650,6 +652,7 @@ function ChatInput({
       />
       <Button
         onClick={() => void onSendMessage()}
+        data-workbench-chat-send="true"
         disabled={!input.trim() || isMessagePending || isSendBlocked}
         size={null}
         className="h-[52px] w-[52px] flex-shrink-0 rounded-[var(--pfm-radius-control,0.5rem)] p-0 [&_svg]:h-5 [&_svg]:w-5"
@@ -676,6 +679,7 @@ export function ChatPanel({
   isAwaitingAssistantResponse,
   chatSessionId,
   input,
+  messageInputId,
   onInputChange,
   currentSession,
   isBackendActionPending,
@@ -768,6 +772,7 @@ export function ChatPanel({
             <ChatInput
               isActive={isActive}
               input={input}
+              messageInputId={messageInputId}
               isMessagePending={isMessagePending}
               isSendBlocked={isSendBlocked}
               onInputChange={onInputChange}

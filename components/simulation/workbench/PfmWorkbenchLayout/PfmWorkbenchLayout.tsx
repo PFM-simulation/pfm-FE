@@ -4,11 +4,11 @@ import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from 'reac
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  ChevronsLeft,
+  ChevronsRight,
   GripHorizontal,
   GripVertical,
-  Menu,
-  PanelRightClose,
-  PanelRightOpen,
+  MessagesSquare,
 } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
@@ -24,6 +24,8 @@ import {
 
 interface PfmWorkbenchLayoutProps {
   sidebarSelectionSignal?: number;
+  disclosurePersistenceEnabled?: boolean;
+  idPrefix?: string;
   sidebarEdgeRevealEnabled: boolean;
   contextPanelEnabled: boolean;
   toolbarActions: ReactNode;
@@ -32,6 +34,8 @@ interface PfmWorkbenchLayoutProps {
   children: (slots: {
     navigationLeadingAction: ReactNode;
     navigationTrailingActions: ReactNode;
+    isWorkbenchFullscreen: boolean;
+    onToggleWorkbenchFullscreen: () => Promise<void>;
   }) => ReactNode;
 }
 
@@ -115,6 +119,8 @@ function getGridTemplateColumns(
 
 export function PfmWorkbenchLayout({
   sidebarSelectionSignal = 0,
+  disclosurePersistenceEnabled = true,
+  idPrefix = 'pfm-workbench',
   sidebarEdgeRevealEnabled,
   contextPanelEnabled,
   toolbarActions,
@@ -175,6 +181,7 @@ export function PfmWorkbenchLayout({
   const [renderedGridWidth, setRenderedGridWidth] = useState(0);
   const [isCompactLayout, setIsCompactLayout] = useState(false);
   const [isLayoutReady, setIsLayoutReady] = useState(false);
+  const [isWorkbenchFullscreen, setIsWorkbenchFullscreen] = useState(false);
   const [compactSidebarToggleAnchor, setCompactSidebarToggleAnchor] = useState<CompactSidebarToggleAnchor | null>(null);
   contextWidthRef.current = contextWidth;
   mainStageSnapOwnerRef.current = mainStageSnapOwner;
@@ -183,6 +190,17 @@ export function PfmWorkbenchLayout({
   const isMainStageSnapped = !isCompactLayout
     && mainStageSnapOwner !== null
     && (mainStageSnapOwner !== 'context' || isContextPanelOpen);
+  const sidebarPanelId = `${idPrefix}-sidebar`;
+  const contextPanelId = `${idPrefix}-context`;
+
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      setIsWorkbenchFullscreen(document.fullscreenElement === workbenchGridRef.current);
+    };
+
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+  }, []);
 
   useLayoutEffect(() => {
     if (previousContextPanelEnabledRef.current === contextPanelEnabled) return;
@@ -841,9 +859,9 @@ export function PfmWorkbenchLayout({
     if (typeof window.matchMedia !== 'function') {
       setIsSidebarOpen(false);
       setIsSidebarManuallyOpened(false);
-      setIsContextOpen(
-        readWorkbenchDisclosurePreference(WORKBENCH_DISCLOSURE_KEYS.rightSidebar) ?? true,
-      );
+      setIsContextOpen(disclosurePersistenceEnabled
+        ? readWorkbenchDisclosurePreference(WORKBENCH_DISCLOSURE_KEYS.rightSidebar) ?? true
+        : true);
       setIsCompactLayout(false);
       setIsLayoutReady(true);
       return;
@@ -900,9 +918,9 @@ export function PfmWorkbenchLayout({
             setRenderedGridWidth(Math.round(gridWidth));
           }
           setIsSidebarOpen(false);
-          setIsContextOpen(
-            readWorkbenchDisclosurePreference(WORKBENCH_DISCLOSURE_KEYS.rightSidebar) ?? true,
-          );
+          setIsContextOpen(disclosurePersistenceEnabled
+            ? readWorkbenchDisclosurePreference(WORKBENCH_DISCLOSURE_KEYS.rightSidebar) ?? true
+            : true);
           const shouldMoveFocusBeforeMainStageSnap = snapOwner !== null
             && activeElement instanceof HTMLElement
             && mainStageRef.current?.contains(activeElement);
@@ -926,7 +944,7 @@ export function PfmWorkbenchLayout({
     return () => {
       mediaQuery.removeEventListener('change', handleMediaChange);
     };
-  }, []);
+  }, [disclosurePersistenceEnabled]);
 
   useEffect(() => {
     if (!isCompactDrawerOpen || !isLayoutReady) return undefined;
@@ -1297,13 +1315,14 @@ export function PfmWorkbenchLayout({
       reconcileVisiblePanelWidthsForOpenState(false, nextContextOpen);
     }
     setIsContextOpen(nextContextOpen);
-    if (!isCompactLayout) {
+    if (!isCompactLayout && disclosurePersistenceEnabled) {
       writeWorkbenchDisclosurePreference(
         WORKBENCH_DISCLOSURE_KEYS.rightSidebar,
         nextContextOpen,
       );
     }
   }, [
+    disclosurePersistenceEnabled,
     isCompactLayout,
     isContextOpen,
     mainStageSnapOwner,
@@ -1311,10 +1330,34 @@ export function PfmWorkbenchLayout({
     reconcileVisiblePanelWidthsForOpenState,
   ]);
 
+  const toggleWorkbenchFullscreen = useCallback(async () => {
+    const grid = workbenchGridRef.current;
+    if (!grid) return;
+
+    if (document.fullscreenElement === grid) {
+      await document.exitFullscreen();
+      return;
+    }
+
+    if (document.fullscreenElement) await document.exitFullscreen();
+
+    setIsSidebarOpen(false);
+    setIsSidebarManuallyOpened(false);
+    setIsContextOpen(true);
+    if (!isCompactLayout) reconcileVisiblePanelWidthsForOpenState(false, true);
+    await grid.requestFullscreen();
+  }, [isCompactLayout, reconcileVisiblePanelWidthsForOpenState]);
+
   const closeCompactDrawers = useCallback(() => {
     setIsSidebarOpen(false);
     setIsSidebarManuallyOpened(false);
     setIsContextOpen(false);
+  }, []);
+
+  const closeManuallyOpenedSidebar = useCallback(() => {
+    setIsSidebarOpen(false);
+    setIsSidebarManuallyOpened(false);
+    requestAnimationFrame(() => sidebarTriggerRef.current?.focus());
   }, []);
 
   const handleCompactPanelKeyDown = useCallback((
@@ -1398,8 +1441,11 @@ export function PfmWorkbenchLayout({
           <div
             ref={workbenchGridRef}
             className={styles.workbenchGrid}
+            data-pfm-workbench-grid="true"
+            data-fullscreen={isWorkbenchFullscreen ? 'true' : 'false'}
             data-drawer-open={isCompactDrawerOpen ? 'true' : 'false'}
             data-main-stage-snapped={isMainStageSnapped ? 'true' : 'false'}
+            data-sidebar-edge-open={isSidebarOpen && !isSidebarManuallyOpened && !isCompactLayout ? 'true' : 'false'}
           >
             {sidebarEdgeRevealEnabled && (
               <div
@@ -1408,8 +1454,19 @@ export function PfmWorkbenchLayout({
                 onPointerEnter={handleEdgeRevealPointerEnter}
               />
             )}
+            {isLayoutReady
+              && isSidebarOpen
+              && !isCompactLayout && (
+                <div
+                  aria-hidden="true"
+                  className={styles.workspaceBackdrop}
+                  data-pfm-workspace-backdrop="true"
+                  data-manually-opened={isSidebarManuallyOpened ? 'true' : 'false'}
+                  onPointerDown={closeManuallyOpenedSidebar}
+                />
+              )}
             <aside
-              id="pfm-workbench-sidebar"
+              id={sidebarPanelId}
               ref={sidebarPanelRef}
               className={cn(styles.sidePanel, styles.leftPanel)}
               data-open={isSidebarOpen ? 'true' : 'false'}
@@ -1434,14 +1491,14 @@ export function PfmWorkbenchLayout({
                 type="button"
                 variant="ghost"
                 size="icon"
-                className={cn(styles.panelToggle, styles.sidebarCloseToggle)}
+                className={cn(styles.panelToggle, styles.workspaceToggle, styles.sidebarCloseToggle)}
                 data-pfm-sidebar-toggle="drawer"
                 style={compactSidebarToggleStyle}
                 onClick={toggleSidebar}
                 title={t('simulation2.layout.leftClose')}
                 aria-label={t('simulation2.layout.leftClose')}
               >
-                <Menu className="h-4 w-4" />
+                <MessagesSquare className={styles.workspaceToggleIcon} />
               </Button>
               <div className={styles.panelBody}>{sidebar}</div>
               {isSidebarOpen && !isCompactLayout && (
@@ -1485,16 +1542,16 @@ export function PfmWorkbenchLayout({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className={styles.panelToggle}
+                      className={cn(styles.panelToggle, styles.workspaceToggle)}
                       data-pfm-sidebar-toggle="navigation"
                       data-manually-opened={isSidebarOpen && isSidebarManuallyOpened ? 'true' : 'false'}
                       onClick={toggleSidebar}
                       title={isSidebarOpen ? t('simulation2.layout.leftClose') : t('simulation2.layout.leftOpen')}
                       aria-label={isSidebarOpen ? t('simulation2.layout.leftClose') : t('simulation2.layout.leftOpen')}
                       aria-expanded={isSidebarOpen}
-                      aria-controls="pfm-workbench-sidebar"
+                      aria-controls={sidebarPanelId}
                     >
-                      <Menu className="h-4 w-4" />
+                      <MessagesSquare className={styles.workspaceToggleIcon} />
                     </Button>
                   ),
                   navigationTrailingActions: (
@@ -1508,20 +1565,45 @@ export function PfmWorkbenchLayout({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className={styles.panelToggle}
+                          className={cn(styles.panelToggle, styles.contextToggle)}
                           onClick={toggleContextPanel}
                           title={isContextPanelOpen ? t('simulation2.layout.rightClose') : t('simulation2.layout.rightOpen')}
                           aria-label={isContextPanelOpen ? t('simulation2.layout.rightClose') : t('simulation2.layout.rightOpen')}
                           aria-expanded={isContextPanelOpen}
-                          aria-controls="pfm-workbench-context"
+                          aria-controls={contextPanelId}
                         >
-                          {isContextPanelOpen ? <PanelRightClose className="h-4 w-4" /> : <PanelRightOpen className="h-4 w-4" />}
+                          {isContextPanelOpen
+                            ? <ChevronsRight className={styles.contextToggleIcon} />
+                            : <ChevronsLeft className={styles.contextToggleIcon} />}
                         </Button>
                       )}
                     </div>
                   ),
+                  isWorkbenchFullscreen,
+                  onToggleWorkbenchFullscreen: toggleWorkbenchFullscreen,
                 })}
               </div>
+              {isWorkbenchFullscreen && contextPanelEnabled && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className={cn(
+                    styles.panelToggle,
+                    styles.contextToggle,
+                    styles.fullscreenContextToggle,
+                  )}
+                  onClick={toggleContextPanel}
+                  title={isContextPanelOpen ? t('simulation2.layout.rightClose') : t('simulation2.layout.rightOpen')}
+                  aria-label={isContextPanelOpen ? t('simulation2.layout.rightClose') : t('simulation2.layout.rightOpen')}
+                  aria-expanded={isContextPanelOpen}
+                  aria-controls={contextPanelId}
+                >
+                  {isContextPanelOpen
+                    ? <ChevronsRight className={styles.contextToggleIcon} />
+                    : <ChevronsLeft className={styles.contextToggleIcon} />}
+                </Button>
+              )}
             </main>
 
             {isContextPanelOpen && !isCompactLayout && (
@@ -1554,7 +1636,7 @@ export function PfmWorkbenchLayout({
 
             {contextPanelEnabled && (
               <aside
-                id="pfm-workbench-context"
+                id={contextPanelId}
                 ref={contextPanelRef}
                 className={cn(styles.sidePanel, styles.rightPanel)}
                 data-open={isContextPanelOpen ? 'true' : 'false'}
@@ -1574,7 +1656,6 @@ export function PfmWorkbenchLayout({
                   ) contextCloseRef.current?.focus();
                 }}
               >
-                <div className={styles.contextHeaderExtension} aria-hidden="true" />
                 <div className={styles.compactPanelHeader} aria-hidden={!isCompactLayout ? true : undefined}>
                   <h2 className={styles.compactPanelTitle}>{t('simulation2.context.title')}</h2>
                   <Button
@@ -1582,13 +1663,13 @@ export function PfmWorkbenchLayout({
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className={styles.panelToggle}
+                    className={cn(styles.panelToggle, styles.contextToggle)}
                     onClick={() => setIsContextOpen(false)}
                     title={t('simulation2.layout.rightClose')}
                     aria-label={t('simulation2.layout.rightClose')}
                     tabIndex={isCompactLayout ? 0 : -1}
                   >
-                    <PanelRightClose className="h-4 w-4" />
+                    <ChevronsRight className={styles.contextToggleIcon} />
                   </Button>
                 </div>
                 <div className={styles.panelBody}>{contextPanel}</div>

@@ -1,15 +1,20 @@
 'use client';
 
 import type { ResultFieldTimestepContentResponse } from '@/lib/api/results';
+import {
+  DEFAULT_VTK_INDEXED_DB_CACHE_SIZE_GIB,
+  getVtkIndexedDbCacheByteBudget,
+} from './vtkCachePreferences';
 
 const DATABASE_NAME = 'pfm-vtk-content-cache';
-const DATABASE_VERSION = 1;
+const DATABASE_VERSION = 2;
 const CONTENT_STORE_NAME = 'contents';
 const METADATA_STORE_NAME = 'metadata';
 const STATS_METADATA_KEY = 'stats';
-const GIBIBYTE = 1024 * 1024 * 1024;
-
-export const VTK_INDEXED_DB_BASE_BUDGET_BYTES = 4 * GIBIBYTE;
+const LAST_ACCESSED_INDEX_NAME = 'lastAccessedAt';
+export const VTK_INDEXED_DB_DEFAULT_BUDGET_BYTES = getVtkIndexedDbCacheByteBudget(
+  DEFAULT_VTK_INDEXED_DB_CACHE_SIZE_GIB,
+);
 export const VTK_INDEXED_DB_QUOTA_RATIO = 0.9;
 
 interface StoredVtkContent {
@@ -17,6 +22,7 @@ interface StoredVtkContent {
   data: ResultFieldTimestepContentResponse;
   sizeBytes: number;
   storedAt: number;
+  lastAccessedAt: number;
 }
 
 interface StoredCacheStats {
@@ -66,9 +72,26 @@ function openDatabase(): Promise<IDBDatabase> {
 
     request.onupgradeneeded = () => {
       const database = request.result;
-      if (!database.objectStoreNames.contains(CONTENT_STORE_NAME)) {
-        database.createObjectStore(CONTENT_STORE_NAME, { keyPath: 'key' });
+      const contentStore = database.objectStoreNames.contains(CONTENT_STORE_NAME)
+        ? request.transaction!.objectStore(CONTENT_STORE_NAME)
+        : database.createObjectStore(CONTENT_STORE_NAME, { keyPath: 'key' });
+      if (!contentStore.indexNames.contains(LAST_ACCESSED_INDEX_NAME)) {
+        contentStore.createIndex(LAST_ACCESSED_INDEX_NAME, LAST_ACCESSED_INDEX_NAME);
       }
+      const migrationCursor = contentStore.openCursor();
+      migrationCursor.onsuccess = () => {
+        const cursor = migrationCursor.result;
+        if (!cursor) return;
+
+        const record = cursor.value as StoredVtkContent;
+        if (!Number.isFinite(record.lastAccessedAt)) {
+          cursor.update({
+            ...record,
+            lastAccessedAt: Number.isFinite(record.storedAt) ? record.storedAt : Date.now(),
+          } satisfies StoredVtkContent);
+        }
+        cursor.continue();
+      };
       if (!database.objectStoreNames.contains(METADATA_STORE_NAME)) {
         database.createObjectStore(METADATA_STORE_NAME, { keyPath: 'key' });
       }
@@ -94,12 +117,15 @@ async function requestPersistentOriginStorage(): Promise<void> {
   }
 }
 
-async function estimateCacheBudget(currentCacheBytes: number): Promise<number> {
+async function estimateCacheBudget(
+  currentCacheBytes: number,
+  requestedMaxByteSize: number,
+): Promise<number> {
   try {
     const estimate = await navigator.storage?.estimate?.();
     const quota = estimate?.quota;
     if (typeof quota !== 'number' || !Number.isFinite(quota) || quota <= 0) {
-      return VTK_INDEXED_DB_BASE_BUDGET_BYTES;
+      return requestedMaxByteSize;
     }
 
     // Keep the complete origin below 90% of the browser-estimated quota. Existing
@@ -113,14 +139,9 @@ async function estimateCacheBudget(currentCacheBytes: number): Promise<number> {
       Math.floor(quota * VTK_INDEXED_DB_QUOTA_RATIO) - nonVtkUsage,
     );
 
-    // Four GiB is the normal floor. A browser that grants less than that must be
-    // respected; a browser that grants more automatically expands the cache to its
-    // 90% origin-usage target.
-    return availableForVtk >= VTK_INDEXED_DB_BASE_BUDGET_BYTES
-      ? Math.max(VTK_INDEXED_DB_BASE_BUDGET_BYTES, availableForVtk)
-      : availableForVtk;
+    return Math.min(requestedMaxByteSize, availableForVtk);
   } catch {
-    return VTK_INDEXED_DB_BASE_BUDGET_BYTES;
+    return requestedMaxByteSize;
   }
 }
 
@@ -138,11 +159,45 @@ async function readStoreStats(database: IDBDatabase): Promise<{
   };
 }
 
+async function trimStoreToBudget(
+  database: IDBDatabase,
+  storedStats: { byteSize: number; entryCount: number },
+  maxByteSize: number,
+): Promise<{ byteSize: number; entryCount: number }> {
+  if (storedStats.byteSize <= maxByteSize) return storedStats;
+
+  const transaction = database.transaction(
+    [CONTENT_STORE_NAME, METADATA_STORE_NAME],
+    'readwrite',
+  );
+  const store = transaction.objectStore(CONTENT_STORE_NAME);
+  let byteSize = storedStats.byteSize;
+  let entryCount = storedStats.entryCount;
+  while (byteSize > maxByteSize) {
+    const oldestCursor = await requestToPromise(
+      store.index(LAST_ACCESSED_INDEX_NAME).openCursor(),
+    );
+    if (!oldestCursor) break;
+
+    const oldest = oldestCursor.value as StoredVtkContent;
+    await requestToPromise(store.delete(oldest.key));
+    byteSize = Math.max(0, byteSize - oldest.sizeBytes);
+    entryCount = Math.max(0, entryCount - 1);
+  }
+  transaction.objectStore(METADATA_STORE_NAME).put({
+    key: STATS_METADATA_KEY,
+    byteSize,
+    entryCount,
+  } satisfies StoredCacheStats);
+  await transactionToPromise(transaction);
+  return { byteSize, entryCount };
+}
+
 /**
- * Persistent, non-evicting VTK content cache.
+ * Persistent VTK content cache with access-ordered LRU eviction.
  *
- * Entries are intentionally pinned once written. Capacity pressure prevents new
- * writes instead of deleting timesteps the user has already downloaded.
+ * A read refreshes the entry's access time. A write that would cross the current
+ * browser-derived budget removes the least recently accessed entries first.
  */
 export class VtkIndexedDbCache {
   private database: IDBDatabase | null = null;
@@ -153,16 +208,23 @@ export class VtkIndexedDbCache {
 
   private readonly listeners = new Set<() => void>();
 
+  private requestedMaxByteSize = VTK_INDEXED_DB_DEFAULT_BUDGET_BYTES;
+
   private stats: VtkIndexedDbCacheStats = {
     available: typeof indexedDB !== 'undefined',
     ready: false,
     byteSize: 0,
-    maxByteSize: VTK_INDEXED_DB_BASE_BUDGET_BYTES,
+    maxByteSize: VTK_INDEXED_DB_DEFAULT_BUDGET_BYTES,
     entryCount: 0,
     capacityReached: false,
   };
 
-  constructor() {
+  constructor(maxByteSize = VTK_INDEXED_DB_DEFAULT_BUDGET_BYTES) {
+    this.requestedMaxByteSize = Math.max(1, Math.trunc(maxByteSize));
+    this.stats = {
+      ...this.stats,
+      maxByteSize: this.requestedMaxByteSize,
+    };
     if (this.stats.available) void this.initialize();
   }
 
@@ -173,19 +235,78 @@ export class VtkIndexedDbCache {
     return () => this.listeners.delete(listener);
   };
 
+  setMaxByteSize(maxByteSize: number): void {
+    const normalizedMaxByteSize = Math.max(1, Math.trunc(maxByteSize));
+    if (normalizedMaxByteSize === this.requestedMaxByteSize) return;
+    this.requestedMaxByteSize = normalizedMaxByteSize;
+
+    const applyBudget = async () => {
+      const database = await this.getDatabase();
+      if (!database) return;
+
+      const storedStats = await readStoreStats(database);
+      const availableMaxByteSize = await estimateCacheBudget(
+        storedStats.byteSize,
+        this.requestedMaxByteSize,
+      );
+      const trimmedStats = await trimStoreToBudget(
+        database,
+        storedStats,
+        availableMaxByteSize,
+      );
+      this.updateStats({
+        ...trimmedStats,
+        maxByteSize: availableMaxByteSize,
+        capacityReached: availableMaxByteSize <= 0,
+      });
+    };
+    const operation = this.writeChain.then(applyBudget, applyBudget);
+    this.writeChain = operation.then(() => undefined, () => undefined);
+  }
+
   async get(key: string): Promise<ResultFieldTimestepContentResponse | null> {
     const database = await this.getDatabase();
     if (!database) return null;
 
+    let data: ResultFieldTimestepContentResponse | null = null;
     try {
-      const transaction = database.transaction(CONTENT_STORE_NAME, 'readonly');
+      const transaction = database.transaction(CONTENT_STORE_NAME, 'readwrite');
+      const store = transaction.objectStore(CONTENT_STORE_NAME);
       const record = await requestToPromise(
-        transaction.objectStore(CONTENT_STORE_NAME).get(key),
+        store.get(key),
       ) as StoredVtkContent | undefined;
-      return record?.data ?? null;
+      if (!record) return null;
+
+      data = record.data;
+      store.put({
+        ...record,
+        lastAccessedAt: Date.now(),
+      } satisfies StoredVtkContent);
+      await transactionToPromise(transaction);
+      return data;
     } catch {
-      return null;
+      return data;
     }
+  }
+
+  touch(key: string): Promise<void> {
+    const operation = this.writeChain.then(async () => {
+      const database = await this.getDatabase();
+      if (!database) return;
+
+      const transaction = database.transaction(CONTENT_STORE_NAME, 'readwrite');
+      const store = transaction.objectStore(CONTENT_STORE_NAME);
+      const record = await requestToPromise(store.get(key)) as StoredVtkContent | undefined;
+      if (!record) return;
+
+      store.put({
+        ...record,
+        lastAccessedAt: Date.now(),
+      } satisfies StoredVtkContent);
+      await transactionToPromise(transaction);
+    });
+    this.writeChain = operation.then(() => undefined, () => undefined);
+    return operation;
   }
 
   async has(key: string): Promise<boolean> {
@@ -259,6 +380,32 @@ export class VtkIndexedDbCache {
     return operation.catch(() => undefined);
   }
 
+  clear(): Promise<void> {
+    const operation = this.writeChain.then(async () => {
+      const database = await this.getDatabase();
+      if (!database) return;
+
+      const transaction = database.transaction(
+        [CONTENT_STORE_NAME, METADATA_STORE_NAME],
+        'readwrite',
+      );
+      transaction.objectStore(CONTENT_STORE_NAME).clear();
+      transaction.objectStore(METADATA_STORE_NAME).put({
+        key: STATS_METADATA_KEY,
+        byteSize: 0,
+        entryCount: 0,
+      } satisfies StoredCacheStats);
+      await transactionToPromise(transaction);
+      this.updateStats({
+        byteSize: 0,
+        entryCount: 0,
+        capacityReached: false,
+      });
+    });
+    this.writeChain = operation.then(() => undefined, () => undefined);
+    return operation.catch(() => undefined);
+  }
+
   private async initialize(): Promise<void> {
     if (this.initializePromise) return this.initializePromise;
 
@@ -267,14 +414,18 @@ export class VtkIndexedDbCache {
         await requestPersistentOriginStorage();
         this.database = await openDatabase();
         const stored = await readStoreStats(this.database);
-        const maxByteSize = await estimateCacheBudget(stored.byteSize);
+        const maxByteSize = await estimateCacheBudget(
+          stored.byteSize,
+          this.requestedMaxByteSize,
+        );
+        const trimmed = await trimStoreToBudget(this.database, stored, maxByteSize);
         this.updateStats({
           available: true,
           ready: true,
-          byteSize: stored.byteSize,
+          byteSize: trimmed.byteSize,
           maxByteSize,
-          entryCount: stored.entryCount,
-          capacityReached: stored.byteSize >= maxByteSize,
+          entryCount: trimmed.entryCount,
+          capacityReached: maxByteSize <= 0,
         });
       } catch {
         this.database?.close();
@@ -317,28 +468,58 @@ export class VtkIndexedDbCache {
         requestToPromise(store.get(key)) as Promise<StoredVtkContent | undefined>,
         requestToPromise(metadataStore.get(STATS_METADATA_KEY)) as Promise<StoredCacheStats | undefined>,
       ]);
-      if (existing) return true;
-
       const currentByteSize = Math.max(0, Math.trunc(
         storedStats?.byteSize ?? this.stats.byteSize,
       ));
       const currentEntryCount = Math.max(0, Math.trunc(
         storedStats?.entryCount ?? this.stats.entryCount,
       ));
-      if (currentByteSize + normalizedSize > this.stats.maxByteSize) {
+      if (existing) {
+        store.put({
+          ...existing,
+          lastAccessedAt: Date.now(),
+        } satisfies StoredVtkContent);
+        await transactionToPromise(transaction);
+        this.updateStats({ capacityReached: false });
+        return true;
+      }
+
+      if (normalizedSize > this.stats.maxByteSize || this.stats.maxByteSize <= 0) {
         transaction.abort();
         this.updateStats({ capacityReached: true });
         return false;
       }
 
+      let nextByteSize = currentByteSize;
+      let nextEntryCount = currentEntryCount;
+      while (nextByteSize + normalizedSize > this.stats.maxByteSize) {
+        const oldestCursor = await requestToPromise(
+          store.index(LAST_ACCESSED_INDEX_NAME).openCursor(),
+        );
+        if (!oldestCursor) break;
+
+        const oldest = oldestCursor.value as StoredVtkContent;
+        await requestToPromise(store.delete(oldest.key));
+        nextByteSize = Math.max(0, nextByteSize - oldest.sizeBytes);
+        nextEntryCount = Math.max(0, nextEntryCount - 1);
+      }
+
+      if (nextByteSize + normalizedSize > this.stats.maxByteSize) {
+        transaction.abort();
+        this.updateStats({ capacityReached: true });
+        return false;
+      }
+
+      const now = Date.now();
       store.put({
         key,
         data,
         sizeBytes: normalizedSize,
-        storedAt: Date.now(),
+        storedAt: now,
+        lastAccessedAt: now,
       } satisfies StoredVtkContent);
-      const nextByteSize = currentByteSize + normalizedSize;
-      const nextEntryCount = currentEntryCount + 1;
+      nextByteSize += normalizedSize;
+      nextEntryCount += 1;
       metadataStore.put({
         key: STATS_METADATA_KEY,
         byteSize: nextByteSize,
@@ -353,7 +534,10 @@ export class VtkIndexedDbCache {
       return true;
     } catch (error) {
       if (isQuotaExceededError(error)) {
-        const maxByteSize = await estimateCacheBudget(this.stats.byteSize);
+        const maxByteSize = await estimateCacheBudget(
+          this.stats.byteSize,
+          this.requestedMaxByteSize,
+        );
         this.updateStats({ maxByteSize, capacityReached: true });
       }
       return false;

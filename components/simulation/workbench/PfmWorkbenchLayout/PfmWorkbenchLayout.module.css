@@ -1,5 +1,5 @@
 .workbenchSection {
-  --pfm-available-workbench-height: calc(100vh - 3.5rem);
+  --pfm-available-workbench-height: 100vh;
   --workbench-primary-nav-surface: var(--pfm-surface-inset, #eef3f8);
 
   box-sizing: border-box;
@@ -12,7 +12,7 @@
 
 @supports (height: 100dvh) {
   .workbenchSection {
-    --pfm-available-workbench-height: calc(100dvh - 3.5rem);
+    --pfm-available-workbench-height: 100dvh;
   }
 }
 
@@ -64,6 +64,26 @@
   color: var(--pfm-text-muted, #5d6b7c) !important;
 }
 
+.workspaceToggle {
+  width: 40px !important;
+  height: 40px !important;
+}
+
+.workspaceToggleIcon {
+  width: 20px;
+  height: 20px;
+}
+
+.contextToggle {
+  width: 40px !important;
+  height: 40px !important;
+}
+
+.contextToggleIcon {
+  width: 20px;
+  height: 20px;
+}
+
 .panelToggle:hover,
 .panelToggle[data-pfm-sidebar-toggle='navigation'][data-manually-opened='true'] {
   color: var(--pfm-primary, #07539a) !important;
@@ -86,6 +106,22 @@
   grid-template-columns: minmax(0, 1fr);
   overflow: hidden;
   background: var(--pfm-surface, #fff);
+}
+
+.workbenchGrid:fullscreen,
+.workbenchGrid[data-fullscreen='true'] {
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  max-height: none;
+  background: var(--pfm-surface, #fff);
+}
+
+@supports (height: 100dvh) {
+  .workbenchGrid:fullscreen,
+  .workbenchGrid[data-fullscreen='true'] {
+    height: 100dvh;
+  }
 }
 
 .sidePanel {
@@ -137,14 +173,28 @@
   width: 12px;
 }
 
-.rightPanel {
-  border-left: 1px solid var(--pfm-border, #d9e2ec);
+.workbenchGrid[data-sidebar-edge-open='true'] .edgeRevealZone {
+  width: min(var(--pfm-workspace-overlay-width, 336px), calc(100% - 44px));
+  max-width: 512px;
 }
 
-.contextHeaderExtension {
-  height: 46px;
-  flex: 0 0 46px;
-  background: var(--workbench-primary-nav-surface);
+.workspaceBackdrop {
+  position: absolute;
+  z-index: 34;
+  inset: 0;
+  border: 0;
+  background: rgb(2 6 23 / 16%);
+  pointer-events: none;
+  animation: drawerBackdropIn var(--pfm-transition, 180ms ease) both;
+}
+
+.workspaceBackdrop[data-manually-opened='true'] {
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.rightPanel {
+  border-left: 1px solid var(--pfm-border, #d9e2ec);
 }
 
 .mainStage {
@@ -162,6 +212,21 @@
   height: 100%;
   min-height: 0;
   overflow: hidden;
+}
+
+.fullscreenContextToggle {
+  position: absolute;
+  z-index: 25;
+  inset-block-start: 50%;
+  inset-inline-end: 4px;
+  border-color: var(--pfm-border, #d9e2ec) !important;
+  background: var(--pfm-surface, #fff) !important;
+  box-shadow: 0 2px 8px rgb(15 23 42 / 12%);
+  transform: translateY(-50%);
+}
+
+.fullscreenContextToggle:hover {
+  background: var(--pfm-primary-soft, #e7f1fb) !important;
 }
 
 .compactPanelHeader {
@@ -185,7 +250,7 @@
 .drawerBackdrop {
   position: fixed;
   z-index: 40;
-  inset: var(--pfm-drawer-viewport-top, calc(3rem + 1px)) 0 0;
+  inset: var(--pfm-drawer-viewport-top, 0) 0 0;
   background: rgb(2 6 23 / 45%);
   animation: drawerBackdropIn var(--pfm-transition, 180ms ease) both;
 }
@@ -289,11 +354,6 @@
     height: var(--pfm-touch-target, 44px) !important;
   }
 
-  .contextHeaderExtension {
-    height: 52px;
-    flex-basis: 52px;
-  }
-
   .columnResizeHandle::after {
     position: absolute;
     inset: 0 -18px;
@@ -322,10 +382,6 @@
     display: none;
   }
 
-  .contextHeaderExtension {
-    display: none;
-  }
-
   .workbenchGrid {
     isolation: auto;
   }
@@ -334,7 +390,7 @@
   .sidePanel[data-open='false'] {
     position: fixed;
     z-index: 45;
-    inset-block: var(--pfm-drawer-viewport-top, calc(3rem + 1px)) 0;
+    inset-block: var(--pfm-drawer-viewport-top, 0) 0;
     display: flex;
     width: min(32rem, calc(100% - var(--pfm-touch-target, 44px)));
     height: auto;
@@ -366,6 +422,11 @@
     transform: translateX(0);
   }
 
+  .workbenchGrid:fullscreen .sidePanel,
+  .workbenchGrid[data-fullscreen='true'] .sidePanel {
+    inset-block-start: 0;
+  }
+
   .compactPanelHeader {
     display: flex;
     min-height: 52px;
@@ -382,26 +443,26 @@
 
 @media (max-width: 639px) {
   .workbenchSection {
-    --pfm-available-workbench-height: calc(100vh - 3rem);
+    --pfm-available-workbench-height: 100vh;
   }
 
   @supports (height: 100dvh) {
     .workbenchSection {
-      --pfm-available-workbench-height: calc(100dvh - 3rem);
+      --pfm-available-workbench-height: 100dvh;
     }
   }
 }
 
 @media (max-width: 599px) and (orientation: portrait) {
   .workbenchSection {
-    --pfm-available-workbench-height: calc(100vh - 3rem);
+    --pfm-available-workbench-height: 100vh;
 
     padding: 0;
   }
 
   @supports (height: 100dvh) {
     .workbenchSection {
-      --pfm-available-workbench-height: calc(100dvh - 3rem);
+      --pfm-available-workbench-height: 100dvh;
     }
   }
 
@@ -462,12 +523,12 @@
 
 @media (min-width: 640px) and (max-width: 1279px) {
   .drawerBackdrop {
-    inset-block-start: var(--pfm-drawer-viewport-top, calc(3.5rem + 1px));
+    inset-block-start: var(--pfm-drawer-viewport-top, 0);
   }
 
   .sidePanel,
   .sidePanel[data-open='false'] {
-    inset-block-start: var(--pfm-drawer-viewport-top, calc(3.5rem + 1px));
+    inset-block-start: var(--pfm-drawer-viewport-top, 0);
     width: min(52vw, 32rem);
   }
 }

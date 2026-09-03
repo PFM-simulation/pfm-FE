@@ -26,6 +26,7 @@
 | VTK content | PFM/Lab result storage | browser memory LRU + IndexedDB | localStorage에는 payload를 쓰지 않음 |
 | Language preference | browser localStorage | 작은 string | 사용자 환경설정 |
 | Workbench disclosure preference | browser localStorage | 작은 versioned boolean map | 구조적 panel open 상태만 저장하고 resource identity와 payload는 저장하지 않음 |
+| Workbench user settings | browser localStorage | 작은 versioned settings object | primary tab shortcut, VTK renderer·geometry·resolution, IndexedDB cache 상한, background strategy와 Result retention policy만 저장하며 사용자·resource identity와 VTK payload는 저장하지 않음 |
 
 ## Browser storage schema
 
@@ -205,6 +206,30 @@ version·순서·canonical/runtime identity 대조에만 사용하고 runtime �
 
 `localStorage` read/write가 보안 설정이나 quota 등으로 실패해도 `LanguageProvider`는 예외를 UI 경계 밖으로 전파하지 않고 현재 탭의 in-memory 언어 선택과 `<html lang>`을 유지한다.
 
+### `localStorage`: `pfm-workbench-settings-v1`
+
+- Owner: `components/simulation/workbench/workbenchSettingsStorage.ts`
+- 목적: 현재 머신과 browser profile에서 primary tab shortcut, VTK renderer·geometry·resolution, IndexedDB cache 상한, background strategy와 Result 간 cache retention policy 복원
+- 저장하지 않는 값: 사용자 ID, session/Simulation/Job/Result ID, 인증 정보, VTK payload와 cache entry
+- 실패 처리: storage 접근 실패, JSON/schema 손상, 지원하지 않는 shortcut/cache size/strategy 값은 안전한 기본값으로 복구
+
+| Field | Type | Required | Default | Enum/설명 |
+| --- | --- | --- | --- | --- |
+| `version` | integer enum `5` | 예 | `5` | storage schema version; version 1~4는 기존 값을 보존하고 누락된 설정 기본값을 채워 이관. version 4의 memory cache 값은 IndexedDB 상한으로 이관하지 않음 |
+| `keyboardShortcutsEnabled` | boolean | 예 | `true` | Workbench primary tab shortcut 전체 사용 여부 |
+| `shortcutBindings.chat` | string/null | 예 | `1` | `Alt+1..9`의 숫자 부분; `null`은 미지정 |
+| `shortcutBindings.parameters` | string/null | 예 | `2` | 다른 action과 중복 불가 |
+| `shortcutBindings.results` | string/null | 예 | `3` | 다른 action과 중복 불가 |
+| `shortcutBindings.nodeMonitoring` | string/null | 예 | `4` | 권한이 없으면 실행하지 않음 |
+| `vtkRenderingBackend` | string enum | 예 | `auto` | `auto`, `webgl`, `webgpu`; 확인된 browser capability에 따라 실제 vtk.js backend 결정 |
+| `vtkGeometryDetail` | string enum | 예 | `balanced` | `performance`, `balanced`, `quality`, `original`; 렌더 point budget 75K, 200K, 500K, 원본 |
+| `vtkRenderResolutionScale` | number enum | 예 | `1` | `0.5`, `0.75`, `1`; CSS viewport와 별개인 device-pixel framebuffer 배율 |
+| `vtkCacheStrategy` | string enum | 예 | `next-first` | `next-first`, `previous-first`, `alternating`; current demand 이후 window/background caching 순서 |
+| `vtkCacheRetentionPolicy` | string enum | 예 | `retain-across-results` | `retain-across-results`, `clear-on-result-change`; 후자는 다른 Result를 열 때 memory와 IndexedDB content cache를 초기화 |
+| `vtkIndexedDbCacheSizeGiB` | integer enum | 예 | `4` | `1`, `2`, `4`, `8`; persistent timestep IndexedDB의 사용자 상한. 실제 한도는 browser origin 가용 quota보다 클 수 없음 |
+
+설정은 현재 browser profile에만 적용되며 API나 서버 사용자 설정으로 동기화하지 않는다. VTK content 자체는 이 payload에 포함하지 않고 기존 memory LRU와 IndexedDB lifecycle을 따른다.
+
 ### `localStorage`: `pfm-feedback-prompt-deferrals-v1`
 
 - Owner: `components/pages/simulation/simulation2/feedbackPromptDeferralStorage.ts`
@@ -234,13 +259,14 @@ Token, 사용자 정보, Job 응답과 피드백 내용은 이 storage에 저장
 | Memory cleanup target | 200 MiB |
 | Persistent store | IndexedDB `pfm-vtk-content-cache`, `contents` object store |
 | Persistent metadata | `metadata/stats`에 byte 합계와 entry 개수 저장 |
-| Persistent budget | 기본 4 GiB; 더 큰 browser quota는 origin 전체 사용량 90%까지 자동 확장 |
-| Eviction | memory만 byte 기준 LRU; IndexedDB entry는 자동 퇴출하지 않음 |
+| Persistent budget | 사용자 설정 1/2/4/8 GiB와 browser origin 가용 quota 중 작은 값; 기본 4 GiB |
+| Eviction | memory는 byte 기준 LRU; IndexedDB는 사용자/browser 한도를 넘기 전과 상한 축소 시 access-ordered LRU |
 | Persistence | browser가 지원하면 `navigator.storage.persist()` 요청 |
 
 Root와 piece XML의 response byte metadata를 합산해 용량을 계산한다. 선택 field에서 발견한
-모든 timestep은 자동으로 IndexedDB에 저장하며, browser quota가 4 GiB보다 작으면 origin
-전체 사용량이 추정 quota의 90%를 넘지 않는 범위로 제한한다.
+모든 timestep은 자동으로 IndexedDB에 저장하며, 실제 한도는 사용자 상한과 origin 전체 사용량이
+추정 quota의 90%를 넘지 않는 가용 범위 중 작은 값이다. 설정 상한을 줄이면 직렬 write queue에서
+가장 오래 접근하지 않은 entry부터 제거한다.
 
 ## 관계와 cardinality
 
