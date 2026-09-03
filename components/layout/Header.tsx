@@ -17,7 +17,7 @@ function isAuthenticatedAppRoute(pathname: string) {
 export function Header() {
   const pathname = usePathname();
   const { t } = useLanguage();
-  const hideHeader = pathname === '/pfm_chat/login';
+  const hideHeader = pathname === '/pfm_chat/login' || pathname === '/simulation2';
   const currentPage = pathname.split('/')[1] || 'home';
   const showAuthenticatedLogout = isAuthenticatedAppRoute(pathname);
 

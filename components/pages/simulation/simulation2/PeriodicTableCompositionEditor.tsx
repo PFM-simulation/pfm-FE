@@ -538,7 +538,7 @@ export function PeriodicTableCompositionEditor({
                           id={dtoInputNameId}
                           className="break-all font-mono text-[0.625rem] leading-4 text-[var(--pfm-text-muted,#94a3b8)]"
                         >
-                          DTO: {entry.compositionInputName}
+                          ({entry.compositionInputName})
                         </p>
                       )}
                     </div>

@@ -8,12 +8,12 @@ import { useLanguage } from '@/components/providers/LanguageProvider';
 export function Footer() {
   const pathname = usePathname();
   const { t } = useLanguage();
-  const followsSimulationWorkbench = pathname === '/simulation2';
+  const hideFooter = pathname === '/pfm_chat/login' || pathname === '/simulation2';
 
-  if (pathname === '/pfm_chat/login') return null;
+  if (hideFooter) return null;
 
   return (
-    <footer className={`border-t bg-muted/50 ${followsSimulationWorkbench ? 'mt-0' : 'mt-16'}`}>
+    <footer className="mt-16 border-t bg-muted/50">
       <div className="container px-4 py-6 sm:px-8">
         <div className="flex flex-col md:flex-row gap-8 text-center md:text-left">
           <div className="flex flex-col items-center md:items-start md:flex-1">

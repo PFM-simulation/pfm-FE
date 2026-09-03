@@ -3,9 +3,8 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  ChevronFirst,
-  ChevronLast,
   Check,
+  Clock3,
   Crosshair,
   Download,
   HelpCircle,
@@ -20,8 +19,10 @@ import {
   Sigma,
   SkipBack,
   SkipForward,
+  SlidersHorizontal,
   Trash2,
   Unlock,
+  type LucideIcon,
 } from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
@@ -58,15 +59,20 @@ import {
 import {
   useVtkSupplementalFieldCache,
 } from './useVtkSupplementalFieldCache';
+import {
+  useVtkAnalysisTimestepContents,
+  type VtkAnalysisTimestepContent,
+} from './useVtkAnalysisTimestepContent';
 import { useVtkTimestepLoadFailureNotification } from './useVtkTimestepLoadFailureNotification';
 import {
   buildCsv,
   buildPointProbeResult,
   buildScalarPointCsv,
   computeHistogram,
-  computeMassCheck,
-  computePhaseFractions,
+  computeMassCheckFromSamples,
+  computePhaseFractionsFromSamples,
   computeRoiStatistics,
+  createTimeAnalysisSample,
   createRenderableScalarRange,
   findNearestPointId,
   getPointCoordinate,
@@ -75,6 +81,7 @@ import {
   getScalarArray,
   mergeScalarRanges,
   sampleLineProfile,
+  selectTimeAnalysisTimesteps,
   type CachedVtkModel,
   type ScalarRangeMode,
   type VtkHistogramResult,
@@ -84,6 +91,8 @@ import {
   type VtkPointProbeResult,
   type VtkRoiRange,
   type VtkSummaryStatistics,
+  type VtkTimeAnalysisRange,
+  type VtkTimeAnalysisRangeError,
 } from './vtkAnalysis';
 import {
   VTK_PROFILE_DEFAULT_RESOLUTION,
@@ -127,7 +136,6 @@ import {
   getDirectTimestepInputHint,
   getDirectTimestepMax,
   parseDirectTimestepInput,
-  parseTimestepJumpSizeInput,
 } from './vtkTimestepInput';
 import { detachStaleFieldActors } from './vtkFieldTransition';
 import {
@@ -141,9 +149,15 @@ import {
   type VtkGridConfiguration,
   type VtkGridViewPlane,
 } from './vtkGridPlaceholder';
+import type { VtkCacheStrategy } from './vtkCachePreferences';
+import {
+  getVtkGeometryPointBudget,
+  type VtkGeometryDetail,
+  type VtkResolvedRenderingBackend,
+  type VtkRenderResolutionScale,
+} from './vtkRenderingPreferences';
 
 const TIMESTEP_COMMIT_DEBOUNCE_MS = 450;
-const DEFAULT_VTK_TIMESTEP_JUMP_SIZE = 5;
 const DEFAULT_VIEWER_BACKGROUND_COLOR = '#ffffff';
 const VTK_VIEWPORT_FIT_PADDING = 1.02;
 const DEFAULT_PROFILE_LINE_COLOR = '#f97316';
@@ -162,6 +176,28 @@ const DEFAULT_ANALYSIS_SERIES_COLORS = [
 type VtkRenderMode = 'points' | 'surface' | 'wireframe';
 type VtkProfileLineStyle = 'solid' | 'dashed' | 'dotted';
 type VtkToolHelpId = 'colorMap' | 'range' | 'probe' | 'profile' | 'stats' | 'time' | 'export';
+
+const VTK_ANALYSIS_TOOL_TABS: Array<{
+  value: VtkToolHelpId;
+  labelKey: string;
+  icon: LucideIcon;
+}> = [
+  { value: 'colorMap', labelKey: 'simulation2.vtk.tabColorMap', icon: Palette },
+  { value: 'range', labelKey: 'simulation2.vtk.tabRange', icon: SlidersHorizontal },
+  { value: 'probe', labelKey: 'simulation2.vtk.tabProbe', icon: Crosshair },
+  { value: 'profile', labelKey: 'simulation2.vtk.tabProfile', icon: LineChart },
+  { value: 'stats', labelKey: 'simulation2.vtk.tabStats', icon: Sigma },
+  { value: 'time', labelKey: 'simulation2.vtk.tabTime', icon: Clock3 },
+  { value: 'export', labelKey: 'simulation2.vtk.tabExport', icon: Download },
+];
+
+const VTK_TIME_ANALYSIS_RANGE_ERROR_KEYS: Record<VtkTimeAnalysisRangeError, string> = {
+  'empty-catalog': 'simulation2.vtk.timeRangeEmptyCatalog',
+  'invalid-start': 'simulation2.vtk.timeRangeInvalidStart',
+  'invalid-end': 'simulation2.vtk.timeRangeInvalidEnd',
+  'invalid-stride': 'simulation2.vtk.timeRangeInvalidStride',
+  'start-after-end': 'simulation2.vtk.timeRangeStartAfterEnd',
+};
 
 const DEFAULT_VTK_RENDER_MODE: VtkRenderMode = 'surface';
 const VTK_RENDER_MODE_OPTIONS: Array<{ value: VtkRenderMode; label: string; labelKey: string }> = [
@@ -240,15 +276,16 @@ const VTK_TOOL_HELP_CONTENT: Record<VtkToolHelpId, {
   },
   time: {
     title: 'Time 사용법',
-    description: '캐시된 timestep window에서 시간 방향 지표를 계산합니다.',
+    description: '사용자가 지정한 timestep 범위와 그래프 간격으로 시간 방향 지표를 계산합니다.',
     steps: [
+      '시작 timestep과 종료 timestep을 선택하고 그래프 간격을 적용합니다. 간격 1은 모든 timestep을 사용합니다.',
       'Phase fraction은 현재 field가 0~1 범위 phase 값으로 판단될 때 평균 fraction을 표시합니다.',
-      'Mass check는 캐시된 timestep의 point-average 변화를 비교합니다.',
+      'Mass check는 선택 범위의 첫 timestep을 기준으로 point-average 변화를 비교합니다.',
       '뷰어 상단에는 결과에 기록된 물리 시간을 표시합니다.',
       'threshold % 값은 Mass check 상태 판단에 사용하는 허용 오차입니다.',
       'Phase CSV와 Mass CSV로 각 시계열 계산 결과를 내려받을 수 있습니다.',
     ],
-    note: '이 도구는 브라우저에 설정된 timestep cache window만 사용하며 전체 timestep을 새로 요청하지 않습니다.',
+    note: '분석에 필요한 timestep만 공용 캐시에서 우선 읽으며, 일반 뷰어의 timestep 이동 간격에는 영향을 주지 않습니다.',
   },
   export: {
     title: 'Export 사용법',
@@ -321,15 +358,16 @@ const VTK_TOOL_HELP_CONTENT_EN: typeof VTK_TOOL_HELP_CONTENT = {
   },
   time: {
     title: 'How to use Time',
-    description: 'Calculates time-direction metrics from the cached timestep window.',
+    description: 'Calculates time-direction metrics for a user-selected timestep range and graph interval.',
     steps: [
+      'Choose the start and end timesteps, then apply a graph interval. Interval 1 uses every timestep.',
       'Phase fraction is shown when the current field appears to be a phase value in the 0 to 1 range.',
-      'Mass check compares point-average changes across cached timesteps.',
+      'Mass check compares point-average changes against the first timestep in the selected range.',
       'The viewer header shows the physical time recorded with the result.',
       'The threshold % value is the tolerance used for Mass check status.',
       'Use Phase CSV and Mass CSV to download each time-series result.',
     ],
-    note: 'This tool uses only the timestep cache window configured in this browser and does not request every timestep.',
+    note: 'Only the selected analysis samples are demand-loaded through the shared cache. This does not restore a general viewer timestep interval control.',
   },
   export: {
     title: 'How to use Export',
@@ -349,6 +387,10 @@ export interface VtkResultViewerProps {
   fieldName: string;
   initialGrid?: VtkGridConfiguration | null;
   initialTimestep?: number | null;
+  cacheStrategy?: VtkCacheStrategy;
+  geometryDetail?: VtkGeometryDetail;
+  renderingBackend?: VtkResolvedRenderingBackend;
+  renderResolutionScale?: VtkRenderResolutionScale;
   fieldsAvailable: string[];
   externalLoadingLabel?: string | null;
   onFieldChange: (fieldName: string) => void;
@@ -358,9 +400,9 @@ export interface VtkResultViewerProps {
   onExternalLoadingError?: () => void;
   preferExternalTools?: boolean;
   toolsPortalElement?: HTMLElement | null;
-  timestepControlsPortalElement?: HTMLElement | null;
   statusPortalElement?: HTMLElement | null;
   viewerChromePortalElement?: HTMLElement | null;
+  toolbarStartContent?: React.ReactNode;
   showViewerChrome?: boolean;
   fillContainer?: boolean;
 }
@@ -402,7 +444,11 @@ interface VtkApiSpecificRenderWindowInstance {
     renderer: VtkRendererInstance,
   ) => number[];
   getCanvas?: () => HTMLCanvasElement | null;
+  getInitialized?: () => boolean;
   getSize?: () => [number, number];
+  initialize?: () => void;
+  onInitialized?: (callback: () => void) => { unsubscribe: () => void };
+  setSize?: (width: number, height: number) => void;
 }
 
 type VtkPropInstance = VtkDeletable;
@@ -1199,27 +1245,6 @@ function fitCameraToScreen(renderer: VtkRendererInstance) {
   renderer.resetCameraClippingRange(bounds);
 }
 
-function formatTimestepWindow(window: number[]): string {
-  if (window.length === 0) return '-';
-  return `${window[0]}-${window[window.length - 1]}`;
-}
-
-function formatCacheByteSize(byteSize: number): string {
-  if (!Number.isFinite(byteSize) || byteSize <= 0) return '0 B';
-  if (byteSize < 1024) return `${Math.trunc(byteSize)} B`;
-  if (byteSize < 1024 * 1024) return `${(byteSize / 1024).toFixed(1)} KiB`;
-  if (byteSize < 1024 * 1024 * 1024) {
-    return `${(byteSize / (1024 * 1024)).toFixed(1)} MiB`;
-  }
-  return `${(byteSize / (1024 * 1024 * 1024)).toFixed(1)} GiB`;
-}
-
-function formatCacheHitRate(hits: number, misses: number): string {
-  const total = hits + misses;
-  if (total === 0) return '0%';
-  return `${Math.round((hits / total) * 100)}%`;
-}
-
 function createDefaultEditableColorStops(): EditableVtkColorStop[] {
   return DEFAULT_CUSTOM_COLOR_STOPS.map((stop, index) => ({
     ...stop,
@@ -1517,11 +1542,16 @@ function StatisticsGrid({ stats }: { stats: VtkSummaryStatistics | null }) {
   ];
 
   return (
-    <div className="grid grid-cols-2 gap-1 text-xs">
+    <div className="overflow-hidden rounded-[4px] border border-slate-300 bg-background text-xs shadow-inner">
       {rows.map(([label, value]) => (
-        <div key={label} className="flex items-center justify-between gap-2 rounded border px-2 py-1">
-          <span className="text-muted-foreground">{label}</span>
-          <span className="font-mono">{formatAnalysisNumber(value as number | null | undefined)}</span>
+        <div
+          key={label}
+          className="grid grid-cols-[minmax(76px,0.8fr)_minmax(0,1.2fr)] border-b border-slate-200 last:border-0"
+        >
+          <span className="bg-slate-50 px-2 py-1.5 font-medium text-slate-600">{label}</span>
+          <span className="px-2 py-1.5 text-right font-mono tabular-nums text-slate-900">
+            {formatAnalysisNumber(value as number | null | undefined)}
+          </span>
         </div>
       ))}
     </div>
@@ -1558,12 +1588,12 @@ interface AnalysisSeriesPlotRow extends AnalysisPlotRow {
 }
 
 const ANALYSIS_CHART_WIDTH = 320;
-const ANALYSIS_CHART_HEIGHT = 128;
+const ANALYSIS_CHART_HEIGHT = 156;
 const ANALYSIS_CHART_PADDING = {
-  top: 12,
+  top: 14,
   right: 10,
-  bottom: 28,
-  left: 38,
+  bottom: 32,
+  left: 46,
 };
 
 function createRenderableNumberRange(values: number[]): [number, number] {
@@ -1657,9 +1687,9 @@ function AnalysisHoverChart({
   const barWidth = Math.max(2, barSlotWidth * 0.68);
 
   return (
-    <div className="relative rounded border bg-muted/10 px-2 py-2">
+    <div className="relative overflow-hidden rounded-[4px] border border-slate-300 bg-white px-2 py-2 shadow-inner">
       <svg
-        className="h-32 w-full cursor-crosshair"
+        className="h-40 w-full cursor-crosshair"
         viewBox={`0 0 ${ANALYSIS_CHART_WIDTH} ${ANALYSIS_CHART_HEIGHT}`}
         preserveAspectRatio="none"
         role="img"
@@ -1677,7 +1707,7 @@ function AnalysisHoverChart({
           y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
           stroke="currentColor"
           strokeWidth="0.8"
-          className="text-muted-foreground"
+          className="text-slate-500"
         />
         <line
           x1={ANALYSIS_CHART_PADDING.left}
@@ -1686,7 +1716,7 @@ function AnalysisHoverChart({
           y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
           stroke="currentColor"
           strokeWidth="0.8"
-          className="text-muted-foreground"
+          className="text-slate-500"
         />
         {[0, 0.5, 1].map(position => {
           const y = ANALYSIS_CHART_PADDING.top + position * plotHeight;
@@ -1701,13 +1731,13 @@ function AnalysisHoverChart({
                 y2={y}
                 stroke="currentColor"
                 strokeWidth="0.4"
-                className="text-border"
+                className="text-slate-200"
               />
               <text
                 x={ANALYSIS_CHART_PADDING.left - 4}
                 y={y + 3}
                 textAnchor="end"
-                className="fill-muted-foreground text-[8px]"
+                className="fill-slate-500 text-[9px]"
               >
                 {formatAnalysisNumber(value)}
               </text>
@@ -1717,7 +1747,7 @@ function AnalysisHoverChart({
         <text
           x={ANALYSIS_CHART_PADDING.left}
           y={ANALYSIS_CHART_HEIGHT - 8}
-          className="fill-muted-foreground text-[8px]"
+          className="fill-slate-500 text-[9px]"
         >
           {plotRows[0]?.x}
         </text>
@@ -1725,7 +1755,7 @@ function AnalysisHoverChart({
           x={ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.right}
           y={ANALYSIS_CHART_HEIGHT - 8}
           textAnchor="end"
-          className="fill-muted-foreground text-[8px]"
+          className="fill-slate-500 text-[9px]"
         >
           {plotRows[plotRows.length - 1]?.x}
         </text>
@@ -1815,7 +1845,7 @@ function AnalysisHoverChart({
           ) : null}
         </div>
       ) : null}
-      <div className="mt-1 grid grid-cols-1 gap-1 text-xs leading-4 text-muted-foreground sm:grid-cols-2">
+      <div className="mt-1 grid grid-cols-1 gap-1 border-t border-slate-200 pt-1.5 text-[10px] leading-4 text-slate-500 sm:grid-cols-2">
         <span>x: {xAxisLabel}</span>
         <span className="sm:text-right">y: {yAxisLabel}</span>
       </div>
@@ -1888,9 +1918,9 @@ function AnalysisMultiSeriesHoverChart({
   const barWidth = Math.max(1.5, (barSlotWidth / seriesCount) * 0.72);
 
   return (
-    <div className="relative rounded border bg-muted/10 px-2 py-2">
+    <div className="relative overflow-hidden rounded-[4px] border border-slate-300 bg-white px-2 py-2 shadow-inner">
       <svg
-        className="h-32 w-full cursor-crosshair"
+        className="h-40 w-full cursor-crosshair"
         viewBox={`0 0 ${ANALYSIS_CHART_WIDTH} ${ANALYSIS_CHART_HEIGHT}`}
         preserveAspectRatio="none"
         role="img"
@@ -1908,7 +1938,7 @@ function AnalysisMultiSeriesHoverChart({
           y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
           stroke="currentColor"
           strokeWidth="0.8"
-          className="text-muted-foreground"
+          className="text-slate-500"
         />
         <line
           x1={ANALYSIS_CHART_PADDING.left}
@@ -1917,7 +1947,7 @@ function AnalysisMultiSeriesHoverChart({
           y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
           stroke="currentColor"
           strokeWidth="0.8"
-          className="text-muted-foreground"
+          className="text-slate-500"
         />
         {[0, 0.5, 1].map(position => {
           const y = ANALYSIS_CHART_PADDING.top + position * plotHeight;
@@ -1932,13 +1962,13 @@ function AnalysisMultiSeriesHoverChart({
                 y2={y}
                 stroke="currentColor"
                 strokeWidth="0.4"
-                className="text-border"
+                className="text-slate-200"
               />
               <text
                 x={ANALYSIS_CHART_PADDING.left - 4}
                 y={y + 3}
                 textAnchor="end"
-                className="fill-muted-foreground text-[8px]"
+                className="fill-slate-500 text-[9px]"
               >
                 {formatAnalysisNumber(value)}
               </text>
@@ -1948,7 +1978,7 @@ function AnalysisMultiSeriesHoverChart({
         <text
           x={ANALYSIS_CHART_PADDING.left}
           y={ANALYSIS_CHART_HEIGHT - 8}
-          className="fill-muted-foreground text-[8px]"
+          className="fill-slate-500 text-[9px]"
         >
           {formatAnalysisNumber(xMin)}
         </text>
@@ -1956,7 +1986,7 @@ function AnalysisMultiSeriesHoverChart({
           x={ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.right}
           y={ANALYSIS_CHART_HEIGHT - 8}
           textAnchor="end"
-          className="fill-muted-foreground text-[8px]"
+          className="fill-slate-500 text-[9px]"
         >
           {formatAnalysisNumber(xMax)}
         </text>
@@ -2044,7 +2074,7 @@ function AnalysisMultiSeriesHoverChart({
           ) : null}
         </div>
       ) : null}
-      <div className="mt-2 flex flex-wrap gap-2 text-xs text-muted-foreground">
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 border-t border-slate-200 pt-2 text-[10px] text-slate-600">
         {series.map(item => (
           <span key={item.id} className="inline-flex items-center gap-1">
             <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: item.color }} />
@@ -2052,7 +2082,7 @@ function AnalysisMultiSeriesHoverChart({
           </span>
         ))}
       </div>
-      <div className="mt-1 grid grid-cols-1 gap-1 text-xs leading-4 text-muted-foreground sm:grid-cols-2">
+      <div className="mt-1 grid grid-cols-1 gap-1 text-[10px] leading-4 text-slate-500 sm:grid-cols-2">
         <span>x: {xAxisLabel}</span>
         <span className="sm:text-right">y: {yAxisLabel}</span>
       </div>
@@ -2079,7 +2109,7 @@ function AnalysisValueTable({
 }) {
   if (rows.length === 0) {
     return (
-      <div className="flex h-20 items-center justify-center rounded border text-center text-xs text-muted-foreground">
+      <div className="flex h-24 items-center justify-center rounded-[4px] border border-dashed border-slate-300 bg-slate-50/70 px-4 text-center text-xs leading-5 text-slate-500">
         {emptyLabel}
       </div>
     );
@@ -2095,24 +2125,24 @@ function AnalysisValueTable({
           yAxisLabel={yAxisLabel}
         />
       ) : null}
-      <div className={`${maxHeightClassName} overflow-auto rounded border`}>
+      <div className={`${maxHeightClassName} overflow-auto rounded-[4px] border border-slate-300 bg-background shadow-inner`}>
         <table className="w-full min-w-[340px] text-xs">
-          <thead className="sticky top-0 bg-background text-muted-foreground">
-            <tr className="border-b">
-              <th className="px-2 py-1 text-left font-medium">x: {xAxisLabel}</th>
-              <th className="px-2 py-1 text-right font-medium">y: {yAxisLabel}</th>
+          <thead className="sticky top-0 z-[1] bg-slate-100 text-slate-600 shadow-[0_1px_0_#cbd5e1]">
+            <tr>
+              <th className="px-2 py-1.5 text-left text-[10px] font-semibold uppercase tracking-wide">x: {xAxisLabel}</th>
+              <th className="px-2 py-1.5 text-right text-[10px] font-semibold uppercase tracking-wide">y: {yAxisLabel}</th>
               {detailHeader ? (
-                <th className="px-2 py-1 text-left font-medium">{detailHeader}</th>
+                <th className="px-2 py-1.5 text-left text-[10px] font-semibold uppercase tracking-wide">{detailHeader}</th>
               ) : null}
             </tr>
           </thead>
           <tbody>
             {rows.map(row => (
-              <tr key={row.id} className="border-b last:border-0">
-                <td className="px-2 py-1 font-mono">{row.x}</td>
-                <td className="px-2 py-1 text-right font-mono">{row.y}</td>
+              <tr key={row.id} className="border-b border-slate-100 odd:bg-white even:bg-slate-50/60 hover:bg-sky-50 last:border-0">
+                <td className="px-2 py-1.5 font-mono tabular-nums">{row.x}</td>
+                <td className="px-2 py-1.5 text-right font-mono tabular-nums">{row.y}</td>
                 {detailHeader ? (
-                  <td className="px-2 py-1 text-muted-foreground">{row.detail ?? '-'}</td>
+                  <td className="px-2 py-1.5 text-slate-500">{row.detail ?? '-'}</td>
                 ) : null}
               </tr>
             ))}
@@ -2143,7 +2173,7 @@ function AnalysisMultiSeriesValueTable({
   const visibleSeries = series.filter(item => item.rows.length > 0);
   if (visibleSeries.length === 0) {
     return (
-      <div className="flex h-20 items-center justify-center rounded border text-center text-xs text-muted-foreground">
+      <div className="flex h-24 items-center justify-center rounded-[4px] border border-dashed border-slate-300 bg-slate-50/70 px-4 text-center text-xs leading-5 text-slate-500">
         {emptyLabel}
       </div>
     );
@@ -2159,31 +2189,31 @@ function AnalysisMultiSeriesValueTable({
           yAxisLabel={yAxisLabel}
         />
       ) : null}
-      <div className={`${maxHeightClassName} overflow-auto rounded border`}>
+      <div className={`${maxHeightClassName} overflow-auto rounded-[4px] border border-slate-300 bg-background shadow-inner`}>
         <table className="w-full min-w-[420px] text-xs">
-          <thead className="sticky top-0 bg-background text-muted-foreground">
-            <tr className="border-b">
-              <th className="px-2 py-1 text-left font-medium">series</th>
-              <th className="px-2 py-1 text-left font-medium">x: {xAxisLabel}</th>
-              <th className="px-2 py-1 text-right font-medium">y: {yAxisLabel}</th>
+          <thead className="sticky top-0 z-[1] bg-slate-100 text-slate-600 shadow-[0_1px_0_#cbd5e1]">
+            <tr>
+              <th className="px-2 py-1.5 text-left text-[10px] font-semibold uppercase tracking-wide">series</th>
+              <th className="px-2 py-1.5 text-left text-[10px] font-semibold uppercase tracking-wide">x: {xAxisLabel}</th>
+              <th className="px-2 py-1.5 text-right text-[10px] font-semibold uppercase tracking-wide">y: {yAxisLabel}</th>
               {detailHeader ? (
-                <th className="px-2 py-1 text-left font-medium">{detailHeader}</th>
+                <th className="px-2 py-1.5 text-left text-[10px] font-semibold uppercase tracking-wide">{detailHeader}</th>
               ) : null}
             </tr>
           </thead>
           <tbody>
             {visibleSeries.flatMap(item => item.rows.map(row => (
-              <tr key={`${item.id}-${row.id}`} className="border-b last:border-0">
-                <td className="px-2 py-1">
+              <tr key={`${item.id}-${row.id}`} className="border-b border-slate-100 odd:bg-white even:bg-slate-50/60 hover:bg-sky-50 last:border-0">
+                <td className="px-2 py-1.5">
                   <span className="inline-flex min-w-0 items-center gap-1">
                     <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: item.color }} />
                     <span className="truncate">{item.label}</span>
                   </span>
                 </td>
-                <td className="px-2 py-1 font-mono">{row.x}</td>
-                <td className="px-2 py-1 text-right font-mono">{row.y}</td>
+                <td className="px-2 py-1.5 font-mono tabular-nums">{row.x}</td>
+                <td className="px-2 py-1.5 text-right font-mono tabular-nums">{row.y}</td>
                 {detailHeader ? (
-                  <td className="px-2 py-1 text-muted-foreground">{row.detail ?? '-'}</td>
+                  <td className="px-2 py-1.5 text-slate-500">{row.detail ?? '-'}</td>
                 ) : null}
               </tr>
             )))}
@@ -2342,11 +2372,59 @@ function AnalysisToolHeader({
   label: string;
   onOpen: (helpId: VtkToolHelpId) => void;
 }) {
+  const { t } = useOptionalLanguage();
+  const toolDefinition = VTK_ANALYSIS_TOOL_TABS.find(tool => tool.value === helpId);
+  const ToolIcon = toolDefinition?.icon ?? Sigma;
+
   return (
-    <div className="mb-3 flex items-center justify-between gap-2 border-b border-[var(--pfm-border,#d9e2ec)] pb-2">
-      <span className="text-sm font-semibold text-[var(--pfm-text,#132238)]">{label}</span>
+    <div className="mb-3 flex min-h-11 items-center justify-between gap-3 border-b-2 border-slate-300 bg-gradient-to-b from-slate-50 to-slate-100/80 px-2.5 py-2">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] border border-slate-300 bg-white text-slate-600 shadow-sm">
+          <ToolIcon className="h-3.5 w-3.5" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <span className="block truncate text-sm font-semibold leading-4 text-slate-900">{label}</span>
+          <span className="block text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+            {t('simulation2.vtk.analysisProperties')}
+          </span>
+        </div>
+      </div>
       <ToolHelpButton helpId={helpId} label={label} onOpen={onOpen} />
     </div>
+  );
+}
+
+function AnalysisPanelSection({
+  title,
+  description,
+  actions,
+  children,
+  className,
+  bodyClassName,
+}: {
+  title: string;
+  description?: string;
+  actions?: React.ReactNode;
+  children: React.ReactNode;
+  className?: string;
+  bodyClassName?: string;
+}) {
+  return (
+    <section className={cn(
+      'overflow-hidden rounded-[4px] border border-slate-300 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.05)]',
+      className,
+    )}>
+      <div className="flex min-h-9 items-center justify-between gap-3 border-b border-slate-300 bg-slate-100/90 px-2.5 py-1.5">
+        <div className="min-w-0">
+          <h4 className="text-[11px] font-semibold leading-4 text-slate-800">{title}</h4>
+          {description ? (
+            <p className="mt-0.5 text-[10px] leading-4 text-slate-500">{description}</p>
+          ) : null}
+        </div>
+        {actions ? <div className="shrink-0">{actions}</div> : null}
+      </div>
+      <div className={cn('p-2.5', bodyClassName)}>{children}</div>
+    </section>
   );
 }
 
@@ -2395,7 +2473,15 @@ function LabeledToolbarButton({
   );
 }
 
-function CameraAxisOverlay({ axes }: { axes: VtkCameraAxisOverlayVector[] }) {
+function CameraAxisOverlay({
+  axes,
+  physicalTimeLabel,
+  physicalTimeTitle,
+}: {
+  axes: VtkCameraAxisOverlayVector[];
+  physicalTimeLabel: string | null;
+  physicalTimeTitle: string | null;
+}) {
   const center = 38;
   const axisLength = 26;
   const dotRadius = 4;
@@ -2403,74 +2489,123 @@ function CameraAxisOverlay({ axes }: { axes: VtkCameraAxisOverlayVector[] }) {
 
   return (
     <div
-      className="pointer-events-none absolute left-2 top-2 z-20 rounded-[var(--pfm-radius-control,8px)] border border-white/15 bg-slate-950/70 p-1 text-white/90 shadow-sm backdrop-blur"
-      aria-hidden="true"
-      title="현재 카메라 기준 X/Y/Z 축 방향"
+      className="pointer-events-none absolute left-2 top-2 z-20 flex items-start gap-2"
     >
-      <svg width="76" height="76" viewBox="0 0 76 76" className="block">
-        <circle cx={center} cy={center} r="2.5" fill="#0f172a" opacity="0.55" />
-        {sortedAxes.map(axis => {
-          const hasScreenDirection = axis.projectionLength >= 0.12;
-          const endX = center + axis.screenX * axisLength;
-          const endY = center - axis.screenY * axisLength;
-          const labelX = center + axis.screenX * (axisLength + 9);
-          const labelY = center - axis.screenY * (axisLength + 9);
-          const depthLabel = axis.depth >= 0 ? `${axis.axis}+` : `${axis.axis}-`;
+      <div
+        className="rounded-[var(--pfm-radius-control,8px)] border border-white/15 bg-slate-950/70 p-1 text-white/90 shadow-sm backdrop-blur"
+        aria-hidden="true"
+        title="현재 카메라 기준 X/Y/Z 축 방향"
+      >
+        <svg width="76" height="76" viewBox="0 0 76 76" className="block">
+          <circle cx={center} cy={center} r="2.5" fill="#0f172a" opacity="0.55" />
+          {sortedAxes.map(axis => {
+            const hasScreenDirection = axis.projectionLength >= 0.12;
+            const endX = center + axis.screenX * axisLength;
+            const endY = center - axis.screenY * axisLength;
+            const labelX = center + axis.screenX * (axisLength + 9);
+            const labelY = center - axis.screenY * (axisLength + 9);
+            const depthLabel = axis.depth >= 0 ? `${axis.axis}+` : `${axis.axis}-`;
 
-          if (!hasScreenDirection) {
+            if (!hasScreenDirection) {
+              return (
+                <g key={axis.axis}>
+                  <circle
+                    cx={center}
+                    cy={center}
+                    r={dotRadius + Math.min(3, Math.abs(axis.depth) * 3)}
+                    fill="white"
+                    stroke={axis.color}
+                    strokeWidth="2"
+                    opacity="0.9"
+                  />
+                  <text
+                    x={center + 11}
+                    y={center + (axis.axis === 'Y' ? 3 : 13)}
+                    fill={axis.color}
+                    fontSize="9"
+                    fontWeight="700"
+                  >
+                    {depthLabel}
+                  </text>
+                </g>
+              );
+            }
+
             return (
               <g key={axis.axis}>
-                <circle
-                  cx={center}
-                  cy={center}
-                  r={dotRadius + Math.min(3, Math.abs(axis.depth) * 3)}
-                  fill="white"
+                <line
+                  x1={center}
+                  y1={center}
+                  x2={endX}
+                  y2={endY}
                   stroke={axis.color}
-                  strokeWidth="2"
-                  opacity="0.9"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                />
+                <circle
+                  cx={endX}
+                  cy={endY}
+                  r="4"
+                  fill={axis.color}
                 />
                 <text
-                  x={center + 11}
-                  y={center + (axis.axis === 'Y' ? 3 : 13)}
+                  x={labelX}
+                  y={labelY}
                   fill={axis.color}
-                  fontSize="9"
+                  fontSize="10"
                   fontWeight="700"
+                  dominantBaseline="middle"
+                  textAnchor="middle"
                 >
-                  {depthLabel}
+                  {axis.axis}
                 </text>
               </g>
             );
-          }
-
-          return (
-            <g key={axis.axis}>
-              <line
-                x1={center}
-                y1={center}
-                x2={endX}
-                y2={endY}
-                stroke={axis.color}
-                strokeWidth="3"
-                strokeLinecap="round"
-              />
-              <circle cx={endX} cy={endY} r="4" fill={axis.color} />
-              <text
-                x={labelX}
-                y={labelY}
-                fill={axis.color}
-                fontSize="10"
-                fontWeight="700"
-                dominantBaseline="middle"
-                textAnchor="middle"
-              >
-                {axis.axis}
-              </text>
-            </g>
-          );
-        })}
-      </svg>
+          })}
+        </svg>
+      </div>
+      {physicalTimeLabel && (
+        <span
+          className="whitespace-nowrap rounded-[var(--pfm-radius-control,8px)] border border-white/15 bg-slate-950/70 px-2 py-1.5 text-xs font-medium text-white/90 shadow-sm backdrop-blur"
+          title={physicalTimeTitle ?? undefined}
+        >
+          {physicalTimeLabel}
+        </span>
+      )}
     </div>
   );
+}
+
+function formatCacheStorageBytes(byteSize: number): string {
+  const normalizedBytes = Number.isFinite(byteSize) ? Math.max(0, byteSize) : 0;
+  const kibibyte = 1024;
+  const mebibyte = kibibyte * 1024;
+  const gibibyte = mebibyte * 1024;
+  if (normalizedBytes >= gibibyte) {
+    return `${Number((normalizedBytes / gibibyte).toFixed(2))} GiB`;
+  }
+  if (normalizedBytes >= mebibyte) {
+    return `${Number((normalizedBytes / mebibyte).toFixed(1))} MiB`;
+  }
+  if (normalizedBytes >= kibibyte) {
+    return `${Number((normalizedBytes / kibibyte).toFixed(1))} KiB`;
+  }
+  return `${Math.round(normalizedBytes)} B`;
+}
+
+function resizeVtkRenderSurface(
+  genericRenderWindow: VtkGenericRenderWindowInstance,
+  container: HTMLElement,
+  resolutionScale: VtkRenderResolutionScale,
+): void {
+  const rect = container.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+
+  const devicePixelRatio = window.devicePixelRatio || 1;
+  const width = Math.max(1, Math.floor(rect.width * devicePixelRatio * resolutionScale));
+  const height = Math.max(1, Math.floor(rect.height * devicePixelRatio * resolutionScale));
+  genericRenderWindow.getApiSpecificRenderWindow?.().setSize?.(width, height);
+  genericRenderWindow.getRenderWindow().render();
 }
 
 function VtkToolHelpDialog({
@@ -2517,6 +2652,10 @@ export function VtkResultViewer({
   fieldName,
   initialGrid = null,
   initialTimestep = null,
+  cacheStrategy,
+  geometryDetail = 'balanced',
+  renderingBackend = 'WebGL',
+  renderResolutionScale = 1,
   fieldsAvailable,
   externalLoadingLabel = null,
   onFieldChange,
@@ -2526,9 +2665,9 @@ export function VtkResultViewer({
   onExternalLoadingError,
   preferExternalTools = false,
   toolsPortalElement = null,
-  timestepControlsPortalElement = null,
   statusPortalElement = null,
   viewerChromePortalElement,
+  toolbarStartContent = null,
   showViewerChrome = true,
   fillContainer = false,
 }: VtkResultViewerProps) {
@@ -2559,12 +2698,10 @@ export function VtkResultViewer({
   const selectedRenderModeRef = useRef<VtkRenderMode>(DEFAULT_VTK_RENDER_MODE);
   const cameraAxisFrameRef = useRef<number | null>(null);
   const scalarBarLayoutRef = useRef(DEFAULT_VTK_COLOR_LEGEND_LAYOUT);
+  const renderResolutionScaleRef = useRef(renderResolutionScale);
   const [draftTimestep, setDraftTimestep] = useState<number | null>(null);
   const [timestepInputDraft, setTimestepInputDraft] = useState('');
   const [timestepInputError, setTimestepInputError] = useState<string | null>(null);
-  const [timestepJumpSizeDraft, setTimestepJumpSizeDraft] = useState(String(DEFAULT_VTK_TIMESTEP_JUMP_SIZE));
-  const [timestepJumpSize, setTimestepJumpSize] = useState(DEFAULT_VTK_TIMESTEP_JUMP_SIZE);
-  const [timestepJumpSizeError, setTimestepJumpSizeError] = useState<string | null>(null);
   const [cameraAxes, setCameraAxes] = useState<VtkCameraAxisOverlayVector[]>([]);
   const [renderError, setRenderError] = useState<string | null>(null);
   const [renderedModel, setRenderedModel] = useState<VtkRectilinearPointCloud | null>(null);
@@ -2575,6 +2712,7 @@ export function VtkResultViewer({
   const [selectedRenderMode, setSelectedRenderMode] = useState<VtkRenderMode>(DEFAULT_VTK_RENDER_MODE);
   const [viewerBackgroundColor, setViewerBackgroundColor] = useState(DEFAULT_VIEWER_BACKGROUND_COLOR);
   const [activeToolHelp, setActiveToolHelp] = useState<VtkToolHelpId | null>(null);
+  const [activeAnalysisTool, setActiveAnalysisTool] = useState<VtkToolHelpId>('colorMap');
   const [selectedColorMapId, setSelectedColorMapId] = useState(DEFAULT_VTK_COLOR_MAP_ID);
   const [scalarBarLayout, setScalarBarLayout] = useState(DEFAULT_VTK_COLOR_LEGEND_LAYOUT);
   const [customColorStops, setCustomColorStops] = useState<EditableVtkColorStop[]>(() => (
@@ -2604,6 +2742,15 @@ export function VtkResultViewer({
     kMax: '',
   });
   const [massThresholdDraft, setMassThresholdDraft] = useState('1');
+  const [timeAnalysisRangeDraft, setTimeAnalysisRangeDraft] = useState({
+    startTimestep: '',
+    endTimestep: '',
+    stride: '1',
+  });
+  const [appliedTimeAnalysisRange, setAppliedTimeAnalysisRange] = useState<(
+    VtkTimeAnalysisRange & { ownerKey: string }
+  ) | null>(null);
+  const [timeAnalysisRangeError, setTimeAnalysisRangeError] = useState<VtkTimeAnalysisRangeError | null>(null);
   const [analysisSeriesColors, setAnalysisSeriesColors] = useState<Record<string, string>>({});
   const nextCustomStopIdRef = useRef(DEFAULT_CUSTOM_COLOR_STOPS.length);
   const selectedColorMapIdRef = useRef(DEFAULT_VTK_COLOR_MAP_ID);
@@ -2612,6 +2759,7 @@ export function VtkResultViewer({
   const { toast } = useToast();
   initialGridRef.current = initialGrid;
   resultIdRef.current = resultId;
+  renderResolutionScaleRef.current = renderResolutionScale;
   if (initialGrid) viewPlaneRef.current = resolveVtkGridViewPlane(initialGrid);
 
   useEffect(() => {
@@ -2671,6 +2819,7 @@ export function VtkResultViewer({
     initialTimestep,
     metadataFieldName: electricPotentialMetadataField,
     enabled: cacheFieldName !== null && electricPotentialMetadataField !== null,
+    cacheStrategy,
     currentOnly: isElectricPotentialField(cacheFieldName),
     metadataStreamingEnabled: isActiveJobStatus(jobStatus),
   });
@@ -2687,6 +2836,88 @@ export function VtkResultViewer({
     hasReadyContent: hasSupplementalFieldContent,
     contentError: supplementalFieldContentError,
   } = supplementalFieldCache;
+  const timeAnalysisOwnerKey = JSON.stringify([resultId, cacheFieldName]);
+  const activeTimeAnalysisRange = appliedTimeAnalysisRange?.ownerKey === timeAnalysisOwnerKey
+    ? appliedTimeAnalysisRange
+    : null;
+
+  useEffect(() => {
+    if (cache.metadataPending || timesteps.length === 0 || activeTimeAnalysisRange) return;
+
+    const defaultRange: VtkTimeAnalysisRange & { ownerKey: string } = {
+      ownerKey: timeAnalysisOwnerKey,
+      startTimestep: timesteps[0],
+      endTimestep: timesteps[timesteps.length - 1],
+      stride: 1,
+    };
+    setTimeAnalysisRangeDraft({
+      startTimestep: String(defaultRange.startTimestep),
+      endTimestep: String(defaultRange.endTimestep),
+      stride: String(defaultRange.stride),
+    });
+    setAppliedTimeAnalysisRange(defaultRange);
+    setTimeAnalysisRangeError(null);
+  }, [
+    activeTimeAnalysisRange,
+    cache.metadataPending,
+    timeAnalysisOwnerKey,
+    timesteps,
+  ]);
+
+  const timeAnalysisTimestepSelection = useMemo(() => (
+    activeTimeAnalysisRange
+      ? selectTimeAnalysisTimesteps(timesteps, activeTimeAnalysisRange)
+      : { timesteps: [], error: null }
+  ), [activeTimeAnalysisRange, timesteps]);
+  const effectiveTimeAnalysisRangeError = timeAnalysisRangeError
+    ?? timeAnalysisTimestepSelection.error;
+  const timeAnalysisScalarNames = useMemo(() => (
+    customFieldSpec
+      ? [...customFieldSpec.referencedFields, customFieldSpec.scalarName]
+      : [fieldName]
+  ), [customFieldSpec, fieldName]);
+  const createTimeAnalysisSampleFromContent = useCallback((
+    content: VtkAnalysisTimestepContent,
+  ) => {
+    const maxRenderPoints = getVtkGeometryPointBudget(geometryDetail);
+    const baseModel = buildRectilinearPointCloud(content.primary, maxRenderPoints);
+    const model = customFieldSpec
+      ? buildCustomFieldPointCloud(
+        baseModel,
+        supplementalFieldNames.map(fieldName => {
+          const supplementalContent = content.supplementalByField[fieldName];
+          if (!supplementalContent) {
+            throw new Error(`Missing time analysis field: ${fieldName}`);
+          }
+          return buildRectilinearPointCloud(supplementalContent, maxRenderPoints);
+        }),
+        customFieldSpec,
+      )
+      : baseModel;
+
+    return createTimeAnalysisSample(
+      model,
+      content.timestep,
+      model.scalarName
+        ? [...timeAnalysisScalarNames, model.scalarName]
+        : timeAnalysisScalarNames,
+    );
+  }, [
+    customFieldSpec,
+    geometryDetail,
+    supplementalFieldNames,
+    timeAnalysisScalarNames,
+  ]);
+  const timeAnalysisContents = useVtkAnalysisTimestepContents({
+    resultId,
+    primaryFieldName: cacheFieldName,
+    supplementalFieldNames,
+    timesteps: timeAnalysisTimestepSelection.timesteps,
+    createSample: createTimeAnalysisSampleFromContent,
+    enabled: activeAnalysisTool === 'time'
+      && timeAnalysisTimestepSelection.error === null
+      && !cache.metadataPending,
+  });
 
   const latestCachedTimestep = cache.cachedTimesteps.length > 0
     ? cache.cachedTimesteps[cache.cachedTimesteps.length - 1]
@@ -2710,7 +2941,8 @@ export function VtkResultViewer({
     data: Parameters<typeof buildRectilinearPointCloud>[0],
     timestep: number | null,
   ) => {
-    const baseModel = buildRectilinearPointCloud(data);
+    const maxRenderPoints = getVtkGeometryPointBudget(geometryDetail);
+    const baseModel = buildRectilinearPointCloud(data, maxRenderPoints);
     if (!customFieldSpec) return baseModel;
 
     const supplementalModels = supplementalFieldNames.map(field => {
@@ -2718,11 +2950,11 @@ export function VtkResultViewer({
       if (!supplementalContent) {
         throw new Error(t('simulation2.vtk.customFieldLoading').replace('{field}', field));
       }
-      return buildRectilinearPointCloud(supplementalContent);
+      return buildRectilinearPointCloud(supplementalContent, maxRenderPoints);
     });
 
     return buildCustomFieldPointCloud(baseModel, supplementalModels, customFieldSpec);
-  }, [customFieldSpec, getSupplementalFieldContent, supplementalFieldNames, t]);
+  }, [customFieldSpec, geometryDetail, getSupplementalFieldContent, supplementalFieldNames, t]);
 
   const cachedAnalysisModels = useMemo<CachedVtkModel[]>(() => (
     cache.cachedContents
@@ -2738,6 +2970,8 @@ export function VtkResultViewer({
       })
       .filter((entry): entry is CachedVtkModel => entry !== null)
   ), [buildViewerModel, cache.cachedContents]);
+  const timeAnalysisSamples = timeAnalysisContents.samples;
+  const timeAnalysisError = timeAnalysisContents.error;
   const effectiveRenderMode = getEffectiveRenderMode(selectedRenderMode, renderedModel);
   const selectedRenderModeOption = VTK_RENDER_MODE_OPTIONS.find(option => option.value === selectedRenderMode);
   const effectiveRenderModeOption = VTK_RENDER_MODE_OPTIONS.find(option => option.value === effectiveRenderMode);
@@ -2757,13 +2991,19 @@ export function VtkResultViewer({
       : cache.timesteps.filter(timestep => timestep <= latestPreparedTimestep),
     [cache.timesteps, latestPreparedTimestep],
   );
-  const hasOnlyZeroTimestep = latestPreparedTimestep === 0
+  const hasOnlyPreparedZeroTimestep = latestPreparedTimestep === 0
     && sliderTimesteps.length === 1
     && sliderTimesteps[0] === 0;
-  const timestepSliderMax = hasOnlyZeroTimestep
+  const nextKnownTimestepAfterZero = cache.timesteps.find(timestep => timestep > 0) ?? null;
+  const shouldPinOnlyZeroTimestepAtEnd = hasOnlyPreparedZeroTimestep
+    && cache.timesteps.length === 1
+    && cache.timesteps[0] === 0;
+  const timestepSliderMax = shouldPinOnlyZeroTimestepAtEnd
     ? 1
-    : latestPreparedTimestep ?? 0;
-  const currentSliderPosition = hasOnlyZeroTimestep
+    : hasOnlyPreparedZeroTimestep && nextKnownTimestepAfterZero !== null
+      ? nextKnownTimestepAfterZero
+      : latestPreparedTimestep ?? 0;
+  const currentSliderPosition = shouldPinOnlyZeroTimestepAtEnd
     ? timestepSliderMax
     : currentSliderTimestep === null
       ? 0
@@ -2787,10 +3027,6 @@ export function VtkResultViewer({
     directTimestepMax,
     directTimestepInputMessages,
   );
-  const timestepJumpSizeMessages = useMemo(() => ({
-    invalid: t('simulation2.vtk.timestepJumpSizeInvalid'),
-    required: t('simulation2.vtk.timestepJumpSizeRequired'),
-  }), [t]);
   const sortedCustomColorStops = useMemo(
     () => sortEditableColorStops(customColorStops),
     [customColorStops],
@@ -2830,7 +3066,18 @@ export function VtkResultViewer({
     supplementalContentPending: isCustomCurrentContentPending,
     hasViewerDataError,
   });
+  const isCurrentTimestepRendering = Boolean(
+    !externalLoadingLabel
+      && cache.currentTimestep !== null
+      && cache.currentContent
+      && cache.currentEntry?.status === 'ready'
+      && !isCustomCurrentContentPending
+      && renderedTimestep !== cache.currentTimestep
+      && !hasViewerDataError,
+  );
   const timestepLoadingLabel = t('simulation2.vtk.loadingTimestep')
+    .replace('{timestep}', String(cache.currentTimestep ?? ''));
+  const timestepRenderingLabel = t('simulation2.vtk.renderingTimestep')
     .replace('{timestep}', String(cache.currentTimestep ?? ''));
   useEffect(() => {
     if (!externalLoadingLabel || !hasViewerDataError) return;
@@ -2987,12 +3234,12 @@ export function VtkResultViewer({
     renderedModel,
   ]);
   const phaseFraction = useMemo(
-    () => computePhaseFractions(cachedAnalysisModels, activeScalarName),
-    [activeScalarName, cachedAnalysisModels],
+    () => computePhaseFractionsFromSamples(timeAnalysisSamples, activeScalarName),
+    [activeScalarName, timeAnalysisSamples],
   );
   const phaseFractionSeries = useMemo<AnalysisSeriesValueTableSeries[]>(() => (
     customAnalysisSeries.map(series => {
-      const result = computePhaseFractions(cachedAnalysisModels, series.scalarName);
+      const result = computePhaseFractionsFromSamples(timeAnalysisSamples, series.scalarName);
       const rows = result.rows.map(row => ({
         id: `${series.id}-${row.timestep}`,
         x: formatAnalysisNumber(row.timestep),
@@ -3003,23 +3250,24 @@ export function VtkResultViewer({
 
       return { ...series, rows };
     })
-  ), [cachedAnalysisModels, customAnalysisSeries]);
+  ), [customAnalysisSeries, timeAnalysisSamples]);
   const massThreshold = Math.max(0, parseFiniteNumber(massThresholdDraft) ?? 1);
+  const timeAnalysisEndTimestep = timeAnalysisTimestepSelection.timesteps.at(-1) ?? null;
   const massCheck = useMemo(
-    () => computeMassCheck(
-      cachedAnalysisModels,
+    () => computeMassCheckFromSamples(
+      timeAnalysisSamples,
       activeScalarName,
-      cache.currentTimestep,
+      timeAnalysisEndTimestep,
       massThreshold,
     ),
-    [activeScalarName, cache.currentTimestep, cachedAnalysisModels, massThreshold],
+    [activeScalarName, massThreshold, timeAnalysisEndTimestep, timeAnalysisSamples],
   );
   const massCheckSeries = useMemo<AnalysisSeriesValueTableSeries[]>(() => (
     customAnalysisSeries.map(series => {
-      const result = computeMassCheck(
-        cachedAnalysisModels,
+      const result = computeMassCheckFromSamples(
+        timeAnalysisSamples,
         series.scalarName,
-        cache.currentTimestep,
+        timeAnalysisEndTimestep,
         massThreshold,
       );
       const rows = result?.rows.map(row => ({
@@ -3032,24 +3280,24 @@ export function VtkResultViewer({
 
       return { ...series, rows };
     })
-  ), [cache.currentTimestep, cachedAnalysisModels, customAnalysisSeries, massThreshold]);
+  ), [customAnalysisSeries, massThreshold, timeAnalysisEndTimestep, timeAnalysisSamples]);
   const baseExportName = useMemo(() => (
     `pfm_${safeFilenameSegment(customFieldSpec?.scalarName ?? fieldName)}_timestep_${safeFilenameSegment(cache.currentTimestep)}`
   ), [cache.currentTimestep, customFieldSpec?.scalarName, fieldName]);
   const analysisScopeLabel = renderedModel?.sampled
     ? `${t('simulation2.vtk.analysisScopeSamplePrefix')} ${renderedModel.pointCount.toLocaleString()} ${t('simulation2.vtk.analysisScopeSampleSuffix')}`
     : t('simulation2.vtk.analysisScopeLoaded');
+  const activeAnalysisToolDefinition = VTK_ANALYSIS_TOOL_TABS.find(
+    tool => tool.value === activeAnalysisTool,
+  ) ?? VTK_ANALYSIS_TOOL_TABS[0];
+  const ActiveAnalysisToolIcon = activeAnalysisToolDefinition.icon;
   const shouldUseExternalToolLayout = preferExternalTools || !!toolsPortalElement;
-  const toolSectionClass = shouldUseExternalToolLayout
-    ? 'pfm-vtk-tool-surface space-y-4 text-xs text-[var(--pfm-text,#132238)]'
-    : 'pfm-vtk-tool-surface grid gap-4 border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-4 py-4 text-xs text-[var(--pfm-text,#132238)] max-md:px-3 lg:grid-cols-[220px_minmax(0,1fr)]';
-  const customColorStopClass = 'space-y-2 rounded-[var(--pfm-radius-control,8px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-2.5';
+  const toolSectionClass = 'pfm-vtk-tool-surface space-y-3 text-xs text-[var(--pfm-text,#132238)]';
+  const customColorStopClass = 'space-y-2 rounded-[4px] border border-slate-300 bg-slate-50/70 p-2.5 shadow-inner';
   const analysisSectionClass = shouldUseExternalToolLayout
     ? 'pfm-vtk-tool-surface space-y-4 text-xs text-[var(--pfm-text,#132238)]'
     : 'pfm-vtk-tool-surface border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-4 py-4 text-xs text-[var(--pfm-text,#132238)] max-md:px-3';
-  const analysisTabsListClass = shouldUseExternalToolLayout
-    ? 'grid h-auto w-full grid-cols-3'
-    : 'grid h-auto w-full grid-cols-3 lg:grid-cols-7';
+  const analysisTabsListClass = 'grid h-auto w-full grid-cols-3 lg:grid-cols-7';
   const rangeTabLayoutClass = shouldUseExternalToolLayout
     ? 'space-y-3'
     : 'grid gap-3 lg:grid-cols-[minmax(0,1fr)_280px]';
@@ -3141,7 +3389,7 @@ export function VtkResultViewer({
 
   useEffect(() => {
     markRenderedFieldStale();
-  }, [fieldName, markRenderedFieldStale, resultId]);
+  }, [fieldName, geometryDetail, markRenderedFieldStale, renderingBackend, resultId]);
 
   useEffect(() => {
     hasNotifiedFirstTimestepLoadedRef.current = false;
@@ -3232,8 +3480,10 @@ export function VtkResultViewer({
   useEffect(() => {
     let cancelled = false;
     let cleanupScene: (() => void) | null = null;
+    let initializationSubscription: { unsubscribe: () => void } | null = null;
 
     setSceneReady(false);
+    setRenderError(null);
 
     void loadVtkRuntime()
       .then(runtime => {
@@ -3248,13 +3498,18 @@ export function VtkResultViewer({
             ),
             1,
           ],
+          defaultViewAPI: renderingBackend,
         });
         genericRenderWindow.setContainer(container);
         const uninstallViewerInteractions = installVtkViewerInteractionController(
           genericRenderWindow.getInteractor(),
           container,
         );
-        genericRenderWindow.resize();
+        resizeVtkRenderSurface(
+          genericRenderWindow,
+          container,
+          renderResolutionScaleRef.current,
+        );
 
         const mapper = runtime.vtkMapper.newInstance();
         const actor = runtime.vtkActor.newInstance();
@@ -3301,7 +3556,11 @@ export function VtkResultViewer({
 
         const resizeObserver = typeof ResizeObserver !== 'undefined'
           ? new ResizeObserver(() => {
-              genericRenderWindow.resize();
+              resizeVtkRenderSurface(
+                genericRenderWindow,
+                container,
+                renderResolutionScaleRef.current,
+              );
               if (
                 sceneRef.current?.initialGridActorAdded
                 && !renderedResultIdsRef.current.has(resultIdRef.current)
@@ -3315,6 +3574,7 @@ export function VtkResultViewer({
         resizeObserver?.observe(container);
 
         cleanupScene = () => {
+          initializationSubscription?.unsubscribe();
           resizeObserver?.disconnect();
           if (sceneRef.current?.actorAdded) {
             renderer.removeActor(actor);
@@ -3355,8 +3615,27 @@ export function VtkResultViewer({
           setSceneReady(false);
         };
 
-        setSceneReady(true);
-        scheduleCameraAxesUpdate();
+        const activateScene = () => {
+          if (cancelled || sceneRef.current?.genericRenderWindow !== genericRenderWindow) return;
+          setSceneReady(true);
+          scheduleCameraAxesUpdate();
+        };
+        const apiSpecificRenderWindow = genericRenderWindow.getApiSpecificRenderWindow?.();
+        if (
+          renderingBackend === 'WebGPU'
+          && apiSpecificRenderWindow?.getInitialized
+          && !apiSpecificRenderWindow.getInitialized()
+          && apiSpecificRenderWindow.onInitialized
+        ) {
+          initializationSubscription = apiSpecificRenderWindow.onInitialized(() => {
+            initializationSubscription?.unsubscribe();
+            initializationSubscription = null;
+            activateScene();
+          });
+          apiSpecificRenderWindow.initialize?.();
+        } else {
+          activateScene();
+        }
       })
       .catch(error => {
         if (cancelled) return;
@@ -3369,7 +3648,16 @@ export function VtkResultViewer({
       cancelled = true;
       cleanupScene?.();
     };
-  }, [scheduleCameraAxesUpdate]);
+  }, [renderingBackend, scheduleCameraAxesUpdate]);
+
+  useEffect(() => {
+    const scene = sceneRef.current;
+    const container = containerRef.current;
+    if (!sceneReady || !scene || !container) return;
+
+    resizeVtkRenderSurface(scene.genericRenderWindow, container, renderResolutionScale);
+    scheduleCameraAxesUpdate();
+  }, [renderResolutionScale, sceneReady, scheduleCameraAxesUpdate]);
 
   useEffect(() => {
     viewerBackgroundColorRef.current = viewerBackgroundColor;
@@ -3435,56 +3723,73 @@ export function VtkResultViewer({
     if (!sceneReady || !scene || !cache.currentContent) return;
     if (isCustomCurrentContentPending) return;
 
-    try {
-      const model = buildViewerModel(cache.currentContent, cache.currentTimestep);
-      const polyData = createPolyData(model, scene.runtime, selectedRenderModeRef.current);
-      activePolyDataRef.current?.delete?.();
-      activePolyDataRef.current = polyData;
+    let cancelled = false;
+    let renderFrameId: number | null = null;
 
-      scene.mapper.setInputData(polyData);
-      scene.mapper.setScalarVisibility(false);
-      scene.actor.getProperty().setPointSize?.(model.sampled ? 2 : 3);
+    // Cache hit 뒤의 model/polyData 생성도 main thread를 점유한다. 두 번째 frame에서 시작해
+    // React가 먼저 "렌더링 중" overlay를 실제 화면에 그릴 기회를 보장한다.
+    const overlayFrameId = window.requestAnimationFrame(() => {
+      renderFrameId = window.requestAnimationFrame(() => {
+        if (cancelled || sceneRef.current !== scene) return;
 
-      const renderer = scene.genericRenderWindow.getRenderer();
-      if (!scene.actorAdded) {
-        renderer.addActor(scene.actor);
-        scene.actorAdded = true;
-      }
-      if (scene.initialGridActorAdded) {
-        renderer.removeActor(scene.initialGridActor);
-        scene.initialGridActorAdded = false;
-      }
-      activeInitialGroundPlaneSourceRef.current?.delete?.();
-      activeInitialGroundPlaneSourceRef.current = null;
-      const shouldFitCurrentResultCamera = !hasFittedCurrentResultCameraRef.current;
-      if (shouldFitCurrentResultCamera) {
-        orientCameraToViewPlane(
-          scene.genericRenderWindow,
-          viewPlaneRef.current,
-          model.bounds,
-        );
-      } else if (lock2dView) {
-        constrainCameraToViewPlaneAxis(renderer, viewPlaneRef.current);
-      }
-      applyRenderModeToActor(scene.actor, selectedRenderModeRef.current, model);
-      scene.genericRenderWindow.getRenderWindow().render();
-      if (shouldFitCurrentResultCamera) {
-        hasFittedCurrentResultCameraRef.current = true;
-      }
-      renderedResultIdsRef.current.add(resultId);
-      setIsInitialGridVisible(false);
-      scheduleCameraAxesUpdate();
-      setRenderedModel(model);
-      setRenderedTimestep(cache.currentTimestep);
-      setRenderError(null);
-      if (cache.currentTimestep !== null) {
-        onCurrentTimestepRenderedRef.current?.(cache.currentTimestep);
-      }
-      prefetchBufferedTimesteps();
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'VTK 데이터를 렌더링하지 못했습니다.';
-      setRenderError(message);
-    }
+        try {
+          const model = buildViewerModel(cache.currentContent, cache.currentTimestep);
+          const polyData = createPolyData(model, scene.runtime, selectedRenderModeRef.current);
+          activePolyDataRef.current?.delete?.();
+          activePolyDataRef.current = polyData;
+
+          scene.mapper.setInputData(polyData);
+          scene.mapper.setScalarVisibility(false);
+          scene.actor.getProperty().setPointSize?.(model.sampled ? 2 : 3);
+
+          const renderer = scene.genericRenderWindow.getRenderer();
+          if (!scene.actorAdded) {
+            renderer.addActor(scene.actor);
+            scene.actorAdded = true;
+          }
+          if (scene.initialGridActorAdded) {
+            renderer.removeActor(scene.initialGridActor);
+            scene.initialGridActorAdded = false;
+          }
+          activeInitialGroundPlaneSourceRef.current?.delete?.();
+          activeInitialGroundPlaneSourceRef.current = null;
+          const shouldFitCurrentResultCamera = !hasFittedCurrentResultCameraRef.current;
+          if (shouldFitCurrentResultCamera) {
+            orientCameraToViewPlane(
+              scene.genericRenderWindow,
+              viewPlaneRef.current,
+              model.bounds,
+            );
+          } else if (lock2dView) {
+            constrainCameraToViewPlaneAxis(renderer, viewPlaneRef.current);
+          }
+          applyRenderModeToActor(scene.actor, selectedRenderModeRef.current, model);
+          scene.genericRenderWindow.getRenderWindow().render();
+          if (shouldFitCurrentResultCamera) {
+            hasFittedCurrentResultCameraRef.current = true;
+          }
+          renderedResultIdsRef.current.add(resultId);
+          setIsInitialGridVisible(false);
+          scheduleCameraAxesUpdate();
+          setRenderedModel(model);
+          setRenderedTimestep(cache.currentTimestep);
+          setRenderError(null);
+          if (cache.currentTimestep !== null) {
+            onCurrentTimestepRenderedRef.current?.(cache.currentTimestep);
+          }
+          prefetchBufferedTimesteps();
+        } catch (error) {
+          const message = error instanceof Error ? error.message : 'VTK 데이터를 렌더링하지 못했습니다.';
+          setRenderError(message);
+        }
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(overlayFrameId);
+      if (renderFrameId !== null) window.cancelAnimationFrame(renderFrameId);
+    };
   }, [
     buildViewerModel,
     cache.currentContent,
@@ -3618,104 +3923,6 @@ export function VtkResultViewer({
     commitTimestep,
   ]);
 
-  const handleTimestepJumpSizeCommit = useCallback(() => {
-    const result = parseTimestepJumpSizeInput(
-      timestepJumpSizeDraft,
-      timestepJumpSizeMessages,
-    );
-    if (result.error || result.step === null) {
-      setTimestepJumpSizeError(result.error);
-      return null;
-    }
-
-    setTimestepJumpSizeError(null);
-    setTimestepJumpSizeDraft(String(result.step));
-    setTimestepJumpSize(result.step);
-    return result.step;
-  }, [
-    timestepJumpSizeDraft,
-    timestepJumpSizeMessages,
-  ]);
-
-  const handleTimelineJump = useCallback((direction: -1 | 1) => {
-    const step = handleTimestepJumpSizeCommit();
-    if (step === null) return;
-
-    const timestep = moveTimestepByIndex(
-      cache.timesteps,
-      cache.currentTimestep,
-      direction * step,
-    );
-    if (timestep !== null) commitTimestep(timestep);
-  }, [cache.currentTimestep, cache.timesteps, commitTimestep, handleTimestepJumpSizeCommit]);
-
-  const timestepSkipControlsNode = (
-    <div className={cn(
-      'flex min-w-0 items-center gap-2',
-      !timestepControlsPortalElement
-        && 'rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-2',
-    )}>
-        <span className="min-w-0 truncate text-xs font-medium text-[var(--pfm-text-muted,#5d6b7c)]">
-          {t('simulation2.vtk.timestepJumpSize')}
-        </span>
-        <Input
-          id={`${formControlIdPrefix}-timestep-jump-size-sidebar`}
-          name="timestepJumpSizeSidebar"
-          type="number"
-          min={1}
-          step={1}
-          value={timestepJumpSizeDraft}
-          aria-label={t('simulation2.vtk.timestepJumpSize')}
-          aria-invalid={timestepJumpSizeError ? true : undefined}
-          aria-describedby={timestepJumpSizeError ? `${formControlIdPrefix}-timestep-jump-size-error-sidebar` : undefined}
-          title={timestepJumpSizeError ?? t('simulation2.vtk.timestepJumpSize')}
-          inputMode="numeric"
-          className="h-9 w-16 shrink-0 rounded-[var(--pfm-radius-control,8px)] px-2 text-xs font-mono [@media(pointer:coarse)]:h-11"
-          disabled={!hasTimesteps}
-          onChange={event => {
-            setTimestepJumpSizeDraft(event.target.value);
-            if (timestepJumpSizeError) setTimestepJumpSizeError(null);
-          }}
-          onBlur={() => {
-            handleTimestepJumpSizeCommit();
-          }}
-          onKeyDown={event => {
-            if (event.key === 'Enter') {
-              event.preventDefault();
-              handleTimestepJumpSizeCommit();
-            }
-          }}
-        />
-        <LabeledToolbarButton
-          id={`${formControlIdPrefix}-jump-backward-sidebar`}
-          icon={<ChevronFirst className="h-4 w-4" />}
-          label={t('simulation2.vtk.previous')}
-          iconOnly
-          title={t('simulation2.vtk.jumpBackward').replace('{step}', String(timestepJumpSize))}
-          disabled={!canMoveToPreviousTimestep}
-          onClick={() => handleTimelineJump(-1)}
-        />
-        <LabeledToolbarButton
-          id={`${formControlIdPrefix}-jump-forward-sidebar`}
-          icon={<ChevronLast className="h-4 w-4" />}
-          label={t('simulation2.vtk.next')}
-          iconOnly
-          title={t('simulation2.vtk.jumpForward').replace('{step}', String(timestepJumpSize))}
-          disabled={!canMoveToNextTimestep}
-          onClick={() => handleTimelineJump(1)}
-        />
-        {timestepJumpSizeError && (
-          <span
-            id={`${formControlIdPrefix}-timestep-jump-size-error-sidebar`}
-            role="alert"
-            className="min-w-0 truncate text-xs font-medium text-destructive"
-          >
-            {timestepJumpSizeError}
-          </span>
-        )}
-    </div>
-  );
-
   const handleDirectTimestepCommit = useCallback(() => {
     const result = parseDirectTimestepInput(
       timestepInputDraft,
@@ -3770,6 +3977,22 @@ export function VtkResultViewer({
     setScalarRangeMode('manual');
     setRangeValidationError(null);
   }, [manualRangeDraft.max, manualRangeDraft.min, t]);
+
+  const handleApplyTimeAnalysisRange = useCallback(() => {
+    const range: VtkTimeAnalysisRange = {
+      startTimestep: parseFiniteNumber(timeAnalysisRangeDraft.startTimestep) ?? Number.NaN,
+      endTimestep: parseFiniteNumber(timeAnalysisRangeDraft.endTimestep) ?? Number.NaN,
+      stride: parseFiniteNumber(timeAnalysisRangeDraft.stride) ?? Number.NaN,
+    };
+    const selection = selectTimeAnalysisTimesteps(timesteps, range);
+    if (selection.error) {
+      setTimeAnalysisRangeError(selection.error);
+      return;
+    }
+
+    setAppliedTimeAnalysisRange({ ...range, ownerKey: timeAnalysisOwnerKey });
+    setTimeAnalysisRangeError(null);
+  }, [timeAnalysisOwnerKey, timeAnalysisRangeDraft, timesteps]);
 
   const handleViewerClick = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
     if (event.shiftKey) return;
@@ -3867,12 +4090,12 @@ export function VtkResultViewer({
 
   const handleExportPhaseFractionCsv = useCallback(() => {
     if (phaseFraction.rows.length === 0) return;
-    downloadTextFile('pfm_phase_fraction_cached.csv', buildPhaseFractionCsv(phaseFraction.rows));
+    downloadTextFile('pfm_phase_fraction_range.csv', buildPhaseFractionCsv(phaseFraction.rows));
   }, [phaseFraction.rows]);
 
   const handleExportMassCheckCsv = useCallback(() => {
     if (!massCheck) return;
-    downloadTextFile('pfm_mass_check_cached.csv', buildMassCheckCsv(massCheck));
+    downloadTextFile('pfm_mass_check_range.csv', buildMassCheckCsv(massCheck));
   }, [massCheck]);
 
   const updateCustomColorStop = useCallback((
@@ -3912,20 +4135,81 @@ export function VtkResultViewer({
     nextCustomStopIdRef.current = DEFAULT_CUSTOM_COLOR_STOPS.length;
   }, []);
 
+  const completedCatalogCacheTimesteps = Math.min(
+    cache.catalogCacheProgress.completedTimesteps,
+    cache.catalogCacheProgress.totalTimesteps,
+  );
+  const catalogCacheProgressPercent = cache.catalogCacheProgress.totalTimesteps > 0
+    ? (completedCatalogCacheTimesteps / cache.catalogCacheProgress.totalTimesteps) * 100
+    : 0;
+  const persistentCacheStats = cache.requestCacheStats;
+  const persistentCacheProgressPercent = persistentCacheStats.persistentMaxByteSize > 0
+    ? Math.min(
+      100,
+      (persistentCacheStats.persistentByteSize / persistentCacheStats.persistentMaxByteSize) * 100,
+    )
+    : 0;
+  const persistentCacheUsageLabel = `${formatCacheStorageBytes(
+    persistentCacheStats.persistentByteSize,
+  )} / ${formatCacheStorageBytes(persistentCacheStats.persistentMaxByteSize)}`;
+
   const viewerStatusNode = (
     <div
       className={cn(
-        'text-xs text-[var(--pfm-text-muted,#5d6b7c)]',
+        'flex min-w-0 flex-nowrap items-center gap-3 overflow-x-auto overscroll-x-contain whitespace-nowrap px-2 text-[11px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
         statusPortalElement
-          ? 'grid gap-1.5 break-words leading-5'
-          : 'flex min-h-8 flex-nowrap items-center gap-4 overflow-x-auto overscroll-x-contain border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-3 py-1.5 [scrollbar-width:thin] max-sm:flex-wrap max-sm:gap-x-3 max-sm:gap-y-1 max-sm:overflow-x-hidden [@media(max-height:536px)]:hidden',
+          ? 'h-full text-inherit'
+          : 'h-6 min-h-6 border-t border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] text-[var(--pfm-text-muted,#5d6b7c)]',
       )}
       data-testid="vtk-viewer-status"
     >
       <span>
         {t('simulation2.vtk.statusTimestep')} {cache.currentTimestep ?? '-'}
-        {' · '}
-        {cache.totalTimesteps || 0} {t('simulation2.vtk.statusTimestepCount')}
+      </span>
+      <span className="flex shrink-0 items-center gap-1.5">
+        <span>{t('simulation2.vtk.statusCaching')}</span>
+        <span
+          role="progressbar"
+          aria-label={t('simulation2.vtk.statusCaching')}
+          aria-valuemin={0}
+          aria-valuemax={cache.catalogCacheProgress.totalTimesteps}
+          aria-valuenow={completedCatalogCacheTimesteps}
+          className="h-1.5 w-20 overflow-hidden rounded-full bg-current/20"
+        >
+          <span
+            className="block h-full rounded-full bg-[var(--pfm-primary,#07539a)] transition-[width] duration-200 motion-reduce:transition-none"
+            style={{ width: `${catalogCacheProgressPercent}%` }}
+          />
+        </span>
+        <span className="font-mono tabular-nums">
+          {completedCatalogCacheTimesteps}/{cache.catalogCacheProgress.totalTimesteps}
+        </span>
+      </span>
+      <span className="flex shrink-0 items-center gap-1.5">
+        <span>{t('simulation2.vtk.statusIndexedDb')}</span>
+        {!persistentCacheStats.persistentReady ? (
+          <span>{t('simulation2.vtk.statusStorageChecking')}</span>
+        ) : !persistentCacheStats.persistentAvailable ? (
+          <span>{t('simulation2.vtk.statusStorageUnavailable')}</span>
+        ) : (
+          <>
+            <span
+              role="progressbar"
+              aria-label={t('simulation2.vtk.statusIndexedDb')}
+              aria-valuemin={0}
+              aria-valuemax={persistentCacheStats.persistentMaxByteSize}
+              aria-valuenow={persistentCacheStats.persistentByteSize}
+              aria-valuetext={persistentCacheUsageLabel}
+              className="h-1.5 w-20 overflow-hidden rounded-full bg-current/20"
+            >
+              <span
+                className="block h-full rounded-full bg-[var(--pfm-primary,#07539a)] transition-[width] duration-200 motion-reduce:transition-none"
+                style={{ width: `${persistentCacheProgressPercent}%` }}
+              />
+            </span>
+            <span className="font-mono tabular-nums">{persistentCacheUsageLabel}</span>
+          </>
+        )}
       </span>
       {timestepInputError && (
         <span
@@ -3936,38 +4220,6 @@ export function VtkResultViewer({
           {timestepInputError}
         </span>
       )}
-      {renderedModel && (
-        <span title={formatPhysicalTimeTitle(renderedModel.physicalTime)}>
-          {t('simulation2.vtk.statusPhysicalTime')} {formatPhysicalTimeLabel(renderedModel.physicalTime)}
-        </span>
-      )}
-      <span>
-        {t('simulation2.vtk.statusCache')} {formatTimestepWindow(cache.cacheWindow)}
-        {' · '}
-        {t('simulation2.vtk.statusLoaded')} {cache.cachedTimesteps.length}/{cache.cacheWindow.length}
-      </span>
-      <span
-        data-testid="vtk-cache-metrics"
-        title={[
-          `${t('simulation2.vtk.statusCacheEntries')} ${cache.requestCacheStats.persistentEntryCount}`,
-          `${t('simulation2.vtk.statusCacheCleanupTarget')} ${formatCacheByteSize(cache.requestCacheStats.cleanupTargetByteSize)}`,
-          `${t('simulation2.vtk.statusCachePrefetchHits')} ${cache.requestCacheStats.prefetchHits}`,
-          `${t('simulation2.vtk.statusCachePrefetchMisses')} ${cache.requestCacheStats.prefetchMisses}`,
-          `${t('simulation2.vtk.statusCacheInFlightHits')} ${cache.requestCacheStats.inFlightHits}`,
-          `${t('simulation2.vtk.statusCacheEvictions')} ${cache.requestCacheStats.evictions}`,
-        ].join(' · ')}
-      >
-        {t('simulation2.vtk.statusCacheMemory')}{' '}
-        {cache.requestCacheStats.persistentAvailable
-          ? `${formatCacheByteSize(cache.requestCacheStats.persistentByteSize)}/${formatCacheByteSize(cache.requestCacheStats.persistentMaxByteSize)}`
-          : t('simulation2.vtk.statusCacheUnavailable')}
-        {' · '}
-        {t('simulation2.vtk.statusCacheHits')} {cache.requestCacheStats.hits}
-        {' / '}
-        {t('simulation2.vtk.statusCacheMisses')} {cache.requestCacheStats.misses}
-        {' '}
-        ({formatCacheHitRate(cache.requestCacheStats.hits, cache.requestCacheStats.misses)})
-      </span>
       {renderedModel && (
         <span>
           {t('simulation2.vtk.statusPoints')} {renderedModel.pointCount.toLocaleString()}
@@ -3993,6 +4245,8 @@ export function VtkResultViewer({
       >
         {({ advancedControlClassName, controlIds, mobileAdvancedExpanded, mobileDisclosure }) => (
           <>
+            {toolbarStartContent}
+
             {!shouldUseExternalToolLayout && (
               <CustomFieldSelector
                 selectedField={fieldName}
@@ -4065,7 +4319,6 @@ export function VtkResultViewer({
                 : 'max-sm:min-w-0 max-sm:flex-1 max-sm:flex-nowrap [@media(max-height:600px)_and_(orientation:landscape)]:!min-w-0 [@media(max-height:600px)_and_(orientation:landscape)]:flex-1 [@media(max-height:600px)_and_(orientation:landscape)]:flex-nowrap',
               )}
             >
-              {!timestepControlsPortalElement && timestepSkipControlsNode}
               <Slider
                 id={`${formControlIdPrefix}-timestep`}
                 name="timestep"
@@ -4084,6 +4337,12 @@ export function VtkResultViewer({
                   findNearestTimestep(sliderTimesteps, value[0] ?? null),
                 )}
               />
+              <span
+                className="shrink-0 whitespace-nowrap px-1 text-xs text-[var(--pfm-text-muted,#5d6b7c)]"
+                title={`${cache.totalTimesteps || 0} ${t('simulation2.vtk.statusTimestepCount')}`}
+              >
+                {cache.totalTimesteps || 0} {t('simulation2.vtk.statusTimestepCount')}
+              </span>
               <div
                 id={controlIds.directTimestep}
                 className={cn('flex items-center gap-1', advancedControlClassName)}
@@ -4199,8 +4458,6 @@ export function VtkResultViewer({
           </>
         )}
       </VtkViewerToolbar>
-
-      {!statusPortalElement && viewerStatusNode}
     </>
   ) : null;
 
@@ -4214,10 +4471,6 @@ export function VtkResultViewer({
             : viewerChromeNode
         : null}
 
-      {showViewerChrome && timestepControlsPortalElement
-        ? createPortal(timestepSkipControlsNode, timestepControlsPortalElement)
-        : null}
-
       {showViewerChrome && statusPortalElement
         ? createPortal(viewerStatusNode, statusPortalElement)
         : null}
@@ -4225,13 +4478,18 @@ export function VtkResultViewer({
       {showViewerChrome && (() => {
         const colorMapToolPanel = (
       <div className={toolSectionClass}>
-        <div className="space-y-1.5">
+        <AnalysisToolHeader helpId="colorMap" label={t('simulation2.vtk.colorMap')} onOpen={setActiveToolHelp} />
+        <div className={shouldUseExternalToolLayout ? 'space-y-3' : 'grid gap-3 lg:grid-cols-[minmax(180px,0.75fr)_minmax(0,1.25fr)]'}>
+        <AnalysisPanelSection
+          title={t('simulation2.vtk.colorMappingSection')}
+          description={t('simulation2.vtk.colorMappingSectionDescription')}
+          bodyClassName="space-y-2"
+        >
           <div className="flex items-center justify-between gap-2">
             <Label htmlFor={`${formControlIdPrefix}-color-map`} className="flex items-center gap-1.5 text-xs">
               <Palette className="h-3.5 w-3.5" />
               {t('simulation2.vtk.colorMap')}
             </Label>
-            <ToolHelpButton helpId="colorMap" label={t('simulation2.vtk.colorMap')} onOpen={setActiveToolHelp} />
           </div>
           <Select name="colorMap" value={selectedColorMapId} onValueChange={setSelectedColorMapId}>
             <SelectTrigger id={`${formControlIdPrefix}-color-map`} className="h-8 text-xs">
@@ -4247,9 +4505,14 @@ export function VtkResultViewer({
             </SelectContent>
           </Select>
           <p className="text-xs leading-4 text-muted-foreground">{activeColorMap.description}</p>
-        </div>
+        </AnalysisPanelSection>
 
-        <div className="min-w-0 space-y-1.5">
+        <AnalysisPanelSection
+          title={t('simulation2.vtk.colorEditorSection')}
+          description={t('simulation2.vtk.colorEditorSectionDescription')}
+          className="min-w-0"
+          bodyClassName="space-y-2"
+        >
           {selectedColorMapId === CUSTOM_VTK_COLOR_MAP_ID ? (
             <>
               <div className="flex items-center justify-between gap-2">
@@ -4369,64 +4632,127 @@ export function VtkResultViewer({
               {t('simulation2.vtk.templateMapping')}
             </div>
           )}
-        </div>
+        </AnalysisPanelSection>
 
+        </div>
       </div>
         );
 
         const toolPanel = (
           <>
       <div className={analysisSectionClass}>
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 font-medium">
-            <Sigma className="h-3.5 w-3.5" />
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-300 pb-2.5">
+          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+            <span className="flex h-7 w-7 items-center justify-center rounded-[4px] border border-slate-300 bg-slate-100 text-slate-600">
+              <Sigma className="h-3.5 w-3.5" />
+            </span>
             {t('simulation2.vtk.analysisTools')}
           </div>
-          <span className="text-xs text-muted-foreground">{analysisScopeLabel}</span>
+          <span className="rounded-[3px] border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] leading-4 text-slate-500">
+            {analysisScopeLabel}
+          </span>
         </div>
 
-        {hasCustomMultiSeriesAnalysis ? (
-          <div className="mb-3 rounded-md border bg-background/70 p-2">
-            <div className="mb-2 text-xs font-medium text-muted-foreground">{t('simulation2.vtk.graphSeriesColors')}</div>
-            <div className="grid gap-2">
-              {customAnalysisSeries.map(series => (
-                <label
-                  key={series.id}
-                  htmlFor={`${formControlIdPrefix}-analysis-series-${series.id}`}
-                  className="grid grid-cols-[32px_minmax(0,1fr)] items-center gap-2 text-xs"
+        <Tabs
+          value={activeAnalysisTool}
+          className="w-full"
+          onValueChange={value => setActiveAnalysisTool(value as VtkToolHelpId)}
+        >
+          {shouldUseExternalToolLayout ? (
+            <div className="sticky top-0 z-10 mb-3 border-b border-slate-300 bg-[var(--pfm-surface,#fff)] pb-2">
+              <Select
+                name="analysisTool"
+                value={activeAnalysisTool}
+                onValueChange={value => setActiveAnalysisTool(value as VtkToolHelpId)}
+              >
+                <SelectTrigger
+                  className="h-10 w-full rounded-[4px] border-slate-300 bg-slate-50 text-xs font-medium shadow-sm [@media(pointer:coarse)]:h-11"
+                  aria-label={t('simulation2.vtk.selectAnalysisTool')}
+                  title={t('simulation2.vtk.selectAnalysisTool')}
                 >
-                  <input
-                    id={`${formControlIdPrefix}-analysis-series-${series.id}`}
-                    name={`analysisSeriesColors.${series.id}`}
-                    type="color"
-                    value={series.color}
-                    aria-label={`${series.label} graph color`}
-                    className="h-7 w-8 cursor-pointer rounded border border-input bg-transparent p-0"
-                    onChange={event => {
-                      const color = event.target.value;
-                      setAnalysisSeriesColors(prev => ({
-                        ...prev,
-                        [series.scalarName]: color,
-                      }));
-                    }}
-                  />
-                  <span className="truncate" title={series.label}>{series.label}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-        ) : null}
+                  <SelectValue>
+                    <span className="flex min-w-0 items-center gap-2">
+                      <ActiveAnalysisToolIcon
+                        className="h-3.5 w-3.5 shrink-0 text-[var(--pfm-text-muted,#64748b)]"
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">{t(activeAnalysisToolDefinition.labelKey)}</span>
+                    </span>
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {VTK_ANALYSIS_TOOL_TABS.map(tool => {
+                    const ToolIcon = tool.icon;
 
-        <Tabs defaultValue="colorMap" className="w-full">
-          <TabsList className={analysisTabsListClass}>
-            <TabsTrigger value="colorMap" className="min-h-9 px-2 py-1.5 text-xs">{t('simulation2.vtk.tabColorMap')}</TabsTrigger>
-            <TabsTrigger value="range" className="min-h-9 px-2 py-1.5 text-xs">{t('simulation2.vtk.tabRange')}</TabsTrigger>
-            <TabsTrigger value="probe" className="min-h-9 px-2 py-1.5 text-xs">{t('simulation2.vtk.tabProbe')}</TabsTrigger>
-            <TabsTrigger value="profile" className="min-h-9 px-2 py-1.5 text-xs">{t('simulation2.vtk.tabProfile')}</TabsTrigger>
-            <TabsTrigger value="stats" className="min-h-9 px-2 py-1.5 text-xs">{t('simulation2.vtk.tabStats')}</TabsTrigger>
-            <TabsTrigger value="time" className="min-h-9 px-2 py-1.5 text-xs">{t('simulation2.vtk.tabTime')}</TabsTrigger>
-            <TabsTrigger value="export" className="min-h-9 px-2 py-1.5 text-xs">{t('simulation2.vtk.tabExport')}</TabsTrigger>
-          </TabsList>
+                    return (
+                      <SelectItem
+                        key={tool.value}
+                        value={tool.value}
+                        textValue={t(tool.labelKey)}
+                        className="text-xs"
+                      >
+                        <span className="flex items-center gap-2">
+                          <ToolIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>{t(tool.labelKey)}</span>
+                        </span>
+                      </SelectItem>
+                    );
+                  })}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : (
+            <TabsList className={cn(analysisTabsListClass, 'rounded-[4px] border border-slate-300 bg-slate-100 p-0.5')}>
+              {VTK_ANALYSIS_TOOL_TABS.map(tool => {
+                const ToolIcon = tool.icon;
+
+                return (
+                  <TabsTrigger
+                    key={tool.value}
+                    value={tool.value}
+                    className="min-h-9 gap-1.5 rounded-[3px] px-2 py-1.5 text-xs data-[state=active]:bg-white data-[state=active]:shadow-sm"
+                  >
+                    <ToolIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    {t(tool.labelKey)}
+                  </TabsTrigger>
+                );
+              })}
+            </TabsList>
+          )}
+
+          {hasCustomMultiSeriesAnalysis ? (
+            <div className="mb-3 overflow-hidden rounded-[4px] border border-slate-300 bg-white">
+              <div className="border-b border-slate-300 bg-slate-100/90 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700">
+                {t('simulation2.vtk.graphSeriesColors')}
+              </div>
+              <div className="grid gap-1.5 p-2.5">
+                {customAnalysisSeries.map(series => (
+                  <label
+                    key={series.id}
+                    htmlFor={`${formControlIdPrefix}-analysis-series-${series.id}`}
+                    className="grid grid-cols-[32px_minmax(0,1fr)] items-center gap-2 rounded-[3px] px-1 py-0.5 text-xs hover:bg-slate-50"
+                  >
+                    <input
+                      id={`${formControlIdPrefix}-analysis-series-${series.id}`}
+                      name={`analysisSeriesColors.${series.id}`}
+                      type="color"
+                      value={series.color}
+                      aria-label={`${series.label} graph color`}
+                      className="h-7 w-8 cursor-pointer rounded border border-input bg-transparent p-0"
+                      onChange={event => {
+                        const color = event.target.value;
+                        setAnalysisSeriesColors(prev => ({
+                          ...prev,
+                          [series.scalarName]: color,
+                        }));
+                      }}
+                    />
+                    <span className="truncate" title={series.label}>{series.label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          ) : null}
 
           <TabsContent value="colorMap" className="mt-3">
             {colorMapToolPanel}
@@ -4435,7 +4761,11 @@ export function VtkResultViewer({
           <TabsContent value="range" className="mt-3">
             <AnalysisToolHeader helpId="range" label={t('simulation2.vtk.tabRange')} onOpen={setActiveToolHelp} />
             <div className={rangeTabLayoutClass}>
-              <div className={rangeInputLayoutClass}>
+              <AnalysisPanelSection
+                title={t('simulation2.vtk.propertiesSection')}
+                description={t('simulation2.vtk.rangePropertiesDescription')}
+                bodyClassName={rangeInputLayoutClass}
+              >
                 <div className="space-y-1">
                   <Label htmlFor={`${formControlIdPrefix}-range-mode`} className="text-xs">
                     {t('simulation2.vtk.rangeMode')}
@@ -4500,42 +4830,50 @@ export function VtkResultViewer({
                 {rangeValidationError ? (
                   <p id={`${formControlIdPrefix}-range-error`} role="alert" className="sm:col-span-3 text-xs text-destructive">{rangeValidationError}</p>
                 ) : null}
-              </div>
+              </AnalysisPanelSection>
 
-              <div className="grid gap-1 text-xs">
-                <div className="flex items-center justify-between gap-2 rounded border px-2 py-1">
-                  <span className="text-muted-foreground">{t('simulation2.vtk.rangeCurrent')}</span>
-                  <span className="font-mono">
+              <AnalysisPanelSection
+                title={t('simulation2.vtk.informationSection')}
+                description={t('simulation2.vtk.rangeInformationDescription')}
+                bodyClassName="grid gap-1.5 text-xs"
+              >
+                <div className="overflow-hidden rounded-[4px] border border-slate-300 bg-white shadow-inner">
+                <div className="grid grid-cols-[minmax(76px,0.8fr)_minmax(0,1.2fr)] border-b border-slate-200">
+                  <span className="bg-slate-50 px-2 py-1.5 font-medium text-slate-600">{t('simulation2.vtk.rangeCurrent')}</span>
+                  <span className="px-2 py-1.5 text-right font-mono tabular-nums">
                     {formatAnalysisNumber(activeScalarArray?.range?.[0])}
                     {' - '}
                     {formatAnalysisNumber(activeScalarArray?.range?.[1])}
                   </span>
                 </div>
-                <div className="flex items-center justify-between gap-2 rounded border px-2 py-1">
-                  <span className="text-muted-foreground">{t('simulation2.vtk.rangeCachedGlobal')}</span>
-                  <span className="font-mono">
+                <div className="grid grid-cols-[minmax(76px,0.8fr)_minmax(0,1.2fr)] border-b border-slate-200">
+                  <span className="bg-slate-50 px-2 py-1.5 font-medium text-slate-600">{t('simulation2.vtk.rangeCachedGlobal')}</span>
+                  <span className="px-2 py-1.5 text-right font-mono tabular-nums">
                     {formatAnalysisNumber(cachedGlobalScalarRange?.[0])}
                     {' - '}
                     {formatAnalysisNumber(cachedGlobalScalarRange?.[1])}
                   </span>
                 </div>
-                <div className="flex items-center justify-between gap-2 rounded border px-2 py-1">
-                  <span className="text-muted-foreground">{t('simulation2.vtk.rangeApplied')}</span>
-                  <span className="font-mono">
+                <div className="grid grid-cols-[minmax(76px,0.8fr)_minmax(0,1.2fr)]">
+                  <span className="bg-slate-50 px-2 py-1.5 font-medium text-slate-600">{t('simulation2.vtk.rangeApplied')}</span>
+                  <span className="px-2 py-1.5 text-right font-mono tabular-nums">
                     {formatAnalysisNumber(appliedScalarRange?.[0])}
                     {' - '}
                     {formatAnalysisNumber(appliedScalarRange?.[1])}
                   </span>
                 </div>
+                </div>
                 <label htmlFor={`${formControlIdPrefix}-lock-2d`} className={cn(
                   'flex items-center justify-between gap-3 rounded border px-2 py-1.5 transition-colors motion-reduce:transition-none',
-                  lock2dView ? 'border-slate-700 bg-slate-900 text-white' : 'text-muted-foreground',
+                  lock2dView
+                    ? 'border-[var(--pfm-primary,#07539a)] bg-[var(--pfm-primary-soft,#e7f1fb)] text-[var(--pfm-primary-strong,#053f76)]'
+                    : 'border-slate-200 bg-slate-50 text-muted-foreground',
                 )}>
                   <span className="flex min-w-0 flex-col">
                     <span className="text-xs font-medium">{t('simulation2.vtk.lock2d')}</span>
                     <span className={cn(
                       'text-xs',
-                      lock2dView ? 'text-slate-200' : 'text-muted-foreground',
+                      lock2dView ? 'text-[var(--pfm-primary-strong,#053f76)]/75' : 'text-muted-foreground',
                     )}>
                       {lock2dView ? t('simulation2.vtk.lock2dStatusOn') : t('simulation2.vtk.lock2dStatusOff')}
                     </span>
@@ -4547,13 +4885,29 @@ export function VtkResultViewer({
                     onCheckedChange={handleLock2dViewChange}
                   />
                 </label>
-              </div>
+              </AnalysisPanelSection>
             </div>
           </TabsContent>
 
           <TabsContent value="probe" className="mt-3">
             <AnalysisToolHeader helpId="probe" label={t('simulation2.vtk.tabProbe')} onOpen={setActiveToolHelp} />
-            <div className={shouldUseExternalToolLayout ? 'space-y-3' : 'grid gap-3 lg:grid-cols-[minmax(0,1fr)_220px]'}>
+            <AnalysisPanelSection
+              title={t('simulation2.vtk.selectionSection')}
+              description={t('simulation2.vtk.probeSelectionDescription')}
+              actions={(
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 bg-white px-2 text-xs"
+                  disabled={!pointProbe}
+                  onClick={handleExportProbeCsv}
+                >
+                  <Download className="mr-1 h-3.5 w-3.5" />
+                  Probe CSV
+                </Button>
+              )}
+            >
               <div className="space-y-2">
                 <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                   <Crosshair className="h-3.5 w-3.5" />
@@ -4561,27 +4915,35 @@ export function VtkResultViewer({
                 </div>
                 {pointProbe ? (
                   <div className="grid gap-2 sm:grid-cols-2">
-                    <div className="space-y-1 rounded border p-2">
-                      <div className="flex justify-between gap-2">
-                        <span className="text-muted-foreground">x,y,z</span>
-                        <span className="text-right font-mono">{formatCoordinate(pointProbe.coordinate)}</span>
+                    <div className="overflow-hidden rounded-[4px] border border-slate-300 bg-white shadow-inner">
+                      <div className="grid grid-cols-[68px_minmax(0,1fr)] border-b border-slate-200">
+                        <span className="bg-slate-50 px-2 py-1.5 font-medium text-slate-600">x, y, z</span>
+                        <span className="px-2 py-1.5 text-right font-mono tabular-nums">{formatCoordinate(pointProbe.coordinate)}</span>
                       </div>
-                      <div className="flex justify-between gap-2">
-                        <span className="text-muted-foreground">i,j,k</span>
-                        <span className="font-mono">{pointProbe.gridIndex.join(', ')}</span>
+                      <div className="grid grid-cols-[68px_minmax(0,1fr)] border-b border-slate-200">
+                        <span className="bg-slate-50 px-2 py-1.5 font-medium text-slate-600">i, j, k</span>
+                        <span className="px-2 py-1.5 text-right font-mono tabular-nums">{pointProbe.gridIndex.join(', ')}</span>
                       </div>
-                      <div className="flex justify-between gap-2">
-                        <span className="text-muted-foreground">{pointProbe.scalarName ?? 'scalar'}</span>
-                        <span className="font-mono">{formatAnalysisNumber(pointProbe.scalarValue)}</span>
+                      <div className="grid grid-cols-[68px_minmax(0,1fr)]">
+                        <span className="truncate bg-slate-50 px-2 py-1.5 font-medium text-slate-600" title={pointProbe.scalarName ?? 'scalar'}>
+                          {pointProbe.scalarName ?? 'scalar'}
+                        </span>
+                        <span className="px-2 py-1.5 text-right font-mono tabular-nums">{formatAnalysisNumber(pointProbe.scalarValue)}</span>
                       </div>
                     </div>
-                    <div className="max-h-32 overflow-auto rounded border">
+                    <div className="max-h-36 overflow-auto rounded-[4px] border border-slate-300 bg-white shadow-inner">
                       <table className="w-full text-xs">
+                        <thead className="sticky top-0 bg-slate-100 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
+                          <tr>
+                            <th className="px-2 py-1.5 text-left">{t('simulation2.vtk.fieldColumn')}</th>
+                            <th className="px-2 py-1.5 text-right">{t('simulation2.vtk.valueColumn')}</th>
+                          </tr>
+                        </thead>
                         <tbody>
                           {pointProbe.values.map(value => (
-                            <tr key={value.name} className="border-b last:border-0">
-                              <td className="px-2 py-1 text-muted-foreground">{value.name}</td>
-                              <td className="px-2 py-1 text-right font-mono">{formatAnalysisNumber(value.value)}</td>
+                            <tr key={value.name} className="border-b border-slate-100 odd:bg-white even:bg-slate-50/60 last:border-0">
+                              <td className="px-2 py-1.5 text-slate-600">{value.name}</td>
+                              <td className="px-2 py-1.5 text-right font-mono tabular-nums">{formatAnalysisNumber(value.value)}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -4589,31 +4951,22 @@ export function VtkResultViewer({
                     </div>
                   </div>
                 ) : (
-                  <div className="rounded border px-3 py-6 text-center text-xs text-muted-foreground">
+                  <div className="rounded-[4px] border border-dashed border-slate-300 bg-slate-50/70 px-3 py-8 text-center text-xs leading-5 text-slate-500">
                     {t('simulation2.vtk.probeEmpty')}
                   </div>
                 )}
               </div>
-              <div className="flex items-start justify-end">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-8 text-xs"
-                  disabled={!pointProbe}
-                  onClick={handleExportProbeCsv}
-                >
-                  <Download className="mr-1 h-3.5 w-3.5" />
-                  Probe CSV
-                </Button>
-              </div>
-            </div>
+            </AnalysisPanelSection>
           </TabsContent>
 
           <TabsContent value="profile" className="mt-3">
             <AnalysisToolHeader helpId="profile" label={t('simulation2.vtk.tabProfile')} onOpen={setActiveToolHelp} />
             <div className={shouldUseExternalToolLayout ? 'space-y-3' : 'grid gap-3 lg:grid-cols-[minmax(0,1fr)_260px]'}>
-              <div className="space-y-2">
+              <AnalysisPanelSection
+                title={t('simulation2.vtk.propertiesSection')}
+                description={t('simulation2.vtk.profilePropertiesDescription')}
+                bodyClassName="space-y-2.5"
+              >
                 <div className="flex items-center justify-between gap-3">
                   <label htmlFor={`${formControlIdPrefix}-line-profile-mode`} className="flex items-center gap-2">
                     <Switch
@@ -4700,8 +5053,25 @@ export function VtkResultViewer({
                     <span className="block text-right font-mono">{formatCoordinate(lineEndCoordinate)}</span>
                   </div>
                 </div>
-              </div>
-              <div className="space-y-2">
+              </AnalysisPanelSection>
+              <AnalysisPanelSection
+                title={t('simulation2.vtk.resultsSection')}
+                description={t('simulation2.vtk.profileResultsDescription')}
+                actions={(
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 bg-white px-2 text-xs"
+                    disabled={lineProfileSamples.length === 0}
+                    onClick={handleExportLineProfileCsv}
+                  >
+                    <LineChart className="mr-1 h-3.5 w-3.5" />
+                    CSV
+                  </Button>
+                )}
+                bodyClassName="space-y-2"
+              >
                 {hasCustomMultiSeriesAnalysis ? (
                   <AnalysisMultiSeriesValueTable
                     series={lineProfileSeries}
@@ -4719,25 +5089,31 @@ export function VtkResultViewer({
                     yAxisLabel={t('simulation2.vtk.profileYAxis')}
                   />
                 )}
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-8 w-full text-xs"
-                  disabled={lineProfileSamples.length === 0}
-                  onClick={handleExportLineProfileCsv}
-                >
-                  <LineChart className="mr-1 h-3.5 w-3.5" />
-                  Profile CSV
-                </Button>
-              </div>
+              </AnalysisPanelSection>
             </div>
           </TabsContent>
 
           <TabsContent value="stats" className="mt-3">
             <AnalysisToolHeader helpId="stats" label={t('simulation2.vtk.tabStats')} onOpen={setActiveToolHelp} />
             <div className={twoColumnAnalysisClass}>
-              <div className="space-y-2">
+              <AnalysisPanelSection
+                title={t('simulation2.vtk.distributionSection')}
+                description={t('simulation2.vtk.distributionSectionDescription')}
+                actions={(
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 bg-white px-2 text-xs"
+                    disabled={!histogram}
+                    onClick={handleExportHistogramCsv}
+                  >
+                    <Download className="mr-1 h-3.5 w-3.5" />
+                    CSV
+                  </Button>
+                )}
+                bodyClassName="space-y-2.5"
+              >
                 <div className="flex items-center justify-between gap-2">
                   <Label htmlFor={`${formControlIdPrefix}-histogram-bins`} className="text-xs">
                     Histogram bins
@@ -4768,23 +5144,38 @@ export function VtkResultViewer({
                   />
                 )}
                 <StatisticsGrid stats={histogram?.statistics ?? null} />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-8 w-full text-xs"
-                  disabled={!histogram}
-                  onClick={handleExportHistogramCsv}
-                >
-                  <Download className="mr-1 h-3.5 w-3.5" />
-                  Histogram CSV
-                </Button>
-              </div>
+              </AnalysisPanelSection>
 
-              <div className="space-y-2">
-                <div className="grid grid-cols-3 gap-2">
+              <AnalysisPanelSection
+                title={t('simulation2.vtk.roiSection')}
+                description={t('simulation2.vtk.roiSectionDescription')}
+                actions={(
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 bg-white px-2 text-xs"
+                    disabled={!roiStatistics}
+                    onClick={handleExportRoiStatsCsv}
+                  >
+                    <Download className="mr-1 h-3.5 w-3.5" />
+                    CSV
+                  </Button>
+                )}
+                bodyClassName="space-y-2.5"
+              >
+                <div className="grid grid-cols-[28px_minmax(0,1fr)_minmax(0,1fr)_38px] items-center gap-1.5">
+                  <span className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">
+                    {t('simulation2.vtk.roiAxis')}
+                  </span>
+                  <span className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Min</span>
+                  <span className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Max</span>
+                  <span className="text-center text-[9px] font-semibold uppercase tracking-wide text-slate-500">
+                    {t('simulation2.vtk.roiFull')}
+                  </span>
                   {(['i', 'j', 'k'] as const).map(axis => (
                     <React.Fragment key={axis}>
+                      <span className="text-xs font-semibold uppercase text-slate-700">{axis}</span>
                       <Input
                         id={`${formControlIdPrefix}-roi-${axis}-min`}
                         name={`roi.${axis}Min`}
@@ -4813,46 +5204,157 @@ export function VtkResultViewer({
                         type="button"
                         variant="ghost"
                         size="sm"
-                        className="h-8 px-2 text-xs"
+                        className="h-7 px-1 text-xs"
                         disabled={!gridIndexBounds}
                         onClick={() => {
                           if (gridIndexBounds) setRoiDraft(rangeToDraft(gridIndexBounds));
                         }}
                       >
-                        {axis.toUpperCase()}
+                        {t('simulation2.vtk.roiAll')}
                       </Button>
                     </React.Fragment>
                   ))}
                 </div>
                 <StatisticsGrid stats={roiStatistics} />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-8 w-full text-xs"
-                  disabled={!roiStatistics}
-                  onClick={handleExportRoiStatsCsv}
-                >
-                  <Download className="mr-1 h-3.5 w-3.5" />
-                  ROI CSV
-                </Button>
-              </div>
+              </AnalysisPanelSection>
             </div>
           </TabsContent>
 
           <TabsContent value="time" className="mt-3">
             <AnalysisToolHeader helpId="time" label={t('simulation2.vtk.tabTime')} onOpen={setActiveToolHelp} />
-            <div className={twoColumnAnalysisClass}>
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium">Phase fraction</span>
-                  <span className="text-xs text-muted-foreground">cached only</span>
+            <AnalysisPanelSection
+              title={t('simulation2.vtk.timeRangeTitle')}
+              description={t('simulation2.vtk.timeRangeDescription')}
+              bodyClassName="space-y-2.5"
+            >
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <Label htmlFor={`${formControlIdPrefix}-time-range-start`} className="text-xs">
+                    {t('simulation2.vtk.timeRangeStart')}
+                  </Label>
+                  <Input
+                    id={`${formControlIdPrefix}-time-range-start`}
+                    name="timeAnalysisStartTimestep"
+                    className="h-8 text-xs"
+                    inputMode="decimal"
+                    list={`${formControlIdPrefix}-time-range-timesteps`}
+                    value={timeAnalysisRangeDraft.startTimestep}
+                    onChange={event => setTimeAnalysisRangeDraft(current => ({
+                      ...current,
+                      startTimestep: event.target.value,
+                    }))}
+                  />
                 </div>
+                <div className="space-y-1">
+                  <Label htmlFor={`${formControlIdPrefix}-time-range-end`} className="text-xs">
+                    {t('simulation2.vtk.timeRangeEnd')}
+                  </Label>
+                  <Input
+                    id={`${formControlIdPrefix}-time-range-end`}
+                    name="timeAnalysisEndTimestep"
+                    className="h-8 text-xs"
+                    inputMode="decimal"
+                    list={`${formControlIdPrefix}-time-range-timesteps`}
+                    value={timeAnalysisRangeDraft.endTimestep}
+                    onChange={event => setTimeAnalysisRangeDraft(current => ({
+                      ...current,
+                      endTimestep: event.target.value,
+                    }))}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor={`${formControlIdPrefix}-time-range-stride`} className="text-xs">
+                    {t('simulation2.vtk.timeRangeStride')}
+                  </Label>
+                  <Input
+                    id={`${formControlIdPrefix}-time-range-stride`}
+                    name="timeAnalysisStride"
+                    type="number"
+                    min={1}
+                    step={1}
+                    className="h-8 text-xs"
+                    value={timeAnalysisRangeDraft.stride}
+                    onChange={event => setTimeAnalysisRangeDraft(current => ({
+                      ...current,
+                      stride: event.target.value,
+                    }))}
+                  />
+                </div>
+                <div className="flex items-end">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="h-8 w-full text-xs"
+                    disabled={cache.metadataPending || timesteps.length === 0}
+                    onClick={handleApplyTimeAnalysisRange}
+                  >
+                    {t('simulation2.vtk.timeRangeApply')}
+                  </Button>
+                </div>
+              </div>
+              <datalist id={`${formControlIdPrefix}-time-range-timesteps`}>
+                {timesteps.map(timestep => (
+                  <option key={timestep} value={timestep} />
+                ))}
+              </datalist>
+              <p className="text-xs text-muted-foreground">
+                {t('simulation2.vtk.timeRangeStrideHint')}
+              </p>
+              {effectiveTimeAnalysisRangeError ? (
+                <p className="text-xs text-destructive" role="alert">
+                  {t(VTK_TIME_ANALYSIS_RANGE_ERROR_KEYS[effectiveTimeAnalysisRangeError])}
+                </p>
+              ) : null}
+              {timeAnalysisContents.totalCount > 0 ? (
+                <div className="space-y-1" role="status">
+                  <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <span className="flex items-center gap-1">
+                      {timeAnalysisContents.pending ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
+                      {t('simulation2.vtk.timeRangeLoadProgress')}
+                    </span>
+                    <span className="font-mono">
+                      {timeAnalysisContents.completedCount}/{timeAnalysisContents.totalCount}
+                    </span>
+                  </div>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                    <div
+                      className="h-full bg-primary transition-[width]"
+                      style={{
+                        width: `${timeAnalysisContents.totalCount > 0
+                          ? (timeAnalysisContents.completedCount / timeAnalysisContents.totalCount) * 100
+                          : 0}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              ) : null}
+              {timeAnalysisError ? <ApiErrorNotice error={timeAnalysisError} showDetails compact /> : null}
+            </AnalysisPanelSection>
+            <div className={cn('mt-3', twoColumnAnalysisClass)}>
+              <AnalysisPanelSection
+                title="Phase fraction"
+                description={t('simulation2.vtk.phaseFractionSectionDescription')}
+                actions={(
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 bg-white px-2 text-xs"
+                    disabled={timeAnalysisContents.pending || phaseFraction.rows.length === 0}
+                    onClick={handleExportPhaseFractionCsv}
+                  >
+                    <Download className="mr-1 h-3.5 w-3.5" />
+                    CSV
+                  </Button>
+                )}
+                bodyClassName="space-y-2"
+              >
                 {hasCustomMultiSeriesAnalysis ? (
                   <AnalysisMultiSeriesValueTable
                     series={phaseFractionSeries}
                     emptyLabel={t('simulation2.vtk.phaseFractionEmpty')}
-                    xAxisLabel="cached timestep"
+                    xAxisLabel="timestep"
                     yAxisLabel={t('simulation2.vtk.phaseFractionYAxis')}
                     chartKind="line"
                     maxHeightClassName="max-h-32"
@@ -4862,7 +5364,7 @@ export function VtkResultViewer({
                     rows={phaseFraction.rows}
                     getValue={row => row.fraction}
                     emptyLabel={phaseFraction.reason ?? t('simulation2.vtk.phaseFractionEmpty')}
-                    xAxisLabel="cached timestep"
+                    xAxisLabel="timestep"
                     yAxisLabel={t('simulation2.vtk.phaseFractionYAxis')}
                   />
                 )}
@@ -4873,22 +5375,12 @@ export function VtkResultViewer({
                     {t('simulation2.vtk.phaseFractionRowsPrefix')}{phaseFraction.rows.length}{t('simulation2.vtk.phaseFractionRowsSuffix')}
                   </p>
                 )}
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-8 w-full text-xs"
-                  disabled={phaseFraction.rows.length === 0}
-                  onClick={handleExportPhaseFractionCsv}
-                >
-                  <Download className="mr-1 h-3.5 w-3.5" />
-                  Phase CSV
-                </Button>
-              </div>
+              </AnalysisPanelSection>
 
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium">Mass check</span>
+              <AnalysisPanelSection
+                title="Mass check"
+                description={t('simulation2.vtk.massCheckDescription')}
+                actions={(
                   <div className="flex items-center gap-1">
                     <Label htmlFor={`${formControlIdPrefix}-mass-threshold`} className="text-xs">%</Label>
                     <Input
@@ -4900,12 +5392,14 @@ export function VtkResultViewer({
                       onChange={event => setMassThresholdDraft(event.target.value)}
                     />
                   </div>
-                </div>
+                )}
+                bodyClassName="space-y-2"
+              >
                 {hasCustomMultiSeriesAnalysis ? (
                   <AnalysisMultiSeriesValueTable
                     series={massCheckSeries}
                     emptyLabel={t('simulation2.vtk.massCheckEmpty')}
-                    xAxisLabel="cached timestep"
+                    xAxisLabel="timestep"
                     yAxisLabel={t('simulation2.vtk.massCheckYAxis')}
                     chartKind="line"
                     maxHeightClassName="max-h-32"
@@ -4915,41 +5409,51 @@ export function VtkResultViewer({
                     rows={massCheck?.rows ?? []}
                     getValue={row => row.mean}
                     emptyLabel={t('simulation2.vtk.massCheckEmpty')}
-                    xAxisLabel="cached timestep"
+                    xAxisLabel="timestep"
                     yAxisLabel={t('simulation2.vtk.massCheckYAxis')}
                   />
                 )}
-                <div className="grid grid-cols-2 gap-1 text-xs">
-                  <div className="rounded border px-2 py-1">
-                    <span className="text-muted-foreground">status</span>
-                    <span className="float-right font-medium">{massCheck?.status ?? 'unavailable'}</span>
+                <div className="grid grid-cols-2 overflow-hidden rounded-[4px] border border-slate-300 bg-white text-xs shadow-inner">
+                  <div className="border-r border-slate-200 px-2 py-1.5">
+                    <span className="text-slate-500">status</span>
+                    <span className={cn(
+                      'float-right font-semibold',
+                      massCheck?.status === 'ok' && 'text-emerald-700',
+                      massCheck?.status === 'warning' && 'text-amber-700',
+                      (!massCheck || massCheck.status === 'unavailable') && 'text-slate-500',
+                    )}>
+                      {massCheck?.status ?? 'unavailable'}
+                    </span>
                   </div>
-                  <div className="rounded border px-2 py-1">
-                    <span className="text-muted-foreground">error</span>
-                    <span className="float-right font-mono">
+                  <div className="px-2 py-1.5">
+                    <span className="text-slate-500">error</span>
+                    <span className="float-right font-mono tabular-nums">
                       {formatAnalysisNumber(massCheck?.relativeErrorPercent)}%
                     </span>
                   </div>
                 </div>
-                <p className="text-xs text-muted-foreground">{t('simulation2.vtk.massCheckDescription')}</p>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-8 w-full text-xs"
-                  disabled={!massCheck}
+                  className="h-8 w-full bg-white text-xs"
+                  disabled={timeAnalysisContents.pending || !massCheck}
                   onClick={handleExportMassCheckCsv}
                 >
                   <Download className="mr-1 h-3.5 w-3.5" />
                   Mass CSV
                 </Button>
-              </div>
+              </AnalysisPanelSection>
             </div>
           </TabsContent>
 
           <TabsContent value="export" className="mt-3">
             <AnalysisToolHeader helpId="export" label={t('simulation2.vtk.tabExport')} onOpen={setActiveToolHelp} />
-            <div className={exportButtonGridClass}>
+            <AnalysisPanelSection
+              title={t('simulation2.vtk.outputSection')}
+              description={t('simulation2.vtk.outputSectionDescription')}
+              bodyClassName={exportButtonGridClass}
+            >
               <Button
                 type="button"
                 variant="outline"
@@ -4994,7 +5498,7 @@ export function VtkResultViewer({
                 <Download className="mr-1 h-3.5 w-3.5" />
                 Line CSV
               </Button>
-            </div>
+            </AnalysisPanelSection>
           </TabsContent>
         </Tabs>
       </div>
@@ -5043,9 +5547,11 @@ export function VtkResultViewer({
             aria-label={`${t('simulation2.vtk.viewerLabel')}: ${fieldName}`}
             aria-describedby={scalarBarDescriptionId}
             aria-busy={isViewerDataPending}
-            data-vtk-field-state={isInitialGridVisible
-              ? 'ground-plane'
-              : isViewerDataPending
+            data-vtk-field-state={isCurrentTimestepRendering
+              ? 'rendering'
+              : isInitialGridVisible
+                ? 'ground-plane'
+                : isViewerDataPending
                 ? 'loading'
                 : renderedModel
                   ? 'ready'
@@ -5090,14 +5596,25 @@ export function VtkResultViewer({
             />
           )}
           {cameraAxes.length > 0 && (
-            <CameraAxisOverlay axes={cameraAxes} />
+            <CameraAxisOverlay
+              axes={cameraAxes}
+              physicalTimeLabel={renderedModel
+                ? `${t('simulation2.vtk.statusPhysicalTime')} ${formatPhysicalTimeLabel(renderedModel.physicalTime)}`
+                : null}
+              physicalTimeTitle={renderedModel
+                ? formatPhysicalTimeTitle(renderedModel.physicalTime)
+                : null}
+            />
           )}
           <VtkTimestepLoadingOverlay
-            visible={isViewerDataPending && !isInitialGridVisible}
-            label={externalLoadingLabel ?? timestepLoadingLabel}
+            visible={isViewerDataPending}
+            label={externalLoadingLabel ?? (isCurrentTimestepRendering
+              ? timestepRenderingLabel
+              : timestepLoadingLabel)}
           />
         </div>
       </div>
+      {showViewerChrome && !statusPortalElement ? viewerStatusNode : null}
     </div>
   );
 }

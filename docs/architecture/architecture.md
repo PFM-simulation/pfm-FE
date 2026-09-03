@@ -112,14 +112,14 @@ SDK 호출은 `lib/contactEmailClient.ts` 전용 client 경계가 소유한다.
 
 ## 애플리케이션 조립
 
-`app/layout.tsx`는 전 페이지에 공통 metadata, font, Header, Footer, ScrollToTopButton을 적용한다. `app/providers.tsx`는 다음 provider를 조립한다.
+`app/layout.tsx`는 전 페이지에 공통 metadata, font, route-aware Header/Footer, ScrollToTopButton을 적용한다. 로그인 화면과 정확한 `/simulation2` workbench 경로에서는 Header/Footer를 렌더링하지 않는다. `app/providers.tsx`는 다음 provider를 조립한다.
 
 1. `QueryClientProvider`: 기본 `staleTime` 30초, window focus 자동 refetch 비활성화, `shouldRetryApiRequest`를 사용한 retryable 오류 최대 2회 재시도. CMS/Admin/Experiment/Feedback처럼 mutable server resource는 feature query에서 `staleTime=0`, focus refetch를 명시하고 필요하면 query별 `retry`로 공통 기본값을 대체한다.
 2. `AuthSessionProvider`: 공유 `/auth/me`, auth-loss 전파, public CMS cache를 보존한 사용자 귀속 Query/Zustand cleanup 관리. 보호 route의 redirect는 각 guard가 담당한다.
 3. `LanguageProvider`: 영어/한국어 번역과 `app-language` 설정 관리
 4. `Toaster`: 전역 toast 렌더링
 
-`/simulation2`의 nested layout은 모바일 viewport와 기능별 화면 컨테이너를 추가한다. 인증 자체는 middleware가 아니라 client route guard가 수행하며, 서버 API가 최종 권한 검사를 다시 수행해야 한다.
+`/simulation2`의 nested layout은 모바일 viewport를 추가하고, workbench는 전역 Header/Footer 없이 전체 browser viewport를 채운다. 로그아웃 action은 workbench 상단 명령 영역에 있으며 session 진입 상태에서도 접근할 수 있다. 인증 자체는 middleware가 아니라 client route guard가 수행하며, 서버 API가 최종 권한 검사를 다시 수행해야 한다.
 
 ## 인증 및 권한 아키텍처
 
@@ -200,7 +200,7 @@ Terminal Result materialization은 terminal Job별 `AbortController`를 가진 b
 delay와 ordered HTTP convergence를 순서대로 await한다.
 
 - 인증 token, chat/parameter draft, 새 빈 chat session one-shot handoff와 불확실한 create marker: 탭 범위 `sessionStorage`
-- VTK cache 설정, 언어와 workbench disclosure preference: `localStorage`
+- VTK renderer·geometry·resolution·cache 설정, 언어와 workbench disclosure preference: `localStorage`
 - VTK XML payload: 메모리 byte-LRU와 IndexedDB persistent cache
 - PFM 도메인 resource: PFM API 서버가 source of truth
 
@@ -256,7 +256,8 @@ override가 있으면 `PFM_PHASE_CALCULATOR_PYTHON`을 최우선으로 사용한
 | Resource 변경 감지는 generation-scoped WebSocket으로 수신 | 주기 polling을 제거하면서 stale event가 새 selection을 덮지 않게 함 | Chat/catalog/Simulation/Result/node event와 Job monitor를 strict parser로 구독하고 HTTP는 bootstrap·manual/focus·recovery에 유지 |
 | Result content를 browser vtk.js로 직접 렌더링 | 레거시 session/readiness와 server renderer 의존 제거 | Result UUID만 소유하고 browser PNG/CSV를 제공; 대체 계약 없는 server animation/composite/export는 미지원 |
 | Simulation workbench 조회는 resource별 단일 feature hook snapshot을 공유 | mount, hydration, 복수 consumer가 같은 GET을 반복하는 문제 방지 | hydration은 invalidate하지 않고 mutation/terminal event가 관련 resource를 한 번만 갱신 |
-| VTK cache를 memory LRU + pinned IndexedDB로 계층화 | 재방문·재탐색 다운로드를 없애면서 큰 XML payload가 렌더링 메모리를 고갈시키는 문제 방지 | memory 250/200 MiB, persistent 기본 4 GiB 및 browser quota 90% |
+| VTK cache를 memory LRU + pinned IndexedDB로 계층화 | 재방문·재탐색 다운로드를 없애면서 큰 XML payload가 렌더링 메모리를 고갈시키는 문제 방지 | memory hot set은 250/200 MiB로 고정하고 persistent IndexedDB는 사용자 상한 1/2/4/8 GiB와 browser origin 가용 quota 중 작은 값 적용 |
+| VTK renderer와 rendering budget을 browser capability에 맞춰 선택 | WebGPU 가속을 사용할 수 있는 환경에서는 우선 활용하고, 고밀도 grid의 geometry·pixel 비용을 사용자 장치에 맞게 제한 | `auto`는 WebGPU adapter/device 검증 뒤 실험적 vtk.js WebGPU backend를 우선하고 실패하면 WebGL로 fallback. 지원되지 않는 명시 backend는 설정에서 비활성화하며 geometry point budget과 framebuffer scale은 원본 Result/cache를 변경하지 않음 |
 | PyCalphad를 별도 process/runtime 경계에 배치 | Python 의존성과 Next UI 분리 | 로컬 child process와 Vercel function 두 실행 경로 |
 | People 인물 분류는 기존 CMS page/resource 계약을 재사용 | 새 endpoint 없이 교수·명예교수·구성원·졸업생 관리 경계를 일관되게 유지 | `professor` singleton, 경력을 제외한 `emeritus.profiles[]` UI, canonical category 값과 CMS asset ID 사용 |
 | 백엔드 전체 명세를 `.codex/ref_docs`로 분리 | frontend 소유 계약과 외부 계약 혼동 방지 | 루트 docs는 실제 frontend surface와 mapping만 문서화 |

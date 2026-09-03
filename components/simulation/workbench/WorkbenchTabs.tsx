@@ -13,6 +13,7 @@ import styles from './WorkbenchTabs.module.css';
 
 interface WorkbenchTabsProps {
   activeTab: WorkbenchTab;
+  isVisualizationFullscreen?: boolean;
   simulationStatus: SimulationStatus | null;
   onTabChange: (tab: WorkbenchTab) => void;
   chatView: ReactNode;
@@ -27,6 +28,7 @@ interface WorkbenchTabsProps {
 
 export function WorkbenchTabs({
   activeTab,
+  isVisualizationFullscreen = false,
   simulationStatus,
   onTabChange,
   chatView,
@@ -136,6 +138,7 @@ export function WorkbenchTabs({
       onValueChange={value => onTabChange(value as WorkbenchTab)}
       orientation={tabOrientation}
       data-active-tab={activeTab}
+      data-visualization-fullscreen={isVisualizationFullscreen ? 'true' : 'false'}
       className={styles.tabsRoot}
     >
       <div className={styles.navigation}>
@@ -153,6 +156,7 @@ export function WorkbenchTabs({
             <TabsTrigger
               ref={chatTriggerRef}
               value="chat"
+              data-workbench-tab="chat"
               className={styles.tabTrigger}
               aria-label={t('simulation2.tabs.chat')}
               title={t('simulation2.tabs.chat')}
@@ -163,6 +167,7 @@ export function WorkbenchTabs({
             <TabsTrigger
               ref={parametersTriggerRef}
               value="parameters"
+              data-workbench-tab="parameters"
               className={styles.tabTrigger}
               aria-label={t('simulation2.tabs.parameters')}
               title={t('simulation2.tabs.parameters')}
@@ -173,6 +178,7 @@ export function WorkbenchTabs({
             <TabsTrigger
               ref={resultsTriggerRef}
               value="results"
+              data-workbench-tab="results"
               className={styles.tabTrigger}
               aria-label={resultsTabAccessibleLabel}
               title={resultsTabAccessibleLabel}
@@ -192,6 +198,7 @@ export function WorkbenchTabs({
               <TabsTrigger
                 ref={nodesTriggerRef}
                 value="nodeMonitoring"
+                data-workbench-tab="nodeMonitoring"
                 className={`${styles.tabTrigger} ${styles.advancedTab}`}
                 aria-label={t('simulation2.tabs.nodes')}
                 title={t('simulation2.tabs.nodes')}
@@ -236,7 +243,12 @@ export function WorkbenchTabs({
                   {visualizationView}
                 </div>
               </div>
-              {resultFooter}
+              <div
+                className={styles.resultFooter}
+                aria-hidden={isVisualizationFullscreen ? true : undefined}
+              >
+                {resultFooter}
+              </div>
             </div>
           ) : null}
         </TabsContent>
