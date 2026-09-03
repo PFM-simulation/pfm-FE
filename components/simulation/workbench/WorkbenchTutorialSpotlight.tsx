@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useLayoutEffect, useState, type RefCallback } from 'react';
 
 import type { TutorialTarget } from './workbenchTutorialSteps';
 import styles from './WorkbenchTutorialDialog.module.css';
@@ -15,7 +15,7 @@ export interface TutorialSpotlightRect {
 }
 
 interface TutorialSpotlightLayout {
-  viewportRef: RefObject<HTMLDivElement>;
+  viewportRef: RefCallback<HTMLDivElement>;
   rect: TutorialSpotlightRect | null;
   guideHorizontalClassName: string;
   guideVerticalClassName: string;
@@ -50,11 +50,14 @@ function findTutorialTarget(viewport: HTMLDivElement, target: TutorialTarget): H
 export function useTutorialSpotlightLayout(
   target: TutorialTarget | null,
 ): TutorialSpotlightLayout {
-  const viewportRef = useRef<HTMLDivElement>(null);
+  const [viewportElement, setViewportElement] = useState<HTMLDivElement | null>(null);
   const [rect, setRect] = useState<TutorialSpotlightRect | null>(null);
+  const viewportRef = useCallback((element: HTMLDivElement | null) => {
+    setViewportElement(element);
+  }, []);
 
   const measureTarget = useCallback(() => {
-    const viewport = viewportRef.current;
+    const viewport = viewportElement;
     if (!viewport || !target) {
       setRect(null);
       return;
@@ -112,10 +115,10 @@ export function useTutorialSpotlightLayout(
         ? currentRect
         : nextRect
     ));
-  }, [target]);
+  }, [target, viewportElement]);
 
   useLayoutEffect(() => {
-    const viewport = viewportRef.current;
+    const viewport = viewportElement;
     if (!viewport || !target) {
       setRect(null);
       return undefined;
@@ -181,7 +184,7 @@ export function useTutorialSpotlightLayout(
       viewport.removeEventListener('transitionend', handleLayoutMotion, true);
       window.removeEventListener('resize', handleLayoutMotion);
     };
-  }, [measureTarget, target]);
+  }, [measureTarget, target, viewportElement]);
 
   const targetCenterX = rect ? rect.left + rect.width / 2 : 0;
   const targetCenterY = rect ? rect.top + rect.height / 2 : 0;
