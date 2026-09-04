@@ -30,6 +30,19 @@ interface ChatContextPanelProps {
   workflowError: unknown | null;
 }
 
+function formatJobEventDateTime(value: string, language: 'en' | 'ko'): string {
+  if (!value) return '-';
+
+  const hasExplicitTimezone = value.endsWith('Z') || /[+-]\d{2}:?\d{2}$/.test(value);
+  const date = new Date(hasExplicitTimezone ? value : `${value}Z`);
+  if (Number.isNaN(date.getTime())) return value;
+
+  return new Intl.DateTimeFormat(language === 'ko' ? 'ko-KR' : 'en-US', {
+    dateStyle: 'short',
+    timeStyle: 'medium',
+  }).format(date);
+}
+
 function downloadInputFile(content: string) {
   const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -52,7 +65,7 @@ function RunProgressContent({
   | 'isWorkflowPending'
   | 'showRunProgress'
 >) {
-  const { t } = useOptionalLanguage();
+  const { language, t } = useOptionalLanguage();
   const hasLiveProgress = isWorkflowPending || showRunProgress;
 
   return (
@@ -88,6 +101,7 @@ function RunProgressContent({
               const eventMessage = isFailed
                 ? t('simulation2.status.failed')
                 : event.message;
+              const eventDateTime = formatJobEventDateTime(event.createdAt, language);
               return (
                 <div key={event.eventId} className="flex min-w-0 items-start gap-2 text-xs">
                   {isFailed ? (
@@ -95,9 +109,18 @@ function RunProgressContent({
                   ) : (
                     <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--pfm-status-success,#166a4f)]" />
                   )}
-                  <span className={`min-w-0 break-words [overflow-wrap:anywhere] ${isFailed ? 'text-[var(--pfm-status-danger,#b23b47)]' : 'text-[var(--pfm-text-muted,#64748b)]'}`}>
-                    {eventMessage}
-                  </span>
+                  <div className="min-w-0 flex-1">
+                    <span className={`block break-words [overflow-wrap:anywhere] ${isFailed ? 'text-[var(--pfm-status-danger,#b23b47)]' : 'text-[var(--pfm-text-muted,#64748b)]'}`}>
+                      {eventMessage}
+                    </span>
+                    <time
+                      dateTime={event.createdAt}
+                      className="mt-0.5 block font-mono text-[10px] leading-4 text-[var(--pfm-text-subtle,#8492a6)]"
+                      aria-label={`${t('simulation2.context.eventOccurredAt')}: ${eventDateTime}`}
+                    >
+                      {eventDateTime}
+                    </time>
+                  </div>
                 </div>
               );
             })}

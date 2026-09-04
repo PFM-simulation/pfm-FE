@@ -22,6 +22,8 @@ interface TimelineSliderProps {
   onValueChange: (value: number) => void;
 }
 
+const TIMELINE_THUMB_SIZE_PX = 16;
+
 function TimelineTickCanvas({ marks }: { marks: number[] }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -50,9 +52,11 @@ function TimelineTickCanvas({ marks }: { marks: number[] }) {
       context.globalAlpha = marks.length > 500 ? 0.42 : 0.7;
       context.lineWidth = 1;
       context.beginPath();
+      const thumbCenterInset = Math.min(TIMELINE_THUMB_SIZE_PX / 2, width / 2);
+      const thumbTravelWidth = Math.max(0, width - (thumbCenterInset * 2));
       marks.forEach(mark => {
         const normalizedMark = Math.min(1, Math.max(0, mark));
-        const x = Math.round(normalizedMark * (width - 1)) + 0.5;
+        const x = thumbCenterInset + (normalizedMark * thumbTravelWidth);
         context.moveTo(x, 0);
         context.lineTo(x, height);
       });

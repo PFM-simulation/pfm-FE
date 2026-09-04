@@ -1,15 +1,25 @@
 .dialogContent {
   display: flex;
-  width: min(1440px, calc(100vw - 24px));
+  inset: 0 !important;
+  width: 100vw;
   max-width: none;
-  height: min(920px, calc(100dvh - 24px));
+  height: 100vh;
   max-height: none;
   padding: 0;
   gap: 0;
   overflow: hidden;
-  border-color: var(--pfm-border, #d9e2ec);
+  border: 0;
+  border-radius: 0 !important;
   background: var(--pfm-surface, #fff);
+  box-shadow: none;
+  transform: none !important;
   flex-direction: column;
+}
+
+@supports (height: 100dvh) {
+  .dialogContent {
+    height: 100dvh;
+  }
 }
 
 .dialogHeader {
@@ -203,11 +213,6 @@
 }
 
 @media (max-width: 720px) {
-  .dialogContent {
-    width: calc(100vw - 12px);
-    height: calc(100dvh - 12px);
-  }
-
   .dialogHeader { padding-left: 12px; gap: 8px; }
   .practiceBadge { display: none; }
   .guideCard { width: min(350px, calc(100% - 24px)); max-height: calc(100% - 32px); }

@@ -83,6 +83,13 @@ export interface VtkScalarBarTextMetrics {
   tickFontSize: number;
 }
 
+export interface VtkScalarBarTextSettings {
+  fieldNameFontColor: string | null;
+  fieldNameFontSize: number;
+  valueFontColor: string | null;
+  valueFontSize: number;
+}
+
 export interface VtkColorStopInput {
   position: number;
   color: string;
@@ -95,6 +102,14 @@ export interface BuildColorMapResult {
 }
 
 export const VTK_COLOR_LEGEND_TICK_INTERVAL = 0.1;
+export const VTK_SCALAR_BAR_FONT_SIZE_MIN = 8;
+export const VTK_SCALAR_BAR_FONT_SIZE_MAX = 32;
+export const DEFAULT_VTK_SCALAR_BAR_TEXT_SETTINGS: VtkScalarBarTextSettings = {
+  fieldNameFontColor: null,
+  fieldNameFontSize: 13,
+  valueFontColor: null,
+  valueFontSize: 11,
+};
 export const DEFAULT_VTK_COLOR_LEGEND_LAYOUT: VtkColorLegendLayout = {
   left: 0.86,
   top: 0.12,
@@ -172,19 +187,24 @@ export function getResponsiveColorLegendLayout(
 /** Converts stable CSS-pixel typography into the active VTK raster resolution. */
 export function getResponsiveScalarBarTextMetrics(
   viewport: VtkColorLegendViewport | null,
+  settings: VtkScalarBarTextSettings = DEFAULT_VTK_SCALAR_BAR_TEXT_SETTINGS,
 ): VtkScalarBarTextMetrics {
-  if (!viewport) return { axisFontSize: 13, tickFontSize: 11 };
-
-  const viewportScale = clamp(
-    Math.min(viewport.width / 960, viewport.height / 640),
-    0.9,
-    1.15,
-  );
-  const rasterScale = clamp(viewport.rasterScale, 0.5, 4);
+  const viewportScale = viewport
+    ? clamp(Math.min(viewport.width / 960, viewport.height / 640), 0.9, 1.15)
+    : 1;
+  const rasterScale = viewport ? clamp(viewport.rasterScale, 0.5, 4) : 1;
 
   return {
-    axisFontSize: Math.round(clamp(13 * viewportScale, 12, 15) * rasterScale),
-    tickFontSize: Math.round(clamp(11 * viewportScale, 10, 13) * rasterScale),
+    axisFontSize: Math.round(clamp(
+      settings.fieldNameFontSize * viewportScale,
+      VTK_SCALAR_BAR_FONT_SIZE_MIN,
+      VTK_SCALAR_BAR_FONT_SIZE_MAX,
+    ) * rasterScale),
+    tickFontSize: Math.round(clamp(
+      settings.valueFontSize * viewportScale,
+      VTK_SCALAR_BAR_FONT_SIZE_MIN,
+      VTK_SCALAR_BAR_FONT_SIZE_MAX,
+    ) * rasterScale),
   };
 }
 

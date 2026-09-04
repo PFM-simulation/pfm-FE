@@ -1,14 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import {
-  Check,
-  Eye,
-  EyeOff,
-  Files,
-  Loader2,
-  StopCircle,
-} from 'lucide-react';
+import { Check, Files, Loader2 } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
@@ -17,7 +10,6 @@ import {
   SheetClose,
   SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
   SheetTrigger,
@@ -30,50 +22,31 @@ type MobileVisualizationResultSelectorProps = Omit<
   'layout' | 'secondaryAction' | 'showLabel'
 >;
 
-function getShortResultId(resultId: string): string {
-  return resultId.slice(0, 8);
+function getShortJobId(jobId: string): string {
+  return jobId.slice(0, 8);
 }
 
-/** Mobile result picker that keeps the desktop selector's draft-then-open contract. */
+/** Mobile Job picker that applies the selected visualization source immediately. */
 export function MobileVisualizationResultSelector({
   options,
-  selectedResultId,
-  currentResultId,
-  isVisualizationActive,
-  isLoadingResults,
-  hasResultsError,
-  visualizationPending,
-  isCloseVisualizationPending,
-  canCancelVisualizationPreparation,
+  selectedJobId,
+  currentJobId,
+  isLoadingJobs,
+  hasJobsError,
   disabled = false,
-  onSelectedResultChange,
-  onOpenSelectedResult,
-  onCloseVisualization,
-  onCancelVisualizationPreparation,
+  onSelectedJobChange,
 }: MobileVisualizationResultSelectorProps) {
   const { language, t } = useOptionalLanguage();
   const [open, setOpen] = useState(false);
-  const selectedOption = options.find(option => option.resultId === selectedResultId) ?? null;
-  const actionLabel = isVisualizationActive
-    ? t('simulation2.closeVisualization')
-    : t('simulation2.openVisualization');
-  const isActionPending = isVisualizationActive
-    ? isCloseVisualizationPending
-    : visualizationPending;
-  const unavailableLabel = hasResultsError
+  const unavailableLabel = hasJobsError
     ? t('simulation2.visualization.resultSelectorError')
-    : isLoadingResults
+    : isLoadingJobs
       ? t('simulation2.visualization.resultSelectorLoading')
       : t('simulation2.visualization.resultSelectorEmpty');
   const dateFormatter = useMemo(() => new Intl.DateTimeFormat(
     language === 'ko' ? 'ko-KR' : 'en-US',
     { dateStyle: 'short', timeStyle: 'short' },
   ), [language]);
-
-  const runAction = async (action: () => void | Promise<void>) => {
-    await action();
-    setOpen(false);
-  };
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
@@ -128,34 +101,41 @@ export function MobileVisualizationResultSelector({
         >
           {options.length === 0 ? (
             <div className="flex min-h-28 items-center justify-center border border-dashed border-[var(--pfm-border,#d9e2ec)] px-4 text-center text-xs text-[var(--pfm-text-muted,#5d6b7c)]">
-              {isLoadingResults && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+              {isLoadingJobs && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
               {unavailableLabel}
             </div>
           ) : (
             <div className="divide-y divide-[var(--pfm-border,#d9e2ec)] border-y border-[var(--pfm-border,#d9e2ec)]">
               {options.map(option => {
-                const createdAt = new Date(option.createdAt);
-                const createdAtLabel = Number.isNaN(createdAt.getTime())
-                  ? option.createdAt
-                  : dateFormatter.format(createdAt);
-                const isSelected = option.resultId === selectedResultId;
-                const isCurrent = option.resultId === currentResultId;
+                const submittedAt = new Date(option.submittedAt);
+                const submittedAtLabel = Number.isNaN(submittedAt.getTime())
+                  ? option.submittedAt
+                  : dateFormatter.format(submittedAt);
+                const isSelected = option.jobId === selectedJobId;
+                const isCurrent = option.jobId === currentJobId;
+                const availabilityLabel = option.resultId
+                  ? t('simulation2.visualization.jobResultReady')
+                  : t('simulation2.visualization.jobResultPending');
 
                 return (
                   <button
-                    key={option.resultId}
+                    key={option.jobId}
                     type="button"
                     role="option"
                     aria-selected={isSelected}
-                    title={option.resultId}
+                    title={option.jobId}
                     className={cn(
                       'flex min-h-16 w-full items-center gap-3 px-3 py-2.5 text-left transition-colors motion-reduce:transition-none',
                       isSelected
                         ? 'bg-[var(--pfm-primary-soft,#e7f1fb)]'
                         : 'bg-[var(--pfm-surface,#fff)] hover:bg-[var(--pfm-surface-subtle,#f7f9fc)]',
                     )}
-                    disabled={disabled || visualizationPending}
-                    onClick={() => onSelectedResultChange(option.resultId)}
+                    disabled={disabled}
+                    data-result-ready={option.resultId ? 'true' : 'false'}
+                    onClick={() => {
+                      onSelectedJobChange(option.jobId);
+                      setOpen(false);
+                    }}
                   >
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center border border-[var(--pfm-border,#d9e2ec)] bg-white text-[var(--pfm-primary,#07539a)]">
                       {isSelected ? <Check className="h-4 w-4" aria-hidden="true" /> : <Files className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -165,12 +145,12 @@ export function MobileVisualizationResultSelector({
                         {option.jobTitle || t('simulation2.visualization.untitledJob')}
                       </span>
                       <span className="mt-0.5 block truncate font-mono text-[11px] text-[var(--pfm-text-muted,#5d6b7c)]">
-                        {getShortResultId(option.resultId)} · {createdAtLabel}
+                        {getShortJobId(option.jobId)} · {availabilityLabel} · {submittedAtLabel}
                       </span>
                     </span>
                     {isCurrent && (
                       <span className="shrink-0 border border-[color-mix(in_srgb,var(--pfm-primary,#07539a)_24%,transparent)] bg-white px-1.5 py-1 text-[10px] font-semibold text-[var(--pfm-primary,#07539a)]">
-                        {t('simulation2.visualization.currentResultPrefix')}
+                        {t('simulation2.visualization.currentJobPrefix')}
                       </span>
                     )}
                   </button>
@@ -179,40 +159,6 @@ export function MobileVisualizationResultSelector({
             </div>
           )}
         </div>
-
-        <SheetFooter className="shrink-0 border-t border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-3">
-          {canCancelVisualizationPreparation ? (
-            <Button
-              type="button"
-              variant="outline"
-              className="h-11 w-full rounded-[var(--pfm-radius-control,8px)] text-xs"
-              onClick={() => void runAction(onCancelVisualizationPreparation)}
-            >
-              <StopCircle className="mr-1.5 h-4 w-4" aria-hidden="true" />
-              {t('simulation2.visualization.cancelPreparation')}
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              className="h-11 w-full rounded-[var(--pfm-radius-control,8px)] text-xs"
-              disabled={disabled || isActionPending || (!isVisualizationActive && !selectedOption)}
-              onClick={() => void runAction(
-                isVisualizationActive ? onCloseVisualization : onOpenSelectedResult,
-              )}
-            >
-              {isActionPending ? (
-                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden="true" />
-              ) : isVisualizationActive ? (
-                <EyeOff className="mr-1.5 h-4 w-4" aria-hidden="true" />
-              ) : (
-                <Eye className="mr-1.5 h-4 w-4" aria-hidden="true" />
-              )}
-              {isActionPending && !isVisualizationActive
-                ? t('simulation2.visualization.requestPending')
-                : actionLabel}
-            </Button>
-          )}
-        </SheetFooter>
       </SheetContent>
     </Sheet>
   );

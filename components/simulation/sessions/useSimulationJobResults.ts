@@ -112,6 +112,7 @@ export function useSimulationJobResults({
     simulationId: string | null;
     ids: Set<string>;
   }>({ simulationId, ids: new Set() });
+  const pendingResultReadyJobIdsRef = useRef(new Set<string>());
   const freshJobsRequestsBySimulationIdRef = useRef(
     new Map<string, {
       eventKey: string;
@@ -151,6 +152,7 @@ export function useSimulationJobResults({
       simulationId,
       ids: new Set(),
     };
+    pendingResultReadyJobIdsRef.current.clear();
   }
   simulationIdRef.current = simulationId;
 
@@ -707,13 +709,23 @@ export function useSimulationJobResults({
         setJobsErrorState(null);
 
         const newlyReadyJobIds = event.data.resultReadyJobIds.filter(
-          jobId => !knownResultReadyJobIds.has(jobId),
+          jobId => (
+            !knownResultReadyJobIds.has(jobId)
+            && !pendingResultReadyJobIdsRef.current.has(jobId)
+          ),
         );
-        event.data.resultReadyJobIds.forEach(jobId => knownResultReadyJobIds.add(jobId));
         if (newlyReadyJobIds.length > 0) {
+          newlyReadyJobIds.forEach(jobId => pendingResultReadyJobIdsRef.current.add(jobId));
           void refreshResultsAfterMutation(
             `simulation-events:${event.sequence}:${newlyReadyJobIds.join(',')}`,
-          );
+          ).then(snapshot => {
+            newlyReadyJobIds.forEach(jobId => pendingResultReadyJobIdsRef.current.delete(jobId));
+            if (!snapshot) return;
+            const materializedJobIds = new Set(snapshot.items.map(result => result.jobId));
+            newlyReadyJobIds.forEach(jobId => {
+              if (materializedJobIds.has(jobId)) knownResultReadyJobIds.add(jobId);
+            });
+          });
         }
       },
       onError: socketError => {

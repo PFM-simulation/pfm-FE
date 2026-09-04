@@ -22,7 +22,7 @@ export interface ResultAvailabilityRefresh {
   materialized: boolean;
   succeeded: boolean;
 }
-export type BackendAction = 'cancel-job' | 'open-viz' | 'close-viz';
+export type BackendAction = 'cancel-job' | 'open-viz';
 
 export type VisualizationPreparationPhase =
   | 'idle'
