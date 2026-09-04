@@ -1150,11 +1150,11 @@ function setCameraToViewPlane(
     Math.max(bounds[3] - bounds[2], 1),
     Math.max(bounds[5] - bounds[4], 1),
   ];
-  const { cameraNormalSign, normalAxis, verticalAxis } = getVtkGridViewAxes(viewPlane);
+  const { normalAxis, verticalAxis } = getVtkGridViewAxes(viewPlane);
   const cameraDistance = Math.max(...spans) * 2;
   const cameraPosition: [number, number, number] = [...center];
   const viewUp: [number, number, number] = [0, 0, 0];
-  cameraPosition[normalAxis] += cameraDistance * cameraNormalSign;
+  cameraPosition[normalAxis] += cameraDistance;
   viewUp[verticalAxis] = 1;
 
   camera.setFocalPoint(...center);
@@ -1250,10 +1250,10 @@ function constrainCameraToViewPlaneAxis(
   const cameraDistance = Number.isFinite(distance) && distance > Number.EPSILON
     ? distance
     : fallbackDistance;
-  const { cameraNormalSign, normalAxis } = getVtkGridViewAxes(viewPlane);
+  const { normalAxis } = getVtkGridViewAxes(viewPlane);
   const viewUp = normalizeViewUpForPlane(camera.getViewUp(), viewPlane);
   const cameraPosition: [number, number, number] = [...focalPoint];
-  cameraPosition[normalAxis] += cameraDistance * cameraNormalSign;
+  cameraPosition[normalAxis] += cameraDistance;
 
   camera.setFocalPoint(focalPoint[0], focalPoint[1], focalPoint[2]);
   camera.setPosition(...cameraPosition);
@@ -2577,20 +2577,12 @@ function CameraMouseInteractionControls({
 
 function CameraAxisOverlay({
   axes,
-  lock2dView,
-  mouseInteractionMode,
-  onMouseInteractionModeChange,
   physicalTimeLabel,
   physicalTimeTitle,
-  showMouseControls,
 }: {
   axes: VtkCameraAxisOverlayVector[];
-  lock2dView: boolean;
-  mouseInteractionMode: VtkMouseInteractionMode;
-  onMouseInteractionModeChange: (mode: VtkMouseInteractionMode) => void;
   physicalTimeLabel: string | null;
   physicalTimeTitle: string | null;
-  showMouseControls: boolean;
 }) {
   const { t } = useOptionalLanguage();
   const center = 38;
@@ -2600,25 +2592,16 @@ function CameraAxisOverlay({
 
   return (
     <div
-      className="pointer-events-none absolute right-2 top-2 z-20 flex flex-col items-end gap-1.5"
+      className="pointer-events-none absolute left-2 top-2 z-20 flex items-start gap-2"
     >
-      <div className="flex items-start gap-2">
-        {physicalTimeLabel && (
-          <span
-            className="whitespace-nowrap rounded-[var(--pfm-radius-control,8px)] border border-white/15 bg-slate-950/70 px-2 py-1.5 text-xs font-medium text-white/90 shadow-sm backdrop-blur"
-            title={physicalTimeTitle ?? undefined}
-          >
-            {physicalTimeLabel}
-          </span>
-        )}
-        <div
-          className="rounded-[var(--pfm-radius-control,8px)] border border-white/15 bg-slate-950/70 p-1 text-white/90 shadow-sm backdrop-blur"
-          aria-hidden="true"
-          title={t('simulation2.vtk.cameraAxisTitle')}
-        >
-          <svg width="76" height="76" viewBox="0 0 76 76" className="block">
-            <circle cx={center} cy={center} r="2.5" fill="#0f172a" opacity="0.55" />
-            {sortedAxes.map(axis => {
+      <div
+        className="rounded-[var(--pfm-radius-control,8px)] border border-white/15 bg-slate-950/70 p-1 text-white/90 shadow-sm backdrop-blur"
+        aria-hidden="true"
+        title={t('simulation2.vtk.cameraAxisTitle')}
+      >
+        <svg width="76" height="76" viewBox="0 0 76 76" className="block">
+          <circle cx={center} cy={center} r="2.5" fill="#0f172a" opacity="0.55" />
+          {sortedAxes.map(axis => {
             const hasScreenDirection = axis.projectionLength >= 0.12;
             const endX = center + axis.screenX * axisLength;
             const endY = center - axis.screenY * axisLength;
@@ -2677,20 +2660,20 @@ function CameraAxisOverlay({
                   dominantBaseline="middle"
                   textAnchor="middle"
                 >
-                  {axis.axis}
+                  {axis.axis}+
                 </text>
               </g>
             );
-            })}
-          </svg>
-        </div>
+          })}
+        </svg>
       </div>
-      {showMouseControls && (
-        <CameraMouseInteractionControls
-          lock2dView={lock2dView}
-          mode={mouseInteractionMode}
-          onModeChange={onMouseInteractionModeChange}
-        />
+      {physicalTimeLabel && (
+        <span
+          className="whitespace-nowrap rounded-[var(--pfm-radius-control,8px)] border border-white/15 bg-slate-950/70 px-2 py-1.5 text-xs font-medium text-white/90 shadow-sm backdrop-blur"
+          title={physicalTimeTitle ?? undefined}
+        >
+          {physicalTimeLabel}
+        </span>
       )}
     </div>
   );
@@ -5974,17 +5957,22 @@ export function VtkResultViewer({
           {cameraAxes.length > 0 && (
             <CameraAxisOverlay
               axes={cameraAxes}
-              lock2dView={lock2dView}
-              mouseInteractionMode={mouseInteractionMode}
-              onMouseInteractionModeChange={handleMouseInteractionModeChange}
               physicalTimeLabel={renderedModel
                 ? `${t('simulation2.vtk.statusPhysicalTime')} ${formatPhysicalTimeLabel(renderedModel.physicalTime)}`
                 : null}
               physicalTimeTitle={renderedModel
                 ? formatPhysicalTimeTitle(renderedModel.physicalTime)
                 : null}
-              showMouseControls={isMobilePresentation === false}
             />
+          )}
+          {isMobilePresentation === false && (
+            <div className="absolute right-2 top-2 z-20">
+              <CameraMouseInteractionControls
+                lock2dView={lock2dView}
+                mode={mouseInteractionMode}
+                onModeChange={handleMouseInteractionModeChange}
+              />
+            </div>
           )}
           <VtkTimestepLoadingOverlay
             visible={isViewerDataPending}

@@ -87,8 +87,8 @@ function getCameraBasis({
     subtractVector(rawScreenUp, scaleVector(viewDirection, dotVector(rawScreenUp, viewDirection))),
     [0, 0, 1],
   );
-  // Match vtkCamera's lookAt basis: right = cross(forward, up). Reversing this
-  // cross product mirrors every horizontal axis projection.
+  // Match vtkCamera's lookAt projection so the overlay follows the same signed
+  // world-coordinate directions as the rendered geometry.
   const screenRight = normalizeVector(crossVector(viewDirection, upOnViewPlane), [1, 0, 0]);
   const screenUp = normalizeVector(crossVector(screenRight, viewDirection), upOnViewPlane);
 
@@ -114,7 +114,9 @@ export function buildCameraAxisOverlayVectors(
       color: AXIS_COLORS[axis],
       screenX,
       screenY,
-      depth: dotVector(worldAxis, viewDirection),
+      // Positive depth points from the focal point toward the camera. The
+      // camera's view direction points the other way, into the screen.
+      depth: -dotVector(worldAxis, viewDirection),
       projectionLength: Math.hypot(screenX, screenY),
     };
   });
