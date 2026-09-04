@@ -1,0 +1,274 @@
+'use client';
+
+import * as SliderPrimitive from '@radix-ui/react-slider';
+import { useLayoutEffect, useMemo, useRef } from 'react';
+
+import { cn } from '@/lib/utils';
+
+import type {
+  VtkPhysicalTimeCatalogEntry,
+  VtkPhysicalTimeCatalogStatus,
+} from './useVtkPhysicalTimeCatalog';
+
+interface TimelineSliderProps {
+  ariaLabel: string;
+  disabled: boolean;
+  marks: number[];
+  max: number;
+  min: number;
+  step: number;
+  value: number;
+  valueText: string;
+  onValueChange: (value: number) => void;
+}
+
+function TimelineTickCanvas({ marks }: { marks: number[] }) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    const container = canvas?.parentElement;
+    if (!canvas || !container) return undefined;
+
+    const draw = () => {
+      const bounds = container.getBoundingClientRect();
+      const width = Math.max(1, bounds.width);
+      const height = Math.max(1, bounds.height + 8);
+      const pixelRatio = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+      canvas.width = Math.round(width * pixelRatio);
+      canvas.height = Math.round(height * pixelRatio);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+
+      const context = canvas.getContext('2d');
+      if (!context) return;
+
+      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+      context.clearRect(0, 0, width, height);
+      context.strokeStyle = getComputedStyle(container).getPropertyValue('--pfm-text-muted').trim()
+        || '#5d6b7c';
+      context.globalAlpha = marks.length > 500 ? 0.42 : 0.7;
+      context.lineWidth = 1;
+      context.beginPath();
+      marks.forEach(mark => {
+        const normalizedMark = Math.min(1, Math.max(0, mark));
+        const x = Math.round(normalizedMark * (width - 1)) + 0.5;
+        context.moveTo(x, 0);
+        context.lineTo(x, height);
+      });
+      context.stroke();
+    };
+
+    draw();
+    const resizeObserver = new ResizeObserver(draw);
+    resizeObserver.observe(container);
+    return () => resizeObserver.disconnect();
+  }, [marks]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      className="pointer-events-none absolute -top-1 left-0 z-10"
+    />
+  );
+}
+
+function TimelineSlider({
+  ariaLabel,
+  disabled,
+  marks,
+  max,
+  min,
+  step,
+  value,
+  valueText,
+  onValueChange,
+}: TimelineSliderProps) {
+  return (
+    <SliderPrimitive.Root
+      aria-label={ariaLabel}
+      className="relative flex h-5 w-full touch-none select-none items-center"
+      disabled={disabled}
+      min={min}
+      max={max}
+      step={step}
+      value={[value]}
+      onValueChange={nextValue => onValueChange(nextValue[0] ?? min)}
+      onValueCommit={nextValue => onValueChange(nextValue[0] ?? min)}
+    >
+      <SliderPrimitive.Track className="relative h-1.5 w-full grow rounded-full bg-[var(--pfm-border,#d9e2ec)]">
+        <SliderPrimitive.Range className="absolute h-full rounded-full bg-primary/35" />
+        <TimelineTickCanvas marks={marks} />
+      </SliderPrimitive.Track>
+      <SliderPrimitive.Thumb
+        aria-valuetext={valueText}
+        className="relative z-20 block h-4 w-4 rounded-full border-2 border-primary bg-background shadow-sm ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-45"
+      />
+    </SliderPrimitive.Root>
+  );
+}
+
+function formatPhysicalTime(value: number): string {
+  if (value === 0) return '0 s';
+  const absoluteValue = Math.abs(value);
+  if (absoluteValue >= 1_000 || absoluteValue < 0.001) {
+    return `${value.toExponential(3)} s`;
+  }
+  return `${Number(value.toPrecision(6))} s`;
+}
+
+function findNearestPhysicalEntry(
+  entriesByPhysicalTime: VtkPhysicalTimeCatalogEntry[],
+  physicalTime: number,
+): VtkPhysicalTimeCatalogEntry | null {
+  if (entriesByPhysicalTime.length === 0) return null;
+
+  let lowerIndex = 0;
+  let upperIndex = entriesByPhysicalTime.length - 1;
+  while (lowerIndex < upperIndex) {
+    const middleIndex = Math.floor((lowerIndex + upperIndex) / 2);
+    if (entriesByPhysicalTime[middleIndex].physicalTime < physicalTime) {
+      lowerIndex = middleIndex + 1;
+    } else {
+      upperIndex = middleIndex;
+    }
+  }
+
+  const upperEntry = entriesByPhysicalTime[lowerIndex];
+  const lowerEntry = entriesByPhysicalTime[Math.max(0, lowerIndex - 1)];
+  return Math.abs(lowerEntry.physicalTime - physicalTime)
+    <= Math.abs(upperEntry.physicalTime - physicalTime)
+    ? lowerEntry
+    : upperEntry;
+}
+
+export function VtkTimestepTimeline({
+  className,
+  currentTimestep,
+  physicalTimeEntries,
+  physicalTimeStatus,
+  physicalTimeProgressLabel,
+  physicalTimeUnavailableLabel,
+  physicalTimeLabel,
+  timestepLabel,
+  timesteps,
+  onTimestepChange,
+}: {
+  className?: string;
+  currentTimestep: number | null;
+  physicalTimeEntries: VtkPhysicalTimeCatalogEntry[];
+  physicalTimeStatus: VtkPhysicalTimeCatalogStatus;
+  physicalTimeProgressLabel: string;
+  physicalTimeUnavailableLabel: string;
+  physicalTimeLabel: string;
+  timestepLabel: string;
+  timesteps: number[];
+  onTimestepChange: (timestep: number) => void;
+}) {
+  const currentTimestepIndex = Math.max(0, timesteps.indexOf(currentTimestep ?? timesteps[0]));
+  const timestepCoordinateMax = Math.max(1, timesteps[timesteps.length - 1] ?? 0);
+  const timestepCoordinateStep = timesteps.length <= 1
+    ? 1
+    : timestepCoordinateMax / (timesteps.length - 1);
+  const currentTimestepCoordinate = currentTimestepIndex * timestepCoordinateStep;
+  const timestepMarks = useMemo(() => (
+    timesteps.length <= 1
+      ? [0]
+      : timesteps.map((_, index) => index / (timesteps.length - 1))
+  ), [timesteps]);
+  const physicalTimeEntriesByTime = useMemo(() => (
+    [...physicalTimeEntries].sort((left, right) => (
+      left.physicalTime - right.physicalTime || left.timestep - right.timestep
+    ))
+  ), [physicalTimeEntries]);
+  const physicalTimeRange = useMemo(() => (
+    physicalTimeEntriesByTime.length === 0
+      ? null
+      : {
+        min: physicalTimeEntriesByTime[0].physicalTime,
+        max: physicalTimeEntriesByTime[physicalTimeEntriesByTime.length - 1].physicalTime,
+      }
+  ), [physicalTimeEntriesByTime]);
+  const physicalTimeMarks = useMemo(() => {
+    if (!physicalTimeRange) return [];
+    const span = physicalTimeRange.max - physicalTimeRange.min;
+    if (span === 0) return [0.5];
+    return physicalTimeEntries.map(entry => (
+      (entry.physicalTime - physicalTimeRange.min) / span
+    ));
+  }, [physicalTimeEntries, physicalTimeRange]);
+  const currentPhysicalTimeEntry = currentTimestep === null
+    ? null
+    : physicalTimeEntries.find(entry => entry.timestep === currentTimestep) ?? null;
+  const hasPhysicalTimeRange = physicalTimeStatus === 'ready'
+    && physicalTimeRange !== null
+    && physicalTimeRange.max > physicalTimeRange.min;
+  const physicalTimeValue = currentPhysicalTimeEntry?.physicalTime
+    ?? physicalTimeRange?.min
+    ?? 0;
+  const physicalTimeValueLabel = physicalTimeStatus === 'loading'
+    ? physicalTimeProgressLabel
+    : currentPhysicalTimeEntry
+      ? formatPhysicalTime(currentPhysicalTimeEntry.physicalTime)
+      : physicalTimeUnavailableLabel;
+
+  return (
+    <div
+      className={cn(
+        'grid min-w-[300px] flex-1 grid-cols-[64px_minmax(112px,1fr)_82px] items-center gap-x-2 gap-y-0.5',
+        className,
+      )}
+    >
+      <span className="truncate text-[10px] font-medium text-[var(--pfm-text-muted,#5d6b7c)]">
+        {timestepLabel}
+      </span>
+      <TimelineSlider
+        ariaLabel={timestepLabel}
+        disabled={timesteps.length <= 1}
+        marks={timestepMarks}
+        min={0}
+        max={timestepCoordinateMax}
+        step={timestepCoordinateStep}
+        value={currentTimestepCoordinate}
+        valueText={String(currentTimestep ?? timesteps[0] ?? 0)}
+        onValueChange={coordinate => {
+          const index = timesteps.length <= 1
+            ? 0
+            : Math.round((coordinate / timestepCoordinateMax) * (timesteps.length - 1));
+          const timestep = timesteps[index];
+          if (timestep !== undefined) onTimestepChange(timestep);
+        }}
+      />
+      <span className="truncate text-right font-mono text-[10px] tabular-nums text-[var(--pfm-text,#132238)]">
+        {currentTimestep ?? timesteps[0] ?? 0}
+      </span>
+
+      <span className="truncate text-[10px] font-medium text-[var(--pfm-text-muted,#5d6b7c)]">
+        {physicalTimeLabel}
+      </span>
+      <TimelineSlider
+        ariaLabel={physicalTimeLabel}
+        disabled={!hasPhysicalTimeRange || currentPhysicalTimeEntry === null}
+        marks={physicalTimeStatus === 'ready' ? physicalTimeMarks : []}
+        min={physicalTimeRange?.min ?? 0}
+        max={hasPhysicalTimeRange ? physicalTimeRange.max : 1}
+        step={hasPhysicalTimeRange
+          ? Math.max(Number.EPSILON, (physicalTimeRange.max - physicalTimeRange.min) / 10_000)
+          : 1}
+        value={physicalTimeValue}
+        valueText={physicalTimeValueLabel}
+        onValueChange={physicalTime => {
+          const entry = findNearestPhysicalEntry(physicalTimeEntriesByTime, physicalTime);
+          if (entry) onTimestepChange(entry.timestep);
+        }}
+      />
+      <span
+        className="truncate text-right font-mono text-[10px] tabular-nums text-[var(--pfm-text,#132238)]"
+        title={physicalTimeValueLabel}
+      >
+        {physicalTimeValueLabel}
+      </span>
+    </div>
+  );
+}
