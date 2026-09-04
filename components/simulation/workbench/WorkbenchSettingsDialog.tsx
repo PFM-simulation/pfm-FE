@@ -83,6 +83,7 @@ const VTK_GEOMETRY_DETAIL_LABEL_KEYS: Record<VtkGeometryDetail, string> = {
 };
 
 interface WorkbenchSettingsDialogProps {
+  presentation?: 'dialog' | 'page';
   renderingCapabilities: VtkRenderingCapabilities;
   settings: WorkbenchSettings;
   onKeyboardShortcutsEnabledChange: (enabled: boolean) => void;
@@ -96,6 +97,7 @@ interface WorkbenchSettingsDialogProps {
 }
 
 export function WorkbenchSettingsDialog({
+  presentation = 'dialog',
   renderingCapabilities,
   settings,
   onKeyboardShortcutsEnabledChange,
@@ -110,28 +112,25 @@ export function WorkbenchSettingsDialog({
   const { language, setLanguage, t } = useOptionalLanguage();
   const [open, setOpen] = useState(false);
 
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="h-9 w-9 shrink-0 rounded-[var(--pfm-radius-control,8px)] text-[var(--pfm-text-muted,#5d6b7c)] hover:bg-[var(--pfm-primary-soft,#e7f1fb)] hover:text-primary [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-          title={t('simulation2.settings.open')}
-          aria-label={t('simulation2.settings.open')}
-        >
-          <Settings className="h-4 w-4" />
-        </Button>
-      </DialogTrigger>
-
-      <DialogContent className="grid h-[min(760px,calc(100dvh-32px))] w-[calc(100vw-32px)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-0 sm:max-w-xl">
+  const settingsSurface = (
+    <>
+      {presentation === 'dialog' ? (
         <DialogHeader className="border-b border-[var(--pfm-border,#d9e2ec)] px-6 pb-4 pt-6 pr-12">
           <DialogTitle>{t('simulation2.settings.title')}</DialogTitle>
           <DialogDescription>{t('simulation2.settings.description')}</DialogDescription>
         </DialogHeader>
+      ) : (
+        <header className="shrink-0 border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-4 py-4">
+          <h1 className="text-base font-semibold text-[var(--pfm-text,#132238)]">
+            {t('simulation2.settings.title')}
+          </h1>
+          <p className="mt-1 text-xs leading-5 text-[var(--pfm-text-muted,#5d6b7c)]">
+            {t('simulation2.settings.description')}
+          </p>
+        </header>
+      )}
 
-        <div className="min-h-0 space-y-6 overflow-y-auto overscroll-contain px-6 py-5">
+        <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
           <section className="space-y-3" aria-labelledby="workbench-language-title">
             <div className="space-y-1">
               <h3 id="workbench-language-title" className="text-sm font-semibold text-[var(--pfm-text,#132238)]">
@@ -415,14 +414,48 @@ export function WorkbenchSettingsDialog({
           </section>
         </div>
 
-        <DialogFooter className="border-t border-[var(--pfm-border,#d9e2ec)] px-6 py-4">
-          <DialogClose asChild>
-            <Button type="button" variant="outline">
-              {t('simulation2.settings.close')}
-            </Button>
-          </DialogClose>
-        </DialogFooter>
+        {presentation === 'dialog' && (
+          <DialogFooter className="border-t border-[var(--pfm-border,#d9e2ec)] px-6 py-4">
+            <DialogClose asChild>
+              <Button type="button" variant="outline">
+                {t('simulation2.settings.close')}
+              </Button>
+            </DialogClose>
+          </DialogFooter>
+        )}
+    </>
+  );
+
+  if (presentation === 'page') {
+    return (
+      <section className="flex h-full min-h-0 flex-col overflow-hidden bg-[var(--pfm-surface,#fff)]">
+        {settingsSurface}
+      </section>
+    );
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="h-9 w-9 shrink-0 rounded-[var(--pfm-radius-control,8px)] text-[var(--pfm-text-muted,#5d6b7c)] hover:bg-[var(--pfm-primary-soft,#e7f1fb)] hover:text-primary [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+          title={t('simulation2.settings.open')}
+          aria-label={t('simulation2.settings.open')}
+        >
+          <Settings className="h-4 w-4" />
+        </Button>
+      </DialogTrigger>
+
+      <DialogContent className="grid h-[min(760px,calc(100dvh-32px))] w-[calc(100vw-32px)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-0 sm:max-w-xl">
+        {settingsSurface}
       </DialogContent>
     </Dialog>
   );
+}
+
+export function WorkbenchSettingsPage(props: Omit<WorkbenchSettingsDialogProps, 'presentation'>) {
+  return <WorkbenchSettingsDialog {...props} presentation="page" />;
 }

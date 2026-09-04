@@ -14,6 +14,7 @@ interface VisualizationWorkbenchViewProps {
   showVisualization: boolean;
   isFullscreen: boolean;
   preparationState: VisualizationPreparationState;
+  mobileToolbarContent?: ReactNode;
   onStatusPortalElementChange: (element: HTMLDivElement | null) => void;
   onToggleFullscreen: () => Promise<void>;
   children: ReactNode;
@@ -23,6 +24,7 @@ export function VisualizationWorkbenchView({
   showVisualization,
   isFullscreen,
   preparationState,
+  mobileToolbarContent = null,
   onStatusPortalElementChange,
   onToggleFullscreen,
   children,
@@ -76,6 +78,10 @@ export function VisualizationWorkbenchView({
             )}
           </Button>
         </div>
+      ) : null}
+
+      {!showVisualization && isMobilePresentation && mobileToolbarContent ? (
+        <div className={styles.mobileEmptyToolbar}>{mobileToolbarContent}</div>
       ) : null}
 
       {showVisualization ? (

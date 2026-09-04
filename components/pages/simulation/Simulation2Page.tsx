@@ -11,7 +11,10 @@ import {
 } from '@/components/simulation/results/JobResultListCard';
 import { WorkbenchSecondaryActions } from '@/components/simulation/workbench/WorkbenchSecondaryActions';
 import { WorkbenchHelpMenu } from '@/components/simulation/workbench/WorkbenchHelpMenu';
-import { WorkbenchSettingsDialog } from '@/components/simulation/workbench/WorkbenchSettingsDialog';
+import {
+  WorkbenchSettingsDialog,
+  WorkbenchSettingsPage,
+} from '@/components/simulation/workbench/WorkbenchSettingsDialog';
 import {
   getPfmChatDraftKey,
   usePfmDraftStore,
@@ -45,10 +48,12 @@ import { useJobLog } from '@/components/simulation/workbench/useJobLog';
 import { usePersistentWorkbenchDisclosure } from '@/components/simulation/workbench/usePersistentWorkbenchDisclosure';
 import { useWorkbenchKeyboardShortcuts } from '@/components/simulation/workbench/useWorkbenchKeyboardShortcuts';
 import { useWorkbenchSettings } from '@/components/simulation/workbench/useWorkbenchSettings';
+import { useMobileWorkbenchPresentation } from '@/components/simulation/workbench/useMobileWorkbenchPresentation';
 import { WORKBENCH_DISCLOSURE_KEYS } from '@/components/simulation/workbench/workbenchPreferencesStorage';
 import { PfmWorkbenchLayout } from '@/components/simulation/workbench/PfmWorkbenchLayout';
 import { ParametersWorkbenchView } from '@/components/simulation/workbench/ParametersWorkbenchView';
 import { SimulationTreeSidebar } from '@/components/simulation/workbench/SimulationTreeSidebar';
+import { MobileVisualizationResultSelector } from '@/components/simulation/workbench/MobileVisualizationResultSelector';
 import { VisualizationContextPanel } from '@/components/simulation/workbench/VisualizationContextPanel';
 import type { VisualizationResultOption } from '@/components/simulation/workbench/VisualizationResultSelector';
 import { VisualizationWorkbenchView } from '@/components/simulation/workbench/VisualizationWorkbenchView';
@@ -776,6 +781,7 @@ export function Simulation2Page({
   const runSubmissionLockRef = useRef(false);
   const runRequestLockRef = useRef(false);
   const [workbenchTab, setWorkbenchTab] = useState<WorkbenchTab>('chat');
+  const isMobilePresentation = useMobileWorkbenchPresentation() === true;
   const workbenchSettingsController = useWorkbenchSettings();
   const vtkRenderingCapabilities = useVtkRenderingCapabilities();
   const vtkRenderingBackend = resolveVtkRenderingBackend(
@@ -796,6 +802,9 @@ export function Simulation2Page({
   useLayoutEffect(() => {
     if (workbenchTab === 'results') setIsJobLogPanelOpen(false);
   }, [setIsJobLogPanelOpen, workbenchTab]);
+  useLayoutEffect(() => {
+    if (isMobilePresentation) setIsJobLogPanelOpen(false);
+  }, [isMobilePresentation, setIsJobLogPanelOpen]);
   const [jobLogTargetSelection, setJobLogTargetSelection] =
     useState<JobLogTargetSelection | null>(null);
   const [visualizationToolsPortalElement, setVisualizationToolsPortalElement] = useState<HTMLDivElement | null>(null);
@@ -805,7 +814,7 @@ export function Simulation2Page({
     DEFAULT_VISUALIZATION_SPLIT_CAPABILITIES,
   );
   const effectiveVisualizationSplitMode = getSupportedVisualizationSplitMode(
-    requestedVisualizationSplitMode,
+    isMobilePresentation ? 'single' : requestedVisualizationSplitMode,
     visualizationSplitCapabilities,
   );
   const [selectedVisualizationPane, setSelectedVisualizationPane] = useState(0);
@@ -6702,6 +6711,27 @@ export function Simulation2Page({
       && selectedResultSummary.jobId === workflow.jobId
     )
   );
+  const visualizationResultSelectorProps = {
+    options: visualizationResultOptions,
+    selectedResultId: visualizationResultTargetId,
+    currentResultId: workflow.visualizationResultId,
+    isVisualizationActive: showVisualization,
+    isLoadingResults: !!workflow.simulationId && (
+      !isResultTabResultSyncReady || jobResults.resultsLoading
+    ),
+    hasResultsError: !!jobResults.resultsError,
+    visualizationPending: isVisualizationRequestPending,
+    isCloseVisualizationPending: pendingAction === 'close-viz',
+    canCancelVisualizationPreparation: isVisualizationPreparing,
+    disabled: isBackendActionPending && pendingAction !== 'open-viz',
+    onSelectedResultChange: handleVisualizationResultTargetChange,
+    onOpenSelectedResult: handleOpenSelectedResultVisualization,
+    onCloseVisualization: closeCurrentVisualization,
+    onCancelVisualizationPreparation: cancelCurrentVisualizationPreparation,
+  };
+  const mobileVisualizationResultSelector = isMobilePresentation ? (
+    <MobileVisualizationResultSelector {...visualizationResultSelectorProps} />
+  ) : null;
   const resultWorkspaceProps = {
     selectedResultSummary,
     selectedResultDetail,
@@ -6720,6 +6750,7 @@ export function Simulation2Page({
     preferExternalVisualizationTools: true,
     visualizationToolsPortalElement,
     visualizationStatusPortalElement,
+    visualizationToolbarStartContent: mobileVisualizationResultSelector,
     visualizationSplitMode: effectiveVisualizationSplitMode,
     visualizationSplitCapabilities,
     visualizationPaneFields,
@@ -6743,9 +6774,45 @@ export function Simulation2Page({
     onVisualizationPaneTimestepChange: handleVisualizationPaneTimestepChange,
     onVisualizationPaneTimestepRendered: handleVisualizationPaneTimestepRendered,
     onVisualizationPaneLoadingError: handleVisualizationPaneLoadingError,
-    onVisualizationSplitModeChange: handleVisualizationSplitModeChange,
+    onVisualizationSplitModeChange: isMobilePresentation
+      ? undefined
+      : handleVisualizationSplitModeChange,
     onVisualizationSplitCapabilitiesChange: handleVisualizationSplitCapabilitiesChange,
     fieldsAvailable: workflow.fieldsAvailable,
+  };
+  const jobLogConsolePanelProps = {
+    open: isJobLogPanelOpen,
+    onOpenChange: setIsJobLogPanelOpen,
+    jobId: resultJobLogJobId,
+    jobTargets: jobLogTargetOptions,
+    selectedJobTargetId: selectedJobLogTargetId,
+    automaticJobTargetId: automaticJobLogJobId,
+    isJobTargetsLoading: jobResults.jobsLoading,
+    jobTargetsError: jobResults.jobsError,
+    data: jobLog.data,
+    error: jobLog.error,
+    olderError: jobLog.olderError,
+    isLoading: jobLog.isLoading,
+    isRefreshing: jobLog.isRefreshing,
+    isLoadingOlder: jobLog.isLoadingOlder,
+    isFollowing: jobLog.isFollowing,
+    hasOlder: jobLog.hasOlder,
+    olderLoadVersion: jobLog.olderLoadVersion,
+    onJobTargetChange: handleJobLogTargetChange,
+    onRefresh: jobLog.refresh,
+    onLoadOlder: jobLog.loadOlder,
+  };
+  const workbenchSettingsProps = {
+    renderingCapabilities: vtkRenderingCapabilities,
+    settings: workbenchSettingsController.settings,
+    onKeyboardShortcutsEnabledChange: workbenchSettingsController.setKeyboardShortcutsEnabled,
+    onShortcutBindingChange: workbenchSettingsController.setShortcutBinding,
+    onVtkCacheRetentionPolicyChange: workbenchSettingsController.setVtkCacheRetentionPolicy,
+    onVtkCacheStrategyChange: workbenchSettingsController.setVtkCacheStrategy,
+    onVtkGeometryDetailChange: workbenchSettingsController.setVtkGeometryDetail,
+    onVtkIndexedDbCacheSizeGiBChange: workbenchSettingsController.setVtkIndexedDbCacheSizeGiB,
+    onVtkRenderingBackendChange: workbenchSettingsController.setVtkRenderingBackend,
+    onVtkRenderResolutionScaleChange: workbenchSettingsController.setVtkRenderResolutionScale,
   };
 
   // ---------- Render ----------
@@ -6830,18 +6897,9 @@ export function Simulation2Page({
               : undefined}
           />
           <WorkbenchHelpMenu />
-          <WorkbenchSettingsDialog
-            renderingCapabilities={vtkRenderingCapabilities}
-            settings={workbenchSettingsController.settings}
-            onKeyboardShortcutsEnabledChange={workbenchSettingsController.setKeyboardShortcutsEnabled}
-            onShortcutBindingChange={workbenchSettingsController.setShortcutBinding}
-            onVtkCacheRetentionPolicyChange={workbenchSettingsController.setVtkCacheRetentionPolicy}
-            onVtkCacheStrategyChange={workbenchSettingsController.setVtkCacheStrategy}
-            onVtkGeometryDetailChange={workbenchSettingsController.setVtkGeometryDetail}
-            onVtkIndexedDbCacheSizeGiBChange={workbenchSettingsController.setVtkIndexedDbCacheSizeGiB}
-            onVtkRenderingBackendChange={workbenchSettingsController.setVtkRenderingBackend}
-            onVtkRenderResolutionScaleChange={workbenchSettingsController.setVtkRenderResolutionScale}
-          />
+          {isMobilePresentation === false && (
+            <WorkbenchSettingsDialog {...workbenchSettingsProps} />
+          )}
           <Button
             type="button"
             variant="ghost"
@@ -6908,24 +6966,7 @@ export function Simulation2Page({
           )}
           visualizationPanel={(
             <VisualizationContextPanel
-              resultSelectorProps={{
-                options: visualizationResultOptions,
-                selectedResultId: visualizationResultTargetId,
-                currentResultId: workflow.visualizationResultId,
-                isVisualizationActive: showVisualization,
-                isLoadingResults: !!workflow.simulationId && (
-                  !isResultTabResultSyncReady || jobResults.resultsLoading
-                ),
-                hasResultsError: !!jobResults.resultsError,
-                visualizationPending: isVisualizationRequestPending,
-                isCloseVisualizationPending: pendingAction === 'close-viz',
-                canCancelVisualizationPreparation: isVisualizationPreparing,
-                disabled: isBackendActionPending && pendingAction !== 'open-viz',
-                onSelectedResultChange: handleVisualizationResultTargetChange,
-                onOpenSelectedResult: handleOpenSelectedResultVisualization,
-                onCloseVisualization: closeCurrentVisualization,
-                onCancelVisualizationPreparation: cancelCurrentVisualizationPreparation,
-              }}
+              resultSelectorProps={visualizationResultSelectorProps}
               resultId={workflow.visualizationResultId}
               resultSummaryContent={(
                 <div className="space-y-3">
@@ -7036,6 +7077,7 @@ export function Simulation2Page({
             showVisualization={showVisualization}
             isFullscreen={isWorkbenchFullscreen}
             preparationState={visualizationPreparationState}
+            mobileToolbarContent={mobileVisualizationResultSelector}
             onStatusPortalElementChange={setVisualizationStatusPortalElement}
             onToggleFullscreen={onToggleWorkbenchFullscreen}
           >
@@ -7048,6 +7090,14 @@ export function Simulation2Page({
         )}
         resultFooter={(
           <div className="shrink-0 border-t border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5 sm:px-4">
+            {isMobilePresentation && (
+              <div className="mb-2">
+                <JobLogConsolePanel
+                  {...jobLogConsolePanelProps}
+                  presentation="mobile-sheet"
+                />
+              </div>
+            )}
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-start">
               <p
                 id="pfm-results-run-reason"
@@ -7106,31 +7156,11 @@ export function Simulation2Page({
             <NodeCpuUsagePanel cpuUsage={nodeMonitoringQueries.cpuUsage} />
           </div>
         )}
+        settingsView={<WorkbenchSettingsPage {...workbenchSettingsProps} />}
           />
         </div>
-        {workbenchTab === 'results' && !isWorkbenchFullscreen && (
-          <JobLogConsolePanel
-            open={isJobLogPanelOpen}
-            onOpenChange={setIsJobLogPanelOpen}
-            jobId={resultJobLogJobId}
-            jobTargets={jobLogTargetOptions}
-            selectedJobTargetId={selectedJobLogTargetId}
-            automaticJobTargetId={automaticJobLogJobId}
-            isJobTargetsLoading={jobResults.jobsLoading}
-            jobTargetsError={jobResults.jobsError}
-            data={jobLog.data}
-            error={jobLog.error}
-            olderError={jobLog.olderError}
-            isLoading={jobLog.isLoading}
-            isRefreshing={jobLog.isRefreshing}
-            isLoadingOlder={jobLog.isLoadingOlder}
-            isFollowing={jobLog.isFollowing}
-            hasOlder={jobLog.hasOlder}
-            olderLoadVersion={jobLog.olderLoadVersion}
-            onJobTargetChange={handleJobLogTargetChange}
-            onRefresh={jobLog.refresh}
-            onLoadOlder={jobLog.loadOlder}
-          />
+        {workbenchTab === 'results' && !isWorkbenchFullscreen && !isMobilePresentation && (
+          <JobLogConsolePanel {...jobLogConsolePanelProps} />
         )}
       </div>
       )}

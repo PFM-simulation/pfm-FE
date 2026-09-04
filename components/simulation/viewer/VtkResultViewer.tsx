@@ -4140,9 +4140,6 @@ export function VtkResultViewer({
     cache.catalogCacheProgress.completedTimesteps,
     cache.catalogCacheProgress.totalTimesteps,
   );
-  const catalogCacheProgressPercent = cache.catalogCacheProgress.totalTimesteps > 0
-    ? (completedCatalogCacheTimesteps / cache.catalogCacheProgress.totalTimesteps) * 100
-    : 0;
   const persistentCacheStats = cache.requestCacheStats;
   const persistentCacheProgressPercent = persistentCacheStats.persistentMaxByteSize > 0
     ? Math.min(
@@ -4167,21 +4164,12 @@ export function VtkResultViewer({
       <span>
         {t('simulation2.vtk.statusTimestep')} {cache.currentTimestep ?? '-'}
       </span>
+      <span className="shrink-0" title={resultId}>
+        {t('simulation2.visualization.currentResultPrefix')} Result{' '}
+        <span className="font-mono">{resultId.slice(0, 8)}</span>
+      </span>
       <span className="flex shrink-0 items-center gap-1.5">
         <span>{t('simulation2.vtk.statusCaching')}</span>
-        <span
-          role="progressbar"
-          aria-label={t('simulation2.vtk.statusCaching')}
-          aria-valuemin={0}
-          aria-valuemax={cache.catalogCacheProgress.totalTimesteps}
-          aria-valuenow={completedCatalogCacheTimesteps}
-          className="h-1.5 w-20 overflow-hidden rounded-full bg-current/20"
-        >
-          <span
-            className="block h-full rounded-full bg-[var(--pfm-primary,#07539a)] transition-[width] duration-200 motion-reduce:transition-none"
-            style={{ width: `${catalogCacheProgressPercent}%` }}
-          />
-        </span>
         <span className="font-mono tabular-nums">
           {completedCatalogCacheTimesteps}/{cache.catalogCacheProgress.totalTimesteps}
         </span>
@@ -4252,9 +4240,7 @@ export function VtkResultViewer({
       >
         {({ advancedControlClassName, controlIds, mobileAdvancedExpanded, mobileDisclosure }) => (
           <>
-            <div className={cn('contents', advancedControlClassName)}>
-              {toolbarStartContent}
-            </div>
+            {toolbarStartContent}
 
             {!shouldUseExternalToolLayout && (
               <CustomFieldSelector

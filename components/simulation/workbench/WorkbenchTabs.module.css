@@ -162,6 +162,14 @@
   white-space: nowrap;
 }
 
+.mobileOnlyTab {
+  display: none;
+}
+
+.mobileSettingsContent {
+  border-radius: 0;
+}
+
 .tabContentFrame {
   position: relative;
   z-index: 2;
@@ -315,6 +323,10 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
+  .tabList[data-tab-count='5'] {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
   .tabTrigger {
     width: 100% !important;
     min-width: 0;
@@ -361,13 +373,22 @@
     display: flex !important;
   }
 
+  .mobileOnlyTab {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    font-family: inherit;
+    cursor: pointer;
+  }
+
   .tabContent,
   .resultContentFrame {
     border-radius: 0;
   }
 }
 
-@media (min-width: 768px) and (max-width: 1279px) {
+@media (min-width: 768px) and (max-width: 1279px) and (min-height: 537px) {
   .advancedTab {
     display: none !important;
   }

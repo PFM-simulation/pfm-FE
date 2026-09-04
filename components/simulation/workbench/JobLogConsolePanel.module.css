@@ -3,6 +3,155 @@
   background: var(--pfm-surface, #fff);
 }
 
+.mobileTrigger {
+  display: flex;
+  width: 100%;
+  min-height: var(--pfm-touch-target, 44px);
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--pfm-border-strong, #cbd5e1);
+  border-radius: var(--pfm-radius-control, 8px);
+  color: var(--pfm-text, #132238);
+  background: var(--pfm-surface, #fff);
+  font: inherit;
+  font-size: var(--pfm-font-size-sm, 13px);
+  font-weight: 650;
+  cursor: pointer;
+  transition:
+    color var(--pfm-transition, 180ms ease),
+    border-color var(--pfm-transition, 180ms ease),
+    background-color var(--pfm-transition, 180ms ease);
+}
+
+.mobileTrigger:hover {
+  border-color: var(--pfm-primary, #07539a);
+  color: var(--pfm-primary-strong, #053f76);
+  background: var(--pfm-primary-soft, #e7f1fb);
+}
+
+.mobileTrigger:focus-visible {
+  outline: var(--pfm-focus-ring-width, 2px) solid var(--pfm-focus-ring-color, #07539a);
+  outline-offset: 2px;
+}
+
+.mobileTrigger > svg {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 auto;
+}
+
+.mobileTrigger > span {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobileTrigger .mobileTriggerChevron {
+  width: 15px;
+  height: 15px;
+  color: var(--pfm-text-muted, #5d6b7c);
+}
+
+.mobileSheet {
+  display: grid;
+  height: min(72dvh, 560px);
+  max-height: calc(100dvh - 52px);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 0;
+  overflow: hidden;
+  padding: 0 0 env(safe-area-inset-bottom);
+  border: 0;
+  border-top: 1px solid var(--pfm-border-strong, #cbd5e1);
+  border-radius: 0;
+  color: var(--pfm-text, #132238);
+  background: var(--pfm-surface, #fff);
+  box-shadow: 0 -18px 44px rgb(15 23 42 / 22%);
+  font-family: var(--pfm-font-sans, Pretendard, Inter, sans-serif);
+}
+
+.mobileSheet > button {
+  display: none;
+}
+
+.mobileSheetHeader {
+  display: block;
+  padding: 0;
+  border-bottom: 1px solid var(--pfm-border, #d9e2ec);
+  text-align: left;
+}
+
+.mobileSheetTitleRow {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 8px 0 16px;
+}
+
+.mobileSheetTitle {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--pfm-text, #132238);
+  font-size: var(--pfm-font-size-md, 14px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobileSheetClose {
+  display: inline-flex;
+  width: var(--pfm-touch-target, 44px);
+  height: var(--pfm-touch-target, 44px);
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--pfm-radius-control, 8px);
+  color: var(--pfm-text-muted, #5d6b7c);
+  background: transparent;
+  cursor: pointer;
+}
+
+.mobileSheetClose:hover {
+  color: var(--pfm-primary-strong, #053f76);
+  background: var(--pfm-primary-soft, #e7f1fb);
+}
+
+.mobileSheetClose:focus-visible {
+  outline: var(--pfm-focus-ring-width, 2px) solid var(--pfm-focus-ring-color, #07539a);
+  outline-offset: -2px;
+}
+
+.mobileSheetClose svg {
+  width: 18px;
+  height: 18px;
+}
+
+.mobileSheetControls {
+  display: flex;
+  min-width: 0;
+  min-height: 52px;
+  align-items: center;
+  padding: 4px 8px 4px 12px;
+  border-bottom: 1px solid var(--pfm-border, #d9e2ec);
+  background: var(--pfm-surface-subtle, #f7f9fc);
+}
+
+.mobileSheetControls .headerControls {
+  width: 100%;
+}
+
+.mobileSheetContent {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .consoleRoot {
   display: flex;
   width: 100%;
@@ -269,6 +418,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .mobileTrigger,
+  .spinningIcon {
+    transition: none;
+  }
+
   .spinningIcon {
     animation: none;
   }

@@ -15,6 +15,7 @@ import {
   type VisualizationResultSelectorProps,
 } from './VisualizationResultSelector';
 import { WORKBENCH_DISCLOSURE_KEYS } from './workbenchPreferencesStorage';
+import { useMobileWorkbenchPresentation } from './useMobileWorkbenchPresentation';
 
 interface VisualizationContextPanelProps {
   resultSelectorProps: Omit<
@@ -47,6 +48,7 @@ export function VisualizationContextPanel({
   onToolsPortalElementChange,
 }: VisualizationContextPanelProps) {
   const { t } = useOptionalLanguage();
+  const isMobilePresentation = useMobileWorkbenchPresentation() === true;
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)]">
@@ -62,17 +64,19 @@ export function VisualizationContextPanel({
       </ContextInformationDisclosure>
 
       <div className="min-h-0 flex-1 overflow-auto">
-        <ContextPanelSection
-          key={WORKBENCH_DISCLOSURE_KEYS.visualizationResult}
-          title={t('simulation2.visualization.resultSelectorLabel')}
-          persistenceKey={WORKBENCH_DISCLOSURE_KEYS.visualizationResult}
-        >
-          <VisualizationResultSelector
-            {...resultSelectorProps}
-            layout="panel"
-            showLabel={false}
-          />
-        </ContextPanelSection>
+        {!isMobilePresentation && (
+          <ContextPanelSection
+            key={WORKBENCH_DISCLOSURE_KEYS.visualizationResult}
+            title={t('simulation2.visualization.resultSelectorLabel')}
+            persistenceKey={WORKBENCH_DISCLOSURE_KEYS.visualizationResult}
+          >
+            <VisualizationResultSelector
+              {...resultSelectorProps}
+              layout="panel"
+              showLabel={false}
+            />
+          </ContextPanelSection>
+        )}
 
         <ContextPanelSection
           key={WORKBENCH_DISCLOSURE_KEYS.visualizationTools}
