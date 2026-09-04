@@ -69,9 +69,22 @@
   height: 40px !important;
 }
 
+.panelToggle.workspaceTrigger {
+  width: auto !important;
+  min-width: 40px;
+  gap: 8px;
+  padding-inline: 10px !important;
+}
+
 .workspaceToggleIcon {
   width: 20px;
   height: 20px;
+}
+
+.workspaceToggleLabel {
+  font-size: var(--pfm-font-size-sm, 13px);
+  font-weight: 650;
+  line-height: 1;
 }
 
 .contextToggle {

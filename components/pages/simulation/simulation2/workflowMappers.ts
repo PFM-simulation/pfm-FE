@@ -46,6 +46,13 @@ export function pickLatestJob<T extends { submittedAt: string }>(jobs: T[]): T |
   return sortJobsByNewestSubmission(jobs)[0];
 }
 
+/** Prefer the newest in-progress Job, then fall back to the newest Job overall. */
+export function pickLatestActiveOrLatestJob<T extends SubmittedJobSnapshot>(
+  jobs: T[],
+): T | undefined {
+  return pickLatestActiveJob(jobs) ?? pickLatestJob(jobs);
+}
+
 /**
  * A stop request is transient. A confirmed terminal Job always wins over a
  * late stop_pending response or a stale persisted flag.

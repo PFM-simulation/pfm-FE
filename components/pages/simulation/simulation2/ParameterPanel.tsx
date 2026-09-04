@@ -1,6 +1,7 @@
 import {
   type CSSProperties,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -57,12 +58,15 @@ import {
 } from './parameterFormLayout';
 import type { WeightFractionValidationError } from './parameterNumericDraft';
 import { ParameterListFieldEditor } from './ParameterListFieldEditor';
+import { ParameterProfilePanel } from './ParameterProfilePanel';
 import { PeriodicTableCompositionEditor } from './PeriodicTableCompositionEditor';
 import {
   getParameterSectionPanelId,
   getParameterSectionTabId,
   PARAMETER_INPUT_SETUP_SECTION_ID,
+  PARAMETER_PROFILE_SECTION_ID,
 } from './ParameterSectionTabs';
+import { createParameterProfileDocument } from './parameterProfile';
 import {
   getConditionallyHiddenParameterInputNames,
   getParameterToggleState,
@@ -283,6 +287,21 @@ export function ParameterPanel({
     ? `${t('simulation2.parameters.tdbFileCaseDefault')} (${templateDefaultTdbFile})`
     : t('simulation2.parameters.tdbFileCaseDefault');
   const effectiveTdbFile = selectedTdbFile ?? templateDefaultTdbFile;
+  const parameterProfileDocument = useMemo(() => createParameterProfileDocument({
+    alloyType: editableParams.alloyType,
+    inputTemplate: editableParams.inputTemplate,
+    language,
+    parameterDefaults,
+    parameters: editableParams.parameters,
+    thermodynamicDatabase: effectiveTdbFile ?? null,
+  }), [
+    editableParams.alloyType,
+    editableParams.inputTemplate,
+    editableParams.parameters,
+    effectiveTdbFile,
+    language,
+    parameterDefaults,
+  ]);
   const phaseCalculatorDatabase = thermodynamicDatabaseCapabilities
     && thermodynamicDatabaseCapabilities.tdbFile.toLocaleLowerCase()
       === effectiveTdbFile?.toLocaleLowerCase()
@@ -624,7 +643,23 @@ export function ParameterPanel({
           </div>
         )}
 
-        {activeParameterSectionId !== PARAMETER_INPUT_SETUP_SECTION_ID && (!shouldShowParameterFields ? (
+        {activeParameterSectionId === PARAMETER_PROFILE_SECTION_ID && (
+          <ParameterProfilePanel
+            document={parameterProfileDocument}
+            panelId={getParameterSectionPanelId(
+              fieldIdPrefix,
+              PARAMETER_PROFILE_SECTION_ID,
+            )}
+            tabId={getParameterSectionTabId(
+              fieldIdPrefix,
+              PARAMETER_PROFILE_SECTION_ID,
+            )}
+          />
+        )}
+
+        {activeParameterSectionId !== PARAMETER_INPUT_SETUP_SECTION_ID
+          && activeParameterSectionId !== PARAMETER_PROFILE_SECTION_ID
+          && (!shouldShowParameterFields ? (
           <div
             id={getParameterSectionPanelId(fieldIdPrefix, activeParameterSectionId)}
             role="tabpanel"

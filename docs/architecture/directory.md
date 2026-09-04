@@ -133,11 +133,18 @@
 | `components/simulation/workbench/workbenchSettingsStorage.ts` | primary tab shortcut, VTK renderer·point budget·해상도, IndexedDB cache 상한, background strategy와 Result retention을 검증·저장하고 version 1~4를 이관하는 version 5 browser `localStorage` adapter |
 | `components/simulation/workbench/useWorkbenchSettings.ts` | browser-local 설정 hydration과 단축키·renderer·geometry·resolution·IndexedDB 상한·무손실 압축·cache policy의 즉시 반영/저장을 조정하는 React hook |
 | `components/simulation/workbench/useWorkbenchKeyboardShortcuts.ts` | 편집 가능한 control과 modal을 제외한 `Alt+숫자` primary tab shortcut listener |
-| `components/simulation/workbench/WorkbenchSettingsDialog.tsx` | 공통 shortcut/rendering/IndexedDB cache 설정 form과 Desktop modal·Mobile 작업영역 page presentation |
+| `components/simulation/workbench/WorkbenchSettingsDialog.tsx` | 언어와 primary tab shortcut 설정을 공유하는 Desktop modal·Mobile 작업영역 page presentation |
 | `components/simulation/workbench/WorkbenchHelpMenu.tsx` | Desktop 설명·튜토리얼 dropdown과 Mobile 설명 전용 진입점 |
+| `components/simulation/workbench/workbenchTutorialPromptStorage.ts` | Desktop Workbench 최초 진입 튜토리얼 안내의 `pending|handled` 상태를 저장하는 version 1 browser `localStorage` adapter |
+| `components/simulation/workbench/floatingChatFirstUseStorage.ts` | Results 최초 진입의 플로팅 채팅 안내를 실제 버튼 클릭 전 `pending`, 클릭 뒤 `handled`로 저장하는 version 1 browser `localStorage` adapter |
+| `components/simulation/workbench/FloatingChatFirstUseSpotlight.tsx` | 실제 플로팅 채팅 버튼 위치를 추적해 버튼만 입력 가능한 viewport spotlight와 안내문을 표시하는 일회성 온보딩 presentation |
 | `components/simulation/workbench/MobileWorkbenchToolbarMenu.tsx` | Mobile top bar 보조 action을 기존 node 그대로 표시하는 More bottom sheet |
 | `components/simulation/workbench/useMobileWorkbenchPresentation.ts` | workbench phone portrait·낮은 landscape 공통 media query hook |
+| `components/common/TextCopyButton.tsx` | Clipboard API와 textarea fallback, 성공·실패 live feedback을 공통으로 제공하는 exact-text 복사 Presentation 컴포넌트 |
 | `components/pages/simulation/simulation2/ParameterSectionSelector.tsx` | Desktop parameter rail과 동일 section state를 사용하는 Mobile bottom sheet selector |
+| `components/pages/simulation/simulation2/ParameterProfilePanel.tsx` | 현재 파라미터 프로필 Markdown을 GFM으로 렌더링하고 동일 원문 복사 action을 제공하는 tab panel |
+| `components/pages/simulation/simulation2/parameterProfile.ts` | editable parameter와 선택 template 기본값을 기존 category metadata로 묶어 복사 가능한 Markdown view model로 변환하는 순수 formatter |
+| `components/simulation/viewer/VtkOptimizationSettingsPanel.tsx` | 시각화 툴바 1열에서 GPU·geometry·framebuffer와 background/IndexedDB cache 설정을 편집하는 반응형 비모달 panel |
 | `components/simulation/workbench/WorkbenchHelpDescriptionDialog.tsx` | 실제 상태를 변경하지 않는 PFM 기능 설명 modal |
 | `components/simulation/workbench/WorkbenchTutorialDialog.tsx` | production Workbench presentation 위에서 진행하는 mock LLM·파라미터·실행·시각화·분석 연습 상태와 상세 안내; overlay/spotlight만 같은 이름의 CSS Module이 소유 |
 | `components/simulation/workbench/WorkbenchTutorialMockSurface.tsx` | production layout/tab/chat/parameter/viewer/context/log component를 실제 화면과 같은 구조로 조립하고 영속화 없는 mock data·callback을 주입하는 튜토리얼 surface |
@@ -148,6 +155,8 @@
 | `components/simulation/viewer/useVtkTimestepCache.ts` | current 이후 timestep forward window, active Result output event 기반 metadata refresh, 설정된 다음/이전/교차 우선순위의 전체 catalog background prefetch, 완료 timestep progress와 memory state |
 | `components/simulation/viewer/useVtkPhysicalTimeCatalog.ts` | Desktop 물리시간 timeline을 위해 기존 timestep content manifest의 `physical_time`만 병렬 수집하는 feature hook |
 | `components/simulation/viewer/VtkTimestepTimeline.tsx` | 동일 폭의 timestep-index/실제 물리시간 slider와 대량 눈금을 canvas로 표시하고 한 current timestep으로 동기화하는 Desktop control |
+| `components/simulation/viewer/VtkProbeCursorPreview.tsx` | Desktop Probe 활성 시 포인터를 따라다니며 최근접 point 좌표와 활성 scalar 값을 표시하는 비차단 hover overlay |
+| `components/simulation/viewer/VtkToolHelpPreview.tsx` | 분석 도구 도움말을 Dialog 없이 icon hover와 keyboard/touch focus에 표시하는 anchored preview |
 | `components/simulation/viewer/useVtkAnalysisTimestepContent.ts` | 시간 분석 범위의 선택 sample을 shared cache의 demand 우선순위로 순차 읽는 lifecycle |
 | `components/simulation/viewer/VtkRequestCache.tsx` | current 요청 선점, 최대 8개 shared content priority queue, 고정 memory byte-LRU, IndexedDB 상한·압축 설정 전달과 Result scope 변경 시 선택적 memory/persistent clear 조정 |
 | `components/simulation/viewer/VtkIndexedDbCache.ts` | 사용자 상한과 browser 가용 quota 중 작은 범위에 persistent VTK payload를 raw 또는 무손실 gzip으로 저장하고 access-ordered byte-LRU eviction과 직렬 상한 축소/전체 clear 수행 |

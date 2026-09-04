@@ -9,6 +9,7 @@ import {
 import {
   Atom,
   Axis3d,
+  BookOpenText,
   ChevronsLeft,
   ChevronsRight,
   CircleDot,
@@ -38,6 +39,7 @@ import styles from './ParameterSectionTabs.module.css';
 const PHASE_COUNT_INPUT_NAME = 'NPHAT';
 
 export const PARAMETER_INPUT_SETUP_SECTION_ID = 'input-setup';
+export const PARAMETER_PROFILE_SECTION_ID = 'profile';
 
 const PARAMETER_CATEGORY_ICON_DICTIONARY = {
   'elements-composition': Atom,
@@ -56,6 +58,7 @@ const PARAMETER_CATEGORY_ICON_DICTIONARY = {
 
 const PARAMETER_SECTION_ICON_DICTIONARY: ReadonlyMap<string, LucideIcon> = new Map([
   [PARAMETER_INPUT_SETUP_SECTION_ID, Settings2],
+  [PARAMETER_PROFILE_SECTION_ID, BookOpenText],
   ...Object.entries(PARAMETER_CATEGORY_ICON_DICTIONARY),
   [UNCATEGORIZED_PARAMETER_CATEGORY_ID, CircleHelp],
 ]);
@@ -110,6 +113,10 @@ export function useParameterSectionNavigation(
       {
         id: PARAMETER_INPUT_SETUP_SECTION_ID,
         label: language === 'ko' ? '입력 설정' : 'Input setup',
+      },
+      {
+        id: PARAMETER_PROFILE_SECTION_ID,
+        label: language === 'ko' ? '프로필' : 'Profile',
       },
       ...parameterGroups.map(category => ({
         id: category.id,

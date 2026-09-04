@@ -46,6 +46,7 @@ interface FloatingChatPopupProps {
   visible: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onTriggerElementChange?: (element: HTMLButtonElement | null) => void;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -71,6 +72,7 @@ export function FloatingChatPopup({
   visible,
   open,
   onOpenChange,
+  onTriggerElementChange,
 }: FloatingChatPopupProps) {
   const { t } = useOptionalLanguage();
   const [viewport, setViewport] = useState<ViewportSize | null>(null);
@@ -79,6 +81,10 @@ export function FloatingChatPopup({
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const dragStateRef = useRef<DragState | null>(null);
   const suppressClickRef = useRef(false);
+  const assignButtonRef = useCallback((element: HTMLButtonElement | null) => {
+    buttonRef.current = element;
+    onTriggerElementChange?.(element);
+  }, [onTriggerElementChange]);
 
   useLayoutEffect(() => {
     const syncViewport = () => {
@@ -239,7 +245,8 @@ export function FloatingChatPopup({
       )}
 
       <Button
-        ref={buttonRef}
+        ref={assignButtonRef}
+        data-floating-chat-trigger="true"
         type="button"
         size={null}
         className="pointer-events-auto fixed h-[60px] w-[60px] touch-none rounded-full border-2 border-white bg-[var(--pfm-primary,#07539a)] p-0 text-white shadow-[0_12px_30px_rgba(7,83,154,0.34)] hover:brightness-95 focus-visible:ring-4 focus-visible:ring-[var(--pfm-primary-soft,#e7f1fb)] active:cursor-grabbing"

@@ -41,7 +41,7 @@ export function VtkViewerToolbar({
     camera: `${idPrefix}-camera`,
   };
   const disclosureLabel = mobileAdvancedExpanded ? hideAdvancedLabel : showAdvancedLabel;
-  const controlledIds = Object.values(controlIds).join(' ');
+  const controlledIds = [controlIds.settings, controlIds.camera].join(' ');
 
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return undefined;

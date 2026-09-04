@@ -9,7 +9,9 @@ import {
   resizeColorLegendLayoutFromEdges,
   type VtkColorLegendLayout,
   type VtkColorLegendResizeEdges,
+  type VtkScalarBarTextSettings,
 } from './vtkColorMaps';
+import { VtkScalarBarSettingsPanel } from './VtkScalarBarSettingsPanel';
 
 export type VtkColorLegendEdge = 'left' | 'right' | 'top' | 'bottom';
 type VtkColorLegendCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
@@ -59,23 +61,29 @@ const EDGES = Object.keys(EDGE_CLASS_NAMES) as VtkColorLegendEdge[];
 const CORNERS = Object.keys(CORNER_CLASS_NAMES) as VtkColorLegendCorner[];
 
 export interface VtkScalarBarInteractionOverlayProps {
+  automaticTextColor: string;
   descriptionId: string;
   fieldName: string;
   layout: VtkColorLegendLayout;
   moveLabel: string;
   resizeLabels: Record<VtkColorLegendEdge, string>;
+  textSettings: VtkScalarBarTextSettings;
   instructions: string;
   onLayoutChange: (layout: VtkColorLegendLayout) => void;
+  onTextSettingsChange: (settings: VtkScalarBarTextSettings) => void;
 }
 
 export function VtkScalarBarInteractionOverlay({
+  automaticTextColor,
   descriptionId,
   fieldName,
   layout,
   moveLabel,
   resizeLabels,
+  textSettings,
   instructions,
   onLayoutChange,
+  onTextSettingsChange,
 }: VtkScalarBarInteractionOverlayProps) {
   const boundsRef = useRef<HTMLDivElement | null>(null);
   const pointerInteractionRef = useRef<VtkScalarBarPointerInteraction | null>(null);
@@ -169,6 +177,11 @@ export function VtkScalarBarInteractionOverlay({
     ));
   }, [layout, onLayoutChange]);
 
+  const scalarBarCenterX = layout.left + (layout.width / 2);
+  const scalarBarCenterY = layout.top + (layout.height / 2);
+  const settingsHorizontalPlacement = scalarBarCenterX <= 0.5 ? 'right' : 'left';
+  const settingsVerticalAlignment = scalarBarCenterY <= 0.5 ? 'top' : 'bottom';
+
   return (
     <div ref={boundsRef} className="pointer-events-none absolute inset-0 z-20">
       <div
@@ -230,6 +243,13 @@ export function VtkScalarBarInteractionOverlay({
             onPointerDown={event => beginPointerInteraction(event, corner)}
           />
         ))}
+        <VtkScalarBarSettingsPanel
+          automaticColor={automaticTextColor}
+          horizontalPlacement={settingsHorizontalPlacement}
+          settings={textSettings}
+          verticalAlignment={settingsVerticalAlignment}
+          onSettingsChange={onTextSettingsChange}
+        />
       </div>
       <span id={descriptionId} className="sr-only">{instructions}</span>
     </div>

@@ -7,6 +7,11 @@ export interface VtkViewerInteractionOptions {
   is2dViewLocked?: () => boolean;
 }
 
+export interface VtkViewerInteractionController {
+  dispose: () => void;
+  reset: () => void;
+}
+
 export interface VtkTouchPosition {
   x: number;
   y: number;
@@ -153,7 +158,7 @@ export function installVtkViewerInteractionController(
   interactor: VtkTouchGestureInteractor,
   container: HTMLElement,
   options: VtkViewerInteractionOptions = {},
-): () => void {
+): VtkViewerInteractionController {
   const controller = createVtkMobileGestureRecognizer(interactor);
   const activePointers = new Map<number, VtkTouchPosition>();
   let customGestureActive = false;
@@ -221,18 +226,15 @@ export function installVtkViewerInteractionController(
     };
   };
   const finishMouseOverride = (event?: PointerEvent) => {
-    if (
-      mouseOverridePointerId === null
-      || !mouseOverridePosition
-      || !mouseOverrideModifiers
-    ) return;
-
-    interactor.leftButtonReleaseEvent?.(buildMouseInteractionCallData(
-      mouseOverridePosition,
-      mouseOverrideModifiers,
-    ));
-    if (container.hasPointerCapture?.(mouseOverridePointerId)) {
-      container.releasePointerCapture?.(mouseOverridePointerId);
+    const pointerId = mouseOverridePointerId;
+    if (pointerId !== null && mouseOverridePosition && mouseOverrideModifiers) {
+      interactor.leftButtonReleaseEvent?.(buildMouseInteractionCallData(
+        mouseOverridePosition,
+        mouseOverrideModifiers,
+      ));
+    }
+    if (pointerId !== null && container.hasPointerCapture?.(pointerId)) {
+      container.releasePointerCapture?.(pointerId);
     }
     if (event?.type === 'pointerup' && mouseOverrideMoved) {
       suppressNextMouseClick = true;
@@ -247,6 +249,19 @@ export function installVtkViewerInteractionController(
   const resetNativePointerState = () => {
     interactor.setContainer?.(null);
     interactor.setContainer?.(container);
+  };
+  const resetInteraction = () => {
+    finishMouseOverride();
+    controller.reset();
+    if (manualSinglePointerActive) {
+      const position = activePointers.values().next().value as VtkTouchPosition | undefined;
+      if (position) interactor.leftButtonReleaseEvent?.({ position, deviceType: 'touch' });
+    }
+    activePointers.clear();
+    customGestureActive = false;
+    manualSinglePointerActive = false;
+    suppressNextMouseClick = false;
+    resetNativePointerState();
   };
   const handlePointerDown = (event: PointerEvent) => {
     if (event.pointerType === 'mouse') suppressNextMouseClick = false;
@@ -377,18 +392,15 @@ export function installVtkViewerInteractionController(
   container.addEventListener('pointercancel', handlePointerEnd, { capture: true, passive: false });
   container.addEventListener('click', handleClick, { capture: true });
 
-  return () => {
-    container.removeEventListener('pointerdown', handlePointerDown, { capture: true });
-    container.removeEventListener('pointermove', handlePointerMove, { capture: true });
-    container.removeEventListener('pointerup', handlePointerEnd, { capture: true });
-    container.removeEventListener('pointercancel', handlePointerEnd, { capture: true });
-    container.removeEventListener('click', handleClick, { capture: true });
-    finishMouseOverride();
-    controller.reset();
-    if (manualSinglePointerActive) {
-      const position = activePointers.values().next().value as VtkTouchPosition | undefined;
-      if (position) interactor.leftButtonReleaseEvent?.({ position, deviceType: 'touch' });
-    }
-    activePointers.clear();
+  return {
+    dispose: () => {
+      container.removeEventListener('pointerdown', handlePointerDown, { capture: true });
+      container.removeEventListener('pointermove', handlePointerMove, { capture: true });
+      container.removeEventListener('pointerup', handlePointerEnd, { capture: true });
+      container.removeEventListener('pointercancel', handlePointerEnd, { capture: true });
+      container.removeEventListener('click', handleClick, { capture: true });
+      resetInteraction();
+    },
+    reset: resetInteraction,
   };
 }

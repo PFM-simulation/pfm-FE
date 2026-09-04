@@ -169,7 +169,43 @@ interface VtkProfileSamplingLocation {
   cellSegmentIndex: number;
 }
 
+type VtkNearestPointAxis = 0 | 1 | 2;
+
+interface VtkNearestPointAxisCoordinates {
+  coordinates: Float32Array;
+  direction: 1 | -1;
+}
+
+interface VtkNearestPointAxisIndex {
+  axes: [
+    VtkNearestPointAxisCoordinates,
+    VtkNearestPointAxisCoordinates,
+    VtkNearestPointAxisCoordinates,
+  ];
+  dimensions: [number, number, number];
+  pointIds: Uint32Array;
+}
+
+interface VtkNearestPointSpatialIndex {
+  pointIds: Uint32Array;
+  splitAxes: VtkNearestPointAxis[];
+}
+
+interface VtkNearestPointModelScan {
+  gridMins: [number, number, number];
+  gridMaxs: [number, number, number];
+  splitAxes: VtkNearestPointAxis[];
+}
+
+type VtkNearestPointLookup =
+  | { kind: 'axis'; index: VtkNearestPointAxisIndex }
+  | { kind: 'spatial'; index: VtkNearestPointSpatialIndex }
+  | { kind: 'linear' };
+
 const vtkProfileTopologyCache = new WeakMap<VtkRectilinearPointCloud, VtkProfilePointTopology>();
+const vtkNearestPointLookupCache = new Map<VtkRectilinearPointCloud, VtkNearestPointLookup>();
+const VTK_NEAREST_POINT_CACHE_LIMIT = 3;
+const VTK_NEAREST_POINT_LINEAR_THRESHOLD = 64;
 
 export interface VtkPhaseFractionRow {
   timestep: number;
@@ -348,6 +384,438 @@ function getVtkProfilePointTopology(
   const topology = { valueAxes, boundaryAxes, pointByGridIndex };
   vtkProfileTopologyCache.set(model, topology);
   return topology;
+}
+
+function scanVtkNearestPointModel(
+  model: VtkRectilinearPointCloud,
+): VtkNearestPointModelScan | null {
+  const coordinateMins = [
+    Number.POSITIVE_INFINITY,
+    Number.POSITIVE_INFINITY,
+    Number.POSITIVE_INFINITY,
+  ];
+  const coordinateMaxs = [
+    Number.NEGATIVE_INFINITY,
+    Number.NEGATIVE_INFINITY,
+    Number.NEGATIVE_INFINITY,
+  ];
+  const gridMins: [number, number, number] = [
+    Number.POSITIVE_INFINITY,
+    Number.POSITIVE_INFINITY,
+    Number.POSITIVE_INFINITY,
+  ];
+  const gridMaxs: [number, number, number] = [
+    Number.NEGATIVE_INFINITY,
+    Number.NEGATIVE_INFINITY,
+    Number.NEGATIVE_INFINITY,
+  ];
+
+  for (let pointId = 0; pointId < model.pointCount; pointId += 1) {
+    const offset = pointId * 3;
+    for (let axis = 0; axis < 3; axis += 1) {
+      const coordinate = model.points[offset + axis];
+      if (!Number.isFinite(coordinate)) return null;
+      coordinateMins[axis] = Math.min(coordinateMins[axis], coordinate);
+      coordinateMaxs[axis] = Math.max(coordinateMaxs[axis], coordinate);
+      const gridIndex = model.gridIndices[offset + axis] ?? 0;
+      gridMins[axis] = Math.min(gridMins[axis], gridIndex);
+      gridMaxs[axis] = Math.max(gridMaxs[axis], gridIndex);
+    }
+  }
+
+  return {
+    gridMins,
+    gridMaxs,
+    splitAxes: ([0, 1, 2] as const).filter(axis => (
+      coordinateMaxs[axis] > coordinateMins[axis]
+    )),
+  };
+}
+
+function getVtkNearestAxisDirection(coordinates: Float32Array): 1 | -1 | null {
+  if (coordinates.length <= 1) return 1;
+  const direction = coordinates[1] > coordinates[0] ? 1 : -1;
+  for (let index = 1; index < coordinates.length; index += 1) {
+    if (
+      (direction === 1 && coordinates[index] <= coordinates[index - 1])
+      || (direction === -1 && coordinates[index] >= coordinates[index - 1])
+    ) {
+      return null;
+    }
+  }
+  return direction;
+}
+
+function createVtkNearestPointAxisIndex(
+  model: VtkRectilinearPointCloud,
+  scan: VtkNearestPointModelScan,
+): VtkNearestPointAxisIndex | null {
+  const dimensions = scan.gridMins.map((min, axis) => (
+    scan.gridMaxs[axis] - min + 1
+  )) as [number, number, number];
+  let expectedPointCount = 1;
+  for (const dimension of dimensions) {
+    if (
+      !Number.isSafeInteger(dimension)
+      || dimension <= 0
+      || expectedPointCount > model.pointCount / dimension
+    ) {
+      return null;
+    }
+    expectedPointCount *= dimension;
+  }
+
+  const axisCoordinates = dimensions.map(dimension => {
+    const coordinates = new Float32Array(dimension);
+    coordinates.fill(Number.NaN);
+    return coordinates;
+  }) as [Float32Array, Float32Array, Float32Array];
+  const pointIds = new Uint32Array(expectedPointCount);
+  pointIds.fill(0xffff_ffff);
+  let occupiedPointCount = 0;
+
+  for (let pointId = 0; pointId < model.pointCount; pointId += 1) {
+    const offset = pointId * 3;
+    const gridOffsets: [number, number, number] = [0, 0, 0];
+    for (let axis = 0; axis < 3; axis += 1) {
+      const gridOffset = (model.gridIndices[offset + axis] ?? 0) - scan.gridMins[axis];
+      const coordinate = model.points[offset + axis];
+      const knownCoordinate = axisCoordinates[axis][gridOffset];
+      if (Number.isNaN(knownCoordinate)) {
+        axisCoordinates[axis][gridOffset] = coordinate;
+      } else if (knownCoordinate !== coordinate) {
+        return null;
+      }
+      gridOffsets[axis] = gridOffset;
+    }
+
+    const flatIndex = gridOffsets[0] + dimensions[0] * (
+      gridOffsets[1] + dimensions[1] * gridOffsets[2]
+    );
+    if (pointIds[flatIndex] === 0xffff_ffff) {
+      // Input IDs are traversed in ascending order, so this is also the stable
+      // lowest-ID representative for coordinate-identical piece boundaries.
+      pointIds[flatIndex] = pointId;
+      occupiedPointCount += 1;
+    }
+  }
+  if (occupiedPointCount !== expectedPointCount) return null;
+
+  const axes = axisCoordinates.map(coordinates => {
+    const direction = getVtkNearestAxisDirection(coordinates);
+    return direction === null ? null : { coordinates, direction };
+  });
+  if (axes.some(axis => axis === null)) return null;
+
+  return {
+    axes: axes as VtkNearestPointAxisIndex['axes'],
+    dimensions,
+    pointIds,
+  };
+}
+
+function findNearestVtkAxisOffsets(
+  axis: VtkNearestPointAxisCoordinates,
+  coordinate: number,
+): number[] {
+  const { coordinates, direction } = axis;
+  if (coordinates.length <= 1) return [0];
+  const projectedCoordinate = coordinate * direction;
+  if (projectedCoordinate <= coordinates[0] * direction) return [0];
+  if (projectedCoordinate >= coordinates[coordinates.length - 1] * direction) {
+    return [coordinates.length - 1];
+  }
+
+  let low = 0;
+  let high = coordinates.length - 1;
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+    if (coordinates[middle] * direction < projectedCoordinate) low = middle;
+    else high = middle;
+  }
+
+  const lowerDistance = Math.abs(coordinates[low] - coordinate);
+  const upperDistance = Math.abs(coordinates[high] - coordinate);
+  if (lowerDistance < upperDistance) return [low];
+  if (upperDistance < lowerDistance) return [high];
+  return [low, high];
+}
+
+function findNearestPointIdByAxis(
+  model: VtkRectilinearPointCloud,
+  world: [number, number, number],
+  index: VtkNearestPointAxisIndex,
+): { pointId: number; distance: number } {
+  const axisCandidates = index.axes.map((axis, axisIndex) => (
+    findNearestVtkAxisOffsets(axis, world[axisIndex])
+  ));
+  const pointIds = axisCandidates[0].flatMap(x => (
+    axisCandidates[1].flatMap(y => (
+      axisCandidates[2].map(z => index.pointIds[
+        x + index.dimensions[0] * (y + index.dimensions[1] * z)
+      ])
+    ))
+  ));
+
+  pointIds.sort((left, right) => left - right);
+  let nearestPointId = pointIds[0];
+  let nearestDistanceSquared = Number.POSITIVE_INFINITY;
+  for (const pointId of pointIds) {
+    const offset = pointId * 3;
+    const dx = (model.points[offset] ?? 0) - world[0];
+    const dy = (model.points[offset + 1] ?? 0) - world[1];
+    const dz = (model.points[offset + 2] ?? 0) - world[2];
+    const distanceSquared = dx * dx + dy * dy + dz * dz;
+    if (distanceSquared < nearestDistanceSquared) {
+      nearestDistanceSquared = distanceSquared;
+      nearestPointId = pointId;
+    }
+  }
+
+  return {
+    pointId: nearestPointId,
+    distance: Math.sqrt(nearestDistanceSquared),
+  };
+}
+
+function compareVtkPointIdsByAxis(
+  model: VtkRectilinearPointCloud,
+  axis: 0 | 1 | 2,
+  leftPointId: number,
+  rightPointId: number,
+): number {
+  const leftCoordinate = model.points[leftPointId * 3 + axis] ?? 0;
+  const rightCoordinate = model.points[rightPointId * 3 + axis] ?? 0;
+  if (leftCoordinate < rightCoordinate) return -1;
+  if (leftCoordinate > rightCoordinate) return 1;
+  return leftPointId - rightPointId;
+}
+
+function swapVtkPointIds(pointIds: Uint32Array, left: number, right: number): void {
+  if (left === right) return;
+  const pointId = pointIds[left];
+  pointIds[left] = pointIds[right];
+  pointIds[right] = pointId;
+}
+
+function getMedianVtkPointIdIndex(
+  model: VtkRectilinearPointCloud,
+  pointIds: Uint32Array,
+  first: number,
+  second: number,
+  third: number,
+  axis: 0 | 1 | 2,
+): number {
+  const compare = (left: number, right: number) => compareVtkPointIdsByAxis(
+    model,
+    axis,
+    pointIds[left],
+    pointIds[right],
+  );
+  if (compare(first, second) < 0) {
+    if (compare(second, third) < 0) return second;
+    return compare(first, third) < 0 ? third : first;
+  }
+  if (compare(first, third) < 0) return first;
+  return compare(second, third) < 0 ? third : second;
+}
+
+function partitionVtkPointIds(
+  model: VtkRectilinearPointCloud,
+  pointIds: Uint32Array,
+  low: number,
+  high: number,
+  pivotIndex: number,
+  axis: 0 | 1 | 2,
+): number {
+  const pivotPointId = pointIds[pivotIndex];
+  swapVtkPointIds(pointIds, pivotIndex, high);
+  let storeIndex = low;
+  for (let index = low; index < high; index += 1) {
+    if (compareVtkPointIdsByAxis(model, axis, pointIds[index], pivotPointId) < 0) {
+      swapVtkPointIds(pointIds, storeIndex, index);
+      storeIndex += 1;
+    }
+  }
+  swapVtkPointIds(pointIds, storeIndex, high);
+  return storeIndex;
+}
+
+function selectVtkPointIdMedian(
+  model: VtkRectilinearPointCloud,
+  pointIds: Uint32Array,
+  low: number,
+  high: number,
+  target: number,
+  axis: 0 | 1 | 2,
+): void {
+  let rangeLow = low;
+  let rangeHigh = high;
+  while (rangeLow < rangeHigh) {
+    const middle = Math.floor((rangeLow + rangeHigh) / 2);
+    const pivotIndex = partitionVtkPointIds(
+      model,
+      pointIds,
+      rangeLow,
+      rangeHigh,
+      getMedianVtkPointIdIndex(
+        model,
+        pointIds,
+        rangeLow,
+        middle,
+        rangeHigh,
+        axis,
+      ),
+      axis,
+    );
+    if (pivotIndex === target) return;
+    if (target < pivotIndex) rangeHigh = pivotIndex - 1;
+    else rangeLow = pivotIndex + 1;
+  }
+}
+
+function createVtkNearestPointSpatialIndex(
+  model: VtkRectilinearPointCloud,
+  scan: VtkNearestPointModelScan,
+): VtkNearestPointSpatialIndex {
+  const pointIds = new Uint32Array(model.pointCount);
+  for (let pointId = 0; pointId < model.pointCount; pointId += 1) {
+    pointIds[pointId] = pointId;
+  }
+
+  if (scan.splitAxes.length > 0) {
+    const ranges: Array<{ low: number; high: number; depth: number }> = [{
+      low: 0,
+      high: model.pointCount - 1,
+      depth: 0,
+    }];
+    while (ranges.length > 0) {
+      const range = ranges.pop();
+      if (!range || range.low >= range.high) continue;
+      const middle = Math.floor((range.low + range.high) / 2);
+      const axis = scan.splitAxes[range.depth % scan.splitAxes.length];
+      selectVtkPointIdMedian(
+        model,
+        pointIds,
+        range.low,
+        range.high,
+        middle,
+        axis,
+      );
+      ranges.push(
+        { low: range.low, high: middle - 1, depth: range.depth + 1 },
+        { low: middle + 1, high: range.high, depth: range.depth + 1 },
+      );
+    }
+  }
+
+  return { pointIds, splitAxes: scan.splitAxes };
+}
+
+function findNearestPointIdWithSpatialIndex(
+  model: VtkRectilinearPointCloud,
+  world: [number, number, number],
+  index: VtkNearestPointSpatialIndex,
+): { pointId: number; distance: number } {
+  if (index.splitAxes.length === 0) {
+    const dx = (model.points[0] ?? 0) - world[0];
+    const dy = (model.points[1] ?? 0) - world[1];
+    const dz = (model.points[2] ?? 0) - world[2];
+    return { pointId: 0, distance: Math.hypot(dx, dy, dz) };
+  }
+
+  let nearestPointId = 0;
+  let nearestDistanceSquared = Number.POSITIVE_INFINITY;
+  const visit = (low: number, high: number, depth: number): void => {
+    if (low > high) return;
+    const middle = Math.floor((low + high) / 2);
+    const pointId = index.pointIds[middle];
+    const offset = pointId * 3;
+    const dx = (model.points[offset] ?? 0) - world[0];
+    const dy = (model.points[offset + 1] ?? 0) - world[1];
+    const dz = (model.points[offset + 2] ?? 0) - world[2];
+    const distanceSquared = dx * dx + dy * dy + dz * dz;
+    if (
+      distanceSquared < nearestDistanceSquared
+      || (distanceSquared === nearestDistanceSquared && pointId < nearestPointId)
+    ) {
+      nearestDistanceSquared = distanceSquared;
+      nearestPointId = pointId;
+    }
+
+    const axis = index.splitAxes[depth % index.splitAxes.length];
+    const difference = world[axis] - (model.points[offset + axis] ?? 0);
+    const nearLow = difference < 0 ? low : middle + 1;
+    const nearHigh = difference < 0 ? middle - 1 : high;
+    const farLow = difference < 0 ? middle + 1 : low;
+    const farHigh = difference < 0 ? high : middle - 1;
+    visit(nearLow, nearHigh, depth + 1);
+    if (difference * difference <= nearestDistanceSquared) {
+      visit(farLow, farHigh, depth + 1);
+    }
+  };
+
+  visit(0, model.pointCount - 1, 0);
+  return {
+    pointId: nearestPointId,
+    distance: Math.sqrt(nearestDistanceSquared),
+  };
+}
+
+function findNearestPointIdLinear(
+  model: VtkRectilinearPointCloud,
+  world: [number, number, number],
+): { pointId: number; distance: number } {
+  let nearestPointId = 0;
+  let nearestDistanceSquared = Number.POSITIVE_INFINITY;
+  for (let pointId = 0; pointId < model.pointCount; pointId += 1) {
+    const offset = pointId * 3;
+    const dx = (model.points[offset] ?? 0) - world[0];
+    const dy = (model.points[offset + 1] ?? 0) - world[1];
+    const dz = (model.points[offset + 2] ?? 0) - world[2];
+    const distanceSquared = dx * dx + dy * dy + dz * dz;
+    if (distanceSquared < nearestDistanceSquared) {
+      nearestDistanceSquared = distanceSquared;
+      nearestPointId = pointId;
+    }
+  }
+
+  return {
+    pointId: nearestPointId,
+    distance: Math.sqrt(nearestDistanceSquared),
+  };
+}
+
+function cacheVtkNearestPointLookup(
+  model: VtkRectilinearPointCloud,
+  lookup: VtkNearestPointLookup,
+): VtkNearestPointLookup {
+  vtkNearestPointLookupCache.delete(model);
+  vtkNearestPointLookupCache.set(model, lookup);
+  while (vtkNearestPointLookupCache.size > VTK_NEAREST_POINT_CACHE_LIMIT) {
+    const oldestModel = vtkNearestPointLookupCache.keys().next().value;
+    if (!oldestModel) break;
+    vtkNearestPointLookupCache.delete(oldestModel);
+  }
+  return lookup;
+}
+
+function getOrCreateVtkNearestPointLookup(
+  model: VtkRectilinearPointCloud,
+): VtkNearestPointLookup {
+  const cached = vtkNearestPointLookupCache.get(model);
+  if (cached) return cacheVtkNearestPointLookup(model, cached);
+
+  const scan = scanVtkNearestPointModel(model);
+  if (!scan) return cacheVtkNearestPointLookup(model, { kind: 'linear' });
+  const axisIndex = createVtkNearestPointAxisIndex(model, scan);
+  if (axisIndex) {
+    return cacheVtkNearestPointLookup(model, { kind: 'axis', index: axisIndex });
+  }
+  return cacheVtkNearestPointLookup(model, {
+    kind: 'spatial',
+    index: createVtkNearestPointSpatialIndex(model, scan),
+  });
 }
 
 function findVtkProfileAxisBracket(
@@ -712,25 +1180,37 @@ export function findNearestPointId(
   world: [number, number, number],
 ): { pointId: number; distance: number } | null {
   if (model.pointCount === 0) return null;
+  if (
+    !world.every(Number.isFinite)
+    || model.pointCount <= VTK_NEAREST_POINT_LINEAR_THRESHOLD
+    || model.pointCount > 0xffff_ffff
+  ) return findNearestPointIdLinear(model, world);
 
-  let nearestPointId = 0;
-  let nearestDistanceSquared = Number.POSITIVE_INFINITY;
-  for (let pointId = 0; pointId < model.pointCount; pointId += 1) {
-    const offset = pointId * 3;
-    const dx = (model.points[offset] ?? 0) - world[0];
-    const dy = (model.points[offset + 1] ?? 0) - world[1];
-    const dz = (model.points[offset + 2] ?? 0) - world[2];
-    const distanceSquared = dx * dx + dy * dy + dz * dz;
-    if (distanceSquared < nearestDistanceSquared) {
-      nearestDistanceSquared = distanceSquared;
-      nearestPointId = pointId;
-    }
+  const lookup = getOrCreateVtkNearestPointLookup(model);
+  if (lookup.kind === 'axis') {
+    return findNearestPointIdByAxis(model, world, lookup.index);
   }
+  if (lookup.kind === 'spatial') {
+    return findNearestPointIdWithSpatialIndex(model, world, lookup.index);
+  }
+  return findNearestPointIdLinear(model, world);
+}
 
-  return {
-    pointId: nearestPointId,
-    distance: Math.sqrt(nearestDistanceSquared),
-  };
+export function prepareNearestPointLookup(model: VtkRectilinearPointCloud): void {
+  if (
+    model.pointCount <= VTK_NEAREST_POINT_LINEAR_THRESHOLD
+    || model.pointCount > 0xffff_ffff
+  ) return;
+
+  getOrCreateVtkNearestPointLookup(model);
+}
+
+export function clearNearestPointLookup(model?: VtkRectilinearPointCloud): void {
+  if (model) {
+    vtkNearestPointLookupCache.delete(model);
+    return;
+  }
+  vtkNearestPointLookupCache.clear();
 }
 
 export function buildPointProbeResult(
