@@ -25,10 +25,12 @@ import {
   type VtkResultDataSource,
 } from './vtkResultDataSource';
 import {
+  DEFAULT_VTK_CACHE_COMPRESSION_MODE,
   DEFAULT_VTK_CACHE_RETENTION_POLICY,
   VTK_CACHE_BROWSER_BYTE_BUDGET,
   VTK_CACHE_BROWSER_CLEANUP_TARGET_BYTES,
   type VtkCacheRetentionPolicy,
+  type VtkCacheCompressionMode,
 } from './vtkCachePreferences';
 import {
   VtkIndexedDbCache,
@@ -37,6 +39,7 @@ import {
 
 export const VTK_SHARED_CONTENT_CACHE_MAX_BYTES = VTK_CACHE_BROWSER_BYTE_BUDGET;
 export const VTK_SHARED_CONTENT_CACHE_CLEANUP_TARGET_BYTES = VTK_CACHE_BROWSER_CLEANUP_TARGET_BYTES;
+export const VTK_SHARED_CONTENT_MAX_CONCURRENT_LOADS = 8;
 
 type ContentRequest = {
   controller: AbortController;
@@ -178,9 +181,7 @@ export class VtkRequestCache {
 
   private nextContentLoadSequence = 0;
 
-  private isProcessingContentLoadQueue = false;
-
-  private activeContentLoad: QueuedContentLoad | null = null;
+  private readonly activeContentLoads = new Set<QueuedContentLoad>();
 
   private contentCacheBytes = 0;
 
@@ -205,6 +206,7 @@ export class VtkRequestCache {
     cleanupTargetBytes = VTK_SHARED_CONTENT_CACHE_CLEANUP_TARGET_BYTES,
     dataSource: VtkResultDataSource = apiVtkResultDataSource,
     persistentMaxContentBytes = VTK_INDEXED_DB_DEFAULT_BUDGET_BYTES,
+    persistentCompressionMode: VtkCacheCompressionMode = DEFAULT_VTK_CACHE_COMPRESSION_MODE,
   ) {
     this.maxContentBytes = Math.max(1, Math.trunc(maxContentBytes));
     this.cleanupTargetBytes = Math.min(
@@ -213,7 +215,7 @@ export class VtkRequestCache {
     );
     this.dataSource = dataSource;
     this.persistentContentCache = dataSource === apiVtkResultDataSource
-      ? new VtkIndexedDbCache(persistentMaxContentBytes)
+      ? new VtkIndexedDbCache(persistentMaxContentBytes, persistentCompressionMode)
       : null;
     this.statsSnapshot = this.createStatsSnapshot();
     this.persistentContentCache?.subscribe(() => this.emitStats());
@@ -536,6 +538,10 @@ export class VtkRequestCache {
     this.persistentContentCache?.setMaxByteSize(maxContentBytes);
   }
 
+  setPersistentCompressionMode(compressionMode: VtkCacheCompressionMode) {
+    this.persistentContentCache?.setCompressionMode(compressionMode);
+  }
+
   promoteContent(
     resultId: string,
     fieldName: string,
@@ -551,8 +557,9 @@ export class VtkRequestCache {
   }
 
   /**
-   * Serializes content loading so memory insertion and IndexedDB write registration
-   * follow the shared priority queue instead of nondeterministic response timing.
+   * Runs a bounded set of content loads while preserving the shared priority queue.
+   * The limit lets neighboring frames warm in parallel without allowing playback or
+   * background caching to saturate the browser connection pool.
    */
   private enqueueContentLoad(
     run: QueuedContentLoad['run'],
@@ -601,39 +608,34 @@ export class VtkRequestCache {
   }
 
   private preemptActiveContentLoad(priority: number) {
-    const activeLoad = this.activeContentLoad;
-    if (!activeLoad || priority !== 0 || activeLoad.priority <= priority) return;
+    if (priority !== 0 || this.activeContentLoads.size < VTK_SHARED_CONTENT_MAX_CONCURRENT_LOADS) {
+      return;
+    }
+
+    const activeLoad = Array.from(this.activeContentLoads)
+      .filter(load => load.priority > priority)
+      .sort((left, right) => right.priority - left.priority)[0];
+    if (!activeLoad) return;
 
     activeLoad.request.cancelled = true;
     activeLoad.request.controller.abort();
   }
 
-  private async processContentLoadQueue(): Promise<void> {
-    if (this.isProcessingContentLoadQueue) return;
+  private processContentLoadQueue(): void {
+    while (
+      this.activeContentLoads.size < VTK_SHARED_CONTENT_MAX_CONCURRENT_LOADS
+      && this.contentLoadQueue.length > 0
+    ) {
+      const queuedLoad = this.contentLoadQueue.shift();
+      if (!queuedLoad) continue;
 
-    this.isProcessingContentLoadQueue = true;
-    try {
-      while (this.contentLoadQueue.length > 0) {
-        const queuedLoad = this.contentLoadQueue.shift();
-        if (!queuedLoad) continue;
-
-        this.activeContentLoad = queuedLoad;
-        try {
-          queuedLoad.resolve(await queuedLoad.run());
-        } catch (error) {
-          queuedLoad.reject(error);
-        } finally {
-          if (this.activeContentLoad === queuedLoad) {
-            this.activeContentLoad = null;
-          }
-        }
-      }
-    } finally {
-      this.activeContentLoad = null;
-      this.isProcessingContentLoadQueue = false;
-      if (this.contentLoadQueue.length > 0) {
-        void this.processContentLoadQueue();
-      }
+      this.activeContentLoads.add(queuedLoad);
+      void queuedLoad.run()
+        .then(queuedLoad.resolve, queuedLoad.reject)
+        .finally(() => {
+          this.activeContentLoads.delete(queuedLoad);
+          this.processContentLoadQueue();
+        });
     }
   }
 
@@ -864,6 +866,7 @@ export function VtkRequestCacheProvider({
   maxContentBytes = VTK_SHARED_CONTENT_CACHE_MAX_BYTES,
   cleanupTargetBytes = VTK_SHARED_CONTENT_CACHE_CLEANUP_TARGET_BYTES,
   persistentMaxContentBytes = VTK_INDEXED_DB_DEFAULT_BUDGET_BYTES,
+  persistentCompressionMode = DEFAULT_VTK_CACHE_COMPRESSION_MODE,
   cacheScopeKey = null,
   cacheRetentionPolicy = DEFAULT_VTK_CACHE_RETENTION_POLICY,
   dataSource = apiVtkResultDataSource,
@@ -872,6 +875,7 @@ export function VtkRequestCacheProvider({
   maxContentBytes?: number;
   cleanupTargetBytes?: number;
   persistentMaxContentBytes?: number;
+  persistentCompressionMode?: VtkCacheCompressionMode;
   cacheScopeKey?: string | null;
   cacheRetentionPolicy?: VtkCacheRetentionPolicy;
   dataSource?: VtkResultDataSource;
@@ -889,6 +893,7 @@ export function VtkRequestCacheProvider({
         cleanupTargetBytes,
         dataSource,
         persistentMaxContentBytes,
+        persistentCompressionMode,
       ),
       dataSource,
     };
@@ -905,6 +910,10 @@ export function VtkRequestCacheProvider({
   useEffect(() => {
     cacheRef.current?.cache.setPersistentMaxContentBytes(persistentMaxContentBytes);
   }, [persistentMaxContentBytes]);
+
+  useEffect(() => {
+    cacheRef.current?.cache.setPersistentCompressionMode(persistentCompressionMode);
+  }, [persistentCompressionMode]);
 
   useLayoutEffect(() => {
     if (cacheScopeKey === null) return;

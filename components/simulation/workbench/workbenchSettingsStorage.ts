@@ -2,12 +2,15 @@
 
 import type { WorkbenchTab } from './types';
 import {
+  DEFAULT_VTK_CACHE_COMPRESSION_MODE,
   DEFAULT_VTK_CACHE_RETENTION_POLICY,
   DEFAULT_VTK_CACHE_STRATEGY,
   DEFAULT_VTK_INDEXED_DB_CACHE_SIZE_GIB,
   VTK_INDEXED_DB_CACHE_SIZE_OPTIONS_GIB,
+  normalizeVtkCacheCompressionMode,
   normalizeVtkCacheRetentionPolicy,
   normalizeVtkCacheStrategy,
+  type VtkCacheCompressionMode,
   type VtkCacheRetentionPolicy,
   type VtkCacheStrategy,
   type VtkIndexedDbCacheSizeGiB,
@@ -42,6 +45,7 @@ export type WorkbenchShortcutBindings = Record<WorkbenchTab, WorkbenchShortcutKe
 export interface WorkbenchSettings {
   keyboardShortcutsEnabled: boolean;
   shortcutBindings: WorkbenchShortcutBindings;
+  vtkCacheCompressionMode: VtkCacheCompressionMode;
   vtkCacheRetentionPolicy: VtkCacheRetentionPolicy;
   vtkCacheStrategy: VtkCacheStrategy;
   vtkGeometryDetail: VtkGeometryDetail;
@@ -51,7 +55,7 @@ export interface WorkbenchSettings {
 }
 
 interface WorkbenchSettingsPayload extends WorkbenchSettings {
-  version: 5;
+  version: 6;
 }
 
 const WORKBENCH_SETTINGS_STORAGE_KEY = 'pfm-workbench-settings-v1';
@@ -66,6 +70,7 @@ const DEFAULT_SHORTCUT_BINDINGS: WorkbenchShortcutBindings = {
 export const DEFAULT_WORKBENCH_SETTINGS: Readonly<WorkbenchSettings> = {
   keyboardShortcutsEnabled: true,
   shortcutBindings: DEFAULT_SHORTCUT_BINDINGS,
+  vtkCacheCompressionMode: DEFAULT_VTK_CACHE_COMPRESSION_MODE,
   vtkCacheRetentionPolicy: DEFAULT_VTK_CACHE_RETENTION_POLICY,
   vtkCacheStrategy: DEFAULT_VTK_CACHE_STRATEGY,
   vtkGeometryDetail: DEFAULT_VTK_GEOMETRY_DETAIL,
@@ -139,6 +144,7 @@ export function readWorkbenchSettings(): WorkbenchSettings {
       && candidate.version !== 3
       && candidate.version !== 4
       && candidate.version !== 5
+      && candidate.version !== 6
     ) {
       return fallback;
     }
@@ -148,28 +154,33 @@ export function readWorkbenchSettings(): WorkbenchSettings {
         ? candidate.keyboardShortcutsEnabled
         : fallback.keyboardShortcutsEnabled,
       shortcutBindings: normalizeShortcutBindings(candidate.shortcutBindings),
+      vtkCacheCompressionMode: candidate.version === 6
+        ? normalizeVtkCacheCompressionMode(candidate.vtkCacheCompressionMode)
+        : DEFAULT_VTK_CACHE_COMPRESSION_MODE,
       vtkCacheRetentionPolicy: candidate.version === 3
         || candidate.version === 4
         || candidate.version === 5
+        || candidate.version === 6
         ? normalizeVtkCacheRetentionPolicy(candidate.vtkCacheRetentionPolicy)
         : DEFAULT_VTK_CACHE_RETENTION_POLICY,
       vtkCacheStrategy: candidate.version === 2
         || candidate.version === 3
         || candidate.version === 4
         || candidate.version === 5
+        || candidate.version === 6
         ? normalizeVtkCacheStrategy(candidate.vtkCacheStrategy)
         : DEFAULT_VTK_CACHE_STRATEGY,
-      vtkGeometryDetail: candidate.version === 4 || candidate.version === 5
+      vtkGeometryDetail: candidate.version === 4 || candidate.version === 5 || candidate.version === 6
         ? normalizeVtkGeometryDetail(candidate.vtkGeometryDetail)
         : DEFAULT_VTK_GEOMETRY_DETAIL,
-      vtkIndexedDbCacheSizeGiB: candidate.version === 5
+      vtkIndexedDbCacheSizeGiB: (candidate.version === 5 || candidate.version === 6)
         && isVtkIndexedDbCacheSizeGiB(candidate.vtkIndexedDbCacheSizeGiB)
         ? candidate.vtkIndexedDbCacheSizeGiB
         : DEFAULT_VTK_INDEXED_DB_CACHE_SIZE_GIB,
-      vtkRenderingBackend: candidate.version === 4 || candidate.version === 5
+      vtkRenderingBackend: candidate.version === 4 || candidate.version === 5 || candidate.version === 6
         ? normalizeVtkRenderingBackendPreference(candidate.vtkRenderingBackend)
         : DEFAULT_VTK_RENDERING_BACKEND_PREFERENCE,
-      vtkRenderResolutionScale: candidate.version === 4 || candidate.version === 5
+      vtkRenderResolutionScale: candidate.version === 4 || candidate.version === 5 || candidate.version === 6
         ? normalizeVtkRenderResolutionScale(candidate.vtkRenderResolutionScale)
         : DEFAULT_VTK_RENDER_RESOLUTION_SCALE,
     };
@@ -183,7 +194,7 @@ export function writeWorkbenchSettings(settings: WorkbenchSettings): void {
   if (typeof window === 'undefined') return;
 
   const payload: WorkbenchSettingsPayload = {
-    version: 5,
+    version: 6,
     ...settings,
     shortcutBindings: { ...settings.shortcutBindings },
   };

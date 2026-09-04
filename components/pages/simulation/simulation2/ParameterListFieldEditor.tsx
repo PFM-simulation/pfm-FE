@@ -33,6 +33,7 @@ export interface ParameterListFieldItem {
   value: string | null;
   defaultValue?: string | null;
   isInvalid: boolean;
+  isLlmUpdated: boolean;
   validationMessages: string[];
 }
 
@@ -44,6 +45,7 @@ interface ParameterListFieldEditorProps {
   language: 'en' | 'ko';
   disabled: boolean;
   fallbackValidationMessage: string;
+  llmUpdatedLabel: string;
   onValuesChange: (values: (string | null)[]) => void;
   onFirstInputRef?: (element: HTMLInputElement | null, originalIndex: number) => void;
 }
@@ -67,6 +69,7 @@ export function ParameterListFieldEditor({
   language,
   disabled,
   fallbackValidationMessage,
+  llmUpdatedLabel,
   onValuesChange,
   onFirstInputRef,
 }: ParameterListFieldEditorProps) {
@@ -155,14 +158,23 @@ export function ParameterListFieldEditor({
           ].filter(Boolean).join(' ');
 
           return (
-            <div key={item.inputName} className={styles.listParameterRow}>
+            <div
+              key={item.inputName}
+              className={styles.listParameterRow}
+              data-llm-updated={item.isLlmUpdated || undefined}
+            >
               <div className={styles.listParameterIdentity}>
                 <Label
                   htmlFor={inputId}
                   className={styles.parameterFieldLabel}
                   title={`${label} ${itemIndex + 1}`}
                 >
-                  {label} {itemIndex + 1}
+                  <span className={styles.parameterFieldLabelText}>
+                    {label} {itemIndex + 1}
+                  </span>
+                  {item.isLlmUpdated ? (
+                    <span className={styles.llmUpdateBadge}>{llmUpdatedLabel}</span>
+                  ) : null}
                 </Label>
                 <p
                   id={inputNameId}

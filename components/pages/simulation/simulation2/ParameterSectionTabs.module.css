@@ -138,6 +138,17 @@
   white-space: nowrap;
 }
 
+.llmUpdateIndicator {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: 0 0 auto;
+  margin-left: auto;
+  border: 1px solid var(--pfm-surface, #fff);
+  border-radius: 999px;
+  background: var(--pfm-primary, #07539a);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--pfm-primary, #07539a) 28%, transparent);
+}
+
 .navigation[data-collapsed='true'] .collapseControl {
   justify-content: center;
   padding-inline: 0;
@@ -150,6 +161,13 @@
 
 .navigation[data-collapsed='true'] .tabLabel {
   display: none;
+}
+
+.navigation[data-collapsed='true'] .llmUpdateIndicator {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  margin-left: 0;
 }
 
 @media (max-width: 767px) {

@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Columns2, Grid2X2, Square } from 'lucide-react';
 
 import { ResultExplorerPanel } from '@/components/simulation/results/ResultExplorerPanel';
+import { VtkPlaybackDialog } from '@/components/simulation/viewer/VtkPlaybackDialog';
 import { VtkResultViewer } from '@/components/simulation/viewer/VtkResultViewer';
 import type { VtkGridConfiguration } from '@/components/simulation/viewer/vtkGridPlaceholder';
 import type { VtkCacheStrategy } from '@/components/simulation/viewer/vtkCachePreferences';
@@ -41,6 +42,17 @@ const SPLIT_MODE_ICONS = {
   'split-2': Columns2,
   'split-4': Grid2X2,
 } satisfies Record<VisualizationSplitMode, typeof Square>;
+
+interface VisualizationTimestepCatalogSnapshot {
+  resultId: string;
+  fieldName: string;
+  timesteps: number[];
+}
+
+function areTimestepCatalogsEqual(left: number[], right: number[]): boolean {
+  return left.length === right.length
+    && left.every((timestep, index) => timestep === right[index]);
+}
 
 interface ResultWorkspaceProps {
   mode?: 'all' | 'explorer' | 'viewer';
@@ -166,6 +178,7 @@ function ViewerBody({
   externalLoadingLabel,
   onCurrentTimestepChange,
   onCurrentTimestepRendered,
+  onTimestepCatalogChange,
   onExternalLoadingError,
   toolsPortalElement,
   statusPortalElement,
@@ -197,6 +210,7 @@ function ViewerBody({
   externalLoadingLabel?: string | null;
   onCurrentTimestepChange?: (timestep: number | null) => void;
   onCurrentTimestepRendered?: (timestep: number) => void;
+  onTimestepCatalogChange?: (timesteps: number[]) => void;
   onExternalLoadingError?: () => void;
 }) {
   const { t } = useOptionalLanguage();
@@ -229,6 +243,7 @@ function ViewerBody({
       externalLoadingLabel={externalLoadingLabel}
       onCurrentTimestepChange={onCurrentTimestepChange}
       onCurrentTimestepRendered={onCurrentTimestepRendered}
+      onTimestepCatalogChange={onTimestepCatalogChange}
       onExternalLoadingError={onExternalLoadingError}
       preferExternalTools={preferExternalTools}
       toolsPortalElement={toolsPortalElement}
@@ -299,6 +314,10 @@ export function ResultWorkspace({
   const [splitRowPercent, setSplitRowPercent] = useState(50);
   const [splitSurfaceSize, setSplitSurfaceSize] = useState({ width: 0, height: 0 });
   const [visualizationChromePortalElement, setVisualizationChromePortalElement] = useState<HTMLDivElement | null>(null);
+  const [timestepCatalogsByPane, setTimestepCatalogsByPane] = useState<Record<
+    number,
+    VisualizationTimestepCatalogSnapshot
+  >>({});
   const shouldShowExplorer = mode !== 'viewer';
   const shouldShowViewer = mode !== 'explorer';
   const paneLabels = getVisualizationPaneLabels(visualizationSplitMode, t);
@@ -307,6 +326,29 @@ export function ResultWorkspace({
     selectedVisualizationPane,
   );
   const isSplitMode = visualizationSplitMode !== 'single';
+  const selectedPaneFieldName = visualizationPaneFieldOverrides[selectedPaneIndex]
+    ?? visualizationPaneFields[selectedPaneIndex]
+    ?? selectedResultField;
+  const selectedPaneCatalog = timestepCatalogsByPane[selectedPaneIndex];
+  const selectedPaneTimesteps = selectedPaneCatalog
+    && selectedPaneCatalog.resultId === visualizationResultId
+    && selectedPaneCatalog.fieldName === selectedPaneFieldName
+    ? selectedPaneCatalog.timesteps
+    : [];
+  const playbackToolbarControl = visualizationResultId && selectedPaneFieldName ? (
+    <VtkPlaybackDialog
+      resultId={visualizationResultId}
+      fieldName={selectedPaneFieldName}
+      timesteps={selectedPaneTimesteps}
+      currentTimestep={visualizationPaneTimesteps[selectedPaneIndex] ?? null}
+      initialGrid={initialGrid}
+      cacheStrategy={visualizationCacheStrategy}
+      geometryDetail={visualizationGeometryDetail}
+      renderingBackend={visualizationRenderingBackend}
+      renderResolutionScale={visualizationRenderResolutionScale}
+      fieldsAvailable={fieldsAvailable}
+    />
+  ) : null;
   const splitModeToolbarControl = onVisualizationSplitModeChange ? (
     <VisualizationSplitModeToolbarSelect
       mode={visualizationSplitMode}
@@ -546,6 +588,7 @@ export function ResultWorkspace({
           toolbarStartContent={isSelected ? (
             <>
               {visualizationToolbarStartContent}
+              {playbackToolbarControl}
               {splitModeToolbarControl}
             </>
           ) : null}
@@ -556,6 +599,27 @@ export function ResultWorkspace({
           }}
           onCurrentTimestepRendered={timestep => {
             onVisualizationPaneTimestepRendered?.(paneIndex, paneFieldName, timestep);
+          }}
+          onTimestepCatalogChange={timesteps => {
+            if (!visualizationResultId || !paneFieldName) return;
+
+            setTimestepCatalogsByPane(previous => {
+              const current = previous[paneIndex];
+              if (
+                current?.resultId === visualizationResultId
+                && current.fieldName === paneFieldName
+                && areTimestepCatalogsEqual(current.timesteps, timesteps)
+              ) return previous;
+
+              return {
+                ...previous,
+                [paneIndex]: {
+                  resultId: visualizationResultId,
+                  fieldName: paneFieldName,
+                  timesteps: [...timesteps],
+                },
+              };
+            });
           }}
           onExternalLoadingError={() => {
             onVisualizationPaneLoadingError?.(paneIndex, paneFieldName);

@@ -3,7 +3,6 @@ export type TutorialTarget =
   | 'session'
   | 'workspaceClose'
   | 'llm'
-  | 'parameters'
   | 'parameterToggle'
   | 'results'
   | 'run'
@@ -52,15 +51,6 @@ export const WORKBENCH_TUTORIAL_STEPS: TutorialStep[] = [
     detailKeys: [
       'simulation2.help.tutorial.stepLlmDetail1',
       'simulation2.help.tutorial.stepLlmDetail2',
-    ],
-  },
-  {
-    target: 'parameters',
-    titleKey: 'simulation2.help.tutorial.stepParametersTitle',
-    bodyKey: 'simulation2.help.tutorial.stepParametersBody',
-    detailKeys: [
-      'simulation2.help.tutorial.stepParametersDetail1',
-      'simulation2.help.tutorial.stepParametersDetail2',
     ],
   },
   {

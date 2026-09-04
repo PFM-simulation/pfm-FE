@@ -31,6 +31,8 @@ interface PeriodicTableCompositionEditorProps {
   parameterDefaults: Map<string, string | null> | null;
   language: 'en' | 'ko';
   disabled: boolean;
+  llmHighlightedParameterInputNames?: ReadonlySet<string>;
+  llmUpdatedLabel: string;
   invalidParameterIndexes: Set<number>;
   compositionValidationError: WeightFractionValidationError | null;
   database: PhaseCalculatorDatabase | null;
@@ -100,6 +102,8 @@ export function PeriodicTableCompositionEditor({
   parameterDefaults,
   language,
   disabled,
+  llmHighlightedParameterInputNames,
+  llmUpdatedLabel,
   invalidParameterIndexes,
   compositionValidationError,
   database,
@@ -134,6 +138,7 @@ export function PeriodicTableCompositionEditor({
     return splitLegacyListValue(value).map(symbol => ({
       symbol: normalizeElementSymbol(symbol, parameterSymbolToElement),
       elementOriginalIndex: originalIndex,
+      elementInputName: parameter.inputName,
     }));
   }).slice(0, activeComponentCount ?? undefined);
   const flattenedCompositionParameters = activeCompositionParameters.flatMap(({
@@ -172,6 +177,14 @@ export function PeriodicTableCompositionEditor({
     };
   });
   const selectedSymbols = selectedEntries.map(entry => entry.symbol);
+  const hasLlmUpdatedParameter = [
+    countParameter?.parameter,
+    ...elementParameters.map(({ parameter }) => parameter),
+    ...compositionParameters.map(({ parameter }) => parameter),
+  ].some(parameter => (
+    parameter !== undefined
+    && llmHighlightedParameterInputNames?.has(parameter.inputName) === true
+  ));
   const selectedSymbolSet = new Set(selectedSymbols.map(getElementKey));
   const supportedElementSet = new Set<string>((database?.supportedElements ?? []).map(getElementKey));
   const requiredElementSet = new Set<string>((database?.requiredElements ?? []).map(getElementKey));
@@ -337,9 +350,14 @@ export function PeriodicTableCompositionEditor({
                   : databaseMetadataError || 'Could not load element and phase metadata for the selected TDB.')}
           </p>
         </div>
-        <span className="rounded-full bg-[var(--pfm-primary-soft,#e8f1fb)] px-2.5 py-1 text-xs font-semibold text-[var(--pfm-primary,#07539a)]">
-          {language === 'ko' ? `${selectedEntries.length}개 선택` : `${selectedEntries.length} selected`}
-        </span>
+        <div className="flex flex-wrap items-center justify-end gap-1.5">
+          {hasLlmUpdatedParameter ? (
+            <span className={styles.llmUpdateBadge}>{llmUpdatedLabel}</span>
+          ) : null}
+          <span className="rounded-full bg-[var(--pfm-primary-soft,#e8f1fb)] px-2.5 py-1 text-xs font-semibold text-[var(--pfm-primary,#07539a)]">
+            {language === 'ko' ? `${selectedEntries.length}개 선택` : `${selectedEntries.length} selected`}
+          </span>
+        </div>
       </div>
 
       <div className={styles.periodicTableScroller}>
@@ -452,12 +470,23 @@ export function PeriodicTableCompositionEditor({
                 || invalidParameterIndexes.has(entry.elementOriginalIndex)
                 || (entry.compositionOriginalIndex !== null
                   && invalidParameterIndexes.has(entry.compositionOriginalIndex));
+              const isLlmUpdated = (
+                llmHighlightedParameterInputNames?.has(entry.elementInputName) === true
+                || (
+                  entry.compositionInputName !== null
+                  && llmHighlightedParameterInputNames?.has(entry.compositionInputName) === true
+                )
+              );
               const inputId = `alloy-composition-${index}`;
               const dtoInputNameId = `${inputId}-dto-input-name`;
               return (
                 <div
                   key={`${entry.symbol}-${index}`}
-                  className="grid grid-cols-[4.25rem_minmax(0,1fr)_2.25rem] items-end gap-2 rounded-md border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-2"
+                  className={cn(
+                    styles.compositionParameterCard,
+                    'grid grid-cols-[4.25rem_minmax(0,1fr)_2.25rem] items-end gap-2 rounded-md border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-2',
+                  )}
+                  data-llm-updated={isLlmUpdated || undefined}
                 >
                   <div className="space-y-1">
                     <div className="flex h-7 items-center justify-center rounded-md bg-[var(--pfm-primary-soft,#e8f1fb)] font-semibold text-[var(--pfm-primary,#07539a)]">
@@ -486,21 +515,31 @@ export function PeriodicTableCompositionEditor({
                   </div>
                   {entry.isBase ? (
                     <div className="min-w-0 self-center">
-                      <p className="text-xs font-semibold text-[var(--pfm-text,#0f172a)]">
-                        {language === 'ko' ? '기준 원소' : 'Base element'}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="text-xs font-semibold text-[var(--pfm-text,#0f172a)]">
+                          {language === 'ko' ? '기준 원소' : 'Base element'}
+                        </p>
+                        {isLlmUpdated ? (
+                          <span className={styles.llmUpdateBadge}>{llmUpdatedLabel}</span>
+                        ) : null}
+                      </div>
                       <p className="mt-0.5 text-[0.6875rem] text-[var(--pfm-text-muted,#64748b)]">
                         {language === 'ko' ? '잔량 자동 계산' : 'Balance calculated automatically'}
                       </p>
                     </div>
                   ) : (
                     <div className="min-w-0 space-y-1">
-                      <label
-                        htmlFor={inputId}
-                        className="block truncate text-[0.6875rem] text-[var(--pfm-text-muted,#64748b)]"
-                      >
-                        {language === 'ko' ? '조성 (중량 분율)' : 'Composition (weight fraction)'}
-                      </label>
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <label
+                          htmlFor={inputId}
+                          className="min-w-0 flex-1 truncate text-[0.6875rem] text-[var(--pfm-text-muted,#64748b)]"
+                        >
+                          {language === 'ko' ? '조성 (중량 분율)' : 'Composition (weight fraction)'}
+                        </label>
+                        {isLlmUpdated ? (
+                          <span className={styles.llmUpdateBadge}>{llmUpdatedLabel}</span>
+                        ) : null}
+                      </div>
                       <Input
                         id={inputId}
                         type="text"

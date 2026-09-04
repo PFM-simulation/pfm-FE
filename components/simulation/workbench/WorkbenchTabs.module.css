@@ -94,6 +94,12 @@
     background-color var(--pfm-transition, 180ms ease);
 }
 
+.chatParametersTabTrigger {
+  width: 240px !important;
+  min-width: 240px;
+  flex-basis: 240px;
+}
+
 .tabTrigger::before,
 .tabTrigger::after {
   position: absolute;
@@ -190,6 +196,26 @@
 
 .tabContent[data-state='inactive'] {
   display: none;
+}
+
+.chatParametersView {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.chatParametersPane {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.parametersPane {
+  border-inline-start: 1px solid var(--pfm-border, #d9e2ec);
 }
 
 .resultTabs {
@@ -311,7 +337,7 @@
     width: 100% !important;
     max-width: none;
     height: calc(62px + env(safe-area-inset-bottom)) !important;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 2px;
     padding: 4px 2px calc(4px + env(safe-area-inset-bottom)) !important;
     border-top: 1px solid var(--pfm-border, #d9e2ec);
@@ -320,11 +346,11 @@
   }
 
   .tabList[data-tab-count='4'] {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 
   .tabList[data-tab-count='5'] {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 
   .tabTrigger {
@@ -337,6 +363,10 @@
     padding: 3px 2px !important;
     font-size: 11px !important;
     line-height: 1;
+  }
+
+  .chatParametersTabTrigger {
+    grid-column: span 2;
   }
 
   .tabTrigger[data-state='active'] {

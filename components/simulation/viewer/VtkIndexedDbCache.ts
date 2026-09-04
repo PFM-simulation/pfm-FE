@@ -2,8 +2,11 @@
 
 import type { ResultFieldTimestepContentResponse } from '@/lib/api/results';
 import {
+  DEFAULT_VTK_CACHE_COMPRESSION_MODE,
   DEFAULT_VTK_INDEXED_DB_CACHE_SIZE_GIB,
+  getVtkCacheCompressionMinimumBytes,
   getVtkIndexedDbCacheByteBudget,
+  type VtkCacheCompressionMode,
 } from './vtkCachePreferences';
 
 const DATABASE_NAME = 'pfm-vtk-content-cache';
@@ -19,7 +22,9 @@ export const VTK_INDEXED_DB_QUOTA_RATIO = 0.9;
 
 interface StoredVtkContent {
   key: string;
-  data: ResultFieldTimestepContentResponse;
+  data?: ResultFieldTimestepContentResponse;
+  compressedData?: ArrayBuffer;
+  storageEncoding?: 'identity' | 'gzip-json';
   sizeBytes: number;
   storedAt: number;
   lastAccessedAt: number;
@@ -64,6 +69,60 @@ function transactionToPromise(transaction: IDBTransaction): Promise<void> {
       transaction.error ?? new Error('IndexedDB transaction failed.'),
     );
   });
+}
+
+function canUseGzipStreams(): boolean {
+  return typeof CompressionStream !== 'undefined'
+    && typeof DecompressionStream !== 'undefined';
+}
+
+async function compressContentForStorage(
+  data: ResultFieldTimestepContentResponse,
+  rawSizeBytes: number,
+  compressionMode: VtkCacheCompressionMode,
+): Promise<Pick<StoredVtkContent, 'data' | 'compressedData' | 'storageEncoding' | 'sizeBytes'>> {
+  if (
+    !canUseGzipStreams()
+    || rawSizeBytes < getVtkCacheCompressionMinimumBytes(compressionMode)
+  ) {
+    return { data, storageEncoding: 'identity', sizeBytes: rawSizeBytes };
+  }
+
+  try {
+    const serializedBytes = new TextEncoder().encode(JSON.stringify(data));
+    const compressedStream = new Blob([serializedBytes])
+      .stream()
+      .pipeThrough(new CompressionStream('gzip'));
+    const compressedData = await new Response(compressedStream).arrayBuffer();
+    if (compressedData.byteLength >= rawSizeBytes) {
+      return { data, storageEncoding: 'identity', sizeBytes: rawSizeBytes };
+    }
+
+    return {
+      compressedData,
+      storageEncoding: 'gzip-json',
+      sizeBytes: compressedData.byteLength,
+    };
+  } catch {
+    return { data, storageEncoding: 'identity', sizeBytes: rawSizeBytes };
+  }
+}
+
+async function restoreStoredContent(
+  record: StoredVtkContent,
+): Promise<ResultFieldTimestepContentResponse | null> {
+  if (record.storageEncoding !== 'gzip-json') return record.data ?? null;
+  if (!record.compressedData || !canUseGzipStreams()) return null;
+
+  try {
+    const decompressedStream = new Blob([record.compressedData])
+      .stream()
+      .pipeThrough(new DecompressionStream('gzip'));
+    const serialized = await new Response(decompressedStream).text();
+    return JSON.parse(serialized) as ResultFieldTimestepContentResponse;
+  } catch {
+    return null;
+  }
 }
 
 function openDatabase(): Promise<IDBDatabase> {
@@ -210,6 +269,8 @@ export class VtkIndexedDbCache {
 
   private requestedMaxByteSize = VTK_INDEXED_DB_DEFAULT_BUDGET_BYTES;
 
+  private compressionMode: VtkCacheCompressionMode = DEFAULT_VTK_CACHE_COMPRESSION_MODE;
+
   private stats: VtkIndexedDbCacheStats = {
     available: typeof indexedDB !== 'undefined',
     ready: false,
@@ -219,8 +280,12 @@ export class VtkIndexedDbCache {
     capacityReached: false,
   };
 
-  constructor(maxByteSize = VTK_INDEXED_DB_DEFAULT_BUDGET_BYTES) {
+  constructor(
+    maxByteSize = VTK_INDEXED_DB_DEFAULT_BUDGET_BYTES,
+    compressionMode: VtkCacheCompressionMode = DEFAULT_VTK_CACHE_COMPRESSION_MODE,
+  ) {
     this.requestedMaxByteSize = Math.max(1, Math.trunc(maxByteSize));
+    this.compressionMode = compressionMode;
     this.stats = {
       ...this.stats,
       maxByteSize: this.requestedMaxByteSize,
@@ -264,29 +329,32 @@ export class VtkIndexedDbCache {
     this.writeChain = operation.then(() => undefined, () => undefined);
   }
 
+  setCompressionMode(compressionMode: VtkCacheCompressionMode): void {
+    this.compressionMode = compressionMode;
+  }
+
   async get(key: string): Promise<ResultFieldTimestepContentResponse | null> {
     const database = await this.getDatabase();
     if (!database) return null;
 
-    let data: ResultFieldTimestepContentResponse | null = null;
+    let record: StoredVtkContent | null = null;
     try {
       const transaction = database.transaction(CONTENT_STORE_NAME, 'readwrite');
       const store = transaction.objectStore(CONTENT_STORE_NAME);
-      const record = await requestToPromise(
+      record = await requestToPromise(
         store.get(key),
-      ) as StoredVtkContent | undefined;
+      ) as StoredVtkContent | undefined ?? null;
       if (!record) return null;
-
-      data = record.data;
       store.put({
         ...record,
         lastAccessedAt: Date.now(),
       } satisfies StoredVtkContent);
       await transactionToPromise(transaction);
-      return data;
     } catch {
-      return data;
+      return record ? restoreStoredContent(record) : null;
     }
+
+    return restoreStoredContent(record);
   }
 
   touch(key: string): Promise<void> {
@@ -331,7 +399,12 @@ export class VtkIndexedDbCache {
   ): Promise<boolean> {
     let didStore = false;
     const write = async () => {
-      didStore = await this.putSerialized(key, data, sizeBytes);
+      const storedContent = await compressContentForStorage(
+        data,
+        Math.max(0, Math.trunc(sizeBytes)),
+        this.compressionMode,
+      );
+      didStore = await this.putSerialized(key, storedContent);
     };
     const operation = this.writeChain.then(write, write);
     this.writeChain = operation.then(() => undefined, () => undefined);
@@ -450,13 +523,15 @@ export class VtkIndexedDbCache {
 
   private async putSerialized(
     key: string,
-    data: ResultFieldTimestepContentResponse,
-    sizeBytes: number,
+    storedContent: Pick<
+      StoredVtkContent,
+      'data' | 'compressedData' | 'storageEncoding' | 'sizeBytes'
+    >,
   ): Promise<boolean> {
     const database = await this.getDatabase();
     if (!database) return false;
 
-    const normalizedSize = Math.max(0, Math.trunc(sizeBytes));
+    const normalizedSize = Math.max(0, Math.trunc(storedContent.sizeBytes));
     try {
       const transaction = database.transaction(
         [CONTENT_STORE_NAME, METADATA_STORE_NAME],
@@ -513,7 +588,7 @@ export class VtkIndexedDbCache {
       const now = Date.now();
       store.put({
         key,
-        data,
+        ...storedContent,
         sizeBytes: normalizedSize,
         storedAt: now,
         lastAccessedAt: now,
