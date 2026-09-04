@@ -64,11 +64,11 @@ export const WORKBENCH_TUTORIAL_STEPS: TutorialStep[] = [
   },
   {
     target: 'results',
-    titleKey: 'simulation2.help.tutorial.stepRunTabTitle',
-    bodyKey: 'simulation2.help.tutorial.stepRunTabBody',
+    titleKey: 'simulation2.help.tutorial.stepResultsTitle',
+    bodyKey: 'simulation2.help.tutorial.stepResultsBody',
     detailKeys: [
-      'simulation2.help.tutorial.stepRunTabDetail1',
-      'simulation2.help.tutorial.stepRunTabDetail2',
+      'simulation2.help.tutorial.stepResultsDetail1',
+      'simulation2.help.tutorial.stepResultsDetail2',
     ],
   },
   {

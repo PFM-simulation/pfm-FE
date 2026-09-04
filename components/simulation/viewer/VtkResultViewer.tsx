@@ -4,10 +4,11 @@ import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef,
 import { createPortal } from 'react-dom';
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   Clock3,
   Crosshair,
   Download,
-  HelpCircle,
   LineChart,
   Loader2,
   Lock,
@@ -25,6 +26,7 @@ import {
   SlidersHorizontal,
   Trash2,
   Unlock,
+  Wrench,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -32,18 +34,10 @@ import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { CustomFieldSelector } from '@/components/simulation/viewer/CustomFieldSelector';
 import { Button, type ButtonProps } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
-import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import { isActiveJobStatus, type JobStatus } from '@/lib/api/jobs';
@@ -52,8 +46,14 @@ import { cn } from '@/lib/utils';
 import { useMobileWorkbenchPresentation } from '../workbench/useMobileWorkbenchPresentation';
 import { VtkViewerToolbar } from './VtkViewerToolbar';
 import { ProfileResolutionControl } from './ProfileResolutionControl';
+import { VtkProbeCursorPreview } from './VtkProbeCursorPreview';
+import {
+  VtkProfileCursorGuide,
+  type VtkProfileCursorGuideStage,
+} from './VtkProfileCursorGuide';
 import { VtkScalarBarInteractionOverlay } from './VtkScalarBarInteractionOverlay';
 import { VtkTimestepTimeline } from './VtkTimestepTimeline';
+import { VtkToolHelpPreview } from './VtkToolHelpPreview';
 import {
   VtkTimestepLoadingOverlay,
   shouldShowVtkTimestepLoadingOverlay,
@@ -86,6 +86,7 @@ import {
   getVtkLineProfileSamplingMethod,
   getScalarArray,
   mergeScalarRanges,
+  prepareNearestPointLookup,
   sampleLineProfile,
   selectTimeAnalysisTimesteps,
   type CachedVtkModel,
@@ -110,6 +111,7 @@ import {
   DEFAULT_CUSTOM_COLOR_STOPS,
   DEFAULT_VTK_COLOR_LEGEND_LAYOUT,
   DEFAULT_VTK_COLOR_MAP_ID,
+  DEFAULT_VTK_SCALAR_BAR_TEXT_SETTINGS,
   VTK_COLOR_MAP_TEMPLATES,
   buildCustomColorMap,
   getResponsiveColorLegendLayout,
@@ -122,6 +124,7 @@ import {
   type VtkColorLegendLayout,
   type VtkColorLegendViewport,
   type VtkColorStopInput,
+  type VtkScalarBarTextSettings,
 } from './vtkColorMaps';
 import {
   buildRectilinearPointCloud,
@@ -151,6 +154,7 @@ import {
   installVtkViewerInteractionController,
   type VtkMouseInteractionMode,
   type VtkTouchGestureInteractor,
+  type VtkViewerInteractionController,
 } from './vtkMobileGestureController';
 import {
   buildVtkGroundPlaneDefinition,
@@ -167,7 +171,12 @@ import {
   type VtkRenderResolutionScale,
 } from './vtkRenderingPreferences';
 
-const DEFAULT_VIEWER_BACKGROUND_COLOR = '#ffffff';
+const DEFAULT_VIEWER_BACKGROUND_COLOR = '#f3f4f6';
+const DEFAULT_VIEWER_BACKGROUND_RGB: [number, number, number] = [
+  243 / 255,
+  244 / 255,
+  246 / 255,
+];
 const VTK_VIEWER_MODEL_CACHE_LIMIT = 32;
 const VTK_VIEWPORT_FIT_PADDING = 1.02;
 const DEFAULT_PROFILE_LINE_COLOR = '#f97316';
@@ -245,16 +254,15 @@ const VTK_TOOL_HELP_CONTENT: Record<VtkToolHelpId, {
       'Auto Current는 현재 timestep의 scalar 최솟값과 최댓값을 사용합니다.',
       'Cached Global은 현재 캐시된 timestep window의 scalar 범위를 합쳐 사용합니다.',
       'Manual은 Min과 Max를 직접 입력한 뒤 Apply를 눌러 적용합니다.',
-      'Lock 2D View를 켜면 확대/이동은 유지하고 회전은 x-z 평면의 Y축 기준 회전으로 제한합니다.',
     ],
     note: 'Manual range는 Min이 Max보다 작아야 적용됩니다.',
   },
   probe: {
     title: 'Probe 사용법',
-    description: '뷰어에서 클릭한 위치와 가장 가까운 좌표의 값을 확인합니다.',
+    description: '포인터 위치의 값을 미리 보고 클릭한 좌표를 확정합니다.',
     steps: [
-      '뷰어 canvas를 클릭하면 x-z 평면 기준으로 가장 가까운 내부 point를 찾습니다.',
-      '화면에는 x/y/z 좌표, i/j/k grid 좌표와 선택 scalar 값을 표시합니다.',
+      '뷰어 canvas에 포인터를 올리면 crosshair와 함께 현재 view plane에서 가장 가까운 point의 좌표와 선택 scalar 값을 미리 보여줍니다.',
+      '원하는 point를 클릭하면 우측 panel에 x/y/z 좌표와 i/j/k grid 좌표를 확정해 표시합니다.',
       '같은 point에 포함된 다른 scalar 배열 값도 함께 표시됩니다.',
       'Probe CSV 버튼으로 마지막 probe 결과를 내려받을 수 있습니다.',
     ],
@@ -263,7 +271,8 @@ const VTK_TOOL_HELP_CONTENT: Record<VtkToolHelpId, {
     title: 'Profile 사용법',
     description: '두 지점 사이의 scalar 변화를 선 형태로 샘플링합니다.',
     steps: [
-      'Line Profile Mode를 켠 뒤 뷰어에서 시작점과 끝점을 차례로 클릭합니다.',
+      '데스크톱에서는 Profile 탭을 연 뒤 뷰어 위에서 1번 키로 시작점, 2번 키로 끝점을 지정합니다. 모바일에서는 뷰어를 차례로 탭합니다.',
+      '시작점을 지정하면 포인터까지 이어지는 선분 미리보기가 표시되며, 2번 키를 누르면 현재 위치를 끝점으로 확정합니다.',
       'line 색상과 모양을 선택하면 뷰어에서 두 지점을 잇는 선분 표시가 즉시 바뀝니다.',
       'Sampling pattern은 ParaView Plot Over Line처럼 Uniform, Cell Boundaries, Segment Centers 중에서 선택합니다.',
       'Uniform의 Resolution은 선분 구간 수이며 sample points는 Resolution + 1입니다. 나머지 pattern은 격자 교차점에서 sample 수를 자동 결정합니다.',
@@ -327,16 +336,15 @@ const VTK_TOOL_HELP_CONTENT_EN: typeof VTK_TOOL_HELP_CONTENT = {
       'Auto Current uses the scalar minimum and maximum from the current timestep.',
       'Cached Global combines scalar ranges from the currently cached timestep window.',
       'Manual applies the range after you enter Min and Max and press Apply.',
-      'Lock 2D View keeps zoom and pan, and limits rotation around the Y-axis on the x-z plane.',
     ],
     note: 'Manual range is applied only when Min is less than Max.',
   },
   probe: {
     title: 'How to use Probe',
-    description: 'Inspect the value at the coordinate nearest to the point clicked in the viewer.',
+    description: 'Preview values under the pointer and confirm a coordinate with a click.',
     steps: [
-      'Click the viewer canvas to find the nearest internal point on the x-z plane.',
-      'The panel shows x/y/z coordinates, i/j/k grid coordinates, and the selected scalar value.',
+      'Hover the viewer canvas to preview the nearest point coordinates and selected scalar value beside the crosshair.',
+      'Click the desired point to keep its x/y/z and i/j/k grid coordinates in the right panel.',
       'Values from other scalar arrays at the same point are shown together.',
       'Use Probe CSV to download the latest probe result.',
     ],
@@ -345,7 +353,8 @@ const VTK_TOOL_HELP_CONTENT_EN: typeof VTK_TOOL_HELP_CONTENT = {
     title: 'How to use Profile',
     description: 'Samples scalar changes between two points as a line profile.',
     steps: [
-      'Enable Line Profile Mode, then click the start and end points in the viewer.',
+      'On desktop, open Profile and point at the viewer: press 1 for the start and 2 for the end. On mobile, tap the viewer twice.',
+      'After setting the start, a live segment follows the pointer. Press 2 to commit the current location as the end.',
       'Changing the line color or style immediately updates the segment shown in the viewer.',
       'Choose Uniform, Cell Boundaries, or Segment Centers, matching the sampling patterns in ParaView Plot Over Line.',
       'For Uniform, Resolution is the segment count and sample points equal Resolution plus one. The other patterns derive their sample count from grid intersections.',
@@ -424,8 +433,20 @@ interface EditableVtkColorStop extends VtkColorStopInput {
   id: string;
 }
 
+interface VtkPointerPosition {
+  clientX: number;
+  clientY: number;
+}
+
+interface VtkViewerPointerCandidate {
+  model: VtkRectilinearPointCloud;
+  pointId: number;
+  coordinate: [number, number, number];
+}
+
 interface VtkScene {
   genericRenderWindow: VtkGenericRenderWindowInstance;
+  interactionController: VtkViewerInteractionController;
   mapper: VtkMapperInstance;
   actor: VtkActorInstance;
   initialGridMapper: VtkMapperInstance;
@@ -773,18 +794,25 @@ function createProfileLineSegments(style: VtkProfileLineStyle): Array<[number, n
   });
 }
 
+function hasDistinctProfileCoordinates(
+  start: [number, number, number] | null,
+  end: [number, number, number] | null,
+): boolean {
+  if (!start || !end) return false;
+  return Math.hypot(
+    end[0] - start[0],
+    end[1] - start[1],
+    end[2] - start[2],
+  ) > Number.EPSILON;
+}
+
 function createProfileLinePolyData(
   start: [number, number, number],
   end: [number, number, number],
   style: VtkProfileLineStyle,
   runtime: VtkRuntime,
 ): VtkPolyDataInstance | null {
-  const distance = Math.hypot(
-    end[0] - start[0],
-    end[1] - start[1],
-    end[2] - start[2],
-  );
-  if (distance <= Number.EPSILON) return null;
+  if (!hasDistinctProfileCoordinates(start, end)) return null;
 
   const pointValues: number[] = [];
   const lineCellValues: number[] = [];
@@ -814,7 +842,7 @@ function toFiniteVector3(values: number[] | null | undefined): [number, number, 
 }
 
 function getCanvasDisplayPosition(
-  event: React.MouseEvent<HTMLDivElement>,
+  event: VtkPointerPosition,
   apiSpecificRenderWindow: VtkApiSpecificRenderWindowInstance,
   container: HTMLDivElement,
 ): { x: number; y: number } | null {
@@ -836,7 +864,7 @@ function getCanvasDisplayPosition(
 }
 
 function projectPointerToViewPlaneBounds(
-  event: React.MouseEvent<HTMLDivElement>,
+  event: VtkPointerPosition,
   bounds: [number, number, number, number, number, number],
   container: HTMLDivElement,
   viewPlane: VtkGridViewPlane,
@@ -885,7 +913,7 @@ function intersectLineWithViewPlane(
 }
 
 function projectPointerToCurrentViewPlane(
-  event: React.MouseEvent<HTMLDivElement>,
+  event: VtkPointerPosition,
   scene: VtkScene,
   model: VtkRectilinearPointCloud,
   container: HTMLDivElement,
@@ -1012,27 +1040,80 @@ function generateScalarBarTicks(helper: VtkScalarBarTickHelper) {
   helper.setTickStrings(ticks.map(tick => tick.valueLabel));
 }
 
-function getScalarBarFontColor(backgroundColor: string): 'black' | 'white' {
-  const [red, green, blue] = parseHexColorToNormalizedRgb(backgroundColor, [1, 1, 1]);
+function getScalarBarFontColor(backgroundColor: string): '#000000' | '#ffffff' {
+  const [red, green, blue] = parseHexColorToNormalizedRgb(
+    backgroundColor,
+    DEFAULT_VIEWER_BACKGROUND_RGB,
+  );
   const luminance = (0.2126 * red) + (0.7152 * green) + (0.0722 * blue);
-  return luminance >= 0.58 ? 'black' : 'white';
+  return luminance >= 0.58 ? '#000000' : '#ffffff';
+}
+
+function syncProfileLineActor(
+  scene: VtkScene,
+  polyDataReference: { current: VtkPolyDataInstance | null },
+  start: [number, number, number] | null,
+  end: [number, number, number] | null,
+  style: VtkProfileLineStyle,
+  color: string,
+): boolean {
+  const nextPolyData = start && end
+    ? createProfileLinePolyData(start, end, style, scene.runtime)
+    : null;
+
+  polyDataReference.current?.delete?.();
+  polyDataReference.current = nextPolyData;
+
+  if (!nextPolyData) {
+    removeProfileLineFromScene(scene);
+    return false;
+  }
+
+  scene.profileLineMapper.setInputData(nextPolyData);
+  scene.profileLineMapper.setScalarVisibility(false);
+  applyProfileLineStyleToActor(scene.profileLineActor, color);
+
+  if (!scene.profileLineActorAdded) {
+    scene.genericRenderWindow.getRenderer().addActor(scene.profileLineActor);
+    scene.profileLineActorAdded = true;
+  }
+
+  return true;
+}
+
+function isProfileShortcutBlockedTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.matches(
+    'input, textarea, select, button, a[href], [contenteditable]:not([contenteditable="false"])',
+  ) || target.closest([
+    '[role="dialog"]',
+    '[role="alertdialog"]',
+    '[role="button"]',
+    '[role="link"]',
+    '[role="combobox"]',
+    '[role="menuitem"]',
+    '[role="option"]',
+    '[role="slider"]',
+    '[role="spinbutton"]',
+  ].join(', ')) !== null;
 }
 
 function applyScalarBarTextStyle(
   scalarBarActor: VtkScalarBarActorInstance,
   backgroundColor: string,
   viewport: VtkColorLegendViewport | null,
+  settings: VtkScalarBarTextSettings,
 ) {
-  const fontColor = getScalarBarFontColor(backgroundColor);
-  const textMetrics = getResponsiveScalarBarTextMetrics(viewport);
+  const automaticFontColor = getScalarBarFontColor(backgroundColor);
+  const textMetrics = getResponsiveScalarBarTextMetrics(viewport, settings);
   scalarBarActor.setAxisTextStyle({
-    fontColor,
+    fontColor: settings.fieldNameFontColor ?? automaticFontColor,
     fontFamily: 'sans-serif',
     fontSize: textMetrics.axisFontSize,
     fontStyle: 'normal',
   });
   scalarBarActor.setTickTextStyle({
-    fontColor,
+    fontColor: settings.valueFontColor ?? automaticFontColor,
     fontFamily: 'monospace',
     fontSize: textMetrics.tickFontSize,
     fontStyle: 'normal',
@@ -1072,6 +1153,7 @@ function configureScalarBarActor(
   backgroundColor: string,
   layout: VtkColorLegendLayout,
   viewport: VtkColorLegendViewport | null,
+  textSettings: VtkScalarBarTextSettings,
 ) {
   scalarBarActor.setOrientationToVertical();
   scalarBarActor.setAxisTitlePixelOffset(6);
@@ -1082,7 +1164,7 @@ function configureScalarBarActor(
   scalarBarActor.setDrawBelowRangeSwatch(false);
   scalarBarActor.setDrawAboveRangeSwatch(false);
   applyScalarBarLayout(scalarBarActor, layout);
-  applyScalarBarTextStyle(scalarBarActor, backgroundColor, viewport);
+  applyScalarBarTextStyle(scalarBarActor, backgroundColor, viewport, textSettings);
   scalarBarActor.setVisibility(false);
 }
 
@@ -1237,7 +1319,12 @@ function constrainCameraToViewPlaneAxis(
 ) {
   const bounds = renderer.computeVisiblePropBounds();
   const camera = renderer.getActiveCamera();
-  const focalPoint = camera.getFocalPoint();
+  const currentFocalPoint = camera.getFocalPoint();
+  const focalPoint: [number, number, number] = currentFocalPoint.every(Number.isFinite)
+    ? [...currentFocalPoint]
+    : isValidBounds(bounds)
+      ? getGridBoundsCenter(bounds)
+      : [0, 0, 0];
   const position = camera.getPosition();
   const distance = Math.hypot(
     position[0] - focalPoint[0],
@@ -2370,61 +2457,6 @@ function TimeSeriesValueTable<TRow extends { timestep: number }>({
   );
 }
 
-function ToolHelpButton({
-  helpId,
-  label,
-  onOpen,
-}: {
-  helpId: VtkToolHelpId;
-  label: string;
-  onOpen: (helpId: VtkToolHelpId) => void;
-}) {
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      className="h-8 w-8 rounded-[var(--pfm-radius-control,8px)] text-[var(--pfm-text-muted,#5d6b7c)] hover:bg-[var(--pfm-primary-soft,#e7f1fb)] hover:text-primary [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-      title={`${label} 도움말`}
-      aria-label={`${label} 도움말`}
-      onClick={() => onOpen(helpId)}
-    >
-      <HelpCircle className="h-3.5 w-3.5" />
-    </Button>
-  );
-}
-
-function AnalysisToolHeader({
-  helpId,
-  label,
-  onOpen,
-}: {
-  helpId: VtkToolHelpId;
-  label: string;
-  onOpen: (helpId: VtkToolHelpId) => void;
-}) {
-  const { t } = useOptionalLanguage();
-  const toolDefinition = VTK_ANALYSIS_TOOL_TABS.find(tool => tool.value === helpId);
-  const ToolIcon = toolDefinition?.icon ?? Sigma;
-
-  return (
-    <div className="mb-3 flex min-h-11 items-center justify-between gap-3 border-b-2 border-slate-300 bg-gradient-to-b from-slate-50 to-slate-100/80 px-2.5 py-2">
-      <div className="flex min-w-0 items-center gap-2.5">
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] border border-slate-300 bg-white text-slate-600 shadow-sm">
-          <ToolIcon className="h-3.5 w-3.5" aria-hidden="true" />
-        </span>
-        <div className="min-w-0">
-          <span className="block truncate text-sm font-semibold leading-4 text-slate-900">{label}</span>
-          <span className="block text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-            {t('simulation2.vtk.analysisProperties')}
-          </span>
-        </div>
-      </div>
-      <ToolHelpButton helpId={helpId} label={label} onOpen={onOpen} />
-    </div>
-  );
-}
-
 function AnalysisPanelSection({
   title,
   description,
@@ -2571,6 +2603,83 @@ function CameraMouseInteractionControls({
           {control.icon}
         </Button>
       ))}
+    </div>
+  );
+}
+
+function AnalysisToolShortcuts({
+  activeTool,
+  onToolChange,
+}: {
+  activeTool: VtkToolHelpId;
+  onToolChange: (tool: VtkToolHelpId) => void;
+}) {
+  const { t } = useOptionalLanguage();
+  const [isExpanded, setIsExpanded] = useState(false);
+  const shortcutListId = useId();
+  const disclosureLabel = isExpanded
+    ? t('simulation2.vtk.collapseAnalysisShortcuts')
+    : t('simulation2.vtk.expandAnalysisShortcuts');
+
+  return (
+    <div
+      className="pointer-events-auto flex flex-col items-end gap-1"
+      data-vtk-analysis-shortcuts={isExpanded ? 'expanded' : 'collapsed'}
+    >
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="h-8 gap-2 rounded-md border border-white/15 bg-slate-950/70 px-2 text-white/90 shadow-sm backdrop-blur hover:bg-slate-900/80 hover:text-white"
+        title={disclosureLabel}
+        aria-label={disclosureLabel}
+        aria-controls={shortcutListId}
+        aria-expanded={isExpanded}
+        onClick={() => setIsExpanded(expanded => !expanded)}
+      >
+        <Wrench className="h-4 w-4" aria-hidden="true" />
+        {isExpanded ? (
+          <ChevronUp className="h-4 w-4" aria-hidden="true" />
+        ) : (
+          <ChevronDown className="h-4 w-4" aria-hidden="true" />
+        )}
+      </Button>
+
+      {isExpanded ? (
+        <div
+          id={shortcutListId}
+          role="toolbar"
+          aria-label={t('simulation2.vtk.analysisShortcuts')}
+          aria-orientation="vertical"
+          className="flex flex-col gap-1 rounded-[var(--pfm-radius-control,8px)] border border-white/15 bg-slate-950/70 p-1 text-white/90 shadow-sm backdrop-blur"
+        >
+          {VTK_ANALYSIS_TOOL_TABS.map(tool => {
+            const ToolIcon = tool.icon;
+            const label = t(tool.labelKey);
+            const isActive = activeTool === tool.value;
+
+            return (
+              <Button
+                key={tool.value}
+                type="button"
+                variant="ghost"
+                size="icon"
+                className={cn(
+                  'h-8 w-8 rounded-md p-0 text-white/90 hover:bg-white/15 hover:text-white md:h-8 md:w-8',
+                  isActive && 'bg-white/20 text-white ring-1 ring-inset ring-white/30 hover:bg-white/25',
+                )}
+                title={label}
+                aria-label={label}
+                aria-pressed={isActive}
+                data-vtk-analysis-shortcut={tool.value}
+                onClick={() => onToolChange(tool.value)}
+              >
+                <ToolIcon className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            );
+          })}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -2769,44 +2878,6 @@ function scheduleWebGpuPipelineSettleRender(
   });
 }
 
-function VtkToolHelpDialog({
-  helpId,
-  onOpenChange,
-}: {
-  helpId: VtkToolHelpId | null;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const { language } = useOptionalLanguage();
-  const helpContent = helpId
-    ? (language === 'en' ? VTK_TOOL_HELP_CONTENT_EN : VTK_TOOL_HELP_CONTENT)[helpId]
-    : null;
-
-  return (
-    <Dialog open={helpId !== null} onOpenChange={onOpenChange}>
-      {helpContent ? (
-        <DialogContent className="max-h-[86vh] overflow-y-auto sm:max-w-[520px]">
-          <DialogHeader>
-            <DialogTitle>{helpContent.title}</DialogTitle>
-            <DialogDescription>{helpContent.description}</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3 text-sm leading-6">
-            <ol className="list-decimal space-y-2 pl-5">
-              {helpContent.steps.map(step => (
-                <li key={step}>{step}</li>
-              ))}
-            </ol>
-            {helpContent.note ? (
-              <p className="rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-                {helpContent.note}
-              </p>
-            ) : null}
-          </div>
-        </DialogContent>
-      ) : null}
-    </Dialog>
-  );
-}
-
 export function VtkResultViewer({
   resultId,
   jobStatus,
@@ -2835,7 +2906,7 @@ export function VtkResultViewer({
   showViewerChrome = true,
   fillContainer = false,
 }: VtkResultViewerProps) {
-  const { t } = useOptionalLanguage();
+  const { language, t } = useOptionalLanguage();
   const formControlIdPrefix = useId();
   const scalarBarDescriptionId = `${formControlIdPrefix}-scalar-bar-description`;
   const scalarBarInteractionDescriptionId = `${formControlIdPrefix}-scalar-bar-interaction-description`;
@@ -2844,6 +2915,18 @@ export function VtkResultViewer({
   const activePolyDataRef = useRef<VtkPolyDataInstance | null>(null);
   const activeInitialGroundPlaneSourceRef = useRef<VtkPlaneSourceInstance | null>(null);
   const activeProfileLinePolyDataRef = useRef<VtkPolyDataInstance | null>(null);
+  const probeCursorPreviewRef = useRef<HTMLDivElement | null>(null);
+  const pendingProbePointerRef = useRef<VtkPointerPosition | null>(null);
+  const probePointerFrameRef = useRef<number | null>(null);
+  const profileCursorGuideRef = useRef<HTMLDivElement | null>(null);
+  const profilePointerCandidateRef = useRef<VtkViewerPointerCandidate | null>(null);
+  const pendingProfilePointerRef = useRef<VtkPointerPosition | null>(null);
+  const profilePointerFrameRef = useRef<number | null>(null);
+  const lastViewerPointerTypeRef = useRef<string | null>(null);
+  const lineStartPointIdRef = useRef<number | null>(null);
+  const lineEndPointIdRef = useRef<number | null>(null);
+  const lineStartCoordinateRef = useRef<[number, number, number] | null>(null);
+  const lineEndCoordinateRef = useRef<[number, number, number] | null>(null);
   const activeLookupTableRef = useRef<VtkColorTransferFunctionInstance | null>(null);
   const appliedColorMapStateRef = useRef<{
     model: VtkRectilinearPointCloud;
@@ -2870,6 +2953,7 @@ export function VtkResultViewer({
   const selectedRenderModeRef = useRef<VtkRenderMode>(DEFAULT_VTK_RENDER_MODE);
   const cameraAxisFrameRef = useRef<number | null>(null);
   const scalarBarLayoutRef = useRef(DEFAULT_VTK_COLOR_LEGEND_LAYOUT);
+  const scalarBarTextSettingsRef = useRef(DEFAULT_VTK_SCALAR_BAR_TEXT_SETTINGS);
   const renderResolutionScaleRef = useRef(renderResolutionScale);
   const viewerModelCacheRef = useRef<Map<string, VtkViewerModelCacheEntry>>(new Map());
   const [draftTimestep, setDraftTimestep] = useState<number | null>(null);
@@ -2883,10 +2967,12 @@ export function VtkResultViewer({
   const [readyScene, setReadyScene] = useState<VtkScene | null>(null);
   const [selectedRenderMode, setSelectedRenderMode] = useState<VtkRenderMode>(DEFAULT_VTK_RENDER_MODE);
   const [viewerBackgroundColor, setViewerBackgroundColor] = useState(DEFAULT_VIEWER_BACKGROUND_COLOR);
-  const [activeToolHelp, setActiveToolHelp] = useState<VtkToolHelpId | null>(null);
   const [activeAnalysisTool, setActiveAnalysisTool] = useState<VtkToolHelpId>('colorMap');
   const [selectedColorMapId, setSelectedColorMapId] = useState(DEFAULT_VTK_COLOR_MAP_ID);
   const [scalarBarLayout, setScalarBarLayout] = useState(DEFAULT_VTK_COLOR_LEGEND_LAYOUT);
+  const [scalarBarTextSettings, setScalarBarTextSettings] = useState(
+    DEFAULT_VTK_SCALAR_BAR_TEXT_SETTINGS,
+  );
   const [scalarBarViewport, setScalarBarViewport] = useState<VtkColorLegendViewport | null>(null);
   const [customColorStops, setCustomColorStops] = useState<EditableVtkColorStop[]>(() => (
     createDefaultEditableColorStops()
@@ -2898,9 +2984,12 @@ export function VtkResultViewer({
   const [lock2dView, setLock2dView] = useState(true);
   const [mouseInteractionMode, setMouseInteractionMode] = useState<VtkMouseInteractionMode>('pan');
   const [selectedPointId, setSelectedPointId] = useState<number | null>(null);
-  const [lineProfileMode, setLineProfileMode] = useState(false);
+  const [probePreviewPointId, setProbePreviewPointId] = useState<number | null>(null);
+  const [isProbePointerInside, setIsProbePointerInside] = useState(false);
   const [lineStartPointId, setLineStartPointId] = useState<number | null>(null);
   const [lineEndPointId, setLineEndPointId] = useState<number | null>(null);
+  const [isProfilePointerInside, setIsProfilePointerInside] = useState(false);
+  const [isProfilePreviewVisible, setIsProfilePreviewVisible] = useState(false);
   const [profileLineColor, setProfileLineColor] = useState(DEFAULT_PROFILE_LINE_COLOR);
   const [profileLineStyle, setProfileLineStyle] = useState<VtkProfileLineStyle>('solid');
   const [lineResolutionDraft, setLineResolutionDraft] = useState(String(VTK_PROFILE_DEFAULT_RESOLUTION));
@@ -2926,6 +3015,28 @@ export function VtkResultViewer({
   ) | null>(null);
   const [timeAnalysisRangeError, setTimeAnalysisRangeError] = useState<VtkTimeAnalysisRangeError | null>(null);
   const [analysisSeriesColors, setAnalysisSeriesColors] = useState<Record<string, string>>({});
+  const isProbeInteractionActive = activeAnalysisTool === 'probe';
+  const isProfileInteractionActive = activeAnalysisTool === 'profile';
+  const isPointerAnalysisToolActive = isProbeInteractionActive || isProfileInteractionActive;
+  const profileCursorGuideStage: VtkProfileCursorGuideStage = lineStartPointId === null
+    ? 'start'
+    : lineEndPointId === null
+      ? 'end'
+      : 'restart';
+  const profileInteractionStage = !isProfileInteractionActive
+    ? 'inactive'
+    : lineStartPointId === null
+      ? 'awaiting-start'
+      : lineEndPointId === null
+        ? 'awaiting-end'
+        : 'complete';
+  const profileLineState = !isProfileInteractionActive
+    ? 'hidden'
+    : isProfilePreviewVisible
+      ? 'preview'
+      : lineStartPointId !== null && lineEndPointId !== null
+        ? 'final'
+        : 'hidden';
   const responsiveScalarBarLayout = useMemo(
     () => getResponsiveColorLegendLayout(scalarBarLayout, scalarBarViewport),
     [scalarBarLayout, scalarBarViewport],
@@ -3020,6 +3131,9 @@ export function VtkResultViewer({
   lock2dViewRef.current = lock2dView;
   mouseInteractionModeRef.current = mouseInteractionMode;
   desktopMouseControlsEnabledRef.current = isMobilePresentation === false;
+  scalarBarTextSettingsRef.current = scalarBarTextSettings;
+  lineStartPointIdRef.current = lineStartPointId;
+  lineEndPointIdRef.current = lineEndPointId;
 
   useEffect(() => {
     onTimestepCatalogChangeRef.current?.(timesteps);
@@ -3226,6 +3340,33 @@ export function VtkResultViewer({
     };
   }, [cache.cachedContents, cache.currentTimestep, customFieldSpec, getOrBuildViewerModel]);
 
+  useEffect(() => {
+    if ((!isProfileInteractionActive && !isProbeInteractionActive) || !renderedModel) return undefined;
+    if (typeof window.requestIdleCallback !== 'function') return undefined;
+
+    let cancelled = false;
+    let idleCallbackId: number | null = null;
+
+    const prepareLookup = (deadline: IdleDeadline) => {
+      if (cancelled) return;
+      if (deadline.timeRemaining() < 16) {
+        idleCallbackId = window.requestIdleCallback(prepareLookup);
+        return;
+      }
+      try {
+        prepareNearestPointLookup(renderedModel);
+      } catch {
+        // The demand path remains available if an idle prewarm cannot allocate its cache.
+      }
+    };
+
+    idleCallbackId = window.requestIdleCallback(prepareLookup);
+    return () => {
+      cancelled = true;
+      if (idleCallbackId !== null) window.cancelIdleCallback(idleCallbackId);
+    };
+  }, [isProbeInteractionActive, isProfileInteractionActive, renderedModel]);
+
   const cachedAnalysisModels = useMemo<CachedVtkModel[]>(() => (
     scalarRangeMode === 'cached-global'
       ? cache.cachedContents
@@ -3423,6 +3564,19 @@ export function VtkResultViewer({
     ),
     [activeScalarName, cache.currentTimestep, renderedModel, selectedPointId],
   );
+  const pointProbePreview = useMemo(
+    () => (
+      renderedModel && probePreviewPointId !== null
+        ? buildPointProbeResult(
+            renderedModel,
+            probePreviewPointId,
+            cache.currentTimestep,
+            activeScalarName,
+          )
+        : null
+    ),
+    [activeScalarName, cache.currentTimestep, probePreviewPointId, renderedModel],
+  );
   const lineStartCoordinate = useMemo(
     () => (
       renderedModel && lineStartPointId !== null
@@ -3439,6 +3593,8 @@ export function VtkResultViewer({
     ),
     [lineEndPointId, renderedModel],
   );
+  lineStartCoordinateRef.current = lineStartCoordinate;
+  lineEndCoordinateRef.current = lineEndCoordinate;
   const lineProfileSamples = useMemo(
     () => sampleLineProfile(
       renderedModel,
@@ -3548,6 +3704,13 @@ export function VtkResultViewer({
     tool => tool.value === activeAnalysisTool,
   ) ?? VTK_ANALYSIS_TOOL_TABS[0];
   const ActiveAnalysisToolIcon = activeAnalysisToolDefinition.icon;
+  const activeAnalysisToolLabel = t(activeAnalysisToolDefinition.labelKey);
+  const activeAnalysisToolHelpContent = (
+    language === 'en' ? VTK_TOOL_HELP_CONTENT_EN : VTK_TOOL_HELP_CONTENT
+  )[activeAnalysisTool];
+  const activeAnalysisToolHelpLabel = t('simulation2.vtk.analysisToolHelpPreview')
+    .replace('{tool}', activeAnalysisToolLabel);
+  const analysisToolSelectId = `${formControlIdPrefix}-analysis-tool-select`;
   const shouldUseExternalToolLayout = preferExternalTools || !!toolsPortalElement;
   const toolSectionClass = 'pfm-vtk-tool-surface space-y-3 text-xs text-[var(--pfm-text,#132238)]';
   const customColorStopClass = 'space-y-2 rounded-[4px] border border-slate-300 bg-slate-50/70 p-2.5 shadow-inner';
@@ -3729,7 +3892,7 @@ export function VtkResultViewer({
           defaultViewAPI: renderingBackend,
         });
         genericRenderWindow.setContainer(container);
-        const uninstallViewerInteractions = installVtkViewerInteractionController(
+        const interactionController = installVtkViewerInteractionController(
           genericRenderWindow.getInteractor(),
           container,
           {
@@ -3776,6 +3939,7 @@ export function VtkResultViewer({
             initialScalarBarViewport,
           ),
           initialScalarBarViewport,
+          scalarBarTextSettingsRef.current,
         );
 
         const renderer = genericRenderWindow.getRenderer();
@@ -3784,6 +3948,7 @@ export function VtkResultViewer({
 
         const scene: VtkScene = {
           genericRenderWindow,
+          interactionController,
           mapper,
           actor,
           initialGridMapper,
@@ -3872,7 +4037,7 @@ export function VtkResultViewer({
           scalarBarActor.delete?.();
           activeLookupTableRef.current?.delete?.();
           activeLookupTableRef.current = null;
-          uninstallViewerInteractions();
+          interactionController.dispose();
           profileLineActor.delete?.();
           profileLineMapper.delete?.();
           initialGridActor.delete?.();
@@ -3940,12 +4105,20 @@ export function VtkResultViewer({
     if (!readyScene || !isVtkSceneActive(sceneRef, scene)) return;
 
     scene.genericRenderWindow.getRenderer().setBackground(
-      ...parseHexColorToNormalizedRgb(viewerBackgroundColor, [1, 1, 1]),
+      ...parseHexColorToNormalizedRgb(
+        viewerBackgroundColor,
+        DEFAULT_VIEWER_BACKGROUND_RGB,
+      ),
       1,
     );
-    applyScalarBarTextStyle(scene.scalarBarActor, viewerBackgroundColor, scalarBarViewport);
+    applyScalarBarTextStyle(
+      scene.scalarBarActor,
+      viewerBackgroundColor,
+      scalarBarViewport,
+      scalarBarTextSettings,
+    );
     renderActiveVtkScene(sceneRef, scene);
-  }, [readyScene, scalarBarViewport, viewerBackgroundColor]);
+  }, [readyScene, scalarBarTextSettings, scalarBarViewport, viewerBackgroundColor]);
 
   useEffect(() => {
     scalarBarLayoutRef.current = scalarBarLayout;
@@ -4123,48 +4296,33 @@ export function VtkResultViewer({
     const scene = sceneRef.current;
     if (!readyScene || !isVtkSceneActive(sceneRef, scene)) return;
 
-    if (!lineProfileMode || !lineStartCoordinate || !lineEndCoordinate) {
-      removeProfileLineFromScene(scene);
-      activeProfileLinePolyDataRef.current?.delete?.();
-      activeProfileLinePolyDataRef.current = null;
-      if (!renderActiveVtkScene(sceneRef, scene)) return;
-      scheduleCameraAxesUpdate();
-      return;
-    }
-
-    const polyData = createProfileLinePolyData(
-      lineStartCoordinate,
-      lineEndCoordinate,
+    const pointerCandidate = profilePointerCandidateRef.current;
+    const previewEndCoordinate = (
+      isProfilePointerInside
+      && lineEndCoordinate === null
+      && pointerCandidate?.model === renderedModel
+    ) ? pointerCandidate.coordinate : null;
+    const displayedEndCoordinate = lineEndCoordinate ?? previewEndCoordinate;
+    const hasRenderableLine = syncProfileLineActor(
+      scene,
+      activeProfileLinePolyDataRef,
+      isProfileInteractionActive ? lineStartCoordinate : null,
+      isProfileInteractionActive ? displayedEndCoordinate : null,
       profileLineStyle,
-      scene.runtime,
+      profileLineColor,
     );
-    activeProfileLinePolyDataRef.current?.delete?.();
-    activeProfileLinePolyDataRef.current = polyData;
-
-    if (!polyData) {
-      removeProfileLineFromScene(scene);
-      renderActiveVtkScene(sceneRef, scene);
-      scheduleCameraAxesUpdate();
-      return;
-    }
-
-    scene.profileLineMapper.setInputData(polyData);
-    scene.profileLineMapper.setScalarVisibility(false);
-    applyProfileLineStyleToActor(scene.profileLineActor, profileLineColor);
-
-    if (!scene.profileLineActorAdded) {
-      scene.genericRenderWindow.getRenderer().addActor(scene.profileLineActor);
-      scene.profileLineActorAdded = true;
-    }
+    setIsProfilePreviewVisible(hasRenderableLine && lineEndCoordinate === null);
 
     renderActiveVtkScene(sceneRef, scene);
     scheduleCameraAxesUpdate();
   }, [
+    isProfileInteractionActive,
+    isProfilePointerInside,
     lineEndCoordinate,
-    lineProfileMode,
     lineStartCoordinate,
     profileLineColor,
     profileLineStyle,
+    renderedModel,
     scheduleCameraAxesUpdate,
     readyScene,
   ]);
@@ -4192,20 +4350,28 @@ export function VtkResultViewer({
 
   const requestLockedViewPlane = useCallback(() => {
     window.requestAnimationFrame(() => {
-      if (lock2dView) {
+      if (lock2dViewRef.current) {
         applyLockedViewPlaneAxis();
       } else {
         updateCameraAxes();
       }
     });
-  }, [applyLockedViewPlaneAxis, lock2dView, updateCameraAxes]);
+  }, [applyLockedViewPlaneAxis, updateCameraAxes]);
 
   const handleLock2dViewChange = useCallback((checked: boolean) => {
+    lock2dViewRef.current = checked;
+    mouseInteractionModeRef.current = checked ? 'pan' : 'rotate';
     setLock2dView(checked);
     setMouseInteractionMode(checked ? 'pan' : 'rotate');
     if (!checked) return;
 
-    window.requestAnimationFrame(applyLockedViewPlaneAxis);
+    const scene = sceneRef.current;
+    if (isVtkSceneActive(sceneRef, scene)) {
+      scene.interactionController.reset();
+    }
+    window.requestAnimationFrame(() => {
+      if (lock2dViewRef.current) applyLockedViewPlaneAxis();
+    });
   }, [applyLockedViewPlaneAxis]);
 
   const handleMouseInteractionModeChange = useCallback((mode: VtkMouseInteractionMode) => {
@@ -4293,42 +4459,439 @@ export function VtkResultViewer({
     setTimeAnalysisRangeError(null);
   }, [timeAnalysisOwnerKey, timeAnalysisRangeDraft, timesteps]);
 
-  const handleViewerClick = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
-    if (event.shiftKey) return;
+  const positionPointerOverlay = useCallback((
+    pointer: VtkPointerPosition,
+    overlay: HTMLDivElement | null,
+  ) => {
+    const container = containerRef.current;
+    if (!container || !overlay) return;
 
+    const rect = container.getBoundingClientRect();
+    const localX = pointer.clientX - rect.left;
+    const localY = pointer.clientY - rect.top;
+    const margin = 8;
+    const pointerOffset = 14;
+    const overlayWidth = overlay.offsetWidth;
+    const overlayHeight = overlay.offsetHeight;
+    const preferredLeft = localX + pointerOffset;
+    const preferredTop = localY + pointerOffset;
+    const left = preferredLeft + overlayWidth <= rect.width - margin
+      ? preferredLeft
+      : localX - overlayWidth - pointerOffset;
+    const top = preferredTop + overlayHeight <= rect.height - margin
+      ? preferredTop
+      : localY - overlayHeight - pointerOffset;
+    const clampedLeft = Math.min(
+      Math.max(margin, left),
+      Math.max(margin, rect.width - overlayWidth - margin),
+    );
+    const clampedTop = Math.min(
+      Math.max(margin, top),
+      Math.max(margin, rect.height - overlayHeight - margin),
+    );
+
+    overlay.style.transform = `translate3d(${Math.round(clampedLeft)}px, ${Math.round(clampedTop)}px, 0)`;
+  }, []);
+
+  const resolveViewerPointerCandidate = useCallback((pointer: VtkPointerPosition) => {
     const container = containerRef.current;
     const scene = sceneRef.current;
-    if (!container || !renderedModel) return;
+    if (!container || !renderedModel) return null;
+
     const world = isVtkSceneActive(sceneRef, scene)
       ? projectPointerToCurrentViewPlane(
-        event,
+        pointer,
         scene,
         renderedModel,
         container,
         viewPlaneRef.current,
       )
       : projectPointerToViewPlaneBounds(
-        event,
+        pointer,
         renderedModel.bounds,
         container,
         viewPlaneRef.current,
       );
-    if (!world) return;
+    if (!world) return null;
+
     const nearest = findNearestPointId(renderedModel, world);
-    if (!nearest) return;
+    if (!nearest) return null;
 
-    setSelectedPointId(nearest.pointId);
-    if (!lineProfileMode) return;
+    return {
+      model: renderedModel,
+      pointId: nearest.pointId,
+      coordinate: getPointCoordinate(renderedModel, nearest.pointId),
+    } satisfies VtkViewerPointerCandidate;
+  }, [renderedModel]);
 
-    setLineStartPointId(currentStart => {
-      if (currentStart === null || lineEndPointId !== null) {
-        setLineEndPointId(null);
-        return nearest.pointId;
+  const restoreCommittedProfileLine = useCallback(() => {
+    const scene = sceneRef.current;
+    if (!isVtkSceneActive(sceneRef, scene)) return;
+
+    syncProfileLineActor(
+      scene,
+      activeProfileLinePolyDataRef,
+      isProfileInteractionActive ? lineStartCoordinateRef.current : null,
+      isProfileInteractionActive ? lineEndCoordinateRef.current : null,
+      profileLineStyle,
+      profileLineColor,
+    );
+    setIsProfilePreviewVisible(false);
+    renderActiveVtkScene(sceneRef, scene);
+    scheduleCameraAxesUpdate();
+  }, [
+    isProfileInteractionActive,
+    profileLineColor,
+    profileLineStyle,
+    scheduleCameraAxesUpdate,
+  ]);
+
+  const resetProfilePointerTracking = useCallback(() => {
+    if (profilePointerFrameRef.current !== null) {
+      window.cancelAnimationFrame(profilePointerFrameRef.current);
+      profilePointerFrameRef.current = null;
+    }
+    pendingProfilePointerRef.current = null;
+    profilePointerCandidateRef.current = null;
+    setIsProfilePointerInside(false);
+    setIsProfilePreviewVisible(false);
+  }, []);
+
+  const clearProfilePointerInteraction = useCallback((restoreCommittedLine: boolean) => {
+    resetProfilePointerTracking();
+    if (restoreCommittedLine) restoreCommittedProfileLine();
+  }, [resetProfilePointerTracking, restoreCommittedProfileLine]);
+
+  const flushPendingProfilePointerCandidate = useCallback(() => {
+    const pendingPointer = pendingProfilePointerRef.current;
+    if (!pendingPointer) return profilePointerCandidateRef.current;
+
+    if (profilePointerFrameRef.current !== null) {
+      window.cancelAnimationFrame(profilePointerFrameRef.current);
+      profilePointerFrameRef.current = null;
+    }
+    pendingProfilePointerRef.current = null;
+    const candidate = resolveViewerPointerCandidate(pendingPointer);
+    profilePointerCandidateRef.current = candidate;
+    return candidate;
+  }, [resolveViewerPointerCandidate]);
+
+  const scheduleProfilePointerCandidate = useCallback((pointer: VtkPointerPosition) => {
+    positionPointerOverlay(pointer, profileCursorGuideRef.current);
+    setIsProfilePointerInside(true);
+    pendingProfilePointerRef.current = pointer;
+    if (profilePointerFrameRef.current !== null) return;
+
+    profilePointerFrameRef.current = window.requestAnimationFrame(() => {
+      profilePointerFrameRef.current = null;
+      const pendingPointer = pendingProfilePointerRef.current;
+      if (!pendingPointer) return;
+      pendingProfilePointerRef.current = null;
+
+      const candidate = resolveViewerPointerCandidate(pendingPointer);
+      if (!candidate) {
+        profilePointerCandidateRef.current = null;
+        if (lineEndPointIdRef.current === null) restoreCommittedProfileLine();
+        return;
       }
-      setLineEndPointId(nearest.pointId);
-      return currentStart;
+
+      const previousCandidate = profilePointerCandidateRef.current;
+      profilePointerCandidateRef.current = candidate;
+      if (
+        previousCandidate?.model === candidate.model
+        && previousCandidate.pointId === candidate.pointId
+      ) return;
+      if (lineStartPointIdRef.current === null || lineEndPointIdRef.current !== null) return;
+
+      const scene = sceneRef.current;
+      if (!isVtkSceneActive(sceneRef, scene)) return;
+      const hasPreview = syncProfileLineActor(
+        scene,
+        activeProfileLinePolyDataRef,
+        lineStartCoordinateRef.current,
+        candidate.coordinate,
+        profileLineStyle,
+        profileLineColor,
+      );
+      setIsProfilePreviewVisible(hasPreview);
+      renderActiveVtkScene(sceneRef, scene);
+      scheduleCameraAxesUpdate();
     });
-  }, [lineEndPointId, lineProfileMode, renderedModel]);
+  }, [
+    positionPointerOverlay,
+    profileLineColor,
+    profileLineStyle,
+    resolveViewerPointerCandidate,
+    restoreCommittedProfileLine,
+    scheduleCameraAxesUpdate,
+  ]);
+
+  const resetProbePointerTracking = useCallback(() => {
+    if (probePointerFrameRef.current !== null) {
+      window.cancelAnimationFrame(probePointerFrameRef.current);
+      probePointerFrameRef.current = null;
+    }
+    pendingProbePointerRef.current = null;
+    setProbePreviewPointId(null);
+    setIsProbePointerInside(false);
+  }, []);
+
+  const scheduleProbePointerPreview = useCallback((pointer: VtkPointerPosition) => {
+    positionPointerOverlay(pointer, probeCursorPreviewRef.current);
+    setIsProbePointerInside(true);
+    pendingProbePointerRef.current = pointer;
+    if (probePointerFrameRef.current !== null) return;
+
+    probePointerFrameRef.current = window.requestAnimationFrame(() => {
+      probePointerFrameRef.current = null;
+      const pendingPointer = pendingProbePointerRef.current;
+      if (!pendingPointer) return;
+      pendingProbePointerRef.current = null;
+
+      const candidate = resolveViewerPointerCandidate(pendingPointer);
+      setProbePreviewPointId(currentPointId => (
+        currentPointId === candidate?.pointId ? currentPointId : candidate?.pointId ?? null
+      ));
+    });
+  }, [positionPointerOverlay, resolveViewerPointerCandidate]);
+
+  const handleViewerPointerMove = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    if (
+      !isPointerAnalysisToolActive
+      || isMobilePresentation !== false
+      || event.pointerType !== 'mouse'
+      || !renderedModel
+    ) return;
+
+    lastViewerPointerTypeRef.current = event.pointerType;
+    if (event.buttons !== 0) {
+      if (isProfileInteractionActive && (
+        profilePointerFrameRef.current !== null
+        || pendingProfilePointerRef.current !== null
+        || profilePointerCandidateRef.current !== null
+      )) clearProfilePointerInteraction(true);
+      if (isProbeInteractionActive) resetProbePointerTracking();
+      return;
+    }
+
+    event.currentTarget.focus({ preventScroll: true });
+    const pointer = { clientX: event.clientX, clientY: event.clientY };
+    if (isProfileInteractionActive) scheduleProfilePointerCandidate(pointer);
+    if (isProbeInteractionActive) scheduleProbePointerPreview(pointer);
+  }, [
+    clearProfilePointerInteraction,
+    isMobilePresentation,
+    isPointerAnalysisToolActive,
+    isProbeInteractionActive,
+    isProfileInteractionActive,
+    renderedModel,
+    resetProbePointerTracking,
+    scheduleProbePointerPreview,
+    scheduleProfilePointerCandidate,
+  ]);
+
+  const handleViewerPointerLeave = useCallback(() => {
+    clearProfilePointerInteraction(true);
+    resetProbePointerTracking();
+  }, [clearProfilePointerInteraction, resetProbePointerTracking]);
+
+  const handleViewerPointerDown = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    lastViewerPointerTypeRef.current = event.pointerType;
+    if (
+      isPointerAnalysisToolActive
+      && isMobilePresentation === false
+    ) {
+      if (isProfileInteractionActive) clearProfilePointerInteraction(true);
+      if (isProbeInteractionActive) resetProbePointerTracking();
+    }
+  }, [
+    clearProfilePointerInteraction,
+    isMobilePresentation,
+    isPointerAnalysisToolActive,
+    isProbeInteractionActive,
+    isProfileInteractionActive,
+    resetProbePointerTracking,
+  ]);
+
+  const handleViewerPointerUp = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    lastViewerPointerTypeRef.current = event.pointerType;
+    requestLockedViewPlane();
+    if (
+      isPointerAnalysisToolActive
+      && isMobilePresentation === false
+      && event.pointerType === 'mouse'
+    ) handleViewerPointerMove(event);
+  }, [
+    handleViewerPointerMove,
+    isMobilePresentation,
+    isPointerAnalysisToolActive,
+    requestLockedViewPlane,
+  ]);
+
+  const handleViewerWheel = useCallback((event: React.WheelEvent<HTMLDivElement>) => {
+    requestLockedViewPlane();
+    if (
+      !isPointerAnalysisToolActive
+      || isMobilePresentation !== false
+      || !renderedModel
+    ) return;
+
+    const pointer = { clientX: event.clientX, clientY: event.clientY };
+    if (isProfileInteractionActive) {
+      clearProfilePointerInteraction(true);
+      scheduleProfilePointerCandidate(pointer);
+    }
+    if (isProbeInteractionActive) {
+      resetProbePointerTracking();
+      scheduleProbePointerPreview(pointer);
+    }
+  }, [
+    clearProfilePointerInteraction,
+    isMobilePresentation,
+    isPointerAnalysisToolActive,
+    isProbeInteractionActive,
+    isProfileInteractionActive,
+    renderedModel,
+    requestLockedViewPlane,
+    resetProbePointerTracking,
+    scheduleProbePointerPreview,
+    scheduleProfilePointerCandidate,
+  ]);
+
+  const handleViewerClick = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
+    if (event.shiftKey) return;
+    const candidate = resolveViewerPointerCandidate(event);
+    if (!candidate) return;
+
+    if (isProbeInteractionActive) {
+      setSelectedPointId(candidate.pointId);
+      return;
+    }
+
+    const pointerType = lastViewerPointerTypeRef.current;
+    const usesTapProfileSelection = isMobilePresentation === true
+      || pointerType === 'touch'
+      || pointerType === 'pen';
+    if (!isProfileInteractionActive || !usesTapProfileSelection) return;
+
+    if (lineStartPointIdRef.current === null || lineEndPointIdRef.current !== null) {
+      lineStartPointIdRef.current = candidate.pointId;
+      lineEndPointIdRef.current = null;
+      lineStartCoordinateRef.current = candidate.coordinate;
+      lineEndCoordinateRef.current = null;
+      setLineStartPointId(candidate.pointId);
+      setLineEndPointId(null);
+      return;
+    }
+
+    if (!hasDistinctProfileCoordinates(lineStartCoordinateRef.current, candidate.coordinate)) return;
+
+    lineEndPointIdRef.current = candidate.pointId;
+    lineEndCoordinateRef.current = candidate.coordinate;
+    setLineEndPointId(candidate.pointId);
+  }, [
+    isMobilePresentation,
+    isProbeInteractionActive,
+    isProfileInteractionActive,
+    resolveViewerPointerCandidate,
+  ]);
+
+  useEffect(() => {
+    if (
+      !isProfileInteractionActive
+      || isMobilePresentation !== false
+      || !isProfilePointerInside
+      || !renderedModel
+    ) return undefined;
+
+    const handleProfileShortcut = (event: globalThis.KeyboardEvent) => {
+      if (
+        event.defaultPrevented
+        || event.repeat
+        || event.altKey
+        || event.ctrlKey
+        || event.metaKey
+        || event.shiftKey
+        || (event.key !== '1' && event.key !== '2')
+        || isProfileShortcutBlockedTarget(event.target)
+      ) return;
+
+      const candidate = flushPendingProfilePointerCandidate();
+      if (!candidate || candidate.model !== renderedModel) {
+        if (lineEndPointIdRef.current === null) restoreCommittedProfileLine();
+        return;
+      }
+
+      if (event.key === '1') {
+        event.preventDefault();
+        lineStartPointIdRef.current = candidate.pointId;
+        lineEndPointIdRef.current = null;
+        lineStartCoordinateRef.current = candidate.coordinate;
+        lineEndCoordinateRef.current = null;
+        setLineStartPointId(candidate.pointId);
+        setLineEndPointId(null);
+        setIsProfilePreviewVisible(false);
+        return;
+      }
+
+      if (lineStartPointIdRef.current === null || lineEndPointIdRef.current !== null) return;
+      if (!hasDistinctProfileCoordinates(lineStartCoordinateRef.current, candidate.coordinate)) {
+        restoreCommittedProfileLine();
+        return;
+      }
+      event.preventDefault();
+      lineEndPointIdRef.current = candidate.pointId;
+      lineEndCoordinateRef.current = candidate.coordinate;
+      setLineEndPointId(candidate.pointId);
+      setIsProfilePreviewVisible(false);
+    };
+
+    window.addEventListener('keydown', handleProfileShortcut);
+    return () => window.removeEventListener('keydown', handleProfileShortcut);
+  }, [
+    flushPendingProfilePointerCandidate,
+    isMobilePresentation,
+    isProfileInteractionActive,
+    isProfilePointerInside,
+    renderedModel,
+    restoreCommittedProfileLine,
+  ]);
+
+  useEffect(() => {
+    if (isProfileInteractionActive && isMobilePresentation === false && renderedModel) return;
+    resetProfilePointerTracking();
+  }, [
+    isMobilePresentation,
+    isProfileInteractionActive,
+    renderedModel,
+    resetProfilePointerTracking,
+  ]);
+
+  useEffect(() => {
+    if (isProbeInteractionActive && isMobilePresentation === false && renderedModel) return;
+    resetProbePointerTracking();
+  }, [
+    isMobilePresentation,
+    isProbeInteractionActive,
+    renderedModel,
+    resetProbePointerTracking,
+  ]);
+
+  useEffect(() => {
+    resetProfilePointerTracking();
+    resetProbePointerTracking();
+  }, [renderedModel, resetProbePointerTracking, resetProfilePointerTracking]);
+
+  useEffect(() => () => {
+    if (profilePointerFrameRef.current !== null) {
+      window.cancelAnimationFrame(profilePointerFrameRef.current);
+      profilePointerFrameRef.current = null;
+    }
+    if (probePointerFrameRef.current !== null) {
+      window.cancelAnimationFrame(probePointerFrameRef.current);
+      probePointerFrameRef.current = null;
+    }
+  }, []);
 
   const handleDownloadPng = useCallback(async () => {
     const scene = sceneRef.current;
@@ -4536,9 +5099,13 @@ export function VtkResultViewer({
         showAdvancedLabel={t('simulation2.vtk.showAdvancedControls')}
         hideAdvancedLabel={t('simulation2.vtk.hideAdvancedControls')}
       >
-        {({ advancedControlClassName, controlIds, mobileAdvancedExpanded, mobileDisclosure }) => (
+        {({ advancedControlClassName, controlIds, mobileDisclosure }) => (
           <>
-            {toolbarStartContent}
+            <div
+              data-vtk-toolbar-row="controls"
+              className="flex w-full min-w-0 flex-nowrap items-center gap-2 overflow-x-auto max-md:gap-1.5"
+            >
+              {toolbarStartContent}
 
             {!shouldUseExternalToolLayout && (
               <CustomFieldSelector
@@ -4564,45 +5131,6 @@ export function VtkResultViewer({
               />
             )}
 
-            <div className="hidden shrink-0 items-center gap-1 max-md:flex [@media(max-width:932px)_and_(max-height:536px)_and_(orientation:landscape)]:flex">
-              <Input
-                id={`${formControlIdPrefix}-mobile-timestep-input`}
-                name="mobileTimestepInput"
-                type="number"
-                value={timestepInputDraft}
-                aria-label={t('simulation2.vtk.directTimestepInput')}
-                aria-invalid={timestepInputError ? true : undefined}
-                aria-describedby={timestepInputError ? `${formControlIdPrefix}-timestep-input-error` : undefined}
-                title={directTimestepInputHint}
-                inputMode="numeric"
-                min={0}
-                max={directTimestepMax ?? undefined}
-                placeholder={directTimestepMax === null ? '0' : `0-${directTimestepMax}`}
-                className="h-9 w-14 rounded-[var(--pfm-radius-control,8px)] px-2 text-xs font-mono"
-                disabled={!hasTimesteps}
-                onChange={event => {
-                  setTimestepInputDraft(event.target.value);
-                  if (timestepInputError) setTimestepInputError(null);
-                }}
-                onKeyDown={event => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault();
-                    handleDirectTimestepCommit();
-                  }
-                }}
-              />
-              <LabeledToolbarButton
-                icon={<Check className="h-3.5 w-3.5" />}
-                label={t('simulation2.vtk.move')}
-                iconOnly
-                variant="outline"
-                className="!h-9 !min-w-9 !px-1.5"
-                title={t('simulation2.vtk.moveToInputTimestep')}
-                disabled={!hasTimesteps}
-                onClick={handleDirectTimestepCommit}
-              />
-            </div>
-
             <LabeledToolbarButton
               icon={cache.metadataPending ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
@@ -4622,7 +5150,7 @@ export function VtkResultViewer({
             <div
               id={controlIds.settings}
               className={cn(
-                'max-md:flex max-md:w-full max-md:flex-wrap max-md:items-center max-md:gap-2 md:contents',
+                'max-md:flex max-md:shrink-0 max-md:flex-nowrap max-md:items-center max-md:gap-2 md:contents',
                 advancedControlClassName,
               )}
             >
@@ -4670,103 +5198,9 @@ export function VtkResultViewer({
             </div>
 
             <div
-              className={cn(
-                'flex min-w-[360px] flex-1 flex-nowrap items-center gap-1.5 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-1',
-                'max-md:w-full max-md:basis-full max-md:!min-w-0 [@media(max-height:600px)_and_(orientation:landscape)]:w-full [@media(max-height:600px)_and_(orientation:landscape)]:basis-full [@media(max-height:600px)_and_(orientation:landscape)]:!min-w-0',
-                mobileAdvancedExpanded
-                  ? 'max-md:w-full max-md:basis-full max-md:min-w-0 max-md:flex-wrap [@media(max-height:600px)_and_(orientation:landscape)]:w-full [@media(max-height:600px)_and_(orientation:landscape)]:basis-full [@media(max-height:600px)_and_(orientation:landscape)]:!min-w-0 [@media(max-height:600px)_and_(orientation:landscape)]:flex-wrap'
-                : 'max-md:min-w-0 max-md:flex-1 max-md:flex-nowrap [@media(max-height:600px)_and_(orientation:landscape)]:!min-w-0 [@media(max-height:600px)_and_(orientation:landscape)]:flex-1 [@media(max-height:600px)_and_(orientation:landscape)]:flex-nowrap',
-                advancedControlClassName,
-              )}
-            >
-              {isMobilePresentation === false && (
-                <VtkTimestepTimeline
-                  className="pfm-vtk-timestep-slider basis-[360px]"
-                  timesteps={timesteps}
-                  currentTimestep={currentSliderTimestep}
-                  physicalTimeEntries={physicalTimeCatalog.entries}
-                  physicalTimeStatus={physicalTimeCatalog.status}
-                  timestepLabel={t('simulation2.viewerControl.timestep')}
-                  physicalTimeLabel={t('simulation2.vtk.statusPhysicalTime')}
-                  physicalTimeProgressLabel={`${physicalTimeCatalog.completedTimesteps}/${physicalTimeCatalog.totalTimesteps}`}
-                  physicalTimeUnavailableLabel={t('simulation2.vtk.physicalTimeUnavailable')}
-                  onTimestepChange={commitTimestep}
-                />
-              )}
-              <span
-                className="hidden min-w-0 flex-1 items-center px-2 font-mono text-sm font-semibold tabular-nums text-[var(--pfm-text,#132238)] max-md:flex [@media(max-height:600px)_and_(orientation:landscape)]:flex"
-                aria-label={t('simulation2.viewerControl.timestep')}
-              >
-                {currentSliderTimestep ?? 0} / {directTimestepMax ?? 0}
-              </span>
-              <span
-                className="shrink-0 whitespace-nowrap px-1 text-xs text-[var(--pfm-text-muted,#5d6b7c)] max-md:hidden [@media(max-height:600px)_and_(orientation:landscape)]:hidden"
-                title={`${cache.totalTimesteps || 0} ${t('simulation2.vtk.statusTimestepCount')}`}
-              >
-                {cache.totalTimesteps || 0} {t('simulation2.vtk.statusTimestepCount')}
-              </span>
-              <div
-                id={controlIds.directTimestep}
-                className="flex items-center gap-1 max-md:hidden [@media(max-width:932px)_and_(max-height:536px)_and_(orientation:landscape)]:hidden"
-              >
-                <Input
-                  id={`${formControlIdPrefix}-timestep-input`}
-                  name="timestepInput"
-                  value={timestepInputDraft}
-                  aria-label={t('simulation2.vtk.directTimestepInput')}
-                  aria-invalid={timestepInputError ? true : undefined}
-                  aria-describedby={timestepInputError ? `${formControlIdPrefix}-timestep-input-error` : undefined}
-                  title={directTimestepInputHint}
-                  inputMode="numeric"
-                  min={0}
-                  max={directTimestepMax ?? undefined}
-                  placeholder={directTimestepMax === null ? '0' : `0-${directTimestepMax}`}
-                  className="h-9 w-20 rounded-[var(--pfm-radius-control,8px)] px-2 text-xs font-mono max-md:h-11 [@media(pointer:coarse)]:h-11"
-                  disabled={!hasTimesteps}
-                  onChange={event => {
-                    setTimestepInputDraft(event.target.value);
-                    if (timestepInputError) setTimestepInputError(null);
-                  }}
-                  onKeyDown={event => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault();
-                      handleDirectTimestepCommit();
-                    }
-                  }}
-                />
-                <LabeledToolbarButton
-                  icon={<Check className="h-4 w-4" />}
-                  label={t('simulation2.vtk.move')}
-                  iconOnly
-                  variant="outline"
-                  className="w-12"
-                  title={t('simulation2.vtk.moveToInputTimestep')}
-                  disabled={!hasTimesteps}
-                  onClick={handleDirectTimestepCommit}
-                />
-              </div>
-              <LabeledToolbarButton
-                icon={<SkipBack className="h-4 w-4" />}
-                label={t('simulation2.vtk.previous')}
-                iconOnly
-                title={`-1 ${t('simulation2.viewerControl.timestep')}`}
-                disabled={!canMoveToPreviousTimestep}
-                onClick={() => handleTimelineMove(-1)}
-              />
-              <LabeledToolbarButton
-                icon={<SkipForward className="h-4 w-4" />}
-                label={t('simulation2.vtk.next')}
-                iconOnly
-                title={`+1 ${t('simulation2.viewerControl.timestep')}`}
-                disabled={!canMoveToNextTimestep}
-                onClick={() => handleTimelineMove(1)}
-              />
-            </div>
-
-            <div
               id={controlIds.camera}
               className={cn(
-                'flex shrink-0 flex-nowrap items-center gap-1 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-1 max-md:w-full max-md:flex-wrap',
+                'flex shrink-0 flex-nowrap items-center gap-1 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-1',
                 advancedControlClassName,
               )}
             >
@@ -4814,6 +5248,96 @@ export function VtkResultViewer({
                 onClick={handleDownloadPng}
               />
             </div>
+            </div>
+
+            <div
+              data-vtk-timeline-toolbar-row="true"
+              className="flex w-full min-w-0 flex-nowrap items-center gap-1.5 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-1"
+            >
+              {isMobilePresentation === false && (
+                <VtkTimestepTimeline
+                  className="pfm-vtk-timestep-slider flex-1"
+                  timesteps={timesteps}
+                  currentTimestep={currentSliderTimestep}
+                  physicalTimeEntries={physicalTimeCatalog.entries}
+                  physicalTimeStatus={physicalTimeCatalog.status}
+                  timestepLabel={t('simulation2.viewerControl.timestep')}
+                  physicalTimeLabel={t('simulation2.vtk.statusPhysicalTime')}
+                  physicalTimeProgressLabel={`${physicalTimeCatalog.completedTimesteps}/${physicalTimeCatalog.totalTimesteps}`}
+                  physicalTimeUnavailableLabel={t('simulation2.vtk.physicalTimeUnavailable')}
+                  onTimestepChange={commitTimestep}
+                />
+              )}
+              <span
+                className="hidden min-w-0 flex-1 items-center whitespace-nowrap px-2 font-mono text-sm font-semibold tabular-nums text-[var(--pfm-text,#132238)] max-md:flex [@media(max-height:600px)_and_(orientation:landscape)]:flex"
+                aria-label={t('simulation2.viewerControl.timestep')}
+              >
+                {currentSliderTimestep ?? 0} / {directTimestepMax ?? 0}
+              </span>
+              <span
+                className="shrink-0 whitespace-nowrap px-1 text-xs text-[var(--pfm-text-muted,#5d6b7c)] max-md:hidden [@media(max-height:600px)_and_(orientation:landscape)]:hidden"
+                title={`${cache.totalTimesteps || 0} ${t('simulation2.vtk.statusTimestepCount')}`}
+              >
+                {cache.totalTimesteps || 0} {t('simulation2.vtk.statusTimestepCount')}
+              </span>
+              <div
+                id={controlIds.directTimestep}
+                className="flex shrink-0 items-center gap-1"
+              >
+                <Input
+                  id={`${formControlIdPrefix}-timestep-input`}
+                  name="timestepInput"
+                  type={isMobilePresentation ? 'number' : 'text'}
+                  value={timestepInputDraft}
+                  aria-label={t('simulation2.vtk.directTimestepInput')}
+                  aria-invalid={timestepInputError ? true : undefined}
+                  aria-describedby={timestepInputError ? `${formControlIdPrefix}-timestep-input-error` : undefined}
+                  title={directTimestepInputHint}
+                  inputMode="numeric"
+                  min={0}
+                  max={directTimestepMax ?? undefined}
+                  placeholder={directTimestepMax === null ? '0' : `0-${directTimestepMax}`}
+                  className="h-9 w-20 rounded-[var(--pfm-radius-control,8px)] px-2 text-xs font-mono max-md:w-14 max-md:!h-9 [@media(pointer:coarse)]:h-11"
+                  disabled={!hasTimesteps}
+                  onChange={event => {
+                    setTimestepInputDraft(event.target.value);
+                    if (timestepInputError) setTimestepInputError(null);
+                  }}
+                  onKeyDown={event => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      handleDirectTimestepCommit();
+                    }
+                  }}
+                />
+                <LabeledToolbarButton
+                  icon={<Check className="h-4 w-4" />}
+                  label={t('simulation2.vtk.move')}
+                  iconOnly
+                  variant="outline"
+                  className="w-12 max-md:!h-9 max-md:!min-w-9 max-md:!px-1.5"
+                  title={t('simulation2.vtk.moveToInputTimestep')}
+                  disabled={!hasTimesteps}
+                  onClick={handleDirectTimestepCommit}
+                />
+              </div>
+              <LabeledToolbarButton
+                icon={<SkipBack className="h-4 w-4" />}
+                label={t('simulation2.vtk.previous')}
+                iconOnly
+                title={`-1 ${t('simulation2.viewerControl.timestep')}`}
+                disabled={!canMoveToPreviousTimestep}
+                onClick={() => handleTimelineMove(-1)}
+              />
+              <LabeledToolbarButton
+                icon={<SkipForward className="h-4 w-4" />}
+                label={t('simulation2.vtk.next')}
+                iconOnly
+                title={`+1 ${t('simulation2.viewerControl.timestep')}`}
+                disabled={!canMoveToNextTimestep}
+                onClick={() => handleTimelineMove(1)}
+              />
+            </div>
           </>
         )}
       </VtkViewerToolbar>
@@ -4837,8 +5361,11 @@ export function VtkResultViewer({
       {showViewerChrome && (() => {
         const colorMapToolPanel = (
       <div className={toolSectionClass}>
-        <AnalysisToolHeader helpId="colorMap" label={t('simulation2.vtk.colorMap')} onOpen={setActiveToolHelp} />
-        <div className={shouldUseExternalToolLayout ? 'space-y-3' : 'grid gap-3 lg:grid-cols-[minmax(180px,0.75fr)_minmax(0,1.25fr)]'}>
+        <div className={
+          shouldUseExternalToolLayout || selectedColorMapId !== CUSTOM_VTK_COLOR_MAP_ID
+            ? 'space-y-3'
+            : 'grid gap-3 lg:grid-cols-[minmax(180px,0.75fr)_minmax(0,1.25fr)]'
+        }>
         <AnalysisPanelSection
           title={t('simulation2.vtk.colorMappingSection')}
           description={t('simulation2.vtk.colorMappingSectionDescription')}
@@ -4866,14 +5393,14 @@ export function VtkResultViewer({
           <p className="text-xs leading-4 text-muted-foreground">{activeColorMap.description}</p>
         </AnalysisPanelSection>
 
+        {selectedColorMapId === CUSTOM_VTK_COLOR_MAP_ID ? (
         <AnalysisPanelSection
           title={t('simulation2.vtk.colorEditorSection')}
           description={t('simulation2.vtk.colorEditorSectionDescription')}
           className="min-w-0"
           bodyClassName="space-y-2"
         >
-          {selectedColorMapId === CUSTOM_VTK_COLOR_MAP_ID ? (
-            <>
+          <>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium">{t('simulation2.vtk.customPalette')}</span>
                 <div className="flex items-center gap-1">
@@ -4985,13 +5512,9 @@ export function VtkResultViewer({
               {colorMapError ? (
                 <p role="alert" className="text-xs leading-4 text-destructive">{colorMapError}</p>
               ) : null}
-            </>
-          ) : (
-            <div className="flex h-full min-h-[76px] items-center text-xs leading-4 text-muted-foreground">
-              {t('simulation2.vtk.templateMapping')}
-            </div>
-          )}
+          </>
         </AnalysisPanelSection>
+        ) : null}
 
         </div>
       </div>
@@ -5017,16 +5540,21 @@ export function VtkResultViewer({
           className="w-full"
           onValueChange={value => setActiveAnalysisTool(value as VtkToolHelpId)}
         >
-          {shouldUseExternalToolLayout ? (
-            <div className="sticky top-0 z-10 mb-3 border-b border-slate-300 bg-[var(--pfm-surface,#fff)] pb-2">
+          <div className={cn(
+            'flex items-start gap-2',
+            shouldUseExternalToolLayout
+              && 'sticky top-0 z-10 mb-3 border-b border-slate-300 bg-[var(--pfm-surface,#fff)] pb-2',
+          )}>
+            {shouldUseExternalToolLayout ? (
               <Select
                 name="analysisTool"
                 value={activeAnalysisTool}
                 onValueChange={value => setActiveAnalysisTool(value as VtkToolHelpId)}
               >
                 <SelectTrigger
-                  className="h-10 w-full rounded-[4px] border-slate-300 bg-slate-50 text-xs font-medium shadow-sm [@media(pointer:coarse)]:h-11"
-                  aria-label={t('simulation2.vtk.selectAnalysisTool')}
+                  id={analysisToolSelectId}
+                  className="h-10 min-w-0 flex-1 rounded-[4px] border-slate-300 bg-slate-50 text-xs font-medium shadow-sm [@media(pointer:coarse)]:h-11"
+                  aria-label={`${t('simulation2.vtk.selectAnalysisTool')}: ${activeAnalysisToolLabel}`}
                   title={t('simulation2.vtk.selectAnalysisTool')}
                 >
                   <SelectValue>
@@ -5059,25 +5587,33 @@ export function VtkResultViewer({
                   })}
                 </SelectContent>
               </Select>
-            </div>
-          ) : (
-            <TabsList className={cn(analysisTabsListClass, 'rounded-[4px] border border-slate-300 bg-slate-100 p-0.5')}>
-              {VTK_ANALYSIS_TOOL_TABS.map(tool => {
-                const ToolIcon = tool.icon;
+            ) : (
+              <TabsList className={cn(
+                analysisTabsListClass,
+                'min-w-0 flex-1 rounded-[4px] border border-slate-300 bg-slate-100 p-0.5',
+              )}>
+                {VTK_ANALYSIS_TOOL_TABS.map(tool => {
+                  const ToolIcon = tool.icon;
 
-                return (
-                  <TabsTrigger
-                    key={tool.value}
-                    value={tool.value}
-                    className="min-h-9 gap-1.5 rounded-[3px] px-2 py-1.5 text-xs data-[state=active]:bg-white data-[state=active]:shadow-sm"
-                  >
-                    <ToolIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    {t(tool.labelKey)}
-                  </TabsTrigger>
-                );
-              })}
-            </TabsList>
-          )}
+                  return (
+                    <TabsTrigger
+                      id={`${formControlIdPrefix}-analysis-tool-${tool.value}`}
+                      key={tool.value}
+                      value={tool.value}
+                      className="min-h-9 gap-1.5 rounded-[3px] px-2 py-1.5 text-xs data-[state=active]:bg-white data-[state=active]:shadow-sm"
+                    >
+                      <ToolIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      {t(tool.labelKey)}
+                    </TabsTrigger>
+                  );
+                })}
+              </TabsList>
+            )}
+            <VtkToolHelpPreview
+              content={activeAnalysisToolHelpContent}
+              helpLabel={activeAnalysisToolHelpLabel}
+            />
+          </div>
 
           {hasCustomMultiSeriesAnalysis ? (
             <div className="mb-3 overflow-hidden rounded-[4px] border border-slate-300 bg-white">
@@ -5113,12 +5649,23 @@ export function VtkResultViewer({
             </div>
           ) : null}
 
-          <TabsContent value="colorMap" className="mt-3">
+          <TabsContent
+            value="colorMap"
+            className="mt-3"
+            aria-labelledby={shouldUseExternalToolLayout
+              ? analysisToolSelectId
+              : `${formControlIdPrefix}-analysis-tool-colorMap`}
+          >
             {colorMapToolPanel}
           </TabsContent>
 
-          <TabsContent value="range" className="mt-3">
-            <AnalysisToolHeader helpId="range" label={t('simulation2.vtk.tabRange')} onOpen={setActiveToolHelp} />
+          <TabsContent
+            value="range"
+            className="mt-3"
+            aria-labelledby={shouldUseExternalToolLayout
+              ? analysisToolSelectId
+              : `${formControlIdPrefix}-analysis-tool-range`}
+          >
             <div className={rangeTabLayoutClass}>
               <AnalysisPanelSection
                 title={t('simulation2.vtk.propertiesSection')}
@@ -5222,34 +5769,17 @@ export function VtkResultViewer({
                   </span>
                 </div>
                 </div>
-                <label htmlFor={`${formControlIdPrefix}-lock-2d`} className={cn(
-                  'flex items-center justify-between gap-3 rounded border px-2 py-1.5 transition-colors motion-reduce:transition-none',
-                  lock2dView
-                    ? 'border-[var(--pfm-primary,#07539a)] bg-[var(--pfm-primary-soft,#e7f1fb)] text-[var(--pfm-primary-strong,#053f76)]'
-                    : 'border-slate-200 bg-slate-50 text-muted-foreground',
-                )}>
-                  <span className="flex min-w-0 flex-col">
-                    <span className="text-xs font-medium">{t('simulation2.vtk.lock2d')}</span>
-                    <span className={cn(
-                      'text-xs',
-                      lock2dView ? 'text-[var(--pfm-primary-strong,#053f76)]/75' : 'text-muted-foreground',
-                    )}>
-                      {lock2dView ? t('simulation2.vtk.lock2dStatusOn') : t('simulation2.vtk.lock2dStatusOff')}
-                    </span>
-                  </span>
-                  <Switch
-                    id={`${formControlIdPrefix}-lock-2d`}
-                    name="lock2dView"
-                    checked={lock2dView}
-                    onCheckedChange={handleLock2dViewChange}
-                  />
-                </label>
               </AnalysisPanelSection>
             </div>
           </TabsContent>
 
-          <TabsContent value="probe" className="mt-3">
-            <AnalysisToolHeader helpId="probe" label={t('simulation2.vtk.tabProbe')} onOpen={setActiveToolHelp} />
+          <TabsContent
+            value="probe"
+            className="mt-3"
+            aria-labelledby={shouldUseExternalToolLayout
+              ? analysisToolSelectId
+              : `${formControlIdPrefix}-analysis-tool-probe`}
+          >
             <AnalysisPanelSection
               title={t('simulation2.vtk.selectionSection')}
               description={t('simulation2.vtk.probeSelectionDescription')}
@@ -5275,6 +5805,9 @@ export function VtkResultViewer({
                 {pointProbe ? (
                   <div className="grid gap-2 sm:grid-cols-2">
                     <div className="overflow-hidden rounded-[4px] border border-slate-300 bg-white shadow-inner">
+                      <div className="border-b border-slate-200 bg-blue-50 px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-blue-700">
+                        {t('simulation2.vtk.probeConfirmedLocation')}
+                      </div>
                       <div className="grid grid-cols-[68px_minmax(0,1fr)] border-b border-slate-200">
                         <span className="bg-slate-50 px-2 py-1.5 font-medium text-slate-600">x, y, z</span>
                         <span className="px-2 py-1.5 text-right font-mono tabular-nums">{formatCoordinate(pointProbe.coordinate)}</span>
@@ -5318,32 +5851,38 @@ export function VtkResultViewer({
             </AnalysisPanelSection>
           </TabsContent>
 
-          <TabsContent value="profile" className="mt-3">
-            <AnalysisToolHeader helpId="profile" label={t('simulation2.vtk.tabProfile')} onOpen={setActiveToolHelp} />
+          <TabsContent
+            value="profile"
+            className="mt-3"
+            aria-labelledby={shouldUseExternalToolLayout
+              ? analysisToolSelectId
+              : `${formControlIdPrefix}-analysis-tool-profile`}
+          >
             <div className={shouldUseExternalToolLayout ? 'space-y-3' : 'grid gap-3 lg:grid-cols-[minmax(0,1fr)_260px]'}>
               <AnalysisPanelSection
                 title={t('simulation2.vtk.propertiesSection')}
                 description={t('simulation2.vtk.profilePropertiesDescription')}
                 bodyClassName="space-y-2.5"
               >
-                <div className="flex items-center justify-between gap-3">
-                  <label htmlFor={`${formControlIdPrefix}-line-profile-mode`} className="flex items-center gap-2">
-                    <Switch
-                      id={`${formControlIdPrefix}-line-profile-mode`}
-                      name="lineProfileMode"
-                      checked={lineProfileMode}
-                      onCheckedChange={setLineProfileMode}
-                    />
-                    <span>{t('simulation2.vtk.profileMode')}</span>
-                  </label>
+                {isMobilePresentation === true ? (
+                  <p className="rounded border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs leading-5 text-slate-600">
+                    {t('simulation2.vtk.profileTouchInstruction')}
+                  </p>
+                ) : null}
+                <div className="flex justify-end">
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
                     className="h-7 text-xs"
                     onClick={() => {
+                      lineStartPointIdRef.current = null;
+                      lineEndPointIdRef.current = null;
+                      lineStartCoordinateRef.current = null;
+                      lineEndCoordinateRef.current = null;
                       setLineStartPointId(null);
                       setLineEndPointId(null);
+                      setIsProfilePreviewVisible(false);
                     }}
                   >
                     {t('simulation2.vtk.profileClear')}
@@ -5405,11 +5944,21 @@ export function VtkResultViewer({
                 <div className="grid gap-2 sm:grid-cols-2">
                   <div className="rounded border px-2 py-1">
                     <span className="text-muted-foreground">start x,y,z</span>
-                    <span className="block text-right font-mono">{formatCoordinate(lineStartCoordinate)}</span>
+                    <span
+                      className="block text-right font-mono"
+                      data-vtk-profile-coordinate="start"
+                    >
+                      {formatCoordinate(lineStartCoordinate)}
+                    </span>
                   </div>
                   <div className="rounded border px-2 py-1">
                     <span className="text-muted-foreground">end x,y,z</span>
-                    <span className="block text-right font-mono">{formatCoordinate(lineEndCoordinate)}</span>
+                    <span
+                      className="block text-right font-mono"
+                      data-vtk-profile-coordinate="end"
+                    >
+                      {formatCoordinate(lineEndCoordinate)}
+                    </span>
                   </div>
                 </div>
               </AnalysisPanelSection>
@@ -5452,8 +6001,13 @@ export function VtkResultViewer({
             </div>
           </TabsContent>
 
-          <TabsContent value="stats" className="mt-3">
-            <AnalysisToolHeader helpId="stats" label={t('simulation2.vtk.tabStats')} onOpen={setActiveToolHelp} />
+          <TabsContent
+            value="stats"
+            className="mt-3"
+            aria-labelledby={shouldUseExternalToolLayout
+              ? analysisToolSelectId
+              : `${formControlIdPrefix}-analysis-tool-stats`}
+          >
             <div className={twoColumnAnalysisClass}>
               <AnalysisPanelSection
                 title={t('simulation2.vtk.distributionSection')}
@@ -5579,8 +6133,13 @@ export function VtkResultViewer({
             </div>
           </TabsContent>
 
-          <TabsContent value="time" className="mt-3">
-            <AnalysisToolHeader helpId="time" label={t('simulation2.vtk.tabTime')} onOpen={setActiveToolHelp} />
+          <TabsContent
+            value="time"
+            className="mt-3"
+            aria-labelledby={shouldUseExternalToolLayout
+              ? analysisToolSelectId
+              : `${formControlIdPrefix}-analysis-tool-time`}
+          >
             <AnalysisPanelSection
               title={t('simulation2.vtk.timeRangeTitle')}
               description={t('simulation2.vtk.timeRangeDescription')}
@@ -5806,8 +6365,13 @@ export function VtkResultViewer({
             </div>
           </TabsContent>
 
-          <TabsContent value="export" className="mt-3">
-            <AnalysisToolHeader helpId="export" label={t('simulation2.vtk.tabExport')} onOpen={setActiveToolHelp} />
+          <TabsContent
+            value="export"
+            className="mt-3"
+            aria-labelledby={shouldUseExternalToolLayout
+              ? analysisToolSelectId
+              : `${formControlIdPrefix}-analysis-tool-export`}
+          >
             <AnalysisPanelSection
               title={t('simulation2.vtk.outputSection')}
               description={t('simulation2.vtk.outputSectionDescription')}
@@ -5871,13 +6435,6 @@ export function VtkResultViewer({
         return preferExternalTools ? null : toolPanel;
       })()}
 
-      <VtkToolHelpDialog
-        helpId={activeToolHelp}
-        onOpenChange={open => {
-          if (!open) setActiveToolHelp(null);
-        }}
-      />
-
       {(customFieldError || cache.metadataError || cache.currentEntry?.status === 'error' || cache.pieceResponseError || supplementalFieldContentError || renderError) && (
         <div className="border-b p-3">
           {customFieldError ? (
@@ -5903,9 +6460,13 @@ export function VtkResultViewer({
           <div
             ref={containerRef}
             role="img"
+            tabIndex={-1}
             aria-label={`${t('simulation2.vtk.viewerLabel')}: ${fieldName}`}
             aria-describedby={scalarBarDescriptionId}
             aria-busy={isViewerDataPending}
+            aria-keyshortcuts={isProfileInteractionActive && isMobilePresentation === false
+              ? '1 2'
+              : undefined}
             data-vtk-field-state={isCurrentTimestepRendering
               ? 'rendering'
               : isInitialGridVisible
@@ -5922,24 +6483,61 @@ export function VtkResultViewer({
             data-vtk-rendered-scalar={renderedModel?.scalarName ?? undefined}
             data-vtk-scalar-range-min={renderedModel?.scalarRange?.[0] ?? undefined}
             data-vtk-scalar-range-max={renderedModel?.scalarRange?.[1] ?? undefined}
+            data-vtk-analysis-tool={activeAnalysisTool}
+            data-vtk-probe-preview={isProbePointerInside && pointProbePreview ? 'visible' : 'hidden'}
+            data-vtk-profile-stage={profileInteractionStage}
+            data-vtk-profile-line-state={profileLineState}
             className={cn(
               'relative z-0 h-full w-full overflow-hidden',
               fillContainer ? 'min-h-0' : 'min-h-[420px]',
-              lineProfileMode ? 'cursor-crosshair' : 'cursor-default',
+              isPointerAnalysisToolActive ? 'cursor-crosshair' : 'cursor-default',
             )}
             style={{ backgroundColor: viewerBackgroundColor }}
             onClick={handleViewerClick}
             onDoubleClickCapture={requestLockedViewPlane}
-            onPointerCancelCapture={requestLockedViewPlane}
-            onPointerMoveCapture={requestLockedViewPlane}
-            onPointerUpCapture={requestLockedViewPlane}
-            onWheelCapture={requestLockedViewPlane}
+            onPointerCancelCapture={() => {
+              requestLockedViewPlane();
+              handleViewerPointerLeave();
+            }}
+            onPointerDownCapture={handleViewerPointerDown}
+            onPointerEnter={handleViewerPointerMove}
+            onPointerLeave={handleViewerPointerLeave}
+            onPointerMoveCapture={event => {
+              requestLockedViewPlane();
+              handleViewerPointerMove(event);
+            }}
+            onPointerUpCapture={handleViewerPointerUp}
+            onWheelCapture={handleViewerWheel}
           />
           <span id={scalarBarDescriptionId} className="sr-only">
             {scalarBarDescription}
           </span>
+          {isMobilePresentation === false ? (
+            <VtkProbeCursorPreview
+              ref={probeCursorPreviewRef}
+              visible={
+                isProbeInteractionActive
+                && isProbePointerInside
+                && pointProbePreview !== null
+              }
+              coordinate={pointProbePreview ? formatCoordinate(pointProbePreview.coordinate) : '—'}
+              scalarName={pointProbePreview?.scalarName ?? 'scalar'}
+              scalarValue={formatAnalysisNumber(pointProbePreview?.scalarValue)}
+            />
+          ) : null}
+          {isMobilePresentation === false ? (
+            <VtkProfileCursorGuide
+              ref={profileCursorGuideRef}
+              visible={isProfileInteractionActive && isProfilePointerInside && renderedModel !== null}
+              stage={profileCursorGuideStage}
+              startLabel={t('simulation2.vtk.profileGuideStart')}
+              endLabel={t('simulation2.vtk.profileGuideEnd')}
+              restartLabel={t('simulation2.vtk.profileGuideRestart')}
+            />
+          ) : null}
           {scalarBarTicks.length > 0 && (
             <VtkScalarBarInteractionOverlay
+              automaticTextColor={getScalarBarFontColor(viewerBackgroundColor)}
               descriptionId={scalarBarInteractionDescriptionId}
               fieldName={activeScalarName}
               layout={responsiveScalarBarLayout}
@@ -5951,7 +6549,9 @@ export function VtkResultViewer({
                 bottom: t('simulation2.vtk.scalarBarResizeBottom'),
               }}
               instructions={t('simulation2.vtk.scalarBarInteractionInstructions')}
+              textSettings={scalarBarTextSettings}
               onLayoutChange={setScalarBarLayout}
+              onTextSettingsChange={setScalarBarTextSettings}
             />
           )}
           {cameraAxes.length > 0 && (
@@ -5966,11 +6566,15 @@ export function VtkResultViewer({
             />
           )}
           {isMobilePresentation === false && (
-            <div className="absolute right-2 top-2 z-20">
+            <div className="absolute right-2 top-2 z-20 flex flex-col items-end gap-2">
               <CameraMouseInteractionControls
                 lock2dView={lock2dView}
                 mode={mouseInteractionMode}
                 onModeChange={handleMouseInteractionModeChange}
+              />
+              <AnalysisToolShortcuts
+                activeTool={activeAnalysisTool}
+                onToolChange={setActiveAnalysisTool}
               />
             </div>
           )}

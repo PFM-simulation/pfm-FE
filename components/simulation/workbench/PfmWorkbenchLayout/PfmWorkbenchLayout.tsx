@@ -8,6 +8,7 @@ import {
   ChevronsRight,
   GripHorizontal,
   GripVertical,
+  House,
   MessagesSquare,
 } from 'lucide-react';
 
@@ -1545,7 +1546,7 @@ export function PfmWorkbenchLayout({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className={cn(styles.panelToggle, styles.workspaceToggle)}
+                      className={cn(styles.panelToggle, styles.workspaceToggle, styles.workspaceTrigger)}
                       data-pfm-sidebar-toggle="navigation"
                       data-manually-opened={isSidebarOpen && isSidebarManuallyOpened ? 'true' : 'false'}
                       onClick={toggleSidebar}
@@ -1554,7 +1555,10 @@ export function PfmWorkbenchLayout({
                       aria-expanded={isSidebarOpen}
                       aria-controls={sidebarPanelId}
                     >
-                      <MessagesSquare className={styles.workspaceToggleIcon} />
+                      <House className={styles.workspaceToggleIcon} aria-hidden="true" />
+                      <span className={styles.workspaceToggleLabel}>
+                        {t('simulation2.sidebar.workspace')}
+                      </span>
                     </Button>
                   ),
                   navigationTrailingActions: (

@@ -204,7 +204,6 @@
   height: 100%;
   min-width: 0;
   min-height: 0;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   overflow: hidden;
 }
 
@@ -214,8 +213,57 @@
   overflow: hidden;
 }
 
-.parametersPane {
-  border-inline-start: 1px solid var(--pfm-border, #d9e2ec);
+.chatParametersResizeHandle {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  touch-action: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  cursor: col-resize;
+  background: var(--pfm-surface-inset, #eef3f8);
+  transition: background-color var(--pfm-transition, 180ms ease);
+}
+
+.chatParametersResizeHandle::before {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  width: 3px;
+  height: 44px;
+  border-radius: 999px;
+  background: var(--pfm-border-strong, #becbda);
+  content: '';
+  transform: translate(-50%, -50%);
+  transition:
+    width var(--pfm-transition, 180ms ease),
+    background-color var(--pfm-transition, 180ms ease);
+}
+
+.chatParametersResizeHandle::after {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: -14px;
+  content: '';
+}
+
+.chatParametersResizeHandle:hover,
+.chatParametersResizeHandle:focus-visible {
+  background: var(--pfm-primary-soft, #e7f1fb);
+}
+
+.chatParametersResizeHandle:hover::before,
+.chatParametersResizeHandle:focus-visible::before {
+  width: 4px;
+  background: var(--pfm-primary, #07539a);
+}
+
+.chatParametersResizeHandle:focus-visible {
+  box-shadow: inset 0 0 0 var(--pfm-focus-ring-width, 2px) var(--pfm-focus-ring-color, #07539a);
 }
 
 .resultTabs {
@@ -269,6 +317,10 @@
 
   .tabTrigger {
     height: var(--pfm-touch-target, 44px) !important;
+  }
+
+  .chatParametersResizeHandle::after {
+    inset-inline: -18px;
   }
 
 }
@@ -440,7 +492,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tabTrigger {
+  .tabTrigger,
+  .chatParametersResizeHandle,
+  .chatParametersResizeHandle::before {
     transition: none;
   }
 }
