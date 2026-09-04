@@ -87,8 +87,10 @@ function getCameraBasis({
     subtractVector(rawScreenUp, scaleVector(viewDirection, dotVector(rawScreenUp, viewDirection))),
     [0, 0, 1],
   );
-  const screenRight = normalizeVector(crossVector(upOnViewPlane, viewDirection), [1, 0, 0]);
-  const screenUp = normalizeVector(crossVector(viewDirection, screenRight), upOnViewPlane);
+  // Match vtkCamera's lookAt basis: right = cross(forward, up). Reversing this
+  // cross product mirrors every horizontal axis projection.
+  const screenRight = normalizeVector(crossVector(viewDirection, upOnViewPlane), [1, 0, 0]);
+  const screenUp = normalizeVector(crossVector(screenRight, viewDirection), upOnViewPlane);
 
   return {
     viewDirection,

@@ -100,7 +100,7 @@
 | `components/simulation/sessions/` | chat/simulation 목록, 단일·다중 session 삭제 application/UI 경계와 persisted draft | session/list hooks, `SessionDeletionTypeSelector.tsx`, `BulkSessionDeleteDialog.tsx`, `useBulkChatSessionDeletion.ts`, Zustand stores |
 | `components/simulation/workbench/` | 3-column workbench shell/context | layout, sidebar, tabs, context panels, `ContextPanelSection.tsx`, `ContextInformationDisclosure.tsx`, `InputFilePreviewDialog.tsx`, `InputFileCopyButton.tsx`, `VisualizationResultSelector.tsx`, `WorkbenchBottomPanel.tsx`, Job 로그 target selector/console/section hook/tab-memory cache, workbench disclosure와 browser-local shortcut/cache 설정 storage/hook |
 | `components/simulation/results/` | 결과 목록/탐색 orchestration | result explorer, `ResultJobInputPreview.tsx`, Result·owning Job input query hook |
-| `components/simulation/viewer/` | VTK 데이터/cache/render/control과 browser GPU capability | `VtkResultViewer.tsx`, cache/data source, rendering preference/capability, analysis |
+| `components/simulation/viewer/` | VTK 데이터/cache/render/control, desktop 이중 timeline·timestep 재생과 browser GPU capability | `VtkResultViewer.tsx`, `vtkWebGpuUnlitMapper.ts`, `VtkTimestepTimeline.tsx`, `useVtkPhysicalTimeCatalog.ts`, `VtkPlaybackDialog.tsx`, `useVtkPlaybackBuffer.ts`, `vtkPlayback.ts`, cache/data source, rendering preference/capability, analysis |
 | `components/reactbits/` | 시각 효과 component | blur, gradient, tilt, background effects |
 
 컴포넌트의 props와 소유 경계는 [컴포넌트 문서](component.md)를 따른다.
@@ -131,7 +131,7 @@
 | `components/simulation/workbench/jobLogMemoryCache.ts` | stable `section_id`별 본문/cursor/revision, 0부터 최신 방향으로 증가하는 section index와 ready/empty snapshot 상태를 Job UUID별 탭 memory `Map`으로 보존하고 append 및 과거→최신 view model 조립 |
 | `components/simulation/workbench/workbenchPreferencesStorage.ts` | 우측 context sidebar, 우측 section과 Job log panel의 open 여부를 저장하는 versioned browser `localStorage` adapter. 좌측 Workspace overlay는 저장하지 않음 |
 | `components/simulation/workbench/workbenchSettingsStorage.ts` | primary tab shortcut, VTK renderer·point budget·해상도, IndexedDB cache 상한, background strategy와 Result retention을 검증·저장하고 version 1~4를 이관하는 version 5 browser `localStorage` adapter |
-| `components/simulation/workbench/useWorkbenchSettings.ts` | browser-local 설정 hydration과 단축키·renderer·geometry·resolution·IndexedDB 상한·cache policy의 즉시 반영/저장을 조정하는 React hook |
+| `components/simulation/workbench/useWorkbenchSettings.ts` | browser-local 설정 hydration과 단축키·renderer·geometry·resolution·IndexedDB 상한·무손실 압축·cache policy의 즉시 반영/저장을 조정하는 React hook |
 | `components/simulation/workbench/useWorkbenchKeyboardShortcuts.ts` | 편집 가능한 control과 modal을 제외한 `Alt+숫자` primary tab shortcut listener |
 | `components/simulation/workbench/WorkbenchSettingsDialog.tsx` | 공통 shortcut/rendering/IndexedDB cache 설정 form과 Desktop modal·Mobile 작업영역 page presentation |
 | `components/simulation/workbench/WorkbenchHelpMenu.tsx` | Desktop 설명·튜토리얼 dropdown과 Mobile 설명 전용 진입점 |
@@ -146,10 +146,13 @@
 | `components/simulation/workbench/usePersistentWorkbenchDisclosure.ts` | stable key별 workbench disclosure preference hydration과 변경 반영 |
 | `components/simulation/results/useResultExplorerData.ts` | Result detail 조회와 Result owning Job의 실제 input preview lifecycle |
 | `components/simulation/viewer/useVtkTimestepCache.ts` | current 이후 timestep forward window, active Result output event 기반 metadata refresh, 설정된 다음/이전/교차 우선순위의 전체 catalog background prefetch, 완료 timestep progress와 memory state |
+| `components/simulation/viewer/useVtkPhysicalTimeCatalog.ts` | Desktop 물리시간 timeline을 위해 기존 timestep content manifest의 `physical_time`만 병렬 수집하는 feature hook |
+| `components/simulation/viewer/VtkTimestepTimeline.tsx` | 동일 폭의 timestep-index/실제 물리시간 slider와 대량 눈금을 canvas로 표시하고 한 current timestep으로 동기화하는 Desktop control |
 | `components/simulation/viewer/useVtkAnalysisTimestepContent.ts` | 시간 분석 범위의 선택 sample을 shared cache의 demand 우선순위로 순차 읽는 lifecycle |
-| `components/simulation/viewer/VtkRequestCache.tsx` | current 요청 선점, shared content priority queue, 고정 memory byte-LRU, IndexedDB 상한 전달과 Result scope 변경 시 선택적 memory/persistent clear 조정 |
-| `components/simulation/viewer/VtkIndexedDbCache.ts` | 사용자 상한과 browser 가용 quota 중 작은 범위에 persistent VTK payload를 저장하고 access-ordered byte-LRU eviction과 직렬 상한 축소/전체 clear 수행 |
+| `components/simulation/viewer/VtkRequestCache.tsx` | current 요청 선점, 최대 8개 shared content priority queue, 고정 memory byte-LRU, IndexedDB 상한·압축 설정 전달과 Result scope 변경 시 선택적 memory/persistent clear 조정 |
+| `components/simulation/viewer/VtkIndexedDbCache.ts` | 사용자 상한과 browser 가용 quota 중 작은 범위에 persistent VTK payload를 raw 또는 무손실 gzip으로 저장하고 access-ordered byte-LRU eviction과 직렬 상한 축소/전체 clear 수행 |
 | `components/simulation/viewer/vtkRenderingPreferences.ts` | renderer preference, 구조 보존 geometry point budget, framebuffer 해상도 enum과 backend fallback 결정 |
+| `components/simulation/viewer/vtkWebGpuUnlitMapper.ts` | vtk.js WebGPU가 `lighting=false` actor에 생성하는 surface normal을 pipeline 생성 전에 제거해 광원 비의존 scalar 색상을 보장하는 전용 rendering adapter |
 | `components/simulation/viewer/vtkRenderingCapabilities.ts` | secure context, WebGL context와 WebGPU adapter/device의 실제 browser capability 감지 |
 | `components/simulation/viewer/useVtkRenderingCapabilities.ts` | page 수명 동안 공유하는 비동기 graphics capability React 상태 |
 

@@ -72,6 +72,17 @@ export interface VtkScalarBarBox {
   size: [number, number];
 }
 
+export interface VtkColorLegendViewport {
+  width: number;
+  height: number;
+  rasterScale: number;
+}
+
+export interface VtkScalarBarTextMetrics {
+  axisFontSize: number;
+  tickFontSize: number;
+}
+
 export interface VtkColorStopInput {
   position: number;
   color: string;
@@ -92,9 +103,11 @@ export const DEFAULT_VTK_COLOR_LEGEND_LAYOUT: VtkColorLegendLayout = {
 };
 
 const VTK_COLOR_LEGEND_MARGIN = 0.02;
-const VTK_COLOR_LEGEND_MIN_WIDTH = 0.06;
+const VTK_COLOR_LEGEND_MIN_WIDTH = 0.02;
 const VTK_COLOR_LEGEND_MIN_HEIGHT = 0.36;
 const VTK_COLOR_LEGEND_VERTICAL_GAP = 0.01;
+const VTK_COLOR_LEGEND_MIN_WIDTH_PX = 72;
+const VTK_COLOR_LEGEND_MAX_WIDTH_PX = 112;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
@@ -130,6 +143,48 @@ export function clampColorLegendLayout(
     ),
     width,
     height,
+  };
+}
+
+/** Keeps the legend readable without letting normalized width become oversized on wide canvases. */
+export function getResponsiveColorLegendLayout(
+  layout: VtkColorLegendLayout,
+  viewport: VtkColorLegendViewport | null,
+): VtkColorLegendLayout {
+  const clampedLayout = clampColorLegendLayout(layout);
+  if (!viewport || viewport.width <= 0 || viewport.height <= 0) return clampedLayout;
+
+  const right = clampedLayout.left + clampedLayout.width;
+  const widthPixels = clamp(
+    clampedLayout.width * viewport.width,
+    VTK_COLOR_LEGEND_MIN_WIDTH_PX,
+    VTK_COLOR_LEGEND_MAX_WIDTH_PX,
+  );
+  const width = widthPixels / viewport.width;
+
+  return clampColorLegendLayout({
+    ...clampedLayout,
+    left: right - width,
+    width,
+  });
+}
+
+/** Converts stable CSS-pixel typography into the active VTK raster resolution. */
+export function getResponsiveScalarBarTextMetrics(
+  viewport: VtkColorLegendViewport | null,
+): VtkScalarBarTextMetrics {
+  if (!viewport) return { axisFontSize: 13, tickFontSize: 11 };
+
+  const viewportScale = clamp(
+    Math.min(viewport.width / 960, viewport.height / 640),
+    0.9,
+    1.15,
+  );
+  const rasterScale = clamp(viewport.rasterScale, 0.5, 4);
+
+  return {
+    axisFontSize: Math.round(clamp(13 * viewportScale, 12, 15) * rasterScale),
+    tickFontSize: Math.round(clamp(11 * viewportScale, 10, 13) * rasterScale),
   };
 }
 

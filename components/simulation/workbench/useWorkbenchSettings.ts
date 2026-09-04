@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { WorkbenchTab } from './types';
 import type {
+  VtkCacheCompressionMode,
   VtkCacheRetentionPolicy,
   VtkCacheStrategy,
   VtkIndexedDbCacheSizeGiB,
@@ -32,6 +33,7 @@ export interface WorkbenchSettingsController {
   settings: WorkbenchSettings;
   setKeyboardShortcutsEnabled: (enabled: boolean) => void;
   setShortcutBinding: (action: WorkbenchTab, shortcutKey: WorkbenchShortcutKey | null) => void;
+  setVtkCacheCompressionMode: (mode: VtkCacheCompressionMode) => void;
   setVtkCacheRetentionPolicy: (policy: VtkCacheRetentionPolicy) => void;
   setVtkCacheStrategy: (strategy: VtkCacheStrategy) => void;
   setVtkGeometryDetail: (detail: VtkGeometryDetail) => void;
@@ -94,6 +96,13 @@ export function useWorkbenchSettings(): WorkbenchSettingsController {
     }));
   }, [updateSettings]);
 
+  const setVtkCacheCompressionMode = useCallback((mode: VtkCacheCompressionMode) => {
+    updateSettings(current => ({
+      ...current,
+      vtkCacheCompressionMode: mode,
+    }));
+  }, [updateSettings]);
+
   const setVtkCacheStrategy = useCallback((strategy: VtkCacheStrategy) => {
     updateSettings(current => ({
       ...current,
@@ -133,6 +142,7 @@ export function useWorkbenchSettings(): WorkbenchSettingsController {
     settings,
     setKeyboardShortcutsEnabled,
     setShortcutBinding,
+    setVtkCacheCompressionMode,
     setVtkCacheRetentionPolicy,
     setVtkCacheStrategy,
     setVtkGeometryDetail,

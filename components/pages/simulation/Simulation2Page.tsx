@@ -6807,6 +6807,7 @@ export function Simulation2Page({
     settings: workbenchSettingsController.settings,
     onKeyboardShortcutsEnabledChange: workbenchSettingsController.setKeyboardShortcutsEnabled,
     onShortcutBindingChange: workbenchSettingsController.setShortcutBinding,
+    onVtkCacheCompressionModeChange: workbenchSettingsController.setVtkCacheCompressionMode,
     onVtkCacheRetentionPolicyChange: workbenchSettingsController.setVtkCacheRetentionPolicy,
     onVtkCacheStrategyChange: workbenchSettingsController.setVtkCacheStrategy,
     onVtkGeometryDetailChange: workbenchSettingsController.setVtkGeometryDetail,
@@ -6881,6 +6882,7 @@ export function Simulation2Page({
     />
     <VtkRequestCacheProvider
       persistentMaxContentBytes={vtkIndexedDbCacheMaxBytes}
+      persistentCompressionMode={workbenchSettingsController.settings.vtkCacheCompressionMode}
       cacheScopeKey={workflow.visualizationResultId}
       cacheRetentionPolicy={workbenchSettingsController.settings.vtkCacheRetentionPolicy}
     >

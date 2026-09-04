@@ -24,7 +24,9 @@ import {
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import {
+  VTK_CACHE_COMPRESSION_MODES,
   VTK_INDEXED_DB_CACHE_SIZE_OPTIONS_GIB,
+  type VtkCacheCompressionMode,
   type VtkIndexedDbCacheSizeGiB,
   type VtkCacheRetentionPolicy,
   type VtkCacheStrategy,
@@ -69,6 +71,13 @@ const VTK_CACHE_RETENTION_OPTIONS: Array<{
   { value: 'clear-on-result-change', labelKey: 'simulation2.settings.cacheRetentionClear' },
 ];
 
+const VTK_CACHE_COMPRESSION_LABEL_KEYS: Record<VtkCacheCompressionMode, string> = {
+  off: 'simulation2.settings.cacheCompressionOff',
+  conservative: 'simulation2.settings.cacheCompressionConservative',
+  balanced: 'simulation2.settings.cacheCompressionBalanced',
+  maximum: 'simulation2.settings.cacheCompressionMaximum',
+};
+
 const VTK_RENDERING_BACKEND_LABEL_KEYS: Record<VtkRenderingBackendPreference, string> = {
   auto: 'simulation2.settings.renderBackendAuto',
   webgl: 'simulation2.settings.renderBackendWebGl',
@@ -88,6 +97,7 @@ interface WorkbenchSettingsDialogProps {
   settings: WorkbenchSettings;
   onKeyboardShortcutsEnabledChange: (enabled: boolean) => void;
   onShortcutBindingChange: (action: WorkbenchTab, shortcutKey: WorkbenchShortcutKey | null) => void;
+  onVtkCacheCompressionModeChange: (mode: VtkCacheCompressionMode) => void;
   onVtkCacheRetentionPolicyChange: (policy: VtkCacheRetentionPolicy) => void;
   onVtkCacheStrategyChange: (strategy: VtkCacheStrategy) => void;
   onVtkGeometryDetailChange: (detail: VtkGeometryDetail) => void;
@@ -102,6 +112,7 @@ export function WorkbenchSettingsDialog({
   settings,
   onKeyboardShortcutsEnabledChange,
   onShortcutBindingChange,
+  onVtkCacheCompressionModeChange,
   onVtkCacheRetentionPolicyChange,
   onVtkCacheStrategyChange,
   onVtkGeometryDetailChange,
@@ -385,6 +396,31 @@ export function WorkbenchSettingsDialog({
             </div>
             <p className="text-xs leading-5 text-[var(--pfm-text-muted,#5d6b7c)]">
               {t('simulation2.settings.cacheRetentionHint')}
+            </p>
+            <div className="flex items-center justify-between gap-4">
+              <label className="text-sm text-[var(--pfm-text,#132238)]" htmlFor="vtk-cache-compression">
+                {t('simulation2.settings.cacheCompressionLabel')}
+              </label>
+              <Select
+                value={settings.vtkCacheCompressionMode}
+                onValueChange={value => onVtkCacheCompressionModeChange(
+                  value as VtkCacheCompressionMode,
+                )}
+              >
+                <SelectTrigger id="vtk-cache-compression" className="h-9 w-48 border-[var(--pfm-border,#d9e2ec)] text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {VTK_CACHE_COMPRESSION_MODES.map(mode => (
+                    <SelectItem key={mode} value={mode}>
+                      {t(VTK_CACHE_COMPRESSION_LABEL_KEYS[mode])}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <p className="text-xs leading-5 text-[var(--pfm-text-muted,#5d6b7c)]">
+              {t('simulation2.settings.cacheCompressionHint')}
             </p>
             <div className="flex items-center justify-between gap-4">
               <label className="text-sm text-[var(--pfm-text,#132238)]" htmlFor="vtk-indexed-db-cache-size">

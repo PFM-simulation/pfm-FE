@@ -23,6 +23,7 @@ export interface VtkGridViewAxes {
   horizontalAxis: VtkGridAxis;
   verticalAxis: VtkGridAxis;
   normalAxis: VtkGridAxis;
+  cameraNormalSign: -1 | 1;
 }
 
 const DEFAULT_GROUND_PLANE_HALF_SIZE = 5;
@@ -113,9 +114,9 @@ export function readVtkGridConfiguration(
 }
 
 const VIEW_PLANE_AXES: Record<VtkGridViewPlane, VtkGridViewAxes> = {
-  xy: { horizontalAxis: 0, verticalAxis: 1, normalAxis: 2 },
-  xz: { horizontalAxis: 0, verticalAxis: 2, normalAxis: 1 },
-  yz: { horizontalAxis: 1, verticalAxis: 2, normalAxis: 0 },
+  xy: { horizontalAxis: 0, verticalAxis: 1, normalAxis: 2, cameraNormalSign: 1 },
+  xz: { horizontalAxis: 0, verticalAxis: 2, normalAxis: 1, cameraNormalSign: -1 },
+  yz: { horizontalAxis: 1, verticalAxis: 2, normalAxis: 0, cameraNormalSign: 1 },
 };
 
 /**

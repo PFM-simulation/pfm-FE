@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Check,
@@ -12,10 +12,13 @@ import {
   Loader2,
   Lock,
   Maximize,
+  Move,
+  Orbit,
   Palette,
   Plus,
   RefreshCcw,
   RotateCcw,
+  RotateCw,
   Sigma,
   SkipBack,
   SkipForward,
@@ -46,9 +49,11 @@ import { useToast } from '@/hooks/use-toast';
 import { isActiveJobStatus, type JobStatus } from '@/lib/api/jobs';
 import { cn } from '@/lib/utils';
 
+import { useMobileWorkbenchPresentation } from '../workbench/useMobileWorkbenchPresentation';
 import { VtkViewerToolbar } from './VtkViewerToolbar';
 import { ProfileResolutionControl } from './ProfileResolutionControl';
 import { VtkScalarBarInteractionOverlay } from './VtkScalarBarInteractionOverlay';
+import { VtkTimestepTimeline } from './VtkTimestepTimeline';
 import {
   VtkTimestepLoadingOverlay,
   shouldShowVtkTimestepLoadingOverlay,
@@ -56,6 +61,7 @@ import {
 import {
   useVtkTimestepCache,
 } from './useVtkTimestepCache';
+import { useVtkPhysicalTimeCatalog } from './useVtkPhysicalTimeCatalog';
 import {
   useVtkSupplementalFieldCache,
 } from './useVtkSupplementalFieldCache';
@@ -106,12 +112,15 @@ import {
   DEFAULT_VTK_COLOR_MAP_ID,
   VTK_COLOR_MAP_TEMPLATES,
   buildCustomColorMap,
+  getResponsiveColorLegendLayout,
+  getResponsiveScalarBarTextMetrics,
   getColorLegendTicks,
   getColorMapTemplate,
   resolveElectricPotentialColorMapTransition,
   toVtkScalarBarBox,
   type VtkColorMapDefinition,
   type VtkColorLegendLayout,
+  type VtkColorLegendViewport,
   type VtkColorStopInput,
 } from './vtkColorMaps';
 import {
@@ -140,6 +149,7 @@ import {
 import { detachStaleFieldActors } from './vtkFieldTransition';
 import {
   installVtkViewerInteractionController,
+  type VtkMouseInteractionMode,
   type VtkTouchGestureInteractor,
 } from './vtkMobileGestureController';
 import {
@@ -157,8 +167,8 @@ import {
   type VtkRenderResolutionScale,
 } from './vtkRenderingPreferences';
 
-const TIMESTEP_COMMIT_DEBOUNCE_MS = 450;
 const DEFAULT_VIEWER_BACKGROUND_COLOR = '#ffffff';
+const VTK_VIEWER_MODEL_CACHE_LIMIT = 32;
 const VTK_VIEWPORT_FIT_PADDING = 1.02;
 const DEFAULT_PROFILE_LINE_COLOR = '#f97316';
 const FALLBACK_PROFILE_LINE_RGB: [number, number, number] = [0.976, 0.451, 0.086];
@@ -387,6 +397,7 @@ export interface VtkResultViewerProps {
   fieldName: string;
   initialGrid?: VtkGridConfiguration | null;
   initialTimestep?: number | null;
+  requestedTimestep?: number | null;
   cacheStrategy?: VtkCacheStrategy;
   geometryDetail?: VtkGeometryDetail;
   renderingBackend?: VtkResolvedRenderingBackend;
@@ -397,6 +408,8 @@ export interface VtkResultViewerProps {
   onFirstTimestepLoaded?: () => void;
   onCurrentTimestepChange?: (timestep: number | null) => void;
   onCurrentTimestepRendered?: (timestep: number) => void;
+  onCurrentTimestepLoadError?: (timestep: number) => void;
+  onTimestepCatalogChange?: (timesteps: number[]) => void;
   onExternalLoadingError?: () => void;
   preferExternalTools?: boolean;
   toolsPortalElement?: HTMLElement | null;
@@ -425,13 +438,23 @@ interface VtkScene {
   initialGridActorAdded: boolean;
   profileLineActorAdded: boolean;
   scalarBarActorAdded: boolean;
+  renderingBackend: VtkResolvedRenderingBackend;
+  pipelineSettleFrameId: number | null;
+  ready: boolean;
+  disposed: boolean;
+}
+
+interface VtkViewerModelCacheEntry {
+  source: Parameters<typeof buildRectilinearPointCloud>[0];
+  model: VtkRectilinearPointCloud;
 }
 
 interface VtkDeletable {
   delete?: () => void;
+  isDeleted?: () => boolean;
 }
 
-interface VtkRenderWindowInstance {
+interface VtkRenderWindowInstance extends VtkDeletable {
   captureImages?: (format?: string, opts?: { resetCamera?: boolean }) => Array<Promise<string>>;
   render: () => void;
 }
@@ -461,6 +484,7 @@ interface VtkRendererInstance {
   resetCamera: (bounds?: [number, number, number, number, number, number]) => void;
   resetCameraClippingRange: (bounds?: [number, number, number, number, number, number]) => void;
   setBackground: (red: number, green: number, blue: number, alpha?: number) => boolean | void;
+  setUseShadows?: (useShadows: boolean) => boolean | void;
 }
 
 interface VtkCameraInstance {
@@ -501,11 +525,10 @@ interface VtkColorTransferFunctionInstance extends VtkDeletable {
 }
 
 interface VtkActorProperty {
-  setAmbient?: (ambient: number) => boolean | void;
   setColor?: (red: number, green: number, blue: number) => boolean | void;
-  setDiffuse?: (diffuse: number) => boolean | void;
   setEdgeVisibility?: (visible: boolean) => boolean | void;
   setLineWidth?: (width: number) => boolean | void;
+  setLighting?: (enabled: boolean) => boolean | void;
   setOpacity?: (opacity: number) => boolean | void;
   setPointSize?: (size: number) => void;
   setRepresentationToPoints?: () => void;
@@ -622,7 +645,7 @@ function loadVtkRuntime(): Promise<VtkRuntime> {
       import('@kitware/vtk.js/Filters/Sources/PlaneSource'),
       import('@kitware/vtk.js/Common/Core/Points'),
       import('@kitware/vtk.js/Common/DataModel/PolyData'),
-    ]).then(([
+    ]).then(async ([
       ,
       actorModule,
       colorTransferFunctionModule,
@@ -633,17 +656,21 @@ function loadVtkRuntime(): Promise<VtkRuntime> {
       planeSourceModule,
       pointsModule,
       polyDataModule,
-    ]) => ({
-      vtkActor: getDefaultExport(actorModule) as unknown as VtkFactory<VtkActorInstance>,
-      vtkColorTransferFunction: getDefaultExport(colorTransferFunctionModule) as unknown as VtkFactory<VtkColorTransferFunctionInstance>,
-      vtkScalarBarActor: getDefaultExport(scalarBarActorModule) as unknown as VtkFactory<VtkScalarBarActorInstance>,
-      vtkDataArray: getDefaultExport(dataArrayModule) as unknown as VtkFactory<unknown>,
-      vtkGenericRenderWindow: getDefaultExport(genericRenderWindowModule) as unknown as VtkFactory<VtkGenericRenderWindowInstance>,
-      vtkMapper: getDefaultExport(mapperModule) as unknown as VtkFactory<VtkMapperInstance>,
-      vtkPlaneSource: getDefaultExport(planeSourceModule) as unknown as VtkFactory<VtkPlaneSourceInstance>,
-      vtkPoints: getDefaultExport(pointsModule) as unknown as VtkFactory<VtkPointsInstance>,
-      vtkPolyData: getDefaultExport(polyDataModule) as unknown as VtkFactory<VtkPolyDataInstance>,
-    }));
+    ]) => {
+      await import('./vtkWebGpuUnlitMapper');
+
+      return {
+        vtkActor: getDefaultExport(actorModule) as unknown as VtkFactory<VtkActorInstance>,
+        vtkColorTransferFunction: getDefaultExport(colorTransferFunctionModule) as unknown as VtkFactory<VtkColorTransferFunctionInstance>,
+        vtkScalarBarActor: getDefaultExport(scalarBarActorModule) as unknown as VtkFactory<VtkScalarBarActorInstance>,
+        vtkDataArray: getDefaultExport(dataArrayModule) as unknown as VtkFactory<unknown>,
+        vtkGenericRenderWindow: getDefaultExport(genericRenderWindowModule) as unknown as VtkFactory<VtkGenericRenderWindowInstance>,
+        vtkMapper: getDefaultExport(mapperModule) as unknown as VtkFactory<VtkMapperInstance>,
+        vtkPlaneSource: getDefaultExport(planeSourceModule) as unknown as VtkFactory<VtkPlaneSourceInstance>,
+        vtkPoints: getDefaultExport(pointsModule) as unknown as VtkFactory<VtkPointsInstance>,
+        vtkPolyData: getDefaultExport(polyDataModule) as unknown as VtkFactory<VtkPolyDataInstance>,
+      };
+    });
   }
 
   return vtkRuntimePromise;
@@ -707,8 +734,7 @@ function applyInitialGroundPlaneStyle(actor: VtkActorInstance) {
   property.setColor?.(...INITIAL_GROUND_PLANE_COLOR_RGB);
   property.setEdgeVisibility?.(false);
   property.setOpacity?.(0.72);
-  property.setAmbient?.(1);
-  property.setDiffuse?.(0);
+  property.setLighting?.(false);
 }
 
 function interpolateCoordinate(
@@ -928,6 +954,7 @@ function applyRenderModeToActor(
 ) {
   const property = actor.getProperty();
   const effectiveRenderMode = getEffectiveRenderMode(renderMode, model);
+  property.setLighting?.(false);
 
   if (effectiveRenderMode === 'surface') {
     if (property.setRepresentationToSurface) {
@@ -959,6 +986,7 @@ function applyProfileLineStyleToActor(actor: VtkActorInstance, color: string) {
   property.setColor?.(red, green, blue);
   property.setLineWidth?.(4);
   property.setPointSize?.(1);
+  property.setLighting?.(false);
 }
 
 function createLookupTable(
@@ -993,18 +1021,20 @@ function getScalarBarFontColor(backgroundColor: string): 'black' | 'white' {
 function applyScalarBarTextStyle(
   scalarBarActor: VtkScalarBarActorInstance,
   backgroundColor: string,
+  viewport: VtkColorLegendViewport | null,
 ) {
   const fontColor = getScalarBarFontColor(backgroundColor);
+  const textMetrics = getResponsiveScalarBarTextMetrics(viewport);
   scalarBarActor.setAxisTextStyle({
     fontColor,
     fontFamily: 'sans-serif',
-    fontSize: 13,
+    fontSize: textMetrics.axisFontSize,
     fontStyle: 'normal',
   });
   scalarBarActor.setTickTextStyle({
     fontColor,
     fontFamily: 'monospace',
-    fontSize: 11,
+    fontSize: textMetrics.tickFontSize,
     fontStyle: 'normal',
   });
 }
@@ -1041,6 +1071,7 @@ function configureScalarBarActor(
   scalarBarActor: VtkScalarBarActorInstance,
   backgroundColor: string,
   layout: VtkColorLegendLayout,
+  viewport: VtkColorLegendViewport | null,
 ) {
   scalarBarActor.setOrientationToVertical();
   scalarBarActor.setAxisTitlePixelOffset(6);
@@ -1051,7 +1082,7 @@ function configureScalarBarActor(
   scalarBarActor.setDrawBelowRangeSwatch(false);
   scalarBarActor.setDrawAboveRangeSwatch(false);
   applyScalarBarLayout(scalarBarActor, layout);
-  applyScalarBarTextStyle(scalarBarActor, backgroundColor);
+  applyScalarBarTextStyle(scalarBarActor, backgroundColor, viewport);
   scalarBarActor.setVisibility(false);
 }
 
@@ -1119,11 +1150,11 @@ function setCameraToViewPlane(
     Math.max(bounds[3] - bounds[2], 1),
     Math.max(bounds[5] - bounds[4], 1),
   ];
-  const { normalAxis, verticalAxis } = getVtkGridViewAxes(viewPlane);
+  const { cameraNormalSign, normalAxis, verticalAxis } = getVtkGridViewAxes(viewPlane);
   const cameraDistance = Math.max(...spans) * 2;
   const cameraPosition: [number, number, number] = [...center];
   const viewUp: [number, number, number] = [0, 0, 0];
-  cameraPosition[normalAxis] += cameraDistance;
+  cameraPosition[normalAxis] += cameraDistance * cameraNormalSign;
   viewUp[verticalAxis] = 1;
 
   camera.setFocalPoint(...center);
@@ -1219,10 +1250,10 @@ function constrainCameraToViewPlaneAxis(
   const cameraDistance = Number.isFinite(distance) && distance > Number.EPSILON
     ? distance
     : fallbackDistance;
-  const { normalAxis } = getVtkGridViewAxes(viewPlane);
+  const { cameraNormalSign, normalAxis } = getVtkGridViewAxes(viewPlane);
   const viewUp = normalizeViewUpForPlane(camera.getViewUp(), viewPlane);
   const cameraPosition: [number, number, number] = [...focalPoint];
-  cameraPosition[normalAxis] += cameraDistance;
+  cameraPosition[normalAxis] += cameraDistance * cameraNormalSign;
 
   camera.setFocalPoint(focalPoint[0], focalPoint[1], focalPoint[2]);
   camera.setPosition(...cameraPosition);
@@ -2473,14 +2504,93 @@ function LabeledToolbarButton({
   );
 }
 
+function CameraMouseInteractionControls({
+  lock2dView,
+  mode,
+  onModeChange,
+}: {
+  lock2dView: boolean;
+  mode: VtkMouseInteractionMode;
+  onModeChange: (mode: VtkMouseInteractionMode) => void;
+}) {
+  const { t } = useOptionalLanguage();
+  const controls: Array<{
+    disabled: boolean;
+    icon: React.ReactNode;
+    label: string;
+    mode: VtkMouseInteractionMode;
+    title: string;
+  }> = [
+    {
+      disabled: lock2dView,
+      icon: <Orbit className="h-4 w-4" />,
+      label: t('simulation2.vtk.mouseModeRotate'),
+      mode: 'rotate',
+      title: lock2dView
+        ? t('simulation2.vtk.mouseModeRotateLocked')
+        : t('simulation2.vtk.mouseModeRotate'),
+    },
+    {
+      disabled: false,
+      icon: <Move className="h-4 w-4" />,
+      label: t('simulation2.vtk.mouseModePan'),
+      mode: 'pan',
+      title: t('simulation2.vtk.mouseModePan'),
+    },
+    {
+      disabled: false,
+      icon: <RotateCw className="h-4 w-4" />,
+      label: t('simulation2.vtk.mouseModeSpin'),
+      mode: 'spin',
+      title: t('simulation2.vtk.mouseModeSpin'),
+    },
+  ];
+
+  return (
+    <div
+      role="group"
+      aria-label={t('simulation2.vtk.mouseControls')}
+      className="pointer-events-auto flex items-center gap-1 rounded-[var(--pfm-radius-control,8px)] border border-white/15 bg-slate-950/70 p-1 text-white/90 shadow-sm backdrop-blur"
+    >
+      {controls.map(control => (
+        <Button
+          key={control.mode}
+          type="button"
+          variant="ghost"
+          size="icon"
+          className={cn(
+            'h-8 w-8 rounded-md p-0 text-white/90 hover:bg-white/15 hover:text-white md:h-8 md:w-8',
+            mode === control.mode && 'bg-white/20 text-white hover:bg-white/25',
+          )}
+          title={control.title}
+          aria-label={control.label}
+          aria-pressed={mode === control.mode}
+          disabled={control.disabled}
+          onClick={() => onModeChange(control.mode)}
+        >
+          {control.icon}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
 function CameraAxisOverlay({
   axes,
+  lock2dView,
+  mouseInteractionMode,
+  onMouseInteractionModeChange,
   physicalTimeLabel,
   physicalTimeTitle,
+  showMouseControls,
 }: {
   axes: VtkCameraAxisOverlayVector[];
+  lock2dView: boolean;
+  mouseInteractionMode: VtkMouseInteractionMode;
+  onMouseInteractionModeChange: (mode: VtkMouseInteractionMode) => void;
   physicalTimeLabel: string | null;
   physicalTimeTitle: string | null;
+  showMouseControls: boolean;
 }) {
   const { t } = useOptionalLanguage();
   const center = 38;
@@ -2490,16 +2600,25 @@ function CameraAxisOverlay({
 
   return (
     <div
-      className="pointer-events-none absolute left-2 top-2 z-20 flex items-start gap-2"
+      className="pointer-events-none absolute right-2 top-2 z-20 flex flex-col items-end gap-1.5"
     >
-      <div
-        className="rounded-[var(--pfm-radius-control,8px)] border border-white/15 bg-slate-950/70 p-1 text-white/90 shadow-sm backdrop-blur"
-        aria-hidden="true"
-        title={t('simulation2.vtk.cameraAxisTitle')}
-      >
-        <svg width="76" height="76" viewBox="0 0 76 76" className="block">
-          <circle cx={center} cy={center} r="2.5" fill="#0f172a" opacity="0.55" />
-          {sortedAxes.map(axis => {
+      <div className="flex items-start gap-2">
+        {physicalTimeLabel && (
+          <span
+            className="whitespace-nowrap rounded-[var(--pfm-radius-control,8px)] border border-white/15 bg-slate-950/70 px-2 py-1.5 text-xs font-medium text-white/90 shadow-sm backdrop-blur"
+            title={physicalTimeTitle ?? undefined}
+          >
+            {physicalTimeLabel}
+          </span>
+        )}
+        <div
+          className="rounded-[var(--pfm-radius-control,8px)] border border-white/15 bg-slate-950/70 p-1 text-white/90 shadow-sm backdrop-blur"
+          aria-hidden="true"
+          title={t('simulation2.vtk.cameraAxisTitle')}
+        >
+          <svg width="76" height="76" viewBox="0 0 76 76" className="block">
+            <circle cx={center} cy={center} r="2.5" fill="#0f172a" opacity="0.55" />
+            {sortedAxes.map(axis => {
             const hasScreenDirection = axis.projectionLength >= 0.12;
             const endX = center + axis.screenX * axisLength;
             const endY = center - axis.screenY * axisLength;
@@ -2562,16 +2681,16 @@ function CameraAxisOverlay({
                 </text>
               </g>
             );
-          })}
-        </svg>
+            })}
+          </svg>
+        </div>
       </div>
-      {physicalTimeLabel && (
-        <span
-          className="whitespace-nowrap rounded-[var(--pfm-radius-control,8px)] border border-white/15 bg-slate-950/70 px-2 py-1.5 text-xs font-medium text-white/90 shadow-sm backdrop-blur"
-          title={physicalTimeTitle ?? undefined}
-        >
-          {physicalTimeLabel}
-        </span>
+      {showMouseControls && (
+        <CameraMouseInteractionControls
+          lock2dView={lock2dView}
+          mode={mouseInteractionMode}
+          onModeChange={onMouseInteractionModeChange}
+        />
       )}
     </div>
   );
@@ -2598,15 +2717,73 @@ function resizeVtkRenderSurface(
   genericRenderWindow: VtkGenericRenderWindowInstance,
   container: HTMLElement,
   resolutionScale: VtkRenderResolutionScale,
-): void {
+): VtkColorLegendViewport | null {
+  if (genericRenderWindow.isDeleted?.() === true) return null;
+
   const rect = container.getBoundingClientRect();
-  if (rect.width <= 0 || rect.height <= 0) return;
+  if (rect.width <= 0 || rect.height <= 0) return null;
 
   const devicePixelRatio = window.devicePixelRatio || 1;
-  const width = Math.max(1, Math.floor(rect.width * devicePixelRatio * resolutionScale));
-  const height = Math.max(1, Math.floor(rect.height * devicePixelRatio * resolutionScale));
+  const rasterScale = devicePixelRatio * resolutionScale;
+  const width = Math.max(1, Math.floor(rect.width * rasterScale));
+  const height = Math.max(1, Math.floor(rect.height * rasterScale));
+  const renderWindow = genericRenderWindow.getRenderWindow();
+  if (renderWindow.isDeleted?.() === true) return null;
+
   genericRenderWindow.getApiSpecificRenderWindow?.().setSize?.(width, height);
-  genericRenderWindow.getRenderWindow().render();
+  renderWindow.render();
+
+  return {
+    width: rect.width,
+    height: rect.height,
+    rasterScale,
+  };
+}
+
+/** Prevents effects and delayed callbacks from re-entering a disposed vtk.js scene. */
+function isVtkSceneActive(
+  sceneReference: { current: VtkScene | null },
+  scene: VtkScene | null,
+): scene is VtkScene {
+  if (
+    !scene
+    || sceneReference.current !== scene
+    || !scene.ready
+    || scene.disposed
+    || scene.genericRenderWindow.isDeleted?.() === true
+  ) return false;
+
+  try {
+    return scene.genericRenderWindow.getRenderWindow().isDeleted?.() !== true;
+  } catch {
+    return false;
+  }
+}
+
+/** Renders only the scene that still owns the viewer ref and completed initialization. */
+function renderActiveVtkScene(
+  sceneReference: { current: VtkScene | null },
+  scene: VtkScene,
+): boolean {
+  if (!isVtkSceneActive(sceneReference, scene)) return false;
+  scene.genericRenderWindow.getRenderWindow().render();
+  return true;
+}
+
+/** Gives the first WebGPU data pipeline one browser frame to become presentable. */
+function scheduleWebGpuPipelineSettleRender(
+  sceneReference: { current: VtkScene | null },
+  scene: VtkScene,
+) {
+  if (scene.renderingBackend !== 'WebGPU' || !isVtkSceneActive(sceneReference, scene)) return;
+
+  if (scene.pipelineSettleFrameId !== null) {
+    window.cancelAnimationFrame(scene.pipelineSettleFrameId);
+  }
+  scene.pipelineSettleFrameId = window.requestAnimationFrame(() => {
+    scene.pipelineSettleFrameId = null;
+    renderActiveVtkScene(sceneReference, scene);
+  });
 }
 
 function VtkToolHelpDialog({
@@ -2653,6 +2830,7 @@ export function VtkResultViewer({
   fieldName,
   initialGrid = null,
   initialTimestep = null,
+  requestedTimestep = null,
   cacheStrategy,
   geometryDetail = 'balanced',
   renderingBackend = 'WebGL',
@@ -2663,6 +2841,8 @@ export function VtkResultViewer({
   onFirstTimestepLoaded,
   onCurrentTimestepChange,
   onCurrentTimestepRendered,
+  onCurrentTimestepLoadError,
+  onTimestepCatalogChange,
   onExternalLoadingError,
   preferExternalTools = false,
   toolsPortalElement = null,
@@ -2682,6 +2862,11 @@ export function VtkResultViewer({
   const activeInitialGroundPlaneSourceRef = useRef<VtkPlaneSourceInstance | null>(null);
   const activeProfileLinePolyDataRef = useRef<VtkPolyDataInstance | null>(null);
   const activeLookupTableRef = useRef<VtkColorTransferFunctionInstance | null>(null);
+  const appliedColorMapStateRef = useRef<{
+    model: VtkRectilinearPointCloud;
+    colorMap: VtkColorMapDefinition;
+    scalarRange: [number, number] | null;
+  } | null>(null);
   const hasFittedCurrentResultCameraRef = useRef(false);
   const renderedResultIdsRef = useRef<Set<string>>(new Set());
   const resultIdRef = useRef(resultId);
@@ -2689,17 +2874,21 @@ export function VtkResultViewer({
   const viewPlaneRef = useRef<VtkGridViewPlane>(
     initialGrid ? resolveVtkGridViewPlane(initialGrid) : 'xz',
   );
+  const lock2dViewRef = useRef(true);
+  const mouseInteractionModeRef = useRef<VtkMouseInteractionMode>('pan');
+  const desktopMouseControlsEnabledRef = useRef(false);
   const hasNotifiedFirstTimestepLoadedRef = useRef(false);
   const onCurrentTimestepChangeRef = useRef(onCurrentTimestepChange);
   const onCurrentTimestepRenderedRef = useRef(onCurrentTimestepRendered);
+  const onCurrentTimestepLoadErrorRef = useRef(onCurrentTimestepLoadError);
+  const onTimestepCatalogChangeRef = useRef(onTimestepCatalogChange);
   const onExternalLoadingErrorRef = useRef(onExternalLoadingError);
-  // window.setTimeout 으로 등록하고 window.clearTimeout 으로 해제하므로 브라우저 타이머 id (number).
-  const timestepCommitDebounceRef = useRef<number | null>(null);
   const viewerBackgroundColorRef = useRef(DEFAULT_VIEWER_BACKGROUND_COLOR);
   const selectedRenderModeRef = useRef<VtkRenderMode>(DEFAULT_VTK_RENDER_MODE);
   const cameraAxisFrameRef = useRef<number | null>(null);
   const scalarBarLayoutRef = useRef(DEFAULT_VTK_COLOR_LEGEND_LAYOUT);
   const renderResolutionScaleRef = useRef(renderResolutionScale);
+  const viewerModelCacheRef = useRef<Map<string, VtkViewerModelCacheEntry>>(new Map());
   const [draftTimestep, setDraftTimestep] = useState<number | null>(null);
   const [timestepInputDraft, setTimestepInputDraft] = useState('');
   const [timestepInputError, setTimestepInputError] = useState<string | null>(null);
@@ -2707,15 +2896,15 @@ export function VtkResultViewer({
   const [renderError, setRenderError] = useState<string | null>(null);
   const [renderedModel, setRenderedModel] = useState<VtkRectilinearPointCloud | null>(null);
   const [renderedTimestep, setRenderedTimestep] = useState<number | null>(null);
-  const [latestPreparedTimestep, setLatestPreparedTimestep] = useState<number | null>(null);
   const [isInitialGridVisible, setIsInitialGridVisible] = useState(() => initialGrid !== null);
-  const [sceneReady, setSceneReady] = useState(false);
+  const [readyScene, setReadyScene] = useState<VtkScene | null>(null);
   const [selectedRenderMode, setSelectedRenderMode] = useState<VtkRenderMode>(DEFAULT_VTK_RENDER_MODE);
   const [viewerBackgroundColor, setViewerBackgroundColor] = useState(DEFAULT_VIEWER_BACKGROUND_COLOR);
   const [activeToolHelp, setActiveToolHelp] = useState<VtkToolHelpId | null>(null);
   const [activeAnalysisTool, setActiveAnalysisTool] = useState<VtkToolHelpId>('colorMap');
   const [selectedColorMapId, setSelectedColorMapId] = useState(DEFAULT_VTK_COLOR_MAP_ID);
   const [scalarBarLayout, setScalarBarLayout] = useState(DEFAULT_VTK_COLOR_LEGEND_LAYOUT);
+  const [scalarBarViewport, setScalarBarViewport] = useState<VtkColorLegendViewport | null>(null);
   const [customColorStops, setCustomColorStops] = useState<EditableVtkColorStop[]>(() => (
     createDefaultEditableColorStops()
   ));
@@ -2724,6 +2913,7 @@ export function VtkResultViewer({
   const [manualScalarRange, setManualScalarRange] = useState<[number, number] | null>(null);
   const [rangeValidationError, setRangeValidationError] = useState<string | null>(null);
   const [lock2dView, setLock2dView] = useState(true);
+  const [mouseInteractionMode, setMouseInteractionMode] = useState<VtkMouseInteractionMode>('pan');
   const [selectedPointId, setSelectedPointId] = useState<number | null>(null);
   const [lineProfileMode, setLineProfileMode] = useState(false);
   const [lineStartPointId, setLineStartPointId] = useState<number | null>(null);
@@ -2753,6 +2943,10 @@ export function VtkResultViewer({
   ) | null>(null);
   const [timeAnalysisRangeError, setTimeAnalysisRangeError] = useState<VtkTimeAnalysisRangeError | null>(null);
   const [analysisSeriesColors, setAnalysisSeriesColors] = useState<Record<string, string>>({});
+  const responsiveScalarBarLayout = useMemo(
+    () => getResponsiveColorLegendLayout(scalarBarLayout, scalarBarViewport),
+    [scalarBarLayout, scalarBarViewport],
+  );
   const nextCustomStopIdRef = useRef(DEFAULT_CUSTOM_COLOR_STOPS.length);
   const selectedColorMapIdRef = useRef(DEFAULT_VTK_COLOR_MAP_ID);
   const previousColorMapFieldRef = useRef<string | null>(null);
@@ -2792,6 +2986,14 @@ export function VtkResultViewer({
   }, [onCurrentTimestepRendered]);
 
   useEffect(() => {
+    onCurrentTimestepLoadErrorRef.current = onCurrentTimestepLoadError;
+  }, [onCurrentTimestepLoadError]);
+
+  useEffect(() => {
+    onTimestepCatalogChangeRef.current = onTimestepCatalogChange;
+  }, [onTimestepCatalogChange]);
+
+  useEffect(() => {
     onExternalLoadingErrorRef.current = onExternalLoadingError;
   }, [onExternalLoadingError]);
 
@@ -2825,6 +3027,37 @@ export function VtkResultViewer({
     metadataStreamingEnabled: isActiveJobStatus(jobStatus),
   });
   const { prefetchBufferedTimesteps, setCurrentTimestep, timesteps } = cache;
+  const isMobilePresentation = useMobileWorkbenchPresentation();
+  const physicalTimeCatalog = useVtkPhysicalTimeCatalog({
+    resultId,
+    fieldName: electricPotentialMetadataField,
+    timesteps,
+    enabled: showViewerChrome && isMobilePresentation === false && !cache.metadataPending,
+  });
+  lock2dViewRef.current = lock2dView;
+  mouseInteractionModeRef.current = mouseInteractionMode;
+  desktopMouseControlsEnabledRef.current = isMobilePresentation === false;
+
+  useEffect(() => {
+    onTimestepCatalogChangeRef.current?.(timesteps);
+  }, [fieldName, resultId, timesteps]);
+
+  useEffect(() => {
+    if (
+      requestedTimestep === null
+      || cache.metadataPending
+      || requestedTimestep === cache.currentTimestep
+      || !timesteps.includes(requestedTimestep)
+    ) return;
+
+    setCurrentTimestep(requestedTimestep);
+  }, [
+    cache.currentTimestep,
+    cache.metadataPending,
+    requestedTimestep,
+    setCurrentTimestep,
+    timesteps,
+  ]);
   const supplementalFieldCache = useVtkSupplementalFieldCache({
     resultId,
     fieldNames: supplementalFieldNames,
@@ -2920,24 +3153,6 @@ export function VtkResultViewer({
       && !cache.metadataPending,
   });
 
-  const latestCachedTimestep = cache.cachedTimesteps.length > 0
-    ? cache.cachedTimesteps[cache.cachedTimesteps.length - 1]
-    : null;
-
-  useEffect(() => {
-    setLatestPreparedTimestep(null);
-  }, [cacheFieldName, resultId]);
-
-  useEffect(() => {
-    if (latestCachedTimestep === null) return;
-
-    setLatestPreparedTimestep(currentLatest => (
-      currentLatest === null
-        ? latestCachedTimestep
-        : Math.max(currentLatest, latestCachedTimestep)
-    ));
-  }, [latestCachedTimestep]);
-
   const buildViewerModel = useCallback((
     data: Parameters<typeof buildRectilinearPointCloud>[0],
     timestep: number | null,
@@ -2957,20 +3172,93 @@ export function VtkResultViewer({
     return buildCustomFieldPointCloud(baseModel, supplementalModels, customFieldSpec);
   }, [customFieldSpec, geometryDetail, getSupplementalFieldContent, supplementalFieldNames, t]);
 
+  const getOrBuildViewerModel = useCallback((
+    data: Parameters<typeof buildRectilinearPointCloud>[0],
+    timestep: number | null,
+  ): VtkRectilinearPointCloud => {
+    if (customFieldSpec || timestep === null) return buildViewerModel(data, timestep);
+
+    const cacheKey = `${resultId}:${cacheFieldName}:${timestep}:${geometryDetail}`;
+    const cachedModel = viewerModelCacheRef.current.get(cacheKey);
+    if (cachedModel?.source === data) {
+      viewerModelCacheRef.current.delete(cacheKey);
+      viewerModelCacheRef.current.set(cacheKey, cachedModel);
+      return cachedModel.model;
+    }
+
+    const model = buildViewerModel(data, timestep);
+    viewerModelCacheRef.current.set(cacheKey, { source: data, model });
+    while (viewerModelCacheRef.current.size > VTK_VIEWER_MODEL_CACHE_LIMIT) {
+      const oldestKey = viewerModelCacheRef.current.keys().next().value as string | undefined;
+      if (oldestKey === undefined) break;
+      viewerModelCacheRef.current.delete(oldestKey);
+    }
+    return model;
+  }, [buildViewerModel, cacheFieldName, customFieldSpec, geometryDetail, resultId]);
+
+  useEffect(() => {
+    if (customFieldSpec || cache.cachedContents.length === 0) return undefined;
+
+    const currentTimestep = cache.currentTimestep;
+    const candidates = [...cache.cachedContents].sort((left, right) => (
+      Math.abs(left.timestep - (currentTimestep ?? left.timestep))
+      - Math.abs(right.timestep - (currentTimestep ?? right.timestep))
+    ));
+    let candidateIndex = 0;
+    let cancelled = false;
+    let timerId: number | null = null;
+    let idleCallbackId: number | null = null;
+
+    const warmModelBatch = () => {
+      if (cancelled) return;
+
+      for (let batchIndex = 0; batchIndex < 2; batchIndex += 1) {
+        const candidate = candidates[candidateIndex];
+        candidateIndex += 1;
+        if (!candidate) return;
+
+        try {
+          getOrBuildViewerModel(candidate.data, candidate.timestep);
+        } catch {
+          // Demand rendering owns user-visible model errors.
+        }
+      }
+      scheduleNextBatch();
+    };
+
+    const scheduleNextBatch = () => {
+      if (cancelled || candidateIndex >= candidates.length) return;
+      if (typeof window.requestIdleCallback === 'function') {
+        idleCallbackId = window.requestIdleCallback(warmModelBatch, { timeout: 100 });
+        return;
+      }
+      timerId = window.setTimeout(warmModelBatch, 0);
+    };
+
+    scheduleNextBatch();
+    return () => {
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+      if (idleCallbackId !== null) window.cancelIdleCallback(idleCallbackId);
+    };
+  }, [cache.cachedContents, cache.currentTimestep, customFieldSpec, getOrBuildViewerModel]);
+
   const cachedAnalysisModels = useMemo<CachedVtkModel[]>(() => (
-    cache.cachedContents
+    scalarRangeMode === 'cached-global'
+      ? cache.cachedContents
       .map(entry => {
         try {
           return {
             timestep: entry.timestep,
-            model: buildViewerModel(entry.data, entry.timestep),
+            model: getOrBuildViewerModel(entry.data, entry.timestep),
           };
         } catch {
           return null;
         }
       })
       .filter((entry): entry is CachedVtkModel => entry !== null)
-  ), [buildViewerModel, cache.cachedContents]);
+      : []
+  ), [cache.cachedContents, getOrBuildViewerModel, scalarRangeMode]);
   const timeAnalysisSamples = timeAnalysisContents.samples;
   const timeAnalysisError = timeAnalysisContents.error;
   const effectiveRenderMode = getEffectiveRenderMode(selectedRenderMode, renderedModel);
@@ -2986,31 +3274,7 @@ export function VtkResultViewer({
   const currentSliderTimestep = draftTimestep
     ?? cache.currentTimestep
     ?? cache.firstTimestep;
-  const sliderTimesteps = useMemo(
-    () => latestPreparedTimestep === null
-      ? []
-      : cache.timesteps.filter(timestep => timestep <= latestPreparedTimestep),
-    [cache.timesteps, latestPreparedTimestep],
-  );
-  const hasOnlyPreparedZeroTimestep = latestPreparedTimestep === 0
-    && sliderTimesteps.length === 1
-    && sliderTimesteps[0] === 0;
-  const nextKnownTimestepAfterZero = cache.timesteps.find(timestep => timestep > 0) ?? null;
-  const shouldPinOnlyZeroTimestepAtEnd = hasOnlyPreparedZeroTimestep
-    && cache.timesteps.length === 1
-    && cache.timesteps[0] === 0;
-  const timestepSliderMax = shouldPinOnlyZeroTimestepAtEnd
-    ? 1
-    : hasOnlyPreparedZeroTimestep && nextKnownTimestepAfterZero !== null
-      ? nextKnownTimestepAfterZero
-      : latestPreparedTimestep ?? 0;
-  const currentSliderPosition = shouldPinOnlyZeroTimestepAtEnd
-    ? timestepSliderMax
-    : currentSliderTimestep === null
-      ? 0
-      : Math.min(timestepSliderMax, Math.max(0, currentSliderTimestep));
   const hasTimesteps = cache.timesteps.length > 0;
-  const canNavigateTimeline = sliderTimesteps.length > 1;
   const currentTimestepIndex = cache.currentTimestep === null
     ? -1
     : cache.timesteps.indexOf(cache.currentTimestep);
@@ -3112,6 +3376,15 @@ export function VtkResultViewer({
     }
     return activeScalarArray?.range ?? null;
   }, [activeScalarArray?.range, cachedGlobalScalarRange, manualScalarRange, scalarRangeMode]);
+  const renderScalarRangeOverride = scalarRangeMode === 'manual'
+    ? manualScalarRange
+    : scalarRangeMode === 'cached-global'
+      ? cachedGlobalScalarRange
+      : null;
+  const activeColorMapRef = useRef(activeColorMap);
+  const renderScalarRangeOverrideRef = useRef(renderScalarRangeOverride);
+  activeColorMapRef.current = activeColorMap;
+  renderScalarRangeOverrideRef.current = renderScalarRangeOverride;
   const scalarBarTicks = useMemo(
     () => getColorLegendTicks(createRenderableScalarRange(appliedScalarRange)),
     [appliedScalarRange],
@@ -3314,7 +3587,7 @@ export function VtkResultViewer({
 
   const updateCameraAxes = useCallback(() => {
     const scene = sceneRef.current;
-    if (!scene) {
+    if (!isVtkSceneActive(sceneRef, scene)) {
       setCameraAxes([]);
       return;
     }
@@ -3342,10 +3615,12 @@ export function VtkResultViewer({
     setRenderError(null);
 
     const scene = sceneRef.current;
-    scene?.scalarBarActor.setVisibility(false);
+    if (!isVtkSceneActive(sceneRef, scene)) return;
+
+    scene.scalarBarActor.setVisibility(false);
     const detachedActors = detachStaleFieldActors(scene);
-    if (scene && !detachedActors) {
-      scene.genericRenderWindow.getRenderWindow().render();
+    if (!detachedActors) {
+      renderActiveVtkScene(sceneRef, scene);
     }
   }, []);
 
@@ -3357,26 +3632,11 @@ export function VtkResultViewer({
   }, [fieldName, markRenderedFieldStale, onFieldChange]);
 
   const commitTimestep = useCallback((value: number | null) => {
-    if (timestepCommitDebounceRef.current !== null) {
-      window.clearTimeout(timestepCommitDebounceRef.current);
-      timestepCommitDebounceRef.current = null;
-    }
-
     const timestep = findNearestTimestep(timesteps, value);
     if (timestep === null) return;
     setCurrentTimestep(timestep);
     setDraftTimestep(timestep);
   }, [setCurrentTimestep, timesteps]);
-
-  const commitTimestepDebounced = useCallback((value: number | null) => {
-    if (timestepCommitDebounceRef.current !== null) {
-      window.clearTimeout(timestepCommitDebounceRef.current);
-    }
-
-    timestepCommitDebounceRef.current = window.setTimeout(() => {
-      commitTimestep(value);
-    }, TIMESTEP_COMMIT_DEBOUNCE_MS);
-  }, [commitTimestep]);
 
   useEffect(() => {
     setDraftTimestep(cache.currentTimestep);
@@ -3388,7 +3648,7 @@ export function VtkResultViewer({
     onCurrentTimestepChangeRef.current?.(cache.currentTimestep);
   }, [cache.currentTimestep]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     markRenderedFieldStale();
   }, [fieldName, geometryDetail, markRenderedFieldStale, renderingBackend, resultId]);
 
@@ -3418,6 +3678,7 @@ export function VtkResultViewer({
 
   const handleTimestepLoadFailure = useCallback((failedTimestep: number) => {
     markRenderedFieldStale();
+    onCurrentTimestepLoadErrorRef.current?.(failedTimestep);
 
     toast({
       variant: 'destructive',
@@ -3460,30 +3721,13 @@ export function VtkResultViewer({
     ));
   }, [activeScalarArray?.range]);
 
-  useEffect(() => {
-    if (draftTimestep === null || draftTimestep === cache.currentTimestep) {
-      if (timestepCommitDebounceRef.current !== null) {
-        window.clearTimeout(timestepCommitDebounceRef.current);
-        timestepCommitDebounceRef.current = null;
-      }
-      return;
-    }
-    commitTimestepDebounced(draftTimestep);
-  }, [cache.currentTimestep, commitTimestepDebounced, draftTimestep]);
-
-  useEffect(() => () => {
-    if (timestepCommitDebounceRef.current !== null) {
-      window.clearTimeout(timestepCommitDebounceRef.current);
-      timestepCommitDebounceRef.current = null;
-    }
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
     let cleanupScene: (() => void) | null = null;
     let initializationSubscription: { unsubscribe: () => void } | null = null;
 
-    setSceneReady(false);
+    setReadyScene(null);
     setRenderError(null);
 
     void loadVtkRuntime()
@@ -3505,12 +3749,23 @@ export function VtkResultViewer({
         const uninstallViewerInteractions = installVtkViewerInteractionController(
           genericRenderWindow.getInteractor(),
           container,
+          {
+            getMouseInteractionMode: () => (
+              desktopMouseControlsEnabledRef.current
+                ? mouseInteractionModeRef.current
+                : 'rotate'
+            ),
+            is2dViewLocked: () => (
+              desktopMouseControlsEnabledRef.current && lock2dViewRef.current
+            ),
+          },
         );
-        resizeVtkRenderSurface(
+        const initialScalarBarViewport = resizeVtkRenderSurface(
           genericRenderWindow,
           container,
           renderResolutionScaleRef.current,
         );
+        setScalarBarViewport(initialScalarBarViewport);
 
         const mapper = runtime.vtkMapper.newInstance();
         const actor = runtime.vtkActor.newInstance();
@@ -3533,13 +3788,18 @@ export function VtkResultViewer({
         configureScalarBarActor(
           scalarBarActor,
           viewerBackgroundColorRef.current,
-          scalarBarLayoutRef.current,
+          getResponsiveColorLegendLayout(
+            scalarBarLayoutRef.current,
+            initialScalarBarViewport,
+          ),
+          initialScalarBarViewport,
         );
 
         const renderer = genericRenderWindow.getRenderer();
+        renderer.setUseShadows?.(false);
         renderer.addActor(scalarBarActor);
 
-        sceneRef.current = {
+        const scene: VtkScene = {
           genericRenderWindow,
           mapper,
           actor,
@@ -3553,21 +3813,38 @@ export function VtkResultViewer({
           initialGridActorAdded: false,
           profileLineActorAdded: false,
           scalarBarActorAdded: true,
+          renderingBackend,
+          pipelineSettleFrameId: null,
+          ready: false,
+          disposed: false,
         };
+        sceneRef.current = scene;
 
         const resizeObserver = typeof ResizeObserver !== 'undefined'
           ? new ResizeObserver(() => {
-              resizeVtkRenderSurface(
+              if (!isVtkSceneActive(sceneRef, scene)) return;
+
+              const nextScalarBarViewport = resizeVtkRenderSurface(
                 genericRenderWindow,
                 container,
                 renderResolutionScaleRef.current,
               );
+              setScalarBarViewport(current => {
+                if (current === null || nextScalarBarViewport === null) {
+                  return current === nextScalarBarViewport ? current : nextScalarBarViewport;
+                }
+                return current.width === nextScalarBarViewport.width
+                  && current.height === nextScalarBarViewport.height
+                  && current.rasterScale === nextScalarBarViewport.rasterScale
+                  ? current
+                  : nextScalarBarViewport;
+              });
               if (
-                sceneRef.current?.initialGridActorAdded
+                scene.initialGridActorAdded
                 && !renderedResultIdsRef.current.has(resultIdRef.current)
               ) {
                 orientCameraToViewPlane(genericRenderWindow, viewPlaneRef.current);
-                genericRenderWindow.getRenderWindow().render();
+                renderActiveVtkScene(sceneRef, scene);
                 scheduleCameraAxesUpdate();
               }
             })
@@ -3575,18 +3852,28 @@ export function VtkResultViewer({
         resizeObserver?.observe(container);
 
         cleanupScene = () => {
+          if (scene.disposed) return;
+
+          scene.ready = false;
+          scene.disposed = true;
+          if (sceneRef.current === scene) sceneRef.current = null;
+          setReadyScene(currentScene => currentScene === scene ? null : currentScene);
           initializationSubscription?.unsubscribe();
           resizeObserver?.disconnect();
-          if (sceneRef.current?.actorAdded) {
+          if (scene.pipelineSettleFrameId !== null) {
+            window.cancelAnimationFrame(scene.pipelineSettleFrameId);
+            scene.pipelineSettleFrameId = null;
+          }
+          if (scene.actorAdded) {
             renderer.removeActor(actor);
           }
-          if (sceneRef.current?.initialGridActorAdded) {
+          if (scene.initialGridActorAdded) {
             renderer.removeActor(initialGridActor);
           }
-          if (sceneRef.current?.profileLineActorAdded) {
+          if (scene.profileLineActorAdded) {
             renderer.removeActor(profileLineActor);
           }
-          if (sceneRef.current?.scalarBarActorAdded) {
+          if (scene.scalarBarActorAdded) {
             renderer.removeActor(scalarBarActor);
           }
           if (cameraAxisFrameRef.current !== null) {
@@ -3610,15 +3897,14 @@ export function VtkResultViewer({
           actor.delete?.();
           mapper.delete?.();
           genericRenderWindow.delete?.();
-          sceneRef.current = null;
           hasFittedCurrentResultCameraRef.current = false;
           setCameraAxes([]);
-          setSceneReady(false);
         };
 
         const activateScene = () => {
-          if (cancelled || sceneRef.current?.genericRenderWindow !== genericRenderWindow) return;
-          setSceneReady(true);
+          if (cancelled || sceneRef.current !== scene || scene.disposed) return;
+          scene.ready = true;
+          setReadyScene(scene);
           scheduleCameraAxesUpdate();
         };
         const apiSpecificRenderWindow = genericRenderWindow.getApiSpecificRenderWindow?.();
@@ -3642,7 +3928,7 @@ export function VtkResultViewer({
         if (cancelled) return;
         const message = error instanceof Error ? error.message : 'VTK.js renderer failed to load.';
         setRenderError(message);
-        setSceneReady(false);
+        setReadyScene(null);
       });
 
     return () => {
@@ -3654,39 +3940,43 @@ export function VtkResultViewer({
   useEffect(() => {
     const scene = sceneRef.current;
     const container = containerRef.current;
-    if (!sceneReady || !scene || !container) return;
+    if (!readyScene || !isVtkSceneActive(sceneRef, scene) || !container) return;
 
-    resizeVtkRenderSurface(scene.genericRenderWindow, container, renderResolutionScale);
+    setScalarBarViewport(resizeVtkRenderSurface(
+      scene.genericRenderWindow,
+      container,
+      renderResolutionScale,
+    ));
     scheduleCameraAxesUpdate();
-  }, [renderResolutionScale, sceneReady, scheduleCameraAxesUpdate]);
+  }, [readyScene, renderResolutionScale, scheduleCameraAxesUpdate]);
 
   useEffect(() => {
     viewerBackgroundColorRef.current = viewerBackgroundColor;
 
     const scene = sceneRef.current;
-    if (!sceneReady || !scene) return;
+    if (!readyScene || !isVtkSceneActive(sceneRef, scene)) return;
 
     scene.genericRenderWindow.getRenderer().setBackground(
       ...parseHexColorToNormalizedRgb(viewerBackgroundColor, [1, 1, 1]),
       1,
     );
-    applyScalarBarTextStyle(scene.scalarBarActor, viewerBackgroundColor);
-    scene.genericRenderWindow.getRenderWindow().render();
-  }, [sceneReady, viewerBackgroundColor]);
+    applyScalarBarTextStyle(scene.scalarBarActor, viewerBackgroundColor, scalarBarViewport);
+    renderActiveVtkScene(sceneRef, scene);
+  }, [readyScene, scalarBarViewport, viewerBackgroundColor]);
 
   useEffect(() => {
     scalarBarLayoutRef.current = scalarBarLayout;
 
     const scene = sceneRef.current;
-    if (!sceneReady || !scene) return;
+    if (!readyScene || !isVtkSceneActive(sceneRef, scene)) return;
 
-    applyScalarBarLayout(scene.scalarBarActor, scalarBarLayout);
-    scene.genericRenderWindow.getRenderWindow().render();
-  }, [scalarBarLayout, sceneReady]);
+    applyScalarBarLayout(scene.scalarBarActor, responsiveScalarBarLayout);
+    renderActiveVtkScene(sceneRef, scene);
+  }, [readyScene, responsiveScalarBarLayout, scalarBarLayout]);
 
   useEffect(() => {
     const scene = sceneRef.current;
-    if (!sceneReady || !scene) return;
+    if (!readyScene || !isVtkSceneActive(sceneRef, scene)) return;
 
     const renderer = scene.genericRenderWindow.getRenderer();
     if (!initialGrid || renderedResultIdsRef.current.has(resultId)) {
@@ -3697,7 +3987,7 @@ export function VtkResultViewer({
       activeInitialGroundPlaneSourceRef.current?.delete?.();
       activeInitialGroundPlaneSourceRef.current = null;
       setIsInitialGridVisible(false);
-      scene.genericRenderWindow.getRenderWindow().render();
+      renderActiveVtkScene(sceneRef, scene);
       return;
     }
 
@@ -3715,91 +4005,96 @@ export function VtkResultViewer({
     }
     orientCameraToViewPlane(scene.genericRenderWindow, viewPlane);
     setIsInitialGridVisible(true);
-    scene.genericRenderWindow.getRenderWindow().render();
+    renderActiveVtkScene(sceneRef, scene);
     scheduleCameraAxesUpdate();
-  }, [initialGrid, resultId, sceneReady, scheduleCameraAxesUpdate]);
+  }, [initialGrid, readyScene, resultId, scheduleCameraAxesUpdate]);
 
-  useEffect(() => {
-    const scene = sceneRef.current;
-    if (!sceneReady || !scene || !cache.currentContent) return;
+  useLayoutEffect(() => {
+    const scene = readyScene;
+    if (!isVtkSceneActive(sceneRef, scene) || !cache.currentContent) return;
     if (isCustomCurrentContentPending) return;
 
-    let cancelled = false;
-    let renderFrameId: number | null = null;
+    try {
+      const model = getOrBuildViewerModel(cache.currentContent, cache.currentTimestep);
+      const polyData = createPolyData(model, scene.runtime, selectedRenderModeRef.current);
+      activePolyDataRef.current?.delete?.();
+      activePolyDataRef.current = polyData;
 
-    // Cache hit 뒤의 model/polyData 생성도 main thread를 점유한다. 두 번째 frame에서 시작해
-    // React가 먼저 "렌더링 중" overlay를 실제 화면에 그릴 기회를 보장한다.
-    const overlayFrameId = window.requestAnimationFrame(() => {
-      renderFrameId = window.requestAnimationFrame(() => {
-        if (cancelled || sceneRef.current !== scene) return;
+      scene.mapper.setInputData(polyData);
+      scene.mapper.setScalarVisibility(false);
+      scene.actor.getProperty().setPointSize?.(model.sampled ? 2 : 3);
 
-        try {
-          const model = buildViewerModel(cache.currentContent, cache.currentTimestep);
-          const polyData = createPolyData(model, scene.runtime, selectedRenderModeRef.current);
-          activePolyDataRef.current?.delete?.();
-          activePolyDataRef.current = polyData;
+      const renderer = scene.genericRenderWindow.getRenderer();
+      if (!scene.actorAdded) {
+        renderer.addActor(scene.actor);
+        scene.actorAdded = true;
+      }
+      if (scene.initialGridActorAdded) {
+        renderer.removeActor(scene.initialGridActor);
+        scene.initialGridActorAdded = false;
+      }
+      activeInitialGroundPlaneSourceRef.current?.delete?.();
+      activeInitialGroundPlaneSourceRef.current = null;
+      const shouldFitCurrentResultCamera = !hasFittedCurrentResultCameraRef.current;
+      if (shouldFitCurrentResultCamera) {
+        orientCameraToViewPlane(
+          scene.genericRenderWindow,
+          viewPlaneRef.current,
+          model.bounds,
+        );
+      } else if (lock2dView) {
+        constrainCameraToViewPlaneAxis(renderer, viewPlaneRef.current);
+      }
+      applyRenderModeToActor(scene.actor, selectedRenderModeRef.current, model);
+      applyColorMapToScene(
+        scene,
+        model,
+        activeColorMapRef.current,
+        activeLookupTableRef,
+        renderScalarRangeOverrideRef.current,
+      );
+      appliedColorMapStateRef.current = {
+        model,
+        colorMap: activeColorMapRef.current,
+        scalarRange: createRenderableScalarRange(
+          renderScalarRangeOverrideRef.current ?? model.scalarRange,
+        ),
+      };
+      if (!renderActiveVtkScene(sceneRef, scene)) return;
+      if (shouldFitCurrentResultCamera) {
+        scheduleWebGpuPipelineSettleRender(sceneRef, scene);
+      }
+      if (shouldFitCurrentResultCamera) {
+        hasFittedCurrentResultCameraRef.current = true;
+      }
+      renderedResultIdsRef.current.add(resultId);
+      setIsInitialGridVisible(false);
+      scheduleCameraAxesUpdate();
+      setRenderedModel(model);
+      setRenderedTimestep(cache.currentTimestep);
+      setRenderError(null);
+      if (cache.currentTimestep !== null) {
+        onCurrentTimestepRenderedRef.current?.(cache.currentTimestep);
+      }
+      prefetchBufferedTimesteps();
+    } catch (error) {
+      if (!isVtkSceneActive(sceneRef, scene)) return;
 
-          scene.mapper.setInputData(polyData);
-          scene.mapper.setScalarVisibility(false);
-          scene.actor.getProperty().setPointSize?.(model.sampled ? 2 : 3);
-
-          const renderer = scene.genericRenderWindow.getRenderer();
-          if (!scene.actorAdded) {
-            renderer.addActor(scene.actor);
-            scene.actorAdded = true;
-          }
-          if (scene.initialGridActorAdded) {
-            renderer.removeActor(scene.initialGridActor);
-            scene.initialGridActorAdded = false;
-          }
-          activeInitialGroundPlaneSourceRef.current?.delete?.();
-          activeInitialGroundPlaneSourceRef.current = null;
-          const shouldFitCurrentResultCamera = !hasFittedCurrentResultCameraRef.current;
-          if (shouldFitCurrentResultCamera) {
-            orientCameraToViewPlane(
-              scene.genericRenderWindow,
-              viewPlaneRef.current,
-              model.bounds,
-            );
-          } else if (lock2dView) {
-            constrainCameraToViewPlaneAxis(renderer, viewPlaneRef.current);
-          }
-          applyRenderModeToActor(scene.actor, selectedRenderModeRef.current, model);
-          scene.genericRenderWindow.getRenderWindow().render();
-          if (shouldFitCurrentResultCamera) {
-            hasFittedCurrentResultCameraRef.current = true;
-          }
-          renderedResultIdsRef.current.add(resultId);
-          setIsInitialGridVisible(false);
-          scheduleCameraAxesUpdate();
-          setRenderedModel(model);
-          setRenderedTimestep(cache.currentTimestep);
-          setRenderError(null);
-          if (cache.currentTimestep !== null) {
-            onCurrentTimestepRenderedRef.current?.(cache.currentTimestep);
-          }
-          prefetchBufferedTimesteps();
-        } catch (error) {
-          const message = error instanceof Error ? error.message : 'VTK 데이터를 렌더링하지 못했습니다.';
-          setRenderError(message);
-        }
-      });
-    });
-
-    return () => {
-      cancelled = true;
-      window.cancelAnimationFrame(overlayFrameId);
-      if (renderFrameId !== null) window.cancelAnimationFrame(renderFrameId);
-    };
+      const message = error instanceof Error ? error.message : 'VTK 데이터를 렌더링하지 못했습니다.';
+      setRenderError(message);
+      if (cache.currentTimestep !== null) {
+        onCurrentTimestepLoadErrorRef.current?.(cache.currentTimestep);
+      }
+    }
   }, [
-    buildViewerModel,
     cache.currentContent,
     cache.currentTimestep,
+    getOrBuildViewerModel,
     isCustomCurrentContentPending,
     lock2dView,
     prefetchBufferedTimesteps,
     resultId,
-    sceneReady,
+    readyScene,
     scheduleCameraAxesUpdate,
   ]);
 
@@ -3807,35 +4102,49 @@ export function VtkResultViewer({
     selectedRenderModeRef.current = selectedRenderMode;
 
     const scene = sceneRef.current;
-    if (!sceneReady || !scene) return;
+    if (!readyScene || !isVtkSceneActive(sceneRef, scene)) return;
 
     const activePolyData = activePolyDataRef.current;
     if (activePolyData && renderedModel) {
       applyRenderModeToPolyData(activePolyData, selectedRenderMode, renderedModel);
     }
     applyRenderModeToActor(scene.actor, selectedRenderMode, renderedModel);
-    scene.genericRenderWindow.getRenderWindow().render();
+    renderActiveVtkScene(sceneRef, scene);
     scheduleCameraAxesUpdate();
-  }, [renderedModel, sceneReady, scheduleCameraAxesUpdate, selectedRenderMode]);
+  }, [readyScene, renderedModel, scheduleCameraAxesUpdate, selectedRenderMode]);
 
   useEffect(() => {
     const scene = sceneRef.current;
-    if (!sceneReady || !scene || !renderedModel) return;
+    if (!readyScene || !isVtkSceneActive(sceneRef, scene) || !renderedModel) return;
+
+    const scalarRange = createRenderableScalarRange(appliedScalarRange ?? renderedModel.scalarRange);
+    const previousApplication = appliedColorMapStateRef.current;
+    if (
+      previousApplication?.model === renderedModel
+      && previousApplication.colorMap === activeColorMap
+      && previousApplication.scalarRange?.[0] === scalarRange?.[0]
+      && previousApplication.scalarRange?.[1] === scalarRange?.[1]
+    ) return;
 
     applyColorMapToScene(scene, renderedModel, activeColorMap, activeLookupTableRef, appliedScalarRange);
-    scene.genericRenderWindow.getRenderWindow().render();
+    appliedColorMapStateRef.current = {
+      model: renderedModel,
+      colorMap: activeColorMap,
+      scalarRange,
+    };
+    renderActiveVtkScene(sceneRef, scene);
     scheduleCameraAxesUpdate();
-  }, [activeColorMap, appliedScalarRange, renderedModel, sceneReady, scheduleCameraAxesUpdate]);
+  }, [activeColorMap, appliedScalarRange, readyScene, renderedModel, scheduleCameraAxesUpdate]);
 
   useEffect(() => {
     const scene = sceneRef.current;
-    if (!sceneReady || !scene) return;
+    if (!readyScene || !isVtkSceneActive(sceneRef, scene)) return;
 
     if (!lineProfileMode || !lineStartCoordinate || !lineEndCoordinate) {
       removeProfileLineFromScene(scene);
       activeProfileLinePolyDataRef.current?.delete?.();
       activeProfileLinePolyDataRef.current = null;
-      scene.genericRenderWindow.getRenderWindow().render();
+      if (!renderActiveVtkScene(sceneRef, scene)) return;
       scheduleCameraAxesUpdate();
       return;
     }
@@ -3851,7 +4160,7 @@ export function VtkResultViewer({
 
     if (!polyData) {
       removeProfileLineFromScene(scene);
-      scene.genericRenderWindow.getRenderWindow().render();
+      renderActiveVtkScene(sceneRef, scene);
       scheduleCameraAxesUpdate();
       return;
     }
@@ -3865,7 +4174,7 @@ export function VtkResultViewer({
       scene.profileLineActorAdded = true;
     }
 
-    scene.genericRenderWindow.getRenderWindow().render();
+    renderActiveVtkScene(sceneRef, scene);
     scheduleCameraAxesUpdate();
   }, [
     lineEndCoordinate,
@@ -3874,27 +4183,27 @@ export function VtkResultViewer({
     profileLineColor,
     profileLineStyle,
     scheduleCameraAxesUpdate,
-    sceneReady,
+    readyScene,
   ]);
 
   const applyCurrentViewPlane = useCallback(() => {
     const scene = sceneRef.current;
-    if (!scene) return;
+    if (!isVtkSceneActive(sceneRef, scene)) return;
 
     orientCameraToViewPlane(scene.genericRenderWindow, viewPlaneRef.current);
-    scene.genericRenderWindow.getRenderWindow().render();
+    renderActiveVtkScene(sceneRef, scene);
     scheduleCameraAxesUpdate();
   }, [scheduleCameraAxesUpdate]);
 
   const applyLockedViewPlaneAxis = useCallback(() => {
     const scene = sceneRef.current;
-    if (!scene) return;
+    if (!isVtkSceneActive(sceneRef, scene)) return;
 
     constrainCameraToViewPlaneAxis(
       scene.genericRenderWindow.getRenderer(),
       viewPlaneRef.current,
     );
-    scene.genericRenderWindow.getRenderWindow().render();
+    renderActiveVtkScene(sceneRef, scene);
     scheduleCameraAxesUpdate();
   }, [scheduleCameraAxesUpdate]);
 
@@ -3910,10 +4219,16 @@ export function VtkResultViewer({
 
   const handleLock2dViewChange = useCallback((checked: boolean) => {
     setLock2dView(checked);
+    setMouseInteractionMode(checked ? 'pan' : 'rotate');
     if (!checked) return;
 
     window.requestAnimationFrame(applyLockedViewPlaneAxis);
   }, [applyLockedViewPlaneAxis]);
+
+  const handleMouseInteractionModeChange = useCallback((mode: VtkMouseInteractionMode) => {
+    if (lock2dView && mode === 'rotate') return;
+    setMouseInteractionMode(mode);
+  }, [lock2dView]);
 
   const handleTimelineMove = useCallback((delta: number) => {
     const timestep = moveTimestepByIndex(cache.timesteps, cache.currentTimestep, delta);
@@ -3955,11 +4270,11 @@ export function VtkResultViewer({
 
   const handleFitCamera = useCallback(() => {
     const scene = sceneRef.current;
-    if (!scene) return;
+    if (!isVtkSceneActive(sceneRef, scene)) return;
     // Fit preserves the current view direction. Reset is the separate action
     // that restores the configured default plane and camera orientation.
     fitCameraToScreen(scene.genericRenderWindow.getRenderer());
-    scene.genericRenderWindow.getRenderWindow().render();
+    renderActiveVtkScene(sceneRef, scene);
     scheduleCameraAxesUpdate();
   }, [scheduleCameraAxesUpdate]);
 
@@ -4001,7 +4316,7 @@ export function VtkResultViewer({
     const container = containerRef.current;
     const scene = sceneRef.current;
     if (!container || !renderedModel) return;
-    const world = scene
+    const world = isVtkSceneActive(sceneRef, scene)
       ? projectPointerToCurrentViewPlane(
         event,
         scene,
@@ -4034,7 +4349,7 @@ export function VtkResultViewer({
 
   const handleDownloadPng = useCallback(async () => {
     const scene = sceneRef.current;
-    if (scene) {
+    if (isVtkSceneActive(sceneRef, scene)) {
       try {
         const capturedImages = scene.genericRenderWindow
           .getRenderWindow()
@@ -4051,7 +4366,7 @@ export function VtkResultViewer({
       } catch {
         // Fall back to the browser canvas below.
       }
-      scene.genericRenderWindow.getRenderWindow().render();
+      renderActiveVtkScene(sceneRef, scene);
     }
 
     const canvas = containerRef.current?.querySelector('canvas');
@@ -4381,24 +4696,20 @@ export function VtkResultViewer({
                 advancedControlClassName,
               )}
             >
-              <Slider
-                id={`${formControlIdPrefix}-timestep`}
-                name="timestep"
-                aria-label={t('simulation2.viewerControl.timestep')}
-                className="pfm-vtk-timestep-slider min-w-[96px] flex-1 basis-[140px] max-md:hidden [@media(pointer:coarse)]:h-11 [@media(max-height:600px)_and_(orientation:landscape)]:hidden"
-                min={0}
-                max={timestepSliderMax}
-                step={1}
-                value={[currentSliderPosition]}
-                valueText={String(currentSliderTimestep ?? 0)}
-                disabled={!canNavigateTimeline}
-                onValueChange={value => setDraftTimestep(
-                  findNearestTimestep(sliderTimesteps, value[0] ?? null),
-                )}
-                onValueCommit={value => commitTimestepDebounced(
-                  findNearestTimestep(sliderTimesteps, value[0] ?? null),
-                )}
-              />
+              {isMobilePresentation === false && (
+                <VtkTimestepTimeline
+                  className="pfm-vtk-timestep-slider basis-[360px]"
+                  timesteps={timesteps}
+                  currentTimestep={currentSliderTimestep}
+                  physicalTimeEntries={physicalTimeCatalog.entries}
+                  physicalTimeStatus={physicalTimeCatalog.status}
+                  timestepLabel={t('simulation2.viewerControl.timestep')}
+                  physicalTimeLabel={t('simulation2.vtk.statusPhysicalTime')}
+                  physicalTimeProgressLabel={`${physicalTimeCatalog.completedTimesteps}/${physicalTimeCatalog.totalTimesteps}`}
+                  physicalTimeUnavailableLabel={t('simulation2.vtk.physicalTimeUnavailable')}
+                  onTimestepChange={commitTimestep}
+                />
+              )}
               <span
                 className="hidden min-w-0 flex-1 items-center px-2 font-mono text-sm font-semibold tabular-nums text-[var(--pfm-text,#132238)] max-md:flex [@media(max-height:600px)_and_(orientation:landscape)]:flex"
                 aria-label={t('simulation2.viewerControl.timestep')}
@@ -5648,7 +5959,7 @@ export function VtkResultViewer({
             <VtkScalarBarInteractionOverlay
               descriptionId={scalarBarInteractionDescriptionId}
               fieldName={activeScalarName}
-              layout={scalarBarLayout}
+              layout={responsiveScalarBarLayout}
               moveLabel={t('simulation2.vtk.scalarBarMove')}
               resizeLabels={{
                 left: t('simulation2.vtk.scalarBarResizeLeft'),
@@ -5663,12 +5974,16 @@ export function VtkResultViewer({
           {cameraAxes.length > 0 && (
             <CameraAxisOverlay
               axes={cameraAxes}
+              lock2dView={lock2dView}
+              mouseInteractionMode={mouseInteractionMode}
+              onMouseInteractionModeChange={handleMouseInteractionModeChange}
               physicalTimeLabel={renderedModel
                 ? `${t('simulation2.vtk.statusPhysicalTime')} ${formatPhysicalTimeLabel(renderedModel.physicalTime)}`
                 : null}
               physicalTimeTitle={renderedModel
                 ? formatPhysicalTimeTitle(renderedModel.physicalTime)
                 : null}
+              showMouseControls={isMobilePresentation === false}
             />
           )}
           <VtkTimestepLoadingOverlay
