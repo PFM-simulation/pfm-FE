@@ -77,10 +77,6 @@ export function WorkbenchTutorialDialog({
   };
 
   const handleTabChange = (tab: WorkbenchTab) => {
-    if (tab === 'parameters') {
-      completeTarget('parameters', () => setActiveTab(tab));
-      return;
-    }
     if (tab === 'results') {
       completeTarget('results', () => setActiveTab(tab));
       return;

@@ -30,7 +30,6 @@ const TUTORIAL_TARGET_SELECTORS: Record<TutorialTarget, string> = {
   session: '[data-tutorial-target="session"]',
   workspaceClose: '[data-pfm-sidebar-toggle="drawer"]',
   llm: '[data-workbench-chat-send="true"]',
-  parameters: '[data-workbench-tab="parameters"]',
   parameterToggle: '[data-tutorial-target="parameterToggle"]',
   results: '[data-workbench-tab="results"]',
   run: '[data-tutorial-target="run"]',

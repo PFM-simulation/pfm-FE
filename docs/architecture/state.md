@@ -21,12 +21,13 @@
 | Sidebar Simulation status filter | `SimulationTreeSidebar` | component state | 아니오 | `all`, `draft`, `ready`, `queued`, `running`, `completed`, `failed` |
 | Bulk session deletion state | `BulkSessionDeleteDialog`/`useBulkChatSessionDeletion` | component/hook state | 아니오 | modal step, page 간 선택 Map, `soft|hard` 방식, hard 확인 입력, 순차 삭제 진행률과 session별 실패 |
 | Admin Simulation selection | `useAdminUrlState`/`AdminPage3` | URL `simulationId`/`jobId`/`resultId` | URL | 상세 모달 open 여부와 모달 내부 Job/Result 선택 |
-| Form state | 각 form/component | 사용자 입력 | 기능별 | login, CMS edit, run review |
+| Form state | 각 form/component | 사용자 입력 | 기능별 | login, CMS edit, manual MPI node/slot selection |
 | Auth token state | `authTokenStorage` | `sessionStorage` | 탭 session | access/refresh token |
 | Recoverable draft | Zustand stores | browser storage | 예 | chat/parameter draft, uncertain create marker |
 | Feedback prompt deferral | `feedbackPromptDeferralStorage` | `localStorage` + auth-session marker | 로그인 세션 동안 | `나중에`를 선택한 terminal Job ID |
 | In-flight chat operation | `useChatMessageOperations` session-keyed registry | browser memory | 아니오 | client message identity, pending/uncertain phase, known server IDs, authoritative pending session IDs |
 | Viewer timeline metadata | `useVtkPhysicalTimeCatalog` | component memory | 아니오 | Desktop의 authoritative timestep별 content manifest `physical_time`, 조회 진행 상태 |
+| LLM parameter highlight | `Simulation2Page` + `llmParameterHighlights` | browser memory | 아니오 | message 전송 직전 canonical baseline과 terminal fresh snapshot의 exact `inputName`/value 차이, 현재 session/Simulation의 강조 field 집합 |
 | Viewer hot cache | VTK hooks/providers | browser memory | 아니오 | timestep XML, parsed model, load status |
 | Viewer persistent cache | `VtkIndexedDbCache` | IndexedDB | 예 | 한번 내려받은 timestep XML을 raw 또는 `gzip-json`으로 저장하며 실제 저장 byte 기준 LRU를 적용 |
 | User preference | provider/hook | `localStorage` | 예 | Desktop 설정 modal 또는 Mobile 설정 page에서 즉시 바꿀 수 있는 `en|ko` language, workbench disclosure, shortcut와 VTK rendering/IndexedDB cache 설정 |
@@ -89,6 +90,7 @@ opaque invalidation token으로만 사용하고 저장하거나 Simulation param
 |  | `DISLIKE` | 부정 평가 | 해당 없음 |
 
 Chat message의 UI-only `deliveryStatus`는 client-to-API transport 상태인 `sending`, `sent`, `failed`이며 API DTO에 저장되는 field가 아니다. 서버 DTO에 user message가 존재하면 저장이 확인된 것이므로 `deliveryStatus=sent`이고, LLM 처리 상태는 별도 `processingStatus=pending|completed|failed`로 보존한다. 서버 확인 전 optimistic message만 `sending`으로 표시한다. GET/POST의 `status`는 필수이며 누락, `null`, 빈 문자열과 미지원 값은 주변 row로 추론하지 않고 contract error로 처리한다. 응답 대기 UI는 현재 session의 API-derived pending message, 마지막으로 확인한 session별 server pending 집합 또는 local sending operation에서 파생한다. Pending이 message 생성 시각부터 message request timeout인 10분 이상 유지되면 `processingTimedOut=true`인 회복 가능 상태로 파생해 준비 문구와 `sent` 상태를 유지하고 composer 잠금만 해제한다. 이는 server status를 terminal로 추측하는 것이 아니라, 다음 POST가 stale pending을 정리할 수 있게 하는 UI recovery boundary다. 기존 session은 현재 session ID와 일치하는 첫 authoritative message snapshot이 성공해야 history-ready가 되며, 그 전에는 composer를 잠근다. 새로 생성되어 비어 있음이 확정된 session은 즉시 history-ready다. 이 정보는 `pfm-new-empty-chat-session-v1` one-shot marker로 URL hydration까지만 전달하며 60초 뒤에는 신뢰하지 않는다. `status=failed`에는 처리 실패 안내를, terminal `completed`인데 usable assistant message가 없는 경우에는 응답 부재 안내를 표시한다. 둘 다 전달 성공과 별도이며, 전달 여부가 불확실한 UI-only `deliveryStatus=failed`와 혼용하지 않는다. Local 전송 작업은 session/client message identity로 소유권을 확인한 뒤에만 갱신·삭제하므로 오래된 callback이 같은 session의 새 작업을 지울 수 없다. `uncertain` 작업은 성공한 authoritative message 조회에서 새 저장 row가 3회 연속 없을 때만 `failed`로 수렴한다. GET 오류는 negative evidence가 아니므로 횟수와 관계없이 `uncertain`을 유지한다. Authoritative GET에서 확인한 session별 pending 여부는 다른 session을 선택한 뒤에도 유지해 해당 session의 rename/delete를 잠그며, session 선택 자체는 허용한다. 이 상태는 Job monitor loading과 별도로 관리하며, active Job 자체는 Chat composer를 잠그지 않는다.
+LLM parameter highlight는 message 전송 직전의 applied canonical snapshot을 session/client message identity와 함께 browser memory에만 보관한다. Terminal message를 확인한 fresh Simulation snapshot과 dictionary version·template·alloy identity가 같을 때만 `inputName`별 exact `string|null` 값을 비교하며, 새 non-null 값 또는 달라진 non-null 값만 강조한다. Simulation event가 Chat completion보다 먼저 도착해 workflow snapshot을 교체하더라도 이 baseline을 사용한다. 새 LLM 요청, session/Simulation 전환에는 전체 강조를 지우고 사용자가 값을 수정하면 해당 canonical identity의 강조만 제거한다. 이 상태는 API DTO, manual parameter draft와 browser storage에 기록하지 않는다.
 Message feedback PUT은 `{sessionId, messageId}`별 browser-memory operation이다. 같은 message에는 한 요청만 진행하며 identity가 바뀐 뒤 도착한 success/error/finally callback은 새 message의 선택·pending·오류 state를 갱신하지 않는다.
 
 ### Simulation
@@ -430,6 +432,7 @@ Backend validation 대상 field는 숨기지 않는다.
 
 - `나중에`를 누른 terminal Job ID만 현재 로그인 세션별 목록에 기록한다.
 - 팝업을 열기 전에 현재 로그인 세션 목록에서 exact `jobId`를 확인하며, 있으면 다시 열지 않는다.
+- Toolbar의 `피드백`으로 사용자가 직접 연 안내는 이 억제 목록을 확인하거나 변경하지 않는다.
 - `Sheet 열기`와 팝업의 다른 닫힘 경로는 억제 기록을 만들지 않는다.
 - 로그인 세션 식별자는 `pfm_auth_session:` prefix의 `sessionStorage` marker이므로
   새 로그인 시작, logout 또는 auth-loss에서 token과 함께 제거된다. 이전 로그인 세션의

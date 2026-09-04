@@ -68,6 +68,7 @@ interface ParameterSectionSource {
 export interface ParameterSectionTabItem {
   id: string;
   label: string;
+  hasLlmUpdate?: boolean;
 }
 
 interface ParameterSectionTabsProps {
@@ -94,6 +95,7 @@ interface ParameterSectionNavigationState {
 export function useParameterSectionNavigation(
   parameters: ParameterSectionSource[] | undefined,
   language: 'en' | 'ko',
+  llmHighlightedParameterInputNames?: ReadonlySet<string>,
 ): ParameterSectionNavigationState {
   const idPrefix = useId();
   const sections = useMemo<ParameterSectionTabItem[]>(() => {
@@ -112,9 +114,12 @@ export function useParameterSectionNavigation(
       ...parameterGroups.map(category => ({
         id: category.id,
         label: category.label[language],
+        hasLlmUpdate: category.parameters.some(({ parameter }) => (
+          llmHighlightedParameterInputNames?.has(parameter.inputName) === true
+        )),
       })),
     ];
-  }, [language, parameters]);
+  }, [language, llmHighlightedParameterInputNames, parameters]);
   const availableSectionIds = useMemo(
     () => new Set(sections.map(section => section.id)),
     [sections],
@@ -227,6 +232,9 @@ export function ParameterSectionTabs({
           {sections.map((section, index) => {
             const isActive = section.id === activeSectionId;
             const SectionIcon = PARAMETER_SECTION_ICON_DICTIONARY.get(section.id) ?? CircleHelp;
+            const sectionLabel = section.hasLlmUpdate
+              ? `${section.label}, ${t('simulation2.parameters.llmUpdatedSection')}`
+              : section.label;
 
             return (
               <button
@@ -243,9 +251,9 @@ export function ParameterSectionTabs({
                 role="tab"
                 aria-selected={isActive}
                 aria-controls={getParameterSectionPanelId(idPrefix, section.id)}
-                aria-label={section.label}
+                aria-label={sectionLabel}
                 tabIndex={isActive ? 0 : -1}
-                title={section.label}
+                title={sectionLabel}
                 className={styles.tabTrigger}
                 onClick={() => onSectionChange(section.id)}
                 onKeyDown={event => handleTabKeyDown(event, index)}
@@ -255,6 +263,9 @@ export function ParameterSectionTabs({
                   aria-hidden="true"
                 />
                 <span className={styles.tabLabel}>{section.label}</span>
+                {section.hasLlmUpdate ? (
+                  <span className={styles.llmUpdateIndicator} aria-hidden="true" />
+                ) : null}
               </button>
             );
           })}

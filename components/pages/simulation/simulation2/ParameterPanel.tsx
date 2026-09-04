@@ -157,6 +157,8 @@ interface ParameterPanelProps {
   autoFocusFirstParameter?: boolean;
   /** 저장된 snapshot과 비교한 변경 여부를 편집 상태 배지로 표시한다. */
   hasUnsavedChanges: boolean;
+  /** 이번 LLM 응답에서 non-null 값이 새로 반영되거나 변경된 canonical identity. */
+  llmHighlightedParameterInputNames?: ReadonlySet<string>;
   /** 상위 workflow가 계산한 조성 validation 결과. 편집 필드의 오류 표시에만 사용한다. */
   compositionValidationError: WeightFractionValidationError | null;
   validationErrorDetails: WorkflowState['errorDetails'] | null;
@@ -198,6 +200,7 @@ export function ParameterPanel({
   isBlankTemplateSelected = false,
   autoFocusFirstParameter = false,
   hasUnsavedChanges,
+  llmHighlightedParameterInputNames,
   compositionValidationError,
   validationErrorDetails,
   inputPayloadImportResult = null,
@@ -214,6 +217,7 @@ export function ParameterPanel({
   onParameterListValueChange,
 }: ParameterPanelProps) {
   const { language, t } = useOptionalLanguage();
+  const llmUpdatedLabel = t('simulation2.parameters.llmUpdated');
   const fieldIdPrefix = parameterSectionIdPrefix;
   const inputPayloadFileRef = useRef<HTMLInputElement>(null);
   const lastAutoFocusedTemplateRef = useRef<string | null>(null);
@@ -688,6 +692,8 @@ export function ParameterPanel({
                         )}
                         parameterDefaults={parameterDefaults}
                         language={language}
+                        llmHighlightedParameterInputNames={llmHighlightedParameterInputNames}
+                        llmUpdatedLabel={llmUpdatedLabel}
                         disabled={isLoading}
                         invalidParameterIndexes={validationParameterIndexes}
                         compositionValidationError={compositionValidationError}
@@ -743,6 +749,9 @@ export function ParameterPanel({
                               validationErrors,
                               originalIndex,
                             ),
+                            isLlmUpdated: llmHighlightedParameterInputNames?.has(
+                              parameter.inputName,
+                            ) ?? false,
                           }));
                           const itemsIdentity = items.map(item => item.inputName).join('\u0001');
 
@@ -756,6 +765,7 @@ export function ParameterPanel({
                               language={language}
                               disabled={isLoading}
                               fallbackValidationMessage={validationUserMessage}
+                              llmUpdatedLabel={llmUpdatedLabel}
                               onValuesChange={values => onParameterListValueChange(
                                 parameterNameGroup.parameterName,
                                 values,
@@ -793,6 +803,9 @@ export function ParameterPanel({
                           language,
                         );
                         const effectiveSelectValue = parameter.value ?? defaultValue ?? '';
+                        const isLlmUpdated = llmHighlightedParameterInputNames?.has(
+                          parameter.inputName,
+                        ) ?? false;
                         const fieldDescriptionIds = isBackendInvalid
                           ? `${dtoInputNameId} ${showDefaultHint ? `${descriptionId} ` : ''}${validationMessageId}`
                           : `${dtoInputNameId}${showDefaultHint ? ` ${descriptionId}` : ''}`;
@@ -802,6 +815,7 @@ export function ParameterPanel({
                             key={parameterNameGroup.parameterName}
                             className={styles.catalogParameterField}
                             data-field-size={fieldSize}
+                            data-llm-updated={isLlmUpdated || undefined}
                             style={fieldWidthStyle}
                           >
                             <Label
@@ -809,7 +823,12 @@ export function ParameterPanel({
                               className={styles.parameterFieldLabel}
                               title={parameterNameGroup.parameterName}
                             >
-                              {parameterNameGroup.parameterName}
+                              <span className={styles.parameterFieldLabelText}>
+                                {parameterNameGroup.parameterName}
+                              </span>
+                              {isLlmUpdated ? (
+                                <span className={styles.llmUpdateBadge}>{llmUpdatedLabel}</span>
+                              ) : null}
                             </Label>
                             {toggleState ? (
                               <div className={styles.checkboxParameterControl}>

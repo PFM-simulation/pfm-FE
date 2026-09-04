@@ -44,7 +44,16 @@ export function ParameterSectionSelector({
             aria-label={t('simulation2.parameters.sectionSelector')}
             data-mobile-parameter-section-selector="true"
           >
-            <span className="truncate">{activeSection?.label ?? t('simulation2.parameters.sectionSelector')}</span>
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="truncate">
+                {activeSection?.label ?? t('simulation2.parameters.sectionSelector')}
+              </span>
+              {activeSection?.hasLlmUpdate ? (
+                <span className="shrink-0 rounded-full border border-[color:color-mix(in_srgb,var(--pfm-primary,#07539a)_42%,transparent)] bg-[var(--pfm-primary-soft,#e7f1fb)] px-1.5 py-0.5 text-[0.625rem] font-bold leading-none text-[var(--pfm-primary-strong,#053f76)]">
+                  {t('simulation2.parameters.llmUpdated')}
+                </span>
+              ) : null}
+            </span>
             <ChevronDown className="h-4 w-4 shrink-0 text-[var(--pfm-text-muted,#5d6b7c)]" aria-hidden="true" />
           </Button>
         </SheetTrigger>
@@ -66,6 +75,9 @@ export function ParameterSectionSelector({
           >
             {sections.map(section => {
               const isActive = section.id === activeSectionId;
+              const sectionLabel = section.hasLlmUpdate
+                ? `${section.label}, ${t('simulation2.parameters.llmUpdatedSection')}`
+                : section.label;
 
               return (
                 <SheetClose asChild key={section.id}>
@@ -73,6 +85,7 @@ export function ParameterSectionSelector({
                     type="button"
                     role="option"
                     aria-selected={isActive}
+                    aria-label={sectionLabel}
                     className={`flex min-h-11 w-full min-w-0 items-center gap-3 border-0 border-b border-[var(--pfm-border,#d9e2ec)] px-3 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pfm-primary,#07539a)] ${
                       isActive
                         ? 'bg-[var(--pfm-primary-soft,#e7f1fb)] font-semibold text-[var(--pfm-primary-strong,#053f76)]'
@@ -82,6 +95,11 @@ export function ParameterSectionSelector({
                   >
                     <Check className={`h-4 w-4 shrink-0 ${isActive ? 'opacity-100' : 'opacity-0'}`} aria-hidden="true" />
                     <span className="min-w-0 flex-1 truncate">{section.label}</span>
+                    {section.hasLlmUpdate ? (
+                      <span className="shrink-0 rounded-full border border-[color:color-mix(in_srgb,var(--pfm-primary,#07539a)_42%,transparent)] bg-[var(--pfm-primary-soft,#e7f1fb)] px-1.5 py-0.5 text-[0.625rem] font-bold leading-none text-[var(--pfm-primary-strong,#053f76)]">
+                        {t('simulation2.parameters.llmUpdated')}
+                      </span>
+                    ) : null}
                   </button>
                 </SheetClose>
               );

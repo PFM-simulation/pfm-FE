@@ -48,8 +48,7 @@ import {
 } from './workbenchSettingsStorage';
 
 const SHORTCUT_ACTIONS: Array<{ action: WorkbenchTab; labelKey: string }> = [
-  { action: 'chat', labelKey: 'simulation2.tabs.chat' },
-  { action: 'parameters', labelKey: 'simulation2.tabs.parameters' },
+  { action: 'chat', labelKey: 'simulation2.tabs.chatParameters' },
   { action: 'results', labelKey: 'simulation2.tabs.run' },
   { action: 'nodeMonitoring', labelKey: 'simulation2.tabs.nodes' },
 ];

@@ -2,6 +2,7 @@
 
 import {
   FileSpreadsheet,
+  MessageSquarePlus,
   MoreHorizontal,
   RefreshCw,
 } from 'lucide-react';
@@ -18,6 +19,7 @@ import {
 interface WorkbenchSecondaryActionsProps {
   onRefresh: () => void;
   onOpenFeedbackSheet?: () => void;
+  onOpenFeedback?: () => void;
 }
 
 /**
@@ -26,11 +28,13 @@ interface WorkbenchSecondaryActionsProps {
 export function WorkbenchSecondaryActions({
   onRefresh,
   onOpenFeedbackSheet,
+  onOpenFeedback,
 }: WorkbenchSecondaryActionsProps) {
   const { t } = useOptionalLanguage();
   const menuLabel = [
     t('simulation2.toolbar.refresh'),
     ...(onOpenFeedbackSheet ? [t('simulation2.toolbar.feedbackSheet')] : []),
+    ...(onOpenFeedback ? [t('simulation2.toolbar.feedback')] : []),
   ].join(' / ');
 
   return (
@@ -61,6 +65,19 @@ export function WorkbenchSecondaryActions({
           >
             <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" />
             {t('simulation2.toolbar.feedbackSheetShort')}
+          </Button>
+        )}
+        {onOpenFeedback && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-9 shrink-0 rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border,#d9e2ec)] px-2.5 text-xs text-[var(--pfm-text-muted,#5d6b7c)] [@media(pointer:coarse)]:h-11"
+            onClick={onOpenFeedback}
+            title={t('simulation2.toolbar.openFeedback')}
+          >
+            <MessageSquarePlus className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+            {t('simulation2.toolbar.feedback')}
           </Button>
         )}
       </div>
@@ -100,6 +117,15 @@ export function WorkbenchSecondaryActions({
               >
                 <FileSpreadsheet className="h-4 w-4" />
                 {t('simulation2.toolbar.feedbackSheet')}
+              </DropdownMenuItem>
+            )}
+            {onOpenFeedback && (
+              <DropdownMenuItem
+                className="min-h-11 gap-2 rounded-[var(--pfm-radius-control,8px)] text-sm"
+                onSelect={onOpenFeedback}
+              >
+                <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
+                {t('simulation2.toolbar.feedback')}
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>

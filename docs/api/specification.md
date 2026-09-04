@@ -685,8 +685,9 @@ UTF-8 `AA_PFM_input.TXT` 원문을 읽는다. 전체 upstream field/status/error
   `parameters[]`, `mpiNodes[]`를 명시한다.
 - `parameters[].inputName`, required exact `actualInputName`, nullable `parameterLabel`,
   exact `string|null` value와 순서를 canonical snapshot 그대로 보존한다.
-- 수동 Parameters 화면은 저장된 parameter와 현재 TDB 선택으로 미리보기를 만들고,
-  실행 확인 시에는 사용자가 확정한 TDB와 MPI node까지 포함해 다시 렌더링한다.
+- 수동 Parameters 화면은 저장된 parameter와 현재 TDB 선택으로 미리보기를 만든다.
+  자동 실행은 MPI node를 빈 배열로 보내 Lab 자동 배정을 유지하고, 수동 MPI 실행은 전용
+  dialog에서 사용자가 확정한 node/slot을 현재 TDB와 함께 포함해 다시 렌더링한다.
 - 성공 응답의 `preview`는 JSON으로 재해석하지 않고 text preview와
   `AA_PFM_input.TXT` 다운로드 원문으로 사용한다.
 - 이 요청은 읽기 전용이며 Job, staging directory 또는 server file을 생성하지 않는다.
