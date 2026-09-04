@@ -85,8 +85,9 @@ Simulation2Page
       BulkSessionDeleteDialog
     mainStage
       WorkbenchTabs
-        ChatWorkbenchView
-        ParametersWorkbenchView
+        Chat / Parameters (50:50 split)
+          ChatWorkbenchView
+          ParametersWorkbenchView
         VisualizationWorkbenchView
           ResultWorkspace(viewer)
         ResultExplorerWorkbenchView
@@ -106,7 +107,7 @@ Simulation2Page
 | 모듈 | 소유 책임 |
 | --- | --- |
 | `Simulation2Page.tsx` | 선택된 session/simulation/job/result와 direct viewer를 하나의 workflow로 조정한다. 첫 message HTTP snapshot 뒤 chat event를 병합하고 catalog version 변경에서는 server-owned template/TDB data만 무효화한다. URL session 복원은 같은 generation의 Job snapshot이 준비될 때 최종 상태를 반영한다. Visualization Result 후보와 명시 선택은 공유 Result snapshot에서 파생하며 Job 로그 선택은 Result/monitor 선택과 분리한다 |
-| `WorkbenchTabs.tsx` | Chat/Parameters/Results 최상위 탭과 Results 2차 내비게이션의 조립·접근성 경계를 소유한다. Desktop·tablet의 상단 tab은 전체 폭을 나누지 않고 채팅·파라미터·실행·컴퓨팅 자원 모두 동일한 152px 아이템 폭과 좌우 28px 내부 여백을 사용한다. Mobile portrait와 낮은 landscape에서는 simulation 이름·현재 화면을 표시하는 compact top bar와 safe-area를 반영한 bottom navigation으로 전환하고, 채팅·파라미터·실행·컴퓨팅 자원에 브라우저 설정 전용 페이지 탭을 추가한다. 설정 선택 상태는 primary workflow tab state와 분리하고 Desktop breakpoint로 복귀하면 닫는다. 선택 세션의 API `SimulationStatus`가 있으면 Results label 옆에 session 행과 동일한 status dot을 표시한다. Results 공용 footer에는 현재 Job이 취소 가능할 때 `중단` action을 Run 바로 왼쪽에 표시한다. Visualization 전체 화면에서는 viewer를 재마운트하지 않고 1차 tab navigation, Workspace·로그아웃을 포함한 navigation action과 Results 실행 footer를 숨긴다. Parameters의 category 내비게이션 배치는 `ParametersWorkbenchView`에 위임한다 |
+| `WorkbenchTabs.tsx` | Chat / Parameters, Results, 컴퓨팅 자원 최상위 탭과 Results 2차 내비게이션의 조립·접근성 경계를 소유한다. Chat / Parameters 작업면은 viewport와 관계없이 같은 main-stage 폭을 `minmax(0, 1fr)` 두 열로 정확히 나누며 왼쪽에 `ChatWorkbenchView`, 오른쪽에 `ParametersWorkbenchView`를 동시에 유지하고 중앙 경계선으로 역할을 구분한다. 통합 tab trigger는 Desktop에서 240px을 사용하고 Mobile bottom navigation에서는 두 grid column을 차지해 label을 말줄임 없이 표시할 공간을 확보한다. 과거 Parameters 단축키 입력은 통합 탭으로 정규화한다. Mobile portrait와 낮은 landscape에서는 simulation 이름·현재 화면을 표시하는 compact top bar와 safe-area를 반영한 bottom navigation으로 전환하며 통합 탭·실행·컴퓨팅 자원에 브라우저 설정 전용 페이지 탭을 추가한다. 설정 선택 상태는 primary workflow tab state와 분리하고 Desktop breakpoint로 복귀하면 닫는다. 선택 세션의 API `SimulationStatus`가 있으면 Results label 옆에 session 행과 동일한 status dot을 표시한다. Results 공용 footer에는 현재 Job이 취소 가능할 때 `중단` action을 Run 바로 왼쪽에 표시한다. Run은 자동 실행과 수동 MPI 설정을 고르는 dropdown이며, Visualization 전체 화면에서는 viewer를 재마운트하지 않고 1차 tab navigation, Workspace·로그아웃을 포함한 navigation action과 Results 실행 footer를 숨긴다. Parameters의 category 내비게이션 배치는 `ParametersWorkbenchView`에 위임한다 |
 | `workflowTypes.ts` | 화면 workflow view model과 stage enum |
 | `workflowMappers.ts` | backend simulation/job status를 workflow로 변환 |
 | `workflowHelpers.ts` | 저장 가능 조건, error/warning 표시 모델과 uncertain/terminal bounded recovery 상수 |
@@ -161,7 +162,7 @@ Simulation2Page
 | `parameterFormLayout.ts` | API field inventory를 소유하지 않고 category 내부 관계 section, `76|96|150|220px` 최소 field size, 표시 이름의 glyph 기반 확장 폭과 mockup으로 확인한 select option을 파생한다. 매칭되지 않은 field와 현재 unknown option literal은 그대로 보존한다 |
 | `parameterVisibility.ts` | mockup에서 확인된 `ON|OFF` 또는 `1|0` controller runtime 계약과 종속 canonical inputName 관계로 checkbox 상태와 표현 전용 hidden set을 파생하며 form 값은 변경하지 않음 |
 | `simulationParameterMappers.ts` | canonical parameter DTO와 편집 view model 변환, input 변환 응답의 required exact `actualInputName` 보존·current source 대조, 선택 template runtime literal 반영, current dictionary가 제공한 `PH*` 행에 ordered 개별 입력을 반영하고 내부 `NPHAT`를 동기화 |
-| `PreRunReviewDialog.tsx` | 제출 전 title/description/MPI/TDB 검토 view model |
+| `PreRunReviewDialog.tsx` | 수동 MPI 실행에서만 여는 MPI node/slot 선택 dialog. 첫 node dropdown을 즉시 제공하고 CPU 사용량 표시·중복 node 차단·slot 정수 검증만 소유하며 title/description/TDB/parameter/input 설정은 표시하지 않음 |
 | `VisualizationWorkbenchView.tsx` | 중앙 Visualization의 viewer/빈 상태를 조립하고 열린 viewer의 전체 화면 action을 Desktop 메인 시각화 영역 우측 상단에 제공한다. Mobile에서는 전체 화면 진입점을 렌더링하지 않으며 viewer를 열기 전에도 Result Sheet 진입용 compact toolbar를 표시한다. 최하단에는 24px 상태줄과 선택 viewer 상태 portal을 소유해 준비·실패·취소, 현재 timestep·Result, catalog 캐시 `n/k`, IndexedDB 사용 progress, 원본/렌더 point와 실제 렌더 방식을 한 줄에 표시한다. 실제 Fullscreen API 대상과 우측 context panel open 상태는 `PfmWorkbenchLayout`에 위임한다 |
 | `ResultWorkspace.tsx` | result와 viewer split layout을 조립하고 Desktop 시각화 상단 toolbar에 `1|2|4분할` dropdown을 제공한다. Mobile presentation에서는 분할 control을 렌더링하지 않고 유효 mode를 `single`로 제한하며 Result Sheet 진입점을 선택 viewer toolbar의 선두에 전달한다. 현재 Desktop viewer 크기에서 불가능한 mode는 capability에 따라 비활성화하고, 분할 상태에서는 선택 pane의 공용 toolbar에 control을 전달한다. 중앙 viewer의 중복 제목·닫기 header는 렌더링하지 않고, 시각화를 연 뒤 사용자 설정 Grid를 각 VTK pane으로 전달해 첫 실제 frame 렌더 전의 임시 actor 수명주기를 유지 |
 | `usePfmDraftStore.ts` | chat/recent file/uncertain create의 session draft |

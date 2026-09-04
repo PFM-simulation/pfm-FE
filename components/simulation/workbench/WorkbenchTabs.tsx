@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { FolderSearch, MessageSquare, ServerCog, Settings, SlidersHorizontal } from 'lucide-react';
+import { FolderSearch, MessageSquare, ServerCog, Settings } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -51,20 +51,18 @@ export function WorkbenchTabs({
   const visitedTabsRef = useRef<Set<WorkbenchTab>>(new Set(['chat']));
   const tabContentFrameRef = useRef<HTMLDivElement | null>(null);
   const chatTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const parametersTriggerRef = useRef<HTMLButtonElement | null>(null);
   const resultsTriggerRef = useRef<HTMLButtonElement | null>(null);
   const nodesTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [isMobileSettingsOpen, setIsMobileSettingsOpen] = useState(false);
-  const previousActiveTabRef = useRef(activeTab);
+  const selectedPrimaryTab: WorkbenchTab = activeTab === 'parameters' ? 'chat' : activeTab;
+  const previousActiveTabRef = useRef(selectedPrimaryTab);
   const restoreNodeMonitoringAfterCompactRef = useRef(false);
   const resultsTabLabel = t('simulation2.tabs.run');
   const activeTabLabel = isMobileSettingsOpen
     ? t('simulation2.settings.title')
-    : activeTab === 'chat'
-    ? t('simulation2.tabs.chat')
-    : activeTab === 'parameters'
-      ? t('simulation2.tabs.parameters')
-      : activeTab === 'nodeMonitoring'
+    : selectedPrimaryTab === 'chat'
+      ? t('simulation2.tabs.chatParameters')
+      : selectedPrimaryTab === 'nodeMonitoring'
         ? t('simulation2.tabs.nodes')
         : resultsTabLabel;
   const selectedSimulationStatusLabel = simulationStatus
@@ -74,15 +72,14 @@ export function WorkbenchTabs({
     ? `${resultsTabLabel}: ${selectedSimulationStatusLabel}`
     : resultsTabLabel;
 
-  visitedTabsRef.current.add(activeTab);
+  visitedTabsRef.current.add(selectedPrimaryTab);
 
   useEffect(() => {
     const activeElement = document.activeElement;
-    const primaryTabChanged = previousActiveTabRef.current !== activeTab;
+    const primaryTabChanged = previousActiveTabRef.current !== selectedPrimaryTab;
     const focusWasHidden = activeElement instanceof HTMLElement
       && !!activeElement.closest('[hidden], [data-state="inactive"]');
     const primaryTabTriggerHadFocus = activeElement === chatTriggerRef.current
-      || activeElement === parametersTriggerRef.current
       || activeElement === resultsTriggerRef.current
       || activeElement === nodesTriggerRef.current;
 
@@ -95,20 +92,18 @@ export function WorkbenchTabs({
         || primaryTabTriggerHadFocus
       )
     ) {
-      const trigger = activeTab === 'chat'
+      const trigger = selectedPrimaryTab === 'chat'
         ? chatTriggerRef.current
-        : activeTab === 'parameters'
-          ? parametersTriggerRef.current
-          : activeTab === 'results'
-            ? resultsTriggerRef.current
-            : nodesTriggerRef.current;
+        : selectedPrimaryTab === 'results'
+          ? resultsTriggerRef.current
+          : nodesTriggerRef.current;
       trigger?.focus();
     }
 
     if (primaryTabChanged) setIsMobileSettingsOpen(false);
 
-    previousActiveTabRef.current = activeTab;
-  }, [activeTab]);
+    previousActiveTabRef.current = selectedPrimaryTab;
+  }, [selectedPrimaryTab]);
 
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return undefined;
@@ -160,7 +155,7 @@ export function WorkbenchTabs({
 
   return (
     <Tabs
-      value={isMobileSettingsOpen ? MOBILE_SETTINGS_TAB_VALUE : activeTab}
+      value={isMobileSettingsOpen ? MOBILE_SETTINGS_TAB_VALUE : selectedPrimaryTab}
       onValueChange={value => {
         if (value === MOBILE_SETTINGS_TAB_VALUE) {
           setIsMobileSettingsOpen(true);
@@ -170,7 +165,7 @@ export function WorkbenchTabs({
         onTabChange(value as WorkbenchTab);
       }}
       orientation="horizontal"
-      data-active-tab={activeTab}
+      data-active-tab={selectedPrimaryTab}
       data-visualization-fullscreen={isVisualizationFullscreen ? 'true' : 'false'}
       className={styles.tabsRoot}
     >
@@ -189,7 +184,7 @@ export function WorkbenchTabs({
           </div>
           <TabsList
             className={styles.tabList}
-            data-tab-count={showNodeMonitoringTab ? '5' : '4'}
+            data-tab-count={showNodeMonitoringTab ? '4' : '3'}
             data-workbench-bottom-navigation="true"
             aria-label={t('simulation2.title')}
           >
@@ -197,23 +192,12 @@ export function WorkbenchTabs({
               ref={chatTriggerRef}
               value="chat"
               data-workbench-tab="chat"
-              className={styles.tabTrigger}
-              aria-label={t('simulation2.tabs.chat')}
-              title={t('simulation2.tabs.chat')}
+              className={`${styles.tabTrigger} ${styles.chatParametersTabTrigger}`}
+              aria-label={t('simulation2.tabs.chatParameters')}
+              title={t('simulation2.tabs.chatParameters')}
             >
               <MessageSquare className={styles.tabIcon} />
-              <span className={styles.tabLabel}>{t('simulation2.tabs.chat')}</span>
-            </TabsTrigger>
-            <TabsTrigger
-              ref={parametersTriggerRef}
-              value="parameters"
-              data-workbench-tab="parameters"
-              className={styles.tabTrigger}
-              aria-label={t('simulation2.tabs.parameters')}
-              title={t('simulation2.tabs.parameters')}
-            >
-              <SlidersHorizontal className={styles.tabIcon} />
-              <span className={styles.tabLabel}>{t('simulation2.tabs.parameters')}</span>
+              <span className={styles.tabLabel}>{t('simulation2.tabs.chatParameters')}</span>
             </TabsTrigger>
             <TabsTrigger
               ref={resultsTriggerRef}
@@ -271,14 +255,19 @@ export function WorkbenchTabs({
           forceMount={visitedTabsRef.current.has('chat') ? true : undefined}
           className={styles.tabContent}
         >
-          {visitedTabsRef.current.has('chat') ? chatView : null}
-        </TabsContent>
-        <TabsContent
-          value="parameters"
-          forceMount={visitedTabsRef.current.has('parameters') ? true : undefined}
-          className={styles.tabContent}
-        >
-          {visitedTabsRef.current.has('parameters') ? parameterView : null}
+          {visitedTabsRef.current.has('chat') ? (
+            <div className={styles.chatParametersView}>
+              <div className={styles.chatParametersPane} data-workbench-pane="chat">
+                {chatView}
+              </div>
+              <div
+                className={`${styles.chatParametersPane} ${styles.parametersPane}`}
+                data-workbench-pane="parameters"
+              >
+                {parameterView}
+              </div>
+            </div>
+          ) : null}
         </TabsContent>
         <TabsContent
           value="results"

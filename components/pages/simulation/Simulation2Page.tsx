@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { Loader2, LogOut, Play, Square } from 'lucide-react';
+import { ChevronDown, Loader2, LogOut, Play, ServerCog, Square } from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import {
@@ -29,6 +29,12 @@ import {
 import { CreateChatSessionDialog } from '@/components/simulation/sessions/CreateChatSessionDialog';
 import { Button } from '@/components/ui/button';
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -42,6 +48,7 @@ import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { ChatContextPanel } from '@/components/simulation/workbench/ChatContextPanel';
 import { ChatWorkbenchView } from '@/components/simulation/workbench/ChatWorkbenchView';
 import { ContextPanel } from '@/components/simulation/workbench/ContextPanel';
+import { FloatingChatPopup } from '@/components/simulation/workbench/FloatingChatPopup';
 import { JobLogConsolePanel } from '@/components/simulation/workbench/JobLogConsolePanel';
 import type { JobLogTargetOption } from '@/components/simulation/workbench/JobLogTargetSelect';
 import { useJobLog } from '@/components/simulation/workbench/useJobLog';
@@ -172,10 +179,7 @@ import {
   ParameterSectionTabs,
   useParameterSectionNavigation,
 } from './simulation2/ParameterSectionTabs';
-import {
-  PreRunReviewDialog,
-  type PreRunJobMetadata,
-} from './simulation2/PreRunReviewDialog';
+import { PreRunReviewDialog } from './simulation2/PreRunReviewDialog';
 import {
   applyManualParameterValuesToTemplateDraft,
   applyManualParameterListValues,
@@ -438,9 +442,19 @@ interface Simulation2PageProps {
   userRole?: string | null;
 }
 
+interface RunJobMetadata {
+  title: string;
+  description: string | null;
+  tdbFile: string | null;
+  mpiNodes: string[];
+}
+
+type SimulationRunMode = 'automatic' | 'manual-mpi';
+
 interface FeedbackPromptJob {
-  jobId: string;
-  status: JobStatus;
+  jobId: string | null;
+  status: JobStatus | null;
+  deferOnDismiss: boolean;
 }
 
 interface CancelConfirmationRequest {
@@ -781,6 +795,10 @@ export function Simulation2Page({
   const runSubmissionLockRef = useRef(false);
   const runRequestLockRef = useRef(false);
   const [workbenchTab, setWorkbenchTab] = useState<WorkbenchTab>('chat');
+  const [isFloatingChatOpen, setIsFloatingChatOpen] = useState(false);
+  const handleWorkbenchTabChange = useCallback((tab: WorkbenchTab) => {
+    setWorkbenchTab(tab === 'parameters' ? 'chat' : tab);
+  }, []);
   const isMobilePresentation = useMobileWorkbenchPresentation() === true;
   const workbenchSettingsController = useWorkbenchSettings();
   const vtkRenderingCapabilities = useVtkRenderingCapabilities();
@@ -1034,7 +1052,7 @@ export function Simulation2Page({
     enabled: workbenchSettingsController.settings.keyboardShortcutsEnabled,
     shortcutBindings: workbenchSettingsController.settings.shortcutBindings,
     canOpenNodeMonitoring: canViewNodeMonitoring,
-    onTabChange: setWorkbenchTab,
+    onTabChange: handleWorkbenchTabChange,
   });
   const vtkIndexedDbCacheMaxBytes = getVtkIndexedDbCacheByteBudget(
     workbenchSettingsController.settings.vtkIndexedDbCacheSizeGiB,
@@ -1209,7 +1227,7 @@ export function Simulation2Page({
       && document.activeElement !== document.body
       ? document.activeElement
       : null;
-    setFeedbackPromptJob({ jobId, status });
+    setFeedbackPromptJob({ jobId, status, deferOnDismiss: true });
   }, [canUseFeedback]);
 
   const openFeedbackSheet = useCallback((jobId: string | null = null) => {
@@ -1217,6 +1235,22 @@ export function Simulation2Page({
     const query = jobId ? `?jobId=${encodeURIComponent(jobId)}` : '';
     router.push(`/simulation2/feedback-sheet${query}`);
   }, [router]);
+
+  const openFeedbackPrompt = useCallback(() => {
+    const jobId = selectedJobId ?? workflow.jobId;
+    const selectedJob = jobId
+      ? currentSimulationJobs.find(job => job.jobId === jobId)
+      : null;
+    const status = jobId === workflow.jobId
+      ? workflow.jobStatus ?? selectedJob?.status ?? null
+      : selectedJob?.status ?? null;
+
+    feedbackPromptReturnFocusRef.current = document.activeElement instanceof HTMLElement
+      && document.activeElement !== document.body
+      ? document.activeElement
+      : null;
+    setFeedbackPromptJob({ jobId, status, deferOnDismiss: false });
+  }, [currentSimulationJobs, selectedJobId, workflow.jobId, workflow.jobStatus]);
 
   useEffect(() => {
     const previous = previousJobStatusRef.current;
@@ -3108,10 +3142,10 @@ export function Simulation2Page({
     manualInputTemplates.length,
   ]);
 
-  // TDB 선택은 실행 검토 dialog 와 수동 파라미터 편집 화면이 함께 쓰는 job control 이므로
-  // 공식 template 이 선택된 시점부터 catalog 를 미리 조회한다.
+  // TDB 선택은 수동 파라미터 화면에서 고르는 Job 제출 옵션이므로 공식 template 이
+  // 선택된 시점부터 catalog 를 미리 조회한다.
   useEffect(() => {
-    const isTdbSelectionReachable = isRunReviewOpen || !!editableParams?.inputTemplate;
+    const isTdbSelectionReachable = !!editableParams?.inputTemplate;
     if (!isTdbSelectionReachable || thermodynamicDatabases.length > 0) return;
 
     let cancelled = false;
@@ -3137,13 +3171,12 @@ export function Simulation2Page({
     };
   }, [
     catalogRefreshRevision,
-    isRunReviewOpen,
     editableParams?.inputTemplate,
     loadThermodynamicDatabases,
     thermodynamicDatabases.length,
   ]);
 
-  const effectiveCapabilitiesTdbFile = workbenchTab === 'parameters'
+  const effectiveCapabilitiesTdbFile = workbenchTab === 'chat'
     ? selectedTdbFile ?? (
       activeTemplateDetail
         && activeTemplateDetail.inputTemplate === editableParams?.inputTemplate
@@ -3561,7 +3594,7 @@ export function Simulation2Page({
   const submitJob = useCallback(async (
     chatSessionId: string,
     simulationId: string,
-    metadata: PreRunJobMetadata,
+    metadata: RunJobMetadata,
     runGeneration: number,
   ) => {
     const isCurrentRunRequest = () => (
@@ -4756,60 +4789,18 @@ export function Simulation2Page({
     || isRunReviewVerifying
     || isRunBlockedByBackendAction;
 
+  const createRunJobMetadata = useCallback((mpiNodes: string[]): RunJobMetadata => ({
+    title: (workflow.simulationTitle || t('simulation2.title')).slice(0, 200),
+    description: null,
+    tdbFile: selectedTdbFile,
+    mpiNodes,
+  }), [selectedTdbFile, t, workflow.simulationTitle]);
+
   const openRunReview = useCallback((snapshot: string) => {
     runReviewSnapshotRef.current = snapshot;
     setRunReviewError(null);
     setIsRunReviewOpen(true);
   }, []);
-
-  const requestSimulationRun = useCallback(async () => {
-    if (isStartSimulationPending || !canStartSimulation) return;
-    const runGeneration = beginRunRequest();
-    if (runGeneration === null) return;
-    const simulationId = workflow.simulationId;
-    if (!simulationId) {
-      endRunRequest(runGeneration);
-      return;
-    }
-    const isCurrentRunRequest = () => (
-      runOperationGenerationRef.current === runGeneration
-      && sidebarWorkflowIdentityRef.current.simulationId === simulationId
-    );
-
-    let keepRunRequestLockedForReview = false;
-    try {
-      await readSimulationJobs(simulationId);
-      if (!isCurrentRunRequest()) return;
-
-      runReviewOpenerRef.current = document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-      openRunReview(getCurrentRunReviewSnapshot());
-      keepRunRequestLockedForReview = true;
-    } catch (err: unknown) {
-      if (!isCurrentRunRequest()) return;
-      const normalized = normalizeApiError(err);
-      setWorkflow(prev => ({
-        ...prev,
-        currentStep: normalized.userTitle,
-        error: normalized.userMessage,
-        errorDetails: toWorkflowErrorDetails(err),
-      }));
-    } finally {
-      if (isCurrentRunRequest()) {
-        if (!keepRunRequestLockedForReview) endRunRequest(runGeneration);
-      }
-    }
-  }, [
-    beginRunRequest,
-    canStartSimulation,
-    endRunRequest,
-    getCurrentRunReviewSnapshot,
-    isStartSimulationPending,
-    readSimulationJobs,
-    openRunReview,
-    workflow.simulationId,
-  ]);
 
   const handleRunReviewOpenChange = useCallback((open: boolean) => {
     if (isRunReviewVerifying) return;
@@ -4822,7 +4813,7 @@ export function Simulation2Page({
     }
   }, [endRunRequest, isRunReviewVerifying]);
 
-  const confirmSimulationRun = useCallback(async (metadata: PreRunJobMetadata) => {
+  const confirmSimulationRun = useCallback(async (metadata: RunJobMetadata) => {
     const simulationId = workflow.simulationId;
     const reviewedSnapshot = runReviewSnapshotRef.current;
     const runGeneration = runOperationGenerationRef.current;
@@ -4992,6 +4983,65 @@ export function Simulation2Page({
     submitJob,
     t,
     workflow.chatSessionId,
+    workflow.simulationId,
+  ]);
+
+  const requestSimulationRun = useCallback(async (mode: SimulationRunMode) => {
+    if (isStartSimulationPending || !canStartSimulation) return;
+    const runGeneration = beginRunRequest();
+    if (runGeneration === null) return;
+    const simulationId = workflow.simulationId;
+    if (!simulationId) {
+      endRunRequest(runGeneration);
+      return;
+    }
+    const isCurrentRunRequest = () => (
+      runOperationGenerationRef.current === runGeneration
+      && sidebarWorkflowIdentityRef.current.simulationId === simulationId
+    );
+
+    let keepRunRequestLockedForReview = false;
+    try {
+      await readSimulationJobs(simulationId);
+      if (!isCurrentRunRequest()) return;
+
+      const runSnapshot = getCurrentRunReviewSnapshot();
+      if (mode === 'manual-mpi') {
+        runReviewOpenerRef.current = document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+        openRunReview(runSnapshot);
+        keepRunRequestLockedForReview = true;
+        return;
+      }
+
+      runReviewSnapshotRef.current = runSnapshot;
+      setRunReviewError(null);
+      await confirmSimulationRun(createRunJobMetadata([]));
+    } catch (err: unknown) {
+      if (!isCurrentRunRequest()) return;
+      const normalized = normalizeApiError(err);
+      setWorkflow(prev => ({
+        ...prev,
+        currentStep: normalized.userTitle,
+        error: normalized.userMessage,
+        errorDetails: toWorkflowErrorDetails(err),
+      }));
+    } finally {
+      if (isCurrentRunRequest() && !keepRunRequestLockedForReview) {
+        endRunRequest(runGeneration);
+      }
+    }
+  }, [
+    beginRunRequest,
+    canStartSimulation,
+    confirmSimulationRun,
+    createRunJobMetadata,
+    endRunRequest,
+    getCurrentRunReviewSnapshot,
+    isStartSimulationPending,
+    openRunReview,
+    readSimulationJobs,
     workflow.simulationId,
   ]);
 
@@ -6456,10 +6506,10 @@ export function Simulation2Page({
     shouldShowAssistantPending,
   ]);
 
-  const chatPanelNode = (
+  const renderChatPanel = (isActive: boolean) => (
     <ChatPanel
       className={chatPanelHeightClass}
-      isActive={workbenchTab === 'chat'}
+      isActive={isActive}
       messages={messages}
       isWorkflowActive={isWorkflowActive}
       displayNickname={displayNickname}
@@ -6852,26 +6902,14 @@ export function Simulation2Page({
     />
     <PreRunReviewDialog
       open={isRunReviewOpen}
-      simulationTitle={workflow.simulationTitle || t('simulation2.title')}
-      simulationId={workflow.simulationId}
-      parameterCount={editableParams?.parameters.length
-        ?? getEditableCanonicalSimulationParameters(workflow.parameters)?.parameters.length
-        ?? 0}
-      hasInputPreview={!!workflow.inputFileContent}
-      warningCount={workflow.warnings.length}
       isVerifying={isRunReviewVerifying}
       error={runReviewError}
-      thermodynamicDatabases={thermodynamicDatabases}
-      isLoadingThermodynamicDatabases={isLoadingThermodynamicDatabases}
-      thermodynamicDatabaseError={thermodynamicDatabaseError}
       canViewNodeCpuUsage={canViewNodeMonitoring}
       nodeCpuUsageItems={preRunNodeCpuUsageQuery.data?.nodes}
       isLoadingNodeCpuUsage={preRunNodeCpuUsageQuery.isLoading}
       isNodeCpuUsageError={preRunNodeCpuUsageQuery.isError}
-      tdbFile={selectedTdbFile}
-      onTdbFileChange={setSelectedTdbFile}
       onOpenChange={handleRunReviewOpenChange}
-      onConfirm={confirmSimulationRun}
+      onConfirm={mpiNodes => confirmSimulationRun(createRunJobMetadata(mpiNodes))}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
         const returnTarget = runReviewOpenerRef.current;
@@ -6895,6 +6933,7 @@ export function Simulation2Page({
             onOpenFeedbackSheet={canUseFeedback
               ? () => openFeedbackSheet(workflow.jobId)
               : undefined}
+            onOpenFeedback={canUseFeedback ? openFeedbackPrompt : undefined}
           />
           <WorkbenchHelpMenu />
           {isMobilePresentation === false && (
@@ -7035,10 +7074,12 @@ export function Simulation2Page({
         mobileTitle={workflow.simulationTitle}
         activeTab={workbenchTab}
         simulationStatus={workflow.simulationStatus}
-        onTabChange={setWorkbenchTab}
+        onTabChange={handleWorkbenchTabChange}
         chatView={(
           <ChatWorkbenchView>
-            {chatPanelNode}
+            {workbenchTab === 'chat' || !isFloatingChatOpen
+              ? renderChatPanel(workbenchTab === 'chat')
+              : null}
           </ChatWorkbenchView>
         )}
         parameterView={(
@@ -7135,18 +7176,42 @@ export function Simulation2Page({
                   {t('simulation2.resultWorkspace.stop')}
                 </Button>
               )}
-              <Button
-                type="button"
-                className="min-h-11 w-full shrink-0 bg-[var(--pfm-primary,#07539a)] px-5 font-semibold text-white hover:brightness-95 sm:w-auto"
-                disabled={isStartSimulationPending || !canStartSimulation}
-                onClick={() => void requestSimulationRun()}
-                aria-describedby={!canStartSimulation ? 'pfm-results-run-reason' : undefined}
-              >
-                {isStartSimulationPending
-                  ? <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                  : <Play className="mr-2 h-4 w-4" aria-hidden="true" />}
-                {t('simulation2.toolbar.start')}
-              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    className="min-h-11 w-full shrink-0 bg-[var(--pfm-primary,#07539a)] px-5 font-semibold text-white hover:brightness-95 sm:w-auto"
+                    disabled={isStartSimulationPending || !canStartSimulation}
+                    aria-describedby={!canStartSimulation ? 'pfm-results-run-reason' : undefined}
+                    aria-label={t('simulation2.runMode.openMenu')}
+                  >
+                    {isStartSimulationPending
+                      ? <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                      : <Play className="mr-2 h-4 w-4" aria-hidden="true" />}
+                    {t('simulation2.toolbar.start')}
+                    <ChevronDown className="ml-2 h-4 w-4" aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="end"
+                  className="min-w-64 rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-1.5 shadow-[var(--pfm-shadow-overlay)]"
+                >
+                  <DropdownMenuItem
+                    className="min-h-11 gap-2 rounded-[var(--pfm-radius-control,8px)] text-sm"
+                    onSelect={() => void requestSimulationRun('automatic')}
+                  >
+                    <Play className="h-4 w-4" aria-hidden="true" />
+                    {t('simulation2.runMode.automatic')}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    className="min-h-11 gap-2 rounded-[var(--pfm-radius-control,8px)] text-sm"
+                    onSelect={() => void requestSimulationRun('manual-mpi')}
+                  >
+                    <ServerCog className="h-4 w-4" aria-hidden="true" />
+                    {t('simulation2.runMode.manualMpi')}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </div>
         )}
@@ -7166,6 +7231,13 @@ export function Simulation2Page({
       )}
     </PfmWorkbenchLayout>
     </VtkRequestCacheProvider>
+    <FloatingChatPopup
+      visible={workbenchTab !== 'chat'}
+      open={isFloatingChatOpen}
+      onOpenChange={setIsFloatingChatOpen}
+    >
+      {isFloatingChatOpen ? renderChatPanel(true) : null}
+    </FloatingChatPopup>
     <WorkbenchActionErrorPopup error={workbenchActionError} />
     <AlertDialog
       open={!!parameterConflictAlert}
@@ -7262,18 +7334,25 @@ export function Simulation2Page({
         <AlertDialogHeader>
           <AlertDialogTitle>{t('simulation2.feedbackPrompt.title')}</AlertDialogTitle>
           <AlertDialogDescription>
-            {feedbackPromptJob
+            {feedbackPromptJob?.deferOnDismiss
+              && feedbackPromptJob.jobId
+              && feedbackPromptJob.status
               ? t('simulation2.feedbackPrompt.description')
                 .replace('{jobId}', feedbackPromptJob.jobId)
                 .replace('{status}', statusLabels[feedbackPromptJob.status])
-              : ''}
+              : feedbackPromptJob?.jobId
+                ? t('simulation2.feedbackPrompt.manualJobDescription')
+                  .replace('{jobId}', feedbackPromptJob.jobId)
+                : t('simulation2.feedbackPrompt.manualDescription')}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel
             className="[@media(pointer:coarse)]:min-h-11"
             onClick={() => {
-              if (feedbackPromptJob) deferFeedbackPromptForJob(feedbackPromptJob.jobId);
+              if (feedbackPromptJob?.deferOnDismiss && feedbackPromptJob.jobId) {
+                deferFeedbackPromptForJob(feedbackPromptJob.jobId);
+              }
             }}
           >
             {t('simulation2.feedbackPrompt.later')}

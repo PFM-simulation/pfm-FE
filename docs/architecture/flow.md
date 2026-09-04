@@ -100,7 +100,7 @@
 7. `202` response를 server ID/시간에 맞춰 원자적으로 병합하고 session 목록을 한 번 갱신한다. 이후 `snapshot|updated`의 strict `pending|completed|failed`를 적용하며 content가 아니라 server/client message ID로 optimistic row를 조정한다. Timeout된 pending 정리 POST와 전송 결과가 불확실한 경우에만 message HTTP를 명시적으로 fresh 조회한다. 성공 fresh read에서 새 row가 3회 연속 없을 때만 local delivery를 `failed`로 수렴하고 GET 오류는 negative evidence로 쓰지 않는다.
 8. `simulationDraft.draftUpdateAllowed=true`인 terminal POST 응답 또는 message WebSocket에서 pending 뒤 terminal 전환을 확인하면 linked simulation을 다시 조회해 parameter/executable/missing-field 상태를 반영한다. 서버의 canonical snapshot이 실제로 바뀌었으면 이전 local parameter draft와 편집 상태를 폐기하고 input preview refresh key를 증가시킨다. `status=ready`, `isExecutable=true`인 canonical LLM snapshot은 수동 PUT을 다시 요구하지 않고 즉시 실행 가능 상태가 된다. 실행 중인 기존 Job이 있어도 Job stage는 유지하되 부모 Simulation의 새 canonical parameter는 editor와 다음 Job 실행 조건에 반영한다. 이 canonical draft 변경 또는 연결 simulation identity/status의 실제 변경이 있을 때만 simulation 목록을 한 번 갱신한다. 최신 canonical parameter 반영과 같은 렌더에서 `POST /simulation-input-previews`를 다시 호출해 `AA_PFM_input.TXT` 원문을 교체한다. 이 draft 반영 단계에서는 아직 결과가 필요하지 않으므로 simulation result 목록을 조회하지 않는다.
 9. 전송 성공 시 해당 session chat input draft를 지운다.
-10. Chat panel은 사용자가 보낸 message, API 서버가 반환한 assistant message와 assistant 응답 대기만 표시한다. Workflow 오류·완료·parameter 검토 안내를 assistant message로 합성하지 않는다. Parameter 검토·수정은 Parameters tab, 새 simulation 실행은 1차 tab navigation의 우측 action과 Parameters tab에서만 제공한다. 별도 session 제목 command bar는 표시하지 않으며 Workspace 채팅 세션 아이콘은 Chat 왼쪽, 새로고침·실험·Sheet·Context panel action은 tablist 오른쪽에 둔다. 우측 `ChatContextPanel`에는 simulation 진행 상태와 렌더링된 `AA_PFM_input.TXT` 읽기 전용 미리보기만 VS Code Explorer형 평면 disclosure section으로 표시하며 Chat과 Parameters tab이 같은 panel instance를 공유한다. 중앙·좌측 제어와 중복되는 결과 실행 작업은 표시하지 않는다. Simulation/Job UUID는 기본 비노출이며 비버튼 `i` 아이콘에 pointer를 올리거나 keyboard focus를 둔 동안 간단한 미리보기 tooltip으로 표시한다. Section을 닫아도 내부 상태는 mount 상태로 유지되고 API 동작은 발생하지 않는다.
+10. Chat / Parameters 통합 탭은 main stage를 정확한 좌우 50:50 두 열로 나누고 Chat panel을 왼쪽, parameter 검토·수정 화면을 오른쪽에 동시에 표시한다. 이 구조는 Desktop과 Mobile에 동일하게 적용하며 각 열은 독립적인 overflow 경계를 가진다. Chat panel은 사용자가 보낸 message, API 서버가 반환한 assistant message와 assistant 응답 대기만 표시하고 Workflow 오류·완료·parameter 검토 안내를 assistant message로 합성하지 않는다. 새 simulation 실행은 1차 tab navigation의 우측 action과 통합 화면의 Parameters 영역에서 제공한다. 별도 session 제목 command bar는 표시하지 않으며 Workspace 채팅 세션 아이콘은 통합 탭 왼쪽, 새로고침·실험·Sheet·Context panel action은 tablist 오른쪽에 둔다. 우측 `ChatContextPanel`에는 simulation 진행 상태와 렌더링된 `AA_PFM_input.TXT` 읽기 전용 미리보기만 VS Code Explorer형 평면 disclosure section으로 표시한다. 중앙·좌측 제어와 중복되는 결과 실행 작업은 표시하지 않는다. Simulation/Job UUID는 기본 비노출이며 비버튼 `i` 아이콘에 pointer를 올리거나 keyboard focus를 둔 동안 간단한 미리보기 tooltip으로 표시한다. Section을 닫아도 내부 상태는 mount 상태로 유지되고 API 동작은 발생하지 않는다.
 11. Job이 `submitted|pending|running`인 동안에도 Chat composer와 예시 prompt를 사용할 수 있다. 빈 채팅 화면의 예시 prompt 버튼은 `… 실험 준비해줘.` 형태의 문구를 표시하며, 클릭하면 표시된 문자열 전체를 그대로 user message로 전송한다. Chat 입력은 현재 LLM message 요청이 처리 중일 때만 잠기며 Job monitor의 loading 상태는 채팅을 비활성화하지 않는다. LLM 응답이 `draftUpdateAllowed=false`인 경우 active Job의 stage, current step과 error 상태를 유지한다.
 12. session 삭제 dialog는 기본 `soft` 표시 삭제와 `hard` 영구 삭제의 영향을 분리해 보여준다. `soft`는 별도 문구 없이 확인하고, 하위 DB/Lab 데이터를 지우는 `hard`는 exact `영구 삭제` 입력 뒤에만 활성화한다. 복구/휴지통 API가 없으므로 표시 삭제 뒤 복구 기능은 노출하지 않는다.
 13. 삭제를 확인하면 dialog를 즉시 닫고 현재 목록의 session과 total을 먼저 제거한 뒤 `DELETE /chat-sessions/{sessionId}?deletionType={soft|hard}`를 백그라운드에서 수행한다. Frontend는 upstream 기본값 `hard`에 의존하지 않고 query를 항상 명시하며 요청 방식과 응답 `soft_deleted|deleted`가 일치하지 않으면 계약 오류로 처리한다.
@@ -124,7 +124,7 @@
 ## 5. 수동 simulation parameter 작성과 저장
 
 - Actor: verified PFM 사용자
-- Entry point: `/simulation2` Parameters tab
+- Entry point: `/simulation2` Chat / Parameters 통합 탭의 오른쪽 영역
 - Preconditions: 편집 가능한 parameter dictionary와 input template이 준비되어 있음. Parent Simulation status와 전체·선택 Job status 및 과거 Job 이력은 parameter 편집·저장 조건이 아님
 
 ### Steps
@@ -202,25 +202,25 @@
 ## 7. 실행 전 검토와 Job 제출
 
 - Actor: verified PFM 사용자
-- Entry point: “시뮬레이션 시작”
+- Entry point: Run footer의 `실행` dropdown
 - Preconditions: canonical parameters, executable Simulation, generated input, 다른 Run create request가 진행 중이지 않음
 
 ### Steps
 
-1. 실행 버튼 활성 조건을 UI에서 확인하고 첫 click과 같은 event loop에서 공용 Run request lock을 획득한다. 모든 Run 진입점은 즉시 비활성화한다.
-2. 현재 Simulation Job snapshot을 확인해 known Job identity를 보존한다. 기존
+1. 실행 버튼은 `실행(자동)`과 `실행(MPI 노드 수동 설정)`을 제공한다. 사용자가 방식을 선택하면 활성 조건을 다시 확인하고 같은 event loop에서 공용 Run request lock을 획득해 모든 Run 진입점을 즉시 비활성화한다.
+2. `실행(자동)`은 dialog를 열지 않고 현재 Simulation title을 Job title로 사용하며 description과 MPI node를 생략해 Lab 자동 node 배정을 사용한다. Parameters 화면에서 선택한 TDB가 있으면 두 방식 모두 같은 제출 옵션으로 유지한다.
+3. `실행(MPI 노드 수동 설정)`은 MPI node dropdown과 slot 입력만 있는 dialog를 연다. 첫 node/slot 행은 즉시 표시하며 필요하면 중복되지 않는 node 행을 추가할 수 있다. 기존 title, description, TDB, parameter count, input preview와 warning 설정은 이 dialog에 표시하지 않는다.
+4. 현재 Simulation Job snapshot을 확인해 known Job identity를 보존한다. 기존
    `submitted|pending|running` Job은 새 독립 Job 제출을 차단하지 않는다.
-3. server의 최신 simulation detail과 canonical parameter snapshot을 조회한다.
-4. canonical parameter contract와 `isExecutable`을 다시 확인한다.
-5. 사용자가 확정한 TDB와 MPI node를 포함해 `POST /simulation-input-previews`로 실제 `AA_PFM_input.TXT`를 다시 렌더링한다. 선택 case의 baseline을 유지하는 `null` Phase 값은 정상 canonical 계약이므로, 미리보기에 `PH1`/`MATRIX` 할당이 명시적으로 있는지를 프런트엔드 실행 필요조건으로 삼지 않는다.
-6. review dialog를 열고 title, optional description, MPI nodes, TDB override와 실제 제출 snapshot 상태만 표시한다. API가 제공하지 않는 version/hash, 예상 시간/비용 자리표시자는 노출하지 않는다.
-7. confirm 직전 현재 server snapshot이 사용자가 검토한 snapshot과 같은지 다시 비교한다.
+5. server의 최신 simulation detail과 canonical parameter snapshot을 조회하고 canonical parameter contract와 `isExecutable`을 다시 확인한다.
+6. 현재 TDB와 선택 방식에 따른 MPI node를 포함해 `POST /simulation-input-previews`로 실제 `AA_PFM_input.TXT`를 다시 렌더링한다. 선택 case의 baseline을 유지하는 `null` Phase 값은 정상 canonical 계약이므로, 미리보기에 `PH1`/`MATRIX` 할당이 명시적으로 있는지를 프런트엔드 실행 필요조건으로 삼지 않는다.
+7. 제출 직전 현재 server snapshot이 실행 선택 시점의 snapshot과 같은지 다시 비교한다.
 8. Job 목록을 다시 조회하고 request 전 known Job IDs를 기록한다.
 9. 현재 chat session의 `linkedSimulationId`와 실행 대상 simulation ID가 같은지 확인한다.
-10. `POST /simulations/{id}/jobs`를 title, optional description, MPI nodes, TDB override로 호출한다. 새 chat session이나 simulation은 생성하지 않는다.
+10. `POST /simulations/{id}/jobs`를 Simulation title, 생략된 description, optional MPI nodes, optional TDB override로 호출한다. 새 chat session이나 simulation은 생성하지 않는다.
 11. 성공 시 새 Job ID/status를 해당 Job workflow에 반영하고 monitor를 시작한다. 부모 Simulation에 `queued`를 합성하지 않으며, 부모 상태는 authoritative Simulation event/detail의 전체 자식 aggregate에서만 갱신한다. 제출 직후에는 결과 목록을 조회하지 않고 Simulation event의 `resultReadyJobIds`가 새 ID를 알릴 때 결과 owner가 한 번 조회한다. 현재 create request lock은 해제하며 기존 active Job lifecycle과 후속 독립 제출을 분리한다.
 
-- Validation: title 1~200자, canonical contract, review/submit snapshot CAS 일치, 선택 TDB/MPI는 제출 시점 옵션. 동시성 경계는 현재 request single-flight와 이 snapshot CAS뿐이며 active Job 존재 여부는 validation이 아니다.
+- Validation: Simulation title 1~200자, canonical contract, 선택/submit snapshot CAS 일치, 수동 MPI slot은 1 이상의 정수다. 선택 TDB/MPI는 제출 시점 옵션이며 동시성 경계는 현재 request single-flight와 이 snapshot CAS뿐이다. active Job 존재 여부는 validation이 아니다.
 - Empty state: input preview나 simulation ID가 없으면 review/submit을 차단한다.
 - Error state: `409`는 canonical/prepared snapshot precondition 실패로 처리해 Simulation detail, canonical parameter와 전체 Job snapshot을 다시 읽는다. 기존 active Job이 원인이라고 귀속하거나 POST를 blind retry하지 않는다. 422의 원본 위치가 `body.parameters` 하위인 경우에만 parameter 편집 상태로 돌아가며, 그 밖의 Job body 형식 오류는 실행 요청 실패로 표시한다.
 - Permission: owner/admin backend 규칙.
@@ -257,7 +257,7 @@
 9. Canonical snapshot의 현재 status와 최근 event는 chat message stream이 아니라 우측 `ChatContextPanel`의 진행 disclosure에 표시한다. Job/Simulation이 terminal `failed`면 upstream 실패 로그 상세를 노출하지 않고 요약만 표시한다. Disclosure가 접혀도 monitor와 workflow 상태는 유지한다.
 10. Workbench가 visible focus를 되찾으면 1.5초 중복 방지 구간 안에서 session/Simulation 목록, 현재 session detail/messages와 연결 Job/Result를 HTTP로 한 번 재검증한다. Session page를 유지하고 닫힌 Job log panel을 자동으로 열지 않는다.
 11. Sidebar에서 펼친 비현재 소유 Simulation은 각 `/simulations/{simulationId}/events/ws`를 구독해 전체 Job/parent snapshot을 적용한다. Collapse/unmount는 socket을 닫고 re-expand/visible focus는 fresh HTTP read와 새 subscription generation을 연다.
-12. 피드백 기능을 사용할 수 있는 사용자가 terminal Job을 선택하거나 terminal 전이를 확인하면 피드백 팝업을 열기 전에 현재 로그인 세션의 `localStorage` 억제 목록에서 exact `jobId`를 확인한다. 사용자가 `나중에`를 누르면 해당 Job ID를 기록해 같은 로그인 세션에서 다시 선택해도 팝업을 열지 않는다. `Sheet 열기`는 억제 기록을 만들지 않으며 새 로그인 세션은 새 session marker를 사용한다.
+12. 피드백 기능을 사용할 수 있는 사용자가 terminal Job을 선택하거나 terminal 전이를 확인하면 피드백 팝업을 열기 전에 현재 로그인 세션의 `localStorage` 억제 목록에서 exact `jobId`를 확인한다. 사용자가 `나중에`를 누르면 해당 Job ID를 기록해 같은 로그인 세션에서 다시 선택해도 자동 팝업을 열지 않는다. Toolbar의 `피드백`은 `시트` 바로 다음에 제공하며 자동 팝업 억제 여부와 Job terminal 여부에 관계없이 사용자가 같은 피드백 안내를 직접 열 수 있다. 수동으로 연 안내의 닫기는 억제 목록을 변경하지 않는다. `Sheet 열기`는 억제 기록을 만들지 않으며 새 로그인 세션은 새 session marker를 사용한다.
 
 실행 종료의 권위 값은 canonical Job status 또는 Result `summary.jobStatus`다. `Result.status=completed`는
 부분 artifact가 있다는 뜻일 수 있다. Parent Simulation status는 모든 자식 중 `running` 존재 여부와
@@ -511,7 +511,7 @@ EmailJS 설정·SDK 호출·provider 실패 매핑은 전용 client 경계에 �
 1. 도움말 dropdown은 `체험형 튜토리얼`과 `기능 설명`을 제공한다. 기능 설명은 파라미터, 실행, 결과 분석과 시각화 cache의 개념만 읽기 전용으로 표시한다.
 2. 튜토리얼을 열면 실제 workbench와 분리된 mock 상태를 초기화한다. 별도 mock layout을 렌더링하지 않고 production의 `PfmWorkbenchLayout`, primary tab, chat, parameter, result viewer, context panel과 Job log presentation component를 동일한 트리로 조립한다.
 3. 사용자는 production Workspace 버튼으로 고정 overlay를 열고 mock session row를 선택한 뒤 panel 내부의 production 닫기 버튼으로 작업 영역에 복귀한다. 이어서 실제 `ChatPanel` composer의 전송 action으로 정적인 LLM 응답을 만들며 chat message 또는 LLM 요청은 전송하지 않는다.
-4. production Parameters tab과 좌측 `ParameterSectionTabs`로 이동해 production parameter field CSS를 사용하는 option을 선택한다. Option을 켜면 같은 form layout에 종속 magnitude field가 나타나며 tutorial-local 값만 변경하고 Simulation parameter를 저장하지 않는다.
+4. Chat / Parameters 통합 작업면의 오른쪽 `ParameterSectionTabs`에서 production parameter field CSS를 사용하는 option을 선택한다. Option을 켜면 같은 form layout에 종속 magnitude field가 나타나며 tutorial-local 값만 변경하고 Simulation parameter를 저장하지 않는다.
 5. production Run tab의 실제 empty visualization 및 실행 footer에서 모의 실행을 선택하면 `VisualizationWorkbenchView`와 `VtkViewerToolbar`, 우측 Viewer tools, 하단 status bar 및 Job log panel 조합에 결과가 표시된다. Job 생성이나 Result 조회는 수행하지 않는다.
 6. 모의 viewer에서 production 형태의 timestep control을 옮기고 우측 분석 action을 선택하면 정적인 결과를 표시하고 연습을 완료한다. VTK content request, IndexedDB cache read/write와 분석 API는 수행하지 않는다.
 7. 진행 중에는 target DOM bounds를 viewport에 clamp한 네 방향 dim layer와 focus frame을 표시하고 현재 target만 pointer 입력을 받는다. 안내 카드는 target 반대 영역에 배치하며 단계별 목적, 실제 동작과 주의점을 함께 설명한다.
@@ -527,9 +527,9 @@ EmailJS 설정·SDK 호출·provider 실패 매핑은 전용 client 경계에 �
 - Actor: phone portrait 또는 낮은 phone landscape의 `/simulation2` 사용자
 - Preconditions: Desktop과 동일한 인증·workflow state. 별도 API 계약이나 mobile 전용 server state 없음
 
-1. Desktop top tab은 simulation 이름·현재 화면·Workspace·Context·More로 구성한 compact top bar와 safe-area 반영 bottom navigation으로 바뀐다. Bottom navigation은 채팅·파라미터·실행·컴퓨팅 자원과 설정을 표시하며, 설정은 primary workflow tab을 변경하지 않는 별도 작업영역 page다. Mobile More sheet에는 설정 action을 중복 표시하지 않는다.
+1. Desktop top tab은 simulation 이름·현재 화면·Workspace·Context·More로 구성한 compact top bar와 safe-area 반영 bottom navigation으로 바뀐다. Bottom navigation은 두 column 폭의 Chat / Parameters 통합 탭·실행·컴퓨팅 자원과 설정을 표시하며, 설정은 primary workflow tab을 변경하지 않는 별도 작업영역 page다. Mobile More sheet에는 설정 action을 중복 표시하지 않고 `시트`와 `피드백` 보조 action을 함께 제공한다.
 2. Workspace와 현재 탭의 우측 Context는 같은 content instance를 유지한 채 bottom sheet로 열리고 backdrop 또는 닫기 action으로 접힌다.
-3. Parameters는 Desktop 좌측 category rail 대신 현재 section button과 section 목록 bottom sheet를 사용하며 form은 한 열 전체 폭으로 흐른다.
+3. 통합 탭은 Mobile에서도 main stage를 좌우 50:50으로 유지한다. 오른쪽 Parameters 영역은 현재 section button과 section 목록 bottom sheet를 사용하며 form은 해당 절반 열의 가용 폭 안에서 한 열로 흐른다.
 4. Run viewer는 field, 직접 timestep 숫자 입력/이동, refresh와 More만 기본 노출한다. 이전/다음과 fit/reset 등은 More를 펼쳤을 때 표시하고 Mobile에서는 timestep slider와 fullscreen action을 표시하지 않는다.
 5. Node Monitoring의 wide CPU table은 동일 DTO를 사용하는 node list로 바뀌며 CPU progress, available/usable core와 load average를 표시한다.
 6. Mobile Help는 기능 설명만 렌더링한다. Desktop tutorial component와 state는 mobile tree에서 생성하지 않는다.

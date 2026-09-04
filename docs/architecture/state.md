@@ -20,7 +20,7 @@
 | Sidebar Simulation status filter | `SimulationTreeSidebar` | component state | 아니오 | `all`, `draft`, `ready`, `queued`, `running`, `completed`, `failed` |
 | Bulk session deletion state | `BulkSessionDeleteDialog`/`useBulkChatSessionDeletion` | component/hook state | 아니오 | modal step, page 간 선택 Map, `soft|hard` 방식, hard 확인 입력, 순차 삭제 진행률과 session별 실패 |
 | Admin Simulation selection | `useAdminUrlState`/`AdminPage3` | URL `simulationId`/`jobId`/`resultId` | URL | 상세 모달 open 여부와 모달 내부 Job/Result 선택 |
-| Form state | 각 form/component | 사용자 입력 | 기능별 | login, CMS edit, run review |
+| Form state | 각 form/component | 사용자 입력 | 기능별 | login, CMS edit, manual MPI node/slot selection |
 | Auth token state | `authTokenStorage` | `sessionStorage` | 탭 session | access/refresh token |
 | Recoverable draft | Zustand stores | browser storage | 예 | chat/parameter draft, uncertain create marker |
 | Feedback prompt deferral | `feedbackPromptDeferralStorage` | `localStorage` + auth-session marker | 로그인 세션 동안 | `나중에`를 선택한 terminal Job ID |
@@ -419,6 +419,7 @@ Backend validation 대상 field는 숨기지 않는다.
 
 - `나중에`를 누른 terminal Job ID만 현재 로그인 세션별 목록에 기록한다.
 - 팝업을 열기 전에 현재 로그인 세션 목록에서 exact `jobId`를 확인하며, 있으면 다시 열지 않는다.
+- Toolbar의 `피드백`으로 사용자가 직접 연 안내는 이 억제 목록을 확인하거나 변경하지 않는다.
 - `Sheet 열기`와 팝업의 다른 닫힘 경로는 억제 기록을 만들지 않는다.
 - 로그인 세션 식별자는 `pfm_auth_session:` prefix의 `sessionStorage` marker이므로
   새 로그인 시작, logout 또는 auth-loss에서 token과 함께 제거된다. 이전 로그인 세션의
