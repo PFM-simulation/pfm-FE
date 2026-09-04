@@ -48,6 +48,7 @@ interface ResultWorkspaceProps {
   preferExternalVisualizationTools?: boolean;
   visualizationToolsPortalElement?: HTMLElement | null;
   visualizationStatusPortalElement?: HTMLElement | null;
+  visualizationToolbarStartContent?: React.ReactNode;
   selectedResultSummary: ResultSummary | null;
   selectedResultDetail?: ResultDetail | null;
   requestResultDetail?: (resultId: string) => Promise<ResultDetail>;
@@ -257,6 +258,7 @@ export function ResultWorkspace({
   preferExternalVisualizationTools = false,
   visualizationToolsPortalElement = null,
   visualizationStatusPortalElement = null,
+  visualizationToolbarStartContent = null,
   selectedResultSummary,
   selectedResultDetail = null,
   requestResultDetail,
@@ -541,7 +543,12 @@ export function ResultWorkspace({
           toolsPortalElement={isSelected ? visualizationToolsPortalElement : null}
           statusPortalElement={isSelected ? visualizationStatusPortalElement : null}
           viewerChromePortalElement={isSelected && isSplitMode ? visualizationChromePortalElement : undefined}
-          toolbarStartContent={isSelected ? splitModeToolbarControl : null}
+          toolbarStartContent={isSelected ? (
+            <>
+              {visualizationToolbarStartContent}
+              {splitModeToolbarControl}
+            </>
+          ) : null}
           onFirstTimestepLoaded={onFirstTimestepLoaded}
           externalLoadingLabel={visualizationPaneLoadingLabels[paneIndex] ?? null}
           onCurrentTimestepChange={timestep => {

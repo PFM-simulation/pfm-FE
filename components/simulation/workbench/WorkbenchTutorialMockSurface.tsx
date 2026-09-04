@@ -363,8 +363,8 @@ function TutorialViewer({
       {statusPortalElement ? createPortal(
         <div className="flex h-full min-w-0 items-center gap-3 overflow-hidden px-2 text-[11px] text-[var(--pfm-text-muted,#5d6b7c)]">
           <span className="whitespace-nowrap font-mono">{t('simulation2.vtk.statusTimestep')} {timestep} / 100</span>
-          <span className="h-1.5 w-20 overflow-hidden rounded-full bg-current/20"><span className="block h-full rounded-full bg-[var(--pfm-primary,#07539a)]" style={{ width: timelineMoved ? '61%' : '8%' }} /></span>
-          <span className="whitespace-nowrap">{t('simulation2.vtk.statusCaching')} {timelineMoved ? '61' : '8'} / 101</span>
+          <span className="whitespace-nowrap">{t('simulation2.visualization.currentResultPrefix')} Result <span className="font-mono">7f32ab10</span></span>
+          <span className="whitespace-nowrap">{t('simulation2.vtk.statusCaching')} <span className="font-mono tabular-nums">{timelineMoved ? '61' : '8'}/101</span></span>
           <span className="whitespace-nowrap">{t('simulation2.vtk.statusPoints')} 75,300 / {t('simulation2.vtk.statusSource')} 274,500</span>
         </div>,
         statusPortalElement,

@@ -6,10 +6,26 @@ import {
   useRef,
   type UIEvent,
 } from 'react';
-import { Loader2, RefreshCw, TriangleAlert } from 'lucide-react';
+import {
+  ChevronUp,
+  Loader2,
+  RefreshCw,
+  ScrollText,
+  TriangleAlert,
+  X,
+} from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from '@/components/ui/sheet';
 import type { JobLogViewModel } from './jobLogMemoryCache';
 import {
   JobLogTargetSelect,
@@ -19,6 +35,7 @@ import { WorkbenchBottomPanel } from './WorkbenchBottomPanel';
 import styles from './JobLogConsolePanel.module.css';
 
 interface JobLogConsolePanelProps {
+  presentation?: 'inline' | 'mobile-sheet';
   open: boolean;
   onOpenChange: (open: boolean) => void;
   jobId: string | null;
@@ -52,6 +69,7 @@ const BOTTOM_FOLLOW_THRESHOLD_PX = 32;
 
 /** Presents the hook-owned log view model and owns scroll-only UI behavior. */
 export function JobLogConsolePanel({
+  presentation = 'inline',
   open,
   onOpenChange,
   jobId,
@@ -175,44 +193,36 @@ export function JobLogConsolePanel({
     requestOlderLogs();
   }, [requestOlderLogs]);
 
-  return (
-    <WorkbenchBottomPanel
-      title={t('simulation2.jobLog.title')}
-      resizeAriaLabel={t('simulation2.jobLog.resize')}
-      open={open}
-      onOpenChange={onOpenChange}
-      initialHeight={200}
-      minHeight={160}
-      headerActions={open ? (
-        <div className={styles.headerControls}>
-          <JobLogTargetSelect
-            options={jobTargets}
-            selectedJobId={selectedJobTargetId}
-            automaticJobId={automaticJobTargetId}
-            isLoading={isJobTargetsLoading}
-            error={jobTargetsError}
-            onSelectedJobChange={onJobTargetChange}
-          />
-          <button
-            type="button"
-            className={styles.refreshButton}
-            disabled={!jobId || isLoading || isRefreshing || isLoadingOlder}
-            title={t('simulation2.jobLog.refresh')}
-            aria-label={t('simulation2.jobLog.refresh')}
-            onClick={() => void onRefresh()}
-          >
-            {isLoading || isRefreshing ? (
-              <Loader2 className={styles.spinningIcon} aria-hidden="true" />
-            ) : (
-              <RefreshCw aria-hidden="true" />
-            )}
-          </button>
-        </div>
-      ) : null}
-      contentClassName={styles.panelContent}
-    >
-      <div className={styles.consoleRoot}>
-        {data && (
+  const headerControls = (
+    <div className={styles.headerControls}>
+      <JobLogTargetSelect
+        options={jobTargets}
+        selectedJobId={selectedJobTargetId}
+        automaticJobId={automaticJobTargetId}
+        isLoading={isJobTargetsLoading}
+        error={jobTargetsError}
+        onSelectedJobChange={onJobTargetChange}
+      />
+      <button
+        type="button"
+        className={styles.refreshButton}
+        disabled={!jobId || isLoading || isRefreshing || isLoadingOlder}
+        title={t('simulation2.jobLog.refresh')}
+        aria-label={t('simulation2.jobLog.refresh')}
+        onClick={() => void onRefresh()}
+      >
+        {isLoading || isRefreshing ? (
+          <Loader2 className={styles.spinningIcon} aria-hidden="true" />
+        ) : (
+          <RefreshCw aria-hidden="true" />
+        )}
+      </button>
+    </div>
+  );
+
+  const consoleContent = (
+    <div className={styles.consoleRoot}>
+      {data && (
           <div className={styles.metadata} aria-label={t('simulation2.jobLog.metadata')}>
             <span
               className={styles.followingStatus}
@@ -303,7 +313,67 @@ export function JobLogConsolePanel({
             </div>
           )}
         </div>
-      </div>
+    </div>
+  );
+
+  if (presentation === 'mobile-sheet') {
+    return (
+      <Sheet open={open} onOpenChange={onOpenChange}>
+        <SheetTrigger asChild>
+          <button
+            type="button"
+            className={styles.mobileTrigger}
+            data-mobile-job-log-trigger="true"
+          >
+            <ScrollText aria-hidden="true" />
+            <span>{t('simulation2.jobLog.title')}</span>
+            <ChevronUp className={styles.mobileTriggerChevron} aria-hidden="true" />
+          </button>
+        </SheetTrigger>
+        <SheetContent
+          side="bottom"
+          className={styles.mobileSheet}
+          overlayClassName="bg-slate-950/40 backdrop-blur-none"
+        >
+          <SheetHeader className={styles.mobileSheetHeader}>
+            <div className={styles.mobileSheetTitleRow}>
+              <SheetTitle className={styles.mobileSheetTitle}>
+                {t('simulation2.jobLog.title')}
+              </SheetTitle>
+              <SheetClose asChild>
+                <button
+                  type="button"
+                  className={styles.mobileSheetClose}
+                  title={t('simulation2.close')}
+                  aria-label={t('simulation2.close')}
+                >
+                  <X aria-hidden="true" />
+                </button>
+              </SheetClose>
+            </div>
+            <SheetDescription className="sr-only">
+              {t('simulation2.jobLog.content')}
+            </SheetDescription>
+          </SheetHeader>
+          <div className={styles.mobileSheetControls}>{headerControls}</div>
+          <div className={styles.mobileSheetContent}>{consoleContent}</div>
+        </SheetContent>
+      </Sheet>
+    );
+  }
+
+  return (
+    <WorkbenchBottomPanel
+      title={t('simulation2.jobLog.title')}
+      resizeAriaLabel={t('simulation2.jobLog.resize')}
+      open={open}
+      onOpenChange={onOpenChange}
+      initialHeight={200}
+      minHeight={160}
+      headerActions={open ? headerControls : null}
+      contentClassName={styles.panelContent}
+    >
+      {consoleContent}
     </WorkbenchBottomPanel>
   );
 }

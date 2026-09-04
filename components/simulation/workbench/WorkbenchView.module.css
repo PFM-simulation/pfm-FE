@@ -65,6 +65,10 @@
   background: #050b14;
 }
 
+.mobileEmptyToolbar {
+  display: none;
+}
+
 .visualizationStatusBar {
   display: flex;
   height: 24px;
@@ -170,6 +174,17 @@
 }
 
 @media (max-width: 767px) {
+  .mobileEmptyToolbar {
+    display: flex;
+    min-height: 42px;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 6px;
+    border-bottom: 1px solid var(--pfm-border, #d9e2ec);
+    background: var(--pfm-surface, #fff);
+    padding: 3px 8px;
+  }
+
   .fullscreenAction {
     display: none;
   }
@@ -192,6 +207,17 @@
 }
 
 @media (max-width: 932px) and (max-height: 536px) and (orientation: landscape) {
+  .mobileEmptyToolbar {
+    display: flex;
+    min-height: 42px;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 6px;
+    border-bottom: 1px solid var(--pfm-border, #d9e2ec);
+    background: var(--pfm-surface, #fff);
+    padding: 3px 8px;
+  }
+
   .fullscreenAction {
     display: none;
   }
