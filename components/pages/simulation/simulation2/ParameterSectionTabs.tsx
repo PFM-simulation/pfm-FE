@@ -9,6 +9,8 @@ import {
 import {
   Atom,
   Axis3d,
+  ChevronsLeft,
+  ChevronsRight,
   CircleDot,
   CircleHelp,
   Cuboid,
@@ -24,11 +26,13 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
+import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import {
   createParameterCategoryDictionary,
   type ParameterCategoryId,
   UNCATEGORIZED_PARAMETER_CATEGORY_ID,
 } from './parameterCategories';
+import { ParameterSectionSelector } from './ParameterSectionSelector';
 import styles from './ParameterSectionTabs.module.css';
 
 const PHASE_COUNT_INPUT_NAME = 'NPHAT';
@@ -64,7 +68,6 @@ interface ParameterSectionSource {
 export interface ParameterSectionTabItem {
   id: string;
   label: string;
-  detail?: string;
 }
 
 interface ParameterSectionTabsProps {
@@ -72,6 +75,8 @@ interface ParameterSectionTabsProps {
   activeSectionId: string;
   idPrefix: string;
   ariaLabel: string;
+  collapsed: boolean;
+  onCollapsedChange: (collapsed: boolean) => void;
   onSectionChange: (sectionId: string) => void;
 }
 
@@ -103,14 +108,10 @@ export function useParameterSectionNavigation(
       {
         id: PARAMETER_INPUT_SETUP_SECTION_ID,
         label: language === 'ko' ? '입력 설정' : 'Input setup',
-        detail: language === 'ko' ? '템플릿 · TDB · 파일' : 'Template · TDB · File',
       },
       ...parameterGroups.map(category => ({
         id: category.id,
         label: category.label[language],
-        detail: language === 'ko'
-          ? `${category.parameters.length}개`
-          : `${category.parameters.length}`,
       })),
     ];
   }, [language, parameters]);
@@ -145,77 +146,20 @@ export function getParameterSectionPanelId(idPrefix: string, sectionId: string):
 }
 
 /**
- * Persistent two-column section rail for the parameter editor. The rail becomes
- * horizontally scrollable on compact screens while keeping the selected panel and
- * keyboard focus in sync.
+ * Collapsible vertical section rail for the parameter editor. It remains to the
+ * left of the form at every viewport size and can be reduced to icons.
  */
 export function ParameterSectionTabs({
   sections,
   activeSectionId,
   idPrefix,
   ariaLabel,
+  collapsed,
+  onCollapsedChange,
   onSectionChange,
 }: ParameterSectionTabsProps) {
-  const tabListRef = useRef<HTMLDivElement>(null);
+  const { t } = useOptionalLanguage();
   const tabRefs = useRef(new Map<string, HTMLButtonElement>());
-  const rowCount = Math.max(1, Math.ceil(sections.length / 2));
-  const [orientation, setOrientation] = useState<'horizontal' | 'vertical'>('vertical');
-
-  useEffect(() => {
-    const compactViewport = window.matchMedia('(max-width: 767px)');
-    const updateOrientation = () => {
-      setOrientation(compactViewport.matches ? 'horizontal' : 'vertical');
-    };
-
-    updateOrientation();
-    compactViewport.addEventListener('change', updateOrientation);
-
-    return () => compactViewport.removeEventListener('change', updateOrientation);
-  }, []);
-
-  useEffect(() => {
-    const tabList = tabListRef.current;
-    if (!tabList || orientation !== 'horizontal') return;
-
-    const scrollTabsFromVerticalWheel = (event: WheelEvent) => {
-      if (
-        event.ctrlKey
-        || event.deltaY === 0
-        || Math.abs(event.deltaY) <= Math.abs(event.deltaX)
-      ) {
-        return;
-      }
-
-      const maximumScrollLeft = tabList.scrollWidth - tabList.clientWidth;
-      if (maximumScrollLeft <= 0) return;
-
-      const horizontalDelta = event.deltaMode === WheelEvent.DOM_DELTA_LINE
-        ? event.deltaY * 16
-        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
-          ? event.deltaY * tabList.clientWidth
-          : event.deltaY;
-      const canScrollInWheelDirection = horizontalDelta > 0
-        ? tabList.scrollLeft < maximumScrollLeft
-        : horizontalDelta < 0 && tabList.scrollLeft > 0;
-
-      // At either horizontal edge, keep the default vertical page scroll.
-      if (!canScrollInWheelDirection) return;
-
-      event.preventDefault();
-      tabList.scrollLeft = Math.min(
-        maximumScrollLeft,
-        Math.max(0, tabList.scrollLeft + horizontalDelta),
-      );
-    };
-
-    tabList.addEventListener('wheel', scrollTabsFromVerticalWheel, {
-      passive: false,
-    });
-
-    return () => {
-      tabList.removeEventListener('wheel', scrollTabsFromVerticalWheel);
-    };
-  }, [orientation]);
 
   const activateSectionAtIndex = (index: number) => {
     const nextSection = sections[index];
@@ -231,15 +175,9 @@ export function ParameterSectionTabs({
   ) => {
     let nextIndex: number | null = null;
 
-    if (
-      (orientation === 'horizontal' && event.key === 'ArrowRight')
-      || (orientation === 'vertical' && event.key === 'ArrowDown')
-    ) {
+    if (event.key === 'ArrowDown') {
       nextIndex = (currentIndex + 1) % sections.length;
-    } else if (
-      (orientation === 'horizontal' && event.key === 'ArrowLeft')
-      || (orientation === 'vertical' && event.key === 'ArrowUp')
-    ) {
+    } else if (event.key === 'ArrowUp') {
       nextIndex = (currentIndex - 1 + sections.length) % sections.length;
     } else if (event.key === 'Home') {
       nextIndex = 0;
@@ -253,57 +191,80 @@ export function ParameterSectionTabs({
   };
 
   return (
-    <div className={styles.navigation} data-orientation={orientation}>
+    <>
       <div
-        ref={tabListRef}
-        role="tablist"
-        aria-label={ariaLabel}
-        aria-orientation={orientation}
-        className={styles.tabList}
+        className={`${styles.navigation} ${styles.desktopNavigation}`}
+        data-desktop-parameter-section-navigation="true"
+        data-collapsed={collapsed ? 'true' : 'false'}
+        data-orientation="vertical"
       >
-        {sections.map((section, index) => {
-          const isActive = section.id === activeSectionId;
-          const SectionIcon = PARAMETER_SECTION_ICON_DICTIONARY.get(section.id) ?? CircleHelp;
+        <div className={styles.collapseControl}>
+          <button
+            type="button"
+            className={styles.collapseToggle}
+            title={collapsed
+              ? t('simulation2.parameters.navigationExpand')
+              : t('simulation2.parameters.navigationCollapse')}
+            aria-label={collapsed
+              ? t('simulation2.parameters.navigationExpand')
+              : t('simulation2.parameters.navigationCollapse')}
+            aria-controls={`${idPrefix}-section-tabs`}
+            aria-expanded={!collapsed}
+            onClick={() => onCollapsedChange(!collapsed)}
+          >
+            {collapsed
+              ? <ChevronsRight className={styles.collapseToggleIcon} aria-hidden="true" />
+              : <ChevronsLeft className={styles.collapseToggleIcon} aria-hidden="true" />}
+          </button>
+        </div>
+        <div
+          id={`${idPrefix}-section-tabs`}
+          role="tablist"
+          aria-label={ariaLabel}
+          aria-orientation="vertical"
+          className={styles.tabList}
+        >
+          {sections.map((section, index) => {
+            const isActive = section.id === activeSectionId;
+            const SectionIcon = PARAMETER_SECTION_ICON_DICTIONARY.get(section.id) ?? CircleHelp;
 
-          return (
-            <button
-              key={section.id}
-              ref={(element) => {
-                if (element) {
-                  tabRefs.current.set(section.id, element);
-                } else {
-                  tabRefs.current.delete(section.id);
-                }
-              }}
-              id={getParameterSectionTabId(idPrefix, section.id)}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              aria-controls={getParameterSectionPanelId(idPrefix, section.id)}
-              tabIndex={isActive ? 0 : -1}
-              title={section.detail ? `${section.label} · ${section.detail}` : section.label}
-              className={styles.tabTrigger}
-              style={{
-                gridColumn: Math.floor(index / rowCount) + 1,
-                gridRow: (index % rowCount) + 1,
-              }}
-              onClick={() => onSectionChange(section.id)}
-              onKeyDown={event => handleTabKeyDown(event, index)}
-            >
-              <SectionIcon
-                className={styles.tabIcon}
-                aria-hidden="true"
-              />
-              <span className={styles.tabLabel}>{section.label}</span>
-              {section.detail && (
-                <span className={styles.detailLabel}>
-                  {section.detail}
-                </span>
-              )}
-            </button>
-          );
-        })}
+            return (
+              <button
+                key={section.id}
+                ref={(element) => {
+                  if (element) {
+                    tabRefs.current.set(section.id, element);
+                  } else {
+                    tabRefs.current.delete(section.id);
+                  }
+                }}
+                id={getParameterSectionTabId(idPrefix, section.id)}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                aria-controls={getParameterSectionPanelId(idPrefix, section.id)}
+                aria-label={section.label}
+                tabIndex={isActive ? 0 : -1}
+                title={section.label}
+                className={styles.tabTrigger}
+                onClick={() => onSectionChange(section.id)}
+                onKeyDown={event => handleTabKeyDown(event, index)}
+              >
+                <SectionIcon
+                  className={styles.tabIcon}
+                  aria-hidden="true"
+                />
+                <span className={styles.tabLabel}>{section.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
-    </div>
+      <ParameterSectionSelector
+        sections={sections}
+        activeSectionId={activeSectionId}
+        onSectionChange={onSectionChange}
+      />
+    </>
   );
 }

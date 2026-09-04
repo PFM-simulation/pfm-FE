@@ -1,72 +1,66 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { type ReactNode } from 'react';
 import { Eye, Maximize2, Minimize2 } from 'lucide-react';
 
+import type { VisualizationPreparationState } from '@/components/pages/simulation/simulation2/workflowTypes';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
+import { useMobileWorkbenchPresentation } from './useMobileWorkbenchPresentation';
 import styles from './WorkbenchView.module.css';
 
 interface VisualizationWorkbenchViewProps {
   showVisualization: boolean;
-  initialGridPreview?: ReactNode;
-  viewActionsPortalElement?: HTMLElement | null;
+  isFullscreen: boolean;
+  preparationState: VisualizationPreparationState;
+  mobileToolbarContent?: ReactNode;
+  onStatusPortalElementChange: (element: HTMLDivElement | null) => void;
+  onToggleFullscreen: () => Promise<void>;
   children: ReactNode;
 }
 
 export function VisualizationWorkbenchView({
   showVisualization,
-  initialGridPreview = null,
-  viewActionsPortalElement = null,
+  isFullscreen,
+  preparationState,
+  mobileToolbarContent = null,
+  onStatusPortalElementChange,
+  onToggleFullscreen,
   children,
 }: VisualizationWorkbenchViewProps) {
   const { t } = useOptionalLanguage();
   const { toast } = useToast();
-  const fullscreenContainerRef = useRef<HTMLDivElement>(null);
-  const [isFullscreen, setIsFullscreen] = useState(false);
-
-  useEffect(() => {
-    const handleFullscreenChange = () => {
-      setIsFullscreen(document.fullscreenElement === fullscreenContainerRef.current);
-    };
-
-    document.addEventListener('fullscreenchange', handleFullscreenChange);
-    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
-  }, []);
-
-  const toggleFullscreen = useCallback(async () => {
-    const container = fullscreenContainerRef.current;
-    if (!container) return;
-
+  const isMobilePresentation = useMobileWorkbenchPresentation() === true;
+  const toggleFullscreen = async () => {
     try {
-      if (document.fullscreenElement === container) {
-        await document.exitFullscreen();
-        return;
-      }
-      if (document.fullscreenElement) await document.exitFullscreen();
-      await container.requestFullscreen();
+      await onToggleFullscreen();
     } catch {
       toast({
         variant: 'destructive',
         title: t('simulation2.visualization.fullscreenFailed'),
       });
     }
-  }, [t, toast]);
+  };
   const fullscreenLabel = isFullscreen
     ? t('simulation2.visualization.exitFullscreen')
     : t('simulation2.visualization.enterFullscreen');
-  const hasVisualizationSurface = showVisualization || initialGridPreview !== null;
+  const preparationStatusLabel = preparationState.lastError
+    ?? (preparationState.phase === 'loading'
+      ? t('simulation2.visualization.preparationLoading')
+      : preparationState.phase === 'failed'
+        ? t('simulation2.visualization.preparationFailed')
+        : preparationState.phase === 'cancelled'
+          ? t('simulation2.visualization.preparationCancelled')
+          : null);
 
   return (
     <div
-      ref={fullscreenContainerRef}
       className={styles.visualizationView}
       data-fullscreen={isFullscreen ? 'true' : 'false'}
     >
-      {viewActionsPortalElement && hasVisualizationSurface
-        ? createPortal(
+      {showVisualization && !isMobilePresentation ? (
+        <div className={styles.fullscreenAction}>
           <Button
             type="button"
             variant="outline"
@@ -82,14 +76,17 @@ export function VisualizationWorkbenchView({
             ) : (
               <Maximize2 className="h-4 w-4" aria-hidden="true" />
             )}
-          </Button>,
-          viewActionsPortalElement,
-        )
-        : null}
+          </Button>
+        </div>
+      ) : null}
 
-      {hasVisualizationSurface ? (
+      {!showVisualization && isMobilePresentation && mobileToolbarContent ? (
+        <div className={styles.mobileEmptyToolbar}>{mobileToolbarContent}</div>
+      ) : null}
+
+      {showVisualization ? (
         <div className={styles.visualizationCanvas}>
-          {showVisualization ? children : initialGridPreview}
+          {children}
         </div>
       ) : (
         <div className={styles.emptyVisualization}>
@@ -102,6 +99,26 @@ export function VisualizationWorkbenchView({
           </div>
         </div>
       )}
+
+      <div
+        className={styles.visualizationStatusBar}
+        role="status"
+        aria-live="polite"
+        aria-atomic="false"
+      >
+        {preparationStatusLabel ? (
+          <span
+            className={preparationState.lastError ? styles.visualizationStatusError : styles.visualizationPreparationStatus}
+          >
+            {preparationStatusLabel}
+          </span>
+        ) : null}
+        <div
+          ref={onStatusPortalElementChange}
+          className={styles.visualizationStatusPortal}
+          data-testid="visualization-status-portal"
+        />
+      </div>
     </div>
   );
 }

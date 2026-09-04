@@ -4,6 +4,7 @@ import React, { useEffect } from 'react';
 
 import { buildLoginPathWithNext } from '@/lib/authRedirect';
 import { useAuthSession } from '@/components/providers/AuthSessionProvider';
+import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import type { AuthUser } from '@/lib/auth';
 
 export const PFM_LOGIN_PATH = '/pfm_chat/login';
@@ -46,19 +47,23 @@ function resolveProtectedRouteRedirect(redirectTo: string): string {
 }
 
 export function PfmAuthFallback() {
-  return <div className="flex h-[80vh] w-full items-center justify-center">Loading...</div>;
+  const { t } = useOptionalLanguage();
+
+  return <div className="flex h-[80vh] w-full items-center justify-center">{t('simulation2.auth.loading')}</div>;
 }
 
 function PfmAuthErrorFallback({ retry }: { retry: () => void }) {
+  const { t } = useOptionalLanguage();
+
   return (
     <div className="flex h-[80vh] w-full flex-col items-center justify-center gap-4 px-4 text-center">
-      <p>인증 상태를 확인하지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.</p>
+      <p>{t('simulation2.auth.error')}</p>
       <button
         type="button"
         className="rounded-md border px-4 py-2 text-sm font-medium"
         onClick={retry}
       >
-        다시 시도
+        {t('simulation2.auth.retry')}
       </button>
     </div>
   );

@@ -2,17 +2,21 @@
 
 import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { FolderSearch, MessageSquare, ServerCog, SlidersHorizontal } from 'lucide-react';
+import { FolderSearch, MessageSquare, ServerCog, Settings, SlidersHorizontal } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { SimulationStatus } from '@/lib/api/simulations';
 import { SIMULATION_STATUS_COLOR_META } from './simulationStatusPresentation';
 import type { WorkbenchTab } from './types';
+import { MOBILE_WORKBENCH_MEDIA_QUERY } from './useMobileWorkbenchPresentation';
 import styles from './WorkbenchTabs.module.css';
+
+const MOBILE_SETTINGS_TAB_VALUE = '__mobile-settings__';
 
 interface WorkbenchTabsProps {
   activeTab: WorkbenchTab;
+  isVisualizationFullscreen?: boolean;
   simulationStatus: SimulationStatus | null;
   onTabChange: (tab: WorkbenchTab) => void;
   chatView: ReactNode;
@@ -20,13 +24,16 @@ interface WorkbenchTabsProps {
   visualizationView: ReactNode;
   resultFooter: ReactNode;
   nodeMonitoringView?: ReactNode;
+  settingsView?: ReactNode;
   showNodeMonitoringTab?: boolean;
+  mobileTitle?: string | null;
   navigationLeadingAction?: ReactNode;
   navigationTrailingActions?: ReactNode;
 }
 
 export function WorkbenchTabs({
   activeTab,
+  isVisualizationFullscreen = false,
   simulationStatus,
   onTabChange,
   chatView,
@@ -34,7 +41,9 @@ export function WorkbenchTabs({
   visualizationView,
   resultFooter,
   nodeMonitoringView = null,
+  settingsView = null,
   showNodeMonitoringTab = false,
+  mobileTitle = null,
   navigationLeadingAction = null,
   navigationTrailingActions = null,
 }: WorkbenchTabsProps) {
@@ -45,10 +54,19 @@ export function WorkbenchTabs({
   const parametersTriggerRef = useRef<HTMLButtonElement | null>(null);
   const resultsTriggerRef = useRef<HTMLButtonElement | null>(null);
   const nodesTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const [isMobileSettingsOpen, setIsMobileSettingsOpen] = useState(false);
   const previousActiveTabRef = useRef(activeTab);
   const restoreNodeMonitoringAfterCompactRef = useRef(false);
-  const [tabOrientation, setTabOrientation] = useState<'horizontal' | 'vertical'>('horizontal');
   const resultsTabLabel = t('simulation2.tabs.run');
+  const activeTabLabel = isMobileSettingsOpen
+    ? t('simulation2.settings.title')
+    : activeTab === 'chat'
+    ? t('simulation2.tabs.chat')
+    : activeTab === 'parameters'
+      ? t('simulation2.tabs.parameters')
+      : activeTab === 'nodeMonitoring'
+        ? t('simulation2.tabs.nodes')
+        : resultsTabLabel;
   const selectedSimulationStatusLabel = simulationStatus
     ? t(`simulation2.status.${simulationStatus}`)
     : null;
@@ -87,13 +105,17 @@ export function WorkbenchTabs({
       trigger?.focus();
     }
 
+    if (primaryTabChanged) setIsMobileSettingsOpen(false);
+
     previousActiveTabRef.current = activeTab;
   }, [activeTab]);
 
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return undefined;
 
-    const mediaQuery = window.matchMedia('(max-width: 1279px)');
+    const mediaQuery = window.matchMedia(
+      '(min-width: 768px) and (max-width: 1279px) and (min-height: 537px)',
+    );
     const keepAdvancedTabsOutOfCompactNavigation = (isCompact: boolean) => {
       if (isCompact && activeTab === 'nodeMonitoring') {
         restoreNodeMonitoringAfterCompactRef.current = true;
@@ -122,37 +144,59 @@ export function WorkbenchTabs({
 
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return undefined;
-    const mediaQuery = window.matchMedia('(max-width: 932px) and (max-height: 536px) and (orientation: landscape)');
-    const syncOrientation = (matches: boolean) => setTabOrientation(matches ? 'vertical' : 'horizontal');
-    const handleMediaChange = (event: MediaQueryListEvent) => syncOrientation(event.matches);
-    syncOrientation(mediaQuery.matches);
+
+    const mediaQuery = window.matchMedia(MOBILE_WORKBENCH_MEDIA_QUERY);
+    const closeDesktopOnlySettingsPage = (matches: boolean) => {
+      if (!matches) setIsMobileSettingsOpen(false);
+    };
+    const handleMediaChange = (event: MediaQueryListEvent) => {
+      closeDesktopOnlySettingsPage(event.matches);
+    };
+
+    closeDesktopOnlySettingsPage(mediaQuery.matches);
     mediaQuery.addEventListener('change', handleMediaChange);
     return () => mediaQuery.removeEventListener('change', handleMediaChange);
   }, []);
 
   return (
     <Tabs
-      value={activeTab}
-      onValueChange={value => onTabChange(value as WorkbenchTab)}
-      orientation={tabOrientation}
+      value={isMobileSettingsOpen ? MOBILE_SETTINGS_TAB_VALUE : activeTab}
+      onValueChange={value => {
+        if (value === MOBILE_SETTINGS_TAB_VALUE) {
+          setIsMobileSettingsOpen(true);
+          return;
+        }
+        setIsMobileSettingsOpen(false);
+        onTabChange(value as WorkbenchTab);
+      }}
+      orientation="horizontal"
       data-active-tab={activeTab}
+      data-visualization-fullscreen={isVisualizationFullscreen ? 'true' : 'false'}
       className={styles.tabsRoot}
     >
-      <div className={styles.navigation}>
+      <div className={styles.navigation} data-workbench-top-bar="true">
         <div className={styles.navigationPrimary}>
           {navigationLeadingAction && (
             <div className={styles.navigationLeadingAction}>
               {navigationLeadingAction}
             </div>
           )}
+          <div className={styles.mobileIdentity}>
+            <strong title={mobileTitle || t('simulation2.title')}>
+              {mobileTitle || t('simulation2.title')}
+            </strong>
+            <span>{activeTabLabel}</span>
+          </div>
           <TabsList
             className={styles.tabList}
-            data-tab-count={showNodeMonitoringTab ? '4' : '3'}
+            data-tab-count={showNodeMonitoringTab ? '5' : '4'}
+            data-workbench-bottom-navigation="true"
             aria-label={t('simulation2.title')}
           >
             <TabsTrigger
               ref={chatTriggerRef}
               value="chat"
+              data-workbench-tab="chat"
               className={styles.tabTrigger}
               aria-label={t('simulation2.tabs.chat')}
               title={t('simulation2.tabs.chat')}
@@ -163,6 +207,7 @@ export function WorkbenchTabs({
             <TabsTrigger
               ref={parametersTriggerRef}
               value="parameters"
+              data-workbench-tab="parameters"
               className={styles.tabTrigger}
               aria-label={t('simulation2.tabs.parameters')}
               title={t('simulation2.tabs.parameters')}
@@ -173,6 +218,7 @@ export function WorkbenchTabs({
             <TabsTrigger
               ref={resultsTriggerRef}
               value="results"
+              data-workbench-tab="results"
               className={styles.tabTrigger}
               aria-label={resultsTabAccessibleLabel}
               title={resultsTabAccessibleLabel}
@@ -192,6 +238,7 @@ export function WorkbenchTabs({
               <TabsTrigger
                 ref={nodesTriggerRef}
                 value="nodeMonitoring"
+                data-workbench-tab="nodeMonitoring"
                 className={`${styles.tabTrigger} ${styles.advancedTab}`}
                 aria-label={t('simulation2.tabs.nodes')}
                 title={t('simulation2.tabs.nodes')}
@@ -200,6 +247,15 @@ export function WorkbenchTabs({
                 <span className={styles.tabLabel}>{t('simulation2.tabs.nodes')}</span>
               </TabsTrigger>
             )}
+            <TabsTrigger
+              value={MOBILE_SETTINGS_TAB_VALUE}
+              className={`${styles.tabTrigger} ${styles.mobileOnlyTab}`}
+              aria-label={t('simulation2.settings.title')}
+              title={t('simulation2.settings.title')}
+            >
+              <Settings className={styles.tabIcon} />
+              <span className={styles.tabLabel}>{t('simulation2.settings.title')}</span>
+            </TabsTrigger>
           </TabsList>
         </div>
         {navigationTrailingActions && (
@@ -236,7 +292,12 @@ export function WorkbenchTabs({
                   {visualizationView}
                 </div>
               </div>
-              {resultFooter}
+              <div
+                className={styles.resultFooter}
+                aria-hidden={isVisualizationFullscreen ? true : undefined}
+              >
+                {resultFooter}
+              </div>
             </div>
           ) : null}
         </TabsContent>
@@ -249,6 +310,12 @@ export function WorkbenchTabs({
             {visitedTabsRef.current.has('nodeMonitoring') ? nodeMonitoringView : null}
           </TabsContent>
         )}
+        <TabsContent
+          value={MOBILE_SETTINGS_TAB_VALUE}
+          className={`${styles.tabContent} ${styles.mobileSettingsContent}`}
+        >
+          {isMobileSettingsOpen ? settingsView : null}
+        </TabsContent>
       </div>
     </Tabs>
   );

@@ -148,9 +148,9 @@ export function cloneEditableParams(
 }
 
 /**
- * Applies a comma-separated editor list to the canonical parameter rows.
+ * Applies an ordered editor value list to the canonical parameter rows.
  * Phase rows are an indexed Lab family whose active length is controlled by
- * NPHAT. Empty comma items are ignored, the remaining values are compacted to
+ * NPHAT. Empty rows are ignored, the remaining values are compacted to
  * existing PH1, PH2, ... rows, and NPHAT is kept in sync without a separate
  * visible editor. Runtime identities are never synthesized beyond the current
  * dictionary contract.

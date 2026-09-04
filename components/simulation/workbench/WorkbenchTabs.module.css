@@ -48,18 +48,22 @@
   padding: 3px 4px 3px 6px;
 }
 
+.mobileIdentity {
+  display: none;
+}
+
 .navigationTrailingActions {
   justify-content: flex-end;
   padding: 3px 6px 3px 4px;
 }
 
 .tabList {
-  display: grid !important;
-  width: min(100%, 40rem) !important;
+  display: flex !important;
+  width: auto !important;
+  max-width: 100%;
   height: var(--pfm-touch-target, 44px) !important;
   min-width: 0;
-  flex: 1 1 40rem;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  flex: 0 1 auto;
   gap: 14px;
   padding: 3px 0 0 !important;
   overflow: visible;
@@ -69,25 +73,15 @@
   background: transparent !important;
 }
 
-.tabList[data-tab-count='4'] {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-@media (min-width: 1280px) {
-  .tabList[data-tab-count='4'] {
-    width: min(100%, 48rem) !important;
-    flex-basis: 48rem;
-    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(14rem, 1.35fr);
-  }
-}
-
 .tabTrigger {
   position: relative;
   z-index: 1;
-  min-width: 0;
+  width: 152px !important;
+  min-width: 152px;
   height: 36px !important;
+  flex: 0 0 152px;
   gap: 6px;
-  padding: 0 10px !important;
+  padding: 0 28px !important;
   border-radius: var(--pfm-radius-control, 8px) !important;
   color: var(--pfm-text-muted, #5d6b7c) !important;
   background: transparent !important;
@@ -168,6 +162,14 @@
   white-space: nowrap;
 }
 
+.mobileOnlyTab {
+  display: none;
+}
+
+.mobileSettingsContent {
+  border-radius: 0;
+}
+
 .tabContentFrame {
   position: relative;
   z-index: 2;
@@ -216,6 +218,20 @@
   overflow: hidden;
 }
 
+.resultFooter {
+  flex: 0 0 auto;
+}
+
+.tabsRoot[data-visualization-fullscreen='true'] .navigation,
+.tabsRoot[data-visualization-fullscreen='true'] .resultFooter {
+  display: none;
+}
+
+.tabsRoot[data-visualization-fullscreen='true'] .tabContent,
+.tabsRoot[data-visualization-fullscreen='true'] .resultContentFrame {
+  border-radius: 0;
+}
+
 @media (pointer: coarse) {
   .navigation {
     min-height: 52px;
@@ -231,32 +247,95 @@
 
 }
 
-@media (max-width: 599px) and (orientation: portrait) {
+@media (max-width: 767px), (max-width: 932px) and (max-height: 536px) and (orientation: landscape) {
+  .tabsRoot {
+    position: relative;
+    padding-bottom: calc(62px + env(safe-area-inset-bottom));
+  }
+
+  .tabsRoot[data-visualization-fullscreen='true'] {
+    padding-bottom: 0;
+  }
+
   .navigation {
-    order: 2;
-    height: calc(62px + env(safe-area-inset-bottom));
-    min-height: calc(62px + env(safe-area-inset-bottom));
-    padding: 4px 2px calc(4px + env(safe-area-inset-bottom));
-    border-top: 1px solid var(--pfm-border, #d9e2ec);
-    border-bottom: 0;
+    position: static;
+    z-index: 30;
+    height: 52px;
+    min-height: 52px;
+    overflow: visible;
+    padding: 0 6px;
+    border-bottom: 1px solid var(--pfm-border, #d9e2ec);
+    background: var(--pfm-surface, #fff);
+  }
+
+  .navigationPrimary {
+    min-width: 0;
+    align-items: center;
+  }
+
+  .mobileIdentity {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    justify-content: center;
+    padding-inline: 4px 8px;
+    line-height: 1.15;
+  }
+
+  .mobileIdentity strong,
+  .mobileIdentity span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mobileIdentity strong {
+    color: var(--pfm-text, #132238);
+    font-size: var(--pfm-font-size-sm, 13px);
+    font-weight: 700;
+  }
+
+  .mobileIdentity span {
+    margin-top: 3px;
+    color: var(--pfm-text-muted, #5d6b7c);
+    font-size: var(--pfm-font-size-2xs, 10px);
+    font-weight: 600;
   }
 
   .tabList {
-    width: auto !important;
-    height: 54px !important;
+    position: absolute;
+    z-index: 30;
+    inset: auto 0 0;
+    display: grid !important;
+    width: 100% !important;
+    max-width: none;
+    height: calc(62px + env(safe-area-inset-bottom)) !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 2px;
-    padding: 0 !important;
-    border: 0;
+    padding: 4px 2px calc(4px + env(safe-area-inset-bottom)) !important;
+    border-top: 1px solid var(--pfm-border, #d9e2ec);
     border-radius: 0 !important;
-    background: transparent !important;
+    background: var(--workbench-primary-nav-surface) !important;
+  }
+
+  .tabList[data-tab-count='4'] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .tabList[data-tab-count='5'] {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 
   .tabTrigger {
+    width: 100% !important;
+    min-width: 0;
     height: 52px !important;
+    flex: 1 1 auto;
     flex-direction: column;
     gap: 3px;
     padding: 3px 2px !important;
-    font-size: var(--pfm-font-size-xs, 12px) !important;
+    font-size: 11px !important;
     line-height: 1;
   }
 
@@ -281,120 +360,35 @@
 
   .navigationLeadingAction,
   .navigationTrailingActions {
+    align-self: center;
     padding: 0;
   }
 
-  .tabContentFrame {
-    order: 1;
+  .navigationTrailingActions {
+    max-width: 96px;
+    overflow: visible;
   }
 
-}
-
-@media (max-width: 932px) and (max-height: 536px) and (orientation: landscape) {
-  .tabsRoot {
-    display: grid;
-    grid-template-columns: 76px minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
+  .advancedTab {
+    display: flex !important;
   }
 
-  .navigation {
-    grid-column: 1;
-    grid-row: 1 / span 2;
-    width: 76px;
-    min-height: 0;
-    flex-direction: column;
+  .mobileOnlyTab {
+    display: flex;
     align-items: center;
-    justify-content: flex-start;
-    overflow-y: auto;
-    padding: 4px;
-    border-right: 1px solid var(--pfm-border, #d9e2ec);
-    border-bottom: 0;
-  }
-
-  .navigationPrimary {
-    width: 68px;
-    min-height: 0;
-    flex: 1 1 auto;
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .navigationLeadingAction,
-  .navigationTrailingActions {
-    width: 68px;
     justify-content: center;
-    padding: 0;
-  }
-
-  .navigationTrailingActions {
-    flex: 0 0 auto;
-  }
-
-  .tabList,
-  .tabList[data-tab-count='4'] {
-    width: 68px !important;
-    height: auto !important;
-    min-height: 0;
-    flex: 1 1 auto;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: repeat(3, minmax(44px, 1fr));
-    gap: 4px;
-    padding: 0 !important;
     border: 0;
-    border-radius: 0 !important;
-    background: transparent !important;
+    font-family: inherit;
+    cursor: pointer;
   }
 
-  .tabList[data-tab-count='4'] {
-    grid-template-rows: repeat(4, minmax(44px, 1fr));
+  .tabContent,
+  .resultContentFrame {
+    border-radius: 0;
   }
-
-  .tabTrigger {
-    width: 68px;
-    min-height: 44px;
-    height: auto !important;
-    flex-direction: column;
-    gap: 3px;
-    padding: 3px 2px !important;
-    font-size: var(--pfm-font-size-2xs, 10px) !important;
-  }
-
-  .tabTrigger[data-state='active'] {
-    background: var(--pfm-primary-soft, #e7f1fb) !important;
-    box-shadow: inset 3px 0 0 var(--pfm-primary, #07539a) !important;
-  }
-
-  .tabTrigger::before,
-  .tabTrigger::after {
-    display: none !important;
-  }
-
-  .tabIcon {
-    width: 19px;
-    height: 19px;
-  }
-
-  .tabLabel {
-    position: static;
-    width: 100%;
-    height: auto;
-    padding: 0;
-    margin: 0;
-    overflow: hidden;
-    clip: auto;
-    text-overflow: clip;
-    white-space: nowrap;
-  }
-
-  .tabContentFrame {
-    grid-column: 2;
-    grid-row: 2;
-    min-width: 0;
-  }
-
 }
 
-@media (max-width: 1279px) {
+@media (min-width: 768px) and (max-width: 1279px) and (min-height: 537px) {
   .advancedTab {
     display: none !important;
   }
@@ -404,14 +398,7 @@
   }
 }
 
-@media (max-width: 932px) and (max-height: 536px) and (orientation: landscape) {
-  .tabList[data-tab-count='4'] {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: repeat(3, minmax(44px, 1fr));
-  }
-}
-
-@media (min-width: 933px), (min-width: 600px) and (min-height: 537px) {
+@media (min-width: 933px), (min-width: 768px) and (min-height: 537px) {
   .tabsRoot[data-active-tab='chat'] .tabContent[data-state='active'] {
     border-top-left-radius: 0;
   }
@@ -419,12 +406,6 @@
   .tabsRoot[data-active-tab='results'] .tabContent[data-state='active'] {
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;
-  }
-}
-
-@media (min-width: 600px) and (max-width: 1279px) and (min-height: 537px) {
-  .tabList {
-    width: min(100%, 42rem) !important;
   }
 }
 

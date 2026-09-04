@@ -17,6 +17,64 @@ export interface CachedVtkModel {
   model: VtkRectilinearPointCloud;
 }
 
+export interface VtkTimeAnalysisRange {
+  startTimestep: number;
+  endTimestep: number;
+  stride: number;
+}
+
+export type VtkTimeAnalysisRangeError =
+  | 'empty-catalog'
+  | 'invalid-start'
+  | 'invalid-end'
+  | 'invalid-stride'
+  | 'start-after-end';
+
+export interface VtkTimeAnalysisTimestepSelection {
+  timesteps: number[];
+  error: VtkTimeAnalysisRangeError | null;
+}
+
+/**
+ * Resolves an inclusive analysis range against the authoritative timestep catalog.
+ * `stride` is the distance between samples in catalog order; stride 1 selects every
+ * available timestep. The selected end is always included so the requested range
+ * endpoint remains visible even when the stride does not land on it exactly.
+ */
+export function selectTimeAnalysisTimesteps(
+  availableTimesteps: number[],
+  range: VtkTimeAnalysisRange,
+): VtkTimeAnalysisTimestepSelection {
+  const catalog = Array.from(new Set(availableTimesteps))
+    .filter(timestep => Number.isFinite(timestep))
+    .sort((left, right) => left - right);
+
+  if (catalog.length === 0) return { timesteps: [], error: 'empty-catalog' };
+  if (!Number.isFinite(range.startTimestep) || !catalog.includes(range.startTimestep)) {
+    return { timesteps: [], error: 'invalid-start' };
+  }
+  if (!Number.isFinite(range.endTimestep) || !catalog.includes(range.endTimestep)) {
+    return { timesteps: [], error: 'invalid-end' };
+  }
+  if (!Number.isInteger(range.stride) || range.stride < 1) {
+    return { timesteps: [], error: 'invalid-stride' };
+  }
+  if (range.startTimestep > range.endTimestep) {
+    return { timesteps: [], error: 'start-after-end' };
+  }
+
+  const rangeTimesteps = catalog.filter(timestep => (
+    timestep >= range.startTimestep && timestep <= range.endTimestep
+  ));
+  const timesteps = rangeTimesteps.filter((_, index) => index % range.stride === 0);
+  const rangeEnd = rangeTimesteps[rangeTimesteps.length - 1];
+  if (rangeEnd !== undefined && timesteps[timesteps.length - 1] !== rangeEnd) {
+    timesteps.push(rangeEnd);
+  }
+
+  return { timesteps, error: null };
+}
+
 export interface VtkPointProbeResult {
   pointId: number;
   timestep: number | null;
@@ -138,6 +196,18 @@ export interface VtkMassCheckResult {
   relativeErrorPercent: number | null;
   status: 'ok' | 'warning' | 'unavailable';
   rows: VtkMassCheckRow[];
+}
+
+export interface VtkTimeAnalysisScalarSummary {
+  fieldName: string;
+  mean: number | null;
+  pointCount: number;
+  phaseCandidate: boolean;
+}
+
+export interface VtkTimeAnalysisSample {
+  timestep: number;
+  scalars: Readonly<Record<string, VtkTimeAnalysisScalarSummary>>;
 }
 
 function createSummaryStatistics(
@@ -943,6 +1013,56 @@ export function computePhaseFractions(
   return { rows, reason: null };
 }
 
+export function createTimeAnalysisSample(
+  model: VtkRectilinearPointCloud,
+  timestep: number,
+  scalarNames: string[],
+): VtkTimeAnalysisSample {
+  const scalars = Object.create(null) as Record<string, VtkTimeAnalysisScalarSummary>;
+
+  for (const scalarName of Array.from(new Set(scalarNames.filter(Boolean)))) {
+    const scalarArray = getScalarArray(model, scalarName);
+    if (!scalarArray) continue;
+    const statistics = summarizeValues(scalarArray.values);
+    scalars[scalarName] = {
+      fieldName: scalarArray.name,
+      mean: statistics.mean,
+      pointCount: statistics.count,
+      phaseCandidate: isPhaseFieldCandidate(scalarName, scalarArray),
+    };
+  }
+
+  return { timestep, scalars };
+}
+
+export function computePhaseFractionsFromSamples(
+  samples: VtkTimeAnalysisSample[],
+  scalarName: string | null | undefined,
+): { rows: VtkPhaseFractionRow[]; reason: string | null } {
+  if (!scalarName) return { rows: [], reason: '선택한 field의 phase fraction을 계산할 수 없습니다.' };
+
+  const rows = samples
+    .map(sample => {
+      const summary = sample.scalars[scalarName];
+      if (!summary?.phaseCandidate || summary.mean === null) return null;
+      return {
+        timestep: sample.timestep,
+        fieldName: summary.fieldName,
+        fraction: summary.mean,
+        pointCount: summary.pointCount,
+      };
+    })
+    .filter((row): row is VtkPhaseFractionRow => row !== null)
+    .sort((left, right) => left.timestep - right.timestep);
+
+  return {
+    rows,
+    reason: rows.length > 0
+      ? null
+      : '선택한 범위의 field에서 0~1 범위 phase field 후보를 찾지 못했습니다.',
+  };
+}
+
 export function computeMassCheck(
   models: CachedVtkModel[],
   scalarName: string | null | undefined,
@@ -987,6 +1107,57 @@ export function computeMassCheck(
     thresholdPercent,
     initialTimestep: initial.timestep,
     initialMean,
+    currentTimestep: current.timestep,
+    currentMean: current.mean,
+    difference: currentRow.difference,
+    relativeErrorPercent: currentRow.relativeErrorPercent,
+    status,
+    rows,
+  };
+}
+
+export function computeMassCheckFromSamples(
+  samples: VtkTimeAnalysisSample[],
+  scalarName: string | null | undefined,
+  currentTimestep: number | null,
+  thresholdPercent: number,
+): VtkMassCheckResult | null {
+  if (!scalarName) return null;
+
+  const sortedRows = samples
+    .map(sample => {
+      const summary = sample.scalars[scalarName];
+      return summary ? { timestep: sample.timestep, mean: summary.mean } : null;
+    })
+    .filter((row): row is { timestep: number; mean: number | null } => row !== null)
+    .sort((left, right) => left.timestep - right.timestep);
+  if (sortedRows.length === 0) return null;
+
+  const initial = sortedRows[0];
+  const current = sortedRows.find(row => row.timestep === currentTimestep)
+    ?? sortedRows[sortedRows.length - 1];
+  const rows: VtkMassCheckRow[] = sortedRows.map(row => {
+    const difference = initial.mean === null || row.mean === null ? null : row.mean - initial.mean;
+    const relativeErrorPercent = difference === null || initial.mean === 0 || initial.mean === null
+      ? null
+      : Math.abs(difference / initial.mean) * 100;
+    return {
+      timestep: row.timestep,
+      mean: row.mean,
+      difference,
+      relativeErrorPercent,
+    };
+  });
+  const currentRow = rows.find(row => row.timestep === current.timestep) ?? rows[rows.length - 1];
+  const status = currentRow.relativeErrorPercent === null
+    ? 'unavailable'
+    : currentRow.relativeErrorPercent <= thresholdPercent ? 'ok' : 'warning';
+
+  return {
+    fieldName: samples[0]?.scalars[scalarName]?.fieldName ?? scalarName,
+    thresholdPercent,
+    initialTimestep: initial.timestep,
+    initialMean: initial.mean,
     currentTimestep: current.timestep,
     currentMean: current.mean,
     difference: currentRow.difference,

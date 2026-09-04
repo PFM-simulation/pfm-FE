@@ -8,8 +8,15 @@
 | Query cache | TanStack Query | 마지막 성공 API response | 아니오 | admin, experiments, node monitoring |
 | Feature read snapshot | `/simulation2` page/feature hook | 마지막 성공 HTTP 또는 WebSocket resource snapshot | 아니오 | session/simulation 목록, message history, Job/Result 목록, 선택 Result detail, Job UUID별 cached Job log section |
 | Workflow view state | `Simulation2Page`/feature hook | 현재 UI orchestration | 일부 draft만 | selection, progress, stage, error |
-| Workbench disclosure preference | `workbenchPreferencesStorage`/표현 hook | component state + browser `localStorage` | 예 | desktop 우측 context, 우측 context section, Job log panel open 여부 |
-| Workspace overlay disclosure | `PfmWorkbenchLayout` | component state | 아니오 | `closed`, edge hover 자동 열림, hamburger 수동 고정 열림 |
+| Workbench disclosure preference | `workbenchPreferencesStorage`/표현 hook | component state + browser `localStorage` | 예 | desktop 우측 context, 우측 context section, Desktop Job log panel/Mobile Job log sheet open 여부 |
+| Workbench user settings | `workbenchSettingsStorage`/`useWorkbenchSettings` | component state + browser `localStorage` | 예 | Alt+숫자 탭 shortcut, GPU renderer, geometry point budget, render resolution, IndexedDB cache 상한, background strategy와 Result 간 retention policy |
+| Help tutorial practice | `WorkbenchTutorialDialog` | dialog-local mock state | 아니오 | 단계 index, production Workbench tab/Workspace disclosure, mock LLM message, option, Result viewer 진입, timeline, analysis 완료 상태 |
+| Workspace overlay disclosure | `PfmWorkbenchLayout` | component state | 아니오 | `closed`, desktop Chat 탭에서 edge hover 자동 열림, 채팅 세션 아이콘 수동 고정 열림; 열린 상태는 dim backdrop 표시, 고정 상태만 backdrop pointer 입력으로 닫힘 |
+| Parameter navigation disclosure | `ParametersWorkbenchView` | component state | 아니오 | 모든 viewport에서 본문 왼쪽에 유지되는 이름 포함 9rem rail, 아이콘 전용 3.75rem rail |
+| Parameter list visible rows | `ParameterListFieldEditor` | component state | 아니오 | API dictionary가 제공한 반복 field 중 현재 표시할 행 수; canonical parameter 값과 분리 |
+| Visualization fullscreen | `PfmWorkbenchLayout` | Fullscreen API + component state | 아니오 | 시각화 main stage와 접고 펼칠 수 있는 우측 Visualization context panel만 표시하며 상단 Workbench navigation·Results 실행 footer·하단 Job log는 숨김 |
+| Mobile presentation | `useMobileWorkbenchPresentation` + presentation component | `matchMedia` 파생값 | 아니오 | phone portrait/낮은 landscape에서 bottom navigation, compact top bar, panel bottom sheet, parameter selector를 선택하며 workflow/API state를 복제하지 않음 |
+| Visualization split mode | `Simulation2Page`/ResultWorkspace | component state + viewer size capability | 아니오 | Desktop 상단 toolbar dropdown의 `single|split-2|split-4`; 지원하지 않는 mode는 현재 크기에 맞게 fallback. Mobile presentation에서는 control을 제거하고 유효 mode를 `single`로 제한 |
 | Sidebar Simulation status filter | `SimulationTreeSidebar` | component state | 아니오 | `all`, `draft`, `ready`, `queued`, `running`, `completed`, `failed` |
 | Bulk session deletion state | `BulkSessionDeleteDialog`/`useBulkChatSessionDeletion` | component/hook state | 아니오 | modal step, page 간 선택 Map, `soft|hard` 방식, hard 확인 입력, 순차 삭제 진행률과 session별 실패 |
 | Admin Simulation selection | `useAdminUrlState`/`AdminPage3` | URL `simulationId`/`jobId`/`resultId` | URL | 상세 모달 open 여부와 모달 내부 Job/Result 선택 |
@@ -20,11 +27,17 @@
 | In-flight chat operation | `useChatMessageOperations` session-keyed registry | browser memory | 아니오 | client message identity, pending/uncertain phase, known server IDs, authoritative pending session IDs |
 | Viewer hot cache | VTK hooks/providers | browser memory | 아니오 | timestep XML, parsed model, load status |
 | Viewer persistent cache | `VtkIndexedDbCache` | IndexedDB | 예 | 한번 내려받은 timestep XML |
-| User preference | provider/hook | `localStorage` | 예 | language, workbench disclosure |
+| User preference | provider/hook | `localStorage` | 예 | Desktop 설정 modal 또는 Mobile 설정 page에서 즉시 바꿀 수 있는 `en|ko` language, workbench disclosure, shortcut와 VTK rendering/IndexedDB cache 설정 |
 
 UI는 backend resource status를 임의로 확정하지 않는다. create/update response 또는 후속 조회가 성공했을 때만 server state를 갱신한다. Simulation inventory의 mutable offset pagination은 ID 중복/`total` 변화를 검사하고 최대 3회 전체 pass를 다시 읽으며, 완전한 단일 pass가 아니면 기존 snapshot을 교체하지 않는다.
 
-Workbench disclosure preference는 browser profile 범위의 UI 설정이다. Desktop 우측 context, 우측 context section과 하단 Job log panel의 마지막 open 여부만 `pfm-workbench-preferences-v1`에 기록하고 다시 접속하면 복원한다. 좌측 Workspace는 desktop에서 main stage보다 높은 z-index로 그 위를 덮는 일시 overlay이며, compact에서는 modal drawer이므로 `/simulation2` 진입과 compact/desktop layout mode 전환 때 닫고 open 여부를 저장하지 않는다. Panel 폭·높이, 활성 route/tab, modal, 편집 상태와 session/Simulation/Job/Result 식별자도 저장하지 않는다. 저장소가 없거나 schema가 손상되면 각 component의 기존 기본값을 사용한다.
+Workbench disclosure preference는 browser profile 범위의 UI 설정이다. Desktop 우측 context, 우측 context section과 Job log disclosure의 마지막 open 여부만 `pfm-workbench-preferences-v1`에 기록한다. Job log는 Desktop에서 높이 조절 panel, Mobile에서 하단 modal sheet로 표현하되 Results 탭 또는 Mobile presentation 진입 시 viewer 영역을 우선하도록 닫는다. Visualization의 필드 선택·VTK 분석 도구·전기화학 전위 분석은 개별 disclosure state를 갖지 않고 하나의 `context.visualization.tools` open 상태를 공유한다. 좌측 Workspace는 desktop에서 main stage보다 높은 z-index로 그 위를 덮는 일시 overlay이며, compact에서는 modal drawer이므로 `/simulation2` 진입과 compact/desktop layout mode 전환 때 닫고 open 여부를 저장하지 않는다. Panel 폭·높이, 활성 route/tab, modal, 편집 상태와 session/Simulation/Job/Result 식별자도 저장하지 않는다. 저장소가 없거나 schema가 손상되면 각 component의 기존 기본값을 사용한다.
+
+Workbench user settings는 `pfm-workbench-settings-v1`에 저장하는 browser profile 범위 설정이다. 단축키는 각 primary tab에 중복 없는 `Alt+1..9` binding 또는 `null`을 가지며 전체 enable 값을 별도로 둔다. GPU renderer preference는 `auto|webgl|webgpu`이고 기본 `auto`는 WebGPU adapter/device 확인에 성공하면 WebGPU를, 아니면 WebGL을 사용한다. Geometry detail은 `performance|balanced|quality|original`이고 각각 최대 7.5만/20만/50만/원본 point를 렌더 model에 유지한다. 기본값은 기존 20만 point와 같은 `balanced`다. Render resolution은 CSS viewport 크기를 바꾸지 않고 device pixel framebuffer에 `0.5|0.75|1`을 곱하며 기본값은 `1`이다. IndexedDB cache 상한은 `1|2|4|8 GiB` 중 하나이고 기본값은 `4 GiB`다. 실제 한도는 사용자 상한과 browser origin 가용 quota 중 작은 값이며 memory hot set은 설정과 무관하게 250 MiB에서 정리를 시작해 200 MiB까지 줄인다. Background cache strategy는 `next-first|previous-first|alternating`이며 기본값은 `next-first`다. 현재 timestep demand는 strategy와 무관하게 항상 최우선이고, strategy는 현재 주변의 window prefetch와 나머지 catalog persistent warming 순서를 함께 바꾼다. 현재 timestep이나 strategy가 바뀌면 기존 낮은 우선순위 순회를 취소하고 새 기준으로 다시 시작한다. Result retention policy는 `retain-across-results|clear-on-result-change`이고 기본값은 기존 동작인 `retain-across-results`다. Clear policy에서는 마지막 non-null Result ID와 새 Result ID가 다를 때 shared memory request cache를 동기적으로 초기화하고 IndexedDB content cache clear를 직렬 write queue에 넣는다. Result를 닫아 null이 된 구간은 마지막 Result ID를 지우지 않으므로 닫기 후 다른 Result 열기도 전환으로 판정한다. 설정 변경은 현재 탭의 React state에 즉시 적용하며 API, 인증 사용자 정보와 server workflow에는 영향을 주지 않는다. Renderer 변경은 vtk scene을 재생성하고, geometry detail 변경은 현재 model을 새 point budget으로 다시 만들며, resolution 변경은 scene을 유지한 채 framebuffer만 조절한다. IndexedDB 상한을 줄이면 persistent adapter가 직렬 write queue에서 access LRU가 가장 오래된 entry부터 정리한다. 저장소 접근이나 schema 검증이 실패하면 현재 탭은 기본 설정으로 계속 동작한다. Version 1~4 settings payload는 누락된 설정 기본값을 채워 version 5로 저장하며, version 4의 memory cache 값은 의미가 다른 IndexedDB 상한으로 이관하지 않는다.
+
+도움말 튜토리얼의 단계 index와 production Workbench의 tab/Workspace disclosure, mock LLM message, option, Result viewer 진입, timeline, 분석 상태는 `WorkbenchTutorialDialog` instance에만 존재한다. Dialog를 열 때마다 초기화하고 닫으면 보존하지 않는다. `PfmWorkbenchLayout`은 tutorial 조합에서 `disclosurePersistenceEnabled=false`를 받아 우측 panel open 값을 항상 초기값으로 시작하고 browser preference를 쓰지 않는다. `WorkbenchTutorialSpotlight`는 Dialog portal의 viewport callback ref가 연결되는 상태 전이를 관찰한 뒤 현재 production control 또는 mock data control의 실제 DOM bounds를 측정한다. 대상이 조건부 panel 전환 뒤 늦게 mount되거나 CSS transition 중 이동해도 mutation과 안정화 frame에서 대상을 다시 찾고 위치를 갱신하므로, 최초 Workspace 단계와 이후 반응형 폭·내부 scroll을 포함한 강조 영역을 화면 안에 제한한다. 어떤 mock 상태도 API adapter, workbench workflow, browser storage, 실제 VTK cache로 전달하지 않는다.
+
+Mobile 도움말은 `WorkbenchTutorialDialog`와 tutorial open state를 생성하지 않고 `WorkbenchHelpDescriptionDialog`만 mount한다. Desktop breakpoint로 돌아오면 기존 tutorial component를 새로 mount하므로 mobile에서 숨은 tutorial 실행 상태가 남지 않는다.
 
 단일·다중 session 삭제 UI의 기본 방식은 `soft`이고 frontend adapter는 upstream 기본값 `hard`에 의존하지 않도록 모든 DELETE에 선택한 `deletionType`을 명시한다. `soft`는 일반 API에서 세션을 제외하지만 하위 server/Lab 데이터를 보존하고, `hard`는 하위 resource와 Lab 결과를 영구 삭제한다. 두 방식 모두 성공한 세션은 더 이상 일반 API로 접근할 수 없으므로 client draft/message operation을 정리하고 현재 session workflow를 초기화한다. 하위 Simulation/Job 목록의 삭제 갱신은 응답의 실제 삭제 건수가 있는 `hard` 성공에서만 수행한다.
 
@@ -93,7 +106,7 @@ Message feedback PUT은 `{sessionId, messageId}`별 browser-memory operation이�
 
 Simulation status, 전체·선택 Job status와 과거 Job 이력은 Parameters UI의 편집·저장 잠금 기준이 아니다. `running` Job이 있어도 parameter 입력·파일 가져오기·PyCalphad 재계산·저장을 허용한다. 저장은 Simulation의 canonical parameter를 교체하고 기존·실행 중 Job의 immutable parameter snapshot은 유지한다. 같은 Chat session과 Simulation의 1:1 연결을 유지한 채 후속 Job을 같은 Simulation 아래에 추가한다.
 
-Run request는 첫 click 시 ref 기반 동기 lock과 UI pending state를 함께 설정한다. 실행 전 검토와 해당 Job create 요청 중에만 모든 Run 진입점을 비활성화한다. Create 성공 뒤에는 lock을 해제하며 기존 `submitted|pending|running` Job은 독립된 후속 Job 제출을 차단하지 않는다. 제출 동시성 경계는 request single-flight와 검토한 parameter snapshot CAS뿐이다. `409`는 canonical/prepared snapshot precondition 실패로 처리하고 기존 active Job에 귀속하지 않는다. 성공 직후 부모 Simulation에 `queued`를 합성하지 않는다.
+Run request는 첫 click 시 ref 기반 동기 lock과 UI pending state를 함께 설정한다. 실행 전 검토와 해당 Job create 요청 중에만 모든 Run 진입점을 비활성화한다. Create 성공 뒤에는 lock을 해제하며 기존 `submitted|pending|running` Job은 독립된 후속 Job 제출을 차단하지 않는다. 제출 동시성 경계는 request single-flight와 검토한 parameter snapshot CAS뿐이다. `409`는 canonical/prepared snapshot precondition 실패로 처리하고 기존 active Job에 귀속하지 않는다. 성공 직후 부모 Simulation에 `queued`를 합성하지 않는다. 검증된 LLM 응답이 저장한 canonical snapshot도 수동 PUT snapshot과 같은 실행 source이며, terminal chat reconciliation에서 `isExecutable=true`가 확인되면 이전 local 편집 상태를 남겨 실행을 차단하지 않는다.
 
 Job create가 422로 실패하면 FastAPI 원본 `sourceField`로 UI 복구 상태를 결정한다. 모든 검증 항목이 `body.parameters` 또는 그 하위일 때만 `draft` 단계와 parameter 편집 상태로 복귀한다. Top-level Job DTO를 포함한 그 밖의 body 오류는 `failed`로 남겨 실행 요청 실패로 표시하고 parameter panel에 전달하지 않는다.
 
@@ -156,6 +169,11 @@ Terminal status를 관찰한 뒤 늦게 도착한 non-terminal snapshot은 무�
 | CMS resource | `notices`, `gallery`, `publications`, `projects`, `members`, `alumni`, `popups` | CMS adapter |
 | Member 표시 직책 카테고리 | `Emeritus Professor`, `Research Professor`, `Postdoctoral Researcher`, `Ph.D. Student`, `M.S. Student`, `Undergraduate Student` | `EditMemberPage`/`MembersPage`가 소유하는 frontend-only 분류. Backend CMS의 `position`은 free-form string |
 | Sidebar Simulation status filter | `all`, `draft`, `ready`, `queued`, `running`, `completed`, `failed` | `SimulationTreeSidebar`; `all`은 API query를 생략하는 UI-only 값 |
+| VTK renderer preference | `auto`, `webgl`, `webgpu` | browser-local setting. 지원되지 않는 명시 backend는 사용 가능한 backend로 fallback |
+| VTK resolved renderer | `WebGL`, `WebGPU` | capability 확인 뒤 `VtkResultViewer` scene에 전달하는 vtk.js view API |
+| VTK geometry detail | `performance`, `balanced`, `quality`, `original` | 구조 보존 rendering point budget 75K, 200K, 500K, 원본 |
+| VTK render resolution | `0.5`, `0.75`, `1` | CSS 크기와 무관한 framebuffer scale |
+| VTK rendering capability | `checking`, `ready` | `useVtkRenderingCapabilities`; ready에서 WebGL/WebGPU 지원 boolean 제공 |
 
 ### People CMS 표시 계약
 
@@ -377,9 +395,12 @@ Parameter 저장은 render state와 독립적인 transient operation token을 �
 저장하지 않는 local UI state다. 값은 현재 동적 12-category Map의 category ID 또는
 `uncategorized`이며, 초기 진입과 선택 category 제거 시 첫 번째 비어 있지 않은 category로
 보정한다. 이 상태의 변경은 canonical parameter 값, draft와 API 요청을 변경하지 않는다.
-Category tablist 위의 수직 우세 wheel `deltaY`는 이동 가능한 방향에서만 가로 scroll로
-소비하고, 수평 우세 `deltaX`는 browser native 동작에 맡긴다. 가로 시작·끝 경계에서는
-기본 event를 막지 않아 동일 pointer 위치의 수직 wheel이 page scroll로 이어진다.
+Category tablist는 viewport 폭과 관계없이 본문 왼쪽의 vertical rail이며, 높이가 부족하면
+rail 내부에서만 세로로 scroll한다.
+Toggle 종속 field visibility는 별도 저장 state가 아니라 현재 canonical parameter 값과
+선택 case 기본값에서 매 render 파생한다. `ON|OFF`와 확인된 출력 switch의 `1|0` literal을
+각각 유지하며 비활성 상태에서도 숨긴 field의 값과 identity는 form state에 보존한다.
+Backend validation 대상 field는 숨기지 않는다.
 
 ### `pfm-parameter-draft-store-v1` (`sessionStorage`, version 7)
 
@@ -408,16 +429,17 @@ Category tablist 위의 수직 우세 wheel `deltaY`는 이동 가능한 방향�
 
 - pane별 현재 timestep은 `Simulation2Page`가 소유하며, 동일 result viewer가 재마운트되면 저장된 값을 초기 선택으로 복원한다.
 - field 변경과 event-driven metadata refresh 중에도 현재 값이 catalog에 있으면 유지하고, 새 result이거나 값이 유효하지 않을 때만 첫 timestep을 선택한다.
-- timestep slider 위치는 실제 label의 숫자 간격이 아니라 정렬된 catalog index를 사용한다. 따라서 최신 label은 항상 가장 오른쪽에 표시하며, 사용 가능한 label이 하나뿐인 경우에도 오른쪽 끝에 표시한다.
-- content 캐싱은 shared request cache의 단일 저장 priority queue를 사용한다. 현재 화면 요청, 일반 demand, 1순위 sliding-window prefetch, 2순위 whole-catalog background 순으로 선택하고 같은 priority는 FIFO로 처리해 memory 삽입과 IndexedDB write 등록 순서를 고정한다. 현재 catalog index 기준 앞뒤 5개인 sliding window(현재 값을 포함해 최대 11개)를 모두 준비하고, 이 window가 모두 ready가 된 뒤에만 window 밖의 나머지 timestep을 현재 값과 가까운 catalog index 순서로 영속 캐싱한다. 새 pane의 current/window 항목은 아직 실행하지 않은 기존 background 항목보다 우선한다.
+- 선택 timestep content가 `loading`이면 viewer overlay도 로딩 상태다. Entry가 `ready`여도 `renderedTimestep`이 현재 선택과 다르면 cache hit 여부와 무관하게 렌더링 상태로 파생하고 `렌더링 중` overlay를 표시한다. Model·PolyData 생성과 vtk.js canvas render는 overlay가 먼저 paint되도록 다음 UI frame 뒤에 시작하며, render 성공 뒤에만 `renderedModel`과 `renderedTimestep`을 함께 갱신해 ready 상태로 전환한다. 선택 identity가 바뀌면 예약된 이전 frame은 취소한다.
+- 청크 조립이 끝나 cache entry가 `ready`가 된 timestep 중 최신 번호는 viewer의 별도 `latestPreparedTimestep` React state에 유지한다. 이 state는 `0`도 유효한 준비 완료 값으로 저장하고, Result/field가 바뀌면 초기화하며 ready cache가 늘어날 때 `useEffect`에서 갱신한다. Timestep slider는 실제 timestep 번호를 좌표로 사용하며 `max`를 `latestPreparedTimestep`과 동일하게 설정한다. 단, 전체 catalog에도 준비된 값에도 timestep `0` 하나만 있으면 domain state는 `0`을 유지하면서 표현 좌표만 `0..1`로 두고 timestep `0`의 thumb를 최우측 `1`에 배치한다. 폴링으로 `0`보다 큰 다음 label이 발견되면 아직 해당 content가 준비되기 전이라도 그 label을 임시 `max`로 사용해 `0`의 thumb를 즉시 좌측으로 복귀시키고, content가 ready가 되면 일반 `latestPreparedTimestep` 좌표로 이어 간다. Drag 중인 값은 준비된 backend catalog에서 가장 가까운 실제 timestep으로 매핑한다.
+- content 캐싱은 shared request cache의 단일 priority queue를 사용한다. 현재 화면 요청, 일반 demand, 현재 이후의 forward-window prefetch, 전체 catalog background 순으로 선택하고 같은 priority는 FIFO로 처리한다. 사용자가 새 timestep을 선택하면 해당 current 요청을 최상위로 승격하고 실행 중인 낮은 우선순위 요청도 중단해 즉시 로드를 시작한다. 현재 catalog index와 이후 5개인 forward window를 먼저 버퍼링하며, current가 ready가 된 뒤에는 미래 timestep을 먼저 순회하고 이어서 current 이전 timestep까지 존재하는 전체 catalog를 계속 영속 캐싱한다. 선택이 바뀌면 이전 background 작업을 취소하고 새 current 기준의 전체 catalog 순회를 다시 시작한다. 현재 Result/field에서 memory 또는 영속 cache hit가 확인되거나 prefetch가 완료된 timestep은 별도 완료 Set에 기록하고 catalog가 늘어나면 전체 개수만 증가시키며, 이 완료 개수와 현재 catalog 개수를 하단 상태줄에 `n/k` 숫자로 표시한다. 같은 위치에는 현재 보고 있는 Result의 짧은 식별자를 표시한다. 전체 IndexedDB 사용 byte와 browser 적용 최대 byte는 별도 progress로 표시하며 adapter 초기화 전에는 `확인 중`, unavailable이면 `사용 불가`로 표시한다. Result/field identity가 바뀌면 timestep 완료 Set만 초기화하고 IndexedDB 사용량은 전체 영속 cache 범위를 계속 나타낸다.
+- 시간 분석은 Result의 실제 timestep catalog에서 사용자가 선택한 시작·종료 범위를 양끝 포함으로 검증한다. 그래프 간격 `N`은 시작점부터 catalog 순서상 N번째 sample마다 선택하며 `1`은 모든 timestep을 뜻한다. 간격이 종료점에 정확히 닿지 않아도 종료 timestep은 포함한다. 적용된 sample은 시간 분석 panel이 활성화된 동안 `useVtkAnalysisTimestepContents`가 오름차순으로 `demand` 요청하고 custom field 참조 field도 같은 timestep 단위로 함께 읽는다. 요청 결과는 shared request cache의 동일 byte-LRU와 IndexedDB 정책을 따르며 forward playback window state에는 포함하지 않는다. Hook은 각 content를 계산 직후 point count·평균·phase 후보 여부의 경량 sample로 변환하고 raw payload/model 참조는 자체 state에 보존하지 않는다. 현재 화면 요청이 분석 요청을 선점하면 선택 범위를 바꾸지 않고 중단된 sample을 다시 queue에 넣는다. 분석 panel 전환·범위/identity 변경·unmount에서는 consumer signal만 abort하고, 이미 완료되어 공유 cache에 들어간 content는 기존 LRU 정책에 맡긴다. Mass check 기준값은 전체 catalog 최초값이 아니라 적용 범위의 첫 sample이며 Phase fraction·Mass CSV는 범위 로드가 끝난 뒤 활성화한다. 이 그래프 간격은 분석 입력에만 속하며 일반 viewer timestep 이동 간격을 복원하지 않는다.
 - owning Job이 `submitted|pending|running`이면 Result `outputs` WebSocket을 구독하고 event마다 metadata를 fresh read한다. Terminal/active viewer의 최초 mount와 visible focus, 사용자의 새로고침도 HTTP fresh read를 한 번 수행한다.
 - preference key: `pfm.vtk.cache-preferences.v2`
 - legacy key `v1`을 읽어 `previousSteps`/`nextSteps`를 multiplier로 변환
-- interval: 정수 1 이상
 - multiplier: 정수 0~100, 기본 5
-- window capacity: `multiplier * 2 + 1`
-- request payload cache: memory only, 250 MiB에서 cleanup, 200 MiB까지 축소
-- viewer cache entry와 retry identity는 `resultId + field + timestep`을 exact identity로 사용하고, 공유 content request는 여기에 `includePieces`를 포함한다. `interval`은 prefetch window 선택값일 뿐 content identity에는 들어가지 않는다. 현재 identity가 바뀌거나 viewer가 unmount되면 epoch/abort로 늦은 응답의 state/cache 재진입을 막는다.
+- window capacity: `multiplier + 1`
+- request payload cache: memory hot set은 250 MiB에서 LRU cleanup을 시작해 200 MiB까지 축소한다. IndexedDB 영속 캐시는 사용자 설정 `1|2|4|8 GiB`와 browser origin 가용 quota 중 작은 값을 사용한다. 한도를 넘기 전이나 설정값을 줄였을 때 least-recently-used entry부터 제거하고 새 timestep을 저장한다.
+- viewer cache entry와 retry identity는 `resultId + field + timestep`을 exact identity로 사용하고, 공유 content request는 여기에 `includePieces`를 포함한다. 현재 identity가 바뀌거나 viewer가 unmount되면 epoch/abort로 늦은 응답의 state/cache 재진입을 막는다.
 - failed current timestep은 이전 정상 frame을 유지하며 현재 exact entry만 `error`로 기록하고, retry도 그 entry만 다시 요청한다.
 - ElectricPotential 파생 분석은 cache lookup 시작 전에 source identity의 single-flight operation을 확보한다. Cache hit는 새 POST 없이 활성화하고, cache miss만 lifecycle을 시작한다. `queued|running`은 선택한 실제 output timestep의 Result `derived_outputs` WebSocket으로 terminal 상태를 기다리며 current operation과 일치하는 completion만 pane state에 반영한다.
 

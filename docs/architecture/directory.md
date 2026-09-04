@@ -27,7 +27,7 @@
 
 | Path | 책임 |
 | --- | --- |
-| `app/layout.tsx` | metadata, font, Header/Footer, provider shell, Vercel Analytics |
+| `app/layout.tsx` | metadata, font, route-aware Header/Footer, provider shell, Vercel Analytics; 로그인과 정확한 `/simulation2`에서는 site chrome 제외 |
 | `app/providers.tsx` | TanStack Query, language, toast provider 조립 |
 | `app/globals.css` | global token과 base style |
 | `app/loading.tsx` | 전역 loading UI |
@@ -58,7 +58,7 @@
 | `/pfm_chat/login` | `RedirectIfAuthenticated` + `LoginPage` | public | 로그인/계정 신청/이메일 인증/비밀번호 재설정 |
 | `/forgot-password` | redirect | public | `/pfm_chat/login`으로 이동 |
 | `/reset-password` | redirect | public | `/pfm_chat/login`으로 이동 |
-| `/simulation2` | `ProtectedPfmRoute` + `ChatSessionEntryGate` + `Simulation2Page` | verified account | PFM workbench |
+| `/simulation2` | `ProtectedPfmRoute` + `ChatSessionEntryGate` + `Simulation2Page` | verified account | site Header/Footer 없는 full-viewport PFM workbench, 내부 logout action |
 | `/simulation2/experiments` | `ProtectedPfmRoute` + `ExperimentDashboardPage` | verified account | 실험 검색/대시보드 |
 | `/simulation2/feedback-sheet` | `ProtectedPfmRoute` + `FeedbackSheetPage` | verified account | 피드백 시트 |
 | `/viewer` | dynamic `VtiViewerPage` | public route | 독립 VTI viewer |
@@ -98,9 +98,9 @@
 | `components/pages/simulation/` | simulation route-level 화면과 workbench feature 상태 조정 | `Simulation2Page.tsx`, `simulation2/chatMessageState.ts`, `simulation2/useChatMessageOperations.ts`, `simulation2/useHistoricalJobInputSelection.ts`, experiment dashboard data hook, feedback |
 | `components/simulation/` | simulation 기능이 공유하는 표시 경계 | `InputFileCodeViewer.tsx`, `InputFileSyntaxHighlight.tsx` |
 | `components/simulation/sessions/` | chat/simulation 목록, 단일·다중 session 삭제 application/UI 경계와 persisted draft | session/list hooks, `SessionDeletionTypeSelector.tsx`, `BulkSessionDeleteDialog.tsx`, `useBulkChatSessionDeletion.ts`, Zustand stores |
-| `components/simulation/workbench/` | 3-column workbench shell/context | layout, sidebar, tabs, context panels, `ContextPanelSection.tsx`, `ContextInformationDisclosure.tsx`, `InputFilePreviewDialog.tsx`, `InputFileCopyButton.tsx`, `VisualizationResultSelector.tsx`, `WorkbenchBottomPanel.tsx`, Job 로그 target selector/console/section hook/tab-memory cache, workbench disclosure preference storage/hook |
+| `components/simulation/workbench/` | 3-column workbench shell/context | layout, sidebar, tabs, context panels, `ContextPanelSection.tsx`, `ContextInformationDisclosure.tsx`, `InputFilePreviewDialog.tsx`, `InputFileCopyButton.tsx`, `VisualizationResultSelector.tsx`, `WorkbenchBottomPanel.tsx`, Job 로그 target selector/console/section hook/tab-memory cache, workbench disclosure와 browser-local shortcut/cache 설정 storage/hook |
 | `components/simulation/results/` | 결과 목록/탐색 orchestration | result explorer, `ResultJobInputPreview.tsx`, Result·owning Job input query hook |
-| `components/simulation/viewer/` | VTK 데이터/cache/render/control | `VtkResultViewer.tsx`, cache/data source, analysis |
+| `components/simulation/viewer/` | VTK 데이터/cache/render/control과 browser GPU capability | `VtkResultViewer.tsx`, cache/data source, rendering preference/capability, analysis |
 | `components/reactbits/` | 시각 효과 component | blur, gradient, tilt, background effects |
 
 컴포넌트의 props와 소유 경계는 [컴포넌트 문서](component.md)를 따른다.
@@ -119,6 +119,9 @@
 | `components/simulation/sessions/useBulkChatSessionDeletion.ts` | modal 전용 session pagination과 확인된 단건 DELETE의 순차 조합, 부분 성공 result |
 | `components/pages/simulation/simulation2/useJobMonitorSession.ts` | generation-scoped Job status/output WebSocket, event-driven HTTP snapshot과 terminal convergence lifecycle |
 | `components/pages/simulation/simulation2/useHistoricalJobInputSelection.ts` | dialog open generation에 귀속된 과거 Job 목록·미리보기·import lifecycle |
+| `components/pages/simulation/simulation2/ParameterListFieldEditor.tsx` | API canonical row만 사용하는 반복 parameter의 개별 입력 증감 및 ON/OFF checkbox UI |
+| `components/pages/simulation/simulation2/parameterFormLayout.ts` | parameter 관계 section과 값 성격별 compact field size를 파생하는 표현 metadata |
+| `components/pages/simulation/simulation2/parameterVisibility.ts` | 확인된 toggle runtime 계약과 controller 관계에 따른 parameter field 표시 여부 파생 |
 | `components/pages/simulation/experiments/useExperimentDashboardData.ts` | Experiment 목록과 detail/Job/Feedback enrichment query 조립 |
 | `components/pages/simulation/experiments/useExperimentSimulationEvents.ts` | 현재 page의 Job 미확인·active Simulation WebSocket 구독 집합과 연결 오류/cleanup lifecycle |
 | `components/pages/admin/useAdminSimulationEvents.ts` | 선택 Simulation event WebSocket snapshot을 Admin Query cache에 투영하고 수동·visible/focus HTTP refresh와 Job event/Result readiness 보강을 소유 |
@@ -127,9 +130,28 @@
 | `components/simulation/workbench/jobLogSnapshotService.ts` | count-stable 최신 후보 확인, 마지막 표시 index부터 응답 단위로 전진하는 section gap catch-up과 실패 격리된 50줄 과거 보강 |
 | `components/simulation/workbench/jobLogMemoryCache.ts` | stable `section_id`별 본문/cursor/revision, 0부터 최신 방향으로 증가하는 section index와 ready/empty snapshot 상태를 Job UUID별 탭 memory `Map`으로 보존하고 append 및 과거→최신 view model 조립 |
 | `components/simulation/workbench/workbenchPreferencesStorage.ts` | 우측 context sidebar, 우측 section과 Job log panel의 open 여부를 저장하는 versioned browser `localStorage` adapter. 좌측 Workspace overlay는 저장하지 않음 |
+| `components/simulation/workbench/workbenchSettingsStorage.ts` | primary tab shortcut, VTK renderer·point budget·해상도, IndexedDB cache 상한, background strategy와 Result retention을 검증·저장하고 version 1~4를 이관하는 version 5 browser `localStorage` adapter |
+| `components/simulation/workbench/useWorkbenchSettings.ts` | browser-local 설정 hydration과 단축키·renderer·geometry·resolution·IndexedDB 상한·cache policy의 즉시 반영/저장을 조정하는 React hook |
+| `components/simulation/workbench/useWorkbenchKeyboardShortcuts.ts` | 편집 가능한 control과 modal을 제외한 `Alt+숫자` primary tab shortcut listener |
+| `components/simulation/workbench/WorkbenchSettingsDialog.tsx` | 공통 shortcut/rendering/IndexedDB cache 설정 form과 Desktop modal·Mobile 작업영역 page presentation |
+| `components/simulation/workbench/WorkbenchHelpMenu.tsx` | Desktop 설명·튜토리얼 dropdown과 Mobile 설명 전용 진입점 |
+| `components/simulation/workbench/MobileWorkbenchToolbarMenu.tsx` | Mobile top bar 보조 action을 기존 node 그대로 표시하는 More bottom sheet |
+| `components/simulation/workbench/useMobileWorkbenchPresentation.ts` | workbench phone portrait·낮은 landscape 공통 media query hook |
+| `components/pages/simulation/simulation2/ParameterSectionSelector.tsx` | Desktop parameter rail과 동일 section state를 사용하는 Mobile bottom sheet selector |
+| `components/simulation/workbench/WorkbenchHelpDescriptionDialog.tsx` | 실제 상태를 변경하지 않는 PFM 기능 설명 modal |
+| `components/simulation/workbench/WorkbenchTutorialDialog.tsx` | production Workbench presentation 위에서 진행하는 mock LLM·파라미터·실행·시각화·분석 연습 상태와 상세 안내; overlay/spotlight만 같은 이름의 CSS Module이 소유 |
+| `components/simulation/workbench/WorkbenchTutorialMockSurface.tsx` | production layout/tab/chat/parameter/viewer/context/log component를 실제 화면과 같은 구조로 조립하고 영속화 없는 mock data·callback을 주입하는 튜토리얼 surface |
+| `components/simulation/workbench/workbenchTutorialSteps.ts` | 튜토리얼 target 순서와 단계별 본문·상세 설명 translation key 명세 |
+| `components/simulation/workbench/WorkbenchTutorialSpotlight.tsx` | 반응형 target 실측, viewport clamp, 네 방향 dim layer와 안내 카드 배치 계산 |
 | `components/simulation/workbench/usePersistentWorkbenchDisclosure.ts` | stable key별 workbench disclosure preference hydration과 변경 반영 |
 | `components/simulation/results/useResultExplorerData.ts` | Result detail 조회와 Result owning Job의 실제 input preview lifecycle |
-| `components/simulation/viewer/useVtkTimestepCache.ts` | timestep window, active Result output event 기반 metadata refresh, load/prefetch와 memory state |
+| `components/simulation/viewer/useVtkTimestepCache.ts` | current 이후 timestep forward window, active Result output event 기반 metadata refresh, 설정된 다음/이전/교차 우선순위의 전체 catalog background prefetch, 완료 timestep progress와 memory state |
+| `components/simulation/viewer/useVtkAnalysisTimestepContent.ts` | 시간 분석 범위의 선택 sample을 shared cache의 demand 우선순위로 순차 읽는 lifecycle |
+| `components/simulation/viewer/VtkRequestCache.tsx` | current 요청 선점, shared content priority queue, 고정 memory byte-LRU, IndexedDB 상한 전달과 Result scope 변경 시 선택적 memory/persistent clear 조정 |
+| `components/simulation/viewer/VtkIndexedDbCache.ts` | 사용자 상한과 browser 가용 quota 중 작은 범위에 persistent VTK payload를 저장하고 access-ordered byte-LRU eviction과 직렬 상한 축소/전체 clear 수행 |
+| `components/simulation/viewer/vtkRenderingPreferences.ts` | renderer preference, 구조 보존 geometry point budget, framebuffer 해상도 enum과 backend fallback 결정 |
+| `components/simulation/viewer/vtkRenderingCapabilities.ts` | secure context, WebGL context와 WebGPU adapter/device의 실제 browser capability 감지 |
+| `components/simulation/viewer/useVtkRenderingCapabilities.ts` | page 수명 동안 공유하는 비동기 graphics capability React 상태 |
 
 ## API와 Infrastructure modules
 

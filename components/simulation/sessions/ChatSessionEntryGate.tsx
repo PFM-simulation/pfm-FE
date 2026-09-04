@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Loader2, Plus } from 'lucide-react';
+import { Loader2, LogOut, Plus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
@@ -13,6 +13,7 @@ import {
   listChatSessions,
 } from '@/lib/api/chatSessions';
 import { normalizeApiError } from '@/lib/api/errors';
+import { logout } from '@/lib/auth';
 import { markNewEmptyChatSession } from '@/lib/newEmptyChatSessionMarker';
 
 type EntryState = 'loading' | 'empty' | 'error' | 'redirecting';
@@ -96,7 +97,17 @@ export function ChatSessionEntryGate() {
   }, [replace]);
 
   return (
-    <main className="pfm-app flex min-h-[calc(100dvh-3rem)] items-center justify-center bg-[var(--pfm-canvas,#edf2f7)] p-4 text-[var(--pfm-text,#132238)] sm:min-h-[calc(100dvh-3.5rem)]">
+    <main className="pfm-app relative flex min-h-dvh items-center justify-center bg-[var(--pfm-canvas,#edf2f7)] p-4 text-[var(--pfm-text,#132238)]">
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="absolute right-4 top-4 h-9 gap-1.5 rounded-[var(--pfm-radius-control,8px)] px-2 text-xs font-medium text-[var(--pfm-text-muted,#5d6b7c)] hover:bg-[var(--pfm-primary-soft,#e7f1fb)] hover:text-primary [@media(pointer:coarse)]:h-11"
+        onClick={() => void logout()}
+      >
+        <LogOut className="h-3.5 w-3.5" />
+        {t('logout')}
+      </Button>
       {entryState === 'empty' && (
         <div
           data-testid="chat-session-empty-state"

@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import {
   FileUp,
   Loader2,
@@ -10,9 +10,15 @@ import {
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+
+interface ParameterNavigationRenderProps {
+  collapsed: boolean;
+  onCollapsedChange: (collapsed: boolean) => void;
+}
 
 interface ParametersWorkbenchViewProps {
-  parameterNavigation: ReactNode;
+  parameterNavigation: (props: ParameterNavigationRenderProps) => ReactNode;
   parameterPanel: ReactNode;
   inputPayloadImportError: ReactNode;
   hasParameters: boolean;
@@ -42,13 +48,25 @@ export function ParametersWorkbenchView({
 }: ParametersWorkbenchViewProps) {
   const { t } = useOptionalLanguage();
   const inputPayloadFileRef = useRef<HTMLInputElement>(null);
+  const [isParameterNavigationCollapsed, setIsParameterNavigationCollapsed] = useState(false);
+
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#132238)]">
       <div className="min-h-0 flex-1 overflow-hidden">
         {hasParameters ? (
-          <div className="grid h-full min-h-0 min-w-0 grid-cols-[10rem_minmax(0,1fr)] bg-[var(--pfm-surface,#fff)] max-md:grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)]">
-            <aside className="min-h-0 overflow-hidden border-r border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] max-md:border-b max-md:border-r-0">
-              {parameterNavigation}
+          <div
+            className={cn(
+              'grid h-full min-h-0 min-w-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] bg-[var(--pfm-surface,#fff)] md:grid-rows-1',
+              isParameterNavigationCollapsed
+                ? 'md:grid-cols-[3.75rem_minmax(0,1fr)]'
+                : 'md:grid-cols-[9rem_minmax(0,1fr)]',
+            )}
+          >
+            <aside className="min-h-0 overflow-hidden border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] md:border-b-0 md:border-r">
+              {parameterNavigation({
+                collapsed: isParameterNavigationCollapsed,
+                onCollapsedChange: setIsParameterNavigationCollapsed,
+              })}
             </aside>
             <div className="min-h-0 min-w-0 overflow-x-hidden overflow-y-auto overscroll-y-contain">
               {parameterPanel}
