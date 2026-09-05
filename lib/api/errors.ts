@@ -6,6 +6,8 @@ export type ApiErrorCode =
   | 'NOT_FOUND'
   | 'VALIDATION_ERROR'
   | 'CONFLICT'
+  | 'LLM_JOB_TITLE_GENERATION_FAILED'
+  | 'LLM_JOB_TITLE_UNAVAILABLE'
   | 'UPSTREAM_LAB_ERROR'
   | 'UPSTREAM_LAB_CONTRACT_ERROR'
   | 'UPSTREAM_NOT_FOUND'
@@ -14,7 +16,7 @@ export type ApiErrorCode =
   | 'UPSTREAM_MESSAGE_FORMAT_ERROR'
   | 'UPSTREAM_MESSAGE_CONTRACT_ERROR'
   | 'LAB_PARAMETER_DICTIONARY_UNAVAILABLE'
-  | 'LEGACY_PARAMETER_MIGRATION_BLOCKED'
+  | 'LEGACY_PARAMETER_MIGRATION_CONFLICT'
   | 'LEGACY_PARAMETER_MIGRATION_FAILED'
   | 'LAB_JOB_ID_REQUIRED'
   | 'SIMULATION_LOG_UPSTREAM_ERROR'
@@ -91,6 +93,8 @@ const ERROR_TITLES: Record<string, string> = {
   NOT_FOUND: '대상을 찾을 수 없습니다',
   VALIDATION_ERROR: '요청 입력값을 확인해 주세요',
   CONFLICT: '현재 상태에서는 수행할 수 없습니다',
+  LLM_JOB_TITLE_GENERATION_FAILED: '자동 실행 제목을 생성하지 못했습니다',
+  LLM_JOB_TITLE_UNAVAILABLE: '자동 실행 제목 서비스에 연결할 수 없습니다',
   UPSTREAM_LAB_ERROR: '랩서버 요청에 실패했습니다',
   UPSTREAM_NOT_FOUND: '랩서버 스트림을 찾을 수 없습니다',
   UPSTREAM_EARLY_CLOSE: '랩서버 스트림 연결이 중단되었습니다',
@@ -116,7 +120,7 @@ const ERROR_TITLES: Record<string, string> = {
   LAB_SIMULATION_INPUT_CONVERSION_UNAVAILABLE: '입력 파일 변환 서비스에 연결할 수 없습니다',
   UPSTREAM_LAB_CONTRACT_ERROR: '입력 파일 변환 결과를 확인할 수 없습니다',
   LAB_PARAMETER_DICTIONARY_UNAVAILABLE: '파라미터 사전을 불러올 수 없습니다',
-  LEGACY_PARAMETER_MIGRATION_BLOCKED: '현재 실행 상태에서는 파라미터를 변환할 수 없습니다',
+  LEGACY_PARAMETER_MIGRATION_CONFLICT: '파라미터 변경 상태가 충돌했습니다',
   LEGACY_PARAMETER_MIGRATION_FAILED: '기존 파라미터를 안전하게 변환하지 못했습니다',
   LAB_JOB_ID_REQUIRED: '랩서버 작업 식별자가 없습니다',
   SIMULATION_LOG_UPSTREAM_ERROR: '랩서버 로그를 불러오지 못했습니다',
@@ -210,12 +214,14 @@ function getCategory(code: string, status?: number): ApiErrorCategory {
   ) return 'validation';
   if (
     code === 'CONFLICT'
-    || code === 'LEGACY_PARAMETER_MIGRATION_BLOCKED'
+    || code === 'LEGACY_PARAMETER_MIGRATION_CONFLICT'
     || code === 'LAB_JOB_ID_REQUIRED'
     || status === 409
   ) return 'conflict';
   if (
     code === 'UPSTREAM_LAB_ERROR'
+    || code === 'LLM_JOB_TITLE_GENERATION_FAILED'
+    || code === 'LLM_JOB_TITLE_UNAVAILABLE'
     || code === 'UPSTREAM_NOT_FOUND'
     || code === 'UPSTREAM_EARLY_CLOSE'
     || code === 'UPSTREAM_UNAVAILABLE'

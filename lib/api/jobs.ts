@@ -20,10 +20,16 @@ export type {
 } from './sharedTypes';
 
 export interface SubmitSimulationJobBody {
-  title: string;
+  /** Required for manual submit and omitted for server-generated automatic titles. */
+  title?: string | null;
   description?: string | null;
   mpiNodes?: string[];
   tdbFile?: string | null;
+}
+
+export interface SubmitSimulationJobOptions {
+  /** Generates the Job title from the canonical submit parameters before Job creation. */
+  autoSubmit?: boolean;
 }
 
 export interface UpdateJobTitleBody {
@@ -393,17 +399,27 @@ function parseJobLogUpdateResponse(payload: unknown): JobLogUpdateResponse {
 export function submitSimulationJob(
   simulationId: string,
   body: SubmitSimulationJobBody,
+  options: SubmitSimulationJobOptions = {},
 ): Promise<SubmitSimulationJobResponse> {
-  const title = body.title.trim();
+  const autoSubmit = options.autoSubmit === true;
+  const title = typeof body.title === 'string' ? body.title.trim() : '';
+  if (!autoSubmit && title.length === 0) {
+    throw new RangeError('Manual Job submission requires a non-empty title.');
+  }
   // description 은 null 허용 계약이다 — null 이 들어오면 trim 없이 null 그대로 전송한다.
   const normalizedDescription = typeof body.description === 'string'
     ? body.description.trim()
     : body.description;
 
-  return apiRequest<SubmitSimulationJobResponse>(`/api/v1/simulations/${encodePathSegment(simulationId)}/jobs`, {
+  const path = withQuery(
+    `/api/v1/simulations/${encodePathSegment(simulationId)}/jobs`,
+    { autoSubmit: autoSubmit ? true : undefined },
+  );
+
+  return apiRequest<SubmitSimulationJobResponse>(path, {
     method: 'POST',
     body: JSON.stringify({
-      title,
+      ...(!autoSubmit ? { title } : {}),
       ...(body.description !== undefined
         ? { description: normalizedDescription === '' ? null : normalizedDescription }
         : {}),

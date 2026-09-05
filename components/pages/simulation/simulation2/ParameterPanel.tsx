@@ -59,6 +59,7 @@ import {
 import type { WeightFractionValidationError } from './parameterNumericDraft';
 import { ParameterListFieldEditor } from './ParameterListFieldEditor';
 import { ParameterProfilePanel } from './ParameterProfilePanel';
+import { ParameterReviewButton } from './ParameterReviewButton';
 import { PeriodicTableCompositionEditor } from './PeriodicTableCompositionEditor';
 import {
   getParameterSectionPanelId,
@@ -161,8 +162,9 @@ interface ParameterPanelProps {
   autoFocusFirstParameter?: boolean;
   /** 저장된 snapshot과 비교한 변경 여부를 편집 상태 배지로 표시한다. */
   hasUnsavedChanges: boolean;
-  /** 이번 LLM 응답에서 non-null 값이 새로 반영되거나 변경된 canonical identity. */
-  llmHighlightedParameterInputNames?: ReadonlySet<string>;
+  /** API가 AI 생성 또는 검토 필요 상태로 표시한 canonical identity. */
+  reviewRequiredParameterInputNames?: ReadonlySet<string>;
+  reviewPendingInputName?: string | null;
   /** 상위 workflow가 계산한 조성 validation 결과. 편집 필드의 오류 표시에만 사용한다. */
   compositionValidationError: WeightFractionValidationError | null;
   validationErrorDetails: WorkflowState['errorDetails'] | null;
@@ -185,6 +187,7 @@ interface ParameterPanelProps {
     parameterName: string,
     values: (string | null)[],
   ) => void;
+  onConfirmParameterReview: (inputName: string) => void | Promise<void>;
 }
 
 export function ParameterPanel({
@@ -204,7 +207,8 @@ export function ParameterPanel({
   isBlankTemplateSelected = false,
   autoFocusFirstParameter = false,
   hasUnsavedChanges,
-  llmHighlightedParameterInputNames,
+  reviewRequiredParameterInputNames,
+  reviewPendingInputName = null,
   compositionValidationError,
   validationErrorDetails,
   inputPayloadImportResult = null,
@@ -219,9 +223,11 @@ export function ParameterPanel({
   onImportInputPayloadFile,
   onParameterValueChange,
   onParameterListValueChange,
+  onConfirmParameterReview,
 }: ParameterPanelProps) {
   const { language, t } = useOptionalLanguage();
-  const llmUpdatedLabel = t('simulation2.parameters.llmUpdated');
+  const reviewConfirmationLabel = t('simulation2.parameters.confirmAiReview');
+  const reviewConfirmationPendingLabel = t('simulation2.parameters.confirmingAiReview');
   const fieldIdPrefix = parameterSectionIdPrefix;
   const inputPayloadFileRef = useRef<HTMLInputElement>(null);
   const lastAutoFocusedTemplateRef = useRef<string | null>(null);
@@ -727,8 +733,10 @@ export function ParameterPanel({
                         )}
                         parameterDefaults={parameterDefaults}
                         language={language}
-                        llmHighlightedParameterInputNames={llmHighlightedParameterInputNames}
-                        llmUpdatedLabel={llmUpdatedLabel}
+                        reviewRequiredParameterInputNames={reviewRequiredParameterInputNames}
+                        reviewConfirmationLabel={reviewConfirmationLabel}
+                        reviewConfirmationPendingLabel={reviewConfirmationPendingLabel}
+                        reviewPendingInputName={reviewPendingInputName}
                         disabled={isLoading}
                         invalidParameterIndexes={validationParameterIndexes}
                         compositionValidationError={compositionValidationError}
@@ -741,6 +749,7 @@ export function ParameterPanel({
                         }}
                         onParameterValueChange={onParameterValueChange}
                         onParameterListValueChange={onParameterListValueChange}
+                        onConfirmParameterReview={onConfirmParameterReview}
                       />
                     ) : (
                       <>
@@ -784,7 +793,7 @@ export function ParameterPanel({
                               validationErrors,
                               originalIndex,
                             ),
-                            isLlmUpdated: llmHighlightedParameterInputNames?.has(
+                            isReviewRequired: reviewRequiredParameterInputNames?.has(
                               parameter.inputName,
                             ) ?? false,
                           }));
@@ -800,11 +809,14 @@ export function ParameterPanel({
                               language={language}
                               disabled={isLoading}
                               fallbackValidationMessage={validationUserMessage}
-                              llmUpdatedLabel={llmUpdatedLabel}
+                              reviewConfirmationLabel={reviewConfirmationLabel}
+                              reviewConfirmationPendingLabel={reviewConfirmationPendingLabel}
+                              reviewPendingInputName={reviewPendingInputName}
                               onValuesChange={values => onParameterListValueChange(
                                 parameterNameGroup.parameterName,
                                 values,
                               )}
+                              onConfirmReview={onConfirmParameterReview}
                               onFirstInputRef={focusFirstParameterForTemplate}
                             />
                           );
@@ -838,7 +850,7 @@ export function ParameterPanel({
                           language,
                         );
                         const effectiveSelectValue = parameter.value ?? defaultValue ?? '';
-                        const isLlmUpdated = llmHighlightedParameterInputNames?.has(
+                        const isReviewRequired = reviewRequiredParameterInputNames?.has(
                           parameter.inputName,
                         ) ?? false;
                         const fieldDescriptionIds = isBackendInvalid
@@ -850,7 +862,7 @@ export function ParameterPanel({
                             key={parameterNameGroup.parameterName}
                             className={styles.catalogParameterField}
                             data-field-size={fieldSize}
-                            data-llm-updated={isLlmUpdated || undefined}
+                            data-review-required={isReviewRequired || undefined}
                             style={fieldWidthStyle}
                           >
                             <Label
@@ -861,88 +873,102 @@ export function ParameterPanel({
                               <span className={styles.parameterFieldLabelText}>
                                 {parameterNameGroup.parameterName}
                               </span>
-                              {isLlmUpdated ? (
-                                <span className={styles.llmUpdateBadge}>{llmUpdatedLabel}</span>
-                              ) : null}
                             </Label>
-                            {toggleState ? (
-                              <div className={styles.checkboxParameterControl}>
-                                <Checkbox
-                                  id={inputId}
+                            <div className={styles.parameterControlRow}>
+                              {toggleState ? (
+                                <div className={styles.checkboxParameterControl}>
+                                  <Checkbox
+                                    id={inputId}
+                                    name={`parameters.${originalIndex}.value`}
+                                    className={cn(
+                                      'h-5 w-5',
+                                      isReviewRequired && styles.aiReviewControl,
+                                    )}
+                                    disabled={isLoading}
+                                    checked={toggleState.isChecked}
+                                    aria-invalid={isBackendInvalid || undefined}
+                                    aria-describedby={fieldDescriptionIds}
+                                    onCheckedChange={checked => onParameterValueChange(
+                                      parameter.parameterName,
+                                      parameter.occurrence,
+                                      checked === true
+                                        ? toggleState.checkedValue
+                                        : toggleState.uncheckedValue,
+                                    )}
+                                  />
+                                  <Label htmlFor={inputId} className="cursor-pointer text-xs font-semibold">
+                                    {toggleState.isChecked ? 'ON' : 'OFF'}
+                                  </Label>
+                                </div>
+                              ) : selectOptions ? (
+                                <Select
                                   name={`parameters.${originalIndex}.value`}
-                                  className="h-5 w-5"
+                                  value={effectiveSelectValue}
                                   disabled={isLoading}
-                                  checked={toggleState.isChecked}
-                                  aria-invalid={isBackendInvalid || undefined}
-                                  aria-describedby={fieldDescriptionIds}
-                                  onCheckedChange={checked => onParameterValueChange(
+                                  onValueChange={value => onParameterValueChange(
                                     parameter.parameterName,
                                     parameter.occurrence,
-                                    checked === true
-                                      ? toggleState.checkedValue
-                                      : toggleState.uncheckedValue,
+                                    value,
                                   )}
-                                />
-                                <Label htmlFor={inputId} className="cursor-pointer text-xs font-semibold">
-                                  {toggleState.isChecked ? 'ON' : 'OFF'}
-                                </Label>
-                              </div>
-                            ) : selectOptions ? (
-                              <Select
-                                name={`parameters.${originalIndex}.value`}
-                                value={effectiveSelectValue}
-                                disabled={isLoading}
-                                onValueChange={value => onParameterValueChange(
-                                  parameter.parameterName,
-                                  parameter.occurrence,
-                                  value,
-                                )}
-                              >
-                                <SelectTrigger
+                                >
+                                  <SelectTrigger
+                                    id={inputId}
+                                    aria-invalid={isBackendInvalid || undefined}
+                                    aria-describedby={fieldDescriptionIds}
+                                    className={cn(
+                                      'h-8 px-2.5 text-[0.8125rem] [@media(pointer:coarse)]:h-11',
+                                      isReviewRequired && styles.aiReviewControl,
+                                      isBackendInvalid && 'border-destructive focus:ring-destructive',
+                                    )}
+                                  >
+                                    <SelectValue placeholder={showDefaultHint ? defaultValue : undefined} />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {selectOptions.map(option => (
+                                      <SelectItem key={option.value} value={option.value}>
+                                        {option.label}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              ) : (
+                                <Input
                                   id={inputId}
+                                  name={`parameters.${originalIndex}.value`}
+                                  type="text"
+                                  inputMode="text"
+                                  disabled={isLoading}
+                                  value={parameter.value ?? ''}
+                                  placeholder={showDefaultHint ? defaultValue : undefined}
+                                  onChange={event => onParameterValueChange(
+                                    parameter.parameterName,
+                                    parameter.occurrence,
+                                    event.target.value === '' ? null : event.target.value,
+                                  )}
+                                  ref={element => focusFirstParameterForTemplate(
+                                    element,
+                                    originalIndex,
+                                  )}
                                   aria-invalid={isBackendInvalid || undefined}
                                   aria-describedby={fieldDescriptionIds}
                                   className={cn(
                                     'h-8 px-2.5 text-[0.8125rem] [@media(pointer:coarse)]:h-11',
-                                    isBackendInvalid && 'border-destructive focus:ring-destructive',
+                                    isReviewRequired && styles.aiReviewControl,
+                                    isBackendInvalid && 'border-destructive focus-visible:ring-destructive',
                                   )}
-                                >
-                                  <SelectValue placeholder={showDefaultHint ? defaultValue : undefined} />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {selectOptions.map(option => (
-                                    <SelectItem key={option.value} value={option.value}>
-                                      {option.label}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            ) : (
-                              <Input
-                                id={inputId}
-                                name={`parameters.${originalIndex}.value`}
-                                type="text"
-                                inputMode="text"
-                                disabled={isLoading}
-                                value={parameter.value ?? ''}
-                                placeholder={showDefaultHint ? defaultValue : undefined}
-                                onChange={event => onParameterValueChange(
-                                  parameter.parameterName,
-                                  parameter.occurrence,
-                                  event.target.value === '' ? null : event.target.value,
-                                )}
-                                ref={element => focusFirstParameterForTemplate(
-                                  element,
-                                  originalIndex,
-                                )}
-                                aria-invalid={isBackendInvalid || undefined}
-                                aria-describedby={fieldDescriptionIds}
-                                className={cn(
-                                  'h-8 px-2.5 text-[0.8125rem] [@media(pointer:coarse)]:h-11',
-                                  isBackendInvalid && 'border-destructive focus-visible:ring-destructive',
-                                )}
-                              />
-                            )}
+                                />
+                              )}
+                              {isReviewRequired ? (
+                                <ParameterReviewButton
+                                  disabled={isLoading}
+                                  inputName={parameter.inputName}
+                                  isPending={reviewPendingInputName === parameter.inputName}
+                                  label={reviewConfirmationLabel}
+                                  pendingLabel={reviewConfirmationPendingLabel}
+                                  onConfirm={onConfirmParameterReview}
+                                />
+                              ) : null}
+                            </div>
                             <p
                               id={dtoInputNameId}
                               className={styles.parameterIdentityMeta}
