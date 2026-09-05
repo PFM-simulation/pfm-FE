@@ -64,6 +64,7 @@ const WORKBENCH_PANEL_WIDTH_KEYBOARD_STEP = 24;
 const MIN_WORKBENCH_HEIGHT = 480;
 const WORKBENCH_HEIGHT_KEYBOARD_STEP = 48;
 const COMPACT_WORKBENCH_MEDIA_QUERY = '(max-width: 1279px)';
+const WORKSPACE_HOVER_MEDIA_QUERY = '(any-hover: hover) and (any-pointer: fine)';
 
 function getGlobalHeaderBoundary(): HTMLElement | null {
   const siteHeader = document.querySelector<HTMLElement>('[data-site-header="true"]');
@@ -184,13 +185,15 @@ export function PfmWorkbenchLayout({
   const [renderedWorkbenchHeight, setRenderedWorkbenchHeight] = useState(0);
   const [renderedGridWidth, setRenderedGridWidth] = useState(0);
   const [isCompactLayout, setIsCompactLayout] = useState(false);
+  const [supportsWorkspaceHover, setSupportsWorkspaceHover] = useState(false);
   const [isLayoutReady, setIsLayoutReady] = useState(false);
   const [isWorkbenchFullscreen, setIsWorkbenchFullscreen] = useState(false);
   const [compactSidebarToggleAnchor, setCompactSidebarToggleAnchor] = useState<CompactSidebarToggleAnchor | null>(null);
   contextWidthRef.current = contextWidth;
   mainStageSnapOwnerRef.current = mainStageSnapOwner;
   const isContextPanelOpen = contextPanelEnabled && isContextOpen;
-  const isCompactDrawerOpen = isCompactLayout && (isSidebarOpen || isContextPanelOpen);
+  const isSidebarModal = isCompactLayout && isSidebarOpen && isSidebarManuallyOpened;
+  const isCompactDrawerOpen = isSidebarModal || (isCompactLayout && isContextPanelOpen);
   const isMainStageSnapped = !isCompactLayout
     && mainStageSnapOwner !== null
     && (mainStageSnapOwner !== 'context' || isContextPanelOpen);
@@ -221,8 +224,8 @@ export function PfmWorkbenchLayout({
   }, [contextPanelEnabled, isCompactLayout, isContextOpen]);
   const assignSidebarCloseRef = useCallback((node: HTMLButtonElement | null) => {
     sidebarCloseRef.current = node;
-    if (node && isCompactLayout && isLayoutReady && isSidebarOpen) node.focus();
-  }, [isCompactLayout, isLayoutReady, isSidebarOpen]);
+    if (node && isSidebarModal && isLayoutReady) node.focus();
+  }, [isLayoutReady, isSidebarModal]);
   const assignContextCloseRef = useCallback((node: HTMLButtonElement | null) => {
     contextCloseRef.current = node;
     if (node && isCompactLayout && isLayoutReady && isContextOpen) node.focus();
@@ -1000,7 +1003,7 @@ export function PfmWorkbenchLayout({
   }, [isCompactDrawerOpen, isLayoutReady]);
 
   useEffect(() => {
-    if (!isCompactLayout || !isLayoutReady || !isSidebarOpen) return undefined;
+    if (!isSidebarModal || !isLayoutReady) return undefined;
 
     let animationFrame: number | null = null;
     const scheduleAnchorSync = () => {
@@ -1020,7 +1023,7 @@ export function PfmWorkbenchLayout({
       window.removeEventListener('resize', scheduleAnchorSync);
       window.visualViewport?.removeEventListener('resize', scheduleAnchorSync);
     };
-  }, [captureCompactSidebarToggleAnchor, isCompactLayout, isLayoutReady, isSidebarOpen]);
+  }, [captureCompactSidebarToggleAnchor, isLayoutReady, isSidebarModal]);
 
   useEffect(() => {
     const appHeader = getGlobalHeaderBoundary();
@@ -1188,11 +1191,11 @@ export function PfmWorkbenchLayout({
     if (!isCompactLayout || !isLayoutReady) return;
 
     let focusTimer: number | null = null;
-    if (isSidebarOpen && !previousSidebarOpenRef.current) {
+    if (isSidebarModal && !previousSidebarOpenRef.current) {
       focusTimer = window.setTimeout(() => {
         if (sidebarPanelRef.current?.dataset.open === 'true') sidebarCloseRef.current?.focus();
       }, 220);
-    } else if (!isSidebarOpen && previousSidebarOpenRef.current) {
+    } else if (!isSidebarModal && previousSidebarOpenRef.current) {
       if (focusWorkspaceAfterSidebarSelectionRef.current) {
         focusWorkspaceAfterSidebarSelectionRef.current = false;
         focusActiveWorkbenchTab();
@@ -1200,12 +1203,12 @@ export function PfmWorkbenchLayout({
         sidebarTriggerRef.current?.focus();
       }
     }
-    previousSidebarOpenRef.current = isSidebarOpen;
+    previousSidebarOpenRef.current = isSidebarModal;
 
     return () => {
       if (focusTimer !== null) window.clearTimeout(focusTimer);
     };
-  }, [focusActiveWorkbenchTab, isCompactLayout, isLayoutReady, isSidebarOpen]);
+  }, [focusActiveWorkbenchTab, isCompactLayout, isLayoutReady, isSidebarModal]);
 
   useEffect(() => {
     if (previousSidebarSelectionSignalRef.current === sidebarSelectionSignal) return;
@@ -1213,8 +1216,8 @@ export function PfmWorkbenchLayout({
     if (!isLayoutReady || !isSidebarOpen) return;
     if (!isCompactLayout && isSidebarManuallyOpened) return;
 
-    focusWorkspaceAfterSidebarSelectionRef.current = isCompactLayout;
-    if (!isCompactLayout && sidebarPanelRef.current?.contains(document.activeElement)) {
+    focusWorkspaceAfterSidebarSelectionRef.current = isSidebarModal;
+    if (!isSidebarModal && sidebarPanelRef.current?.contains(document.activeElement)) {
       focusActiveWorkbenchTab();
     }
     setIsSidebarOpen(false);
@@ -1223,6 +1226,7 @@ export function PfmWorkbenchLayout({
     isCompactLayout,
     isLayoutReady,
     isSidebarManuallyOpened,
+    isSidebarModal,
     isSidebarOpen,
     sidebarSelectionSignal,
   ]);
@@ -1254,11 +1258,9 @@ export function PfmWorkbenchLayout({
 
     if (isCompactLayout) {
       setIsContextOpen(false);
-      setIsSidebarManuallyOpened(false);
       captureCompactSidebarToggleAnchor();
-    } else {
-      setIsSidebarManuallyOpened(true);
     }
+    setIsSidebarManuallyOpened(true);
     setIsSidebarOpen(true);
   }, [
     captureCompactSidebarToggleAnchor,
@@ -1266,21 +1268,34 @@ export function PfmWorkbenchLayout({
     isSidebarOpen,
   ]);
 
+  // Hover capability is independent of the compact drawer's viewport breakpoint.
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const mediaQuery = window.matchMedia(WORKSPACE_HOVER_MEDIA_QUERY);
+    const syncHoverCapability = () => setSupportsWorkspaceHover(mediaQuery.matches);
+    syncHoverCapability();
+    mediaQuery.addEventListener('change', syncHoverCapability);
+    return () => mediaQuery.removeEventListener('change', syncHoverCapability);
+  }, []);
+
   const handleEdgeRevealPointerEnter = useCallback((event: PointerEvent<HTMLDivElement>) => {
     if (
       !sidebarEdgeRevealEnabled
+      || !supportsWorkspaceHover
       || event.pointerType !== 'mouse'
-      || isCompactLayout
+      || event.buttons !== 0
+      || isCompactDrawerOpen
+      || isMainStageSnapped
       || isSidebarOpen
     ) return;
 
     setIsSidebarManuallyOpened(false);
     setIsSidebarOpen(true);
-  }, [isCompactLayout, isSidebarOpen, sidebarEdgeRevealEnabled]);
+  }, [isCompactDrawerOpen, isMainStageSnapped, isSidebarOpen, sidebarEdgeRevealEnabled, supportsWorkspaceHover]);
 
   useEffect(() => {
     if (
-      sidebarEdgeRevealEnabled
+      (sidebarEdgeRevealEnabled && supportsWorkspaceHover)
       || !isSidebarOpen
       || isSidebarManuallyOpened
     ) return;
@@ -1289,12 +1304,11 @@ export function PfmWorkbenchLayout({
       sidebarTriggerRef.current?.focus();
     }
     setIsSidebarOpen(false);
-  }, [isSidebarManuallyOpened, isSidebarOpen, sidebarEdgeRevealEnabled]);
+  }, [isSidebarManuallyOpened, isSidebarOpen, sidebarEdgeRevealEnabled, supportsWorkspaceHover]);
 
   const handleMainStagePointerEnter = useCallback((event: PointerEvent<HTMLElement>) => {
     if (
       event.pointerType !== 'mouse'
-      || isCompactLayout
       || !isSidebarOpen
       || isSidebarManuallyOpened
     ) return;
@@ -1303,7 +1317,7 @@ export function PfmWorkbenchLayout({
       sidebarTriggerRef.current?.focus();
     }
     setIsSidebarOpen(false);
-  }, [isCompactLayout, isSidebarManuallyOpened, isSidebarOpen]);
+  }, [isSidebarManuallyOpened, isSidebarOpen]);
 
   const toggleContextPanel = useCallback(() => {
     const nextContextOpen = !isContextOpen;
@@ -1376,14 +1390,14 @@ export function PfmWorkbenchLayout({
       if (panel === 'sidebar') {
         setIsSidebarOpen(false);
         setIsSidebarManuallyOpened(false);
-        if (!isCompactLayout) sidebarTriggerRef.current?.focus();
+        if (!isSidebarModal) sidebarTriggerRef.current?.focus();
       } else if (isCompactLayout) {
         setIsContextOpen(false);
       }
       return;
     }
 
-    if (!isCompactLayout) return;
+    if (!isCompactLayout || (panel === 'sidebar' && !isSidebarModal)) return;
 
     if (event.key !== 'Tab') return;
 
@@ -1403,7 +1417,7 @@ export function PfmWorkbenchLayout({
       event.preventDefault();
       firstElement.focus();
     }
-  }, [isCompactLayout]);
+  }, [isCompactLayout, isSidebarModal]);
 
   const workbenchVariables = useMemo(() => ({
     '--pfm-workbench-height': workbenchHeight === null ? null : `${workbenchHeight}px`,
@@ -1414,13 +1428,13 @@ export function PfmWorkbenchLayout({
   useApplyCssVariables(workbenchSectionRef, workbenchVariables);
 
   const compactSidebarToggleStyle = useMemo<CSSProperties | undefined>(() => {
-    if (!isCompactLayout || !compactSidebarToggleAnchor) return undefined;
+    if (!isSidebarModal || !compactSidebarToggleAnchor) return undefined;
     return {
       position: 'absolute',
       insetInlineStart: compactSidebarToggleAnchor.insetInlineStart,
       insetBlockStart: compactSidebarToggleAnchor.insetBlockStart,
     };
-  }, [compactSidebarToggleAnchor, isCompactLayout]);
+  }, [compactSidebarToggleAnchor, isSidebarModal]);
 
   return (
     <section
@@ -1449,12 +1463,13 @@ export function PfmWorkbenchLayout({
             data-fullscreen={isWorkbenchFullscreen ? 'true' : 'false'}
             data-drawer-open={isCompactDrawerOpen ? 'true' : 'false'}
             data-main-stage-snapped={isMainStageSnapped ? 'true' : 'false'}
-            data-sidebar-edge-open={isSidebarOpen && !isSidebarManuallyOpened && !isCompactLayout ? 'true' : 'false'}
+            data-sidebar-edge-open={isSidebarOpen && !isSidebarManuallyOpened ? 'true' : 'false'}
           >
             {sidebarEdgeRevealEnabled && (
               <div
                 aria-hidden="true"
                 className={styles.edgeRevealZone}
+                data-pfm-workspace-edge="true"
                 onPointerEnter={handleEdgeRevealPointerEnter}
               />
             )}
@@ -1474,9 +1489,10 @@ export function PfmWorkbenchLayout({
               ref={sidebarPanelRef}
               className={cn(styles.sidePanel, styles.leftPanel)}
               data-open={isSidebarOpen ? 'true' : 'false'}
+              data-hover-preview={supportsWorkspaceHover && !isSidebarManuallyOpened ? 'true' : 'false'}
               data-layout-ready={isLayoutReady ? 'true' : 'false'}
-              role={isCompactLayout && isSidebarOpen ? 'dialog' : undefined}
-              aria-modal={isCompactLayout && isSidebarOpen ? true : undefined}
+              role={isSidebarModal ? 'dialog' : undefined}
+              aria-modal={isSidebarModal ? true : undefined}
               aria-label={t('simulation2.sidebar.workspace')}
               aria-hidden={!isSidebarOpen ? true : undefined}
               tabIndex={-1}
@@ -1485,8 +1501,7 @@ export function PfmWorkbenchLayout({
                 if (
                   event.target === event.currentTarget
                   && event.propertyName === 'transform'
-                  && isCompactLayout
-                  && isSidebarOpen
+                  && isSidebarModal
                 ) sidebarCloseRef.current?.focus();
               }}
             >

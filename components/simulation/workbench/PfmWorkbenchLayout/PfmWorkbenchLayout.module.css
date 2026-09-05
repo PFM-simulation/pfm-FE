@@ -570,9 +570,27 @@
   }
 }
 
-@media (min-width: 1280px) and (pointer: fine) {
+@media (any-hover: hover) and (any-pointer: fine) {
   .edgeRevealZone {
     display: block;
+  }
+
+  /* A hover preview stays inside the workbench and never becomes a modal drawer. */
+  .leftPanel[data-hover-preview='true'] {
+    position: absolute;
+    z-index: 35;
+    inset: 0 auto 0 0;
+    width: min(var(--pfm-workspace-overlay-width, 336px), calc(100% - 44px));
+    max-width: 512px;
+    height: 100%;
+    padding-bottom: 0;
+    border-top: 0;
+    border-right: 1px solid var(--pfm-border, #d9e2ec);
+    transform: translateX(-102%);
+  }
+
+  .leftPanel[data-hover-preview='true'][data-open='true'][data-layout-ready='true'] {
+    transform: translateX(0);
   }
 }
 

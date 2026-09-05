@@ -98,7 +98,7 @@
 .guideCard {
   position: absolute;
   z-index: 90;
-  width: min(390px, calc(100% - 32px));
+  width: min(546px, calc(100% - 32px));
   max-height: calc(100% - 48px);
   padding: 14px 16px;
   overflow: auto;
@@ -162,8 +162,8 @@
 
 .guideBody {
   margin-top: 5px;
-  color: var(--pfm-text-muted, #4f6074);
-  font-size: 11px;
+  color: #374151;
+  font-size: 14px;
   line-height: 1.55;
 }
 
@@ -171,27 +171,27 @@
   margin-top: 9px;
   padding: 9px 10px;
   border-left: 3px solid #7cb0df;
-  color: var(--pfm-text-muted, #44546a);
+  color: #374151;
   background: #f5f9fd;
-  font-size: 10px;
+  font-size: 13px;
   line-height: 1.45;
 }
 
-.guideDetails strong { color: var(--pfm-text, #24364d); }
+.guideDetails strong { color: #1f2937; }
 .guideDetails ul { margin: 5px 0 0; padding-left: 15px; }
 .guideDetails li + li { margin-top: 3px; }
 
 .guideSafety {
   margin-top: 8px;
   color: var(--pfm-status-warning, #7c4a03);
-  font-size: 9px;
+  font-size: 12px;
   line-height: 1.45;
 }
 
 .guideHint {
   margin-top: 7px;
   color: var(--pfm-primary, #07539a);
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 700;
 }
 
@@ -215,7 +215,7 @@
 @media (max-width: 720px) {
   .dialogHeader { padding-left: 12px; gap: 8px; }
   .practiceBadge { display: none; }
-  .guideCard { width: min(350px, calc(100% - 24px)); max-height: calc(100% - 32px); }
+  .guideCard { width: min(490px, calc(100% - 24px)); max-height: calc(100% - 32px); }
   .guideLeft { left: 12px; }
   .guideRight { right: 12px; }
   .guideTop { top: 12px; }

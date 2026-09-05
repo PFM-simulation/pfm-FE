@@ -198,6 +198,15 @@ Terminal status를 관찰한 뒤 늦게 도착한 non-terminal snapshot은 무�
 
 인물 입력값은 한 번만 저장하며 EN/KO별 복제 field를 만들지 않는다. `LanguageProvider`의 `en|ko` 상태는 navigation, section, category, loading/error/empty, 관리자 form label에만 적용한다. 교수·명예교수 page form은 로드한 원본 JSON을 form state로 유지해 이 UI가 알지 못하는 field를 저장 시 보존한다. 졸업생 사진을 교체하면 `image_asset_ids=[선택 ID]`, 제거하면 빈 배열을 mutation body에 넣는다.
 
+### 전위 전환 작업과 Workspace preview
+
+- VTK pointer/gesture 상태는 scene-local 비영속 상태다. 전위 필드 전환·원래 필드 복귀 전에 진행 중 camera gesture와 native pointer cache/capture를 정리한다. 포인터 캡처 상실, 창 focus 상실, document hidden에서도 같은 정리를 수행하며 다음 입력은 새 gesture로 시작한다. 2D lock은 Desktop control 가시성과 독립적이고 mouse/touch/pen의 단일 drag에 동일하게 적용한다.
+
+- `useElectricPotentialConversion`의 `isRunning`과 active request ref는 cache lookup부터 분석 완료까지 하나의 선택(`paneIndex`, `resultId`, `timestep`)을 소유한다. 첫 await 전에 ref를 설정하며 동시 클릭을 거절한다.
+- `ElectricPotentialConversionEvent.status`는 `processing`(캐시 미적중 후 분석), `completed`(현재 분석 완료), `idle`(분석 실패·취소), `activate-cached`(완료 캐시 활성화), `restore`(원래 필드 복귀)다. Cache lookup 중 spinner는 hook의 로컬 상태이며 서버 Job 상태를 뜻하지 않는다.
+- 캐시 실패는 기존 서버 조회/생성 경로로 처리한다. 선택 변경·unmount는 active request를 폐기하고 분석 AbortSignal을 취소하며, 취소할 수 없는 공유 캐시 읽기의 늦은 결과는 적용하지 않는다. 이전 작업의 종료는 새 작업의 ref나 isRunning을 변경하지 않는다. 진행 상태는 저장하지 않는다.
+- Workspace는 `isSidebarOpen`과 `isSidebarManuallyOpened`로 자동 preview와 클릭 열기를 구분한다. `supportsWorkspaceHover`는 media query의 hover/fine-pointer capability이고 viewport 폭과 독립적이다. Compact modal 조건은 `isCompactLayout && isSidebarOpen && isSidebarManuallyOpened`이며 자동 preview에는 modal focus·inert를 적용하지 않는다.
+
 ## 상태 전이
 
 ### 인증 session

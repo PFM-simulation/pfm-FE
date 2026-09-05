@@ -3901,9 +3901,7 @@ export function VtkResultViewer({
                 ? mouseInteractionModeRef.current
                 : 'rotate'
             ),
-            is2dViewLocked: () => (
-              desktopMouseControlsEnabledRef.current && lock2dViewRef.current
-            ),
+            is2dViewLocked: () => lock2dViewRef.current,
           },
         );
         const initialScalarBarViewport = resizeVtkRenderSurface(
