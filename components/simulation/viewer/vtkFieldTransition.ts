@@ -1,4 +1,5 @@
 export interface VtkFieldTransitionScene<TActor> {
+  interactionController: { reset: () => void };
   actor: TActor;
   actorAdded: boolean;
   profileLineActor: TActor;
@@ -13,11 +14,13 @@ export interface VtkFieldTransitionScene<TActor> {
   };
 }
 
+/** Ends input against the old field before detaching its actors, including cached field swaps. */
 export function detachStaleFieldActors<TActor>(
   scene: VtkFieldTransitionScene<TActor> | null,
 ): boolean {
   if (!scene) return false;
 
+  scene.interactionController.reset();
   const renderer = scene.genericRenderWindow.getRenderer();
   let detached = false;
   if (scene.actorAdded) {

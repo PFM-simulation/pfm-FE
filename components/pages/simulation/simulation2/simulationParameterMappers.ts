@@ -1,12 +1,13 @@
-import type {
-  ManualSimulationAlloyType,
-  ManualSimulationParameterValue,
-  ParameterGenerationStatus,
-  ReplaceManualSimulationParametersBody,
-  SimulationInputPayloadConversion,
-  SimulationInputPreviewBody,
-  SimulationInputTemplateDetail,
-  SimulationParameterDictionary,
+import {
+  SIMULATION_PARAMETER_GENERATION_STATUSES,
+  type ManualSimulationAlloyType,
+  type ManualSimulationParameterValue,
+  type ReplaceManualSimulationParametersBody,
+  type SimulationInputPayloadConversion,
+  type SimulationInputPreviewBody,
+  type SimulationInputTemplateDetail,
+  type SimulationParameterDictionary,
+  type SimulationParameterGenerationStatus,
 } from '@/lib/api/simulations';
 import type { SimulationParametersDto } from '@/lib/api/sharedTypes';
 
@@ -45,31 +46,27 @@ function hasExactKeys(value: Record<string, unknown>, expectedKeys: readonly str
     && expectedKeys.every(key => Object.prototype.hasOwnProperty.call(value, key));
 }
 
-type StoredCanonicalParameterValue = Omit<ManualSimulationParameterValue, 'actualInputName'> & {
+type EditableParameterSourceValue = Omit<ManualSimulationParameterValue, 'actualInputName'> & {
   actualInputName?: string;
-  /** Server-side provenance metadata. It is accepted on reads but never sent in edit requests. */
-  generationStatus?: ParameterGenerationStatus;
+  generationStatus?: SimulationParameterGenerationStatus;
 };
 
-const PARAMETER_GENERATION_STATUSES: readonly ParameterGenerationStatus[] = [
-  'REVIEW_REQUIRED',
-  'AI_GENERATED',
-  'UNCHANGED',
-  'USER_CREATED',
-];
+type StoredCanonicalParameterValue = EditableParameterSourceValue & {
+  generationStatus: SimulationParameterGenerationStatus;
+};
+
+const SIMULATION_PARAMETER_GENERATION_STATUS_SET = new Set<string>(
+  SIMULATION_PARAMETER_GENERATION_STATUSES,
+);
 
 function isStoredCanonicalParameterValue(
   value: unknown,
 ): value is StoredCanonicalParameterValue {
   if (!isRecord(value)) return false;
 
-  const expectedKeys = [
-    'inputName',
-    ...(value.actualInputName === undefined ? [] : ['actualInputName']),
-    'parameterLabel',
-    'value',
-    ...(value.generationStatus === undefined ? [] : ['generationStatus']),
-  ];
+  const expectedKeys = value.actualInputName === undefined
+    ? ['inputName', 'parameterLabel', 'value', 'generationStatus']
+    : ['inputName', 'actualInputName', 'parameterLabel', 'value', 'generationStatus'];
 
   return (
     hasExactKeys(value, expectedKeys)
@@ -85,12 +82,8 @@ function isStoredCanonicalParameterValue(
     )
     && (typeof value.parameterLabel === 'string' || value.parameterLabel === null)
     && (typeof value.value === 'string' || value.value === null)
-    && (
-      value.generationStatus === undefined
-      || PARAMETER_GENERATION_STATUSES.includes(
-        value.generationStatus as ParameterGenerationStatus,
-      )
-    )
+    && typeof value.generationStatus === 'string'
+    && SIMULATION_PARAMETER_GENERATION_STATUS_SET.has(value.generationStatus)
   );
 }
 
@@ -117,7 +110,7 @@ export function getManualParameterDisplayName(
 }
 
 function createEditableManualParameterValues(
-  parameters: readonly StoredCanonicalParameterValue[],
+  parameters: readonly EditableParameterSourceValue[],
 ): EditableManualParameterValue[] {
   const occurrencesByDisplayName = new Map<string, number>();
 
@@ -135,6 +128,21 @@ function createEditableManualParameterValues(
       value: parameter.value,
     };
   });
+}
+
+/** Returns server-authored parameter identities that still require user review. */
+export function getReviewRequiredParameterInputNames(
+  parameters: SimulationParametersDto,
+): Set<string> {
+  if (!getEditableCanonicalSimulationParameters(parameters)) return new Set();
+
+  const canonicalParameters = parameters.parameters as StoredCanonicalParameterValue[];
+  return new Set(canonicalParameters.flatMap(parameter => (
+    parameter.generationStatus === 'AI_GENERATED'
+      || parameter.generationStatus === 'REVIEW_REQUIRED'
+      ? [parameter.inputName]
+      : []
+  )));
 }
 
 function toManualParameterValue(

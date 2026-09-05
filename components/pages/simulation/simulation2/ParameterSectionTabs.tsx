@@ -71,7 +71,7 @@ interface ParameterSectionSource {
 export interface ParameterSectionTabItem {
   id: string;
   label: string;
-  hasLlmUpdate?: boolean;
+  hasAiReviewRequired?: boolean;
 }
 
 interface ParameterSectionTabsProps {
@@ -98,7 +98,7 @@ interface ParameterSectionNavigationState {
 export function useParameterSectionNavigation(
   parameters: ParameterSectionSource[] | undefined,
   language: 'en' | 'ko',
-  llmHighlightedParameterInputNames?: ReadonlySet<string>,
+  reviewRequiredParameterInputNames?: ReadonlySet<string>,
 ): ParameterSectionNavigationState {
   const idPrefix = useId();
   const sections = useMemo<ParameterSectionTabItem[]>(() => {
@@ -121,12 +121,12 @@ export function useParameterSectionNavigation(
       ...parameterGroups.map(category => ({
         id: category.id,
         label: category.label[language],
-        hasLlmUpdate: category.parameters.some(({ parameter }) => (
-          llmHighlightedParameterInputNames?.has(parameter.inputName) === true
+        hasAiReviewRequired: category.parameters.some(({ parameter }) => (
+          reviewRequiredParameterInputNames?.has(parameter.inputName) === true
         )),
       })),
     ];
-  }, [language, llmHighlightedParameterInputNames, parameters]);
+  }, [language, parameters, reviewRequiredParameterInputNames]);
   const availableSectionIds = useMemo(
     () => new Set(sections.map(section => section.id)),
     [sections],
@@ -239,8 +239,8 @@ export function ParameterSectionTabs({
           {sections.map((section, index) => {
             const isActive = section.id === activeSectionId;
             const SectionIcon = PARAMETER_SECTION_ICON_DICTIONARY.get(section.id) ?? CircleHelp;
-            const sectionLabel = section.hasLlmUpdate
-              ? `${section.label}, ${t('simulation2.parameters.llmUpdatedSection')}`
+            const sectionLabel = section.hasAiReviewRequired
+              ? `${section.label}, ${t('simulation2.parameters.aiReviewRequiredSection')}`
               : section.label;
 
             return (
@@ -270,8 +270,8 @@ export function ParameterSectionTabs({
                   aria-hidden="true"
                 />
                 <span className={styles.tabLabel}>{section.label}</span>
-                {section.hasLlmUpdate ? (
-                  <span className={styles.llmUpdateIndicator} aria-hidden="true" />
+                {section.hasAiReviewRequired ? (
+                  <span className={styles.reviewRequiredIndicator} aria-hidden="true" />
                 ) : null}
               </button>
             );

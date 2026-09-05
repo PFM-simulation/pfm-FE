@@ -4,6 +4,7 @@ import {
   listSimulationJobs as listSimulationJobsApi,
   submitSimulationJob as submitSimulationJobApi,
   type SubmitSimulationJobBody,
+  type SubmitSimulationJobOptions,
   type SubmitSimulationJobResponse,
   type SyncOption,
 } from './jobs';
@@ -74,11 +75,18 @@ export const AA_PFM_INPUT_FILENAME = 'AA_PFM_input.TXT';
 
 export type ManualSimulationAlloyType = 'aluminum' | 'ndfeb';
 
-export type ParameterGenerationStatus =
-  | 'REVIEW_REQUIRED'
-  | 'AI_GENERATED'
-  | 'UNCHANGED'
-  | 'USER_CREATED';
+export const SIMULATION_PARAMETER_GENERATION_STATUSES = [
+  'REVIEW_REQUIRED',
+  'AI_GENERATED',
+  'UNCHANGED',
+  'USER_CREATED',
+] as const;
+
+export type SimulationParameterGenerationStatus =
+  (typeof SIMULATION_PARAMETER_GENERATION_STATUSES)[number];
+
+/** Compatibility alias for consumers of the earlier public type name. */
+export type ParameterGenerationStatus = SimulationParameterGenerationStatus;
 
 export interface ManualSimulationParameterValue {
   /** Uppercase canonical identity returned by the current Lab dictionary. */
@@ -88,8 +96,6 @@ export interface ManualSimulationParameterValue {
   /** Nullable display metadata. Never use this field as an identity. */
   parameterLabel: string | null;
   value: string | null;
-  /** Read-only provenance metadata returned by Simulation detail reads. */
-  generationStatus?: ParameterGenerationStatus;
 }
 
 export interface ConvertedSimulationParameterValue {
@@ -104,7 +110,7 @@ export interface ConvertedSimulationParameterValue {
 
 export interface SimulationParameterDictionaryEntry {
   inputName: string;
-  actualInputName: string | null;
+  actualInputName: string;
   parameterLabel: string | null;
   readerContract: Record<string, unknown>;
   observations: Array<Record<string, unknown>>;
@@ -259,7 +265,13 @@ export interface InputPreview {
   generatedAt: string;
 }
 
-export type { JobSummary, ResultSummary, SubmitSimulationJobBody, SubmitSimulationJobResponse };
+export type {
+  JobSummary,
+  ResultSummary,
+  SubmitSimulationJobBody,
+  SubmitSimulationJobOptions,
+  SubmitSimulationJobResponse,
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -520,11 +532,25 @@ export async function replaceManualSimulationParameters(
   return normalizeSimulationDetail(response);
 }
 
+/** Confirms review of one exact AI-generated canonical parameter identity. */
+export async function confirmSimulationParameterReview(
+  simulationId: string,
+  inputName: string,
+): Promise<SimulationDetail> {
+  const response = await apiRequest<SimulationDetailResponseDto>(
+    `/api/v1/simulations/${encodePathSegment(simulationId)}/parameters/${encodePathSegment(inputName)}/review-confirmation`,
+    { method: 'PUT' },
+  );
+
+  return normalizeSimulationDetail(response);
+}
+
 export function submitSimulationJob(
   simulationId: string,
   body: SubmitSimulationJobBody,
+  options: SubmitSimulationJobOptions = {},
 ): Promise<SubmitSimulationJobResponse> {
-  return submitSimulationJobApi(simulationId, body);
+  return submitSimulationJobApi(simulationId, body, options);
 }
 
 export function listSimulationJobs(

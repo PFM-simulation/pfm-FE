@@ -78,6 +78,7 @@
 | GET | `/api/v1/simulations` | PFM auth | 전체 또는 `status`로 필터링한 Simulation 목록 |
 | GET | `/api/v1/simulations/{simulationId}` | PFM auth | Simulation 상세 |
 | PUT | `/api/v1/simulations/{simulationId}/parameters` | PFM auth | Canonical identity와 exact runtime 철자를 포함한 manual parameter 교체. Job 상태와 관계없이 호출할 수 있으며 기존·실행 중 Job의 immutable parameter snapshot은 변경하지 않음 |
+| PUT | `/api/v1/simulations/{simulationId}/parameters/{inputName}/review-confirmation` | PFM auth | 서버가 `AI_GENERATED` 또는 `REVIEW_REQUIRED`로 표시한 canonical parameter를 검토 완료(`USER_CREATED`)로 전환하고 전체 Simulation detail을 반환 |
 | GET | `/api/v1/simulations/{simulationId}/input-preview` | PFM auth | 현재 Simulation의 backend outbound JSON snapshot인 `lab-simulation-request.json` preview. 관리자 상세 화면 전용이며 Parameters 화면은 사용하지 않음 |
 | WS | `/api/v1/simulations/{simulationId}/events/ws` | PFM WS auth | 소유 Simulation의 전체 Job snapshot, output count와 Result 준비 Job ID 수신 |
 
@@ -85,7 +86,7 @@
 
 | Method | URL | Auth | 설명 |
 | --- | --- | --- | --- |
-| POST | `/api/v1/simulations/{simulationId}/jobs` | PFM auth | 독립 Job 제출. 기존 active Job은 차단 조건이 아니며 `409`는 canonical/prepared snapshot precondition으로 처리. 성공 직후 부모 `queued`를 합성하지 않음 |
+| POST | `/api/v1/simulations/{simulationId}/jobs` | PFM auth | 독립 Job 제출. `autoSubmit=true`는 `title`을 생략하고 서버가 canonical parameter로 제목을 생성하며, 수동 제출은 제목을 전송. 기존 active Job은 차단 조건이 아니며 `409`는 canonical/prepared snapshot precondition으로 처리 |
 | GET | `/api/v1/simulations/{simulationId}/jobs` | PFM auth | Simulation Job 목록 |
 | GET | `/api/v1/job-inputs` | PFM auth | Historical Job input 목록 |
 | GET | `/api/v1/jobs/{jobId}` | PFM auth | Job 상세 조회. Monitor는 events `sync=true` 뒤 detail `sync=false` 사용 |

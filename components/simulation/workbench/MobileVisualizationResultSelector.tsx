@@ -30,7 +30,6 @@ function getShortJobId(jobId: string): string {
 export function MobileVisualizationResultSelector({
   options,
   selectedJobId,
-  currentJobId,
   isLoadingJobs,
   hasJobsError,
   disabled = false,
@@ -112,7 +111,6 @@ export function MobileVisualizationResultSelector({
                   ? option.submittedAt
                   : dateFormatter.format(submittedAt);
                 const isSelected = option.jobId === selectedJobId;
-                const isCurrent = option.jobId === currentJobId;
                 const availabilityLabel = option.resultId
                   ? t('simulation2.visualization.jobResultReady')
                   : t('simulation2.visualization.jobResultPending');
@@ -148,11 +146,6 @@ export function MobileVisualizationResultSelector({
                         {getShortJobId(option.jobId)} · {availabilityLabel} · {submittedAtLabel}
                       </span>
                     </span>
-                    {isCurrent && (
-                      <span className="shrink-0 border border-[color-mix(in_srgb,var(--pfm-primary,#07539a)_24%,transparent)] bg-white px-1.5 py-1 text-[10px] font-semibold text-[var(--pfm-primary,#07539a)]">
-                        {t('simulation2.visualization.currentJobPrefix')}
-                      </span>
-                    )}
                   </button>
                 );
               })}

@@ -98,9 +98,9 @@
 5. chat input은 session별 `sessionStorage` draft로 저장한다.
 6. 메시지 전송은 ref lock으로 같은 render tick의 중복 진입을 막고 optimistic message를 `sending`으로 표시한 뒤 `POST /messages`의 `202 Accepted`를 최대 30초 기다린다. Worker 완료는 POST를 유지하지 않고 이미 열린 message event WebSocket으로 관찰한다. 작업은 `{sessionId, clientMessageId}`와 `sending|pending|uncertain|failed` phase로 추적하고 session 이동 뒤에도 원 session의 draft/operation 소유권을 유지한다.
 7. `202` response를 server ID/시간에 맞춰 원자적으로 병합하고 session 목록을 한 번 갱신한다. 이후 `snapshot|updated`의 strict `pending|completed|failed`를 적용하며 content가 아니라 server/client message ID로 optimistic row를 조정한다. Timeout된 pending 정리 POST와 전송 결과가 불확실한 경우에만 message HTTP를 명시적으로 fresh 조회한다. 성공 fresh read에서 새 row가 3회 연속 없을 때만 local delivery를 `failed`로 수렴하고 GET 오류는 negative evidence로 쓰지 않는다.
-8. `simulationDraft.draftUpdateAllowed=true`인 terminal POST 응답 또는 message WebSocket에서 pending 뒤 terminal 전환을 확인하면 linked simulation을 다시 조회해 parameter/executable/missing-field 상태를 반영한다. Message 전송 직전에는 현재 applied canonical parameter를 session/client message별 browser-memory baseline으로 복제한다. Terminal fresh Simulation의 alloy/template/dictionary identity가 baseline과 같으면 `inputName`별 exact `string|null` 값을 비교해 새 non-null 값과 변경된 non-null 값만 UI-only highlight set에 넣는다. 첫 Simulation이라 baseline이 없으면 fresh snapshot의 non-null 값만 대상으로 삼는다. 이 baseline은 Simulation resource event가 Chat completion보다 먼저 도착해 workflow parameter를 교체해도 유지하며 API DTO나 browser storage에는 추가하지 않는다. 서버의 canonical snapshot이 실제로 바뀌었으면 이전 local parameter draft와 편집 상태를 폐기하고 input preview refresh key를 증가시킨다. `status=ready`, `isExecutable=true`인 canonical LLM snapshot은 수동 PUT을 다시 요구하지 않고 즉시 실행 가능 상태가 된다. 실행 중인 기존 Job이 있어도 Job stage는 유지하되 부모 Simulation의 새 canonical parameter는 editor와 다음 Job 실행 조건에 반영한다. 이 canonical draft 변경 또는 연결 simulation identity/status의 실제 변경이 있을 때만 simulation 목록을 한 번 갱신한다. 최신 canonical parameter 반영과 같은 렌더에서 `POST /simulation-input-previews`를 다시 호출해 `AA_PFM_input.TXT` 원문을 교체한다. 이 draft 반영 단계에서는 아직 결과가 필요하지 않으므로 simulation result 목록을 조회하지 않는다.
+8. `simulationDraft.draftUpdateAllowed=true`인 terminal POST 응답 또는 message WebSocket에서 pending 뒤 terminal 전환을 확인하면 linked simulation을 다시 조회해 parameter/executable/missing-field 상태를 반영한다. Fresh Simulation의 parameter item마다 서버가 제공한 required `generationStatus`를 검증하고, `AI_GENERATED|REVIEW_REQUIRED`인 canonical `inputName`만 검토 대상으로 파생한다. Message 전후 값을 browser에서 비교해 AI 출처를 추정하거나 별도 baseline을 저장하지 않는다. 서버의 canonical snapshot이 실제로 바뀌었으면 이전 local parameter draft와 편집 상태를 폐기하고 input preview refresh key를 증가시킨다. `status=ready`, `isExecutable=true`인 canonical LLM snapshot은 수동 PUT을 다시 요구하지 않고 즉시 실행 가능 상태가 된다. 실행 중인 기존 Job이 있어도 Job stage는 유지하되 부모 Simulation의 새 canonical parameter는 editor와 다음 Job 실행 조건에 반영한다. 이 canonical draft 변경 또는 연결 simulation identity/status의 실제 변경이 있을 때만 simulation 목록을 한 번 갱신한다. 최신 canonical parameter 반영과 같은 렌더에서 `POST /simulation-input-previews`를 다시 호출해 `AA_PFM_input.TXT` 원문을 교체한다. 이 draft 반영 단계에서는 아직 결과가 필요하지 않으므로 simulation result 목록을 조회하지 않는다.
 9. 전송 성공 시 해당 session chat input draft를 지운다.
-10. Chat / Parameters 통합 탭은 main stage를 기본 좌우 50:50으로 나누고 Chat panel을 왼쪽, parameter 검토·수정 화면을 오른쪽에 동시에 표시한다. 가운데 resize handle은 Desktop mouse와 Mobile touch drag를 모두 받고 keyboard focus에서는 좌우 방향키로 5%씩, Home/End로 허용 범위 양끝까지 조절한다. 각 열은 독립적인 overflow 경계를 가지며 현재 main-stage 폭에서 양쪽 최소 사용 폭을 보장한다. 비율은 Workbench instance에만 유지하고 browser storage나 API에는 기록하지 않는다. 이번 LLM 응답에서 값이 새로 채워지거나 바뀐 field는 오류·경고와 구분되는 PFM primary 강조선과 `AI 반영` badge로 표시하고, 해당 field가 있는 Desktop category rail과 Mobile section selector에도 marker를 제공한다. 사용자가 해당 parameter를 직접 수정하면 그 `inputName` 강조만 제거하며 다음 LLM 요청 또는 session/Simulation 전환에는 전체 강조를 초기화한다. Chat panel은 사용자가 보낸 message, API 서버가 반환한 assistant message와 assistant 응답 대기만 표시하고 Workflow 오류·완료·parameter 검토 안내를 assistant message로 합성하지 않는다. 새 simulation 실행은 1차 tab navigation의 우측 action과 통합 화면의 Parameters 영역에서 제공한다. 별도 session 제목 command bar는 표시하지 않으며 집 아이콘과 `Workspace` 라벨을 결합한 Workspace 버튼은 통합 탭 왼쪽, 새로고침·실험·Sheet·Context panel action은 tablist 오른쪽에 둔다. 우측 `ChatContextPanel`에는 simulation 진행 상태와 렌더링된 `AA_PFM_input.TXT` 읽기 전용 미리보기만 VS Code Explorer형 평면 disclosure section으로 표시한다. 중앙·좌측 제어와 중복되는 결과 실행 작업은 표시하지 않는다. Simulation/Job UUID는 기본 비노출이며 비버튼 `i` 아이콘에 pointer를 올리거나 keyboard focus를 둔 동안 간단한 미리보기 tooltip으로 표시한다. Section을 닫아도 내부 상태는 mount 상태로 유지되고 API 동작은 발생하지 않는다.
+10. Chat / Parameters 통합 탭은 main stage를 기본 좌우 50:50으로 나누고 Chat panel을 왼쪽, parameter 검토·수정 화면을 오른쪽에 동시에 표시한다. 가운데 resize handle은 Desktop mouse와 Mobile touch drag를 모두 받고 keyboard focus에서는 좌우 방향키로 5%씩, Home/End로 허용 범위 양끝까지 조절한다. 각 열은 독립적인 overflow 경계를 가지며 현재 main-stage 폭에서 양쪽 최소 사용 폭을 보장한다. 비율은 Workbench instance에만 유지하고 browser storage나 API에는 기록하지 않는다. 서버가 `AI_GENERATED|REVIEW_REQUIRED`로 표시한 field는 grid 전체 배경이나 badge 대신 실제 input/select/checkbox control의 굵은 PFM primary 테두리와 인접 체크 버튼으로 표시하고, 해당 field가 있는 Desktop category rail과 Mobile section selector에도 검토 marker를 제공한다. 체크 버튼은 exact canonical `inputName`으로 review-confirmation PUT을 한 번만 전송한다. 성공 응답의 전체 Simulation snapshot으로 workflow metadata를 교체하면서 로컬 미저장 편집값은 유지하고, 서버 상태가 `USER_CREATED`로 바뀌면 해당 강조와 버튼을 제거한다. Chat panel은 사용자가 보낸 message, API 서버가 반환한 assistant message와 assistant 응답 대기만 표시하고 Workflow 오류·완료·parameter 검토 안내를 assistant message로 합성하지 않는다. 새 simulation 실행은 1차 tab navigation의 우측 action과 통합 화면의 Parameters 영역에서 제공한다. 별도 session 제목 command bar는 표시하지 않으며 집 아이콘과 `Workspace` 라벨을 결합한 Workspace 버튼은 통합 탭 왼쪽, 새로고침·실험·Sheet·Context panel action은 tablist 오른쪽에 둔다. 우측 `ChatContextPanel`에는 simulation 진행 상태와 렌더링된 `AA_PFM_input.TXT` 읽기 전용 미리보기만 VS Code Explorer형 평면 disclosure section으로 표시한다. 중앙·좌측 제어와 중복되는 결과 실행 작업은 표시하지 않는다. Simulation/Job UUID는 기본 비노출이며 비버튼 `i` 아이콘에 pointer를 올리거나 keyboard focus를 둔 동안 간단한 미리보기 tooltip으로 표시한다. Section을 닫아도 내부 상태는 mount 상태로 유지되고 API 동작은 발생하지 않는다.
 11. Job이 `submitted|pending|running`인 동안에도 Chat composer와 예시 prompt를 사용할 수 있다. 빈 채팅 화면의 예시 prompt 버튼은 `… 실험 준비해줘.` 형태의 문구를 표시하며, 클릭하면 표시된 문자열 전체를 그대로 user message로 전송한다. Chat 입력은 현재 LLM message 요청이 처리 중일 때만 잠기며 Job monitor의 loading 상태는 채팅을 비활성화하지 않는다. LLM 응답이 `draftUpdateAllowed=false`인 경우 active Job의 stage, current step과 error 상태를 유지한다.
 12. session 삭제 dialog는 기본 `soft` 표시 삭제와 `hard` 영구 삭제의 영향을 분리해 보여준다. `soft`는 별도 문구 없이 확인하고, 하위 DB/Lab 데이터를 지우는 `hard`는 exact `영구 삭제` 입력 뒤에만 활성화한다. 복구/휴지통 API가 없으므로 표시 삭제 뒤 복구 기능은 노출하지 않는다.
 13. 삭제를 확인하면 dialog를 즉시 닫고 현재 목록의 session과 total을 먼저 제거한 뒤 `DELETE /chat-sessions/{sessionId}?deletionType={soft|hard}`를 백그라운드에서 수행한다. Frontend는 upstream 기본값 `hard`에 의존하지 않고 query를 항상 명시하며 요청 방식과 응답 `soft_deleted|deleted`가 일치하지 않으면 계약 오류로 처리한다.
@@ -167,7 +167,7 @@
 - Permission: resource owner/admin backend 규칙.
 - Retry/recovery: direct PUT의 `409`는 blind retry하지 않고 현재 Simulation과 canonical parameter를 다시 조회한다. `409` 자체를 기존 active Job 때문이라고 해석하거나 Job status를 편집 잠금 조건으로 사용하지 않는다. 같은 Simulation에서 draft를 유지해 사용자가 fresh canonical snapshot과 조정한 뒤 다시 저장할 수 있게 하며 새 Simulation/session을 자동 생성하지 않는다.
 - Side effects: draft move/clear, 공통 workflow transition effect의 session/simulation 목록 1회 refresh, generated input invalidation.
-- Related API: dictionary, input payload conversion/preview, templates, TDB 목록, simulation create/detail/parameters
+- Related API: dictionary, input payload conversion/preview, templates, TDB 목록, simulation create/detail/parameters/review-confirmation
 - Persistence: PFM API DB + local parameter draft
 
 ## 6. TDB 가능한 상 계산
@@ -208,7 +208,7 @@
 ### Steps
 
 1. Run 본문을 누르면 `실행(자동)`을 즉시 시작한다. 별개의 위쪽 화살표를 누르면 `실행(자동)`과 `실행(MPI 노드 수동 설정)` dropdown을 제공한다. 사용자가 실행 방식을 선택하면 활성 조건을 다시 확인하고 같은 event loop에서 공용 Run request lock을 획득해 모든 Run 진입점을 즉시 비활성화한다.
-2. `실행(자동)`은 dialog를 열지 않고 현재 Simulation title을 Job title로 사용하며 description과 MPI node를 생략해 Lab 자동 node 배정을 사용한다. Parameters 화면에서 선택한 TDB가 있으면 두 방식 모두 같은 제출 옵션으로 유지한다.
+2. `실행(자동)`은 dialog를 열지 않고 `autoSubmit=true`를 선택해 Job `title`을 전송하지 않는다. 서버가 canonical parameter로 현재 Job의 제목을 생성하며 description과 MPI node는 생략해 Lab 자동 node 배정을 사용한다. Parameters 화면에서 선택한 TDB가 있으면 두 방식 모두 같은 제출 옵션으로 유지한다.
 3. `실행(MPI 노드 수동 설정)`은 MPI node dropdown과 slot 입력만 있는 dialog를 연다. 첫 node/slot 행은 즉시 표시하며 필요하면 중복되지 않는 node 행을 추가할 수 있다. 기존 title, description, TDB, parameter count, input preview와 warning 설정은 이 dialog에 표시하지 않는다.
 4. 현재 Simulation Job snapshot을 확인해 known Job identity를 보존한다. 기존
    `submitted|pending|running` Job은 새 독립 Job 제출을 차단하지 않는다.
@@ -217,14 +217,14 @@
 7. 제출 직전 현재 server snapshot이 실행 선택 시점의 snapshot과 같은지 다시 비교한다.
 8. Job 목록을 다시 조회하고 request 전 known Job IDs를 기록한다.
 9. 현재 chat session의 `linkedSimulationId`와 실행 대상 simulation ID가 같은지 확인한다.
-10. `POST /simulations/{id}/jobs`를 Simulation title, 생략된 description, optional MPI nodes, optional TDB override로 호출한다. 새 chat session이나 simulation은 생성하지 않는다.
+10. 자동은 `POST /simulations/{id}/jobs?autoSubmit=true`를 title 없이 호출하고, 수동 MPI는 기존 `POST /simulations/{id}/jobs`에 Simulation title과 확정한 MPI nodes를 전송한다. 두 모드의 description은 생략하고 optional TDB override는 유지하며, 새 chat session이나 simulation은 생성하지 않는다.
 11. 성공 시 새 Job ID/status를 해당 Job workflow에 반영하고 monitor를 시작한다. 부모 Simulation에 `queued`를 합성하지 않으며, 부모 상태는 authoritative Simulation event/detail의 전체 자식 aggregate에서만 갱신한다. 제출 직후에는 결과 목록을 조회하지 않고 Simulation event의 `resultReadyJobIds`가 새 ID를 알릴 때 결과 owner가 한 번 조회한다. 현재 create request lock은 해제하며 기존 active Job lifecycle과 후속 독립 제출을 분리한다.
 
-- Validation: Simulation title 1~200자, canonical contract, 선택/submit snapshot CAS 일치, 수동 MPI slot은 1 이상의 정수다. 선택 TDB/MPI는 제출 시점 옵션이며 동시성 경계는 현재 request single-flight와 이 snapshot CAS뿐이다. active Job 존재 여부는 validation이 아니다.
+- Validation: 수동 Job title 1~200자, canonical contract, 선택/submit snapshot CAS 일치, 수동 MPI slot은 1 이상의 정수다. 자동 모드의 title은 서버 생성 계약이며 클라이언트가 Simulation title을 fallback으로 전송하지 않는다. 선택 TDB/MPI는 제출 시점 옵션이며 동시성 경계는 현재 request single-flight와 이 snapshot CAS뿐이다. active Job 존재 여부는 validation이 아니다.
 - Empty state: input preview나 simulation ID가 없으면 review/submit을 차단한다.
 - Error state: `409`는 canonical/prepared snapshot precondition 실패로 처리해 Simulation detail, canonical parameter와 전체 Job snapshot을 다시 읽는다. 기존 active Job이 원인이라고 귀속하거나 POST를 blind retry하지 않는다. 422의 원본 위치가 `body.parameters` 하위인 경우에만 parameter 편집 상태로 돌아가며, 그 밖의 Job body 형식 오류는 실행 요청 실패로 표시한다.
 - Permission: owner/admin backend 규칙.
-- Retry/recovery: 408/502/504, upstream/unknown network 오류는 create 결과가 불확실하므로 자동 POST 재시도 금지.
+- Retry/recovery: 408/502/504, upstream/unknown network 오류는 create 결과가 불확실하므로 자동 POST 재시도 금지. 단 `LLM_JOB_TITLE_GENERATION_FAILED|LLM_JOB_TITLE_UNAVAILABLE`은 Job attempt가 생기기 전의 실패이므로 uncertain marker와 GET reconciliation에서 제외하고, 사용자가 명시적으로 다시 실행하게 한다.
 - Side effects: Run request lock, uncertain marker, result/viewer selection reset, list refresh.
 - Related API: simulation detail, simulation input preview, jobs list, Job submit
 - Persistence: Job과 parameter snapshot은 PFM API DB
@@ -298,7 +298,7 @@
 
 ### Steps
 
-1. 공유 simulation Job 목록 snapshot에서 Result 유무와 관계없이 Job option을 구성한다. Visualization selector는 사용자가 명시적으로 고른 Job을 유지하고, 명시 선택이 없으면 제출 시각이 가장 최신인 active(`submitted|pending|running`) Job을 우선하며 active Job이 없을 때 전체 최신 Job을 기본값으로 정한다. 자동으로 Result를 여는 과정은 이 기본 선택을 사용자 선택으로 고정하지 않으므로 새 active Job이 나타나면 기본 대상도 갱신된다. Dropdown 변경 즉시 기존 viewer source를 가리고 선택 Job의 최신 Result를 연다. 별도 열기·닫기 action은 제공하지 않으며 Result Explorer 선택은 변경하지 않는다. 선택 Job에 Result가 없으면 파란 CMSL 대기 오브젝트와 결과 미생성 안내를 표시하고, 선택 Simulation의 event WebSocket을 유지한다. `resultReadyJobIds`에서 해당 Job을 확인하면 공유 Result 목록을 fresh read하고 새 Result를 자동으로 연다.
+1. 공유 simulation Job 목록 snapshot에서 Result 유무와 관계없이 Job option을 구성한다. Visualization selector는 사용자가 명시적으로 고른 Job을 유지하고, 명시 선택이 없으면 제출 시각이 가장 최신인 active(`submitted|pending|running`) Job을 우선하며 active Job이 없을 때 전체 최신 Job을 기본값으로 정한다. 자동으로 Result를 여는 과정은 이 기본 선택을 사용자 선택으로 고정하지 않으므로 새 active Job이 나타나면 기본 대상도 갱신된다. Desktop 선택란 아래와 Mobile Job 선택 Sheet에는 별도의 Viewing 배지를 표시하지 않는다. Dropdown 변경 즉시 기존 viewer source를 가리고 선택 Job의 최신 Result를 연다. 별도 열기·닫기 action은 제공하지 않으며 Result Explorer 선택은 변경하지 않는다. 선택 Job에 Result가 없으면 Desktop과 Mobile 모두 중앙 시각화 영역을 비워두고 선택 Simulation의 event WebSocket을 유지한다. CMSL 로고와 결과 생성 대기 안내는 표시하지 않는다. `resultReadyJobIds`에서 해당 Job을 확인하면 공유 Result 목록을 fresh read하고 새 Result를 자동으로 연다.
 2. `resultId`별 Result detail은 page의 같은 in-flight request 또는 이미 선택된 detail snapshot을 Result Explorer와 Visualization 진입 경로가 재사용한다. 선택 session/simulation/result가 바뀌면 이전 응답은 렌더링하거나 새 workflow에 반영하지 않는다.
 3. Result detail의 field 후보와 `GET /results/{resultId}/fields`, `GET /results/{resultId}/fields/{fieldName}/files`, `GET /results/{resultId}/fields/{fieldName}/timesteps`를 함께 사용해 field/timestep catalog를 만든다. 실제 timestep label은 files 응답을 우선하고 timesteps count와 함께 검증한다.
 4. Owning Job이 `submitted|pending|running`이면 `/results/{resultId}/events/ws`의 `outputs` 채널과 현재 field를 구독한다. `snapshot|updated`가 오면 metadata HTTP를 fresh read하고, 최초 mount·visible focus·사용자 새로고침도 한 번 읽는다. 10초 metadata timer는 없다.
@@ -338,13 +338,15 @@
 
 ## 11. 전기화학 전위 파생 분석
 
+전위 필드 활성화와 원래 필드 복귀 시 `vtkFieldTransition`은 기존 actor 제거 전에 진행 중 입력을 종료한다. 변환·캐시 읽기 완료 시점과 이전 drag 종료가 겹쳐도 새 Grid는 이전 camera gesture를 이어받지 않는다. Desktop·Mobile 모두 2D lock 중 단일 mouse/touch/pen drag는 pan으로 동작한다. 브라우저가 pointer capture를 해제하거나 창이 focus를 잃으면 입력을 초기화하고 다음 drag를 허용한다. 두 손가락 확대·축소 후 한 손가락으로 돌아와도 현재 lock에 맞춰 pan/rotate를 다시 선택한다.
+
 - Actor: result viewer 사용자
 - Entry point: viewer의 전기화학 전위 분석 control
 - Preconditions: source result/timestep, 필요한 source field
 
 ### Steps
 
-1. 사용자 action은 source Result/timestep identity의 single-flight token을 먼저 확보한 뒤 완료 content cache를 비동기로 확인한다. Cache lookup 중에도 같은 control의 중복 action을 받지 않는다.
+1. 사용자 action은 source Result/timestep identity의 single-flight token을 먼저 확보한 뒤 완료 content cache를 비동기로 확인한다. useElectricPotentialConversion이 첫 await 전에 ref 잠금과 isRunning을 설정하므로 cache lookup 중에도 spinner와 disabled를 표시하고 같은 control의 중복 action을 받지 않는다. 캐시 조회가 실패하면 기존 서버 상태 조회/생성 경로로 진행한다. 각 await 뒤에 resultId·paneIndex·timestep과 작업 소유권을 확인하고, 선택 변경·unmount에서는 진행 중 분석을 abort하며 늦은 캐시 결과는 무시한다. 이전 작업의 finally는 새 작업의 잠금을 해제하지 않는다.
 2. Cache에 완료 content가 있으면 POST 없이 선택 pane에 활성화하고, 없으면 `POST /results/{resultId}/derived-outputs/dohyen`으로 output timestep 생성을 요청한다.
 3. Status가 `queued|running`이면 `/results/{resultId}/events/ws`의 `derived_outputs` 채널을
    선택한 실제 `outputTimesteps` label로 구독해 terminal lifecycle를 기다린다.
@@ -475,10 +477,10 @@ EmailJS 설정·SDK 호출·provider 실패 매핑은 전용 client 경계에 �
 
 1. Client hydration 뒤 `pfm-workbench-preferences-v1`의 version과 boolean disclosure 값을 검증한다.
 2. 저장값이 있으면 desktop 우측 Context, 우측 section과 하단 Job log panel의 open 상태를 복원하고, 없거나 유효하지 않으면 component 기본값을 사용한다.
-3. 좌측 Workspace는 저장값과 무관하게 `/simulation2` 진입 시 닫힌 상태로 시작한다. Desktop Chat 탭에서는 채팅 세션 아이콘 click 또는 왼쪽 12px edge의 mouse pointer 진입으로 main stage보다 높은 z-index에서 열리고, main stage의 위치와 폭을 변경하지 않은 채 그 위를 동적으로 덮는다. 두 방식 모두 Workspace 외부 grid에는 blur 없는 16% dim backdrop을 표시한다. Edge hover로 열리는 동안에는 12px 감지 영역을 Workspace 폭까지 임시 확장하고 backdrop은 pointer event를 받지 않아, slide-in 애니메이션보다 빠른 pointer 이동이나 backdrop hit-test가 열기 상태를 즉시 닫지 않게 한다. Pointer가 실제 Workspace 폭 밖의 main stage로 이동하거나 session을 선택하면 자동으로 닫는다. 아이콘으로 수동 연 경우에는 backdrop이 pointer event를 받고 command 아이콘이 hover style을 유지하며, 아이콘 재클릭, `Escape` 또는 backdrop click은 Workspace를 닫고 command 아이콘으로 focus를 복귀시킨다.
+3. 좌측 Workspace는 저장값과 무관하게 `/simulation2` 진입 시 닫힌 상태로 시작한다. Chat / Parameters 탭에서는 채팅 세션 아이콘 click 또는 hover와 fine pointer를 지원하는 환경의 왼쪽 12px edge로 mouse pointer가 진입하면 main stage보다 높은 z-index에서 열리고, main stage의 위치와 폭을 변경하지 않은 채 그 위를 동적으로 덮는다. 1280px 이상에서는 두 방식 모두 Workspace 외부 grid에 blur 없는 16% dim backdrop을 표시한다. 1280px 미만의 hover preview는 grid 안에서 열리며 modal backdrop, 본문 inert, 스크롤 잠금과 자동 focus 이동을 적용하지 않는다. Edge hover로 열리는 동안에는 12px 감지 영역을 Workspace 폭까지 임시 확장하고 backdrop은 pointer event를 받지 않아, slide-in 애니메이션보다 빠른 pointer 이동이나 backdrop hit-test가 열기 상태를 즉시 닫지 않게 한다. Pointer가 실제 Workspace 폭 밖의 main stage로 이동하거나 session을 선택하면 자동으로 닫는다. 아이콘으로 수동 연 경우에는 backdrop이 pointer event를 받고 command 아이콘이 hover style을 유지하며, 아이콘 재클릭, `Escape` 또는 backdrop click은 Workspace를 닫고 command 아이콘으로 focus를 복귀시킨다.
 4. Workspace open/close와 폭 조절은 중앙 main grid track, 우측 Context panel, API와 workflow state를 변경하지 않는다. 좌측 sidebar에는 그림자를 적용하지 않는다.
 5. 사용자가 영속 구조 disclosure를 접거나 펼치면 해당 stable key만 갱신하고 다른 preference는 유지한다.
-6. Compact layout의 좌·우 drawer는 화면을 가리는 modal overlay이므로 layout mode 진입 시 닫고 edge hover를 적용하지 않는다.
+6. 1280px 미만의 버튼으로 연 좌·우 drawer는 modal overlay이며 layout mode 진입 시 닫는다. Edge hover 가능 여부는 viewport 폭이 아니라 `(any-hover: hover) and (any-pointer: fine)`으로 판단하고 실제 mouse pointer의 버튼이 눌리지 않은 진입만 허용한다. Modal drawer나 main-stage snap이 활성 상태일 때는 hover로 열지 않는다. Hover 기능이 비활성화되거나 현재 입력 capability를 잃으면 자동 preview만 닫는다. 터치에서는 기존 버튼 drawer를 유지하며 prefers-reduced-motion 설정은 그대로 존중한다.
 7. 저장 실패는 영속 UI toggle을 막지 않으며 현재 component state로 계속 동작한다.
 
 - Validation: schema version 1, stable key 조회 시 boolean 여부.
@@ -523,7 +525,7 @@ EmailJS 설정·SDK 호출·provider 실패 매핑은 전용 client 경계에 �
 6. Chat / Parameters 통합 작업면의 오른쪽 `ParameterSectionTabs`에서 production parameter field CSS를 사용하는 option을 선택한다. Option을 켜면 같은 form layout에 종속 magnitude field가 나타나며 tutorial-local 값만 변경하고 Simulation parameter를 저장하지 않는다.
 7. production Results 탭으로 이동한 뒤 footer의 split Run 본문을 누르면 자동 실행을 모의 수행한다. 분리된 위쪽 화살표는 실제 화면과 같은 자동/MPI 수동 실행 option을 보여준다. 모의 실행 완료 뒤 Job 기준 selector의 현재 Job 시각화가 별도 열기 action 없이 자동으로 표시되며 Job 생성이나 Result 조회는 수행하지 않는다.
 8. `VisualizationWorkbenchView`와 `VtkViewerToolbar`, 우측 Viewer tools, 하단 status bar 및 Job log panel 조합이 표시되면 toolbar 둘째 줄의 긴 timestep control을 옮기고 우측 분석 action을 선택해 연습을 완료한다. VTK content request, IndexedDB cache read/write와 분석 API는 수행하지 않는다.
-9. 진행 중에는 target DOM bounds를 전체 화면 Dialog 내부 tutorial 작업영역에 clamp한 네 방향 dim layer와 focus frame을 표시하고 현재 target만 pointer 입력을 받는다. 안내 카드는 target 반대 영역에 배치하며 단계별 목적, 실제 동작과 주의점을 함께 설명한다.
+9. 진행 중에는 target DOM bounds를 전체 화면 Dialog 내부 tutorial 작업영역에 clamp한 네 방향 dim layer와 focus frame을 표시하고 현재 target만 pointer 입력을 받는다. 안내 카드는 target 반대 영역에 배치하며 단계별 목적, 실제 동작과 주의점을 함께 설명한다. 카드 폭은 기존의 1.4배인 기본 546px·720px 이하 490px을 상한으로 사용하고, 높이는 콘텐츠에 따른 자동 높이를 사용한다. 화면보다 커지면 viewport 여백 안으로 제한하고 내부 스크롤한다. 본문·상세·주의·클릭 안내는 각각 14px·13px·12px·13px이며 회색 설명은 진한 회색으로 표시한다.
 10. 사용자는 헤더의 `튜토리얼 종료`, Dialog close 또는 완료 화면의 `마치기`로 언제든 닫을 수 있다. 다시 열거나 `다시 연습`을 선택하면 단계와 모든 mock 상태를 처음부터 초기화한다. `prefers-reduced-motion` 환경에서는 spotlight와 안내 진입 애니메이션을 제거한다.
 
 - Validation: 현재 단계 target과 click target의 일치 여부를 component에서 확인하고, spotlight 측정 결과는 전체 화면 Dialog 내부 tutorial 작업영역의 padding 안으로 제한한다.

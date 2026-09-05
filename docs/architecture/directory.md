@@ -109,6 +109,7 @@
 
 | Path | 책임 |
 | --- | --- |
+| `components/simulation/viewer/useElectricPotentialConversion.ts` | 전위 전환의 캐시 확인 전 잠금, 로딩, 작업 식별, 오류·취소 lifecycle; ElectricPotentialPanel의 비동기 로직 분리 |
 | `hooks/useCmsAdminUser.ts` | CMS edit route의 admin 확인 |
 | `hooks/useLabHealthCheck.ts` | `/api/health` mutation state |
 | `hooks/useNodeMonitoringQueries.ts` | node count/CPU HTTP bootstrap·수동 refresh와 node event WebSocket의 TanStack Query cache 반영 |
@@ -120,6 +121,7 @@
 | `components/pages/simulation/simulation2/useJobMonitorSession.ts` | generation-scoped Job status/output WebSocket, event-driven HTTP snapshot과 terminal convergence lifecycle |
 | `components/pages/simulation/simulation2/useHistoricalJobInputSelection.ts` | dialog open generation에 귀속된 과거 Job 목록·미리보기·import lifecycle |
 | `components/pages/simulation/simulation2/ParameterListFieldEditor.tsx` | API canonical row만 사용하는 반복 parameter의 개별 입력 증감 및 ON/OFF checkbox UI |
+| `components/pages/simulation/simulation2/ParameterReviewButton.tsx` | 서버가 검토 대상으로 표시한 canonical parameter의 검토 완료 체크 action과 pending 표시 |
 | `components/pages/simulation/simulation2/parameterFormLayout.ts` | parameter 관계 section과 값 성격별 compact field size를 파생하는 표현 metadata |
 | `components/pages/simulation/simulation2/parameterVisibility.ts` | 확인된 toggle runtime 계약과 controller 관계에 따른 parameter field 표시 여부 파생 |
 | `components/pages/simulation/experiments/useExperimentDashboardData.ts` | Experiment 목록과 detail/Job/Feedback enrichment query 조립 |
@@ -181,7 +183,7 @@
 | `lib/api/cms.ts` | public/admin CMS page, record, asset adapter |
 | `lib/api/cmsStableTraversal.ts` | CMS 전체 목록의 page shape/unique ID 검증, first-page confirmation과 제한된 consistency 재순회 |
 | `lib/api/feedbackForms.ts` | feedback form/column/row adapter |
-| `lib/api/jobs.ts` | Job submit/read/cancel/events와 Job log REST bootstrap/recovery adapter |
+| `lib/api/jobs.ts` | 수동 title/서버 제목 생성 `autoSubmit` Job submit, read/cancel/events와 Job log REST bootstrap/recovery adapter |
 | `lib/api/simulations.ts` | simulation/template/dictionary/TDB adapter |
 | `lib/contactEmailClient.ts` | 공개 문의 form의 EmailJS SDK client와 실패 매핑 |
 | `lib/queryPolicies.ts` | bounded 전체 목록 query의 focus/reconnect/remount 자동 재순회 차단 정책 |
@@ -205,6 +207,15 @@
 | `phase-calculator/README.md` | standalone 실행 설명 |
 
 실제 `/simulation2` 가능한 상 계산은 backend TDB capabilities/preview를 입력으로 받아야 하며, `phase-calculator/data/`를 frontend API의 source of truth로 사용하지 않는다.
+
+## 회귀 테스트
+
+- `tests/vtkViewerInteraction.test.tsx`: 실제 vtk.js interactor/camera style을 사용하여 전위 field 교체 경계의 입력 초기화, mouse/touch/pen 2D pan, framebuffer 배율, capture/focus 상실과 pinch 후 단일 drag 복귀를 검증한다. GPU view는 테스트 대역이며 실제 WebGL/WebGPU 드라이버 검증은 포함하지 않는다.
+
+- `vitest.config.mts`: jsdom 기반 React 컴포넌트/hook 테스트와 `@/` alias 설정. `npm test`로 실행한다.
+- `tests/workspaceHover.test.tsx`: 화면 폭별 hover preview와 클릭 modal의 focus·inert·backdrop, touch/drag/capability 조건 검증.
+- `tests/useElectricPotentialConversion.test.tsx`: 지연 캐시, 중복 클릭, 캐시 실패, identity 변경, abort/unmount, 실패 후 재시도 검증. 실제 서버나 GPU는 호출하지 않는다.
+- 테스트 도구는 `package.json`과 `package-lock.json`의 개발 의존성으로 관리하며 실제 macOS/Safari/트랙패드와 GPU 실기기 검증은 별도로 수행한다.
 
 ## 파일 추가/이동 시 갱신 규칙
 

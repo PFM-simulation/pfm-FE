@@ -57,6 +57,9 @@ interface LoadChunkedVisualizationContentOptions<
 
 export const VISUALIZATION_CONTENT_SNAPSHOT_RESTART_LIMIT = 1;
 export const VISUALIZATION_CONTENT_MAX_CONCURRENT_REQUESTS = 2;
+const VISUALIZATION_CONTENT_MIN_CHUNK_SIZE_BYTES = 64 * 1024;
+const VISUALIZATION_CONTENT_MAX_FILES = 16_384;
+const SHA256_HEX_PATTERN = /^[a-f0-9]{64}$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
@@ -100,11 +103,13 @@ export function normalizeVisualizationContentManifest(
 
   if (
     typeof contentVersion !== 'string'
-    || contentVersion.trim().length === 0
+    || !SHA256_HEX_PATTERN.test(contentVersion)
     || !isPositiveInteger(chunkSizeBytes)
+    || chunkSizeBytes < VISUALIZATION_CONTENT_MIN_CHUNK_SIZE_BYTES
     || !isPositiveInteger(totalSizeBytes)
     || !isPositiveInteger(totalChunks)
     || !isPositiveInteger(totalFiles)
+    || totalFiles > VISUALIZATION_CONTENT_MAX_FILES
     || !Array.isArray(payload.files)
     || payload.files.length !== totalFiles
   ) {

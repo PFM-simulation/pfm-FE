@@ -12,7 +12,7 @@ import styles from './WorkbenchView.module.css';
 
 interface VisualizationWorkbenchViewProps {
   showVisualization: boolean;
-  pendingResultJobTitle?: string | null;
+  isAwaitingResult?: boolean;
   isFullscreen: boolean;
   preparationState: VisualizationPreparationState;
   mobileToolbarContent?: ReactNode;
@@ -23,7 +23,7 @@ interface VisualizationWorkbenchViewProps {
 
 export function VisualizationWorkbenchView({
   showVisualization,
-  pendingResultJobTitle = null,
+  isAwaitingResult = false,
   isFullscreen,
   preparationState,
   mobileToolbarContent = null,
@@ -90,26 +90,8 @@ export function VisualizationWorkbenchView({
         <div className={styles.visualizationCanvas}>
           {children}
         </div>
-      ) : pendingResultJobTitle ? (
-        <div
-          className={styles.pendingResultVisualization}
-          role="status"
-          aria-live="polite"
-          data-testid="visualization-result-pending"
-        >
-          <div className={styles.pendingResultContent}>
-            <div className={styles.pendingResultObject} aria-hidden="true">
-              CMSL
-            </div>
-            <p className={styles.emptyTitle}>
-              {t('simulation2.visualization.pendingResultTitle')}
-            </p>
-            <p className={styles.emptyDescription}>
-              {t('simulation2.visualization.pendingResultDescription')
-                .replace('{job}', pendingResultJobTitle)}
-            </p>
-          </div>
-        </div>
+      ) : isAwaitingResult ? (
+        <div className={styles.visualizationCanvas} />
       ) : (
         <div className={styles.emptyVisualization}>
           <div className={styles.emptyContent}>
