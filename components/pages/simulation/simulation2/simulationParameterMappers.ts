@@ -47,7 +47,7 @@ function hasExactKeys(value: Record<string, unknown>, expectedKeys: readonly str
 type StoredCanonicalParameterValue = Omit<ManualSimulationParameterValue, 'actualInputName'> & {
   actualInputName?: string;
   /** Server-side provenance metadata. It is accepted on reads but never sent in edit requests. */
-  generationStatus?: string;
+  generationStatus?: 'AI_GENERATED';
 };
 
 function isStoredCanonicalParameterValue(
@@ -79,10 +79,7 @@ function isStoredCanonicalParameterValue(
     && (typeof value.value === 'string' || value.value === null)
     && (
       value.generationStatus === undefined
-      || (
-        typeof value.generationStatus === 'string'
-        && value.generationStatus.length > 0
-      )
+      || value.generationStatus === 'AI_GENERATED'
     )
   );
 }
