@@ -15,6 +15,7 @@ import {
   parseWeightFractionDraft,
   type WeightFractionValidationError,
 } from './parameterNumericDraft';
+import { ParameterReviewButton } from './ParameterReviewButton';
 import { PERIODIC_ELEMENTS } from './periodicTableElements';
 import { getManualParameterIdentityKey } from './simulationParameterMappers';
 import type { EditableManualParameterValue } from './workflowTypes';
@@ -31,8 +32,10 @@ interface PeriodicTableCompositionEditorProps {
   parameterDefaults: Map<string, string | null> | null;
   language: 'en' | 'ko';
   disabled: boolean;
-  llmHighlightedParameterInputNames?: ReadonlySet<string>;
-  llmUpdatedLabel: string;
+  reviewRequiredParameterInputNames?: ReadonlySet<string>;
+  reviewConfirmationLabel: string;
+  reviewConfirmationPendingLabel: string;
+  reviewPendingInputName: string | null;
   invalidParameterIndexes: Set<number>;
   compositionValidationError: WeightFractionValidationError | null;
   database: PhaseCalculatorDatabase | null;
@@ -49,6 +52,7 @@ interface PeriodicTableCompositionEditorProps {
     parameterName: string,
     values: (string | null)[],
   ) => void;
+  onConfirmParameterReview: (inputName: string) => void | Promise<void>;
 }
 
 function getEffectiveValue(
@@ -102,8 +106,10 @@ export function PeriodicTableCompositionEditor({
   parameterDefaults,
   language,
   disabled,
-  llmHighlightedParameterInputNames,
-  llmUpdatedLabel,
+  reviewRequiredParameterInputNames,
+  reviewConfirmationLabel,
+  reviewConfirmationPendingLabel,
+  reviewPendingInputName,
   invalidParameterIndexes,
   compositionValidationError,
   database,
@@ -113,6 +119,7 @@ export function PeriodicTableCompositionEditor({
   onCalculatePossiblePhases,
   onParameterValueChange,
   onParameterListValueChange,
+  onConfirmParameterReview,
 }: PeriodicTableCompositionEditorProps) {
   const activeCompositionDraftKeysRef = useRef(new Set<string>());
   const [compositionInputDrafts, setCompositionInputDrafts] = useState<Record<string, string>>({});
@@ -177,14 +184,8 @@ export function PeriodicTableCompositionEditor({
     };
   });
   const selectedSymbols = selectedEntries.map(entry => entry.symbol);
-  const hasLlmUpdatedParameter = [
-    countParameter?.parameter,
-    ...elementParameters.map(({ parameter }) => parameter),
-    ...compositionParameters.map(({ parameter }) => parameter),
-  ].some(parameter => (
-    parameter !== undefined
-    && llmHighlightedParameterInputNames?.has(parameter.inputName) === true
-  ));
+  const isCountReviewRequired = countParameter !== undefined
+    && reviewRequiredParameterInputNames?.has(countParameter.parameter.inputName) === true;
   const selectedSymbolSet = new Set(selectedSymbols.map(getElementKey));
   const supportedElementSet = new Set<string>((database?.supportedElements ?? []).map(getElementKey));
   const requiredElementSet = new Set<string>((database?.requiredElements ?? []).map(getElementKey));
@@ -351,8 +352,15 @@ export function PeriodicTableCompositionEditor({
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-1.5">
-          {hasLlmUpdatedParameter ? (
-            <span className={styles.llmUpdateBadge}>{llmUpdatedLabel}</span>
+          {isCountReviewRequired && countParameter ? (
+            <ParameterReviewButton
+              disabled={disabled}
+              inputName={countParameter.parameter.inputName}
+              isPending={reviewPendingInputName === countParameter.parameter.inputName}
+              label={reviewConfirmationLabel}
+              pendingLabel={reviewConfirmationPendingLabel}
+              onConfirm={onConfirmParameterReview}
+            />
           ) : null}
           <span className="rounded-full bg-[var(--pfm-primary-soft,#e8f1fb)] px-2.5 py-1 text-xs font-semibold text-[var(--pfm-primary,#07539a)]">
             {language === 'ko' ? `${selectedEntries.length}개 선택` : `${selectedEntries.length} selected`}
@@ -470,26 +478,23 @@ export function PeriodicTableCompositionEditor({
                 || invalidParameterIndexes.has(entry.elementOriginalIndex)
                 || (entry.compositionOriginalIndex !== null
                   && invalidParameterIndexes.has(entry.compositionOriginalIndex));
-              const isLlmUpdated = (
-                llmHighlightedParameterInputNames?.has(entry.elementInputName) === true
-                || (
-                  entry.compositionInputName !== null
-                  && llmHighlightedParameterInputNames?.has(entry.compositionInputName) === true
-                )
-              );
+              const isElementReviewRequired = reviewRequiredParameterInputNames?.has(
+                entry.elementInputName,
+              ) === true;
+              const isCompositionReviewRequired = entry.compositionInputName !== null
+                && reviewRequiredParameterInputNames?.has(entry.compositionInputName) === true;
               const inputId = `alloy-composition-${index}`;
               const dtoInputNameId = `${inputId}-dto-input-name`;
               return (
                 <div
                   key={`${entry.symbol}-${index}`}
-                  className={cn(
-                    styles.compositionParameterCard,
-                    'grid grid-cols-[4.25rem_minmax(0,1fr)_2.25rem] items-end gap-2 rounded-md border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-2',
-                  )}
-                  data-llm-updated={isLlmUpdated || undefined}
+                  className="grid grid-cols-[4.25rem_minmax(0,1fr)_2.75rem] items-end gap-2 rounded-md border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-2"
                 >
                   <div className="space-y-1">
-                    <div className="flex h-7 items-center justify-center rounded-md bg-[var(--pfm-primary-soft,#e8f1fb)] font-semibold text-[var(--pfm-primary,#07539a)]">
+                    <div className={cn(
+                      'flex h-7 items-center justify-center rounded-md border border-transparent bg-[var(--pfm-primary-soft,#e8f1fb)] font-semibold text-[var(--pfm-primary,#07539a)]',
+                      isElementReviewRequired && styles.aiReviewControl,
+                    )}>
                       {entry.symbol}
                     </div>
                     <button
@@ -519,9 +524,6 @@ export function PeriodicTableCompositionEditor({
                         <p className="text-xs font-semibold text-[var(--pfm-text,#0f172a)]">
                           {language === 'ko' ? '기준 원소' : 'Base element'}
                         </p>
-                        {isLlmUpdated ? (
-                          <span className={styles.llmUpdateBadge}>{llmUpdatedLabel}</span>
-                        ) : null}
                       </div>
                       <p className="mt-0.5 text-[0.6875rem] text-[var(--pfm-text-muted,#64748b)]">
                         {language === 'ko' ? '잔량 자동 계산' : 'Balance calculated automatically'}
@@ -536,42 +538,52 @@ export function PeriodicTableCompositionEditor({
                         >
                           {language === 'ko' ? '조성 (중량 분율)' : 'Composition (weight fraction)'}
                         </label>
-                        {isLlmUpdated ? (
-                          <span className={styles.llmUpdateBadge}>{llmUpdatedLabel}</span>
+                      </div>
+                      <div className={styles.parameterControlRow}>
+                        <Input
+                          id={inputId}
+                          type="text"
+                          inputMode="decimal"
+                          value={displayedComposition ?? ''}
+                          aria-label={language === 'ko'
+                            ? `${entry.symbol} 조성`
+                            : `${entry.symbol} composition`}
+                          aria-describedby={entry.compositionInputName
+                            ? dtoInputNameId
+                            : undefined}
+                          aria-invalid={isInvalid || undefined}
+                          placeholder={language === 'ko' ? '예: 0.005, 0.5%, 5e-3' : 'e.g. 0.005, 0.5%, 5e-3'}
+                          disabled={disabled || compositionParameters.length === 0}
+                          onFocus={() => beginCompositionEdit(
+                            compositionDraftKey,
+                            entry.composition,
+                          )}
+                          onChange={(event) => {
+                            const nextValue = event.target.value;
+                            setCompositionInputDrafts(current => ({
+                              ...current,
+                              [compositionDraftKey]: nextValue,
+                            }));
+                            updateComposition(index, nextValue);
+                          }}
+                          onBlur={() => endCompositionEdit(compositionDraftKey)}
+                          className={cn(
+                            'h-9 text-sm [@media(pointer:coarse)]:h-11',
+                            isCompositionReviewRequired && styles.aiReviewControl,
+                            isInvalid && 'border-destructive focus-visible:ring-destructive',
+                          )}
+                        />
+                        {isCompositionReviewRequired && entry.compositionInputName ? (
+                          <ParameterReviewButton
+                            disabled={disabled}
+                            inputName={entry.compositionInputName}
+                            isPending={reviewPendingInputName === entry.compositionInputName}
+                            label={reviewConfirmationLabel}
+                            pendingLabel={reviewConfirmationPendingLabel}
+                            onConfirm={onConfirmParameterReview}
+                          />
                         ) : null}
                       </div>
-                      <Input
-                        id={inputId}
-                        type="text"
-                        inputMode="decimal"
-                        value={displayedComposition ?? ''}
-                        aria-label={language === 'ko'
-                          ? `${entry.symbol} 조성`
-                          : `${entry.symbol} composition`}
-                        aria-describedby={entry.compositionInputName
-                          ? dtoInputNameId
-                          : undefined}
-                        aria-invalid={isInvalid || undefined}
-                        placeholder={language === 'ko' ? '예: 0.005, 0.5%, 5e-3' : 'e.g. 0.005, 0.5%, 5e-3'}
-                        disabled={disabled || compositionParameters.length === 0}
-                        onFocus={() => beginCompositionEdit(
-                          compositionDraftKey,
-                          entry.composition,
-                        )}
-                        onChange={(event) => {
-                          const nextValue = event.target.value;
-                          setCompositionInputDrafts(current => ({
-                            ...current,
-                            [compositionDraftKey]: nextValue,
-                          }));
-                          updateComposition(index, nextValue);
-                        }}
-                        onBlur={() => endCompositionEdit(compositionDraftKey)}
-                        className={cn(
-                          'h-9 text-sm [@media(pointer:coarse)]:h-11',
-                          isInvalid && 'border-destructive focus-visible:ring-destructive',
-                        )}
-                      />
                       {entry.compositionInputName && (
                         <p
                           id={dtoInputNameId}
@@ -582,17 +594,29 @@ export function PeriodicTableCompositionEditor({
                       )}
                     </div>
                   )}
-                  <button
-                    type="button"
-                    className="inline-flex h-9 items-center justify-center rounded-md text-[var(--pfm-text-muted,#64748b)] hover:bg-[var(--pfm-surface-inset,#eef3f8)] hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)] disabled:opacity-50"
-                    aria-label={language === 'ko'
-                      ? `${entry.symbol} 제거`
-                      : `Remove ${entry.symbol}`}
-                    disabled={disabled}
-                    onClick={() => toggleElement(entry.symbol)}
-                  >
-                    <X className="h-4 w-4" aria-hidden="true" />
-                  </button>
+                  <div className="flex flex-col gap-1">
+                    {isElementReviewRequired ? (
+                      <ParameterReviewButton
+                        disabled={disabled}
+                        inputName={entry.elementInputName}
+                        isPending={reviewPendingInputName === entry.elementInputName}
+                        label={reviewConfirmationLabel}
+                        pendingLabel={reviewConfirmationPendingLabel}
+                        onConfirm={onConfirmParameterReview}
+                      />
+                    ) : null}
+                    <button
+                      type="button"
+                      className="inline-flex h-9 items-center justify-center rounded-md text-[var(--pfm-text-muted,#64748b)] hover:bg-[var(--pfm-surface-inset,#eef3f8)] hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)] disabled:opacity-50"
+                      aria-label={language === 'ko'
+                        ? `${entry.symbol} 제거`
+                        : `Remove ${entry.symbol}`}
+                      disabled={disabled}
+                      onClick={() => toggleElement(entry.symbol)}
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
               );
             })}

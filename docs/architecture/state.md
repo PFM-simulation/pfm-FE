@@ -31,7 +31,8 @@
 | Feedback prompt deferral | `feedbackPromptDeferralStorage` | `localStorage` + auth-session marker | 로그인 세션 동안 | `나중에`를 선택한 terminal Job ID |
 | In-flight chat operation | `useChatMessageOperations` session-keyed registry | browser memory | 아니오 | client message identity, pending/uncertain phase, known server IDs, authoritative pending session IDs |
 | Viewer timeline metadata | `useVtkPhysicalTimeCatalog` | component memory | 아니오 | Desktop의 authoritative timestep별 content manifest `physical_time`, 조회 진행 상태 |
-| LLM parameter highlight | `Simulation2Page` + `llmParameterHighlights` | browser memory | 아니오 | message 전송 직전 canonical baseline과 terminal fresh snapshot의 exact `inputName`/value 차이, 현재 session/Simulation의 강조 field 집합 |
+| AI parameter review metadata | Simulation detail `generationStatus` | API server | 예 | canonical `inputName`별 `AI_GENERATED|REVIEW_REQUIRED|UNCHANGED|USER_CREATED`; 앞의 두 상태만 검토 대상으로 파생 |
+| Parameter review operation | `Simulation2Page` | browser memory | 아니오 | 단일 `inputName`의 검토 완료 요청 lock, pending identity와 정규화된 오류 |
 | Viewer hot cache | VTK hooks/providers | browser memory | 아니오 | timestep XML, parsed model, load status |
 | Viewer persistent cache | `VtkIndexedDbCache` | IndexedDB | 예 | 한번 내려받은 timestep XML을 raw 또는 `gzip-json`으로 저장하며 실제 저장 byte 기준 LRU를 적용 |
 | User preference | provider/hook | `localStorage` | 예 | Desktop 설정 modal 또는 Mobile 설정 page의 `en|ko` language·shortcut, workbench disclosure, 시각화 toolbar 1열 최적화 panel의 VTK rendering/IndexedDB cache 설정 |
@@ -96,7 +97,7 @@ opaque invalidation token으로만 사용하고 저장하거나 Simulation param
 |  | `DISLIKE` | 부정 평가 | 해당 없음 |
 
 Chat message의 UI-only `deliveryStatus`는 client-to-API transport 상태인 `sending`, `sent`, `failed`이며 API DTO에 저장되는 field가 아니다. 서버 DTO에 user message가 존재하면 저장이 확인된 것이므로 `deliveryStatus=sent`이고, LLM 처리 상태는 별도 `processingStatus=pending|completed|failed`로 보존한다. 서버 확인 전 optimistic message만 `sending`으로 표시한다. GET/POST의 `status`는 필수이며 누락, `null`, 빈 문자열과 미지원 값은 주변 row로 추론하지 않고 contract error로 처리한다. 응답 대기 UI는 현재 session의 API-derived pending message, 마지막으로 확인한 session별 server pending 집합 또는 local sending operation에서 파생한다. Pending이 message 생성 시각부터 message request timeout인 10분 이상 유지되면 `processingTimedOut=true`인 회복 가능 상태로 파생해 준비 문구와 `sent` 상태를 유지하고 composer 잠금만 해제한다. 이는 server status를 terminal로 추측하는 것이 아니라, 다음 POST가 stale pending을 정리할 수 있게 하는 UI recovery boundary다. 기존 session은 현재 session ID와 일치하는 첫 authoritative message snapshot이 성공해야 history-ready가 되며, 그 전에는 composer를 잠근다. 새로 생성되어 비어 있음이 확정된 session은 즉시 history-ready다. 이 정보는 `pfm-new-empty-chat-session-v1` one-shot marker로 URL hydration까지만 전달하며 60초 뒤에는 신뢰하지 않는다. `status=failed`에는 처리 실패 안내를, terminal `completed`인데 usable assistant message가 없는 경우에는 응답 부재 안내를 표시한다. 둘 다 전달 성공과 별도이며, 전달 여부가 불확실한 UI-only `deliveryStatus=failed`와 혼용하지 않는다. Local 전송 작업은 session/client message identity로 소유권을 확인한 뒤에만 갱신·삭제하므로 오래된 callback이 같은 session의 새 작업을 지울 수 없다. `uncertain` 작업은 성공한 authoritative message 조회에서 새 저장 row가 3회 연속 없을 때만 `failed`로 수렴한다. GET 오류는 negative evidence가 아니므로 횟수와 관계없이 `uncertain`을 유지한다. Authoritative GET에서 확인한 session별 pending 여부는 다른 session을 선택한 뒤에도 유지해 해당 session의 rename/delete를 잠그며, session 선택 자체는 허용한다. 이 상태는 Job monitor loading과 별도로 관리하며, active Job 자체는 Chat composer를 잠그지 않는다.
-LLM parameter highlight는 message 전송 직전의 applied canonical snapshot을 session/client message identity와 함께 browser memory에만 보관한다. Terminal message를 확인한 fresh Simulation snapshot과 dictionary version·template·alloy identity가 같을 때만 `inputName`별 exact `string|null` 값을 비교하며, 새 non-null 값 또는 달라진 non-null 값만 강조한다. Simulation event가 Chat completion보다 먼저 도착해 workflow snapshot을 교체하더라도 이 baseline을 사용한다. 새 LLM 요청, session/Simulation 전환에는 전체 강조를 지우고 사용자가 값을 수정하면 해당 canonical identity의 강조만 제거한다. 이 상태는 API DTO, manual parameter draft와 browser storage에 기록하지 않는다.
+AI parameter 검토 대상은 browser에서 값 차이를 추정하지 않고 fresh Simulation detail의 canonical parameter별 `generationStatus`로 결정한다. `AI_GENERATED|REVIEW_REQUIRED`만 실제 입력 control의 굵은 테두리와 체크 action으로 표시하고 `UNCHANGED|USER_CREATED`는 표시하지 않는다. 검토 완료 PUT 성공 시 전체 Simulation 응답을 workflow의 authoritative metadata로 교체하되, 사용자가 저장하지 않은 editable value draft는 유지한다. 검토 operation은 ref lock과 pending `inputName`을 browser memory에만 두며 session/Simulation identity가 바뀐 뒤 도착한 callback은 현재 상태를 갱신하지 않는다.
 Message feedback PUT은 `{sessionId, messageId}`별 browser-memory operation이다. 같은 message에는 한 요청만 진행하며 identity가 바뀐 뒤 도착한 success/error/finally callback은 새 message의 선택·pending·오류 state를 갱신하지 않는다.
 
 ### Simulation
@@ -247,6 +248,9 @@ Backend가 정확한 transition을 소유한다. UI mapping은 다음과 같다.
 Simulation의 `queued|completed|failed` mapping은 해당 enum을 실제 backend snapshot에서 받은 경우의
 읽기 호환이다. Job create 성공을 근거로 부모를 `queued`로 설정하지 않으며, 새 Job의 workflow stage와
 부모 Simulation aggregate를 분리한다.
+자동 실행의 `LLM_JOB_TITLE_GENERATION_FAILED|LLM_JOB_TITLE_UNAVAILABLE`은 서버가 Job row와
+Lab create를 만들기 전에 반환하는 요청 오류다. UI는 이를 Job `failed` snapshot이나 생성 결과
+불확실 상태로 해석하지 않고, uncertain 저장·monitor·GET reconciliation을 시작하지 않는다.
 
 `visualizing`과 `ready`는 backend Job 상태가 아니라 viewer 준비/사용 가능을 표현하는 UI stage다.
 
@@ -337,6 +341,8 @@ active Job을 자동 선택하고, active 대상이 없을 때 선택 Result/Job
 | ready | ready | active Result `outputs` snapshot/updated | current Result generation 일치 | metadata HTTP fresh read 뒤 새 field/timestep catalog 반영 |
 | any active | error | HTTP/content/contract 오류 | current Result generation 일치 | 마지막 정상 frame 유지, retry 제공 |
 | active | final | owning Job terminal | terminal 시점 fresh metadata 성공 | active Result event subscription 정리 |
+
+Manifest의 `content_version|contentVersion`은 정확히 64자 lowercase SHA-256이고 chunk size가 64 KiB 이상이며 file이 16,384개 이하일 때만 수용한다.
 
 Direct viewer는 server visualization resource나 session 상태를 만들지 않는다. Result detail에서 field 후보를 얻고 `fields`, `files`, `timesteps`, `content` 계약을 통해 VTK XML manifest와 chunk를 받은 뒤 browser의 VTK.js로 직접 렌더링한다. 한 manifest snapshot의 chunk HTTP는 동시 최대 2개로 제한하고 번호별 byte range 순서로만 조립한다. 실제 timestep label은 files 응답을 우선하며 timesteps count와 함께 검증하고 배열 index를 label로 합성하지 않는다. Representation은 `surface|wireframe|points`인 local view state다. Renderer background color도 local view state이며 기본값은 불투명 흰색이고 변경 시 scalar bar 대비색과 PNG 캡처에 반영한다. Desktop mouse interaction mode는 `rotate|pan|spin`인 비영속 local view state다. 실제 Shift/Control modifier를 우선하며 modifier가 없을 때 선택 mode를 적용한다. 2D lock을 켜면 기본 mode를 `pan`, 끄면 `rotate`로 전환하고 잠긴 동안 `rotate` 선택을 금지한다. Surface/wireframe 전이에는 polygon cell만, points 전이에는 vertex cell만 활성화해 actor 속성과 mapper topology를 원자적으로 맞춘다. 대용량 rectilinear model의 샘플링은 축별 stride와 끝점을 보존하고 유지된 이웃 좌표로 quad를 다시 구성한다. Owning Job이 active면 Result `outputs` event에서만 metadata를 fresh read하며 visible focus/manual read를 유지한다. Content 요청은 250/500/1000ms backoff로 최대 3회 재시도하고 chunk `409`는 manifest를 한 번만 다시 받은 뒤 재시도한다. Admin도 같은 Result HTTP adapter와 direct viewer를 사용한다. PNG와 CSV는 browser 기능으로 제공하며, 확인된 대체 계약이 없는 server animation/composite/export는 지원하지 않는다.
 

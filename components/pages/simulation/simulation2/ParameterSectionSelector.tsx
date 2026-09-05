@@ -48,9 +48,9 @@ export function ParameterSectionSelector({
               <span className="truncate">
                 {activeSection?.label ?? t('simulation2.parameters.sectionSelector')}
               </span>
-              {activeSection?.hasLlmUpdate ? (
+              {activeSection?.hasAiReviewRequired ? (
                 <span className="shrink-0 rounded-full border border-[color:color-mix(in_srgb,var(--pfm-primary,#07539a)_42%,transparent)] bg-[var(--pfm-primary-soft,#e7f1fb)] px-1.5 py-0.5 text-[0.625rem] font-bold leading-none text-[var(--pfm-primary-strong,#053f76)]">
-                  {t('simulation2.parameters.llmUpdated')}
+                  {t('simulation2.parameters.aiReviewRequired')}
                 </span>
               ) : null}
             </span>
@@ -75,8 +75,8 @@ export function ParameterSectionSelector({
           >
             {sections.map(section => {
               const isActive = section.id === activeSectionId;
-              const sectionLabel = section.hasLlmUpdate
-                ? `${section.label}, ${t('simulation2.parameters.llmUpdatedSection')}`
+              const sectionLabel = section.hasAiReviewRequired
+                ? `${section.label}, ${t('simulation2.parameters.aiReviewRequiredSection')}`
                 : section.label;
 
               return (
@@ -95,9 +95,9 @@ export function ParameterSectionSelector({
                   >
                     <Check className={`h-4 w-4 shrink-0 ${isActive ? 'opacity-100' : 'opacity-0'}`} aria-hidden="true" />
                     <span className="min-w-0 flex-1 truncate">{section.label}</span>
-                    {section.hasLlmUpdate ? (
+                    {section.hasAiReviewRequired ? (
                       <span className="shrink-0 rounded-full border border-[color:color-mix(in_srgb,var(--pfm-primary,#07539a)_42%,transparent)] bg-[var(--pfm-primary-soft,#e7f1fb)] px-1.5 py-0.5 text-[0.625rem] font-bold leading-none text-[var(--pfm-primary-strong,#053f76)]">
-                        {t('simulation2.parameters.llmUpdated')}
+                        {t('simulation2.parameters.aiReviewRequired')}
                       </span>
                     ) : null}
                   </button>

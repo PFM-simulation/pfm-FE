@@ -138,7 +138,7 @@
   white-space: nowrap;
 }
 
-.llmUpdateIndicator {
+.reviewRequiredIndicator {
   width: 0.5rem;
   height: 0.5rem;
   flex: 0 0 auto;
@@ -163,7 +163,7 @@
   display: none;
 }
 
-.navigation[data-collapsed='true'] .llmUpdateIndicator {
+.navigation[data-collapsed='true'] .reviewRequiredIndicator {
   position: absolute;
   top: 0.5rem;
   right: 0.5rem;

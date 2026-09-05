@@ -116,6 +116,7 @@ import {
 import {
   AA_PFM_INPUT_FILENAME,
   convertSimulationInputPayload,
+  confirmSimulationParameterReview,
   createSimulation,
   getSimulation,
   getSimulationInputTemplate,
@@ -204,6 +205,7 @@ import {
   createBlankManualSimulationParameterDraftFromTemplate,
   getEditableCanonicalSimulationParameters,
   getManualParameterIdentityKey,
+  getReviewRequiredParameterInputNames,
   getReplaceManualSimulationParametersBlocker,
   haveSameManualParameterIdentities,
   matchesManualInputTemplate,
@@ -215,7 +217,6 @@ import {
   mergeRefreshedChatMessages,
   reconcilePostedChatMessages,
 } from './simulation2/chatMessageState';
-import { getLlmUpdatedParameterInputNames } from './simulation2/llmParameterHighlights';
 import {
   expandLegacyWeightFractionValues,
   validateWeightFractionLiterals,
@@ -246,7 +247,6 @@ const UNCERTAIN_JOB_RECONCILIATION_MAX_ATTEMPTS = 8;
 const UNCERTAIN_JOB_RECONCILIATION_MAX_DELAY_MS = 30000;
 const UNCERTAIN_JOB_RECONCILIATION_MAX_DURATION_MS = 180000;
 const WORKBENCH_FOCUS_REFRESH_THROTTLE_MS = 1500;
-const EMPTY_LLM_PARAMETER_INPUT_NAMES: ReadonlySet<string> = new Set();
 
 class CatalogSnapshotChangedError extends Error {
   readonly code = 'CATALOG_SNAPSHOT_CHANGED';
@@ -446,6 +446,7 @@ interface Simulation2PageProps {
 }
 
 interface RunJobMetadata {
+  autoSubmit: boolean;
   title: string;
   description: string | null;
   tdbFile: string | null;
@@ -475,18 +476,6 @@ interface SidebarVisualizationRequest {
 interface WorkbenchSessionRefreshOptions {
   includeMessages?: boolean;
   reconcileCompletedChat?: boolean;
-}
-
-interface PendingLlmParameterHighlightBaseline {
-  clientMessageId: string;
-  simulationId: string | null;
-  parameters: EditableSimulationParameters | null;
-}
-
-interface LlmParameterHighlightState {
-  sessionId: string;
-  simulationId: string;
-  inputNames: ReadonlySet<string>;
 }
 
 export function Simulation2Page({
@@ -612,6 +601,7 @@ export function Simulation2Page({
   const [isParameterDraftHydrating, setIsParameterDraftHydrating] = useState(false);
   const isParameterWorkPending = isParameterOperationPending || isParameterDraftHydrating;
   const parameterSaveLockTokenRef = useRef<symbol | null>(null);
+  const parameterReviewLockTokenRef = useRef<symbol | null>(null);
   const [isChatMessagePending, setIsChatMessagePending] = useState(false);
   const chatSendLockTokenRef = useRef<symbol | null>(null);
   const {
@@ -689,9 +679,6 @@ export function Simulation2Page({
   const backendActionGenerationRef = useRef(0);
   const sessionOperationGenerationRef = useRef(0);
   const outgoingMessageSequenceRef = useRef(0);
-  const pendingLlmParameterHighlightBaselinesRef = useRef(
-    new Map<string, PendingLlmParameterHighlightBaseline>(),
-  );
   // restore useEffect 가 startJobMonitoring 을 호출하기 위한 ref.
   // 함수 자체는 후술이라 초기값은 임시 noop, 후속 useEffect 가 실제 함수로 mirror.
   const startJobMonitoringRef = useRef<((jobId: string, simulationId: string) => void) | null>(null);
@@ -702,92 +689,23 @@ export function Simulation2Page({
     knownDetail?: ResultDetail | null,
     options?: OpenVisualizationOptions,
   ) => Promise<ResultDetail | null>) | null>(null);
-  const [llmParameterHighlight, setLlmParameterHighlight] =
-    useState<LlmParameterHighlightState | null>(null);
   const [editableParams, setEditableParams] = useState<EditableSimulationParameters | null>(null);
-  const activeLlmParameterInputNames = llmParameterHighlight
-    && llmParameterHighlight.sessionId === workflow.chatSessionId
-    && llmParameterHighlight.simulationId === workflow.simulationId
-    ? llmParameterHighlight.inputNames
-    : EMPTY_LLM_PARAMETER_INPUT_NAMES;
+  const reviewRequiredParameterInputNames = useMemo(
+    () => getReviewRequiredParameterInputNames(workflow.parameters),
+    [workflow.parameters],
+  );
   const parameterSectionNavigation = useParameterSectionNavigation(
     editableParams?.parameters,
     language,
-    activeLlmParameterInputNames,
+    reviewRequiredParameterInputNames,
   );
-  const beginLlmParameterHighlightTracking = useCallback((
-    sessionId: string,
-    clientMessageId: string,
-    simulationId: string | null,
-    parameters: WorkflowState['parameters'],
-  ) => {
-    const editableBaseline = getEditableCanonicalSimulationParameters(parameters);
-    pendingLlmParameterHighlightBaselinesRef.current.set(sessionId, {
-      clientMessageId,
-      simulationId,
-      parameters: editableBaseline ? cloneEditableParams(editableBaseline) : null,
-    });
-    setLlmParameterHighlight(null);
-  }, []);
-  const discardLlmParameterHighlightTracking = useCallback((
-    sessionId: string | null,
-    clientMessageId?: string,
-  ) => {
-    if (!sessionId) return;
-    const pendingBaseline = pendingLlmParameterHighlightBaselinesRef.current.get(sessionId);
-    if (!pendingBaseline || (
-      clientMessageId !== undefined
-      && pendingBaseline.clientMessageId !== clientMessageId
-    )) return;
-    pendingLlmParameterHighlightBaselinesRef.current.delete(sessionId);
-  }, []);
-  const finalizeLlmParameterHighlights = useCallback((
-    sessionId: string,
-    simulationId: string,
-    parameters: WorkflowState['parameters'],
-  ) => {
-    const pendingBaseline = pendingLlmParameterHighlightBaselinesRef.current.get(sessionId);
-    if (!pendingBaseline) return;
-    pendingLlmParameterHighlightBaselinesRef.current.delete(sessionId);
-
-    const refreshedParameters = getEditableCanonicalSimulationParameters(parameters);
-    if (
-      !refreshedParameters
-      || (
-        pendingBaseline.simulationId !== null
-        && pendingBaseline.simulationId !== simulationId
-      )
-    ) {
-      setLlmParameterHighlight(null);
-      return;
-    }
-
-    const inputNames = getLlmUpdatedParameterInputNames(
-      pendingBaseline.parameters,
-      refreshedParameters,
-    );
-    setLlmParameterHighlight(inputNames.size > 0 ? {
-      sessionId,
-      simulationId,
-      inputNames,
-    } : null);
-  }, []);
-  const clearLlmParameterHighlightsForInputNames = useCallback((
-    inputNames: readonly string[],
-  ) => {
-    if (inputNames.length === 0) return;
-    setLlmParameterHighlight(current => {
-      if (!current) return current;
-      const nextInputNames = new Set(current.inputNames);
-      inputNames.forEach(inputName => nextInputNames.delete(inputName));
-      return nextInputNames.size > 0
-        ? { ...current, inputNames: nextInputNames }
-        : null;
-    });
-  }, []);
   const appliedEditableParamsRef = useRef<EditableSimulationParameters | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [parameterSaveErrorDetails, setParameterSaveErrorDetails] =
+    useState<WorkflowState['errorDetails']>(null);
+  const [parameterReviewPendingInputName, setParameterReviewPendingInputName] =
+    useState<string | null>(null);
+  const [parameterReviewErrorDetails, setParameterReviewErrorDetails] =
     useState<WorkflowState['errorDetails']>(null);
   const [inputPayloadImportResult, setInputPayloadImportResult] =
     useState<SimulationInputPayloadImportViewModel | null>(null);
@@ -814,15 +732,6 @@ export function Simulation2Page({
   const [thermodynamicDatabaseCapabilitiesError, setThermodynamicDatabaseCapabilitiesError] =
     useState<string | null>(null);
 
-  useEffect(() => {
-    setLlmParameterHighlight(current => (
-      current
-      && current.sessionId === workflow.chatSessionId
-      && current.simulationId === workflow.simulationId
-        ? current
-        : null
-    ));
-  }, [workflow.chatSessionId, workflow.simulationId]);
   const [catalogRefreshRevision, setCatalogRefreshRevision] = useState(0);
   const catalogVersionRef = useRef<string | null>(null);
   const catalogRequestRevisionRef = useRef(0);
@@ -1536,6 +1445,9 @@ export function Simulation2Page({
     setIsParameterOperationPending(false);
     setIsParameterDraftHydrating(false);
     parameterSaveLockTokenRef.current = null;
+    parameterReviewLockTokenRef.current = null;
+    setParameterReviewPendingInputName(null);
+    setParameterReviewErrorDetails(null);
     chatSendLockTokenRef.current = null;
     setIsChatMessagePending(false);
     setIsEditing(false);
@@ -1921,7 +1833,9 @@ export function Simulation2Page({
     setIsSessionRestoring(false);
     setWorkflowSnapshotRestorePhase('idle');
     parameterSaveLockTokenRef.current = null;
+    parameterReviewLockTokenRef.current = null;
     setIsParameterOperationPending(false);
+    setParameterReviewPendingInputName(null);
     setIsParameterDraftHydrating(false);
     chatSendLockTokenRef.current = null;
     setIsChatMessagePending(false);
@@ -1929,6 +1843,7 @@ export function Simulation2Page({
     setIsEditing(false);
     setEditableParams(null);
     setParameterSaveErrorDetails(null);
+    setParameterReviewErrorDetails(null);
     setParameterConflictAlert(null);
     setInputPayloadImportResult(null);
     setInputPayloadImportErrorDetails(null);
@@ -3778,12 +3693,11 @@ export function Simulation2Page({
     }));
     try {
       const data = await submitSimulationJob(simulationId, {
-        // title 은 백엔드 필수 필드(1~200자, trim 후 비어 있을 수 없음)라 항상 보낸다.
-        title: metadata.title,
+        ...(!metadata.autoSubmit ? { title: metadata.title } : {}),
         ...(metadata.description ? { description: metadata.description } : {}),
         ...(metadata.tdbFile ? { tdbFile: metadata.tdbFile } : {}),
         ...(metadata.mpiNodes.length > 0 ? { mpiNodes: metadata.mpiNodes } : {}),
-      });
+      }, { autoSubmit: metadata.autoSubmit });
       if (!isCurrentRunRequest()) {
         clearJobSubmissionUncertain(simulationId);
         setSimulationListRefreshKey(k => k + 1);
@@ -3819,7 +3733,11 @@ export function Simulation2Page({
       startJobMonitoring(data.jobId, simulationId);
     } catch (err: unknown) {
       const normalized = normalizeApiError(err);
-      const shouldReconcileSubmission = (
+      const failedBeforeJobCreation = (
+        normalized.code === 'LLM_JOB_TITLE_GENERATION_FAILED'
+        || normalized.code === 'LLM_JOB_TITLE_UNAVAILABLE'
+      );
+      const shouldReconcileSubmission = !failedBeforeJobCreation && (
         (
           normalized.status !== undefined
           && AMBIGUOUS_CREATE_HTTP_STATUSES.has(normalized.status)
@@ -4195,12 +4113,6 @@ export function Simulation2Page({
         ));
       }
 
-      beginLlmParameterHighlightTracking(
-        sessionId,
-        clientMessageId,
-        workflow.simulationId,
-        workflow.parameters,
-      );
       const msgData = await sendChatSessionMessage(sessionId, { content });
       hasMessageReachedBackend = true;
       if (isActivePendingChatMessage(msgData.userMessage)) {
@@ -4252,8 +4164,6 @@ export function Simulation2Page({
               includeMessages: false,
               reconcileCompletedChat: true,
             });
-          } else {
-            discardLlmParameterHighlightTracking(sessionId, clientMessageId);
           }
           simulationListRefreshPending = false;
         } else {
@@ -4281,8 +4191,6 @@ export function Simulation2Page({
                 includeMessages: false,
                 reconcileCompletedChat: true,
               });
-            } else {
-              discardLlmParameterHighlightTracking(sessionId, clientMessageId);
             }
             simulationListRefreshPending = false;
             clearChatInputDraft(initialChatSessionId);
@@ -4290,7 +4198,6 @@ export function Simulation2Page({
             return;
           }
           const simWarnings = extractWarnings(simDetail);
-          finalizeLlmParameterHighlights(sessionId, simDetail.simulationId, simDetail.parameters);
           const previousIdentity = sidebarWorkflowIdentityRef.current;
           const willRefreshSimulationThroughTransition = (
             previousIdentity.chatSessionId !== sessionId
@@ -4496,9 +4403,6 @@ export function Simulation2Page({
           === clientMessageId
         && getChatMessageOperationForSession(activeChatSessionId)?.phase
           === 'uncertain';
-      if (!hasMessageReachedBackend && !isMessageDeliveryUncertain) {
-        discardLlmParameterHighlightTracking(activeChatSessionId, clientMessageId);
-      }
       setWorkflow(prev => (
         didRecoverMessageFromHistory
         || isMessageDeliveryUncertain
@@ -4691,6 +4595,7 @@ export function Simulation2Page({
     setIsParameterOperationPending(true);
     setError(null);
     setParameterSaveErrorDetails(null);
+    setParameterReviewErrorDetails(null);
     setParameterConflictAlert(null);
 
     let saveRequestPhase = 'ensure-simulation';
@@ -4949,7 +4854,11 @@ export function Simulation2Page({
     || isRunReviewVerifying
     || isRunBlockedByBackendAction;
 
-  const createRunJobMetadata = useCallback((mpiNodes: string[]): RunJobMetadata => ({
+  const createRunJobMetadata = useCallback((
+    mpiNodes: string[],
+    autoSubmit: boolean,
+  ): RunJobMetadata => ({
+    autoSubmit,
     title: (workflow.simulationTitle || t('simulation2.title')).slice(0, 200),
     description: null,
     tdbFile: selectedTdbFile,
@@ -5177,7 +5086,7 @@ export function Simulation2Page({
 
       runReviewSnapshotRef.current = runSnapshot;
       setRunReviewError(null);
-      await confirmSimulationRun(createRunJobMetadata([]));
+      await confirmSimulationRun(createRunJobMetadata([], true));
     } catch (err: unknown) {
       if (!isCurrentRunRequest()) return;
       const normalized = normalizeApiError(err);
@@ -5462,6 +5371,7 @@ export function Simulation2Page({
     setIsParameterOperationPending(true);
     setInputPayloadImportErrorDetails(null);
     setParameterSaveErrorDetails(null);
+    setParameterReviewErrorDetails(null);
     setInputPreviewErrorDetails(null);
 
     try {
@@ -5703,13 +5613,6 @@ export function Simulation2Page({
     occurrence: number,
     value: string | null,
   ) => {
-    const changedInputNames = editableParams?.parameters.flatMap(parameter => (
-      parameter.parameterName === parameterName
-      && parameter.occurrence === occurrence
-        ? [parameter.inputName]
-        : []
-    )) ?? [];
-    clearLlmParameterHighlightsForInputNames(changedInputNames);
     updateEditableParams(params => {
       return {
         ...params,
@@ -5721,22 +5624,102 @@ export function Simulation2Page({
         )),
       };
     });
-  }, [clearLlmParameterHighlightsForInputNames, editableParams?.parameters, updateEditableParams]);
+  }, [updateEditableParams]);
 
   const handleParameterListValueChange = useCallback((
     parameterName: string,
     values: (string | null)[],
   ) => {
-    const changedInputNames = editableParams?.parameters.flatMap(parameter => (
-      parameter.parameterName === parameterName ? [parameter.inputName] : []
-    )) ?? [];
-    clearLlmParameterHighlightsForInputNames(changedInputNames);
     updateEditableParams(params => applyManualParameterListValues(
       params,
       parameterName,
       values,
     ));
-  }, [clearLlmParameterHighlightsForInputNames, editableParams?.parameters, updateEditableParams]);
+  }, [updateEditableParams]);
+
+  const handleConfirmParameterReview = useCallback(async (inputName: string) => {
+    const simulationId = workflow.simulationId;
+    if (
+      !simulationId
+      || isParameterEditorBusy
+      || parameterReviewLockTokenRef.current !== null
+      || !reviewRequiredParameterInputNames.has(inputName)
+    ) return;
+
+    const lockToken = Symbol(`parameter-review:${inputName}`);
+    parameterReviewLockTokenRef.current = lockToken;
+    const releaseSessionMutationLock = acquireSessionMutationLock(workflow.chatSessionId);
+    const isCurrentOperation = createSessionOperationGuard();
+    setIsParameterOperationPending(true);
+    setParameterReviewPendingInputName(inputName);
+    setParameterReviewErrorDetails(null);
+    setError(null);
+
+    try {
+      const simulation = await confirmSimulationParameterReview(simulationId, inputName);
+      if (
+        !isCurrentOperation()
+        || sidebarWorkflowIdentityRef.current.simulationId !== simulationId
+      ) {
+        setSimulationListRefreshKey(key => key + 1);
+        return;
+      }
+      if (simulation.simulationId !== simulationId) {
+        throw {
+          code: 'SIMULATION_PARAMETER_REVIEW_IDENTITY_MISMATCH',
+          message: 'The review response belongs to a different simulation.',
+        };
+      }
+      if (!getEditableCanonicalSimulationParameters(simulation.parameters)) {
+        throw {
+          code: 'SIMULATION_PARAMETER_CONTRACT_INVALID',
+          message: 'The review response did not contain canonical parameter generation metadata.',
+        };
+      }
+
+      setWorkflow(previous => {
+        if (previous.simulationId !== simulationId) return previous;
+        const parentStage = mapSimulationStageToWorkflowStage(simulation.status);
+        return {
+          ...previous,
+          simulationStatus: simulation.status,
+          parameters: simulation.parameters,
+          isExecutable: simulation.isExecutable,
+          missingFields: simulation.missingFields || [],
+          warnings: extractWarnings(simulation),
+          stage: previous.jobStatus && isActiveJobStatus(previous.jobStatus)
+            ? mapJobStatusToWorkflowStage(previous.jobStatus, parentStage)
+            : parentStage,
+          error: null,
+          errorDetails: null,
+        };
+      });
+      setParameterReviewErrorDetails(null);
+      setSimulationListRefreshKey(key => key + 1);
+    } catch (reviewError: unknown) {
+      if (!isCurrentOperation()) {
+        setSimulationListRefreshKey(key => key + 1);
+        return;
+      }
+      const normalized = normalizeApiError(reviewError);
+      setError(normalized.userMessage);
+      setParameterReviewErrorDetails(toWorkflowErrorDetails(reviewError));
+    } finally {
+      releaseSessionMutationLock();
+      if (parameterReviewLockTokenRef.current === lockToken) {
+        parameterReviewLockTokenRef.current = null;
+        setParameterReviewPendingInputName(null);
+      }
+      if (isCurrentOperation()) setIsParameterOperationPending(false);
+    }
+  }, [
+    acquireSessionMutationLock,
+    createSessionOperationGuard,
+    isParameterEditorBusy,
+    reviewRequiredParameterInputNames,
+    workflow.chatSessionId,
+    workflow.simulationId,
+  ]);
 
   const handleSaveParameters = useCallback(async () => {
     console.info('[ParameterSave] click', {
@@ -5910,7 +5893,7 @@ export function Simulation2Page({
     workflow.stage,
     hasWorkflowParameterBodyValidationError,
   ]);
-  const parameterPanelError = parameterSaveErrorDetails ?? (
+  const parameterPanelError = parameterReviewErrorDetails ?? parameterSaveErrorDetails ?? (
     workflow.errorDetails && hasWorkflowParameterBodyValidationError
       ? workflow.errorDetails
       : null
@@ -6199,9 +6182,6 @@ export function Simulation2Page({
       setError(null);
 
       if (!session.linkedSimulationId) {
-        if (reconcileCompletedChat) {
-          discardLlmParameterHighlightTracking(expectedSessionId);
-        }
         if (expectedSimulationId) {
           invalidateOperationsForRelationshipChange();
           cleanupActiveResources();
@@ -6222,13 +6202,6 @@ export function Simulation2Page({
       const simulationEventRevision = getSimulationEventRevision();
       const simulation = await getSimulation(session.linkedSimulationId);
       if (!isCurrentRefresh()) return;
-      if (reconcileCompletedChat) {
-        finalizeLlmParameterHighlights(
-          expectedSessionId,
-          simulation.simulationId,
-          simulation.parameters,
-        );
-      }
       const relationshipChanged = expectedSimulationId !== simulation.simulationId;
       if (
         !relationshipChanged
@@ -6341,8 +6314,6 @@ export function Simulation2Page({
     clearParameterDraft,
     clearRecentSimulationFile,
     cleanupActiveResources,
-    discardLlmParameterHighlightTracking,
-    finalizeLlmParameterHighlights,
     getSimulationEventRevision,
     invalidateOperationsForRelationshipChange,
     refreshCurrentChatMessagesForWorkbench,
@@ -6547,6 +6518,7 @@ export function Simulation2Page({
     : isWorkflowSnapshotRestoring
       ? null
       : workflowActionError
+        ?? parameterReviewErrorDetails
         ?? parameterSaveErrorDetails
         ?? workbenchFallbackError;
 
@@ -6586,7 +6558,8 @@ export function Simulation2Page({
       isBlankTemplateSelected={isBlankTemplateSelected}
       autoFocusFirstParameter={!workflow.simulationId}
       hasUnsavedChanges={isEditing}
-      llmHighlightedParameterInputNames={activeLlmParameterInputNames}
+      reviewRequiredParameterInputNames={reviewRequiredParameterInputNames}
+      reviewPendingInputName={parameterReviewPendingInputName}
       compositionValidationError={parameterCompositionValidationError}
       validationErrorDetails={parameterPanelError}
       inputPayloadImportResult={inputPayloadImportResult}
@@ -6601,6 +6574,7 @@ export function Simulation2Page({
       onImportInputPayloadFile={handleImportSimulationInputFile}
       onParameterValueChange={handleParameterValueChange}
       onParameterListValueChange={handleParameterListValueChange}
+      onConfirmParameterReview={handleConfirmParameterReview}
     />
   ) : null;
 
@@ -7052,7 +7026,7 @@ export function Simulation2Page({
       isLoadingNodeCpuUsage={preRunNodeCpuUsageQuery.isLoading}
       isNodeCpuUsageError={preRunNodeCpuUsageQuery.isError}
       onOpenChange={handleRunReviewOpenChange}
-      onConfirm={mpiNodes => confirmSimulationRun(createRunJobMetadata(mpiNodes))}
+      onConfirm={mpiNodes => confirmSimulationRun(createRunJobMetadata(mpiNodes, false))}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
         const returnTarget = runReviewOpenerRef.current;
