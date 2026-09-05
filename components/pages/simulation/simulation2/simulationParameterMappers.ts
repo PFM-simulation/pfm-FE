@@ -1,6 +1,7 @@
 import type {
   ManualSimulationAlloyType,
   ManualSimulationParameterValue,
+  ParameterGenerationStatus,
   ReplaceManualSimulationParametersBody,
   SimulationInputPayloadConversion,
   SimulationInputPreviewBody,
@@ -47,8 +48,15 @@ function hasExactKeys(value: Record<string, unknown>, expectedKeys: readonly str
 type StoredCanonicalParameterValue = Omit<ManualSimulationParameterValue, 'actualInputName'> & {
   actualInputName?: string;
   /** Server-side provenance metadata. It is accepted on reads but never sent in edit requests. */
-  generationStatus?: 'AI_GENERATED';
+  generationStatus?: ParameterGenerationStatus;
 };
+
+const PARAMETER_GENERATION_STATUSES: readonly ParameterGenerationStatus[] = [
+  'REVIEW_REQUIRED',
+  'AI_GENERATED',
+  'UNCHANGED',
+  'USER_CREATED',
+];
 
 function isStoredCanonicalParameterValue(
   value: unknown,
@@ -79,7 +87,9 @@ function isStoredCanonicalParameterValue(
     && (typeof value.value === 'string' || value.value === null)
     && (
       value.generationStatus === undefined
-      || value.generationStatus === 'AI_GENERATED'
+      || PARAMETER_GENERATION_STATUSES.includes(
+        value.generationStatus as ParameterGenerationStatus,
+      )
     )
   );
 }
