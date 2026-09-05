@@ -5802,13 +5802,11 @@ export function Simulation2Page({
   const hasAuthoritativeVisualizationResults = (
     jobResults.resultsSnapshot?.simulationId === workflow.simulationId
   );
-  const pendingVisualizationResultJobTitle = (
-    selectedVisualizationJobOption
+  const isAwaitingVisualizationResult = (
+    !!selectedVisualizationJobOption
     && hasAuthoritativeVisualizationResults
     && !selectedVisualizationJobOption.resultId
-  )
-    ? selectedVisualizationJobOption.jobTitle
-    : null;
+  );
   const initialGridConfiguration = useMemo(() => {
     const appliedParameters = getEditableCanonicalSimulationParameters(workflow.parameters);
     return readVtkGridConfiguration(
@@ -6897,7 +6895,6 @@ export function Simulation2Page({
   const visualizationResultSelectorProps = {
     options: visualizationJobOptions,
     selectedJobId: visualizationJobTargetId,
-    currentJobId: showVisualization ? currentVisualizationJobId : null,
     isLoadingJobs: !!workflow.simulationId && jobResults.jobsLoading,
     hasJobsError: !!jobResults.jobsError,
     disabled: isBackendActionPending && pendingAction !== 'open-viz',
@@ -7262,7 +7259,7 @@ export function Simulation2Page({
         visualizationView={(
           <VisualizationWorkbenchView
             showVisualization={showVisualization}
-            pendingResultJobTitle={pendingVisualizationResultJobTitle}
+            isAwaitingResult={isAwaitingVisualizationResult}
             isFullscreen={isWorkbenchFullscreen}
             preparationState={visualizationPreparationState}
             mobileToolbarContent={mobileVisualizationResultSelector}
