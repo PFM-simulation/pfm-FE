@@ -74,6 +74,12 @@ export const AA_PFM_INPUT_FILENAME = 'AA_PFM_input.TXT';
 
 export type ManualSimulationAlloyType = 'aluminum' | 'ndfeb';
 
+export type ParameterGenerationStatus =
+  | 'REVIEW_REQUIRED'
+  | 'AI_GENERATED'
+  | 'UNCHANGED'
+  | 'USER_CREATED';
+
 export interface ManualSimulationParameterValue {
   /** Uppercase canonical identity returned by the current Lab dictionary. */
   inputName: string;
@@ -82,6 +88,8 @@ export interface ManualSimulationParameterValue {
   /** Nullable display metadata. Never use this field as an identity. */
   parameterLabel: string | null;
   value: string | null;
+  /** Read-only provenance metadata returned by Simulation detail reads. */
+  generationStatus?: ParameterGenerationStatus;
 }
 
 export interface ConvertedSimulationParameterValue {
