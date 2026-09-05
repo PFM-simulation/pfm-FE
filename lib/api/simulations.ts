@@ -85,6 +85,9 @@ export const SIMULATION_PARAMETER_GENERATION_STATUSES = [
 export type SimulationParameterGenerationStatus =
   (typeof SIMULATION_PARAMETER_GENERATION_STATUSES)[number];
 
+/** Compatibility alias for consumers of the earlier public type name. */
+export type ParameterGenerationStatus = SimulationParameterGenerationStatus;
+
 export interface ManualSimulationParameterValue {
   /** Uppercase canonical identity returned by the current Lab dictionary. */
   inputName: string;
