@@ -298,7 +298,7 @@
 
 ### Steps
 
-1. 공유 simulation Job 목록 snapshot에서 Result 유무와 관계없이 Job option을 구성한다. Visualization selector는 사용자가 명시적으로 고른 Job을 유지하고, 명시 선택이 없으면 제출 시각이 가장 최신인 active(`submitted|pending|running`) Job을 우선하며 active Job이 없을 때 전체 최신 Job을 기본값으로 정한다. 자동으로 Result를 여는 과정은 이 기본 선택을 사용자 선택으로 고정하지 않으므로 새 active Job이 나타나면 기본 대상도 갱신된다. Dropdown 변경 즉시 기존 viewer source를 가리고 선택 Job의 최신 Result를 연다. 별도 열기·닫기 action은 제공하지 않으며 Result Explorer 선택은 변경하지 않는다. 선택 Job에 Result가 없으면 파란 CMSL 대기 오브젝트와 결과 미생성 안내를 표시하고, 선택 Simulation의 event WebSocket을 유지한다. `resultReadyJobIds`에서 해당 Job을 확인하면 공유 Result 목록을 fresh read하고 새 Result를 자동으로 연다.
+1. 공유 simulation Job 목록 snapshot에서 Result 유무와 관계없이 Job option을 구성한다. Visualization selector는 사용자가 명시적으로 고른 Job을 유지하고, 명시 선택이 없으면 제출 시각이 가장 최신인 active(`submitted|pending|running`) Job을 우선하며 active Job이 없을 때 전체 최신 Job을 기본값으로 정한다. 자동으로 Result를 여는 과정은 이 기본 선택을 사용자 선택으로 고정하지 않으므로 새 active Job이 나타나면 기본 대상도 갱신된다. Desktop 선택란 아래와 Mobile Job 선택 Sheet에는 별도의 Viewing 배지를 표시하지 않는다. Dropdown 변경 즉시 기존 viewer source를 가리고 선택 Job의 최신 Result를 연다. 별도 열기·닫기 action은 제공하지 않으며 Result Explorer 선택은 변경하지 않는다. 선택 Job에 Result가 없으면 Desktop과 Mobile 모두 중앙 시각화 영역을 비워두고 선택 Simulation의 event WebSocket을 유지한다. CMSL 로고와 결과 생성 대기 안내는 표시하지 않는다. `resultReadyJobIds`에서 해당 Job을 확인하면 공유 Result 목록을 fresh read하고 새 Result를 자동으로 연다.
 2. `resultId`별 Result detail은 page의 같은 in-flight request 또는 이미 선택된 detail snapshot을 Result Explorer와 Visualization 진입 경로가 재사용한다. 선택 session/simulation/result가 바뀌면 이전 응답은 렌더링하거나 새 workflow에 반영하지 않는다.
 3. Result detail의 field 후보와 `GET /results/{resultId}/fields`, `GET /results/{resultId}/fields/{fieldName}/files`, `GET /results/{resultId}/fields/{fieldName}/timesteps`를 함께 사용해 field/timestep catalog를 만든다. 실제 timestep label은 files 응답을 우선하고 timesteps count와 함께 검증한다.
 4. Owning Job이 `submitted|pending|running`이면 `/results/{resultId}/events/ws`의 `outputs` 채널과 현재 field를 구독한다. `snapshot|updated`가 오면 metadata HTTP를 fresh read하고, 최초 mount·visible focus·사용자 새로고침도 한 번 읽는다. 10초 metadata timer는 없다.
@@ -338,13 +338,15 @@
 
 ## 11. 전기화학 전위 파생 분석
 
+전위 필드 활성화와 원래 필드 복귀 시 `vtkFieldTransition`은 기존 actor 제거 전에 진행 중 입력을 종료한다. 변환·캐시 읽기 완료 시점과 이전 drag 종료가 겹쳐도 새 Grid는 이전 camera gesture를 이어받지 않는다. Desktop·Mobile 모두 2D lock 중 단일 mouse/touch/pen drag는 pan으로 동작한다. 브라우저가 pointer capture를 해제하거나 창이 focus를 잃으면 입력을 초기화하고 다음 drag를 허용한다. 두 손가락 확대·축소 후 한 손가락으로 돌아와도 현재 lock에 맞춰 pan/rotate를 다시 선택한다.
+
 - Actor: result viewer 사용자
 - Entry point: viewer의 전기화학 전위 분석 control
 - Preconditions: source result/timestep, 필요한 source field
 
 ### Steps
 
-1. 사용자 action은 source Result/timestep identity의 single-flight token을 먼저 확보한 뒤 완료 content cache를 비동기로 확인한다. Cache lookup 중에도 같은 control의 중복 action을 받지 않는다.
+1. 사용자 action은 source Result/timestep identity의 single-flight token을 먼저 확보한 뒤 완료 content cache를 비동기로 확인한다. useElectricPotentialConversion이 첫 await 전에 ref 잠금과 isRunning을 설정하므로 cache lookup 중에도 spinner와 disabled를 표시하고 같은 control의 중복 action을 받지 않는다. 캐시 조회가 실패하면 기존 서버 상태 조회/생성 경로로 진행한다. 각 await 뒤에 resultId·paneIndex·timestep과 작업 소유권을 확인하고, 선택 변경·unmount에서는 진행 중 분석을 abort하며 늦은 캐시 결과는 무시한다. 이전 작업의 finally는 새 작업의 잠금을 해제하지 않는다.
 2. Cache에 완료 content가 있으면 POST 없이 선택 pane에 활성화하고, 없으면 `POST /results/{resultId}/derived-outputs/dohyen`으로 output timestep 생성을 요청한다.
 3. Status가 `queued|running`이면 `/results/{resultId}/events/ws`의 `derived_outputs` 채널을
    선택한 실제 `outputTimesteps` label로 구독해 terminal lifecycle를 기다린다.
@@ -475,10 +477,10 @@ EmailJS 설정·SDK 호출·provider 실패 매핑은 전용 client 경계에 �
 
 1. Client hydration 뒤 `pfm-workbench-preferences-v1`의 version과 boolean disclosure 값을 검증한다.
 2. 저장값이 있으면 desktop 우측 Context, 우측 section과 하단 Job log panel의 open 상태를 복원하고, 없거나 유효하지 않으면 component 기본값을 사용한다.
-3. 좌측 Workspace는 저장값과 무관하게 `/simulation2` 진입 시 닫힌 상태로 시작한다. Desktop Chat 탭에서는 채팅 세션 아이콘 click 또는 왼쪽 12px edge의 mouse pointer 진입으로 main stage보다 높은 z-index에서 열리고, main stage의 위치와 폭을 변경하지 않은 채 그 위를 동적으로 덮는다. 두 방식 모두 Workspace 외부 grid에는 blur 없는 16% dim backdrop을 표시한다. Edge hover로 열리는 동안에는 12px 감지 영역을 Workspace 폭까지 임시 확장하고 backdrop은 pointer event를 받지 않아, slide-in 애니메이션보다 빠른 pointer 이동이나 backdrop hit-test가 열기 상태를 즉시 닫지 않게 한다. Pointer가 실제 Workspace 폭 밖의 main stage로 이동하거나 session을 선택하면 자동으로 닫는다. 아이콘으로 수동 연 경우에는 backdrop이 pointer event를 받고 command 아이콘이 hover style을 유지하며, 아이콘 재클릭, `Escape` 또는 backdrop click은 Workspace를 닫고 command 아이콘으로 focus를 복귀시킨다.
+3. 좌측 Workspace는 저장값과 무관하게 `/simulation2` 진입 시 닫힌 상태로 시작한다. Chat / Parameters 탭에서는 채팅 세션 아이콘 click 또는 hover와 fine pointer를 지원하는 환경의 왼쪽 12px edge로 mouse pointer가 진입하면 main stage보다 높은 z-index에서 열리고, main stage의 위치와 폭을 변경하지 않은 채 그 위를 동적으로 덮는다. 1280px 이상에서는 두 방식 모두 Workspace 외부 grid에 blur 없는 16% dim backdrop을 표시한다. 1280px 미만의 hover preview는 grid 안에서 열리며 modal backdrop, 본문 inert, 스크롤 잠금과 자동 focus 이동을 적용하지 않는다. Edge hover로 열리는 동안에는 12px 감지 영역을 Workspace 폭까지 임시 확장하고 backdrop은 pointer event를 받지 않아, slide-in 애니메이션보다 빠른 pointer 이동이나 backdrop hit-test가 열기 상태를 즉시 닫지 않게 한다. Pointer가 실제 Workspace 폭 밖의 main stage로 이동하거나 session을 선택하면 자동으로 닫는다. 아이콘으로 수동 연 경우에는 backdrop이 pointer event를 받고 command 아이콘이 hover style을 유지하며, 아이콘 재클릭, `Escape` 또는 backdrop click은 Workspace를 닫고 command 아이콘으로 focus를 복귀시킨다.
 4. Workspace open/close와 폭 조절은 중앙 main grid track, 우측 Context panel, API와 workflow state를 변경하지 않는다. 좌측 sidebar에는 그림자를 적용하지 않는다.
 5. 사용자가 영속 구조 disclosure를 접거나 펼치면 해당 stable key만 갱신하고 다른 preference는 유지한다.
-6. Compact layout의 좌·우 drawer는 화면을 가리는 modal overlay이므로 layout mode 진입 시 닫고 edge hover를 적용하지 않는다.
+6. 1280px 미만의 버튼으로 연 좌·우 drawer는 modal overlay이며 layout mode 진입 시 닫는다. Edge hover 가능 여부는 viewport 폭이 아니라 `(any-hover: hover) and (any-pointer: fine)`으로 판단하고 실제 mouse pointer의 버튼이 눌리지 않은 진입만 허용한다. Modal drawer나 main-stage snap이 활성 상태일 때는 hover로 열지 않는다. Hover 기능이 비활성화되거나 현재 입력 capability를 잃으면 자동 preview만 닫는다. 터치에서는 기존 버튼 drawer를 유지하며 prefers-reduced-motion 설정은 그대로 존중한다.
 7. 저장 실패는 영속 UI toggle을 막지 않으며 현재 component state로 계속 동작한다.
 
 - Validation: schema version 1, stable key 조회 시 boolean 여부.
@@ -523,7 +525,7 @@ EmailJS 설정·SDK 호출·provider 실패 매핑은 전용 client 경계에 �
 6. Chat / Parameters 통합 작업면의 오른쪽 `ParameterSectionTabs`에서 production parameter field CSS를 사용하는 option을 선택한다. Option을 켜면 같은 form layout에 종속 magnitude field가 나타나며 tutorial-local 값만 변경하고 Simulation parameter를 저장하지 않는다.
 7. production Results 탭으로 이동한 뒤 footer의 split Run 본문을 누르면 자동 실행을 모의 수행한다. 분리된 위쪽 화살표는 실제 화면과 같은 자동/MPI 수동 실행 option을 보여준다. 모의 실행 완료 뒤 Job 기준 selector의 현재 Job 시각화가 별도 열기 action 없이 자동으로 표시되며 Job 생성이나 Result 조회는 수행하지 않는다.
 8. `VisualizationWorkbenchView`와 `VtkViewerToolbar`, 우측 Viewer tools, 하단 status bar 및 Job log panel 조합이 표시되면 toolbar 둘째 줄의 긴 timestep control을 옮기고 우측 분석 action을 선택해 연습을 완료한다. VTK content request, IndexedDB cache read/write와 분석 API는 수행하지 않는다.
-9. 진행 중에는 target DOM bounds를 전체 화면 Dialog 내부 tutorial 작업영역에 clamp한 네 방향 dim layer와 focus frame을 표시하고 현재 target만 pointer 입력을 받는다. 안내 카드는 target 반대 영역에 배치하며 단계별 목적, 실제 동작과 주의점을 함께 설명한다.
+9. 진행 중에는 target DOM bounds를 전체 화면 Dialog 내부 tutorial 작업영역에 clamp한 네 방향 dim layer와 focus frame을 표시하고 현재 target만 pointer 입력을 받는다. 안내 카드는 target 반대 영역에 배치하며 단계별 목적, 실제 동작과 주의점을 함께 설명한다. 카드 폭은 기존의 1.4배인 기본 546px·720px 이하 490px을 상한으로 사용하고, 높이는 콘텐츠에 따른 자동 높이를 사용한다. 화면보다 커지면 viewport 여백 안으로 제한하고 내부 스크롤한다. 본문·상세·주의·클릭 안내는 각각 14px·13px·12px·13px이며 회색 설명은 진한 회색으로 표시한다.
 10. 사용자는 헤더의 `튜토리얼 종료`, Dialog close 또는 완료 화면의 `마치기`로 언제든 닫을 수 있다. 다시 열거나 `다시 연습`을 선택하면 단계와 모든 mock 상태를 처음부터 초기화한다. `prefers-reduced-motion` 환경에서는 spotlight와 안내 진입 애니메이션을 제거한다.
 
 - Validation: 현재 단계 target과 click target의 일치 여부를 component에서 확인하고, spotlight 측정 결과는 전체 화면 Dialog 내부 tutorial 작업영역의 padding 안으로 제한한다.

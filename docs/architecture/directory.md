@@ -109,6 +109,7 @@
 
 | Path | 책임 |
 | --- | --- |
+| `components/simulation/viewer/useElectricPotentialConversion.ts` | 전위 전환의 캐시 확인 전 잠금, 로딩, 작업 식별, 오류·취소 lifecycle; ElectricPotentialPanel의 비동기 로직 분리 |
 | `hooks/useCmsAdminUser.ts` | CMS edit route의 admin 확인 |
 | `hooks/useLabHealthCheck.ts` | `/api/health` mutation state |
 | `hooks/useNodeMonitoringQueries.ts` | node count/CPU HTTP bootstrap·수동 refresh와 node event WebSocket의 TanStack Query cache 반영 |
@@ -205,6 +206,15 @@
 | `phase-calculator/README.md` | standalone 실행 설명 |
 
 실제 `/simulation2` 가능한 상 계산은 backend TDB capabilities/preview를 입력으로 받아야 하며, `phase-calculator/data/`를 frontend API의 source of truth로 사용하지 않는다.
+
+## 회귀 테스트
+
+- `tests/vtkViewerInteraction.test.tsx`: 실제 vtk.js interactor/camera style을 사용하여 전위 field 교체 경계의 입력 초기화, mouse/touch/pen 2D pan, framebuffer 배율, capture/focus 상실과 pinch 후 단일 drag 복귀를 검증한다. GPU view는 테스트 대역이며 실제 WebGL/WebGPU 드라이버 검증은 포함하지 않는다.
+
+- `vitest.config.mts`: jsdom 기반 React 컴포넌트/hook 테스트와 `@/` alias 설정. `npm test`로 실행한다.
+- `tests/workspaceHover.test.tsx`: 화면 폭별 hover preview와 클릭 modal의 focus·inert·backdrop, touch/drag/capability 조건 검증.
+- `tests/useElectricPotentialConversion.test.tsx`: 지연 캐시, 중복 클릭, 캐시 실패, identity 변경, abort/unmount, 실패 후 재시도 검증. 실제 서버나 GPU는 호출하지 않는다.
+- 테스트 도구는 `package.json`과 `package-lock.json`의 개발 의존성으로 관리하며 실제 macOS/Safari/트랙패드와 GPU 실기기 검증은 별도로 수행한다.
 
 ## 파일 추가/이동 시 갱신 규칙
 

@@ -22,7 +22,6 @@ export interface VisualizationJobOption {
 export interface VisualizationResultSelectorProps {
   options: VisualizationJobOption[];
   selectedJobId: string | null;
-  currentJobId: string | null;
   isLoadingJobs: boolean;
   hasJobsError: boolean;
   secondaryAction?: ReactNode;
@@ -40,7 +39,6 @@ function getShortJobId(jobId: string): string {
 export function VisualizationResultSelector({
   options,
   selectedJobId,
-  currentJobId,
   isLoadingJobs,
   hasJobsError,
   secondaryAction = null,
@@ -52,7 +50,6 @@ export function VisualizationResultSelector({
   const { language, t } = useOptionalLanguage();
   const selectId = useId();
   const selectedOption = options.find(option => option.jobId === selectedJobId) ?? null;
-  const currentOption = options.find(option => option.jobId === currentJobId) ?? null;
   const unavailableLabel = hasJobsError
     ? t('simulation2.visualization.resultSelectorError')
     : isLoadingJobs
@@ -114,16 +111,6 @@ export function VisualizationResultSelector({
             })}
           </SelectContent>
         </Select>
-
-        {currentOption && (
-          <span className={styles.currentResult} title={currentOption.jobId}>
-            {t('simulation2.visualization.currentJobPrefix')}
-            {' · '}
-            {currentOption.jobTitle}
-            {' · '}
-            {getShortJobId(currentOption.jobId)}
-          </span>
-        )}
       </div>
 
       {secondaryAction ? <div className={styles.actionGroup}>{secondaryAction}</div> : null}

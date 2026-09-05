@@ -31,11 +31,6 @@
   min-height: 36px;
 }
 
-.selectorPanel .currentResult {
-  width: 100%;
-  max-width: 100%;
-}
-
 .selectorPanel .actionGroup {
   width: 100%;
   align-items: stretch;
@@ -111,23 +106,6 @@
   overflow-wrap: anywhere;
 }
 
-.currentResult {
-  min-width: 0;
-  max-width: 220px;
-  overflow: hidden;
-  padding: 3px 7px;
-  border: 1px solid color-mix(in srgb, var(--pfm-primary, #07539a) 16%, transparent);
-  border-radius: 999px;
-  color: var(--pfm-primary, #07539a);
-  background: var(--pfm-primary-soft, #e7f1fb);
-  font-family: var(--pfm-font-sans, Pretendard, Inter, sans-serif);
-  font-size: 11px;
-  font-weight: 650;
-  line-height: 1.35;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .actionButton,
 .cancelButton {
   min-height: 32px !important;
@@ -174,10 +152,6 @@
   .trigger {
     width: 100%;
     flex: 1 1 220px;
-  }
-
-  .currentResult {
-    max-width: 100%;
   }
 
   .actionButton,
