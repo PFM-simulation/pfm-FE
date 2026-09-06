@@ -14,12 +14,12 @@
 | Help tutorial practice | `WorkbenchTutorialDialog` | viewport-sized dialog-local mock state | 아니오 | 단계 index, production Workbench tab/Workspace disclosure, mock LLM message, option, 선택 Job Result viewer 진입, timeline, analysis 완료 상태 |
 | Results floating chat first-use guide | `floatingChatFirstUseStorage`/`Simulation2Page` | browser `localStorage` + spotlight UI state | 예 | Results 최초 진입의 `pending|handled`; 실제 플로팅 채팅 버튼을 열면 완료하며 tutorial 안내가 표시되는 동안 대기 |
 | Workspace overlay disclosure | `PfmWorkbenchLayout` | component state | 아니오 | `closed`, desktop Chat 탭에서 edge hover 자동 열림, 집 아이콘과 Workspace 라벨 버튼으로 수동 고정 열림; 열린 상태는 dim backdrop 표시, 고정 상태만 backdrop pointer 입력으로 닫힘 |
-| Chat / Parameters split ratio | `WorkbenchTabs` | component state | 아니오 | 기본 50:50이며 현재 main-stage 폭에 따른 양쪽 최소 폭 안에서 pointer·touch·keyboard 입력으로 조절 |
+| Chat / Parameters split ratio | `WorkbenchTabs` | component state | 아니오 | Desktop 통합 작업면에서만 기본 50:50이며 현재 main-stage 폭에 따른 양쪽 최소 폭 안에서 pointer·keyboard 입력으로 조절; Mobile은 독립 탭이므로 분할하지 않음 |
 | Parameter navigation disclosure | `ParametersWorkbenchView` | component state | 아니오 | 모든 viewport에서 본문 왼쪽에 유지되는 이름 포함 9rem rail, 아이콘 전용 3.75rem rail |
 | Parameter profile document | `parameterProfile` formatter | editable parameter state + 선택 template 기본값에서 파생 | 아니오 | Input setup, alloy family, TDB와 값이 있는 parameter를 category별 Markdown 원문 및 표시용 집계로 구성 |
 | Parameter list visible rows | `ParameterListFieldEditor` | component state | 아니오 | API dictionary가 제공한 반복 field 중 현재 표시할 행 수; canonical parameter 값과 분리 |
 | Visualization fullscreen | `PfmWorkbenchLayout` | Fullscreen API + component state | 아니오 | 시각화 main stage와 접고 펼칠 수 있는 우측 Visualization context panel만 표시하며 상단 Workbench navigation·Results 실행 footer·하단 Job log는 숨김 |
-| Mobile presentation | `useMobileWorkbenchPresentation` + presentation component | `matchMedia` 파생값 | 아니오 | phone portrait/낮은 landscape에서 bottom navigation, compact top bar, panel bottom sheet, parameter selector를 선택하며 workflow/API state를 복제하지 않음 |
+| Mobile presentation | `useMobileWorkbenchPresentation` + presentation component | `matchMedia` 파생값 | 아니오 | phone portrait/낮은 landscape에서 Chat·Parameters 독립 탭과 독립 bottom-navigation item, compact top bar, panel bottom sheet, parameter selector를 선택하며 workflow/API state를 복제하지 않음 |
 | Visualization split mode | `Simulation2Page`/ResultWorkspace | component state + viewer size capability | 아니오 | Desktop 상단 toolbar dropdown의 `single|split-2|split-4`; 지원하지 않는 mode는 현재 크기에 맞게 fallback. Mobile presentation에서는 control을 제거하고 유효 mode를 `single`로 제한 |
 | Visualization playback | `VtkPlaybackDialog` | modal-local configuration/player state + shared VTK cache | 아니오 | Desktop에서만 제공하는 inclusive start/end, pivot, frame index, `playing|paused|buffering|failed`, speed와 loop. 원본 viewer 선택과 server state를 변경하지 않음 |
 | Sidebar Simulation status filter | `SimulationTreeSidebar` | component state | 아니오 | `all`, `draft`, `ready`, `queued`, `running`, `completed`, `failed` |

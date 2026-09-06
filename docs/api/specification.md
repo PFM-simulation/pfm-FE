@@ -677,7 +677,9 @@ UTF-8 `AA_PFM_input.TXT` 원문을 읽는다. 전체 upstream field/status/error
   metadata로 교체한다. 사용자가 아직 저장하지 않은 editable value draft는 덮어쓰지 않는다.
 - 오류: `401`, `403`, `404`, `422`, `502`, `503`은 공통 error envelope로 정규화한다.
   `UNCHANGED` 대상은 `409 PARAMETER_REVIEW_CONFIRMATION_NOT_ALLOWED`로 처리하며 성공으로
-  추정하지 않는다.
+  추정하지 않는다. 공통 오류 adapter는 `EMAIL_VERIFICATION_REQUIRED`를 permission,
+  `SIMULATION_PARAMETER_NOT_FOUND`를 not-found,
+  `PARAMETER_REVIEW_CONFIRMATION_NOT_ALLOWED`를 conflict category로 명시적으로 분류한다.
 
 ### AA_PFM_input.txt 변환 adapter
 

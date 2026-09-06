@@ -822,12 +822,18 @@ export function Simulation2Page({
         : next
     ));
   }, []);
-  const handleWorkbenchTabChange = useCallback((tab: WorkbenchTab) => {
-    setWorkbenchTab(tab === 'parameters' ? 'chat' : tab);
-  }, []);
   const isMobilePresentation = useMobileWorkbenchPresentation() === true;
+  const handleWorkbenchTabChange = useCallback((tab: WorkbenchTab) => {
+    setWorkbenchTab(!isMobilePresentation && tab === 'parameters' ? 'chat' : tab);
+  }, [isMobilePresentation]);
   const workbenchSettingsController = useWorkbenchSettings();
   const vtkRenderingCapabilities = useVtkRenderingCapabilities();
+
+  useEffect(() => {
+    if (!isMobilePresentation && workbenchTab === 'parameters') {
+      setWorkbenchTab('chat');
+    }
+  }, [isMobilePresentation, workbenchTab]);
 
   useEffect(() => {
     const canShowFirstUseGuide = workbenchTab === 'results'
@@ -3233,7 +3239,9 @@ export function Simulation2Page({
     thermodynamicDatabases.length,
   ]);
 
-  const effectiveCapabilitiesTdbFile = workbenchTab === 'chat'
+  const effectiveCapabilitiesTdbFile = (
+    workbenchTab === 'chat' || workbenchTab === 'parameters'
+  )
     ? selectedTdbFile ?? (
       activeTemplateDetail
         && activeTemplateDetail.inputTemplate === editableParams?.inputTemplate
@@ -7039,7 +7047,7 @@ export function Simulation2Page({
     >
     <PfmWorkbenchLayout
       sidebarSelectionSignal={sidebarSelectionSignal}
-      sidebarEdgeRevealEnabled={workbenchTab === 'chat'}
+      sidebarEdgeRevealEnabled={workbenchTab === 'chat' || workbenchTab === 'parameters'}
       contextPanelEnabled
       toolbarActions={(
         <>
@@ -7190,6 +7198,7 @@ export function Simulation2Page({
         navigationTrailingActions={navigationTrailingActions}
         mobileTitle={workflow.simulationTitle}
         activeTab={workbenchTab}
+        isMobilePresentation={isMobilePresentation}
         simulationStatus={workflow.simulationStatus}
         onTabChange={handleWorkbenchTabChange}
         chatView={(
