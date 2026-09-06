@@ -1,17 +1,17 @@
 .trigger {
-  width: min(280px, 38vw);
+  width: min(calc(280px * var(--ui-scale, 1)), 38vw);
   min-width: 0;
-  height: 28px;
-  min-height: 28px;
-  gap: 6px;
-  padding: 0 8px;
+  height: var(--select-height, 28px);
+  min-height: var(--select-height, 28px);
+  gap: calc(6px * var(--ui-scale, 1));
+  padding: 0 var(--spacing-sm, 8px);
   border-color: var(--pfm-border, #d9e2ec);
   border-radius: var(--pfm-radius-control, 8px);
   color: var(--pfm-text, #132238);
   background: var(--pfm-surface-subtle, #f7f9fc);
   box-shadow: none;
   font-family: var(--pfm-font-sans, Pretendard, Inter, sans-serif);
-  font-size: 11px;
+  font-size: var(--pfm-font-size-2xs, 11px);
   font-weight: 600;
 }
 
@@ -27,8 +27,8 @@
 }
 
 .triggerIcon {
-  width: 14px;
-  height: 14px;
+  width: calc(14px * var(--ui-scale, 1));
+  height: calc(14px * var(--ui-scale, 1));
   flex: 0 0 auto;
   color: var(--pfm-primary, #07539a);
 }
@@ -42,8 +42,8 @@
 }
 
 .content {
-  width: min(360px, calc(100vw - 16px));
-  max-height: min(420px, calc(100dvh - 24px));
+  width: min(calc(360px * var(--ui-scale, 1)), calc(100vw - 16px));
+  max-height: min(calc(420px * var(--ui-scale, 1)), calc(100dvh - 24px));
   border-color: var(--pfm-border, #d9e2ec);
   border-radius: var(--pfm-radius-control, 8px);
   background: var(--pfm-surface, #fff);
@@ -51,10 +51,10 @@
 }
 
 .item {
-  min-height: 36px;
-  padding-top: 7px;
-  padding-right: 10px;
-  padding-bottom: 7px;
+  min-height: var(--menu-item-height, 36px);
+  padding-top: calc(7px * var(--ui-scale, 1) * var(--ui-density, 1));
+  padding-right: calc(10px * var(--ui-scale, 1));
+  padding-bottom: calc(7px * var(--ui-scale, 1) * var(--ui-density, 1));
   color: var(--pfm-text, #132238);
   font-family: var(--pfm-font-sans, Pretendard, Inter, sans-serif);
   font-size: var(--pfm-font-size-xs, 12px);
@@ -64,7 +64,7 @@
 }
 
 .errorLabel {
-  padding: 8px 10px;
+  padding: var(--spacing-sm, 8px) calc(10px * var(--ui-scale, 1));
   color: var(--pfm-status-warning, #a85a0a);
   font-size: var(--pfm-font-size-xs, 12px);
   line-height: 1.4;

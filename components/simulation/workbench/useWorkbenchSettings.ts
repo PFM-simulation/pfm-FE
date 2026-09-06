@@ -1,6 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { DEFAULT_UI_PREFERENCES, isUIPreferenceValue, type UIPreferences } from './preferences/uiPreferences';
+import type { UIPreferenceExport } from './preferences/uiPreferenceTransfer';
 
 import type { WorkbenchTab } from './types';
 import type {
@@ -18,6 +20,7 @@ import {
   DEFAULT_WORKBENCH_SETTINGS,
   readWorkbenchSettings,
   writeWorkbenchSettings,
+  WORKBENCH_SETTINGS_STORAGE_KEY,
   type WorkbenchSettings,
   type WorkbenchShortcutKey,
 } from './workbenchSettingsStorage';
@@ -30,7 +33,12 @@ function createInitialSettings(): WorkbenchSettings {
 }
 
 export interface WorkbenchSettingsController {
+  isReady: boolean;
   settings: WorkbenchSettings;
+  setUIPreference: <Key extends keyof UIPreferences>(key: Key, value: UIPreferences[Key]) => void;
+  resetUIPreferences: () => void;
+  importUIPreferences: (preferences: UIPreferenceExport) => void;
+  resetShortcuts: () => void;
   setKeyboardShortcutsEnabled: (enabled: boolean) => void;
   setShortcutBinding: (action: WorkbenchTab, shortcutKey: WorkbenchShortcutKey | null) => void;
   setVtkCacheCompressionMode: (mode: VtkCacheCompressionMode) => void;
@@ -43,24 +51,53 @@ export interface WorkbenchSettingsController {
 }
 
 /** Owns the in-memory view of browser-local workbench settings and persists accepted edits. */
-export function useWorkbenchSettings(): WorkbenchSettingsController {
+export function useWorkbenchSettingsState(): WorkbenchSettingsController {
   const [settings, setSettings] = useState<WorkbenchSettings>(createInitialSettings);
+  const [isReady, setIsReady] = useState(false);
   const settingsRef = useRef(settings);
 
   useEffect(() => {
     const storedSettings = readWorkbenchSettings();
     settingsRef.current = storedSettings;
     setSettings(storedSettings);
+    setIsReady(true);
+    const syncStorage = (event: StorageEvent) => {
+      if (event.key !== WORKBENCH_SETTINGS_STORAGE_KEY) return;
+      const next = readWorkbenchSettings();
+      settingsRef.current = next;
+      setSettings(next);
+    };
+    window.addEventListener('storage', syncStorage);
+    return () => window.removeEventListener('storage', syncStorage);
   }, []);
 
-  const updateSettings = useCallback((
-    updater: (current: WorkbenchSettings) => WorkbenchSettings,
-  ) => {
+  const updateSettings = useCallback((updater: (current: WorkbenchSettings) => WorkbenchSettings) => {
     const next = updater(settingsRef.current);
     settingsRef.current = next;
     setSettings(next);
     writeWorkbenchSettings(next);
   }, []);
+
+  const setUIPreference = useCallback(<Key extends keyof UIPreferences>(key: Key, value: UIPreferences[Key]) => {
+    if (!isUIPreferenceValue(key, value)) return;
+    updateSettings(current => ({ ...current, uiPreferences: { ...current.uiPreferences, [key]: value } }));
+  }, [updateSettings]);
+
+  const resetShortcuts = useCallback(() => {
+    updateSettings(current => ({ ...current, keyboardShortcutsEnabled: true,
+      shortcutBindings: { ...DEFAULT_WORKBENCH_SETTINGS.shortcutBindings } }));
+  }, [updateSettings]);
+
+  const resetUIPreferences = useCallback(() => {
+    updateSettings(current => ({ ...current, uiPreferences: { ...DEFAULT_UI_PREFERENCES },
+      keyboardShortcutsEnabled: true, shortcutBindings: { ...DEFAULT_WORKBENCH_SETTINGS.shortcutBindings } }));
+  }, [updateSettings]);
+
+  const importUIPreferences = useCallback((preferences: UIPreferenceExport) => {
+    updateSettings(current => ({ ...current, uiPreferences: { ...preferences.ui },
+      keyboardShortcutsEnabled: preferences.keyboardShortcutsEnabled,
+      shortcutBindings: { ...preferences.shortcutBindings } }));
+  }, [updateSettings]);
 
   const setKeyboardShortcutsEnabled = useCallback((enabled: boolean) => {
     updateSettings(current => ({
@@ -139,6 +176,11 @@ export function useWorkbenchSettings(): WorkbenchSettingsController {
   }, [updateSettings]);
 
   return {
+    isReady,
+    setUIPreference,
+    resetUIPreferences,
+    importUIPreferences,
+    resetShortcuts,
     settings,
     setKeyboardShortcutsEnabled,
     setShortcutBinding,
@@ -150,4 +192,17 @@ export function useWorkbenchSettings(): WorkbenchSettingsController {
     setVtkRenderingBackend,
     setVtkRenderResolutionScale,
   };
+}
+
+export const WorkbenchSettingsContext = createContext<WorkbenchSettingsController | null>(null);
+
+/** All consumers share the provider's snapshot; this hook never creates another storage owner. */
+export function useWorkbenchSettings(): WorkbenchSettingsController {
+  const controller = useContext(WorkbenchSettingsContext);
+  if (!controller) throw new Error('useWorkbenchSettings requires UIPreferencesProvider');
+  return controller;
+}
+
+export function useOptionalUIPreferences(): UIPreferences {
+  return useContext(WorkbenchSettingsContext)?.settings.uiPreferences ?? DEFAULT_UI_PREFERENCES;
 }

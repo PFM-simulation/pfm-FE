@@ -6,6 +6,18 @@
 
 ## 루트 구조
 
+`components/layout/Header.module.css`는 홍보 페이지 desktop Header의 대칭 3열 grid를 소유한다.
+`Navigation.tsx`는 메뉴 항목만 표시하고 언어 전환은 `Header.tsx`의 우측 action 영역에서 제공한다.
+
+`components/layout/Footer.module.css`는 모바일 홍보 풋터의 소개/로고 배치, 2열 바로가기,
+연락처·주소 구분과 줄바꿈을 소유한다. `Footer.tsx`는 기존 문구와 링크를 그대로 조립한다.
+
+`components/public-site/PublicPageTransition.tsx`는 main의 공개 경로 진입 효과를 소유한다.
+`components/public-site/ScrollAnimation.tsx`는 기존 section의 최초 viewport 진입 효과와 fallback을 제공한다.
+`components/layout/Navigation.module.css`, `MobileNavigation.module.css`, `ScrollToTopButton.module.css`는
+각 메뉴·버튼의 등장/퇴장 전환을 소유한다. 상세 위치·시간·접근성 계약은
+`docs/architecture/public-motion.md`, 회귀 검사는 `tests/PublicSiteMotion.test.tsx`에 유지한다.
+
 | Path | Type | 책임 | Owner/계층 | 중요 의존성 및 주의 |
 | --- | --- | --- | --- | --- |
 | `app/` | directory | Next.js App Router page, layout, route handler | Presentation/HTTP | route는 화면 조립 또는 transport만 담당 |
@@ -27,7 +39,7 @@
 
 | Path | 책임 |
 | --- | --- |
-| `app/layout.tsx` | metadata, font, route-aware Header/Footer, provider shell, Vercel Analytics; 로그인과 정확한 `/simulation2`에서는 site chrome 제외 |
+| `app/layout.tsx` | metadata, font, route-aware Header/Footer, PublicPageTransition main, provider shell, Vercel Analytics; 로그인과 정확한 `/simulation2`에서는 site chrome 제외 |
 | `app/providers.tsx` | TanStack Query, language, toast provider 조립 |
 | `app/globals.css` | global token과 base style |
 | `app/loading.tsx` | 전역 loading UI |
@@ -132,21 +144,27 @@
 | `components/simulation/workbench/jobLogSnapshotService.ts` | count-stable 최신 후보 확인, 마지막 표시 index부터 응답 단위로 전진하는 section gap catch-up과 실패 격리된 50줄 과거 보강 |
 | `components/simulation/workbench/jobLogMemoryCache.ts` | stable `section_id`별 본문/cursor/revision, 0부터 최신 방향으로 증가하는 section index와 ready/empty snapshot 상태를 Job UUID별 탭 memory `Map`으로 보존하고 append 및 과거→최신 view model 조립 |
 | `components/simulation/workbench/workbenchPreferencesStorage.ts` | 우측 context sidebar, 우측 section과 Job log panel의 open 여부를 저장하는 versioned browser `localStorage` adapter. 좌측 Workspace overlay는 저장하지 않음 |
-| `components/simulation/workbench/workbenchSettingsStorage.ts` | primary tab shortcut, VTK renderer·point budget·해상도, IndexedDB cache 상한, background strategy와 Result retention을 검증·저장하고 version 1~4를 이관하는 version 5 browser `localStorage` adapter |
-| `components/simulation/workbench/useWorkbenchSettings.ts` | browser-local 설정 hydration과 단축키·renderer·geometry·resolution·IndexedDB 상한·무손실 압축·cache policy의 즉시 반영/저장을 조정하는 React hook |
+| `components/simulation/workbench/workbenchSettingsStorage.ts` | version 7 browser-local UI/shortcut/기존 VTK 설정 검증·저장, version 1~6 migration |
+| `components/simulation/workbench/useWorkbenchSettings.ts` | 전역 Provider의 단일 설정 snapshot과 UI/shortcut/기존 VTK action, storage event 동기화 |
 | `components/simulation/workbench/useWorkbenchKeyboardShortcuts.ts` | 편집 가능한 control과 modal을 제외한 `Alt+숫자` primary tab shortcut listener |
-| `components/simulation/workbench/WorkbenchSettingsDialog.tsx` | 언어와 primary tab shortcut 설정을 공유하는 Desktop modal·Mobile 작업영역 page presentation |
+| `components/simulation/workbench/WorkbenchSettingsDialog.tsx` | IDE의 2-pane 설정 Modal·Mobile 설정 page 진입점 |
 | `components/simulation/workbench/WorkbenchHelpMenu.tsx` | Desktop 설명·튜토리얼 dropdown과 Mobile 설명 전용 진입점 |
 | `components/simulation/workbench/workbenchTutorialPromptStorage.ts` | Desktop Workbench 최초 진입 튜토리얼 안내의 `pending|handled` 상태를 저장하는 version 1 browser `localStorage` adapter |
 | `components/simulation/workbench/floatingChatFirstUseStorage.ts` | Results 최초 진입의 플로팅 채팅 안내를 실제 버튼 클릭 전 `pending`, 클릭 뒤 `handled`로 저장하는 version 1 browser `localStorage` adapter |
 | `components/simulation/workbench/FloatingChatFirstUseSpotlight.tsx` | 실제 플로팅 채팅 버튼 위치를 추적해 버튼만 입력 가능한 viewport spotlight와 안내문을 표시하는 일회성 온보딩 presentation |
 | `components/simulation/workbench/FloatingChatPopup.tsx` | 이동 가능한 채팅 trigger와 크기 조절 handle을 포함한 비모달 채팅창을 document/fullscreen portal에 표시 |
+| `components/simulation/workbench/WorkbenchRunControls.tsx`, `WorkbenchRunControls.module.css` | page의 실행·중단 상태/callback을 표시하고 mobile 로그·실행 control을 한 줄로 조립 |
+| `components/pages/simulation/simulation2/ChatPanel.module.css` | mobile 중복 header 제거와 compact message/composer 치수 |
+| `components/simulation/viewer/VtkViewerToolbar.module.css` | mobile viewer 주변 여백과 icon action 크기 |
 | `components/simulation/workbench/useFloatingChatResize.ts` | 플로팅 채팅창의 선호 크기, viewport/trigger 기반 배치, pointer capture와 keyboard resize를 담당하는 UI hook |
 | `components/simulation/workbench/MobileWorkbenchToolbarMenu.tsx` | Mobile top bar 보조 action을 기존 node 그대로 표시하는 More bottom sheet |
 | `components/simulation/workbench/useMobileWorkbenchPresentation.ts` | workbench phone portrait·낮은 landscape 공통 media query hook |
 | `components/common/TextCopyButton.tsx` | Clipboard API와 textarea fallback, 성공·실패 live feedback을 공통으로 제공하는 exact-text 복사 Presentation 컴포넌트 |
 | `components/pages/simulation/simulation2/ParameterSectionSelector.tsx` | Desktop parameter rail과 동일 section state를 사용하는 Mobile bottom sheet selector |
-| `components/pages/simulation/simulation2/ParameterProfilePanel.tsx` | 현재 파라미터 프로필 Markdown을 GFM으로 렌더링하고 동일 원문 복사 action을 제공하는 tab panel |
+| `components/pages/simulation/simulation2/ParameterProfilePanel.tsx` | 기본 Profile section에서 현재 Markdown 요약과 저장된 AA_Input 미리보기를 전환하며 동일 원문 복사 action을 제공하는 tab panel |
+| `components/simulation/workbench/InputFilePreview.tsx` | 프로필 내부 AA_Input 표시, 로딩·오류·저장 안내와 전체보기·복사·다운로드 action |
+| `components/simulation/workbench/RunProgressSection.tsx` | 실행 탭 우측 sidebar의 상태·최근 event·오류·식별자 표시. 기존 ChatContextPanel에서 진행과정 표현 책임만 분리 |
+| `tests/ParameterProfilePreview.test.tsx` | 프로필 기본 선택·형식 전환·오래된 AA_Input 비노출·실행 context 상태 유지 검증 |
 | `components/pages/simulation/simulation2/parameterProfile.ts` | editable parameter와 선택 template 기본값을 기존 category metadata로 묶어 복사 가능한 Markdown view model로 변환하는 순수 formatter |
 | `components/simulation/viewer/VtkOptimizationSettingsPanel.tsx` | 시각화 툴바 1열에서 GPU·geometry·framebuffer와 background/IndexedDB cache 설정을 편집하는 반응형 비모달 panel |
 | `components/simulation/workbench/WorkbenchHelpDescriptionDialog.tsx` | 실제 상태를 변경하지 않는 PFM 기능 설명 modal |
@@ -223,6 +241,31 @@
 - 테스트 도구는 `package.json`과 `package-lock.json`의 개발 의존성으로 관리하며 실제 macOS/Safari/트랙패드와 GPU 실기기 검증은 별도로 수행한다.
 
 ## 파일 추가/이동 시 갱신 규칙
+
+UI Preferences 관련 추가 모듈:
+
+| 경로 | 역할 |
+| --- | --- |
+| `components/providers/UIPreferencesProvider.tsx` | 전역 설정 owner, viewport/OS theme 구독, IDE 전용 테마(기본 라이트)와 전역 DOM token/motion 적용 |
+| `components/simulation/workbench/preferences/uiPreferences.ts` | UI 모델, 기본값, 범위 및 enum 검증 |
+| `components/simulation/workbench/preferences/uiScale.ts` | Auto 배율과 크기·밀도 token 계산 |
+| `components/simulation/workbench/preferences/uiPreferenceTransfer.ts` | UI JSON allowlist, schema/version/shortcut 검증 |
+| `components/simulation/workbench/preferences/preferenceMetadata.ts` | 한·영 category/field metadata 및 검색 |
+| `components/simulation/workbench/preferences/preferenceSections.ts` | 열린 section별 기존 필드 배치와 metadata 검색 |
+| `components/simulation/workbench/preferences/SettingsWorkspace.tsx` | 카테고리/search/master-detail 상태와 탐색 focus |
+| `components/simulation/workbench/preferences/SettingsSidebar.tsx` | 선택된 카테고리와 검색 결과 navigation |
+| `components/simulation/workbench/preferences/SettingsSearch.tsx` | 검색 입력·지우기 |
+| `components/simulation/workbench/preferences/SettingsContent.tsx` | 선택 카테고리의 section과 기존 control 조립 |
+| `components/simulation/workbench/preferences/SettingsRow.tsx` | label/description과 control column |
+| `components/simulation/workbench/preferences/SettingsSection.tsx` | 접히지 않는 section 제목과 경계 |
+| `components/simulation/workbench/preferences/settings.css` | 2-pane modal, 독립 scroll, Mobile master-detail |
+| `components/simulation/workbench/preferences/PreferenceField.tsx` | typed field, 숫자 입력 draft와 control 표현 |
+| `components/simulation/workbench/preferences/ShortcutSettings.tsx` | 기존 Alt binding 편집·충돌 표시·복원 |
+| `components/simulation/workbench/preferences/AdvancedSettings.tsx` | UI JSON 파일 입출력과 UI만 reset하는 흐름 |
+| `components/ui/GlobalUITooltip.tsx` | 공유 Button의 pointer/focus hint, 지연과 위치 제한 |
+| `app/ui-preferences.css` | 기존 PFM/shadcn token 확장, Preferences 및 공통 control 스타일 |
+| `tests/UIPreferences.test.tsx` | migration, transfer, 보존, token 계산 및 UI interaction 회귀 검증 |
+| `docs/architecture/ui-preferences.md` | 모델의 enum/기본값, 반응형 계산, 사용자 흐름과 범위 |
 
 - route를 추가/삭제하면 이 문서의 route 표와 API 문서를 함께 갱신한다.
 - `lib/api/*` 모듈을 추가하면 owner와 endpoint mapping을 기록한다.

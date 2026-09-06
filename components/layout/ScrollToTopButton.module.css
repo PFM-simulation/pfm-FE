@@ -1,0 +1,31 @@
+.button {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(6px);
+  transition: opacity 180ms ease-out, transform 180ms ease-out, background-color 150ms ease-out, visibility 0s 180ms;
+}
+
+.button[data-visible='true'] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+  transition-delay: 0s;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .button[data-visible='true']:hover { transform: translateY(-2px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button, .button[data-visible='true']:hover { transition: none; transform: none; }
+}
+
+:global(html[data-ui-motion='reduced']) .button,
+:global(html[data-ui-motion='off']) .button,
+:global(html[data-ui-motion='reduced']) .button:hover,
+:global(html[data-ui-motion='off']) .button:hover {
+  transition: none;
+  transform: none;
+}

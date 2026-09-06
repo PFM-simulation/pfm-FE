@@ -213,15 +213,16 @@ version·순서·canonical/runtime identity 대조에만 사용하고 runtime �
 ### `localStorage`: `pfm-workbench-settings-v1`
 
 - Owner: `components/simulation/workbench/workbenchSettingsStorage.ts`
-- 목적: 현재 머신과 browser profile에서 primary tab shortcut, VTK renderer·geometry·resolution, IndexedDB cache 상한, background strategy와 Result 간 cache retention policy 복원
-- UI owner: 언어·shortcut은 `WorkbenchSettingsDialog`, VTK renderer·geometry·resolution·cache는 시각화 toolbar 1열의 `VtkOptimizationSettingsPanel`
+- 목적: 현재 browser profile의 UI 개인화, primary tab shortcut 및 기존 VTK 옵션 복원
+- UI owner: 전역 `UIPreferencesProvider`; 언어/UI/shortcut form은 `WorkbenchSettingsDialog`, 기존 VTK 옵션은 `VtkOptimizationSettingsPanel`
 - 저장하지 않는 값: 사용자 ID, session/Simulation/Job/Result ID, 인증 정보, VTK payload와 cache entry
 - 실패 처리: storage 접근 실패, JSON/schema 손상, 지원하지 않는 shortcut/cache size/strategy 값은 안전한 기본값으로 복구
 
 | Field | Type | Required | Default | Enum/설명 |
 | --- | --- | --- | --- | --- |
-| `version` | integer enum `5` | 예 | `5` | storage schema version; version 1~4는 기존 값을 보존하고 누락된 설정 기본값을 채워 이관. version 4의 memory cache 값은 IndexedDB 상한으로 이관하지 않음 |
+| `version` | integer enum `7` | 예 | `7` | version 1~6의 지원하던 값을 보존하고 UI 기본값을 추가한다. version 4 memory cache 값은 IndexedDB 상한으로 이관하지 않음 |
 | `keyboardShortcutsEnabled` | boolean | 예 | `true` | Workbench primary tab shortcut 전체 사용 여부 |
+| `uiPreferences` | object | 예 | UI 기본값 | 모든 field의 타입·기본값·enum·허용 범위는 [UI Preferences 저장 모델](../architecture/ui-preferences.md)에 명시. null 불가 |
 | `shortcutBindings.chat` | string/null | 예 | `1` | `Alt+1..9`의 숫자 부분; `null`은 미지정 |
 | `shortcutBindings.parameters` | string/null | 예 | `2` | 다른 action과 중복 불가 |
 | `shortcutBindings.results` | string/null | 예 | `3` | 다른 action과 중복 불가 |
@@ -230,6 +231,7 @@ version·순서·canonical/runtime identity 대조에만 사용하고 runtime �
 | `vtkGeometryDetail` | string enum | 예 | `balanced` | `performance`, `balanced`, `quality`, `original`; 렌더 point budget 75K, 200K, 500K, 원본 |
 | `vtkRenderResolutionScale` | number enum | 예 | `1` | `0.5`, `0.75`, `1`; CSS viewport와 별개인 device-pixel framebuffer 배율 |
 | `vtkCacheStrategy` | string enum | 예 | `next-first` | `next-first`, `previous-first`, `alternating`; current demand 이후 window/background caching 순서 |
+| `vtkCacheCompressionMode` | string enum | 예 | `balanced` | `off`, `conservative`, `balanced`, `maximum`; version 6부터 저장하는 기존 무손실 cache 압축 설정 |
 | `vtkCacheRetentionPolicy` | string enum | 예 | `retain-across-results` | `retain-across-results`, `clear-on-result-change`; 후자는 다른 Result를 열 때 memory와 IndexedDB content cache를 초기화 |
 | `vtkIndexedDbCacheSizeGiB` | integer enum | 예 | `4` | `1`, `2`, `4`, `8`; persistent timestep IndexedDB의 사용자 상한. 실제 한도는 browser origin 가용 quota보다 클 수 없음 |
 

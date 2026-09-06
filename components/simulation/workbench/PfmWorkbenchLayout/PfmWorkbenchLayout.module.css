@@ -24,7 +24,7 @@
   min-height: 0;
   margin-inline: 0;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--spacing-xs, 4px);
 }
 
 .workbenchShell {
@@ -45,7 +45,7 @@
   flex: 0 1 auto;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
+  gap: var(--spacing-sm, 8px);
 }
 
 .toolbarActions {
@@ -53,7 +53,7 @@
   min-width: 0;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
+  gap: var(--spacing-sm, 8px);
 }
 
 .panelToggle {
@@ -65,20 +65,20 @@
 }
 
 .workspaceToggle {
-  width: 40px !important;
-  height: 40px !important;
+  width: var(--toolbar-button-size, 40px) !important;
+  height: var(--toolbar-button-size, 40px) !important;
 }
 
 .panelToggle.workspaceTrigger {
   width: auto !important;
-  min-width: 40px;
-  gap: 8px;
-  padding-inline: 10px !important;
+  min-width: var(--toolbar-button-size, 40px);
+  gap: var(--spacing-sm, 8px);
+  padding-inline: var(--spacing-sm, 10px) !important;
 }
 
 .workspaceToggleIcon {
-  width: 20px;
-  height: 20px;
+  width: var(--icon-size, 20px);
+  height: var(--icon-size, 20px);
 }
 
 .workspaceToggleLabel {
@@ -88,13 +88,13 @@
 }
 
 .contextToggle {
-  width: 40px !important;
-  height: 40px !important;
+  width: var(--toolbar-button-size, 40px) !important;
+  height: var(--toolbar-button-size, 40px) !important;
 }
 
 .contextToggleIcon {
-  width: 20px;
-  height: 20px;
+  width: var(--icon-size, 20px);
+  height: var(--icon-size, 20px);
 }
 
 .panelToggle:hover,
@@ -208,6 +208,11 @@
 
 .rightPanel {
   border-left: 1px solid var(--pfm-border, #d9e2ec);
+}
+
+.rightPanel[hidden] {
+  /* A disabled tab must also override compact/fullscreen drawer display rules. */
+  display: none !important;
 }
 
 .mainStage {
@@ -454,6 +459,30 @@
 
 }
 
+/* The same drawer presentation also handles enlarged desktop controls. */
+.workbenchSection[data-compact='true'] .workbenchGrid {
+  grid-template-columns: minmax(0, 1fr);
+  isolation: auto;
+}
+.workbenchSection[data-compact='true'] .columnResizeHandle { display: none; }
+.workbenchSection[data-compact='true'] .sidePanel {
+  position: fixed;
+  z-index: 45;
+  inset-block: var(--pfm-drawer-viewport-top, 0) 0;
+  display: flex;
+  width: min(var(--pfm-context-preferred-width, 330px), calc(100vw - 44px));
+  height: auto;
+  max-width: calc(100vw - 44px);
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform var(--pfm-transition), visibility var(--pfm-transition);
+}
+.workbenchSection[data-compact='true'] .leftPanel { left: 0; width: min(var(--pfm-workspace-overlay-width, 336px), calc(100vw - 44px)); transform: translateX(-102%); }
+.workbenchSection[data-compact='true'] .rightPanel { right: 0; transform: translateX(102%); box-shadow: var(--pfm-shadow-overlay); }
+.workbenchSection[data-compact='true'] .sidePanel[data-open='true'][data-layout-ready='true'] { visibility: visible; pointer-events: auto; transform: translateX(0); }
+.workbenchSection[data-compact='true'] .compactPanelHeader { display: flex; align-items: center; justify-content: space-between; min-height: var(--control-height, 44px); padding: var(--spacing-sm); border-bottom: 1px solid var(--pfm-border); }
+.workbenchSection[data-compact='true'] .workbenchGrid[data-fullscreen='true'] .sidePanel { inset-block-start: 0; }
+
 @media (max-width: 639px) {
   .workbenchSection {
     --pfm-available-workbench-height: 100vh;
@@ -497,8 +526,26 @@
     display: none;
   }
 
-  .sidePanel,
-  .sidePanel[data-open='false'] {
+  .panelToggle.workspaceTrigger {
+    width: max(44px, var(--toolbar-button-size, 40px)) !important;
+    padding-inline: 0 !important;
+  }
+
+  .workspaceToggleLabel {
+    display: none;
+  }
+
+  :global([data-ui-force-labels='true']) .panelToggle.workspaceTrigger {
+    width: auto !important;
+    padding-inline: 6px !important;
+  }
+
+  :global([data-ui-force-labels='true']) .workspaceToggleLabel {
+    display: inline;
+  }
+
+  .workbenchSection[data-compact='true'] .sidePanel,
+  .workbenchSection[data-compact='true'] .sidePanel[data-open='false'] {
     inset: auto 0 0;
     box-sizing: border-box;
     width: 100%;
@@ -511,8 +558,8 @@
     transform: translateY(102%);
   }
 
-  .leftPanel,
-  .rightPanel {
+  .workbenchSection[data-compact='true'] .leftPanel,
+  .workbenchSection[data-compact='true'] .rightPanel {
     right: 0;
     left: 0;
     transform: translateY(102%);
@@ -576,7 +623,7 @@
   }
 
   /* A hover preview stays inside the workbench and never becomes a modal drawer. */
-  .leftPanel[data-hover-preview='true'] {
+  .workbenchSection .leftPanel[data-hover-preview='true'] {
     position: absolute;
     z-index: 35;
     inset: 0 auto 0 0;
@@ -589,7 +636,7 @@
     transform: translateX(-102%);
   }
 
-  .leftPanel[data-hover-preview='true'][data-open='true'][data-layout-ready='true'] {
+  .workbenchSection .leftPanel[data-hover-preview='true'][data-open='true'][data-layout-ready='true'] {
     transform: translateX(0);
   }
 }

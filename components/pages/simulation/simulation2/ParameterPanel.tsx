@@ -58,7 +58,7 @@ import {
 } from './parameterFormLayout';
 import type { WeightFractionValidationError } from './parameterNumericDraft';
 import { ParameterListFieldEditor } from './ParameterListFieldEditor';
-import { ParameterProfilePanel } from './ParameterProfilePanel';
+import { ParameterProfilePanel, type ParameterProfilePreviewMode } from './ParameterProfilePanel';
 import { ParameterReviewButton } from './ParameterReviewButton';
 import { PeriodicTableCompositionEditor } from './PeriodicTableCompositionEditor';
 import {
@@ -141,6 +141,9 @@ interface ParameterPanelProps {
   editableParams: EditableSimulationParameters;
   activeParameterSectionId: string;
   parameterSectionIdPrefix: string;
+  inputFileContent?: string | null;
+  isInputPreviewLoading?: boolean;
+  inputPreviewError?: unknown | null;
   /** Canonical inputName identity -> selected-case default value for null-row placeholders. */
   parameterDefaults?: Map<string, string | null> | null;
   inputTemplates: SimulationInputTemplateSummary[];
@@ -193,6 +196,9 @@ export function ParameterPanel({
   editableParams,
   activeParameterSectionId,
   parameterSectionIdPrefix,
+  inputFileContent = null,
+  isInputPreviewLoading = false,
+  inputPreviewError = null,
   parameterDefaults = null,
   inputTemplates,
   templateDefaultTdbFile = null,
@@ -224,6 +230,7 @@ export function ParameterPanel({
   onConfirmParameterReview,
 }: ParameterPanelProps) {
   const { language, t } = useOptionalLanguage();
+  const [profilePreviewMode, setProfilePreviewMode] = useState<ParameterProfilePreviewMode>('markdown');
   const reviewConfirmationLabel = t('simulation2.parameters.confirmAiReview');
   const reviewConfirmationPendingLabel = t('simulation2.parameters.confirmingAiReview');
   const fieldIdPrefix = parameterSectionIdPrefix;
@@ -641,6 +648,9 @@ export function ParameterPanel({
         {activeParameterSectionId === PARAMETER_PROFILE_SECTION_ID && (
           <ParameterProfilePanel
             document={parameterProfileDocument}
+            previewMode={profilePreviewMode}
+            onPreviewModeChange={setProfilePreviewMode}
+            inputPreview={{ content: inputFileContent, isLoading: isInputPreviewLoading, error: inputPreviewError, hasUnsavedChanges }}
             panelId={getParameterSectionPanelId(
               fieldIdPrefix,
               PARAMETER_PROFILE_SECTION_ID,

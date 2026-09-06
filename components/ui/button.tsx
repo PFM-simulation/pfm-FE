@@ -42,11 +42,14 @@ export interface ButtonProps
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
+  ({ className, variant, size, title, asChild = false, ...props }, ref) => {
     const Comp = asChild ? Slot : "button"
     return (
       <Comp
-        className={cn(buttonVariants({ variant, size, className }))}
+        className={cn(buttonVariants({ variant, size, className }), 'ui-button')}
+        data-ui-size={size ?? 'default'}
+        data-ui-tooltip={title}
+        aria-label={props['aria-label'] ?? (size === 'icon' ? title : undefined)}
         ref={ref}
         {...props}
       />

@@ -42,7 +42,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
-import { ChatContextPanel } from '@/components/simulation/workbench/ChatContextPanel';
+import { RunProgressSection } from '@/components/simulation/workbench/RunProgressSection';
 import { ContextInformationDisclosure } from '@/components/simulation/workbench/ContextInformationDisclosure';
 import { ContextPanel } from '@/components/simulation/workbench/ContextPanel';
 import { JobLogConsolePanel } from '@/components/simulation/workbench/JobLogConsolePanel';
@@ -231,9 +231,11 @@ function StaticContextSection({ title, children }: { title: ReactNode; children:
 function TutorialVisualizationContext({
   analysisComplete,
   onAnalysis,
+  runProgress,
 }: {
   analysisComplete: boolean;
   onAnalysis: () => void;
+  runProgress: ReactNode;
 }) {
   const { t } = useOptionalLanguage();
 
@@ -250,6 +252,7 @@ function TutorialVisualizationContext({
         </dl>
       </ContextInformationDisclosure>
       <div className="min-h-0 flex-1 overflow-auto">
+        {runProgress}
         <StaticContextSection title={t('simulation2.visualization.resultSelectorLabel')}>
           <Select defaultValue="tutorial-job-01">
             <SelectTrigger className="h-9 w-full text-xs"><SelectValue /></SelectTrigger>
@@ -466,7 +469,7 @@ export function WorkbenchTutorialMockSurface({
         disclosurePersistenceEnabled={false}
         idPrefix="pfm-tutorial-workbench"
         sidebarEdgeRevealEnabled={activeTab === 'chat'}
-        contextPanelEnabled
+        contextPanelEnabled={activeTab === 'results' || activeTab === 'nodeMonitoring'}
         toolbarActions={(
           <>
             <WorkbenchSecondaryActions onRefresh={() => undefined} />
@@ -486,19 +489,23 @@ export function WorkbenchTutorialMockSurface({
         contextPanel={(
           <ContextPanel
             activeTab={activeTab}
-            chatPanel={(
-              <ChatContextPanel
-                simulationId="tutorial-simulation-01"
-                jobId={visualizationOpen ? 'tutorial-job-01' : null}
-                statusLabel={visualizationOpen ? t('simulation2.status.completed') : t('simulation2.status.draft')}
-                events={[]}
-                inputFileContent={null}
-                isWorkflowPending={false}
-                showRunProgress={false}
-                workflowError={null}
+            visualizationPanel={(
+              <TutorialVisualizationContext
+                analysisComplete={analysisComplete}
+                onAnalysis={onAnalysis}
+                runProgress={(
+                  <RunProgressSection
+                    simulationId="tutorial-simulation-01"
+                    jobId={visualizationOpen ? 'tutorial-job-01' : null}
+                    statusLabel={visualizationOpen ? t('simulation2.status.completed') : t('simulation2.status.draft')}
+                    events={[]}
+                    isWorkflowPending={false}
+                    showRunProgress={false}
+                    workflowError={null}
+                  />
+                )}
               />
             )}
-            visualizationPanel={<TutorialVisualizationContext analysisComplete={analysisComplete} onAnalysis={onAnalysis} />}
             nodeMonitoringPanel={null}
           />
         )}
@@ -515,10 +522,8 @@ export function WorkbenchTutorialMockSurface({
                 navigationTrailingActions={navigationTrailingActions}
                 showNodeMonitoringTab
                 nodeMonitoringView={(
-                  <div className="h-full min-h-0 overflow-auto p-3">
-                    <div className="rounded-[var(--pfm-radius-panel,12px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-4 text-sm text-[var(--pfm-text-muted,#5d6b7c)]">
-                      {t('simulation2.tabs.nodes')}
-                    </div>
+                  <div className="rounded-[var(--pfm-radius-panel,12px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-4 text-sm text-[var(--pfm-text-muted,#5d6b7c)]">
+                    {t('simulation2.tabs.nodes')}
                   </div>
                 )}
                 chatView={(

@@ -1,0 +1,108 @@
+/* Extends the existing shadcn and PFM tokens. No root transform/zoom or canvas styles. */
+:root {
+  color-scheme: light;
+  --ui-scale: 1;
+  --ui-density: 1;
+  --ui-text-factor: 1;
+  --control-height: 40px;
+  --button-height: 40px;
+  --input-height: 40px;
+  --select-height: 40px;
+  --toolbar-button-size: 40px;
+  --header-height: 48px;
+  --menu-item-height: 36px;
+  --click-target: 32px;
+  --icon-size: 18px;
+  --tab-height: 40px;
+  --sidebar-item-height: 36px;
+  --font-size-ui: 14px;
+  --font-size-small: 12px;
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 16px;
+  --spacing-lg: 24px;
+  --ui-font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --ui-mono-font: ui-monospace, Consolas, monospace;
+  --ui-mono-size: 12px;
+}
+
+html[data-ui-preferences='true'] { font-size: calc(16px * var(--ui-scale) * var(--ui-text-factor)); }
+html[data-ui-preferences='true'] body { font-family: var(--ui-font); }
+.ui-button[data-ui-size], .ui-input[data-ui-control], .ui-select[role='combobox'], .ui-tabs-trigger {
+  min-height: var(--click-target);
+  font-family: var(--ui-font);
+  font-size: var(--font-size-ui);
+}
+.ui-button[data-ui-size] { height: auto; min-height: var(--button-height); padding: var(--spacing-sm) var(--spacing-md); gap: var(--spacing-sm); line-height: 1.4; }
+.ui-button[data-ui-size='sm'] { min-height: max(var(--click-target), calc(36px * var(--ui-scale))); padding: calc(6px * var(--ui-scale) * var(--ui-density)) var(--spacing-sm); }
+.ui-button[data-ui-size='lg'] { min-height: max(var(--click-target), calc(46px * var(--ui-scale))); }
+.ui-button[data-ui-size='icon'] { width: var(--button-height); min-width: var(--button-height); padding: 0; }
+.ui-input[data-ui-control], .ui-select[role='combobox'] { height: var(--input-height); line-height: 1.4; }
+.ui-select[role='combobox'] { height: var(--select-height); }
+.ui-button[data-ui-size] svg, .ui-select[role='combobox'] svg, .ui-tabs-trigger svg { width: var(--icon-size); height: var(--icon-size); }
+[role='menuitem'], [role='menuitemcheckbox'], [role='option'] { min-height: var(--menu-item-height); font-size: var(--font-size-ui); padding-block: var(--spacing-xs); }
+.ui-tabs-list { height: auto; min-height: var(--tab-height); }
+.ui-tabs-trigger { min-height: var(--tab-height); padding: var(--spacing-xs) var(--spacing-sm); }
+.ui-dialog { width: min(100%, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; }
+.ui-dialog-close { min-width: var(--click-target); min-height: var(--click-target); display: inline-flex; align-items: center; justify-content: center; }
+.ui-dialog-close svg { width: var(--icon-size); height: var(--icon-size); }
+html[data-ui-preferences='true'] :is(code, pre, kbd, .font-mono) { font-family: var(--ui-mono-font); font-size: var(--ui-mono-size); }
+
+/* Accent is limited to chrome; scientific lookup tables remain owned by the viewer. */
+html[data-ui-accent] { --ui-accent-hue: 209; --primary: var(--ui-accent-hue) 80% 32%; --primary-foreground: 0 0% 100%; --ring: var(--ui-accent-hue) 80% 40%;
+  --accent: var(--ui-accent-hue) 65% 94%; --accent-foreground: var(--ui-accent-hue) 80% 25%;
+  --pfm-primary: hsl(var(--ui-accent-hue) 80% 32%); --pfm-primary-strong: hsl(var(--ui-accent-hue) 85% 24%);
+  --pfm-primary-soft: hsl(var(--ui-accent-hue) 65% 94%); --pfm-focus-ring-color: hsl(var(--ring)); }
+html[data-ui-accent='violet'] { --ui-accent-hue: 262; }
+html[data-ui-accent='teal'] { --ui-accent-hue: 174; }
+html[data-ui-accent='rose'] { --ui-accent-hue: 338; }
+html.dark[data-ui-accent] { --primary: var(--ui-accent-hue) 70% 66%; --primary-foreground: 222 45% 8%;
+  --ring: var(--ui-accent-hue) 75% 72%; --accent: var(--ui-accent-hue) 35% 22%; --accent-foreground: var(--ui-accent-hue) 75% 85%;
+  --pfm-canvas: hsl(222 35% 9%); --pfm-surface: hsl(220 27% 13%); --pfm-surface-subtle: hsl(220 25% 16%);
+  --pfm-surface-inset: hsl(222 30% 10%); --pfm-border: hsl(215 20% 27%); --pfm-border-strong: hsl(215 20% 40%);
+  --pfm-text: hsl(210 25% 94%); --pfm-text-muted: hsl(215 20% 72%);
+  --pfm-primary: hsl(var(--ui-accent-hue) 75% 72%); --pfm-primary-strong: hsl(var(--ui-accent-hue) 80% 85%);
+  --pfm-primary-soft: hsl(var(--ui-accent-hue) 35% 22%); }
+html[data-ui-contrast='true'] { --pfm-text-muted: hsl(215 30% 25%); --pfm-border: hsl(215 25% 48%); --muted-foreground: 215 30% 25%; --border: 215 25% 48%; }
+html.dark[data-ui-contrast='true'] { --pfm-text-muted: hsl(210 20% 90%); --pfm-border: hsl(215 25% 62%); --muted-foreground: 210 20% 90%; --border: 215 25% 62%; }
+html[data-ui-focus='true'] :is(button, a, input, select, textarea, [tabindex]):focus-visible { outline: 3px solid var(--pfm-focus-ring-color) !important; outline-offset: 3px !important; }
+html[data-ui-motion='off'] *, html[data-ui-motion='off'] *::before, html[data-ui-motion='off'] *::after,
+html[data-ui-motion='reduced'] *, html[data-ui-motion='reduced'] *::before, html[data-ui-motion='reduced'] *::after {
+  animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important;
+}
+html[data-ui-bounds='true'] :is([data-pfm-workbench] section, [data-pfm-workbench] aside, .ui-button, .ui-input, .ui-select, [role='dialog']) { outline: 1px dashed hsl(338 80% 55%); outline-offset: -1px; }
+.ui-debug-info { position: fixed; z-index: 110; bottom: 12px; left: 12px; max-width: calc(100vw - 24px); padding: 8px 12px; border: 1px solid var(--pfm-border);
+  border-radius: 8px; color: var(--pfm-text); background: var(--pfm-surface); font-family: var(--ui-mono-font); font-size: var(--ui-mono-size); pointer-events: none; }
+.ui-tooltip { position: fixed; z-index: 120; max-width: min(280px, calc(100vw - 24px)); padding: var(--spacing-sm); border: 1px solid var(--pfm-border-strong); border-radius: 8px;
+  color: var(--pfm-text); background: var(--pfm-surface); box-shadow: var(--pfm-shadow-overlay); font-size: var(--font-size-small); overflow-wrap: anywhere; pointer-events: none; }
+html[data-ui-tooltips='false'] [role='tooltip'] { display: none !important; }
+html[data-ui-preferences='true'] .group:is(:hover, :focus-within) > [role='tooltip'] { transition-delay: var(--ui-tooltip-delay, 500ms); }
+.ui-toast-viewport { max-width: min(420px, calc(100vw - 16px)); }
+.ui-toast-viewport[data-position^='top'] { top: 8px; bottom: auto; }
+.ui-toast-viewport[data-position^='bottom'] { top: auto; bottom: max(8px, env(safe-area-inset-bottom)); }
+.ui-toast-viewport[data-position$='right'] { right: 8px; left: auto; }
+.ui-toast-viewport[data-position$='left'] { left: 8px; right: auto; }
+
+[data-pfm-global-header-primary='true'] { height: auto; min-height: max(60px, calc(56px * var(--ui-scale))); }
+html[data-ui-header-compact='true'] [data-pfm-global-header-primary='true'] { min-height: max(44px, var(--control-height)); }
+html[data-ui-header-compact='true'] [data-pfm-global-header-primary='true'] img { max-height: var(--control-height); width: auto; }
+html[data-ui-labels='false'] [data-pfm-sidebar-toggle='navigation'] > span { display: none; }
+[data-pfm-workbench] [data-testid='workspace-tabs'] [role='tab'] { min-height: var(--sidebar-item-height); }
+[data-pfm-workbench] [data-testid='workspace-tabs'] button { min-height: var(--sidebar-item-height); }
+@media (min-width: 768px) {
+  [data-pfm-workbench] [data-workbench-secondary-actions='expanded'] { display: none; }
+  [data-pfm-workbench] [data-workbench-secondary-actions='compact'] { display: block; }
+}
+@media (min-width: 933px), (min-width: 768px) and (min-height: 537px) {
+  html[data-ui-header-compact='true'] [data-workbench-bottom-navigation='true'] { height: var(--tab-height) !important; padding-block: 0 !important; }
+}
+@media (min-width: 1600px) {
+  [data-pfm-workbench] [data-workbench-secondary-actions='expanded'] { display: flex; }
+  [data-pfm-workbench] [data-workbench-secondary-actions='compact'] { display: none; }
+}
+@media (max-width: 767px) {
+  .ui-input[data-ui-control], .ui-select[role='combobox'] { font-size: max(16px, var(--font-size-ui)); }
+}
+@media (pointer: coarse) {
+  .ui-button, .ui-input, .ui-select, [role='menuitem'], [role='option'] { min-height: max(44px, var(--control-height)); }
+}

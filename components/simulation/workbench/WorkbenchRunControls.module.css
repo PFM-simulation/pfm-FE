@@ -1,0 +1,106 @@
+.footer {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--spacing-sm, 8px);
+  padding: 10px 16px 12px;
+  border-top: 1px solid var(--pfm-border, #d9e2ec);
+  background: var(--pfm-surface, #fff);
+}
+
+.reason {
+  min-width: 0;
+  margin-right: auto;
+  overflow-wrap: anywhere;
+  color: var(--pfm-status-warning, #a15c07);
+  font-size: var(--pfm-font-size-xs, 12px);
+  line-height: 1.5;
+}
+
+.reason[data-ready='true'] {
+  color: var(--pfm-status-success, #166a4f);
+}
+
+.actions,
+.runGroup {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.actions { gap: var(--spacing-sm, 8px); }
+
+.actionButton {
+  min-height: var(--button-height, 44px);
+  flex: 0 0 auto;
+  gap: var(--spacing-sm, 8px);
+  font-weight: 600;
+}
+
+.actionButton svg {
+  width: var(--icon-size, 18px);
+  height: var(--icon-size, 18px);
+  flex: 0 0 auto;
+}
+
+.stopButton {
+  color: var(--pfm-status-danger, #b23b47);
+  border-color: var(--pfm-status-danger, #b23b47);
+}
+
+.stopButton:hover {
+  color: var(--pfm-status-danger, #b23b47);
+  background: var(--pfm-status-danger-soft, #fff0f1);
+}
+
+.runButton,
+.runMenuButton {
+  color: white;
+  background: var(--pfm-primary, #07539a);
+}
+
+.runButton { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.runMenuButton { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 1px solid rgb(255 255 255 / 35%); }
+
+@media (max-width: 767px), (max-width: 932px) and (max-height: 536px) and (orientation: landscape) {
+  .footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: 4px 8px;
+  }
+
+  .actions {
+    width: 100%;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+
+  .actions > :first-child:not(.stopButton):not(.runGroup) {
+    margin-right: auto;
+  }
+
+  .actionButton {
+    width: max(44px, var(--control-height, 40px)) !important;
+    height: max(44px, var(--control-height, 40px)) !important;
+    padding: 0 !important;
+  }
+
+  .reason[data-ready='true'],
+  .actionLabel {
+    display: none;
+  }
+
+  :global([data-ui-force-labels='true']) .actionButton {
+    width: auto !important;
+    padding-inline: 8px !important;
+  }
+
+  :global([data-ui-force-labels='true']) .actionLabel {
+    display: inline;
+  }
+
+  :global([data-ui-force-labels='true']) .actions {
+    flex-wrap: wrap;
+  }
+}

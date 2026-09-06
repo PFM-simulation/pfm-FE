@@ -18,6 +18,7 @@ import { useApplyCssVariables } from '@/hooks/useCssVariables';
 import { cn } from '@/lib/utils';
 import { MobileWorkbenchToolbarMenu } from '../MobileWorkbenchToolbarMenu';
 import { useMobileWorkbenchPresentation } from '../useMobileWorkbenchPresentation';
+import { useOptionalUIPreferences } from '../useWorkbenchSettings';
 import styles from './PfmWorkbenchLayout.module.css';
 import {
   readWorkbenchDisclosurePreference,
@@ -63,7 +64,8 @@ const WORKBENCH_RESIZE_HANDLE_WIDTH = 8;
 const WORKBENCH_PANEL_WIDTH_KEYBOARD_STEP = 24;
 const MIN_WORKBENCH_HEIGHT = 480;
 const WORKBENCH_HEIGHT_KEYBOARD_STEP = 48;
-const COMPACT_WORKBENCH_MEDIA_QUERY = '(max-width: 1279px)';
+const COMPACT_WORKBENCH_WIDTH = 1280;
+const COMPACT_WORKBENCH_MEDIA_QUERY = `(max-width: ${COMPACT_WORKBENCH_WIDTH - 1}px)`;
 const WORKSPACE_HOVER_MEDIA_QUERY = '(any-hover: hover) and (any-pointer: fine)';
 
 function getGlobalHeaderBoundary(): HTMLElement | null {
@@ -133,6 +135,7 @@ export function PfmWorkbenchLayout({
   children,
 }: PfmWorkbenchLayoutProps) {
   const { t } = useOptionalLanguage();
+  const uiPreferences = useOptionalUIPreferences();
   const isMobilePresentation = useMobileWorkbenchPresentation() === true;
   const workbenchGridRef = useRef<HTMLDivElement | null>(null);
   const workbenchSectionRef = useRef<HTMLElement | null>(null);
@@ -199,6 +202,18 @@ export function PfmWorkbenchLayout({
     && (mainStageSnapOwner !== 'context' || isContextPanelOpen);
   const sidebarPanelId = `${idPrefix}-sidebar`;
   const contextPanelId = `${idPrefix}-context`;
+
+  useEffect(() => {
+    const applyPreferredWidths = () => {
+      const scale = Number(getComputedStyle(document.documentElement).getPropertyValue('--ui-scale')) || 1;
+      const availableWidth = workbenchGridRef.current?.getBoundingClientRect().width || window.innerWidth;
+      setSidebarWidth(clampPanelWidth(uiPreferences.sidebarWidth * scale, MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, availableWidth - 44)));
+      setContextWidth(clampPanelWidth(uiPreferences.rightPanelWidth * scale, MIN_CONTEXT_WIDTH, availableWidth - WORKBENCH_MAIN_MIN_WIDTH - WORKBENCH_RESIZE_HANDLE_WIDTH));
+    };
+    applyPreferredWidths();
+    window.addEventListener('pfm-ui-tokens-changed', applyPreferredWidths);
+    return () => window.removeEventListener('pfm-ui-tokens-changed', applyPreferredWidths);
+  }, [uiPreferences.rightPanelWidth, uiPreferences.sidebarWidth]);
 
   useEffect(() => {
     const handleFullscreenChange = () => {
@@ -942,14 +957,19 @@ export function PfmWorkbenchLayout({
         previousIsCompactLayoutRef.current = nextIsCompactLayout;
       }
     };
-    const handleMediaChange = (event: MediaQueryListEvent) => {
-      syncLayoutMode(event.matches);
+    const handleMediaChange = () => {
+      const scale = Number(getComputedStyle(document.documentElement).getPropertyValue('--ui-scale')) || 1;
+      syncLayoutMode(mediaQuery.matches || window.innerWidth < COMPACT_WORKBENCH_WIDTH * scale);
     };
-    syncLayoutMode(mediaQuery.matches);
+    handleMediaChange();
     mediaQuery.addEventListener('change', handleMediaChange);
+    window.addEventListener('resize', handleMediaChange);
+    window.addEventListener('pfm-ui-tokens-changed', handleMediaChange);
 
     return () => {
       mediaQuery.removeEventListener('change', handleMediaChange);
+      window.removeEventListener('resize', handleMediaChange);
+      window.removeEventListener('pfm-ui-tokens-changed', handleMediaChange);
     };
   }, [disclosurePersistenceEnabled]);
 
@@ -1240,14 +1260,15 @@ export function PfmWorkbenchLayout({
         if (contextPanelRef.current?.dataset.open === 'true') contextCloseRef.current?.focus();
       }, 220);
     } else if (!isContextOpen && previousContextOpenRef.current) {
-      contextTriggerRef.current?.focus();
+      if (contextPanelEnabled) contextTriggerRef.current?.focus();
+      else focusActiveWorkbenchTab();
     }
     previousContextOpenRef.current = isContextOpen;
 
     return () => {
       if (focusTimer !== null) window.clearTimeout(focusTimer);
     };
-  }, [isCompactLayout, isContextOpen, isLayoutReady]);
+  }, [contextPanelEnabled, focusActiveWorkbenchTab, isCompactLayout, isContextOpen, isLayoutReady]);
 
   const toggleSidebar = useCallback(() => {
     if (isSidebarOpen) {
@@ -1423,7 +1444,8 @@ export function PfmWorkbenchLayout({
     '--pfm-workbench-height': workbenchHeight === null ? null : `${workbenchHeight}px`,
     '--workbench-grid-columns': gridTemplateColumns,
     '--pfm-workspace-overlay-width': `${sidebarWidth}px`,
-  }), [gridTemplateColumns, sidebarWidth, workbenchHeight]);
+    '--pfm-context-preferred-width': `${contextWidth}px`,
+  }), [contextWidth, gridTemplateColumns, sidebarWidth, workbenchHeight]);
 
   useApplyCssVariables(workbenchSectionRef, workbenchVariables);
 
@@ -1440,6 +1462,7 @@ export function PfmWorkbenchLayout({
     <section
       ref={workbenchSectionRef}
       className={styles.workbenchSection}
+      data-pfm-workbench="true"
       data-layout-ready={isLayoutReady ? 'true' : 'false'}
       data-compact={isCompactLayout ? 'true' : 'false'}
     >
@@ -1665,47 +1688,47 @@ export function PfmWorkbenchLayout({
               </button>
             )}
 
-            {contextPanelEnabled && (
-              <aside
-                id={contextPanelId}
-                ref={contextPanelRef}
-                className={cn(styles.sidePanel, styles.rightPanel)}
-                data-open={isContextPanelOpen ? 'true' : 'false'}
-                data-layout-ready={isLayoutReady ? 'true' : 'false'}
-                role={isCompactLayout && isContextPanelOpen ? 'dialog' : undefined}
-                aria-modal={isCompactLayout && isContextPanelOpen ? true : undefined}
-                aria-label={isCompactLayout && isContextPanelOpen ? t('simulation2.context.title') : undefined}
-                aria-hidden={isCompactLayout && !isContextPanelOpen ? true : undefined}
-                tabIndex={-1}
-                onKeyDown={event => handleCompactPanelKeyDown('context', event)}
-                onTransitionEnd={event => {
-                  if (
-                    event.target === event.currentTarget
-                    && event.propertyName === 'transform'
-                    && isCompactLayout
-                    && isContextPanelOpen
-                  ) contextCloseRef.current?.focus();
-                }}
-              >
-                <div className={styles.compactPanelHeader} aria-hidden={!isCompactLayout ? true : undefined}>
-                  <h2 className={styles.compactPanelTitle}>{t('simulation2.context.title')}</h2>
-                  <Button
-                    ref={assignContextCloseRef}
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className={cn(styles.panelToggle, styles.contextToggle)}
-                    onClick={() => setIsContextOpen(false)}
-                    title={t('simulation2.layout.rightClose')}
-                    aria-label={t('simulation2.layout.rightClose')}
-                    tabIndex={isCompactLayout ? 0 : -1}
-                  >
-                    <ChevronsRight className={styles.contextToggleIcon} />
-                  </Button>
-                </div>
-                <div className={styles.panelBody}>{contextPanel}</div>
-              </aside>
-            )}
+            {/* Keep visited viewer controls and portal hosts mounted between tabs. */}
+            <aside
+              id={contextPanelId}
+              hidden={!contextPanelEnabled}
+              ref={contextPanelRef}
+              className={cn(styles.sidePanel, styles.rightPanel)}
+              data-open={isContextPanelOpen ? 'true' : 'false'}
+              data-layout-ready={isLayoutReady ? 'true' : 'false'}
+              role={isCompactLayout && isContextPanelOpen ? 'dialog' : undefined}
+              aria-modal={isCompactLayout && isContextPanelOpen ? true : undefined}
+              aria-label={isCompactLayout && isContextPanelOpen ? t('simulation2.context.title') : undefined}
+              aria-hidden={isCompactLayout && !isContextPanelOpen ? true : undefined}
+              tabIndex={-1}
+              onKeyDown={event => handleCompactPanelKeyDown('context', event)}
+              onTransitionEnd={event => {
+                if (
+                  event.target === event.currentTarget
+                  && event.propertyName === 'transform'
+                  && isCompactLayout
+                  && isContextPanelOpen
+                ) contextCloseRef.current?.focus();
+              }}
+            >
+              <div className={styles.compactPanelHeader} aria-hidden={!isCompactLayout ? true : undefined}>
+                <h2 className={styles.compactPanelTitle}>{t('simulation2.context.title')}</h2>
+                <Button
+                  ref={assignContextCloseRef}
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className={cn(styles.panelToggle, styles.contextToggle)}
+                  onClick={() => setIsContextOpen(false)}
+                  title={t('simulation2.layout.rightClose')}
+                  aria-label={t('simulation2.layout.rightClose')}
+                  tabIndex={isCompactLayout ? 0 : -1}
+                >
+                  <ChevronsRight className={styles.contextToggleIcon} />
+                </Button>
+              </div>
+              <div className={styles.panelBody}>{contextPanel}</div>
+            </aside>
           </div>
         </div>
 

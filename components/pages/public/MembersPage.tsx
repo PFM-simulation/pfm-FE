@@ -89,13 +89,13 @@ export function MembersPage() {
         </ScrollAnimation>
 
         <ScrollAnimation delay={100}>
-          <div className="grid grid-cols-2 gap-3 sm:gap-6 md:grid-cols-3 xl:grid-cols-6">
+          <div className="flex flex-wrap justify-center gap-3 sm:gap-6">
             {memberGroups.map((group) => group.members.length > 0 && (
               <button
                 key={group.position}
                 type="button"
                 aria-pressed={activeFilter === group.position}
-                className="min-h-11 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                className="min-h-11 min-w-0 w-[calc((100%_-_0.75rem)/2)] rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:w-[calc((100%_-_1.5rem)/2)] md:w-[calc((100%_-_3rem)/3)] xl:w-[calc((100%_-_7.5rem)/6)]"
                 onClick={() => setActiveFilter(activeFilter === group.position ? null : group.position)}
               >
                 <Card className={`h-full text-center elegant-shadow transition-all duration-300 motion-reduce:transition-none ${activeFilter === group.position ? 'ring-2 ring-primary' : 'hover:bg-muted/50'}`}>

@@ -24,6 +24,7 @@ interface VisualizationContextPanelProps {
   >;
   resultId: string | null;
   resultSummaryContent: ReactNode;
+  runProgress: ReactNode;
   selectedField: string | null;
   fieldsAvailable: string[];
   selectedPaneIndex: number;
@@ -38,6 +39,7 @@ export function VisualizationContextPanel({
   resultSelectorProps,
   resultId,
   resultSummaryContent,
+  runProgress,
   selectedField,
   fieldsAvailable,
   selectedPaneIndex,
@@ -64,6 +66,7 @@ export function VisualizationContextPanel({
       </ContextInformationDisclosure>
 
       <div className="min-h-0 flex-1 overflow-auto">
+        {runProgress}
         {!isMobilePresentation && (
           <ContextPanelSection
             key={WORKBENCH_DISCLOSURE_KEYS.visualizationResult}
