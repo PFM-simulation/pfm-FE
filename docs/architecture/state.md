@@ -1,5 +1,7 @@
 # pfm-FE 상태 모델과 전이
 
+Chat/Parameters에서는 우측 context와 열기 버튼을 숨기며, 실행(`results`)과 컴퓨팅 자원(`nodeMonitoring`)에서만 활성화한다. 실행 진행과정은 `RunProgressSection`이 기존 `context.chat.progress` disclosure key를 유지해 표시한다. 탭 전환으로 숨긴 실행 panel과 VTK 도구 portal host는 mount를 유지한다. Desktop의 마지막 열림 선호를 복원하되 Mobile은 닫힌 drawer로 시작한다.
+
 ## 상태 분류
 
 | 상태 종류 | Owner | Source of truth | Persisted | 예시 |
@@ -16,8 +18,11 @@
 | Floating chat popup size | `useFloatingChatResize` | component state + pointer gesture ref | 아니오 | 기본 440×620px에서 모서리 drag/방향키로 조절한 선호 크기; 닫았다 다시 열어도 유지하며 viewport가 줄면 실제 표시만 제한하고 넓어지면 선호 크기로 복원. 닫기·anchor/viewport 변경·pointer 종료/cancel·capture 상실·blur·unmount는 gesture를 정리 |
 | Workspace overlay disclosure | `PfmWorkbenchLayout` | component state | 아니오 | `closed`, desktop Chat 탭에서 edge hover 자동 열림, 집 아이콘과 Workspace 라벨 버튼으로 수동 고정 열림; 열린 상태는 dim backdrop 표시, 고정 상태만 backdrop pointer 입력으로 닫힘 |
 | Chat / Parameters split ratio | `WorkbenchTabs` | component state | 아니오 | Desktop 통합 작업면에서만 기본 50:50이며 현재 main-stage 폭에 따른 양쪽 최소 폭 안에서 pointer·keyboard 입력으로 조절; Mobile은 독립 탭이므로 분할하지 않음 |
-| Parameter navigation disclosure | `ParametersWorkbenchView` | component state | 아니오 | 모든 viewport에서 본문 왼쪽에 유지되는 이름 포함 9rem rail, 아이콘 전용 3.75rem rail |
+| Parameter navigation disclosure | `ParametersWorkbenchView` | component state | 아니오 | Desktop은 이름 포함 9rem rail 또는 아이콘 전용 3.75rem rail, 좁은 Mobile은 같은 section 상태의 selector |
 | Parameter profile document | `parameterProfile` formatter | editable parameter state + 선택 template 기본값에서 파생 | 아니오 | Input setup, alloy family, TDB와 값이 있는 parameter를 category별 Markdown 원문 및 표시용 집계로 구성 |
+| Parameter section selection | `useParameterSectionNavigation` | component state | 아니오 | Desktop·Mobile 공통 `profile` 기본 선택, `input-setup`, API category ID. 선택 항목이 사라지면 `profile`로 복귀 |
+| Parameter profile format | `ParameterPanel` | component state | 아니오 | `markdown` 기본값 또는 `input`; 같은 Profile 안에서 하나만 표시하고 section·메인 tab 전환 시 유지 |
+| Input file preview presentation | `Simulation2Page` → `InputFilePreview` | 기존 server-rendered input snapshot 및 loading/error, editor dirty state | 아니오 | 저장되지 않은 변경·loading·error이면 이전 파일을 표시하거나 복사·다운로드하지 않음. Markdown은 현재 editable 값에서 계속 파생 |
 | Parameter list visible rows | `ParameterListFieldEditor` | component state | 아니오 | API dictionary가 제공한 반복 field 중 현재 표시할 행 수; canonical parameter 값과 분리 |
 | Visualization fullscreen | `PfmWorkbenchLayout` | Fullscreen API + component state | 아니오 | 시각화 main stage와 접고 펼칠 수 있는 우측 Visualization context panel만 표시하며 상단 Workbench navigation·Results 실행 footer·하단 Job log는 숨김 |
 | Mobile presentation | `useMobileWorkbenchPresentation` + presentation component | `matchMedia` 파생값 | 아니오 | phone portrait/낮은 landscape에서 Chat·Parameters 독립 탭과 독립 bottom-navigation item, compact top bar, panel bottom sheet, parameter selector를 선택하며 workflow/API state를 복제하지 않음 |
@@ -43,7 +48,7 @@ UI는 backend resource status를 임의로 확정하지 않는다. create/update
 
 Workbench disclosure preference는 browser profile 범위의 UI 설정이다. Desktop 우측 context, 우측 context section과 Job log disclosure의 마지막 open 여부만 `pfm-workbench-preferences-v1`에 기록한다. Job log는 Desktop에서 높이 조절 panel, Mobile에서 하단 modal sheet로 표현하되 Results 탭 또는 Mobile presentation 진입 시 viewer 영역을 우선하도록 닫는다. Visualization의 필드 선택·VTK 분석 도구·전기화학 전위 분석은 개별 disclosure state를 갖지 않고 하나의 `context.visualization.tools` open 상태를 공유한다. 좌측 Workspace는 desktop에서 main stage보다 높은 z-index로 그 위를 덮는 일시 overlay이며, compact에서는 modal drawer이므로 `/simulation2` 진입과 compact/desktop layout mode 전환 때 닫고 open 여부를 저장하지 않는다. Panel 폭·높이, 활성 route/tab, modal, 편집 상태와 session/Simulation/Job/Result 식별자도 저장하지 않는다. 저장소가 없거나 schema가 손상되면 각 component의 기존 기본값을 사용한다.
 
-Workbench user settings는 `pfm-workbench-settings-v1`에 저장하는 browser profile 범위 설정이다. 단축키는 각 primary tab에 중복 없는 `Alt+1..9` binding 또는 `null`을 가지며 전체 enable 값을 별도로 둔다. GPU renderer preference는 `auto|webgl|webgpu`이고 기본 `auto`는 WebGPU adapter/device 확인에 성공하면 WebGPU를, 아니면 WebGL을 사용한다. Geometry detail은 `performance|balanced|quality|original`이고 각각 최대 7.5만/20만/50만/원본 point를 렌더 model에 유지한다. 기본값은 기존 20만 point와 같은 `balanced`다. Render resolution은 CSS viewport 크기를 바꾸지 않고 device pixel framebuffer에 `0.5|0.75|1`을 곱하며 기본값은 `1`이다. IndexedDB cache 상한은 `1|2|4|8 GiB` 중 하나이고 기본값은 `4 GiB`다. 실제 한도는 사용자 상한과 browser origin 가용 quota 중 작은 값이며 memory hot set은 설정과 무관하게 250 MiB에서 정리를 시작해 200 MiB까지 줄인다. Background cache strategy는 `next-first|previous-first|alternating`이며 기본값은 `next-first`다. 현재 timestep demand는 strategy와 무관하게 항상 최우선이고, strategy는 현재 주변의 window prefetch와 나머지 catalog persistent warming 순서를 함께 바꾼다. 현재 timestep이나 strategy가 바뀌면 기존 낮은 우선순위 순회를 취소하고 새 기준으로 다시 시작한다. Result retention policy는 `retain-across-results|clear-on-result-change`이고 기본값은 기존 동작인 `retain-across-results`다. Clear policy에서는 마지막 non-null Result ID와 새 Result ID가 다를 때 shared memory request cache를 동기적으로 초기화하고 IndexedDB content cache clear를 직렬 write queue에 넣는다. Result를 닫아 null이 된 구간은 마지막 Result ID를 지우지 않으므로 닫기 후 다른 Result 열기도 전환으로 판정한다. 설정 변경은 현재 탭의 React state에 즉시 적용하며 API, 인증 사용자 정보와 server workflow에는 영향을 주지 않는다. Renderer 변경은 vtk scene을 재생성하고, geometry detail 변경은 현재 model을 새 point budget으로 다시 만들며, resolution 변경은 scene을 유지한 채 framebuffer만 조절한다. IndexedDB 상한을 줄이면 persistent adapter가 직렬 write queue에서 access LRU가 가장 오래된 entry부터 정리한다. 저장소 접근이나 schema 검증이 실패하면 현재 탭은 기본 설정으로 계속 동작한다. Version 1~4 settings payload는 누락된 설정 기본값을 채워 version 5로 저장하며, version 4의 memory cache 값은 의미가 다른 IndexedDB 상한으로 이관하지 않는다.
+Workbench user settings는 `pfm-workbench-settings-v1`에 저장하는 browser profile 범위 설정이다. 단축키는 각 primary tab에 중복 없는 `Alt+1..9` binding 또는 `null`을 가지며 전체 enable 값을 별도로 둔다. GPU renderer preference는 `auto|webgl|webgpu`이고 기본 `auto`는 WebGPU adapter/device 확인에 성공하면 WebGPU를, 아니면 WebGL을 사용한다. Geometry detail은 `performance|balanced|quality|original`이고 각각 최대 7.5만/20만/50만/원본 point를 렌더 model에 유지한다. 기본값은 기존 20만 point와 같은 `balanced`다. Render resolution은 CSS viewport 크기를 바꾸지 않고 device pixel framebuffer에 `0.5|0.75|1`을 곱하며 기본값은 `1`이다. IndexedDB cache 상한은 `1|2|4|8 GiB` 중 하나이고 기본값은 `4 GiB`다. 실제 한도는 사용자 상한과 browser origin 가용 quota 중 작은 값이며 memory hot set은 설정과 무관하게 250 MiB에서 정리를 시작해 200 MiB까지 줄인다. Background cache strategy는 `next-first|previous-first|alternating`이며 기본값은 `next-first`다. 현재 timestep demand는 strategy와 무관하게 항상 최우선이고, strategy는 현재 주변의 window prefetch와 나머지 catalog persistent warming 순서를 함께 바꾼다. 현재 timestep이나 strategy가 바뀌면 기존 낮은 우선순위 순회를 취소하고 새 기준으로 다시 시작한다. Result retention policy는 `retain-across-results|clear-on-result-change`이고 기본값은 기존 동작인 `retain-across-results`다. Clear policy에서는 마지막 non-null Result ID와 새 Result ID가 다를 때 shared memory request cache를 동기적으로 초기화하고 IndexedDB content cache clear를 직렬 write queue에 넣는다. Result를 닫아 null이 된 구간은 마지막 Result ID를 지우지 않으므로 닫기 후 다른 Result 열기도 전환으로 판정한다. 설정 변경은 현재 탭의 React state에 즉시 적용하며 API, 인증 사용자 정보와 server workflow에는 영향을 주지 않는다. Renderer 변경은 vtk scene을 재생성하고, geometry detail 변경은 현재 model을 새 point budget으로 다시 만들며, resolution 변경은 scene을 유지한 채 framebuffer만 조절한다. IndexedDB 상한을 줄이면 persistent adapter가 직렬 write queue에서 access LRU가 가장 오래된 entry부터 정리한다. 저장소 접근이나 schema 검증이 실패하면 현재 탭은 기본 설정으로 계속 동작한다. Version 1~6 settings payload는 기존 값을 보존하고 누락된 UI 기본값을 채워 version 7로 저장하며, version 4의 memory cache 값은 의미가 다른 IndexedDB 상한으로 이관하지 않는다.
 
 도움말 튜토리얼의 단계 index와 production Workbench의 tab/Workspace disclosure, mock LLM message, option, 선택 Job Result viewer 진입, timeline, 분석 상태는 `WorkbenchTutorialDialog` instance에만 존재한다. Dialog는 100vw × 100dvh surface로 실제 작업영역 비율을 재현하며 열 때마다 상태를 초기화하고 닫으면 보존하지 않는다. `PfmWorkbenchLayout`은 tutorial 조합에서 `disclosurePersistenceEnabled=false`를 받아 우측 panel open 값을 항상 초기값으로 시작하고 browser preference를 쓰지 않는다. `WorkbenchTutorialSpotlight`는 Dialog portal의 tutorial 작업영역 callback ref가 연결되는 상태 전이를 관찰한 뒤 현재 production control 또는 mock data control의 실제 DOM bounds를 측정한다. 대상이 조건부 panel 전환 뒤 늦게 mount되거나 CSS transition 중 이동해도 mutation과 안정화 frame에서 대상을 다시 찾고 위치를 갱신하므로, 최초 Workspace 단계와 이후 반응형 폭·내부 scroll을 포함한 강조 영역을 화면 안에 제한한다. 어떤 mock 상태도 API adapter, workbench workflow, browser storage, 실제 VTK cache로 전달하지 않는다.
 
@@ -421,17 +426,20 @@ renderer 요청은 Job, staging directory 또는 server file lifecycle을 만들
 AI chat 응답이 canonical draft를 갱신한 경우 `Simulation2Page`의 transient preview
 refresh key를 증가시켜 최신 Simulation 상세 반영과 함께 renderer를 다시 호출한다.
 `InputFilePreviewDialog`의 open 여부는 browser storage나 workflow state에 저장하지 않는
-local UI state다. Dialog는 sidebar와 동일한 `inputFileContent`를 읽으며 별도 preview
+local UI state다. Dialog는 Profile과 동일한 `inputFileContent`를 읽으며 별도 preview
 요청을 만들지 않고, 편집·재렌더링으로 원문이 `null`이 되면 open 상태도 즉시 닫는다.
 
 Parameter 저장은 render state와 독립적인 transient operation token을 소유하며 current token이 있는 동안 중복 저장을 허용하지 않는다. `useHistoricalJobInputSelection`의 open generation은 목록·선택·미리보기·import 전체를 함께 소유하고 import operation은 별도 single-flight token을 사용한다. 대화상자 close·재조회 후의 stale completion과 대체된 operation의 completion은 current draft나 오류 상태를 갱신하지 않는다.
 
-`ParameterPanel`의 `selectedParameterCategoryId`는 browser storage나 parameter view model에
-저장하지 않는 local UI state다. 값은 현재 동적 12-category Map의 category ID 또는
-`uncategorized`이며, 초기 진입과 선택 category 제거 시 첫 번째 비어 있지 않은 category로
-보정한다. 이 상태의 변경은 canonical parameter 값, draft와 API 요청을 변경하지 않는다.
-Category tablist는 viewport 폭과 관계없이 본문 왼쪽의 vertical rail이며, 높이가 부족하면
-rail 내부에서만 세로로 scroll한다.
+`useParameterSectionNavigation`의 `activeSectionId`는 browser storage나 parameter view model에
+저장하지 않는 local UI state다. 값은 `profile`, `input-setup`, 현재 동적 12-category Map의
+category ID 또는 `uncategorized`이며, 초기 진입과 선택 section 제거 시 `profile`로 보정한다.
+이 상태의 변경은 canonical parameter 값, draft와 API 요청을 변경하지 않는다.
+Desktop category tablist는 본문 왼쪽의 vertical rail이며 높이가 부족하면 rail 내부만 scroll한다.
+좁은 Mobile은 같은 순서와 선택 상태를 section selector로 표시한다.
+Mobile Profile은 중복 제목·설명 header를 생략하고 Markdown 복사를 형식 탭 옆 아이콘으로
+배치한다. AA_Input 도구도 아이콘으로 표시하며 읽기 전용 안내는 접근성 텍스트로 유지한다.
+세로·가로 모드 모두 미리보기 본문은 기존 Parameters scroll 영역을 사용한다.
 Toggle 종속 field visibility는 별도 저장 state가 아니라 현재 canonical parameter 값과
 선택 case 기본값에서 매 render 파생한다. `ON|OFF`와 확인된 출력 switch의 `1|0` literal을
 각각 유지하며 비활성 상태에서도 숨긴 field의 값과 identity는 form state에 보존한다.
@@ -506,5 +514,18 @@ Backend validation 대상 field는 숨기지 않는다.
 | form required field/focus | 해당 form component |
 
 ## 문서 갱신 조건
+
+### 전역 UI Preferences
+
+`UIPreferencesProvider`가 version 7 `pfm-workbench-settings-v1`의 단일 snapshot을 소유한다.
+모든 field의 enum·기본값·validation·Auto 계산은 [UI Preferences](ui-preferences.md)를 따른다.
+`isReady=false`인 hydration 이전은 기본값을 사용하고 복구 후 token을 적용한다. 설정 변경은
+현재 snapshot과 같은 key에 반영하며 storage 거부 시 메모리 값을 유지한다. 다른 탭의 동일 key
+변경은 storage event로 복구한다. Theme OS 변화와 viewport 변화는 비영속 환경 상태다.
+테마 기본값과 초기화 값은 `light`다. 저장된 `system`/`dark`는 Desktop과 Mobile 모두 `/simulation2`
+IDE에서만 표시하고 나머지 경로는 라이트를 강제한다. 경로 이동은 저장된 IDE 테마를 변경하지 않는다.
+검색어, 선택한 설정 카테고리, Mobile 목록/상세 위치, 숫자 입력 중간값과 import 오류는 form instance에만 존재한다.
+Import는 전체 검증 후 UI와 shortcut을 한 번에 교체하고 기존 언어 setter를 호출한다.
+UI reset은 UI/shortcut/언어만 기본값으로 되돌리고 VTK option, 인증, draft, resource와 cache를 보존한다.
 
 새 status/role/enum 값, transition, persisted key/version/TTL, retry 또는 terminal 판정이 바뀌면 이 문서와 관련 [기능 흐름](flow.md), [저장소 문서](../database/schema.md)를 함께 갱신한다.

@@ -154,7 +154,7 @@ export function WorkbenchTabs({
           : selectedPrimaryTab === 'results'
             ? resultsTriggerRef.current
             : nodesTriggerRef.current;
-      trigger?.focus();
+      trigger?.focus({ preventScroll: true });
     }
 
     if (primaryTabChanged) setIsMobileSettingsOpen(false);
@@ -357,7 +357,7 @@ export function WorkbenchTabs({
               ref={chatTriggerRef}
               value="chat"
               data-workbench-tab="chat"
-              className={`${styles.tabTrigger} ${styles.chatParametersTabTrigger}`}
+              className={styles.tabTrigger}
               aria-label={t(isMobilePresentation
                 ? 'simulation2.tabs.chat'
                 : 'simulation2.tabs.chatParameters')}
@@ -392,7 +392,7 @@ export function WorkbenchTabs({
               title={resultsTabAccessibleLabel}
             >
               <FolderSearch className={styles.tabIcon} />
-              <span className="flex min-w-0 items-center gap-1.5">
+              <span className={`${styles.tabMetadata} flex min-w-0 items-center gap-1.5`}>
                 <span className={styles.tabLabel}>{resultsTabLabel}</span>
                 {simulationStatus && (
                   <span
@@ -516,7 +516,8 @@ export function WorkbenchTabs({
           <TabsContent
             value="nodeMonitoring"
             forceMount={visitedTabsRef.current.has('nodeMonitoring') ? true : undefined}
-            className={styles.tabContent}
+            className={`${styles.tabContent} ${styles.nodeMonitoringContent}`}
+            data-workbench-node-scroll="true"
           >
             {visitedTabsRef.current.has('nodeMonitoring') ? nodeMonitoringView : null}
           </TabsContent>

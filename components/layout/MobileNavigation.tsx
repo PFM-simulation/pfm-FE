@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/sheet';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { ChevronDown, Menu, X, Globe } from 'lucide-react';
+import styles from './MobileNavigation.module.css';
 
 export function MobileNavigation() {
   const router = useRouter();
@@ -106,8 +107,8 @@ export function MobileNavigation() {
 
       <SheetContent
         side="right"
-        className="z-[10000] flex h-full w-[min(22rem,calc(100vw-2rem))] max-w-none flex-col gap-0 border-l-0 bg-white p-0 shadow-2xl motion-reduce:transition-none motion-reduce:data-[state=closed]:animate-none motion-reduce:data-[state=open]:animate-none dark:bg-zinc-950 [&>button:last-child]:hidden"
-        overlayClassName="z-[9999] bg-black/60 backdrop-blur-sm motion-reduce:animate-none"
+        className="z-[10000] flex h-full w-[min(22rem,calc(100vw-2rem))] max-w-none flex-col gap-0 border-l-0 bg-white p-0 shadow-2xl data-[state=open]:duration-300 data-[state=closed]:duration-200 motion-reduce:transition-none motion-reduce:data-[state=closed]:animate-none motion-reduce:data-[state=open]:animate-none dark:bg-zinc-950 [&>button:last-child]:hidden"
+        overlayClassName="z-[9999] bg-black/60 backdrop-blur-sm duration-200 motion-reduce:animate-none"
         onCloseAutoFocus={(event) => {
           if (typeof window.matchMedia !== 'function' || !window.matchMedia(desktopNavigationMediaQuery).matches) return;
           event.preventDefault();
@@ -148,25 +149,35 @@ export function MobileNavigation() {
                     {item.label}
                     <ChevronDown className={`h-4 w-4 transition-transform motion-reduce:transition-none ${expandedItems.includes(item.key) ? 'rotate-180' : ''}`} />
                   </Button>
-                  {expandedItems.includes(item.key) && (
-                    <div id={`mobile-navigation-${item.key}`} className="ml-4 mt-1 space-y-1 border-l-2 border-zinc-100">
-                      {item.subItems.map((sub) => {
-                        const isActive = pathname === sub.path;
+                  <div
+                    id={`mobile-navigation-${item.key}`}
+                    className={styles.submenu}
+                    data-open={expandedItems.includes(item.key)}
+                    aria-hidden={!expandedItems.includes(item.key)}
+                    ref={(element) => {
+                      element?.toggleAttribute('inert', !expandedItems.includes(item.key));
+                    }}
+                  >
+                    <div className={styles.submenuClip}>
+                      <div className={styles.submenuItems}>
+                        {item.subItems.map((sub) => {
+                          const isActive = pathname === sub.path;
 
-                        return (
-                          <Button
-                            key={sub.key}
-                            variant="ghost"
-                            onClick={() => handleItemClick(sub.path)}
-                            className={`min-h-11 w-full justify-start px-4 text-sm ${isActive ? 'text-blue-600 bg-blue-50' : 'text-zinc-600'}`}
-                            aria-current={isActive ? 'page' : undefined}
-                          >
-                            {sub.label}
-                          </Button>
-                        );
-                      })}
+                          return (
+                            <Button
+                              key={sub.key}
+                              variant="ghost"
+                              onClick={() => handleItemClick(sub.path)}
+                              className={`min-h-11 w-full justify-start px-4 text-sm ${isActive ? 'text-blue-600 bg-blue-50' : 'text-zinc-600'}`}
+                              aria-current={isActive ? 'page' : undefined}
+                            >
+                              {sub.label}
+                            </Button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  )}
+                  </div>
                 </div>
               ) : (
                 <Button

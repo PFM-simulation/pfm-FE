@@ -1,12 +1,12 @@
 .selectorBar {
   display: flex;
   min-width: 0;
-  min-height: 50px;
+  min-height: calc(50px * var(--ui-scale, 1));
   flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 8px 12px;
+  gap: calc(12px * var(--ui-scale, 1) * var(--ui-density, 1));
+  padding: var(--spacing-sm, 8px) calc(12px * var(--ui-scale, 1) * var(--ui-density, 1));
   border-bottom: 1px solid var(--pfm-border, #d9e2ec);
   background: var(--pfm-surface, #fff);
 }
@@ -15,7 +15,7 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 10px;
+  gap: calc(10px * var(--ui-scale, 1) * var(--ui-density, 1));
 }
 
 .selectorPanel .selectorGroup {
@@ -27,8 +27,8 @@
 .selectorPanel .trigger {
   width: 100%;
   min-width: 0;
-  height: 36px;
-  min-height: 36px;
+  height: var(--select-height, 36px);
+  min-height: var(--select-height, 36px);
 }
 
 .selectorPanel .actionGroup {
@@ -46,7 +46,7 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 8px;
+  gap: var(--spacing-sm, 8px);
 }
 
 .label {
@@ -59,10 +59,10 @@
 }
 
 .trigger {
-  width: min(440px, 42vw);
-  min-width: 180px;
-  height: 32px;
-  min-height: 32px;
+  width: min(calc(440px * var(--ui-scale, 1)), 42vw);
+  min-width: calc(180px * var(--ui-scale, 1));
+  height: var(--select-height, 32px);
+  min-height: var(--select-height, 32px);
   border-color: var(--pfm-border, #d9e2ec);
   border-radius: var(--pfm-radius-control, 8px);
   color: var(--pfm-text, #132238);
@@ -85,8 +85,8 @@
 }
 
 .content {
-  width: min(520px, calc(100vw - 16px));
-  max-height: min(420px, calc(100dvh - 24px));
+  width: min(calc(520px * var(--ui-scale, 1)), calc(100vw - 16px));
+  max-height: min(calc(420px * var(--ui-scale, 1)), calc(100dvh - 24px));
   border-color: var(--pfm-border, #d9e2ec);
   border-radius: var(--pfm-radius-control, 8px);
   background: var(--pfm-surface, #fff);
@@ -94,10 +94,10 @@
 }
 
 .item {
-  min-height: 38px;
-  padding-top: 8px;
-  padding-right: 10px;
-  padding-bottom: 8px;
+  min-height: var(--menu-item-height, 38px);
+  padding-top: var(--spacing-sm, 8px);
+  padding-right: calc(10px * var(--ui-scale, 1));
+  padding-bottom: var(--spacing-sm, 8px);
   color: var(--pfm-text, #132238);
   font-family: var(--pfm-font-sans, Pretendard, Inter, sans-serif);
   font-size: var(--pfm-font-size-xs, 12px);
@@ -108,7 +108,7 @@
 
 .actionButton,
 .cancelButton {
-  min-height: 32px !important;
+  min-height: max(var(--click-target, 32px), calc(32px * var(--ui-scale, 1))) !important;
   flex: 0 0 auto;
   border-radius: var(--pfm-radius-control, 8px) !important;
   font-size: var(--pfm-font-size-xs, 12px) !important;
@@ -118,7 +118,7 @@
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 8px;
+  gap: var(--spacing-sm, 8px);
 }
 
 .cancelButton {

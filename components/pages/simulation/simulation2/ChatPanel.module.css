@@ -1,0 +1,31 @@
+@media (max-width: 767px), (max-width: 932px) and (max-height: 536px) and (orientation: landscape) {
+  .content {
+    padding: 0;
+  }
+
+  /* Session actions remain in Workspace; keep an in-progress edit/error visible on resize. */
+  .header[data-session-action-active='false'] {
+    display: none;
+  }
+
+  .messages {
+    padding: 8px;
+  }
+
+  .composer {
+    padding: 4px 8px;
+  }
+
+  .input {
+    min-height: max(44px, var(--control-height, 40px));
+    max-height: max(44px, min(96px, 25dvh));
+    padding: 10px 12px;
+    font-size: max(16px, var(--font-size-ui, 14px));
+  }
+
+  .sendButton {
+    width: max(44px, var(--control-height, 40px)) !important;
+    height: max(44px, var(--control-height, 40px)) !important;
+    padding: 0 !important;
+  }
+}

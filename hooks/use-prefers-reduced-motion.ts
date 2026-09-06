@@ -1,10 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useOptionalUIPreferences } from '@/components/simulation/workbench/useWorkbenchSettings';
 
 export const REDUCED_MOTION_MEDIA_QUERY = '(prefers-reduced-motion: reduce)';
 
-export function usePrefersReducedMotion() {
+export function usePrefersReducedMotion(): boolean {
+  const { motion } = useOptionalUIPreferences();
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
 
   useEffect(() => {
@@ -24,5 +26,5 @@ export function usePrefersReducedMotion() {
     return () => mediaQuery.removeListener?.(updatePreference);
   }, []);
 
-  return prefersReducedMotion;
+  return prefersReducedMotion || motion !== 'normal';
 }

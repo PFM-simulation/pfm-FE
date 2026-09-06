@@ -8,7 +8,8 @@ import { MobileNavigation } from '@/components/layout/MobileNavigation';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
 import { logout } from '@/lib/auth';
-import { LogOut } from 'lucide-react';
+import { Globe, LogOut } from 'lucide-react';
+import styles from './Header.module.css';
 
 function isAuthenticatedAppRoute(pathname: string) {
   return pathname === '/simulation2' || pathname.startsWith('/simulation2/');
@@ -16,7 +17,7 @@ function isAuthenticatedAppRoute(pathname: string) {
 
 export function Header() {
   const pathname = usePathname();
-  const { t } = useLanguage();
+  const { language, toggleLanguage, t } = useLanguage();
   const hideHeader = pathname === '/pfm_chat/login' || pathname === '/simulation2';
   const currentPage = pathname.split('/')[1] || 'home';
   const showAuthenticatedLogout = isAuthenticatedAppRoute(pathname);
@@ -25,14 +26,18 @@ export function Header() {
 
   return (
     <header
-      className="sticky top-0 z-50 w-full border-b bg-white transition-all duration-200"
+      className="sticky top-0 z-50 w-full border-b bg-background transition-all duration-200"
       data-site-header="true"
     >
       <div
-        className="mx-auto flex h-[60px] w-full max-w-[1480px] items-center px-4 xl:px-8"
+        className={`mx-auto flex h-[60px] w-full max-w-[1480px] items-center px-4 xl:px-8 ${
+          !showAuthenticatedLogout
+            ? styles.publicHeaderRow
+            : ''
+        }`}
         data-pfm-global-header-primary="true"
       >
-        <div className="flex shrink-0 items-center gap-4 sm:gap-8 min-[1280px]:gap-4 min-[1600px]:gap-8">
+        <div className="flex shrink-0 items-center gap-4 sm:gap-8 min-[1280px]:min-w-0 min-[1280px]:gap-4 min-[1600px]:gap-8">
           <Link
             href="/"
             className="group flex flex-shrink-0 items-center justify-center"
@@ -47,27 +52,39 @@ export function Header() {
               priority
             />
           </Link>
-          <div className="hidden flex-col items-start leading-tight sm:flex min-[1280px]:hidden min-[1600px]:flex">
-            <span className="whitespace-nowrap text-sm font-semibold tracking-tight text-foreground/80 lg:text-[15px] min-[1280px]:text-xs min-[1440px]:text-[15px]">
+          <div className="hidden flex-col items-start leading-tight sm:flex min-[1280px]:hidden min-[1280px]:min-w-0 min-[1600px]:flex">
+            <span className="whitespace-nowrap text-sm font-semibold tracking-tight text-foreground/80 lg:text-[15px] min-[1280px]:max-w-full min-[1280px]:truncate min-[1280px]:text-xs min-[1440px]:text-[15px]">
               {t('header.line1')}
             </span>
-            <span className="whitespace-nowrap text-sm font-semibold tracking-tight text-foreground/80 lg:text-[15px] min-[1280px]:text-xs min-[1440px]:text-[15px]">
+            <span className="whitespace-nowrap text-sm font-semibold tracking-tight text-foreground/80 lg:text-[15px] min-[1280px]:max-w-full min-[1280px]:truncate min-[1280px]:text-xs min-[1440px]:text-[15px]">
               {t('header.line2')}
             </span>
           </div>
         </div>
 
         <div
-          className="ml-auto hidden items-center min-[1280px]:flex"
+          className={`hidden items-center min-[1280px]:flex ${showAuthenticatedLogout ? 'ml-auto' : ''}`}
           data-site-header-navigation="true"
         >
           <Navigation currentPage={currentPage} currentPath={pathname} />
         </div>
 
         <div
-          className="ml-2 hidden h-11 w-12 flex-none items-center justify-end min-[1280px]:flex min-[1440px]:ml-4 min-[1440px]:w-24"
-          data-site-header-session-actions="true"
+          className="ml-2 hidden flex-none items-center justify-end gap-1 min-[1280px]:flex"
+          data-site-header-actions="true"
         >
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={toggleLanguage}
+            className="min-h-11 gap-1 px-2 font-semibold text-muted-foreground hover:text-primary"
+            aria-label={t(language === 'en' ? 'language.switchToKorean' : 'language.switchToEnglish')}
+            data-site-language-toggle="true"
+          >
+            <Globe className="h-4 w-4" aria-hidden="true" />
+            {t(language === 'en' ? 'language.current.en' : 'language.current.ko')}
+          </Button>
           {showAuthenticatedLogout && (
             <div className="flex h-6 w-full items-center justify-end border-l pl-2 min-[1440px]:pl-3">
               <Button

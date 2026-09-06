@@ -4,6 +4,7 @@ import { Providers } from './providers';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { ScrollToTopButton } from '@/components/layout/ScrollToTopButton';
+import { PublicPageTransition } from '@/components/public-site/PublicPageTransition';
 import { Analytics } from '@vercel/analytics/next';
 
 export const viewport: Viewport = {
@@ -77,7 +78,7 @@ export default function RootLayout({
         />
         <Providers>
           <Header />
-          <main>{children}</main>
+          <PublicPageTransition>{children}</PublicPageTransition>
           <Footer />
           <ScrollToTopButton />
         </Providers>

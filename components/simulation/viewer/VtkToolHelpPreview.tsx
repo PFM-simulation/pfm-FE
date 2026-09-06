@@ -12,6 +12,7 @@ import { createPortal } from 'react-dom';
 import { HelpCircle } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { useOptionalUIPreferences } from '@/components/simulation/workbench/useWorkbenchSettings';
 
 export interface VtkToolHelpPreviewContent {
   title: string;
@@ -41,7 +42,9 @@ const PREVIEW_CLOSE_DELAY_MS = 120;
 
 /** Shows analysis guidance as a non-modal hover and keyboard-focus preview. */
 export function VtkToolHelpPreview({ content, helpLabel }: VtkToolHelpPreviewProps) {
+  const preferences = useOptionalUIPreferences();
   const previewId = useId();
+  const openTimeoutRef = useRef<number | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const closeTimeoutRef = useRef<number | null>(null);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
@@ -55,11 +58,17 @@ export function VtkToolHelpPreview({ content, helpLabel }: VtkToolHelpPreviewPro
 
   const openPreview = useCallback(() => {
     clearScheduledClose();
-    setIsPreviewOpen(true);
-  }, [clearScheduledClose]);
+    if (!preferences.tooltipsEnabled || isPreviewOpen || openTimeoutRef.current !== null) return;
+    openTimeoutRef.current = window.setTimeout(() => {
+      openTimeoutRef.current = null;
+      setIsPreviewOpen(true);
+    }, preferences.tooltipDelay);
+  }, [clearScheduledClose, isPreviewOpen, preferences.tooltipDelay, preferences.tooltipsEnabled]);
 
   const closePreview = useCallback(() => {
     clearScheduledClose();
+    if (openTimeoutRef.current !== null) window.clearTimeout(openTimeoutRef.current);
+    openTimeoutRef.current = null;
     setIsPreviewOpen(false);
     setPreviewPosition(null);
   }, [clearScheduledClose]);
@@ -68,6 +77,10 @@ export function VtkToolHelpPreview({ content, helpLabel }: VtkToolHelpPreviewPro
     clearScheduledClose();
     closeTimeoutRef.current = window.setTimeout(closePreview, PREVIEW_CLOSE_DELAY_MS);
   }, [clearScheduledClose, closePreview]);
+
+  useEffect(() => {
+    if (!preferences.tooltipsEnabled) closePreview();
+  }, [closePreview, preferences.tooltipsEnabled]);
 
   const updatePreviewPosition = useCallback(() => {
     const trigger = triggerRef.current;
@@ -122,7 +135,11 @@ export function VtkToolHelpPreview({ content, helpLabel }: VtkToolHelpPreviewPro
     };
   }, [isPreviewOpen, updatePreviewPosition]);
 
-  useEffect(() => () => clearScheduledClose(), [clearScheduledClose]);
+  useEffect(() => () => {
+    clearScheduledClose();
+    if (openTimeoutRef.current !== null) window.clearTimeout(openTimeoutRef.current);
+    openTimeoutRef.current = null;
+  }, [clearScheduledClose, preferences.tooltipsEnabled, preferences.tooltipDelay]);
 
   const portalHost = typeof document === 'undefined'
     ? null
@@ -153,7 +170,7 @@ export function VtkToolHelpPreview({ content, helpLabel }: VtkToolHelpPreviewPro
         <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
       </Button>
 
-      {isPreviewOpen && previewPosition && portalHost
+      {preferences.tooltipsEnabled && isPreviewOpen && previewPosition && portalHost
         ? createPortal(
           <div
             id={previewId}

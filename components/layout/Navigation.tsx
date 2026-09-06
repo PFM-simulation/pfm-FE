@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLanguage } from '@/components/providers/LanguageProvider';
-import { ChevronDown, Globe } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { ChevronDown } from 'lucide-react';
+import styles from './Navigation.module.css';
 
 interface NavigationProps {
   currentPage: string;
@@ -14,7 +14,7 @@ interface NavigationProps {
 
 export function Navigation({ currentPage, currentPath }: NavigationProps) {
   const router = useRouter();
-  const { language, toggleLanguage, t } = useLanguage();
+  const { t } = useLanguage();
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const timeoutRef = useRef<NodeJS.Timeout | null>(null);
   const triggerRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -88,7 +88,7 @@ export function Navigation({ currentPage, currentPath }: NavigationProps) {
   }, []);
 
   return (
-    <nav className="flex items-center">
+    <nav className="flex items-center" data-site-header-menu="true">
       {navItems.map((item) => (
         <div
           key={item.key}
@@ -138,35 +138,39 @@ export function Navigation({ currentPage, currentPath }: NavigationProps) {
                 <ChevronDown className={`h-4 w-4 transition-transform duration-200 motion-reduce:transition-none ${openDropdown === item.key ? 'rotate-180' : ''}`} />
               </button>
 
-              {openDropdown === item.key && (
-                <div
-                  id={`navigation-${item.key}-submenu`}
-                  role="group"
-                  aria-labelledby={`navigation-${item.key}-trigger`}
-                  className="absolute left-0 top-full z-50 min-w-48 rounded-lg border border-border bg-background py-2 shadow-lg animate-in slide-in-from-top-2 duration-200 motion-reduce:animate-none"
-                >
-                  {item.subItems.map((subItem, index) => {
-                    const isActiveSubItem = activePath === subItem.path;
+              <div
+                id={`navigation-${item.key}-submenu`}
+                role="group"
+                aria-labelledby={`navigation-${item.key}-trigger`}
+                data-open={openDropdown === item.key}
+                aria-hidden={openDropdown !== item.key}
+                ref={(element) => {
+                  // React 18 does not serialize the native inert boolean attribute.
+                  element?.toggleAttribute('inert', openDropdown !== item.key);
+                }}
+                className={`${styles.dropdown} absolute left-0 top-full z-50 min-w-48 rounded-lg border border-border bg-background py-2 shadow-lg`}
+              >
+                {item.subItems.map((subItem, index) => {
+                  const isActiveSubItem = activePath === subItem.path;
 
-                    return (
-                      <button
-                        key={subItem.key}
-                        ref={index === 0 ? (element) => {
-                          firstSubItemRefs.current[item.key] = element;
-                        } : undefined}
-                        type="button"
-                        onClick={() => handleSubItemClick(subItem.path)}
-                        className={`min-h-11 w-full px-4 py-3 text-left text-sm font-medium transition-colors duration-150 hover:bg-primary/5 hover:text-primary motion-reduce:transition-none ${
-                          isActiveSubItem ? 'bg-primary/5 text-primary font-semibold' : ''
-                        }`}
-                        aria-current={isActiveSubItem ? 'page' : undefined}
-                      >
-                        {subItem.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+                  return (
+                    <button
+                      key={subItem.key}
+                      ref={index === 0 ? (element) => {
+                        firstSubItemRefs.current[item.key] = element;
+                      } : undefined}
+                      type="button"
+                      onClick={() => handleSubItemClick(subItem.path)}
+                      className={`min-h-11 w-full px-4 py-3 text-left text-sm font-medium transition-colors duration-150 hover:bg-primary/5 hover:text-primary motion-reduce:transition-none ${
+                        isActiveSubItem ? 'bg-primary/5 text-primary font-semibold' : ''
+                      }`}
+                      aria-current={isActiveSubItem ? 'page' : undefined}
+                    >
+                      {subItem.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           ) : (
             <Link
@@ -182,18 +186,6 @@ export function Navigation({ currentPage, currentPath }: NavigationProps) {
           )}
         </div>
       ))}
-
-      <div className="ml-2 flex h-6 items-center border-l pl-2 min-[1440px]:ml-4 min-[1440px]:pl-4">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={toggleLanguage}
-          className="min-h-11 gap-1 px-2 font-semibold text-muted-foreground hover:text-primary"
-        >
-          <Globe className="w-4 h-4" />
-          {language === 'en' ? t('language.current.en') : t('language.current.ko')}
-        </Button>
-      </div>
     </nav>
   );
 }

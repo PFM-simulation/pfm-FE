@@ -21,6 +21,12 @@
 
 ## 공통 컴포넌트와 기능 전용 컴포넌트
 
+`WorkbenchRunControls.tsx`는 page가 전달한 실행 가능 여부·차단 사유·진행 상태와 callback을 표시한다.
+자동 실행/수동 MPI의 판단과 Job 취소 lifecycle은 기존 page/feature 경계에 남는다.
+Mobile에서는 로그·중단·실행을 하나의 action row에 표시하고, Desktop은 상태 문구와 label을 유지한다.
+`ChatPanel.module.css`, `VtkViewerToolbar.module.css`는 portrait/낮은 landscape의 compact 치수만 소유한다.
+세부 mobile 크기와 접근성 예외는 `ui-preferences.md`의 Mobile 작업 영역 우선 계약을 따른다.
+
 ### 공통 UI
 
 `components/ui/**`는 Button, Dialog, Table, Tabs처럼 도메인을 모르는 primitive다. 공통 primitive는 다음 조건을 만족해야 한다.
@@ -35,6 +41,31 @@
 `components/layout/**`는 사이트 공통 Header/Footer/navigation을 소유한다. 현재 route와 auth-visible action을 표시할 수 있지만 시뮬레이션 use case를 실행하지 않는다. 로그인 화면과 정확한 `/simulation2` workbench 경로에서는 공통 Header/Footer를 렌더링하지 않으며, workbench의 logout action은 feature toolbar가 소유한다. Desktop과 mobile의 `PFM Tools`는 내부 `/simulation2` 진입점과 외부 `https://icape.kr/` CMSL Cluster 이동을 동일하게 제공한다. Global Header는 desktop navigation이 시작되는 1280~1599px 구간에서 긴 연구실명을 숨기고 로고만 유지하며, 1600px 이상에서 연구실명을 다시 표시한다. 브랜드 영역은 내부 텍스트보다 작게 축소되지 않아 navigation category와 겹치지 않는다.
 
 ### 공개 사이트/CMS
+
+홍보 페이지의 Desktop/Mobile motion은 [화면 전환 명세](./public-motion.md)를 따른다.
+`PublicPageTransition`은 기존 main을 조립하고 공개 경로 전환에 짧은 opacity 효과만 적용한다.
+`ScrollAnimation`은 SSR 가시성·한 번만 실행하는 viewport reveal·focus 시 취소를 소유한다.
+Navigation/MobileNavigation/ScrollToTopButton/Footer의 CSS Module은 각 control의 전환만 소유하며
+기존 모션 감소 설정, 닫힌 메뉴의 inert, 메뉴 포커스 복원을 유지한다.
+
+공개 페이지의 desktop Header(`>=1280px`)는 최대 1920px의 대칭 3열 grid를 사용한다.
+좌측 브랜드와 같은 폭을 우측에도 확보하여 Home부터 PFM Tools까지 메뉴 항목 묶음의 중심을 viewport 중앙에 맞춘다.
+언어 전환은 Navigation에서 분리해 Header의 우측 action 영역에 둔다. 좌우 내용의 폭이 달라도 메뉴 중심은 이동하지 않는다.
+Desktop grid와 정렬의 실제 CSS는 `components/layout/Header.module.css`가 소유한다.
+로고와 메뉴 사이 gap을 유지하며, 공간이 부족한 브랜드 이름만 desktop에서 말줄임한다.
+1280px 미만의 모바일 헤더/메뉴와 로그인 action이 있는 authenticated 하위 화면의 기존 배치는 유지한다.
+
+`Footer.tsx`는 기존 연구실·학교 정보, 바로가기 4개, 연락처, 주소·저작권을 표시한다.
+`Footer.module.css`는 768px 미만과 폭 932px 이하·높이 536px 이하의 phone landscape에서
+소개와 대학 로고를 상단에 나란히, 바로가기를 44px 이상 터치 영역의 2×2 grid로 배치한다.
+연락처와 주소·저작권은 구분선과 작은 여백으로 나누며 긴 한·영 문구는 잘라내지 않고 줄바꿈한다.
+하단 문구 오른쪽에는 기존 고정 맨 위로 버튼이 가리지 않을 여유 공간을 둔다.
+폭 640px 이상인 phone landscape는 소개/연락처와 바로가기를 두 열로 조립한다.
+Desktop·portrait tablet의 기존 3열, 링크 목적지, 연락처 내용과 IDE/login Footer 제외 조건은 유지한다.
+
+`MembersPage`의 직분별 인원 요약·필터 카드는 각 행을 중앙 정렬한다. 기존 반응형 최대 열 수
+(기본 2개, 768px 이상 3개, 1280px 이상 6개)에 맞춘 카드 폭과 간격을 유지하고,
+표시할 직분이 적거나 마지막 행이 덜 찬 경우에도 Desktop/Mobile 모두 가운데 배치한다.
 
 - `components/pages/public/**`: route 단위 공개 화면과 `ProfessorProfile`/`EmeritusProfessorProfile` 교수 profile 표현
 - `components/public-site/**`: carousel, research template, member modal과 `peopleCategories.ts`처럼 여러 공개 화면에서 재사용하는 표현·People category mapping
@@ -99,16 +130,16 @@ Simulation2Page
         JobLogTargetSelect
     right: ContextPanel
       ContextPanelSection
-      ChatContextPanel
       ResultContextPanel
         JobResultListCard(compact)
       VisualizationContextPanel
+        RunProgressSection
 ```
 
 | 모듈 | 소유 책임 |
 | --- | --- |
 | `Simulation2Page.tsx` | 선택된 session/simulation/job/result와 direct viewer를 하나의 workflow로 조정한다. 첫 message HTTP snapshot 뒤 chat event를 병합하고 catalog version 변경에서는 server-owned template/TDB data만 무효화한다. LLM message를 보내기 직전 적용된 canonical parameter baseline을 session/message별 browser memory에 보관하고 terminal chat reconciliation의 fresh Simulation snapshot과 비교한 UI-only highlight를 소유한다. URL session 복원은 같은 generation의 Job snapshot이 준비될 때 최종 상태를 반영한다. Visualization Result 후보와 명시 선택은 공유 Result snapshot에서 파생하며 Job 로그 선택은 Result/monitor 선택과 분리한다 |
-| `WorkbenchTabs.tsx` | Chat, Parameters, Results, 컴퓨팅 자원 최상위 탭과 Results 2차 내비게이션의 조립·접근성 경계를 소유한다. Desktop에서는 Chat / Parameters 통합 작업면 안에 왼쪽 `ChatWorkbenchView`, 가운데 8px resize separator, 오른쪽 `ParametersWorkbenchView`를 동시에 유지한다. 비율은 component-local 상태로 시작값 50:50이며 pointer drag와 좌우 방향키 또는 Home/End로 변경한다. 양쪽 최소 폭은 현재 main-stage에서 20%·96px·280px 상한을 조합해 동적으로 제한하고 저장하지 않는다. Mobile portrait와 낮은 landscape에서는 Chat과 Parameters를 각각 전체 main-stage를 사용하는 독립 탭으로 분리하고 bottom navigation에도 각각 한 개의 item을 둔다. 두 mobile tab은 방문 뒤 mount 상태를 유지하며 같은 page workflow와 parameter draft를 공유한다. Desktop breakpoint로 복귀할 때 Parameters 선택은 통합 Chat / Parameters 탭으로 정규화한다. Mobile에서는 simulation 이름·현재 화면을 표시하는 compact top bar와 safe-area를 반영한 bottom navigation으로 전환하며 Chat·Parameters·실행·컴퓨팅 자원에 브라우저 설정 전용 페이지 탭을 추가한다. 설정 선택 상태는 primary workflow tab state와 분리하고 Desktop breakpoint로 복귀하면 닫는다. 선택 세션의 API `SimulationStatus`가 있으면 Results label 옆에 session 행과 동일한 status dot을 표시한다. Results 공용 footer에는 현재 Job이 취소 가능할 때 `중단` action을 Run 바로 왼쪽에 표시한다. Run split button의 본문은 자동 실행을 즉시 시작하고, 분리된 위쪽 화살표는 자동 실행과 수동 MPI 설정을 고르는 dropdown을 연다. 이 동작은 Desktop과 Mobile의 공용 footer에서 동일하다. Visualization 전체 화면에서는 viewer를 재마운트하지 않고 1차 tab navigation, Workspace·로그아웃을 포함한 navigation action과 Results 실행 footer를 숨긴다. Parameters의 category 내비게이션 배치는 `ParametersWorkbenchView`에 위임한다 |
+| `WorkbenchTabs.tsx` | Chat, Parameters, Results, 컴퓨팅 자원 최상위 탭과 Results 2차 내비게이션의 조립·접근성 경계를 소유한다. Desktop에서는 Chat / Parameters 통합 작업면 안에 왼쪽 `ChatWorkbenchView`, 가운데 8px resize separator, 오른쪽 `ParametersWorkbenchView`를 동시에 유지한다. 비율은 component-local 상태로 시작값 50:50이며 pointer drag와 좌우 방향키 또는 Home/End로 변경한다. 양쪽 최소 폭은 현재 main-stage에서 20%·96px·280px 상한을 조합해 동적으로 제한하고 저장하지 않는다. Mobile portrait와 낮은 landscape에서는 Chat과 Parameters를 각각 전체 main-stage를 사용하는 독립 탭으로 분리하고 bottom navigation에도 각각 한 개의 item을 둔다. 두 mobile tab은 방문 뒤 mount 상태를 유지하며 같은 page workflow와 parameter draft를 공유한다. Desktop breakpoint로 복귀할 때 Parameters 선택은 통합 Chat / Parameters 탭으로 정규화한다. Mobile에서는 simulation 이름 한 줄을 표시하는 compact top bar와 safe-area를 반영한 아이콘 bottom navigation으로 전환하며 Chat·Parameters·실행·컴퓨팅 자원에 브라우저 설정 전용 페이지 탭을 추가한다. 설정 선택 상태는 primary workflow tab state와 분리하고 Desktop breakpoint로 복귀하면 닫는다. 선택 세션의 API `SimulationStatus`가 있으면 Results label 옆에 session 행과 동일한 status dot을 표시한다. Results 공용 footer에는 현재 Job이 취소 가능할 때 `중단` action을 Run 바로 왼쪽에 표시한다. Run split button의 본문은 자동 실행을 즉시 시작하고, 분리된 위쪽 화살표는 자동 실행과 수동 MPI 설정을 고르는 dropdown을 연다. 이 동작은 Desktop과 Mobile의 공용 footer에서 동일하다. Visualization 전체 화면에서는 viewer를 재마운트하지 않고 1차 tab navigation, Workspace·로그아웃을 포함한 navigation action과 Results 실행 footer를 숨긴다. Parameters의 category 내비게이션 배치는 `ParametersWorkbenchView`에 위임한다 |
 | `workflowTypes.ts` | 화면 workflow view model과 stage enum |
 | `workflowMappers.ts` | backend simulation/job status를 workflow로 변환 |
 | `workflowHelpers.ts` | 저장 가능 조건, error/warning 표시 모델과 uncertain/terminal bounded recovery 상수 |
@@ -123,11 +154,11 @@ Simulation2Page
 | `simulationStatusPresentation.ts` | API `SimulationStatus`별 filter control과 공용 status dot의 색상 class를 정의해 Sidebar와 Workbench tab의 표현 drift를 방지 |
 | `SessionDeletionTypeSelector.tsx` | 단일·다중 삭제 dialog가 공유하는 `soft` 표시 삭제와 `hard` 영구 삭제의 의미·선택 표현. API 호출과 삭제 lifecycle은 소유하지 않음 |
 | `BulkSessionDeleteDialog.tsx` | sidebar와 분리된 page 목록에서 checkbox 선택을 page 간 보존하고, 선택 집합 전체에 적용할 `soft|hard` 방식을 재확인하는 2단계 modal UI를 소유한다. `hard`만 exact `영구 삭제` 입력을 요구하며, 일부 실패 시 실패 session과 사유 및 선택 방식을 남겨 명시적으로 다시 시도할 수 있게 함 |
-| `ChatPanel.tsx` | chat message 입력/전송/feedback, assistant 응답 대기와 assistant message의 `pending|completed|failed` 상태를 표시. Composer는 현재 LLM message 요청 중에만 잠기며 active Job monitor의 loading 상태와 독립적으로 동작한다. Mobile에서는 작업영역 외부 여백을 제거하고 avatar를 제외한 가용 폭까지 message를 확장하며 composer를 bottom navigation 위에 유지한다 |
+| `ChatPanel.tsx` | chat message 입력/전송/feedback, assistant 응답 대기와 assistant message의 `pending|completed|failed` 상태를 표시. Composer는 현재 LLM message 요청 중에만 잠기며 active Job monitor의 loading 상태와 독립적으로 동작한다. Mobile에서는 Workspace와 중복되는 세션 제목·관리 header를 숨기고, 진행 중인 제목 편집·삭제·오류가 있으면 표시를 유지한다. 가로 모드의 공통 CardContent 여백도 제거하고 44px부터 늘어나는 composer를 bottom navigation 위에 둔다. 메시지 본문과 오류 안내는 텍스트를 유지한다 |
 | `ContextPanelSection.tsx` | VS Code Explorer를 기준으로 한 우측 sidebar 전용 평면형 disclosure. 왼쪽 chevron, full-width section header, keyboard toggle과 `aria-expanded/controls`를 제공하고 닫힌 content도 mount한 채 `hidden`으로만 전환해 draft, 실행 요청과 VTK portal 상태를 보존한다. Stable preference key로 마지막 open 상태를 복원함 |
 | `ContextInformationDisclosure.tsx` | 우측 sidebar의 technical resource identity를 기본 비노출 상태로 유지하고, 비버튼 `i` 아이콘의 hover 또는 keyboard focus에서 접근 가능한 UUID 미리보기 tooltip으로 표시. Tooltip은 트리거부터 화살표 꼬리까지 끊기지 않는 pointer 영역을 가진 말풍선이며, 본문에서 UUID를 선택·복사하는 동안 hover/focus 상태를 유지한다 |
-| `ChatContextPanel.tsx` | 우측 sidebar에서 simulation status/events/error와 rendered `AA_PFM_input.TXT` 읽기 전용 미리보기를 진행/입력 미리보기 disclosure로 구분해 표시. 최근 실행 event는 message 아래에 canonical `createdAt`을 현재 언어와 browser 시간대로 변환한 날짜·초 단위 시각을 함께 표시한다. Input 원문의 개행과 공백은 보존하되 긴 한 줄은 sidebar 폭 안에서 자동 개행해 가로 스크롤을 만들지 않고, header의 전체보기 action을 `InputFilePreviewDialog`에 위임한다. Simulation/Job UUID는 기본적으로 숨기고 `i` 아이콘 hover/focus 미리보기에서만 표시하며, 중복되는 결과·실행 action과 Parameter 검토·수정 및 새 simulation 실행 action은 소유하지 않음 |
-| `InputFilePreviewDialog.tsx` | sidebar가 받은 동일한 input 원문을 별도 조회 없이 viewport 크기의 읽기 전용 modal로 확대한다. Dialog focus/Escape/복귀 경계와 local open state를 소유하고 원문 자동 줄바꿈, 내부 세로 scroll을 유지하며, 원문이 무효화되면 열린 modal을 닫는다 |
+| `RunProgressSection.tsx` | 실행 탭 우측 `VisualizationContextPanel`의 첫 disclosure에서 simulation status/events/error를 표시한다. 최근 실행 event는 message 아래에 canonical `createdAt`을 현재 언어와 browser 시간대로 변환한 날짜·초 단위 시각을 함께 표시한다. Simulation/Job UUID는 기본적으로 숨기고 `i` 아이콘 hover/focus 미리보기에서만 표시하며, 중복되는 결과·실행 action과 Parameter 검토·수정 및 새 simulation 실행 action은 소유하지 않음 |
+| `InputFilePreviewDialog.tsx` | Profile이 받은 동일한 input 원문을 별도 조회 없이 viewport 크기의 읽기 전용 modal로 확대한다. Dialog focus/Escape/복귀 경계와 local open state를 소유하고 원문 자동 줄바꿈, 내부 세로 scroll을 유지하며, 원문이 무효화되면 열린 modal을 닫는다 |
 | `ResultContextPanel.tsx` | Result 탐색 sidebar에서 공유 Result 목록을 compact disclosure로 표시한다. 중앙 Result Explorer 및 시각화 화면과 중복되는 결과 작업 action은 표시하지 않음 |
 | `WorkbenchBottomPanel.tsx` | main stage 폭을 그대로 사용하는 흰색 기반 범용 하단 tab surface. 제어/비제어 disclosure와 pointer·keyboard 세로 resize를 소유하고, 좌우 sidebar sash와 같은 inset 배경·grip·hover/focus 상태의 접근 가능한 가로 separator를 제공하며 닫힌 content도 mount한 채 `hidden` 처리 |
 | `JobLogConsolePanel.tsx` | hook의 과거→최신 로그 view model을 표시한다. Desktop에서는 높이 조절 가능한 흰색 하단 panel을 사용하고, Mobile에서는 시각화 바로 아래의 작업 로그 버튼과 화면 하단에서 올라오는 modal sheet를 사용한다. 두 presentation 모두 `JobLogTargetSelect`와 수동 새로고침을 제공하고, 맨 위 scroll에서 과거 50줄 window load를 요청한다. 과거 section이 하나씩 prepend될 때마다 직전 `scrollHeight`와 위치를 새 anchor로 갱신해 읽던 지점을 누적 보존한다. 완결 section 전에는 recent-lines를 표시하고 아직 Lab Job ID 또는 로그가 없으면 정상 empty를 표시하며, 과거 로드만 실패하면 follow 상태와 분리된 overlay retry를 제공한다. Visualization 하위 탭에 진입하거나 Mobile presentation으로 전환할 때는 viewer 가용 영역을 우선하도록 닫힌 상태로 시작한다 |
@@ -136,16 +167,16 @@ Simulation2Page
 | `useJobLog.ts` | `jobLogSnapshotService`와 exact recent-lines/section/count/cursor REST adapter를 bootstrap/recovery에 사용하고 active Job은 `log_section|log_updates` WebSocket으로 follow한다. 완결 section이 없으면 recent-lines를 변환하고, backlog를 즉시 drain하며 reset·completion·non-append·cursor 이상은 strict snapshot으로 복구한다 |
 | `jobLogMemoryCache.ts` | Job UUID별 탭 memory cache. Stable `section_id`별 본문/cursor/revision과 `0`에서 최신 방향으로 증가하는 stable section index, API가 확인한 전체 section 수, UI에 연속적으로 게시한 최신 index와 snapshot ready 상태를 분리한다. Target 최신 index까지 도달하기 전에는 cursor를 노출하지 않는다. Append batch는 표시된 최신 index의 원문 끝에 선행 newline을 유지해 원자적으로 이어붙이고 낮은 revision은 무시한다 |
 | `workbenchPreferencesStorage.ts` | 구조적 disclosure의 stable key와 version 1 `localStorage` schema를 소유한다. UI component에는 boolean read/write 계약만 제공하며 malformed payload·storage 제한은 기본값으로 안전하게 낮춤 |
-| `workbenchSettingsStorage.ts` | version 5 browser-local 설정 schema와 version 1~4 migration, 검증·fallback·저장을 소유한다. 단축키 binding은 `Alt+1..9|null`로 제한하고 중복을 제거하며 VTK renderer, geometry detail, render resolution, IndexedDB cache 상한, background strategy와 Result retention policy를 enum으로 제한한다 |
-| `useWorkbenchSettings.ts` | hydration 뒤 browser-local 설정을 복원하고 단축키 enable/binding, VTK renderer·geometry·resolution과 IndexedDB 상한·무손실 압축 mode·strategy·retention 변경을 현재 React state와 storage에 함께 반영한다. 같은 숫자를 다른 action에 지정하면 이전 binding을 해제한다 |
+| `workbenchSettingsStorage.ts` | version 7 UI/shortcut/기존 VTK 저장 schema, version 1~6 migration, 검증·fallback을 소유한다. UI만 import/export/reset한다 |
+| `useWorkbenchSettings.ts` | `UIPreferencesProvider`가 단일 state hook을 mount하며 모든 소비자는 공유 snapshot과 action을 사용한다. UI, shortcut, 기존 VTK 설정을 같은 저장 경계로 갱신한다 |
 | `useWorkbenchKeyboardShortcuts.ts` | 활성 설정을 `Alt+숫자` primary tab 전환으로 연결한다. 입력 control·contenteditable·modal에서는 실행하지 않고 권한이 없는 Node Monitoring 전환은 무시한다 |
-| `WorkbenchSettingsDialog.tsx` | browser-local 언어와 primary tab 단축키 form을 Desktop에서는 상단 navigation의 내용 높이 modal로, Mobile에서는 bottom navigation에서 진입하는 전체 작업영역 page로 제공한다. 시각화 성능·cache control은 중복 렌더링하지 않고 `VtkOptimizationSettingsPanel`에 위임한다 |
+| `WorkbenchSettingsDialog.tsx` | IDE 전용 2-pane Modal과 Mobile 설정 page 진입점을 소유한다. `SettingsWorkspace`가 7개 카테고리 선택/search/master-detail을, `SettingsSidebar`/`SettingsContent`가 좌측 탐색과 우측 상세를, `SettingsRow`/`SettingsSection`이 행과 열린 section 표현을 소유한다. 기존 preference state/action을 재사용한다 |
 | `WorkbenchHelpMenu.tsx` | Desktop에서는 첫 진입의 browser-local tutorial prompt를 조정하고 `체험형 튜토리얼|기능 설명` dropdown을 제공한다. 최초 안내에서 시작을 선택하면 전체 화면 tutorial을 열고, 시작·건너뛰기·닫기 모두 안내를 처리한 것으로 저장한다. Tutorial prompt/dialog의 초기화·표시 상태를 page coordinator에 알려 Results 플로팅 채팅 안내가 동시에 나타나지 않게 한다. Mobile에서는 기능 설명 action과 dialog만 렌더링해 tutorial state와 mock workbench를 mount하지 않으며 최초 안내 상태도 소비하지 않는다 |
 | `MobileWorkbenchToolbarMenu.tsx` | Mobile compact top bar의 More action과 bottom sheet를 소유하고 새로고침·Sheet·도움말·로그아웃 같은 기존 보조 action node를 재사용한다. 설정은 이 Sheet가 아니라 Mobile bottom navigation의 독립 page가 소유한다 |
 | `useMobileWorkbenchPresentation.ts` | `<=767px` portrait 계열과 낮은 phone landscape를 하나의 mobile workbench media contract로 제공한다 |
 | `WorkbenchHelpDescriptionDialog.tsx` | 파라미터·실행·결과 분석·시각화 cache의 실제 사용 개념을 읽기 전용으로 설명하며 workflow나 server state를 변경하지 않는다 |
 | `WorkbenchTutorialDialog.tsx` | 실제 API adapter와 workflow store를 연결하지 않는 독립 연습 상태와 단계 안내를 소유한다. Dialog surface는 여백·최대폭·모서리 없이 browser viewport의 100%를 사용하고 내부에 production workbench presentation 조합을 배치한다. Workspace 열기/세션 선택/고정 panel 닫기 → 모의 LLM 초안 → 통합 Parameters 검토 → Results → 자동 Run/Job 시각화 → 둘째 줄 timestep → 분석 순서를 진행한다. 각 안내는 단계 목적과 실제 동작·주의점을 함께 제공한다. 안내 카드 기본 폭은 546px이며 720px 이하에서는 490px을 상한으로 사용하고 viewport 여백 안으로 제한한다. 높이는 콘텐츠에 따른 자동 높이를 사용하며 viewport 높이 상한을 넘으면 내부 스크롤한다. 본문은 14px, 상세 제목·목록은 13px, 모의 실습 주의 문구는 12px, 클릭 안내는 13px이며 본문·상세 회색은 #374151, 상세 제목은 #1f2937을 사용한다 |
-| `WorkbenchTutorialMockSurface.tsx` | `PfmWorkbenchLayout`, `WorkbenchTabs`, `ChatPanel`, `ParametersWorkbenchView`, `ParameterSectionTabs`, `VisualizationWorkbenchView`, `VtkViewerToolbar`, `ContextPanel`, `ChatContextPanel`, `JobLogConsolePanel`을 production과 같은 구조로 조립하고 mock view data와 local callback만 주입한다. Results footer는 production과 동일하게 본문을 누르면 자동 실행하고 분리된 위쪽 화살표에서 자동/MPI 수동 실행을 고르는 split button을 표시하며, 시각화 selector는 Result가 아니라 Job을 값으로 사용한다. Parameter field와 context section도 production CSS module을 사용하며 network, workflow cache와 persistent disclosure write는 비활성화한다 |
+| `WorkbenchTutorialMockSurface.tsx` | `PfmWorkbenchLayout`, `WorkbenchTabs`, `ChatPanel`, `ParametersWorkbenchView`, `ParameterSectionTabs`, `VisualizationWorkbenchView`, `VtkViewerToolbar`, `ContextPanel`, `RunProgressSection`, `JobLogConsolePanel`을 production과 같은 구조로 조립하고 mock view data와 local callback만 주입한다. Results footer는 production과 동일하게 본문을 누르면 자동 실행하고 분리된 위쪽 화살표에서 자동/MPI 수동 실행을 고르는 split button을 표시하며, 시각화 selector는 Result가 아니라 Job을 값으로 사용한다. Parameter field와 context section도 production CSS module을 사용하며 network, workflow cache와 persistent disclosure write는 비활성화한다 |
 | `workbenchTutorialSteps.ts` | 튜토리얼 target과 단계별 제목·본문·상세 설명 translation key를 선언하는 순수 단계 명세다. 화면 렌더링과 진행 순서를 분리해 target 누락과 설명 불일치를 줄인다 |
 | `workbenchTutorialPromptStorage.ts` | `pfm-workbench-tutorial-prompt-v1`의 `pending|handled` schema 검증과 읽기·쓰기를 소유한다. 첫 Desktop 진입은 `pending`을 만들고 사용자 응답 뒤 `handled`로 바꾸며 storage 실패를 UI 밖으로 전파하지 않는다 |
 | `WorkbenchTutorialSpotlight.tsx` | 전체 viewport Dialog portal의 tutorial 작업영역 callback ref가 실제 DOM에 연결된 뒤 현재 target bounds를 측정하고 작업영역 안으로 clamp한 네 방향 dim 영역과 focus frame을 렌더링한다. 단계 직후 target이 늦게 mount되거나 panel transition으로 이동하는 경우에도 DOM mutation·transition 안정화 구간을 추적하며, resize·내부 scroll에서도 다시 측정한다. 안내 카드는 target 반대 사분면에 배치한다 |
@@ -160,7 +191,8 @@ Simulation2Page
 | `MobileVisualizationResultSelector.tsx` | Mobile에서도 Viewing 배지를 렌더링하지 않으며 선택된 Job은 기존 체크 표시와 선택 배경으로 구분한다. Mobile 시각화 상단 toolbar의 아이콘 버튼과 화면 하단 Job 선택 Sheet를 제공한다. Desktop selector와 같은 기본 선택 우선순위, Job option과 즉시 선택 callback을 사용하고 API/state를 직접 소유하지 않는다. Result가 없는 Job도 touch list에 유지하며 선택하면 Sheet를 닫는다 |
 | `ParametersWorkbenchView.tsx` | Parameters의 category navigation, 독립적으로 scroll되는 editor 본문과 고정 하단 action bar를 조립한다. Desktop은 이름을 표시하는 9rem/아이콘만 표시하는 3.75rem 좌측 rail을 유지한다. Mobile은 rail을 상단 section selector로 대체하고 editor를 한 열 전체 폭으로 배치한다 |
 | `ParameterSectionTabs.tsx`, `ParameterSectionSelector.tsx` | Input setup, Profile과 동적 parameter category의 동일한 선택 state를 Desktop vertical tablist와 Mobile bottom sheet selector로 각각 표현한다. 실제 section 순서와 이름을 유지하며 parameter 개수 같은 보조 정보는 노출하지 않는다. 서버 `generationStatus`가 `AI_GENERATED|REVIEW_REQUIRED`인 field가 있는 category는 Desktop marker와 Mobile `검토 필요` badge 및 접근 가능한 label로 표시한다 |
-| `ParameterProfilePanel.tsx`, `parameterProfile.ts` | 현재 editable 값을 우선하고 빈 값은 선택 template 기본값으로 보완해 값이 있는 canonical parameter만 기존 category 순서의 Markdown view model로 파생한다. Panel은 source를 변경하지 않고 GFM으로 렌더링하며 복사 action은 표시 결과가 아니라 동일 Markdown 원문을 clipboard에 제공한다. Profile은 API·저장 side effect를 만들지 않는다 |
+| `ParameterProfilePanel.tsx`, `parameterProfile.ts` | 현재 editable 값을 우선하고 빈 값은 선택 template 기본값으로 보완해 값이 있는 canonical parameter만 기존 category 순서의 Markdown view model로 파생한다. Profile은 Desktop·Mobile 공통 기본 section이며 같은 panel 안에서 `Markdown`/`AA_Input`을 전환한다. Markdown은 source를 변경하지 않고 GFM으로 렌더링하며 동일 원문을 복사한다. AA_Input은 `InputFilePreview`에 위임한다. Format 선택은 `ParameterPanel`의 비영속 UI state이며 section·메인 tab 전환 뒤에도 유지한다. Profile 전환은 API·저장 side effect를 만들지 않는다 |
+| `InputFilePreview.tsx` | Profile의 AA_Input 표시와 기존 전체보기·복사·다운로드를 조립한다. 미저장·로딩·오류 시 오래된 원문을 숨기고 action을 비활성화하며, 서버 렌더링이나 저장을 직접 실행하지 않는다. 긴 줄은 표시 폭 안에서 개행하고 원문은 보존한다 |
 | `TextCopyButton.tsx` | exact text를 Clipboard API 또는 textarea fallback으로 복사하고 label 표시 여부와 접근 가능한 성공·실패 live feedback을 제공하는 공통 Presentation 컴포넌트 |
 | `ParameterListFieldEditor.tsx` | 반복 parameter를 쉼표 문자열 없이 canonical 행별 input으로 표시한다. `+`와 삭제 action은 API dictionary가 제공한 기존 identity 범위 안에서 visible row를 늘리거나 값을 앞으로 당기며, 새 input identity는 합성하지 않는다. 반복 행은 관계 metadata가 지정한 field size를 사용하고 확인된 toggle은 checkbox, 고정 선택지는 select로 편집한다. 서버가 검토 대상으로 표시한 canonical `inputName`별 실제 control에 굵은 primary 테두리와 검토 완료 버튼을 표시한다 |
 | `ParameterPanel.tsx` | API ordered parameter를 동적 12-category Map으로 구성하고 선택한 category panel만 렌더링하되 내부 phase count `NPHAT`는 숨기는 manual parameter editor. `ParametersWorkbenchView`가 제공하는 좌측 한 열 하위 tablist와 형제 관계를 이루며 본문은 card/max-width shell 없이 rail을 제외한 main stage 폭을 사용한다. `parameterFormLayout`의 표현 metadata로 관련 parameter를 소구역에 모으고 32px 높이의 mini/short/medium/wide field를 flex wrapping form에 배치한다. 크기 metadata는 최소 폭이고 표시 이름이 더 길면 glyph 길이를 반영해 input/select/checkbox field 전체를 확장한다. 이름과 괄호로 감싼 canonical identity는 한 줄을 유지하며 가용 폭이 부족하면 field 단위로 다음 줄에 배치한다. 좁은 container에서는 field 하나가 전체 폭을 사용한다. 반복 field는 `ParameterListFieldEditor`가 전체 행을 사용한다. Exact `ON|OFF` field와 mockup에서 `1|0` 계약이 확인된 출력 switch는 checkbox로 표시하되 각각의 runtime literal을 보존한다. Mockup에서 고정 option이 확인된 경계 조건·프로파일·이종 핵생성 면·대칭·출력 field는 select로 표시하고 현재 unknown literal은 option에 보존한다. `parameterVisibility`가 비활성 controller의 확인된 종속 field만 렌더링에서 제외하며 canonical form 값과 저장 payload는 그대로 유지한다. Category 선택은 parameter/API 값과 분리된 local UI state다. Job 상태를 편집 잠금 조건으로 사용하지 않아 `running` Job이 있어도 parameter 편집·파일 가져오기·PyCalphad 재계산·저장을 허용한다. 저장은 Simulation의 canonical parameter만 교체하며 기존·실행 중 Job의 immutable parameter snapshot은 변경하지 않는다. 서버 `generationStatus`가 `AI_GENERATED|REVIEW_REQUIRED`인 일반·반복·원소/조성 field는 전체 grid 배경 대신 실제 input/select/checkbox control의 굵은 primary 테두리로 표시하고 옆에 검토 완료 버튼을 둔다. 본문 하단에는 저장 action이나 생성 input 미리보기를 렌더링하지 않는다 |
@@ -177,6 +209,11 @@ Simulation2Page
 | `usePfmDraftStore.ts` | chat/recent file/uncertain create의 session draft |
 | `usePfmParameterDraftStore.ts` | manual parameter의 현재 탭 `sessionStorage` draft |
 
+`WorkbenchTabs`는 컴퓨팅 자원 탭의 높이와 내부 스크롤을 소유한다. `Simulation2Page`와 tutorial mock은
+노드 내용만 전달하며 중첩된 full-height scroll wrapper를 추가하지 않는다. 탭 프레임과 상단 navigation은
+스크롤되지 않고, 긴 목록만 활성 탭 본문에서 스크롤된다. 탭과 `ContextPanel`의 focus 복원은 `preventScroll`로
+화면 위치를 보존한다. 최상위 탭 item은 동일한 너비·높이, navigation SVG는 동일한 크기 토큰을 사용한다.
+
 WebSocket transport와 upstream event DTO는 React component가 소유하지 않는다.
 `lib/api/websocket.ts`가 direct URL·auth·reconnect를, `resourceEvents.ts`가
 Chat/catalog/Simulation/Result/node envelope를, `jobMonitor.ts`가 subscribe/ping과 Job event
@@ -187,7 +224,7 @@ Parameter 입력 표기에서는 사용자 친화적인 `parameterName`을 label
 입력으로 합치는 UI는 해당 그룹의 `inputName` 전체를 API 응답 순서대로 표시하며 identity와
 편집값은 변경하지 않는다. 주기율표 기반 조성 입력도 같은 표기 계약을 따른다.
 
-`PfmWorkbenchLayout`은 global Header/Footer 없이 전체 browser viewport를 border/radius/shadow 없는 edge-to-edge 화면으로 채운다. 별도 흰색 command bar와 session 제목은 렌더링하지 않고, 자신이 소유하는 좌·우 panel toggle과 page 보조 action 및 logout action을 `WorkbenchTabs`의 leading/trailing navigation slot으로 전달한다. 재사용 surface는 optional `idPrefix`로 sidebar/context DOM ID를 격리할 수 있고, `disclosurePersistenceEnabled=false`이면 우측 panel을 기본 open으로 시작하면서 browser preference를 읽거나 쓰지 않는다. Desktop의 `SimulationTreeSidebar`는 main stage보다 높은 z-index의 Workspace overlay이며 `/simulation2` 진입 시 기본으로 닫힌다. Chat 탭 왼쪽의 집 아이콘과 `Workspace` 라벨이 함께 있는 버튼 또는 main stage 왼쪽 12px edge에 mouse pointer가 들어오면 열리고, `mainStage(WorkbenchTabs)`의 위치와 폭을 변경하지 않은 채 그 위를 동적으로 덮는다. 같은 버튼 표현은 Mobile compact top bar에서도 유지한다. 좌측 sidebar 자체에는 그림자를 적용하지 않는다. Desktop Workspace가 열리면 방식과 무관하게 외부 grid 위에 blur 없는 16% dim backdrop을 표시한다. Edge hover로 여는 동안에는 감지 영역을 Workspace 폭까지 임시 확장하고 backdrop pointer event를 통과시켜 slide-in 애니메이션과 pointer 이동 사이의 즉시 닫힘 경쟁을 막는다. Pointer가 Workspace 폭 밖의 main stage로 이동하거나 session을 선택하면 자동으로 닫힌다. 버튼으로 수동 연 상태에서만 backdrop이 pointer event를 받으며, backdrop click·버튼 재클릭·`Escape`로 닫은 뒤 Workspace 버튼으로 focus를 복귀시킨다. 이 상태에서는 navigation 버튼에 기존 hover style을 유지한다. Overlay 폭은 240–512px 범위에서 조절할 수 있지만 open 여부와 폭을 browser preference로 저장하지 않는다. 우측 `ContextPanel`만 desktop grid track과 8px sash를 사용하고 최소 260px을 유지하며, 마지막 open 여부는 stable browser preference로 복원한다. 시각화 전체 화면은 viewer 단독이 아니라 main stage와 우측 `ContextPanel`을 포함하는 workbench grid를 Fullscreen API 대상으로 사용하고 진입할 때 우측 panel을 연다. 전체 화면에서는 Workbench tab navigation, Workspace action, page 보조 action, logout action, Results 실행 footer와 하단 Job log를 숨기고 시각화와 우측 분석 panel만 표시한다. 전체 화면 안에서도 기존 우측 toggle과 resize 경계를 그대로 유지한다. Compact(`<=1279px`)에서는 좌·우 모두 기존 modal drawer 경계를 사용하고 layout mode 진입 시 닫되, 좌측 drawer에는 그림자를 적용하지 않는다.
+`PfmWorkbenchLayout`은 global Header/Footer 없이 전체 browser viewport를 border/radius/shadow 없는 edge-to-edge 화면으로 채운다. 별도 흰색 command bar와 session 제목은 렌더링하지 않고, 자신이 소유하는 좌·우 panel toggle과 page 보조 action 및 logout action을 `WorkbenchTabs`의 leading/trailing navigation slot으로 전달한다. 재사용 surface는 optional `idPrefix`로 sidebar/context DOM ID를 격리할 수 있고, `disclosurePersistenceEnabled=false`이면 우측 panel을 기본 open으로 시작하면서 browser preference를 읽거나 쓰지 않는다. Desktop의 `SimulationTreeSidebar`는 main stage보다 높은 z-index의 Workspace overlay이며 `/simulation2` 진입 시 기본으로 닫힌다. Chat 탭 왼쪽의 집 아이콘과 `Workspace` 라벨이 함께 있는 버튼 또는 main stage 왼쪽 12px edge에 mouse pointer가 들어오면 열리고, `mainStage(WorkbenchTabs)`의 위치와 폭을 변경하지 않은 채 그 위를 동적으로 덮는다. Mobile compact top bar에서는 같은 Workspace 진입점을 기본 아이콘 버튼으로 표시한다. 좌측 sidebar 자체에는 그림자를 적용하지 않는다. Desktop Workspace가 열리면 방식과 무관하게 외부 grid 위에 blur 없는 16% dim backdrop을 표시한다. Edge hover로 여는 동안에는 감지 영역을 Workspace 폭까지 임시 확장하고 backdrop pointer event를 통과시켜 slide-in 애니메이션과 pointer 이동 사이의 즉시 닫힘 경쟁을 막는다. Pointer가 Workspace 폭 밖의 main stage로 이동하거나 session을 선택하면 자동으로 닫힌다. 버튼으로 수동 연 상태에서만 backdrop이 pointer event를 받으며, backdrop click·버튼 재클릭·`Escape`로 닫은 뒤 Workspace 버튼으로 focus를 복귀시킨다. 이 상태에서는 navigation 버튼에 기존 hover style을 유지한다. Overlay 폭은 240–512px 범위에서 조절할 수 있지만 open 여부와 폭을 browser preference로 저장하지 않는다. 우측 `ContextPanel`만 desktop grid track과 8px sash를 사용하고 최소 260px을 유지하며, 마지막 open 여부는 stable browser preference로 복원한다. 시각화 전체 화면은 viewer 단독이 아니라 main stage와 우측 `ContextPanel`을 포함하는 workbench grid를 Fullscreen API 대상으로 사용하고 진입할 때 우측 panel을 연다. 전체 화면에서는 Workbench tab navigation, Workspace action, page 보조 action, logout action, Results 실행 footer와 하단 Job log를 숨기고 시각화와 우측 분석 panel만 표시한다. 전체 화면 안에서도 기존 우측 toggle과 resize 경계를 그대로 유지한다. Compact(`<=1279px`)에서는 좌·우 모두 기존 modal drawer 경계를 사용하고 layout mode 진입 시 닫되, 좌측 drawer에는 그림자를 적용하지 않는다.
 
 Mobile breakpoint에서는 Workspace와 우측 Context drawer를 화면 하단 78dvh 이내의 공통 bottom sheet로 전환한다. 두 sheet 모두 기존 content instance와 close/focus 계약을 재사용하고 dim backdrop click으로 닫히며 blur는 적용하지 않는다.
 
@@ -200,7 +237,7 @@ main stage의 좌우 경계를 그대로 공유하고, 자체 높이만 좌우 s
 Job 목록 owner의 snapshot만 사용하며 선택만으로 목록 API를 다시 호출하지 않는다. Panel open 여부는
 stable browser preference로 복원하지만 높이와 Job target 선택은 현재 component/page state로만 유지한다.
 
-우측 `ContextPanel`은 중앙 tab bar 높이를 맞추기 위한 별도 상단 spacer를 두지 않고 desktop sidebar 최상단부터 콘텐츠를 표시한다. 상단 navigation과 compact sidebar header의 Context toggle은 40px 버튼과 20px 방향 아이콘을 사용하며, 닫힌 sidebar를 왼쪽으로 펼칠 때는 왼쪽 이중 화살표, 열린 sidebar를 오른쪽으로 접을 때는 오른쪽 이중 화살표를 표시한다. 카드 묶음 대신 VS Code Explorer형 평면 section header와 하단 divider를 사용한다. Chat과 Parameters는 같은 stable preference key를 사용해 `ChatContextPanel` disclosure 상태를 공유하고, Result Explorer와 Visualization은 section별 stable key를 사용한다. Result Overview의 Job/Result 목록은 중앙에서 제거하고 `ResultContextPanel`의 결과 목록 disclosure로 이동한다. 이 목록은 같은 `useSimulationJobResults` snapshot과 선택 callback을 재사용하며, 우측 최소폭에서도 가로 overflow가 생기지 않도록 MPI·기술 상세·wide table header를 생략한 세로형 compact row로 Job 제목·상태·상대 시각과 Result 상태·짧은 ID 및 필요한 icon action만 표시한다. 긴 문자열은 panel 폭에서 말줄임하며 목록 이동만으로 추가 API를 호출하지 않는다. 모든 우측 panel은 중앙 화면·상위 tab·좌측 sidebar에 이미 있는 결과 실행 action을 별도 disclosure로 중복 렌더링하지 않고, 각 tab에 고유한 상태·설정·목록만 제공한다. 저장값이 없는 section은 각 component의 기본값을 사용한다. 접기/펼치기는 browser-local UI preference이며 API 호출·workflow state를 변경하거나 section content를 unmount하지 않는다. Node Monitoring의 우측 slot은 현재 별도 기능이 없어 비어 있는 상태를 유지한다.
+우측 `ContextPanel`은 중앙 tab bar 높이를 맞추기 위한 별도 상단 spacer를 두지 않고 desktop sidebar 최상단부터 콘텐츠를 표시한다. 상단 navigation과 compact sidebar header의 Context toggle은 40px 버튼과 20px 방향 아이콘을 사용하며, 닫힌 sidebar를 왼쪽으로 펼칠 때는 왼쪽 이중 화살표, 열린 sidebar를 오른쪽으로 접을 때는 오른쪽 이중 화살표를 표시한다. 카드 묶음 대신 VS Code Explorer형 평면 section header와 하단 divider를 사용한다. Chat과 Parameters에서는 우측 sidebar와 여는 버튼을 표시하지 않는다. 실행 탭은 진행과정·Job 선택·뷰어 도구를 표시하고 section별 stable key를 사용한다. 이동한 진행과정은 기존 `context.chat.progress` key를 유지한다. 방문한 실행 도구와 portal host는 숨겨진 상태로 mount를 유지해 탭 복귀 시 local state와 연결을 보존한다. Result Overview의 Job/Result 목록은 중앙에서 제거하고 `ResultContextPanel`의 결과 목록 disclosure로 이동한다. 이 목록은 같은 `useSimulationJobResults` snapshot과 선택 callback을 재사용하며, 우측 최소폭에서도 가로 overflow가 생기지 않도록 MPI·기술 상세·wide table header를 생략한 세로형 compact row로 Job 제목·상태·상대 시각과 Result 상태·짧은 ID 및 필요한 icon action만 표시한다. 긴 문자열은 panel 폭에서 말줄임하며 목록 이동만으로 추가 API를 호출하지 않는다. 모든 우측 panel은 중앙 화면·상위 tab·좌측 sidebar에 이미 있는 결과 실행 action을 별도 disclosure로 중복 렌더링하지 않고, 각 tab에 고유한 상태·설정·목록만 제공한다. 저장값이 없는 section은 각 component의 기본값을 사용한다. 접기/펼치기는 browser-local UI preference이며 API 호출·workflow state를 변경하거나 section content를 unmount하지 않는다. Node Monitoring의 우측 slot은 현재 별도 기능이 없어 비어 있는 상태를 유지한다.
 
 Desktop pointer resize의 중앙 snap은 grid에 참여하는 우측 `ContextPanel`에만 적용한다. 우측 panel은 먼저 중앙의 420px 초과 여유 폭을 사용하고, 사용자의 raw drag 의도상 잔여 중앙 폭이 절반인 210px 미만이 되면 `420px -> 0px`으로 snap된다. Workspace overlay의 sash는 240–512px 범위에서 overlay 자체 폭만 바꾸며 중앙 폭, 우측 panel 폭과 snap owner를 변경하지 않는다.
 
@@ -313,7 +350,7 @@ Profile 분석 도구는 별도의 line mode toggle을 두지 않고 Profile tab
 | rendered input preview와 loading/error | `Simulation2Page` transient workflow/view state |
 | input preview 대형 modal open | `InputFilePreviewDialog` local UI state |
 | 영속 workbench 구조적 disclosure open | `usePersistentWorkbenchDisclosure` + `workbenchPreferencesStorage` (`localStorage`) |
-| 영속 workbench shortcut/cache 설정 | `useWorkbenchSettings` + `workbenchSettingsStorage` (`localStorage`) |
+| 영속 UI/workbench shortcut/cache 설정 | 전역 `UIPreferencesProvider` → `useWorkbenchSettingsState` + `workbenchSettingsStorage` (`localStorage`) |
 | 좌측 Workspace overlay open/width | `PfmWorkbenchLayout` local UI state; open은 기본 닫힘이며 비영속 |
 | pane별 VTK timestep 선택 | `Simulation2Page`; viewer 재마운트 시 초기 선택으로 재주입 |
 | chat 입력/recent file/불확실 create | `usePfmDraftStore` (`sessionStorage`) |
@@ -329,7 +366,7 @@ Profile 분석 도구는 별도의 line mode toggle을 두지 않고 Profile tab
 
 ## 오류, Empty state, Loading 계약
 
-- Job/Simulation의 terminal `failed`는 HTTP 또는 UI action 오류와 구분한 실행 결과다. `ChatContextPanel`은 이 상태에서 upstream 실패 로그를 표시하지 않고 `simulation failed`라는 요약 상태만 표시하며, `WorkbenchActionErrorPopup`을 렌더링하지 않는다.
+- Job/Simulation의 terminal `failed`는 HTTP 또는 UI action 오류와 구분한 실행 결과다. `RunProgressSection`은 이 상태에서 upstream 실패 로그를 표시하지 않고 `simulation failed`라는 요약 상태만 표시하며, `WorkbenchActionErrorPopup`을 렌더링하지 않는다.
 - Job 제출, WebSocket/refresh 요청 자체가 실패한 경우는 terminal `failed` 결과와 다르므로 기존 `ApiErrorNotice`/action popup 처리를 유지한다.
 
 - Query 기반 panel은 `loading`, `error`, `empty`, `data`를 구분한다.

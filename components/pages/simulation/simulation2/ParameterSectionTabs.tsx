@@ -111,12 +111,12 @@ export function useParameterSectionNavigation(
 
     return [
       {
-        id: PARAMETER_INPUT_SETUP_SECTION_ID,
-        label: language === 'ko' ? '입력 설정' : 'Input setup',
-      },
-      {
         id: PARAMETER_PROFILE_SECTION_ID,
         label: language === 'ko' ? '프로필' : 'Profile',
+      },
+      {
+        id: PARAMETER_INPUT_SETUP_SECTION_ID,
+        label: language === 'ko' ? '입력 설정' : 'Input setup',
       },
       ...parameterGroups.map(category => ({
         id: category.id,
@@ -132,12 +132,12 @@ export function useParameterSectionNavigation(
     [sections],
   );
   const [activeSectionId, setActiveSectionId] = useState(
-    PARAMETER_INPUT_SETUP_SECTION_ID,
+    PARAMETER_PROFILE_SECTION_ID,
   );
 
   useEffect(() => {
     if (!availableSectionIds.has(activeSectionId)) {
-      setActiveSectionId(PARAMETER_INPUT_SETUP_SECTION_ID);
+      setActiveSectionId(PARAMETER_PROFILE_SECTION_ID);
     }
   }, [activeSectionId, availableSectionIds]);
 

@@ -902,7 +902,7 @@ browser vtk.js만 사용한다.
 
 | Endpoint/그룹 | 현재 frontend 상태 | 표시·정책 경계 |
 | --- | --- | --- |
-| Simulation/Job WebSocket | 사용 | 소유 Simulation의 전체 Job snapshot을 유지하고 선택 Job의 `status,outputs` 신호마다 canonical events/detail HTTP snapshot을 한 번 읽어 `ChatContextPanel`에 표시한다. |
+| Simulation/Job WebSocket | 사용 | 소유 Simulation의 전체 Job snapshot을 유지하고 선택 Job의 `status,outputs` 신호마다 canonical events/detail HTTP snapshot을 한 번 읽어 실행 탭의 `RunProgressSection`에 표시한다. |
 | `PATCH /api/v1/jobs/{jobId}` | 사용 | Sidebar의 Job 이름 편집 action과 fresh Job 목록 조회까지 연결한다. |
 | Job log WebSocket + REST log API | 사용 | REST bootstrap/recovery와 `log_section|log_updates` event, append/backlog drain, 50줄 상단 추가 로드, `section_id` 기반 탭 memory cache를 하단 panel에 연결한다. 완결 section이 없으면 recent-lines를 표시한다. |
 | `PATCH /api/v1/simulations/{simulationId}` | 의도적 미지원; frontend helper 제거 | Chat session PATCH가 연결된 Simulation title도 동기화한다. 독립 Simulation title 정책이 정해지기 전에는 역방향 rename을 추가하지 않는다. |

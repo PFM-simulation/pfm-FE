@@ -1,0 +1,216 @@
+.linkIcon {
+  display: none;
+  transition: transform 160ms ease-out;
+}
+
+.quickLinks > a {
+  transition: color 160ms ease-out, background-color 160ms ease-out, border-color 160ms ease-out;
+}
+
+.quickLinks > a:is(:focus-visible, :active) {
+  color: hsl(var(--primary));
+  background-color: hsl(var(--primary) / 0.06);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .quickLinks > a:hover .linkIcon { transform: translateX(2px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quickLinks > a, .quickLinks > a:hover .linkIcon { transition: none; transform: none; }
+}
+
+:global(html[data-ui-motion='reduced']) .quickLinks > a,
+:global(html[data-ui-motion='off']) .quickLinks > a,
+:global(html[data-ui-motion='reduced']) .quickLinks > a .linkIcon,
+:global(html[data-ui-motion='off']) .quickLinks > a .linkIcon {
+  transition: none;
+  transform: none;
+}
+
+.quickLinks > a + a,
+.contactDetails > p + p {
+  margin-top: 0.5rem;
+}
+
+@media (max-width: 767px), (max-width: 932px) and (max-height: 536px) and (orientation: landscape) {
+  .footer {
+    margin-top: 32px;
+  }
+
+  .container {
+    max-width: 100%;
+    padding: 24px 20px calc(24px + env(safe-area-inset-bottom));
+  }
+
+  .content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    text-align: left;
+  }
+
+  .brand {
+    display: grid;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .brandIntro {
+    min-width: 0;
+    margin-bottom: 0;
+  }
+
+  .brandIntro h3 {
+    margin-bottom: 6px;
+    font-size: 18px;
+    line-height: 1.3;
+  }
+
+  .brandDescription {
+    font-size: 12px;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+    word-break: keep-all;
+  }
+
+  .brandDescription > span {
+    display: block;
+  }
+
+  .brandDescription > br,
+  .brandDescription > span[data-empty='true'] {
+    display: none;
+  }
+
+  .universityLogo {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: flex-end;
+  }
+
+  .universityLogo img {
+    width: clamp(80px, 24vw, 104px);
+    height: auto;
+  }
+
+  .linksSection,
+  .contactSection {
+    min-width: 0;
+  }
+
+  .linksSection h3,
+  .contactSection h3 {
+    margin-bottom: 8px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .quickLinks {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .quickLinks > a {
+    display: flex;
+    min-width: 0;
+    min-height: 44px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px solid hsl(var(--border));
+    border-radius: 8px;
+    background: hsl(var(--background));
+    font-size: 13px;
+    line-height: 1.5;
+    text-align: left;
+    overflow-wrap: anywhere;
+    word-break: keep-all;
+  }
+
+  .quickLinks > a:focus-visible,
+  .universityLogo:focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 3px;
+  }
+
+  .quickLinks > a + a {
+    margin-top: 0;
+  }
+
+  .linkIcon {
+    display: block;
+    width: 14px;
+    height: 14px;
+    flex: 0 0 auto;
+  }
+
+  .contactSection {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: start;
+    gap: 16px;
+    padding-top: 16px;
+    border-top: 1px solid hsl(var(--border));
+  }
+
+  .contactSection h3 {
+    margin-bottom: 0;
+  }
+
+  .contactDetails {
+    min-width: 0;
+    font-size: 12px;
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+  }
+
+  .contactDetails > p {
+    margin: 0;
+  }
+
+  .contactDetails > p + p {
+    margin-top: 3px;
+  }
+
+  .legal {
+    margin-top: 16px;
+    padding-top: 16px;
+    /* Leave a lane for the existing fixed back-to-top button. */
+    padding-inline-end: calc(max(44px, var(--button-height, 40px)) + 2rem - 8px);
+    font-size: 11px;
+    line-height: 1.65;
+    text-align: left;
+    overflow-wrap: anywhere;
+    word-break: keep-all;
+    text-wrap: pretty;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 932px) and (max-height: 536px) and (orientation: landscape) {
+  .content {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 24px;
+  }
+
+  .brand {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .linksSection {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+
+  .contactSection {
+    grid-column: 1;
+    grid-row: 2;
+  }
+}
