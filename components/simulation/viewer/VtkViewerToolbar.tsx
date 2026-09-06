@@ -5,6 +5,7 @@ import { SlidersHorizontal } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import styles from './VtkViewerToolbar.module.css';
 
 export interface VtkViewerToolbarControlIds {
   settings: string;
@@ -60,7 +61,7 @@ export function VtkViewerToolbar({
       ));
       if (!focusWasInAdvancedControls) return;
 
-      disclosureButtonRef.current?.focus();
+      disclosureButtonRef.current?.focus({ preventScroll: true });
       if (typeof window.requestAnimationFrame !== 'function') return;
 
       window.requestAnimationFrame(() => {
@@ -68,7 +69,7 @@ export function VtkViewerToolbar({
           const visibleDisclosure = Array.from(
             document.querySelectorAll<HTMLButtonElement>('[data-vtk-advanced-disclosure="true"]'),
           ).find(button => button.getClientRects().length > 0);
-          visibleDisclosure?.focus();
+          visibleDisclosure?.focus({ preventScroll: true });
         });
       });
     };
@@ -83,6 +84,7 @@ export function VtkViewerToolbar({
       aria-label={ariaLabel}
       data-vtk-viewer-toolbar="true"
       className={cn(
+        styles.toolbar,
         'flex min-h-11 flex-wrap items-center gap-2 overflow-x-hidden border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-2.5 py-1.5 max-md:min-h-10 max-md:gap-1.5 max-md:px-2 max-md:py-1 md:px-3',
         mobileAdvancedExpanded && 'max-md:max-h-36 max-md:overflow-y-auto [@media(max-height:536px)]:max-h-20 [@media(max-height:536px)]:overflow-y-auto [@media(max-height:600px)_and_(orientation:landscape)]:max-h-20 [@media(max-height:600px)_and_(orientation:landscape)]:overflow-y-auto',
       )}

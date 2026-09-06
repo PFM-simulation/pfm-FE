@@ -264,6 +264,8 @@ override가 있으면 `PFM_PHASE_CALCULATOR_PYTHON`을 최우선으로 사용한
 
 ## 관련 문서
 
+- [UI Preferences와 전역 UI 크기](ui-preferences.md): `LanguageProvider` 아래 전역 `UIPreferencesProvider`가 기존 browser settings 저장 경계를 한 번만 소유한다. UI control/token/portal에 적용하며 server state·API·과학적 데이터 계산에 의존하지 않는다. 기존 VTK 설정은 해당 viewer panel에서 계속 편집하며 UI transfer/reset과 분리한다.
+
 - [디렉토리와 route](directory.md)
 - [컴포넌트/모듈 경계](component.md)
 - [상태와 전이](state.md)

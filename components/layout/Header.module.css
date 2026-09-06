@@ -1,0 +1,19 @@
+@media (min-width: 1280px) {
+  /* Equal side tracks center the menu itself, independently of logo and language widths. */
+  .publicHeaderRow {
+    display: grid;
+    max-width: 1920px;
+    grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr);
+    column-gap: var(--spacing-md, 16px);
+  }
+
+  .publicHeaderRow > :global([data-site-header-navigation='true']) {
+    grid-column: 2;
+    justify-self: center;
+  }
+
+  .publicHeaderRow > :global([data-site-header-actions='true']) {
+    grid-column: 3;
+    justify-self: end;
+  }
+}

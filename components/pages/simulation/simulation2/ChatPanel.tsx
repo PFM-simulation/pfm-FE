@@ -18,6 +18,7 @@ import {
 
 import { MarkdownMessage } from '@/components/simulation/sessions/MarkdownMessage';
 import { SessionDeleteDialog } from '@/components/simulation/sessions/SessionListView';
+import { useMobileWorkbenchPresentation } from '@/components/simulation/workbench/useMobileWorkbenchPresentation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -40,6 +41,7 @@ import {
 
 import { toDisplayError } from './workflowHelpers';
 import type { ChatMessage } from './workflowTypes';
+import styles from './ChatPanel.module.css';
 
 const CHAT_TEXTAREA_MIN_HEIGHT = 52;
 const CHAT_TEXTAREA_MAX_HEIGHT = 132;
@@ -90,11 +92,26 @@ function resizeChatTextarea(textarea: HTMLTextAreaElement) {
   const lineHeight = getCssPixelValue(style.lineHeight) || 20;
   const verticalPadding = getCssPixelValue(style.paddingTop) + getCssPixelValue(style.paddingBottom);
   const verticalBorder = getCssPixelValue(style.borderTopWidth) + getCssPixelValue(style.borderBottomWidth);
-  const maxHeight = Math.max(CHAT_TEXTAREA_MAX_HEIGHT, lineHeight + verticalPadding + verticalBorder);
-  const nextHeight = Math.min(Math.max(textarea.scrollHeight, CHAT_TEXTAREA_MIN_HEIGHT), maxHeight);
+  const minHeight = getCssPixelValue(style.minHeight) || CHAT_TEXTAREA_MIN_HEIGHT;
+  const maxHeight = Math.max(
+    getCssPixelValue(style.maxHeight) || CHAT_TEXTAREA_MAX_HEIGHT,
+    minHeight,
+    lineHeight + verticalPadding + verticalBorder,
+  );
+  const nextHeight = Math.min(Math.max(textarea.scrollHeight + verticalBorder, minHeight), maxHeight);
 
   textarea.style.height = `${nextHeight}px`;
   textarea.style.overflowY = textarea.scrollHeight > maxHeight ? 'auto' : 'hidden';
+}
+
+/** A completed desktop action can hide its header after the viewport switches to mobile. */
+function restoreChatHeaderActionFocus(button: HTMLButtonElement | null) {
+  if (button && !button.disabled && button.getClientRects().length > 0) {
+    button.focus({ preventScroll: true });
+    return;
+  }
+  button?.closest('[data-workbench-chat-panel]')
+    ?.querySelector<HTMLTextAreaElement>('textarea')?.focus({ preventScroll: true });
 }
 
 function toStableKeyPart(value: unknown): string {
@@ -184,7 +201,7 @@ function ChatPanelHeader({
 
   const closeTitleEdit = () => {
     setIsEditingTitle(false);
-    requestAnimationFrame(() => editTitleButtonRef.current?.focus());
+    requestAnimationFrame(() => restoreChatHeaderActionFocus(editTitleButtonRef.current));
   };
 
   const cancelTitleEdit = () => {
@@ -248,7 +265,10 @@ function ChatPanelHeader({
   };
 
   return (
-    <CardHeader className="shrink-0 border-b border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-4 py-3 max-md:px-3 max-md:py-2">
+    <CardHeader
+      className={`${styles.header} shrink-0 border-b border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-4 py-3 max-md:px-3 max-md:py-2`}
+      data-session-action-active={Boolean(isEditingTitle || errorMessage || deleteTarget || pendingAction)}
+    >
       <div className="space-y-1">
         <div className="flex min-w-0 items-center justify-between gap-2">
           <CardTitle className="flex min-w-0 flex-1 items-center gap-2 text-sm">
@@ -352,9 +372,7 @@ function ChatPanelHeader({
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          const returnTarget = deleteSessionButtonRef.current;
-          if (returnTarget && !returnTarget.disabled) returnTarget.focus();
-          else document.getElementById('simulation-chat-message')?.focus();
+          restoreChatHeaderActionFocus(deleteSessionButtonRef.current);
         }}
         onConfirm={(deletionType) => void confirmDeleteSession(deletionType)}
       />
@@ -626,12 +644,25 @@ function ChatInput({
 }: Pick<ChatPanelProps, 'isActive' | 'input' | 'messageInputId' | 'isMessagePending' | 'isSendBlocked' | 'onInputChange' | 'onSendMessage'>) {
   const { t } = useOptionalLanguage();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const isMobilePresentation = useMobileWorkbenchPresentation() === true;
 
   useEffect(() => {
     if (isActive && textareaRef.current) {
       resizeChatTextarea(textareaRef.current);
     }
-  }, [input, isActive]);
+  }, [input, isActive, isMobilePresentation]);
+
+  useEffect(() => {
+    if (!isActive || !textareaRef.current) return;
+    const textarea = textareaRef.current;
+    const resize = () => resizeChatTextarea(textarea);
+    window.addEventListener('resize', resize);
+    window.visualViewport?.addEventListener('resize', resize);
+    return () => {
+      window.removeEventListener('resize', resize);
+      window.visualViewport?.removeEventListener('resize', resize);
+    };
+  }, [isActive]);
 
   return (
     <div className="flex items-end gap-2">
@@ -649,8 +680,8 @@ function ChatInput({
           }
         }}
         aria-label={t('simulation2.chat.messageInputLabel')}
-        placeholder={t('simulation2.chat.inputPlaceholder')}
-        className="h-[52px] min-h-[52px] resize-none overflow-hidden rounded-[var(--pfm-radius-control,0.5rem)] border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface,#fff)] px-4 py-3 text-sm leading-5 focus-visible:ring-[var(--pfm-primary,#1d4ed8)]"
+        placeholder={t(isMobilePresentation ? 'simulation2.chat.messageInputLabel' : 'simulation2.chat.inputPlaceholder')}
+        className={`${styles.input} h-[52px] min-h-[52px] resize-none overflow-hidden rounded-[var(--pfm-radius-control,0.5rem)] border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface,#fff)] px-4 py-3 text-sm leading-5 focus-visible:ring-[var(--pfm-primary,#1d4ed8)]`}
         disabled={isMessagePending || isSendBlocked}
       />
       <Button
@@ -658,7 +689,8 @@ function ChatInput({
         data-workbench-chat-send="true"
         disabled={!input.trim() || isMessagePending || isSendBlocked}
         size={null}
-        className="h-[52px] w-[52px] flex-shrink-0 rounded-[var(--pfm-radius-control,0.5rem)] p-0 [&_svg]:h-5 [&_svg]:w-5"
+        aria-label={t('simulation2.chat.sendMessage')}
+        className={`${styles.sendButton} h-[52px] w-[52px] flex-shrink-0 rounded-[var(--pfm-radius-control,0.5rem)] p-0 [&_svg]:h-5 [&_svg]:w-5`}
         title={t('simulation2.chat.sendMessage')}
       >
         {isMessagePending
@@ -727,7 +759,7 @@ export function ChatPanel({
   ]);
 
   return (
-    <Card className={`flex min-h-0 flex-col overflow-hidden rounded-none border-0 bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)] shadow-none ${className}`}>
+    <Card data-workbench-chat-panel="true" className={`flex min-h-0 flex-col overflow-hidden rounded-none border-0 bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)] shadow-none ${className}`}>
       <ChatPanelHeader
         currentSession={currentSession}
         onDeleteSessionStarted={onDeleteSessionStarted}
@@ -737,12 +769,12 @@ export function ChatPanel({
         isBackendActionPending={isBackendActionPending}
       />
 
-      <CardContent className="flex min-h-0 flex-1 flex-col p-0">
+      <CardContent className={`${styles.content} flex min-h-0 flex-1 flex-col p-0`}>
         <ScrollArea
           ref={chatScrollRef}
           className="min-h-0 flex-1"
         >
-          <div className="w-full px-[clamp(0.75rem,2vw,2rem)] py-[clamp(1rem,2vh,1.5rem)]">
+          <div className={`${styles.messages} w-full px-[clamp(0.75rem,2vw,2rem)] py-[clamp(1rem,2vh,1.5rem)]`}>
             {messages.length === 0 && !isWorkflowActive ? (
               <EmptyChatState
                 displayNickname={displayNickname}
@@ -765,7 +797,7 @@ export function ChatPanel({
           </div>
         </ScrollArea>
 
-        <div className="shrink-0 border-t border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-[clamp(0.75rem,2vw,2rem)] py-[clamp(0.625rem,1.25vh,0.875rem)]">
+        <div className={`${styles.composer} shrink-0 border-t border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-[clamp(0.75rem,2vw,2rem)] py-[clamp(0.625rem,1.25vh,0.875rem)]`}>
           <div className="w-full space-y-2">
             {sendBlockedReason && (
               <p className="text-xs text-[var(--pfm-warning,#b45309)]" role="status">

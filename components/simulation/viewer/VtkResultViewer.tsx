@@ -2531,6 +2531,7 @@ function LabeledToolbarButton({
       )}
       title={title}
       aria-label={iconOnly ? `${label}: ${title}` : title}
+      data-vtk-icon-control="true"
       aria-pressed={ariaPressed}
       disabled={disabled}
       onClick={onClick}

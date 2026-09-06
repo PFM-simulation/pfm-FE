@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronUp, Eye, EyeOff, Loader2, LogOut, Play, ServerCog, Square } from 'lucide-react';
+import { Eye, EyeOff, LogOut } from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import {
@@ -32,12 +32,6 @@ import {
 import { CreateChatSessionDialog } from '@/components/simulation/sessions/CreateChatSessionDialog';
 import { Button } from '@/components/ui/button';
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -48,7 +42,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
-import { ChatContextPanel } from '@/components/simulation/workbench/ChatContextPanel';
+import { RunProgressSection } from '@/components/simulation/workbench/RunProgressSection';
 import { ChatWorkbenchView } from '@/components/simulation/workbench/ChatWorkbenchView';
 import { ContextPanel } from '@/components/simulation/workbench/ContextPanel';
 import { FloatingChatPopup } from '@/components/simulation/workbench/FloatingChatPopup';
@@ -74,6 +68,7 @@ import type { VisualizationJobOption } from '@/components/simulation/workbench/V
 import { VisualizationWorkbenchView } from '@/components/simulation/workbench/VisualizationWorkbenchView';
 import { WorkbenchActionErrorPopup } from '@/components/simulation/workbench/WorkbenchActionErrorPopup';
 import { WorkbenchTabs } from '@/components/simulation/workbench/WorkbenchTabs';
+import { WorkbenchRunControls } from '@/components/simulation/workbench/WorkbenchRunControls';
 import type {
   JobNode,
   WorkbenchTab,
@@ -711,9 +706,9 @@ export function Simulation2Page({
     useState<SimulationInputPayloadImportViewModel | null>(null);
   const [inputPayloadImportErrorDetails, setInputPayloadImportErrorDetails] =
     useState<WorkflowState['errorDetails']>(null);
-  const [, setIsInputPreviewLoading] = useState(false);
+  const [isInputPreviewLoading, setIsInputPreviewLoading] = useState(false);
   const [inputPreviewRefreshKey, setInputPreviewRefreshKey] = useState(0);
-  const [, setInputPreviewErrorDetails] =
+  const [inputPreviewErrorDetails, setInputPreviewErrorDetails] =
     useState<WorkflowState['errorDetails']>(null);
   const [parameterConflictAlert, setParameterConflictAlert] = useState<{
     code: string;
@@ -837,6 +832,7 @@ export function Simulation2Page({
 
   useEffect(() => {
     const canShowFirstUseGuide = workbenchTab === 'results'
+      && !isMobilePresentation
       && tutorialDisplayState.ready
       && !tutorialDisplayState.blocking
       && floatingChatTriggerElement !== null;
@@ -856,6 +852,7 @@ export function Simulation2Page({
   }, [
     floatingChatTriggerElement,
     isFloatingChatOpen,
+    isMobilePresentation,
     tutorialDisplayState.blocking,
     tutorialDisplayState.ready,
     workbenchTab,
@@ -6552,6 +6549,9 @@ export function Simulation2Page({
       editableParams={editableParams}
       activeParameterSectionId={parameterSectionNavigation.activeSectionId}
       parameterSectionIdPrefix={parameterSectionNavigation.idPrefix}
+      inputFileContent={workflow.inputFileContent}
+      isInputPreviewLoading={isInputPreviewLoading}
+      inputPreviewError={inputPreviewErrorDetails}
       parameterDefaults={parameterDefaults}
       inputTemplates={manualInputTemplates}
       templateDefaultTdbFile={templateDefaultTdbFile}
@@ -6931,7 +6931,10 @@ export function Simulation2Page({
         <Button
           type="button"
           variant="outline"
+          size={isMobilePresentation ? 'icon' : 'default'}
           className="h-9 shrink-0 gap-1.5 rounded-[var(--pfm-radius-control,8px)] px-2.5 text-xs [@media(pointer:coarse)]:h-11"
+          aria-label={t(isVisualizationUiVisible ? 'simulation2.vtk.hideUi' : 'simulation2.vtk.showUi')}
+          title={t(isVisualizationUiVisible ? 'simulation2.vtk.hideUi' : 'simulation2.vtk.showUi')}
           onClick={() => setIsVisualizationUiVisible(visible => !visible)}
         >
           {isVisualizationUiVisible ? (
@@ -6939,7 +6942,7 @@ export function Simulation2Page({
           ) : (
             <Eye className="h-4 w-4" aria-hidden="true" />
           )}
-          {t(isVisualizationUiVisible ? 'simulation2.vtk.hideUi' : 'simulation2.vtk.showUi')}
+          {!isMobilePresentation && t(isVisualizationUiVisible ? 'simulation2.vtk.hideUi' : 'simulation2.vtk.showUi')}
         </Button>
         {visualizationOptimizationSettingsControl}
       </>
@@ -6994,11 +6997,6 @@ export function Simulation2Page({
     onJobTargetChange: handleJobLogTargetChange,
     onRefresh: jobLog.refresh,
     onLoadOlder: jobLog.loadOlder,
-  };
-  const workbenchSettingsProps = {
-    settings: workbenchSettingsController.settings,
-    onKeyboardShortcutsEnabledChange: workbenchSettingsController.setKeyboardShortcutsEnabled,
-    onShortcutBindingChange: workbenchSettingsController.setShortcutBinding,
   };
 
   // ---------- Render ----------
@@ -7062,7 +7060,7 @@ export function Simulation2Page({
     <PfmWorkbenchLayout
       sidebarSelectionSignal={sidebarSelectionSignal}
       sidebarEdgeRevealEnabled={workbenchTab === 'chat' || workbenchTab === 'parameters'}
-      contextPanelEnabled
+      contextPanelEnabled={workbenchTab === 'results' || workbenchTab === 'nodeMonitoring'}
       toolbarActions={(
         <>
           <WorkbenchSecondaryActions
@@ -7073,7 +7071,7 @@ export function Simulation2Page({
             onTutorialDisplayStateChange={handleTutorialDisplayStateChange}
           />
           {isMobilePresentation === false && (
-            <WorkbenchSettingsDialog {...workbenchSettingsProps} />
+            <WorkbenchSettingsDialog />
           )}
           <Button
             type="button"
@@ -7122,25 +7120,24 @@ export function Simulation2Page({
       contextPanel={(
         <ContextPanel
           activeTab={workbenchTab}
-          chatPanel={(
-            <ChatContextPanel
-              simulationId={workflow.simulationId}
-              jobId={workflow.jobId}
-              statusLabel={statusLabels[workflow.stage] || statusLabels.idle}
-              events={workflow.events}
-              inputFileContent={workflow.inputFileContent}
-              isWorkflowPending={isSessionRestoring
-                || isWorkflowSnapshotRestoring
-                || isParameterWorkPending
-                || isChatMessagePending
-                || isStartSimulationPending
-                || isBackendActionPending}
-              showRunProgress={showRunProgress}
-              workflowError={workflowContextError}
-            />
-          )}
           visualizationPanel={(
             <VisualizationContextPanel
+              runProgress={(
+                <RunProgressSection
+                  simulationId={workflow.simulationId}
+                  jobId={workflow.jobId}
+                  statusLabel={statusLabels[workflow.stage] || statusLabels.idle}
+                  events={workflow.events}
+                  isWorkflowPending={isSessionRestoring
+                    || isWorkflowSnapshotRestoring
+                    || isParameterWorkPending
+                    || isChatMessagePending
+                    || isStartSimulationPending
+                    || isBackendActionPending}
+                  showRunProgress={showRunProgress}
+                  workflowError={workflowContextError}
+                />
+              )}
               resultSelectorProps={visualizationResultSelectorProps}
               resultId={workflow.visualizationResultId}
               resultSummaryContent={(
@@ -7270,109 +7267,32 @@ export function Simulation2Page({
           </VisualizationWorkbenchView>
         )}
         resultFooter={(
-          <div className="shrink-0 border-t border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5 sm:px-4">
-            {isMobilePresentation && (
-              <div className="mb-2">
-                <JobLogConsolePanel
-                  {...jobLogConsolePanelProps}
-                  presentation="mobile-sheet"
-                />
-              </div>
-            )}
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-start">
-              <p
-                id="pfm-results-run-reason"
-                className={canStartSimulation
-                  ? 'text-xs sm:mr-auto'
-                  : 'break-words text-xs leading-5 sm:mr-auto'}
-                style={{
-                  color: canStartSimulation
-                    ? 'var(--pfm-status-success, #166a4f)'
-                    : 'var(--pfm-status-warning, #a15c07)',
-                }}
-              >
-                {canStartSimulation
-                  ? t('simulation2.parameters.runReady')
-                  : parameterRunBlockedReason || (isEditing
-                    ? t('simulation2.parameters.runBlockedUnsaved')
-                    : displayMissingFields.length > 0
-                      ? t('simulation2.parameters.runBlockedMissing')
-                      : t('simulation2.toolbar.startNeedsParametersTitle'))}
-              </p>
-              {canStopJob && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="min-h-11 w-full shrink-0 border-[var(--pfm-status-danger,#b23b47)] px-5 font-semibold text-[var(--pfm-status-danger,#b23b47)] hover:bg-[var(--pfm-status-danger-soft,#fff0f1)] hover:text-[var(--pfm-status-danger,#b23b47)] sm:w-auto"
-                  disabled={isStopJobDisabled}
-                  onClick={() => void stopWorkflow()}
-                  title={stopJobButtonTitle}
-                >
-                  {isCancelRequestPending || pendingAction === 'cancel-job' ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                  ) : (
-                    <Square className="mr-2 h-4 w-4 fill-current" aria-hidden="true" />
-                  )}
-                  {t('simulation2.resultWorkspace.stop')}
-                </Button>
-              )}
-              <div className="flex min-h-11 w-full shrink-0 sm:w-auto">
-                <Button
-                  type="button"
-                  className="min-h-11 min-w-0 flex-1 rounded-r-none bg-[var(--pfm-primary,#07539a)] px-5 font-semibold text-white hover:brightness-95 sm:flex-none"
-                  disabled={isStartSimulationPending || !canStartSimulation}
-                  aria-describedby={!canStartSimulation ? 'pfm-results-run-reason' : undefined}
-                  onClick={() => void requestSimulationRun('automatic')}
-                  title={t('simulation2.runMode.automatic')}
-                >
-                  {isStartSimulationPending
-                    ? <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                    : <Play className="mr-2 h-4 w-4" aria-hidden="true" />}
-                  {t('simulation2.toolbar.start')}
-                </Button>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      type="button"
-                      className="min-h-11 w-11 shrink-0 rounded-l-none border-l border-white/35 bg-[var(--pfm-primary,#07539a)] px-0 text-white hover:brightness-95"
-                      disabled={isStartSimulationPending || !canStartSimulation}
-                      aria-describedby={!canStartSimulation ? 'pfm-results-run-reason' : undefined}
-                      aria-label={t('simulation2.runMode.openMenu')}
-                    >
-                      <ChevronUp className="h-4 w-4" aria-hidden="true" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent
-                    align="end"
-                    className="min-w-64 rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-1.5 shadow-[var(--pfm-shadow-overlay)]"
-                  >
-                    <DropdownMenuItem
-                      className="min-h-11 gap-2 rounded-[var(--pfm-radius-control,8px)] text-sm"
-                      onSelect={() => void requestSimulationRun('automatic')}
-                    >
-                      <Play className="h-4 w-4" aria-hidden="true" />
-                      {t('simulation2.runMode.automatic')}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      className="min-h-11 gap-2 rounded-[var(--pfm-radius-control,8px)] text-sm"
-                      onSelect={() => void requestSimulationRun('manual-mpi')}
-                    >
-                      <ServerCog className="h-4 w-4" aria-hidden="true" />
-                      {t('simulation2.runMode.manualMpi')}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-            </div>
-          </div>
+          <WorkbenchRunControls
+            canRun={canStartSimulation}
+            runReason={canStartSimulation
+              ? t('simulation2.parameters.runReady')
+              : parameterRunBlockedReason || (isEditing
+                ? t('simulation2.parameters.runBlockedUnsaved')
+                : displayMissingFields.length > 0
+                  ? t('simulation2.parameters.runBlockedMissing')
+                  : t('simulation2.toolbar.startNeedsParametersTitle'))}
+            isStarting={isStartSimulationPending}
+            canStop={canStopJob}
+            stopDisabled={isStopJobDisabled}
+            isStopping={isCancelRequestPending || pendingAction === 'cancel-job'}
+            stopTitle={stopJobButtonTitle}
+            onRun={(mode) => void requestSimulationRun(mode)}
+            onStop={() => void stopWorkflow()}
+            mobileLogControl={isMobilePresentation ? (
+              <JobLogConsolePanel {...jobLogConsolePanelProps} presentation="mobile-sheet" />
+            ) : null}
+          />
         )}
         showNodeMonitoringTab={canViewNodeMonitoring}
         nodeMonitoringView={(
-          <div className="h-full min-h-0 overflow-x-hidden overflow-y-auto overscroll-y-contain p-3">
-            <NodeCpuUsagePanel cpuUsage={nodeMonitoringQueries.cpuUsage} />
-          </div>
+          <NodeCpuUsagePanel cpuUsage={nodeMonitoringQueries.cpuUsage} />
         )}
-        settingsView={<WorkbenchSettingsPage {...workbenchSettingsProps} />}
+        settingsView={<WorkbenchSettingsPage />}
           />
         </div>
         {workbenchTab === 'results' && !isWorkbenchFullscreen && !isMobilePresentation && (
@@ -7383,7 +7303,7 @@ export function Simulation2Page({
     </PfmWorkbenchLayout>
     </VtkRequestCacheProvider>
     <FloatingChatPopup
-      visible={workbenchTab !== 'chat'}
+      visible={!isMobilePresentation && workbenchTab !== 'chat'}
       open={isFloatingChatOpen}
       onOpenChange={handleFloatingChatOpenChange}
       onTriggerElementChange={setFloatingChatTriggerElement}

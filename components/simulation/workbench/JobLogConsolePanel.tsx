@@ -7,7 +7,6 @@ import {
   type UIEvent,
 } from 'react';
 import {
-  ChevronUp,
   Loader2,
   RefreshCw,
   ScrollText,
@@ -324,10 +323,11 @@ export function JobLogConsolePanel({
             type="button"
             className={styles.mobileTrigger}
             data-mobile-job-log-trigger="true"
+            aria-label={t('simulation2.jobLog.title')}
+            title={t('simulation2.jobLog.title')}
           >
             <ScrollText aria-hidden="true" />
             <span>{t('simulation2.jobLog.title')}</span>
-            <ChevronUp className={styles.mobileTriggerChevron} aria-hidden="true" />
           </button>
         </SheetTrigger>
         <SheetContent

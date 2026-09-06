@@ -1,5 +1,5 @@
 .panel {
-  --workbench-bottom-panel-header-height: 36px;
+  --workbench-bottom-panel-header-height: calc(var(--control-height, 40px) + var(--spacing-xs, 4px));
   --workbench-bottom-panel-resize-height: 8px;
 
   box-sizing: border-box;
@@ -104,8 +104,8 @@
   min-width: 0;
   height: 100%;
   align-items: center;
-  gap: 7px;
-  padding: 0 12px;
+  gap: calc(7px * var(--ui-scale, 1));
+  padding: 0 calc(12px * var(--ui-scale, 1) * var(--ui-density, 1));
   border: 0;
   color: var(--pfm-text-muted, #5d6b7c);
   background: transparent;
@@ -121,9 +121,9 @@
 
 .tabTrigger::after {
   position: absolute;
-  right: 12px;
+  right: calc(12px * var(--ui-scale, 1));
   bottom: 0;
-  left: 12px;
+  left: calc(12px * var(--ui-scale, 1));
   height: 2px;
   opacity: 0;
   background: var(--pfm-primary, #07539a);
@@ -157,8 +157,8 @@
 }
 
 .disclosureIcon {
-  width: 14px;
-  height: 14px;
+  width: calc(14px * var(--ui-scale, 1));
+  height: calc(14px * var(--ui-scale, 1));
   flex: 0 0 auto;
 }
 
@@ -167,8 +167,8 @@
   min-width: 0;
   height: 100%;
   align-items: center;
-  gap: 4px;
-  padding-inline: 6px;
+  gap: var(--spacing-xs, 4px);
+  padding-inline: calc(6px * var(--ui-scale, 1));
 }
 
 .content {
@@ -181,7 +181,7 @@
 
 @media (pointer: coarse) {
   .panel {
-    --workbench-bottom-panel-header-height: var(--pfm-touch-target, 44px);
+    --workbench-bottom-panel-header-height: calc(var(--pfm-touch-target, 44px) + var(--spacing-xs, 4px));
     --workbench-bottom-panel-resize-height: 14px;
   }
 

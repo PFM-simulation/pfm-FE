@@ -1,6 +1,7 @@
 'use client';
 
 import type { WorkbenchTab } from './types';
+import { DEFAULT_UI_PREFERENCES, normalizeUIPreferences, type UIPreferences } from './preferences/uiPreferences';
 import {
   DEFAULT_VTK_CACHE_COMPRESSION_MODE,
   DEFAULT_VTK_CACHE_RETENTION_POLICY,
@@ -43,6 +44,7 @@ export type WorkbenchShortcutKey = (typeof WORKBENCH_SHORTCUT_KEYS)[number];
 export type WorkbenchShortcutBindings = Record<WorkbenchTab, WorkbenchShortcutKey | null>;
 
 export interface WorkbenchSettings {
+  uiPreferences: UIPreferences;
   keyboardShortcutsEnabled: boolean;
   shortcutBindings: WorkbenchShortcutBindings;
   vtkCacheCompressionMode: VtkCacheCompressionMode;
@@ -55,10 +57,10 @@ export interface WorkbenchSettings {
 }
 
 interface WorkbenchSettingsPayload extends WorkbenchSettings {
-  version: 6;
+  version: 7;
 }
 
-const WORKBENCH_SETTINGS_STORAGE_KEY = 'pfm-workbench-settings-v1';
+export const WORKBENCH_SETTINGS_STORAGE_KEY = 'pfm-workbench-settings-v1';
 
 const DEFAULT_SHORTCUT_BINDINGS: WorkbenchShortcutBindings = {
   chat: '1',
@@ -68,6 +70,7 @@ const DEFAULT_SHORTCUT_BINDINGS: WorkbenchShortcutBindings = {
 };
 
 export const DEFAULT_WORKBENCH_SETTINGS: Readonly<WorkbenchSettings> = {
+  uiPreferences: { ...DEFAULT_UI_PREFERENCES },
   keyboardShortcutsEnabled: true,
   shortcutBindings: DEFAULT_SHORTCUT_BINDINGS,
   vtkCacheCompressionMode: DEFAULT_VTK_CACHE_COMPRESSION_MODE,
@@ -83,6 +86,7 @@ function createDefaultWorkbenchSettings(): WorkbenchSettings {
   return {
     ...DEFAULT_WORKBENCH_SETTINGS,
     shortcutBindings: { ...DEFAULT_SHORTCUT_BINDINGS },
+    uiPreferences: { ...DEFAULT_UI_PREFERENCES },
   };
 }
 
@@ -145,42 +149,44 @@ export function readWorkbenchSettings(): WorkbenchSettings {
       && candidate.version !== 4
       && candidate.version !== 5
       && candidate.version !== 6
+      && candidate.version !== 7
     ) {
       return fallback;
     }
 
     return {
+      uiPreferences: normalizeUIPreferences(candidate.version === 7 ? candidate.uiPreferences : undefined),
       keyboardShortcutsEnabled: typeof candidate.keyboardShortcutsEnabled === 'boolean'
         ? candidate.keyboardShortcutsEnabled
         : fallback.keyboardShortcutsEnabled,
       shortcutBindings: normalizeShortcutBindings(candidate.shortcutBindings),
-      vtkCacheCompressionMode: candidate.version === 6
+      vtkCacheCompressionMode: candidate.version >= 6
         ? normalizeVtkCacheCompressionMode(candidate.vtkCacheCompressionMode)
         : DEFAULT_VTK_CACHE_COMPRESSION_MODE,
       vtkCacheRetentionPolicy: candidate.version === 3
         || candidate.version === 4
         || candidate.version === 5
-        || candidate.version === 6
+        || candidate.version >= 6
         ? normalizeVtkCacheRetentionPolicy(candidate.vtkCacheRetentionPolicy)
         : DEFAULT_VTK_CACHE_RETENTION_POLICY,
       vtkCacheStrategy: candidate.version === 2
         || candidate.version === 3
         || candidate.version === 4
         || candidate.version === 5
-        || candidate.version === 6
+        || candidate.version >= 6
         ? normalizeVtkCacheStrategy(candidate.vtkCacheStrategy)
         : DEFAULT_VTK_CACHE_STRATEGY,
-      vtkGeometryDetail: candidate.version === 4 || candidate.version === 5 || candidate.version === 6
+      vtkGeometryDetail: candidate.version >= 4
         ? normalizeVtkGeometryDetail(candidate.vtkGeometryDetail)
         : DEFAULT_VTK_GEOMETRY_DETAIL,
-      vtkIndexedDbCacheSizeGiB: (candidate.version === 5 || candidate.version === 6)
+      vtkIndexedDbCacheSizeGiB: candidate.version >= 5
         && isVtkIndexedDbCacheSizeGiB(candidate.vtkIndexedDbCacheSizeGiB)
         ? candidate.vtkIndexedDbCacheSizeGiB
         : DEFAULT_VTK_INDEXED_DB_CACHE_SIZE_GIB,
-      vtkRenderingBackend: candidate.version === 4 || candidate.version === 5 || candidate.version === 6
+      vtkRenderingBackend: candidate.version >= 4
         ? normalizeVtkRenderingBackendPreference(candidate.vtkRenderingBackend)
         : DEFAULT_VTK_RENDERING_BACKEND_PREFERENCE,
-      vtkRenderResolutionScale: candidate.version === 4 || candidate.version === 5 || candidate.version === 6
+      vtkRenderResolutionScale: candidate.version >= 4
         ? normalizeVtkRenderResolutionScale(candidate.vtkRenderResolutionScale)
         : DEFAULT_VTK_RENDER_RESOLUTION_SCALE,
     };
@@ -194,7 +200,7 @@ export function writeWorkbenchSettings(settings: WorkbenchSettings): void {
   if (typeof window === 'undefined') return;
 
   const payload: WorkbenchSettingsPayload = {
-    version: 6,
+    version: 7,
     ...settings,
     shortcutBindings: { ...settings.shortcutBindings },
   };

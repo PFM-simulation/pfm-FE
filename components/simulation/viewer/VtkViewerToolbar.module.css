@@ -1,0 +1,42 @@
+@media (max-width: 767px), (max-width: 932px) and (max-height: 536px) and (orientation: landscape) {
+  .toolbar {
+    flex: 0 0 auto;
+    gap: 4px;
+    padding: 4px;
+  }
+
+  .toolbar :global([data-vtk-toolbar-row='controls']) {
+    gap: 4px;
+    overscroll-behavior-x: contain;
+  }
+
+  .toolbar :global([data-vtk-timeline-toolbar-row='true']) {
+    gap: 4px;
+    padding: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+
+  .toolbar :global([data-vtk-icon-control='true']) {
+    width: max(44px, var(--control-height, 40px)) !important;
+    min-width: max(44px, var(--control-height, 40px)) !important;
+    height: max(44px, var(--control-height, 40px)) !important;
+    padding: 0 !important;
+  }
+
+  .toolbar :global(input:not([type='color'])) {
+    font-size: max(16px, var(--font-size-ui, 14px));
+  }
+}
+
+@media (min-width: 640px) and (max-width: 932px) and (max-height: 536px) and (orientation: landscape) {
+  .toolbar {
+    flex-wrap: nowrap;
+  }
+
+  .toolbar :global([data-vtk-toolbar-row='controls']),
+  .toolbar :global([data-vtk-timeline-toolbar-row='true']) {
+    width: auto;
+    flex: 1 1 50%;
+  }
+}
