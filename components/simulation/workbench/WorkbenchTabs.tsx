@@ -6,7 +6,13 @@ import type {
   ReactNode,
 } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FolderSearch, MessageSquare, ServerCog, Settings } from 'lucide-react';
+import {
+  FolderSearch,
+  MessageSquare,
+  ServerCog,
+  Settings,
+  SlidersHorizontal,
+} from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -63,6 +69,7 @@ interface WorkbenchTabsProps {
   nodeMonitoringView?: ReactNode;
   settingsView?: ReactNode;
   showNodeMonitoringTab?: boolean;
+  isMobilePresentation?: boolean;
   mobileTitle?: string | null;
   navigationLeadingAction?: ReactNode;
   navigationTrailingActions?: ReactNode;
@@ -80,6 +87,7 @@ export function WorkbenchTabs({
   nodeMonitoringView = null,
   settingsView = null,
   showNodeMonitoringTab = false,
+  isMobilePresentation = false,
   mobileTitle = null,
   navigationLeadingAction = null,
   navigationTrailingActions = null,
@@ -88,6 +96,7 @@ export function WorkbenchTabs({
   const visitedTabsRef = useRef<Set<WorkbenchTab>>(new Set(['chat']));
   const tabContentFrameRef = useRef<HTMLDivElement | null>(null);
   const chatTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const parametersTriggerRef = useRef<HTMLButtonElement | null>(null);
   const resultsTriggerRef = useRef<HTMLButtonElement | null>(null);
   const nodesTriggerRef = useRef<HTMLButtonElement | null>(null);
   const chatParametersSplitRef = useRef<HTMLDivElement | null>(null);
@@ -95,17 +104,21 @@ export function WorkbenchTabs({
   const [isMobileSettingsOpen, setIsMobileSettingsOpen] = useState(false);
   const [chatPanePercent, setChatPanePercent] = useState(50);
   const [chatParametersWidth, setChatParametersWidth] = useState(0);
-  const selectedPrimaryTab: WorkbenchTab = activeTab === 'parameters' ? 'chat' : activeTab;
+  const selectedPrimaryTab: WorkbenchTab = !isMobilePresentation && activeTab === 'parameters'
+    ? 'chat'
+    : activeTab;
   const previousActiveTabRef = useRef(selectedPrimaryTab);
   const restoreNodeMonitoringAfterCompactRef = useRef(false);
   const resultsTabLabel = t('simulation2.tabs.run');
   const activeTabLabel = isMobileSettingsOpen
     ? t('simulation2.settings.title')
     : selectedPrimaryTab === 'chat'
-      ? t('simulation2.tabs.chatParameters')
-      : selectedPrimaryTab === 'nodeMonitoring'
-        ? t('simulation2.tabs.nodes')
-        : resultsTabLabel;
+      ? t(isMobilePresentation ? 'simulation2.tabs.chat' : 'simulation2.tabs.chatParameters')
+      : selectedPrimaryTab === 'parameters'
+        ? t('simulation2.tabs.parameters')
+        : selectedPrimaryTab === 'nodeMonitoring'
+          ? t('simulation2.tabs.nodes')
+          : resultsTabLabel;
   const selectedSimulationStatusLabel = simulationStatus
     ? t(`simulation2.status.${simulationStatus}`)
     : null;
@@ -121,6 +134,7 @@ export function WorkbenchTabs({
     const focusWasHidden = activeElement instanceof HTMLElement
       && !!activeElement.closest('[hidden], [data-state="inactive"]');
     const primaryTabTriggerHadFocus = activeElement === chatTriggerRef.current
+      || activeElement === parametersTriggerRef.current
       || activeElement === resultsTriggerRef.current
       || activeElement === nodesTriggerRef.current;
 
@@ -135,9 +149,11 @@ export function WorkbenchTabs({
     ) {
       const trigger = selectedPrimaryTab === 'chat'
         ? chatTriggerRef.current
-        : selectedPrimaryTab === 'results'
-          ? resultsTriggerRef.current
-          : nodesTriggerRef.current;
+        : selectedPrimaryTab === 'parameters'
+          ? parametersTriggerRef.current
+          : selectedPrimaryTab === 'results'
+            ? resultsTriggerRef.current
+            : nodesTriggerRef.current;
       trigger?.focus();
     }
 
@@ -192,7 +208,7 @@ export function WorkbenchTabs({
     closeDesktopOnlySettingsPage(mediaQuery.matches);
     mediaQuery.addEventListener('change', handleMediaChange);
     return () => mediaQuery.removeEventListener('change', handleMediaChange);
-  }, []);
+  }, [isMobilePresentation]);
 
   useEffect(() => {
     const splitElement = chatParametersSplitRef.current;
@@ -223,7 +239,7 @@ export function WorkbenchTabs({
     resizeObserver.observe(splitElement);
 
     return () => resizeObserver.disconnect();
-  }, []);
+  }, [isMobilePresentation]);
 
   useEffect(() => () => {
     stopChatParametersResizeRef.current?.();
@@ -333,7 +349,7 @@ export function WorkbenchTabs({
           </div>
           <TabsList
             className={styles.tabList}
-            data-tab-count={showNodeMonitoringTab ? '4' : '3'}
+            data-tab-count={showNodeMonitoringTab ? '5' : '4'}
             data-workbench-bottom-navigation="true"
             aria-label={t('simulation2.title')}
           >
@@ -342,11 +358,30 @@ export function WorkbenchTabs({
               value="chat"
               data-workbench-tab="chat"
               className={`${styles.tabTrigger} ${styles.chatParametersTabTrigger}`}
-              aria-label={t('simulation2.tabs.chatParameters')}
-              title={t('simulation2.tabs.chatParameters')}
+              aria-label={t(isMobilePresentation
+                ? 'simulation2.tabs.chat'
+                : 'simulation2.tabs.chatParameters')}
+              title={t(isMobilePresentation
+                ? 'simulation2.tabs.chat'
+                : 'simulation2.tabs.chatParameters')}
             >
               <MessageSquare className={styles.tabIcon} />
-              <span className={styles.tabLabel}>{t('simulation2.tabs.chatParameters')}</span>
+              <span className={styles.tabLabel}>
+                {t(isMobilePresentation
+                  ? 'simulation2.tabs.chat'
+                  : 'simulation2.tabs.chatParameters')}
+              </span>
+            </TabsTrigger>
+            <TabsTrigger
+              ref={parametersTriggerRef}
+              value="parameters"
+              data-workbench-tab="parameters"
+              className={`${styles.tabTrigger} ${styles.mobileOnlyTab}`}
+              aria-label={t('simulation2.tabs.parameters')}
+              title={t('simulation2.tabs.parameters')}
+            >
+              <SlidersHorizontal className={styles.tabIcon} />
+              <span className={styles.tabLabel}>{t('simulation2.tabs.parameters')}</span>
             </TabsTrigger>
             <TabsTrigger
               ref={resultsTriggerRef}
@@ -405,38 +440,57 @@ export function WorkbenchTabs({
           className={styles.tabContent}
         >
           {visitedTabsRef.current.has('chat') ? (
-            <div
-              ref={chatParametersSplitRef}
-              className={styles.chatParametersView}
-              style={{
-                gridTemplateColumns: `minmax(0, ${chatPanePercent}fr) ${CHAT_PARAMETERS_HANDLE_SIZE_PX}px minmax(0, ${100 - chatPanePercent}fr)`,
-              }}
-            >
-              <div className={styles.chatParametersPane} data-workbench-pane="chat">
+            isMobilePresentation ? (
+              <div className={styles.mobileSinglePane} data-workbench-pane="chat">
                 {chatView}
               </div>
-              <button
-                type="button"
-                className={styles.chatParametersResizeHandle}
-                aria-label={t('simulation2.tabs.resizeChatParameters')}
-                aria-orientation="vertical"
-                aria-valuemin={Math.round(chatParametersSplitBounds.minimumPercent)}
-                aria-valuemax={Math.round(chatParametersSplitBounds.maximumPercent)}
-                aria-valuenow={Math.round(chatPanePercent)}
-                aria-valuetext={`${t('simulation2.tabs.chat')} ${Math.round(chatPanePercent)}%, ${t('simulation2.tabs.parameters')} ${Math.round(100 - chatPanePercent)}%`}
-                role="separator"
-                onPointerDown={beginChatParametersResize}
-                onKeyDown={handleChatParametersResizeKeyDown}
-              />
+            ) : (
               <div
-                className={styles.chatParametersPane}
-                data-workbench-pane="parameters"
+                ref={chatParametersSplitRef}
+                className={styles.chatParametersView}
+                style={{
+                  gridTemplateColumns: `minmax(0, ${chatPanePercent}fr) ${CHAT_PARAMETERS_HANDLE_SIZE_PX}px minmax(0, ${100 - chatPanePercent}fr)`,
+                }}
               >
-                {parameterView}
+                <div className={styles.chatParametersPane} data-workbench-pane="chat">
+                  {chatView}
+                </div>
+                <button
+                  type="button"
+                  className={styles.chatParametersResizeHandle}
+                  aria-label={t('simulation2.tabs.resizeChatParameters')}
+                  aria-orientation="vertical"
+                  aria-valuemin={Math.round(chatParametersSplitBounds.minimumPercent)}
+                  aria-valuemax={Math.round(chatParametersSplitBounds.maximumPercent)}
+                  aria-valuenow={Math.round(chatPanePercent)}
+                  aria-valuetext={`${t('simulation2.tabs.chat')} ${Math.round(chatPanePercent)}%, ${t('simulation2.tabs.parameters')} ${Math.round(100 - chatPanePercent)}%`}
+                  role="separator"
+                  onPointerDown={beginChatParametersResize}
+                  onKeyDown={handleChatParametersResizeKeyDown}
+                />
+                <div
+                  className={styles.chatParametersPane}
+                  data-workbench-pane="parameters"
+                >
+                  {parameterView}
+                </div>
               </div>
-            </div>
+            )
           ) : null}
         </TabsContent>
+        {isMobilePresentation && (
+          <TabsContent
+            value="parameters"
+            forceMount={visitedTabsRef.current.has('parameters') ? true : undefined}
+            className={styles.tabContent}
+          >
+            {visitedTabsRef.current.has('parameters') ? (
+              <div className={styles.mobileSinglePane} data-workbench-pane="parameters">
+                {parameterView}
+              </div>
+            ) : null}
+          </TabsContent>
+        )}
         <TabsContent
           value="results"
           forceMount={visitedTabsRef.current.has('results') ? true : undefined}

@@ -3,9 +3,12 @@ import { ApiError } from '../apiClient';
 export type ApiErrorCode =
   | 'UNAUTHORIZED'
   | 'FORBIDDEN'
+  | 'EMAIL_VERIFICATION_REQUIRED'
   | 'NOT_FOUND'
+  | 'SIMULATION_PARAMETER_NOT_FOUND'
   | 'VALIDATION_ERROR'
   | 'CONFLICT'
+  | 'PARAMETER_REVIEW_CONFIRMATION_NOT_ALLOWED'
   | 'LLM_JOB_TITLE_GENERATION_FAILED'
   | 'LLM_JOB_TITLE_UNAVAILABLE'
   | 'UPSTREAM_LAB_ERROR'
@@ -90,9 +93,12 @@ const ERROR_TITLES: Record<string, string> = {
   UNAUTHORIZED: '세션이 만료되었습니다',
   AUTHENTICATED_ACCOUNT_NOT_IN_REQUEST_CONTEXT: '세션이 만료되었습니다',
   FORBIDDEN: '접근 권한이 없습니다',
+  EMAIL_VERIFICATION_REQUIRED: '이메일 인증이 필요합니다',
   NOT_FOUND: '대상을 찾을 수 없습니다',
+  SIMULATION_PARAMETER_NOT_FOUND: '파라미터를 찾을 수 없습니다',
   VALIDATION_ERROR: '요청 입력값을 확인해 주세요',
   CONFLICT: '현재 상태에서는 수행할 수 없습니다',
+  PARAMETER_REVIEW_CONFIRMATION_NOT_ALLOWED: '검토 완료 상태를 변경할 수 없습니다',
   LLM_JOB_TITLE_GENERATION_FAILED: '자동 실행 제목을 생성하지 못했습니다',
   LLM_JOB_TITLE_UNAVAILABLE: '자동 실행 제목 서비스에 연결할 수 없습니다',
   UPSTREAM_LAB_ERROR: '랩서버 요청에 실패했습니다',
@@ -204,8 +210,16 @@ function getCategory(code: string, status?: number): ApiErrorCategory {
   if (code === 'UNAUTHORIZED' || code === 'AUTHENTICATED_ACCOUNT_NOT_IN_REQUEST_CONTEXT' || status === 401) {
     return 'auth';
   }
-  if (code === 'FORBIDDEN' || status === 403) return 'permission';
-  if (code === 'NOT_FOUND' || status === 404) return 'notFound';
+  if (
+    code === 'FORBIDDEN'
+    || code === 'EMAIL_VERIFICATION_REQUIRED'
+    || status === 403
+  ) return 'permission';
+  if (
+    code === 'NOT_FOUND'
+    || code === 'SIMULATION_PARAMETER_NOT_FOUND'
+    || status === 404
+  ) return 'notFound';
   if (
     code === 'VALIDATION_ERROR'
     || code === 'INVALID_WEBSOCKET_SUBSCRIPTION'
@@ -216,6 +230,7 @@ function getCategory(code: string, status?: number): ApiErrorCategory {
     code === 'CONFLICT'
     || code === 'LEGACY_PARAMETER_MIGRATION_CONFLICT'
     || code === 'LAB_JOB_ID_REQUIRED'
+    || code === 'PARAMETER_REVIEW_CONFIRMATION_NOT_ALLOWED'
     || status === 409
   ) return 'conflict';
   if (

@@ -85,9 +85,10 @@ Simulation2Page
       BulkSessionDeleteDialog
     mainStage
       WorkbenchTabs
-        Chat / Parameters (resizable split)
-          ChatWorkbenchView
-          ParametersWorkbenchView
+        Desktop: Chat / Parameters (resizable split)
+        Mobile: Chat | Parameters (independent tabs)
+        ChatWorkbenchView
+        ParametersWorkbenchView
         VisualizationWorkbenchView
           ResultWorkspace(viewer)
         ResultExplorerWorkbenchView
@@ -107,7 +108,7 @@ Simulation2Page
 | 모듈 | 소유 책임 |
 | --- | --- |
 | `Simulation2Page.tsx` | 선택된 session/simulation/job/result와 direct viewer를 하나의 workflow로 조정한다. 첫 message HTTP snapshot 뒤 chat event를 병합하고 catalog version 변경에서는 server-owned template/TDB data만 무효화한다. LLM message를 보내기 직전 적용된 canonical parameter baseline을 session/message별 browser memory에 보관하고 terminal chat reconciliation의 fresh Simulation snapshot과 비교한 UI-only highlight를 소유한다. URL session 복원은 같은 generation의 Job snapshot이 준비될 때 최종 상태를 반영한다. Visualization Result 후보와 명시 선택은 공유 Result snapshot에서 파생하며 Job 로그 선택은 Result/monitor 선택과 분리한다 |
-| `WorkbenchTabs.tsx` | Chat / Parameters, Results, 컴퓨팅 자원 최상위 탭과 Results 2차 내비게이션의 조립·접근성 경계를 소유한다. Chat / Parameters 작업면은 viewport와 관계없이 같은 main-stage 폭 안에 왼쪽 `ChatWorkbenchView`, 가운데 8px resize separator, 오른쪽 `ParametersWorkbenchView`를 동시에 유지한다. 비율은 component-local 상태로 시작값 50:50이며 pointer·touch drag와 좌우 방향키 또는 Home/End로 변경한다. 양쪽 최소 폭은 현재 viewport에서 20%·96px·280px 상한을 조합해 동적으로 제한하고 저장하지 않는다. 통합 tab trigger는 Desktop에서 240px을 사용하고 Mobile bottom navigation에서는 두 grid column을 차지해 label을 말줄임 없이 표시할 공간을 확보한다. 과거 Parameters 단축키 입력은 통합 탭으로 정규화한다. Mobile portrait와 낮은 landscape에서는 simulation 이름·현재 화면을 표시하는 compact top bar와 safe-area를 반영한 bottom navigation으로 전환하며 통합 탭·실행·컴퓨팅 자원에 브라우저 설정 전용 페이지 탭을 추가한다. 설정 선택 상태는 primary workflow tab state와 분리하고 Desktop breakpoint로 복귀하면 닫는다. 선택 세션의 API `SimulationStatus`가 있으면 Results label 옆에 session 행과 동일한 status dot을 표시한다. Results 공용 footer에는 현재 Job이 취소 가능할 때 `중단` action을 Run 바로 왼쪽에 표시한다. Run split button의 본문은 자동 실행을 즉시 시작하고, 분리된 위쪽 화살표는 자동 실행과 수동 MPI 설정을 고르는 dropdown을 연다. 이 동작은 Desktop과 Mobile의 공용 footer에서 동일하다. Visualization 전체 화면에서는 viewer를 재마운트하지 않고 1차 tab navigation, Workspace·로그아웃을 포함한 navigation action과 Results 실행 footer를 숨긴다. Parameters의 category 내비게이션 배치는 `ParametersWorkbenchView`에 위임한다 |
+| `WorkbenchTabs.tsx` | Chat, Parameters, Results, 컴퓨팅 자원 최상위 탭과 Results 2차 내비게이션의 조립·접근성 경계를 소유한다. Desktop에서는 Chat / Parameters 통합 작업면 안에 왼쪽 `ChatWorkbenchView`, 가운데 8px resize separator, 오른쪽 `ParametersWorkbenchView`를 동시에 유지한다. 비율은 component-local 상태로 시작값 50:50이며 pointer drag와 좌우 방향키 또는 Home/End로 변경한다. 양쪽 최소 폭은 현재 main-stage에서 20%·96px·280px 상한을 조합해 동적으로 제한하고 저장하지 않는다. Mobile portrait와 낮은 landscape에서는 Chat과 Parameters를 각각 전체 main-stage를 사용하는 독립 탭으로 분리하고 bottom navigation에도 각각 한 개의 item을 둔다. 두 mobile tab은 방문 뒤 mount 상태를 유지하며 같은 page workflow와 parameter draft를 공유한다. Desktop breakpoint로 복귀할 때 Parameters 선택은 통합 Chat / Parameters 탭으로 정규화한다. Mobile에서는 simulation 이름·현재 화면을 표시하는 compact top bar와 safe-area를 반영한 bottom navigation으로 전환하며 Chat·Parameters·실행·컴퓨팅 자원에 브라우저 설정 전용 페이지 탭을 추가한다. 설정 선택 상태는 primary workflow tab state와 분리하고 Desktop breakpoint로 복귀하면 닫는다. 선택 세션의 API `SimulationStatus`가 있으면 Results label 옆에 session 행과 동일한 status dot을 표시한다. Results 공용 footer에는 현재 Job이 취소 가능할 때 `중단` action을 Run 바로 왼쪽에 표시한다. Run split button의 본문은 자동 실행을 즉시 시작하고, 분리된 위쪽 화살표는 자동 실행과 수동 MPI 설정을 고르는 dropdown을 연다. 이 동작은 Desktop과 Mobile의 공용 footer에서 동일하다. Visualization 전체 화면에서는 viewer를 재마운트하지 않고 1차 tab navigation, Workspace·로그아웃을 포함한 navigation action과 Results 실행 footer를 숨긴다. Parameters의 category 내비게이션 배치는 `ParametersWorkbenchView`에 위임한다 |
 | `workflowTypes.ts` | 화면 workflow view model과 stage enum |
 | `workflowMappers.ts` | backend simulation/job status를 workflow로 변환 |
 | `workflowHelpers.ts` | 저장 가능 조건, error/warning 표시 모델과 uncertain/terminal bounded recovery 상수 |
