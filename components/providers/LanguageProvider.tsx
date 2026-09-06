@@ -12,6 +12,8 @@ import React, {
 
 type Language = 'en' | 'ko';
 
+const DEFAULT_LANGUAGE: Language = 'ko';
+
 interface LanguageContextType {
   language: Language;
   toggleLanguage: () => void;
@@ -580,8 +582,10 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.vtk.renderMode.wireframe': 'Wireframe',
     'simulation2.vtk.background': 'Background',
     'simulation2.vtk.viewerControls': 'VTK viewer controls',
-    'simulation2.vtk.optimizationSettings': 'Visualization optimization settings',
-    'simulation2.vtk.optimizationSettingsShort': 'Optimization',
+    'simulation2.vtk.hideUi': 'Hide UI',
+    'simulation2.vtk.showUi': 'Show UI',
+    'simulation2.vtk.optimizationSettings': 'Viewer settings',
+    'simulation2.vtk.optimizationSettingsShort': 'Viewer settings',
     'simulation2.vtk.optimizationSettingsDescription': 'Tune rendering and persistent timestep caching for this browser. Changes apply immediately.',
     'simulation2.vtk.showAdvancedControls': 'Show advanced controls',
     'simulation2.vtk.hideAdvancedControls': 'Hide advanced controls',
@@ -690,6 +694,11 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.vtk.analysisScopeSampleSuffix': 'points.',
     'simulation2.vtk.analysisScopeLoaded': 'Analysis uses the currently loaded point data.',
     'simulation2.vtk.graphSeriesColors': 'Graph series colors',
+    'simulation2.vtk.chart.expand': 'Full screen',
+    'simulation2.vtk.chart.expandLabel': 'View chart full screen',
+    'simulation2.vtk.chart.download': 'Download chart PNG',
+    'simulation2.vtk.chart.exportFailed': 'Could not save the chart PNG. Please try again.',
+    'simulation2.vtk.chart.expandedDescription': 'An enlarged view of the current chart. Hover to inspect values, or download a PNG.',
     'simulation2.vtk.tabColorMap': 'Color Map',
     'simulation2.vtk.tabRange': 'Range',
     'simulation2.vtk.tabProbe': 'Probe',
@@ -925,6 +934,8 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.close': 'Close',
     'simulation2.visualization.emptyTitle': 'No visualizable result is selected.',
     'simulation2.visualization.emptyDescription': 'Open a completed result to display the VTK.js viewer.',
+    'simulation2.visualization.pendingResultTitle': 'The result has not been generated yet.',
+    'simulation2.visualization.pendingResultDescription': 'Waiting for {job}. The visualization will open automatically when its result is ready.',
     'simulation2.tabs.chat': 'Chat',
     'simulation2.tabs.chatParameters': 'Chat / Parameters',
     'simulation2.tabs.parameters': 'Parameters',
@@ -997,7 +1008,7 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.help.description.viewerTitle': 'Explore and analyze results',
     'simulation2.help.description.viewerBody': 'Move through timesteps in the viewer and use the right-side tools to inspect fields and perform result analysis.',
     'simulation2.help.description.cacheTitle': 'Use the visualization cache',
-    'simulation2.help.description.cacheBody': 'The requested timestep loads first. Use Optimization on the viewer toolbar’s first row to control background and persistent caching.',
+    'simulation2.help.description.cacheBody': 'The requested timestep loads first. Use Viewer settings on the viewer toolbar’s first row to control background and persistent caching.',
     'simulation2.help.tutorial.title': 'PFM workbench practice',
     'simulation2.help.tutorial.description': 'Practice the current workflow in a full-screen, isolated mock workbench.',
     'simulation2.help.tutorial.firstVisitTitle': 'Would you like a quick workbench tutorial?',
@@ -1060,7 +1071,7 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.help.tutorial.completeTitle': 'Practice complete',
     'simulation2.help.tutorial.completeBody': 'You followed the real workbench path from a linked session and LLM draft through parameter review, execution, visualization, timestep navigation, and analysis.',
     'simulation2.help.tutorial.completeDetail1': 'Open Help again whenever you want to repeat this isolated workflow.',
-    'simulation2.help.tutorial.completeDetail2': 'Workbench settings control shortcuts, while Optimization on the viewer toolbar controls rendering and cache behavior.',
+    'simulation2.help.tutorial.completeDetail2': 'Workbench settings control shortcuts, while Viewer settings on the viewer toolbar controls rendering and cache behavior.',
     'simulation2.help.tutorial.mockWorkspace': 'Workspace',
     'simulation2.help.tutorial.mockWorkspaceSessions': 'Sessions and simulations',
     'simulation2.help.tutorial.mockSearchSessions': 'Search sessions',
@@ -1305,6 +1316,8 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.chat.floatingOpen': 'Open floating chat',
     'simulation2.chat.floatingClose': 'Close floating chat',
     'simulation2.chat.floatingMoveHint': 'Drag to move. You can also use the arrow keys.',
+    'simulation2.chat.floatingResize': 'Resize chat window',
+    'simulation2.chat.floatingResizeHint': 'Drag this corner or use the arrow keys to resize the chat window.',
     'simulation2.chat.firstUseTitle': 'Chat is available in Results',
     'simulation2.chat.firstUseDescription': 'Open a compact chat without leaving the current Results workspace.',
     'simulation2.chat.firstUseHint': 'Select the highlighted chat button to continue.',
@@ -2104,8 +2117,10 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.vtk.renderMode.wireframe': '와이어프레임',
     'simulation2.vtk.background': '배경',
     'simulation2.vtk.viewerControls': 'VTK 뷰어 제어',
-    'simulation2.vtk.optimizationSettings': '시각화 최적화 설정',
-    'simulation2.vtk.optimizationSettingsShort': '최적화',
+    'simulation2.vtk.hideUi': 'UI 끄기',
+    'simulation2.vtk.showUi': 'UI 켜기',
+    'simulation2.vtk.optimizationSettings': '뷰어 설정',
+    'simulation2.vtk.optimizationSettingsShort': '뷰어 설정',
     'simulation2.vtk.optimizationSettingsDescription': '이 브라우저의 렌더링과 영구 타임스텝 캐시를 조정합니다. 변경 사항은 즉시 적용됩니다.',
     'simulation2.vtk.showAdvancedControls': '고급 제어 펼치기',
     'simulation2.vtk.hideAdvancedControls': '고급 제어 접기',
@@ -2214,6 +2229,11 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.vtk.analysisScopeSampleSuffix': '개 기준입니다.',
     'simulation2.vtk.analysisScopeLoaded': '분석은 현재 로드된 point data 기준입니다.',
     'simulation2.vtk.graphSeriesColors': '그래프 시리즈 색상',
+    'simulation2.vtk.chart.expand': '전체 화면',
+    'simulation2.vtk.chart.expandLabel': '그래프 전체 화면으로 보기',
+    'simulation2.vtk.chart.download': '그래프 PNG 다운로드',
+    'simulation2.vtk.chart.exportFailed': '그래프 PNG를 저장하지 못했습니다. 다시 시도해 주세요.',
+    'simulation2.vtk.chart.expandedDescription': '현재 그래프를 크게 표시합니다. 마우스를 올려 값을 확인하거나 PNG로 저장할 수 있습니다.',
     'simulation2.vtk.tabColorMap': '컬러맵',
     'simulation2.vtk.tabRange': '범위',
     'simulation2.vtk.tabProbe': '프로브',
@@ -2449,6 +2469,8 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.close': '닫기',
     'simulation2.visualization.emptyTitle': '시각화할 결과가 선택되지 않았습니다.',
     'simulation2.visualization.emptyDescription': '완료된 result를 열면 VTK.js viewer가 표시됩니다.',
+    'simulation2.visualization.pendingResultTitle': '아직 결과가 생성되지 않았습니다.',
+    'simulation2.visualization.pendingResultDescription': '{job}의 Result를 기다리고 있습니다. 준비되면 시각화가 자동으로 열립니다.',
     'simulation2.tabs.chat': '채팅창',
     'simulation2.tabs.chatParameters': '채팅 / 파라미터',
     'simulation2.tabs.parameters': '파라미터',
@@ -2521,7 +2543,7 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.help.description.viewerTitle': '결과 탐색과 분석',
     'simulation2.help.description.viewerBody': '뷰어에서 타임스텝을 이동하고 우측 도구로 필드를 살펴보며 결과를 분석합니다.',
     'simulation2.help.description.cacheTitle': '시각화 캐시 활용',
-    'simulation2.help.description.cacheBody': '요청한 타임스텝을 먼저 불러오며, 뷰어 툴바 1열의 최적화에서 백그라운드·영구 캐시 동작을 조절합니다.',
+    'simulation2.help.description.cacheBody': '요청한 타임스텝을 먼저 불러오며, 뷰어 툴바 1열의 뷰어 설정에서 백그라운드·영구 캐시 동작을 조절합니다.',
     'simulation2.help.tutorial.title': 'PFM 워크벤치 연습',
     'simulation2.help.tutorial.description': '화면을 가득 채운 독립 모의 워크벤치에서 현재 사용 흐름을 체험합니다.',
     'simulation2.help.tutorial.firstVisitTitle': '워크벤치 튜토리얼을 진행할까요?',
@@ -2584,7 +2606,7 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.help.tutorial.completeTitle': '연습 완료',
     'simulation2.help.tutorial.completeBody': '세션과 LLM 초안부터 파라미터 검토, 실행, 시각화, 타임스텝 이동, 분석까지 실제 워크벤치의 핵심 흐름을 따라갔습니다.',
     'simulation2.help.tutorial.completeDetail1': '이 격리된 흐름은 언제든 도움말에서 다시 시작할 수 있습니다.',
-    'simulation2.help.tutorial.completeDetail2': '단축키는 워크벤치 설정에서, 실제 뷰어의 렌더링과 캐시 동작은 툴바의 최적화에서 조절합니다.',
+    'simulation2.help.tutorial.completeDetail2': '단축키는 워크벤치 설정에서, 실제 뷰어의 렌더링과 캐시 동작은 툴바의 뷰어 설정에서 조절합니다.',
     'simulation2.help.tutorial.mockWorkspace': '워크스페이스',
     'simulation2.help.tutorial.mockWorkspaceSessions': '세션과 시뮬레이션',
     'simulation2.help.tutorial.mockSearchSessions': '세션 검색',
@@ -2829,6 +2851,8 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.chat.floatingOpen': '플로팅 채팅 열기',
     'simulation2.chat.floatingClose': '플로팅 채팅 닫기',
     'simulation2.chat.floatingMoveHint': '드래그해서 위치를 옮기거나 방향키를 사용하세요.',
+    'simulation2.chat.floatingResize': '채팅창 크기 조절',
+    'simulation2.chat.floatingResizeHint': '이 모서리를 드래그하거나 방향키로 채팅창 크기를 조절하세요.',
     'simulation2.chat.firstUseTitle': 'Results에서도 채팅을 사용할 수 있어요',
     'simulation2.chat.firstUseDescription': '현재 Results 작업 화면을 유지한 채 채팅을 작게 열 수 있습니다.',
     'simulation2.chat.firstUseHint': '강조된 채팅 버튼을 눌러 계속하세요.',
@@ -3072,10 +3096,10 @@ const translations: Record<Language, Record<string, string>> = {
 };
 
 const defaultLanguageContext: LanguageContextType = {
-  language: 'en',
+  language: DEFAULT_LANGUAGE,
   toggleLanguage: () => undefined,
   setLanguage: () => undefined,
-  t: (key: string) => translations.en[key] ?? key,
+  t: (key: string) => translations[DEFAULT_LANGUAGE][key] ?? key,
 };
 
 const LANGUAGE_STORAGE_KEY = 'app-language';
@@ -3098,7 +3122,7 @@ function persistLanguage(language: Language): void {
 }
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [language, setLanguage] = useState<Language>('en');
+  const [language, setLanguage] = useState<Language>(DEFAULT_LANGUAGE);
 
   useEffect(() => {
     const saved = readStoredLanguage();

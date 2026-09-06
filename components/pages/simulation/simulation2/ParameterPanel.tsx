@@ -170,7 +170,6 @@ interface ParameterPanelProps {
   validationErrorDetails: WorkflowState['errorDetails'] | null;
   inputPayloadImportResult?: SimulationInputPayloadImportViewModel | null;
   inputPayloadImportErrorDetails?: WorkflowState['errorDetails'] | null;
-  displayMissingFields: string[];
   isLoading: boolean;
   warnings: WorkflowState['warnings'];
   onInputTemplateChange: (inputTemplate: string) => void | Promise<void>;
@@ -213,7 +212,6 @@ export function ParameterPanel({
   validationErrorDetails,
   inputPayloadImportResult = null,
   inputPayloadImportErrorDetails = null,
-  displayMissingFields,
   isLoading,
   warnings,
   onInputTemplateChange,
@@ -637,15 +635,6 @@ export function ParameterPanel({
             {language === 'ko'
               ? '구 Matrix phase를 현재 phase 참조로 바꾸려면 Phase 값을 먼저 지정해주세요.'
               : 'To resolve the legacy Matrix phase reference, set the Phase values first.'}
-          </div>
-        )}
-
-        {displayMissingFields.length > 0 && (
-          <div className="rounded-[var(--pfm-radius-control,0.5rem)] border border-[color:color-mix(in_srgb,var(--pfm-status-warning,#a15c07)_30%,transparent)] bg-[var(--pfm-status-warning-soft,#fef3c7)] px-3 py-2 text-xs text-[var(--pfm-status-warning,#a15c07)]">
-            <p className="font-semibold">
-              {language === 'ko' ? '저장 전 확인이 필요한 항목' : 'Items requiring review before saving'}
-            </p>
-            <p className="mt-1 break-words">{displayMissingFields.join(', ')}</p>
           </div>
         )}
 

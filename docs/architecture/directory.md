@@ -140,6 +140,8 @@
 | `components/simulation/workbench/workbenchTutorialPromptStorage.ts` | Desktop Workbench 최초 진입 튜토리얼 안내의 `pending|handled` 상태를 저장하는 version 1 browser `localStorage` adapter |
 | `components/simulation/workbench/floatingChatFirstUseStorage.ts` | Results 최초 진입의 플로팅 채팅 안내를 실제 버튼 클릭 전 `pending`, 클릭 뒤 `handled`로 저장하는 version 1 browser `localStorage` adapter |
 | `components/simulation/workbench/FloatingChatFirstUseSpotlight.tsx` | 실제 플로팅 채팅 버튼 위치를 추적해 버튼만 입력 가능한 viewport spotlight와 안내문을 표시하는 일회성 온보딩 presentation |
+| `components/simulation/workbench/FloatingChatPopup.tsx` | 이동 가능한 채팅 trigger와 크기 조절 handle을 포함한 비모달 채팅창을 document/fullscreen portal에 표시 |
+| `components/simulation/workbench/useFloatingChatResize.ts` | 플로팅 채팅창의 선호 크기, viewport/trigger 기반 배치, pointer capture와 keyboard resize를 담당하는 UI hook |
 | `components/simulation/workbench/MobileWorkbenchToolbarMenu.tsx` | Mobile top bar 보조 action을 기존 node 그대로 표시하는 More bottom sheet |
 | `components/simulation/workbench/useMobileWorkbenchPresentation.ts` | workbench phone portrait·낮은 landscape 공통 media query hook |
 | `components/common/TextCopyButton.tsx` | Clipboard API와 textarea fallback, 성공·실패 live feedback을 공통으로 제공하는 exact-text 복사 Presentation 컴포넌트 |
@@ -159,11 +161,14 @@
 | `components/simulation/viewer/VtkTimestepTimeline.tsx` | 동일 폭의 timestep-index/실제 물리시간 slider와 대량 눈금을 canvas로 표시하고 한 current timestep으로 동기화하는 Desktop control |
 | `components/simulation/viewer/VtkProbeCursorPreview.tsx` | Desktop Probe 활성 시 포인터를 따라다니며 최근접 point 좌표와 활성 scalar 값을 표시하는 비차단 hover overlay |
 | `components/simulation/viewer/VtkToolHelpPreview.tsx` | 분석 도구 도움말을 Dialog 없이 icon hover와 keyboard/touch focus에 표시하는 anchored preview |
+| `components/simulation/viewer/AnalysisChartFrame.tsx` | 모든 분석 그래프의 확대 Dialog·PNG action·진행/실패 표시를 공유하는 Desktop/Mobile presentation |
+| `components/simulation/viewer/analysisChartPng.ts` | SVG computed style·축 설명·범례를 독립 이미지로 변환하는 브라우저 PNG export adapter |
 | `components/simulation/viewer/useVtkAnalysisTimestepContent.ts` | 시간 분석 범위의 선택 sample을 shared cache의 demand 우선순위로 순차 읽는 lifecycle |
 | `components/simulation/viewer/VtkRequestCache.tsx` | current 요청 선점, 최대 8개 shared content priority queue, 고정 memory byte-LRU, IndexedDB 상한·압축 설정 전달과 Result scope 변경 시 선택적 memory/persistent clear 조정 |
 | `components/simulation/viewer/VtkIndexedDbCache.ts` | 사용자 상한과 browser 가용 quota 중 작은 범위에 persistent VTK payload를 raw 또는 무손실 gzip으로 저장하고 access-ordered byte-LRU eviction과 직렬 상한 축소/전체 clear 수행 |
 | `components/simulation/viewer/vtkRenderingPreferences.ts` | renderer preference, 구조 보존 geometry point budget, framebuffer 해상도 enum과 backend fallback 결정 |
 | `components/simulation/viewer/vtkWebGpuUnlitMapper.ts` | vtk.js WebGPU가 `lighting=false` actor에 생성하는 surface normal을 pipeline 생성 전에 제거해 광원 비의존 scalar 색상을 보장하는 전용 rendering adapter |
+| `components/simulation/viewer/vtkLookupTable.ts` | scene의 color transfer function identity를 유지하며 Range·컬러맵 변경을 적용해 컬러바 mapper의 삭제된 객체 참조를 방지하는 전용 rendering adapter |
 | `components/simulation/viewer/vtkRenderingCapabilities.ts` | secure context, WebGL context와 WebGPU adapter/device의 실제 browser capability 감지 |
 | `components/simulation/viewer/useVtkRenderingCapabilities.ts` | page 수명 동안 공유하는 비동기 graphics capability React 상태 |
 

@@ -44,6 +44,7 @@ import { isActiveJobStatus, type JobStatus } from '@/lib/api/jobs';
 import { cn } from '@/lib/utils';
 
 import { useMobileWorkbenchPresentation } from '../workbench/useMobileWorkbenchPresentation';
+import { AnalysisChartFrame } from './AnalysisChartFrame';
 import { VtkViewerToolbar } from './VtkViewerToolbar';
 import { ProfileResolutionControl } from './ProfileResolutionControl';
 import { VtkProbeCursorPreview } from './VtkProbeCursorPreview';
@@ -54,6 +55,7 @@ import {
 import { VtkScalarBarInteractionOverlay } from './VtkScalarBarInteractionOverlay';
 import { VtkTimestepTimeline } from './VtkTimestepTimeline';
 import { VtkToolHelpPreview } from './VtkToolHelpPreview';
+import { updateVtkLookupTable, type VtkColorTransferFunctionInstance } from './vtkLookupTable';
 import {
   VtkTimestepLoadingOverlay,
   shouldShowVtkTimestepLoadingOverlay,
@@ -426,6 +428,8 @@ export interface VtkResultViewerProps {
   viewerChromePortalElement?: HTMLElement | null;
   toolbarStartContent?: React.ReactNode;
   showViewerChrome?: boolean;
+  /** Hide canvas controls without changing the VTK scene, toolbar or external tools. Defaults to visible. */
+  isViewerUiVisible?: boolean;
   fillContainer?: boolean;
 }
 
@@ -539,10 +543,6 @@ interface VtkMapperInstance extends VtkDeletable {
   setScalarModeToUsePointData: () => void;
   setScalarRange: (min: number, max: number) => void;
   setUseLookupTableScalarRange: (useLookupTableScalarRange: boolean) => void;
-}
-
-interface VtkColorTransferFunctionInstance extends VtkDeletable {
-  addRGBPoint: (x: number, r: number, g: number, b: number) => number;
 }
 
 interface VtkActorProperty {
@@ -1017,23 +1017,6 @@ function applyProfileLineStyleToActor(actor: VtkActorInstance, color: string) {
   property.setLighting?.(false);
 }
 
-function createLookupTable(
-  runtime: VtkRuntime,
-  colorMap: VtkColorMapDefinition,
-  scalarRange: [number, number],
-): VtkColorTransferFunctionInstance {
-  const lookupTable = runtime.vtkColorTransferFunction.newInstance();
-  const [min, max] = scalarRange;
-  const scalarSpan = max - min;
-
-  colorMap.stops.forEach(stop => {
-    const scalarValue = min + scalarSpan * stop.position;
-    lookupTable.addRGBPoint(scalarValue, stop.rgb[0], stop.rgb[1], stop.rgb[2]);
-  });
-
-  return lookupTable;
-}
-
 function generateScalarBarTicks(helper: VtkScalarBarTickHelper) {
   const ticks = getColorLegendTicks(helper.getLastTickBounds());
   helper.setTicks(ticks.map(tick => tick.value));
@@ -1178,14 +1161,17 @@ function applyColorMapToScene(
   const scalarRange = createRenderableScalarRange(scalarRangeOverride ?? model.scalarRange);
   if (!model.scalars || !scalarRange) {
     scene.scalarBarActor.setVisibility(false);
-    activeLookupTableRef.current?.delete?.();
-    activeLookupTableRef.current = null;
+    // Hidden scalar-bar mappers may still retain this scene's lookup table.
     scene.mapper.setScalarVisibility(false);
     return;
   }
 
-  const lookupTable = createLookupTable(scene.runtime, colorMap, scalarRange);
-  const previousLookupTable = activeLookupTableRef.current;
+  const lookupTable = updateVtkLookupTable(
+    scene.runtime.vtkColorTransferFunction,
+    activeLookupTableRef.current,
+    colorMap,
+    scalarRange,
+  );
   activeLookupTableRef.current = lookupTable;
 
   scene.mapper.setLookupTable(lookupTable);
@@ -1200,7 +1186,6 @@ function applyColorMapToScene(
   scene.scalarBarActor.setScalarsToColors(lookupTable);
   scene.scalarBarActor.setAxisLabel(model.scalarName ?? 'Scalar');
   scene.scalarBarActor.setVisibility(true);
-  previousLookupTable?.delete?.();
 }
 
 function isValidBounds(bounds: [number, number, number, number, number, number]): boolean {
@@ -1804,170 +1789,180 @@ function AnalysisHoverChart({
   const barSlotWidth = plotWidth / Math.max(1, plotRows.length);
   const barWidth = Math.max(2, barSlotWidth * 0.68);
 
-  return (
-    <div className="relative overflow-hidden rounded-[4px] border border-slate-300 bg-white px-2 py-2 shadow-inner">
-      <svg
-        className="h-40 w-full cursor-crosshair"
-        viewBox={`0 0 ${ANALYSIS_CHART_WIDTH} ${ANALYSIS_CHART_HEIGHT}`}
-        preserveAspectRatio="none"
-        role="img"
-        aria-label={`${xAxisLabel}와 ${yAxisLabel} 값 그래프`}
-        onPointerMove={event => {
-          const pointerX = getSvgPointerX(event);
-          if (pointerX !== null) setHoveredRow(getNearestPlotRow(plotRows, pointerX));
-        }}
-        onPointerLeave={() => setHoveredRow(null)}
-      >
-        <line
-          x1={ANALYSIS_CHART_PADDING.left}
-          y1={ANALYSIS_CHART_PADDING.top}
-          x2={ANALYSIS_CHART_PADDING.left}
-          y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
-          stroke="currentColor"
-          strokeWidth="0.8"
-          className="text-slate-500"
-        />
-        <line
-          x1={ANALYSIS_CHART_PADDING.left}
-          y1={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
-          x2={ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.right}
-          y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
-          stroke="currentColor"
-          strokeWidth="0.8"
-          className="text-slate-500"
-        />
-        {[0, 0.5, 1].map(position => {
-          const y = ANALYSIS_CHART_PADDING.top + position * plotHeight;
-          const value = yMax - position * ySpan;
-
-          return (
-            <g key={position}>
-              <line
-                x1={ANALYSIS_CHART_PADDING.left}
-                y1={y}
-                x2={ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.right}
-                y2={y}
-                stroke="currentColor"
-                strokeWidth="0.4"
-                className="text-slate-200"
-              />
-              <text
-                x={ANALYSIS_CHART_PADDING.left - 4}
-                y={y + 3}
-                textAnchor="end"
-                className="fill-slate-500 text-[9px]"
-              >
-                {formatAnalysisNumber(value)}
-              </text>
-            </g>
-          );
-        })}
-        <text
-          x={ANALYSIS_CHART_PADDING.left}
-          y={ANALYSIS_CHART_HEIGHT - 8}
-          className="fill-slate-500 text-[9px]"
+  const chartContent = (
+    <div className="min-w-0 shrink-0 overflow-hidden rounded-[4px] border border-slate-300 bg-white px-2 py-2 shadow-inner">
+      <div className="relative">
+        <svg
+          className="block h-auto w-full shrink-0 cursor-crosshair"
+          width={ANALYSIS_CHART_WIDTH}
+          height={ANALYSIS_CHART_HEIGHT}
+          viewBox={`0 0 ${ANALYSIS_CHART_WIDTH} ${ANALYSIS_CHART_HEIGHT}`}
+          preserveAspectRatio="xMidYMid meet"
+          role="img"
+          aria-label={`${xAxisLabel}와 ${yAxisLabel} 값 그래프`}
+          onPointerMove={event => {
+            const pointerX = getSvgPointerX(event);
+            if (pointerX !== null) setHoveredRow(getNearestPlotRow(plotRows, pointerX));
+          }}
+          onPointerLeave={() => setHoveredRow(null)}
         >
-          {plotRows[0]?.x}
-        </text>
-        <text
-          x={ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.right}
-          y={ANALYSIS_CHART_HEIGHT - 8}
-          textAnchor="end"
-          className="fill-slate-500 text-[9px]"
-        >
-          {plotRows[plotRows.length - 1]?.x}
-        </text>
-        {chartKind === 'bar' ? (
-          plotRows.map(row => {
-            const baseline = ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom;
-            const height = Math.max(1, baseline - row.plotY);
+          <line
+            x1={ANALYSIS_CHART_PADDING.left}
+            y1={ANALYSIS_CHART_PADDING.top}
+            x2={ANALYSIS_CHART_PADDING.left}
+            y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
+            stroke="currentColor"
+            strokeWidth="0.8"
+            className="text-slate-500"
+          />
+          <line
+            x1={ANALYSIS_CHART_PADDING.left}
+            y1={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
+            x2={ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.right}
+            y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
+            stroke="currentColor"
+            strokeWidth="0.8"
+            className="text-slate-500"
+          />
+          {[0, 0.5, 1].map(position => {
+            const y = ANALYSIS_CHART_PADDING.top + position * plotHeight;
+            const value = yMax - position * ySpan;
 
             return (
-              <rect
-                key={row.id}
-                x={row.plotX - barWidth / 2}
-                y={row.plotY}
-                width={barWidth}
-                height={height}
-                rx="1"
-                className={cn(
-                  'fill-primary/60 transition-colors motion-reduce:transition-none',
-                  hoveredRow?.id === row.id && 'fill-primary',
-                )}
-              />
+              <g key={position}>
+                <line
+                  x1={ANALYSIS_CHART_PADDING.left}
+                  y1={y}
+                  x2={ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.right}
+                  y2={y}
+                  stroke="currentColor"
+                  strokeWidth="0.4"
+                  className="text-slate-200"
+                />
+                <text
+                  x={ANALYSIS_CHART_PADDING.left - 4}
+                  y={y + 3}
+                  textAnchor="end"
+                  className="fill-slate-500 text-[9px]"
+                >
+                  {formatAnalysisNumber(value)}
+                </text>
+              </g>
             );
-          })
-        ) : (
-          <>
-            {plotRows.length > 1 ? (
-              <polyline
-                points={linePoints}
-                fill="none"
+          })}
+          <text
+            x={ANALYSIS_CHART_PADDING.left}
+            y={ANALYSIS_CHART_HEIGHT - 8}
+            className="fill-slate-500 text-[9px]"
+          >
+            {plotRows[0]?.x}
+          </text>
+          <text
+            x={ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.right}
+            y={ANALYSIS_CHART_HEIGHT - 8}
+            textAnchor="end"
+            className="fill-slate-500 text-[9px]"
+          >
+            {plotRows[plotRows.length - 1]?.x}
+          </text>
+          {chartKind === 'bar' ? (
+            plotRows.map(row => {
+              const baseline = ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom;
+              const height = Math.max(1, baseline - row.plotY);
+
+              return (
+                <rect
+                  key={row.id}
+                  x={row.plotX - barWidth / 2}
+                  y={row.plotY}
+                  width={barWidth}
+                  height={height}
+                  rx="1"
+                  className={cn(
+                    'fill-primary/60 transition-colors motion-reduce:transition-none',
+                    hoveredRow?.id === row.id && 'fill-primary',
+                  )}
+                />
+              );
+            })
+          ) : (
+            <>
+              {plotRows.length > 1 ? (
+                <polyline
+                  points={linePoints}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  vectorEffect="non-scaling-stroke"
+                  className="text-primary"
+                />
+              ) : null}
+              {plotRows.map(row => (
+                <circle
+                  key={row.id}
+                  cx={row.plotX}
+                  cy={row.plotY}
+                  r={hoveredRow?.id === row.id ? 3.4 : 2.4}
+                  vectorEffect="non-scaling-stroke"
+                  className={cn(
+                    'fill-background stroke-primary transition-all motion-reduce:transition-none',
+                    hoveredRow?.id === row.id && 'fill-primary',
+                  )}
+                  strokeWidth="1.4"
+                />
+              ))}
+            </>
+          )}
+          {hoveredRow ? (
+            <g data-analysis-chart-transient="true">
+              <line
+                x1={hoveredRow.plotX}
+                y1={ANALYSIS_CHART_PADDING.top}
+                x2={hoveredRow.plotX}
+                y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
                 stroke="currentColor"
-                strokeWidth="1.8"
+                strokeWidth="0.8"
                 vectorEffect="non-scaling-stroke"
-                className="text-primary"
+                className="text-primary/70"
               />
-            ) : null}
-            {plotRows.map(row => (
               <circle
-                key={row.id}
-                cx={row.plotX}
-                cy={row.plotY}
-                r={hoveredRow?.id === row.id ? 3.4 : 2.4}
+                cx={hoveredRow.plotX}
+                cy={hoveredRow.plotY}
+                r="3.8"
                 vectorEffect="non-scaling-stroke"
-                className={cn(
-                  'fill-background stroke-primary transition-all motion-reduce:transition-none',
-                  hoveredRow?.id === row.id && 'fill-primary',
-                )}
-                strokeWidth="1.4"
+                className="fill-primary stroke-background"
+                strokeWidth="1.2"
               />
-            ))}
-          </>
-        )}
-        {hoveredRow ? (
-          <>
-            <line
-              x1={hoveredRow.plotX}
-              y1={ANALYSIS_CHART_PADDING.top}
-              x2={hoveredRow.plotX}
-              y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
-              stroke="currentColor"
-              strokeWidth="0.8"
-              vectorEffect="non-scaling-stroke"
-              className="text-primary/70"
-            />
-            <circle
-              cx={hoveredRow.plotX}
-              cy={hoveredRow.plotY}
-              r="3.8"
-              vectorEffect="non-scaling-stroke"
-              className="fill-primary stroke-background"
-              strokeWidth="1.2"
-            />
-          </>
-        ) : null}
-      </svg>
-      {hoveredRow ? (
-        <div
-          className="pointer-events-none absolute z-10 max-w-[220px] -translate-x-1/2 rounded border bg-background/95 px-2 py-1 text-xs shadow-sm"
-          style={{
-            left: `${(hoveredRow.plotX / ANALYSIS_CHART_WIDTH) * 100}%`,
-            top: `${Math.max(0, ((hoveredRow.plotY / ANALYSIS_CHART_HEIGHT) * 100) - 4)}%`,
-          }}
-        >
-          <div className="font-medium text-foreground">x: {hoveredRow.x}</div>
-          <div className="font-mono text-primary">y: {hoveredRow.y}</div>
-          {hoveredRow.detail ? (
-            <div className="mt-0.5 text-muted-foreground">{hoveredRow.detail}</div>
+            </g>
           ) : null}
-        </div>
-      ) : null}
+        </svg>
+        {hoveredRow ? (
+          <div
+            className="pointer-events-none absolute z-10 max-w-[220px] -translate-x-1/2 rounded border bg-background/95 px-2 py-1 text-xs shadow-sm"
+            style={{
+              left: `${(hoveredRow.plotX / ANALYSIS_CHART_WIDTH) * 100}%`,
+              top: `${Math.max(0, ((hoveredRow.plotY / ANALYSIS_CHART_HEIGHT) * 100) - 4)}%`,
+            }}
+          >
+            <div className="font-medium text-foreground">x: {hoveredRow.x}</div>
+            <div className="font-mono text-primary">y: {hoveredRow.y}</div>
+            {hoveredRow.detail ? (
+              <div className="mt-0.5 text-muted-foreground">{hoveredRow.detail}</div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
       <div className="mt-1 grid grid-cols-1 gap-1 border-t border-slate-200 pt-1.5 text-[10px] leading-4 text-slate-500 sm:grid-cols-2">
         <span>x: {xAxisLabel}</span>
         <span className="sm:text-right">y: {yAxisLabel}</span>
       </div>
     </div>
+  );
+
+  return (
+    <AnalysisChartFrame xAxisLabel={xAxisLabel} yAxisLabel={yAxisLabel}>
+      {chartContent}
+    </AnalysisChartFrame>
   );
 }
 
@@ -2035,163 +2030,167 @@ function AnalysisMultiSeriesHoverChart({
   const barSlotWidth = plotWidth / Math.max(1, Math.max(...plotRowsBySeries.map(item => item.rows.length)));
   const barWidth = Math.max(1.5, (barSlotWidth / seriesCount) * 0.72);
 
-  return (
-    <div className="relative overflow-hidden rounded-[4px] border border-slate-300 bg-white px-2 py-2 shadow-inner">
-      <svg
-        className="h-40 w-full cursor-crosshair"
-        viewBox={`0 0 ${ANALYSIS_CHART_WIDTH} ${ANALYSIS_CHART_HEIGHT}`}
-        preserveAspectRatio="none"
-        role="img"
-        aria-label={`${xAxisLabel}와 ${yAxisLabel} 다중 값 그래프`}
-        onPointerMove={event => {
-          const position = getSvgPointerPosition(event);
-          if (position) setHoveredRow(getNearestSeriesPlotRow(plotRows, position.x, position.y));
-        }}
-        onPointerLeave={() => setHoveredRow(null)}
-      >
-        <line
-          x1={ANALYSIS_CHART_PADDING.left}
-          y1={ANALYSIS_CHART_PADDING.top}
-          x2={ANALYSIS_CHART_PADDING.left}
-          y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
-          stroke="currentColor"
-          strokeWidth="0.8"
-          className="text-slate-500"
-        />
-        <line
-          x1={ANALYSIS_CHART_PADDING.left}
-          y1={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
-          x2={ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.right}
-          y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
-          stroke="currentColor"
-          strokeWidth="0.8"
-          className="text-slate-500"
-        />
-        {[0, 0.5, 1].map(position => {
-          const y = ANALYSIS_CHART_PADDING.top + position * plotHeight;
-          const value = yMax - position * ySpan;
-
-          return (
-            <g key={position}>
-              <line
-                x1={ANALYSIS_CHART_PADDING.left}
-                y1={y}
-                x2={ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.right}
-                y2={y}
-                stroke="currentColor"
-                strokeWidth="0.4"
-                className="text-slate-200"
-              />
-              <text
-                x={ANALYSIS_CHART_PADDING.left - 4}
-                y={y + 3}
-                textAnchor="end"
-                className="fill-slate-500 text-[9px]"
-              >
-                {formatAnalysisNumber(value)}
-              </text>
-            </g>
-          );
-        })}
-        <text
-          x={ANALYSIS_CHART_PADDING.left}
-          y={ANALYSIS_CHART_HEIGHT - 8}
-          className="fill-slate-500 text-[9px]"
+  const chartContent = (
+    <div className="min-w-0 shrink-0 overflow-hidden rounded-[4px] border border-slate-300 bg-white px-2 py-2 shadow-inner">
+      <div className="relative">
+        <svg
+          className="block h-auto w-full shrink-0 cursor-crosshair"
+          width={ANALYSIS_CHART_WIDTH}
+          height={ANALYSIS_CHART_HEIGHT}
+          viewBox={`0 0 ${ANALYSIS_CHART_WIDTH} ${ANALYSIS_CHART_HEIGHT}`}
+          preserveAspectRatio="xMidYMid meet"
+          role="img"
+          aria-label={`${xAxisLabel}와 ${yAxisLabel} 다중 값 그래프`}
+          onPointerMove={event => {
+            const position = getSvgPointerPosition(event);
+            if (position) setHoveredRow(getNearestSeriesPlotRow(plotRows, position.x, position.y));
+          }}
+          onPointerLeave={() => setHoveredRow(null)}
         >
-          {formatAnalysisNumber(xMin)}
-        </text>
-        <text
-          x={ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.right}
-          y={ANALYSIS_CHART_HEIGHT - 8}
-          textAnchor="end"
-          className="fill-slate-500 text-[9px]"
-        >
-          {formatAnalysisNumber(xMax)}
-        </text>
-        {chartKind === 'bar' ? (
-          plotRowsBySeries.flatMap(item => item.rows.map(row => {
-            const baseline = ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom;
-            const height = Math.max(1, baseline - row.plotY);
+          <line
+            x1={ANALYSIS_CHART_PADDING.left}
+            y1={ANALYSIS_CHART_PADDING.top}
+            x2={ANALYSIS_CHART_PADDING.left}
+            y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
+            stroke="currentColor"
+            strokeWidth="0.8"
+            className="text-slate-500"
+          />
+          <line
+            x1={ANALYSIS_CHART_PADDING.left}
+            y1={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
+            x2={ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.right}
+            y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
+            stroke="currentColor"
+            strokeWidth="0.8"
+            className="text-slate-500"
+          />
+          {[0, 0.5, 1].map(position => {
+            const y = ANALYSIS_CHART_PADDING.top + position * plotHeight;
+            const value = yMax - position * ySpan;
 
             return (
-              <rect
-                key={`${item.id}-${row.id}`}
-                x={row.plotX - barWidth / 2}
-                y={row.plotY}
-                width={barWidth}
-                height={height}
-                rx="1"
-                fill={item.color}
-                opacity={hoveredRow?.seriesId === item.id && hoveredRow.id === row.id ? 1 : 0.62}
-              />
+              <g key={position}>
+                <line
+                  x1={ANALYSIS_CHART_PADDING.left}
+                  y1={y}
+                  x2={ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.right}
+                  y2={y}
+                  stroke="currentColor"
+                  strokeWidth="0.4"
+                  className="text-slate-200"
+                />
+                <text
+                  x={ANALYSIS_CHART_PADDING.left - 4}
+                  y={y + 3}
+                  textAnchor="end"
+                  className="fill-slate-500 text-[9px]"
+                >
+                  {formatAnalysisNumber(value)}
+                </text>
+              </g>
             );
-          }))
-        ) : (
-          plotRowsBySeries.map(item => (
-            <g key={item.id}>
-              {item.rows.length > 1 ? (
-                <polyline
-                  points={item.rows.map(row => `${row.plotX},${row.plotY}`).join(' ')}
-                  fill="none"
-                  stroke={item.color}
-                  strokeWidth="1.8"
-                  vectorEffect="non-scaling-stroke"
-                />
-              ) : null}
-              {item.rows.map(row => (
-                <circle
+          })}
+          <text
+            x={ANALYSIS_CHART_PADDING.left}
+            y={ANALYSIS_CHART_HEIGHT - 8}
+            className="fill-slate-500 text-[9px]"
+          >
+            {formatAnalysisNumber(xMin)}
+          </text>
+          <text
+            x={ANALYSIS_CHART_WIDTH - ANALYSIS_CHART_PADDING.right}
+            y={ANALYSIS_CHART_HEIGHT - 8}
+            textAnchor="end"
+            className="fill-slate-500 text-[9px]"
+          >
+            {formatAnalysisNumber(xMax)}
+          </text>
+          {chartKind === 'bar' ? (
+            plotRowsBySeries.flatMap(item => item.rows.map(row => {
+              const baseline = ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom;
+              const height = Math.max(1, baseline - row.plotY);
+
+              return (
+                <rect
                   key={`${item.id}-${row.id}`}
-                  cx={row.plotX}
-                  cy={row.plotY}
-                  r={hoveredRow?.seriesId === item.id && hoveredRow.id === row.id ? 3.4 : 2.4}
-                  vectorEffect="non-scaling-stroke"
-                  fill={hoveredRow?.seriesId === item.id && hoveredRow.id === row.id ? item.color : 'var(--background)'}
-                  stroke={item.color}
-                  strokeWidth="1.4"
+                  x={row.plotX - barWidth / 2}
+                  y={row.plotY}
+                  width={barWidth}
+                  height={height}
+                  rx="1"
+                  fill={item.color}
+                  opacity={hoveredRow?.seriesId === item.id && hoveredRow.id === row.id ? 1 : 0.62}
                 />
-              ))}
+              );
+            }))
+          ) : (
+            plotRowsBySeries.map(item => (
+              <g key={item.id}>
+                {item.rows.length > 1 ? (
+                  <polyline
+                    points={item.rows.map(row => `${row.plotX},${row.plotY}`).join(' ')}
+                    fill="none"
+                    stroke={item.color}
+                    strokeWidth="1.8"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                ) : null}
+                {item.rows.map(row => (
+                  <circle
+                    key={`${item.id}-${row.id}`}
+                    cx={row.plotX}
+                    cy={row.plotY}
+                    r={hoveredRow?.seriesId === item.id && hoveredRow.id === row.id ? 3.4 : 2.4}
+                    vectorEffect="non-scaling-stroke"
+                    fill={hoveredRow?.seriesId === item.id && hoveredRow.id === row.id ? item.color : 'var(--background)'}
+                    stroke={item.color}
+                    strokeWidth="1.4"
+                  />
+                ))}
+              </g>
+            ))
+          )}
+          {hoveredRow ? (
+            <g data-analysis-chart-transient="true">
+              <line
+                x1={hoveredRow.plotX}
+                y1={ANALYSIS_CHART_PADDING.top}
+                x2={hoveredRow.plotX}
+                y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
+                stroke={hoveredRow.color}
+                strokeWidth="0.8"
+                vectorEffect="non-scaling-stroke"
+              />
+              <circle
+                cx={hoveredRow.plotX}
+                cy={hoveredRow.plotY}
+                r="3.8"
+                vectorEffect="non-scaling-stroke"
+                fill={hoveredRow.color}
+                className="stroke-background"
+                strokeWidth="1.2"
+              />
             </g>
-          ))
-        )}
-        {hoveredRow ? (
-          <>
-            <line
-              x1={hoveredRow.plotX}
-              y1={ANALYSIS_CHART_PADDING.top}
-              x2={hoveredRow.plotX}
-              y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
-              stroke={hoveredRow.color}
-              strokeWidth="0.8"
-              vectorEffect="non-scaling-stroke"
-            />
-            <circle
-              cx={hoveredRow.plotX}
-              cy={hoveredRow.plotY}
-              r="3.8"
-              vectorEffect="non-scaling-stroke"
-              fill={hoveredRow.color}
-              className="stroke-background"
-              strokeWidth="1.2"
-            />
-          </>
-        ) : null}
-      </svg>
-      {hoveredRow ? (
-        <div
-          className="pointer-events-none absolute z-10 max-w-[240px] -translate-x-1/2 rounded border bg-background/95 px-2 py-1 text-xs shadow-sm"
-          style={{
-            left: `${(hoveredRow.plotX / ANALYSIS_CHART_WIDTH) * 100}%`,
-            top: `${Math.max(0, ((hoveredRow.plotY / ANALYSIS_CHART_HEIGHT) * 100) - 4)}%`,
-          }}
-        >
-          <div className="font-medium text-foreground">{hoveredRow.seriesLabel}</div>
-          <div className="font-medium text-foreground">x: {hoveredRow.x}</div>
-          <div className="font-mono" style={{ color: hoveredRow.color }}>y: {hoveredRow.y}</div>
-          {hoveredRow.detail ? (
-            <div className="mt-0.5 text-muted-foreground">{hoveredRow.detail}</div>
           ) : null}
-        </div>
-      ) : null}
+        </svg>
+        {hoveredRow ? (
+          <div
+            className="pointer-events-none absolute z-10 max-w-[240px] -translate-x-1/2 rounded border bg-background/95 px-2 py-1 text-xs shadow-sm"
+            style={{
+              left: `${(hoveredRow.plotX / ANALYSIS_CHART_WIDTH) * 100}%`,
+              top: `${Math.max(0, ((hoveredRow.plotY / ANALYSIS_CHART_HEIGHT) * 100) - 4)}%`,
+            }}
+          >
+            <div className="font-medium text-foreground">{hoveredRow.seriesLabel}</div>
+            <div className="font-medium text-foreground">x: {hoveredRow.x}</div>
+            <div className="font-mono" style={{ color: hoveredRow.color }}>y: {hoveredRow.y}</div>
+            {hoveredRow.detail ? (
+              <div className="mt-0.5 text-muted-foreground">{hoveredRow.detail}</div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 border-t border-slate-200 pt-2 text-[10px] text-slate-600">
         {series.map(item => (
           <span key={item.id} className="inline-flex items-center gap-1">
@@ -2205,6 +2204,12 @@ function AnalysisMultiSeriesHoverChart({
         <span className="sm:text-right">y: {yAxisLabel}</span>
       </div>
     </div>
+  );
+
+  return (
+    <AnalysisChartFrame xAxisLabel={xAxisLabel} yAxisLabel={yAxisLabel} series={series}>
+      {chartContent}
+    </AnalysisChartFrame>
   );
 }
 
@@ -2904,6 +2909,7 @@ export function VtkResultViewer({
   viewerChromePortalElement,
   toolbarStartContent = null,
   showViewerChrome = true,
+  isViewerUiVisible = true,
   fillContainer = false,
 }: VtkResultViewerProps) {
   const { language, t } = useOptionalLanguage();
@@ -3015,8 +3021,8 @@ export function VtkResultViewer({
   ) | null>(null);
   const [timeAnalysisRangeError, setTimeAnalysisRangeError] = useState<VtkTimeAnalysisRangeError | null>(null);
   const [analysisSeriesColors, setAnalysisSeriesColors] = useState<Record<string, string>>({});
-  const isProbeInteractionActive = activeAnalysisTool === 'probe';
-  const isProfileInteractionActive = activeAnalysisTool === 'profile';
+  const isProbeInteractionActive = isViewerUiVisible && activeAnalysisTool === 'probe';
+  const isProfileInteractionActive = isViewerUiVisible && activeAnalysisTool === 'profile';
   const isPointerAnalysisToolActive = isProbeInteractionActive || isProfileInteractionActive;
   const profileCursorGuideStage: VtkProfileCursorGuideStage = lineStartPointId === null
     ? 'start'
@@ -4033,7 +4039,7 @@ export function VtkResultViewer({
           activeProfileLinePolyDataRef.current?.delete?.();
           activeProfileLinePolyDataRef.current = null;
           scalarBarActor.delete?.();
-          activeLookupTableRef.current?.delete?.();
+          const lookupTable = activeLookupTableRef.current;
           activeLookupTableRef.current = null;
           interactionController.dispose();
           profileLineActor.delete?.();
@@ -4043,6 +4049,7 @@ export function VtkResultViewer({
           actor.delete?.();
           mapper.delete?.();
           genericRenderWindow.delete?.();
+          lookupTable?.delete?.();
           hasFittedCurrentResultCameraRef.current = false;
           setCameraAxes([]);
         };
@@ -6430,10 +6437,10 @@ export function VtkResultViewer({
           return createPortal(toolPanel, toolsPortalElement);
         }
 
-        return preferExternalTools ? null : toolPanel;
+        return preferExternalTools || !isViewerUiVisible ? null : toolPanel;
       })()}
 
-      {(customFieldError || cache.metadataError || cache.currentEntry?.status === 'error' || cache.pieceResponseError || supplementalFieldContentError || renderError) && (
+      {isViewerUiVisible && (customFieldError || cache.metadataError || cache.currentEntry?.status === 'error' || cache.pieceResponseError || supplementalFieldContentError || renderError) && (
         <div className="border-b p-3">
           {customFieldError ? (
             <p role="alert" className="text-xs text-destructive">{customFieldError}</p>
@@ -6533,7 +6540,7 @@ export function VtkResultViewer({
               restartLabel={t('simulation2.vtk.profileGuideRestart')}
             />
           ) : null}
-          {scalarBarTicks.length > 0 && (
+          {isViewerUiVisible && scalarBarTicks.length > 0 && (
             <VtkScalarBarInteractionOverlay
               automaticTextColor={getScalarBarFontColor(viewerBackgroundColor)}
               descriptionId={scalarBarInteractionDescriptionId}
@@ -6564,7 +6571,7 @@ export function VtkResultViewer({
             />
           )}
           {isMobilePresentation === false && (
-            <div className="absolute right-2 top-2 z-20 flex flex-col items-end gap-2">
+            <div className={cn('absolute right-2 top-2 z-20 flex flex-col items-end gap-2', !isViewerUiVisible && 'hidden')}>
               <CameraMouseInteractionControls
                 lock2dView={lock2dView}
                 mode={mouseInteractionMode}
@@ -6577,14 +6584,14 @@ export function VtkResultViewer({
             </div>
           )}
           <VtkTimestepLoadingOverlay
-            visible={isViewerDataPending}
+            visible={isViewerUiVisible && isViewerDataPending}
             label={externalLoadingLabel ?? (isCurrentTimestepRendering
               ? timestepRenderingLabel
               : timestepLoadingLabel)}
           />
         </div>
       </div>
-      {showViewerChrome && !statusPortalElement ? viewerStatusNode : null}
+      {showViewerChrome && isViewerUiVisible && !statusPortalElement ? viewerStatusNode : null}
     </div>
   );
 }

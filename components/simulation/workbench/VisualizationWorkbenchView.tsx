@@ -7,12 +7,15 @@ import type { VisualizationPreparationState } from '@/components/pages/simulatio
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
+import { VtkPendingResultScene } from '@/components/simulation/viewer/VtkPendingResultScene';
 import { useMobileWorkbenchPresentation } from './useMobileWorkbenchPresentation';
 import styles from './WorkbenchView.module.css';
 
 interface VisualizationWorkbenchViewProps {
   showVisualization: boolean;
+  isViewerUiVisible?: boolean;
   isAwaitingResult?: boolean;
+  pendingResultJobTitle?: string | null;
   isFullscreen: boolean;
   preparationState: VisualizationPreparationState;
   mobileToolbarContent?: ReactNode;
@@ -23,7 +26,9 @@ interface VisualizationWorkbenchViewProps {
 
 export function VisualizationWorkbenchView({
   showVisualization,
+  isViewerUiVisible = true,
   isAwaitingResult = false,
+  pendingResultJobTitle = null,
   isFullscreen,
   preparationState,
   mobileToolbarContent = null,
@@ -55,13 +60,18 @@ export function VisualizationWorkbenchView({
         : preparationState.phase === 'cancelled'
           ? t('simulation2.visualization.preparationCancelled')
           : null);
+  const pendingResultDescription = t('simulation2.visualization.pendingResultDescription')
+    .replace(
+      '{job}',
+      pendingResultJobTitle?.trim() || t('simulation2.visualization.untitledJob'),
+    );
 
   return (
     <div
       className={styles.visualizationView}
       data-fullscreen={isFullscreen ? 'true' : 'false'}
     >
-      {showVisualization && !isMobilePresentation ? (
+      {showVisualization && isViewerUiVisible && !isMobilePresentation ? (
         <div className={styles.fullscreenAction}>
           <Button
             type="button"
@@ -91,7 +101,18 @@ export function VisualizationWorkbenchView({
           {children}
         </div>
       ) : isAwaitingResult ? (
-        <div className={styles.visualizationCanvas} />
+        <div
+          className={styles.pendingResultVisualization}
+          data-testid="visualization-result-pending"
+        >
+          <VtkPendingResultScene />
+          <div className={styles.pendingResultMessage} role="status" aria-live="polite">
+            <p className={styles.pendingResultTitle}>
+              {t('simulation2.visualization.pendingResultTitle')}
+            </p>
+            <p className={styles.pendingResultDescription}>{pendingResultDescription}</p>
+          </div>
+        </div>
       ) : (
         <div className={styles.emptyVisualization}>
           <div className={styles.emptyContent}>
@@ -106,6 +127,7 @@ export function VisualizationWorkbenchView({
 
       <div
         className={styles.visualizationStatusBar}
+        style={showVisualization && !isViewerUiVisible ? { display: 'none' } : undefined}
         role="status"
         aria-live="polite"
         aria-atomic="false"
