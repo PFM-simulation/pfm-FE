@@ -3,8 +3,8 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
@@ -12,24 +12,24 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { Bot, X } from 'lucide-react';
+import { Bot, MoveDiagonal2, X } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
-const BUTTON_SIZE = 60;
-const VIEWPORT_GAP = 16;
-const POPUP_GAP = 12;
+import {
+  FLOATING_CHAT_BUTTON_SIZE as BUTTON_SIZE,
+  FLOATING_CHAT_VIEWPORT_GAP as VIEWPORT_GAP,
+  useFloatingChatResize,
+  type FloatingChatViewport,
+} from './useFloatingChatResize';
+
 const KEYBOARD_MOVE_STEP = 16;
 
 interface Point {
   x: number;
   y: number;
-}
-
-interface ViewportSize {
-  width: number;
-  height: number;
 }
 
 interface DragState {
@@ -53,17 +53,17 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), Math.max(min, max));
 }
 
-function getDefaultPosition(viewport: ViewportSize): Point {
+function getDefaultPosition(viewport: FloatingChatViewport): Point {
   return {
-    x: Math.max(VIEWPORT_GAP, viewport.width - BUTTON_SIZE - VIEWPORT_GAP),
-    y: Math.max(VIEWPORT_GAP, viewport.height - BUTTON_SIZE - VIEWPORT_GAP),
+    x: viewport.left + Math.max(VIEWPORT_GAP, viewport.width - BUTTON_SIZE - VIEWPORT_GAP),
+    y: viewport.top + Math.max(VIEWPORT_GAP, viewport.height - BUTTON_SIZE - VIEWPORT_GAP),
   };
 }
 
-function clampPosition(position: Point, viewport: ViewportSize): Point {
+function clampPosition(position: Point, viewport: FloatingChatViewport): Point {
   return {
-    x: clamp(position.x, VIEWPORT_GAP, viewport.width - BUTTON_SIZE - VIEWPORT_GAP),
-    y: clamp(position.y, VIEWPORT_GAP, viewport.height - BUTTON_SIZE - VIEWPORT_GAP),
+    x: clamp(position.x, viewport.left + VIEWPORT_GAP, viewport.left + viewport.width - BUTTON_SIZE - VIEWPORT_GAP),
+    y: clamp(position.y, viewport.top + VIEWPORT_GAP, viewport.top + viewport.height - BUTTON_SIZE - VIEWPORT_GAP),
   };
 }
 
@@ -75,8 +75,12 @@ export function FloatingChatPopup({
   onTriggerElementChange,
 }: FloatingChatPopupProps) {
   const { t } = useOptionalLanguage();
-  const [viewport, setViewport] = useState<ViewportSize | null>(null);
+  const [viewport, setViewport] = useState<FloatingChatViewport | null>(null);
   const [position, setPosition] = useState<Point | null>(null);
+  const popupId = useId();
+  const resizeHintId = useId();
+  const resize = useFloatingChatResize({ viewport, position, active: visible && open });
+  const popupLayout = resize.layout;
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const dragStateRef = useRef<DragState | null>(null);
@@ -89,8 +93,10 @@ export function FloatingChatPopup({
   useLayoutEffect(() => {
     const syncViewport = () => {
       const nextViewport = {
-        width: window.innerWidth,
-        height: window.innerHeight,
+        width: window.visualViewport?.width ?? window.innerWidth,
+        height: window.visualViewport?.height ?? window.innerHeight,
+        left: window.visualViewport?.offsetLeft ?? 0,
+        top: window.visualViewport?.offsetTop ?? 0,
       };
       setViewport(nextViewport);
       setPosition(current => clampPosition(current ?? getDefaultPosition(nextViewport), nextViewport));
@@ -99,11 +105,13 @@ export function FloatingChatPopup({
     syncViewport();
     window.addEventListener('resize', syncViewport);
     window.visualViewport?.addEventListener('resize', syncViewport);
+    window.visualViewport?.addEventListener('scroll', syncViewport);
     document.addEventListener('fullscreenchange', syncViewport);
 
     return () => {
       window.removeEventListener('resize', syncViewport);
       window.visualViewport?.removeEventListener('resize', syncViewport);
+      window.visualViewport?.removeEventListener('scroll', syncViewport);
       document.removeEventListener('fullscreenchange', syncViewport);
     };
   }, []);
@@ -182,41 +190,23 @@ export function FloatingChatPopup({
     moveButton({ x: position.x + direction.x, y: position.y + direction.y });
   };
 
-  const popupStyle = useMemo(() => {
-    if (!viewport || !position) return null;
-    const width = Math.min(440, viewport.width - VIEWPORT_GAP * 2);
-    const availableAbove = position.y - POPUP_GAP - VIEWPORT_GAP;
-    const availableBelow = viewport.height
-      - position.y
-      - BUTTON_SIZE
-      - POPUP_GAP
-      - VIEWPORT_GAP;
-    const placeAbove = availableAbove >= availableBelow;
-    const height = Math.min(620, Math.max(0, placeAbove ? availableAbove : availableBelow));
-    const left = clamp(
-      position.x + BUTTON_SIZE - width,
-      VIEWPORT_GAP,
-      viewport.width - width - VIEWPORT_GAP,
-    );
-    const top = placeAbove
-      ? position.y - height - POPUP_GAP
-      : position.y + BUTTON_SIZE + POPUP_GAP;
-    return { width, height, left, top };
-  }, [position, viewport]);
-
   if (!visible || !position || !viewport) return null;
 
   return createPortal(
     <div className="pointer-events-none fixed inset-0 z-[65]">
-      {open && popupStyle && (
+      {open && popupLayout && (
         <section
+          id={popupId}
           className="pointer-events-auto fixed flex overflow-hidden rounded-[var(--pfm-radius-panel,12px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] shadow-[0_20px_56px_rgba(15,35,58,0.26)]"
-          style={popupStyle}
+          style={{ width: popupLayout.width, height: popupLayout.height, left: popupLayout.left, top: popupLayout.top }}
           role="dialog"
           aria-label={t('simulation2.chat.floatingTitle')}
         >
-          <div className="flex min-h-0 flex-1 flex-col">
-            <div className="flex h-11 shrink-0 items-center gap-2 border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-3">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            <div className={cn(
+              'flex h-11 shrink-0 items-center gap-2 border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-3',
+              popupLayout.growsUp && (popupLayout.growsLeft ? 'pl-12' : 'pr-12'),
+            )}>
               <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--pfm-primary-soft,#e7f1fb)] text-[var(--pfm-primary,#07539a)]">
                 <Bot className="h-4 w-4" aria-hidden="true" />
               </span>
@@ -239,8 +229,32 @@ export function FloatingChatPopup({
                 <X className="h-4 w-4" aria-hidden="true" />
               </Button>
             </div>
-            <div className="min-h-0 flex-1">{children}</div>
+            <div className="min-h-0 min-w-0 flex-1 overflow-hidden">{children}</div>
+            {!popupLayout.growsUp && <div className="h-8 shrink-0 [@media(pointer:coarse)]:h-11" />}
           </div>
+          <button
+            type="button"
+            className={cn(
+              'absolute z-10 flex h-8 w-8 touch-none select-none items-center justify-center rounded text-[var(--pfm-text-muted,#5d6b7c)] hover:bg-[var(--pfm-primary-soft,#e7f1fb)] hover:text-[var(--pfm-primary,#07539a)] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--pfm-primary,#07539a)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11',
+              popupLayout.growsUp ? 'top-0' : 'bottom-0',
+              popupLayout.growsLeft ? 'left-0' : 'right-0',
+              popupLayout.growsLeft === popupLayout.growsUp ? 'cursor-nwse-resize' : 'cursor-nesw-resize',
+            )}
+            aria-label={t('simulation2.chat.floatingResize')}
+            aria-describedby={resizeHintId}
+            aria-controls={popupId}
+            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
+            title={t('simulation2.chat.floatingResizeHint')}
+            onPointerDown={resize.onPointerDown}
+            onPointerMove={resize.onPointerMove}
+            onPointerUp={resize.onPointerEnd}
+            onPointerCancel={resize.onPointerEnd}
+            onLostPointerCapture={resize.onPointerEnd}
+            onKeyDown={resize.onKeyDown}
+          >
+            <MoveDiagonal2 className={cn('h-4 w-4', popupLayout.growsLeft !== popupLayout.growsUp && 'rotate-90')} aria-hidden="true" />
+            <span id={resizeHintId} className="sr-only">{t('simulation2.chat.floatingResizeHint')}</span>
+          </button>
         </section>
       )}
 

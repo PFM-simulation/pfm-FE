@@ -1,6 +1,6 @@
 'use client';
 
-import { Gauge, X } from 'lucide-react';
+import { Settings, X } from 'lucide-react';
 import {
   useEffect,
   useId,
@@ -261,7 +261,7 @@ export function VtkOptimizationSettingsPanel({
         data-vtk-optimization-settings-trigger="true"
         onClick={() => setIsOpen(open => !open)}
       >
-        <Gauge className="h-4 w-4" aria-hidden="true" />
+        <Settings className="h-4 w-4" aria-hidden="true" />
         <span className="max-md:sr-only">{t('simulation2.vtk.optimizationSettingsShort')}</span>
       </Button>
 

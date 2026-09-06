@@ -189,7 +189,9 @@ version·순서·canonical/runtime identity 대조에만 사용하고 runtime �
 
 | Field | Type | Required | Default | Enum/설명 |
 | --- | --- | --- | --- | --- |
-| value | string | 아니오 | `en` | `en`, `ko`; document language에도 반영 |
+| value | string | 아니오 | `ko` | `en`, `ko`; document language에도 반영 |
+
+사이트 전체의 기본 언어는 한국어(`ko`)다. 값이 없거나 유효하지 않거나 storage를 읽을 수 없으면 한국어로 표시한다. 저장된 `en` 또는 `ko` 선택은 복원하며 기본 언어 변경으로 덮어쓰지 않는다.
 
 ### `localStorage`: `pfm-workbench-preferences-v1`
 
