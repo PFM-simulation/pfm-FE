@@ -61,6 +61,8 @@ interface ResultWorkspaceProps {
   visualizationToolsPortalElement?: HTMLElement | null;
   visualizationStatusPortalElement?: HTMLElement | null;
   visualizationToolbarStartContent?: React.ReactNode;
+  /** Canvas UI visibility shared by every pane; toolbar and external sidebars remain available. */
+  isViewerUiVisible?: boolean;
   selectedResultSummary: ResultSummary | null;
   selectedResultDetail?: ResultDetail | null;
   requestResultDetail?: (resultId: string) => Promise<ResultDetail>;
@@ -186,6 +188,7 @@ function ViewerBody({
   toolbarStartContent,
   preferExternalTools = false,
   showViewerChrome = true,
+  isViewerUiVisible = true,
   fillContainer = false,
 }: {
   resultId: string | null;
@@ -205,6 +208,7 @@ function ViewerBody({
   toolbarStartContent?: React.ReactNode;
   preferExternalTools?: boolean;
   showViewerChrome?: boolean;
+  isViewerUiVisible?: boolean;
   fillContainer?: boolean;
   onFirstTimestepLoaded?: () => void;
   externalLoadingLabel?: string | null;
@@ -251,6 +255,7 @@ function ViewerBody({
       viewerChromePortalElement={viewerChromePortalElement}
       toolbarStartContent={toolbarStartContent}
       showViewerChrome={showViewerChrome}
+      isViewerUiVisible={isViewerUiVisible}
       fillContainer={fillContainer}
     />
   );
@@ -274,6 +279,7 @@ export function ResultWorkspace({
   visualizationToolsPortalElement = null,
   visualizationStatusPortalElement = null,
   visualizationToolbarStartContent = null,
+  isViewerUiVisible = true,
   selectedResultSummary,
   selectedResultDetail = null,
   requestResultDetail,
@@ -558,7 +564,7 @@ export function ResultWorkspace({
         role="group"
         aria-label={`${paneLabel} ${t('simulation2.resultWorkspace.visualizationPane')}`}
         aria-current={isSelected ? 'true' : undefined}
-        tabIndex={isSplitMode ? 0 : -1}
+        tabIndex={isSplitMode && isViewerUiVisible ? 0 : -1}
         className={cn(
           'relative h-full min-h-0 overflow-hidden bg-[#060709]',
           isSplitMode && isSelected && 'z-10',
@@ -625,14 +631,15 @@ export function ResultWorkspace({
             onVisualizationPaneLoadingError?.(paneIndex, paneFieldName);
           }}
           showViewerChrome={!isSplitMode || isSelected}
+          isViewerUiVisible={isViewerUiVisible}
           fillContainer
         />
-        {isSplitMode && (
+        {isSplitMode && isViewerUiVisible && (
           <span className="pointer-events-none absolute left-1/2 top-2 z-30 max-w-[calc(100%-5rem)] -translate-x-1/2 truncate rounded-full border border-white/15 bg-slate-950/70 px-2.5 py-1 text-xs font-medium text-white/90 shadow-sm backdrop-blur">
             {paneLabel}
           </span>
         )}
-        {isSplitMode && isSelected && (
+        {isSplitMode && isSelected && isViewerUiVisible && (
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 z-20 ring-2 ring-inset ring-[var(--pfm-primary,#07539a)]"
@@ -642,7 +649,10 @@ export function ResultWorkspace({
     );
   };
 
-  const splitHandleClass = 'relative z-20 touch-none rounded-none border-0 bg-[var(--pfm-border-strong,#becbda)] p-0 outline-none transition-colors motion-reduce:transition-none hover:bg-[var(--pfm-primary,#07539a)] focus-visible:bg-[var(--pfm-primary,#07539a)] focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)]';
+  const splitHandleClass = cn(
+    'relative z-20 touch-none rounded-none border-0 bg-[var(--pfm-border-strong,#becbda)] p-0 outline-none transition-colors motion-reduce:transition-none hover:bg-[var(--pfm-primary,#07539a)] focus-visible:bg-[var(--pfm-primary,#07539a)] focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)]',
+    !isViewerUiVisible && 'invisible pointer-events-none',
+  );
   const splitColumnMin = Math.round(clampVisualizationColumnSplitPercent(0, splitSurfaceSize.width));
   const splitColumnMax = Math.round(clampVisualizationColumnSplitPercent(100, splitSurfaceSize.width));
   const splitRowMin = Math.round(clampVisualizationRowSplitPercent(0, splitSurfaceSize.height));

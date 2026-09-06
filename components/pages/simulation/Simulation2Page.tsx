@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronUp, Loader2, LogOut, Play, ServerCog, Square } from 'lucide-react';
+import { ChevronUp, Eye, EyeOff, Loader2, LogOut, Play, ServerCog, Square } from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import {
@@ -893,6 +893,7 @@ export function Simulation2Page({
     useState<JobLogTargetSelection | null>(null);
   const [visualizationToolsPortalElement, setVisualizationToolsPortalElement] = useState<HTMLDivElement | null>(null);
   const [visualizationStatusPortalElement, setVisualizationStatusPortalElement] = useState<HTMLDivElement | null>(null);
+  const [isVisualizationUiVisible, setIsVisualizationUiVisible] = useState(true);
   const [requestedVisualizationSplitMode, setRequestedVisualizationSplitMode] = useState<VisualizationSplitMode>('single');
   const [visualizationSplitCapabilities, setVisualizationSplitCapabilities] = useState<VisualizationSplitCapabilities>(
     DEFAULT_VISUALIZATION_SPLIT_CAPABILITIES,
@@ -6570,7 +6571,6 @@ export function Simulation2Page({
       validationErrorDetails={parameterPanelError}
       inputPayloadImportResult={inputPayloadImportResult}
       inputPayloadImportErrorDetails={inputPayloadImportErrorDetails}
-      displayMissingFields={displayMissingFields}
       isLoading={isParameterEditorBusy}
       warnings={workflow.warnings}
       onInputTemplateChange={handleInputTemplateChange}
@@ -6924,9 +6924,23 @@ export function Simulation2Page({
     preferExternalVisualizationTools: true,
     visualizationToolsPortalElement,
     visualizationStatusPortalElement,
+    isViewerUiVisible: isVisualizationUiVisible,
     visualizationToolbarStartContent: (
       <>
         {mobileVisualizationResultSelector}
+        <Button
+          type="button"
+          variant="outline"
+          className="h-9 shrink-0 gap-1.5 rounded-[var(--pfm-radius-control,8px)] px-2.5 text-xs [@media(pointer:coarse)]:h-11"
+          onClick={() => setIsVisualizationUiVisible(visible => !visible)}
+        >
+          {isVisualizationUiVisible ? (
+            <EyeOff className="h-4 w-4" aria-hidden="true" />
+          ) : (
+            <Eye className="h-4 w-4" aria-hidden="true" />
+          )}
+          {t(isVisualizationUiVisible ? 'simulation2.vtk.hideUi' : 'simulation2.vtk.showUi')}
+        </Button>
         {visualizationOptimizationSettingsControl}
       </>
     ),
@@ -7053,9 +7067,6 @@ export function Simulation2Page({
         <>
           <WorkbenchSecondaryActions
             onRefresh={refreshWorkbench}
-            onOpenFeedbackSheet={canUseFeedback
-              ? () => openFeedbackSheet(workflow.jobId)
-              : undefined}
             onOpenFeedback={canUseFeedback ? openFeedbackPrompt : undefined}
           />
           <WorkbenchHelpMenu
@@ -7242,7 +7253,9 @@ export function Simulation2Page({
         visualizationView={(
           <VisualizationWorkbenchView
             showVisualization={showVisualization}
+            isViewerUiVisible={isVisualizationUiVisible}
             isAwaitingResult={isAwaitingVisualizationResult}
+            pendingResultJobTitle={selectedVisualizationJobOption?.jobTitle ?? null}
             isFullscreen={isWorkbenchFullscreen}
             preparationState={visualizationPreparationState}
             mobileToolbarContent={mobileVisualizationResultSelector}

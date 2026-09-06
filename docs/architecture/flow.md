@@ -13,7 +13,7 @@
 ### Steps
 
 1. `app/layout.tsx`가 공통 metadata, route-aware Header/Footer와 provider shell을 렌더한다. 로그인 화면과 정확한 `/simulation2` workbench에서는 Header/Footer를 생략한다.
-2. `QueryClientProvider`, `AuthSessionProvider`, `LanguageProvider`, `Toaster`가 client context를 제공한다.
+2. `QueryClientProvider`, `AuthSessionProvider`, `LanguageProvider`, `Toaster`가 client context를 제공한다. 사이트 전체의 언어 초기값은 한국어(`ko`)이며 client mount 뒤 유효한 `app-language` 저장값이 있으면 복원한다. 저장값이 없거나 잘못됐거나 storage 접근에 실패하면 한국어를 유지한다. Provider 밖의 선택적 언어 hook도 한국어를 기본값으로 사용한다.
 3. route page가 `components/pages/public/**` 또는 `components/pages/board/**`를 조립한다.
 4. 동적 CMS 데이터가 필요한 화면은 canonical CMS query key와 `hooks/useCmsQueries.ts`를 통해 `lib/api/cms.ts`의 public helper를 호출한다.
 5. browser request는 same-origin `/api/v1/cms/**`로 전송되고 catch-all proxy가 PFM API로 전달한다.
@@ -162,6 +162,7 @@
 16. 미리보기는 Job, staging directory 또는 server file을 만들지 않는다. 편집이나 TDB 변경 즉시 이전 원문을 무효화한다. `useHistoricalJobInputSelection`은 대화상자의 한 open generation에 Job 목록·선택·미리보기·import를 함께 귀속해 닫힌·재조회 후 도착한 stale completion을 폐기한다. 선택한 Job의 `/jobs/{jobId}/input` payload도 현재 import operation과 open generation이 모두 일치할 때만 반영하며 Import 중에는 선택 Job과 control을 잠근다. Historical `/jobs/{jobId}/input`은 Result Overview의 실행 파라미터 미리보기에도 사용하고, 기존 `/simulations/{id}/input-preview` JSON snapshot은 관리자 화면에만 남긴다.
 
 - Validation: UTF-8 파일명/content, parameter identity/version, numeric literal, template version, backend validation.
+- 파라미터 편집기는 Desktop·Mobile 모두 `저장 전 확인이 필요한 항목` 제목 아래 `parameters.N.value` 같은 내부 누락 필드 경로를 나열하는 요약 상자를 표시하지 않는다. 개별 입력의 validation 오류·category 검토 표시와 고정 하단 action bar의 저장/실행 제한 안내는 유지하며 실제 검증이나 누락 필드 상태를 제거하지 않는다.
 - Empty state: template 미선택 또는 blank template은 저장 가능한 필드가 준비될 때까지 실행을 차단한다.
 - Error state: 파일 변환·미리보기 422/502/503과 미매핑 입력명을 각 영역에 표시하고, 저장 validation은 field details, conflict는 dialog와 current server snapshot을 표시한다. 파라미터 저장 click, request-body 생성, simulation 확보, PUT dispatch/response 단계는 runtime literal을 기록하지 않는 `ParameterSave` console 진단과 구체적인 error code를 남기며 `Unknown error`를 사용자 오류 원인으로 사용하지 않는다. 저장·실행을 포함한 workbench action 오류는 우측 ContextPanel 내부에 중복 표시하지 않고 viewport 우측 하단의 닫을 수 있는 독립 팝업으로 표시한다. 팝업은 최대 `min(26rem, 50dvh)` 높이를 사용하고 제목·닫기 action을 노출한 채 긴 메시지와 상세 정보만 내부에서 scroll한다.
 - Permission: resource owner/admin backend 규칙.
@@ -257,7 +258,7 @@
 9. Canonical snapshot의 현재 status와 최근 event는 chat message stream이 아니라 우측 `ChatContextPanel`의 진행 disclosure에 표시한다. 각 event의 canonical `createdAt`은 현재 표시 언어와 browser 시간대의 날짜·초 단위 시각으로 message 아래에 함께 표시한다. Job/Simulation이 terminal `failed`면 upstream 실패 로그 상세를 노출하지 않고 요약만 표시한다. Disclosure가 접혀도 monitor와 workflow 상태는 유지한다.
 10. Workbench가 visible focus를 되찾으면 1.5초 중복 방지 구간 안에서 session/Simulation 목록, 현재 session detail/messages와 연결 Job/Result를 HTTP로 한 번 재검증한다. Session page를 유지하고 닫힌 Job log panel을 자동으로 열지 않는다.
 11. Sidebar에서 펼친 비현재 소유 Simulation은 각 `/simulations/{simulationId}/events/ws`를 구독해 전체 Job/parent snapshot을 적용한다. Collapse/unmount는 socket을 닫고 re-expand/visible focus는 fresh HTTP read와 새 subscription generation을 연다.
-12. 피드백 기능을 사용할 수 있는 사용자가 terminal Job을 선택하거나 terminal 전이를 확인하면 피드백 팝업을 열기 전에 현재 로그인 세션의 `localStorage` 억제 목록에서 exact `jobId`를 확인한다. 사용자가 `나중에`를 누르면 해당 Job ID를 기록해 같은 로그인 세션에서 다시 선택해도 자동 팝업을 열지 않는다. Toolbar의 `피드백`은 `시트` 바로 다음에 제공하며 자동 팝업 억제 여부와 Job terminal 여부에 관계없이 사용자가 같은 피드백 안내를 직접 열 수 있다. 수동으로 연 안내의 닫기는 억제 목록을 변경하지 않는다. `Sheet 열기`는 억제 기록을 만들지 않으며 새 로그인 세션은 새 session marker를 사용한다.
+12. 피드백 기능을 사용할 수 있는 사용자가 terminal Job을 선택하거나 terminal 전이를 확인하면 피드백 팝업을 열기 전에 현재 로그인 세션의 `localStorage` 억제 목록에서 exact `jobId`를 확인한다. 사용자가 `나중에`를 누르면 해당 Job ID를 기록해 같은 로그인 세션에서 다시 선택해도 자동 팝업을 열지 않는다. Toolbar와 Mobile 더보기 메뉴는 중복 `시트` action 없이 `피드백` 진입 하나만 제공하며 자동 팝업 억제 여부와 Job terminal 여부에 관계없이 사용자가 같은 피드백 안내를 직접 열 수 있다. 수동으로 연 안내의 닫기는 억제 목록을 변경하지 않는다. 안내창의 `Sheet 열기`는 기존 시트로 이동하며 억제 기록을 만들지 않고 새 로그인 세션은 새 session marker를 사용한다.
 
 실행 종료의 권위 값은 canonical Job status 또는 Result `summary.jobStatus`다. `Result.status=completed`는
 부분 artifact가 있다는 뜻일 수 있다. Parent Simulation status는 모든 자식 중 `running` 존재 여부와
@@ -298,7 +299,7 @@
 
 ### Steps
 
-1. 공유 simulation Job 목록 snapshot에서 Result 유무와 관계없이 Job option을 구성한다. Visualization selector는 사용자가 명시적으로 고른 Job을 유지하고, 명시 선택이 없으면 제출 시각이 가장 최신인 active(`submitted|pending|running`) Job을 우선하며 active Job이 없을 때 전체 최신 Job을 기본값으로 정한다. 자동으로 Result를 여는 과정은 이 기본 선택을 사용자 선택으로 고정하지 않으므로 새 active Job이 나타나면 기본 대상도 갱신된다. Desktop 선택란 아래와 Mobile Job 선택 Sheet에는 별도의 Viewing 배지를 표시하지 않는다. Dropdown 변경 즉시 기존 viewer source를 가리고 선택 Job의 최신 Result를 연다. 별도 열기·닫기 action은 제공하지 않으며 Result Explorer 선택은 변경하지 않는다. 선택 Job에 Result가 없으면 Desktop과 Mobile 모두 중앙 시각화 영역을 비워두고 선택 Simulation의 event WebSocket을 유지한다. CMSL 로고와 결과 생성 대기 안내는 표시하지 않는다. `resultReadyJobIds`에서 해당 Job을 확인하면 공유 Result 목록을 fresh read하고 새 Result를 자동으로 연다.
+1. 공유 simulation Job 목록 snapshot에서 Result 유무와 관계없이 Job option을 구성한다. Visualization selector는 사용자가 명시적으로 고른 Job을 유지하고, 명시 선택이 없으면 제출 시각이 가장 최신인 active(`submitted|pending|running`) Job을 우선하며 active Job이 없을 때 전체 최신 Job을 기본값으로 정한다. 자동으로 Result를 여는 과정은 이 기본 선택을 사용자 선택으로 고정하지 않으므로 새 active Job이 나타나면 기본 대상도 갱신된다. Desktop 선택란 아래와 Mobile Job 선택 Sheet에는 별도의 Viewing 배지를 표시하지 않는다. Dropdown 변경 즉시 기존 viewer source를 가리고 선택 Job의 최신 Result를 연다. 별도 열기·닫기 action은 제공하지 않으며 Result Explorer 선택은 변경하지 않는다. 선택 Job에 Result가 없으면 Desktop과 Mobile 모두 중앙에 옅은 회색 VTK.js 대기 장면을 열어 파란 CMSL object와 결과 생성 대기 안내를 표시하고, 선택 Simulation의 event WebSocket을 유지한다. `resultReadyJobIds`에서 해당 Job을 확인하면 공유 Result 목록을 fresh read하고 새 Result를 자동으로 열어 대기 장면을 교체한다.
 2. `resultId`별 Result detail은 page의 같은 in-flight request 또는 이미 선택된 detail snapshot을 Result Explorer와 Visualization 진입 경로가 재사용한다. 선택 session/simulation/result가 바뀌면 이전 응답은 렌더링하거나 새 workflow에 반영하지 않는다.
 3. Result detail의 field 후보와 `GET /results/{resultId}/fields`, `GET /results/{resultId}/fields/{fieldName}/files`, `GET /results/{resultId}/fields/{fieldName}/timesteps`를 함께 사용해 field/timestep catalog를 만든다. 실제 timestep label은 files 응답을 우선하고 timesteps count와 함께 검증한다.
 4. Owning Job이 `submitted|pending|running`이면 `/results/{resultId}/events/ws`의 `outputs` 채널과 현재 field를 구독한다. `snapshot|updated`가 오면 metadata HTTP를 fresh read하고, 최초 mount·visible focus·사용자 새로고침도 한 번 읽는다. 10초 metadata timer는 없다.
@@ -335,6 +336,12 @@
 - Related API: Result detail/fields/files/timesteps/content, Job log
 
 - Scalar bar 하단 설정 button과 비모달 설정 panel은 이동 frame의 자식으로 배치되어 drag·keyboard 이동과 resize를 따라간다. Panel은 컬러바 중심의 반대쪽에 붙이고 세로 위치에 따라 위·아래 끝을 맞추며, 전체 화면 backdrop이나 focus trap 없이 외부 pointer·닫기 action·`Escape`로 닫는다. Panel에서 field name과 tick value의 CSS 기준 폰트 크기와 색상을 각각 변경한다. 색상별 자동 모드는 현재 viewer 배경의 명도 대비색을 사용하고 사용자 지정 색상은 배경 변경 뒤에도 유지한다. 같은 설정 UI는 Desktop과 Mobile viewer에 적용한다.
+
+- 시각화 toolbar 첫 행에서 `UI 끄기`를 누르면 모든 pane의 관찰용 표시를 함께 전환한다. 컬러바 본체와 좌표축·현재 물리시간은 남고 canvas 보조 UI, 분석 선분/입력, 분할 표시/handle, 전체 화면 버튼과 상태줄은 숨겨진다. 상단 toolbar와 외부 sidebar는 유지하므로 timestep 탐색과 `UI 켜기`를 계속 사용할 수 있다. 전환은 표시 상태만 바꾸며 renderer, 결과 로딩/캐시, 카메라, 컬러바 설정과 확정 분석값을 초기화하지 않는다. `UI 켜기`는 숨긴 UI를 복원한다. Desktop·Mobile의 기본값은 켜짐이며 browser storage에 저장하지 않는다.
+- Range의 `manual` ↔ `auto-current`/`cached-global` 전환과 컬러맵·timestep 변경은 scene의 기존 color transfer function에 새 stop/범위를 적용한다. 변경 직후에도 컬러바 내부 mapper가 이전 참조로 build pass를 수행할 수 있으므로 객체를 교체·삭제하지 않는다. Scalar가 없는 frame은 색상 표시만 끄고, 색상표 삭제는 scene 종료의 renderer/mapper 정리 뒤에 수행한다.
+- Sidebar 폭을 조절하면 단일·다중 계열 분석 그래프의 SVG 높이도 원본 `320:156` 비율에 맞춰 함께 변한다. 점·선·축 글자는 동일 비율로 확대/축소하고, hover 좌표와 안내 위치는 실제 SVG 영역을 기준으로 유지한다. 세로 공간이 부족하면 기존 sidebar scroll을 사용하며 그래프 card 자체를 눌러 맞추지 않는다.
+
+- 분석 그래프의 `전체 화면` action은 선택한 그래프를 viewport 크기 modal로 연다. 현재 데이터·계열 색상·축·범례·hover를 유지하며 원래 그래프와 VTK renderer를 초기화하지 않는다. 현재 fullscreen root가 있으면 그 안에 portal하고, 닫기 또는 Escape로 닫으면 진입 버튼에 focus를 돌려준다. Desktop·Mobile에서 동일하게 동작한다. 그래프 또는 확대창의 `PNG` action은 클릭 시점 SVG를 snapshot하고 제목·축 설명·계열 범례를 추가해 흰 배경의 1600px 폭 PNG를 로컬 다운로드한다. Hover 안내/가이드와 action 버튼은 이미지에서 제외하고, 생성 중 중복 다운로드는 차단한다. 실패 시 해당 그래프에 오류 안내를 표시하고 같은 버튼으로 재시도할 수 있다. 기존 CSV 출력은 유지한다.
 
 ## 11. 전기화학 전위 파생 분석
 
@@ -490,13 +497,13 @@ EmailJS 설정·SDK 호출·provider 실패 매핑은 전용 client 경계에 �
 ## 17. Workbench browser-local 설정
 
 - Actor: `/simulation2` workbench 사용자
-- Entry point: Desktop 최상단 navigation의 설정 icon, Mobile bottom navigation의 설정 탭 또는 열린 시각화 toolbar 1열의 `최적화`
+- Entry point: Desktop 최상단 navigation의 설정 icon, Mobile bottom navigation의 설정 탭 또는 열린 시각화 toolbar 1열의 톱니바퀴 `뷰어 설정`
 
 ### Steps
 
 1. Client hydration 뒤 `pfm-workbench-settings-v1`의 version, shortcut binding, GPU renderer, geometry detail, render resolution, IndexedDB cache 상한, 무손실 압축 mode, background strategy와 Result retention enum을 검증한다. Version 1~5는 누락된 설정 기본값을 채우고 기존 값을 보존한다. Version 4의 memory cache 값은 의미가 다른 IndexedDB 상한으로 이관하지 않고 기본 4 GiB를 사용한다.
-2. Page mount에서 detached canvas의 WebGL context와 secure context의 `navigator.gpu` high-performance adapter/device 생성을 비동기로 확인한다. 검사 중에는 명시 backend option을, 검사 뒤 지원되지 않는 WebGL/WebGPU option을 시각화 toolbar의 최적화 panel에서 비활성화한다.
-3. Desktop 설정은 내용 높이 modal, Mobile 설정은 bottom navigation에서 선택하는 전체 작업영역 page로 표시하며 두 presentation은 언어, primary tab별 `Alt+1..9` binding 또는 미지정과 shortcut 전체 사용 여부만 공유한다. 실제 시각화가 열리면 toolbar 1열의 `최적화` button이 viewport portal의 비모달 panel을 열고 `자동(WebGPU 우선)|WebGL|WebGPU`, 구조 보존 point budget `7.5만|20만|50만|원본`, framebuffer scale `50|75|100%`, IndexedDB 상한 `1|2|4|8 GiB`, 영구 캐시 압축 `끔|큰 파일만|균형|최대`, `다음 스탭 우선|이전 스탭 우선|앞뒤 교차 우선` strategy와 `결과 간 캐시 유지|이전 캐시 초기화` policy를 모두 표시한다. Desktop trigger는 icon과 이름, Mobile은 같은 첫 행의 icon-only trigger를 사용한다.
+2. Page mount에서 detached canvas의 WebGL context와 secure context의 `navigator.gpu` high-performance adapter/device 생성을 비동기로 확인한다. 검사 중에는 명시 backend option을, 검사 뒤 지원되지 않는 WebGL/WebGPU option을 시각화 toolbar의 뷰어 설정 panel에서 비활성화한다.
+3. Desktop 설정은 내용 높이 modal, Mobile 설정은 bottom navigation에서 선택하는 전체 작업영역 page로 표시하며 두 presentation은 언어, primary tab별 `Alt+1..9` binding 또는 미지정과 shortcut 전체 사용 여부만 공유한다. 실제 시각화가 열리면 toolbar 1열의 톱니바퀴 `뷰어 설정` button이 viewport portal의 비모달 panel을 열고 `자동(WebGPU 우선)|WebGL|WebGPU`, 구조 보존 point budget `7.5만|20만|50만|원본`, framebuffer scale `50|75|100%`, IndexedDB 상한 `1|2|4|8 GiB`, 영구 캐시 압축 `끔|큰 파일만|균형|최대`, `다음 스탭 우선|이전 스탭 우선|앞뒤 교차 우선` strategy와 `결과 간 캐시 유지|이전 캐시 초기화` policy를 모두 표시한다. Desktop trigger는 icon과 이름, Mobile은 같은 첫 행의 icon-only trigger를 사용한다.
 4. `auto`는 확인된 WebGPU를 우선하고 지원되지 않는 명시 선택은 사용 가능한 backend로 fallback한다. Renderer 변경은 모든 pane의 vtk scene을 정리한 뒤 선택 backend로 재생성한다. WebGPU는 device initialized event 뒤에만 scene을 ready로 게시한다.
 5. Geometry detail 변경은 현재 content를 선택한 point budget으로 다시 구조적 샘플링한다. Resolution 변경은 CSS viewport를 유지한 채 `devicePixelRatio × scale`로 framebuffer를 즉시 resize해 GPU pixel fill 비용을 조절한다.
 6. 사용자가 shortcut 숫자를 변경하면 현재 action에 지정하고 같은 숫자를 사용하던 이전 action은 미지정으로 전환한다. 입력 control, contenteditable, dialog/alertdialog 안에서는 global shortcut을 처리하지 않으며 Node Monitoring 권한이 없으면 해당 binding을 실행하지 않는다.
@@ -551,12 +558,19 @@ EmailJS 설정·SDK 호출·provider 실패 매핑은 전용 client 경계에 �
 - Side effects: versioned browser `localStorage` marker와 popup/spotlight React state만 변경한다. API, 채팅 메시지, workflow와 server resource는 변경하지 않는다.
 - Persistence: 현재 browser profile 범위의 `pending|handled`만 유지하며 사용자 또는 resource ID를 저장하지 않는다.
 
+### 플로팅 채팅창 크기 조절
+
+- 채팅창을 연 뒤 trigger에서 먼 모서리의 resize handle을 드래그하면 가로·세로 크기가 함께 바뀐다. Handle focus 상태에서는 방향키로 16px씩, Shift+방향키로 32px씩 조절하며 방향은 해당 모서리를 움직이는 방향을 따른다. Trigger의 기존 위치 이동과 채팅 입력·메시지 상태는 유지한다.
+- 크기는 기본 440×620px, 최소 320×320px이며 실제 가용 공간이 더 작으면 viewport 경계를 우선한다. Trigger에 인접한 변을 고정한 채 위/아래·좌/우 중 여유 있는 방향으로 확장한다. 화면 크기·방향·visual viewport가 바뀌면 여백 안에 다시 배치하고, document/fullscreen portal 양쪽에서 동일하게 조작한다. Mobile은 같은 handle을 44px touch target으로 제공한다.
+- Popup 닫기와 재열기는 현재 page 수명의 선호 크기를 유지한다. 공간 부족으로 줄어든 표시 크기는 선호 크기를 덮어쓰지 않으며 공간이 다시 확보되면 복원한다. Resize 중 close·viewport/anchor 변경·pointercancel·capture 상실·blur·unmount가 발생하면 진행 중 gesture를 해제한다.
+- 크기 조절은 채팅 content를 재마운트하지 않고 API·메시지·최초 tutorial/spotlight marker를 변경하지 않는다. Resize 크기는 browser storage에 저장하지 않는다.
+
 ## 20. Mobile Workbench presentation
 
 - Actor: phone portrait 또는 낮은 phone landscape의 `/simulation2` 사용자
 - Preconditions: Desktop과 동일한 인증·workflow state. 별도 API 계약이나 mobile 전용 server state 없음
 
-1. Desktop top tab은 simulation 이름·현재 화면·Workspace·Context·More로 구성한 compact top bar와 safe-area 반영 bottom navigation으로 바뀐다. Bottom navigation은 Chat·Parameters·실행·컴퓨팅 자원과 설정을 각각 독립 item으로 표시하며, 설정은 primary workflow tab을 변경하지 않는 별도 작업영역 page다. Mobile More sheet에는 설정 action을 중복 표시하지 않고 `시트`와 `피드백` 보조 action을 함께 제공한다.
+1. Desktop top tab은 simulation 이름·현재 화면·Workspace·Context·More로 구성한 compact top bar와 safe-area 반영 bottom navigation으로 바뀐다. Bottom navigation은 Chat·Parameters·실행·컴퓨팅 자원과 설정을 각각 독립 item으로 표시하며, 설정은 primary workflow tab을 변경하지 않는 별도 작업영역 page다. Mobile More sheet에는 설정 action과 `시트` 진입을 중복 표시하지 않고 `새로고침`과 권한이 있는 사용자의 `피드백` 보조 action만 제공한다.
 2. Workspace와 현재 탭의 우측 Context는 같은 content instance를 유지한 채 bottom sheet로 열리고 backdrop 또는 닫기 action으로 접힌다.
 3. Chat과 Parameters는 Mobile에서 각각 전체 main stage를 사용하는 별도 탭이다. Parameters 탭은 현재 section button과 section 목록 bottom sheet를 사용하며 form은 전체 가용 폭 안에서 한 열로 흐른다. 두 탭은 같은 workflow와 parameter draft를 공유하고 방문 뒤 mount 상태를 유지하며, Desktop으로 복귀하면 Parameters 선택은 Chat / Parameters 통합 탭으로 전환된다.
 4. Run viewer의 두 행 toolbar는 첫 행에 field, refresh와 More를 기본 노출하고 둘째 행에 현재 timestep, 직접 timestep 숫자 입력/이동과 이전/다음을 항상 표시한다. Fit/reset과 표현·배경·2D lock·PNG는 More를 펼쳤을 때 첫 행의 가로 control group에 표시한다. Mobile에서는 timestep/물리시간 slider, fullscreen action과 timestep 재생 기능을 표시하거나 mount하지 않는다.
