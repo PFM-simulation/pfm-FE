@@ -171,6 +171,7 @@
 | `components/pages/simulation/simulation2/parameterProfile.ts` | editable parameter와 선택 template 기본값을 기존 category metadata로 묶어 복사 가능한 Markdown view model로 변환하는 순수 formatter |
 | `components/simulation/viewer/VtkOptimizationSettingsPanel.tsx` | 환경설정의 시각화 설정을 바로 여는 툴바 버튼 |
 | `components/simulation/viewer/VtkOptimizationSettingsFields.tsx` | 렌더링·캐시 7개 설정의 공통 입력과 capability 제약 |
+| `components/simulation/viewer/vtkScalarBarLayout.ts` | 읽기 전용 VTK 메서드를 변경하지 않는 컬러바 제목 레이아웃 |
 | `components/simulation/workbench/preferences/VisualizationSettings.tsx` | 시각화 설정과 기존 영구 설정 controller 연결 |
 | `components/simulation/workbench/WorkbenchHelpDescriptionDialog.tsx` | 실제 상태를 변경하지 않는 PFM 기능 설명 modal |
 | `components/simulation/workbench/WorkbenchTutorialDialog.tsx` | production Workbench presentation 위에서 진행하는 mock LLM·파라미터·실행·시각화·분석 연습 상태와 상세 안내; overlay/spotlight만 같은 이름의 CSS Module이 소유 |
