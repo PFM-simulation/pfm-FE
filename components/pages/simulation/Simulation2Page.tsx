@@ -5646,26 +5646,28 @@ export function Simulation2Page({
     ));
   }, [updateEditableParams]);
 
-  const handleConfirmParameterReview = useCallback(async (inputName: string) => {
+  const handleConfirmParameterReview = useCallback(async (selection: string | string[]) => {
+    const inputNames = [...new Set(typeof selection === 'string' ? [selection] : selection)];
     const simulationId = workflow.simulationId;
     if (
       !simulationId
       || isParameterEditorBusy
       || parameterReviewLockTokenRef.current !== null
-      || !reviewRequiredParameterInputNames.has(inputName)
+      || inputNames.length === 0
+      || inputNames.some(inputName => !reviewRequiredParameterInputNames.has(inputName))
     ) return;
 
-    const lockToken = Symbol(`parameter-review:${inputName}`);
+    const lockToken = Symbol('parameter-review');
     parameterReviewLockTokenRef.current = lockToken;
     const releaseSessionMutationLock = acquireSessionMutationLock(workflow.chatSessionId);
     const isCurrentOperation = createSessionOperationGuard();
     setIsParameterOperationPending(true);
-    setParameterReviewPendingInputName(inputName);
+    setParameterReviewPendingInputName(inputNames[0]);
     setParameterReviewErrorDetails(null);
     setError(null);
 
     try {
-      const simulation = await confirmSimulationParameterReview(simulationId, inputName);
+      const simulation = await confirmSimulationParameterReview(simulationId, inputNames);
       if (
         !isCurrentOperation()
         || sidebarWorkflowIdentityRef.current.simulationId !== simulationId
@@ -6584,6 +6586,7 @@ export function Simulation2Page({
       onParameterValueChange={handleParameterValueChange}
       onParameterListValueChange={handleParameterListValueChange}
       onConfirmParameterReview={handleConfirmParameterReview}
+      onConfirmParameterReviews={handleConfirmParameterReview}
     />
   ) : null;
 

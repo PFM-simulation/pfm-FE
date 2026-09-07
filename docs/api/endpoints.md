@@ -78,7 +78,7 @@
 | GET | `/api/v1/simulations` | PFM auth | 전체 또는 `status`로 필터링한 Simulation 목록 |
 | GET | `/api/v1/simulations/{simulationId}` | PFM auth | Simulation 상세 |
 | PUT | `/api/v1/simulations/{simulationId}/parameters` | PFM auth | Canonical identity와 exact runtime 철자를 포함한 manual parameter 교체. Job 상태와 관계없이 호출할 수 있으며 기존·실행 중 Job의 immutable parameter snapshot은 변경하지 않음 |
-| PUT | `/api/v1/simulations/{simulationId}/parameters/{inputName}/review-confirmation` | PFM auth | 서버가 `AI_GENERATED` 또는 `REVIEW_REQUIRED`로 표시한 canonical parameter를 검토 완료(`USER_CREATED`)로 전환하고 전체 Simulation detail을 반환 |
+| PUT | `/api/v1/simulations/{simulationId}/parameters/review-confirmation` | PFM auth | 본문의 inputNames에 지정한 canonical parameter들을 원자적으로 검토 완료하고 전체 Simulation detail 반환 |
 | GET | `/api/v1/simulations/{simulationId}/input-preview` | PFM auth | 현재 Simulation의 backend outbound JSON snapshot인 `lab-simulation-request.json` preview. 관리자 상세 화면 전용이며 Parameters 화면은 사용하지 않음 |
 | WS | `/api/v1/simulations/{simulationId}/events/ws` | PFM WS auth | 소유 Simulation의 전체 Job snapshot, output count와 Result 준비 Job ID 수신 |
 
