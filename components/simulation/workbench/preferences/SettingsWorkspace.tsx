@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
@@ -10,12 +10,12 @@ import { filterPreferenceCategories } from './preferenceSections';
 import type { PreferenceCategory } from './preferenceMetadata';
 
 /** Local navigation/search state; the shared provider still owns persistent preferences. */
-export function SettingsWorkspace() {
+export function SettingsWorkspace({ initialCategory = 'general', visualizationContent }: { initialCategory?: PreferenceCategory; visualizationContent?: ReactNode }) {
   const { language } = useOptionalLanguage();
   const contentId = useId();
-  const [selected, setSelected] = useState<PreferenceCategory>('general');
+  const [selected, setSelected] = useState<PreferenceCategory>(initialCategory);
   const [search, setSearch] = useState('');
-  const [mobileDetail, setMobileDetail] = useState(false);
+  const [mobileDetail, setMobileDetail] = useState(initialCategory !== 'general');
   const categories = useMemo(() => filterPreferenceCategories(search), [search]);
   const active = categories.find(category => category.key === selected) ?? categories[0];
   const sidebar = useRef<HTMLElement>(null);
@@ -48,7 +48,7 @@ export function SettingsWorkspace() {
         {active && <p>{active.description[language === 'ko' ? 0 : 1]}</p>}
       </header>
       <div className="preferences-content-scroll" ref={scroll} key={active?.key}>
-        {active ? <SettingsContent category={active.key} search={search} />
+        {active ? <SettingsContent category={active.key} search={search} visualizationContent={visualizationContent} />
           : <p className="preferences-empty">{language === 'ko' ? '다른 검색어로 찾아보세요.' : 'Try another search term.'}</p>}
       </div>
     </section>

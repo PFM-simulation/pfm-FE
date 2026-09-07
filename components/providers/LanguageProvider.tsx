@@ -9,6 +9,7 @@ import React, {
   useState,
   ReactNode,
 } from 'react';
+import { usePathname } from 'next/navigation';
 
 type Language = 'en' | 'ko';
 
@@ -1192,8 +1193,6 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.layout.rightOpen': 'Open right panel',
     'simulation2.layout.leftResize': 'Resize left panel',
     'simulation2.layout.rightResize': 'Resize right panel',
-    'simulation2.layout.heightResize': 'Resize workbench height',
-    'simulation2.layout.heightAuto': 'Automatic viewport height',
     'simulation2.sidebar.workspace': 'Workspace',
     'simulation2.sidebar.workspaceDescription': 'Chat / Simulation / Jobs',
     'simulation2.sidebar.sessionsLabel': 'Sessions',
@@ -2731,8 +2730,6 @@ const translations: Record<Language, Record<string, string>> = {
     'simulation2.layout.rightOpen': '우측 패널 열기',
     'simulation2.layout.leftResize': '좌측 패널 너비 조절',
     'simulation2.layout.rightResize': '우측 패널 너비 조절',
-    'simulation2.layout.heightResize': '전체 워크벤치 높이 조절',
-    'simulation2.layout.heightAuto': '뷰포트 자동 높이',
     'simulation2.sidebar.workspace': '워크스페이스',
     'simulation2.sidebar.workspaceDescription': '채팅 / 시뮬레이션 / 작업',
     'simulation2.sidebar.sessionsLabel': '세션',
@@ -3111,30 +3108,38 @@ const defaultLanguageContext: LanguageContextType = {
 };
 
 const LANGUAGE_STORAGE_KEY = 'app-language';
+const SIMULATION_LANGUAGE_STORAGE_KEY = 'pfm-simulation-language';
 
-function readStoredLanguage(): Language | null {
+function readStoredLanguage(storageKey: string): Language | null {
   try {
-    const saved = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    const saved = window.localStorage.getItem(storageKey);
     return saved === 'en' || saved === 'ko' ? saved : null;
   } catch {
     return null;
   }
 }
 
-function persistLanguage(language: Language): void {
+function persistLanguage(storageKey: string, language: Language): void {
   try {
-    window.localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
+    window.localStorage.setItem(storageKey, language);
   } catch {
     // The in-memory preference remains usable when browser storage is unavailable.
   }
 }
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [language, setLanguage] = useState<Language>(DEFAULT_LANGUAGE);
+  const isSimulationPage = usePathname() === '/simulation2';
+  const [languages, setLanguages] = useState({ public: DEFAULT_LANGUAGE, simulation: DEFAULT_LANGUAGE });
+  const scope = isSimulationPage ? 'simulation' : 'public';
+  const language = languages[scope];
 
   useEffect(() => {
-    const saved = readStoredLanguage();
-    if (saved) setLanguage(saved);
+    const publicLanguage = readStoredLanguage(LANGUAGE_STORAGE_KEY) ?? DEFAULT_LANGUAGE;
+    setLanguages({
+      public: publicLanguage,
+      // Preserve the previous shared preference until the user chooses an IDE-specific language.
+      simulation: readStoredLanguage(SIMULATION_LANGUAGE_STORAGE_KEY) ?? publicLanguage,
+    });
   }, []);
 
   useEffect(() => {
@@ -3142,9 +3147,9 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   }, [language]);
 
   const setLanguageValue = useCallback((lang: Language) => {
-    setLanguage(lang);
-    persistLanguage(lang);
-  }, []);
+    setLanguages(current => ({ ...current, [scope]: lang }));
+    persistLanguage(isSimulationPage ? SIMULATION_LANGUAGE_STORAGE_KEY : LANGUAGE_STORAGE_KEY, lang);
+  }, [isSimulationPage, scope]);
 
   const toggleLanguage = useCallback(() => {
     const newLang = language === 'en' ? 'ko' : 'en';

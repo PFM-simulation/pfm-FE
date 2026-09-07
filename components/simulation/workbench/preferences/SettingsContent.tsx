@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+import { VisualizationSettings } from './VisualizationSettings';
 import { Bell, Settings } from 'lucide-react';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
@@ -12,7 +14,7 @@ import { PREFERENCE_FIELDS, type PreferenceCategory } from './preferenceMetadata
 import { PREFERENCE_SECTIONS, matchesPreferenceField, matchesPreferenceSection } from './preferenceSections';
 
 /** Only the selected category is mounted; controls retain the existing preference actions. */
-export function SettingsContent({ category, search }: { category: PreferenceCategory; search: string }) {
+export function SettingsContent({ category, search, visualizationContent }: { category: PreferenceCategory; search: string; visualizationContent?: ReactNode }) {
   const { language, setLanguage } = useOptionalLanguage();
   const korean = language === 'ko';
   return <>
@@ -26,6 +28,7 @@ export function SettingsContent({ category, search }: { category: PreferenceCate
             <SelectContent><SelectItem value="ko">한국어</SelectItem><SelectItem value="en">English</SelectItem></SelectContent>
           </Select>
         </SettingsRow>}
+        {section.extra === 'visualization' && (visualizationContent ?? <VisualizationSettings />)}
         {section.extra === 'shortcuts' && <ShortcutSettings />}
         {section.fields.map(key => <PreferenceField key={key} field={PREFERENCE_FIELDS.find(field => field.key === key)!}
           highlighted={sectionMatch || (Boolean(search.trim()) && matchesPreferenceField(search, key))} />)}

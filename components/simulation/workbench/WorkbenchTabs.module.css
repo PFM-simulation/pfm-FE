@@ -327,6 +327,7 @@
 
 @media (pointer: coarse) {
   .navigation {
+    --workbench-nav-min-target: 44px;
     min-height: 52px;
   }
 
@@ -512,6 +513,44 @@
 }
 
 @media (min-width: 933px), (min-width: 768px) and (min-height: 537px) {
+  /* Tabs and the leading/trailing actions share one bottom edge and content center. */
+  .navigation {
+    --workbench-nav-control-height: max(var(--tab-height, 40px), var(--button-height, 40px), var(--click-target, 0px), var(--icon-size, 18px), var(--workbench-nav-min-target, 0px));
+  }
+
+  .navigationLeadingAction,
+  .navigationTrailingActions {
+    height: var(--workbench-nav-control-height);
+    align-self: flex-end;
+    padding-block: 0;
+  }
+
+  .tabList {
+    height: calc(var(--workbench-nav-control-height) + var(--spacing-xs, 4px)) !important;
+  }
+
+  .tabTrigger,
+  .navigation :global(.ui-button[data-ui-size]) {
+    height: var(--workbench-nav-control-height) !important;
+    min-height: var(--workbench-nav-control-height) !important;
+    padding-block: 0 !important;
+    font-size: var(--pfm-font-size-md, 14px) !important;
+    font-weight: 600 !important;
+    line-height: 1.2 !important;
+  }
+
+  .navigation :global(svg) {
+    width: var(--icon-size, 18px) !important;
+    height: var(--icon-size, 18px) !important;
+  }
+
+  .navigationLeadingAction :global(button > span),
+  .navigationTrailingActions :global(button > span) {
+    font-size: inherit;
+    font-weight: inherit;
+    line-height: inherit;
+  }
+
   .tabsRoot[data-active-tab='chat'] .tabContent[data-state='active'] {
     border-top-left-radius: 0;
   }

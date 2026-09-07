@@ -1,6 +1,7 @@
 'use client';
 
-import type { WorkbenchTab } from './types';
+import { DEFAULT_SHORTCUT_BINDINGS, normalizeShortcutBindings, type WorkbenchShortcutBindings } from './workbenchShortcuts';
+export { WORKBENCH_SHORTCUT_KEYS, type WorkbenchShortcutKey, type WorkbenchShortcutBindings } from './workbenchShortcuts';
 import { DEFAULT_UI_PREFERENCES, normalizeUIPreferences, type UIPreferences } from './preferences/uiPreferences';
 import {
   DEFAULT_VTK_CACHE_COMPRESSION_MODE,
@@ -28,21 +29,6 @@ import {
   type VtkRenderResolutionScale,
 } from '@/components/simulation/viewer/vtkRenderingPreferences';
 
-export const WORKBENCH_SHORTCUT_KEYS = [
-  '1',
-  '2',
-  '3',
-  '4',
-  '5',
-  '6',
-  '7',
-  '8',
-  '9',
-] as const;
-
-export type WorkbenchShortcutKey = (typeof WORKBENCH_SHORTCUT_KEYS)[number];
-export type WorkbenchShortcutBindings = Record<WorkbenchTab, WorkbenchShortcutKey | null>;
-
 export interface WorkbenchSettings {
   uiPreferences: UIPreferences;
   keyboardShortcutsEnabled: boolean;
@@ -57,17 +43,10 @@ export interface WorkbenchSettings {
 }
 
 interface WorkbenchSettingsPayload extends WorkbenchSettings {
-  version: 7;
+  version: 8;
 }
 
 export const WORKBENCH_SETTINGS_STORAGE_KEY = 'pfm-workbench-settings-v1';
-
-const DEFAULT_SHORTCUT_BINDINGS: WorkbenchShortcutBindings = {
-  chat: '1',
-  parameters: '2',
-  results: '3',
-  nodeMonitoring: '4',
-};
 
 export const DEFAULT_WORKBENCH_SETTINGS: Readonly<WorkbenchSettings> = {
   uiPreferences: { ...DEFAULT_UI_PREFERENCES },
@@ -90,43 +69,9 @@ function createDefaultWorkbenchSettings(): WorkbenchSettings {
   };
 }
 
-function isShortcutKey(value: unknown): value is WorkbenchShortcutKey {
-  return typeof value === 'string'
-    && WORKBENCH_SHORTCUT_KEYS.some(shortcutKey => shortcutKey === value);
-}
-
 function isVtkIndexedDbCacheSizeGiB(value: unknown): value is VtkIndexedDbCacheSizeGiB {
   return typeof value === 'number'
     && VTK_INDEXED_DB_CACHE_SIZE_OPTIONS_GIB.some(sizeGiB => sizeGiB === value);
-}
-
-function normalizeShortcutBindings(value: unknown): WorkbenchShortcutBindings {
-  const defaults = createDefaultWorkbenchSettings().shortcutBindings;
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return defaults;
-
-  const candidate = value as Partial<Record<WorkbenchTab, unknown>>;
-  const usedKeys = new Set<WorkbenchShortcutKey>();
-  const normalized = {} as WorkbenchShortcutBindings;
-  (Object.keys(defaults) as WorkbenchTab[]).forEach(action => {
-    const shortcutKey = candidate[action];
-    if (shortcutKey === null) {
-      normalized[action] = null;
-      return;
-    }
-    if (isShortcutKey(shortcutKey) && !usedKeys.has(shortcutKey)) {
-      normalized[action] = shortcutKey;
-      usedKeys.add(shortcutKey);
-      return;
-    }
-
-    const defaultKey = defaults[action];
-    normalized[action] = defaultKey !== null && !usedKeys.has(defaultKey)
-      ? defaultKey
-      : null;
-    if (normalized[action] !== null) usedKeys.add(normalized[action]);
-  });
-
-  return normalized;
 }
 
 /** Reads browser-profile workbench settings and safely falls back from malformed storage. */
@@ -150,12 +95,13 @@ export function readWorkbenchSettings(): WorkbenchSettings {
       && candidate.version !== 5
       && candidate.version !== 6
       && candidate.version !== 7
+      && candidate.version !== 8
     ) {
       return fallback;
     }
 
     return {
-      uiPreferences: normalizeUIPreferences(candidate.version === 7 ? candidate.uiPreferences : undefined),
+      uiPreferences: normalizeUIPreferences(candidate.version >= 7 ? candidate.uiPreferences : undefined),
       keyboardShortcutsEnabled: typeof candidate.keyboardShortcutsEnabled === 'boolean'
         ? candidate.keyboardShortcutsEnabled
         : fallback.keyboardShortcutsEnabled,
@@ -200,7 +146,7 @@ export function writeWorkbenchSettings(settings: WorkbenchSettings): void {
   if (typeof window === 'undefined') return;
 
   const payload: WorkbenchSettingsPayload = {
-    version: 7,
+    version: 8,
     ...settings,
     shortcutBindings: { ...settings.shortcutBindings },
   };

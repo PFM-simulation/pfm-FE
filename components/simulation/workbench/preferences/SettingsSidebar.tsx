@@ -3,7 +3,7 @@ import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { SettingsSearch } from './SettingsSearch';
 import { PREFERENCE_CATEGORIES, type PreferenceCategory } from './preferenceMetadata';
 
-const CATEGORY_ICONS = { general: Settings, appearance: Monitor, layout: PanelsTopLeft,
+const CATEGORY_ICONS = { visualization: Monitor, general: Settings, appearance: Monitor, layout: PanelsTopLeft,
   keyboard: Keyboard, notifications: Bell, accessibility: Accessibility, advanced: SlidersHorizontal };
 
 export function SettingsSidebar({ search, onSearch, categories, selected, onSelect, contentId }: {

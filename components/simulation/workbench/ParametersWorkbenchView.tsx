@@ -1,6 +1,8 @@
 'use client';
 
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
+import { usePersistentWorkbenchDisclosure } from './usePersistentWorkbenchDisclosure';
+import { WORKBENCH_DISCLOSURE_KEYS } from './workbenchPreferencesStorage';
 import {
   FileUp,
   Loader2,
@@ -18,6 +20,7 @@ interface ParameterNavigationRenderProps {
 }
 
 interface ParametersWorkbenchViewProps {
+  layoutPersistenceEnabled?: boolean;
   parameterNavigation: (props: ParameterNavigationRenderProps) => ReactNode;
   parameterPanel: ReactNode;
   inputPayloadImportError: ReactNode;
@@ -33,6 +36,7 @@ interface ParametersWorkbenchViewProps {
 }
 
 export function ParametersWorkbenchView({
+  layoutPersistenceEnabled = true,
   parameterNavigation,
   parameterPanel,
   inputPayloadImportError,
@@ -48,7 +52,10 @@ export function ParametersWorkbenchView({
 }: ParametersWorkbenchViewProps) {
   const { t } = useOptionalLanguage();
   const inputPayloadFileRef = useRef<HTMLInputElement>(null);
-  const [isParameterNavigationCollapsed, setIsParameterNavigationCollapsed] = useState(false);
+  const [isParameterNavigationExpanded, setIsParameterNavigationExpanded] = usePersistentWorkbenchDisclosure(
+    WORKBENCH_DISCLOSURE_KEYS.parameterNavigation, true, layoutPersistenceEnabled,
+  );
+  const isParameterNavigationCollapsed = !isParameterNavigationExpanded;
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#132238)]">
@@ -65,7 +72,7 @@ export function ParametersWorkbenchView({
             <aside className="min-h-0 overflow-hidden border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] md:border-b-0 md:border-r">
               {parameterNavigation({
                 collapsed: isParameterNavigationCollapsed,
-                onCollapsedChange: setIsParameterNavigationCollapsed,
+                onCollapsedChange: collapsed => setIsParameterNavigationExpanded(!collapsed),
               })}
             </aside>
             <div className="min-h-0 min-w-0 overflow-x-hidden overflow-y-auto overscroll-y-contain">
