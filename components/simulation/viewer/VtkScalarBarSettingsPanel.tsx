@@ -2,13 +2,14 @@
 
 import { RotateCcw, Settings2, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useAnchoredPanelPosition } from '@/hooks/useAnchoredPanelPosition';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Slider } from '@/components/ui/slider';
-import { cn } from '@/lib/utils';
 
 import {
   DEFAULT_VTK_SCALAR_BAR_TEXT_SETTINGS,
@@ -46,12 +47,12 @@ function ScalarBarTextSection({
       <h3 className="text-xs font-semibold text-[var(--pfm-text,#132238)]">{title}</h3>
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-3">
-          <Label className="text-[11px]" htmlFor={`${colorInputId}-size`}>
+          <Label className="text-[0.6875rem]" htmlFor={`${colorInputId}-size`}>
             {t('simulation2.vtk.scalarBarFontSize')}
           </Label>
           <output
             id={`${colorInputId}-size`}
-            className="font-mono text-[11px] tabular-nums text-[var(--pfm-text-muted,#5d6b7c)]"
+            className="font-mono text-[0.6875rem] tabular-nums text-[var(--pfm-text-muted,#5d6b7c)]"
           >
             {size}px
           </output>
@@ -66,7 +67,7 @@ function ScalarBarTextSection({
         />
       </div>
       <div className="space-y-1.5">
-        <Label className="text-[11px]" htmlFor={colorInputId}>
+        <Label className="text-[0.6875rem]" htmlFor={colorInputId}>
           {t('simulation2.vtk.scalarBarFontColor')}
         </Label>
         <div className="flex items-center gap-2">
@@ -78,7 +79,7 @@ function ScalarBarTextSection({
             className="h-9 w-11 shrink-0 cursor-pointer p-1"
             onChange={event => onColorChange(event.target.value)}
           />
-          <span className="min-w-0 flex-1 truncate font-mono text-[11px] uppercase text-[var(--pfm-text-muted,#5d6b7c)]">
+          <span className="min-w-0 flex-1 truncate font-mono text-[0.6875rem] uppercase text-[var(--pfm-text-muted,#5d6b7c)]">
             {color === null
               ? t('simulation2.vtk.scalarBarAutomaticColor')
               : color}
@@ -87,7 +88,7 @@ function ScalarBarTextSection({
             type="button"
             variant="outline"
             size="sm"
-            className="h-9 shrink-0 px-2 text-[11px]"
+            className="h-9 shrink-0 px-2 text-[0.6875rem]"
             disabled={color === null}
             onClick={() => onColorChange(null)}
           >
@@ -120,7 +121,10 @@ export function VtkScalarBarSettingsPanel({
   const panelId = `${inputIdPrefix}-panel`;
   const descriptionId = `${inputIdPrefix}-description`;
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const panelRef = useRef<HTMLElement | null>(null);
   const [isOpen, setIsOpen] = useState(false);
+  const panelPosition = useAnchoredPanelPosition(isOpen, triggerRef, panelRef, horizontalPlacement, verticalAlignment);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -128,6 +132,7 @@ export function VtkScalarBarSettingsPanel({
     const closeOnOutsidePointer = (event: PointerEvent) => {
       if (!(event.target instanceof Node)) return;
       if (containerRef.current?.contains(event.target)) return;
+      if (panelRef.current?.contains(event.target)) return;
       setIsOpen(false);
     };
     document.addEventListener('pointerdown', closeOnOutsidePointer);
@@ -148,6 +153,7 @@ export function VtkScalarBarSettingsPanel({
       onWheel={event => event.stopPropagation()}
     >
       <Button
+        ref={triggerRef}
         type="button"
         variant="secondary"
         size="icon"
@@ -157,31 +163,29 @@ export function VtkScalarBarSettingsPanel({
         aria-expanded={isOpen}
         aria-haspopup="dialog"
         data-vtk-scalar-bar-settings-trigger="true"
-        className="pointer-events-auto absolute left-full top-1/2 z-40 ml-1 h-9 w-9 -translate-y-1/2 rounded-full border border-white/25 bg-slate-950/75 text-white shadow-md backdrop-blur hover:bg-slate-900 hover:text-white [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+        className="pointer-events-auto absolute left-full top-1/2 z-40 ml-1 -translate-y-1/2 rounded-full border border-white/25 bg-slate-950/75 text-white shadow-md backdrop-blur hover:bg-slate-900 hover:text-white"
         onClick={() => setIsOpen(open => !open)}
       >
         <Settings2 className="h-4 w-4" aria-hidden="true" />
       </Button>
 
-      {isOpen ? (
+      {isOpen ? createPortal(
         <section
+          ref={panelRef}
           id={panelId}
           role="dialog"
           aria-label={t('simulation2.vtk.scalarBarSettings')}
           aria-describedby={descriptionId}
           data-vtk-scalar-bar-settings-panel="true"
-          className={cn(
-            'pointer-events-auto absolute z-50 max-h-[min(70dvh,26rem)] w-[min(20rem,calc(100vw-2rem))] overflow-y-auto rounded-[var(--pfm-radius-panel,12px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-3 text-[var(--pfm-text,#132238)] shadow-xl',
-            horizontalPlacement === 'right' ? 'left-full ml-2' : 'right-full mr-2',
-            verticalAlignment === 'top' ? 'top-0' : 'bottom-0',
-          )}
+          className="pointer-events-auto fixed z-[90] w-[min(20rem,calc(100vw-20px))] overflow-y-auto overscroll-contain rounded-[var(--pfm-radius-panel,12px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-[var(--card-padding,12px)] text-[var(--pfm-text,#132238)] shadow-xl"
+          style={panelPosition}
         >
           <div className="flex items-start justify-between gap-3 border-b border-[var(--pfm-border,#d9e2ec)] pb-2">
             <div className="min-w-0">
               <h2 className="text-sm font-semibold">{t('simulation2.vtk.scalarBarSettings')}</h2>
               <p
                 id={descriptionId}
-                className="mt-0.5 text-[11px] leading-4 text-[var(--pfm-text-muted,#5d6b7c)]"
+                className="mt-0.5 text-[0.6875rem] leading-4 text-[var(--pfm-text-muted,#5d6b7c)]"
               >
                 {t('simulation2.vtk.scalarBarSettingsDescription')}
               </p>
@@ -245,7 +249,7 @@ export function VtkScalarBarSettingsPanel({
               {t('simulation2.vtk.scalarBarResetTextStyle')}
             </Button>
           </div>
-        </section>
+        </section>, document.fullscreenElement ?? document.body,
       ) : null}
     </div>
   );

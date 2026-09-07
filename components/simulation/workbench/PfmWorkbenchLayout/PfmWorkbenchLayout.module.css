@@ -1,5 +1,5 @@
 .workbenchSection {
-  --pfm-available-workbench-height: 100vh;
+  --pfm-available-workbench-height: var(--ui-viewport-height, 100vh);
   --workbench-primary-nav-surface: var(--pfm-surface-inset, #eef3f8);
 
   box-sizing: border-box;
@@ -14,7 +14,7 @@
 
 @supports (height: 100dvh) {
   .workbenchSection {
-    --pfm-available-workbench-height: 100dvh;
+    --pfm-available-workbench-height: var(--ui-viewport-height, 100dvh);
   }
 }
 
@@ -335,11 +335,6 @@
 }
 
 @media (pointer: coarse) {
-  .panelToggle {
-    width: var(--pfm-touch-target, 44px) !important;
-    height: var(--pfm-touch-target, 44px) !important;
-  }
-
   .columnResizeHandle::after {
     position: absolute;
     inset: 0 -18px;
@@ -446,28 +441,16 @@
 .workbenchSection[data-compact='true'] .compactPanelHeader { display: flex; align-items: center; justify-content: space-between; min-height: var(--control-height, 44px); padding: var(--spacing-sm); border-bottom: 1px solid var(--pfm-border); }
 .workbenchSection[data-compact='true'] .workbenchGrid[data-fullscreen='true'] .sidePanel { inset-block-start: 0; }
 
-@media (max-width: 639px) {
-  .workbenchSection {
-    --pfm-available-workbench-height: 100vh;
-  }
-
-  @supports (height: 100dvh) {
-    .workbenchSection {
-      --pfm-available-workbench-height: 100dvh;
-    }
-  }
-}
-
 @media (max-width: 767px), (max-width: 932px) and (max-height: 536px) and (orientation: landscape) {
   .workbenchSection {
-    --pfm-available-workbench-height: 100vh;
+    --pfm-available-workbench-height: var(--ui-viewport-height, 100vh);
 
     padding: 0;
   }
 
   @supports (height: 100dvh) {
     .workbenchSection {
-      --pfm-available-workbench-height: 100dvh;
+      --pfm-available-workbench-height: var(--ui-viewport-height, 100dvh);
     }
   }
 
@@ -490,7 +473,7 @@
   }
 
   .panelToggle.workspaceTrigger {
-    width: max(44px, var(--toolbar-button-size, 40px)) !important;
+    width: var(--toolbar-button-size, 34px) !important;
     padding-inline: 0 !important;
   }
 
@@ -512,7 +495,8 @@
     inset: auto 0 0;
     box-sizing: border-box;
     width: 100%;
-    height: min(78dvh, calc(100dvh - 52px));
+    bottom: max(0px, calc(100dvh - var(--ui-viewport-height, 100dvh) - var(--ui-viewport-top, 0px)));
+    height: min(calc(var(--ui-viewport-height, 100dvh) * 0.78), calc(var(--ui-viewport-height, 100dvh) - var(--header-height, 40px)));
     max-width: none;
     padding-bottom: env(safe-area-inset-bottom);
     border-top: 1px solid var(--pfm-border-strong, #cbd5e1);
@@ -533,26 +517,12 @@
   }
 
   .compactPanelHeader {
-    min-height: 48px;
+    min-height: var(--header-height, 40px);
     padding-inline: 14px 6px;
   }
 
   .drawerBackdrop {
     inset-block-start: 0;
-  }
-
-}
-
-@media (max-width: 932px) and (max-height: 536px) and (orientation: landscape) {
-  .workbenchSection {
-    padding: 0;
-  }
-
-  .workbenchShell {
-    border-right: 0;
-    border-left: 0;
-    border-radius: 0;
-    box-shadow: none;
   }
 
 }

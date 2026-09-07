@@ -80,7 +80,7 @@ export function SimulationListCard({
       {error && (
         <Alert variant="destructive" className="py-2">
           <AlertCircle className="h-4 w-4" />
-          <AlertDescription className="text-[13px]">{error}</AlertDescription>
+          <AlertDescription className="text-[0.8125rem]">{error}</AlertDescription>
         </Alert>
       )}
 
@@ -91,7 +91,7 @@ export function SimulationListCard({
       )}
 
       {!loading && items && items.length === 0 && (
-        <p className="py-3 text-[13px] text-[var(--pfm-text-muted,#64748b)]">
+        <p className="py-3 text-[0.8125rem] text-[var(--pfm-text-muted,#64748b)]">
           아직 시뮬레이션이 없습니다.
         </p>
       )}
@@ -119,7 +119,7 @@ export function SimulationListCard({
               )}
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
-                  <p className="truncate text-[13px] font-medium text-[var(--pfm-text,#0f172a)]">
+                  <p className="truncate text-[0.8125rem] font-medium text-[var(--pfm-text,#0f172a)]">
                     {simulation.title || '제목 없음'}
                   </p>
                 </div>

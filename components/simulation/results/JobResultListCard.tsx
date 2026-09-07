@@ -185,7 +185,7 @@ function JobResultListCardContent({
       style={RESULT_SUBTLE_SURFACE_STYLE}
     >
       <FlaskConical className="h-4 w-4 flex-shrink-0 text-primary" />
-      <span className="truncate text-[13px] font-medium text-[var(--pfm-text,#0f172a)]" title={simulationTitle ?? simulationId}>
+      <span className="truncate text-[0.8125rem] font-medium text-[var(--pfm-text,#0f172a)]" title={simulationTitle ?? simulationId}>
         {simulationTitle || t('simulation2.jobResults.untitledSimulation')}
       </span>
     </div>
@@ -193,7 +193,7 @@ function JobResultListCardContent({
 
   if (!simulationId) {
     const emptyBody = (
-      <p className="text-[13px] leading-5 text-[var(--pfm-text-muted,#64748b)]">
+      <p className="text-[0.8125rem] leading-5 text-[var(--pfm-text-muted,#64748b)]">
         {t('simulation2.jobResults.selectSimulationPrompt')}
       </p>
     );
@@ -228,19 +228,19 @@ function JobResultListCardContent({
         {error && (
           <Alert variant="destructive" className="min-w-0 py-2">
             <AlertCircle className="h-4 w-4" />
-            <AlertDescription className="min-w-0 break-words text-[13px]">{error}</AlertDescription>
+            <AlertDescription className="min-w-0 break-words text-[0.8125rem]">{error}</AlertDescription>
           </Alert>
         )}
 
         {jobsLoading && (!jobs || jobs.length === 0) && (
-          <div className="flex items-center justify-center gap-2 py-4 text-[13px] text-[var(--pfm-text-muted,#64748b)]">
+          <div className="flex items-center justify-center gap-2 py-4 text-[0.8125rem] text-[var(--pfm-text-muted,#64748b)]">
             <Loader2 className="h-4 w-4 animate-spin text-muted-foreground motion-reduce:animate-none" />
             <span>{t('simulation2.jobResults.loadingTasks')}</span>
           </div>
         )}
 
         {!jobsLoading && jobs && jobs.length === 0 && (
-          <p className="text-[13px] text-[var(--pfm-text-muted,#64748b)]">
+          <p className="text-[0.8125rem] text-[var(--pfm-text-muted,#64748b)]">
             {t('simulation2.jobResults.noTasks')}
           </p>
         )}
@@ -301,7 +301,7 @@ function JobResultListCardContent({
                       onClick={() => onSelectJob?.(job)}
                       title={`${job.title || job.jobId}: ${selectJobTitle}`}
                     >
-                      <span className={`block truncate text-[13px] font-semibold ${job.title ? '' : 'font-mono'}`}>
+                      <span className={`block truncate text-[0.8125rem] font-semibold ${job.title ? '' : 'font-mono'}`}>
                         {job.title || job.jobId.slice(0, 12)}
                       </span>
                       <span className="mt-1 flex min-w-0 items-center gap-1.5">
@@ -311,7 +311,7 @@ function JobResultListCardContent({
                           icon={JobStatusIcon}
                           animated={job.status === 'running'}
                         />
-                        <span className="min-w-0 truncate text-[11px] text-[var(--pfm-text-muted,#64748b)]">
+                        <span className="min-w-0 truncate text-[0.6875rem] text-[var(--pfm-text-muted,#64748b)]">
                           {formatRelativeTime(job.submittedAt)}
                         </span>
                       </span>
@@ -364,7 +364,7 @@ function JobResultListCardContent({
                           tone={getResultStatusTone(result.status)}
                           icon={ResultStatusIcon}
                         />
-                        <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-[var(--pfm-text-muted,#64748b)]">
+                        <span className="min-w-0 flex-1 truncate font-mono text-[0.6875rem] text-[var(--pfm-text-muted,#64748b)]">
                           {result.resultId.slice(0, 12)}
                         </span>
                       </button>
@@ -422,12 +422,12 @@ function JobResultListCardContent({
         {error && (
           <Alert variant="destructive" className="py-2">
             <AlertCircle className="h-4 w-4" />
-            <AlertDescription className="text-[13px]">{error}</AlertDescription>
+            <AlertDescription className="text-[0.8125rem]">{error}</AlertDescription>
           </Alert>
         )}
 
         {jobsLoading && (!jobs || jobs.length === 0) && (
-          <div className="flex items-center justify-center gap-2 py-4 text-[13px] text-[var(--pfm-text-muted,#64748b)]">
+          <div className="flex items-center justify-center gap-2 py-4 text-[0.8125rem] text-[var(--pfm-text-muted,#64748b)]">
             <Loader2 className="h-4 w-4 animate-spin text-muted-foreground motion-reduce:animate-none" />
             <span>{t('simulation2.jobResults.loadingTasks')}</span>
           </div>
@@ -435,14 +435,14 @@ function JobResultListCardContent({
 
         <section>
           {!jobsLoading && jobs && jobs.length === 0 && (
-            <p className="text-[13px] text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.jobResults.noTasks')}</p>
+            <p className="text-[0.8125rem] text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.jobResults.noTasks')}</p>
           )}
           {jobs && jobs.length > 0 && (
             <div
               className="overflow-x-auto rounded-[var(--pfm-radius-panel,12px)] border max-sm:overflow-visible max-sm:border-0"
               style={RESULT_SURFACE_STYLE}
             >
-              <table className="w-full min-w-[760px] text-left text-[13px] max-sm:block max-sm:min-w-0">
+              <table className="w-full min-w-[760px] text-left text-[0.8125rem] max-sm:block max-sm:min-w-0">
                 <thead className="border-b bg-[var(--pfm-surface-subtle,#f8fafc)] text-xs uppercase tracking-[0.08em] text-[var(--pfm-text-muted,#64748b)] max-sm:sr-only">
                   <tr>
                     <th className="px-2.5 py-2 font-semibold">{t('simulation2.jobResults.columnTask')}</th>
@@ -522,7 +522,7 @@ function JobResultListCardContent({
                             onClick={() => onSelectJob?.(job)}
                             title={`${job.title ? `${job.title} (${job.jobId})` : job.jobId}: ${selectJobTitle}`}
                             aria-label={`${job.title || job.jobId}: ${selectJobTitle}`}
-                            className={`block w-full truncate text-left text-[13px] font-semibold text-[var(--pfm-text,#0f172a)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#1e3a5f)] disabled:cursor-not-allowed ${job.title ? '' : 'font-mono'}`}
+                            className={`block w-full truncate text-left text-[0.8125rem] font-semibold text-[var(--pfm-text,#0f172a)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#1e3a5f)] disabled:cursor-not-allowed ${job.title ? '' : 'font-mono'}`}
                           >
                             {job.title || job.jobId.slice(0, 12)}
                           </button>
@@ -565,7 +565,7 @@ function JobResultListCardContent({
                                 onClick={() => onSelectJob?.(job)}
                                 title={feedbackState === 'syncing' ? noResultReason : selectJobTitle}
                                 aria-label={feedbackState === 'syncing' ? noResultReason : selectJobTitle}
-                                className="inline-flex min-h-9 items-center gap-1.5 text-left text-[13px] font-medium text-[var(--pfm-text-muted,#64748b)] hover:text-[var(--pfm-primary,#1e3a5f)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#1e3a5f)] disabled:cursor-not-allowed disabled:hover:text-[var(--pfm-text-muted,#64748b)] [&:not(:disabled):hover>svg]:text-primary [@media(pointer:coarse)]:min-h-11"
+                                className="inline-flex min-h-9 items-center gap-1.5 text-left text-[0.8125rem] font-medium text-[var(--pfm-text-muted,#64748b)] hover:text-[var(--pfm-primary,#1e3a5f)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#1e3a5f)] disabled:cursor-not-allowed disabled:hover:text-[var(--pfm-text-muted,#64748b)] [&:not(:disabled):hover>svg]:text-primary [@media(pointer:coarse)]:min-h-11"
                               >
                                 {feedbackState === 'syncing' ? (
                                   <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" />
@@ -652,7 +652,7 @@ function JobResultListCardContent({
                         </td>
                         <td className="col-span-2 border-t p-0 sm:hidden">
                           <details className="group" style={RESULT_SUBTLE_SURFACE_STYLE}>
-                            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-3 text-[13px] font-semibold text-[var(--pfm-primary,#1e3a5f)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pfm-primary,#1e3a5f)] [&::-webkit-details-marker]:hidden">
+                            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-3 text-[0.8125rem] font-semibold text-[var(--pfm-primary,#1e3a5f)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pfm-primary,#1e3a5f)] [&::-webkit-details-marker]:hidden">
                               {t('simulation2.jobResults.technicalDetails')}
                               <ChevronDown aria-hidden="true" className="h-4 w-4 text-primary transition-transform group-open:rotate-180 motion-reduce:transition-none" />
                             </summary>

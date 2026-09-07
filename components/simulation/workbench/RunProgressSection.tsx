@@ -70,7 +70,7 @@ function RunProgressContent({
 
       {events.length > 0 && (
         <div className={`space-y-2 ${hasLiveProgress ? 'border-t border-[var(--pfm-border,#e2e8f0)] pt-3' : ''}`}>
-          <p className="text-[11px] font-medium text-[var(--pfm-text-muted,#64748b)]">
+          <p className="text-[0.6875rem] font-medium text-[var(--pfm-text-muted,#64748b)]">
             {t('simulation2.context.recentEvents')}
           </p>
           <div
@@ -98,7 +98,7 @@ function RunProgressContent({
                     </span>
                     <time
                       dateTime={event.createdAt}
-                      className="mt-0.5 block font-mono text-[10px] leading-4 text-[var(--pfm-text-subtle,#8492a6)]"
+                      className="mt-0.5 block font-mono text-[0.625rem] leading-4 text-[var(--pfm-text-subtle,#8492a6)]"
                       aria-label={`${t('simulation2.context.eventOccurredAt')}: ${eventDateTime}`}
                     >
                       {eventDateTime}
@@ -125,7 +125,7 @@ export function RunProgressSection({
       title={t('simulation2.context.progress')}
       persistenceKey={WORKBENCH_DISCLOSURE_KEYS.chatProgress}
       titleAccessory={(
-        <span className="max-w-28 truncate text-[11px] font-medium text-[var(--pfm-primary,#1d4ed8)]" title={statusLabel}>
+        <span className="max-w-28 truncate text-[0.6875rem] font-medium text-[var(--pfm-primary,#1d4ed8)]" title={statusLabel}>
           {statusLabel}
         </span>
       )}

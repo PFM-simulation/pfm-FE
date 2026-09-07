@@ -169,7 +169,8 @@ export function getResponsiveColorLegendLayout(
   const clampedLayout = clampColorLegendLayout(layout);
   if (!viewport || viewport.width <= 0 || viewport.height <= 0) return clampedLayout;
 
-  const right = clampedLayout.left + clampedLayout.width;
+  // Reserve the right-hand settings hit target inside the canvas, including narrow phones.
+  const right = Math.min(clampedLayout.left + clampedLayout.width, 1 - 52 / viewport.width);
   const widthPixels = clamp(
     clampedLayout.width * viewport.width,
     VTK_COLOR_LEGEND_MIN_WIDTH_PX,

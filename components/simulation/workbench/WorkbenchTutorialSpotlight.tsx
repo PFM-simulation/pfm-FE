@@ -19,6 +19,7 @@ interface TutorialSpotlightLayout {
   rect: TutorialSpotlightRect | null;
   guideHorizontalClassName: string;
   guideVerticalClassName: string;
+  guideMaxHeight: number | undefined;
 }
 
 const SPOTLIGHT_PADDING = 6;
@@ -197,6 +198,10 @@ export function useTutorialSpotlightLayout(
     guideVerticalClassName: rect && targetCenterY > rect.viewportHeight / 2
       ? styles.guideTop
       : styles.guideBottom,
+    // Keep guidance scrollable in the space opposite the target, never over its hit area.
+    guideMaxHeight: rect ? Math.max(0, targetCenterY > rect.viewportHeight / 2
+      ? rect.top - 32
+      : rect.viewportHeight - rect.top - rect.height - 48) : undefined,
   };
 }
 

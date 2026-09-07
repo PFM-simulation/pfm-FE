@@ -6,6 +6,7 @@ import { SlidersHorizontal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import styles from './VtkViewerToolbar.module.css';
+import { MOBILE_WORKBENCH_MEDIA_QUERY } from '../workbench/useMobileWorkbenchPresentation';
 
 export interface VtkViewerToolbarControlIds {
   settings: string;
@@ -48,7 +49,7 @@ export function VtkViewerToolbar({
     if (typeof window.matchMedia !== 'function') return undefined;
 
     const mediaQuery = window.matchMedia(
-      '(max-width: 767px), (max-height: 600px) and (orientation: landscape)',
+      MOBILE_WORKBENCH_MEDIA_QUERY,
     );
     const restoreHiddenControlFocus = (event: MediaQueryListEvent | MediaQueryList) => {
       if (!event.matches || mobileAdvancedExpanded) return;
@@ -85,14 +86,13 @@ export function VtkViewerToolbar({
       data-vtk-viewer-toolbar="true"
       className={cn(
         styles.toolbar,
-        'flex min-h-11 flex-wrap items-center gap-2 overflow-x-hidden border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-2.5 py-1.5 max-md:min-h-10 max-md:gap-1.5 max-md:px-2 max-md:py-1 md:px-3',
-        mobileAdvancedExpanded && 'max-md:max-h-36 max-md:overflow-y-auto [@media(max-height:536px)]:max-h-20 [@media(max-height:536px)]:overflow-y-auto [@media(max-height:600px)_and_(orientation:landscape)]:max-h-20 [@media(max-height:600px)_and_(orientation:landscape)]:overflow-y-auto',
+        'border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)]',
       )}
     >
       {children({
         advancedControlClassName: mobileAdvancedExpanded
           ? ''
-          : 'max-md:hidden [@media(max-height:600px)_and_(orientation:landscape)]:!hidden',
+          : styles.advancedClosed,
         controlIds,
         mobileAdvancedExpanded,
         mobileDisclosure: (
@@ -101,7 +101,7 @@ export function VtkViewerToolbar({
             type="button"
             variant={mobileAdvancedExpanded ? 'secondary' : 'outline'}
             size="icon"
-            className="ml-auto h-9 w-9 shrink-0 rounded-[var(--pfm-radius-control,8px)] md:hidden max-md:sticky max-md:top-0 max-md:z-20 [@media(max-height:600px)_and_(orientation:landscape)]:!flex [@media(max-height:600px)_and_(orientation:landscape)]:sticky [@media(max-height:600px)_and_(orientation:landscape)]:top-0 [@media(max-height:600px)_and_(orientation:landscape)]:z-20"
+            className={styles.disclosure}
             title={disclosureLabel}
             aria-label={disclosureLabel}
             aria-expanded={mobileAdvancedExpanded}

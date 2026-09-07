@@ -347,7 +347,7 @@
 
 @media (max-width: 767px), (max-width: 932px) and (max-height: 536px) and (orientation: landscape) {
   .tabsRoot {
-    --mobile-nav-height: calc(max(44px, var(--control-height, 40px), var(--icon-size, 18px)) + 4px);
+    --mobile-nav-height: var(--ui-bottom-navigation-height, 48px);
     position: relative;
     padding-bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom));
   }
@@ -359,8 +359,8 @@
   .navigation {
     position: static;
     z-index: 30;
-    height: calc(max(44px, var(--control-height, 40px)) + 1px);
-    min-height: calc(max(44px, var(--control-height, 40px)) + 1px);
+    height: calc(var(--header-height, 40px) + 1px);
+    min-height: calc(var(--header-height, 40px) + 1px);
     overflow: visible;
     padding: 0 6px;
     border-bottom: 1px solid var(--pfm-border, #d9e2ec);
@@ -392,7 +392,7 @@
   .mobileIdentity strong {
     color: var(--pfm-text, #132238);
     font-size: var(--pfm-font-size-sm, 13px);
-    font-weight: 700;
+    font-weight: 600;
   }
 
   .mobileIdentity span {
@@ -435,7 +435,7 @@
     flex-direction: column;
     gap: 3px;
     padding: 3px 2px !important;
-    font-size: 11px !important;
+    font-size: var(--pfm-font-size-2xs, 11px) !important;
     line-height: 1;
   }
 
@@ -450,21 +450,22 @@
   }
 
   .tabLabel {
-    display: none;
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .tabMetadata {
+    position: static;
+    max-width: 100%;
+  }
+
+  .tabMetadata > [aria-hidden='true'] {
     position: absolute;
     top: 5px;
     left: calc(50% + 6px);
-  }
-
-  :global([data-ui-force-labels='true']) .tabMetadata {
-    position: static;
-  }
-
-  :global([data-ui-force-labels='true']) .tabsRoot {
-    --mobile-nav-height: max(62px, calc(var(--control-height, 40px) + 18px), calc(var(--icon-size, 18px) + 32px));
   }
 
   :global([data-ui-force-labels='true']) .tabLabel {
@@ -499,16 +500,6 @@
   .tabContent,
   .resultContentFrame {
     border-radius: 0;
-  }
-}
-
-@media (min-width: 768px) and (max-width: 1279px) and (min-height: 537px) {
-  .advancedTab {
-    display: none !important;
-  }
-
-  .tabList[data-tab-count='4'] {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 

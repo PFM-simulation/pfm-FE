@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
-import { useMobileWorkbenchPresentation } from '@/components/simulation/workbench/useMobileWorkbenchPresentation';
+import styles from './VtkPlaybackDialog.module.css';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -225,10 +225,10 @@ function VtkPlaybackPlayer({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="flex h-[90dvh] w-[96vw] max-w-[1440px] flex-col gap-0 overflow-hidden p-0 sm:max-w-[1440px]"
+        className={`${styles.player} flex h-[90dvh] w-[96vw] max-w-[1440px] flex-col gap-0 overflow-hidden p-0 sm:max-w-[1440px]`}
         onKeyDown={handleDialogKeyDown}
       >
-        <DialogHeader className="shrink-0 border-b border-[var(--pfm-border,#d9e2ec)] px-6 py-4 pr-14">
+        <DialogHeader className={`${styles.header} shrink-0 border-b border-[var(--pfm-border,#d9e2ec)] px-6 py-4 pr-14`}>
           <DialogTitle>{t('simulation2.vtk.playback.playerTitle')}</DialogTitle>
           <DialogDescription>
             {fieldName} · {session.timesteps[0]}–{session.timesteps[session.timesteps.length - 1]}
@@ -273,7 +273,7 @@ function VtkPlaybackPlayer({
           </div>
         </div>
 
-        <div className="shrink-0 space-y-3 border-t border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-5 py-4">
+        <div className={`${styles.controls} shrink-0 space-y-3 border-t border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-5 py-4`}>
           <div className="flex items-center gap-3">
             <span className="w-20 shrink-0 font-mono text-xs tabular-nums text-[var(--pfm-text-muted,#5d6b7c)]">
               {frameIndex + 1} / {session.timesteps.length}
@@ -405,7 +405,6 @@ export function VtkPlaybackDialog({
   fieldsAvailable,
 }: VtkPlaybackDialogProps) {
   const { t } = useOptionalLanguage();
-  const isMobilePresentation = useMobileWorkbenchPresentation();
   const [configurationOpen, setConfigurationOpen] = useState(false);
   const [playbackSession, setPlaybackSession] = useState<VtkPlaybackSession | null>(null);
   const [startTimestepDraft, setStartTimestepDraft] = useState('');
@@ -415,11 +414,6 @@ export function VtkPlaybackDialog({
   const nextSessionIdRef = useRef(1);
   const hasPlayableRange = timesteps.length >= 2;
 
-  useEffect(() => {
-    if (isMobilePresentation !== true) return;
-    setConfigurationOpen(false);
-    setPlaybackSession(null);
-  }, [isMobilePresentation]);
 
   const openConfiguration = () => {
     const defaultStart = currentTimestep !== null && timesteps.includes(currentTimestep)
@@ -451,7 +445,6 @@ export function VtkPlaybackDialog({
     nextSessionIdRef.current += 1;
   };
 
-  if (isMobilePresentation !== false) return null;
 
   return (
     <>

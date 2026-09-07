@@ -6,6 +6,19 @@
 
 ## 루트 구조
 
+`docs/architecture/ui-settings.md`는 시뮬레이션 설정별 목적·적용 범위·비적용 대상과 점검 결과를 기록한다.
+`tests/UIPreferenceAudit.test.tsx`는 설정 초기화/가져오기 우선순위와 툴팁 동작을 검증한다.
+`tests/fixtures/UIPreferenceBrowserSurface.tsx`와 `tests/browser/ui-preferences.cjs`는 실제 UI 컴포넌트와 CSS로 데스크톱·모바일 설정 반영 및 공개 페이지 격리를 검증한다.
+
+`docs/architecture/responsive-ui.md`는 UI 구조 조사, viewport/density 정책과 검증 한계를 기록한다.
+`components/simulation/workbench/preferences/responsiveLayout.ts`는 기존 mobile query와 compact 분류를 통합한다.
+`hooks/useAnchoredPanelPosition.ts`는 가시 viewport와 anchor에 맞춘 경량 popup 위치를 계산한다.
+`components/simulation/viewer/VtkPlaybackDialog.module.css`는 재생 모달의 가변 controls/canvas 레이아웃을 소유한다.
+`tests/ResponsiveLayout.test.tsx`는 density/클릭 영역/legend 공간을 검증한다.
+`tests/fixtures/ResponsiveWorkbenchSurface.tsx`와 `tests/browser/responsive-workbench.cjs`는 실제 VTK·분석 Worker·작업면을 11개 viewport에서 검증한다. 인증/원격 데이터는 로컬 fixture로 대체하며 production route를 추가하지 않는다.
+
+`components/pages/simulation/simulation2/AssistantPendingText.tsx`와 `useAssistantPendingAnimation.ts`는 공통 채팅 대기 문구·점 순환과 lifecycle 정리를 분리한다. `tests/AssistantPendingText.test.tsx`는 타이밍·중복 방지·cleanup·StrictMode·언어·접근성을 검증한다. 브라우저 runner의 `pending` 그룹은 실제 점 영역 너비, 문구 줄바꿈, fade/reduced-motion, 대기 종료·재시작을 검사한다.
+
 `components/layout/Header.module.css`는 홍보 페이지 desktop Header의 대칭 3열 grid를 소유한다.
 `Navigation.tsx`는 메뉴 항목만 표시하고 언어 전환은 `Header.tsx`의 우측 action 영역에서 제공한다.
 

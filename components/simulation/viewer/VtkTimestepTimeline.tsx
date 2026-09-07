@@ -220,11 +220,11 @@ export function VtkTimestepTimeline({
   return (
     <div
       className={cn(
-        'grid min-w-[300px] flex-1 grid-cols-[64px_minmax(112px,1fr)_82px] items-center gap-x-2 gap-y-0.5',
+        'grid min-w-0 flex-1 grid-cols-[56px_minmax(60px,1fr)_80px] items-center gap-x-1 gap-y-0.5',
         className,
       )}
     >
-      <span className="truncate text-[10px] font-medium text-[var(--pfm-text-muted,#5d6b7c)]">
+      <span className="truncate text-[0.625rem] font-medium text-[var(--pfm-text-muted,#5d6b7c)]">
         {timestepLabel}
       </span>
       <TimelineSlider
@@ -244,11 +244,11 @@ export function VtkTimestepTimeline({
           if (timestep !== undefined) onTimestepChange(timestep);
         }}
       />
-      <span className="truncate text-right font-mono text-[10px] tabular-nums text-[var(--pfm-text,#132238)]">
+      <span className="truncate text-right font-mono text-[0.625rem] tabular-nums text-[var(--pfm-text,#132238)]">
         {currentTimestep ?? timesteps[0] ?? 0}
       </span>
 
-      <span className="truncate text-[10px] font-medium text-[var(--pfm-text-muted,#5d6b7c)]">
+      <span className="truncate text-[0.625rem] font-medium text-[var(--pfm-text-muted,#5d6b7c)]">
         {physicalTimeLabel}
       </span>
       <TimelineSlider
@@ -268,7 +268,7 @@ export function VtkTimestepTimeline({
         }}
       />
       <span
-        className="truncate text-right font-mono text-[10px] tabular-nums text-[var(--pfm-text,#132238)]"
+        className="truncate text-right font-mono text-[0.625rem] tabular-nums text-[var(--pfm-text,#132238)]"
         title={physicalTimeValueLabel}
       >
         {physicalTimeValueLabel}

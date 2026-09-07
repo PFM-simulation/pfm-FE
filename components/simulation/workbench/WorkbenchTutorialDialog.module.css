@@ -1,9 +1,9 @@
 .dialogContent {
   display: flex;
-  inset: 0 !important;
-  width: 100vw;
+  inset: var(--ui-viewport-top, 0px) 0 auto !important;
+  width: 100%;
   max-width: none;
-  height: 100vh;
+  height: var(--ui-viewport-height, 100dvh);
   max-height: none;
   padding: 0;
   gap: 0;
@@ -14,12 +14,6 @@
   box-shadow: none;
   transform: none !important;
   flex-direction: column;
-}
-
-@supports (height: 100dvh) {
-  .dialogContent {
-    height: 100dvh;
-  }
 }
 
 .dialogHeader {

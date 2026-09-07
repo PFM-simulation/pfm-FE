@@ -112,7 +112,6 @@ export function WorkbenchTabs({
     ? 'chat'
     : activeTab;
   const previousActiveTabRef = useRef(selectedPrimaryTab);
-  const restoreNodeMonitoringAfterCompactRef = useRef(false);
   const resultsTabLabel = t('simulation2.tabs.run');
   const activeTabLabel = isMobileSettingsOpen
     ? t('simulation2.settings.title')
@@ -166,37 +165,6 @@ export function WorkbenchTabs({
     previousActiveTabRef.current = selectedPrimaryTab;
   }, [selectedPrimaryTab]);
 
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return undefined;
-
-    const mediaQuery = window.matchMedia(
-      '(min-width: 768px) and (max-width: 1279px) and (min-height: 537px)',
-    );
-    const keepAdvancedTabsOutOfCompactNavigation = (isCompact: boolean) => {
-      if (isCompact && activeTab === 'nodeMonitoring') {
-        restoreNodeMonitoringAfterCompactRef.current = true;
-        onTabChange('results');
-        return;
-      }
-      if (isCompact && activeTab !== 'results') {
-        restoreNodeMonitoringAfterCompactRef.current = false;
-        return;
-      }
-      if (!isCompact && restoreNodeMonitoringAfterCompactRef.current) {
-        const shouldRestoreNodeMonitoring = activeTab === 'results' && showNodeMonitoringTab;
-        restoreNodeMonitoringAfterCompactRef.current = false;
-        if (shouldRestoreNodeMonitoring) onTabChange('nodeMonitoring');
-      }
-    };
-    const handleMediaChange = (event: MediaQueryListEvent) => {
-      keepAdvancedTabsOutOfCompactNavigation(event.matches);
-    };
-
-    keepAdvancedTabsOutOfCompactNavigation(mediaQuery.matches);
-    mediaQuery.addEventListener('change', handleMediaChange);
-
-    return () => mediaQuery.removeEventListener('change', handleMediaChange);
-  }, [activeTab, onTabChange, showNodeMonitoringTab]);
 
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return undefined;

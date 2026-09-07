@@ -82,6 +82,16 @@
 
 ## 4. Chat session 생성과 메시지 기반 simulation draft
 
+### 공통 AI 응답 대기 표현
+
+`isAwaitingAssistantResponse`가 true인 동안 기존 AI 말풍선에서 `요청을 확인하고 있습니다`로 시작한다. 이후 `내용을 살펴보고 있습니다` → `관련 정보를 확인하고 있습니다` → `필요한 내용을 정리하고 있습니다` → `내용을 검토하고 있습니다` → `조금 더 확인하고 있습니다` → `요청에 맞게 내용을 구성하고 있습니다` → `답변에 필요한 내용을 준비하고 있습니다` → `응답을 구성하고 있습니다` → `답변을 준비하고 있습니다`를 4초마다 순서대로 순환하고 처음으로 돌아간다. 직전 문구는 연속 반복하지 않는다. 영어 UI에는 같은 의미의 중립적인 영어 문구를 사용한다.
+
+점은 문구와 독립적으로 450ms마다 `.` → `..` → `...`를 순환한다. 고정 폭과 짧은 문구 fade만 사용하여 기존 반응형 말풍선/아바타 배치를 유지한다. 응답 완료 등으로 pending이 해제되거나 세션이 바뀌면 이전 컴포넌트와 타이머를 정리하며 새 대기는 첫 문구부터 시작한다. 회전 문구는 backend 진행률이나 특정 분석/파라미터 생성 단계가 아니다. 기존 POST/WebSocket 상태 판정은 변경하지 않는다.
+
+검증: `tests/AssistantPendingText.test.tsx` 7개 테스트로 첫 문구·전체 순환·독립 점 타이밍·timer cleanup·StrictMode·접근성·영어 전환을 확인했다. `node tests/browser/responsive-workbench.cjs 320 pending` 및 `1366 pending`으로 실제 말풍선의 점 너비/텍스트 위치 고정, 긴 문구 줄바꿈, fade/reduced-motion과 대기 종료/재시작을 확인했다. 로컬 fixture 검증이며 서버 메시지 이벤트 계약은 수정하지 않았다.
+
+### 세션과 메시지 흐름
+
 - Actor: verified PFM 사용자
 - Entry point: `/simulation2?session={sessionId}` 또는 새 session dialog
 - Preconditions: 보호 route 통과
@@ -544,6 +554,8 @@ EmailJS 설정·SDK 호출·provider 실패 매핑은 전용 client 경계에 �
 9. 진행 중에는 target DOM bounds를 전체 화면 Dialog 내부 tutorial 작업영역에 clamp한 네 방향 dim layer와 focus frame을 표시하고 현재 target만 pointer 입력을 받는다. 안내 카드는 target 반대 영역에 배치하며 단계별 목적, 실제 동작과 주의점을 함께 설명한다. 카드 폭은 기존의 1.4배인 기본 546px·720px 이하 490px을 상한으로 사용하고, 높이는 콘텐츠에 따른 자동 높이를 사용한다. 화면보다 커지면 viewport 여백 안으로 제한하고 내부 스크롤한다. 본문·상세·주의·클릭 안내는 각각 14px·13px·12px·13px이며 회색 설명은 진한 회색으로 표시한다.
 10. 사용자는 헤더의 `튜토리얼 종료`, Dialog close 또는 완료 화면의 `마치기`로 언제든 닫을 수 있다. 다시 열거나 `다시 연습`을 선택하면 단계와 모든 mock 상태를 처음부터 초기화한다. `prefers-reduced-motion` 환경에서는 spotlight와 안내 진입 애니메이션을 제거한다.
 
+반응형 회귀 보완: fullscreen marker로 공통 Dialog의 최대 높이/여백 규칙을 제외하고 visual viewport 전체를 사용한다. 안내 카드의 최대 높이는 target 반대편의 실제 공간만 사용한다. Mock surface도 실제 mobile tab presentation을 전달받으며 해당 presentation에서는 옵션 단계가 파라미터 탭으로 전환된다. Timeline 연습 후에는 mock 작업영역에만 `pfm-open-analysis`를 전달하여 compact 서랍 안의 분석 버튼을 드러낸다. 저장된 패널 상태와 모바일 도움말 메뉴의 기존 진입 정책은 변경하지 않는다.
+
 - Validation: 현재 단계 target과 click target의 일치 여부를 component에서 확인하고, spotlight 측정 결과는 전체 화면 Dialog 내부 tutorial 작업영역의 padding 안으로 제한한다.
 - Empty/error state: 외부 데이터가 없으므로 별도 loading/error state가 없다.
 - Side effects: 최초 안내에서 versioned `localStorage` prompt 상태와 dialog-local React state, 재사용한 production layout의 비영속 disclosure state만 변경. API, 인증, 실제 workflow, `sessionStorage`, IndexedDB와 VTK cache 변경 없음.
@@ -586,11 +598,11 @@ Desktop popup이 열린 상태에서 Mobile로 전환하면 기존 popup의 visi
 1. Desktop top tab은 simulation 이름·현재 화면·Workspace·Context·More로 구성한 compact top bar와 safe-area 반영 bottom navigation으로 바뀐다. Bottom navigation은 Chat·Parameters·실행·컴퓨팅 자원과 설정을 각각 독립 item으로 표시하며, 설정은 primary workflow tab을 변경하지 않는 별도 작업영역 page다. Mobile More sheet에는 설정 action과 `시트` 진입을 중복 표시하지 않고 `새로고침`과 권한이 있는 사용자의 `피드백` 보조 action만 제공한다.
 2. Workspace와 현재 탭의 우측 Context는 같은 content instance를 유지한 채 bottom sheet로 열리고 backdrop 또는 닫기 action으로 접힌다.
 3. Chat과 Parameters는 Mobile에서 각각 전체 main stage를 사용하는 별도 탭이다. Parameters 탭은 현재 section button과 section 목록 bottom sheet를 사용하며 form은 전체 가용 폭 안에서 한 열로 흐른다. 두 탭은 같은 workflow와 parameter draft를 공유하고 방문 뒤 mount 상태를 유지하며, Desktop으로 복귀하면 Parameters 선택은 Chat / Parameters 통합 탭으로 전환된다.
-4. Run viewer의 두 행 toolbar는 첫 행에 field, refresh와 More를 기본 노출하고 둘째 행에 현재 timestep, 직접 timestep 숫자 입력/이동과 이전/다음을 항상 표시한다. Fit/reset과 표현·배경·2D lock·PNG는 More를 펼쳤을 때 첫 행의 가로 control group에 표시한다. Mobile에서는 timestep/물리시간 slider, fullscreen action과 timestep 재생 기능을 표시하거나 mount하지 않는다.
+4. Run viewer의 두 compact 행 toolbar는 첫 행에 재생·설정·field·refresh와 More를 노출하고 둘째 행에 현재 timestep, 직접 timestep 숫자 입력/이동과 이전/다음을 표시한다. Fit/reset과 표현·배경·2D lock·PNG는 More를 펼쳤을 때 첫 행의 가로 control group에 표시한다. Mobile에서는 본문 timestep/물리시간 slider와 fullscreen action 대신 직접 이동을 사용한다. 재생 모달은 Mobile에서도 제공하며 제한된 높이의 controls와 가변 timeline, 남은 canvas 영역을 사용한다.
 5. Node Monitoring의 wide CPU table은 동일 DTO를 사용하는 node list로 바뀌며 CPU progress, available/usable core와 load average를 표시한다. Desktop과 Mobile 모두 목록은 최상위 탭 본문 안에서 스크롤하며 navigation 위치는 바뀌지 않는다. 다른 탭을 방문하고 돌아와도 기존 목록 scroll 위치를 유지한다.
 6. Mobile Help는 기능 설명만 렌더링한다. Desktop tutorial component와 state는 mobile tree에서 생성하지 않는다.
 
-- Validation: 360/390/430px에서 horizontal overflow가 없어야 하고 bottom navigation은 workbench 하단에 맞아야 한다. 1440px 이상에서는 기존 top navigation, side rail, table, viewer toolbar와 tutorial 진입을 유지한다.
+- Validation: [반응형 UI 명세](responsive-ui.md)의 320px~1920px 11개 viewport에서 실제 component/VTK fixture를 검증한다. Bottom navigation의 icon/label은 서로 겹치지 않는 동일 기준선을 사용하며, 실행 상태 점만 독립 위치에 둔다. 공개 페이지/서버 계약은 변경하지 않는다.
 - Side effects: media query에 따른 presentation 교체만 수행하며 API, workflow, cache와 browser setting 값을 변경하지 않는다.
 - Persistence: 없음.
 

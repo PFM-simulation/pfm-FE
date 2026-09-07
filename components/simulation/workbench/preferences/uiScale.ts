@@ -1,4 +1,5 @@
 import type { UIPreferences } from './uiPreferences';
+import { getResponsiveLayout } from './responsiveLayout';
 
 export interface UIViewport {
   width: number;
@@ -7,6 +8,7 @@ export interface UIViewport {
   availableHeight: number;
   devicePixelRatio: number;
   coarsePointer: boolean;
+  offsetTop?: number;
 }
 
 const AUTO_SCALE_POINTS = [
@@ -44,11 +46,16 @@ export function getEffectiveUIScale(preferences: UIPreferences, viewport: UIView
 /** Pure token mapping keeps scale (size) separate from density (spacing). */
 export function createUITokens(preferences: UIPreferences, viewport: UIViewport): Record<string, string> {
   const scale = getEffectiveUIScale(preferences, viewport);
+  const layout = getResponsiveLayout(Math.min(viewport.width, viewport.availableWidth || viewport.width), Math.min(viewport.height, viewport.availableHeight || viewport.height));
+  const compact = layout !== 'desktop';
+  const phone = layout === 'small-mobile' || layout === 'mobile' || layout === 'large-mobile';
   const density = { compact: 0.8, default: 1, comfortable: 1.2 }[preferences.density];
   const fontSize = preferences.uiFontSize * (preferences.largerText ? 1.15 : 1);
-  const target = viewport.coarsePointer || preferences.largeControls ? 44 : 32;
+  const target = viewport.coarsePointer || preferences.largeControls ? 44 : compact ? 40 : 32;
   // Keep fractional CSS pixels: rounding/fixed font floors distorted width-to-height ratios.
-  const controlHeight = Math.max(target, 40 * scale);
+  // Hit regions are separate from the visible button surface.
+  const controlHeight = Math.max(preferences.largeControls ? 40 : 28, (compact ? 34 : 40) * scale);
+  const inputHeight = Math.max(preferences.largeControls ? 40 : 34, (phone ? 36 : compact ? 38 : 40) * scale);
   const renderedFontSize = Math.max(11, fontSize * scale);
   const smallFontSize = Math.max(10, (fontSize - 2) * scale);
   const fontStacks = {
@@ -63,15 +70,27 @@ export function createUITokens(preferences: UIPreferences, viewport: UIViewport)
     '--ui-scale': String(scale), '--ui-density': String(density),
     '--ui-text-factor': String(fontSize / 14), '--font-size-ui': `${renderedFontSize}px`,
     '--font-size-small': `${smallFontSize}px`,
+    '--font-size-control': `${Math.max(12, renderedFontSize - (compact ? scale : 0))}px`,
+    '--font-size-title': `${renderedFontSize + 2 * scale}px`,
+    '--font-size-section': `${renderedFontSize + scale}px`,
+    '--control-height-compact': `${Math.max(28, (compact ? 30 : 36) * scale)}px`,
+    '--page-gutter': `${(phone ? 10 : compact ? 12 : 16) * scale}px`,
+    '--card-padding': `${(compact ? 10 : 16) * scale * density}px`,
+    '--section-spacing': `${(compact ? 14 : 24) * scale * density}px`,
+    '--avatar-size': `${(phone ? 28 : 32) * scale}px`,
+    '--ui-bottom-navigation-height': phone
+      ? preferences.forceLabels ? `max(62px, calc(${controlHeight}px + 18px), calc(${preferences.iconSize * scale}px + 32px))`
+        : `calc(max(44px, ${preferences.tabSize === 'tall' ? 48 * scale : 36 * scale}px, ${controlHeight}px, ${preferences.iconSize * scale}px) + 4px)`
+      : '0px',
     '--control-height': `${controlHeight}px`, '--button-height': `${controlHeight}px`,
-    '--input-height': `${controlHeight}px`, '--select-height': `${controlHeight}px`, '--click-target': `${target}px`,
-    '--toolbar-button-size': `${controlHeight}px`, '--header-height': `${Math.max(controlHeight, 48 * scale)}px`,
-    '--menu-item-height': `${Math.max(target, 36 * scale)}px`,
+    '--input-height': `${inputHeight}px`, '--select-height': `${inputHeight}px`, '--click-target': `${target}px`,
+    '--toolbar-button-size': `${controlHeight}px`, '--header-height': `${Math.max(controlHeight, (preferences.headerCompact || compact ? 40 : 48) * scale)}px`,
+    '--menu-item-height': `${Math.max(32, (compact ? 34 : 36) * scale)}px`,
     '--icon-size': `${preferences.iconSize * scale}px`,
-    '--tab-height': `${Math.max(controlHeight, (preferences.tabSize === 'tall' ? 48 : 40) * scale)}px`,
-    '--sidebar-item-height': `${Math.max(target, 36 * scale)}px`,
-    '--spacing-xs': `${4 * scale * density}px`, '--spacing-sm': `${8 * scale * density}px`,
-    '--spacing-md': `${16 * scale * density}px`, '--spacing-lg': `${24 * scale * density}px`,
+    '--tab-height': `${Math.max(controlHeight, (preferences.tabSize === 'tall' ? 48 : compact ? 36 : 40) * scale)}px`,
+    '--sidebar-item-height': `${Math.max(32, 36 * scale)}px`,
+    '--spacing-xs': `${(compact ? 3 : 4) * scale * density}px`, '--spacing-sm': `${(compact ? 6 : 8) * scale * density}px`,
+    '--spacing-md': `${(compact ? 10 : 16) * scale * density}px`, '--spacing-lg': `${(compact ? 14 : 24) * scale * density}px`,
     '--pfm-control-height': `${controlHeight}px`, '--pfm-touch-target': `${Math.max(44, controlHeight)}px`,
     '--pfm-font-sans': fontStacks[preferences.uiFont], '--ui-font': fontStacks[preferences.uiFont],
     '--ui-mono-font': monoStacks[preferences.monoFont], '--ui-mono-size': `${Math.max(10, preferences.monoFontSize * scale)}px`,
