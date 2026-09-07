@@ -7249,6 +7249,9 @@ export function Simulation2Page({
             isSaveParametersPending={isParameterEditorBusy}
             saveParametersBlockedReason={parameterSaveActionBlockedReason}
             onSaveParameters={handleSaveParameters}
+            onConfirmAllParameters={() => handleConfirmParameterReview([...reviewRequiredParameterInputNames])}
+            reviewParameterCount={reviewRequiredParameterInputNames.size}
+            isConfirmParametersDisabled={isParameterEditorBusy || Boolean(parameterReviewPendingInputName)}
             onCreateManualDraft={handleCreateManualDraft}
             onImportInputPayloadFile={handleImportSimulationInputFile}
             onShowChat={() => setWorkbenchTab('chat')}

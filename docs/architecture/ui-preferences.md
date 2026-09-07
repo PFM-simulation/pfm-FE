@@ -2,6 +2,8 @@
 
 ## 범위와 소유권
 
+파라미터 작업면의 하단 고정 액션 영역에는 `전체 파라미터 컨펌 (검토 대상 개수)`을 `파라미터 저장` 바로 왼쪽에 둔다. 편집기 본문에는 전체 컨펌을 중복 표시하지 않는다. 섹션 컨펌은 해당 섹션에 유지하며 전체 컨펌 대상·mutation 잠금·API 계약은 기존과 동일하다. 모바일도 두 버튼의 좌우 순서를 유지한다.
+
 UI 설정은 `/simulation2` IDE 전용 브라우저 개인화 상태다. 홍보용 페이지와 그 외 경로에는 적용하지 않는다. Simulation parameter, request payload, API, Solver,
 TDB, 연구 데이터, VTK scalar/colormap, geometry sampling, framebuffer 및 cache 처리 계약을 변경하지 않는다.
 기존 VTK 옵션 7개는 환경설정의 `시각화 설정` 카테고리에서 제공하며 UI import/export/reset 대상에 포함하지 않는다. `VtkOptimizationSettingsPanel`은 톱니바퀴 버튼을 유지하되 동일한 `WorkbenchSettingsDialog`를 해당 카테고리로 바로 연다. 모바일도 상세 화면부터 표시한다. `VisualizationSettings`는 기존 설정 controller를 사용하고 `VtkOptimizationSettingsFields`는 기존 capability 제약과 변경 callback을 재사용한다. 별도 저장 키나 API 변경은 없다. 튜토리얼 진입점은 전달받은 mock 설정 callback을 유지한다.

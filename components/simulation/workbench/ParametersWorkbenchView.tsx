@@ -4,6 +4,7 @@ import { useRef, type ReactNode } from 'react';
 import { usePersistentWorkbenchDisclosure } from './usePersistentWorkbenchDisclosure';
 import { WORKBENCH_DISCLOSURE_KEYS } from './workbenchPreferencesStorage';
 import {
+  CheckCircle2,
   FileUp,
   Loader2,
   MessageSquareText,
@@ -30,6 +31,9 @@ interface ParametersWorkbenchViewProps {
   isSaveParametersPending: boolean;
   saveParametersBlockedReason?: string;
   onSaveParameters: () => void | Promise<void>;
+  onConfirmAllParameters?: () => void | Promise<void>;
+  reviewParameterCount?: number;
+  isConfirmParametersDisabled?: boolean;
   onCreateManualDraft: () => void | Promise<void>;
   onImportInputPayloadFile: (file: File) => void | Promise<void>;
   onShowChat: () => void;
@@ -46,11 +50,14 @@ export function ParametersWorkbenchView({
   isSaveParametersPending,
   saveParametersBlockedReason,
   onSaveParameters,
+  onConfirmAllParameters,
+  reviewParameterCount = 0,
+  isConfirmParametersDisabled = false,
   onCreateManualDraft,
   onImportInputPayloadFile,
   onShowChat,
 }: ParametersWorkbenchViewProps) {
-  const { t } = useOptionalLanguage();
+  const { t, language } = useOptionalLanguage();
   const inputPayloadFileRef = useRef<HTMLInputElement>(null);
   const [isParameterNavigationExpanded, setIsParameterNavigationExpanded] = usePersistentWorkbenchDisclosure(
     WORKBENCH_DISCLOSURE_KEYS.parameterNavigation, true, layoutPersistenceEnabled,
@@ -151,6 +158,14 @@ export function ParametersWorkbenchView({
               )}
             </div>
             <div className="flex w-full items-center gap-2 sm:w-auto">
+              {onConfirmAllParameters && <Button type="button" variant="outline"
+                className="min-h-11 min-w-0 flex-1 whitespace-normal px-2 text-xs sm:flex-none sm:px-4 sm:text-sm"
+                disabled={isLoading || isConfirmParametersDisabled || reviewParameterCount === 0}
+                title={language === 'ko' ? '서버에 저장된 검토 대상을 확인합니다. 미저장 값은 저장하지 않습니다.' : 'Confirms saved parameters. Unsaved edits are not saved.'}
+                onClick={() => void onConfirmAllParameters()}>
+                <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {language === 'ko' ? '전체 파라미터 컨펌' : 'Confirm all parameters'} ({reviewParameterCount})
+              </Button>}
               <Button
                 type="button"
                 className="min-h-11 flex-1 shrink-0 px-5 font-semibold sm:flex-none"
