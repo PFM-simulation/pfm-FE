@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 import {
-  FLOATING_CHAT_BUTTON_SIZE as BUTTON_SIZE,
+  getFloatingChatButtonSize,
   FLOATING_CHAT_VIEWPORT_GAP as VIEWPORT_GAP,
   useFloatingChatResize,
   type FloatingChatViewport,
@@ -54,6 +54,7 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 function getDefaultPosition(viewport: FloatingChatViewport): Point {
+  const BUTTON_SIZE = getFloatingChatButtonSize(viewport);
   return {
     x: viewport.left + Math.max(VIEWPORT_GAP, viewport.width - BUTTON_SIZE - VIEWPORT_GAP),
     y: viewport.top + Math.max(VIEWPORT_GAP, viewport.height - BUTTON_SIZE - VIEWPORT_GAP),
@@ -61,6 +62,7 @@ function getDefaultPosition(viewport: FloatingChatViewport): Point {
 }
 
 function clampPosition(position: Point, viewport: FloatingChatViewport): Point {
+  const BUTTON_SIZE = getFloatingChatButtonSize(viewport);
   return {
     x: clamp(position.x, viewport.left + VIEWPORT_GAP, viewport.left + viewport.width - BUTTON_SIZE - VIEWPORT_GAP),
     y: clamp(position.y, viewport.top + VIEWPORT_GAP, viewport.top + viewport.height - BUTTON_SIZE - VIEWPORT_GAP),
@@ -76,6 +78,7 @@ export function FloatingChatPopup({
 }: FloatingChatPopupProps) {
   const { t } = useOptionalLanguage();
   const [viewport, setViewport] = useState<FloatingChatViewport | null>(null);
+  const BUTTON_SIZE = viewport ? getFloatingChatButtonSize(viewport) : 44;
   const [position, setPosition] = useState<Point | null>(null);
   const popupId = useId();
   const resizeHintId = useId();
@@ -296,7 +299,7 @@ export function FloatingChatPopup({
         aria-describedby="pfm-floating-chat-move-hint"
         title={t('simulation2.chat.floatingMoveHint')}
       >
-        <Bot style={{ width: 32, height: 32 }} aria-hidden="true" />
+        <Bot style={{ width: Math.round(BUTTON_SIZE * 4 / 9), height: Math.round(BUTTON_SIZE * 4 / 9) }} aria-hidden="true" />
         <span id="pfm-floating-chat-move-hint" className="sr-only">
           {t('simulation2.chat.floatingMoveHint')}
         </span>

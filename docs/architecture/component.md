@@ -2,6 +2,8 @@
 
 ## 목적
 
+채팅 팝업 trigger는 visual viewport 너비의 4.5%와 높이의 7.5% 중 작은 값을 기준으로 지름을 44–72px로 제한한다. 아이콘도 비례 축소하며 원형을 유지한다. 버튼 배치·드래그 경계·팝업 anchor는 동일한 크기 계산을 공유하여 저해상도, 창 크기 변경, 브라우저 확대에서도 위치가 어긋나지 않도록 한다.
+
 시각화의 Desktop 우측 ContextPanel 기본 너비는 리사이즈 핸들 8px을 제외한 작업영역의 25%로 설정하여 메인 화면과 3:1 비율을 유지한다. 기본 상태에서는 창 크기 변경에도 비율을 유지하며, 사용자가 저장한 패널 너비나 별도로 설정한 너비가 있으면 해당 값을 우선한다. Compact/Mobile의 기존 서랍형 패널과 최소 너비 제한은 유지한다.
 
 화면, feature orchestration, 상태, API DTO와 외부 transport가 섞이지 않도록 현재 코드의 소유 경계를 정의한다. 여기서 component는 React UI 단위, module은 hook/store/API adapter/pure helper를 모두 포함한다.
