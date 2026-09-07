@@ -15,23 +15,6 @@
 }
 
 @media (pointer: coarse) {
-  .pfm-vtk-tool-surface button,
-  .pfm-vtk-tool-surface [role='tab'],
-  .pfm-vtk-tool-surface [role='combobox'],
-  .pfm-vtk-tool-surface input:not([type='color']) {
-    min-height: var(--pfm-touch-target, 44px);
-  }
-
-  .pfm-vtk-tool-surface button,
-  .pfm-vtk-tool-surface [role='tab'],
-  .pfm-vtk-tool-surface input[type='color'] {
-    min-width: var(--pfm-touch-target, 44px);
-  }
-
-  .pfm-vtk-tool-surface input[type='color'] {
-    min-height: var(--pfm-touch-target, 44px);
-  }
-
   .pfm-vtk-tool-surface [role='slider'] {
     position: relative;
     min-width: var(--pfm-touch-target, 44px);

@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/dialog';
 
 import type { WorkbenchTab } from './types';
+import { useMobileWorkbenchPresentation } from './useMobileWorkbenchPresentation';
 import { WorkbenchTutorialMockSurface } from './WorkbenchTutorialMockSurface';
 import {
   WorkbenchTutorialSpotlight,
@@ -40,6 +41,7 @@ export function WorkbenchTutorialDialog({
   onOpenChange,
 }: WorkbenchTutorialDialogProps) {
   const { t } = useOptionalLanguage();
+  const mobile = useMobileWorkbenchPresentation();
   const [stepIndex, setStepIndex] = useState(0);
   const [activeTab, setActiveTab] = useState<WorkbenchTab>('chat');
   const [chatInput, setChatInput] = useState(() => t('simulation2.help.tutorial.mockLlmPrompt'));
@@ -52,6 +54,10 @@ export function WorkbenchTutorialDialog({
   const isComplete = currentStep.target === null;
   const progressPercent = Math.round(((stepIndex + 1) / WORKBENCH_TUTORIAL_STEPS.length) * 100);
   const spotlightLayout = useTutorialSpotlightLayout(currentStep.target);
+
+  useEffect(() => {
+    if (currentStep.target === 'parameterToggle') setActiveTab(mobile ? 'parameters' : 'chat');
+  }, [currentStep.target, mobile]);
 
   const resetTutorial = () => {
     setStepIndex(0);
@@ -111,7 +117,7 @@ export function WorkbenchTutorialDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={styles.dialogContent} data-testid="pfm-mock-tutorial">
+      <DialogContent className={styles.dialogContent} data-ui-dialog-layout="fullscreen" data-testid="pfm-mock-tutorial">
         <div className={styles.dialogHeader}>
           <DialogHeader className="min-w-0 space-y-0 text-left">
             <DialogTitle className="truncate text-base">{t('simulation2.help.tutorial.title')}</DialogTitle>
@@ -157,6 +163,7 @@ export function WorkbenchTutorialDialog({
             : <div className={styles.completeShield} />}
 
           <aside
+            style={{ maxHeight: spotlightLayout.guideMaxHeight }}
             className={joinClassNames(
               styles.guideCard,
               spotlightLayout.guideHorizontalClassName,

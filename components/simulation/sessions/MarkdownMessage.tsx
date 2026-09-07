@@ -19,7 +19,7 @@ interface MarkdownMessageProps {
 // 챗 버블에 맞춘 prose 스타일: stock prose 마진 축소, bg-muted 위 코드블록 대비 확보,
 // 긴 URL/표/display 수식 오버플로 처리.
 const PROSE_CLASSES =
-  'prose prose-sm dark:prose-invert min-w-0 max-w-full text-sm max-md:text-xs break-words ' +
+  'prose prose-sm dark:prose-invert min-w-0 max-w-full text-sm [overflow-wrap:anywhere] ' +
   'prose-p:my-1 prose-headings:my-2 prose-pre:my-2 prose-ul:my-1 prose-ol:my-1 ' +
   'prose-li:my-0.5 prose-blockquote:my-2 prose-hr:my-3 prose-table:my-2 ' +
   'prose-pre:bg-background/60 prose-pre:border prose-pre:text-foreground ' +
@@ -76,7 +76,7 @@ const markdownComponents: Components = {
     void node;
 
     return (
-      <pre {...props} className={cn('overflow-x-auto', className)}>
+      <pre {...props} className={cn('min-w-0 max-w-full overflow-x-auto whitespace-pre', className)}>
         {children}
       </pre>
     );

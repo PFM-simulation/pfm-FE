@@ -21,9 +21,12 @@ export function GlobalUITooltip({ enabled, delay }: { enabled: boolean; delay: n
     let timer: ReturnType<typeof setTimeout> | undefined;
     let target: HTMLElement | null = null;
     let previousDescription: string | null = null;
+    let previousTitle: string | null = null;
     const hide = () => {
       clearTimeout(timer);
       if (target) {
+        // React may have supplied a newer status while hovered; never replace it with our snapshot.
+        if (previousTitle !== null && !target.hasAttribute('title')) target.setAttribute('title', previousTitle);
         if (previousDescription === null) target.removeAttribute('aria-describedby');
         else target.setAttribute('aria-describedby', previousDescription);
       }
@@ -31,16 +34,20 @@ export function GlobalUITooltip({ enabled, delay }: { enabled: boolean; delay: n
       setPosition(null);
     };
     const show = (event: Event) => {
-      if (!enabled || !(event.target instanceof Element)) return;
+      if (!(event.target instanceof Element)) return;
       if (typeof PointerEvent !== 'undefined' && event instanceof PointerEvent && event.pointerType === 'touch') return;
-      const nextTarget = event.target.closest<HTMLElement>('[data-ui-tooltip]');
+      const nextTarget = event.target.closest<HTMLElement>('[data-ui-tooltip], [title]');
       if (!nextTarget || nextTarget === target) return;
       hide();
       target = nextTarget;
       previousDescription = target.getAttribute('aria-describedby');
+      previousTitle = target.getAttribute('title');
+      // Native title tooltips ignore our enabled/delay settings. Restore on leave/cleanup.
+      if (previousTitle !== null) target.removeAttribute('title');
+      if (!enabled) return;
       timer = setTimeout(() => {
         if (!target?.isConnected) return;
-        const label = target.dataset.uiTooltip;
+        const label = target.dataset.uiTooltip ?? target.getAttribute('title') ?? previousTitle;
         if (!label) return;
         const bounds = target.getBoundingClientRect();
         target.setAttribute('aria-describedby', [previousDescription, tooltipId].filter(Boolean).join(' '));

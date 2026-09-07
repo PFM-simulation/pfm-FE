@@ -3,16 +3,16 @@
 }
 
 .parameterBody {
-  padding: 0.875rem 1rem 1.25rem;
+  padding: var(--card-padding, 14px);
 }
 
 .sectionHeader {
   display: flex;
-  min-height: 2.75rem;
+  min-height: var(--control-height, 36px);
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.625rem 1rem;
+  padding: var(--spacing-sm, 10px) var(--card-padding, 16px);
   color: hsl(var(--primary-foreground, 0 0% 100%));
   background: var(--pfm-primary, #1d4ed8);
 }
@@ -36,7 +36,7 @@
 }
 
 .sectionContent {
-  padding: 0.875rem;
+  padding: var(--card-padding, 14px);
   color: var(--pfm-text, #132238);
   background: var(--pfm-surface, #fff);
 }
@@ -127,8 +127,8 @@
   margin-top: 0.125rem;
   overflow: hidden;
   color: var(--pfm-text-muted, #94a3b8);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.625rem;
+  font-family: var(--ui-mono-font, ui-monospace, monospace);
+  font-size: var(--ui-mono-size, 0.625rem);
   line-height: 1rem;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -333,18 +333,6 @@
   .listParameterIdentity {
     width: min(100%, max(10.5rem, var(--parameter-list-label-width)));
     flex: 0 0 min(100%, max(10.5rem, var(--parameter-list-label-width)));
-  }
-}
-
-@media (max-width: 639px) {
-  .parameterBody {
-    padding: 0.75rem;
-  }
-
-  .sectionHeader,
-  .sectionContent {
-    padding-right: 0.75rem;
-    padding-left: 0.75rem;
   }
 }
 

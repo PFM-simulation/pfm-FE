@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { DEFAULT_UI_PREFERENCES, isUIPreferenceValue, type UIPreferences } from './preferences/uiPreferences';
 import type { UIPreferenceExport } from './preferences/uiPreferenceTransfer';
+import { resetWorkbenchPanelWidths, writeWorkbenchSize, WORKBENCH_PANEL_WIDTHS_CHANGED } from './workbenchLayoutStorage';
 
 import type { WorkbenchShortcutAction } from './workbenchShortcuts';
 import type {
@@ -80,6 +81,10 @@ export function useWorkbenchSettingsState(): WorkbenchSettingsController {
 
   const setUIPreference = useCallback(<Key extends keyof UIPreferences>(key: Key, value: UIPreferences[Key]) => {
     if (!isUIPreferenceValue(key, value)) return;
+    if (key === 'sidebarWidth' || key === 'rightPanelWidth') {
+      writeWorkbenchSize(key === 'sidebarWidth' ? 'sidebarWidth' : 'contextWidth', value as number);
+      window.dispatchEvent(new Event(WORKBENCH_PANEL_WIDTHS_CHANGED));
+    }
     updateSettings(current => ({ ...current, uiPreferences: { ...current.uiPreferences, [key]: value } }));
   }, [updateSettings]);
 
@@ -89,11 +94,15 @@ export function useWorkbenchSettingsState(): WorkbenchSettingsController {
   }, [updateSettings]);
 
   const resetUIPreferences = useCallback(() => {
+    resetWorkbenchPanelWidths();
     updateSettings(current => ({ ...current, uiPreferences: { ...DEFAULT_UI_PREFERENCES },
       keyboardShortcutsEnabled: true, shortcutBindings: { ...DEFAULT_WORKBENCH_SETTINGS.shortcutBindings } }));
   }, [updateSettings]);
 
   const importUIPreferences = useCallback((preferences: UIPreferenceExport) => {
+    writeWorkbenchSize('sidebarWidth', preferences.ui.sidebarWidth);
+    writeWorkbenchSize('contextWidth', preferences.ui.rightPanelWidth);
+    window.dispatchEvent(new Event(WORKBENCH_PANEL_WIDTHS_CHANGED));
     updateSettings(current => ({ ...current, uiPreferences: { ...preferences.ui },
       keyboardShortcutsEnabled: preferences.keyboardShortcutsEnabled,
       shortcutBindings: { ...preferences.shortcutBindings } }));

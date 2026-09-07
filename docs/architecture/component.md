@@ -2,6 +2,8 @@
 
 ## 목적
 
+시뮬레이션 설정의 의도·적용 범위·점검 결과는 [UI 설정 명세](ui-settings.md)를 따른다. `UIPreferencesProvider`는 IDE 전용 토큰을 제공하고, 실행 목록의 텍스트는 rem을 사용해 배율/글자 크기에 반응한다. 패널 너비의 명시적 변경·가져오기·초기화는 `workbenchLayoutStorage`의 전용 이벤트로 전달하여 이전 드래그 override에 가려지지 않는다.
+
 채팅 팝업 trigger는 visual viewport 너비의 4.5%와 높이의 7.5% 중 작은 값을 기준으로 지름을 44–72px로 제한한다. 아이콘도 비례 축소하며 원형을 유지한다. 버튼 배치·드래그 경계·팝업 anchor는 동일한 크기 계산을 공유하여 저해상도, 창 크기 변경, 브라우저 확대에서도 위치가 어긋나지 않도록 한다.
 
 시각화의 Desktop 우측 ContextPanel 기본 너비는 리사이즈 핸들 8px을 제외한 작업영역의 25%로 설정하여 메인 화면과 3:1 비율을 유지한다. 기본 상태에서는 창 크기 변경에도 비율을 유지하며, 사용자가 저장한 패널 너비나 별도로 설정한 너비가 있으면 해당 값을 우선한다. Compact/Mobile의 기존 서랍형 패널과 최소 너비 제한은 유지한다.
@@ -28,8 +30,12 @@
 `WorkbenchRunControls.tsx`는 page가 전달한 실행 가능 여부·차단 사유·진행 상태와 callback을 표시한다.
 자동 실행/수동 MPI의 판단과 Job 취소 lifecycle은 기존 page/feature 경계에 남는다.
 Mobile에서는 로그·중단·실행을 하나의 action row에 표시하고, Desktop은 상태 문구와 label을 유지한다.
-`ChatPanel.module.css`, `VtkViewerToolbar.module.css`는 portrait/낮은 landscape의 compact 치수만 소유한다.
-세부 mobile 크기와 접근성 예외는 `ui-preferences.md`의 Mobile 작업 영역 우선 계약을 따른다.
+`preferences/responsiveLayout.ts`와 `uiScale.ts`는 viewport 분류와 density 토큰의 순수 계산을 소유한다.
+`ChatPanel.module.css`는 양쪽 avatar를 예약한 메시지 grid와 composer, `VtkViewerToolbar.module.css`는 가변 toolbar/timestep 배치를 소유한다.
+공통 primitive는 토큰을 소비하고 page별 무분별한 media query는 추가하지 않는다. 세부 정책·검증은 [반응형 UI 명세](responsive-ui.md)를 따른다.
+`useAnchoredPanelPosition`은 DOM anchor와 visual viewport 사이의 popup 위치만 계산한다. `VtkScalarBarSettingsPanel`은 해당 hook과 fullscreen/body portal을 사용하며 VTK 렌더러 상태를 소유하지 않는다.
+
+채팅의 `AssistantPendingText`는 기존 assistant 대기 말풍선 내부 표현만 담당한다. `useAssistantPendingAnimation`은 4초 문구 순환과 독립적인 450ms 점 순환을 소유하며 unmount 시 두 interval을 해제한다. `LanguageProvider`의 한·영 범용 문구를 사용하고 요청 종류나 실제 backend 진행 단계를 추론하지 않는다. 점은 3ch 영역을 예약하고 문구만 160ms fade-in한다. 스크린 리더에는 변하지 않는 pending 상태를 제공하며 모션 감소 시 fade를 끈다.
 
 ### 공통 UI
 

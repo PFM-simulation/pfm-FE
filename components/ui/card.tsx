@@ -22,7 +22,7 @@ const CardHeader = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn("flex flex-col space-y-1.5 p-4 md:p-6", className)}
+    className={cn("ui-card-header flex flex-col space-y-1.5 p-4 md:p-6", className)}
     {...props}
   />
 ))
@@ -35,7 +35,7 @@ const CardTitle = React.forwardRef<
   <h3
     ref={ref}
     className={cn(
-      "text-xl font-semibold leading-none tracking-tight md:text-2xl",
+      "ui-card-title text-xl font-semibold leading-none tracking-tight md:text-2xl",
       className
     )}
     {...props}
@@ -60,7 +60,7 @@ const CardContent = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement>
 >(({ className, ...props }, ref) => (
-  <div ref={ref} className={cn("p-4 md:p-6", className)} {...props} />
+  <div ref={ref} className={cn("ui-card-content p-4 md:p-6", className)} {...props} />
 ))
 CardContent.displayName = "CardContent"
 // --- ⬆️ 수정 완료 ⬆️ ---
@@ -71,7 +71,7 @@ const CardFooter = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn("flex items-center p-4 pt-0 md:p-6 md:pt-0", className)}
+    className={cn("ui-card-footer flex items-center p-4 pt-0 md:p-6 md:pt-0", className)}
     {...props}
   />
 ))

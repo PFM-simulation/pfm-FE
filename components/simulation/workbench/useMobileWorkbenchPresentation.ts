@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 
-export const MOBILE_WORKBENCH_MEDIA_QUERY = '(max-width: 767px), (max-width: 932px) and (max-height: 536px) and (orientation: landscape)';
+import { MOBILE_WORKBENCH_MEDIA_QUERY } from './preferences/responsiveLayout';
+export { MOBILE_WORKBENCH_MEDIA_QUERY } from './preferences/responsiveLayout';
 
 /**
  * Matches the phone presentation used by the workbench bottom navigation and

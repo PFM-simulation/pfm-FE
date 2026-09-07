@@ -180,7 +180,7 @@ export function SessionListCard({
         value={searchTerm}
         onChange={handleSearchTermChange}
         placeholder="세션 제목 검색"
-        className="h-10 rounded-[var(--pfm-radius-control,0.5rem)] border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f8fafc)] pl-9 pr-24 text-[13px] [@media(pointer:coarse)]:h-11"
+        className="h-10 rounded-[var(--pfm-radius-control,0.5rem)] border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f8fafc)] pl-9 pr-24 text-[0.8125rem] [@media(pointer:coarse)]:h-11"
         aria-label="세션 제목 검색"
       />
       <div className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5">

@@ -50,7 +50,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     const Comp = asChild ? Slot : "button"
     return (
       <Comp
-        className={cn(buttonVariants({ variant, size, className }), 'ui-button')}
+        className={cn(buttonVariants({ variant, size }), hasSimulationPreferences && 'relative', className, 'ui-button')}
         data-ui-size={size ?? 'default'}
         title={hasSimulationPreferences ? undefined : title}
         data-ui-tooltip={hasSimulationPreferences ? title : undefined}

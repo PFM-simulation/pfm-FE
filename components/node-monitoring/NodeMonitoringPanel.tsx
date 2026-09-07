@@ -135,7 +135,7 @@ function MobileNodeUsageItem({ node, locale }: { node: NodeCpuUsageItem; locale:
     : 0;
 
   return (
-    <article className="border-b border-border px-3 py-3 last:border-b-0">
+    <article className="min-w-0 border-b border-border p-[var(--card-padding,12px)] last:border-b-0">
       <div className="flex items-center justify-between gap-3">
         <strong className="min-w-0 truncate font-mono text-sm">{node.node}</strong>
         <Badge variant={getUsageBadgeVariant(node.cpuUsagePercent)} className="shrink-0 tabular-nums">
@@ -143,7 +143,7 @@ function MobileNodeUsageItem({ node, locale }: { node: NodeCpuUsageItem; locale:
         </Badge>
       </div>
       <Progress value={usageValue} className="mt-2 h-2" />
-      <div className="mt-2 flex items-center justify-between gap-3 text-xs text-muted-foreground">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <span>
           {formatInteger(node.availableCpuSlots, locale)} / {formatInteger(node.usableCpus, locale)} {t('nodeMonitoring.available')}
         </span>
@@ -178,9 +178,7 @@ export function NodeMonitoringSummaryPanel({
         : 'flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between'}>
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className={compact
-              ? 'text-base font-semibold tracking-tight'
-              : 'text-xl font-semibold tracking-tight'}>
+            <h2 className="text-[length:var(--font-size-title,18px)] font-semibold tracking-tight">
               {title ?? t('nodeMonitoring.title')}
             </h2>
             {healthStatus === 'unchecked' ? (

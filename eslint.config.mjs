@@ -18,6 +18,8 @@ const eslintConfig = [
     ],
   },
   ...compat.extends('next/core-web-vitals', 'next/typescript'),
+  // Standalone Node browser runners intentionally use the .cjs module format.
+  { files: ['tests/browser/*.cjs'], rules: { '@typescript-eslint/no-require-imports': 'off' } },
 ];
 
 export default eslintConfig;

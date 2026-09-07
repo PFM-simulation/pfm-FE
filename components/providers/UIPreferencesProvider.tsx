@@ -6,6 +6,7 @@ import { MotionConfig } from 'framer-motion';
 import { WorkbenchSettingsContext, useWorkbenchSettingsState } from '@/components/simulation/workbench/useWorkbenchSettings';
 import { createUITokens, getEffectiveUIScale, type UIViewport } from '@/components/simulation/workbench/preferences/uiScale';
 import { GlobalUITooltip } from '@/components/ui/GlobalUITooltip';
+import { getResponsiveLayout } from '@/components/simulation/workbench/preferences/responsiveLayout';
 
 const INITIAL_VIEWPORT: UIViewport = {
   width: 1440, height: 900, availableWidth: 1440, availableHeight: 900, devicePixelRatio: 1, coarsePointer: false,
@@ -40,6 +41,7 @@ export function UIPreferencesProvider({ children }: { children: ReactNode }) {
         width: window.innerWidth, height: window.innerHeight,
         availableWidth: window.visualViewport?.width ?? window.innerWidth,
         availableHeight: window.visualViewport?.height ?? window.innerHeight,
+        offsetTop: window.visualViewport?.offsetTop ?? 0,
         devicePixelRatio: window.devicePixelRatio || 1, coarsePointer: coarseQuery?.matches ?? false,
       });
       setSystemDark(darkQuery?.matches ?? false);
@@ -51,12 +53,14 @@ export function UIPreferencesProvider({ children }: { children: ReactNode }) {
     updateEnvironment();
     window.addEventListener('resize', scheduleUpdate);
     window.visualViewport?.addEventListener('resize', scheduleUpdate);
+    window.visualViewport?.addEventListener('scroll', scheduleUpdate);
     darkQuery?.addEventListener('change', scheduleUpdate);
     coarseQuery?.addEventListener('change', scheduleUpdate);
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener('resize', scheduleUpdate);
       window.visualViewport?.removeEventListener('resize', scheduleUpdate);
+      window.visualViewport?.removeEventListener('scroll', scheduleUpdate);
       darkQuery?.removeEventListener('change', scheduleUpdate);
       coarseQuery?.removeEventListener('change', scheduleUpdate);
     };
@@ -65,12 +69,12 @@ export function UIPreferencesProvider({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     if (!isSimulationPage || !controller.isReady) return;
     const root = document.documentElement;
-    const tokens = { ...createUITokens(preferences, viewport), '--ui-tooltip-delay': `${preferences.tooltipDelay}ms` };
+    const tokens = { ...createUITokens(preferences, viewport), '--ui-tooltip-delay': `${preferences.tooltipDelay}ms`, '--ui-viewport-height': `${viewport.availableHeight}px`, '--ui-viewport-top': `${viewport.offsetTop ?? 0}px` };
     const previousTokens = Object.keys(tokens).map(name => ({
       name, value: root.style.getPropertyValue(name), priority: root.style.getPropertyPriority(name),
     }));
     const attributes = ['uiPreferences', 'uiAccent', 'uiMotion', 'uiTooltips', 'uiContrast',
-      'uiFocus', 'uiLabels', 'uiForceLabels', 'uiHeaderCompact', 'uiBounds'];
+      'uiFocus', 'uiLabels', 'uiForceLabels', 'uiHeaderCompact', 'uiBounds', 'uiLargeControls', 'uiLayout'];
     const previousAttributes = attributes.map(name => [name, root.dataset[name]] as const);
     root.dataset.uiPreferences = 'true';
     root.dataset.uiAccent = preferences.accent;
@@ -82,6 +86,8 @@ export function UIPreferencesProvider({ children }: { children: ReactNode }) {
     root.dataset.uiForceLabels = String(preferences.forceLabels);
     root.dataset.uiHeaderCompact = String(preferences.headerCompact);
     root.dataset.uiBounds = String(preferences.layoutBounds);
+    root.dataset.uiLargeControls = String(preferences.largeControls);
+    root.dataset.uiLayout = getResponsiveLayout(viewport.width, viewport.availableHeight);
     const previousScale = root.style.getPropertyValue('--ui-scale');
     Object.entries(tokens).forEach(([name, value]) => root.style.setProperty(name, value));
     // Layout hooks use the same resolved scale without duplicating viewport calculations.
