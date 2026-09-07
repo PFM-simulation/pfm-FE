@@ -5,12 +5,13 @@ interface PreferenceSection {
   key: string;
   label: PreferenceLabel;
   fields: Array<keyof UIPreferences>;
-  extra?: 'language' | 'shortcuts' | 'transfer' | 'preview' | 'toast';
+  extra?: 'visualization' | 'language' | 'shortcuts' | 'transfer' | 'preview' | 'toast';
   keywords?: string[];
 }
 
 /** Visible sections reuse existing preferences; there are no placeholder controls. */
 export const PREFERENCE_SECTIONS: Record<PreferenceCategory, PreferenceSection[]> = {
+  visualization: [{ key: 'viewer', label: ['뷰어 설정', 'Viewer settings'], fields: [], extra: 'visualization', keywords: ['vtk', 'WebGL', 'WebGPU', '캐시', '압축', '해상도', '품질', 'cache', 'rendering'] }],
   general: [
     { key: 'language', label: ['표시 언어', 'Language'], fields: [], extra: 'language', keywords: ['language', '언어'] },
     { key: 'hints', label: ['사용 안내', 'Hints'], fields: ['tooltipsEnabled', 'tooltipDelay'] },
@@ -25,7 +26,7 @@ export const PREFERENCE_SECTIONS: Record<PreferenceCategory, PreferenceSection[]
     { key: 'navigation', label: ['탐색 영역', 'Navigation'], fields: ['headerCompact', 'tabSize', 'sidebarLabels'] },
   ],
   keyboard: [
-    { key: 'shortcuts', label: ['단축키', 'Shortcuts'], fields: [], extra: 'shortcuts', keywords: ['shortcut', 'binding', 'conflict', '단축키', '충돌', 'Alt'] },
+    { key: 'shortcuts', label: ['단축키', 'Shortcuts'], fields: [], extra: 'shortcuts', keywords: ['shortcut', 'binding', 'conflict', '단축키', '충돌', 'Alt', '로그', 'log', '채팅', 'chat', '분석', 'analysis', '프로브', '프로파일', 'UI'] },
     { key: 'mouse', label: ['마우스', 'Mouse'], fields: ['ctrlWheelZoom'] },
   ],
   notifications: [

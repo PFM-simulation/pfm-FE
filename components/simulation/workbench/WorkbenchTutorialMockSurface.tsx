@@ -514,6 +514,7 @@ export function WorkbenchTutorialMockSurface({
           <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
             <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
               <WorkbenchTabs
+                layoutPersistenceEnabled={false}
                 activeTab={activeTab}
                 isVisualizationFullscreen={isWorkbenchFullscreen}
                 simulationStatus={visualizationOpen ? 'completed' : 'draft'}
@@ -561,6 +562,7 @@ export function WorkbenchTutorialMockSurface({
                 )}
                 parameterView={(
                   <ParametersWorkbenchView
+                    layoutPersistenceEnabled={false}
                     parameterNavigation={({ collapsed, onCollapsedChange }) => (
                       <ParameterSectionTabs
                         sections={PARAMETER_SECTIONS.map(section => ({

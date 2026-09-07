@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { VtkOptimizationSettingsPanel } from '@/components/simulation/viewer/VtkOptimizationSettingsPanel';
@@ -37,5 +37,11 @@ describe('VtkOptimizationSettingsPanel trigger', () => {
     const trigger = screen.getByRole('button', { name: '뷰어 설정' });
     expect(trigger.querySelector('svg.lucide-settings')).toBeTruthy();
     expect(trigger.querySelector('svg.lucide-gauge')).toBeNull();
+    fireEvent.click(trigger);
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '시각화 설정' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '시각화 설정' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getAllByRole('combobox')).toHaveLength(7);
+    expect(document.querySelector('[data-mobile-detail="true"]')).toBeTruthy();
   });
 });

@@ -157,7 +157,7 @@ export function VtkScalarBarSettingsPanel({
         aria-expanded={isOpen}
         aria-haspopup="dialog"
         data-vtk-scalar-bar-settings-trigger="true"
-        className="pointer-events-auto absolute left-1/2 top-full z-40 mt-1 h-9 w-9 -translate-x-1/2 rounded-full border border-white/25 bg-slate-950/75 text-white shadow-md backdrop-blur hover:bg-slate-900 hover:text-white [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+        className="pointer-events-auto absolute left-full top-1/2 z-40 ml-1 h-9 w-9 -translate-y-1/2 rounded-full border border-white/25 bg-slate-950/75 text-white shadow-md backdrop-blur hover:bg-slate-900 hover:text-white [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
         onClick={() => setIsOpen(open => !open)}
       >
         <Settings2 className="h-4 w-4" aria-hidden="true" />

@@ -13,7 +13,7 @@
   justify-content: space-between;
   gap: 0.75rem;
   padding: 0.625rem 1rem;
-  color: #fff;
+  color: hsl(var(--primary-foreground, 0 0% 100%));
   background: var(--pfm-primary, #1d4ed8);
 }
 
@@ -30,14 +30,15 @@
 
 .sectionHeaderMeta {
   flex: 0 0 auto;
-  color: rgb(255 255 255 / 78%);
+  color: hsl(var(--primary-foreground, 0 0% 100%) / 78%);
   font-size: 0.6875rem;
   font-variant-numeric: tabular-nums;
 }
 
 .sectionContent {
   padding: 0.875rem;
-  background: #fff;
+  color: var(--pfm-text, #132238);
+  background: var(--pfm-surface, #fff);
 }
 
 .catalogParameterGrid {
@@ -293,7 +294,7 @@
 .periodicElementSelected {
   border-color: var(--pfm-primary, #07539a) !important;
   background: var(--pfm-primary, #07539a) !important;
-  color: #fff;
+  color: hsl(var(--primary-foreground, 0 0% 100%));
   box-shadow: 0 0 0 1px var(--pfm-primary, #07539a);
 }
 

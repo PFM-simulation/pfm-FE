@@ -1,6 +1,6 @@
 import type { UIPreferences } from './uiPreferences';
 
-export type PreferenceCategory = 'general' | 'appearance' | 'layout' | 'keyboard' | 'notifications' | 'accessibility' | 'advanced';
+export type PreferenceCategory = 'visualization' | 'general' | 'appearance' | 'layout' | 'keyboard' | 'notifications' | 'accessibility' | 'advanced';
 export type PreferenceLabel = readonly [korean: string, english: string];
 export interface PreferenceField {
   key: keyof UIPreferences;
@@ -10,6 +10,7 @@ export interface PreferenceField {
 }
 
 export const PREFERENCE_CATEGORIES: Array<{ key: PreferenceCategory; label: PreferenceLabel; description: PreferenceLabel }> = [
+  { key: 'visualization', label: ['시각화 설정', 'Visualization settings'], description: ['렌더링 품질, 해상도와 캐시', 'Rendering quality, resolution and cache'] },
   { key: 'general', label: ['일반', 'General'], description: ['언어와 사용 안내', 'Language and hints'] },
   { key: 'appearance', label: ['모양', 'Appearance'], description: ['테마, 배율, 글꼴과 여백', 'Theme, scale, fonts and spacing'] },
   { key: 'layout', label: ['레이아웃', 'Layout'], description: ['패널과 탐색 영역', 'Panels and navigation'] },

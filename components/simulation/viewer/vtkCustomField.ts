@@ -6,6 +6,7 @@ import type {
 export const CUSTOM_FIELD_SELECTION_PREFIX = 'custom-field:';
 
 type Token =
+  | { type: 'function'; name: 'sqrt' | 'abs' | 'log' | 'exp' }
   | { type: 'number'; value: number; raw: string }
   | { type: 'field'; raw: string; fieldName: string }
   | { type: 'operator'; value: '+' | '-' | '*' | '/' }
@@ -13,6 +14,7 @@ type Token =
   | { type: 'rightParen' };
 
 export type ExpressionNode =
+  | { type: 'function'; name: 'sqrt' | 'abs' | 'log' | 'exp'; value: ExpressionNode }
   | { type: 'number'; value: number }
   | { type: 'field'; fieldName: string }
   | { type: 'unary'; operator: '+' | '-'; value: ExpressionNode }
@@ -114,6 +116,10 @@ function tokenizeExpression(
       while (index < expression.length && isIdentifierPart(expression[index])) index += 1;
 
       const raw = expression.slice(start, index);
+      if (['sqrt', 'abs', 'log', 'exp'].includes(raw) && expression.slice(index).trimStart().startsWith('(')) {
+        tokens.push({ type: 'function', name: raw as 'sqrt' | 'abs' | 'log' | 'exp' });
+        continue;
+      }
       const fieldName = fieldLookup.get(raw.toLowerCase());
       if (!fieldName) {
         invalidFields.add(raw);
@@ -145,7 +151,7 @@ function canEndFactor(token: Token): boolean {
 }
 
 function canStartFactor(token: Token): boolean {
-  return token.type === 'field' || token.type === 'leftParen';
+  return token.type === 'field' || token.type === 'leftParen' || token.type === 'function';
 }
 
 function insertImplicitMultiplication(tokens: Token[]): Token[] {
@@ -232,6 +238,12 @@ class ExpressionParser {
 
     if (token.type === 'number') return { type: 'number', value: token.value };
     if (token.type === 'field') return { type: 'field', fieldName: token.fieldName };
+    if (token.type === 'function') {
+      if (this.consume()?.type !== 'leftParen') return null;
+      const value = this.parseExpression();
+      if (!value || this.consume()?.type !== 'rightParen') return null;
+      return { type: 'function', name: token.name, value };
+    }
     if (token.type === 'leftParen') {
       const expression = this.parseExpression();
       if (this.consume()?.type !== 'rightParen') return null;
@@ -245,7 +257,7 @@ class ExpressionParser {
 function collectReferencedFields(node: ExpressionNode, fields: string[] = []): string[] {
   if (node.type === 'field' && !fields.includes(node.fieldName)) {
     fields.push(node.fieldName);
-  } else if (node.type === 'unary') {
+  } else if (node.type === 'unary' || node.type === 'function') {
     collectReferencedFields(node.value, fields);
   } else if (node.type === 'binary') {
     collectReferencedFields(node.left, fields);
@@ -278,6 +290,7 @@ export function parseCustomFieldExpression(
   availableFields: string[],
 ): VtkCustomFieldParseResult {
   const trimmedExpression = expression.trim();
+  if (trimmedExpression.length > 512) return { ok: false, error: '수식은 512자 이하로 입력하세요.' };
   if (!trimmedExpression) {
     return { ok: false, error: '사용자 지정 field 수식을 입력하세요.' };
   }
@@ -339,6 +352,9 @@ function evaluateExpressionNode(
   if (node.type === 'unary') {
     const value = evaluateExpressionNode(node.value, valuesByField, pointIndex);
     return node.operator === '-' ? -value : value;
+  }
+  if (node.type === 'function') {
+    return Math[node.name](evaluateExpressionNode(node.value, valuesByField, pointIndex));
   }
 
   const left = evaluateExpressionNode(node.left, valuesByField, pointIndex);

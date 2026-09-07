@@ -1,14 +1,14 @@
-# UI Preferences와 전역 UI 크기
+# 시뮬레이션 UI Preferences
 
 ## 범위와 소유권
 
-UI 설정은 브라우저의 개인화 상태다. Simulation parameter, request payload, API, Solver,
+UI 설정은 `/simulation2` IDE 전용 브라우저 개인화 상태다. 홍보용 페이지와 그 외 경로에는 적용하지 않는다. Simulation parameter, request payload, API, Solver,
 TDB, 연구 데이터, VTK scalar/colormap, geometry sampling, framebuffer 및 cache 처리 계약을 변경하지 않는다.
-기존 VTK 옵션은 `VtkOptimizationSettingsPanel`에서 계속 제공하며 UI import/export/reset 대상에 포함하지 않는다.
+기존 VTK 옵션 7개는 환경설정의 `시각화 설정` 카테고리에서 제공하며 UI import/export/reset 대상에 포함하지 않는다. `VtkOptimizationSettingsPanel`은 톱니바퀴 버튼을 유지하되 동일한 `WorkbenchSettingsDialog`를 해당 카테고리로 바로 연다. 모바일도 상세 화면부터 표시한다. `VisualizationSettings`는 기존 설정 controller를 사용하고 `VtkOptimizationSettingsFields`는 기존 capability 제약과 변경 callback을 재사용한다. 별도 저장 키나 API 변경은 없다. 튜토리얼 진입점은 전달받은 mock 설정 callback을 유지한다.
 
-- `UIPreferencesProvider`: 기존 `useWorkbenchSettingsState`를 한 번 mount하여 전체 앱의 설정 snapshot을 공유한다.
+- `UIPreferencesProvider`: 기존 `useWorkbenchSettingsState`를 한 번 mount하여 저장된 snapshot을 유지하되 `/simulation2`에서만 Context와 DOM 설정을 노출한다. 그 외 경로의 optional 소비자는 기본값을 사용한다.
 - `useWorkbenchSettings`: provider snapshot과 action을 소비하며 별도 storage/state를 만들지 않는다.
-- `workbenchSettingsStorage.ts`: 기존 `pfm-workbench-settings-v1` key의 version 7 저장·복구 경계다.
+- `workbenchSettingsStorage.ts`: 기존 `pfm-workbench-settings-v1` key의 version 8 저장·복구 경계다.
 - `preferences/uiPreferences.ts`: UI 모델, 기본값과 범위 검증이다.
 - `preferences/uiScale.ts`: viewport → Auto 배율과 디자인 토큰의 순수 계산이다.
 - `preferences/uiPreferenceTransfer.ts`: UI만 포함하는 JSON의 allowlist와 원자적 검증이다.
@@ -16,12 +16,14 @@ TDB, 연구 데이터, VTK scalar/colormap, geometry sampling, framebuffer 및 c
 - `SettingsWorkspace`, `SettingsSidebar`, `SettingsSearch`, `SettingsContent`: 일시적인 카테고리 탐색, 검색, 좁은 화면의 목록·상세 전환과 상세 조립을 나눈다.
 - `SettingsRow`, `SettingsSection`, `PreferenceField`, `ShortcutSettings`, `AdvancedSettings`: 공통 행/section과 기존 설정 control/action을 재사용한다.
 - `preferences/settings.css`: IDE 설정의 2-pane shell, 독립 scroll, 모바일 master-detail 표현이다.
-- `app/ui-preferences.css`: 기존 shadcn HSL 및 `--pfm-*` 토큰을 확장하고 공통 control과 Preferences를 표시한다.
+- `app/ui-preferences.css`: 모든 토큰과 control 규칙을 `html[data-ui-preferences='true']`로 제한하며 IDE의 body portal에도 적용한다. 공개 페이지에서는 기존 CSS가 그대로 사용된다.
 - `GlobalUITooltip`: 공유 Button의 `title`을 `data-ui-tooltip`으로 받아 지연·표시 설정을 적용한다. Icon button의 accessible name은 툴팁을 꺼도 유지한다.
 
-Provider는 `LanguageProvider` 안에 위치한다. 언어는 기존 `app-language` key와 setter를 재사용한다.
+Provider는 `LanguageProvider` 안에 위치한다. 언어 setter는 현재 경로에 따라 IDE의 `pfm-simulation-language`와 공개 페이지의 `app-language`를 분리한다. IDE 언어가 아직 없으면 기존 공유 언어를 초기값으로 사용하며 이후 IDE 변경·import·reset은 공개 언어를 덮어쓰지 않는다.
 Panel disclosure, tutorial marker와 browser draft는 기존 owner를 유지하며 Preferences에 중복 노출하지 않는다.
-Theme와 UI token은 `<html>`에서 적용되어 body portal의 Dialog, Select, Toast에도 전달된다.
+마지막 사용 layout은 별도 `pfm-workbench-layout-v1`에 저장한다. 사이드바 폭, 채팅/파라미터 및 시각화 분할 비율, 로그 높이와 채팅 popup 크기를 복원한다. 전체 작업영역은 viewport 높이에 고정하며 하단 높이 조절 handle과 저장 높이 적용은 제공하지 않는다. UI 설정의 sidebar 폭을 명시적으로 바꾸면 해당 사용 폭도 갱신하지만 다른 설정 변경과 viewport 축소는 저장된 layout 의도를 덮어쓰지 않는다.
+Theme와 UI token은 IDE에서만 `<html>`에 적용되어 body portal의 Dialog, Select, Toast에도 전달된다.
+경로 이탈 또는 unmount 시 layout effect cleanup은 설정이 바꾼 inline token과 data attribute를 이전 값으로 복원하며 관계없는 root 속성과 저장값은 보존한다. 재진입 시 저장된 설정을 다시 적용한다.
 테마 기본값은 OS 설정과 관계없이 `light`이며 Desktop과 Mobile에 동일하게 적용한다.
 `system`과 `dark` 선택은 IDE 경로 `/simulation2`에서만 적용한다. 홍보 사이트와 그 외 경로
 (`/simulation2/experiments`, `/simulation2/feedback-sheet` 포함)는 항상 라이트다.
@@ -29,9 +31,11 @@ Provider는 경로 변경 시 layout effect에서 dark class와 color-scheme을 
 이동할 때 다크 테마가 남지 않게 한다. 초기 CSS도 `color-scheme: light`를 사용한다.
 설정의 `IDE 테마` 항목은 이 적용 범위를 안내한다. 저장된 유효한 선택은 IDE 재진입 시 복원하며,
 공개 페이지 표시 때문에 저장값을 덮어쓰지 않는다. 신규·누락·잘못된 테마 값과 UI 초기화는 라이트를 사용한다.
+뷰어 도구의 section·통계표·그래프·프로파일 해상도·도움말 portal과 파라미터 section 본문은 고정 흰색/회색 대신 PFM surface/text/border 토큰을 사용한다. 상태 안내의 success/warning/danger/info foreground와 soft background도 다크 palette를 제공한다. 파라미터 section header와 선택 원소의 글자는 primary-foreground를 사용해 밝은 다크 accent 위에서도 대비를 유지한다.
+분석 그래프 PNG는 현재 테마의 surface/text 색상과 계산된 SVG 스타일을 함께 복사한다. 데이터 계열 색상, 과학 컬러맵, VTK canvas의 사용자 배경색은 테마 전환으로 변경하지 않는다.
 Dialog/Select와 공유 tooltip은 browser fullscreen 안에서도 현재 fullscreen host를 사용한다.
-기존 `usePrefersReducedMotion`은 OS 설정과 UI motion 선택을 함께 적용하여 Lenis와 공개 사이트의
-기존 motion fallback 경로도 재사용한다.
+기존 `usePrefersReducedMotion`과 MotionConfig는 IDE에서만 UI motion 선택을 적용한다. 공개 사이트의 Lenis와 모션은 OS 설정을 따른다. 알림 표시·위치·지속시간도 공개 페이지에서는 기본값을 사용한다.
+사용자 설정의 지연 툴팁과 디버그 overlay는 IDE에서만 mount하며 공개 페이지 Button은 기본 native title을 유지한다. 설정 footer에는 시뮬레이션 전용임을 안내한다.
 
 ## 저장 모델
 
@@ -75,10 +79,31 @@ Fonts는 지정된 fallback stack만 사용한다. 설정 변경은 외부 font 
 `role=tooltip` preview에 적용하며 VTK tool help와 context hover preview도 같은 지연 설정을 따른다.
 버튼으로 명시적으로 여는 dialog help content나 브라우저 native title 전체를 대신하지 않는다.
 
-Version 1~6은 기존 shortcut과 해당 버전에서 지원하던 VTK 값을 보존하고 UI 기본값을 채운다.
-Version 6의 cache compression도 보존한다. 다음 저장은 version 7이다. 지원하지 않는 version,
+Version 1~7은 기존 shortcut 배정·해제와 해당 버전에서 지원하던 VTK/UI 값을 보존하고 누락된 기본값을 채운다.
+Version 6의 cache compression도 보존한다. 새 action 기본키가 이미 사용 중이면 미지정으로 추가하며 다음 저장은 version 8이다. 지원하지 않는 version,
 JSON 손상, storage 접근 거부는 안전한 기본값을 사용하고 이후 in-memory 편집을 허용한다.
 같은 origin의 다른 탭에서 이 key가 바뀌면 storage event로 snapshot을 다시 읽는다.
+
+## 편의 단축키
+
+모든 키는 설정의 단축키 섹션에서 변경하거나 `없음`으로 해제할 수 있다.
+
+| 기본 키 | 동작 | 범위 |
+| --- | --- | --- |
+| `Alt+1/2/3/4` | 채팅·파라미터·실행·컴퓨팅 자원 탭 | 파라미터는 데스크톱에서 통합 탭, 컴퓨팅 자원은 권한 필요 |
+| `Alt+C` | 채팅 팝업 열기/닫기 | 데스크톱의 채팅 탭 외 화면 |
+| `Alt+L` | 작업 로그 펼치기/접기 | 실행 탭, 브라우저 전체화면 제외 |
+| `Alt+U` | 시각화 UI 켜기/끄기 | 실행 탭; 컬러바·좌표축·물리시간과 외부 사이드바는 유지 |
+| `Alt+A` | 분석 바로가기 펼치기/접기 | 데스크톱 선택 뷰어의 UI가 표시된 상태 |
+| `Alt+Shift+1~7` | 컬러맵·범위·프로브·프로파일·통계·시간 분석·내보내기 도구 선택 | 실행 탭의 선택된 뷰어만 적용 |
+
+입력 필드, contenteditable, 메뉴, 모달, 모바일 설정 페이지에서는 실행하지 않는다.
+한글 조합 중, 키 반복, Ctrl/Meta/AltGraph 조합은 무시하며 physical key code로
+한글 키보드와 Shift 숫자 기호를 처리한다. 튜토리얼 안내/진행 중에는 실행하지 않는다.
+Mobile 외부 키보드는 탭·로그·UI·분석 도구 선택을 지원하지만 기존에 제공하지 않는
+플로팅 채팅과 세로 분석 바로가기를 새로 노출하지 않는다. 뷰어가 없으면 분석 동작은 실행하지 않는다.
+단축키로 도구를 선택하면 기존 사이드바와 바로가기의 동일한 선택 상태를 갱신한다.
+로그·채팅도 기존 open state와 onboarding callback을 사용하므로 일회성 안내와 충돌하지 않는다.
 
 ## 배율과 반응형
 
@@ -167,9 +192,9 @@ Mobile에서는 하단 Chat 탭과 중복되는 floating chat trigger/popup 및 
 2. 좌측의 일반·모양·레이아웃·키보드 및 마우스·알림·접근성·고급 navigation에서 선택하면 우측 상세만 교체한다. Desktop 기본 선택은 일반이며 Mobile은 목록에서 시작한다.
 3. 한·영 label/description, canonical key, section/category와 keyword로 navigation을 필터링한다. 관련 카테고리에 들어가면 일치하는 행/section을 강조하고 상세 scroll 안으로 가져온다. 검색 결과가 없으면 빈 상태와 검색 지우기를 제공한다. 검색을 지우면 선택한 카테고리로 돌아간다. 상세 진입은 제목으로, 목록 복귀는 선택한 navigation item으로 포커스를 옮긴다.
 4. 변경은 공유 snapshot과 DOM token에 즉시 반영하고 기존 key에 저장한다. Numeric field의 미완성 입력은 local form state이며 blur/Enter 때 범위가 맞으면 반영한다.
-5. 기존 Alt+숫자 단축키를 편집한다. 이미 배정된 숫자는 충돌을 표시하며 기존 binding을 유지한다. 입력·modal 안의 shortcut 억제와 Node Monitoring 권한 검사는 기존 hook을 따른다.
-6. Export는 `format=pfm-ui-preferences`, `version=1`, `language`, `ui`, `keyboardShortcutsEnabled`, `shortcutBindings`만 JSON으로 만든다.
-7. Import는 최대 32 KiB, JSON 구조, 정확한 허용 필드, 모든 enum/범위와 단축키 중복을 검증한다. 실패 시 기존 설정을 유지하고 오류를 표시한다. 성공 후 한 번에 UI/shortcut을 반영하고 기존 language setter를 호출한다.
+5. 탭 전환·창과 표시·분석 도구 선택으로 나눈 단축키를 편집한다. 이미 배정된 키는 충돌을 표시하며 기존 binding을 유지한다. 개별 해제, 전체 켜기/끄기와 기본값 복원을 제공한다. 실행 범위는 아래 편의 단축키를 따른다.
+6. Export는 `format=pfm-ui-preferences`, `version=2`, `language`, `ui`, `keyboardShortcutsEnabled`, `shortcutBindings`만 JSON으로 만든다.
+7. Import는 version 1(기존 탭 4개)과 version 2(전체 15개)를 지원하며 기존 파일에는 새 action 기본값을 보완한다. 최대 32 KiB, JSON 구조, 정확한 허용 필드, 모든 enum/범위와 단축키 중복을 검증한다. 실패 시 기존 설정을 유지하고 오류를 표시한다. 성공 후 한 번에 UI/shortcut을 반영하고 기존 language setter를 호출한다.
 8. UI reset 확인 후 UI 설정, 단축키, 언어만 기본값으로 복원한다. `localStorage.clear`, IndexedDB 삭제, draft/인증/resource 삭제는 수행하지 않는다.
 
 ## 제외한 설정

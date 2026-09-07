@@ -11,9 +11,10 @@ const INITIAL_VIEWPORT: UIViewport = {
   width: 1440, height: 900, availableWidth: 1440, availableHeight: 900, devicePixelRatio: 1, coarsePointer: false,
 };
 
-/** One application-wide settings owner; only DOM chrome tokens are changed here. */
+/** Retains one settings owner, but exposes preferences and DOM tokens only inside the simulation IDE. */
 export function UIPreferencesProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const isSimulationPage = pathname === '/simulation2';
   const controller = useWorkbenchSettingsState();
   const { setUIPreference } = controller;
   const preferences = controller.settings.uiPreferences;
@@ -61,14 +62,20 @@ export function UIPreferencesProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  useEffect(() => {
-    if (!controller.isReady) return;
+  useLayoutEffect(() => {
+    if (!isSimulationPage || !controller.isReady) return;
     const root = document.documentElement;
+    const tokens = { ...createUITokens(preferences, viewport), '--ui-tooltip-delay': `${preferences.tooltipDelay}ms` };
+    const previousTokens = Object.keys(tokens).map(name => ({
+      name, value: root.style.getPropertyValue(name), priority: root.style.getPropertyPriority(name),
+    }));
+    const attributes = ['uiPreferences', 'uiAccent', 'uiMotion', 'uiTooltips', 'uiContrast',
+      'uiFocus', 'uiLabels', 'uiForceLabels', 'uiHeaderCompact', 'uiBounds'];
+    const previousAttributes = attributes.map(name => [name, root.dataset[name]] as const);
     root.dataset.uiPreferences = 'true';
     root.dataset.uiAccent = preferences.accent;
     root.dataset.uiMotion = preferences.motion;
     root.dataset.uiTooltips = String(preferences.tooltipsEnabled);
-    root.style.setProperty('--ui-tooltip-delay', `${preferences.tooltipDelay}ms`);
     root.dataset.uiContrast = String(preferences.highContrast);
     root.dataset.uiFocus = String(preferences.enhancedFocus);
     root.dataset.uiLabels = String(preferences.forceLabels || preferences.sidebarLabels);
@@ -76,14 +83,24 @@ export function UIPreferencesProvider({ children }: { children: ReactNode }) {
     root.dataset.uiHeaderCompact = String(preferences.headerCompact);
     root.dataset.uiBounds = String(preferences.layoutBounds);
     const previousScale = root.style.getPropertyValue('--ui-scale');
-    const tokens = createUITokens(preferences, viewport);
     Object.entries(tokens).forEach(([name, value]) => root.style.setProperty(name, value));
     // Layout hooks use the same resolved scale without duplicating viewport calculations.
     if (previousScale !== tokens['--ui-scale']) window.dispatchEvent(new Event('pfm-ui-tokens-changed'));
-  }, [controller.isReady, preferences, viewport]);
+    return () => {
+      previousAttributes.forEach(([name, value]) => {
+        if (value === undefined) delete root.dataset[name];
+        else root.dataset[name] = value;
+      });
+      previousTokens.forEach(({ name, value, priority }) => {
+        if (value) root.style.setProperty(name, value, priority);
+        else root.style.removeProperty(name);
+      });
+      window.dispatchEvent(new Event('pfm-ui-tokens-changed'));
+    };
+  }, [isSimulationPage, controller.isReady, preferences, viewport]);
 
   useEffect(() => {
-    if (!preferences.ctrlWheelZoom) return;
+    if (!isSimulationPage || !controller.isReady || !preferences.ctrlWheelZoom) return;
     let nextScale = effectiveScale;
     const handleWheel = (event: WheelEvent) => {
       // Keep browser/page zoom and scientific canvas interactions intact outside UI chrome.
@@ -97,14 +114,14 @@ export function UIPreferencesProvider({ children }: { children: ReactNode }) {
     };
     window.addEventListener('wheel', handleWheel, { passive: false });
     return () => window.removeEventListener('wheel', handleWheel);
-  }, [setUIPreference, effectiveScale, preferences.ctrlWheelZoom]);
+  }, [isSimulationPage, controller.isReady, setUIPreference, effectiveScale, preferences.ctrlWheelZoom]);
 
   return (
-    <WorkbenchSettingsContext.Provider value={controller}>
-      <MotionConfig reducedMotion={preferences.motion === 'normal' ? 'user' : 'always'}>
+    <WorkbenchSettingsContext.Provider value={isSimulationPage ? controller : null}>
+      <MotionConfig reducedMotion={!isSimulationPage || preferences.motion === 'normal' ? 'user' : 'always'}>
         {children}
-        <GlobalUITooltip enabled={preferences.tooltipsEnabled} delay={preferences.tooltipDelay} />
-        {preferences.developerInfo && (
+        {isSimulationPage && <GlobalUITooltip enabled={preferences.tooltipsEnabled} delay={preferences.tooltipDelay} />}
+        {isSimulationPage && preferences.developerInfo && (
           <output className="ui-debug-info" aria-label="UI debug information">
             {viewport.width} × {viewport.height} · DPR {viewport.devicePixelRatio} · UI {Math.round(effectiveScale * 100)}% · {preferences.density}
           </output>

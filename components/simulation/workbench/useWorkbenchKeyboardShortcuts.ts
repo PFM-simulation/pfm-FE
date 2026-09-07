@@ -1,56 +1,52 @@
 'use client';
 
-import { useEffect } from 'react';
-
-import type { WorkbenchTab } from './types';
-import type { WorkbenchShortcutBindings } from './workbenchSettingsStorage';
+import { useContext, useEffect } from 'react';
+import { WorkbenchSettingsContext } from './useWorkbenchSettings';
+import { getWorkbenchShortcutKey, WORKBENCH_SHORTCUT_ACTIONS, type WorkbenchShortcutAction } from './workbenchShortcuts';
 
 interface UseWorkbenchKeyboardShortcutsParams {
   enabled: boolean;
-  shortcutBindings: WorkbenchShortcutBindings;
-  canOpenNodeMonitoring: boolean;
-  onTabChange: (tab: WorkbenchTab) => void;
+  /** Only available actions are registered; absent handlers do not consume keyboard events. */
+  handlers: Partial<Record<WorkbenchShortcutAction, () => void>>;
 }
 
 function isEditableOrModalTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.matches('input, textarea, select, [contenteditable="true"]')
-    || target.closest('[role="dialog"], [role="alertdialog"]') !== null;
+  if (!(target instanceof Element)) return false;
+  return target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="combobox"], [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]') !== null;
 }
 
-/** Maps browser-local Alt+number bindings to primary workbench tab changes. */
+/** Routes shared shortcuts to the current UI owner, never hidden or unavailable actions. */
 export function useWorkbenchKeyboardShortcuts({
   enabled,
-  shortcutBindings,
-  canOpenNodeMonitoring,
-  onTabChange,
+  handlers,
 }: UseWorkbenchKeyboardShortcutsParams): void {
+  const controller = useContext(WorkbenchSettingsContext);
+  const bindings = controller?.settings.shortcutBindings;
+  const shortcutsEnabled = !!controller?.isReady && controller.settings.keyboardShortcutsEnabled && enabled;
   useEffect(() => {
-    if (!enabled) return undefined;
+    if (!shortcutsEnabled || !bindings) return undefined;
 
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       if (
         event.defaultPrevented
         || event.repeat
-        || !event.altKey
-        || event.ctrlKey
-        || event.metaKey
-        || event.shiftKey
+        || event.isComposing
         || isEditableOrModalTarget(event.target)
+        || document.querySelector('[aria-modal="true"][data-state="open"]')
+        || document.querySelector('.preferences-page[data-ui-preferences-surface="true"]')
       ) return;
 
-      const matchingAction = (Object.entries(shortcutBindings) as Array<[
-        WorkbenchTab,
-        string | null,
-      ]>).find(([, shortcutKey]) => shortcutKey === event.key)?.[0];
-      if (!matchingAction) return;
-      if (matchingAction === 'nodeMonitoring' && !canOpenNodeMonitoring) return;
+      const key = getWorkbenchShortcutKey(event);
+      if (!key) return;
+      const action = WORKBENCH_SHORTCUT_ACTIONS.find(action => bindings[action.key] === key)?.key;
+      const handler = action && handlers[action];
+      if (!handler) return;
 
       event.preventDefault();
-      onTabChange(matchingAction);
+      handler();
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [canOpenNodeMonitoring, enabled, onTabChange, shortcutBindings]);
+  }, [bindings, handlers, shortcutsEnabled]);
 }
