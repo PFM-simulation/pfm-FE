@@ -16,7 +16,7 @@ export interface VtkPlaybackSelection {
   error: VtkPlaybackRangeError | null;
 }
 
-export const VTK_PLAYBACK_BASE_FRAME_DURATION_MS = 500;
+export const VTK_PLAYBACK_DEFAULT_TIMESTEPS_PER_SECOND = 2;
 
 function normalizeTimestepCatalog(timesteps: number[]): number[] {
   return Array.from(new Set(timesteps))
@@ -56,7 +56,8 @@ export function selectVtkPlaybackTimesteps(
   return { timesteps: selectedTimesteps, error: null };
 }
 
-export function getVtkPlaybackFrameDuration(speed: number): number {
-  if (!Number.isFinite(speed) || speed <= 0) return VTK_PLAYBACK_BASE_FRAME_DURATION_MS;
-  return Math.max(50, Math.round(VTK_PLAYBACK_BASE_FRAME_DURATION_MS / speed));
+export function getVtkPlaybackFrameDuration(timestepsPerSecond: number): number {
+  const rate = Number.isFinite(timestepsPerSecond) && timestepsPerSecond > 0
+    ? timestepsPerSecond : VTK_PLAYBACK_DEFAULT_TIMESTEPS_PER_SECOND;
+  return 1000 / rate;
 }

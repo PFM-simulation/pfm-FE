@@ -20,6 +20,7 @@ import { useMobileWorkbenchPresentation } from '../useMobileWorkbenchPresentatio
 import { useOptionalUIPreferences, WorkbenchSettingsContext } from '../useWorkbenchSettings';
 import styles from './PfmWorkbenchLayout.module.css';
 import { readWorkbenchSize, writeWorkbenchSize } from '../workbenchLayoutStorage';
+import { DEFAULT_UI_PREFERENCES } from '../preferences/uiPreferences';
 import {
   readWorkbenchDisclosurePreference,
   WORKBENCH_DISCLOSURE_KEYS,
@@ -192,8 +193,10 @@ export function PfmWorkbenchLayout({
   const settingsController = useContext(WorkbenchSettingsContext);
   const settingsReady = settingsController?.isReady ?? true;
   const widthsHydratedRef = useRef(false);
+  const useDefaultContextRatioRef = useRef(true);
   const beforeFullscreenRef = useRef<{ sidebar: boolean; manual: boolean; context: boolean } | null>(null);
   const persistPanelWidth = useCallback((panel: WorkbenchResizablePanel, width: number) => {
+    if (panel === 'context') useDefaultContextRatioRef.current = false;
     if (!disclosurePersistenceEnabled) return;
     const scale = Number(getComputedStyle(document.documentElement).getPropertyValue('--ui-scale')) || 1;
     writeWorkbenchSize(panel === 'sidebar' ? 'sidebarWidth' : 'contextWidth', width / scale);
@@ -242,9 +245,17 @@ export function PfmWorkbenchLayout({
       const scale = Number(getComputedStyle(document.documentElement).getPropertyValue('--ui-scale')) || 1;
       const availableWidth = workbenchGridRef.current?.getBoundingClientRect().width || window.innerWidth;
       const sidebar = (disclosurePersistenceEnabled ? readWorkbenchSize('sidebarWidth') : null) ?? uiPreferences.sidebarWidth;
-      const context = (disclosurePersistenceEnabled ? readWorkbenchSize('contextWidth') : null) ?? uiPreferences.rightPanelWidth;
+      const savedContext = disclosurePersistenceEnabled ? readWorkbenchSize('contextWidth') : null;
+      useDefaultContextRatioRef.current = savedContext === null
+        && uiPreferences.rightPanelWidth === DEFAULT_UI_PREFERENCES.rightPanelWidth;
+      // Exclude the resize handle so the two content panels have a true 3:1 ratio.
+      const context = useDefaultContextRatioRef.current && availableWidth >= COMPACT_WORKBENCH_WIDTH
+        ? (availableWidth - WORKBENCH_RESIZE_HANDLE_WIDTH) / 4 / scale
+        : savedContext ?? uiPreferences.rightPanelWidth;
       setSidebarWidth(clampPanelWidth(sidebar * scale, MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, availableWidth - 44)));
-      setContextWidth(clampPanelWidth(context * scale, MIN_CONTEXT_WIDTH, availableWidth - WORKBENCH_MAIN_MIN_WIDTH - WORKBENCH_RESIZE_HANDLE_WIDTH));
+      const nextContextWidth = clampPanelWidth(context * scale, MIN_CONTEXT_WIDTH, availableWidth - WORKBENCH_MAIN_MIN_WIDTH - WORKBENCH_RESIZE_HANDLE_WIDTH);
+      contextWidthRef.current = nextContextWidth;
+      setContextWidth(nextContextWidth);
     };
     applyPreferredWidths();
     window.addEventListener('pfm-ui-tokens-changed', applyPreferredWidths);
@@ -1140,7 +1151,9 @@ export function PfmWorkbenchLayout({
 
       if (isContextOpen) {
         const nextContextWidth = clampPanelWidth(
-          contextWidth,
+          useDefaultContextRatioRef.current && !panelResizeDragRef.current
+            ? (gridWidth - WORKBENCH_RESIZE_HANDLE_WIDTH) / 4
+            : contextWidthRef.current,
           MIN_CONTEXT_WIDTH,
           panelBudget,
         );

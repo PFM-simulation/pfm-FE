@@ -419,6 +419,7 @@ export interface VtkResultViewerProps {
   keyboardShortcutsEnabled?: boolean;
   /** Hide canvas controls without changing the VTK scene, toolbar or external tools. Defaults to visible. */
   isViewerUiVisible?: boolean;
+  showAnalysisShortcuts?: boolean;
   fillContainer?: boolean;
 }
 
@@ -2797,6 +2798,7 @@ export function VtkResultViewer({
   showViewerChrome = true,
   keyboardShortcutsEnabled = false,
   isViewerUiVisible = true,
+  showAnalysisShortcuts = true,
   fillContainer = false,
 }: VtkResultViewerProps) {
   const { language, t } = useOptionalLanguage();
@@ -6308,7 +6310,7 @@ export function VtkResultViewer({
                 mode={mouseInteractionMode}
                 onModeChange={handleMouseInteractionModeChange}
               />
-              <AnalysisShortcuts controller={analysis} expanded={areAnalysisShortcutsExpanded} onExpandedChange={setAreAnalysisShortcutsExpanded} />
+              {showAnalysisShortcuts && <AnalysisShortcuts controller={analysis} expanded={areAnalysisShortcutsExpanded} onExpandedChange={setAreAnalysisShortcutsExpanded} />}
             </div>
           )}
           <VtkTimestepLoadingOverlay
