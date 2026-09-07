@@ -33,6 +33,7 @@ import type { VtkCacheStrategy } from './vtkCachePreferences';
 import type { VtkGridConfiguration } from './vtkGridPlaceholder';
 import {
   getVtkPlaybackFrameDuration,
+  VTK_PLAYBACK_DEFAULT_TIMESTEPS_PER_SECOND,
   selectVtkPlaybackTimesteps,
   type VtkPlaybackRangeError,
 } from './vtkPlayback';
@@ -44,7 +45,6 @@ import type {
 import { VtkResultViewer } from './VtkResultViewer';
 import { useVtkPlaybackBuffer } from './useVtkPlaybackBuffer';
 
-const VTK_PLAYBACK_SPEEDS = [0.25, 0.5, 1, 1.5, 2, 4] as const;
 
 interface VtkPlaybackSession {
   id: number;
@@ -101,7 +101,8 @@ function VtkPlaybackPlayer({
   const [renderedTimestep, setRenderedTimestep] = useState<number | null>(null);
   const [isPlaying, setIsPlaying] = useState(true);
   const [isLooping, setIsLooping] = useState(false);
-  const [playbackSpeed, setPlaybackSpeed] = useState<number>(1);
+  const [playbackSpeed, setPlaybackSpeed] = useState(VTK_PLAYBACK_DEFAULT_TIMESTEPS_PER_SECOND);
+  const [speedDraft, setSpeedDraft] = useState(String(VTK_PLAYBACK_DEFAULT_TIMESTEPS_PER_SECOND));
   const [failedTimestep, setFailedTimestep] = useState<number | null>(null);
   const [viewerRetryKey, setViewerRetryKey] = useState(0);
   const timerRef = useRef<number | null>(null);
@@ -138,7 +139,8 @@ function VtkPlaybackPlayer({
     setRenderedTimestep(null);
     setIsPlaying(true);
     setIsLooping(false);
-    setPlaybackSpeed(1);
+    setPlaybackSpeed(VTK_PLAYBACK_DEFAULT_TIMESTEPS_PER_SECOND);
+    setSpeedDraft(String(VTK_PLAYBACK_DEFAULT_TIMESTEPS_PER_SECOND));
     setFailedTimestep(null);
     setViewerRetryKey(0);
   }, [clearPlaybackTimer, session.id]);
@@ -259,6 +261,7 @@ function VtkPlaybackPlayer({
               setIsPlaying(false);
             }}
             showViewerChrome={false}
+            showAnalysisShortcuts={false}
             fillContainer
           />
 
@@ -366,23 +369,21 @@ function VtkPlaybackPlayer({
                 />
               </div>
 
-              <Select
-                value={String(playbackSpeed)}
-                onValueChange={value => setPlaybackSpeed(Number(value))}
-              >
-                <SelectTrigger
-                  className="h-9 w-24"
-                  aria-label={t('simulation2.vtk.playback.speed')}
-                  title={t('simulation2.vtk.playback.speed')}
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {VTK_PLAYBACK_SPEEDS.map(speed => (
-                    <SelectItem key={speed} value={String(speed)}>{speed}×</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor={`vtk-playback-rate-${session.id}`} className="text-xs">{t('simulation2.vtk.playback.speed')}</Label>
+                <Input id={`vtk-playback-rate-${session.id}`} type="number" inputMode="decimal" step="any"
+                  className="h-9 w-28" value={speedDraft}
+                  aria-invalid={!Number.isFinite(Number(speedDraft)) || Number(speedDraft) <= 0}
+                  title={t('simulation2.vtk.playback.speedHint')}
+                  onChange={event => {
+                    const value = event.target.value;
+                    setSpeedDraft(value);
+                    const rate = Number(value);
+                    if (Number.isFinite(rate) && rate > 0) setPlaybackSpeed(rate);
+                  }}
+                  onBlur={() => setSpeedDraft(String(playbackSpeed))} />
+                <span className="text-xs text-[var(--pfm-text-muted)]">{t('simulation2.vtk.playback.speedHint')}</span>
+              </div>
             </div>
           </div>
         </div>
@@ -483,11 +484,11 @@ export function VtkPlaybackDialog({
               <Label htmlFor="vtk-playback-start">{t('simulation2.vtk.playback.start')}</Label>
               <Select value={startTimestepDraft} onValueChange={setStartTimestepDraft}>
                 <SelectTrigger id="vtk-playback-start">
-                  <SelectValue />
+                  <SelectValue>{startTimestepDraft}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {timesteps.map(timestep => (
-                    <SelectItem key={timestep} value={String(timestep)}>{timestep}</SelectItem>
+                    <SelectItem key={timestep} value={String(timestep)}>{String(timestep)}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -497,11 +498,11 @@ export function VtkPlaybackDialog({
               <Label htmlFor="vtk-playback-end">{t('simulation2.vtk.playback.end')}</Label>
               <Select value={endTimestepDraft} onValueChange={setEndTimestepDraft}>
                 <SelectTrigger id="vtk-playback-end">
-                  <SelectValue />
+                  <SelectValue>{endTimestepDraft}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {timesteps.map(timestep => (
-                    <SelectItem key={timestep} value={String(timestep)}>{timestep}</SelectItem>
+                    <SelectItem key={timestep} value={String(timestep)}>{String(timestep)}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
