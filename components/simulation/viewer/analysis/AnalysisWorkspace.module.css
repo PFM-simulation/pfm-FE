@@ -18,6 +18,7 @@
 .title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card header svg, .menu svg { flex-shrink: 0; }
 .card header > button:not(.title) { flex-shrink: 0; }
+.card header > div { flex-shrink: 0; }
 .controls input[type='range'] { width: 100%; min-width: 0; padding: 0; accent-color: var(--pfm-primary, #07539a); }
 .controls button, .controls input, .controls select { font: inherit; }
 .metrics dt { overflow-wrap: anywhere; min-width: 0; }

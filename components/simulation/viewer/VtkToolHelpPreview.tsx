@@ -177,6 +177,11 @@ export function VtkToolHelpPreview({ content, helpLabel }: VtkToolHelpPreviewPro
             role="tooltip"
             className="fixed z-[100] overflow-y-auto rounded-md border border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface,#fff)] p-3 text-left text-[var(--pfm-text,#334155)] opacity-100 shadow-xl transition-opacity duration-150 motion-reduce:transition-none"
             style={{
+              position: 'fixed',
+              zIndex: 100,
+              overflowY: 'auto',
+              overflowWrap: 'anywhere',
+              boxSizing: 'border-box',
               left: previewPosition.left,
               maxHeight: previewPosition.maxHeight,
               top: previewPosition.top,
