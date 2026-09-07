@@ -263,8 +263,20 @@ export function FloatingChatPopup({
         data-floating-chat-trigger="true"
         type="button"
         size={null}
-        className="pointer-events-auto fixed h-[60px] w-[60px] touch-none rounded-full border-2 border-white bg-[var(--pfm-primary,#07539a)] p-0 text-white shadow-[0_12px_30px_rgba(7,83,154,0.34)] hover:brightness-95 focus-visible:ring-4 focus-visible:ring-[var(--pfm-primary-soft,#e7f1fb)] active:cursor-grabbing"
-        style={{ left: position.x, top: position.y }}
+        className="pointer-events-auto fixed shrink-0 touch-none border-2 border-white bg-[var(--pfm-primary,#07539a)] text-white shadow-[0_12px_30px_rgba(7,83,154,0.34)] hover:brightness-95 focus-visible:ring-4 focus-visible:ring-[var(--pfm-primary-soft,#e7f1fb)] active:cursor-grabbing"
+        // Keep geometry aligned with drag/popup bounds despite global UI density and button styles.
+        style={{
+          left: position.x,
+          top: position.y,
+          width: BUTTON_SIZE,
+          height: BUTTON_SIZE,
+          minWidth: BUTTON_SIZE,
+          minHeight: BUTTON_SIZE,
+          maxWidth: BUTTON_SIZE,
+          maxHeight: BUTTON_SIZE,
+          padding: 0,
+          borderRadius: '50%',
+        }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={finishPointerInteraction}
@@ -284,7 +296,7 @@ export function FloatingChatPopup({
         aria-describedby="pfm-floating-chat-move-hint"
         title={t('simulation2.chat.floatingMoveHint')}
       >
-        <Bot className="h-7 w-7" aria-hidden="true" />
+        <Bot style={{ width: 32, height: 32 }} aria-hidden="true" />
         <span id="pfm-floating-chat-move-hint" className="sr-only">
           {t('simulation2.chat.floatingMoveHint')}
         </span>

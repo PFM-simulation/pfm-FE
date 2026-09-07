@@ -144,9 +144,12 @@
 | `components/simulation/workbench/jobLogSnapshotService.ts` | count-stable 최신 후보 확인, 마지막 표시 index부터 응답 단위로 전진하는 section gap catch-up과 실패 격리된 50줄 과거 보강 |
 | `components/simulation/workbench/jobLogMemoryCache.ts` | stable `section_id`별 본문/cursor/revision, 0부터 최신 방향으로 증가하는 section index와 ready/empty snapshot 상태를 Job UUID별 탭 memory `Map`으로 보존하고 append 및 과거→최신 view model 조립 |
 | `components/simulation/workbench/workbenchPreferencesStorage.ts` | 우측 context sidebar, 우측 section과 Job log panel의 open 여부를 저장하는 versioned browser `localStorage` adapter. 좌측 Workspace overlay는 저장하지 않음 |
-| `components/simulation/workbench/workbenchSettingsStorage.ts` | version 7 browser-local UI/shortcut/기존 VTK 설정 검증·저장, version 1~6 migration |
+| `components/simulation/workbench/workbenchSettingsStorage.ts` | version 8 browser-local UI/shortcut/기존 VTK 설정 검증·저장, version 1~7 migration |
 | `components/simulation/workbench/useWorkbenchSettings.ts` | 전역 Provider의 단일 설정 snapshot과 UI/shortcut/기존 VTK action, storage event 동기화 |
-| `components/simulation/workbench/useWorkbenchKeyboardShortcuts.ts` | 편집 가능한 control과 modal을 제외한 `Alt+숫자` primary tab shortcut listener |
+| `components/simulation/workbench/workbenchLayoutStorage.ts` | 마지막 사용 패널 크기의 allowlist·범위 검증과 browser-local 저장 |
+| `components/simulation/workbench/usePersistentWorkbenchSize.ts` | 크기 복원과 명시적 사용자 변경 저장; viewport clamp와 저장 의도 분리 |
+| `components/simulation/workbench/workbenchShortcuts.ts` | 탭·창·분석 도구 단축키 catalog, 기본값, 충돌 없는 migration과 physical key 해석 |
+| `components/simulation/workbench/useWorkbenchKeyboardShortcuts.ts` | 입력·조합·메뉴·modal을 제외하고 활성 owner의 탭·창·분석 도구 shortcut을 실행하는 listener |
 | `components/simulation/workbench/WorkbenchSettingsDialog.tsx` | IDE의 2-pane 설정 Modal·Mobile 설정 page 진입점 |
 | `components/simulation/workbench/WorkbenchHelpMenu.tsx` | Desktop 설명·튜토리얼 dropdown과 Mobile 설명 전용 진입점 |
 | `components/simulation/workbench/workbenchTutorialPromptStorage.ts` | Desktop Workbench 최초 진입 튜토리얼 안내의 `pending|handled` 상태를 저장하는 version 1 browser `localStorage` adapter |
@@ -166,7 +169,9 @@
 | `components/simulation/workbench/RunProgressSection.tsx` | 실행 탭 우측 sidebar의 상태·최근 event·오류·식별자 표시. 기존 ChatContextPanel에서 진행과정 표현 책임만 분리 |
 | `tests/ParameterProfilePreview.test.tsx` | 프로필 기본 선택·형식 전환·오래된 AA_Input 비노출·실행 context 상태 유지 검증 |
 | `components/pages/simulation/simulation2/parameterProfile.ts` | editable parameter와 선택 template 기본값을 기존 category metadata로 묶어 복사 가능한 Markdown view model로 변환하는 순수 formatter |
-| `components/simulation/viewer/VtkOptimizationSettingsPanel.tsx` | 시각화 툴바 1열에서 GPU·geometry·framebuffer와 background/IndexedDB cache 설정을 편집하는 반응형 비모달 panel |
+| `components/simulation/viewer/VtkOptimizationSettingsPanel.tsx` | 환경설정의 시각화 설정을 바로 여는 툴바 버튼 |
+| `components/simulation/viewer/VtkOptimizationSettingsFields.tsx` | 렌더링·캐시 7개 설정의 공통 입력과 capability 제약 |
+| `components/simulation/workbench/preferences/VisualizationSettings.tsx` | 시각화 설정과 기존 영구 설정 controller 연결 |
 | `components/simulation/workbench/WorkbenchHelpDescriptionDialog.tsx` | 실제 상태를 변경하지 않는 PFM 기능 설명 modal |
 | `components/simulation/workbench/WorkbenchTutorialDialog.tsx` | production Workbench presentation 위에서 진행하는 mock LLM·파라미터·실행·시각화·분석 연습 상태와 상세 안내; overlay/spotlight만 같은 이름의 CSS Module이 소유 |
 | `components/simulation/workbench/WorkbenchTutorialMockSurface.tsx` | production layout/tab/chat/parameter/viewer/context/log component를 실제 화면과 같은 구조로 조립하고 영속화 없는 mock data·callback을 주입하는 튜토리얼 surface |
@@ -181,6 +186,7 @@
 | `components/simulation/viewer/VtkToolHelpPreview.tsx` | 분석 도구 도움말을 Dialog 없이 icon hover와 keyboard/touch focus에 표시하는 anchored preview |
 | `components/simulation/viewer/AnalysisChartFrame.tsx` | 모든 분석 그래프의 확대 Dialog·PNG action·진행/실패 표시를 공유하는 Desktop/Mobile presentation |
 | `components/simulation/viewer/analysisChartPng.ts` | SVG computed style·축 설명·범례를 독립 이미지로 변환하는 브라우저 PNG export adapter |
+| `components/simulation/viewer/analysis/` | 독립 분석 모델/registry, 검색·카드 UI, Worker 계산, 격자/등치면 분석, actor lifecycle과 CSV/JSON; [상세](analysis-workspace.md) |
 | `components/simulation/viewer/useVtkAnalysisTimestepContent.ts` | 시간 분석 범위의 선택 sample을 shared cache의 demand 우선순위로 순차 읽는 lifecycle |
 | `components/simulation/viewer/VtkRequestCache.tsx` | current 요청 선점, 최대 8개 shared content priority queue, 고정 memory byte-LRU, IndexedDB 상한·압축 설정 전달과 Result scope 변경 시 선택적 memory/persistent clear 조정 |
 | `components/simulation/viewer/VtkIndexedDbCache.ts` | 사용자 상한과 browser 가용 quota 중 작은 범위에 persistent VTK payload를 raw 또는 무손실 gzip으로 저장하고 access-ordered byte-LRU eviction과 직렬 상한 축소/전체 clear 수행 |
@@ -246,7 +252,7 @@ UI Preferences 관련 추가 모듈:
 
 | 경로 | 역할 |
 | --- | --- |
-| `components/providers/UIPreferencesProvider.tsx` | 전역 설정 owner, viewport/OS theme 구독, IDE 전용 테마(기본 라이트)와 전역 DOM token/motion 적용 |
+| `components/providers/UIPreferencesProvider.tsx` | 전역 설정 owner, viewport/OS theme 구독, IDE 전용 테마·DOM token·motion 적용과 공개 경로 이탈 시 복원 |
 | `components/simulation/workbench/preferences/uiPreferences.ts` | UI 모델, 기본값, 범위 및 enum 검증 |
 | `components/simulation/workbench/preferences/uiScale.ts` | Auto 배율과 크기·밀도 token 계산 |
 | `components/simulation/workbench/preferences/uiPreferenceTransfer.ts` | UI JSON allowlist, schema/version/shortcut 검증 |

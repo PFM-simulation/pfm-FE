@@ -4,7 +4,10 @@ import { DEFAULT_UI_PREFERENCES, normalizeUIPreferences } from '@/components/sim
 import { calculateAutoUIScale, createUITokens, type UIViewport } from '@/components/simulation/workbench/preferences/uiScale';
 import { parseUIPreferences, serializeUIPreferences } from '@/components/simulation/workbench/preferences/uiPreferenceTransfer';
 import { DEFAULT_WORKBENCH_SETTINGS, readWorkbenchSettings, WORKBENCH_SETTINGS_STORAGE_KEY } from '@/components/simulation/workbench/workbenchSettingsStorage';
-import { useWorkbenchSettings, useWorkbenchSettingsState } from '@/components/simulation/workbench/useWorkbenchSettings';
+import { useWorkbenchSettings, useWorkbenchSettingsState, useOptionalUIPreferences } from '@/components/simulation/workbench/useWorkbenchSettings';
+import { LanguageProvider, useLanguage } from '@/components/providers/LanguageProvider';
+import { useContext } from 'react';
+import { MotionConfigContext } from 'framer-motion';
 import { UIPreferencesProvider } from '@/components/providers/UIPreferencesProvider';
 import { WorkbenchSettingsPage, WorkbenchSettingsDialog } from '@/components/simulation/workbench/WorkbenchSettingsDialog';
 import { Button } from '@/components/ui/button';
@@ -82,7 +85,7 @@ describe('UI preference migration and transfer boundary', () => {
     act(() => result.current.importUIPreferences(parseUIPreferences(serializeUIPreferences(exportData()))));
     expect(result.current.settings.vtkIndexedDbCacheSizeGiB).toBe(8);
     expect(window.localStorage.getItem('unrelated-test-data')).toBe('keep');
-    expect(JSON.parse(window.localStorage.getItem(WORKBENCH_SETTINGS_STORAGE_KEY)!).version).toBe(7);
+    expect(JSON.parse(window.localStorage.getItem(WORKBENCH_SETTINGS_STORAGE_KEY)!).version).toBe(8);
   });
 
   it('keeps in-memory controls usable if localStorage rejects writes', async () => {
@@ -166,6 +169,88 @@ describe('light default and IDE-only theme policy', () => {
     await waitFor(() => expect(document.documentElement.classList.contains('dark')).toBe(true));
     fireEvent.click(screen.getByRole('button', { name: 'Light' }));
     expect(document.documentElement.classList.contains('dark')).toBe(false);
+  });
+});
+
+describe('simulation-only preferences', () => {
+  function ScopeProbe() {
+    const preferences = useOptionalUIPreferences();
+    const motion = useContext(MotionConfigContext);
+    return <><pre data-testid="effective-preferences">{JSON.stringify(preferences)}</pre>
+      <span data-testid="effective-motion">{motion.reducedMotion}</span>
+      <Button title="Help">Help</Button></>;
+  }
+
+  it('restores public DOM, motion, notifications and native tooltips on exit and reapplies saved IDE settings on return', () => {
+    const saved = { ...DEFAULT_UI_PREFERENCES, scale: 1.5 as const, theme: 'dark' as const,
+      accent: 'rose' as const, motion: 'off' as const, tooltipsEnabled: false, highContrast: true,
+      enhancedFocus: true, headerCompact: true, layoutBounds: true, developerInfo: true,
+      showInfoToasts: false, showErrorToasts: false };
+    localStorage.setItem(WORKBENCH_SETTINGS_STORAGE_KEY, JSON.stringify({ ...DEFAULT_WORKBENCH_SETTINGS, version: 8, uiPreferences: saved }));
+    document.documentElement.style.setProperty('--unrelated-token', '17px');
+    document.documentElement.style.setProperty('--ui-scale', '1.02');
+    const view = render(<UIPreferencesProvider><ScopeProbe /></UIPreferencesProvider>);
+    expect(document.documentElement.style.getPropertyValue('--ui-scale')).toBe('1.5');
+    expect(screen.getByTestId('effective-motion').textContent).toBe('always');
+    expect(screen.getByRole('button', { name: 'Help' }).hasAttribute('title')).toBe(false);
+    for (const pathname of ['/', '/introduction', '/research/pfm', '/simulation2/experiments']) {
+      navigation.pathname = pathname;
+      view.rerender(<UIPreferencesProvider><ScopeProbe /></UIPreferencesProvider>);
+      expect(document.documentElement.dataset.uiPreferences).toBeUndefined();
+      expect(document.documentElement.dataset.uiAccent).toBeUndefined();
+      expect(document.documentElement.dataset.uiMotion).toBeUndefined();
+      expect(document.documentElement.style.getPropertyValue('--ui-scale')).toBe('1.02');
+      expect(document.documentElement.style.getPropertyValue('--ui-font')).toBe('');
+      expect(document.documentElement.style.getPropertyValue('--unrelated-token')).toBe('17px');
+      expect(JSON.parse(screen.getByTestId('effective-preferences').textContent!)).toEqual(DEFAULT_UI_PREFERENCES);
+      expect(screen.getByTestId('effective-motion').textContent).toBe('user');
+      expect(screen.queryByLabelText('UI debug information')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Help' }).getAttribute('title')).toBe('Help');
+    }
+    navigation.pathname = '/simulation2';
+    view.rerender(<UIPreferencesProvider><ScopeProbe /></UIPreferencesProvider>);
+    expect(document.documentElement.style.getPropertyValue('--ui-scale')).toBe('1.5');
+    expect(JSON.parse(screen.getByTestId('effective-preferences').textContent!)).toEqual(saved);
+    expect(document.documentElement.dataset.uiAccent).toBe('rose');
+  });
+
+  it('does not apply stored IDE preferences when entering a public page directly', () => {
+    navigation.pathname = '/';
+    localStorage.setItem(WORKBENCH_SETTINGS_STORAGE_KEY, JSON.stringify({ ...DEFAULT_WORKBENCH_SETTINGS, version: 8,
+      uiPreferences: { ...DEFAULT_UI_PREFERENCES, scale: 1.5, motion: 'off', developerInfo: true } }));
+    render(<UIPreferencesProvider><ScopeProbe /></UIPreferencesProvider>);
+    expect(document.documentElement.dataset.uiPreferences).toBeUndefined();
+    expect(document.documentElement.style.getPropertyValue('--ui-scale')).toBe('');
+    expect(screen.getByTestId('effective-motion').textContent).toBe('user');
+    expect(screen.queryByLabelText('UI debug information')).toBeNull();
+  });
+
+  it('keeps language edits, imports and resets in the current page scope', () => {
+    function LanguageControls() {
+      const { language, setLanguage } = useLanguage();
+      return <><span data-testid="language">{language}</span><button onClick={() => setLanguage('en')}>English</button>
+        <button onClick={() => setLanguage('ko')}>Korean</button></>;
+    }
+    localStorage.setItem('app-language', 'ko');
+    const surface = <LanguageProvider><LanguageControls /></LanguageProvider>;
+    const view = render(surface);
+    fireEvent.click(screen.getByText('English'));
+    expect(localStorage.getItem('app-language')).toBe('ko');
+    expect(localStorage.getItem('pfm-simulation-language')).toBe('en');
+    navigation.pathname = '/research';
+    view.rerender(<LanguageProvider><LanguageControls /></LanguageProvider>);
+    expect(screen.getByTestId('language').textContent).toBe('ko');
+    expect(document.documentElement.lang).toBe('ko');
+    fireEvent.click(screen.getByText('English'));
+    navigation.pathname = '/simulation2';
+    view.rerender(<LanguageProvider><LanguageControls /></LanguageProvider>);
+    expect(screen.getByTestId('language').textContent).toBe('en');
+    fireEvent.click(screen.getByText('Korean'));
+    expect(localStorage.getItem('app-language')).toBe('en');
+    expect(localStorage.getItem('pfm-simulation-language')).toBe('ko');
+    view.unmount();
+    render(surface);
+    expect(screen.getByTestId('language').textContent).toBe('ko');
   });
 });
 

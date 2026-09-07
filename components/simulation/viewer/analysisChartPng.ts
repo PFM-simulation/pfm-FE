@@ -50,6 +50,7 @@ function appendWrappedText(
   top: number,
   maxWidth: number,
   bold = false,
+  textColor = '#334155',
 ): number {
   context.font = `${bold ? '600' : '400'} ${TEXT_SIZE}px sans-serif`;
   const lines: string[] = [];
@@ -67,7 +68,7 @@ function appendWrappedText(
     const node = document.createElementNS(SVG_NAMESPACE, 'text');
     node.setAttribute('x', String(x));
     node.setAttribute('y', String(top + TEXT_SIZE + index * LINE_HEIGHT));
-    node.setAttribute('fill', '#334155');
+    node.setAttribute('fill', textColor);
     node.setAttribute('font-family', 'sans-serif');
     node.setAttribute('font-size', String(TEXT_SIZE));
     node.setAttribute('font-weight', bold ? '600' : '400');
@@ -85,13 +86,17 @@ async function renderPng(source: SVGSVGElement, options: AnalysisChartPngOptions
   if (width <= 0 || height <= 0) throw new Error('Chart dimensions are invalid.');
 
   const svg = document.createElementNS(SVG_NAMESPACE, 'svg');
+  // Match the displayed plot so dark-theme axis labels remain legible in the exported image.
+  const theme = window.getComputedStyle(source);
+  const backgroundColor = theme.getPropertyValue('--pfm-surface').trim() || '#ffffff';
+  const textColor = theme.getPropertyValue('--pfm-text').trim() || '#334155';
   const background = document.createElementNS(SVG_NAMESPACE, 'rect');
   background.setAttribute('width', '100%');
   background.setAttribute('height', '100%');
-  background.setAttribute('fill', '#ffffff');
+  background.setAttribute('fill', backgroundColor);
   svg.appendChild(background);
 
-  let top = appendWrappedText(svg, context, options.title, PADDING, PADDING, width - PADDING * 2, true);
+  let top = appendWrappedText(svg, context, options.title, PADDING, PADDING, width - PADDING * 2, true, textColor);
   const plot = createStyledPlot(source);
   plot.setAttribute('x', '0');
   plot.setAttribute('y', String(top + 4));
@@ -99,8 +104,8 @@ async function renderPng(source: SVGSVGElement, options: AnalysisChartPngOptions
   plot.setAttribute('height', String(height));
   svg.appendChild(plot);
   top += height + 12;
-  top = appendWrappedText(svg, context, `x: ${options.xAxisLabel}`, PADDING, top, width - PADDING * 2);
-  top = appendWrappedText(svg, context, `y: ${options.yAxisLabel}`, PADDING, top, width - PADDING * 2);
+  top = appendWrappedText(svg, context, `x: ${options.xAxisLabel}`, PADDING, top, width - PADDING * 2, false, textColor);
+  top = appendWrappedText(svg, context, `y: ${options.yAxisLabel}`, PADDING, top, width - PADDING * 2, false, textColor);
 
   for (const entry of options.series ?? []) {
     const swatch = document.createElementNS(SVG_NAMESPACE, 'rect');
@@ -110,7 +115,7 @@ async function renderPng(source: SVGSVGElement, options: AnalysisChartPngOptions
     swatch.setAttribute('height', '9');
     swatch.setAttribute('fill', entry.color);
     svg.appendChild(swatch);
-    top = appendWrappedText(svg, context, entry.label, PADDING + 15, top, width - PADDING * 2 - 15);
+    top = appendWrappedText(svg, context, entry.label, PADDING + 15, top, width - PADDING * 2 - 15, false, textColor);
   }
 
   const totalHeight = top + PADDING;

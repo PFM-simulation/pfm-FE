@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { DEFAULT_UI_PREFERENCES, isUIPreferenceValue, type UIPreferences } from './preferences/uiPreferences';
 import type { UIPreferenceExport } from './preferences/uiPreferenceTransfer';
 
-import type { WorkbenchTab } from './types';
+import type { WorkbenchShortcutAction } from './workbenchShortcuts';
 import type {
   VtkCacheCompressionMode,
   VtkCacheRetentionPolicy,
@@ -40,7 +40,7 @@ export interface WorkbenchSettingsController {
   importUIPreferences: (preferences: UIPreferenceExport) => void;
   resetShortcuts: () => void;
   setKeyboardShortcutsEnabled: (enabled: boolean) => void;
-  setShortcutBinding: (action: WorkbenchTab, shortcutKey: WorkbenchShortcutKey | null) => void;
+  setShortcutBinding: (action: WorkbenchShortcutAction, shortcutKey: WorkbenchShortcutKey | null) => void;
   setVtkCacheCompressionMode: (mode: VtkCacheCompressionMode) => void;
   setVtkCacheRetentionPolicy: (policy: VtkCacheRetentionPolicy) => void;
   setVtkCacheStrategy: (strategy: VtkCacheStrategy) => void;
@@ -107,16 +107,14 @@ export function useWorkbenchSettingsState(): WorkbenchSettingsController {
   }, [updateSettings]);
 
   const setShortcutBinding = useCallback((
-    action: WorkbenchTab,
+    action: WorkbenchShortcutAction,
     shortcutKey: WorkbenchShortcutKey | null,
   ) => {
     updateSettings(current => {
       const shortcutBindings = { ...current.shortcutBindings };
-      (Object.keys(shortcutBindings) as WorkbenchTab[]).forEach(existingAction => {
-        if (existingAction !== action && shortcutBindings[existingAction] === shortcutKey) {
-          shortcutBindings[existingAction] = null;
-        }
-      });
+      if (shortcutKey !== null && Object.entries(shortcutBindings).some(
+        ([existingAction, binding]) => existingAction !== action && binding === shortcutKey,
+      )) return current;
       shortcutBindings[action] = shortcutKey;
 
       return {

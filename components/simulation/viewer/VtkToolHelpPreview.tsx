@@ -175,7 +175,7 @@ export function VtkToolHelpPreview({ content, helpLabel }: VtkToolHelpPreviewPro
           <div
             id={previewId}
             role="tooltip"
-            className="fixed z-[100] overflow-y-auto rounded-md border border-slate-300 bg-white p-3 text-left text-slate-700 opacity-100 shadow-xl transition-opacity duration-150 motion-reduce:transition-none"
+            className="fixed z-[100] overflow-y-auto rounded-md border border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface,#fff)] p-3 text-left text-[var(--pfm-text,#334155)] opacity-100 shadow-xl transition-opacity duration-150 motion-reduce:transition-none"
             style={{
               left: previewPosition.left,
               maxHeight: previewPosition.maxHeight,
@@ -186,9 +186,9 @@ export function VtkToolHelpPreview({ content, helpLabel }: VtkToolHelpPreviewPro
             onMouseEnter={clearScheduledClose}
             onMouseLeave={schedulePreviewClose}
           >
-            <div className="border-b border-slate-200 pb-2">
-              <h4 className="text-sm font-semibold text-slate-900">{content.title}</h4>
-              <p className="mt-1 text-xs leading-5 text-slate-600">{content.description}</p>
+            <div className="border-b border-[var(--pfm-border,#e2e8f0)] pb-2">
+              <h4 className="text-sm font-semibold text-[var(--pfm-text,#0f172a)]">{content.title}</h4>
+              <p className="mt-1 text-xs leading-5 text-[var(--pfm-text-muted,#475569)]">{content.description}</p>
             </div>
             <ol className="mt-2.5 list-decimal space-y-1.5 pl-4 text-xs leading-5">
               {content.steps.map(step => (
@@ -196,7 +196,7 @@ export function VtkToolHelpPreview({ content, helpLabel }: VtkToolHelpPreviewPro
               ))}
             </ol>
             {content.note ? (
-              <p className="mt-2.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-2 text-[11px] leading-5 text-slate-600">
+              <p className="mt-2.5 rounded-md border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-2.5 py-2 text-[11px] leading-5 text-[var(--pfm-text-muted,#475569)]">
                 {content.note}
               </p>
             ) : null}

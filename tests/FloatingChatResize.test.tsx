@@ -2,12 +2,12 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { useFloatingChatResize } from '@/components/simulation/workbench/useFloatingChatResize';
+import { FLOATING_CHAT_BUTTON_SIZE, useFloatingChatResize } from '@/components/simulation/workbench/useFloatingChatResize';
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); localStorage.clear(); });
 
 const desktop = { width: 1200, height: 1000, left: 0, top: 0 };
-const bottomRight = { x: 1124, y: 924 };
+const bottomRight = { x: desktop.width - FLOATING_CHAT_BUTTON_SIZE - 16, y: desktop.height - FLOATING_CHAT_BUTTON_SIZE - 16 };
 
 describe('floating chat resize', () => {
   it('anchors keyboard resizing and retains the preferred size across close and smaller viewports', () => {
@@ -29,9 +29,9 @@ describe('floating chat resize', () => {
     rerender({ viewport: desktop, position: bottomRight, active: false });
     rerender({ viewport: desktop, position: bottomRight, active: true });
     expect(result.current.layout).toEqual(resized);
-    rerender({ viewport: { width: 390, height: 600, left: 0, top: 0 }, position: { x: 314, y: 524 }, active: true });
+    rerender({ viewport: { width: 390, height: 600, left: 0, top: 0 }, position: { x: 390 - FLOATING_CHAT_BUTTON_SIZE - 16, y: 600 - FLOATING_CHAT_BUTTON_SIZE - 16 }, active: true });
     expect(result.current.layout!.width).toBe(358);
-    expect(result.current.layout!.height).toBe(496);
+    expect(result.current.layout!.height).toBe(600 - FLOATING_CHAT_BUTTON_SIZE - 44);
     rerender({ viewport: desktop, position: bottomRight, active: true });
     expect(result.current.layout).toEqual(resized);
   });

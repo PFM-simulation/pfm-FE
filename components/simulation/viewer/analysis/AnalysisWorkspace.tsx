@@ -1,0 +1,95 @@
+'use client';
+
+import { Children, isValidElement, useEffect, useRef, useState, type ReactNode } from 'react';
+import { ChevronDown, ChevronRight, Eye, EyeOff, Plus, Power, RotateCcw, Trash2, Wrench } from 'lucide-react';
+import type { VtkRectilinearPointCloud } from '../vtkRectilinearPointCloud';
+import { ANALYSIS_CATEGORIES, analysisToolRegistry, analysisTools } from './analysisRegistry';
+import type { AnalysisType, LegacyAnalysisType } from './analysisTypes';
+import type { AnalysisWorkspaceController } from './useAnalysisWorkspace';
+import { AnalysisControls } from './AnalysisControls';
+import { AnalysisResults } from './AnalysisResults';
+import styles from './AnalysisWorkspace.module.css';
+
+/** Slot boundary retaining existing controls without duplicating their renderer or state. */
+export function AnalysisLegacyContent({ children }: { type: LegacyAnalysisType; children: ReactNode }) { return <>{children}</>; }
+
+export function AnalysisWorkspace({ controller, model, children, onLegacyReset }: { controller: AnalysisWorkspaceController; model: VtkRectilinearPointCloud | null; children: ReactNode; onLegacyReset: (type: LegacyAnalysisType) => void }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => { root.current?.querySelector(`[data-analysis-id="${controller.focusedId}"]`)?.scrollIntoView?.({ block: 'nearest' }); }, [controller.focusedId]);
+  const slots = new Map<LegacyAnalysisType, ReactNode>();
+  Children.forEach(children, child => { if (isValidElement<{ type: LegacyAnalysisType; children: ReactNode }>(child) && child.type === AnalysisLegacyContent) slots.set(child.props.type, child.props.children); });
+  const originalFields = model?.scalarArrays.map(field => field.name) ?? [];
+  const derivedFields = Object.values(controller.outcomes).flatMap(outcome => outcome.result?.derived ? [outcome.result.derived.name] : []);
+  const controlModel = model ? { ...model, scalarArrays: [...model.scalarArrays, ...Object.values(controller.outcomes).flatMap(outcome => outcome.result?.derived ? [outcome.result.derived] : [])] } : null;
+  const add = (type: AnalysisType) => { controller.add(type); setMenuOpen(false); setQuery(''); };
+  return <div className={styles.workspace} ref={root} data-analysis-workspace="true">
+    <button type="button" className={styles.add} aria-expanded={menuOpen} onClick={() => setMenuOpen(open => !open)}><Plus size={15} /> 분석 추가</button>
+    {menuOpen && <div className={styles.menu} onKeyDown={event => { if (event.key === 'Escape') { setMenuOpen(false); event.stopPropagation(); } }}>
+      <input aria-label="분석 도구 검색" placeholder="분석 도구 검색..." value={query} onChange={event => setQuery(event.target.value)} autoFocus />
+      <div className={styles.menuList}>
+        {!query && controller.recent.length > 0 && <section><h4>최근 사용</h4>{controller.recent.map(type => <button type="button" key={type} title={analysisToolRegistry[type].description} onClick={() => add(type)}>{analysisToolRegistry[type].name}</button>)}</section>}
+        {Object.entries(ANALYSIS_CATEGORIES).map(([category, name]) => {
+          const matches = analysisTools.filter(tool => tool.category === category && `${tool.name} ${tool.description}`.toLowerCase().includes(query.toLowerCase()));
+          return matches.length > 0 && <section key={category}><h4>{name}</h4>{matches.map(tool => <button type="button" key={tool.type} title={tool.description} onClick={() => add(tool.type)}><tool.icon size={14} /><span>{tool.name}<small>{tool.description}</small></span></button>)}</section>;
+        })}
+        {analysisTools.every(tool => !`${tool.name} ${tool.description}`.toLowerCase().includes(query.toLowerCase())) && <p>검색 결과가 없습니다.</p>}
+      </div>
+    </div>}
+    {!controller.instances.length && <p className={styles.empty}>분석을 추가하세요. 여러 결과를 함께 유지할 수 있습니다.</p>}
+    {controller.instances.length > 0 && <>
+      <div className={styles.displayActions} role="group" aria-label="분석 도구 표시 관리">
+        <button type="button" onClick={() => controller.updateDisplay({ collapsed: false })}><ChevronDown size={16} /> 모두 펼치기</button>
+        <button type="button" onClick={() => controller.updateDisplay({ collapsed: true })}><ChevronRight size={16} /> 모두 접기</button>
+        <button type="button" onClick={() => controller.updateDisplay({ visible: true })}><Eye size={16} /> 모두 표시</button>
+        <button type="button" onClick={() => controller.updateDisplay({ visible: false })}><EyeOff size={16} /> 모두 숨기기</button>
+      </div>
+      <p className={styles.help}>접기는 설정만 접고, 숨기기는 분석 결과를 화면에서 숨깁니다. 다시 표시해도 설정은 유지됩니다.</p>
+      <p className={styles.help}>컬러바는 기본 화면 field 기준입니다. 다른 field의 분석 색상은 해당 field 범위를 사용합니다.</p>
+    </>}
+    {Children.toArray(children).filter(child => !isValidElement(child) || child.type !== AnalysisLegacyContent)}
+    {Object.entries(ANALYSIS_CATEGORIES).map(([category, name]) => {
+      const instances = controller.instances.filter(instance => analysisToolRegistry[instance.type].category === category);
+      if (!instances.length) return null;
+      return <section key={category} className={styles.category} aria-label={name} data-analysis-category={category}>
+        <h3 className={styles.categoryTitle}>{name}<span aria-label={`${instances.length}개 도구`}>{instances.length}</span></h3>
+        {instances.map(instance => {
+      const tool = analysisToolRegistry[instance.type];
+      const outcome = controller.outcomes[instance.id];
+      const reset = () => { controller.reset(instance.id); if (tool.legacy) onLegacyReset(tool.legacy); };
+      return <section key={instance.id} className={styles.card} data-analysis-id={instance.id} data-focused={controller.focusedId === instance.id}>
+        <header>
+          <button type="button" className={styles.title} aria-expanded={!instance.collapsed} aria-controls={`${instance.id}-body`} title={`${tool.name} — ${instance.collapsed ? '펼치기' : '접기'}`} onClick={() => { controller.update(instance.id, { collapsed: !instance.collapsed }); controller.focus(instance.id); }}>
+            {instance.collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}<tool.icon size={14} /><span>{tool.name}</span>
+          </button>
+          <button type="button" className={styles.activation} aria-label={`${tool.name} 분석 활성화`} aria-pressed={instance.enabled}
+            title={instance.enabled ? '활성 — 클릭하여 분석 끄기' : '비활성 — 클릭하여 분석 켜기'}
+            onClick={() => controller.update(instance.id, { enabled: !instance.enabled })}><Power size={14} /></button>
+          <button type="button" title={instance.visible ? '결과 숨기기' : '결과 표시'} aria-label={`${tool.name} 결과 표시`} aria-pressed={instance.visible} onClick={() => controller.update(instance.id, { visible: !instance.visible })}>{instance.visible ? <Eye size={14} /> : <EyeOff size={14} />}</button>
+          <button type="button" className={styles.delete} aria-label={`${tool.name} 삭제`} title="분석 삭제" onClick={() => { if (tool.legacy) onLegacyReset(tool.legacy); controller.remove(instance.id); }}><Trash2 size={14} /></button>
+        </header>
+        <div id={`${instance.id}-body`} hidden={instance.collapsed} className={styles.body}>
+          <p className={styles.help}>{tool.description}</p>
+          {tool.legacy ? <div hidden={!instance.visible}><fieldset disabled={!instance.enabled}>{slots.get(tool.legacy)}</fieldset></div> : <>
+            <fieldset disabled={!instance.enabled}><AnalysisControls instance={instance} model={controlModel} fields={['calculator', 'gradient'].includes(instance.type) ? originalFields : [...originalFields, ...derivedFields]} onChange={config => controller.update(instance.id, { config })} onFieldChange={field => controller.update(instance.id, { field })} onPick={() => controller.focus(instance.id)} /></fieldset>
+            {instance.enabled && !model && <p>결과 데이터가 로드되면 분석합니다.</p>}
+            {instance.enabled && model && !outcome && <p role="status">계산 중…</p>}
+            {instance.enabled && outcome?.error && <p role="alert" className={styles.error}>{outcome.error}</p>}
+            {instance.enabled && instance.visible && outcome?.result && <AnalysisResults instance={instance} result={outcome.result} />}
+          </>}
+          <button type="button" onClick={reset}><RotateCcw size={13} /> 초기화</button>
+        </div>
+      </section>;
+        })}
+      </section>;
+    })}
+  </div>;
+}
+
+export function AnalysisShortcuts({ controller, expanded, onExpandedChange }: { controller: AnalysisWorkspaceController; expanded: boolean; onExpandedChange: (expanded: boolean) => void }) {
+  return <div className={styles.shortcuts} data-vtk-analysis-shortcuts={expanded ? 'expanded' : 'collapsed'}>
+    <button type="button" aria-label={expanded ? '분석 바로가기 접기' : '분석 바로가기 펼치기'} aria-expanded={expanded} onClick={() => onExpandedChange(!expanded)}><Wrench size={16} />{expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}</button>
+    {expanded && <div role="toolbar" aria-label="분석 추가 바로가기">{analysisTools.filter(tool => tool.shortcut).map(tool => <button key={tool.type} type="button" title={`${tool.name} 추가 — ${tool.description}`} aria-label={`${tool.name} 추가`} onClick={event => { controller.add(tool.type); event.currentTarget.dispatchEvent(new CustomEvent('pfm-open-analysis', { bubbles: true })); }}><tool.icon size={16} /></button>)}</div>}
+  </div>;
+}

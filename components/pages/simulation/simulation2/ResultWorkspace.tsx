@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { usePersistentWorkbenchSize } from '@/components/simulation/workbench/usePersistentWorkbenchSize';
 import { Columns2, Grid2X2, Square } from 'lucide-react';
 
 import { ResultExplorerPanel } from '@/components/simulation/results/ResultExplorerPanel';
@@ -63,6 +64,7 @@ interface ResultWorkspaceProps {
   visualizationToolbarStartContent?: React.ReactNode;
   /** Canvas UI visibility shared by every pane; toolbar and external sidebars remain available. */
   isViewerUiVisible?: boolean;
+  keyboardShortcutsEnabled?: boolean;
   selectedResultSummary: ResultSummary | null;
   selectedResultDetail?: ResultDetail | null;
   requestResultDetail?: (resultId: string) => Promise<ResultDetail>;
@@ -188,6 +190,7 @@ function ViewerBody({
   toolbarStartContent,
   preferExternalTools = false,
   showViewerChrome = true,
+  keyboardShortcutsEnabled = false,
   isViewerUiVisible = true,
   fillContainer = false,
 }: {
@@ -208,6 +211,7 @@ function ViewerBody({
   toolbarStartContent?: React.ReactNode;
   preferExternalTools?: boolean;
   showViewerChrome?: boolean;
+  keyboardShortcutsEnabled?: boolean;
   isViewerUiVisible?: boolean;
   fillContainer?: boolean;
   onFirstTimestepLoaded?: () => void;
@@ -255,6 +259,7 @@ function ViewerBody({
       viewerChromePortalElement={viewerChromePortalElement}
       toolbarStartContent={toolbarStartContent}
       showViewerChrome={showViewerChrome}
+      keyboardShortcutsEnabled={keyboardShortcutsEnabled}
       isViewerUiVisible={isViewerUiVisible}
       fillContainer={fillContainer}
     />
@@ -279,6 +284,7 @@ export function ResultWorkspace({
   visualizationToolsPortalElement = null,
   visualizationStatusPortalElement = null,
   visualizationToolbarStartContent = null,
+  keyboardShortcutsEnabled = false,
   isViewerUiVisible = true,
   selectedResultSummary,
   selectedResultDetail = null,
@@ -316,9 +322,11 @@ export function ResultWorkspace({
   const viewerSurfaceRef = useRef<HTMLDivElement | null>(null);
   const stopResizeRef = useRef<(() => void) | null>(null);
   const lastReportedSplitCapabilitiesRef = useRef<VisualizationSplitCapabilities | null>(null);
-  const [splitColumnPercent, setSplitColumnPercent] = useState(50);
-  const [splitRowPercent, setSplitRowPercent] = useState(50);
+  const [preferredColumnPercent, setSplitColumnPercent] = usePersistentWorkbenchSize('splitColumnPercent', 50);
+  const [preferredRowPercent, setSplitRowPercent] = usePersistentWorkbenchSize('splitRowPercent', 50);
   const [splitSurfaceSize, setSplitSurfaceSize] = useState({ width: 0, height: 0 });
+  const splitColumnPercent = clampVisualizationColumnSplitPercent(preferredColumnPercent, splitSurfaceSize.width);
+  const splitRowPercent = clampVisualizationRowSplitPercent(preferredRowPercent, splitSurfaceSize.height);
   const [visualizationChromePortalElement, setVisualizationChromePortalElement] = useState<HTMLDivElement | null>(null);
   const [timestepCatalogsByPane, setTimestepCatalogsByPane] = useState<Record<
     number,
@@ -395,8 +403,6 @@ export function ResultWorkspace({
           ? current
           : { width, height }
       ));
-      setSplitColumnPercent(percent => clampVisualizationColumnSplitPercent(percent, width));
-      setSplitRowPercent(percent => clampVisualizationRowSplitPercent(percent, height));
       if (!onVisualizationSplitCapabilitiesChange) return;
       const nextCapabilities = getVisualizationSplitCapabilities(width, height);
       const previousCapabilities = lastReportedSplitCapabilitiesRef.current;
@@ -472,7 +478,7 @@ export function ResultWorkspace({
     document.addEventListener('pointercancel', stopResize, { once: true });
     window.addEventListener('blur', stopResize, { once: true });
     handleMove(event.nativeEvent);
-  }, []);
+  }, [setSplitColumnPercent]);
 
   const beginRowResize = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
     event.preventDefault();
@@ -509,7 +515,7 @@ export function ResultWorkspace({
     document.addEventListener('pointercancel', stopResize, { once: true });
     window.addEventListener('blur', stopResize, { once: true });
     handleMove(event.nativeEvent);
-  }, []);
+  }, [setSplitRowPercent]);
 
   const handleColumnHandleKeyDown = useCallback((event: React.KeyboardEvent<HTMLButtonElement>) => {
     if (!isHandledSplitKey(event)) return;
@@ -529,7 +535,7 @@ export function ResultWorkspace({
         clampVisualizationColumnSplitPercent(percent + delta, containerWidth)
       ));
     }
-  }, []);
+  }, [setSplitColumnPercent]);
 
   const handleRowHandleKeyDown = useCallback((event: React.KeyboardEvent<HTMLButtonElement>) => {
     if (!isHandledSplitKey(event)) return;
@@ -549,7 +555,7 @@ export function ResultWorkspace({
         clampVisualizationRowSplitPercent(percent + delta, containerHeight)
       ));
     }
-  }, []);
+  }, [setSplitRowPercent]);
 
   const renderViewerPane = (paneIndex: number) => {
     const paneLabel = paneLabels[paneIndex] ?? `Pane ${paneIndex + 1}`;
@@ -631,6 +637,7 @@ export function ResultWorkspace({
             onVisualizationPaneLoadingError?.(paneIndex, paneFieldName);
           }}
           showViewerChrome={!isSplitMode || isSelected}
+          keyboardShortcutsEnabled={keyboardShortcutsEnabled && isSelected}
           isViewerUiVisible={isViewerUiVisible}
           fillContainer
         />

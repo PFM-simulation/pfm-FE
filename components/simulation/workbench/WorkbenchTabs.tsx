@@ -6,6 +6,7 @@ import type {
   ReactNode,
 } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { usePersistentWorkbenchSize } from './usePersistentWorkbenchSize';
 import {
   FolderSearch,
   MessageSquare,
@@ -70,6 +71,7 @@ interface WorkbenchTabsProps {
   settingsView?: ReactNode;
   showNodeMonitoringTab?: boolean;
   isMobilePresentation?: boolean;
+  layoutPersistenceEnabled?: boolean;
   mobileTitle?: string | null;
   navigationLeadingAction?: ReactNode;
   navigationTrailingActions?: ReactNode;
@@ -88,6 +90,7 @@ export function WorkbenchTabs({
   settingsView = null,
   showNodeMonitoringTab = false,
   isMobilePresentation = false,
+  layoutPersistenceEnabled = true,
   mobileTitle = null,
   navigationLeadingAction = null,
   navigationTrailingActions = null,
@@ -102,8 +105,9 @@ export function WorkbenchTabs({
   const chatParametersSplitRef = useRef<HTMLDivElement | null>(null);
   const stopChatParametersResizeRef = useRef<(() => void) | null>(null);
   const [isMobileSettingsOpen, setIsMobileSettingsOpen] = useState(false);
-  const [chatPanePercent, setChatPanePercent] = useState(50);
+  const [preferredChatPanePercent, setChatPanePercent] = usePersistentWorkbenchSize('chatPanePercent', 50, layoutPersistenceEnabled);
   const [chatParametersWidth, setChatParametersWidth] = useState(0);
+  const chatPanePercent = clampChatParametersSplitPercent(preferredChatPanePercent, chatParametersWidth);
   const selectedPrimaryTab: WorkbenchTab = !isMobilePresentation && activeTab === 'parameters'
     ? 'chat'
     : activeTab;
@@ -219,7 +223,6 @@ export function WorkbenchTabs({
       if (width <= 0) return;
 
       setChatParametersWidth(current => current === width ? current : width);
-      setChatPanePercent(percent => clampChatParametersSplitPercent(percent, width));
     };
 
     reportWidth();
@@ -234,7 +237,6 @@ export function WorkbenchTabs({
 
       const width = entry.contentRect.width;
       setChatParametersWidth(current => current === width ? current : width);
-      setChatPanePercent(percent => clampChatParametersSplitPercent(percent, width));
     });
     resizeObserver.observe(splitElement);
 
@@ -290,7 +292,7 @@ export function WorkbenchTabs({
     document.addEventListener('pointercancel', stopResize, { once: true });
     window.addEventListener('blur', stopResize, { once: true });
     handleMove(event.nativeEvent);
-  }, []);
+  }, [setChatPanePercent]);
 
   const handleChatParametersResizeKeyDown = useCallback((
     event: ReactKeyboardEvent<HTMLButtonElement>,
@@ -314,7 +316,7 @@ export function WorkbenchTabs({
       ? -CHAT_PARAMETERS_KEYBOARD_STEP_PERCENT
       : CHAT_PARAMETERS_KEYBOARD_STEP_PERCENT;
     setChatPanePercent(percent => clampChatParametersSplitPercent(percent + delta, width));
-  }, [chatParametersWidth]);
+  }, [chatParametersWidth, setChatPanePercent]);
 
   const chatParametersSplitBounds = getChatParametersSplitBounds(chatParametersWidth);
 

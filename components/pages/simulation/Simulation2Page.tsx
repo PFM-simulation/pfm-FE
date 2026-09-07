@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Eye, EyeOff, LogOut } from 'lucide-react';
 
@@ -880,12 +880,6 @@ export function Simulation2Page({
     WORKBENCH_DISCLOSURE_KEYS.jobLogPanel,
     false,
   );
-  useLayoutEffect(() => {
-    if (workbenchTab === 'results') setIsJobLogPanelOpen(false);
-  }, [setIsJobLogPanelOpen, workbenchTab]);
-  useLayoutEffect(() => {
-    if (isMobilePresentation) setIsJobLogPanelOpen(false);
-  }, [isMobilePresentation, setIsJobLogPanelOpen]);
   const [jobLogTargetSelection, setJobLogTargetSelection] =
     useState<JobLogTargetSelection | null>(null);
   const [visualizationToolsPortalElement, setVisualizationToolsPortalElement] = useState<HTMLDivElement | null>(null);
@@ -1127,16 +1121,25 @@ export function Simulation2Page({
   )?.status ?? null;
   const jobLog = useJobLog({
     jobId: resultJobLogJobId,
-    enabled: isJobLogPanelOpen,
+    enabled: isJobLogPanelOpen && workbenchTab === 'results',
     follow: isActiveJobStatus(resultJobLogStatus),
   });
   const getSimulationEventRevision = jobResults.getSimulationEventRevision;
   const canViewNodeMonitoring = canAccessNodeMonitoring(userRole);
   useWorkbenchKeyboardShortcuts({
-    enabled: workbenchSettingsController.settings.keyboardShortcutsEnabled,
-    shortcutBindings: workbenchSettingsController.settings.shortcutBindings,
-    canOpenNodeMonitoring: canViewNodeMonitoring,
-    onTabChange: handleWorkbenchTabChange,
+    enabled: !tutorialDisplayState.blocking,
+    handlers: {
+      chat: () => handleWorkbenchTabChange('chat'),
+      parameters: () => handleWorkbenchTabChange('parameters'),
+      results: () => handleWorkbenchTabChange('results'),
+      nodeMonitoring: canViewNodeMonitoring ? () => handleWorkbenchTabChange('nodeMonitoring') : undefined,
+      floatingChat: !isMobilePresentation && workbenchTab !== 'chat'
+        ? () => handleFloatingChatOpenChange(!isFloatingChatOpen) : undefined,
+      jobLog: workbenchTab === 'results'
+        ? () => { if (!document.fullscreenElement) setIsJobLogPanelOpen(!isJobLogPanelOpen); } : undefined,
+      viewerUi: workbenchTab === 'results'
+        ? () => setIsVisualizationUiVisible(visible => !visible) : undefined,
+    },
   });
   const vtkIndexedDbCacheMaxBytes = getVtkIndexedDbCacheByteBudget(
     workbenchSettingsController.settings.vtkIndexedDbCacheSizeGiB,
@@ -6925,6 +6928,7 @@ export function Simulation2Page({
     visualizationToolsPortalElement,
     visualizationStatusPortalElement,
     isViewerUiVisible: isVisualizationUiVisible,
+    keyboardShortcutsEnabled: workbenchTab === 'results' && !tutorialDisplayState.blocking,
     visualizationToolbarStartContent: (
       <>
         {mobileVisualizationResultSelector}
@@ -6977,7 +6981,7 @@ export function Simulation2Page({
     fieldsAvailable: workflow.fieldsAvailable,
   };
   const jobLogConsolePanelProps = {
-    open: isJobLogPanelOpen,
+    open: isJobLogPanelOpen && workbenchTab === 'results' && !tutorialDisplayState.blocking,
     onOpenChange: setIsJobLogPanelOpen,
     jobId: resultJobLogJobId,
     jobTargets: jobLogTargetOptions,

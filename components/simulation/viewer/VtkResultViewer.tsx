@@ -4,10 +4,6 @@ import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef,
 import { createPortal } from 'react-dom';
 import {
   Check,
-  ChevronDown,
-  ChevronUp,
-  Clock3,
-  Crosshair,
   Download,
   LineChart,
   Loader2,
@@ -23,11 +19,8 @@ import {
   Sigma,
   SkipBack,
   SkipForward,
-  SlidersHorizontal,
   Trash2,
   Unlock,
-  Wrench,
-  type LucideIcon,
 } from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
@@ -38,13 +31,19 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { AnalysisWorkspace, AnalysisLegacyContent, AnalysisShortcuts } from './analysis/AnalysisWorkspace';
+import { useAnalysisWorkspace } from './analysis/useAnalysisWorkspace';
+import { useAnalysisActors } from './analysis/useAnalysisActors';
+import type { AnalysisType, LegacyAnalysisType } from './analysis/analysisTypes';
 import { useToast } from '@/hooks/use-toast';
 import { isActiveJobStatus, type JobStatus } from '@/lib/api/jobs';
 import { cn } from '@/lib/utils';
 
 import { useMobileWorkbenchPresentation } from '../workbench/useMobileWorkbenchPresentation';
 import { AnalysisChartFrame } from './AnalysisChartFrame';
+import { useWorkbenchKeyboardShortcuts } from '../workbench/useWorkbenchKeyboardShortcuts';
+import { usePersistentWorkbenchDisclosure } from '../workbench/usePersistentWorkbenchDisclosure';
+import { WORKBENCH_DISCLOSURE_KEYS } from '../workbench/workbenchPreferencesStorage';
 import { VtkViewerToolbar } from './VtkViewerToolbar';
 import { ProfileResolutionControl } from './ProfileResolutionControl';
 import { VtkProbeCursorPreview } from './VtkProbeCursorPreview';
@@ -198,19 +197,6 @@ type VtkRenderMode = 'points' | 'surface' | 'wireframe';
 type VtkProfileLineStyle = 'solid' | 'dashed' | 'dotted';
 type VtkToolHelpId = 'colorMap' | 'range' | 'probe' | 'profile' | 'stats' | 'time' | 'export';
 
-const VTK_ANALYSIS_TOOL_TABS: Array<{
-  value: VtkToolHelpId;
-  labelKey: string;
-  icon: LucideIcon;
-}> = [
-  { value: 'colorMap', labelKey: 'simulation2.vtk.tabColorMap', icon: Palette },
-  { value: 'range', labelKey: 'simulation2.vtk.tabRange', icon: SlidersHorizontal },
-  { value: 'probe', labelKey: 'simulation2.vtk.tabProbe', icon: Crosshair },
-  { value: 'profile', labelKey: 'simulation2.vtk.tabProfile', icon: LineChart },
-  { value: 'stats', labelKey: 'simulation2.vtk.tabStats', icon: Sigma },
-  { value: 'time', labelKey: 'simulation2.vtk.tabTime', icon: Clock3 },
-  { value: 'export', labelKey: 'simulation2.vtk.tabExport', icon: Download },
-];
 
 const VTK_TIME_ANALYSIS_RANGE_ERROR_KEYS: Record<VtkTimeAnalysisRangeError, string> = {
   'empty-catalog': 'simulation2.vtk.timeRangeEmptyCatalog',
@@ -428,6 +414,7 @@ export interface VtkResultViewerProps {
   viewerChromePortalElement?: HTMLElement | null;
   toolbarStartContent?: React.ReactNode;
   showViewerChrome?: boolean;
+  keyboardShortcutsEnabled?: boolean;
   /** Hide canvas controls without changing the VTK scene, toolbar or external tools. Defaults to visible. */
   isViewerUiVisible?: boolean;
   fillContainer?: boolean;
@@ -448,7 +435,7 @@ interface VtkViewerPointerCandidate {
   coordinate: [number, number, number];
 }
 
-interface VtkScene {
+export interface VtkScene {
   genericRenderWindow: VtkGenericRenderWindowInstance;
   interactionController: VtkViewerInteractionController;
   mapper: VtkMapperInstance;
@@ -558,6 +545,7 @@ interface VtkActorProperty {
 }
 
 interface VtkActorInstance extends VtkPropInstance {
+  setVisibility?: (visible: boolean) => void;
   setMapper: (mapper: VtkMapperInstance) => void;
   getProperty: () => VtkActorProperty;
 }
@@ -569,6 +557,8 @@ interface VtkScalarBarTickHelper {
 }
 
 interface VtkScalarBarLayoutHelper {
+  getLastSize: () => [number, number];
+  createPolyDataForOneLabel: (text: string, position: number[], alignment: string[], orientation: string, offset: number[], results: unknown) => void;
   getAxisTextStyle: () => Record<string, unknown>;
   getBoxSizeByReference: () => [number, number];
   getTickTextStyle: () => Record<string, unknown>;
@@ -1113,7 +1103,23 @@ function applyScalarBarLayout(
 }
 
 function createScalarBarAutoLayout(scalarBarActor: VtkScalarBarActorInstance) {
+  const configuredHelpers = new WeakSet<VtkScalarBarLayoutHelper>();
   return (helper: VtkScalarBarLayoutHelper) => {
+    // Keep the title in VTK so screenshots and UI-hidden mode retain it.
+    // Vertical labels are exclusively the axis title; tick labels are horizontal.
+    if (!configuredHelpers.has(helper)) {
+      const drawLabel = helper.createPolyDataForOneLabel;
+      helper.createPolyDataForOneLabel = (text, position, alignment, orientation, offset, results) => {
+        if (orientation !== 'vertical') {
+          drawLabel(text, position, alignment, orientation, offset, results);
+          return;
+        }
+        const [left, bottom] = scalarBarActor.getBoxPosition();
+        const [width] = scalarBarActor.getBoxSize();
+        drawLabel(text, [left + width / 2, bottom, position[2]], ['middle', 'bottom'], 'horizontal', [0, 0], results);
+      };
+      configuredHelpers.add(helper);
+    }
     Object.assign(helper.getAxisTextStyle(), scalarBarActor.getAxisTextStyle());
     Object.assign(helper.getTickTextStyle(), scalarBarActor.getTickTextStyle());
     helper.setTopTitle(false);
@@ -1127,6 +1133,12 @@ function createScalarBarAutoLayout(scalarBarActor: VtkScalarBarActorInstance) {
     helperBoxSize[1] = boxSize[1];
 
     const textSizes = helper.updateTextureAtlas();
+    const viewportHeight = helper.getLastSize()[1];
+    const titleHeight = Number(helper.getAxisTextStyle().fontSize) || 14;
+    const titleSpace = viewportHeight > 0 ? Math.min(boxSize[1] / 3, 2 * (titleHeight + 8) / viewportHeight) : 0;
+    const [left, bottom] = scalarBarActor.getBoxPosition();
+    helper.setBoxPosition([left, bottom + titleSpace]);
+    helperBoxSize[1] = boxSize[1] - titleSpace;
     helper.recomputeBarSegments(textSizes);
   };
 }
@@ -1645,14 +1657,14 @@ function StatisticsGrid({ stats }: { stats: VtkSummaryStatistics | null }) {
   ];
 
   return (
-    <div className="overflow-hidden rounded-[4px] border border-slate-300 bg-background text-xs shadow-inner">
+    <div className="overflow-hidden rounded-[4px] border border-[var(--pfm-border-strong,#cbd5e1)] bg-background text-xs shadow-inner">
       {rows.map(([label, value]) => (
         <div
           key={label}
-          className="grid grid-cols-[minmax(76px,0.8fr)_minmax(0,1.2fr)] border-b border-slate-200 last:border-0"
+          className="grid grid-cols-[minmax(76px,0.8fr)_minmax(0,1.2fr)] border-b border-[var(--pfm-border,#e2e8f0)] last:border-0"
         >
-          <span className="bg-slate-50 px-2 py-1.5 font-medium text-slate-600">{label}</span>
-          <span className="px-2 py-1.5 text-right font-mono tabular-nums text-slate-900">
+          <span className="bg-[var(--pfm-surface-subtle,#f8fafc)] px-2 py-1.5 font-medium text-[var(--pfm-text-muted,#475569)]">{label}</span>
+          <span className="px-2 py-1.5 text-right font-mono tabular-nums text-[var(--pfm-text,#0f172a)]">
             {formatAnalysisNumber(value as number | null | undefined)}
           </span>
         </div>
@@ -1790,7 +1802,7 @@ function AnalysisHoverChart({
   const barWidth = Math.max(2, barSlotWidth * 0.68);
 
   const chartContent = (
-    <div className="min-w-0 shrink-0 overflow-hidden rounded-[4px] border border-slate-300 bg-white px-2 py-2 shadow-inner">
+    <div className="min-w-0 shrink-0 overflow-hidden rounded-[4px] border border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface,#fff)] px-2 py-2 shadow-inner">
       <div className="relative">
         <svg
           className="block h-auto w-full shrink-0 cursor-crosshair"
@@ -1813,7 +1825,7 @@ function AnalysisHoverChart({
             y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
             stroke="currentColor"
             strokeWidth="0.8"
-            className="text-slate-500"
+            className="text-[var(--pfm-text-muted,#64748b)]"
           />
           <line
             x1={ANALYSIS_CHART_PADDING.left}
@@ -1822,7 +1834,7 @@ function AnalysisHoverChart({
             y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
             stroke="currentColor"
             strokeWidth="0.8"
-            className="text-slate-500"
+            className="text-[var(--pfm-text-muted,#64748b)]"
           />
           {[0, 0.5, 1].map(position => {
             const y = ANALYSIS_CHART_PADDING.top + position * plotHeight;
@@ -1837,7 +1849,7 @@ function AnalysisHoverChart({
                   y2={y}
                   stroke="currentColor"
                   strokeWidth="0.4"
-                  className="text-slate-200"
+                  className="text-[var(--pfm-border,#e2e8f0)]"
                 />
                 <text
                   x={ANALYSIS_CHART_PADDING.left - 4}
@@ -1952,7 +1964,7 @@ function AnalysisHoverChart({
           </div>
         ) : null}
       </div>
-      <div className="mt-1 grid grid-cols-1 gap-1 border-t border-slate-200 pt-1.5 text-[10px] leading-4 text-slate-500 sm:grid-cols-2">
+      <div className="mt-1 grid grid-cols-1 gap-1 border-t border-[var(--pfm-border,#e2e8f0)] pt-1.5 text-[10px] leading-4 text-[var(--pfm-text-muted,#64748b)] sm:grid-cols-2">
         <span>x: {xAxisLabel}</span>
         <span className="sm:text-right">y: {yAxisLabel}</span>
       </div>
@@ -2031,7 +2043,7 @@ function AnalysisMultiSeriesHoverChart({
   const barWidth = Math.max(1.5, (barSlotWidth / seriesCount) * 0.72);
 
   const chartContent = (
-    <div className="min-w-0 shrink-0 overflow-hidden rounded-[4px] border border-slate-300 bg-white px-2 py-2 shadow-inner">
+    <div className="min-w-0 shrink-0 overflow-hidden rounded-[4px] border border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface,#fff)] px-2 py-2 shadow-inner">
       <div className="relative">
         <svg
           className="block h-auto w-full shrink-0 cursor-crosshair"
@@ -2054,7 +2066,7 @@ function AnalysisMultiSeriesHoverChart({
             y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
             stroke="currentColor"
             strokeWidth="0.8"
-            className="text-slate-500"
+            className="text-[var(--pfm-text-muted,#64748b)]"
           />
           <line
             x1={ANALYSIS_CHART_PADDING.left}
@@ -2063,7 +2075,7 @@ function AnalysisMultiSeriesHoverChart({
             y2={ANALYSIS_CHART_HEIGHT - ANALYSIS_CHART_PADDING.bottom}
             stroke="currentColor"
             strokeWidth="0.8"
-            className="text-slate-500"
+            className="text-[var(--pfm-text-muted,#64748b)]"
           />
           {[0, 0.5, 1].map(position => {
             const y = ANALYSIS_CHART_PADDING.top + position * plotHeight;
@@ -2078,7 +2090,7 @@ function AnalysisMultiSeriesHoverChart({
                   y2={y}
                   stroke="currentColor"
                   strokeWidth="0.4"
-                  className="text-slate-200"
+                  className="text-[var(--pfm-border,#e2e8f0)]"
                 />
                 <text
                   x={ANALYSIS_CHART_PADDING.left - 4}
@@ -2191,7 +2203,7 @@ function AnalysisMultiSeriesHoverChart({
           </div>
         ) : null}
       </div>
-      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 border-t border-slate-200 pt-2 text-[10px] text-slate-600">
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 border-t border-[var(--pfm-border,#e2e8f0)] pt-2 text-[10px] text-[var(--pfm-text-muted,#475569)]">
         {series.map(item => (
           <span key={item.id} className="inline-flex items-center gap-1">
             <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: item.color }} />
@@ -2199,7 +2211,7 @@ function AnalysisMultiSeriesHoverChart({
           </span>
         ))}
       </div>
-      <div className="mt-1 grid grid-cols-1 gap-1 text-[10px] leading-4 text-slate-500 sm:grid-cols-2">
+      <div className="mt-1 grid grid-cols-1 gap-1 text-[10px] leading-4 text-[var(--pfm-text-muted,#64748b)] sm:grid-cols-2">
         <span>x: {xAxisLabel}</span>
         <span className="sm:text-right">y: {yAxisLabel}</span>
       </div>
@@ -2232,7 +2244,7 @@ function AnalysisValueTable({
 }) {
   if (rows.length === 0) {
     return (
-      <div className="flex h-24 items-center justify-center rounded-[4px] border border-dashed border-slate-300 bg-slate-50/70 px-4 text-center text-xs leading-5 text-slate-500">
+      <div className="flex h-24 items-center justify-center rounded-[4px] border border-dashed border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-4 text-center text-xs leading-5 text-[var(--pfm-text-muted,#64748b)]">
         {emptyLabel}
       </div>
     );
@@ -2248,9 +2260,9 @@ function AnalysisValueTable({
           yAxisLabel={yAxisLabel}
         />
       ) : null}
-      <div className={`${maxHeightClassName} overflow-auto rounded-[4px] border border-slate-300 bg-background shadow-inner`}>
+      <div className={`${maxHeightClassName} overflow-auto rounded-[4px] border border-[var(--pfm-border-strong,#cbd5e1)] bg-background shadow-inner`}>
         <table className="w-full min-w-[340px] text-xs">
-          <thead className="sticky top-0 z-[1] bg-slate-100 text-slate-600 shadow-[0_1px_0_#cbd5e1]">
+          <thead className="sticky top-0 z-[1] bg-[var(--pfm-surface-inset,#f1f5f9)] text-[var(--pfm-text-muted,#475569)] shadow-[0_1px_0_var(--pfm-border-strong,#cbd5e1)]">
             <tr>
               <th className="px-2 py-1.5 text-left text-[10px] font-semibold uppercase tracking-wide">x: {xAxisLabel}</th>
               <th className="px-2 py-1.5 text-right text-[10px] font-semibold uppercase tracking-wide">y: {yAxisLabel}</th>
@@ -2261,11 +2273,11 @@ function AnalysisValueTable({
           </thead>
           <tbody>
             {rows.map(row => (
-              <tr key={row.id} className="border-b border-slate-100 odd:bg-white even:bg-slate-50/60 hover:bg-sky-50 last:border-0">
+              <tr key={row.id} className="border-b border-[var(--pfm-border,#e2e8f0)] odd:bg-[var(--pfm-surface,#fff)] even:bg-[var(--pfm-surface-subtle,#f8fafc)] hover:bg-[var(--pfm-primary-soft,#e7f1fb)] last:border-0">
                 <td className="px-2 py-1.5 font-mono tabular-nums">{row.x}</td>
                 <td className="px-2 py-1.5 text-right font-mono tabular-nums">{row.y}</td>
                 {detailHeader ? (
-                  <td className="px-2 py-1.5 text-slate-500">{row.detail ?? '-'}</td>
+                  <td className="px-2 py-1.5 text-[var(--pfm-text-muted,#64748b)]">{row.detail ?? '-'}</td>
                 ) : null}
               </tr>
             ))}
@@ -2296,7 +2308,7 @@ function AnalysisMultiSeriesValueTable({
   const visibleSeries = series.filter(item => item.rows.length > 0);
   if (visibleSeries.length === 0) {
     return (
-      <div className="flex h-24 items-center justify-center rounded-[4px] border border-dashed border-slate-300 bg-slate-50/70 px-4 text-center text-xs leading-5 text-slate-500">
+      <div className="flex h-24 items-center justify-center rounded-[4px] border border-dashed border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-4 text-center text-xs leading-5 text-[var(--pfm-text-muted,#64748b)]">
         {emptyLabel}
       </div>
     );
@@ -2312,9 +2324,9 @@ function AnalysisMultiSeriesValueTable({
           yAxisLabel={yAxisLabel}
         />
       ) : null}
-      <div className={`${maxHeightClassName} overflow-auto rounded-[4px] border border-slate-300 bg-background shadow-inner`}>
+      <div className={`${maxHeightClassName} overflow-auto rounded-[4px] border border-[var(--pfm-border-strong,#cbd5e1)] bg-background shadow-inner`}>
         <table className="w-full min-w-[420px] text-xs">
-          <thead className="sticky top-0 z-[1] bg-slate-100 text-slate-600 shadow-[0_1px_0_#cbd5e1]">
+          <thead className="sticky top-0 z-[1] bg-[var(--pfm-surface-inset,#f1f5f9)] text-[var(--pfm-text-muted,#475569)] shadow-[0_1px_0_var(--pfm-border-strong,#cbd5e1)]">
             <tr>
               <th className="px-2 py-1.5 text-left text-[10px] font-semibold uppercase tracking-wide">series</th>
               <th className="px-2 py-1.5 text-left text-[10px] font-semibold uppercase tracking-wide">x: {xAxisLabel}</th>
@@ -2326,7 +2338,7 @@ function AnalysisMultiSeriesValueTable({
           </thead>
           <tbody>
             {visibleSeries.flatMap(item => item.rows.map(row => (
-              <tr key={`${item.id}-${row.id}`} className="border-b border-slate-100 odd:bg-white even:bg-slate-50/60 hover:bg-sky-50 last:border-0">
+              <tr key={`${item.id}-${row.id}`} className="border-b border-[var(--pfm-border,#e2e8f0)] odd:bg-[var(--pfm-surface,#fff)] even:bg-[var(--pfm-surface-subtle,#f8fafc)] hover:bg-[var(--pfm-primary-soft,#e7f1fb)] last:border-0">
                 <td className="px-2 py-1.5">
                   <span className="inline-flex min-w-0 items-center gap-1">
                     <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ backgroundColor: item.color }} />
@@ -2336,7 +2348,7 @@ function AnalysisMultiSeriesValueTable({
                 <td className="px-2 py-1.5 font-mono tabular-nums">{row.x}</td>
                 <td className="px-2 py-1.5 text-right font-mono tabular-nums">{row.y}</td>
                 {detailHeader ? (
-                  <td className="px-2 py-1.5 text-slate-500">{row.detail ?? '-'}</td>
+                  <td className="px-2 py-1.5 text-[var(--pfm-text-muted,#64748b)]">{row.detail ?? '-'}</td>
                 ) : null}
               </tr>
             )))}
@@ -2479,14 +2491,14 @@ function AnalysisPanelSection({
 }) {
   return (
     <section className={cn(
-      'overflow-hidden rounded-[4px] border border-slate-300 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.05)]',
+      'overflow-hidden rounded-[4px] border border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#132238)] shadow-[0_1px_2px_rgba(15,23,42,0.05)]',
       className,
     )}>
-      <div className="flex min-h-9 items-center justify-between gap-3 border-b border-slate-300 bg-slate-100/90 px-2.5 py-1.5">
+      <div className="flex min-h-9 items-center justify-between gap-3 border-b border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface-inset,#f1f5f9)] px-2.5 py-1.5">
         <div className="min-w-0">
-          <h4 className="text-[11px] font-semibold leading-4 text-slate-800">{title}</h4>
+          <h4 className="text-[11px] font-semibold leading-4 text-[var(--pfm-text,#1e293b)]">{title}</h4>
           {description ? (
-            <p className="mt-0.5 text-[10px] leading-4 text-slate-500">{description}</p>
+            <p className="mt-0.5 text-[10px] leading-4 text-[var(--pfm-text-muted,#64748b)]">{description}</p>
           ) : null}
         </div>
         {actions ? <div className="shrink-0">{actions}</div> : null}
@@ -2613,82 +2625,6 @@ function CameraMouseInteractionControls({
   );
 }
 
-function AnalysisToolShortcuts({
-  activeTool,
-  onToolChange,
-}: {
-  activeTool: VtkToolHelpId;
-  onToolChange: (tool: VtkToolHelpId) => void;
-}) {
-  const { t } = useOptionalLanguage();
-  const [isExpanded, setIsExpanded] = useState(false);
-  const shortcutListId = useId();
-  const disclosureLabel = isExpanded
-    ? t('simulation2.vtk.collapseAnalysisShortcuts')
-    : t('simulation2.vtk.expandAnalysisShortcuts');
-
-  return (
-    <div
-      className="pointer-events-auto flex flex-col items-end gap-1"
-      data-vtk-analysis-shortcuts={isExpanded ? 'expanded' : 'collapsed'}
-    >
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="h-8 gap-2 rounded-md border border-white/15 bg-slate-950/70 px-2 text-white/90 shadow-sm backdrop-blur hover:bg-slate-900/80 hover:text-white"
-        title={disclosureLabel}
-        aria-label={disclosureLabel}
-        aria-controls={shortcutListId}
-        aria-expanded={isExpanded}
-        onClick={() => setIsExpanded(expanded => !expanded)}
-      >
-        <Wrench className="h-4 w-4" aria-hidden="true" />
-        {isExpanded ? (
-          <ChevronUp className="h-4 w-4" aria-hidden="true" />
-        ) : (
-          <ChevronDown className="h-4 w-4" aria-hidden="true" />
-        )}
-      </Button>
-
-      {isExpanded ? (
-        <div
-          id={shortcutListId}
-          role="toolbar"
-          aria-label={t('simulation2.vtk.analysisShortcuts')}
-          aria-orientation="vertical"
-          className="flex flex-col gap-1 rounded-[var(--pfm-radius-control,8px)] border border-white/15 bg-slate-950/70 p-1 text-white/90 shadow-sm backdrop-blur"
-        >
-          {VTK_ANALYSIS_TOOL_TABS.map(tool => {
-            const ToolIcon = tool.icon;
-            const label = t(tool.labelKey);
-            const isActive = activeTool === tool.value;
-
-            return (
-              <Button
-                key={tool.value}
-                type="button"
-                variant="ghost"
-                size="icon"
-                className={cn(
-                  'h-8 w-8 rounded-md p-0 text-white/90 hover:bg-white/15 hover:text-white md:h-8 md:w-8',
-                  isActive && 'bg-white/20 text-white ring-1 ring-inset ring-white/30 hover:bg-white/25',
-                )}
-                title={label}
-                aria-label={label}
-                aria-pressed={isActive}
-                data-vtk-analysis-shortcut={tool.value}
-                onClick={() => onToolChange(tool.value)}
-              >
-                <ToolIcon className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            );
-          })}
-        </div>
-      ) : null}
-    </div>
-  );
-}
 
 function CameraAxisOverlay({
   axes,
@@ -2910,6 +2846,7 @@ export function VtkResultViewer({
   viewerChromePortalElement,
   toolbarStartContent = null,
   showViewerChrome = true,
+  keyboardShortcutsEnabled = false,
   isViewerUiVisible = true,
   fillContainer = false,
 }: VtkResultViewerProps) {
@@ -2974,7 +2911,29 @@ export function VtkResultViewer({
   const [readyScene, setReadyScene] = useState<VtkScene | null>(null);
   const [selectedRenderMode, setSelectedRenderMode] = useState<VtkRenderMode>(DEFAULT_VTK_RENDER_MODE);
   const [viewerBackgroundColor, setViewerBackgroundColor] = useState(DEFAULT_VIEWER_BACKGROUND_COLOR);
-  const [activeAnalysisTool, setActiveAnalysisTool] = useState<VtkToolHelpId>('colorMap');
+  const analysis = useAnalysisWorkspace(renderedModel, resultId, renderedTimestep);
+  const activeAnalysisTool = analysis.focused?.enabled && analysis.focused.visible ? analysis.focused.type : null;
+  const addAnalysis = analysis.add;
+  const setActiveAnalysisTool = useCallback((type: AnalysisType) => {
+    addAnalysis(type);
+    containerRef.current?.dispatchEvent(new CustomEvent('pfm-open-analysis', { bubbles: true }));
+  }, [addAnalysis]);
+  const isMobilePresentation = useMobileWorkbenchPresentation();
+  const [areAnalysisShortcutsExpanded, setAreAnalysisShortcutsExpanded] = usePersistentWorkbenchDisclosure(WORKBENCH_DISCLOSURE_KEYS.analysisShortcuts, true);
+  useWorkbenchKeyboardShortcuts({
+    enabled: keyboardShortcutsEnabled && showViewerChrome,
+    handlers: {
+      analysisColorMap: () => setActiveAnalysisTool('colorMap'),
+      analysisRange: () => setActiveAnalysisTool('range'),
+      analysisProbe: () => setActiveAnalysisTool('probe'),
+      analysisProfile: () => setActiveAnalysisTool('profile'),
+      analysisStatistics: () => setActiveAnalysisTool('statistics'),
+      analysisTime: () => setActiveAnalysisTool('timePlot'),
+      analysisExport: () => setActiveAnalysisTool('export'),
+      analysisShortcuts: isMobilePresentation === false && isViewerUiVisible
+        ? () => setAreAnalysisShortcutsExpanded(expanded => !expanded) : undefined,
+    },
+  });
   const [selectedColorMapId, setSelectedColorMapId] = useState(DEFAULT_VTK_COLOR_MAP_ID);
   const [scalarBarLayout, setScalarBarLayout] = useState(DEFAULT_VTK_COLOR_LEGEND_LAYOUT);
   const [scalarBarTextSettings, setScalarBarTextSettings] = useState(
@@ -3022,8 +2981,18 @@ export function VtkResultViewer({
   ) | null>(null);
   const [timeAnalysisRangeError, setTimeAnalysisRangeError] = useState<VtkTimeAnalysisRangeError | null>(null);
   const [analysisSeriesColors, setAnalysisSeriesColors] = useState<Record<string, string>>({});
+  const handleLegacyAnalysisReset = useCallback((type: LegacyAnalysisType) => {
+    if (type === 'colorMap') { setSelectedColorMapId(DEFAULT_VTK_COLOR_MAP_ID); setCustomColorStops(createDefaultEditableColorStops()); }
+    if (type === 'range') { setScalarRangeMode('auto-current'); setManualScalarRange(null); setManualRangeDraft({ min: '', max: '' }); setRangeValidationError(null); }
+    if (type === 'profile') { setLineStartPointId(null); setLineEndPointId(null); lineStartPointIdRef.current = null; lineEndPointIdRef.current = null; lineStartCoordinateRef.current = null; lineEndCoordinateRef.current = null; setLineResolution(VTK_PROFILE_DEFAULT_RESOLUTION); setLineResolutionDraft(String(VTK_PROFILE_DEFAULT_RESOLUTION)); }
+    if (type === 'stats') { setHistogramBinCountDraft('32'); setRoiDraft({ iMin: '', iMax: '', jMin: '', jMax: '', kMin: '', kMax: '' }); }
+    if (type === 'time') { setAppliedTimeAnalysisRange(null); setTimeAnalysisRangeDraft({ startTimestep: '', endTimestep: '', stride: '1' }); setMassThresholdDraft('1'); }
+  }, []);
   const isProbeInteractionActive = isViewerUiVisible && activeAnalysisTool === 'probe';
   const isProfileInteractionActive = isViewerUiVisible && activeAnalysisTool === 'profile';
+  const isProfileResultVisible = isViewerUiVisible && analysis.instances.some(instance => instance.type === 'profile' && instance.enabled && instance.visible);
+  const legacyStatsEnabled = analysis.instances.some(instance => instance.type === 'stats' && instance.enabled);
+  const legacyTimeEnabled = analysis.instances.some(instance => instance.type === 'time' && instance.enabled);
   const isPointerAnalysisToolActive = isProbeInteractionActive || isProfileInteractionActive;
   const profileCursorGuideStage: VtkProfileCursorGuideStage = lineStartPointId === null
     ? 'start'
@@ -3128,7 +3097,6 @@ export function VtkResultViewer({
     metadataStreamingEnabled: isActiveJobStatus(jobStatus),
   });
   const { prefetchBufferedTimesteps, setCurrentTimestep, timesteps } = cache;
-  const isMobilePresentation = useMobileWorkbenchPresentation();
   const physicalTimeCatalog = useVtkPhysicalTimeCatalog({
     resultId,
     fieldName: electricPotentialMetadataField,
@@ -3252,7 +3220,7 @@ export function VtkResultViewer({
     supplementalFieldNames,
     timesteps: timeAnalysisTimestepSelection.timesteps,
     createSample: createTimeAnalysisSampleFromContent,
-    enabled: activeAnalysisTool === 'time'
+    enabled: legacyTimeEnabled
       && timeAnalysisTimestepSelection.error === null
       && !cache.metadataPending,
   });
@@ -3431,13 +3399,16 @@ export function VtkResultViewer({
     () => buildCustomColorMap(customColorStops),
     [customColorStops],
   );
+  const colorMapEnabled = !analysis.instances.some(instance => instance.type === 'colorMap' && (!instance.enabled || !instance.visible));
+  const rangeEnabled = !analysis.instances.some(instance => instance.type === 'range' && (!instance.enabled || !instance.visible));
   const activeColorMap = useMemo(() => {
+    if (!colorMapEnabled) return getColorMapTemplate(DEFAULT_VTK_COLOR_MAP_ID);
     if (selectedColorMapId !== CUSTOM_VTK_COLOR_MAP_ID) {
       return getColorMapTemplate(selectedColorMapId);
     }
 
     return customColorMapResult.colorMap ?? getColorMapTemplate(DEFAULT_VTK_COLOR_MAP_ID);
-  }, [customColorMapResult.colorMap, selectedColorMapId]);
+  }, [colorMapEnabled, customColorMapResult.colorMap, selectedColorMapId]);
   const colorMapError = selectedColorMapId === CUSTOM_VTK_COLOR_MAP_ID
     ? customColorMapResult.error
     : null;
@@ -3499,6 +3470,7 @@ export function VtkResultViewer({
     [activeScalarName, cachedAnalysisModels],
   );
   const appliedScalarRange = useMemo<[number, number] | null>(() => {
+    if (!rangeEnabled) return activeScalarArray?.range ?? null;
     if (scalarRangeMode === 'manual') {
       return manualScalarRange ?? activeScalarArray?.range ?? null;
     }
@@ -3506,8 +3478,9 @@ export function VtkResultViewer({
       return cachedGlobalScalarRange ?? activeScalarArray?.range ?? null;
     }
     return activeScalarArray?.range ?? null;
-  }, [activeScalarArray?.range, cachedGlobalScalarRange, manualScalarRange, scalarRangeMode]);
-  const renderScalarRangeOverride = scalarRangeMode === 'manual'
+  }, [activeScalarArray?.range, cachedGlobalScalarRange, manualScalarRange, rangeEnabled, scalarRangeMode]);
+  useAnalysisActors(readyScene, analysis, activeColorMap, renderedModel, appliedScalarRange);
+  const renderScalarRangeOverride = !rangeEnabled ? null : scalarRangeMode === 'manual'
     ? manualScalarRange
     : scalarRangeMode === 'cached-global'
       ? cachedGlobalScalarRange
@@ -3527,11 +3500,11 @@ export function VtkResultViewer({
     : `${t('simulation2.vtk.colorMap')}: ${activeColorMap.name}. ${t('simulation2.vtk.scalarRangePending')}`;
   const histogramBinCount = parsePositiveInteger(histogramBinCountDraft, 32, 1, 128);
   const histogram = useMemo(
-    () => computeHistogram(renderedModel, activeScalarName, appliedScalarRange, histogramBinCount),
-    [activeScalarName, appliedScalarRange, histogramBinCount, renderedModel],
+    () => legacyStatsEnabled ? computeHistogram(renderedModel, activeScalarName, appliedScalarRange, histogramBinCount) : null,
+    [activeScalarName, appliedScalarRange, histogramBinCount, legacyStatsEnabled, renderedModel],
   );
   const histogramSeries = useMemo<AnalysisSeriesValueTableSeries[]>(() => (
-    customAnalysisSeries.map(series => {
+    (legacyStatsEnabled ? customAnalysisSeries : []).map(series => {
       const seriesHistogram = computeHistogram(renderedModel, series.scalarName, null, histogramBinCount);
       const rows = seriesHistogram?.bins.map((bin, index) => ({
         id: `${series.id}-${bin.min}-${bin.max}-${index}`,
@@ -3545,7 +3518,7 @@ export function VtkResultViewer({
 
       return { ...series, rows };
     })
-  ), [customAnalysisSeries, histogramBinCount, renderedModel]);
+  ), [customAnalysisSeries, histogramBinCount, legacyStatsEnabled, renderedModel]);
   const gridIndexBounds = useMemo(
     () => getGridIndexBounds(renderedModel),
     [renderedModel],
@@ -3555,8 +3528,8 @@ export function VtkResultViewer({
     [roiDraft],
   );
   const roiStatistics = useMemo(
-    () => computeRoiStatistics(renderedModel, activeScalarName, roiRange),
-    [activeScalarName, renderedModel, roiRange],
+    () => legacyStatsEnabled ? computeRoiStatistics(renderedModel, activeScalarName, roiRange) : null,
+    [activeScalarName, legacyStatsEnabled, renderedModel, roiRange],
   );
   const pointProbe = useMemo(
     () => (
@@ -3575,14 +3548,17 @@ export function VtkResultViewer({
     () => (
       renderedModel && probePreviewPointId !== null
         ? buildPointProbeResult(
-            renderedModel,
+            {
+              ...renderedModel,
+              scalarArrays: [...renderedModel.scalarArrays, ...Object.values(analysis.outcomes).flatMap(outcome => outcome.result?.derived ? [outcome.result.derived] : [])],
+            },
             probePreviewPointId,
             cache.currentTimestep,
-            activeScalarName,
+            analysis.focused?.type === 'probe' ? analysis.focused.field : activeScalarName,
           )
         : null
     ),
-    [activeScalarName, cache.currentTimestep, probePreviewPointId, renderedModel],
+    [activeScalarName, analysis.focused, analysis.outcomes, cache.currentTimestep, probePreviewPointId, renderedModel],
   );
   const lineStartCoordinate = useMemo(
     () => (
@@ -3707,24 +3683,12 @@ export function VtkResultViewer({
   const analysisScopeLabel = renderedModel?.sampled
     ? `${t('simulation2.vtk.analysisScopeSamplePrefix')} ${renderedModel.pointCount.toLocaleString()} ${t('simulation2.vtk.analysisScopeSampleSuffix')}`
     : t('simulation2.vtk.analysisScopeLoaded');
-  const activeAnalysisToolDefinition = VTK_ANALYSIS_TOOL_TABS.find(
-    tool => tool.value === activeAnalysisTool,
-  ) ?? VTK_ANALYSIS_TOOL_TABS[0];
-  const ActiveAnalysisToolIcon = activeAnalysisToolDefinition.icon;
-  const activeAnalysisToolLabel = t(activeAnalysisToolDefinition.labelKey);
-  const activeAnalysisToolHelpContent = (
-    language === 'en' ? VTK_TOOL_HELP_CONTENT_EN : VTK_TOOL_HELP_CONTENT
-  )[activeAnalysisTool];
-  const activeAnalysisToolHelpLabel = t('simulation2.vtk.analysisToolHelpPreview')
-    .replace('{tool}', activeAnalysisToolLabel);
-  const analysisToolSelectId = `${formControlIdPrefix}-analysis-tool-select`;
   const shouldUseExternalToolLayout = preferExternalTools || !!toolsPortalElement;
   const toolSectionClass = 'pfm-vtk-tool-surface space-y-3 text-xs text-[var(--pfm-text,#132238)]';
-  const customColorStopClass = 'space-y-2 rounded-[4px] border border-slate-300 bg-slate-50/70 p-2.5 shadow-inner';
+  const customColorStopClass = 'space-y-2 rounded-[4px] border border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface-subtle,#f8fafc)] p-2.5 shadow-inner';
   const analysisSectionClass = shouldUseExternalToolLayout
     ? 'pfm-vtk-tool-surface space-y-4 text-xs text-[var(--pfm-text,#132238)]'
     : 'pfm-vtk-tool-surface border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-4 py-4 text-xs text-[var(--pfm-text,#132238)] max-md:px-3';
-  const analysisTabsListClass = 'grid h-auto w-full grid-cols-3 lg:grid-cols-7';
   const rangeTabLayoutClass = shouldUseExternalToolLayout
     ? 'space-y-3'
     : 'grid gap-3 lg:grid-cols-[minmax(0,1fr)_280px]';
@@ -4312,8 +4276,8 @@ export function VtkResultViewer({
     const hasRenderableLine = syncProfileLineActor(
       scene,
       activeProfileLinePolyDataRef,
-      isProfileInteractionActive ? lineStartCoordinate : null,
-      isProfileInteractionActive ? displayedEndCoordinate : null,
+      isProfileResultVisible ? lineStartCoordinate : null,
+      isProfileResultVisible ? displayedEndCoordinate : null,
       profileLineStyle,
       profileLineColor,
     );
@@ -4322,7 +4286,7 @@ export function VtkResultViewer({
     renderActiveVtkScene(sceneRef, scene);
     scheduleCameraAxesUpdate();
   }, [
-    isProfileInteractionActive,
+    isProfileResultVisible,
     isProfilePointerInside,
     lineEndCoordinate,
     lineStartCoordinate,
@@ -4537,8 +4501,8 @@ export function VtkResultViewer({
     syncProfileLineActor(
       scene,
       activeProfileLinePolyDataRef,
-      isProfileInteractionActive ? lineStartCoordinateRef.current : null,
-      isProfileInteractionActive ? lineEndCoordinateRef.current : null,
+      isProfileResultVisible ? lineStartCoordinateRef.current : null,
+      isProfileResultVisible ? lineEndCoordinateRef.current : null,
       profileLineStyle,
       profileLineColor,
     );
@@ -4546,7 +4510,7 @@ export function VtkResultViewer({
     renderActiveVtkScene(sceneRef, scene);
     scheduleCameraAxesUpdate();
   }, [
-    isProfileInteractionActive,
+    isProfileResultVisible,
     profileLineColor,
     profileLineStyle,
     scheduleCameraAxesUpdate,
@@ -4771,6 +4735,7 @@ export function VtkResultViewer({
 
     if (isProbeInteractionActive) {
       setSelectedPointId(candidate.pointId);
+      analysis.pick(candidate.coordinate);
       return;
     }
 
@@ -4796,6 +4761,7 @@ export function VtkResultViewer({
     lineEndCoordinateRef.current = candidate.coordinate;
     setLineEndPointId(candidate.pointId);
   }, [
+    analysis,
     isMobilePresentation,
     isProbeInteractionActive,
     isProfileInteractionActive,
@@ -5529,101 +5495,22 @@ export function VtkResultViewer({
         const toolPanel = (
           <>
       <div className={analysisSectionClass}>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-300 pb-2.5">
-          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-            <span className="flex h-7 w-7 items-center justify-center rounded-[4px] border border-slate-300 bg-slate-100 text-slate-600">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--pfm-border-strong,#cbd5e1)] pb-2.5">
+          <div className="flex items-center gap-2 text-sm font-semibold text-[var(--pfm-text,#0f172a)]">
+            <span className="flex h-7 w-7 items-center justify-center rounded-[4px] border border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface-inset,#f1f5f9)] text-[var(--pfm-text-muted,#475569)]">
               <Sigma className="h-3.5 w-3.5" />
             </span>
             {t('simulation2.vtk.analysisTools')}
           </div>
-          <span className="rounded-[3px] border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] leading-4 text-slate-500">
+          <span className="rounded-[3px] border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-2 py-1 text-[10px] leading-4 text-[var(--pfm-text-muted,#64748b)]">
             {analysisScopeLabel}
           </span>
         </div>
 
-        <Tabs
-          value={activeAnalysisTool}
-          className="w-full"
-          onValueChange={value => setActiveAnalysisTool(value as VtkToolHelpId)}
-        >
-          <div className={cn(
-            'flex items-start gap-2',
-            shouldUseExternalToolLayout
-              && 'sticky top-0 z-10 mb-3 border-b border-slate-300 bg-[var(--pfm-surface,#fff)] pb-2',
-          )}>
-            {shouldUseExternalToolLayout ? (
-              <Select
-                name="analysisTool"
-                value={activeAnalysisTool}
-                onValueChange={value => setActiveAnalysisTool(value as VtkToolHelpId)}
-              >
-                <SelectTrigger
-                  id={analysisToolSelectId}
-                  className="h-10 min-w-0 flex-1 rounded-[4px] border-slate-300 bg-slate-50 text-xs font-medium shadow-sm [@media(pointer:coarse)]:h-11"
-                  aria-label={`${t('simulation2.vtk.selectAnalysisTool')}: ${activeAnalysisToolLabel}`}
-                  title={t('simulation2.vtk.selectAnalysisTool')}
-                >
-                  <SelectValue>
-                    <span className="flex min-w-0 items-center gap-2">
-                      <ActiveAnalysisToolIcon
-                        className="h-3.5 w-3.5 shrink-0 text-[var(--pfm-text-muted,#64748b)]"
-                        aria-hidden="true"
-                      />
-                      <span className="truncate">{t(activeAnalysisToolDefinition.labelKey)}</span>
-                    </span>
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {VTK_ANALYSIS_TOOL_TABS.map(tool => {
-                    const ToolIcon = tool.icon;
-
-                    return (
-                      <SelectItem
-                        key={tool.value}
-                        value={tool.value}
-                        textValue={t(tool.labelKey)}
-                        className="text-xs"
-                      >
-                        <span className="flex items-center gap-2">
-                          <ToolIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                          <span>{t(tool.labelKey)}</span>
-                        </span>
-                      </SelectItem>
-                    );
-                  })}
-                </SelectContent>
-              </Select>
-            ) : (
-              <TabsList className={cn(
-                analysisTabsListClass,
-                'min-w-0 flex-1 rounded-[4px] border border-slate-300 bg-slate-100 p-0.5',
-              )}>
-                {VTK_ANALYSIS_TOOL_TABS.map(tool => {
-                  const ToolIcon = tool.icon;
-
-                  return (
-                    <TabsTrigger
-                      id={`${formControlIdPrefix}-analysis-tool-${tool.value}`}
-                      key={tool.value}
-                      value={tool.value}
-                      className="min-h-9 gap-1.5 rounded-[3px] px-2 py-1.5 text-xs data-[state=active]:bg-white data-[state=active]:shadow-sm"
-                    >
-                      <ToolIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      {t(tool.labelKey)}
-                    </TabsTrigger>
-                  );
-                })}
-              </TabsList>
-            )}
-            <VtkToolHelpPreview
-              content={activeAnalysisToolHelpContent}
-              helpLabel={activeAnalysisToolHelpLabel}
-            />
-          </div>
-
+        <AnalysisWorkspace controller={analysis} model={renderedModel} onLegacyReset={handleLegacyAnalysisReset}>
           {hasCustomMultiSeriesAnalysis ? (
-            <div className="mb-3 overflow-hidden rounded-[4px] border border-slate-300 bg-white">
-              <div className="border-b border-slate-300 bg-slate-100/90 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700">
+            <div className="mb-3 overflow-hidden rounded-[4px] border border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface,#fff)]">
+              <div className="border-b border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface-inset,#f1f5f9)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--pfm-text,#334155)]">
                 {t('simulation2.vtk.graphSeriesColors')}
               </div>
               <div className="grid gap-1.5 p-2.5">
@@ -5631,7 +5518,7 @@ export function VtkResultViewer({
                   <label
                     key={series.id}
                     htmlFor={`${formControlIdPrefix}-analysis-series-${series.id}`}
-                    className="grid grid-cols-[32px_minmax(0,1fr)] items-center gap-2 rounded-[3px] px-1 py-0.5 text-xs hover:bg-slate-50"
+                    className="grid grid-cols-[32px_minmax(0,1fr)] items-center gap-2 rounded-[3px] px-1 py-0.5 text-xs hover:bg-[var(--pfm-surface-subtle,#f8fafc)]"
                   >
                     <input
                       id={`${formControlIdPrefix}-analysis-series-${series.id}`}
@@ -5655,23 +5542,13 @@ export function VtkResultViewer({
             </div>
           ) : null}
 
-          <TabsContent
-            value="colorMap"
-            className="mt-3"
-            aria-labelledby={shouldUseExternalToolLayout
-              ? analysisToolSelectId
-              : `${formControlIdPrefix}-analysis-tool-colorMap`}
-          >
+          <AnalysisLegacyContent type="colorMap">
+            <VtkToolHelpPreview content={(language === 'en' ? VTK_TOOL_HELP_CONTENT_EN : VTK_TOOL_HELP_CONTENT).colorMap} helpLabel="colorMap 도움말" />
             {colorMapToolPanel}
-          </TabsContent>
+          </AnalysisLegacyContent>
 
-          <TabsContent
-            value="range"
-            className="mt-3"
-            aria-labelledby={shouldUseExternalToolLayout
-              ? analysisToolSelectId
-              : `${formControlIdPrefix}-analysis-tool-range`}
-          >
+          <AnalysisLegacyContent type="range">
+            <VtkToolHelpPreview content={(language === 'en' ? VTK_TOOL_HELP_CONTENT_EN : VTK_TOOL_HELP_CONTENT).range} helpLabel="range 도움말" />
             <div className={rangeTabLayoutClass}>
               <AnalysisPanelSection
                 title={t('simulation2.vtk.propertiesSection')}
@@ -5749,17 +5626,17 @@ export function VtkResultViewer({
                 description={t('simulation2.vtk.rangeInformationDescription')}
                 bodyClassName="grid gap-1.5 text-xs"
               >
-                <div className="overflow-hidden rounded-[4px] border border-slate-300 bg-white shadow-inner">
-                <div className="grid grid-cols-[minmax(76px,0.8fr)_minmax(0,1.2fr)] border-b border-slate-200">
-                  <span className="bg-slate-50 px-2 py-1.5 font-medium text-slate-600">{t('simulation2.vtk.rangeCurrent')}</span>
+                <div className="overflow-hidden rounded-[4px] border border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface,#fff)] shadow-inner">
+                <div className="grid grid-cols-[minmax(76px,0.8fr)_minmax(0,1.2fr)] border-b border-[var(--pfm-border,#e2e8f0)]">
+                  <span className="bg-[var(--pfm-surface-subtle,#f8fafc)] px-2 py-1.5 font-medium text-[var(--pfm-text-muted,#475569)]">{t('simulation2.vtk.rangeCurrent')}</span>
                   <span className="px-2 py-1.5 text-right font-mono tabular-nums">
                     {formatAnalysisNumber(activeScalarArray?.range?.[0])}
                     {' - '}
                     {formatAnalysisNumber(activeScalarArray?.range?.[1])}
                   </span>
                 </div>
-                <div className="grid grid-cols-[minmax(76px,0.8fr)_minmax(0,1.2fr)] border-b border-slate-200">
-                  <span className="bg-slate-50 px-2 py-1.5 font-medium text-slate-600">{t('simulation2.vtk.rangeCachedGlobal')}</span>
+                <div className="grid grid-cols-[minmax(76px,0.8fr)_minmax(0,1.2fr)] border-b border-[var(--pfm-border,#e2e8f0)]">
+                  <span className="bg-[var(--pfm-surface-subtle,#f8fafc)] px-2 py-1.5 font-medium text-[var(--pfm-text-muted,#475569)]">{t('simulation2.vtk.rangeCachedGlobal')}</span>
                   <span className="px-2 py-1.5 text-right font-mono tabular-nums">
                     {formatAnalysisNumber(cachedGlobalScalarRange?.[0])}
                     {' - '}
@@ -5767,7 +5644,7 @@ export function VtkResultViewer({
                   </span>
                 </div>
                 <div className="grid grid-cols-[minmax(76px,0.8fr)_minmax(0,1.2fr)]">
-                  <span className="bg-slate-50 px-2 py-1.5 font-medium text-slate-600">{t('simulation2.vtk.rangeApplied')}</span>
+                  <span className="bg-[var(--pfm-surface-subtle,#f8fafc)] px-2 py-1.5 font-medium text-[var(--pfm-text-muted,#475569)]">{t('simulation2.vtk.rangeApplied')}</span>
                   <span className="px-2 py-1.5 text-right font-mono tabular-nums">
                     {formatAnalysisNumber(appliedScalarRange?.[0])}
                     {' - '}
@@ -5777,93 +5654,12 @@ export function VtkResultViewer({
                 </div>
               </AnalysisPanelSection>
             </div>
-          </TabsContent>
+          </AnalysisLegacyContent>
 
-          <TabsContent
-            value="probe"
-            className="mt-3"
-            aria-labelledby={shouldUseExternalToolLayout
-              ? analysisToolSelectId
-              : `${formControlIdPrefix}-analysis-tool-probe`}
-          >
-            <AnalysisPanelSection
-              title={t('simulation2.vtk.selectionSection')}
-              description={t('simulation2.vtk.probeSelectionDescription')}
-              actions={(
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-7 bg-white px-2 text-xs"
-                  disabled={!pointProbe}
-                  onClick={handleExportProbeCsv}
-                >
-                  <Download className="mr-1 h-3.5 w-3.5" />
-                  Probe CSV
-                </Button>
-              )}
-            >
-              <div className="space-y-2">
-                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <Crosshair className="h-3.5 w-3.5" />
-                  {t('simulation2.vtk.probeInstruction')}
-                </div>
-                {pointProbe ? (
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <div className="overflow-hidden rounded-[4px] border border-slate-300 bg-white shadow-inner">
-                      <div className="border-b border-slate-200 bg-blue-50 px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-blue-700">
-                        {t('simulation2.vtk.probeConfirmedLocation')}
-                      </div>
-                      <div className="grid grid-cols-[68px_minmax(0,1fr)] border-b border-slate-200">
-                        <span className="bg-slate-50 px-2 py-1.5 font-medium text-slate-600">x, y, z</span>
-                        <span className="px-2 py-1.5 text-right font-mono tabular-nums">{formatCoordinate(pointProbe.coordinate)}</span>
-                      </div>
-                      <div className="grid grid-cols-[68px_minmax(0,1fr)] border-b border-slate-200">
-                        <span className="bg-slate-50 px-2 py-1.5 font-medium text-slate-600">i, j, k</span>
-                        <span className="px-2 py-1.5 text-right font-mono tabular-nums">{pointProbe.gridIndex.join(', ')}</span>
-                      </div>
-                      <div className="grid grid-cols-[68px_minmax(0,1fr)]">
-                        <span className="truncate bg-slate-50 px-2 py-1.5 font-medium text-slate-600" title={pointProbe.scalarName ?? 'scalar'}>
-                          {pointProbe.scalarName ?? 'scalar'}
-                        </span>
-                        <span className="px-2 py-1.5 text-right font-mono tabular-nums">{formatAnalysisNumber(pointProbe.scalarValue)}</span>
-                      </div>
-                    </div>
-                    <div className="max-h-36 overflow-auto rounded-[4px] border border-slate-300 bg-white shadow-inner">
-                      <table className="w-full text-xs">
-                        <thead className="sticky top-0 bg-slate-100 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
-                          <tr>
-                            <th className="px-2 py-1.5 text-left">{t('simulation2.vtk.fieldColumn')}</th>
-                            <th className="px-2 py-1.5 text-right">{t('simulation2.vtk.valueColumn')}</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {pointProbe.values.map(value => (
-                            <tr key={value.name} className="border-b border-slate-100 odd:bg-white even:bg-slate-50/60 last:border-0">
-                              <td className="px-2 py-1.5 text-slate-600">{value.name}</td>
-                              <td className="px-2 py-1.5 text-right font-mono tabular-nums">{formatAnalysisNumber(value.value)}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="rounded-[4px] border border-dashed border-slate-300 bg-slate-50/70 px-3 py-8 text-center text-xs leading-5 text-slate-500">
-                    {t('simulation2.vtk.probeEmpty')}
-                  </div>
-                )}
-              </div>
-            </AnalysisPanelSection>
-          </TabsContent>
 
-          <TabsContent
-            value="profile"
-            className="mt-3"
-            aria-labelledby={shouldUseExternalToolLayout
-              ? analysisToolSelectId
-              : `${formControlIdPrefix}-analysis-tool-profile`}
-          >
+
+          <AnalysisLegacyContent type="profile">
+            <VtkToolHelpPreview content={(language === 'en' ? VTK_TOOL_HELP_CONTENT_EN : VTK_TOOL_HELP_CONTENT).profile} helpLabel="profile 도움말" />
             <div className={shouldUseExternalToolLayout ? 'space-y-3' : 'grid gap-3 lg:grid-cols-[minmax(0,1fr)_260px]'}>
               <AnalysisPanelSection
                 title={t('simulation2.vtk.propertiesSection')}
@@ -5871,7 +5667,7 @@ export function VtkResultViewer({
                 bodyClassName="space-y-2.5"
               >
                 {isMobilePresentation === true ? (
-                  <p className="rounded border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs leading-5 text-slate-600">
+                  <p className="rounded border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-2.5 py-2 text-xs leading-5 text-[var(--pfm-text-muted,#475569)]">
                     {t('simulation2.vtk.profileTouchInstruction')}
                   </p>
                 ) : null}
@@ -5976,7 +5772,7 @@ export function VtkResultViewer({
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="h-7 bg-white px-2 text-xs"
+                    className="h-7 bg-[var(--pfm-surface,#fff)] px-2 text-xs"
                     disabled={lineProfileSamples.length === 0}
                     onClick={handleExportLineProfileCsv}
                   >
@@ -6005,15 +5801,10 @@ export function VtkResultViewer({
                 )}
               </AnalysisPanelSection>
             </div>
-          </TabsContent>
+          </AnalysisLegacyContent>
 
-          <TabsContent
-            value="stats"
-            className="mt-3"
-            aria-labelledby={shouldUseExternalToolLayout
-              ? analysisToolSelectId
-              : `${formControlIdPrefix}-analysis-tool-stats`}
-          >
+          <AnalysisLegacyContent type="stats">
+            <VtkToolHelpPreview content={(language === 'en' ? VTK_TOOL_HELP_CONTENT_EN : VTK_TOOL_HELP_CONTENT).stats} helpLabel="stats 도움말" />
             <div className={twoColumnAnalysisClass}>
               <AnalysisPanelSection
                 title={t('simulation2.vtk.distributionSection')}
@@ -6023,7 +5814,7 @@ export function VtkResultViewer({
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="h-7 bg-white px-2 text-xs"
+                    className="h-7 bg-[var(--pfm-surface,#fff)] px-2 text-xs"
                     disabled={!histogram}
                     onClick={handleExportHistogramCsv}
                   >
@@ -6073,7 +5864,7 @@ export function VtkResultViewer({
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="h-7 bg-white px-2 text-xs"
+                    className="h-7 bg-[var(--pfm-surface,#fff)] px-2 text-xs"
                     disabled={!roiStatistics}
                     onClick={handleExportRoiStatsCsv}
                   >
@@ -6084,17 +5875,17 @@ export function VtkResultViewer({
                 bodyClassName="space-y-2.5"
               >
                 <div className="grid grid-cols-[28px_minmax(0,1fr)_minmax(0,1fr)_38px] items-center gap-1.5">
-                  <span className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">
+                  <span className="text-[9px] font-semibold uppercase tracking-wide text-[var(--pfm-text-muted,#64748b)]">
                     {t('simulation2.vtk.roiAxis')}
                   </span>
-                  <span className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Min</span>
-                  <span className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Max</span>
-                  <span className="text-center text-[9px] font-semibold uppercase tracking-wide text-slate-500">
+                  <span className="text-[9px] font-semibold uppercase tracking-wide text-[var(--pfm-text-muted,#64748b)]">Min</span>
+                  <span className="text-[9px] font-semibold uppercase tracking-wide text-[var(--pfm-text-muted,#64748b)]">Max</span>
+                  <span className="text-center text-[9px] font-semibold uppercase tracking-wide text-[var(--pfm-text-muted,#64748b)]">
                     {t('simulation2.vtk.roiFull')}
                   </span>
                   {(['i', 'j', 'k'] as const).map(axis => (
                     <React.Fragment key={axis}>
-                      <span className="text-xs font-semibold uppercase text-slate-700">{axis}</span>
+                      <span className="text-xs font-semibold uppercase text-[var(--pfm-text,#334155)]">{axis}</span>
                       <Input
                         id={`${formControlIdPrefix}-roi-${axis}-min`}
                         name={`roi.${axis}Min`}
@@ -6137,15 +5928,10 @@ export function VtkResultViewer({
                 <StatisticsGrid stats={roiStatistics} />
               </AnalysisPanelSection>
             </div>
-          </TabsContent>
+          </AnalysisLegacyContent>
 
-          <TabsContent
-            value="time"
-            className="mt-3"
-            aria-labelledby={shouldUseExternalToolLayout
-              ? analysisToolSelectId
-              : `${formControlIdPrefix}-analysis-tool-time`}
-          >
+          <AnalysisLegacyContent type="time">
+            <VtkToolHelpPreview content={(language === 'en' ? VTK_TOOL_HELP_CONTENT_EN : VTK_TOOL_HELP_CONTENT).time} helpLabel="time 도움말" />
             <AnalysisPanelSection
               title={t('simulation2.vtk.timeRangeTitle')}
               description={t('simulation2.vtk.timeRangeDescription')}
@@ -6264,7 +6050,7 @@ export function VtkResultViewer({
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="h-7 bg-white px-2 text-xs"
+                    className="h-7 bg-[var(--pfm-surface,#fff)] px-2 text-xs"
                     disabled={timeAnalysisContents.pending || phaseFraction.rows.length === 0}
                     onClick={handleExportPhaseFractionCsv}
                   >
@@ -6337,20 +6123,20 @@ export function VtkResultViewer({
                     yAxisLabel={t('simulation2.vtk.massCheckYAxis')}
                   />
                 )}
-                <div className="grid grid-cols-2 overflow-hidden rounded-[4px] border border-slate-300 bg-white text-xs shadow-inner">
-                  <div className="border-r border-slate-200 px-2 py-1.5">
-                    <span className="text-slate-500">{t('simulation2.vtk.massCheckStatus')}</span>
+                <div className="grid grid-cols-2 overflow-hidden rounded-[4px] border border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface,#fff)] text-xs shadow-inner">
+                  <div className="border-r border-[var(--pfm-border,#e2e8f0)] px-2 py-1.5">
+                    <span className="text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.vtk.massCheckStatus')}</span>
                     <span className={cn(
                       'float-right font-semibold',
                       massCheck?.status === 'ok' && 'text-emerald-700',
                       massCheck?.status === 'warning' && 'text-amber-700',
-                      (!massCheck || massCheck.status === 'unavailable') && 'text-slate-500',
+                      (!massCheck || massCheck.status === 'unavailable') && 'text-[var(--pfm-text-muted,#64748b)]',
                     )}>
                       {t(`simulation2.vtk.massCheckStatus.${massCheck?.status ?? 'unavailable'}`)}
                     </span>
                   </div>
                   <div className="px-2 py-1.5">
-                    <span className="text-slate-500">{t('simulation2.vtk.massCheckError')}</span>
+                    <span className="text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.vtk.massCheckError')}</span>
                     <span className="float-right font-mono tabular-nums">
                       {formatAnalysisNumber(massCheck?.relativeErrorPercent)}%
                     </span>
@@ -6360,7 +6146,7 @@ export function VtkResultViewer({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-8 w-full bg-white text-xs"
+                  className="h-8 w-full bg-[var(--pfm-surface,#fff)] text-xs"
                   disabled={timeAnalysisContents.pending || !massCheck}
                   onClick={handleExportMassCheckCsv}
                 >
@@ -6369,15 +6155,10 @@ export function VtkResultViewer({
                 </Button>
               </AnalysisPanelSection>
             </div>
-          </TabsContent>
+          </AnalysisLegacyContent>
 
-          <TabsContent
-            value="export"
-            className="mt-3"
-            aria-labelledby={shouldUseExternalToolLayout
-              ? analysisToolSelectId
-              : `${formControlIdPrefix}-analysis-tool-export`}
-          >
+          <AnalysisLegacyContent type="export">
+            <VtkToolHelpPreview content={(language === 'en' ? VTK_TOOL_HELP_CONTENT_EN : VTK_TOOL_HELP_CONTENT).export} helpLabel="export 도움말" />
             <AnalysisPanelSection
               title={t('simulation2.vtk.outputSection')}
               description={t('simulation2.vtk.outputSectionDescription')}
@@ -6428,8 +6209,8 @@ export function VtkResultViewer({
                 Line CSV
               </Button>
             </AnalysisPanelSection>
-          </TabsContent>
-        </Tabs>
+          </AnalysisLegacyContent>
+        </AnalysisWorkspace>
       </div>
           </>
         );
@@ -6578,10 +6359,7 @@ export function VtkResultViewer({
                 mode={mouseInteractionMode}
                 onModeChange={handleMouseInteractionModeChange}
               />
-              <AnalysisToolShortcuts
-                activeTool={activeAnalysisTool}
-                onToolChange={setActiveAnalysisTool}
-              />
+              <AnalysisShortcuts controller={analysis} expanded={areAnalysisShortcutsExpanded} onExpandedChange={setAreAnalysisShortcutsExpanded} />
             </div>
           )}
           <VtkTimestepLoadingOverlay

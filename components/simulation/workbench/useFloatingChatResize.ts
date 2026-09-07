@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
+import { usePersistentWorkbenchSize } from './usePersistentWorkbenchSize';
 
 export const FLOATING_CHAT_VIEWPORT_GAP = 16;
-export const FLOATING_CHAT_BUTTON_SIZE = 60;
+export const FLOATING_CHAT_BUTTON_SIZE = 72;
 const POPUP_GAP = 12;
 const DEFAULT_SIZE = { width: 440, height: 620 };
 const MIN_SIZE = { width: 320, height: 320 };
@@ -92,7 +93,9 @@ function getPopupLayout(
 
 /** Owns transient resize gestures and the preferred size, independently of chat/session state. */
 export function useFloatingChatResize({ viewport, position, active }: FloatingChatResizeOptions): FloatingChatResizeResult {
-  const [preferredSize, setPreferredSize] = useState(DEFAULT_SIZE);
+  const [width, setWidth] = usePersistentWorkbenchSize('floatingChatWidth', DEFAULT_SIZE.width);
+  const [height, setHeight] = usePersistentWorkbenchSize('floatingChatHeight', DEFAULT_SIZE.height);
+  const preferredSize = { width, height };
   const gestureRef = useRef<ResizeGesture | null>(null);
   const layout = viewport && position ? getPopupLayout(viewport, position, preferredSize) : null;
 
@@ -115,10 +118,8 @@ export function useFloatingChatResize({ viewport, position, active }: FloatingCh
   }, [active, position, stopResize, viewport]);
 
   const applyDelta = (base: PopupLayout, deltaX: number, deltaY: number) => {
-    setPreferredSize({
-      width: constrainSize(base.width + deltaX * (base.growsLeft ? -1 : 1), MIN_SIZE.width, base.maxWidth),
-      height: constrainSize(base.height + deltaY * (base.growsUp ? -1 : 1), MIN_SIZE.height, base.maxHeight),
-    });
+    setWidth(constrainSize(base.width + deltaX * (base.growsLeft ? -1 : 1), MIN_SIZE.width, base.maxWidth));
+    setHeight(constrainSize(base.height + deltaY * (base.growsUp ? -1 : 1), MIN_SIZE.height, base.maxHeight));
   };
 
   return {

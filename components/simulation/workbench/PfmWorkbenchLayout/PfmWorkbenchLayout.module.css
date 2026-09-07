@@ -3,7 +3,9 @@
   --workbench-primary-nav-surface: var(--pfm-surface-inset, #eef3f8);
 
   box-sizing: border-box;
-  height: var(--pfm-workbench-height, var(--pfm-available-workbench-height));
+  height: var(--pfm-available-workbench-height);
+  min-height: 0;
+  overflow: hidden;
   padding: 0;
   color: var(--pfm-text, #132238);
   background: var(--pfm-canvas, #edf2f7);
@@ -312,8 +314,7 @@
   background: var(--pfm-primary-soft, #e7f1fb);
 }
 
-.columnResizeHandle svg,
-.heightResizeHandle svg {
+.columnResizeHandle svg {
   opacity: 0.5;
   transition:
     opacity var(--pfm-transition, 180ms ease),
@@ -327,43 +328,10 @@
   transform: scaleY(1.18);
 }
 
-.heightResizeHandle:hover svg,
-.heightResizeHandle:focus-visible svg,
-.heightResizeHandle:active svg {
-  opacity: 1;
-  transform: scaleX(1.18);
-}
-
-.columnResizeHandle:focus-visible,
-.heightResizeHandle:focus-visible {
+.columnResizeHandle:focus-visible {
   z-index: 40;
   outline: var(--pfm-focus-ring-width, 2px) solid var(--pfm-focus-ring-color, #07539a);
   outline-offset: -2px;
-}
-
-.heightResizeHandle {
-  position: relative;
-  z-index: 30;
-  display: none;
-  width: 100%;
-  height: 14px;
-  flex: 0 0 auto;
-  cursor: row-resize;
-  touch-action: none;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: var(--pfm-radius-control, 8px);
-  color: var(--pfm-text-muted, #5d6b7c);
-  background: transparent;
-  transition:
-    color var(--pfm-transition, 180ms ease),
-    background-color var(--pfm-transition, 180ms ease);
-}
-
-.heightResizeHandle:hover {
-  color: var(--pfm-primary, #07539a);
-  background: var(--pfm-primary-soft, #e7f1fb);
 }
 
 @media (pointer: coarse) {
@@ -378,11 +346,6 @@
     content: '';
   }
 
-  .heightResizeHandle::after {
-    position: absolute;
-    inset: -15px 0;
-    content: '';
-  }
 }
 
 @media (max-width: 1279px) {
@@ -611,8 +574,7 @@
     grid-template-columns: var(--workbench-grid-columns, minmax(420px, 1fr) 8px 330px);
   }
 
-  .columnResizeHandle,
-  .heightResizeHandle {
+  .columnResizeHandle {
     display: flex;
   }
 }
@@ -643,10 +605,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .columnResizeHandle,
-  .heightResizeHandle,
   .sidePanel,
-  .columnResizeHandle svg,
-  .heightResizeHandle svg {
+  .columnResizeHandle svg {
     transition: none;
   }
 

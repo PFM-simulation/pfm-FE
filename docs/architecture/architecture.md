@@ -56,6 +56,8 @@ Browser -> ContactPage -> lib/contactEmailClient -> EmailJS browser SDK
 
 ### 브라우저/UI 계층
 
+시각화 분석은 기존 우측 panel 안에서 인스턴스별로 관리한다. `viewer/analysis`의 모델/registry, UI, Worker 계산, VTK actor adapter를 분리하며 서버 simulation 계산/API 계약은 바꾸지 않는다. 로드된 모델 기반 계산과 정확도 제한은 [분석 workspace](analysis-workspace.md)에 명시한다.
+
 - `app/**/page.tsx`는 URL 진입점과 화면 조립만 담당한다.
 - `components/pages/**`는 기능 단위 화면을 구성한다.
 - `components/simulation/**`, `components/node-monitoring/**`, `components/cms/**`는 도메인별 재사용 UI와 feature orchestration을 담당한다.
