@@ -17,6 +17,11 @@ export interface FloatingChatViewport {
   top: number;
 }
 
+/** Scale with the usable viewport, retaining a 44px minimum pointer/touch target. */
+export function getFloatingChatButtonSize(viewport: FloatingChatViewport): number {
+  return Math.round(Math.max(44, Math.min(FLOATING_CHAT_BUTTON_SIZE, viewport.width * 0.045, viewport.height * 0.075)));
+}
+
 interface Point {
   x: number;
   y: number;
@@ -65,14 +70,15 @@ function getPopupLayout(
   position: Point,
   size: { width: number; height: number },
 ): PopupLayout {
+  const buttonSize = getFloatingChatButtonSize(viewport);
   const leftLimit = viewport.left + FLOATING_CHAT_VIEWPORT_GAP;
   const topLimit = viewport.top + FLOATING_CHAT_VIEWPORT_GAP;
   const rightLimit = viewport.left + viewport.width - FLOATING_CHAT_VIEWPORT_GAP;
   const bottomLimit = viewport.top + viewport.height - FLOATING_CHAT_VIEWPORT_GAP;
-  const growsLeft = position.x + FLOATING_CHAT_BUTTON_SIZE / 2 >= viewport.left + viewport.width / 2;
-  const horizontalAnchor = growsLeft ? Math.min(position.x + FLOATING_CHAT_BUTTON_SIZE, rightLimit) : position.x;
+  const growsLeft = position.x + buttonSize / 2 >= viewport.left + viewport.width / 2;
+  const horizontalAnchor = growsLeft ? Math.min(position.x + buttonSize, rightLimit) : position.x;
   const availableAbove = Math.max(0, position.y - POPUP_GAP - topLimit);
-  const availableBelow = Math.max(0, bottomLimit - position.y - FLOATING_CHAT_BUTTON_SIZE - POPUP_GAP);
+  const availableBelow = Math.max(0, bottomLimit - position.y - buttonSize - POPUP_GAP);
   const growsUp = availableAbove >= availableBelow;
   const maxWidth = Math.max(0, growsLeft ? horizontalAnchor - leftLimit : rightLimit - horizontalAnchor);
   const maxHeight = growsUp ? availableAbove : availableBelow;
@@ -83,7 +89,7 @@ function getPopupLayout(
     width,
     height,
     left: growsLeft ? horizontalAnchor - width : horizontalAnchor,
-    top: growsUp ? position.y - POPUP_GAP - height : position.y + FLOATING_CHAT_BUTTON_SIZE + POPUP_GAP,
+    top: growsUp ? position.y - POPUP_GAP - height : position.y + buttonSize + POPUP_GAP,
     maxWidth,
     maxHeight,
     growsLeft,
