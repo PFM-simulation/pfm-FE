@@ -123,7 +123,7 @@ describe('analysis instances and registry UI', () => {
 
   it('uses unique registry entries and exactly five canvas shortcuts', () => {
     expect(new Set(analysisTools.map(tool => tool.type)).size).toBe(analysisTools.length);
-    expect(analysisTools.filter(tool => tool.shortcut).map(tool => tool.type)).toEqual(['colorMap', 'probe', 'slice', 'threshold', 'contour']);
+    expect(analysisTools.filter(tool => tool.shortcut).map(tool => tool.type)).toEqual(['probe', 'slice', 'threshold', 'contour', 'profile']);
     for (const tool of analysisTools) {
       expect(analysisToolRegistry[tool.type].description).toBeTruthy();
       expect(ANALYSIS_HELP_STEPS[tool.type].length).toBeGreaterThan(0);

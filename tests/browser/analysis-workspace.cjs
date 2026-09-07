@@ -25,6 +25,8 @@ const assert = require('node:assert/strict');
     const errors = []; page.on('pageerror', error => { errors.push(error.message); console.error('Browser error:', error.message); });
     page.setDefaultTimeout(10000);
     await page.goto(`http://127.0.0.1:${server.address().port}`);
+    assert.deepEqual(await page.getByRole('toolbar', { name: '분석 추가 바로가기' }).getByRole('button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label'))),
+      ['프로브 추가', 'Slice 추가', 'Threshold 추가', 'Contour / Iso-surface 추가', '프로파일 추가']);
     const verifyHelp = async () => {
       await page.getByRole('button', { name: 'Threshold 도움말', exact: true }).first().hover();
       const tooltip = page.getByRole('tooltip');
