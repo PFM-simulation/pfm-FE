@@ -190,6 +190,7 @@ interface ParameterPanelProps {
     values: (string | null)[],
   ) => void;
   onConfirmParameterReview: (inputName: string) => void | Promise<void>;
+  onConfirmParameterReviews?: (inputNames: string[]) => void | Promise<void>;
 }
 
 export function ParameterPanel({
@@ -228,6 +229,7 @@ export function ParameterPanel({
   onParameterValueChange,
   onParameterListValueChange,
   onConfirmParameterReview,
+  onConfirmParameterReviews,
 }: ParameterPanelProps) {
   const { language, t } = useOptionalLanguage();
   const [profilePreviewMode, setProfilePreviewMode] = useState<ParameterProfilePreviewMode>('markdown');
@@ -428,6 +430,14 @@ export function ParameterPanel({
       )}
     >
       <div className={styles.parameterBody}>
+        {onConfirmParameterReviews && <div className="flex flex-wrap items-center gap-2" role="group" aria-label={language === 'ko' ? '파라미터 컨펌' : 'Parameter confirmation'}>
+          <Button type="button" variant="outline" size="sm"
+            disabled={isLoading || Boolean(reviewPendingInputName) || !reviewRequiredParameterInputNames?.size}
+            onClick={() => { void onConfirmParameterReviews([...reviewRequiredParameterInputNames ?? []]); }}>
+            <CheckCircle2 className="h-4 w-4" />{language === 'ko' ? '전체 파라미터 컨펌' : 'Confirm all parameters'} ({reviewRequiredParameterInputNames?.size ?? 0})
+          </Button>
+          <span className="text-xs text-[var(--pfm-text-muted)]">{language === 'ko' ? '서버에 저장된 검토 대상을 확인합니다. 미저장 값은 저장하지 않습니다.' : 'Confirms saved parameters requiring review. Unsaved edits are not saved.'}</span>
+        </div>}
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--pfm-border,#e2e8f0)] pb-3">
         <h3 className="text-sm font-semibold tracking-tight">{t('simulation2.parameters.editorTitle')}</h3>
         <div
@@ -684,6 +694,9 @@ export function ParameterPanel({
           >
             {[activeParameterGroup].map((category) => {
               const categoryLabel = category.label[language === 'ko' ? 'ko' : 'en'];
+              const sectionReviewInputNames = (parameterCategoryDictionary.get(category.id)?.parameters ?? category.parameters)
+                .filter(({ parameter }) => reviewRequiredParameterInputNames?.has(parameter.inputName))
+                .map(({ parameter }) => parameter.inputName);
               const visibleCategoryParameters = category.parameters.filter(({
                 parameter,
                 originalIndex,
@@ -719,6 +732,11 @@ export function ParameterPanel({
                     </span>
                   </div>
                   <div className={styles.sectionContent}>
+                    {onConfirmParameterReviews && <Button type="button" variant="outline" size="sm" className="mb-3"
+                      disabled={isLoading || Boolean(reviewPendingInputName) || !sectionReviewInputNames.length}
+                      onClick={() => { void onConfirmParameterReviews(sectionReviewInputNames); }}>
+                      <CheckCircle2 className="h-4 w-4" />{language === 'ko' ? '섹션 컨펌' : 'Confirm section'} ({sectionReviewInputNames.length})
+                    </Button>}
                     {category.id === 'elements-composition' ? (
                       <PeriodicTableCompositionEditor
                         elementParameters={category.parameters.filter(
