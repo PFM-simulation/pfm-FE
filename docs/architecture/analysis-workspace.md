@@ -2,6 +2,8 @@
 
 ## 범위와 UI
 
+모든 분석 카드 제목 줄에 도움말 아이콘을 제공한다. 역할은 registry 설명, 도구별 사용 순서는 `analysisHelp.ts`를 참조한다. 기존 `VtkToolHelpPreview`로 hover/키보드 focus 시 카드를 열고 body 또는 fullscreen portal로 렌더링하여 사이드바 overflow에 잘리지 않게 한다. 뷰포트 너비·높이에 맞춰 배치하고 긴 내용은 내부 스크롤을 사용한다.
+
 컬러바 제목 배치는 `vtkScalarBarLayout.ts`에서 VTK setter만 사용한다. 읽기 전용 helper의 메서드를 교체하지 않는다. horizontal title 배치와 하단 여백 계산 후 제목 offset만 조정하며, frozen helper 회귀 테스트와 실제 VTK 컬러바 브라우저 fixture로 최초 렌더 오류를 검증한다.
 
 컬러바 설정 버튼은 컬러바 우측 중앙에 배치하여 이동·크기 변경을 따라간다. 필드 제목은 VTK scalar-bar 하단에 회전 없이 가로로 렌더링하며 제목 공간을 확보한다. HTML 제목을 중복 표시하지 않아 UI 숨김과 PNG에서도 VTK 제목이 유지된다.
