@@ -274,7 +274,6 @@ function SimulationTreeSidebarContent({
   optimisticallyDeletingSessionId = null,
   isOptimisticSessionDeletePending = false,
   onSelectSession,
-  onSelectSimulation,
   onSelectJob,
   onNewSession,
   onCancelJob,
@@ -1471,14 +1470,13 @@ function SimulationTreeSidebarContent({
                           }
                           actionsDisabled={actionsDisabled}
                           visualizationSelectionDisabled={isVisualizationSelectionDisabled}
-                          onSelectSimulation={onSelectSimulation}
                           onSelectJob={onSelectJob}
                           onJobPageChange={setJobPage}
                           onCancelJob={cancelJobForSimulation}
                           onRenameJob={onRenameJob ? renameJobForSimulation : undefined}
                         />
                       ) : (
-                        <p className="px-2 py-2 text-xs text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.sidebar.noSimulation')}</p>
+                        <p className="px-2 py-2 text-xs text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.sidebar.noJobs')}</p>
                       )}
                     </div>
                   )}
@@ -1544,7 +1542,6 @@ function SimulationTreeJobs({
   jobsError,
   actionsDisabled,
   visualizationSelectionDisabled,
-  onSelectSimulation,
   onSelectJob,
   onJobPageChange,
   onCancelJob,
@@ -1558,7 +1555,6 @@ function SimulationTreeJobs({
   jobsError: string | null;
   actionsDisabled: boolean;
   visualizationSelectionDisabled: boolean;
-  onSelectSimulation?: (sessionId: string, simulationId: string) => void;
   onSelectJob?: (sessionId: string, simulationId: string, job: JobNode) => void;
   onJobPageChange: (simulationId: string, page: number) => void;
   onCancelJob: (jobId: string, simulationId: string) => void;
@@ -1574,18 +1570,6 @@ function SimulationTreeJobs({
 
   return (
     <div className="space-y-1">
-      {onSelectSimulation && (
-        <button
-          type="button"
-          className="flex min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-[var(--pfm-radius-control,0.5rem)] px-2 py-2 text-left text-[13px] font-medium text-[var(--pfm-text,#0f172a)] transition-colors hover:bg-[var(--pfm-surface-subtle,#f8fafc)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pfm-primary,#07539a)] motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-60"
-          disabled={visualizationSelectionDisabled}
-          onClick={() => onSelectSimulation(sessionId, simulation.id)}
-          title={simulation.title}
-        >
-          <span className="min-w-0 flex-1 truncate">{simulation.title}</span>
-          <StatusBadge label={simulation.status} className="text-[var(--pfm-text-muted,#64748b)]" />
-        </button>
-      )}
       {jobsError && simulation.jobs.length === 0 ? (
         <p role="alert" className="px-2 py-2 text-xs text-[var(--pfm-status-danger,#b23b47)]">{jobsError}</p>
       ) : jobsLoading && simulation.jobs.length === 0 ? (

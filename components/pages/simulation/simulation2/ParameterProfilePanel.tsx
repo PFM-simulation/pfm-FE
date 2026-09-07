@@ -77,7 +77,7 @@ export function ParameterProfilePanel({
             {t('simulation2.parameters.profileConfiguredCount')}
             {' '}
             <span className="font-mono tabular-nums text-[var(--pfm-text,#132238)]">
-              {document.configuredParameterCount}/{document.totalParameterCount}
+              {document.configuredParameterCount}
             </span>
             <span aria-hidden="true"> · </span>
             {t('simulation2.parameters.profileSectionCount')}

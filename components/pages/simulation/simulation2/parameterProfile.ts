@@ -1,9 +1,5 @@
 import type { EditableManualParameterValue } from './workflowTypes';
-import {
-  createParameterCategoryDictionary,
-  getParameterFriendlyName,
-  groupCategorizedParametersByName,
-} from './parameterCategories';
+import { summarizePhysicalConditions } from './physicalProfileSummary';
 import { getManualParameterIdentityKey } from './simulationParameterMappers';
 
 export interface ParameterProfileSource {
@@ -29,9 +25,9 @@ interface ResolvedProfileParameter extends EditableManualParameterValue {
 const PROFILE_TEXT = {
   en: {
     alloyFamily: 'Alloy family',
-    empty: 'No configured parameter values are available yet.',
+    empty: 'No physical conditions are available to summarize yet.',
     inputTemplate: 'Input template',
-    introduction: 'Live summary of the current parameter draft. Blank draft values use the selected template defaults.',
+    introduction: 'Physical system and experiment conditions, not a full parameter inventory. Blank values use template defaults. Values retain input notation; unspecified units and derived conditions are not inferred.',
     setup: 'Setup',
     thermodynamicDatabase: 'Thermodynamic database',
     title: 'Simulation Conditions',
@@ -39,9 +35,9 @@ const PROFILE_TEXT = {
   },
   ko: {
     alloyFamily: '합금 계열',
-    empty: '아직 설정된 파라미터 값이 없습니다.',
+    empty: '아직 요약할 물리 조건이 없습니다.',
     inputTemplate: '입력 템플릿',
-    introduction: '현재 파라미터 초안을 한눈에 볼 수 있도록 정리한 실시간 요약입니다. 비어 있는 초안 값은 선택한 템플릿 기본값을 사용합니다.',
+    introduction: '전체 파라미터 목록이 아닌 물리계와 실험 조건 요약입니다. 빈 값에는 템플릿 기본값을 사용합니다. 수치는 입력 표기를 보존하며 확인되지 않은 단위와 파생 조건은 추정하지 않습니다.',
     setup: '기본 설정',
     thermodynamicDatabase: '열역학 데이터베이스',
     title: '시뮬레이션 조건',
@@ -82,21 +78,6 @@ function getResolvedProfileParameters(
   });
 }
 
-function formatParameterGroup(parameters: readonly ResolvedProfileParameter[]): string {
-  const firstParameter = parameters[0];
-  if (!firstParameter) return '';
-
-  const label = escapeMarkdownText(getParameterFriendlyName(firstParameter));
-  if (parameters.length === 1) {
-    return `- **${label}** (${toMarkdownInlineCode(firstParameter.inputName)}): ${toMarkdownInlineCode(firstParameter.resolvedValue)}`;
-  }
-
-  const values = parameters.map(parameter => toMarkdownInlineCode(
-    `${parameter.inputName} = ${parameter.resolvedValue}`,
-  ));
-  return `- **${label}:** ${values.join('; ')}`;
-}
-
 /** Builds a copy-safe Markdown view model from the current editable parameter draft. */
 export function createParameterProfileDocument(
   source: ParameterProfileSource,
@@ -106,28 +87,19 @@ export function createParameterProfileDocument(
     source.parameters,
     source.parameterDefaults,
   );
-  const categoryGroups = Array.from(
-    createParameterCategoryDictionary(resolvedParameters).values(),
-  ).filter(category => category.parameters.length > 0);
+  const summary = summarizePhysicalConditions(resolvedParameters, source.language);
   const setupLines = [
-    `- **${text.inputTemplate}:** ${toMarkdownInlineCode(getSetupValue(source.inputTemplate, text.unspecified))}`,
     `- **${text.alloyFamily}:** ${toMarkdownInlineCode(getSetupValue(source.alloyType, text.unspecified))}`,
-    `- **${text.thermodynamicDatabase}:** ${toMarkdownInlineCode(getSetupValue(source.thermodynamicDatabase, text.unspecified))}`,
   ];
-  const categorySections = categoryGroups.map(category => {
-    const categoryLabel = category.label[source.language];
-    const parameterLines = groupCategorizedParametersByName(category.parameters)
-      .map(group => formatParameterGroup(group.parameters.map(item => item.parameter)))
-      .filter(Boolean);
-
-    return `## ${categoryLabel}\n\n${parameterLines.join('\n')}`;
-  });
+  const categorySections = summary.sections.map(section =>
+    `## ${section.title}\n\n${section.lines.map(line => `- **${escapeMarkdownText(line.label)}:** ${toMarkdownInlineCode(line.value)}`).join('\n')}`,
+  );
   const parameterContent = categorySections.length > 0
     ? categorySections.join('\n\n')
     : `_${text.empty}_`;
 
   return {
-    configuredParameterCount: resolvedParameters.length,
+    configuredParameterCount: summary.summarizedParameterCount,
     markdown: [
       `# ${text.title}`,
       `> ${text.introduction}`,

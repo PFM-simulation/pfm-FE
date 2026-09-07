@@ -168,7 +168,8 @@
 | `components/simulation/workbench/InputFilePreview.tsx` | 프로필 내부 AA_Input 표시, 로딩·오류·저장 안내와 전체보기·복사·다운로드 action |
 | `components/simulation/workbench/RunProgressSection.tsx` | 실행 탭 우측 sidebar의 상태·최근 event·오류·식별자 표시. 기존 ChatContextPanel에서 진행과정 표현 책임만 분리 |
 | `tests/ParameterProfilePreview.test.tsx` | 프로필 기본 선택·형식 전환·오래된 AA_Input 비노출·실행 context 상태 유지 검증 |
-| `components/pages/simulation/simulation2/parameterProfile.ts` | editable parameter와 선택 template 기본값을 기존 category metadata로 묶어 복사 가능한 Markdown view model로 변환하는 순수 formatter |
+| `components/pages/simulation/simulation2/parameterProfile.ts` | 초안·기본값에서 물리 조건 요약을 만들고 한영 복사용 Markdown으로 변환하는 순수 formatter |
+| `components/pages/simulation/simulation2/physicalProfileSummary.ts` | 물리 조건의 명시적 identity 선별, 원소/상별 묶음과 한영 라벨 |
 | `components/simulation/viewer/VtkOptimizationSettingsPanel.tsx` | 환경설정의 시각화 설정을 바로 여는 툴바 버튼 |
 | `components/simulation/viewer/VtkOptimizationSettingsFields.tsx` | 렌더링·캐시 7개 설정의 공통 입력과 capability 제약 |
 | `components/simulation/viewer/vtkScalarBarLayout.ts` | 읽기 전용 VTK 메서드를 변경하지 않는 컬러바 제목 레이아웃 |

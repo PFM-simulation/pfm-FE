@@ -1,0 +1,84 @@
+type Labels = readonly [ko: string, en: string];
+interface ProfileCondition { inputName: string; resolvedValue: string }
+interface SummarySection { title: string; lines: Array<{ label: string; value: string }> }
+
+/** Explicit physical-condition selection: unknown/runtime/performance fields are never dumped. */
+export function summarizePhysicalConditions(parameters: readonly ProfileCondition[], language: 'ko' | 'en') {
+  const index = language === 'ko' ? 0 : 1;
+  const values = new Map(parameters.map(parameter => [parameter.inputName, parameter.resolvedValue]));
+  const used = new Set<string>();
+  const read = (name: string) => { const value = values.get(name); if (value !== undefined) used.add(name); return value; };
+  const text = (labels: Labels) => labels[index];
+  const family = (pattern: RegExp) => [...values.keys()].filter(name => pattern.test(name)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+  const sections: SummarySection[] = [];
+  const section = (title: Labels) => {
+    const result: SummarySection = { title: text(title), lines: [] }; sections.push(result); return result;
+  };
+  const row = (target: SummarySection, label: Labels, value: string | undefined) => {
+    if (value !== undefined) target.lines.push({ label: text(label), value });
+  };
+  const field = (target: SummarySection, label: Labels, name: string) => row(target, label, read(name));
+  const phaseName = (number: string) => values.get(`PH${number}`) ?? `${text(['상', 'Phase'])} ${number}`;
+  const phaseRows = (target: SummarySection, pattern: RegExp, label: Labels) => {
+    for (const name of family(pattern)) {
+      const number = name.match(/\d+$/)?.[0];
+      row(target, label, `${number ? phaseName(number) : text(['공통', 'Default'])}: ${read(name)}`);
+    }
+  };
+
+  const alloy = section(['합금계', 'Alloy System']);
+  const elements = family(/^AB\d+$/);
+  row(alloy, ['원소', 'Elements'], elements.length ? `(${elements.length}) ${elements.map(name => read(name)).join(', ')}` : undefined);
+  const composition = family(/^WF\d+$/).map(name => `${values.get(`AB${name.slice(2)}`) ?? `${text(['원소', 'Element'])} ${name.slice(2)}`}: ${read(name)}`);
+  row(alloy, ['중량 분율', 'Weight fractions'], composition.length ? composition.join('; ') : undefined);
+
+  const phases = section(['상', 'Phases']);
+  const phaseKeys = family(/^PH\d+$/);
+  row(phases, ['고려하는 상', 'Phases considered'], phaseKeys.length ? `(${phaseKeys.length}) ${phaseKeys.map(name => read(name)).join(', ')}` : undefined);
+  const matrix = read('MATRIX');
+  row(phases, ['초기 모상', 'Initial matrix phase'], matrix ? values.get(matrix) ?? matrix : undefined);
+  phaseRows(phases, /^NG\d+$/, ['결정립 수', 'Grain counts']);
+  phaseRows(phases, /^CYCLE\d*$/, ['핵생성 주기 수', 'Nucleation cycle counts']);
+
+  const domain = section(['시뮬레이션 영역', 'Simulation Domain']);
+  const grid = ['I', 'J', 'K'].map(axis => read(`${axis}MORI`) ?? read(`${axis}M`));
+  if (grid.every(value => value !== undefined)) {
+    const activeAxes = ['X', 'Y', 'Z'].filter((_, axis) => Number(grid[axis]) > 1);
+    row(domain, ['격자', 'Grid'], `${grid.join(' × ')} (${activeAxes.length}D: ${activeAxes.join('-')})`);
+  } else grid.forEach((value, axis) => row(domain, [`${['X', 'Y', 'Z'][axis]} 격자점 수`, `Grid points (${['X', 'Y', 'Z'][axis]})`], value));
+  const spacing = ['X', 'Y', 'Z'].flatMap(axis => { const value = read(`D${axis}L`); return value === undefined ? [] : [`${axis}: ${value}`]; });
+  row(domain, ['격자 간격', 'Grid spacing'], spacing.length ? spacing.join('; ') : undefined);
+  field(domain, ['경계 조건', 'Boundary condition'], 'BCTYPE');
+
+  const process = section(['공정 조건', 'Process Conditions']);
+  field(process, ['초기 온도', 'Starting temperature'], 'TSTART');
+  field(process, ['과냉도', 'Undercooling'], 'TUNDER');
+  field(process, ['냉각 속도', 'Cooling rate'], 'COOLRATE');
+  for (const axis of ['X', 'Y', 'Z']) field(process, [`온도 구배 (${axis})`, `Temperature gradient (${axis})`], `TEMGRAD${axis}`);
+  field(process, ['온도 상한', 'Maximum temperature'], 'ITMAX');
+  field(process, ['온도 하한', 'Minimum temperature'], 'ITMIN');
+
+  const energy = section(['계면 에너지', 'Interfacial Energy']);
+  phaseRows(energy, /^SIGMASL(?:_PH\d+)?$/, ['고상–액상', 'Solid–liquid']);
+  field(energy, ['고상–고상 / 결정립계', 'Solid–solid / grain boundary'], 'SIGMASS');
+
+  const nucleation = section(['핵생성', 'Nucleation']);
+  field(nucleation, ['핵 반경 (격자 단위)', 'Nucleus radius (grid units)'], 'IRAD');
+  phaseRows(nucleation, /^NUCL_BAN_RADIUS(?:_PH\d+)?$/, ['핵 사이 최소 간격 (격자 단위)', 'Minimum nucleus spacing (grid units)']);
+  phaseRows(nucleation, /^NPERIOD(?:_PH\d+)?$/, ['핵생성 확인 간격 (스텝)', 'Nucleation check interval (steps)']);
+  phaseRows(nucleation, /^CRITDF(?:_PH\d+)?$/, ['핵생성 임계 구동력', 'Critical driving force for nucleation']);
+
+  const diffusion = section(['확산', 'Diffusion']);
+  field(diffusion, ['대각 확산계수 옵션', 'Diagonal diffusivity option'], 'IDIAG');
+  field(diffusion, ['확산 감속 스위치', 'Diffusion slowdown switch'], 'DIFFUSION_SLOWDOWN_SWITCH');
+  field(diffusion, ['감속 조건', 'Slowdown trigger mode'], 'DIFFUSION_SLOWDOWN_TRIGGER_MODE');
+  const triggerPhase = read('DIFFUSION_SLOWDOWN_TRIGGER_PHASE');
+  row(diffusion, ['감속 기준 상', 'Trigger phase'], triggerPhase ? values.get(triggerPhase) ?? triggerPhase : undefined);
+  field(diffusion, ['감속 기준 상분율', 'Trigger phase fraction'], 'DIFFUSION_SLOWDOWN_TRIGGER_PFRACTION');
+  field(diffusion, ['감속 계수', 'Slowdown factor'], 'DIFFUSION_SLOWDOWN_FACTOR');
+
+  const anisotropy = section(['계면 이방성', 'Interfacial Anisotropy']);
+  phaseRows(anisotropy, /^NFOLD(?:_PH\d+)?$/, ['대칭 차수', 'Symmetry order']);
+  for (const order of ['2', '4', '6', '100', '111']) field(anisotropy, [`이방성 강도 (${order})`, `Anisotropy strength (${order})`], `EPS${order}`);
+  return { sections: sections.filter(item => item.lines.length > 0), summarizedParameterCount: used.size };
+}

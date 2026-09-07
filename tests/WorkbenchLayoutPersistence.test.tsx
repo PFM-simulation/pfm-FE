@@ -14,6 +14,24 @@ beforeEach(() => {
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('last-used workbench layout', () => {
+  it.each([1440, 1920])('defaults to a 3:1 main/context ratio at width %s and restores custom widths', width => {
+    vi.stubGlobal('innerWidth', width);
+    vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockReturnValue({ x: 0, y: 0, width, height: 900, top: 0, left: 0, right: width, bottom: 900, toJSON: () => ({}) });
+    const surface = <PfmWorkbenchLayout sidebarEdgeRevealEnabled contextPanelEnabled toolbarActions={null}
+      sidebar={null} contextPanel={<div>Context</div>}>
+      {() => <div>Main</div>}
+    </PfmWorkbenchLayout>;
+    const first = render(surface);
+    const panelWidth = () => (document.querySelector('[data-pfm-workbench="true"]') as HTMLElement)
+      .style.getPropertyValue('--pfm-context-preferred-width');
+    expect(panelWidth()).toBe(`${(width - 8) / 4}px`);
+    expect(readWorkbenchSize('contextWidth')).toBeNull();
+    first.unmount();
+    writeWorkbenchSize('contextWidth', 410);
+    render(surface);
+    expect(panelWidth()).toBe('410px');
+  });
+
   it.each([1440, 390])('ignores retired page height and removes the bottom handle at width %s', width => {
     vi.stubGlobal('innerWidth', width);
     localStorage.setItem(WORKBENCH_LAYOUT_STORAGE_KEY, JSON.stringify({
