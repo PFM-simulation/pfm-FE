@@ -15,4 +15,6 @@ it('anchors settings to the right of the legend and preserves the settings panel
   expect(trigger.classList.contains('top-full')).toBe(false);
   fireEvent.click(trigger);
   expect(screen.getByRole('dialog')).toBeTruthy();
+  expect(screen.getByRole('dialog').parentElement).toBe(document.body);
+  expect(screen.getByRole('dialog').style.position).toBe('fixed');
 });

@@ -1,5 +1,5 @@
-.workspace { min-width: 0; font-family: var(--ui-font, system-ui, sans-serif); font-size: max(14px, var(--font-size-ui, 14px)); line-height: 1.6; color: var(--pfm-text, #132238); }
-.workspace button:not([class*='ui-button']) { display: inline-flex; align-items: center; gap: 6px; padding: 7px 8px; min-height: 36px; font: inherit; border-radius: 6px; }
+.workspace { container-type: inline-size; min-width: 0; font-family: var(--ui-font, system-ui, sans-serif); font-size: var(--font-size-ui, 14px); line-height: 1.45; color: var(--pfm-text, #132238); }
+.workspace button:not([class*='ui-button']) { display: inline-flex; align-items: center; gap: var(--spacing-sm, 6px); padding: var(--spacing-sm, 7px); min-height: var(--control-height, 36px); font: inherit; border-radius: 6px; }
 .workspace button:not([class*='ui-button']):hover { background: var(--pfm-primary-soft, #e7f1fb); }
 .workspace button:not([class*='ui-button']):focus-visible, .workspace input:focus-visible, .workspace select:focus-visible { outline: 2px solid var(--pfm-primary, #07539a); outline-offset: 1px; }
 .add { width: 100%; justify-content: center; border: 1px solid var(--pfm-border-strong, #cbd5e1); background: var(--pfm-surface, #fff); }
@@ -7,12 +7,12 @@
 .menuList { max-height: min(340px, 40dvh); overflow: auto; overscroll-behavior: contain; }
 .menu h4 { font-weight: 600; color: var(--pfm-text-muted, #64748b); padding: 7px 4px 3px; }
 .menu section > button { display: flex; width: 100%; text-align: left; align-items: flex-start; }
-.menu small { display: block; color: var(--pfm-text-muted, #64748b); font-size: max(13px, var(--font-size-small, 13px)); line-height: 1.4; }
+.menu small { display: block; color: var(--pfm-text-muted, #64748b); font-size: var(--font-size-small, 13px); line-height: 1.4; }
 .card { margin-top: 8px; min-width: 0; border: 1px solid var(--pfm-border, #d9e2ec); border-radius: 4px; overflow: hidden; }
 .card[data-focused='true'] { border-color: var(--pfm-primary, #07539a); }
-.category { min-width: 0; margin-top: 16px; }
-.categoryTitle { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 6px 0; border-bottom: 1px solid var(--pfm-border, #d9e2ec); font: inherit; font-weight: 600; }
-.categoryTitle span { color: var(--pfm-text-muted, #64748b); font-size: max(13px, var(--font-size-small, 13px)); font-weight: 400; }
+.category { min-width: 0; margin-top: var(--spacing-md, 16px); }
+.categoryTitle { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-sm, 8px); margin: 0; padding: 6px 0; border-bottom: 1px solid var(--pfm-border, #d9e2ec); font: inherit; font-weight: 600; }
+.categoryTitle span { color: var(--pfm-text-muted, #64748b); font-size: var(--font-size-small, 13px); font-weight: 400; }
 .card header { display: flex; align-items: center; min-width: 0; background: var(--pfm-surface-subtle, #f7f9fc); }
 .card .title { flex: 1; min-width: 0; text-align: left; }
 .title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -24,24 +24,24 @@
 .metrics dt { overflow-wrap: anywhere; min-width: 0; }
 .delete { opacity: 0.55; }
 .card:hover .delete, .delete:focus-visible { opacity: 1; color: var(--pfm-danger, #dc2626); }
-.body { padding: 8px; }
+.body { padding: var(--spacing-sm, 8px); }
 .body[hidden] { display: none; }
 .body fieldset { min-width: 0; padding: 0; border: 0; }
 .body fieldset:disabled { opacity: 0.6; }
-.help, .empty { font-size: max(13px, var(--font-size-small, 13px)); color: var(--pfm-text-muted, #64748b); margin: 5px 0; line-height: 1.5; overflow-wrap: anywhere; }
-.enabled { display: flex; gap: 6px; align-items: center; margin: 6px 0; }
-.controls { display: grid; gap: 7px; }
+.help, .empty { font-size: var(--font-size-small, 13px); color: var(--pfm-text-muted, #64748b); margin: 5px 0; line-height: 1.5; overflow-wrap: anywhere; }
+.enabled { display: flex; gap: var(--spacing-sm, 6px); align-items: center; margin: 6px 0; }
+.controls { display: grid; gap: var(--spacing-sm, 7px); }
 .controls label { display: grid; gap: 3px; min-width: 0; }
-.menu > input, .controls input:not([type='checkbox']):not([type='range']), .controls select { min-width: 0; width: 100%; min-height: 36px; font: inherit; padding: 6px 8px; border: 1px solid var(--pfm-border, #d9e2ec); border-radius: 3px; color: inherit; background: var(--pfm-surface, #fff); }
-.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.results { margin-top: 8px; display: grid; gap: 6px; }
-.results p { font-size: max(13px, var(--font-size-small, 13px)); color: var(--pfm-text-muted, #64748b); overflow-wrap: anywhere; }
-.metrics div { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--pfm-border, #d9e2ec); padding: 3px 0; }
+.menu > input, .controls input:not([type='checkbox']):not([type='range']), .controls select { min-width: 0; width: 100%; min-height: var(--control-height, 36px); font: inherit; padding: var(--spacing-sm, 6px); border: 1px solid var(--pfm-border, #d9e2ec); border-radius: 3px; color: inherit; background: var(--pfm-surface, #fff); }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--spacing-sm, 6px); }
+.results { margin-top: 8px; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: var(--spacing-sm, 6px); }
+.results p { font-size: var(--font-size-small, 13px); color: var(--pfm-text-muted, #64748b); overflow-wrap: anywhere; }
+.metrics div { display: flex; justify-content: space-between; gap: var(--spacing-sm, 8px); border-bottom: 1px solid var(--pfm-border, #d9e2ec); padding: 3px 0; }
 .metrics dd { overflow-wrap: anywhere; text-align: right; font-variant-numeric: tabular-nums; }
 .table { max-height: 180px; overflow: auto; }
-.table table { width: 100%; font-size: max(13px, var(--font-size-small, 13px)); }
+.table table { width: 100%; font-size: var(--font-size-small, 13px); }
 .table td, .table th { padding: 3px; text-align: right; white-space: nowrap; }
-.chart { display: block; width: 100%; height: auto; min-height: 160px; flex-shrink: 0; }
+.chart { display: block; width: 100%; max-width: 100%; height: auto; min-height: 160px; flex-shrink: 0; }
 .actions { display: flex; gap: 5px; }
 .displayActions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin-top: 8px; }
 .displayActions button { justify-content: center; border: 1px solid var(--pfm-border, #d9e2ec); }
@@ -51,6 +51,23 @@
 .error { color: var(--pfm-danger, #dc2626); overflow-wrap: anywhere; }
 .shortcuts { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; pointer-events: auto; }
 .shortcuts > div { display: flex; flex-direction: column; gap: 3px; max-height: 40dvh; overflow-y: auto; }
-.shortcuts button { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 8px; color: #fff; background: #0f172acc; border-radius: 4px; }
+.shortcuts button { display: flex; align-items: center; justify-content: center; gap: 4px; padding: var(--spacing-sm, 8px); color: #fff; background: #0f172acc; border-radius: 4px; }
 .shortcuts button:hover { background: #334155; }
-@media (pointer: coarse) { .workspace button:not([class*='ui-button']), .workspace input:not([type='checkbox']), .workspace select, .enabled { min-height: 44px; } .delete { opacity: 1; } }
+@container (max-width: 400px) {
+  .card header { flex-wrap: wrap; gap: var(--spacing-xs, 3px); padding: var(--spacing-xs, 3px) var(--spacing-sm, 6px); }
+  .card .title { flex: 1 1 calc(100% - 48px); }
+  .card .activation { margin-left: auto; }
+  .card .delete { margin-left: var(--spacing-sm, 6px); border-left: 1px solid var(--pfm-border); border-radius: 0; }
+  .controls { gap: var(--spacing-sm, 6px); }
+  .pair { grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr)); }
+  .table { max-width: 100%; overflow-x: auto; }
+  .body { padding: var(--spacing-sm, 6px); }
+}
+@media (pointer: coarse) {
+  .card header { padding-inline: var(--spacing-sm, 6px); }
+  .workspace button:not([class*='ui-button']) { position: relative; }
+  .workspace button:not([class*='ui-button'])::after { content: ''; position: absolute; inset: -3px; min-height: 40px; }
+  /* Full-width actions already have ample horizontal targets; only extend vertically. */
+  .workspace .add::after, .workspace .displayActions button::after { inset-inline: 0; }
+  .delete { opacity: 1; }
+}

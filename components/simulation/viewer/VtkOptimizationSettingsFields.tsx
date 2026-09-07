@@ -2,6 +2,7 @@
 
 
 import { useId } from 'react';
+import { SettingsRow } from '../workbench/preferences/SettingsRow';
 
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
@@ -105,28 +106,13 @@ function OptimizationSelectField({
   onChange: (value: string) => void;
 }) {
   return (
-    <div className="space-y-1.5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <label className="text-sm font-medium text-[var(--pfm-text,#132238)]" htmlFor={id}>
-          {label}
-        </label>
-        <select
-          id={id}
-          value={value}
-          className="h-9 w-44 min-w-0 rounded-[var(--pfm-radius-control,8px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] px-2 text-sm text-[var(--pfm-text,#132238)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)] focus-visible:ring-offset-1 max-sm:w-40"
-          onChange={event => onChange(event.target.value)}
-        >
-          {options.map(option => (
-            <option key={option.value} value={option.value} disabled={option.disabled}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </div>
-      <p className="text-sm leading-4 text-[var(--pfm-text-muted,#5d6b7c)]">
-        {hint}
-      </p>
-    </div>
+    <SettingsRow id={id} label={label} description={hint}>
+      <select id={id} value={value} role="combobox" aria-describedby={`${id}-description`}
+        className="ui-select w-full min-w-0 rounded-[var(--pfm-radius-control,8px)] border border-[var(--pfm-border)] bg-[var(--pfm-surface)] px-2 text-[var(--pfm-text)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary)]"
+        onChange={event => onChange(event.target.value)}>
+        {options.map(option => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>)}
+      </select>
+    </SettingsRow>
   );
 }
 
@@ -160,8 +146,8 @@ export function VtkOptimizationSettingsFields({
       ? t('simulation2.settings.renderCapabilityWebGpuAvailable')
       : t('simulation2.settings.renderCapabilityWebGpuUnavailable');
   return (
-            <div className="space-y-5 p-4">
-              <section className="space-y-3" aria-labelledby={`${idPrefix}-rendering-title`}>
+            <div className="space-y-[var(--section-spacing,16px)] py-[var(--spacing-xs,4px)]">
+              <section className="space-y-[var(--spacing-xs,4px)]" aria-labelledby={`${idPrefix}-rendering-title`}>
                 <h3 id={`${idPrefix}-rendering-title`} className="text-sm font-semibold uppercase tracking-wide text-[var(--pfm-text-muted,#5d6b7c)]">
                   {t('simulation2.settings.renderingTitle')}
                 </h3>

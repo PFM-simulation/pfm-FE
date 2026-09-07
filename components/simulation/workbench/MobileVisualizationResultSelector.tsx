@@ -142,7 +142,7 @@ export function MobileVisualizationResultSelector({
                       <span className="block truncate text-sm font-medium text-[var(--pfm-text,#132238)]">
                         {option.jobTitle || t('simulation2.visualization.untitledJob')}
                       </span>
-                      <span className="mt-0.5 block truncate font-mono text-[11px] text-[var(--pfm-text-muted,#5d6b7c)]">
+                      <span className="mt-0.5 block truncate font-mono text-[0.6875rem] text-[var(--pfm-text-muted,#5d6b7c)]">
                         {getShortJobId(option.jobId)} · {availabilityLabel} · {submittedAtLabel}
                       </span>
                     </span>

@@ -261,7 +261,7 @@ describe('responsive control sizes', () => {
       const scale = calculateAutoUIScale(viewport);
       const tokens = createUITokens({ ...DEFAULT_UI_PREFERENCES }, viewport);
       expect(scale).toBe(expectedScale);
-      expect(parseFloat(tokens['--control-height'])).toBeCloseTo(40 * expectedScale);
+      expect(parseFloat(tokens['--control-height'])).toBeCloseTo((width <= 1366 ? 34 : 40) * expectedScale);
       expect(parseFloat(tokens['--font-size-ui'])).toBeCloseTo(14 * expectedScale);
       expect(parseFloat(tokens['--font-size-small'])).toBeCloseTo(12 * expectedScale);
       if (height <= 768) {
@@ -299,7 +299,9 @@ describe('responsive control sizes', () => {
     expect(compact['--ui-scale']).toBe('1.25');
     expect(calculateAutoUIScale(makeViewport(390, 844, 3))).toBe(1);
     expect(calculateAutoUIScale(makeViewport(932, 430, 3))).toBe(1);
-    expect(parseFloat(createUITokens({ ...DEFAULT_UI_PREFERENCES, scale: 0.8, density: 'compact' }, { ...viewport, coarsePointer: true })['--control-height'])).toBeGreaterThanOrEqual(44);
+    const touch = createUITokens({ ...DEFAULT_UI_PREFERENCES, scale: 0.8, density: 'compact' }, { ...viewport, coarsePointer: true });
+    expect(parseFloat(touch['--click-target'])).toBeGreaterThanOrEqual(44);
+    expect(parseFloat(touch['--control-height'])).toBeLessThan(44);
   });
 
   it('uses the constrained height and visible viewport without multiplying DPR', () => {

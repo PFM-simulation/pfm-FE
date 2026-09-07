@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
   BarChart3,
@@ -51,6 +51,7 @@ import { PfmWorkbenchLayout } from '@/components/simulation/workbench/PfmWorkben
 import { VisualizationWorkbenchView } from '@/components/simulation/workbench/VisualizationWorkbenchView';
 import { WorkbenchSecondaryActions } from '@/components/simulation/workbench/WorkbenchSecondaryActions';
 import { WorkbenchTabs } from '@/components/simulation/workbench/WorkbenchTabs';
+import { useMobileWorkbenchPresentation } from './useMobileWorkbenchPresentation';
 import type { WorkbenchTab } from '@/components/simulation/workbench/types';
 import { VtkViewerToolbar } from '@/components/simulation/viewer/VtkViewerToolbar';
 import {
@@ -115,7 +116,7 @@ function TutorialWorkspaceSidebar({ onSessionSelect }: { onSessionSelect: () => 
           <Input
             readOnly
             placeholder={t('simulation2.sidebar.search')}
-            className="h-10 rounded-[var(--pfm-radius-control,0.5rem)] border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f8fafc)] pl-9 text-[13px]"
+            className="h-10 rounded-[var(--pfm-radius-control,0.5rem)] border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f8fafc)] pl-9 text-[0.8125rem]"
           />
         </div>
       </div>
@@ -128,7 +129,7 @@ function TutorialWorkspaceSidebar({ onSessionSelect }: { onSessionSelect: () => 
             <button
               type="button"
               data-tutorial-target="session"
-              className="relative isolate flex min-h-11 min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-[var(--pfm-radius-control,0.5rem)] bg-[var(--pfm-primary-soft,#eff6ff)] px-2 py-2 text-left text-[13px] text-[var(--pfm-primary,#1d4ed8)] before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-r-full before:bg-[var(--pfm-primary,#07539a)] before:content-['']"
+              className="relative isolate flex min-h-11 min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-[var(--pfm-radius-control,0.5rem)] bg-[var(--pfm-primary-soft,#eff6ff)] px-2 py-2 text-left text-[0.8125rem] text-[var(--pfm-primary,#1d4ed8)] before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-r-full before:bg-[var(--pfm-primary,#07539a)] before:content-['']"
               onClick={onSessionSelect}
             >
               <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--pfm-status-success,#166a4f)]" aria-hidden="true" />
@@ -137,12 +138,12 @@ function TutorialWorkspaceSidebar({ onSessionSelect }: { onSessionSelect: () => 
             </button>
           </div>
           <div className="ml-10 border-l border-[var(--pfm-border,#e2e8f0)] pl-2">
-            <div className="flex min-h-10 items-center justify-between gap-2 rounded-[var(--pfm-radius-control,0.5rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-2 text-[13px]">
+            <div className="flex min-h-10 items-center justify-between gap-2 rounded-[var(--pfm-radius-control,0.5rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-2 text-[0.8125rem]">
               <span className="truncate">PFM-873K</span>
-              <span className="text-[11px] text-[var(--pfm-status-success,#166a4f)]">{t('simulation2.help.tutorial.mockDraftShort')}</span>
+              <span className="text-[0.6875rem] text-[var(--pfm-status-success,#166a4f)]">{t('simulation2.help.tutorial.mockDraftShort')}</span>
             </div>
           </div>
-          <div className="flex min-h-11 items-center gap-2 rounded-[var(--pfm-radius-control,0.5rem)] px-11 text-[13px] text-[var(--pfm-text-muted,#64748b)]">
+          <div className="flex min-h-11 items-center gap-2 rounded-[var(--pfm-radius-control,0.5rem)] px-11 text-[0.8125rem] text-[var(--pfm-text-muted,#64748b)]">
             {t('simulation2.help.tutorial.mockPreviousSession')}
           </div>
         </div>
@@ -413,11 +414,11 @@ function TutorialViewer({
           <ellipse cx={timelineMoved ? 580 : 540} cy="270" rx="150" ry="105" fill="url(#tutorial-actual-phase-b)" opacity="0.82" />
           <path d="M130 360 C270 290 360 410 510 330 S700 290 770 350" fill="none" stroke="#a78bfa" strokeWidth="9" opacity="0.86" />
         </svg>
-        <div className="absolute left-3 top-3 rounded border border-white/20 bg-black/55 px-2 py-1 font-mono text-[10px] text-white">X&nbsp;&nbsp;Y&nbsp;&nbsp;Z</div>
+        <div className="absolute left-3 top-3 rounded border border-white/20 bg-black/55 px-2 py-1 font-mono text-[0.625rem] text-white">X&nbsp;&nbsp;Y&nbsp;&nbsp;Z</div>
         <div className="absolute right-4 top-16 h-32 w-3 rounded-sm bg-gradient-to-b from-yellow-300 via-emerald-500 to-indigo-800" />
       </div>
       {statusPortalElement ? createPortal(
-        <div className="flex h-full min-w-0 items-center gap-3 overflow-hidden px-2 text-[11px] text-[var(--pfm-text-muted,#5d6b7c)]">
+        <div className="flex h-full min-w-0 items-center gap-3 overflow-hidden px-2 text-[0.6875rem] text-[var(--pfm-text-muted,#5d6b7c)]">
           <span className="whitespace-nowrap font-mono">{t('simulation2.vtk.statusTimestep')} {timestep} / 100</span>
           <span className="whitespace-nowrap">{t('simulation2.visualization.currentResultPrefix')} Result <span className="font-mono">7f32ab10</span></span>
           <span className="whitespace-nowrap">{t('simulation2.vtk.statusCaching')} <span className="font-mono tabular-nums">{timelineMoved ? '61' : '8'}/101</span></span>
@@ -448,12 +449,20 @@ export function WorkbenchTutorialMockSurface({
   onAnalysis,
 }: WorkbenchTutorialMockSurfaceProps) {
   const { language, t } = useOptionalLanguage();
+  const mobile = useMobileWorkbenchPresentation();
+  const surfaceRef = useRef<HTMLDivElement>(null);
   const [parameterSectionId, setParameterSectionId] = useState('process-conditions');
   const [statusPortalElement, setStatusPortalElement] = useState<HTMLDivElement | null>(null);
   const [jobLogOpen, setJobLogOpen] = useState(false);
 
+  useEffect(() => {
+    // The next target lives in the compact drawer; opening only the mock never changes saved panels.
+    if (timelineMoved) surfaceRef.current?.querySelector('[data-pfm-workbench]')?.dispatchEvent(new Event('pfm-open-analysis'));
+  }, [timelineMoved]);
+
   return (
     <div
+      ref={surfaceRef}
       className={styles.actualWorkbenchHost}
       onClickCapture={(event) => {
         const target = event.target;
@@ -514,6 +523,7 @@ export function WorkbenchTutorialMockSurface({
           <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
             <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
               <WorkbenchTabs
+                isMobilePresentation={Boolean(mobile)}
                 layoutPersistenceEnabled={false}
                 activeTab={activeTab}
                 isVisualizationFullscreen={isWorkbenchFullscreen}

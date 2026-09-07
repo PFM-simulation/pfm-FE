@@ -1,6 +1,7 @@
 'use client';
 
 export const WORKBENCH_LAYOUT_STORAGE_KEY = 'pfm-workbench-layout-v1';
+export const WORKBENCH_PANEL_WIDTHS_CHANGED = 'pfm-panel-widths-changed';
 const SIZE_BOUNDS = {
   sidebarWidth: [160, 4000], contextWidth: [160, 4000], jobLogHeight: [100, 2000],
   chatPanePercent: [0, 100], splitColumnPercent: [0, 100], splitRowPercent: [0, 100],
@@ -34,4 +35,16 @@ export function writeWorkbenchSize(key: WorkbenchSizeKey, value: number): void {
   try {
     localStorage.setItem(WORKBENCH_LAYOUT_STORAGE_KEY, JSON.stringify({ version: 1, sizes: { ...readSizes(), [key]: value } }));
   } catch { /* Layout remains usable when browser persistence is unavailable. */ }
+}
+
+/** Settings reset only panel-width overrides; split ratios, log and chat sizes remain user-owned. */
+export function resetWorkbenchPanelWidths(): void {
+  if (typeof window === 'undefined') return;
+  const sizes = readSizes();
+  delete sizes.sidebarWidth;
+  delete sizes.contextWidth;
+  try {
+    localStorage.setItem(WORKBENCH_LAYOUT_STORAGE_KEY, JSON.stringify({ version: 1, sizes }));
+  } catch { /* Preferences remain usable when storage is blocked. */ }
+  window.dispatchEvent(new Event(WORKBENCH_PANEL_WIDTHS_CHANGED));
 }

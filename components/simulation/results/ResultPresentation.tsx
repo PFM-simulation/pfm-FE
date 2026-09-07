@@ -154,7 +154,7 @@ export function PfmMetricTile({
         {label}
       </dt>
       <dd
-        className={`mt-1 text-[13px] font-medium text-[var(--pfm-text,#0f172a)] ${wrapValue ? 'break-all whitespace-normal' : 'truncate'}`}
+        className={`mt-1 text-[0.8125rem] font-medium text-[var(--pfm-text,#0f172a)] ${wrapValue ? 'break-all whitespace-normal' : 'truncate'}`}
         title={title}
       >
         {value}

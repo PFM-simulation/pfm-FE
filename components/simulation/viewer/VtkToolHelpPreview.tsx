@@ -160,6 +160,7 @@ export function VtkToolHelpPreview({ content, helpLabel }: VtkToolHelpPreviewPro
         aria-label={helpLabel}
         aria-describedby={previewId}
         onFocus={openPreview}
+        onClick={() => { if (isPreviewOpen) closePreview(); else openPreview(); }}
         onBlur={schedulePreviewClose}
         onKeyDown={event => {
           if (event.key !== 'Escape') return;
@@ -201,7 +202,7 @@ export function VtkToolHelpPreview({ content, helpLabel }: VtkToolHelpPreviewPro
               ))}
             </ol>
             {content.note ? (
-              <p className="mt-2.5 rounded-md border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-2.5 py-2 text-[11px] leading-5 text-[var(--pfm-text-muted,#475569)]">
+              <p className="mt-2.5 rounded-md border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-2.5 py-2 text-[0.6875rem] leading-5 text-[var(--pfm-text-muted,#475569)]">
                 {content.note}
               </p>
             ) : null}

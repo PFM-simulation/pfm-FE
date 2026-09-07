@@ -157,7 +157,7 @@ export function CustomFieldSelector({
             </Button>
           </div>
           {validationError ? (
-            <p id={validationErrorId} role="alert" className="text-[11px] leading-4 text-destructive">{validationError}</p>
+            <p id={validationErrorId} role="alert" className="text-[0.6875rem] leading-4 text-destructive">{validationError}</p>
           ) : null}
         </div>
       ) : null}

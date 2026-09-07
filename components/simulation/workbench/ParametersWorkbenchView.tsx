@@ -145,9 +145,9 @@ export function ParametersWorkbenchView({
       </div>
 
       {hasParameters && (
-        <div className="shrink-0 border-t border-[var(--pfm-border,#d9e2ec)] bg-[color:var(--pfm-surface,#fff)] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5 sm:px-4">
-          <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0 flex-1 space-y-1">
+        <div className="shrink-0 border-t border-[var(--pfm-border,#d9e2ec)] bg-[color:var(--pfm-surface,#fff)] px-[var(--page-gutter)] py-[var(--spacing-sm)]">
+          <div className="flex w-full flex-col gap-[var(--spacing-xs)] sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0 flex-1 space-y-1 empty:hidden">
               {isSaveParametersDisabled && saveParametersBlockedReason && (
                 <p
                   id="pfm-parameters-save-reason"
@@ -159,7 +159,7 @@ export function ParametersWorkbenchView({
             </div>
             <div className="flex w-full items-center gap-2 sm:w-auto">
               {onConfirmAllParameters && <Button type="button" variant="outline"
-                className="min-h-11 min-w-0 flex-1 whitespace-normal px-2 text-xs sm:flex-none sm:px-4 sm:text-sm"
+                className="min-w-0 flex-1 whitespace-normal px-2 text-xs sm:flex-none sm:px-4 sm:text-sm"
                 disabled={isLoading || isConfirmParametersDisabled || reviewParameterCount === 0}
                 title={language === 'ko' ? '서버에 저장된 검토 대상을 확인합니다. 미저장 값은 저장하지 않습니다.' : 'Confirms saved parameters. Unsaved edits are not saved.'}
                 onClick={() => void onConfirmAllParameters()}>
@@ -168,7 +168,7 @@ export function ParametersWorkbenchView({
               </Button>}
               <Button
                 type="button"
-                className="min-h-11 flex-1 shrink-0 px-5 font-semibold sm:flex-none"
+                className="min-w-0 flex-1 shrink-0 whitespace-normal px-3 font-medium sm:flex-none"
                 disabled={isSaveParametersDisabled}
                 onClick={() => void onSaveParameters()}
                 aria-describedby={isSaveParametersDisabled && saveParametersBlockedReason

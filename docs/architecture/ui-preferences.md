@@ -109,6 +109,8 @@ Mobile 외부 키보드는 탭·로그·UI·분석 도구 선택을 지원하지
 
 ## 배율과 반응형
 
+2026-09-07의 viewport 분류·공통 density·실제 브라우저 검증은 [반응형 UI 명세](responsive-ui.md)를 따른다. 아래 역사적 측정 기록과 현재 치수 정책을 구분한다.
+
 Auto는 layout viewport와 visualViewport 중 작은 width/height를 사용한다. 각 축을 기준 해상도 사이에서
 선형 보간한 뒤 더 작은 배율을 선택하여 폭이 넓어도 높이가 낮으면 작업 공간을 우선한다.
 CSS pixel은 이미 OS/browser zoom을 반영하므로 DPR만큼 곱하거나 별도의 DPR 배율을 더하지 않는다.
@@ -120,8 +122,8 @@ Phone portrait/낮은 landscape는 Auto 1을 유지하고 기존 bottom navigati
 
 | Viewport | Auto | 기본 control 높이 |
 | --- | --- | --- |
-| 1280×720 | 88% | 35.2px |
-| 1366×768 | 90% | 36px |
+| 1280×720 | 88% | 29.92px (compact, 입력 34px) |
+| 1366×768 | 90% | 30.6px (compact, 입력 34.2px) |
 | 1440×900 | 95% | 38px |
 | 1920×1080 | 100% | 40px |
 | 2560×1440 | 108% | 43.2px |
@@ -129,12 +131,12 @@ Phone portrait/낮은 landscape는 Auto 1을 유지하고 기존 bottom navigati
 
 Scale는 rem UI와 `--control-height`, `--icon-size`, `--pfm-font-size-*` 등의 실제 치수에 반영한다.
 Density는 `0.8|1|1.2` spacing factor이며 control 높이, 글자 크기나 scale을 변경하지 않는다.
-Button/input/select/toolbar/tab/menu/sidebar/header 치수는 같은 scale 기반 token을 사용한다.
-높이뿐 아니라 rem 기반 너비, padding 양축, gap, 아이콘, 글자, 모서리 반경을 같은 비율로 조정한다.
+Button/input/select/toolbar/tab/menu/sidebar/header는 viewport별 기본 치수에 기존 scale을 적용한 공통 token을 사용한다.
+모바일·태블릿·저해상도 노트북은 compact 기본값을 사용하며 입력 높이와 hit area 하한을 따로 둔다. padding/gap에는 density도 적용한다.
 소수 CSS px를 반올림하지 않으며 root rem에 축소를 상쇄하는 font 보정을 더하지 않는다.
 기본 글자 14px/보조 12px는 90%에서 12.6px/10.8px가 된다. 최소 글꼴과 수동 80%를 함께 선택한
 극단적인 조합에서는 본문 11px/보조·monospace 10px 하한을 둔다.
-최소 click target은 desktop 32px, coarse pointer/large controls 44px다.
+클릭 영역 token은 desktop 32px, compact 40px, coarse pointer/large controls 44px다. 보이는 버튼은 기본 모바일 34px이며 확장 hit area와 별개다. 큰 조작부 설정의 visible 하한은 40px다.
 Input/Select의 기본 padding은 component utility로 제공하여 검색 아이콘용 `pl-*` 등 개별 여백을 덮지 않는다.
 결과 선택기·로그 선택기·Context section·tab의 고정 너비/간격도 scale을 따른다.
 Bottom panel header는 내부 control 높이에 작은 여백을 더해 버튼이 세로로 잘리지 않게 한다.
@@ -158,34 +160,35 @@ Preferences modal은 `width: min(88vw, 980px × scale)`, `height: min(82dvh, 680
 Header/footer는 고정하고 body는 overflow hidden이다. 좌측 검색 아래 카테고리 목록과 우측 상세
 content는 별도로 scroll하며, 우측 제목은 고정한다. Sidebar 폭은 `224px × scale`, control column은
 `200px × scale`, 숫자 입력은 `104px × scale`(직접 지정 배율은 `78px × scale`)다.
-설정 행은 label/description과 정렬된 control column으로 나누며 작은 상세 폭에서는 세로로 배치한다.
+설정 행은 label/description과 control column으로 나눈다. 480px 이하의 상세 폭에서는 label과 가변 control 열을 유지하고 긴 설명만 자연스럽게 줄바꿈한다.
 768px 미만 또는 기존 낮은 모바일 landscape 조건에서는 카테고리 목록 → 상세 → 목록 복귀로 전환한다.
-Mobile은 기존 IDE 설정 page 진입점을 유지한다. Accordion은 사용하지 않는다.
+Mobile은 기존 IDE 설정 page 진입점을 유지한다. Native accordion은 모바일에서 첫 section을 열고 나머지는 접으며, desktop은 초기 전체 열림이다. 검색 일치 section은 자동으로 열고 사용자는 직접 접기/펼치기할 수 있다.
 
 ### Mobile 작업 영역 우선
 
 Phone portrait와 `<=932px × <=536px` landscape는 동일한 compact presentation을 사용한다.
-기본 Auto에서 상단은 45px(44px 조작 영역 + 경계선), 하단 navigation은 48px + safe-area다.
-하단의 모든 탭은 동일한 grid 폭·44px 높이·`--icon-size` 아이콘을 사용하며 기본 label은 숨긴다.
+기본 Auto에서 상단은 41px(40px 헤더 + 경계선), 하단 navigation은 48px + safe-area다.
+하단 탭은 동일한 grid 폭과 아이콘/짧은 label을 함께 사용하며 긴 label은 말줄임한다.
 Results 상태 dot은 아이콘 옆에 겹쳐 배치하여 다른 탭과 아이콘 중심이 달라지지 않게 한다.
 각 버튼의 accessible name, 선택 상태, title은 유지하고 열린 menu/sheet 안에서는 설명 label을 제공한다.
 기존 접근성 `forceLabels`는 별도 `data-ui-force-labels`로 전달해 Workspace·하단 탭·실행 버튼의
-label을 다시 표시하며, 일반 sidebar label 설정이 mobile icon 기본 표현을 덮지 않는다.
+label 표시와 넉넉한 탐색 행을 보장하며, 일반 sidebar label 설정이 mobile 탐색 표현을 덮지 않는다.
 사용자가 큰 control을 선택하면 해당 token의 크기를 존중한다.
 
 상단에는 simulation 제목 한 줄을 남긴다. Chat의 중복 세션 header는 mobile에서 숨기며 이름 변경·삭제는
 Workspace에서 제공한다. Desktop에서 시작한 편집/삭제 또는 오류가 있으면 header를 계속 표시한다.
-Chat composer는 기본 44px, padding 4px/8px이며 입력 안내는 짧은 기존 accessible label을 재사용한다.
-본문 입력은 최소 16px를 유지하고 내용에 따라 최대 `min(96px, 25dvh)`까지 늘어난 뒤 입력창 안에서 scroll한다.
+Chat composer는 기본 36px, padding 6px/10px이며 입력 안내는 기존 accessible label을 재사용한다.
+본문 입력은 최소 16px를 유지하고 내용에 따라 최대 `min(132px, visualViewport 높이의 25%)`까지 늘어난 뒤 입력창 안에서 scroll한다.
+메시지 row는 양쪽 avatar column을 예약한 grid다. 긴 URL은 줄바꿈하고 code/table만 내부 가로 스크롤한다.
 CSS 최소 높이와 line box가 최대값보다 크면 실제 한 줄을 담을 수 있는 크기를 우선한다.
 회전·viewport resize 시 입력창 높이를 다시 측정하며, 가로 모드에서도 공통 CardContent의 desktop padding을 제거한다.
 
 Results footer는 `WorkbenchRunControls`가 표현을 소유한다. 작업 로그·중단·자동 실행·실행 방식 메뉴를
-한 줄의 아이콘 control로 묶으며 기본 높이는 53px다. 실행 준비 완료 문구는 숨기고 실행을 막는 이유는
+한 줄의 아이콘 control로 묶으며 기본 높이는 약 43px다. 실행 준비 완료 문구는 숨기고 실행을 막는 이유는
 텍스트로 유지해 disabled Run의 `aria-describedby`와 연결한다. 로그 본문은 기존 sheet에서만 열린다.
-VTK toolbar의 주변 여백/gap은 4px, 카메라 action은 44px 정사각형으로 줄이고
-필드·timestep 같은 데이터 선택/값과 추가 도구 disclosure는 유지한다. 빈 status bar만 접고 portal은 유지한다.
-폭 640px 이상인 낮은 phone landscape는 도구와 timestep 행을 좌우 한 줄로 배치해 세로 공간을 확보한다.
+VTK toolbar는 공통 compact spacing과 기본 34px 카메라 action을 사용한다.
+필드·timestep 데이터 선택과 추가 도구 disclosure를 유지하며 두 compact 행의 남은 공간을 canvas에 배정한다.
+모바일에서도 재생 모달을 열 수 있고, 제한된 player 조작부 스크롤과 가변 timeline 열을 사용한다. 컬러바 옆 설정은 가시 viewport에 맞춘 portal로 표시한다.
 Mobile에서는 하단 Chat 탭과 중복되는 floating chat trigger/popup 및 최초 안내를 표시하지 않는다.
 
 ## 사용자 흐름과 실패 처리
@@ -214,6 +217,8 @@ storage 실패, 여섯 viewport의 Auto/minimum control 계산, rem/글자/아�
 카테고리 교체/search highlight/목록 복귀, 공유 state와 remount 복원, OS와 무관한 라이트 기본값, IDE 전용 system/dark 적용,
 공개 페이지 이동 시 라이트 전환과 Desktop/Mobile 동일 정책을 검증한다. JSDOM은 실제 layout·pointer positioning을
 검증하지 못하므로 실제 브라우저의 viewport별 시각 검증을 대체하지 않는다.
+
+아래 2026-09-06 수치는 현재 density 변경 이전의 역사적 검증 기록이다. 2026-09-07 검증은 [반응형 UI 명세](responsive-ui.md)의 실제 VTK/분석 Worker fixture와 11개 viewport를 기준으로 한다.
 
 2026-09-06 Chrome에서는 실제 `PfmWorkbenchLayout`, `WorkbenchTabs`, Preferences component를 사용하는
 별도의 UI 검증 화면으로 1280×720, 1366×768, 1440×900, 1920×1080, 2560×1440와 Mobile 390×844를 확인했다.

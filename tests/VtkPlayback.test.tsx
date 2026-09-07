@@ -11,7 +11,8 @@ vi.mock('@/components/simulation/viewer/useVtkPlaybackBuffer', () => ({ useVtkPl
 vi.mock('@/components/simulation/viewer/VtkResultViewer', () => ({ VtkResultViewer: (props: {
   requestedTimestep: number; showAnalysisShortcuts: boolean; onCurrentTimestepRendered: (step: number) => void;
 }) => {
-  useEffect(() => { props.onCurrentTimestepRendered(props.requestedTimestep); }, [props.requestedTimestep]);
+  const { onCurrentTimestepRendered, requestedTimestep } = props;
+  useEffect(() => { onCurrentTimestepRendered(requestedTimestep); }, [onCurrentTimestepRendered, requestedTimestep]);
   return <div data-testid="playback-viewer" data-shortcuts={String(props.showAnalysisShortcuts)}>{props.requestedTimestep}</div>;
 } }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });

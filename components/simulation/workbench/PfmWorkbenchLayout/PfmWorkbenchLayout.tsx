@@ -19,7 +19,7 @@ import { MobileWorkbenchToolbarMenu } from '../MobileWorkbenchToolbarMenu';
 import { useMobileWorkbenchPresentation } from '../useMobileWorkbenchPresentation';
 import { useOptionalUIPreferences, WorkbenchSettingsContext } from '../useWorkbenchSettings';
 import styles from './PfmWorkbenchLayout.module.css';
-import { readWorkbenchSize, writeWorkbenchSize } from '../workbenchLayoutStorage';
+import { readWorkbenchSize, writeWorkbenchSize, WORKBENCH_PANEL_WIDTHS_CHANGED } from '../workbenchLayoutStorage';
 import { DEFAULT_UI_PREFERENCES } from '../preferences/uiPreferences';
 import {
   readWorkbenchDisclosurePreference,
@@ -189,10 +189,8 @@ export function PfmWorkbenchLayout({
     && (mainStageSnapOwner !== 'context' || isContextPanelOpen);
   const sidebarPanelId = `${idPrefix}-sidebar`;
   const contextPanelId = `${idPrefix}-context`;
-  const preferredWidthsRef = useRef({ sidebar: uiPreferences.sidebarWidth, context: uiPreferences.rightPanelWidth });
   const settingsController = useContext(WorkbenchSettingsContext);
   const settingsReady = settingsController?.isReady ?? true;
-  const widthsHydratedRef = useRef(false);
   const useDefaultContextRatioRef = useRef(true);
   const beforeFullscreenRef = useRef<{ sidebar: boolean; manual: boolean; context: boolean } | null>(null);
   const persistPanelWidth = useCallback((panel: WorkbenchResizablePanel, width: number) => {
@@ -235,12 +233,6 @@ export function PfmWorkbenchLayout({
 
   useEffect(() => {
     if (!settingsReady) return;
-    if (disclosurePersistenceEnabled && widthsHydratedRef.current) {
-      if (preferredWidthsRef.current.sidebar !== uiPreferences.sidebarWidth) writeWorkbenchSize('sidebarWidth', uiPreferences.sidebarWidth);
-      if (preferredWidthsRef.current.context !== uiPreferences.rightPanelWidth) writeWorkbenchSize('contextWidth', uiPreferences.rightPanelWidth);
-    }
-    preferredWidthsRef.current = { sidebar: uiPreferences.sidebarWidth, context: uiPreferences.rightPanelWidth };
-    widthsHydratedRef.current = true;
     const applyPreferredWidths = () => {
       const scale = Number(getComputedStyle(document.documentElement).getPropertyValue('--ui-scale')) || 1;
       const availableWidth = workbenchGridRef.current?.getBoundingClientRect().width || window.innerWidth;
@@ -259,7 +251,11 @@ export function PfmWorkbenchLayout({
     };
     applyPreferredWidths();
     window.addEventListener('pfm-ui-tokens-changed', applyPreferredWidths);
-    return () => window.removeEventListener('pfm-ui-tokens-changed', applyPreferredWidths);
+    window.addEventListener(WORKBENCH_PANEL_WIDTHS_CHANGED, applyPreferredWidths);
+    return () => {
+      window.removeEventListener('pfm-ui-tokens-changed', applyPreferredWidths);
+      window.removeEventListener(WORKBENCH_PANEL_WIDTHS_CHANGED, applyPreferredWidths);
+    };
   }, [disclosurePersistenceEnabled, settingsReady, uiPreferences.rightPanelWidth, uiPreferences.sidebarWidth]);
 
   useEffect(() => {

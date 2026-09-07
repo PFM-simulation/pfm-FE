@@ -1914,7 +1914,7 @@ function AnalysisHoverChart({
           </div>
         ) : null}
       </div>
-      <div className="mt-1 grid grid-cols-1 gap-1 border-t border-[var(--pfm-border,#e2e8f0)] pt-1.5 text-[10px] leading-4 text-[var(--pfm-text-muted,#64748b)] sm:grid-cols-2">
+      <div className="mt-1 grid grid-cols-1 gap-1 border-t border-[var(--pfm-border,#e2e8f0)] pt-1.5 text-[0.625rem] leading-4 text-[var(--pfm-text-muted,#64748b)] sm:grid-cols-2">
         <span>x: {xAxisLabel}</span>
         <span className="sm:text-right">y: {yAxisLabel}</span>
       </div>
@@ -2153,7 +2153,7 @@ function AnalysisMultiSeriesHoverChart({
           </div>
         ) : null}
       </div>
-      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 border-t border-[var(--pfm-border,#e2e8f0)] pt-2 text-[10px] text-[var(--pfm-text-muted,#475569)]">
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 border-t border-[var(--pfm-border,#e2e8f0)] pt-2 text-[0.625rem] text-[var(--pfm-text-muted,#475569)]">
         {series.map(item => (
           <span key={item.id} className="inline-flex items-center gap-1">
             <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: item.color }} />
@@ -2161,7 +2161,7 @@ function AnalysisMultiSeriesHoverChart({
           </span>
         ))}
       </div>
-      <div className="mt-1 grid grid-cols-1 gap-1 text-[10px] leading-4 text-[var(--pfm-text-muted,#64748b)] sm:grid-cols-2">
+      <div className="mt-1 grid grid-cols-1 gap-1 text-[0.625rem] leading-4 text-[var(--pfm-text-muted,#64748b)] sm:grid-cols-2">
         <span>x: {xAxisLabel}</span>
         <span className="sm:text-right">y: {yAxisLabel}</span>
       </div>
@@ -2214,10 +2214,10 @@ function AnalysisValueTable({
         <table className="w-full min-w-[340px] text-xs">
           <thead className="sticky top-0 z-[1] bg-[var(--pfm-surface-inset,#f1f5f9)] text-[var(--pfm-text-muted,#475569)] shadow-[0_1px_0_var(--pfm-border-strong,#cbd5e1)]">
             <tr>
-              <th className="px-2 py-1.5 text-left text-[10px] font-semibold uppercase tracking-wide">x: {xAxisLabel}</th>
-              <th className="px-2 py-1.5 text-right text-[10px] font-semibold uppercase tracking-wide">y: {yAxisLabel}</th>
+              <th className="px-2 py-1.5 text-left text-[0.625rem] font-semibold uppercase tracking-wide">x: {xAxisLabel}</th>
+              <th className="px-2 py-1.5 text-right text-[0.625rem] font-semibold uppercase tracking-wide">y: {yAxisLabel}</th>
               {detailHeader ? (
-                <th className="px-2 py-1.5 text-left text-[10px] font-semibold uppercase tracking-wide">{detailHeader}</th>
+                <th className="px-2 py-1.5 text-left text-[0.625rem] font-semibold uppercase tracking-wide">{detailHeader}</th>
               ) : null}
             </tr>
           </thead>
@@ -2278,11 +2278,11 @@ function AnalysisMultiSeriesValueTable({
         <table className="w-full min-w-[420px] text-xs">
           <thead className="sticky top-0 z-[1] bg-[var(--pfm-surface-inset,#f1f5f9)] text-[var(--pfm-text-muted,#475569)] shadow-[0_1px_0_var(--pfm-border-strong,#cbd5e1)]">
             <tr>
-              <th className="px-2 py-1.5 text-left text-[10px] font-semibold uppercase tracking-wide">series</th>
-              <th className="px-2 py-1.5 text-left text-[10px] font-semibold uppercase tracking-wide">x: {xAxisLabel}</th>
-              <th className="px-2 py-1.5 text-right text-[10px] font-semibold uppercase tracking-wide">y: {yAxisLabel}</th>
+              <th className="px-2 py-1.5 text-left text-[0.625rem] font-semibold uppercase tracking-wide">series</th>
+              <th className="px-2 py-1.5 text-left text-[0.625rem] font-semibold uppercase tracking-wide">x: {xAxisLabel}</th>
+              <th className="px-2 py-1.5 text-right text-[0.625rem] font-semibold uppercase tracking-wide">y: {yAxisLabel}</th>
               {detailHeader ? (
-                <th className="px-2 py-1.5 text-left text-[10px] font-semibold uppercase tracking-wide">{detailHeader}</th>
+                <th className="px-2 py-1.5 text-left text-[0.625rem] font-semibold uppercase tracking-wide">{detailHeader}</th>
               ) : null}
             </tr>
           </thead>
@@ -2446,9 +2446,9 @@ function AnalysisPanelSection({
     )}>
       <div className="flex min-h-9 items-center justify-between gap-3 border-b border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface-inset,#f1f5f9)] px-2.5 py-1.5">
         <div className="min-w-0">
-          <h4 className="text-[11px] font-semibold leading-4 text-[var(--pfm-text,#1e293b)]">{title}</h4>
+          <h4 className="text-[0.6875rem] font-semibold leading-4 text-[var(--pfm-text,#1e293b)]">{title}</h4>
           {description ? (
-            <p className="mt-0.5 text-[10px] leading-4 text-[var(--pfm-text-muted,#64748b)]">{description}</p>
+            <p className="mt-0.5 text-[0.625rem] leading-4 text-[var(--pfm-text-muted,#64748b)]">{description}</p>
           ) : null}
         </div>
         {actions ? <div className="shrink-0">{actions}</div> : null}
@@ -2488,7 +2488,7 @@ function LabeledToolbarButton({
       variant={variant}
       size="sm"
       className={cn(
-        'h-9 min-w-9 gap-1.5 rounded-[var(--pfm-radius-control,8px)] px-2 text-xs leading-none max-md:!h-9 max-md:!min-w-9 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11',
+        'min-w-0 shrink-0 gap-1.5 rounded-[var(--pfm-radius-control,8px)] px-2 text-xs leading-none',
         className,
       )}
       title={title}
@@ -4938,7 +4938,7 @@ export function VtkResultViewer({
   const viewerStatusNode = (
     <div
       className={cn(
-        'flex min-w-0 flex-nowrap items-center gap-3 overflow-x-auto overscroll-x-contain whitespace-nowrap px-2 text-[11px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+        'flex min-w-0 flex-nowrap items-center gap-3 overflow-x-auto overscroll-x-contain whitespace-nowrap px-2 text-[0.6875rem] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
         statusPortalElement
           ? 'h-full text-inherit'
           : 'h-6 min-h-6 border-t border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] text-[var(--pfm-text-muted,#5d6b7c)]',
@@ -5035,18 +5035,18 @@ export function VtkResultViewer({
                 selectedField={fieldName}
                 fieldsAvailable={fieldsAvailable}
                 className="max-xl:shrink-0"
-                triggerClassName="h-9 w-[168px] shrink-0 rounded-[var(--pfm-radius-control,8px)] text-xs max-md:!h-9 max-md:w-[112px] [@media(pointer:coarse)]:h-11"
-                inputClassName="h-9 max-md:!h-9 [@media(pointer:coarse)]:h-11"
+                triggerClassName="w-[168px] shrink-0 rounded-[var(--pfm-radius-control,8px)] text-xs max-md:w-[112px]"
+                inputClassName="min-w-0"
                 compact
                 onFieldChange={handleViewerFieldChange}
               />
             )}
 
-            {shouldUseExternalToolLayout && (
+            {shouldUseExternalToolLayout && isMobilePresentation && (
               <CustomFieldSelector
                 selectedField={fieldName}
                 fieldsAvailable={fieldsAvailable}
-                className="hidden shrink-0 max-md:block [@media(max-height:600px)_and_(orientation:landscape)]:block"
+                className="shrink-0"
                 triggerClassName="h-9 w-[112px] shrink-0 rounded-[var(--pfm-radius-control,8px)] text-xs"
                 inputClassName="h-9"
                 compact
@@ -5084,7 +5084,7 @@ export function VtkResultViewer({
               >
                 <SelectTrigger
                   id={`${formControlIdPrefix}-render-mode`}
-                  className="h-9 w-[104px] shrink-0 rounded-[var(--pfm-radius-control,8px)] text-xs max-md:!h-9 [@media(pointer:coarse)]:h-11"
+                  className="w-[104px] shrink-0 rounded-[var(--pfm-radius-control,8px)] text-xs"
                   title={t('simulation2.vtk.renderMode')}
                   aria-label={t('simulation2.vtk.renderMode')}
                 >
@@ -5104,7 +5104,7 @@ export function VtkResultViewer({
 
               <label
                 htmlFor={`${formControlIdPrefix}-background-color`}
-                className="flex h-9 shrink-0 items-center gap-1 rounded-[var(--pfm-radius-control,8px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-1 text-xs max-md:!h-9 [@media(pointer:coarse)]:h-11"
+                className="flex h-[var(--input-height,36px)] shrink-0 items-center gap-1 rounded-[var(--pfm-radius-control,8px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-1 text-xs"
                 title={t('simulation2.vtk.background')}
               >
                 <span className="sr-only">{t('simulation2.vtk.background')}</span>
@@ -5192,13 +5192,13 @@ export function VtkResultViewer({
                 />
               )}
               <span
-                className="hidden min-w-0 flex-1 items-center whitespace-nowrap px-2 font-mono text-sm font-semibold tabular-nums text-[var(--pfm-text,#132238)] max-md:flex [@media(max-height:600px)_and_(orientation:landscape)]:flex"
+                className={cn('min-w-0 flex-1 items-center whitespace-nowrap px-2 font-mono text-sm font-medium tabular-nums text-[var(--pfm-text,#132238)]', isMobilePresentation ? 'flex' : 'hidden')}
                 aria-label={t('simulation2.viewerControl.timestep')}
               >
                 {currentSliderTimestep ?? 0} / {directTimestepMax ?? 0}
               </span>
               <span
-                className="shrink-0 whitespace-nowrap px-1 text-xs text-[var(--pfm-text-muted,#5d6b7c)] max-md:hidden [@media(max-height:600px)_and_(orientation:landscape)]:hidden"
+                className={cn('shrink-0 whitespace-nowrap px-1 text-xs text-[var(--pfm-text-muted,#5d6b7c)]', isMobilePresentation && 'hidden')}
                 title={`${cache.totalTimesteps || 0} ${t('simulation2.vtk.statusTimestepCount')}`}
               >
                 {cache.totalTimesteps || 0} {t('simulation2.vtk.statusTimestepCount')}
@@ -5210,7 +5210,7 @@ export function VtkResultViewer({
                 <Input
                   id={`${formControlIdPrefix}-timestep-input`}
                   name="timestepInput"
-                  type={isMobilePresentation ? 'number' : 'text'}
+                  type="text"
                   value={timestepInputDraft}
                   aria-label={t('simulation2.vtk.directTimestepInput')}
                   aria-invalid={timestepInputError ? true : undefined}
@@ -5220,7 +5220,7 @@ export function VtkResultViewer({
                   min={0}
                   max={directTimestepMax ?? undefined}
                   placeholder={directTimestepMax === null ? '0' : `0-${directTimestepMax}`}
-                  className="h-9 w-20 rounded-[var(--pfm-radius-control,8px)] px-2 text-xs font-mono max-md:w-14 max-md:!h-9 [@media(pointer:coarse)]:h-11"
+                  className="w-20 rounded-[var(--pfm-radius-control,8px)] px-2 text-xs font-mono max-md:w-[4.75rem]"
                   disabled={!hasTimesteps}
                   onChange={event => {
                     setTimestepInputDraft(event.target.value);
@@ -5238,7 +5238,7 @@ export function VtkResultViewer({
                   label={t('simulation2.vtk.move')}
                   iconOnly
                   variant="outline"
-                  className="w-12 max-md:!h-9 max-md:!min-w-9 max-md:!px-1.5"
+                  className="w-12"
                   title={t('simulation2.vtk.moveToInputTimestep')}
                   disabled={!hasTimesteps}
                   onClick={handleDirectTimestepCommit}
@@ -5453,7 +5453,7 @@ export function VtkResultViewer({
             </span>
             {t('simulation2.vtk.analysisTools')}
           </div>
-          <span className="rounded-[3px] border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-2 py-1 text-[10px] leading-4 text-[var(--pfm-text-muted,#64748b)]">
+          <span className="rounded-[3px] border border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-2 py-1 text-[0.625rem] leading-4 text-[var(--pfm-text-muted,#64748b)]">
             {analysisScopeLabel}
           </span>
         </div>
@@ -5461,7 +5461,7 @@ export function VtkResultViewer({
         <AnalysisWorkspace controller={analysis} model={renderedModel} onLegacyReset={handleLegacyAnalysisReset}>
           {hasCustomMultiSeriesAnalysis ? (
             <div className="mb-3 overflow-hidden rounded-[4px] border border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface,#fff)]">
-              <div className="border-b border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface-inset,#f1f5f9)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--pfm-text,#334155)]">
+              <div className="border-b border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface-inset,#f1f5f9)] px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--pfm-text,#334155)]">
                 {t('simulation2.vtk.graphSeriesColors')}
               </div>
               <div className="grid gap-1.5 p-2.5">

@@ -79,6 +79,8 @@ const SelectContent = React.forwardRef<
         className
       )}
       position={position}
+      collisionPadding={10}
+      style={{ maxWidth: 'calc(100vw - 20px)' }}
       {...props}
     >
       <SelectScrollUpButton />

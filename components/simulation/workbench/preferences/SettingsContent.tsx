@@ -18,9 +18,9 @@ export function SettingsContent({ category, search, visualizationContent }: { ca
   const { language, setLanguage } = useOptionalLanguage();
   const korean = language === 'ko';
   return <>
-    {PREFERENCE_SECTIONS[category].map(section => {
+    {PREFERENCE_SECTIONS[category].map((section, index) => {
       const sectionMatch = Boolean(search.trim()) && matchesPreferenceSection(search, category, section);
-      return <SettingsSection key={section.key} title={section.label[korean ? 0 : 1]} highlighted={sectionMatch}>
+      return <SettingsSection key={section.key} title={section.label[korean ? 0 : 1]} initiallyOpen={index === 0} highlighted={sectionMatch || section.fields.some(key => Boolean(search.trim()) && matchesPreferenceField(search, key))}>
         {section.extra === 'language' && <SettingsRow id="preferences-language" label={korean ? '표시 언어' : 'Display language'}
           description={korean ? '화면에 표시할 언어를 선택합니다.' : 'Choose the language used in the interface.'} highlighted={sectionMatch}>
           <Select value={language} onValueChange={value => { if (value === 'ko' || value === 'en') setLanguage(value); }}>
