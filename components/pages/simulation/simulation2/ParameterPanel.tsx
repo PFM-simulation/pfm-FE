@@ -430,14 +430,6 @@ export function ParameterPanel({
       )}
     >
       <div className={styles.parameterBody}>
-        {onConfirmParameterReviews && <div className="flex flex-wrap items-center gap-2" role="group" aria-label={language === 'ko' ? '파라미터 컨펌' : 'Parameter confirmation'}>
-          <Button type="button" variant="outline" size="sm"
-            disabled={isLoading || Boolean(reviewPendingInputName) || !reviewRequiredParameterInputNames?.size}
-            onClick={() => { void onConfirmParameterReviews([...reviewRequiredParameterInputNames ?? []]); }}>
-            <CheckCircle2 className="h-4 w-4" />{language === 'ko' ? '전체 파라미터 컨펌' : 'Confirm all parameters'} ({reviewRequiredParameterInputNames?.size ?? 0})
-          </Button>
-          <span className="text-xs text-[var(--pfm-text-muted)]">{language === 'ko' ? '서버에 저장된 검토 대상을 확인합니다. 미저장 값은 저장하지 않습니다.' : 'Confirms saved parameters requiring review. Unsaved edits are not saved.'}</span>
-        </div>}
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--pfm-border,#e2e8f0)] pb-3">
         <h3 className="text-sm font-semibold tracking-tight">{t('simulation2.parameters.editorTitle')}</h3>
         <div

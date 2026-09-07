@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { apiRequest } from '@/lib/apiClient';
 import { confirmSimulationParameterReview } from '@/lib/api/simulations';
 import { ParameterPanel } from '@/components/pages/simulation/simulation2/ParameterPanel';
+import { ParametersWorkbenchView } from '@/components/simulation/workbench/ParametersWorkbenchView';
 
 vi.mock('@/lib/apiClient', () => ({ apiRequest: vi.fn() }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
@@ -33,14 +34,21 @@ it('separates individual, section and all confirmation and disables requests whi
     onInputTemplateChange: vi.fn(), onCreateBlankParameters: vi.fn(), onImportHistoricalParameters: vi.fn(), onImportInputPayloadFile: vi.fn(),
     onParameterValueChange: vi.fn(), onParameterListValueChange: vi.fn(), onConfirmParameterReview: individual, onConfirmParameterReviews: bulk,
   };
-  const view = render(<ParameterPanel {...props} />);
+  const surface = (busy = false) => <ParametersWorkbenchView layoutPersistenceEnabled={false} parameterNavigation={() => null}
+    parameterPanel={<ParameterPanel {...props} isLoading={busy} />} inputPayloadImportError={null} hasParameters isLoading={busy}
+    isSaveParametersDisabled={false} isSaveParametersPending={false} onSaveParameters={vi.fn()}
+    onCreateManualDraft={vi.fn()} onImportInputPayloadFile={vi.fn()} onShowChat={vi.fn()}
+    onConfirmAllParameters={() => bulk([...props.reviewRequiredParameterInputNames])} reviewParameterCount={2} />;
+  const view = render(surface());
+  const confirmAll = screen.getByRole('button', { name: /전체 파라미터 컨펌/ });
+  expect(confirmAll.nextElementSibling?.textContent).toContain('파라미터 저장');
   fireEvent.click(screen.getByRole('button', { name: /전체 파라미터 컨펌/ }));
   expect(bulk).toHaveBeenLastCalledWith(['IM', 'COOLRATE']);
   fireEvent.click(screen.getByRole('button', { name: /섹션 컨펌/ }));
   expect(bulk).toHaveBeenLastCalledWith(['IM']);
   fireEvent.click(screen.getByRole('button', { name: /\(IM\)/ }));
   expect(individual).toHaveBeenCalledWith('IM');
-  view.rerender(<ParameterPanel {...props} isLoading />);
+  view.rerender(surface(true));
   expect((screen.getByRole('button', { name: /전체 파라미터 컨펌/ }) as HTMLButtonElement).disabled).toBe(true);
   expect((screen.getByRole('button', { name: /섹션 컨펌/ }) as HTMLButtonElement).disabled).toBe(true);
 });
