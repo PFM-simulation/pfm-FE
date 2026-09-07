@@ -59,8 +59,6 @@ FastAPI/Pydantic가 Controller 호출 전에 판별하는 body/path/query 형식
 - `PAYLOAD_TOO_LARGE`: CMS multipart 업로드 파일 크기 초과
 - `UPSTREAM_LAB_ERROR`: Lab Server 호출 실패
 - `UPSTREAM_REQUEST_ERROR`: 처리되지 않은 업스트림 예외의 공통 JSON 응답
-- `LLM_JOB_TITLE_GENERATION_FAILED`: 자동 실행 제목의 LLM 응답 또는 비재시도 연동 계약 오류
-- `LLM_JOB_TITLE_UNAVAILABLE`: 자동 실행 제목 서비스 미구성 또는 LLM proxy의 일시적 연결·timeout·5xx 실패
 - `AUTHENTICATED_ACCOUNT_NOT_IN_REQUEST_CONTEXT`: 인증 컨텍스트 누락
 - `INTERNAL_SERVER_ERROR`: 처리되지 않은 서버 내부 예외
 
@@ -2373,7 +2371,7 @@ Request Fields:
 
 - `GET /api/v1/simulations/{simulationId}` 상세 조회
 - `GET /api/v1/simulations/{simulationId}/input-preview`
-- `PUT /api/v1/simulations/{simulationId}/parameters/{inputName}/review-confirmation`의 확인 전 current/final snapshot
+- `PUT /api/v1/simulations/{simulationId}/parameters/review-confirmation`의 확인 전 current/final snapshot
 - `PATCH /api/v1/simulations/{simulationId}`의 기존 row와 legacy `parameters` 요청
 - `POST /api/v1/chat-sessions/{sessionId}/messages`에서 연결 초안을 LLM 요청에 사용하거나 legacy Worker 응답을 저장하는 시점
 - `POST /api/v1/simulations/{simulationId}/jobs`에서 부모 snapshot을 검증·제출하는 시점
@@ -2619,10 +2617,10 @@ Error:
 - `UPSTREAM_LAB_CONTRACT_ERROR`: Lab dictionary 응답 자체가 malformed 또는 mapping과 payload skeleton이 내부적으로 불일치
 - `LAB_PARAMETER_DICTIONARY_UNAVAILABLE`: PUT 사전 검증 또는 lazy migration에 필요한 현재 dictionary의 연결 실패, timeout 또는 upstream `503`
 
-## PUT /api/v1/simulations/{simulationId}/parameters/{inputName}/review-confirmation
+## PUT /api/v1/simulations/{simulationId}/parameters/review-confirmation
 
 설명:
-인증 사용자가 현재 시뮬레이션의 개별 AI 파라미터를 검토했음을 확인한다. 대상 current 항목의 `generationStatus`가 `AI_GENERATED` 또는 `REVIEW_REQUIRED`이면 `USER_CREATED`로 전환하며 파라미터 값 자체는 변경하지 않는다.
+인증 사용자가 요청 본문에 지정한 하나 이상의 시뮬레이션 파라미터를 검토했음을 일괄 확인한다. 기존 inputName path 방식은 이 본문 방식으로 교체되며 단건 확인도 길이 1의 배열을 사용한다. 대상 current 항목의 `generationStatus`가 `AI_GENERATED` 또는 `REVIEW_REQUIRED`이면 `USER_CREATED`로 전환하며 파라미터 값 자체는 변경하지 않는다.
 
 Request Header:
 - `Authorization: Bearer {accessToken}` (`string`, required): 로그인 access token. 이메일 인증이 완료된 계정이어야 한다.
@@ -2632,13 +2630,21 @@ Response Header:
 
 Request Path:
 - `simulationId` (`string`, required): 시뮬레이션 UUID
-- `inputName` (`string`, required): 확인할 current 파라미터의 uppercase canonical identity. `^[A-Z_][A-Z0-9_]*$` 형식이며 대소문자를 변환하거나 별칭으로 해석하지 않는다.
 
 Request Query:
 - 없음
 
-Request Body:
-- 없음
+Request Body (`application/json`, required):
+
+```json
+{
+  "inputNames": ["AB1", "AB2"]
+}
+```
+
+- `inputNames` (`array<string>`, required, null 불가): 확인할 current 파라미터의 uppercase canonical identity 목록. 최소 1개이며 각 값은 `^[A-Z_][A-Z0-9_]*$` 형식이다. 대소문자 변환이나 별칭 추정은 하지 않는다.
+- 중복 identity는 최초 순서대로 한 번만 처리한다. 미정의 본문 필드는 허용하지 않는다.
+- 모든 대상의 존재 여부와 허용 상태를 먼저 검증한다. 하나라도 없거나 `UNCHANGED`이면 요청 전체를 실패 처리하고 컨펌 상태를 부분 저장하지 않는다. 선행 lazy migration은 기존 계약대로 별도 수행된다.
 
 Response `200 OK`:
 
@@ -2670,7 +2676,7 @@ Response `200 OK`:
         "actualInputName": "AB2",
         "parameterLabel": "Alloy element",
         "value": "SI",
-        "generationStatus": "AI_GENERATED"
+        "generationStatus": "USER_CREATED"
       }
     ]
   },
@@ -2706,7 +2712,7 @@ Response Fields:
 - `missingFields` (`array<string>`, required): 기존 누락 필드 목록
 - `warnings` (`array<object>`, required): 기존 전처리 경고 목록
 - `createdAt` (`string<date-time>`, required): 생성 시각
-- `updatedAt` (`string<date-time>`, required): 실제 상태 전환이 저장되면 확인 시각으로 갱신되고, 이미 `USER_CREATED`인 멱등 응답에서는 기존 값을 유지한다.
+- `updatedAt` (`string<date-time>`, required): 실제 상태 전환이 저장되면 확인 시각으로 갱신되고, 요청 항목이 모두 이미 `USER_CREATED`인 멱등 응답에서는 기존 값을 유지한다.
 
 생성 상태 전이:
 
@@ -2714,15 +2720,15 @@ Response Fields:
 | --- | --- |
 | `AI_GENERATED` | 대상 current 항목을 `USER_CREATED`로 전환한다. |
 | `REVIEW_REQUIRED` | 대상 current 항목을 `USER_CREATED`로 전환한다. |
-| `USER_CREATED` | 추가 DB write 없이 현재 `SimulationResponseDto`를 `200`으로 반환한다. |
+| `USER_CREATED` | 해당 항목은 건너뛰고 다른 요청 항목을 처리한다. 전체가 이 상태이면 추가 DB write 없이 `200`을 반환한다. |
 | `UNCHANGED` | 상태를 변경하지 않고 `409 PARAMETER_REVIEW_CONFIRMATION_NOT_ALLOWED`를 반환한다. |
 
 현재 구현 규칙:
-- 접근 권한을 확인한 뒤 기존 access-triggered lazy migration을 먼저 수행한다. migration에서 생성 주체를 알 수 없는 과거 항목은 `USER_CREATED`로 보강되며, 그 결과 이미 `USER_CREATED`이면 확인 단계는 추가 write를 수행하지 않는다.
+- 접근 권한을 확인한 뒤 기존 access-triggered lazy migration을 먼저 수행한다. migration에서 생성 주체를 알 수 없는 과거 항목은 `USER_CREATED`로 보강되며, 그 결과 요청 항목이 모두 이미 `USER_CREATED`이면 확인 단계는 추가 write를 수행하지 않는다.
 - current `parameters[]`에 exact `inputName`이 없으면 다른 이름이나 label을 추정하지 않고 `404 SIMULATION_PARAMETER_NOT_FOUND`를 반환한다.
-- 실제 확인은 current root `_parameterGenerationStatuses`의 대상 key 하나만 `USER_CREATED`로 바꾼다. 다른 항목의 generation status, 모든 `value`, 항목 순서와 root metadata는 보존한다.
-- `final_parameters_json`에 같은 `inputName`이 있고 그 `value`가 current의 exact 값과 같은 경우에만 final 대상 상태도 `USER_CREATED`로 반영한다. final 항목이 없거나 값이 다르면 final snapshot 전체를 그대로 보존한다. `null`도 exact 값으로 비교한다.
-- 상태가 실제로 전환될 때 Repository는 부모 row를 잠그고 서비스가 읽은 full persisted snapshot과 비교한 뒤 `parameters_json`, 조건을 만족한 `final_parameters_json`, `updated_at`만 원자적으로 저장한다. 동시 writer가 하나라도 바꿨으면 `409 CONFLICT`이며 부분 결과를 저장하지 않는다.
+- 실제 확인은 current root `_parameterGenerationStatuses`의 요청된 전환 대상 key들을 한 번에 `USER_CREATED`로 바꾼다. 요청하지 않은 항목의 generation status, 모든 `value`, 항목 순서와 root metadata는 보존한다.
+- `final_parameters_json`에 같은 `inputName`이 있고 그 `value`가 current의 exact 값과 같은 경우에만 final 대상 상태도 `USER_CREATED`로 반영한다. final 항목이 없거나 값이 다르면 해당 final 항목의 상태는 보존하고, 조건을 만족한 다른 요청 항목만 반영한다. `null`도 exact 값으로 비교한다.
+- 하나 이상의 상태가 실제로 전환될 때 전체 요청에 대해 Repository를 한 번 호출한다. Repository는 부모 row를 잠그고 서비스가 읽은 full persisted snapshot과 비교한 뒤 `parameters_json`, 조건을 만족한 `final_parameters_json`, `updated_at`만 원자적으로 저장한다. 동시 writer가 하나라도 바꿨으면 `409 CONFLICT`이며 부분 결과를 저장하지 않는다.
 - 확인으로 제목, 파라미터 값과 순서, `status`, `isExecutable`, `missingFields`, preview, 실행 시각, 연결 세션 또는 기존 Job snapshot을 변경하지 않는다. 확인 자체는 Worker, LLM proxy, Lab dictionary 또는 Lab Job API를 호출하지 않는다. 선행 lazy migration에 필요한 외부 조회 여부는 lazy migration 계약을 따른다.
 - 성공 응답은 기존 `SimulationResponseDto`이며 내부 `_parameterGenerationStatuses`를 노출하지 않고 각 항목의 `generationStatus`만 반환한다. 프론트엔드는 이 응답으로 현재 시뮬레이션 상세 cache를 교체한다.
 
@@ -2732,11 +2738,13 @@ Status Code:
 - `403`: 이메일 인증 미완료 또는 접근 권한 없음
 - `404`: 시뮬레이션 또는 요청한 current `inputName` 없음
 - `409`: `UNCHANGED` 확인 시도 또는 full-snapshot CAS 충돌
-- `422`: `inputName` path 형식 또는 선행 lazy migration 검증 실패
+- `422`: 본문 누락, 빈 `inputNames`, null, 문자열 이외 항목, 잘못된 identity 형식, 미정의 필드 또는 선행 lazy migration 검증 실패
 - `502`: 선행 lazy migration에 필요한 Lab 응답 계약 또는 upstream 오류
 - `503`: 선행 lazy migration에 필요한 Lab 연결 실패, timeout 또는 upstream `503`
 
 Error:
+- 본문 형식 오류는 FastAPI `{"detail": [...]}` 형식으로 반환하며 `loc`은 `body`, `inputNames`, 항목 index를 나타낸다.
+- 대상 검증 오류의 `error.details.inputName`은 실패한 identity다. 상태 오류에는 `generationStatus: "UNCHANGED"`도 포함한다.
 - `UNAUTHORIZED`: 인증 실패
 - `EMAIL_VERIFICATION_REQUIRED`: 이메일 인증을 완료하지 않은 계정의 보호 API 호출
 - `FORBIDDEN`: 시뮬레이션 접근 권한 없음
@@ -2928,7 +2936,7 @@ Error:
 ## POST /api/v1/simulations/{simulationId}/jobs
 
 설명:
-시뮬레이션 실행 작업 생성을 시도한다. 기본 수동 모드는 사용자가 제목을 정하고, `autoSubmit=true`는 같은 실행 파라미터를 Job 전용 LLM 제목 생성 입력으로 사용한다. 자동 제출은 예약·반복 제출이나 실행 파라미터 자동 수정 기능이 아니라 현재 요청 한 건의 제목 결정 방식만 바꾼다. 상세 설계와 운영 경계는 [Automatic Job Title Submission](./automatic_job_title_submission.md)을 함께 따른다.
+시뮬레이션 실행 작업 생성을 시도한다. 기본 수동 모드는 사용자가 제목을 정하고, `autoSubmit=true`는 현재 실행 파라미터의 합금계와 조성 비율로 제목을 결정적으로 생성한다. 자동 제출은 예약·반복 제출이나 실행 파라미터 자동 수정 기능이 아니라 현재 요청 한 건의 제목 결정 방식만 바꾼다. 상세 설계와 운영 경계는 [Automatic Job Title Submission](./automatic_job_title_submission.md)을 함께 따른다.
 
 Request Header:
 - `Authorization: Bearer {accessToken}` (`string`, required): 이메일 인증을 완료한 로그인 계정의 JWT access token
@@ -2940,7 +2948,7 @@ Request Path:
 - `simulationId` (`string`, required): 시뮬레이션 UUID
 
 Request Query:
-- `autoSubmit` (`boolean`, optional, 기본값 `false`): `false`이면 요청 본문의 사용자 제목으로 기존 수동 제출을 수행한다. `true`이면 본문의 `title` 존재 여부와 값에 관계없이 이를 무시하고 LLM proxy가 현재 제출 파라미터에서 제목을 생성한다.
+- `autoSubmit` (`boolean`, optional, 기본값 `false`): `false`이면 요청 본문의 사용자 제목으로 기존 수동 제출을 수행한다. `true`이면 본문의 `title` 존재 여부와 값에 관계없이 이를 무시하고 서버가 현재 제출 조성으로 제목을 생성하고 같은 시뮬레이션의 중복 제목에 순번을 붙인다.
 - boolean으로 파싱할 수 없는 `autoSubmit` 값은 Controller 호출 전에 FastAPI `HTTPValidationError`의 `{"detail":[...]}` 형식으로 `422`를 반환한다.
 
 Request Body:
@@ -2980,7 +2988,7 @@ POST /api/v1/simulations/{simulationId}/jobs?autoSubmit=true
 | 생략 또는 `false` | trim 후 1~200자 | 정규화한 사용자 제목을 저장한다. |
 | 생략 또는 `false` | 생략, `null`, 빈 문자열, 공백뿐 | `422 VALIDATION_ERROR`, `details.field="title"`, `details.reason="required"` |
 | 생략 또는 `false` | trim 후 200자 초과 | `422 VALIDATION_ERROR`, `details.reason="max_length"`, `details.maxLength=200` |
-| `true` | 생략 또는 `null` | LLM 생성 제목을 저장한다. |
+| `true` | 생략 또는 `null` | 조성 기반 제목과 필요한 중복 순번을 저장한다. |
 | `true` | 문자열 | 문자열 길이와 내용에 관계없이 사용하지 않는다. JSON 타입이 문자열/`null`이 아니면 strict DTO `422`다. |
 
 Response `201 Created`:
@@ -3018,7 +3026,7 @@ Response `201 Created`:
 Response Fields:
 - `jobId`: 실행 작업 UUID
 - `simulationId`: 대상 시뮬레이션 UUID
-- `title`: 최종 실행 작업 제목. 수동 모드는 trim한 사용자 값, 자동 모드는 검증된 LLM 제목이다. 저장 이후 목록·검색·수정 API에서는 출처를 구분하지 않는다.
+- `title`: 최종 실행 작업 제목. 수동 모드는 trim한 사용자 값, 자동 모드는 `Al-2wt%Si` 같은 조성 제목이며, 중복이면 `Al-2wt%Si (1)`처럼 번호를 붙인다. 저장 이후 목록·검색·수정 API에서는 출처를 구분하지 않는다.
 - `description`: 실행 작업 설명, 없으면 `null`
 - `status`: 생성 직후 작업 상태
 - `submittedAt`: 제출 시각
@@ -3032,21 +3040,21 @@ Response Fields:
 - 부모 시뮬레이션이 `running`이거나 같은 시뮬레이션에 `submitted`, `pending`, `running` 작업이 이미 있어도 독립된 새 작업을 만들 수 있다. 각 요청은 고유 Job UUID, Lab `simulation_name`과 불변 제출 snapshot을 가진다.
 - 새 작업 생성 precondition은 canonical 실행 계약, `isExecutable=true`와 부모 잠금 전후 parameter snapshot 일치다. 기존 Job 상태와 부모의 과거 `queued`/`completed`/`failed` 값은 제출을 차단하지 않는다.
 - 사용자 제목과 설명은 Lab payload와 분리해 `simulation_jobs`에 저장한다. 기본 `autoSubmit=false`에서는 사용자 제목이 필수이고 가장자리 공백을 제거해 저장한다.
-- `autoSubmit=true`에서는 DTO에 `title`이 포함되어도 무시한다. 최신 canonical 제출 파라미터 검증과 전처리를 끝낸 뒤, 로컬 Job attempt와 Lab 요청을 만들기 전에 Job 도메인의 `LlmJobTitleGateway`가 LLM proxy `POST /llm-api/v1/chat/completions`를 직접 호출한다.
-- 여기서 proxy endpoint를 “직접 호출”한다는 것은 API 서버가 raw chat-completion proxy 경로를 사용한다는 뜻이다. API 서버가 vLLM에 직접 연결하거나 chat worker, `/llm-api/v1/check-param`, RAG 검색을 경유한다는 뜻이 아니다.
-- 제목 생성 system prompt는 부가 설명 없이 `Al-3wt%Si` 같은 합금계·용질 질량비 제목 하나만 출력하도록 제한한다. `NABT`는 원소 수, `AB1..ABn`은 원소 기호, `WF1..WFn`은 질량분율이고 Fortran `D` 지수 표기를 허용하며 wt%는 분율에 100을 곱한다는 의미, `alloyType`, `inputTemplate`, `parameterLabel`, nullable value 의미를 함께 제공한다.
-- 제목 생성 요청은 현재 canonical `parameters[]`의 `inputName`, nullable `parameterLabel`, nullable runtime `value`와 합금/template 문맥을 전달한다. `temperature=0`, `max_tokens=48`, newline stop, `stream=false`이며 proxy 내부 vLLM 기본 timeout보다 긴 65초 timeout을 쓰고 자동 재시도하지 않는다.
-- `messages[1].content`는 `alloyType`, `inputTemplate`, `parameters`를 가진 compact JSON 문자열이다. 각 parameter는 exact 배열 순서로 `inputName`, `parameterLabel`, `value`만 포함하며 `actualInputName`, generation status, storage migration metadata와 사용자 identity는 제외한다.
-- LLM 응답은 `choices[0].message.content`의 앞뒤 공백을 제거하고 `^[A-Za-z][A-Za-z0-9.+()/%_-]{0,199}$` 전체 일치를 통과한 한 줄 token만 허용한다. `Al-3wt%Si`, `Fe-0.2wt%C`, `Nd-Fe-B`는 허용하지만 공백·한글·설명 prefix·따옴표·Markdown·줄바꿈이 있는 content는 저장하지 않는다.
-- 제목 생성의 base URL은 `PFM_LLM_PROXY_URL`, 비어 있으면 `PFM_LLM_SERVER_URL`, 그 값도 없으면 `http://localhost:8010` 순서다. API key가 있으면 `PFM_LLM_PROXY_API_KEY_HEADER` 이름으로 `PFM_LLM_PROXY_API_KEY`를 전달하고, 현재 요청 ID가 있으면 `X-Request-ID`로 전달한다. 제목 timeout과 slow threshold는 각각 `PFM_LLM_JOB_TITLE_TIMEOUT_SECONDS` 기본 65초, `PFM_LLM_JOB_TITLE_SLOW_THRESHOLD_MS` 기본 5000ms다.
-- 제목 생성 실패 시 새 Job row, Job event와 Lab simulation create 요청은 만들지 않는다. 다만 제목 생성보다 먼저 성공한 legacy lazy migration과 preview DB 저장, canonical 검증에 필요한 Lab dictionary 조회, non-null `tdbFile` catalog 조회는 이미 수행됐을 수 있다.
-- 제목 생성 후 로컬 attempt CAS 전에 parent parameter snapshot이 바뀌면 생성 제목을 버리고 `409 CONFLICT`를 반환한다. 같은 revision의 동시 자동 요청은 멱등 요청이 아니므로 각각 LLM을 호출하고 각각 독립 Job을 생성할 수 있다.
-- 자동 제목 prompt의 runtime value와 생성 content는 운영 로그 body로 남기지 않는다. `action=generate_simulation_job_title`, simulation ID, parameter 전체/non-null 개수, 상태, 소요 시간과 오류 분류만 기록한다.
+- `autoSubmit=true`에서는 DTO의 `title`을 무시하고 `WorkbenchExecutionJobTitleService`가 canonical 조성에서 제목을 계산한다. 제목 생성용 LLM·proxy·chat worker 호출과 전용 환경변수는 제거됐다. 제목 해석 중 손상되거나 중복된 canonical 항목이 확인되면 `422 VALIDATION_ERROR`로 거부하며 마지막 값으로 덮어쓰지 않는다.
+- `NABT`의 활성 원소 수를 읽고 `AB1`을 잔량 기지 원소로, `AB2..ABn`과 `WF2..WFn`을 각 용질과 질량분율로 사용한다. 5원계·8원계·10원계도 같은 수치 index 순서로 모든 성분을 표시하며 binary/ternary로 축약하지 않는다. 실제 실행 가능한 원소 수는 live Lab 검증이 결정한다.
+- 현재 Lab `WFn`은 질량분율(`0 <= w < 1`)이며 몰분율이 아니다. 제목은 `100*w`를 `wt%`로 표시한다. `parameterLabel`, 몰부피, 상 이름이나 자연어 제목으로 몰비를 추측하거나 `mol%`/`at%`로 재표기하지 않는다. 몰분율·원자분율 입력은 현재 별도 계약이 없으며 `2mol%`, `1:2` 같은 runtime literal은 제목 생성에서 거부한다.
+- Fortran `D`/`E` 지수를 Decimal로 해석하며 float 오차·반올림 없이 소수점을 두 자리 옮긴다. 용질 합은 정확히 `1` 미만이어야 한다. 원소는 표준 기호(`AL -> Al`, `SI -> Si`, `ND -> Nd`)로 표시하며 Lab 전용 `BB`는 제목에서만 `B`로 표시한다. 원래 parameter literal과 실행 payload는 바꾸지 않는다.
+- `NABT`, 활성 `ABn`/`WFn`이 null 또는 생략이면 선택 template 상세의 검증된 현재 기본값을 조회한다. 명시된 non-null 값이 기본값보다 우선하며 null을 0으로 추측하지 않는다. dictionary version과 저장된 non-null template version이 조회 결과와 다르면 `422 VALIDATION_ERROR`다.
+- 기본값을 이용한 제목은 조회한 `inputTemplateVersion`을 해당 Job의 Lab outbound `input_template_version`에 고정한다. 부모 parameter/final snapshot을 기본값으로 덮어쓰지 않으며, 제목 생성 이후 template가 바뀌면 Lab precondition으로 제출을 거부한다. 모든 조성값이 명시되어 있으면 제목을 위해 template를 조회하지 않는다.
+- 같은 `simulationId`의 모든 저장 Job 제목(수동, 실패·취소 attempt 포함)을 exact 비교한다. 처음은 `Al-2wt%Si`, 이후는 `Al-2wt%Si (1)`, `(2)`이며 현재 저장된 동일 기본 제목의 최대 순번 다음을 사용한다. 다른 시뮬레이션과는 번호를 공유하지 않는다. 제목 변경·삭제 이력을 위한 영구 counter는 없으며, 현재 남은 번호 사이의 빈 번호를 채우지 않는다.
+- 서비스가 번호 후보를 선택하고 Repository가 부모 행 잠금 안에서 snapshot과 제목 미사용을 함께 검증한 뒤 INSERT한다. 동시 제출에서 번호만 충돌하면 rollback하고 최대 10회 재선택하며 Lab create는 반복하지 않는다. 소진 시 `409 CONFLICT`, `details.reason="title_allocation_conflict"`다. 수동 제목 저장·수정에 전역 unique 제약을 추가하지 않는다.
+- 조성을 확정할 수 없거나 원소·분율·합계가 유효하지 않거나 접미사 포함 제목이 200자를 넘으면 잘라내거나 추측하지 않고 `422 VALIDATION_ERROR`, `details.source="automatic_job_title"`, `field`, `reason`을 반환한다. 이 단계의 실패는 새 Job/event 또는 Lab create를 만들지 않는다. 앞서 성공한 lazy migration과 dictionary/TDB 조회는 이미 수행됐을 수 있다.
+- 제목 생성 뒤 parent parameter CAS가 실패하면 `409 CONFLICT`로 중단한다. 같은 revision의 동시 요청은 서로 다른 번호와 고유 Job UUID로 독립 실행을 만든다. 제목 원문·조성값은 운영 로그 summary에 추가하지 않는다.
 - 공식 case가 없는 구 typed/raw snapshot은 고정 reference `alsi_dendritic`을 뼈대로 자동 변환한다. unknown 값이나 충돌이 있는 snapshot은 전체 변환 실패로 원본을 유지한다.
 - 제출 직전에 case family, 두 version 형식, identity 중복과 runtime literal 안전성을 다시 검사한다. 기존 snapshot의 `inputTemplateVersion` 키 누락은 optional precondition 미사용으로 호환한다.
 - canonical 경로는 생성 출처와 `PFM_LOCAL_PARAMETER_VALIDATION_ENABLED` 값에 무관하게 `SimulationPayloadPreprocessor`를 우회한다. `value`의 `string|null`을 숫자·boolean·원소·phase alias로 바꾸거나 MPI 값을 추론하지 않는다.
 - Lab payload는 `simulation_name`, `alloy_type`, `input_template`, 선택적 `input_template_version`, `parameter_dictionary_version`, `parameters`, 선택적 `mpi_nodes`와 선택적 `tdb_file`만 포함한다. `parameters[]`는 `input_name`, required exact `actual_input_name`, nullable `parameter_label`, `value` exact shape다. persistence `contract`, `_migrationAudit`과 `_parameterGenerationStatuses`는 포함하지 않는다.
-- 저장된 `inputTemplateVersion`이 non-null이면 같은 문자열을 `input_template_version`으로 전달한다. `null`이거나 기존 snapshot에 키가 없으면 해당 optional 필드를 생략한다.
+- 저장된 `inputTemplateVersion`이 non-null이면 같은 문자열을 `input_template_version`으로 전달한다. `null`이거나 기존 snapshot에 키가 없으면 해당 optional 필드를 생략한다. 단, 자동 제목이 template 조성 기본값을 사용한 Job은 조회한 버전을 제출 precondition으로 고정한다.
 - `mpiNodes`가 비어 있으면 `mpi_nodes`를 생략하고, 값이 있으면 문자열 배열을 순서대로 전달한다.
 - non-null `tdbFile`은 현재 TDB catalog에서 exact membership을 확인한다. template/family 기반 대응 규칙은 적용하지 않으며, 목록에 없는 값은 로컬 attempt와 Lab 제출을 만들기 전에 `422`다.
 - `tdbFile`이 생략되거나 `null`이면 catalog를 조회하지 않고 `tdb_file`도 보내지 않아 선택 template의 기본 TDB를 유지한다.
@@ -3058,7 +3066,7 @@ Response Fields:
 - 실행 취소는 Gateway 모드에서 `lab_server_api_docs.md` 기준 경로인 `POST /api/v1/users/{userUuid}/simulations/{labJobId}/stop` 을 사용한다.
 - 상태 상세 GET은 30초, 중지 POST는 60초 timeout을 사용한다. 상태 응답의 identity/lifecycle/progress/MPI shape와 중지 응답의 exact root, non-empty `message`, terminal `stopped_at`, `stop_result`의 app/runtime 식별자·노드 PID 배열·오류 배열·status 조합이 맞는 경우에만 로컬 상태를 변경한다.
 - API 서버는 외부 호출 전에 새 UUID를 생성하고, 그 값을 public `jobId`와 Lab 제출 이름 suffix에 함께 사용한다. Lab `simulation_name`은 정규화한 시뮬레이션 제목과 UUID 앞 8자리로 결정되며, 동일 로컬 attempt의 제출 snapshot 안에서 바뀌지 않는다.
-- `MysqlSimulationJobRepository.save_if_parameter_snapshot_matches()`는 부모 `simulations` 행을 `FOR UPDATE`로 잠근 트랜잭션에서 현재 내부 `parameters_json`과 제출 준비 시 읽은 내부 기대 snapshot의 exact 일치, `SUBMITTED` attempt INSERT를 함께 수행한다. 기존 Job은 조회하지 않는다. 내부 parameter precondition에는 optional migration fingerprint와 generation status map이 유지되지만, job의 공개 `parameterSnapshot`/`finalParameterSnapshot`을 만들 때는 둘 다 제거한다. 따라서 동시에 들어온 제출 요청은 부모 잠금으로 직렬화된 뒤 snapshot이 같으면 각각 외부 호출 단계로 진행하며, 동시 수동 PUT이 먼저 저장됐으면 과거 snapshot 제출은 `409`로 중단한다.
+- `MysqlSimulationJobRepository.save_if_parameter_snapshot_matches()`는 부모 `simulations` 행을 `FOR UPDATE`로 잠근 트랜잭션에서 현재 내부 `parameters_json`과 제출 준비 시 읽은 내부 기대 snapshot의 exact 일치, `SUBMITTED` attempt INSERT를 함께 수행한다. 자동 모드에서는 같은 부모의 동일 제목 존재 여부도 잠금 안에서 확인하며 기존 Job 상태는 제출 제한에 사용하지 않는다. 내부 parameter precondition에는 optional migration fingerprint와 generation status map이 유지되지만, job의 공개 `parameterSnapshot`/`finalParameterSnapshot`을 만들 때는 둘 다 제거한다. 따라서 동시에 들어온 제출 요청은 부모 잠금으로 직렬화된 뒤 snapshot이 같으면 각각 외부 호출 단계로 진행하며, 동시 수동 PUT이 먼저 저장됐으면 과거 snapshot 제출은 `409`로 중단한다.
 - 외부 호출 전 attempt에는 `labJobId=null`, 제출할 정확한 payload와 입력 snapshot, `latestProgressData.submissionState="awaiting_upstream_response"`를 저장한다. 이 `submitted` 행은 해당 요청 재조정 상태를 보존하지만 별도 Job 제출을 막지 않는다.
 - 업스트림의 `accepted`는 job 등록 수락일 뿐 background materialization/build/run 성공을 뜻하지 않는다. 정확히 일치하는 `user_uuid`, 저장한 `simulation_name`, 비어 있지 않은 `simulation_id`가 확인되면 기존 attempt에 `labJobId`를 연결하고 `submissionState="accepted"`를 저장한다. 부모 시뮬레이션은 자식 중 `running`이 있으면 `running`, 없으면 `ready` 또는 `draft`로 동기화한 뒤 HTTP polling 또는 WebSocket으로 terminal 상태까지 동기화한다.
 - 제출 성공으로 인정하려면 upstream 응답의 `status`가 정확히 `accepted`이고 `simulation_id`가 비어 있지 않으며 `user_uuid`와 `simulation_name`이 요청 값과 정확히 일치해야 한다. HTTP `200`이어도 하나라도 만족하지 않으면 malformed upstream 응답으로 분류해 accepted로 연결하지 않고 `502 UPSTREAM_LAB_ERROR`를 반환한다.
@@ -3073,10 +3081,10 @@ Status Code:
 - `401`: 인증 실패
 - `403`: 접근 권한 없음
 - `404`: 시뮬레이션 없음
-- `409`: 실행 가능한 canonical snapshot이 아니거나 제출 준비 이후 parameter snapshot이 변경됨
-- `422`: 요청 본문 형식 오류, 현재 catalog에 없는 `tdbFile` 또는 시뮬레이션 파라미터 검증 실패
-- `502`: LLM 제목 응답 계약 오류 또는 업스트림 랩서버 연동 실패
-- `503`: LLM 제목 생성 연결 실패, 자동 이관에 필요한 Lab dictionary 또는 선택 TDB 검증에 필요한 catalog 조회 일시 실패
+- `409`: 실행 가능한 canonical snapshot이 아니거나 제출 준비 이후 parameter snapshot이 변경됨 또는 자동 제목 번호 경합 재시도 소진
+- `422`: 요청 본문 형식 오류, 현재 catalog에 없는 `tdbFile`, 시뮬레이션 파라미터 또는 자동 제목 조성·버전·길이 검증 실패
+- `502`: Lab 제출 또는 자동 제목 기본값 조회의 업스트림 연동·응답 계약 실패
+- `503`: 자동 제목 기본값, 자동 이관 dictionary 또는 선택 TDB catalog 조회 일시 실패
 
 Error:
 - `UNAUTHORIZED`: 인증 실패
@@ -3084,76 +3092,30 @@ Error:
 - `NOT_FOUND`: 시뮬레이션 없음
 - `CONFLICT`: 실행 가능한 canonical snapshot 미충족 또는 잠금 전후 parameter snapshot 불일치
 - `VALIDATION_ERROR`: 수동 snapshot 계약 위반, stale dictionary version, 현재 catalog에 없는 `tdbFile`, 알 수 없거나 중복된 public identity 또는 안전하지 않은 runtime literal
-- `LLM_JOB_TITLE_GENERATION_FAILED`: proxy HTTP 4xx/TLS 등 비재시도 실패, HTTP 2xx의 empty/non-JSON/object가 아닌 응답, `choices[0].message.content` 누락·타입 오류 또는 생성 제목 정규식 위반
-- `LLM_JOB_TITLE_UNAVAILABLE`: 제목 생성 서비스 미구성, DNS/연결 거부/reset/timeout 또는 proxy HTTP 5xx처럼 retryable로 분류된 실패
 - `LEGACY_PARAMETER_MIGRATION_CONFLICT`: 동시 변경으로 부모 snapshot 저장 실패
 - `legacy_contract_not_supported`: 옮길 runtime 값도 공식 case도 없는 빈 legacy row를 canonical PUT 없이 제출하려는 경우의 validation reason
 - `UPSTREAM_LAB_ERROR`: 랩서버 제출 실패
 
-자동 제목 LLM outbound request의 공개되지 않는 내부 계약 예시:
-
-```json
-{
-  "messages": [
-    {
-      "role": "system",
-      "content": "합금계 제목 한 개만 생성하도록 제한하는 system prompt"
-    },
-    {
-      "role": "user",
-      "content": "{\"alloyType\":\"aluminum\",\"inputTemplate\":\"alsi_dendritic\",\"parameters\":[{\"inputName\":\"AB1\",\"parameterLabel\":\"Alloy element\",\"value\":\"AL\"},{\"inputName\":\"WF2\",\"parameterLabel\":\"Weight fraction\",\"value\":\"3.0D-2\"}]}"
-    }
-  ],
-  "temperature": 0.0,
-  "max_tokens": 48,
-  "stop": ["\n"],
-  "stream": false
-}
-```
-
-허용하는 최소 LLM response 예시:
-
-```json
-{
-  "choices": [
-    {
-      "message": {
-        "content": "Al-3wt%Si"
-      }
-    }
-  ]
-}
-```
-
-Response `502 Bad Gateway` - 제목 응답/비재시도 연동 계약 오류:
+자동 조성 오류 예시:
 
 ```json
 {
   "error": {
-    "code": "LLM_JOB_TITLE_GENERATION_FAILED",
-    "message": "LLM이 유효한 실행 작업 제목을 반환하지 않았습니다.",
-    "details": {}
-  }
-}
-```
-
-Response `503 Service Unavailable` - 제목 서비스 일시 장애:
-
-```json
-{
-  "error": {
-    "code": "LLM_JOB_TITLE_UNAVAILABLE",
-    "message": "자동 실행 작업 제목을 생성할 수 없습니다. 잠시 후 다시 시도해 주세요.",
-    "details": {}
+    "code": "VALIDATION_ERROR",
+    "message": "조성 파라미터로 자동 제목을 확정할 수 없습니다. 조성을 확인하거나 수동 제목으로 제출해 주세요.",
+    "details": {
+      "source": "automatic_job_title",
+      "field": "WF2",
+      "reason": "mass_fraction_required"
+    }
   }
 }
 ```
 
 클라이언트 재시도 규칙:
-- 제목 단계의 `503 LLM_JOB_TITLE_UNAVAILABLE`은 Lab create 이전 실패이므로 새 Job attempt가 없다. 제한된 backoff 후 사용자가 명시적으로 다시 요청할 수 있다.
-- `502 LLM_JOB_TITLE_GENERATION_FAILED`는 모델 출력 또는 proxy 계약/설정 오류이므로 같은 요청의 즉시 반복보다 운영 계약 점검이 우선이다.
-- 제목 생성 뒤 `409 CONFLICT`는 최신 simulation detail을 다시 조회한 뒤 사용자가 재제출한다.
-- 제목이 성공한 뒤 Lab submit에서 발생한 `502 UPSTREAM_LAB_ERROR`는 로컬 reconciliation attempt가 남을 수 있으므로 자동 제목 단계 오류와 구분하고 blind retry하지 않는다.
+- 자동 제목 `422`는 표시된 조성·버전을 확인하거나 수동 제목으로 제출한다. `409`는 최신 simulation detail과 작업 목록을 조회한 후 재제출한다.
+- 제목 기본값 조회 실패는 Job 생성 이전의 실패다. Lab template 상세의 `SIMULATION_INPUT_TEMPLATE_NOT_FOUND`(`404`), `UPSTREAM_LAB_ERROR`/`UPSTREAM_LAB_CONTRACT_ERROR`(`502`), `LAB_SIMULATION_INPUT_TEMPLATE_UNAVAILABLE`(`503`) 계약을 따른다.
+- Lab submit의 `502 UPSTREAM_LAB_ERROR`는 로컬 reconciliation attempt가 남을 수 있으므로 자동 재전송하지 않는다.
 
 Response `422 Unprocessable Entity`:
 

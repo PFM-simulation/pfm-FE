@@ -532,14 +532,19 @@ export async function replaceManualSimulationParameters(
   return normalizeSimulationDetail(response);
 }
 
-/** Confirms review of one exact AI-generated canonical parameter identity. */
+export interface ConfirmSimulationParameterReviewBody {
+  inputNames: string[];
+}
+
+/** Confirms exact canonical identities atomically; individual review uses one item. */
 export async function confirmSimulationParameterReview(
   simulationId: string,
-  inputName: string,
+  inputNames: string[],
 ): Promise<SimulationDetail> {
+  const body: ConfirmSimulationParameterReviewBody = { inputNames: [...new Set(inputNames)] };
   const response = await apiRequest<SimulationDetailResponseDto>(
-    `/api/v1/simulations/${encodePathSegment(simulationId)}/parameters/${encodePathSegment(inputName)}/review-confirmation`,
-    { method: 'PUT' },
+    `/api/v1/simulations/${encodePathSegment(simulationId)}/parameters/review-confirmation`,
+    { method: 'PUT', body: JSON.stringify(body) },
   );
 
   return normalizeSimulationDetail(response);

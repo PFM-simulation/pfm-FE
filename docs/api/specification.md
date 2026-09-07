@@ -664,15 +664,24 @@ UTF-8 `AA_PFM_input.TXT` 원문을 읽는다. 전체 upstream field/status/error
 
 #### AI 생성 parameter 검토 완료
 
-- Method/URL: `PUT /api/v1/simulations/{simulationId}/parameters/{inputName}/review-confirmation`
+- Method/URL: `PUT /api/v1/simulations/{simulationId}/parameters/review-confirmation`
 - 인증: PFM access token이 필요하며 소유 Simulation에만 접근한다.
-- Path: `simulationId`는 대상 Simulation UUID이고 `inputName`은 서버 응답의 대문자 canonical
-  identity를 변환 없이 사용한다. `inputName` 형식은 `^[A-Z_][A-Z0-9_]*$`다.
-- Body/query: 없다.
+- Path: `simulationId`는 대상 Simulation UUID다. Query는 없다.
+- JSON Body: `{ "inputNames": ["AB1", "AB2"] }`. 필수 non-null 문자열 배열이며 최소 1개다.
+  각 identity는 서버 응답의 exact uppercase canonical `^[A-Z_][A-Z0-9_]*$`를 변환 없이 사용한다.
+  중복은 최초 순서대로 제거하고 미정의 본문 필드는 보내지 않는다. 개별 확인도 길이 1 배열을 전송한다.
 - 성공: `200`과 전체 `SimulationResponseDto`를 반환한다. 대상이 `AI_GENERATED` 또는
   `REVIEW_REQUIRED`이면 `USER_CREATED`로 전환하며, 이미 `USER_CREATED`이면 쓰기 없이 같은
   성공 응답을 반환한다. Parameter 값, Simulation status, 실행 가능 여부는 이 동작으로
   변경하지 않는다.
+- 원자성: 모든 대상 검증 후 한 번에 반영한다. 하나라도 없으면 `404 SIMULATION_PARAMETER_NOT_FOUND`,
+  `UNCHANGED`이면 `409 PARAMETER_REVIEW_CONFIRMATION_NOT_ALLOWED`로 전체 실패하며 부분 성공을 적용하지 않는다.
+  동시 snapshot 변경은 `409 CONFLICT`다. 요청 대상 중 이미 `USER_CREATED`인 항목은 건너뛴다.
+  모든 항목이 이미 완료라면 updatedAt도 유지한다. 실제 전환 시 updatedAt을 갱신하고,
+  final snapshot은 같은 identity와 exact value가 일치하는 항목의 상태만 갱신한다.
+- UI: 개별, 전체, 섹션 컨펌 모두 같은 adapter를 호출한다. 전체는 current 서버 검토 대상 전체,
+  섹션은 현재 분류에 속한 검토 대상 전체(조건부 비노출 항목 포함)를 사용한다.
+  `AI_GENERATED|REVIEW_REQUIRED`만 대상이며 빈 대상과 처리 중 요청은 비활성화한다.
 - 프런트엔드 반영: 성공 응답의 Simulation parameter snapshot을 현재 workflow의 authoritative
   metadata로 교체한다. 사용자가 아직 저장하지 않은 editable value draft는 덮어쓰지 않는다.
 - 오류: `401`, `403`, `404`, `422`, `502`, `503`은 공통 error envelope로 정규화한다.
@@ -680,6 +689,11 @@ UTF-8 `AA_PFM_input.TXT` 원문을 읽는다. 전체 upstream field/status/error
   추정하지 않는다. 공통 오류 adapter는 `EMAIL_VERIFICATION_REQUIRED`를 permission,
   `SIMULATION_PARAMETER_NOT_FOUND`를 not-found,
   `PARAMETER_REVIEW_CONFIRMATION_NOT_ALLOWED`를 conflict category로 명시적으로 분류한다.
+- 본문 형식 오류는 FastAPI `detail[]` 형식의 `422`이며 loc은 `body.inputNames` 및 항목 index다.
+  오류 details의 inputName은 실패한 exact identity이며 상태 오류는 generationStatus도 포함한다.
+  확인 자체는 Worker/LLM/Lab 작업을 호출하지 않지만 선행 lazy migration은 외부 조회와
+  `422 VALIDATION_ERROR|LEGACY_PARAMETER_MIGRATION_FAILED`, `502 UPSTREAM_LAB_ERROR|UPSTREAM_LAB_CONTRACT_ERROR`,
+  `503 LAB_PARAMETER_DICTIONARY_UNAVAILABLE`를 발생시킬 수 있다.
 
 ### AA_PFM_input.txt 변환 adapter
 
