@@ -1,5 +1,7 @@
 'use client';
 
+import { createScalarBarAutoLayout, type VtkScalarBarLayoutHelper } from './vtkScalarBarLayout';
+
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -556,19 +558,6 @@ interface VtkScalarBarTickHelper {
   setTickStrings: (tickStrings: string[]) => void;
 }
 
-interface VtkScalarBarLayoutHelper {
-  getLastSize: () => [number, number];
-  createPolyDataForOneLabel: (text: string, position: number[], alignment: string[], orientation: string, offset: number[], results: unknown) => void;
-  getAxisTextStyle: () => Record<string, unknown>;
-  getBoxSizeByReference: () => [number, number];
-  getTickTextStyle: () => Record<string, unknown>;
-  recomputeBarSegments: (textSizes: unknown) => void;
-  setAxisTitlePixelOffset: (offset: number) => void;
-  setBoxPosition: (position: [number, number]) => void;
-  setTickLabelPixelOffset: (offset: number) => void;
-  setTopTitle: (topTitle: boolean) => void;
-  updateTextureAtlas: () => unknown;
-}
 
 interface VtkScalarBarActorInstance extends VtkPropInstance {
   getAxisTextStyle: () => Record<string, unknown>;
@@ -1102,46 +1091,6 @@ function applyScalarBarLayout(
   scalarBarActor.setBoxSize(scalarBarBox.size);
 }
 
-function createScalarBarAutoLayout(scalarBarActor: VtkScalarBarActorInstance) {
-  const configuredHelpers = new WeakSet<VtkScalarBarLayoutHelper>();
-  return (helper: VtkScalarBarLayoutHelper) => {
-    // Keep the title in VTK so screenshots and UI-hidden mode retain it.
-    // Vertical labels are exclusively the axis title; tick labels are horizontal.
-    if (!configuredHelpers.has(helper)) {
-      const drawLabel = helper.createPolyDataForOneLabel;
-      helper.createPolyDataForOneLabel = (text, position, alignment, orientation, offset, results) => {
-        if (orientation !== 'vertical') {
-          drawLabel(text, position, alignment, orientation, offset, results);
-          return;
-        }
-        const [left, bottom] = scalarBarActor.getBoxPosition();
-        const [width] = scalarBarActor.getBoxSize();
-        drawLabel(text, [left + width / 2, bottom, position[2]], ['middle', 'bottom'], 'horizontal', [0, 0], results);
-      };
-      configuredHelpers.add(helper);
-    }
-    Object.assign(helper.getAxisTextStyle(), scalarBarActor.getAxisTextStyle());
-    Object.assign(helper.getTickTextStyle(), scalarBarActor.getTickTextStyle());
-    helper.setTopTitle(false);
-    helper.setAxisTitlePixelOffset(scalarBarActor.getAxisTitlePixelOffset());
-    helper.setTickLabelPixelOffset(scalarBarActor.getTickLabelPixelOffset());
-    helper.setBoxPosition(scalarBarActor.getBoxPosition());
-
-    const boxSize = scalarBarActor.getBoxSize();
-    const helperBoxSize = helper.getBoxSizeByReference();
-    helperBoxSize[0] = boxSize[0];
-    helperBoxSize[1] = boxSize[1];
-
-    const textSizes = helper.updateTextureAtlas();
-    const viewportHeight = helper.getLastSize()[1];
-    const titleHeight = Number(helper.getAxisTextStyle().fontSize) || 14;
-    const titleSpace = viewportHeight > 0 ? Math.min(boxSize[1] / 3, 2 * (titleHeight + 8) / viewportHeight) : 0;
-    const [left, bottom] = scalarBarActor.getBoxPosition();
-    helper.setBoxPosition([left, bottom + titleSpace]);
-    helperBoxSize[1] = boxSize[1] - titleSpace;
-    helper.recomputeBarSegments(textSizes);
-  };
-}
 
 function configureScalarBarActor(
   scalarBarActor: VtkScalarBarActorInstance,

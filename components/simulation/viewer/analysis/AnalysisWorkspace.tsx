@@ -8,6 +8,8 @@ import type { AnalysisType, LegacyAnalysisType } from './analysisTypes';
 import type { AnalysisWorkspaceController } from './useAnalysisWorkspace';
 import { AnalysisControls } from './AnalysisControls';
 import { AnalysisResults } from './AnalysisResults';
+import { VtkToolHelpPreview } from '../VtkToolHelpPreview';
+import { ANALYSIS_HELP_STEPS } from './analysisHelp';
 import styles from './AnalysisWorkspace.module.css';
 
 /** Slot boundary retaining existing controls without duplicating their renderer or state. */
@@ -63,6 +65,8 @@ export function AnalysisWorkspace({ controller, model, children, onLegacyReset }
           <button type="button" className={styles.title} aria-expanded={!instance.collapsed} aria-controls={`${instance.id}-body`} title={`${tool.name} — ${instance.collapsed ? '펼치기' : '접기'}`} onClick={() => { controller.update(instance.id, { collapsed: !instance.collapsed }); controller.focus(instance.id); }}>
             {instance.collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}<tool.icon size={14} /><span>{tool.name}</span>
           </button>
+          <VtkToolHelpPreview helpLabel={`${tool.name} 도움말`} content={{ title: tool.name, description: tool.description,
+            steps: ANALYSIS_HELP_STEPS[instance.type], note: '전원 아이콘으로 분석을 켜고 끕니다. 눈 아이콘은 결과 표시만 바꾸며, 카드를 접어도 설정은 유지됩니다.' }} />
           <button type="button" className={styles.activation} aria-label={`${tool.name} 분석 활성화`} aria-pressed={instance.enabled}
             title={instance.enabled ? '활성 — 클릭하여 분석 끄기' : '비활성 — 클릭하여 분석 켜기'}
             onClick={() => controller.update(instance.id, { enabled: !instance.enabled })}><Power size={14} /></button>

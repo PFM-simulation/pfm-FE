@@ -28,13 +28,13 @@ export function createDefaultAnalysisConfig(model: VtkRectilinearPointCloud | nu
 }
 type Entry = Omit<AnalysisToolDefinition, 'createDefaultConfig'>;
 const entries: Entry[] = [
-  { type: 'colorMap', category: 'display', name: '컬러맵', description: '현재 화면 field의 색상 매핑을 조절합니다. 기본 화면의 공용 설정입니다.', icon: Palette, shortcut: true, legacy: 'colorMap', singleton: true },
+  { type: 'colorMap', category: 'display', name: '컬러맵', description: '현재 화면 field의 색상 매핑을 조절합니다. 기본 화면의 공용 설정입니다.', icon: Palette, legacy: 'colorMap', singleton: true },
   { type: 'range', category: 'display', name: '범위', description: '데이터를 제거하지 않고 기본 화면의 색상 범위만 조절합니다.', icon: SlidersHorizontal, legacy: 'range', singleton: true },
   { type: 'probe', category: 'display', name: '프로브', description: '카드를 선택하고 캔버스를 클릭하면 가장 가까운 데이터 위치의 좌표와 값을 읽습니다.', icon: Crosshair, shortcut: true },
   { type: 'slice', category: 'spatial', name: 'Slice', description: '지정 좌표에 가장 가까운 격자 평면의 단면을 추출합니다.', icon: Slice, shortcut: true },
   { type: 'threshold', category: 'spatial', name: 'Threshold', description: '지정한 field 값 범위에 해당하는 포인트/셀 중심만 추출합니다.', icon: Filter, shortcut: true },
   { type: 'contour', category: 'spatial', name: 'Contour / Iso-surface', description: '2D 등치선 또는 3D 등치면을 선형 보간해 생성합니다. 셀 데이터는 중심 간 보간입니다.', icon: Mountain, shortcut: true },
-  { type: 'profile', category: 'spatial', name: '프로파일', description: '기존 선분 샘플링·해상도·다중 계열 분석을 사용합니다. 캔버스 입력은 한 프로파일에서 수행합니다.', icon: ScanLine, legacy: 'profile', singleton: true },
+  { type: 'profile', category: 'spatial', name: '프로파일', description: '기존 선분 샘플링·해상도·다중 계열 분석을 사용합니다. 캔버스 입력은 한 프로파일에서 수행합니다.', icon: ScanLine, shortcut: true, legacy: 'profile', singleton: true },
   { type: 'histogram', category: 'quantitative', name: 'Histogram', description: 'field 값을 구간별 빈도로 집계합니다.', icon: ChartColumn },
   { type: 'statistics', category: 'quantitative', name: 'Statistics', description: '최솟값, 최댓값, 평균, 중앙값, 표준편차 및 사분위수를 계산합니다.', icon: Sigma },
   { type: 'integrate', category: 'quantitative', name: 'Integrate', description: '단순 합·평균과 격자 면적/체적 가중 적분을 구분합니다. 샘플링 데이터는 적분하지 않습니다.', icon: FunctionSquare },

@@ -290,7 +290,7 @@ VTK 분석 도구의 표현 계층은 [분석 workspace](analysis-workspace.md)�
 
 Probe 카드를 포커스하면 Desktop canvas의 crosshair와 hover 미리보기가 활성화된다. 클릭은 포커스한 Probe 인스턴스의 물리 좌표를 기록하고 각 카드가 선택한 field 값을 독립적으로 표시한다. 다른 카드의 좌표는 바꾸지 않으며 timestep 전환 시 저장 좌표에서 최근접 값을 다시 구한다. Mobile은 hover 없이 tap으로 지정한다.
 
-Desktop 시각화 canvas의 분석 바로가기는 카메라 조작 막대 아래에서 컬러맵·프로브·Slice·Threshold·Contour를 추가한다. 우측 패널은 단일 select 대신 검색/카테고리별 `+ 분석 추가`와 독립 카드 목록을 제공한다. 바로가기는 default 펼침·browser-local 저장 상태를 유지하며 Mobile에서는 기존 drawer의 메뉴로 추가한다. 도구·카드·Worker·정확도 범위는 [분석 workspace](analysis-workspace.md)를 따른다.
+Desktop 시각화 canvas의 분석 바로가기는 카메라 조작 막대 아래에서 프로브·Slice·Threshold·Contour·프로파일를 추가한다. 우측 패널은 단일 select 대신 검색/카테고리별 `+ 분석 추가`와 독립 카드 목록을 제공한다. 바로가기는 default 펼침·browser-local 저장 상태를 유지하며 Mobile에서는 기존 drawer의 메뉴로 추가한다. 도구·카드·Worker·정확도 범위는 [분석 workspace](analysis-workspace.md)를 따른다. 나머지 도구는 캔버스 바로가기에 표시하지 않고 사이드바에서 접근한다.
 
 Range 분석 도구는 scalar 범위 방식·수동 경계와 현재/캐시/적용 범위 정보만 표시한다. Camera의 2D lock 상태와 변경 action은 viewer toolbar가 단독 소유하며 Range 도구에서 반복하지 않는다.
 
