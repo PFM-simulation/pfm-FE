@@ -1117,7 +1117,7 @@ Response Fields:
 - assistant 메시지 저장과 같은 user message row의 `completed` 전환은 한 DB 트랜잭션에서 수행한다. 새 user message row를 만들지 않는다.
 - LLM 처리 또는 최종 저장이 실패하고 재시도 한도를 소진하면 같은 user message row와 outbox 작업을 한 트랜잭션에서 `failed`로 종결한다.
 - `pending -> completed|failed`만 허용하며 terminal message를 다시 pending으로 되돌리지 않는다.
-- 프런트엔드는 `GET /api/v1/chat-sessions/{sessionId}/messages`에서 DB에 저장된 상태를 조회하며 LLM proxy나 worker를 직접 폴링하지 않는다.
+- 프런트엔드는 `GET /api/v1/chat-sessions/{sessionId}/messages` 또는 채팅 WebSocket에서 DB에 저장된 상태를 조회하며 LLM proxy나 worker를 직접 폴링하지 않는다. `202` 응답과 WebSocket 메시지 event는 parameter 본문을 포함하지 않으므로, assistant 완료를 확인한 뒤 chat session의 `linkedSimulationId`로 `GET /api/v1/simulations/{simulationId}`를 다시 조회해 항목별 `generationStatus`를 받는다.
 - 같은 세션에 LLM 응답 처리 중인 사용자 메시지가 있으면 새 LLM 요청을 시작하지 않고 `409 CONFLICT` 를 반환한다. 단, 처리 중 상태가 10분 이상 지속된 메시지는 실패 상태로 정리하고 다음 요청을 허용한다.
 - 먼저 사용자 메시지를 저장한 뒤 LLM 응답 생성을 시도한다. assistant 응답 본문이 비어 있거나 응답 저장에 실패한 메시지는 이후 LLM 대화 이력에서 제외한다.
 - 세션에 연결된 시뮬레이션이 없으면 세션 제목 기준 `draft` 시뮬레이션을 생성한다.
@@ -1126,15 +1126,16 @@ Response Fields:
 - Proxy inbound 계약은 호환용 `userId`, `organizationId`를 선택적으로 허용하지만 API 서버는 identity-free subset인 `param`, `msg`, `conversationHistory`, `sessionId`, `chatSessionUuid`, `chatSessionTitle`, `duplicatePendingState` 일곱 필드만 전송한다. Proxy는 두 identity를 Worker에 전달하지 않으며 Worker check-param은 이 정확한 일곱 필드만 허용한다. `WorkbenchChatMessageService`는 `LlmProxyCheckParamRequestDto`로 요청을 생성하고 `AiChatGateway`는 외부 연동 직전 같은 DTO로 다시 투영한다. 내부 payload에 `userId`, `organizationId` 또는 다른 subset 외 필드가 섞이면 값은 폐기하고 필드명만 경고 로그로 남긴다.
 - 최신 사용자 메시지는 `msg`, 대화 세션은 `sessionId` 와 `chatSessionUuid` 로 전달하며, 대화 세션 제목은 worker 로깅용 `chatSessionTitle` 로 전달한다. `conversationHistory` 에는 최신 사용자 메시지를 제외한 과거 USER/ASSISTANT 메시지 중 `completed` 상태만 최근 5턴(최대 10개)까지 시간순으로 전달한다.
 - 현재 inbound 요청의 `X-Request-ID` 는 같은 값으로 LLM proxy에 전달한다. API 요청 컨텍스트에 요청 ID가 없는 내부 호출이면 API 서버가 별도 값을 만들지 않고 proxy가 계약대로 생성하게 둔다.
-- API DB는 `lab_parameter_dictionary_v2` persistence 계약을 유지하지만 Worker 요청 `param`은 수정된 wire 계약인 `lab_parameter_dictionary_v1`을 사용한다. 실제 legacy v1 저장값은 먼저 승인 artifact로 v2에 이관하며, 송신 adapter가 storage-only `_migrationAudit`을 제거하고 `contract`, `alloyType`, `inputTemplate`, `inputTemplateVersion`, `tdbFile`, `parameterDictionaryVersion`, `parameters`의 exact 7-field Worker DTO로 변환한다. 저장 snapshot에 `tdbFile`이 없으면 기존 Lab template-detail 연동으로 선택 template의 검증된 exact TDB 파일명을 조회한다. Lab dictionary/template 응답에서 optional `parameter_label`이 생략되면 API 서버는 표시 metadata만 `null`로 정규화해 Worker item의 필수 `parameterLabel` 필드를 명시한다. 항목은 `inputName`, nullable `parameterLabel`, `value`만 전달하고 배열 순서와 `string|null` literal을 보존한다.
+- API DB는 `lab_parameter_dictionary_v2` persistence 계약을 유지하지만 Worker 요청 `param`은 수정된 wire 계약인 `lab_parameter_dictionary_v1`을 사용한다. 실제 legacy v1 저장값은 먼저 승인 artifact로 v2에 이관하며, 송신 adapter가 storage-only `_migrationAudit`과 `_parameterGenerationStatuses`를 제거하고 `contract`, `alloyType`, `inputTemplate`, `inputTemplateVersion`, `tdbFile`, `parameterDictionaryVersion`, `parameters`의 exact 7-field Worker DTO로 변환한다. 저장 snapshot에 `tdbFile`이 없으면 기존 Lab template-detail 연동으로 선택 template의 검증된 exact TDB 파일명을 조회한다. Lab dictionary/template response의 `parameter_label`은 required nullable key로 검증하며 Worker item의 필수 `parameterLabel`로 변환한다. 항목은 `inputName`, nullable `parameterLabel`, `value`만 전달하고 배열 순서와 `string|null` literal을 보존한다.
 - 세션에 레거시 `DUPLICATE_CONFIRMATION` pending action 이 있으면 저장된 원본 JSON 을 다음 proxy 요청 body 의 `duplicatePendingState` 필드로 첨부할 수 있다. 최신 worker public 응답은 새 duplicate pending state 를 반환하지 않는다.
 - LLM proxy/worker 최신 public 정상 응답은 `canRun:boolean`, `parameter:object|null`, `missingFields:array<string>`, `llmResponse:string` 네 필드로 고정된다. 필드 누락·추가 또는 타입 오류가 있는 HTTP 200 응답은 값을 보정하지 않고 `invalid_response_contract` 외부 연동 실패로 격리해 시뮬레이션 초안을 갱신하지 않는다.
 - `llmResponse` 는 assistant 메시지 본문으로 저장한다. 신규 외부 응답에서는 `llm_msg`, `message`, `response` 같은 제거된 메시지 필드를 읽지 않는다.
 - `parameter` 는 시뮬레이션 parameter cache 저장 대상이다. `parameter` 가 `null` 이거나 빈 객체이면 초안을 덮어쓰지 않는다.
 - `parameter.contract="lab_parameter_dictionary_v1"`인 Worker canonical 응답은 위 exact 7-field wire snapshot이며, API adapter는 item/value를 바꾸지 않고 contract만 storage `lab_parameter_dictionary_v2`로 변환해 저장한다. Worker가 반환한 안전한 `tdbFile`도 v2 snapshot에 보존하며 이후 Lab preview/실행 payload의 기본 `tdb_file`로 사용한다. 실행 요청이 별도 `tdbFile`을 지정하면 해당 값이 우선한다.
-- canonical 후보는 `PFM_LOCAL_PARAMETER_VALIDATION_ENABLED`와 무관하게 root/item shape, family/case, SHA-256 형식, 안전한 `tdbFile`, identity 중복, runtime literal 안전성을 검증한다. 내부 `_legacyMigrationRequestFingerprint`, `_migrationAudit`, unknown contract, canonical·legacy 혼합은 `422 VALIDATION_ERROR`이며 zero-write다. API 서버는 current identity 개수나 최신 Lab version을 하드코딩하지 않으며 Lab 제출 경계가 최종 검증한다.
-- canonical 응답은 `canRun=true`이고 `missingFields=[]`일 때만 `ready`, `isExecutable=true`로 parameter/final snapshot과 preview를 함께 저장한다. false이거나 누락 목록이 있으면 `draft`, `isExecutable=false`로 저장하고 final/preview를 제거하며 `missingFields`를 영속화한다. false인데 목록이 비면 내부 `llmValidation`을 사용한다.
-- Worker wire를 v2 persistence 형태로 정규화한 뒤 저장된 공개 canonical snapshot과 동일한 `parameter`를 `canRun=false`, `missingFields=[]`로 echo하면 `unchanged_parameter_echo` no-op으로 기존 ready/final/preview를 유지한다. 이 no-op은 canonical에만 적용하며 구 `parameterName+occurrence` 응답은 저장하지 않는다.
+- canonical 후보는 `PFM_LOCAL_PARAMETER_VALIDATION_ENABLED`와 무관하게 root/item shape, family/case, SHA-256 형식, 안전한 `tdbFile`, identity 중복, runtime literal 안전성을 검증한다. 내부 `_legacyMigrationRequestFingerprint`, `_migrationAudit`, `_parameterGenerationStatuses`, unknown contract, canonical·legacy 혼합은 `422 VALIDATION_ERROR`이며 zero-write다. API 서버는 current identity 개수나 최신 Lab version을 하드코딩하지 않으며 Lab 제출 경계가 최종 검증한다.
+- canonical 응답은 `canRun=true`이고 `missingFields=[]`일 때만 `ready`, `isExecutable=true`로 parameter/final snapshot과 preview를 함께 저장한다. false이거나 누락 목록이 있으면 `draft`, `isExecutable=false`로 저장하고 final/preview를 제거하며 `missingFields`를 영속화한다. false인데 목록이 비면 내부 `llmValidation`을 사용한다. 저장 전 이전 snapshot과 같은 `inputName`의 exact `value`를 비교해 동일 값은 `UNCHANGED`, 신규·변경 값은 `AI_GENERATED`로 root `_parameterGenerationStatuses`에 기록한다. `parameterLabel`과 배열 순서는 변경 판정에 사용하지 않는다.
+- Worker public 응답에는 항목별 검토 필요 identity가 없으므로 현재 API 서버는 `REVIEW_REQUIRED`를 추정하지 않는다. 추후 외부 계약이 해당 identity를 명시하기 전까지 모든 신규·변경 LLM 값은 `AI_GENERATED`로 fallback한다.
+- Worker wire를 v2 persistence 형태로 정규화한 뒤 저장된 공개 canonical snapshot과 동일한 `parameter`를 `canRun=false`, `missingFields=[]`로 echo하면 `unchanged_parameter_echo`로 기존 parameter 값과 ready/final/preview를 유지하고 generation status map만 `UNCHANGED`로 저장한다. 이 비교와 응답 동일성 판정에서는 storage-only map을 제외한다. 이 처리는 canonical에만 적용하며 구 `parameterName+occurrence` 응답은 저장하지 않는다.
 - legacy `SimulationParameter` flat shape는 먼저 nested typed 구조로 정규화하고 로컬 typed missing 계산과 설정된 `SimulationPayloadPreprocessor`를 적용한다. 명시적 `alloySystem`이 없어 composition에서 표시값을 만들 때는 solvent와 모든 solute 원소 identifier를 저장 순서와 표기 그대로 연결하며 앞의 두 원소만 남기거나 Title Case로 축약하지 않는다. 이어 현재 dictionary와 선택된 reference template으로 canonical snapshot을 만든 뒤, LLM 결과와 함께 최초 row 기준 full-snapshot CAS 한 번으로 저장한다. 저장된 case가 없거나 알 수 없으면 고정 reference `alsi_dendritic`을 사용한다. 변환 실패 시 simulation row는 갱신하지 않는다.
 - 최신 worker 응답에서는 `task_type`, `validation_status`, `backend_action`, `duplicate_pending_state` 를 public JSON 으로 받지 않는다. API 서버는 신규 LLM proxy 응답에서 제거된 metadata 를 해석하거나 새 pending action 으로 복원하지 않는다.
 - proxy가 HTTP `200`으로 반환하는 worker 연결 실패 fallback(`canRun=false`, `parameter=<요청 param>`, `missingFields=[]`, `llmResponse="worker 서버 연결 실패"`)은 정상 파라미터 응답과 분리한다. 이 응답의 `parameter` 는 시뮬레이션 cache 저장 후보로 사용하지 않으며 기존 초안, 실행 가능 상태와 status를 유지한다.
@@ -1350,7 +1351,7 @@ Response Fields:
 - `parameters[].inputName`: 대문자 canonical identity
 - `parameters[].actualInputName`: 최신 maker 분석 source에서 보존한 실제 대소문자 철자. create/update identity가 아니다.
 - `parameters[].parameterLabel`: nullable 표시 metadata. identity가 아니다.
-- `parameters[].readerContract`, `observations`: Lab reader metadata. 자유 형식 nested metadata key는 Lab snake_case를 보존하므로 observation에는 maker 1.3.0의 `effective_input_name`과 occurrence별 optional `source_input_name`이 포함될 수 있다.
+- `parameters[].readerContract`, `observations`: Lab reader metadata. 문서에 명시된 exact nested field를 Lab snake_case로 보존하며 observation의 `effective_input_name`과 occurrence의 `source_input_name`만 optional nullable key다.
 - `unresolvedLabels`: `parameterLabel=null`인 canonical identity 목록
 - `summary.parameter_count`: `parameters`와 `requestPayload.parameters`의 항목 수. 예시 source에서는 `260`이지만 source assignment와 길이 제어값에 따라 달라지며 계약 상수가 아니다.
 - `requestPayload.parameterDictionaryVersion`: 최상위 `dictionaryVersion`과 같은 값
@@ -1358,8 +1359,9 @@ Response Fields:
 
 현재 구현 규칙:
 - `inputName`이 프론트, API 저장과 Lab outbound의 유일한 identity다. `parameterName+occurrence`는 legacy migration artifact 내부에서만 사용한다.
-- API 서버는 root와 필수 nested field, version, count, uppercase identity 중복, `actual_input_name.upper() == input_name`, nullable label과 초기 `value=null` 불변식을 검증한다. Dictionary definition의 `actual_input_name`은 nullable이고 request skeleton의 `actual_input_name`은 필수이며, definition에 값이 있으면 exact 철자도 같아야 한다. definition과 request skeleton의 optional `parameter_label`은 생략할 수 있지만 그 밖의 미정의 field는 허용하지 않는다.
-- 생략된 `parameter_label`은 `null`로 정규화한다. `summary.parameter_count == parameters.length == requestPayload.parameters.length`이고 두 parameter 배열의 inputName과 정규화된 label 순서가 같아야 한다.
+- API 서버는 root뿐 아니라 `generated_by`, `runtime_contract`, `sources`, definition의 `reader_contract`/`observations`/`occurrences`, `array_groups`, `summary`의 exact field와 primitive type을 검증한다. SHA-256 source 참조, occurrence count, 배열 길이와 summary count가 어긋나거나 미정의 field가 있으면 `502 UPSTREAM_LAB_CONTRACT_ERROR`다.
+- Dictionary definition과 response의 request skeleton은 `actual_input_name`과 required nullable `parameter_label` key를 모두 가져야 한다. 두 이름의 대소문자 identity, exact 철자, parameter 순서, 초기 `value=null`을 검증하며 key 누락을 `null`로 추정하지 않는다.
+- `summary.parameter_count == parameters.length == requestPayload.parameters.length`이고 resolved/unresolved label 수와 array group 수도 실제 배열과 일치해야 한다.
 - Indexed `readerContract`는 내부 `runtime_family`, `index`, `length_parameter`, `minimum_index`, `storage_maximum`, `parser_index_maximum`의 family 일관성을 검증한다. `AB`/`WF`의 유효 길이는 `NABT`, phase 계열 family의 유효 길이는 `NPHAT`가 결정하며 현재 parameter 개수나 관측된 최대 suffix를 고정하지 않는다.
 - 신규 PUT과 실행 직전 stale-version 조정은 exact skeleton identity 외에도 live indexed reader family가 허용하고 같은 snapshot의 길이 제어값 안에 있는 identity를 받는다. 동적 identity의 `parameterLabel`은 과거 이름이나 인접 label에서 추정하지 않고 `null`로 둔다.
 - Lab snake_case 응답은 API 서버 응답에서 camelCase로 변환된다. `actualInputName`은 React key가 아닌 runtime 철자 metadata지만 copy-ready 응답, 수동 PUT, 저장 snapshot과 Lab simulation 생성 payload에서는 반드시 보존한다. 기존 저장 snapshot과 Worker 응답에 필드가 없으면 실행 직전 current dictionary reconcile이 exact 값을 보강하고 Worker wire payload에서는 제외한다.
@@ -2210,13 +2212,15 @@ Response `200 OK`:
         "inputName": "AB1",
         "actualInputName": "AB1",
         "parameterLabel": "Alloy element",
-        "value": "AL"
+        "value": "AL",
+        "generationStatus": "AI_GENERATED"
       },
       {
         "inputName": "AB2",
         "actualInputName": "AB2",
         "parameterLabel": "Alloy element",
-        "value": null
+        "value": null,
+        "generationStatus": "UNCHANGED"
       }
     ]
   },
@@ -2237,7 +2241,8 @@ Response Fields:
 - `alloySystem`: 합금계. canonical dictionary 저장에서는 `aluminum` 또는 `ndfeb`
 - `composition`: 조성 정보 객체
 - `parameters`: 세부 파라미터 객체. 수동 PUT 또는 검증된 LLM 응답의 canonical 저장에서는 `contract`, `alloyType`, `inputTemplate`, nullable `inputTemplateVersion`, `parameterDictionaryVersion`, `parameters[]` snapshot
-- `parameters.parameters[]`: canonical 항목 목록. 신규 수동 PUT으로 저장한 항목은 required `inputName`, required exact `actualInputName`, required nullable `parameterLabel`, required nullable `value` 네 필드를 포함한다. 과거 Worker/legacy snapshot에서 `actualInputName`이 없으면 수동 PUT 전에 current dictionary 응답으로 보강해야 하며 `inputName`에서 임의 생성하지 않는다.
+- `parameters.parameters[]`: canonical 항목 목록. Public simulation 응답은 required `inputName`, 하위 호환상 생략될 수 있는 exact `actualInputName`, required nullable `parameterLabel`, required nullable `value`, required `generationStatus`를 포함한다. 과거 Worker/legacy snapshot에서 `actualInputName`이 없으면 수동 PUT 전에 current dictionary 응답으로 보강해야 하며 `inputName`에서 임의 생성하지 않는다.
+- `parameters.parameters[].generationStatus`: `REVIEW_REQUIRED`, `AI_GENERATED`, `UNCHANGED`, `USER_CREATED` 중 하나. DB root의 `_parameterGenerationStatuses`를 항목별로 투영한 공개 표시 metadata이며 identity나 실행 가능성 판정에 사용하지 않는다.
 - `isExecutable`: 실행 가능 여부
 - `missingFields`: 누락 필드 목록
 - `warnings`: 레거시 typed 파라미터 전처리 경고 목록. canonical dictionary 계약에서는 빈 배열
@@ -2245,10 +2250,11 @@ Response Fields:
 - `updatedAt`: 마지막 수정 시각
 
 현재 구현 규칙:
-- 상세 GET은 저장된 legacy typed/raw/alias snapshot을 발견하면 access-triggered lazy migration을 실행한다. 현재 dictionary skeleton을 조회해 `parameters_json`, 필요한 `final_parameters_json`, preview를 full-snapshot CAS로 함께 저장한 뒤 canonical 응답을 반환한다.
-- 이미 최신 canonical snapshot이면 외부 조회와 DB write를 수행하지 않는다. 초기 canonical revision에 `inputTemplateVersion` 키만 없으면 외부 조회 없이 `null`을 보완해 저장한다.
+- 상세 GET은 저장된 legacy typed/raw/alias snapshot 또는 generation status가 누락된 canonical snapshot을 발견하면 access-triggered lazy migration을 실행한다. `parameters_json`, 필요한 `final_parameters_json`, preview를 full-snapshot CAS로 함께 저장한 뒤 canonical 응답을 반환한다. 생성 주체를 알 수 없는 과거 항목은 `USER_CREATED`로 보강한다.
+- 이미 최신 canonical snapshot이고 모든 identity의 generation status가 있으면 외부 조회와 DB write를 수행하지 않는다. 초기 canonical revision에 `inputTemplateVersion` 키나 generation status만 없으면 외부 조회 없이 각각 `null`, `USER_CREATED`를 보완해 저장한다.
+- `_parameterGenerationStatuses`는 storage-only root field로서 응답에 그대로 노출하지 않으며, 응답 factory가 각 항목의 `generationStatus`로 투영한다. Worker/Lab 요청과 job parameter/final snapshot에도 내부 map을 복사하지 않는다.
 - `parameters_json` 또는 `final_parameters_json`의 `inputTemplate`/`input_template`, 또는 과거 `simulation_type`/`alloy_system` 값이 현재 공식 case이면 해당 template을 사용한다. case가 없거나 알 수 없으면 제목, alloy family 또는 값 모양으로 비슷한 case를 찾지 않고 고정 reference `alsi_dendritic`을 사용한다.
-- `queued`/`running` row이면 실행 snapshot 보호를 위해 `409 LEGACY_PARAMETER_MIGRATION_BLOCKED`이며 zero-write다.
+- `queued`/`running` row도 자동 이관할 수 있다. 이관은 부모의 현재 snapshot만 바꾸고 기존 Job의 불변 실행 snapshot과 부모 lifecycle 상태를 보존한다.
 - 동시 변경은 full-snapshot CAS로 보호한다. 다른 요청이 canonical row를 먼저 저장했으면 최신 row로 수렴하고, 여전히 migration이 필요한 다른 revision이면 `409 LEGACY_PARAMETER_MIGRATION_CONFLICT`다.
 
 Status Code:
@@ -2256,7 +2262,7 @@ Status Code:
 - `401`: 인증 실패
 - `403`: 접근 권한 없음
 - `404`: 시뮬레이션 없음
-- `409`: 실행 중 row 또는 동시 변경으로 자동 이관 불가
+- `409`: 동시 변경으로 자동 이관 불가
 - `422`: legacy 값 mapping·조성·phase·literal 검증 실패
 - `502`: Lab dictionary 응답 계약 오류
 - `503`: 자동 이관에 필요한 Lab dictionary 조회 일시 실패
@@ -2265,7 +2271,6 @@ Error:
 - `UNAUTHORIZED`: 인증 실패
 - `FORBIDDEN`: 접근 권한 없음
 - `NOT_FOUND`: 시뮬레이션 없음
-- `LEGACY_PARAMETER_MIGRATION_BLOCKED`: `queued`/`running` snapshot 변경 차단
 - `LEGACY_PARAMETER_MIGRATION_CONFLICT`: 동시 writer와의 full-snapshot CAS 충돌
 
 ## PUT /api/v1/simulations/{simulationId}/parameters
@@ -2330,7 +2335,7 @@ Request Fields:
 클라이언트 작성 규칙:
 - `GET /api/v1/simulation-input-templates/{inputTemplate}`, `GET /api/v1/simulation-parameter-dictionary`, `POST /api/v1/simulation-input-payloads` 또는 `GET /api/v1/jobs/{jobId}/input-payload` 재사용 응답에서 받은 각 항목의 `inputName`, `actualInputName`, `parameterLabel`을 편집 state에 함께 보존한다.
 - 사용자가 수정하는 필드는 `value`다. `inputName`은 React row key로 사용할 canonical identity이고 `actualInputName`은 Lab runtime 대입용 exact 철자이므로 둘 중 하나를 다른 하나로 재생성하거나 대소문자를 정규화하지 않는다.
-- 요청 최상위와 각 `parameters[]` 항목은 strict/exact shape다. 위에 정의되지 않은 필드를 추가하면 `422`다.
+- 요청 최상위와 각 `parameters[]` 항목은 strict/exact shape다. `generationStatus`와 `_parameterGenerationStatuses`를 포함해 위에 정의되지 않은 필드를 추가하면 `422`다. 생성 상태는 클라이언트 입력이 아니라 서버가 이전 저장값과 비교해 결정한다.
 - DB의 과거 v2 snapshot에서 `actualInputName`이 없을 수 있다는 하위 호환 규칙은 저장 데이터 migration에만 적용된다. 신규 수동 PUT request에서 `actualInputName`은 항상 필수다.
 
 공식 case:
@@ -2350,21 +2355,23 @@ Request Fields:
 - 예를 들어 `BB`, `1.0D-3`, `.TRUE.`, `'LIQUID:L'`은 프론트가 runtime이 요구하는 형태 그대로 문자열로 보낸다. API 서버는 `B`를 `BB`로 바꾸지 않는다.
 - 일반 전체 교체도 저장 전에 current Lab parameter dictionary를 조회한다. 요청의 `parameterDictionaryVersion`, 모든 `inputName`과 각 `actualInputName`의 exact runtime 철자를 current 응답과 대조하며 stale version, unknown identity 또는 actual 철자 불일치는 `422`다. 이 조회는 legacy lazy migration이 있을 때만 수행되는 것이 아니다.
 - `parameterLabel`은 표시 metadata이므로 요청 값을 identity로 신뢰하지 않는다. 저장 및 성공 응답에는 current dictionary와 indexed identity 규칙으로 다시 결정한 label을 넣는다.
+- 서버는 같은 `inputName`의 기존 exact `value`와 요청 `value`만 비교한다. 동일하면 `UNCHANGED`, 신규 또는 변경이면 `USER_CREATED`를 storage-only `_parameterGenerationStatuses`에 기록하고 성공 응답의 각 항목에는 같은 값을 `generationStatus`로 반환한다. 배열 순서와 `parameterLabel` 변화는 값 변경으로 보지 않는다.
 - 로컬에서는 두 version의 SHA-256 형식, case family, 중복 identity와 literal 안전성도 검사한다. Lab은 이후 job 생성 요청마다 canonical JSON dictionary/template를 다시 읽어 실행 시점 계약을 최종 검증한다.
-- 유효한 저장은 기존 부모 상태가 `completed` 또는 `failed`여도 `parameters.contract="lab_parameter_dictionary_v2"`, `status="ready"`, `isExecutable=true`, `missingFields=[]`로 갱신하고 같은 내용의 Lab request preview를 저장한다. 이후 생성하는 Job은 이 새 parameter revision을 자신의 불변 `parameterSnapshot`/`finalParameterSnapshot`과 Lab 제출 payload에 사용한다.
+- 유효한 저장은 `parameters.contract="lab_parameter_dictionary_v2"`, `isExecutable=true`, `missingFields=[]`로 갱신하고 같은 내용의 Lab request preview를 저장한다. 기존 부모가 `running`이면 그 상태를 보존하고, `completed` 또는 `failed`를 포함한 나머지 상태는 `ready`로 바꾼다. 이후 생성하는 Job은 이 새 parameter revision을 자신의 불변 `parameterSnapshot`/`finalParameterSnapshot`과 Lab 제출 payload에 사용한다.
 - 수동 시뮬레이션은 대화 세션 귀속이 필수다. 정상적인 `POST /simulations` 생성 경로는 `chatSessionId`가 없어도 빈 세션을 자동 생성한다.
 - 신규 수동 요청과 canonical snapshot은 `SimulationPayloadPreprocessor`를 호출하지 않는다. 따라서 요청의 runtime literal과 identity는 자동 보정되지 않고 `warnings`는 빈 배열이다. 단, 아래 lazy migration은 저장된 구 phase 별칭과 typed 필드를 명시된 호환 규칙으로만 변환한다.
-- 부모 Simulation 상태만으로 저장을 제한하지 않는다. 같은 Simulation의 하위 Job 중 `running` 상태가 하나라도 있을 때만 저장을 차단한다. `submitted`, `pending`, `completed`, `failed`, `cancelled` Job은 수동 파라미터 수정 차단 조건이 아니며, 기존 Job의 제출 시점 snapshot은 변경하지 않는다.
+- 부모 Simulation 상태와 하위 Job 상태로 저장을 제한하지 않는다. `submitted`, `pending`, `running`, `completed`, `failed`, `cancelled` Job이 있어도 현재 파라미터를 수정할 수 있으며, 기존 Job의 제출 시점 snapshot은 변경하지 않는다.
 - 구조화 HTTP/업스트림 오류 로그에는 `parameters[].value`, input preview 원문과 Lab 검증 오류의 `input`/`actual` runtime literal을 기록하지 않는다.
 
 ### 저장 legacy 파라미터의 access-triggered lazy migration
 
-별도 DB bulk update, startup backfill, 스키마 migration 또는 migration endpoint는 만들지 않는다. `lab_parameter_dictionary_v1` 저장 envelope만 승인된 143개 exact `(parameterName, occurrence) -> inputName` artifact로 `lab_parameter_dictionary_v2`에 변환한다. 일반 조회는 Lab을 호출하지 않으며, 실행 직전에만 current dictionary version과 identity를 재확인한다. 저장 JSON, omission, transaction, 실패와 rollback의 권위 있는 명세는 [Simulation parameter lazy migration](../database/simulation_parameter_lazy_migration.md)이다.
+별도 DB bulk update, startup backfill, 스키마 migration 또는 migration endpoint는 만들지 않는다. `lab_parameter_dictionary_v1` 저장 envelope은 승인된 143개 exact `(parameterName, occurrence) -> inputName` artifact로 `lab_parameter_dictionary_v2`에 변환한다. 이전 v2는 승인 artifact로 최신 version까지 올리고, 최신 v2라도 `_parameterGenerationStatuses`가 없거나 일부 identity가 누락되면 해당 과거 항목을 `USER_CREATED`로 보강한다. 일반 조회는 Lab을 호출하지 않으며, 실행 직전에만 current dictionary version과 identity를 재확인한다. 저장 JSON, omission, transaction, 실패와 rollback의 권위 있는 명세는 [Simulation parameter lazy migration](../database/simulation_parameter_lazy_migration.md)이다.
 
 다음 API/내부 사용 경계가 실제 legacy 파라미터를 읽으려 할 때 현재 계약으로 변환하고 같은 `simulations` row에 먼저 저장한다.
 
 - `GET /api/v1/simulations/{simulationId}` 상세 조회
 - `GET /api/v1/simulations/{simulationId}/input-preview`
+- `PUT /api/v1/simulations/{simulationId}/parameters/review-confirmation`의 확인 전 current/final snapshot
 - `PATCH /api/v1/simulations/{simulationId}`의 기존 row와 legacy `parameters` 요청
 - `POST /api/v1/chat-sessions/{sessionId}/messages`에서 연결 초안을 LLM 요청에 사용하거나 legacy Worker 응답을 저장하는 시점
 - `POST /api/v1/simulations/{simulationId}/jobs`에서 부모 snapshot을 검증·제출하는 시점
@@ -2439,7 +2446,7 @@ Request Fields:
 5. `simulation_type`과 `composition_json`은 canonical snapshot에 통합되므로 `NULL`, `alloy_system`은 `aluminum` 또는 `ndfeb` family로 저장한다. 기존 status와 `is_executable`은 구조 변환만으로 새로 추론하지 않고 보존하며, 실행 불가능 row의 과거 preview cache는 제거한다.
 6. 변환 결과와 preview는 최초 조회 snapshot을 기대값으로 하는 full-snapshot CAS 한 번으로 저장한다. 일부 값만 옮기는 부분 성공은 없다.
 7. 이미 최신이면 외부 조회와 write가 없다. 초기 canonical revision에서 nullable `inputTemplateVersion` 키가 누락되었거나 canonical 본문 옆에 `simulation_type`/`composition_json`/과거 alloy 표기가 남은 경우, 실행 가능한 row의 final만 누락된 경우에는 Lab 조회 없이 최신 컬럼 상태로 정리한다.
-8. `queued`/`running` row는 job revision 보호를 위해 외부 조회 전 `409 LEGACY_PARAMETER_MIGRATION_BLOCKED`로 차단한다. 활성 job, 동시 변경 또는 CAS 충돌도 원본을 덮어쓰지 않는다.
+8. `queued`/`running` row도 자동 이관한다. 부모의 lifecycle 상태와 기존 Job snapshot은 보존하고, 동시 변경 또는 CAS 충돌이면 원본을 덮어쓰지 않는다.
 9. dictionary 조회 실패, 응답 계약 오류, unknown non-null legacy 필드, identity/alias/phase/composition/literal 충돌은 모두 zero-write다. HTTP 오류는 원인에 따라 `422`, `502`, `503`을 유지한다.
 
 ### 이전 PUT request-aware migration 설계 기록
@@ -2504,9 +2511,9 @@ Request Fields:
 
 Lazy migration에 필요한 live dictionary 조회가 일시적으로 실패하면 `503 LAB_PARAMETER_DICTIONARY_UNAVAILABLE`이며 기존 row를 유지한다. 조회가 성공하면 dictionary의 전체 `value:null` skeleton을 baseline으로 삼아 migration을 계속한다. template detail은 이 경로에서 호출하지 않는다.
 
-lazy migration 성공 snapshot에는 요청의 의미상 내용을 SHA-256으로 만든 optional 내부 metadata `_legacyMigrationRequestFingerprint`가 두 JSON 컬럼에 저장될 수 있다. 동일 PUT을 순차 재시도하면 외부 재조회와 DB write 없이 기존 성공 응답을 반환하고, 동시에 들어온 동일 PUT은 한 요청의 CAS가 성공한 뒤 다른 요청이 최신 row의 fingerprint를 확인해 같은 성공으로 수렴한다. 이 metadata는 구현 세부사항이므로 simulation API 응답, preview/Lab payload와 `simulation_jobs`의 parameter/final snapshot에는 노출하거나 복사하지 않는다.
+lazy migration 성공 snapshot에는 요청의 의미상 내용을 SHA-256으로 만든 optional 내부 metadata `_legacyMigrationRequestFingerprint`가 두 JSON 컬럼에 저장될 수 있다. 동일 PUT을 순차 재시도하면 외부 재조회와 DB write 없이 기존 성공 응답을 반환하고, 동시에 들어온 동일 PUT은 한 요청의 CAS가 성공한 뒤 다른 요청이 최신 row의 fingerprint를 확인해 같은 성공으로 수렴한다. 이 metadata와 `_parameterGenerationStatuses` root map은 구현 세부사항이므로 simulation API 응답, preview/Lab payload와 `simulation_jobs`의 parameter/final snapshot에는 그대로 노출하거나 복사하지 않는다. Simulation 응답에는 map 대신 항목별 `generationStatus`만 노출한다.
 
-수동 PUT, 레거시 PATCH와 LLM 반영처럼 시뮬레이션 전체를 다시 쓰는 경로는 서비스가 읽은 수정 가능한 전체 persisted snapshot을 기대값으로 전달한다. Repository는 부모 row를 `FOR UPDATE`로 다시 읽어 제목, 상태, typed/composition/parameter/final/missing/executable 값, preview, 실행 시각과 생성·수정 시각, 귀속 세션을 포함한 persisted 상태가 모두 같은지 확인한다. 수동 PUT은 부모 상태와 무관하게 하위 `running` Job이 없을 때만 허용하고, 기존 레거시/LLM/title PATCH writer는 기존 계약대로 `queued`/`running` 부모 상태와 `submitted`/`pending`/`running` 활성 Job을 금지한다. 하나라도 조건이 바뀌면 `409 CONFLICT`이며 계산된 값을 덮어쓰지 않는다. MySQL이 동일 값 UPDATE를 `rowcount=0`으로 보고해도 잠근 snapshot과 조건이 이미 일치했다면 정상 no-op 성공으로 처리한다. 대화 세션 제목 동기화와 preview 저장은 담당 컬럼만 갱신하는 partial writer를 사용하고, preview partial writer는 같은 전체 snapshot precondition을 적용한다.
+수동 PUT, 레거시 PATCH와 LLM 반영처럼 시뮬레이션 전체를 다시 쓰는 경로는 서비스가 읽은 수정 가능한 전체 persisted snapshot을 기대값으로 전달한다. Repository는 부모 row를 `FOR UPDATE`로 다시 읽어 제목, 상태, typed/composition/parameter/final/missing/executable 값, preview, 실행 시각과 생성·수정 시각, 귀속 세션을 포함한 persisted 상태가 모두 같은지 확인한다. 부모 lifecycle과 하위 Job 상태는 수정 차단 조건이 아니며, 기존 부모가 `running`이면 파라미터 반영 뒤에도 그 상태를 보존한다. persisted snapshot이 바뀌면 `409 CONFLICT`이며 계산된 값을 덮어쓰지 않는다. MySQL이 동일 값 UPDATE를 `rowcount=0`으로 보고해도 잠근 snapshot이 이미 일치했다면 정상 no-op 성공으로 처리한다. 대화 세션 제목 동기화와 preview 저장은 담당 컬럼만 갱신하는 partial writer를 사용하고, preview partial writer는 같은 전체 snapshot precondition을 적용한다.
 
 Response `200 OK`:
 
@@ -2530,19 +2537,22 @@ Response `200 OK`:
         "inputName": "NABT",
         "actualInputName": "nABT",
         "parameterLabel": "Number of alloy elements",
-        "value": "2"
+        "value": "2",
+        "generationStatus": "UNCHANGED"
       },
       {
         "inputName": "AB1",
         "actualInputName": "AB1",
         "parameterLabel": "Alloy element",
-        "value": "AL"
+        "value": "AL",
+        "generationStatus": "USER_CREATED"
       },
       {
         "inputName": "AB2",
         "actualInputName": "AB2",
         "parameterLabel": "Alloy element",
-        "value": null
+        "value": null,
+        "generationStatus": "UNCHANGED"
       }
     ]
   },
@@ -2573,6 +2583,7 @@ Response Fields:
 - `parameters.parameters[].actualInputName` (`string`, required): 저장 시 current dictionary로 확인한 exact runtime 철자
 - `parameters.parameters[].parameterLabel` (`string|null`, required): current dictionary와 indexed identity 규칙으로 다시 결정한 nullable 표시 metadata
 - `parameters.parameters[].value` (`string|null`, required): 요청에서 보낸 exact runtime literal 또는 `null`
+- `parameters.parameters[].generationStatus` (`string`, required): 기존 exact 값과 같으면 `UNCHANGED`, 신규·변경 값이면 `USER_CREATED`. `REVIEW_REQUIRED`와 `AI_GENERATED`는 LLM 경로에서만 생성될 수 있다.
 - `isExecutable` (`boolean`, required): 유효한 수동 snapshot 저장 후 `true`
 - `missingFields` (`array<string>`, required): 유효한 수동 snapshot 저장 후 빈 배열
 - `warnings` (`array<object>`, required): 수동 경로는 자동 보정하지 않으므로 빈 배열
@@ -2598,14 +2609,154 @@ Error:
 - `FORBIDDEN`: 접근 권한 없음
 - `EMAIL_VERIFICATION_REQUIRED`: 이메일 인증을 완료하지 않은 계정의 보호 API 호출
 - `NOT_FOUND`: 시뮬레이션 없음
-- `CONFLICT`: 하위 `running` Job이 있거나 동시 상태·snapshot 변경 중 수정 시도
+- `CONFLICT`: 동시 상태·snapshot 변경 중 수정 시도
 - `CHAT_SESSION_REQUIRED`: 대화 세션에 귀속되지 않은 과거 시뮬레이션에 수동 파라미터 저장 시도
 - `VALIDATION_ERROR`: 수동 파라미터 계약 또는 lazy migration 검증 실패. `details.field`와 `details.reason`은 stale dictionary, unknown `inputName`, `actual_input_name_mismatch` 같은 단일 사전 대조 오류를 나타낼 수 있고, 전체 검증은 `details.validationErrors[]`에 원인을 포함한다.
-- `LEGACY_PARAMETER_MIGRATION_BLOCKED`: `queued` 또는 `running`인 legacy snapshot의 자동 형식 변경 차단
 - `LEGACY_PARAMETER_MIGRATION_FAILED`: 과거 metadata 충돌 등 legacy snapshot을 안전하게 변환할 수 없음
 - `UPSTREAM_LAB_ERROR`: Lab dictionary가 `503` 이외의 upstream HTTP 오류를 반환함
 - `UPSTREAM_LAB_CONTRACT_ERROR`: Lab dictionary 응답 자체가 malformed 또는 mapping과 payload skeleton이 내부적으로 불일치
 - `LAB_PARAMETER_DICTIONARY_UNAVAILABLE`: PUT 사전 검증 또는 lazy migration에 필요한 현재 dictionary의 연결 실패, timeout 또는 upstream `503`
+
+## PUT /api/v1/simulations/{simulationId}/parameters/review-confirmation
+
+설명:
+인증 사용자가 요청 본문에 지정한 하나 이상의 시뮬레이션 파라미터를 검토했음을 일괄 확인한다. 기존 inputName path 방식은 이 본문 방식으로 교체되며 단건 확인도 길이 1의 배열을 사용한다. 대상 current 항목의 `generationStatus`가 `AI_GENERATED` 또는 `REVIEW_REQUIRED`이면 `USER_CREATED`로 전환하며 파라미터 값 자체는 변경하지 않는다.
+
+Request Header:
+- `Authorization: Bearer {accessToken}` (`string`, required): 로그인 access token. 이메일 인증이 완료된 계정이어야 한다.
+
+Response Header:
+- `X-New-Access-Token` (`string`, optional): 인증 의존성이 갱신한 access token. 성공 응답에서 제공될 수 있다.
+
+Request Path:
+- `simulationId` (`string`, required): 시뮬레이션 UUID
+
+Request Query:
+- 없음
+
+Request Body (`application/json`, required):
+
+```json
+{
+  "inputNames": ["AB1", "AB2"]
+}
+```
+
+- `inputNames` (`array<string>`, required, null 불가): 확인할 current 파라미터의 uppercase canonical identity 목록. 최소 1개이며 각 값은 `^[A-Z_][A-Z0-9_]*$` 형식이다. 대소문자 변환이나 별칭 추정은 하지 않는다.
+- 중복 identity는 최초 순서대로 한 번만 처리한다. 미정의 본문 필드는 허용하지 않는다.
+- 모든 대상의 존재 여부와 허용 상태를 먼저 검증한다. 하나라도 없거나 `UNCHANGED`이면 요청 전체를 실패 처리하고 컨펌 상태를 부분 저장하지 않는다. 선행 lazy migration은 기존 계약대로 별도 수행된다.
+
+Response `200 OK`:
+
+```json
+{
+  "simulationId": "simulation-uuid",
+  "title": "AI assisted Al-Si solidification",
+  "status": "ready",
+  "chatSessionId": "session-uuid",
+  "simulationType": null,
+  "alloySystem": "aluminum",
+  "composition": null,
+  "parameters": {
+    "contract": "lab_parameter_dictionary_v2",
+    "alloyType": "aluminum",
+    "inputTemplate": "alsi_dendritic",
+    "inputTemplateVersion": "b74186a21a2c9db540af653b3e77ccf7758a8d92a90350435df6434193c74d91",
+    "parameterDictionaryVersion": "<current-dictionary-version>",
+    "parameters": [
+      {
+        "inputName": "AB1",
+        "actualInputName": "AB1",
+        "parameterLabel": "Alloy element",
+        "value": "AL",
+        "generationStatus": "USER_CREATED"
+      },
+      {
+        "inputName": "AB2",
+        "actualInputName": "AB2",
+        "parameterLabel": "Alloy element",
+        "value": "SI",
+        "generationStatus": "USER_CREATED"
+      }
+    ]
+  },
+  "isExecutable": true,
+  "missingFields": [],
+  "warnings": [],
+  "createdAt": "2026-04-01T00:00:00Z",
+  "updatedAt": "2026-04-01T00:15:00Z"
+}
+```
+
+Response Fields:
+- `simulationId` (`string`, required): 시뮬레이션 UUID
+- `title` (`string`, required): 기존 시뮬레이션 제목
+- `status` (`string`, required): 기존 lifecycle 상태. 확인으로 변경하지 않는다.
+- `chatSessionId` (`string|null`, required): 연결된 대화 세션 UUID, 없으면 `null`
+- `simulationType` (`string|null`, required): 기존 시뮬레이션 타입
+- `alloySystem` (`string|null`, required): 기존 합금계
+- `composition` (`object|null`, required): 기존 조성 정보
+- `parameters` (`object`, required): storage-only root 상태 map을 제거한 current canonical 파라미터 snapshot
+- `parameters.contract` (`string`, required): `lab_parameter_dictionary_v2`
+- `parameters.alloyType` (`string`, required): 저장된 Lab family
+- `parameters.inputTemplate` (`string`, required): 저장된 공식 case
+- `parameters.inputTemplateVersion` (`string|null`, required): 저장된 template precondition token
+- `parameters.parameterDictionaryVersion` (`string`, required): 저장된 dictionary version
+- `parameters.parameters` (`array`, required): 저장 순서를 유지한 current 파라미터 항목 목록
+- `parameters.parameters[].inputName` (`string`, required): uppercase canonical identity
+- `parameters.parameters[].actualInputName` (`string`, optional): 저장된 exact runtime 철자. 과거 snapshot에는 없을 수 있다.
+- `parameters.parameters[].parameterLabel` (`string|null`, required): nullable 표시 metadata
+- `parameters.parameters[].value` (`string|null`, required): 확인 전과 같은 exact runtime literal 또는 `null`
+- `parameters.parameters[].generationStatus` (`string`, required): `REVIEW_REQUIRED`, `AI_GENERATED`, `UNCHANGED`, `USER_CREATED` 중 하나. 대상 성공 항목은 `USER_CREATED`다.
+- `isExecutable` (`boolean`, required): 기존 실행 가능 여부
+- `missingFields` (`array<string>`, required): 기존 누락 필드 목록
+- `warnings` (`array<object>`, required): 기존 전처리 경고 목록
+- `createdAt` (`string<date-time>`, required): 생성 시각
+- `updatedAt` (`string<date-time>`, required): 실제 상태 전환이 저장되면 확인 시각으로 갱신되고, 요청 항목이 모두 이미 `USER_CREATED`인 멱등 응답에서는 기존 값을 유지한다.
+
+생성 상태 전이:
+
+| 확인 전 current `generationStatus` | 결과 |
+| --- | --- |
+| `AI_GENERATED` | 대상 current 항목을 `USER_CREATED`로 전환한다. |
+| `REVIEW_REQUIRED` | 대상 current 항목을 `USER_CREATED`로 전환한다. |
+| `USER_CREATED` | 해당 항목은 건너뛰고 다른 요청 항목을 처리한다. 전체가 이 상태이면 추가 DB write 없이 `200`을 반환한다. |
+| `UNCHANGED` | 상태를 변경하지 않고 `409 PARAMETER_REVIEW_CONFIRMATION_NOT_ALLOWED`를 반환한다. |
+
+현재 구현 규칙:
+- 접근 권한을 확인한 뒤 기존 access-triggered lazy migration을 먼저 수행한다. migration에서 생성 주체를 알 수 없는 과거 항목은 `USER_CREATED`로 보강되며, 그 결과 요청 항목이 모두 이미 `USER_CREATED`이면 확인 단계는 추가 write를 수행하지 않는다.
+- current `parameters[]`에 exact `inputName`이 없으면 다른 이름이나 label을 추정하지 않고 `404 SIMULATION_PARAMETER_NOT_FOUND`를 반환한다.
+- 실제 확인은 current root `_parameterGenerationStatuses`의 요청된 전환 대상 key들을 한 번에 `USER_CREATED`로 바꾼다. 요청하지 않은 항목의 generation status, 모든 `value`, 항목 순서와 root metadata는 보존한다.
+- `final_parameters_json`에 같은 `inputName`이 있고 그 `value`가 current의 exact 값과 같은 경우에만 final 대상 상태도 `USER_CREATED`로 반영한다. final 항목이 없거나 값이 다르면 해당 final 항목의 상태는 보존하고, 조건을 만족한 다른 요청 항목만 반영한다. `null`도 exact 값으로 비교한다.
+- 하나 이상의 상태가 실제로 전환될 때 전체 요청에 대해 Repository를 한 번 호출한다. Repository는 부모 row를 잠그고 서비스가 읽은 full persisted snapshot과 비교한 뒤 `parameters_json`, 조건을 만족한 `final_parameters_json`, `updated_at`만 원자적으로 저장한다. 동시 writer가 하나라도 바꿨으면 `409 CONFLICT`이며 부분 결과를 저장하지 않는다.
+- 확인으로 제목, 파라미터 값과 순서, `status`, `isExecutable`, `missingFields`, preview, 실행 시각, 연결 세션 또는 기존 Job snapshot을 변경하지 않는다. 확인 자체는 Worker, LLM proxy, Lab dictionary 또는 Lab Job API를 호출하지 않는다. 선행 lazy migration에 필요한 외부 조회 여부는 lazy migration 계약을 따른다.
+- 성공 응답은 기존 `SimulationResponseDto`이며 내부 `_parameterGenerationStatuses`를 노출하지 않고 각 항목의 `generationStatus`만 반환한다. 프론트엔드는 이 응답으로 현재 시뮬레이션 상세 cache를 교체한다.
+
+Status Code:
+- `200`: 검토 확인 상태 전환 성공 또는 이미 `USER_CREATED`인 멱등 성공
+- `401`: 인증 실패
+- `403`: 이메일 인증 미완료 또는 접근 권한 없음
+- `404`: 시뮬레이션 또는 요청한 current `inputName` 없음
+- `409`: `UNCHANGED` 확인 시도 또는 full-snapshot CAS 충돌
+- `422`: 본문 누락, 빈 `inputNames`, null, 문자열 이외 항목, 잘못된 identity 형식, 미정의 필드 또는 선행 lazy migration 검증 실패
+- `502`: 선행 lazy migration에 필요한 Lab 응답 계약 또는 upstream 오류
+- `503`: 선행 lazy migration에 필요한 Lab 연결 실패, timeout 또는 upstream `503`
+
+Error:
+- 본문 형식 오류는 FastAPI `{"detail": [...]}` 형식으로 반환하며 `loc`은 `body`, `inputNames`, 항목 index를 나타낸다.
+- 대상 검증 오류의 `error.details.inputName`은 실패한 identity다. 상태 오류에는 `generationStatus: "UNCHANGED"`도 포함한다.
+- `UNAUTHORIZED`: 인증 실패
+- `EMAIL_VERIFICATION_REQUIRED`: 이메일 인증을 완료하지 않은 계정의 보호 API 호출
+- `FORBIDDEN`: 시뮬레이션 접근 권한 없음
+- `NOT_FOUND`: 시뮬레이션 없음
+- `SIMULATION_PARAMETER_NOT_FOUND`: current snapshot에 요청한 exact `inputName`이 없음
+- `PARAMETER_REVIEW_CONFIRMATION_NOT_ALLOWED`: current 상태가 `UNCHANGED`라서 확인할 수 없음
+- `CONFLICT`: 선행 migration 또는 확인 저장 중 full-snapshot CAS 충돌
+- `VALIDATION_ERROR`: 저장 파라미터 또는 lazy migration 검증 실패
+- `LEGACY_PARAMETER_MIGRATION_FAILED`: legacy snapshot을 안전하게 변환할 수 없음
+- `UPSTREAM_LAB_ERROR`: 선행 migration에 필요한 Lab 요청이 `503` 이외의 오류를 반환함
+- `UPSTREAM_LAB_CONTRACT_ERROR`: 선행 migration에 사용한 Lab 응답 계약이 올바르지 않음
+- `LAB_PARAMETER_DICTIONARY_UNAVAILABLE`: 선행 migration에 필요한 Lab 연결 실패, timeout 또는 upstream `503`
 
 ## PATCH /api/v1/simulations/{simulationId}
 
@@ -2641,10 +2792,9 @@ Request Body:
 - `composition.solutes` 값은 percent가 아닌 weight fraction이다. 각 값은 유한한 `0` 이상 `1` 미만이고 합은 `1` 미만이어야 하며, API 서버는 `7`을 `0.07`로 추정 변환하지 않는다.
 - `coolingRate`, `gridSize`, `mpiPartition`, phase별 제어값 등 Lab optional override를 생략하거나 `null` 로 유지하면 API 서버는 오래된 공통 기본값을 채우지 않고 선택한 case baseline을 보존한다.
 - `coolingRate`를 실제 값으로 제공하면 local validation flag와 무관하게 boolean/NaN/Infinity가 아닌 finite 양수여야 한다. `0` 이하 또는 비정상 숫자는 PATCH 처리에서 `422`다.
-- 누락 필드가 없으면 legacy 수정 결과의 `status`는 `ready`, 하나라도 있으면 `draft`다. 자동 이관은 이 계산 결과를 보존하면서 저장 형식만 canonical로 바꾼다.
+- 누락 필드가 없으면 legacy 수정 결과의 계산 상태는 `ready`, 하나라도 있으면 `draft`다. 단, 기존 부모가 `running`이면 파라미터와 실행 가능 cache를 반영하면서 lifecycle 상태는 `running`으로 보존한다. 자동 이관은 이 상태를 보존하면서 저장 형식만 canonical로 바꾼다.
 - 최신 Lab job 생성은 생성 출처와 무관하게 `parameters.contract="lab_parameter_dictionary_v2"`인 canonical snapshot만 허용한다. PATCH 성공 결과도 이 계약이므로 실행 가능하면 그대로 제출 경계로 진행할 수 있다.
-- `queued`, `running` 상태에서는 수정할 수 없다.
-- `completed`, `failed` 수정 가능성은 기존 PATCH 계약대로 유지한다. 저장소는 서비스가 읽은 full persisted snapshot을 부모 row 잠금 아래 비교하므로 동시 writer가 먼저 바꾼 경우 `409`이며, 수동 PUT 전용 `draft`/`ready` 제한을 이 PATCH에 잘못 적용하지 않는다.
+- `draft`, `ready`, `queued`, `running`, `completed`, `failed` 모든 상태에서 수정할 수 있다. 저장소는 서비스가 읽은 full persisted snapshot을 부모 row 잠금 아래 비교하므로 동시 writer가 먼저 바꾼 경우에만 `409`다.
 
 Response `200 OK`:
 
@@ -2708,7 +2858,7 @@ Status Code:
 - `401`: 인증 실패
 - `403`: 접근 권한 없음
 - `404`: 시뮬레이션 없음
-- `409`: 수정 불가 상태
+- `409`: 동시 snapshot 변경으로 수정 충돌
 - `422`: 자동 이관 문맥/값 검증 또는 레거시 PFM payload 전처리 실패
 - `502`: 자동 이관 중 Lab dictionary 응답 계약 오류
 - `503`: 자동 이관에 필요한 Lab dictionary 조회 일시 실패
@@ -2717,9 +2867,9 @@ Error:
 - `UNAUTHORIZED`: 인증 실패
 - `FORBIDDEN`: 접근 권한 없음
 - `NOT_FOUND`: 시뮬레이션 없음
-- `CONFLICT`: `queued` 또는 `running` 상태 시뮬레이션 수정 시도
+- `CONFLICT`: 동시 상태·snapshot 변경 중 수정 시도
 - `VALIDATION_ERROR`: legacy-to-canonical 또는 fallback PFM payload 검증 실패
-- `LEGACY_PARAMETER_MIGRATION_CONFLICT`: 동시 변경 또는 활성 job으로 자동 이관 CAS 실패
+- `LEGACY_PARAMETER_MIGRATION_CONFLICT`: 동시 변경으로 자동 이관 CAS 실패
 
 ## GET /api/v1/simulations/{simulationId}/input-preview
 
@@ -2786,16 +2936,23 @@ Error:
 ## POST /api/v1/simulations/{simulationId}/jobs
 
 설명:
-시뮬레이션 실행 작업 생성을 시도한다.
+시뮬레이션 실행 작업 생성을 시도한다. 기본 수동 모드는 사용자가 제목을 정하고, `autoSubmit=true`는 현재 실행 파라미터의 합금계와 조성 비율로 제목을 결정적으로 생성한다. 자동 제출은 예약·반복 제출이나 실행 파라미터 자동 수정 기능이 아니라 현재 요청 한 건의 제목 결정 방식만 바꾼다. 상세 설계와 운영 경계는 [Automatic Job Title Submission](./automatic_job_title_submission.md)을 함께 따른다.
+
+Request Header:
+- `Authorization: Bearer {accessToken}` (`string`, required): 이메일 인증을 완료한 로그인 계정의 JWT access token
+
+Response Header:
+- `X-New-Access-Token` (`string`, optional): 인증 의존성이 갱신한 access token
 
 Request Path:
 - `simulationId` (`string`, required): 시뮬레이션 UUID
 
 Request Query:
-- 없음
+- `autoSubmit` (`boolean`, optional, 기본값 `false`): `false`이면 요청 본문의 사용자 제목으로 기존 수동 제출을 수행한다. `true`이면 본문의 `title` 존재 여부와 값에 관계없이 이를 무시하고 서버가 현재 제출 조성으로 제목을 생성하고 같은 시뮬레이션의 중복 제목에 순번을 붙인다.
+- boolean으로 파싱할 수 없는 `autoSubmit` 값은 Controller 호출 전에 FastAPI `HTTPValidationError`의 `{"detail":[...]}` 형식으로 `422`를 반환한다.
 
 Request Body:
-- `title` (`string`, required, 1~200자): 시뮬레이션 공간 안에서 실행을 구분할 제목. 가장자리 공백 제거 후 빈 문자열일 수 없다.
+- `title` (`string|null`, optional): `autoSubmit=false`에서는 필수이며 가장자리 공백 제거 후 1~200자여야 한다. `autoSubmit=true`에서는 생략할 수 있고 값이 와도 검증·저장에 사용하지 않는다.
 - `description` (`string`, optional, 최대 2000자): 실행 조건, 목적 또는 비교 기준 설명. 빈 문자열은 저장 시 `null`로 정규화한다.
 - `mpiNodes` (`string[]`, optional, 기본값 `[]`): Lab에 전달할 MPI 노드/슬롯 목록. 빈 배열이면 payload에서 생략해 Lab의 live 자동 배정을 사용한다.
 - `tdbFile` (`string`, optional, 최대 255자): TDB 목록 API가 반환한 exact 파일명. 생략하거나 `null`이면 payload에서 생략해 선택 template의 기본 TDB를 유지한다.
@@ -2810,6 +2967,29 @@ Request Body:
   "tdbFile": "NDFEB_minimal.TDB"
 }
 ```
+
+자동 제출 예시:
+
+```http
+POST /api/v1/simulations/{simulationId}/jobs?autoSubmit=true
+```
+
+```json
+{
+  "description": "Al-Si 조성 자동 제목 실행",
+  "mpiNodes": []
+}
+```
+
+모드별 `title` 처리:
+
+| `autoSubmit` | `title` | 결과 |
+| --- | --- | --- |
+| 생략 또는 `false` | trim 후 1~200자 | 정규화한 사용자 제목을 저장한다. |
+| 생략 또는 `false` | 생략, `null`, 빈 문자열, 공백뿐 | `422 VALIDATION_ERROR`, `details.field="title"`, `details.reason="required"` |
+| 생략 또는 `false` | trim 후 200자 초과 | `422 VALIDATION_ERROR`, `details.reason="max_length"`, `details.maxLength=200` |
+| `true` | 생략 또는 `null` | 조성 기반 제목과 필요한 중복 순번을 저장한다. |
+| `true` | 문자열 | 문자열 길이와 내용에 관계없이 사용하지 않는다. JSON 타입이 문자열/`null`이 아니면 strict DTO `422`다. |
 
 Response `201 Created`:
 
@@ -2827,10 +3007,26 @@ Response `201 Created`:
 }
 ```
 
+`autoSubmit=true` 성공 응답 예시:
+
+```json
+{
+  "jobId": "job-uuid",
+  "simulationId": "simulation-uuid",
+  "title": "Al-3wt%Si",
+  "description": "Al-Si 조성 자동 제목 실행",
+  "status": "submitted",
+  "submittedAt": "2026-09-04T12:00:00+09:00",
+  "labJobId": "a1b2c3d4",
+  "warnings": [],
+  "expectedProcessCount": null
+}
+```
+
 Response Fields:
 - `jobId`: 실행 작업 UUID
 - `simulationId`: 대상 시뮬레이션 UUID
-- `title`: 실행 작업 제목
+- `title`: 최종 실행 작업 제목. 수동 모드는 trim한 사용자 값, 자동 모드는 `Al-2wt%Si` 같은 조성 제목이며, 중복이면 `Al-2wt%Si (1)`처럼 번호를 붙인다. 저장 이후 목록·검색·수정 API에서는 출처를 구분하지 않는다.
 - `description`: 실행 작업 설명, 없으면 `null`
 - `status`: 생성 직후 작업 상태
 - `submittedAt`: 제출 시각
@@ -2841,14 +3037,24 @@ Response Fields:
 현재 구현 규칙:
 - 부모 row의 legacy 파라미터를 실제 제출 검증에 사용하기 전에 access-triggered lazy migration을 실행한다. 변환이 성공하면 canonical snapshot과 preview를 DB에 먼저 저장한 뒤 같은 최신 엔터티로 제출을 계속한다.
 - 수동 PUT, 검증된 LLM 응답 또는 자동 이관으로 `parameters.contract="lab_parameter_dictionary_v2"` snapshot을 저장해 실행 가능해진 시뮬레이션만 제출할 수 있다.
-- 같은 시뮬레이션에 `submitted`, `pending`, `running` 작업이 이미 있어도 독립된 새 작업을 만들 수 있다. 각 요청은 고유 Job UUID, Lab `simulation_name`과 불변 제출 snapshot을 가진다.
+- 부모 시뮬레이션이 `running`이거나 같은 시뮬레이션에 `submitted`, `pending`, `running` 작업이 이미 있어도 독립된 새 작업을 만들 수 있다. 각 요청은 고유 Job UUID, Lab `simulation_name`과 불변 제출 snapshot을 가진다.
 - 새 작업 생성 precondition은 canonical 실행 계약, `isExecutable=true`와 부모 잠금 전후 parameter snapshot 일치다. 기존 Job 상태와 부모의 과거 `queued`/`completed`/`failed` 값은 제출을 차단하지 않는다.
-- 사용자 제목과 설명은 Lab payload와 분리해 `simulation_jobs`에 저장한다. 신규 Job 제목은 필수이며 가장자리 공백을 제거해 저장한다.
+- 사용자 제목과 설명은 Lab payload와 분리해 `simulation_jobs`에 저장한다. 기본 `autoSubmit=false`에서는 사용자 제목이 필수이고 가장자리 공백을 제거해 저장한다.
+- `autoSubmit=true`에서는 DTO의 `title`을 무시하고 `WorkbenchExecutionJobTitleService`가 canonical 조성에서 제목을 계산한다. 제목 생성용 LLM·proxy·chat worker 호출과 전용 환경변수는 제거됐다. 제목 해석 중 손상되거나 중복된 canonical 항목이 확인되면 `422 VALIDATION_ERROR`로 거부하며 마지막 값으로 덮어쓰지 않는다.
+- `NABT`의 활성 원소 수를 읽고 `AB1`을 잔량 기지 원소로, `AB2..ABn`과 `WF2..WFn`을 각 용질과 질량분율로 사용한다. 5원계·8원계·10원계도 같은 수치 index 순서로 모든 성분을 표시하며 binary/ternary로 축약하지 않는다. 실제 실행 가능한 원소 수는 live Lab 검증이 결정한다.
+- 현재 Lab `WFn`은 질량분율(`0 <= w < 1`)이며 몰분율이 아니다. 제목은 `100*w`를 `wt%`로 표시한다. `parameterLabel`, 몰부피, 상 이름이나 자연어 제목으로 몰비를 추측하거나 `mol%`/`at%`로 재표기하지 않는다. 몰분율·원자분율 입력은 현재 별도 계약이 없으며 `2mol%`, `1:2` 같은 runtime literal은 제목 생성에서 거부한다.
+- Fortran `D`/`E` 지수를 Decimal로 해석하며 float 오차·반올림 없이 소수점을 두 자리 옮긴다. 용질 합은 정확히 `1` 미만이어야 한다. 원소는 표준 기호(`AL -> Al`, `SI -> Si`, `ND -> Nd`)로 표시하며 Lab 전용 `BB`는 제목에서만 `B`로 표시한다. 원래 parameter literal과 실행 payload는 바꾸지 않는다.
+- `NABT`, 활성 `ABn`/`WFn`이 null 또는 생략이면 선택 template 상세의 검증된 현재 기본값을 조회한다. 명시된 non-null 값이 기본값보다 우선하며 null을 0으로 추측하지 않는다. dictionary version과 저장된 non-null template version이 조회 결과와 다르면 `422 VALIDATION_ERROR`다.
+- 기본값을 이용한 제목은 조회한 `inputTemplateVersion`을 해당 Job의 Lab outbound `input_template_version`에 고정한다. 부모 parameter/final snapshot을 기본값으로 덮어쓰지 않으며, 제목 생성 이후 template가 바뀌면 Lab precondition으로 제출을 거부한다. 모든 조성값이 명시되어 있으면 제목을 위해 template를 조회하지 않는다.
+- 같은 `simulationId`의 모든 저장 Job 제목(수동, 실패·취소 attempt 포함)을 exact 비교한다. 처음은 `Al-2wt%Si`, 이후는 `Al-2wt%Si (1)`, `(2)`이며 현재 저장된 동일 기본 제목의 최대 순번 다음을 사용한다. 다른 시뮬레이션과는 번호를 공유하지 않는다. 제목 변경·삭제 이력을 위한 영구 counter는 없으며, 현재 남은 번호 사이의 빈 번호를 채우지 않는다.
+- 서비스가 번호 후보를 선택하고 Repository가 부모 행 잠금 안에서 snapshot과 제목 미사용을 함께 검증한 뒤 INSERT한다. 동시 제출에서 번호만 충돌하면 rollback하고 최대 10회 재선택하며 Lab create는 반복하지 않는다. 소진 시 `409 CONFLICT`, `details.reason="title_allocation_conflict"`다. 수동 제목 저장·수정에 전역 unique 제약을 추가하지 않는다.
+- 조성을 확정할 수 없거나 원소·분율·합계가 유효하지 않거나 접미사 포함 제목이 200자를 넘으면 잘라내거나 추측하지 않고 `422 VALIDATION_ERROR`, `details.source="automatic_job_title"`, `field`, `reason`을 반환한다. 이 단계의 실패는 새 Job/event 또는 Lab create를 만들지 않는다. 앞서 성공한 lazy migration과 dictionary/TDB 조회는 이미 수행됐을 수 있다.
+- 제목 생성 뒤 parent parameter CAS가 실패하면 `409 CONFLICT`로 중단한다. 같은 revision의 동시 요청은 서로 다른 번호와 고유 Job UUID로 독립 실행을 만든다. 제목 원문·조성값은 운영 로그 summary에 추가하지 않는다.
 - 공식 case가 없는 구 typed/raw snapshot은 고정 reference `alsi_dendritic`을 뼈대로 자동 변환한다. unknown 값이나 충돌이 있는 snapshot은 전체 변환 실패로 원본을 유지한다.
 - 제출 직전에 case family, 두 version 형식, identity 중복과 runtime literal 안전성을 다시 검사한다. 기존 snapshot의 `inputTemplateVersion` 키 누락은 optional precondition 미사용으로 호환한다.
 - canonical 경로는 생성 출처와 `PFM_LOCAL_PARAMETER_VALIDATION_ENABLED` 값에 무관하게 `SimulationPayloadPreprocessor`를 우회한다. `value`의 `string|null`을 숫자·boolean·원소·phase alias로 바꾸거나 MPI 값을 추론하지 않는다.
-- Lab payload는 `simulation_name`, `alloy_type`, `input_template`, 선택적 `input_template_version`, `parameter_dictionary_version`, `parameters`, 선택적 `mpi_nodes`와 선택적 `tdb_file`만 포함한다. `parameters[]`는 `input_name`, required exact `actual_input_name`, nullable `parameter_label`, `value` exact shape다. persistence `contract`와 `_migrationAudit`은 포함하지 않는다.
-- 저장된 `inputTemplateVersion`이 non-null이면 같은 문자열을 `input_template_version`으로 전달한다. `null`이거나 기존 snapshot에 키가 없으면 해당 optional 필드를 생략한다.
+- Lab payload는 `simulation_name`, `alloy_type`, `input_template`, 선택적 `input_template_version`, `parameter_dictionary_version`, `parameters`, 선택적 `mpi_nodes`와 선택적 `tdb_file`만 포함한다. `parameters[]`는 `input_name`, required exact `actual_input_name`, nullable `parameter_label`, `value` exact shape다. persistence `contract`, `_migrationAudit`과 `_parameterGenerationStatuses`는 포함하지 않는다.
+- 저장된 `inputTemplateVersion`이 non-null이면 같은 문자열을 `input_template_version`으로 전달한다. `null`이거나 기존 snapshot에 키가 없으면 해당 optional 필드를 생략한다. 단, 자동 제목이 template 조성 기본값을 사용한 Job은 조회한 버전을 제출 precondition으로 고정한다.
 - `mpiNodes`가 비어 있으면 `mpi_nodes`를 생략하고, 값이 있으면 문자열 배열을 순서대로 전달한다.
 - non-null `tdbFile`은 현재 TDB catalog에서 exact membership을 확인한다. template/family 기반 대응 규칙은 적용하지 않으며, 목록에 없는 값은 로컬 attempt와 Lab 제출을 만들기 전에 `422`다.
 - `tdbFile`이 생략되거나 `null`이면 catalog를 조회하지 않고 `tdb_file`도 보내지 않아 선택 template의 기본 TDB를 유지한다.
@@ -2858,9 +3064,9 @@ Response Fields:
 - 제출 timeout은 60초이며 원격 resource 중복을 막기 위해 자동 재시도하지 않는다. 업스트림 성공 응답은 `status="accepted"`, 8자리 영숫자 `simulation_id`, 요청과 같은 `user_uuid`/`simulation_name`, non-empty `message`, nullable `app_directory` 계약을 모두 검증한다.
 - Lab 공통 헤더는 API key 인증을 포함하고 현재 API 요청 ID가 `[A-Za-z0-9._:-]{1,128}`이면 `X-Request-ID`로 전달한다. 부적합한 요청 ID는 전달하지 않으며 credential과 runtime literal은 로그에 기록하지 않는다.
 - 실행 취소는 Gateway 모드에서 `lab_server_api_docs.md` 기준 경로인 `POST /api/v1/users/{userUuid}/simulations/{labJobId}/stop` 을 사용한다.
-- 상태 상세 GET은 30초, 중지 POST는 60초 timeout을 사용한다. 상태 응답의 identity/lifecycle/progress/MPI shape와 중지 응답의 non-empty `message`, terminal `stopped_at`, `stop_result.status` 조합이 맞는 경우에만 로컬 상태를 변경한다.
+- 상태 상세 GET은 30초, 중지 POST는 60초 timeout을 사용한다. 상태 응답의 identity/lifecycle/progress/MPI shape와 중지 응답의 exact root, non-empty `message`, terminal `stopped_at`, `stop_result`의 app/runtime 식별자·노드 PID 배열·오류 배열·status 조합이 맞는 경우에만 로컬 상태를 변경한다.
 - API 서버는 외부 호출 전에 새 UUID를 생성하고, 그 값을 public `jobId`와 Lab 제출 이름 suffix에 함께 사용한다. Lab `simulation_name`은 정규화한 시뮬레이션 제목과 UUID 앞 8자리로 결정되며, 동일 로컬 attempt의 제출 snapshot 안에서 바뀌지 않는다.
-- `MysqlSimulationJobRepository.save_if_parameter_snapshot_matches()`는 부모 `simulations` 행을 `FOR UPDATE`로 잠근 트랜잭션에서 현재 내부 `parameters_json`과 제출 준비 시 읽은 내부 기대 snapshot의 exact 일치, `SUBMITTED` attempt INSERT를 함께 수행한다. 기존 Job은 조회하지 않는다. 내부 parameter precondition에는 optional migration fingerprint가 유지되지만, job의 공개 `parameterSnapshot`/`finalParameterSnapshot`을 만들 때는 제거한다. 따라서 동시에 들어온 제출 요청은 부모 잠금으로 직렬화된 뒤 snapshot이 같으면 각각 외부 호출 단계로 진행하며, 동시 수동 PUT이 먼저 저장됐으면 과거 snapshot 제출은 `409`로 중단한다.
+- `MysqlSimulationJobRepository.save_if_parameter_snapshot_matches()`는 부모 `simulations` 행을 `FOR UPDATE`로 잠근 트랜잭션에서 현재 내부 `parameters_json`과 제출 준비 시 읽은 내부 기대 snapshot의 exact 일치, `SUBMITTED` attempt INSERT를 함께 수행한다. 자동 모드에서는 같은 부모의 동일 제목 존재 여부도 잠금 안에서 확인하며 기존 Job 상태는 제출 제한에 사용하지 않는다. 내부 parameter precondition에는 optional migration fingerprint와 generation status map이 유지되지만, job의 공개 `parameterSnapshot`/`finalParameterSnapshot`을 만들 때는 둘 다 제거한다. 따라서 동시에 들어온 제출 요청은 부모 잠금으로 직렬화된 뒤 snapshot이 같으면 각각 외부 호출 단계로 진행하며, 동시 수동 PUT이 먼저 저장됐으면 과거 snapshot 제출은 `409`로 중단한다.
 - 외부 호출 전 attempt에는 `labJobId=null`, 제출할 정확한 payload와 입력 snapshot, `latestProgressData.submissionState="awaiting_upstream_response"`를 저장한다. 이 `submitted` 행은 해당 요청 재조정 상태를 보존하지만 별도 Job 제출을 막지 않는다.
 - 업스트림의 `accepted`는 job 등록 수락일 뿐 background materialization/build/run 성공을 뜻하지 않는다. 정확히 일치하는 `user_uuid`, 저장한 `simulation_name`, 비어 있지 않은 `simulation_id`가 확인되면 기존 attempt에 `labJobId`를 연결하고 `submissionState="accepted"`를 저장한다. 부모 시뮬레이션은 자식 중 `running`이 있으면 `running`, 없으면 `ready` 또는 `draft`로 동기화한 뒤 HTTP polling 또는 WebSocket으로 terminal 상태까지 동기화한다.
 - 제출 성공으로 인정하려면 upstream 응답의 `status`가 정확히 `accepted`이고 `simulation_id`가 비어 있지 않으며 `user_uuid`와 `simulation_name`이 요청 값과 정확히 일치해야 한다. HTTP `200`이어도 하나라도 만족하지 않으면 malformed upstream 응답으로 분류해 accepted로 연결하지 않고 `502 UPSTREAM_LAB_ERROR`를 반환한다.
@@ -2875,10 +3081,10 @@ Status Code:
 - `401`: 인증 실패
 - `403`: 접근 권한 없음
 - `404`: 시뮬레이션 없음
-- `409`: 실행 가능한 canonical snapshot이 아니거나 제출 준비 이후 parameter snapshot이 변경됨
-- `422`: 요청 본문 형식 오류, 현재 catalog에 없는 `tdbFile` 또는 시뮬레이션 파라미터 검증 실패
-- `502`: 업스트림 랩서버 연동 실패
-- `503`: 자동 이관에 필요한 Lab dictionary 또는 선택 TDB 검증에 필요한 catalog 조회 일시 실패
+- `409`: 실행 가능한 canonical snapshot이 아니거나 제출 준비 이후 parameter snapshot이 변경됨 또는 자동 제목 번호 경합 재시도 소진
+- `422`: 요청 본문 형식 오류, 현재 catalog에 없는 `tdbFile`, 시뮬레이션 파라미터 또는 자동 제목 조성·버전·길이 검증 실패
+- `502`: Lab 제출 또는 자동 제목 기본값 조회의 업스트림 연동·응답 계약 실패
+- `503`: 자동 제목 기본값, 자동 이관 dictionary 또는 선택 TDB catalog 조회 일시 실패
 
 Error:
 - `UNAUTHORIZED`: 인증 실패
@@ -2886,9 +3092,30 @@ Error:
 - `NOT_FOUND`: 시뮬레이션 없음
 - `CONFLICT`: 실행 가능한 canonical snapshot 미충족 또는 잠금 전후 parameter snapshot 불일치
 - `VALIDATION_ERROR`: 수동 snapshot 계약 위반, stale dictionary version, 현재 catalog에 없는 `tdbFile`, 알 수 없거나 중복된 public identity 또는 안전하지 않은 runtime literal
-- `LEGACY_PARAMETER_MIGRATION_CONFLICT`: 동시 변경 또는 활성 job으로 부모 snapshot 저장 실패
+- `LEGACY_PARAMETER_MIGRATION_CONFLICT`: 동시 변경으로 부모 snapshot 저장 실패
 - `legacy_contract_not_supported`: 옮길 runtime 값도 공식 case도 없는 빈 legacy row를 canonical PUT 없이 제출하려는 경우의 validation reason
 - `UPSTREAM_LAB_ERROR`: 랩서버 제출 실패
+
+자동 조성 오류 예시:
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "조성 파라미터로 자동 제목을 확정할 수 없습니다. 조성을 확인하거나 수동 제목으로 제출해 주세요.",
+    "details": {
+      "source": "automatic_job_title",
+      "field": "WF2",
+      "reason": "mass_fraction_required"
+    }
+  }
+}
+```
+
+클라이언트 재시도 규칙:
+- 자동 제목 `422`는 표시된 조성·버전을 확인하거나 수동 제목으로 제출한다. `409`는 최신 simulation detail과 작업 목록을 조회한 후 재제출한다.
+- 제목 기본값 조회 실패는 Job 생성 이전의 실패다. Lab template 상세의 `SIMULATION_INPUT_TEMPLATE_NOT_FOUND`(`404`), `UPSTREAM_LAB_ERROR`/`UPSTREAM_LAB_CONTRACT_ERROR`(`502`), `LAB_SIMULATION_INPUT_TEMPLATE_UNAVAILABLE`(`503`) 계약을 따른다.
+- Lab submit의 `502 UPSTREAM_LAB_ERROR`는 로컬 reconciliation attempt가 남을 수 있으므로 자동 재전송하지 않는다.
 
 Response `422 Unprocessable Entity`:
 
@@ -2972,7 +3199,7 @@ Error Details Fields:
 - `upstreamErrorType`: 내부 업스트림 실패 분류값
 - `retryable`: 재시도 가능 여부
 - `configuredLabServerMode`: 현재 항상 `lab-gateway-proxy`
-- `labApiKeyConfigured`: 랩 Gateway API Key 헤더 설정 여부. `PFM_LAB_SERVER_API_KEY` 를 우선 사용하고, 값이 없으면 `GATEWAY_API_KEY` 를 호환 별칭으로 사용한다.
+- `labApiKeyConfigured`: 랩 API Key 헤더 설정 여부. `PFM_LAB_SERVER_API_KEY`를 우선 사용하고, 값이 없으면 `LAB_SERVER_API_KEY`, legacy `GATEWAY_API_KEY` 순서로 호환 별칭을 사용한다.
 - `cloudflareAccessJwtConfigured`: Cloudflare Access JWT 헤더 설정 여부
 - `cloudflareServiceTokenConfigured`: Cloudflare 서비스 토큰 헤더 설정 여부
 - `browserHeaderBundleConfigured`: submit/cancel 공통 브라우저 헤더 JSON 묶음 설정 여부
@@ -3791,7 +4018,7 @@ Request Query:
 - 직전 랩서버 상태 상세 동기화에서 `502`, `503`, `504`, `530` 같은 일시 업스트림 실패가 발생한 `jobId` 는 짧은 메모리 쿨다운 동안 연결 전 재동기화를 건너뛸 수 있다.
 - 연결 시 실행 작업 접근 권한과 `labJobId` 존재 여부를 먼저 검증한다.
 - WebSocket은 HTTP 응답 헤더로 access token을 갱신하지 않는다. JWT가 만료되면 클라이언트가 `/auth/refresh` 로 새 access token을 받은 뒤 재연결해야 한다.
-- 업스트림 랩 모니터링 WebSocket handshake 에는 실행 제출/취소와 동일한 Gateway API Key 헤더 묶음을 전달한다. API Key 는 `X-API-Key: <gateway-api-key>` 와 `Authorization: Bearer <gateway-api-key>` 형식을 함께 지원하며, 필요한 경우 브라우저 호환 헤더와 Cloudflare Access 헤더도 같이 전달한다.
+- 업스트림 단일 PFM Lab Server WebSocket handshake에는 실행 제출/취소와 동일한 API Key 헤더 묶음을 전달한다. API Key는 `X-API-Key`와 `Authorization: Bearer` 형식을 함께 지원하며, 필요한 경우 브라우저 호환 헤더와 Cloudflare Access 헤더도 같이 전달한다.
 - 인증과 접근 권한 검증이 끝나면 클라이언트 WebSocket을 먼저 `accept` 한 뒤 업스트림 연결을 시도한다. 업스트림 실패 시 에러 JSON 을 보낸 후 `1013` 으로 닫는다.
 - 클라이언트에서 업스트림으로 보내는 subscribe/ping/control 메시지는 가공하지 않는다. 클라이언트는 연결 직후 초기 `status`를 받을 수 있지만, 연결 후 10초 안에 반드시 첫 송신 메시지로 `subscribe`를 보내야 한다. 그렇지 않으면 업스트림 protocol timeout 또는 close code `4000`으로 종료될 수 있다.
 - 구독 예시는 `{"type":"subscribe","channels":["status","scalars","images","log","outputs","derived_outputs"],"image_fields":["iP1"]}` 다. 인식 채널은 `status`, `scalars`, `images`, `log`, `outputs`, `derived_outputs`이며 image 구독 시 `image_fields`를 함께 지정한다.
@@ -3801,7 +4028,7 @@ Request Query:
 - established Lab 연결이 close code `1000` 또는 `1001`로 끝난 경우에만 downstream 정상 종료 `1000`으로 전달한다. 그 밖의 close code 또는 close frame 부재는 안전한 고정 reason과 `1013`으로 변환한다.
 - 업스트림에서 클라이언트로 오는 메시지는 raw relay하지 않는다. JSON object만 허용하며 모든 공개 메시지에 API 서버의 `jobId`, `simulationId`를 넣고 Lab `user_uuid`, Lab `simulation_id`, `simulation_name`과 그 밖의 미정의 필드를 제거한다.
 - type별 허용 필드는 `status: state/message/mpi_nodes`, `scalar_data: data/is_initial`, `log: lines/total_lines/is_initial`, `log_section: section_id/section/log/total_lines/complete/revision/cursor/has_more/is_initial`, `log_updates: events/next_cursor/reset/has_more`, `image: field/timestep/image_data/image_format/width/height/scalar_range/colormap/is_initial`, `outputs_snapshot: fields/is_initial`, `output_changed: added/removed/is_initial`, `derived_outputs_snapshot: derived_outputs/is_initial`, `derived_output_changed: tool/source_timestep/physical_time/status/created_at/updated_at/started_at/completed_at/error_code/error_message/provenance/previous_status/is_initial`, `error: code/message/detail`, `subscribed`·`channels_updated`: `channels/image_fields`다. `ping`과 `pong`은 추가 payload가 없다.
-- 복합 이벤트의 중첩 shape도 Lab 계약대로 검증한다. `outputs_snapshot.fields[]`는 `field/timesteps`, `output_changed.added[]`·`removed[]`는 `field/timestep`, `log_updates.events[]`는 discriminator와 `section_id/content/total_lines/complete/revision`, Dohyen record는 문서화된 lifecycle 필드만 유지한다. 각 중첩 객체의 미정의 key는 제거한다.
+- 복합 이벤트의 중첩 shape도 Lab 계약대로 검증한다. Lab `outputs_snapshot.fields[]`의 `field/total_timesteps/latest_timestep`과 `fields_truncated`, `derived_outputs_truncated`를 검증하되 공개 응답에는 새 Lab 전용 통계를 노출하지 않는다. `output_changed.added[]`·`removed[]`는 `field/timestep`, `log_updates.events[]`는 discriminator와 `section_id/content/total_lines/complete/revision`, Dohyen record는 문서화된 lifecycle 필드만 유지한다. 각 중첩 객체의 미정의 key는 제거한다.
 - Dohyen `provenance`는 열린 객체이므로 임의 allowlist를 적용하지 않는다. Lab 비공개 식별자 key만 제거하고 나머지 원래 key는 유지하되 credential과 내부 절대 경로·URL은 재귀 정제한다.
 - 허용된 문자열·중첩 객체도 credential과 내부 경로·URL을 재귀 정제한다.
 - binary, JSON이 아닌 text, JSON object가 아닌 메시지는 원문 대신 `type="error"`, `code="UPSTREAM_MESSAGE_FORMAT_ERROR"`인 공개 JSON으로 변환한다.
@@ -3814,7 +4041,7 @@ Response Messages:
 - 클라이언트가 보내는 subscribe/ping/control JSON은 API 서버가 응답 DTO로 변환하지 않고 업스트림으로 전달한다.
 - `log` 구독은 기존 줄 중심 `log`와 함께 최신 bounded section의 `log_section`, 연결별 signed cursor 이후 변경의 `log_updates`를 전달한다. `log_updates.events[].type`은 `append`, `complete`, `section`이며 `next_cursor`, `reset`, `has_more`는 로그 REST cursor 계약과 같다.
 - `log_section.log`와 `log_updates.events[].content`는 credential·내부 경로·URL만 정제하고 Lab의 bounded log 본문 길이는 임의로 자르지 않는다.
-- `outputs` 구독 직후 `outputs_snapshot.fields[]`에 field별 실제 timestep 배열을 전달하고, 이후 PVTR field/timestep identity 추가·삭제를 `output_changed.added[]`와 `removed[]`로 전달한다. 변경 이벤트를 받은 클라이언트는 필요한 기존 결과 REST catalog/content만 다시 조회한다.
+- `outputs` 구독 직후 Lab의 축약 snapshot을 받으면 API 서버가 paginated output field/file REST catalog를 worker thread에서 조회해 `outputs_snapshot.fields[]`의 기존 field별 전체 실제 timestep 배열로 복원한다. REST 보완이 일시 실패하면 연결을 끊지 않고 Lab snapshot의 최신 label만 기존 배열 shape로 전달한다. 이후 PVTR field/timestep identity 추가·삭제는 `output_changed.added[]`와 `removed[]`로 전달한다.
 - `derived_outputs` 구독 직후 `derived_outputs_snapshot.derived_outputs[]`에 Dohyen record를 전달하고, 생성 또는 `queued`, `running`, `completed`, `failed` 전이를 `derived_output_changed`로 전달한다. 완료 content manifest/chunk 조회는 기존 REST API를 그대로 사용한다.
 
 추가 output 이벤트 예시:
@@ -4166,7 +4393,7 @@ Response Fields:
 - `summary.logExcerpt`: 조회 시점의 현재 `simulation.log` section snapshot(최대 512 KiB 원본 분할), 없으면 `null`.
 - `summary.logTotalLines`: 위 현재 section의 라인 수, 없으면 `null`.
 - `summary.basicExcerpt`: BASIC.DAT tail 텍스트, 없으면 `null`.
-- `summary.basicTotalLines`: BASIC.DAT 전체 라인 수, 없으면 `null`.
+- `summary.basicTotalLines`: Lab이 bounded tail window 안에서 확인한 BASIC.DAT 전체 라인 수. 파일이 Lab tail window보다 크거나 값이 없으면 `null`이며, 기존 nullable 프론트 필드 계약은 유지한다.
 - `summary.fileCatalogMode`: 파일 카탈로그 노출 모드. 현재 항상 `live` 이며, 이는 결과 detail 응답에서는 출력 파일 목록을 같이 내려주지 않고 필드 파일 목록 API 호출 시점에 lab 서버에서 라이브로 가져온다는 의미다. (백엔드는 출력 파일 메타데이터를 DB 에 보관하지 않는다.)
 - `summary.jobStatus`: 실행 작업 상태(`submitted`, `pending`, `running`, `completed`, `failed`, `cancelled`). 해당 실행이 끝났는지 판단할 때 가장 신뢰할 수 있는 필드다. 결과 동기화에서 랩서버 상태가 종료 상태로 확인되면 active 실행 작업의 `summary.jobStatus`도 `completed`, `failed`, `cancelled` 중 하나로 갱신된다. 부모 시뮬레이션은 결과 성공 여부가 아니라 전체 자식 Job의 `running` 존재 여부와 `isExecutable`로 함께 보정된다.
 - `summary.simulationStatus`: 부모 시뮬레이션 상태(`draft`, `ready`, `queued`, `running`, `completed`, `failed`). 자식 Job 중 `running`이 하나라도 있으면 `running`, 없으면 `isExecutable`에 따라 `ready` 또는 `draft`로 보정된다. `queued`, `completed`, `failed`는 기존 데이터 호환 값이다.
@@ -4179,7 +4406,7 @@ Response Fields:
 
 현재 구현 규칙:
 - 응답 전에 대상 결과에 연결된 `labJobId` 기준으로 랩서버 상태, 출력 요약, 출력 필드, 로그/BASIC 요약만 다시 읽어 `simulation_results` 를 갱신한다. Lab Gateway 가 일시 장애를 반환하면 기존 결과 캐시를 보존하고 캐시 기준 상세를 반환할 수 있다.
-- 최신 랩서버 outputs 요약은 top-level `fields` object, `total_fields`, `total_size_bytes`를 가져야 한다. 각 `fields.{fieldName}`은 `timesteps`, `first_timestep`, `last_timestep`, `vtr_files`, `pvtr_files`, `size_bytes`의 non-negative integer 통계를 가지며, `total_fields`는 실제 field key 수와 같아야 한다. shape 또는 타입이 다르면 캐시에 반영하지 않고 upstream 계약 오류로 처리한다.
+- 최신 랩서버 outputs 요약은 `field_offset/field_limit` page마다 top-level `fields` object, 전체 `total_fields`, deprecated 고정값 `total_size_bytes=0`을 가져야 한다. API 서버는 모든 page의 정렬·중복·일관성을 검증해 합치고 field별 `size_bytes` 합으로 기존 내부 전체 크기를 복원한다. 각 `fields.{fieldName}`은 `timesteps`, `first_timestep`, `last_timestep`, `vtr_files`, `pvtr_files`, `size_bytes`의 non-negative integer 통계를 가진다.
 - 기본 상세 조회는 `/outputs/{field}` 를 호출하지 않으며 전체 output 파일 카탈로그를 동기화하지 않는다.
 - `files` 배열에는 전체 output 파일 목록을 포함하지 않는다. output 파일 목록은 `GET /api/v1/results/{resultId}/fields/{fieldName}/files` 에서 lazy 조회한다.
 - `files` 배열의 input 항목은 연결된 `simulation_jobs`의 제출 시점 Lab request snapshot을 우선 사용한다. 마이그레이션 이전 job처럼 snapshot이 없으면 `simulations.latest_input_*` 값을 legacy fallback으로 사용한다. 이 항목은 실제 Lab-generated `AA_PFM_input.TXT` 다운로드가 아니다.
@@ -4293,8 +4520,8 @@ Response `200 OK`:
   "fieldName": "FE",
   "items": [
     {
-      "fileId": "T1VUUFVUfEZFfDEwMDAwfEZFXzAwMDAxLnB2dHI",
-      "name": "FE_00001.pvtr",
+      "fileId": "T1VUUFVUfEZFfDEwMDAwfEZFXzAwMDEwMDAwLnB2dHI",
+      "name": "FE_00010000.pvtr",
       "type": "output",
       "fieldName": "FE",
       "timestep": 10000,
@@ -4313,10 +4540,10 @@ Response Fields:
 - `resultId`: 결과 UUID
 - `fieldName`: 출력 필드명
 - `items[].fileId`: 결과 파일 식별 토큰. (`OUTPUT`, 필드명, 타임스텝, 파일명) 을 base64url 로 인코딩한 무상태 문자열이다. DB 에 저장되지 않으며 다운로드 엔드포인트에서 그대로 디코딩된다.
-- `items[].name`: 출력 파일명
+- `items[].name`: Lab의 `(field,timestep)` identity로 API 서버가 합성한 `{field}_{timestep:08d}.pvtr` 호환 파일명
 - `items[].type`: 항상 `output`
 - `items[].fieldName`: 출력 필드명
-- `items[].timestep`: Lab output 파일명에서 확인한 실제 timestep label. 연속 index라고 가정하지 않는다.
+- `items[].timestep`: Lab output identity가 반환한 실제 timestep label. 연속 index라고 가정하지 않는다.
 - `items[].sizeBytes`: 출력 파일 크기, 없으면 `null`
 - `page`: 현재 페이지
 - `size`: 페이지 크기
@@ -4325,9 +4552,9 @@ Response Fields:
 - `catalogStatus`: 응답 카탈로그 모드. 현재 항상 `live` 이며, 본 엔드포인트는 매 호출마다 lab 서버에서 파일 목록을 가져온다.
 
 현재 구현 규칙:
-- lab-server 명세는 `/outputs/{field}` 에서 `page/size` pagination 을 지원하지 않고 `timestep` 단건 필터만 지원한다.
-- 본 엔드포인트는 호출될 때마다 lab 에서 해당 필드의 파일 목록을 1 회 받아와 from/to 타임스텝 필터를 적용하고 메모리에서 page/size 슬라이스를 반환한다.
-- 결과 파일 메타데이터는 DB 에 저장하지 않으므로 lab 응답이 곧 응답 데이터의 단일 출처이다. Lab Gateway 일시 장애 시 현재 호출의 파일 목록은 빈 목록으로 응답될 수 있으며, 다음 호출에서 다시 라이브 조회한다.
+- Lab Server `/outputs/{field}`는 `offset/limit` pagination과 `timestep` 단건 필터를 지원하며 항목은 `field`, `timestep`, `size_bytes`만 반환한다.
+- API 서버는 호출될 때마다 Lab page를 최대 500개씩 끝까지 받아 정렬·중복·identity를 검증한 후 from/to 필터와 기존 page/size 슬라이스를 적용한다.
+- Lab에서 제거된 `filename`과 `filepath`를 요구하지 않고, 공개 `name` 및 `fileId`에 넣을 이름은 `(field,timestep)`으로 결정적으로 합성한다. 결과 파일 메타데이터는 DB에 저장하지 않는다.
 - 호환성을 위해 `refresh` 쿼리 파라미터는 유지되지만, 캐시가 없으므로 `true`/`false` 어떤 값이든 동작 차이는 없다.
 - `size` 는 최대 `100` 으로 제한한다.
 
@@ -4397,7 +4624,7 @@ Error:
 ## GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content
 
 설명:
-결과 field 의 특정 timestep 시각화 파일 청크 manifest를 조회한다. API 서버는 인증과 결과 접근 권한을 검증한 뒤, Lab Gateway `GET /api/v1/pfm/users/{user_uuid}/simulations/{simulation_id}/outputs/{field}/{timestep}/content` 로 요청한다. 이 단계에서는 PVTR/VTR 파일 본문을 조회하거나 조합하지 않는다.
+결과 field 의 특정 timestep 시각화 파일 청크 manifest를 조회한다. API 서버는 인증과 결과 접근 권한을 검증한 뒤, 단일 PFM Lab Server `GET /api/v1/pfm/users/{user_uuid}/simulations/{simulation_id}/outputs/{field}/{timestep}/content`로 요청한다. 이 단계에서는 PVTR/VTR 파일 본문을 조회하거나 조합하지 않는다.
 
 Request Path:
 - `resultId` (`string`, required): 결과 UUID
@@ -4417,8 +4644,8 @@ Response `200 OK`:
   "field": "FE",
   "timestep": 10000,
   "physical_time": 0.444458924107473,
-  "content_version": "9c4b2f...",
-  "chunk_size_bytes": 262144,
+  "content_version": "9c4b2f0000000000000000000000000000000000000000000000000000000000",
+  "chunk_size_bytes": 4194304,
   "total_size_bytes": 12288,
   "total_chunks": 1,
   "total_files": 2,
@@ -4447,14 +4674,14 @@ Response Fields:
 - `field`: 조회한 출력 field 이름
 - `timestep`: 조회한 timestep
 - `physical_time`: `outputs/{field}.pvd` 의 `DataSet timestep` attribute 에서 읽은 실제 물리 경과 시간. PVD 파일 또는 해당 항목이 없으면 `null`
-- `content_version`: 파일 snapshot 식별자. 모든 chunk 요청의 `content_version` query에 그대로 사용한다.
+- `content_version`: 정확히 64자리 lowercase SHA-256 파일 snapshot 식별자. 모든 chunk 요청의 `content_version` query에 그대로 사용한다.
 - `chunk_size_bytes`: 랩서버가 정한 청크 최대 크기
 - `total_size_bytes`: root PVTR과 VTR piece를 연결한 논리 바이트 스트림의 전체 크기
 - `total_chunks`: 1부터 시작하는 전체 청크 개수
 - `total_files`: `files` 개수
 - `files`: 논리 바이트 스트림에 포함된 root PVTR과 VTR piece 파일 범위 목록
 - `files[].file_role`: `pvtr` 또는 `vtr_piece` 파일 역할
-- `files[].filename`: 파일명
+- `files[].filename`: 익명 Lab 범위의 배열 순서와 역할로 API 서버가 합성한 기존 프론트 호환 파일명
 - `files[].offset_bytes`: 논리 바이트 스트림의 파일 시작 offset
 - `files[].size_bytes`: 파일 바이트 크기
 - `files[].content_encoding`: `utf-8`
@@ -4463,8 +4690,8 @@ Response Fields:
 현재 구현 규칙:
 - 본 엔드포인트는 프론트의 vtk.js 렌더링을 위한 보안 프록시다.
 - API 서버는 manifest와 PVTR/VTR 청크를 DB에 저장하지 않으며 여러 청크를 조합하지 않는다.
-- Gateway 응답을 public DTO로 변환하며 `user_uuid`, `simulation_id`와 미정의 필드는 반환하지 않는다. 공개 필드명은 위 예시처럼 `snake_case`를 유지한다.
-- 공개 변환 전에 upstream `user_uuid`, `simulation_id`, `field`, `timestep`이 요청 경로와 정확히 일치하는지 확인한다. finite `physical_time`, 양수 chunk size/count, 파일 offset/size와 `total_files == files.length`도 검증하며 하나라도 다르면 `502 UPSTREAM_REQUEST_ERROR`로 처리한다.
+- Lab 응답을 public DTO로 변환하며 `user_uuid`, `simulation_id`와 미정의 필드는 반환하지 않는다. Lab manifest의 익명 범위에는 root `{field}_{timestep:08d}.pvtr`, piece `{field}_{timestep:08d}_{pieceIndex:04d}.vtr` 이름을 붙여 기존 공개 필드명과 shape를 유지한다.
+- 공개 변환 전에 upstream root의 exact field set과 `user_uuid`, `simulation_id`, `field`, `timestep`이 요청 경로와 정확히 일치하는지 확인한다. finite `physical_time`, 64자리 lowercase SHA-256 `content_version`, 최소 64 KiB chunk, 최대 16,384개 파일, 양수 count, 연속된 파일 offset/size와 `total_files == files.length`도 검증하며 하나라도 다르면 `502 UPSTREAM_REQUEST_ERROR`로 처리한다.
 - 결과 상태/출력 파일 카탈로그 동기화를 수행하지 않고, 접근 권한 검증과 랩서버 요청만 수행한다.
 
 Status Code:
@@ -4668,7 +4895,7 @@ Response `200 OK`:
   "sourceTimestep": 10000,
   "physicalTime": 0.444458924107473,
   "field": "ElectricPotential_V",
-  "contentVersion": "e14a6b...",
+  "contentVersion": "e14a6b0000000000000000000000000000000000000000000000000000000000",
   "chunkSizeBytes": 262144,
   "totalSizeBytes": 1564639,
   "totalChunks": 6,
@@ -4707,8 +4934,8 @@ Response Fields:
 - `files`: 파일별 `fileRole`, `filename`, `offsetBytes`, `sizeBytes`, `contentEncoding`, `mediaType` 범위 목록이다.
 
 현재 구현 규칙:
-- API 서버는 Lab Gateway `GET /api/v1/pfm/users/{user_uuid}/simulations/{lab_job_id}/derived-outputs/dohyen/{output_timestep}/content`를 query 없이 호출한다.
-- Lab 응답의 작업, `tool=dohyen`, `source_timestep`, `ElectricPotential_V`, snapshot과 파일 범위를 Dohyen 전용 DTO로 검증한다. `user_uuid`는 Dohyen content 계약에 없으므로 요청 컨텍스트의 소유권 검증에만 사용하며, `simulation_id`와 Lab 내부 경로·URL은 공개하지 않는다.
+- API 서버는 단일 PFM Lab Server `GET /api/v1/pfm/users/{user_uuid}/simulations/{lab_job_id}/derived-outputs/dohyen/{output_timestep}/content`를 query 없이 호출한다.
+- Lab 응답의 작업, `tool=dohyen`, `source_timestep`, `ElectricPotential_V`, snapshot과 익명 파일 범위를 Dohyen 전용 DTO로 검증한다. 배열 순서와 역할로 기존 `filename`을 합성하며 `user_uuid`는 요청 컨텍스트의 소유권 검증에만 사용하고 `simulation_id`와 Lab 내부 경로·URL은 공개하지 않는다.
 - API 서버는 manifest나 청크를 DB에 저장하지 않고 여러 청크를 조합하거나 XML로 변환하지 않는다.
 
 Status Code:
@@ -4901,7 +5128,7 @@ Server Event Fields:
 
 현재 구현 규칙:
 - API 서버는 결과와 Lab 작업 연결 식별자를 worker thread에서 연결당 한 번 조회하고 Lab job monitor의 `outputs`, `derived_outputs` 채널을 구독한다.
-- upstream `outputs_snapshot`, `derived_outputs_snapshot`은 구독 활성화 marker로 사용하며, 공개 결과 snapshot은 선택 채널당 최초 한 번만 조회한다.
+- upstream의 축약 `outputs_snapshot`과 최신 500개 제한 `derived_outputs_snapshot`은 구독 활성화 marker로 사용하며, 공개 결과 snapshot은 선택 채널당 최초 한 번만 paginated REST 경계에서 조회한다.
 - 최초 연결 이후 `output_changed`, `derived_output_changed`가 실제로 도착한 경우에만 대응 공개 채널 snapshot을 갱신한다. 선택하지 않은 Dohyen timestep 변경은 처리하지 않는다.
 - 초기 marker를 기다리는 동안의 변경은 무제한 event 목록으로 쌓지 않는다. `outputs`는 dirty boolean 하나, `derived_outputs`는 선택한 최대 20개 timestep별 최신 record만 보관해 최초 공개 snapshot 뒤 한 번 반영한다.
 - `output_changed` 연속 burst는 첫 event 기준 고정된 0.2초·최대 64 event 구간으로 합쳐 `outputs` REST snapshot을 한 번만 갱신한다. 지속 burst도 deadline마다 flush하며 대기 중인 upstream receive task는 timeout에 취소하지 않는다.
@@ -4955,7 +5182,7 @@ Response `200 OK`:
 - INPUT 타입은 연결된 `simulation_jobs`의 제출 시점 Lab request snapshot(`input_content` 또는 `input_path`)을 우선 응답한다. 마이그레이션 이전 job처럼 snapshot이 없으면 시뮬레이션 엔터티의 `input_preview_content` 또는 `latest_input_path`를 legacy fallback으로 응답한다. 신규 응답은 `lab-simulation-request.json`이며 실제 solver input 원문이 아니다.
 - OUTPUT 파일은 lab 서버의 download 엔드포인트를 프록시해 응답한다.
 - LOG 파일은 Lab `/log/sections`에서 전체 개수를 조회한 뒤 `/log?section={total_sections-1}`의 최신 section snapshot을 `simulation.log` attachment로 프록시한다. section이 아직 없으면 기존과 같이 Lab의 section not found 응답을 따른다. 과거 전체 section을 재조립한 파일이 아니다.
-- BASIC.DAT 는 lab 서버 텍스트 엔드포인트(`/basic`) 를 프록시한다.
+- BASIC.DAT 는 lab 서버 텍스트 엔드포인트(`/basic`) 를 프록시한다. 정상 응답의 `data`, nullable `total_lines`, boolean `has_more`를 검증하되 다운로드 body와 공개 DTO에는 기존 필드만 유지한다.
 - 결과 파일 메타데이터를 DB 에 보관하지 않으므로 본 엔드포인트는 lab 서버 sync 를 수행하지 않는다.
 
 Status Code:

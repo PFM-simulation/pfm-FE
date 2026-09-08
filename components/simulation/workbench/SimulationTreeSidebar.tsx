@@ -274,7 +274,6 @@ function SimulationTreeSidebarContent({
   optimisticallyDeletingSessionId = null,
   isOptimisticSessionDeletePending = false,
   onSelectSession,
-  onSelectSimulation,
   onSelectJob,
   onNewSession,
   onCancelJob,
@@ -1122,7 +1121,7 @@ function SimulationTreeSidebarContent({
         <div className="mb-3 space-y-1.5">
           <span
             id="simulation-status-filter-label"
-            className="block text-[11px] font-semibold uppercase tracking-wide text-[var(--pfm-text-muted,#64748b)]"
+            className="block text-[0.6875rem] font-semibold uppercase tracking-wide text-[var(--pfm-text-muted,#64748b)]"
           >
             status
           </span>
@@ -1217,7 +1216,7 @@ function SimulationTreeSidebarContent({
             value={searchTerm}
             onChange={event => updateSearchTerm(event.target.value)}
             placeholder={t('simulation2.sidebar.search')}
-            className="h-10 rounded-[var(--pfm-radius-control,0.5rem)] border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f8fafc)] pl-9 pr-10 text-[13px] [@media(pointer:coarse)]:h-11"
+            className="h-10 rounded-[var(--pfm-radius-control,0.5rem)] border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f8fafc)] pl-9 pr-10 text-[0.8125rem] [@media(pointer:coarse)]:h-11"
             aria-label={t('simulation2.sidebar.search')}
           />
           {searchTerm && (
@@ -1255,12 +1254,12 @@ function SimulationTreeSidebarContent({
         {firstError && (
           <Alert variant="destructive" className="mb-2 py-2">
             <AlertCircle className="h-4 w-4" />
-            <AlertDescription className="text-[13px]">{firstError}</AlertDescription>
+            <AlertDescription className="text-[0.8125rem]">{firstError}</AlertDescription>
           </Alert>
         )}
 
         {nodes.length === 0 && !isLoading ? (
-          <p className="px-2 py-4 text-[13px] text-[var(--pfm-text-muted,#64748b)]">
+          <p className="px-2 py-4 text-[0.8125rem] text-[var(--pfm-text-muted,#64748b)]">
             {simulationStatusFilter === 'all'
               ? t('simulation2.sidebar.noSessions')
               : `${t('simulation2.sidebar.noSessionsForStatus')} status=${simulationStatusFilter}`}
@@ -1325,7 +1324,7 @@ function SimulationTreeSidebarContent({
                               cancelRename();
                             }
                           }}
-                          className="h-9 min-w-0 flex-1 border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-2 text-[13px] [@media(pointer:coarse)]:h-11"
+                          className="h-9 min-w-0 flex-1 border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-2 text-[0.8125rem] [@media(pointer:coarse)]:h-11"
                           maxLength={200}
                           aria-label={`${node.title || t('simulation2.sidebar.untitledSession')} ${t('simulation2.sidebar.renameSessionAriaSuffix')}`}
                           aria-invalid={rowRenameError ? true : undefined}
@@ -1368,7 +1367,7 @@ function SimulationTreeSidebarContent({
                       <>
                         <button
                           type="button"
-                          className={`relative isolate flex min-h-11 min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-[var(--pfm-radius-control,0.5rem)] px-2 py-2 text-left text-[13px] transition-colors before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:origin-center before:rounded-r-full before:bg-[var(--pfm-primary,#07539a)] before:transition-transform before:duration-200 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pfm-primary,#07539a)] motion-reduce:transition-none motion-reduce:before:transition-none disabled:pointer-events-none ${
+                          className={`relative isolate flex min-h-11 min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-[var(--pfm-radius-control,0.5rem)] px-2 py-2 text-left text-[0.8125rem] transition-colors before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:origin-center before:rounded-r-full before:bg-[var(--pfm-primary,#07539a)] before:transition-transform before:duration-200 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pfm-primary,#07539a)] motion-reduce:transition-none motion-reduce:before:transition-none disabled:pointer-events-none ${
                             isActiveSession ? 'bg-[var(--pfm-primary-soft,#eff6ff)] text-[var(--pfm-primary,#1d4ed8)] before:scale-y-100' : 'text-[var(--pfm-text,#0f172a)] before:scale-y-0 hover:bg-[var(--pfm-surface-subtle,#f8fafc)]'
                           }`}
                           onClick={() => onSelectSession(node.id)}
@@ -1471,14 +1470,13 @@ function SimulationTreeSidebarContent({
                           }
                           actionsDisabled={actionsDisabled}
                           visualizationSelectionDisabled={isVisualizationSelectionDisabled}
-                          onSelectSimulation={onSelectSimulation}
                           onSelectJob={onSelectJob}
                           onJobPageChange={setJobPage}
                           onCancelJob={cancelJobForSimulation}
                           onRenameJob={onRenameJob ? renameJobForSimulation : undefined}
                         />
                       ) : (
-                        <p className="px-2 py-2 text-xs text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.sidebar.noSimulation')}</p>
+                        <p className="px-2 py-2 text-xs text-[var(--pfm-text-muted,#64748b)]">{t('simulation2.sidebar.noJobs')}</p>
                       )}
                     </div>
                   )}
@@ -1544,7 +1542,6 @@ function SimulationTreeJobs({
   jobsError,
   actionsDisabled,
   visualizationSelectionDisabled,
-  onSelectSimulation,
   onSelectJob,
   onJobPageChange,
   onCancelJob,
@@ -1558,7 +1555,6 @@ function SimulationTreeJobs({
   jobsError: string | null;
   actionsDisabled: boolean;
   visualizationSelectionDisabled: boolean;
-  onSelectSimulation?: (sessionId: string, simulationId: string) => void;
   onSelectJob?: (sessionId: string, simulationId: string, job: JobNode) => void;
   onJobPageChange: (simulationId: string, page: number) => void;
   onCancelJob: (jobId: string, simulationId: string) => void;
@@ -1574,18 +1570,6 @@ function SimulationTreeJobs({
 
   return (
     <div className="space-y-1">
-      {onSelectSimulation && (
-        <button
-          type="button"
-          className="flex min-h-11 w-full min-w-0 items-center justify-between gap-2 rounded-[var(--pfm-radius-control,0.5rem)] px-2 py-2 text-left text-[13px] font-medium text-[var(--pfm-text,#0f172a)] transition-colors hover:bg-[var(--pfm-surface-subtle,#f8fafc)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pfm-primary,#07539a)] motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-60"
-          disabled={visualizationSelectionDisabled}
-          onClick={() => onSelectSimulation(sessionId, simulation.id)}
-          title={simulation.title}
-        >
-          <span className="min-w-0 flex-1 truncate">{simulation.title}</span>
-          <StatusBadge label={simulation.status} className="text-[var(--pfm-text-muted,#64748b)]" />
-        </button>
-      )}
       {jobsError && simulation.jobs.length === 0 ? (
         <p role="alert" className="px-2 py-2 text-xs text-[var(--pfm-status-danger,#b23b47)]">{jobsError}</p>
       ) : jobsLoading && simulation.jobs.length === 0 ? (
@@ -1730,7 +1714,7 @@ function SimulationTreeJob({
             aria-label={`${job.title} ${t('simulation2.sidebar.renameJobAriaSuffix')}`}
             aria-invalid={renameError ? true : undefined}
             aria-describedby={renameError ? renameErrorId : undefined}
-            className="h-9 min-w-0 flex-1 border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-2 text-[13px] [@media(pointer:coarse)]:h-11"
+            className="h-9 min-w-0 flex-1 border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-2 text-[0.8125rem] [@media(pointer:coarse)]:h-11"
             onChange={(event) => setTitleDraft(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter') {
@@ -1778,7 +1762,7 @@ function SimulationTreeJob({
   return (
     <div
       aria-current={active ? 'true' : undefined}
-      className={`relative isolate flex min-h-11 min-w-0 items-center gap-1 overflow-hidden rounded-[var(--pfm-radius-control,0.5rem)] px-1 py-1 text-[13px] transition-colors before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:origin-center before:rounded-r-full before:bg-[var(--pfm-primary,#07539a)] before:transition-transform before:duration-200 before:content-[''] motion-reduce:transition-none motion-reduce:before:transition-none ${
+      className={`relative isolate flex min-h-11 min-w-0 items-center gap-1 overflow-hidden rounded-[var(--pfm-radius-control,0.5rem)] px-1 py-1 text-[0.8125rem] transition-colors before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:origin-center before:rounded-r-full before:bg-[var(--pfm-primary,#07539a)] before:transition-transform before:duration-200 before:content-[''] motion-reduce:transition-none motion-reduce:before:transition-none ${
         active ? 'bg-[var(--pfm-primary-soft,#eff6ff)] text-[var(--pfm-primary,#1d4ed8)] before:scale-y-100' : 'text-[var(--pfm-text,#0f172a)] before:scale-y-0'
       }`}
     >

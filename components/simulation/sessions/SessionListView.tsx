@@ -91,7 +91,7 @@ export function SessionRenameForm({
   const sessionTitle = getSessionTitle(session);
 
   return (
-    <div className="min-w-0 flex-1 px-3 py-2.5 text-left">
+    <div className="min-w-0 flex-1 px-[var(--spacing-sm,8px)] py-[var(--spacing-xs,4px)] text-left">
       <div className="flex items-start gap-2">
         {isActive && (
           <div className="mt-1 h-3 w-0.5 flex-shrink-0 rounded-full bg-primary" />
@@ -111,7 +111,7 @@ export function SessionRenameForm({
                 onCancel();
               }
             }}
-            className="h-9 border-[var(--pfm-border,#e2e8f0)] text-sm [@media(pointer:coarse)]:h-11"
+            className="h-9 border-[var(--pfm-border,#e2e8f0)] text-sm"
             maxLength={200}
             aria-label={`${sessionTitle} 세션 제목 변경`}
             disabled={disabled}
@@ -172,7 +172,7 @@ export function SessionDeleteDialog({
             <Input
               id={confirmationInputId}
               autoFocus
-              className="mt-2 h-10 [@media(pointer:coarse)]:h-11"
+              className="mt-2 h-10"
               value={confirmationValue}
               autoComplete="off"
               placeholder={HARD_DELETE_CONFIRMATION_TEXT}
@@ -239,7 +239,7 @@ export function SessionListView({
       {error && (
         <Alert variant="destructive" className="py-2">
           <AlertCircle className="h-4 w-4" />
-          <AlertDescription className="text-[13px]">{error}</AlertDescription>
+          <AlertDescription className="text-[0.8125rem]">{error}</AlertDescription>
         </Alert>
       )}
 
@@ -250,7 +250,7 @@ export function SessionListView({
       )}
 
       {!loading && sessions && sessions.length === 0 && (
-        <p className="py-3 text-[13px] text-[var(--pfm-text-muted,#64748b)]">
+        <p className="py-3 text-[0.8125rem] text-[var(--pfm-text-muted,#64748b)]">
           {hasCommittedSearch
             ? '검색 결과가 없습니다.'
             : '아직 세션이 없습니다. 아래에서 첫 메시지를 보내보세요.'}
@@ -295,7 +295,7 @@ export function SessionListView({
                   type="button"
                   onClick={() => onSelect(session.sessionId)}
                   disabled={disableRowSelect}
-                  className="min-h-11 min-w-0 flex-1 px-3 py-2.5 text-left disabled:pointer-events-none"
+                  className="min-h-11 min-w-0 flex-1 px-[var(--spacing-sm,8px)] py-[var(--spacing-xs,4px)] text-left disabled:pointer-events-none"
                 >
                   <div className="flex items-start gap-2">
                     {isActive && (
@@ -303,7 +303,7 @@ export function SessionListView({
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
-                        <p className="truncate text-[13px] font-medium text-[var(--pfm-text,#0f172a)]">
+                        <p className="truncate text-[0.8125rem] font-medium text-[var(--pfm-text,#0f172a)]">
                           {title}
                         </p>
                       </div>
@@ -314,14 +314,14 @@ export function SessionListView({
                   </div>
                 </button>
               )}
-              <div className="my-1 mr-1 grid flex-shrink-0 grid-cols-3 gap-0.5">
+              <div className="my-1 mr-1 grid flex-shrink-0 auto-cols-[var(--click-target,36px)] grid-flow-col items-center justify-items-center gap-1">
                 {isEditing ? (
                   <>
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-primary [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                      className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-primary"
                       onClick={() => onSaveRename(session)}
                       disabled={isRenaming || actionsDisabled || isDeleting}
                       title="제목 저장"
@@ -337,7 +337,7 @@ export function SessionListView({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                      className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)]"
                       onClick={onCancelRename}
                       disabled={isRenaming}
                       title="제목 변경 취소"
@@ -348,12 +348,11 @@ export function SessionListView({
                   </>
                 ) : (
                   <>
-                    <span aria-hidden="true" />
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-primary [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                      className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-primary"
                       onClick={() => onStartRename(session)}
                       disabled={disableRename}
                       title="세션 이름 변경"
@@ -367,7 +366,7 @@ export function SessionListView({
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-destructive [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+                  className="h-9 w-9 text-[var(--pfm-text-muted,#64748b)] hover:text-destructive"
                   onClick={() => onDeleteTargetChange(session)}
                   disabled={disableDelete}
                   title="세션 삭제"
@@ -395,7 +394,7 @@ export function SessionListView({
           <Button
             variant="ghost"
             size="icon"
-            className="h-9 w-9 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+            className="h-9 w-9"
             disabled={safePage <= 1}
             onClick={() => onGoToPage(Math.max(1, safePage - 1))}
             title="이전"
@@ -409,7 +408,7 @@ export function SessionListView({
           <Button
             variant="ghost"
             size="icon"
-            className="h-9 w-9 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
+            className="h-9 w-9"
             disabled={safePage >= totalPages}
             onClick={() => onGoToPage(Math.min(totalPages, safePage + 1))}
             title="다음"

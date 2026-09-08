@@ -13,20 +13,21 @@ import {
 export function usePersistentWorkbenchDisclosure(
   key: WorkbenchDisclosureKey,
   defaultOpen: boolean,
+  enabled = true,
 ): [boolean, Dispatch<SetStateAction<boolean>>] {
   const [isOpen, setIsOpenState] = useState(defaultOpen);
   const [hydratedKey, setHydratedKey] = useState<WorkbenchDisclosureKey | null>(null);
 
   useEffect(() => {
-    const persistedValue = readWorkbenchDisclosurePreference(key);
+    const persistedValue = enabled ? readWorkbenchDisclosurePreference(key) : null;
     setIsOpenState(persistedValue ?? defaultOpen);
     setHydratedKey(key);
-  }, [defaultOpen, key]);
+  }, [defaultOpen, enabled, key]);
 
   useEffect(() => {
-    if (hydratedKey !== key) return;
+    if (!enabled || hydratedKey !== key) return;
     writeWorkbenchDisclosurePreference(key, isOpen);
-  }, [hydratedKey, isOpen, key]);
+  }, [enabled, hydratedKey, isOpen, key]);
 
   return [isOpen, setIsOpenState];
 }

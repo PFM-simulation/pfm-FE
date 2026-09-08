@@ -1,0 +1,10 @@
+.header { overflow-wrap: anywhere; }
+.controls { min-width: 0; }
+.controls > :first-child { display: grid; grid-template-columns: auto minmax(40px, 1fr) auto; gap: var(--spacing-sm, 8px); }
+.controls > :first-child > span { width: auto; }
+@media (max-width: 767px), (max-height: 800px) {
+  .player:global(.ui-dialog) { height: calc(var(--ui-viewport-height, 100dvh) - 16px); max-height: calc(var(--ui-viewport-height, 100dvh) - 16px); padding: 0; }
+  .header { padding: var(--spacing-sm, 8px) calc(var(--button-height, 34px) + 12px) var(--spacing-sm, 8px) var(--page-gutter, 10px); }
+  .controls { padding: var(--spacing-sm, 8px) var(--page-gutter, 10px); max-height: 35%; overflow-y: auto; overscroll-behavior: contain; }
+  .controls > * + * { margin-top: var(--spacing-sm, 6px); }
+}

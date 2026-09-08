@@ -9,6 +9,7 @@ import {
 import {
   Atom,
   Axis3d,
+  BookOpenText,
   ChevronsLeft,
   ChevronsRight,
   CircleDot,
@@ -38,6 +39,7 @@ import styles from './ParameterSectionTabs.module.css';
 const PHASE_COUNT_INPUT_NAME = 'NPHAT';
 
 export const PARAMETER_INPUT_SETUP_SECTION_ID = 'input-setup';
+export const PARAMETER_PROFILE_SECTION_ID = 'profile';
 
 const PARAMETER_CATEGORY_ICON_DICTIONARY = {
   'elements-composition': Atom,
@@ -56,6 +58,7 @@ const PARAMETER_CATEGORY_ICON_DICTIONARY = {
 
 const PARAMETER_SECTION_ICON_DICTIONARY: ReadonlyMap<string, LucideIcon> = new Map([
   [PARAMETER_INPUT_SETUP_SECTION_ID, Settings2],
+  [PARAMETER_PROFILE_SECTION_ID, BookOpenText],
   ...Object.entries(PARAMETER_CATEGORY_ICON_DICTIONARY),
   [UNCATEGORIZED_PARAMETER_CATEGORY_ID, CircleHelp],
 ]);
@@ -68,7 +71,7 @@ interface ParameterSectionSource {
 export interface ParameterSectionTabItem {
   id: string;
   label: string;
-  hasLlmUpdate?: boolean;
+  hasAiReviewRequired?: boolean;
 }
 
 interface ParameterSectionTabsProps {
@@ -95,7 +98,7 @@ interface ParameterSectionNavigationState {
 export function useParameterSectionNavigation(
   parameters: ParameterSectionSource[] | undefined,
   language: 'en' | 'ko',
-  llmHighlightedParameterInputNames?: ReadonlySet<string>,
+  reviewRequiredParameterInputNames?: ReadonlySet<string>,
 ): ParameterSectionNavigationState {
   const idPrefix = useId();
   const sections = useMemo<ParameterSectionTabItem[]>(() => {
@@ -108,29 +111,33 @@ export function useParameterSectionNavigation(
 
     return [
       {
+        id: PARAMETER_PROFILE_SECTION_ID,
+        label: language === 'ko' ? '프로필' : 'Profile',
+      },
+      {
         id: PARAMETER_INPUT_SETUP_SECTION_ID,
         label: language === 'ko' ? '입력 설정' : 'Input setup',
       },
       ...parameterGroups.map(category => ({
         id: category.id,
         label: category.label[language],
-        hasLlmUpdate: category.parameters.some(({ parameter }) => (
-          llmHighlightedParameterInputNames?.has(parameter.inputName) === true
+        hasAiReviewRequired: category.parameters.some(({ parameter }) => (
+          reviewRequiredParameterInputNames?.has(parameter.inputName) === true
         )),
       })),
     ];
-  }, [language, llmHighlightedParameterInputNames, parameters]);
+  }, [language, parameters, reviewRequiredParameterInputNames]);
   const availableSectionIds = useMemo(
     () => new Set(sections.map(section => section.id)),
     [sections],
   );
   const [activeSectionId, setActiveSectionId] = useState(
-    PARAMETER_INPUT_SETUP_SECTION_ID,
+    PARAMETER_PROFILE_SECTION_ID,
   );
 
   useEffect(() => {
     if (!availableSectionIds.has(activeSectionId)) {
-      setActiveSectionId(PARAMETER_INPUT_SETUP_SECTION_ID);
+      setActiveSectionId(PARAMETER_PROFILE_SECTION_ID);
     }
   }, [activeSectionId, availableSectionIds]);
 
@@ -232,8 +239,8 @@ export function ParameterSectionTabs({
           {sections.map((section, index) => {
             const isActive = section.id === activeSectionId;
             const SectionIcon = PARAMETER_SECTION_ICON_DICTIONARY.get(section.id) ?? CircleHelp;
-            const sectionLabel = section.hasLlmUpdate
-              ? `${section.label}, ${t('simulation2.parameters.llmUpdatedSection')}`
+            const sectionLabel = section.hasAiReviewRequired
+              ? `${section.label}, ${t('simulation2.parameters.aiReviewRequiredSection')}`
               : section.label;
 
             return (
@@ -263,8 +270,8 @@ export function ParameterSectionTabs({
                   aria-hidden="true"
                 />
                 <span className={styles.tabLabel}>{section.label}</span>
-                {section.hasLlmUpdate ? (
-                  <span className={styles.llmUpdateIndicator} aria-hidden="true" />
+                {section.hasAiReviewRequired ? (
+                  <span className={styles.reviewRequiredIndicator} aria-hidden="true" />
                 ) : null}
               </button>
             );

@@ -7,14 +7,12 @@ import type { WorkbenchTab } from './types';
 
 interface ContextPanelProps {
   activeTab: WorkbenchTab;
-  chatPanel: ReactNode;
   visualizationPanel: ReactNode;
   nodeMonitoringPanel: ReactNode;
 }
 
 export function ContextPanel({
   activeTab,
-  chatPanel,
   visualizationPanel,
   nodeMonitoringPanel,
 }: ContextPanelProps) {
@@ -22,15 +20,19 @@ export function ContextPanel({
     ? 'visualization'
     : activeTab === 'nodeMonitoring'
       ? 'nodeMonitoring'
-      : 'chat';
-  const visitedPanelsRef = useRef(new Set([activePanel]));
+      : null;
+  const visitedPanelsRef = useRef(new Set(activePanel ? [activePanel] : []));
   const rootRef = useRef<HTMLDivElement | null>(null);
   const panelRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const previousActivePanelRef = useRef(activePanel);
-  visitedPanelsRef.current.add(activePanel);
+  if (activePanel) visitedPanelsRef.current.add(activePanel);
 
   useEffect(() => {
     if (previousActivePanelRef.current === activePanel) return;
+    if (!activePanel) {
+      previousActivePanelRef.current = activePanel;
+      return;
+    }
 
     const activeElement = document.activeElement;
     if (
@@ -47,7 +49,7 @@ export function ContextPanel({
         'textarea:not([disabled])',
         '[tabindex]:not([tabindex="-1"])',
       ].join(','));
-      (nextFocusTarget ?? activePanelElement)?.focus();
+      (nextFocusTarget ?? activePanelElement)?.focus({ preventScroll: true });
     }
 
     previousActivePanelRef.current = activePanel;
@@ -55,11 +57,6 @@ export function ContextPanel({
 
   return (
     <div ref={rootRef} className="h-full min-h-0">
-      {visitedPanelsRef.current.has('chat') && (
-        <div ref={element => { panelRefs.current.chat = element; }} hidden={activePanel !== 'chat'} className="h-full min-h-0" tabIndex={-1}>
-          {chatPanel}
-        </div>
-      )}
       {visitedPanelsRef.current.has('visualization') && (
         <div ref={element => { panelRefs.current.visualization = element; }} hidden={activePanel !== 'visualization'} className="h-full min-h-0" tabIndex={-1}>
           {visualizationPanel}

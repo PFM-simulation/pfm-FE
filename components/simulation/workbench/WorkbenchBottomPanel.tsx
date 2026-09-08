@@ -17,6 +17,7 @@ import { ChevronDown, ChevronUp, GripHorizontal } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import styles from './WorkbenchBottomPanel.module.css';
+import { usePersistentWorkbenchSize } from './usePersistentWorkbenchSize';
 
 interface WorkbenchBottomPanelProps {
   title: ReactNode;
@@ -92,12 +93,13 @@ export function WorkbenchBottomPanel({
     DEFAULT_KEYBOARD_RESIZE_STEP,
   );
   const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen);
-  const [panelHeight, setPanelHeight] = useState(() => clampHeight(
+  const [preferredPanelHeight, setPanelHeight] = usePersistentWorkbenchSize('jobLogHeight', clampHeight(
     normalizePositiveSize(initialHeight, DEFAULT_PANEL_HEIGHT),
     minHeight,
     maxHeight,
   ));
   const [renderedMaxHeight, setRenderedMaxHeight] = useState(maxHeight);
+  const panelHeight = clampHeight(preferredPanelHeight, minHeight, renderedMaxHeight);
   const [isResizing, setIsResizing] = useState(false);
   const isOpen = open ?? uncontrolledOpen;
 
@@ -129,10 +131,6 @@ export function WorkbenchBottomPanel({
   }, [maxHeight, minHeight]);
 
   useEffect(() => {
-    setPanelHeight(currentHeight => clampHeight(currentHeight, minHeight, renderedMaxHeight));
-  }, [minHeight, renderedMaxHeight]);
-
-  useEffect(() => {
     if (isOpen) return;
 
     resizeDragRef.current = null;
@@ -141,7 +139,7 @@ export function WorkbenchBottomPanel({
 
   const updatePanelHeight = useCallback((nextHeight: number) => {
     setPanelHeight(clampHeight(nextHeight, minHeight, renderedMaxHeight));
-  }, [minHeight, renderedMaxHeight]);
+  }, [minHeight, renderedMaxHeight, setPanelHeight]);
 
   const ensurePanelOpen = useCallback(() => {
     if (isOpen) return;

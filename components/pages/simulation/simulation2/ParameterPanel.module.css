@@ -3,17 +3,17 @@
 }
 
 .parameterBody {
-  padding: 0.875rem 1rem 1.25rem;
+  padding: var(--card-padding, 14px);
 }
 
 .sectionHeader {
   display: flex;
-  min-height: 2.75rem;
+  min-height: var(--control-height, 36px);
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.625rem 1rem;
-  color: #fff;
+  padding: var(--spacing-sm, 10px) var(--card-padding, 16px);
+  color: hsl(var(--primary-foreground, 0 0% 100%));
   background: var(--pfm-primary, #1d4ed8);
 }
 
@@ -30,14 +30,15 @@
 
 .sectionHeaderMeta {
   flex: 0 0 auto;
-  color: rgb(255 255 255 / 78%);
+  color: hsl(var(--primary-foreground, 0 0% 100%) / 78%);
   font-size: 0.6875rem;
   font-variant-numeric: tabular-nums;
 }
 
 .sectionContent {
-  padding: 0.875rem;
-  background: #fff;
+  padding: var(--card-padding, 14px);
+  color: var(--pfm-text, #132238);
+  background: var(--pfm-surface, #fff);
 }
 
 .catalogParameterGrid {
@@ -96,27 +97,29 @@
   text-overflow: ellipsis;
 }
 
-.llmUpdateBadge {
-  display: inline-flex;
-  min-height: 1.125rem;
-  flex: 0 0 auto;
+.parameterControlRow {
+  display: flex;
+  min-width: 0;
   align-items: center;
-  border: 1px solid color-mix(in srgb, var(--pfm-primary, #07539a) 42%, transparent);
-  border-radius: 999px;
-  padding: 0 0.375rem;
-  color: var(--pfm-primary-strong, #053f76);
-  background: var(--pfm-primary-soft, #e7f1fb);
-  font-size: 0.625rem;
-  font-weight: 700;
-  line-height: 1;
-  white-space: nowrap;
+  gap: 0.375rem;
 }
 
-.catalogParameterField[data-llm-updated='true'] {
-  border-radius: 0.25rem;
-  background: color-mix(in srgb, var(--pfm-primary-soft, #e7f1fb) 42%, transparent);
-  outline: 2px solid color-mix(in srgb, var(--pfm-primary, #07539a) 58%, transparent);
-  outline-offset: 0.25rem;
+.parameterControlRow > :first-child {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.aiReviewControl {
+  border-style: solid;
+  border-width: 2px !important;
+  border-color: var(--pfm-primary-strong, #053f76) !important;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--pfm-primary, #07539a) 24%, transparent);
+}
+
+.aiReviewControl[aria-invalid='true'],
+.aiReviewControl:has([aria-invalid='true']) {
+  border-color: hsl(var(--destructive)) !important;
+  box-shadow: 0 0 0 1px hsl(var(--destructive) / 0.24);
 }
 
 .parameterIdentityMeta {
@@ -124,8 +127,8 @@
   margin-top: 0.125rem;
   overflow: hidden;
   color: var(--pfm-text-muted, #94a3b8);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.625rem;
+  font-family: var(--ui-mono-font, ui-monospace, monospace);
+  font-size: var(--ui-mono-size, 0.625rem);
   line-height: 1rem;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -169,22 +172,6 @@
   gap: 0.375rem;
   align-items: center;
   padding: 0.25rem 0;
-}
-
-.listParameterRow[data-llm-updated='true'] {
-  border-radius: 0.375rem;
-  background: color-mix(in srgb, var(--pfm-primary-soft, #e7f1fb) 52%, transparent);
-  box-shadow: inset 3px 0 0 var(--pfm-primary, #07539a);
-}
-
-.compositionParameterCard[data-llm-updated='true'] {
-  border-color: color-mix(in srgb, var(--pfm-primary, #07539a) 64%, transparent);
-  background: color-mix(
-    in srgb,
-    var(--pfm-primary-soft, #e7f1fb) 46%,
-    var(--pfm-surface, #fff)
-  );
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--pfm-primary, #07539a) 32%, transparent);
 }
 
 .listParameterIdentity {
@@ -307,7 +294,7 @@
 .periodicElementSelected {
   border-color: var(--pfm-primary, #07539a) !important;
   background: var(--pfm-primary, #07539a) !important;
-  color: #fff;
+  color: hsl(var(--primary-foreground, 0 0% 100%));
   box-shadow: 0 0 0 1px var(--pfm-primary, #07539a);
 }
 
@@ -338,21 +325,14 @@
     flex: 0 0 min(100%, max(var(--parameter-field-width), var(--parameter-label-width)));
   }
 
+  .catalogParameterField[data-review-required='true'] {
+    width: min(100%, calc(max(var(--parameter-field-width), var(--parameter-label-width)) + 2.375rem));
+    flex-basis: min(100%, calc(max(var(--parameter-field-width), var(--parameter-label-width)) + 2.375rem));
+  }
+
   .listParameterIdentity {
     width: min(100%, max(10.5rem, var(--parameter-list-label-width)));
     flex: 0 0 min(100%, max(10.5rem, var(--parameter-list-label-width)));
-  }
-}
-
-@media (max-width: 639px) {
-  .parameterBody {
-    padding: 0.75rem;
-  }
-
-  .sectionHeader,
-  .sectionContent {
-    padding-right: 0.75rem;
-    padding-left: 0.75rem;
   }
 }
 

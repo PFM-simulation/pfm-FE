@@ -403,7 +403,7 @@ export function BulkSessionDeleteDialog({
                         <span className="flex items-center gap-2">
                           <span className="truncate text-sm font-medium">{title}</span>
                           {isCurrent && (
-                            <span className="shrink-0 text-[11px] font-medium text-[var(--pfm-primary,#1d4ed8)]">
+                            <span className="shrink-0 text-[0.6875rem] font-medium text-[var(--pfm-primary,#1d4ed8)]">
                               {t('simulation2.sidebar.bulkDeleteCurrent')}
                             </span>
                           )}

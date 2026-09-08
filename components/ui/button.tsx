@@ -1,8 +1,11 @@
+'use client';
+
 import * as React from "react"
 import { Slot } from "@radix-ui/react-slot"
 import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "@/lib/utils"
+import { WorkbenchSettingsContext } from '@/components/simulation/workbench/useWorkbenchSettings';
 
 const buttonVariants = cva(
   "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
@@ -42,11 +45,16 @@ export interface ButtonProps
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
+  ({ className, variant, size, title, asChild = false, ...props }, ref) => {
+    const hasSimulationPreferences = React.useContext(WorkbenchSettingsContext) !== null;
     const Comp = asChild ? Slot : "button"
     return (
       <Comp
-        className={cn(buttonVariants({ variant, size, className }))}
+        className={cn(buttonVariants({ variant, size }), hasSimulationPreferences && 'relative', className, 'ui-button')}
+        data-ui-size={size ?? 'default'}
+        title={hasSimulationPreferences ? undefined : title}
+        data-ui-tooltip={hasSimulationPreferences ? title : undefined}
+        aria-label={props['aria-label'] ?? (size === 'icon' ? title : undefined)}
         ref={ref}
         {...props}
       />

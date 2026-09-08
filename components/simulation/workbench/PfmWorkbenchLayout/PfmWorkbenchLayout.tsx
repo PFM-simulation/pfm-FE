@@ -1,13 +1,13 @@
 'use client';
 
 import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from 'react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ChevronsLeft,
   ChevronsRight,
-  GripHorizontal,
   GripVertical,
+  House,
   MessagesSquare,
 } from 'lucide-react';
 
@@ -17,7 +17,10 @@ import { useApplyCssVariables } from '@/hooks/useCssVariables';
 import { cn } from '@/lib/utils';
 import { MobileWorkbenchToolbarMenu } from '../MobileWorkbenchToolbarMenu';
 import { useMobileWorkbenchPresentation } from '../useMobileWorkbenchPresentation';
+import { useOptionalUIPreferences, WorkbenchSettingsContext } from '../useWorkbenchSettings';
 import styles from './PfmWorkbenchLayout.module.css';
+import { readWorkbenchSize, writeWorkbenchSize, WORKBENCH_PANEL_WIDTHS_CHANGED } from '../workbenchLayoutStorage';
+import { DEFAULT_UI_PREFERENCES } from '../preferences/uiPreferences';
 import {
   readWorkbenchDisclosurePreference,
   WORKBENCH_DISCLOSURE_KEYS,
@@ -60,9 +63,9 @@ const WORKBENCH_MAIN_MIN_WIDTH = 420;
 const WORKBENCH_MAIN_SNAP_THRESHOLD = Math.floor(WORKBENCH_MAIN_MIN_WIDTH / 2);
 const WORKBENCH_RESIZE_HANDLE_WIDTH = 8;
 const WORKBENCH_PANEL_WIDTH_KEYBOARD_STEP = 24;
-const MIN_WORKBENCH_HEIGHT = 480;
-const WORKBENCH_HEIGHT_KEYBOARD_STEP = 48;
-const COMPACT_WORKBENCH_MEDIA_QUERY = '(max-width: 1279px)';
+const COMPACT_WORKBENCH_WIDTH = 1280;
+const COMPACT_WORKBENCH_MEDIA_QUERY = `(max-width: ${COMPACT_WORKBENCH_WIDTH - 1}px)`;
+const WORKSPACE_HOVER_MEDIA_QUERY = '(any-hover: hover) and (any-pointer: fine)';
 
 function getGlobalHeaderBoundary(): HTMLElement | null {
   const siteHeader = document.querySelector<HTMLElement>('[data-site-header="true"]');
@@ -79,11 +82,6 @@ function getDrawerViewportTop(headerBoundary: HTMLElement): number {
 
 function clampPanelWidth(width: number, minWidth: number, maxWidth: number): number {
   return Math.min(Math.max(width, minWidth), Math.max(minWidth, maxWidth));
-}
-
-function normalizeWorkbenchHeight(height: number): number {
-  if (!Number.isFinite(height)) return MIN_WORKBENCH_HEIGHT;
-  return Math.max(MIN_WORKBENCH_HEIGHT, Math.round(height));
 }
 
 function getFocusableElements(container: HTMLElement | null): HTMLElement[] {
@@ -131,6 +129,7 @@ export function PfmWorkbenchLayout({
   children,
 }: PfmWorkbenchLayoutProps) {
   const { t } = useOptionalLanguage();
+  const uiPreferences = useOptionalUIPreferences();
   const isMobilePresentation = useMobileWorkbenchPresentation() === true;
   const workbenchGridRef = useRef<HTMLDivElement | null>(null);
   const workbenchSectionRef = useRef<HTMLElement | null>(null);
@@ -163,11 +162,6 @@ export function PfmWorkbenchLayout({
     visiblePanelWidthLimit: number;
     snappedPanelWidthLimit: number;
   } | null>(null);
-  const workbenchHeightResizeDragRef = useRef<{
-    pointerId: number;
-    startY: number;
-    startHeight: number;
-  } | null>(null);
   const sidebarOverlayResizeDragRef = useRef<{
     pointerId: number;
     startX: number;
@@ -179,26 +173,102 @@ export function PfmWorkbenchLayout({
   const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_SIDEBAR_WIDTH);
   const [contextWidth, setContextWidth] = useState(DEFAULT_CONTEXT_WIDTH);
   const [mainStageSnapOwner, setMainStageSnapOwner] = useState<WorkbenchResizablePanel | null>(null);
-  const [workbenchHeight, setWorkbenchHeight] = useState<number | null>(null);
-  const [renderedWorkbenchHeight, setRenderedWorkbenchHeight] = useState(0);
   const [renderedGridWidth, setRenderedGridWidth] = useState(0);
   const [isCompactLayout, setIsCompactLayout] = useState(false);
+  const [supportsWorkspaceHover, setSupportsWorkspaceHover] = useState(false);
   const [isLayoutReady, setIsLayoutReady] = useState(false);
   const [isWorkbenchFullscreen, setIsWorkbenchFullscreen] = useState(false);
   const [compactSidebarToggleAnchor, setCompactSidebarToggleAnchor] = useState<CompactSidebarToggleAnchor | null>(null);
   contextWidthRef.current = contextWidth;
   mainStageSnapOwnerRef.current = mainStageSnapOwner;
   const isContextPanelOpen = contextPanelEnabled && isContextOpen;
-  const isCompactDrawerOpen = isCompactLayout && (isSidebarOpen || isContextPanelOpen);
+  const isSidebarModal = isCompactLayout && isSidebarOpen && isSidebarManuallyOpened;
+  const isCompactDrawerOpen = isSidebarModal || (isCompactLayout && isContextPanelOpen);
   const isMainStageSnapped = !isCompactLayout
     && mainStageSnapOwner !== null
     && (mainStageSnapOwner !== 'context' || isContextPanelOpen);
   const sidebarPanelId = `${idPrefix}-sidebar`;
   const contextPanelId = `${idPrefix}-context`;
+  const settingsController = useContext(WorkbenchSettingsContext);
+  const settingsReady = settingsController?.isReady ?? true;
+  const useDefaultContextRatioRef = useRef(true);
+  const beforeFullscreenRef = useRef<{ sidebar: boolean; manual: boolean; context: boolean } | null>(null);
+  const persistPanelWidth = useCallback((panel: WorkbenchResizablePanel, width: number) => {
+    if (panel === 'context') useDefaultContextRatioRef.current = false;
+    if (!disclosurePersistenceEnabled) return;
+    const scale = Number(getComputedStyle(document.documentElement).getPropertyValue('--ui-scale')) || 1;
+    writeWorkbenchSize(panel === 'sidebar' ? 'sidebarWidth' : 'contextWidth', width / scale);
+  }, [disclosurePersistenceEnabled]);
+  const persistPanelOpen = useCallback((panel: WorkbenchResizablePanel, open: boolean) => {
+    if (beforeFullscreenRef.current) {
+      if (panel === 'sidebar') {
+        beforeFullscreenRef.current.sidebar = open;
+        beforeFullscreenRef.current.manual = open;
+      } else {
+        beforeFullscreenRef.current.context = open;
+      }
+    }
+    if (!disclosurePersistenceEnabled) return;
+    const key = panel === 'sidebar'
+      ? (isCompactLayout ? WORKBENCH_DISCLOSURE_KEYS.mobileLeftSidebar : WORKBENCH_DISCLOSURE_KEYS.leftSidebar)
+      : (isCompactLayout ? WORKBENCH_DISCLOSURE_KEYS.mobileRightSidebar : WORKBENCH_DISCLOSURE_KEYS.rightSidebar);
+    writeWorkbenchDisclosurePreference(key, open);
+  }, [disclosurePersistenceEnabled, isCompactLayout]);
+
+  useEffect(() => {
+    const section = workbenchSectionRef.current;
+    const openAnalysisPanel = () => {
+      if (!contextPanelEnabled) return;
+      setIsContextOpen(true);
+      persistPanelOpen('context', true);
+      if (isCompactLayout) {
+        setIsSidebarOpen(false);
+        setIsSidebarManuallyOpened(false);
+        persistPanelOpen('sidebar', false);
+      }
+    };
+    section?.addEventListener('pfm-open-analysis', openAnalysisPanel);
+    return () => section?.removeEventListener('pfm-open-analysis', openAnalysisPanel);
+  }, [contextPanelEnabled, isCompactLayout, persistPanelOpen]);
+
+  useEffect(() => {
+    if (!settingsReady) return;
+    const applyPreferredWidths = () => {
+      const scale = Number(getComputedStyle(document.documentElement).getPropertyValue('--ui-scale')) || 1;
+      const availableWidth = workbenchGridRef.current?.getBoundingClientRect().width || window.innerWidth;
+      const sidebar = (disclosurePersistenceEnabled ? readWorkbenchSize('sidebarWidth') : null) ?? uiPreferences.sidebarWidth;
+      const savedContext = disclosurePersistenceEnabled ? readWorkbenchSize('contextWidth') : null;
+      useDefaultContextRatioRef.current = savedContext === null
+        && uiPreferences.rightPanelWidth === DEFAULT_UI_PREFERENCES.rightPanelWidth;
+      // Exclude the resize handle so the two content panels have a true 3:1 ratio.
+      const context = useDefaultContextRatioRef.current && availableWidth >= COMPACT_WORKBENCH_WIDTH
+        ? (availableWidth - WORKBENCH_RESIZE_HANDLE_WIDTH) / 4 / scale
+        : savedContext ?? uiPreferences.rightPanelWidth;
+      setSidebarWidth(clampPanelWidth(sidebar * scale, MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, availableWidth - 44)));
+      const nextContextWidth = clampPanelWidth(context * scale, MIN_CONTEXT_WIDTH, availableWidth - WORKBENCH_MAIN_MIN_WIDTH - WORKBENCH_RESIZE_HANDLE_WIDTH);
+      contextWidthRef.current = nextContextWidth;
+      setContextWidth(nextContextWidth);
+    };
+    applyPreferredWidths();
+    window.addEventListener('pfm-ui-tokens-changed', applyPreferredWidths);
+    window.addEventListener(WORKBENCH_PANEL_WIDTHS_CHANGED, applyPreferredWidths);
+    return () => {
+      window.removeEventListener('pfm-ui-tokens-changed', applyPreferredWidths);
+      window.removeEventListener(WORKBENCH_PANEL_WIDTHS_CHANGED, applyPreferredWidths);
+    };
+  }, [disclosurePersistenceEnabled, settingsReady, uiPreferences.rightPanelWidth, uiPreferences.sidebarWidth]);
 
   useEffect(() => {
     const handleFullscreenChange = () => {
-      setIsWorkbenchFullscreen(document.fullscreenElement === workbenchGridRef.current);
+      const fullscreen = document.fullscreenElement === workbenchGridRef.current;
+      setIsWorkbenchFullscreen(fullscreen);
+      const previous = beforeFullscreenRef.current;
+      if (!fullscreen && previous) {
+        beforeFullscreenRef.current = null;
+        setIsSidebarOpen(previous.sidebar);
+        setIsSidebarManuallyOpened(previous.manual);
+        setIsContextOpen(previous.context);
+      }
     };
 
     document.addEventListener('fullscreenchange', handleFullscreenChange);
@@ -216,12 +286,14 @@ export function PfmWorkbenchLayout({
       return;
     }
 
-    setIsContextOpen(!isCompactLayout && contextOpenBeforeDisabledRef.current);
-  }, [contextPanelEnabled, isCompactLayout, isContextOpen]);
+    setIsContextOpen(disclosurePersistenceEnabled
+      ? readWorkbenchDisclosurePreference(isCompactLayout ? WORKBENCH_DISCLOSURE_KEYS.mobileRightSidebar : WORKBENCH_DISCLOSURE_KEYS.rightSidebar) ?? (!isCompactLayout && contextOpenBeforeDisabledRef.current)
+      : !isCompactLayout && contextOpenBeforeDisabledRef.current);
+  }, [contextPanelEnabled, disclosurePersistenceEnabled, isCompactLayout, isContextOpen]);
   const assignSidebarCloseRef = useCallback((node: HTMLButtonElement | null) => {
     sidebarCloseRef.current = node;
-    if (node && isCompactLayout && isLayoutReady && isSidebarOpen) node.focus();
-  }, [isCompactLayout, isLayoutReady, isSidebarOpen]);
+    if (node && isSidebarModal && isLayoutReady) node.focus();
+  }, [isLayoutReady, isSidebarModal]);
   const assignContextCloseRef = useCallback((node: HTMLButtonElement | null) => {
     contextCloseRef.current = node;
     if (node && isCompactLayout && isLayoutReady && isContextOpen) node.focus();
@@ -299,28 +371,22 @@ export function PfmWorkbenchLayout({
     reserveMainStage: boolean,
   ) => {
     if (panel === 'sidebar') {
-      setSidebarWidth(clampPanelWidth(
-        width,
-        MIN_SIDEBAR_WIDTH,
-        getSidebarOverlayWidthLimit(),
-      ));
+      const nextWidth = clampPanelWidth(width, MIN_SIDEBAR_WIDTH, getSidebarOverlayWidthLimit());
+      setSidebarWidth(nextWidth);
+      persistPanelWidth(panel, nextWidth);
       return;
     }
 
-    setContextWidth(clampPanelWidth(
-      width,
-      MIN_CONTEXT_WIDTH,
-      getPanelWidthLimit('context', reserveMainStage),
-    ));
-  }, [getPanelWidthLimit, getSidebarOverlayWidthLimit]);
+    const nextWidth = clampPanelWidth(width, MIN_CONTEXT_WIDTH, getPanelWidthLimit('context', reserveMainStage));
+    setContextWidth(nextWidth);
+    persistPanelWidth(panel, nextWidth);
+  }, [getPanelWidthLimit, getSidebarOverlayWidthLimit, persistPanelWidth]);
 
   const updateSidebarOverlayWidth = useCallback((width: number) => {
-    setSidebarWidth(clampPanelWidth(
-      width,
-      MIN_SIDEBAR_WIDTH,
-      getSidebarOverlayWidthLimit(),
-    ));
-  }, [getSidebarOverlayWidthLimit]);
+    const nextWidth = clampPanelWidth(width, MIN_SIDEBAR_WIDTH, getSidebarOverlayWidthLimit());
+    setSidebarWidth(nextWidth);
+    persistPanelWidth('sidebar', nextWidth);
+  }, [getSidebarOverlayWidthLimit, persistPanelWidth]);
 
   const handleSidebarOverlayResizePointerDown = useCallback((
     event: PointerEvent<HTMLButtonElement>,
@@ -389,6 +455,8 @@ export function PfmWorkbenchLayout({
     panelWidth: number,
     otherPanelWidth?: number,
   ) => {
+    persistPanelWidth(panel, panelWidth);
+    if (otherPanelWidth !== undefined) persistPanelWidth(panel === 'sidebar' ? 'context' : 'sidebar', otherPanelWidth);
     if (panel === 'sidebar') {
       setSidebarWidth(panelWidth);
       if (otherPanelWidth !== undefined) setContextWidth(otherPanelWidth);
@@ -397,7 +465,7 @@ export function PfmWorkbenchLayout({
 
     setContextWidth(panelWidth);
     if (otherPanelWidth !== undefined) setSidebarWidth(otherPanelWidth);
-  }, []);
+  }, [persistPanelWidth]);
 
   const restoreMainStageWithPanelWidth = useCallback((
     panel: WorkbenchResizablePanel,
@@ -795,73 +863,11 @@ export function PfmWorkbenchLayout({
     sidebarWidth,
   ]);
 
-  const updateWorkbenchHeight = useCallback((height: number) => {
-    const nextHeight = normalizeWorkbenchHeight(height);
-
-    // Apply the root height immediately during the drag. All workbench rows,
-    // including the mounted Chat view and the Job Log dock, then reflow from
-    // the same container instead of waiting for a nested panel to resize.
-    workbenchSectionRef.current?.style.setProperty('--pfm-workbench-height', `${nextHeight}px`);
-    setWorkbenchHeight(nextHeight);
-  }, []);
-
-  const handleWorkbenchHeightPointerDown = useCallback((event: PointerEvent<HTMLButtonElement>) => {
-    event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    workbenchHeightResizeDragRef.current = {
-      pointerId: event.pointerId,
-      startY: event.clientY,
-      startHeight: workbenchSectionRef.current?.getBoundingClientRect().height ?? MIN_WORKBENCH_HEIGHT,
-    };
-  }, []);
-
-  const handleWorkbenchHeightPointerMove = useCallback((event: PointerEvent<HTMLButtonElement>) => {
-    const dragState = workbenchHeightResizeDragRef.current;
-    if (!dragState || dragState.pointerId !== event.pointerId) return;
-
-    event.preventDefault();
-    updateWorkbenchHeight(dragState.startHeight + event.clientY - dragState.startY);
-  }, [updateWorkbenchHeight]);
-
-  const handleWorkbenchHeightPointerEnd = useCallback((event: PointerEvent<HTMLButtonElement>) => {
-    const dragState = workbenchHeightResizeDragRef.current;
-    if (!dragState || dragState.pointerId !== event.pointerId) return;
-
-    workbenchHeightResizeDragRef.current = null;
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-  }, []);
-
-  const handleWorkbenchHeightKeyDown = useCallback((event: KeyboardEvent<HTMLButtonElement>) => {
-    const currentHeight = workbenchSectionRef.current?.getBoundingClientRect().height
-      ?? workbenchHeight
-      ?? MIN_WORKBENCH_HEIGHT;
-
-    if (event.key === 'ArrowUp') {
-      event.preventDefault();
-      updateWorkbenchHeight(currentHeight - WORKBENCH_HEIGHT_KEYBOARD_STEP);
-      return;
-    }
-
-    if (event.key === 'ArrowDown') {
-      event.preventDefault();
-      updateWorkbenchHeight(currentHeight + WORKBENCH_HEIGHT_KEYBOARD_STEP);
-      return;
-    }
-
-    if (event.key === 'Home') {
-      event.preventDefault();
-      updateWorkbenchHeight(MIN_WORKBENCH_HEIGHT);
-      return;
-    }
-
-  }, [updateWorkbenchHeight, workbenchHeight]);
-
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') {
-      setIsSidebarOpen(false);
-      setIsSidebarManuallyOpened(false);
+      const leftOpen = disclosurePersistenceEnabled && (readWorkbenchDisclosurePreference(WORKBENCH_DISCLOSURE_KEYS.leftSidebar) ?? false);
+      setIsSidebarOpen(leftOpen);
+      setIsSidebarManuallyOpened(leftOpen);
       setIsContextOpen(disclosurePersistenceEnabled
         ? readWorkbenchDisclosurePreference(WORKBENCH_DISCLOSURE_KEYS.rightSidebar) ?? true
         : true);
@@ -892,8 +898,10 @@ export function PfmWorkbenchLayout({
               || activeElement === contextResizeHandleRef.current
             );
 
-          setIsSidebarOpen(false);
-          setIsContextOpen(false);
+          const leftOpen = disclosurePersistenceEnabled && (readWorkbenchDisclosurePreference(WORKBENCH_DISCLOSURE_KEYS.mobileLeftSidebar) ?? false);
+          setIsSidebarOpen(leftOpen);
+          setIsSidebarManuallyOpened(leftOpen);
+          setIsContextOpen(!leftOpen && disclosurePersistenceEnabled && (readWorkbenchDisclosurePreference(WORKBENCH_DISCLOSURE_KEYS.mobileRightSidebar) ?? false));
           if (shouldRestoreSidebarFocus) {
             requestAnimationFrame(() => sidebarTriggerRef.current?.focus());
           } else if (shouldRestoreContextFocus) {
@@ -920,7 +928,9 @@ export function PfmWorkbenchLayout({
             }
             setRenderedGridWidth(Math.round(gridWidth));
           }
-          setIsSidebarOpen(false);
+          const leftOpen = disclosurePersistenceEnabled && (readWorkbenchDisclosurePreference(WORKBENCH_DISCLOSURE_KEYS.leftSidebar) ?? false);
+          setIsSidebarOpen(leftOpen);
+          setIsSidebarManuallyOpened(leftOpen);
           setIsContextOpen(disclosurePersistenceEnabled
             ? readWorkbenchDisclosurePreference(WORKBENCH_DISCLOSURE_KEYS.rightSidebar) ?? true
             : true);
@@ -938,14 +948,19 @@ export function PfmWorkbenchLayout({
         previousIsCompactLayoutRef.current = nextIsCompactLayout;
       }
     };
-    const handleMediaChange = (event: MediaQueryListEvent) => {
-      syncLayoutMode(event.matches);
+    const handleMediaChange = () => {
+      const scale = Number(getComputedStyle(document.documentElement).getPropertyValue('--ui-scale')) || 1;
+      syncLayoutMode(mediaQuery.matches || window.innerWidth < COMPACT_WORKBENCH_WIDTH * scale);
     };
-    syncLayoutMode(mediaQuery.matches);
+    handleMediaChange();
     mediaQuery.addEventListener('change', handleMediaChange);
+    window.addEventListener('resize', handleMediaChange);
+    window.addEventListener('pfm-ui-tokens-changed', handleMediaChange);
 
     return () => {
       mediaQuery.removeEventListener('change', handleMediaChange);
+      window.removeEventListener('resize', handleMediaChange);
+      window.removeEventListener('pfm-ui-tokens-changed', handleMediaChange);
     };
   }, [disclosurePersistenceEnabled]);
 
@@ -999,7 +1014,7 @@ export function PfmWorkbenchLayout({
   }, [isCompactDrawerOpen, isLayoutReady]);
 
   useEffect(() => {
-    if (!isCompactLayout || !isLayoutReady || !isSidebarOpen) return undefined;
+    if (!isSidebarModal || !isLayoutReady) return undefined;
 
     let animationFrame: number | null = null;
     const scheduleAnchorSync = () => {
@@ -1019,7 +1034,7 @@ export function PfmWorkbenchLayout({
       window.removeEventListener('resize', scheduleAnchorSync);
       window.visualViewport?.removeEventListener('resize', scheduleAnchorSync);
     };
-  }, [captureCompactSidebarToggleAnchor, isCompactLayout, isLayoutReady, isSidebarOpen]);
+  }, [captureCompactSidebarToggleAnchor, isLayoutReady, isSidebarModal]);
 
   useEffect(() => {
     const appHeader = getGlobalHeaderBoundary();
@@ -1132,7 +1147,9 @@ export function PfmWorkbenchLayout({
 
       if (isContextOpen) {
         const nextContextWidth = clampPanelWidth(
-          contextWidth,
+          useDefaultContextRatioRef.current && !panelResizeDragRef.current
+            ? (gridWidth - WORKBENCH_RESIZE_HANDLE_WIDTH) / 4
+            : contextWidthRef.current,
           MIN_CONTEXT_WIDTH,
           panelBudget,
         );
@@ -1160,38 +1177,14 @@ export function PfmWorkbenchLayout({
   ]);
 
   useEffect(() => {
-    const section = workbenchSectionRef.current;
-    if (!section) return undefined;
-
-    const reportHeight = (height: number) => {
-      const roundedHeight = Math.max(0, Math.round(height));
-      setRenderedWorkbenchHeight(current => current === roundedHeight ? current : roundedHeight);
-    };
-    const reportSectionRect = () => reportHeight(section.getBoundingClientRect().height);
-    reportSectionRect();
-
-    if (typeof ResizeObserver === 'undefined') {
-      window.addEventListener('resize', reportSectionRect);
-      return () => window.removeEventListener('resize', reportSectionRect);
-    }
-
-    const observer = new ResizeObserver(entries => {
-      const entry = entries[0];
-      if (entry) reportHeight(entry.contentRect.height);
-    });
-    observer.observe(section);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
     if (!isCompactLayout || !isLayoutReady) return;
 
     let focusTimer: number | null = null;
-    if (isSidebarOpen && !previousSidebarOpenRef.current) {
+    if (isSidebarModal && !previousSidebarOpenRef.current) {
       focusTimer = window.setTimeout(() => {
         if (sidebarPanelRef.current?.dataset.open === 'true') sidebarCloseRef.current?.focus();
       }, 220);
-    } else if (!isSidebarOpen && previousSidebarOpenRef.current) {
+    } else if (!isSidebarModal && previousSidebarOpenRef.current) {
       if (focusWorkspaceAfterSidebarSelectionRef.current) {
         focusWorkspaceAfterSidebarSelectionRef.current = false;
         focusActiveWorkbenchTab();
@@ -1199,12 +1192,12 @@ export function PfmWorkbenchLayout({
         sidebarTriggerRef.current?.focus();
       }
     }
-    previousSidebarOpenRef.current = isSidebarOpen;
+    previousSidebarOpenRef.current = isSidebarModal;
 
     return () => {
       if (focusTimer !== null) window.clearTimeout(focusTimer);
     };
-  }, [focusActiveWorkbenchTab, isCompactLayout, isLayoutReady, isSidebarOpen]);
+  }, [focusActiveWorkbenchTab, isCompactLayout, isLayoutReady, isSidebarModal]);
 
   useEffect(() => {
     if (previousSidebarSelectionSignalRef.current === sidebarSelectionSignal) return;
@@ -1212,8 +1205,8 @@ export function PfmWorkbenchLayout({
     if (!isLayoutReady || !isSidebarOpen) return;
     if (!isCompactLayout && isSidebarManuallyOpened) return;
 
-    focusWorkspaceAfterSidebarSelectionRef.current = isCompactLayout;
-    if (!isCompactLayout && sidebarPanelRef.current?.contains(document.activeElement)) {
+    focusWorkspaceAfterSidebarSelectionRef.current = isSidebarModal;
+    if (!isSidebarModal && sidebarPanelRef.current?.contains(document.activeElement)) {
       focusActiveWorkbenchTab();
     }
     setIsSidebarOpen(false);
@@ -1222,6 +1215,7 @@ export function PfmWorkbenchLayout({
     isCompactLayout,
     isLayoutReady,
     isSidebarManuallyOpened,
+    isSidebarModal,
     isSidebarOpen,
     sidebarSelectionSignal,
   ]);
@@ -1235,16 +1229,18 @@ export function PfmWorkbenchLayout({
         if (contextPanelRef.current?.dataset.open === 'true') contextCloseRef.current?.focus();
       }, 220);
     } else if (!isContextOpen && previousContextOpenRef.current) {
-      contextTriggerRef.current?.focus();
+      if (contextPanelEnabled) contextTriggerRef.current?.focus();
+      else focusActiveWorkbenchTab();
     }
     previousContextOpenRef.current = isContextOpen;
 
     return () => {
       if (focusTimer !== null) window.clearTimeout(focusTimer);
     };
-  }, [isCompactLayout, isContextOpen, isLayoutReady]);
+  }, [contextPanelEnabled, focusActiveWorkbenchTab, isCompactLayout, isContextOpen, isLayoutReady]);
 
   const toggleSidebar = useCallback(() => {
+    persistPanelOpen('sidebar', !isSidebarOpen);
     if (isSidebarOpen) {
       setIsSidebarOpen(false);
       setIsSidebarManuallyOpened(false);
@@ -1253,33 +1249,46 @@ export function PfmWorkbenchLayout({
 
     if (isCompactLayout) {
       setIsContextOpen(false);
-      setIsSidebarManuallyOpened(false);
+      persistPanelOpen('context', false);
       captureCompactSidebarToggleAnchor();
-    } else {
-      setIsSidebarManuallyOpened(true);
     }
+    setIsSidebarManuallyOpened(true);
     setIsSidebarOpen(true);
   }, [
     captureCompactSidebarToggleAnchor,
     isCompactLayout,
     isSidebarOpen,
+    persistPanelOpen,
   ]);
+
+  // Hover capability is independent of the compact drawer's viewport breakpoint.
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const mediaQuery = window.matchMedia(WORKSPACE_HOVER_MEDIA_QUERY);
+    const syncHoverCapability = () => setSupportsWorkspaceHover(mediaQuery.matches);
+    syncHoverCapability();
+    mediaQuery.addEventListener('change', syncHoverCapability);
+    return () => mediaQuery.removeEventListener('change', syncHoverCapability);
+  }, []);
 
   const handleEdgeRevealPointerEnter = useCallback((event: PointerEvent<HTMLDivElement>) => {
     if (
       !sidebarEdgeRevealEnabled
+      || !supportsWorkspaceHover
       || event.pointerType !== 'mouse'
-      || isCompactLayout
+      || event.buttons !== 0
+      || isCompactDrawerOpen
+      || isMainStageSnapped
       || isSidebarOpen
     ) return;
 
     setIsSidebarManuallyOpened(false);
     setIsSidebarOpen(true);
-  }, [isCompactLayout, isSidebarOpen, sidebarEdgeRevealEnabled]);
+  }, [isCompactDrawerOpen, isMainStageSnapped, isSidebarOpen, sidebarEdgeRevealEnabled, supportsWorkspaceHover]);
 
   useEffect(() => {
     if (
-      sidebarEdgeRevealEnabled
+      (sidebarEdgeRevealEnabled && supportsWorkspaceHover)
       || !isSidebarOpen
       || isSidebarManuallyOpened
     ) return;
@@ -1288,12 +1297,11 @@ export function PfmWorkbenchLayout({
       sidebarTriggerRef.current?.focus();
     }
     setIsSidebarOpen(false);
-  }, [isSidebarManuallyOpened, isSidebarOpen, sidebarEdgeRevealEnabled]);
+  }, [isSidebarManuallyOpened, isSidebarOpen, sidebarEdgeRevealEnabled, supportsWorkspaceHover]);
 
   const handleMainStagePointerEnter = useCallback((event: PointerEvent<HTMLElement>) => {
     if (
       event.pointerType !== 'mouse'
-      || isCompactLayout
       || !isSidebarOpen
       || isSidebarManuallyOpened
     ) return;
@@ -1302,13 +1310,14 @@ export function PfmWorkbenchLayout({
       sidebarTriggerRef.current?.focus();
     }
     setIsSidebarOpen(false);
-  }, [isCompactLayout, isSidebarManuallyOpened, isSidebarOpen]);
+  }, [isSidebarManuallyOpened, isSidebarOpen]);
 
   const toggleContextPanel = useCallback(() => {
     const nextContextOpen = !isContextOpen;
     if (isCompactLayout) {
       setIsSidebarOpen(false);
       setIsSidebarManuallyOpened(false);
+      persistPanelOpen('sidebar', false);
     } else if (isContextOpen && mainStageSnapOwner === 'context') {
       setMainStageSnapOwner(null);
       reconcileVisiblePanelWidthsForOpenState(false, nextContextOpen);
@@ -1318,14 +1327,9 @@ export function PfmWorkbenchLayout({
       reconcileVisiblePanelWidthsForOpenState(false, nextContextOpen);
     }
     setIsContextOpen(nextContextOpen);
-    if (!isCompactLayout && disclosurePersistenceEnabled) {
-      writeWorkbenchDisclosurePreference(
-        WORKBENCH_DISCLOSURE_KEYS.rightSidebar,
-        nextContextOpen,
-      );
-    }
+    persistPanelOpen('context', nextContextOpen);
   }, [
-    disclosurePersistenceEnabled,
+    persistPanelOpen,
     isCompactLayout,
     isContextOpen,
     mainStageSnapOwner,
@@ -1344,24 +1348,39 @@ export function PfmWorkbenchLayout({
 
     if (document.fullscreenElement) await document.exitFullscreen();
 
+    beforeFullscreenRef.current = { sidebar: isSidebarOpen, manual: isSidebarManuallyOpened, context: isContextOpen };
     setIsSidebarOpen(false);
     setIsSidebarManuallyOpened(false);
     setIsContextOpen(true);
     if (!isCompactLayout) reconcileVisiblePanelWidthsForOpenState(false, true);
-    await grid.requestFullscreen();
-  }, [isCompactLayout, reconcileVisiblePanelWidthsForOpenState]);
+    try {
+      await grid.requestFullscreen();
+    } catch (error) {
+      const previous = beforeFullscreenRef.current;
+      beforeFullscreenRef.current = null;
+      if (previous) {
+        setIsSidebarOpen(previous.sidebar);
+        setIsSidebarManuallyOpened(previous.manual);
+        setIsContextOpen(previous.context);
+      }
+      throw error;
+    }
+  }, [isCompactLayout, isContextOpen, isSidebarManuallyOpened, isSidebarOpen, reconcileVisiblePanelWidthsForOpenState]);
 
   const closeCompactDrawers = useCallback(() => {
+    persistPanelOpen('sidebar', false);
+    persistPanelOpen('context', false);
     setIsSidebarOpen(false);
     setIsSidebarManuallyOpened(false);
     setIsContextOpen(false);
-  }, []);
+  }, [persistPanelOpen]);
 
   const closeManuallyOpenedSidebar = useCallback(() => {
+    persistPanelOpen('sidebar', false);
     setIsSidebarOpen(false);
     setIsSidebarManuallyOpened(false);
     requestAnimationFrame(() => sidebarTriggerRef.current?.focus());
-  }, []);
+  }, [persistPanelOpen]);
 
   const handleCompactPanelKeyDown = useCallback((
     panel: 'sidebar' | 'context',
@@ -1371,18 +1390,19 @@ export function PfmWorkbenchLayout({
     if (!panelElement?.contains(document.activeElement)) return;
 
     if (event.key === 'Escape' && !event.defaultPrevented) {
+      persistPanelOpen(panel, false);
       event.preventDefault();
       if (panel === 'sidebar') {
         setIsSidebarOpen(false);
         setIsSidebarManuallyOpened(false);
-        if (!isCompactLayout) sidebarTriggerRef.current?.focus();
+        if (!isSidebarModal) sidebarTriggerRef.current?.focus();
       } else if (isCompactLayout) {
         setIsContextOpen(false);
       }
       return;
     }
 
-    if (!isCompactLayout) return;
+    if (!isCompactLayout || (panel === 'sidebar' && !isSidebarModal)) return;
 
     if (event.key !== 'Tab') return;
 
@@ -1402,29 +1422,30 @@ export function PfmWorkbenchLayout({
       event.preventDefault();
       firstElement.focus();
     }
-  }, [isCompactLayout]);
+  }, [isCompactLayout, isSidebarModal, persistPanelOpen]);
 
   const workbenchVariables = useMemo(() => ({
-    '--pfm-workbench-height': workbenchHeight === null ? null : `${workbenchHeight}px`,
     '--workbench-grid-columns': gridTemplateColumns,
     '--pfm-workspace-overlay-width': `${sidebarWidth}px`,
-  }), [gridTemplateColumns, sidebarWidth, workbenchHeight]);
+    '--pfm-context-preferred-width': `${contextWidth}px`,
+  }), [contextWidth, gridTemplateColumns, sidebarWidth]);
 
   useApplyCssVariables(workbenchSectionRef, workbenchVariables);
 
   const compactSidebarToggleStyle = useMemo<CSSProperties | undefined>(() => {
-    if (!isCompactLayout || !compactSidebarToggleAnchor) return undefined;
+    if (!isSidebarModal || !compactSidebarToggleAnchor) return undefined;
     return {
       position: 'absolute',
       insetInlineStart: compactSidebarToggleAnchor.insetInlineStart,
       insetBlockStart: compactSidebarToggleAnchor.insetBlockStart,
     };
-  }, [compactSidebarToggleAnchor, isCompactLayout]);
+  }, [compactSidebarToggleAnchor, isSidebarModal]);
 
   return (
     <section
       ref={workbenchSectionRef}
       className={styles.workbenchSection}
+      data-pfm-workbench="true"
       data-layout-ready={isLayoutReady ? 'true' : 'false'}
       data-compact={isCompactLayout ? 'true' : 'false'}
     >
@@ -1448,12 +1469,13 @@ export function PfmWorkbenchLayout({
             data-fullscreen={isWorkbenchFullscreen ? 'true' : 'false'}
             data-drawer-open={isCompactDrawerOpen ? 'true' : 'false'}
             data-main-stage-snapped={isMainStageSnapped ? 'true' : 'false'}
-            data-sidebar-edge-open={isSidebarOpen && !isSidebarManuallyOpened && !isCompactLayout ? 'true' : 'false'}
+            data-sidebar-edge-open={isSidebarOpen && !isSidebarManuallyOpened ? 'true' : 'false'}
           >
             {sidebarEdgeRevealEnabled && (
               <div
                 aria-hidden="true"
                 className={styles.edgeRevealZone}
+                data-pfm-workspace-edge="true"
                 onPointerEnter={handleEdgeRevealPointerEnter}
               />
             )}
@@ -1473,9 +1495,10 @@ export function PfmWorkbenchLayout({
               ref={sidebarPanelRef}
               className={cn(styles.sidePanel, styles.leftPanel)}
               data-open={isSidebarOpen ? 'true' : 'false'}
+              data-hover-preview={supportsWorkspaceHover && !isSidebarManuallyOpened ? 'true' : 'false'}
               data-layout-ready={isLayoutReady ? 'true' : 'false'}
-              role={isCompactLayout && isSidebarOpen ? 'dialog' : undefined}
-              aria-modal={isCompactLayout && isSidebarOpen ? true : undefined}
+              role={isSidebarModal ? 'dialog' : undefined}
+              aria-modal={isSidebarModal ? true : undefined}
               aria-label={t('simulation2.sidebar.workspace')}
               aria-hidden={!isSidebarOpen ? true : undefined}
               tabIndex={-1}
@@ -1484,8 +1507,7 @@ export function PfmWorkbenchLayout({
                 if (
                   event.target === event.currentTarget
                   && event.propertyName === 'transform'
-                  && isCompactLayout
-                  && isSidebarOpen
+                  && isSidebarModal
                 ) sidebarCloseRef.current?.focus();
               }}
             >
@@ -1545,7 +1567,7 @@ export function PfmWorkbenchLayout({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className={cn(styles.panelToggle, styles.workspaceToggle)}
+                      className={cn(styles.panelToggle, styles.workspaceToggle, styles.workspaceTrigger)}
                       data-pfm-sidebar-toggle="navigation"
                       data-manually-opened={isSidebarOpen && isSidebarManuallyOpened ? 'true' : 'false'}
                       onClick={toggleSidebar}
@@ -1554,7 +1576,10 @@ export function PfmWorkbenchLayout({
                       aria-expanded={isSidebarOpen}
                       aria-controls={sidebarPanelId}
                     >
-                      <MessagesSquare className={styles.workspaceToggleIcon} />
+                      <House className={styles.workspaceToggleIcon} aria-hidden="true" />
+                      <span className={styles.workspaceToggleLabel}>
+                        {t('simulation2.sidebar.workspace')}
+                      </span>
                     </Button>
                   ),
                   navigationTrailingActions: (
@@ -1646,73 +1671,49 @@ export function PfmWorkbenchLayout({
               </button>
             )}
 
-            {contextPanelEnabled && (
-              <aside
-                id={contextPanelId}
-                ref={contextPanelRef}
-                className={cn(styles.sidePanel, styles.rightPanel)}
-                data-open={isContextPanelOpen ? 'true' : 'false'}
-                data-layout-ready={isLayoutReady ? 'true' : 'false'}
-                role={isCompactLayout && isContextPanelOpen ? 'dialog' : undefined}
-                aria-modal={isCompactLayout && isContextPanelOpen ? true : undefined}
-                aria-label={isCompactLayout && isContextPanelOpen ? t('simulation2.context.title') : undefined}
-                aria-hidden={isCompactLayout && !isContextPanelOpen ? true : undefined}
-                tabIndex={-1}
-                onKeyDown={event => handleCompactPanelKeyDown('context', event)}
-                onTransitionEnd={event => {
-                  if (
-                    event.target === event.currentTarget
-                    && event.propertyName === 'transform'
-                    && isCompactLayout
-                    && isContextPanelOpen
-                  ) contextCloseRef.current?.focus();
-                }}
-              >
-                <div className={styles.compactPanelHeader} aria-hidden={!isCompactLayout ? true : undefined}>
-                  <h2 className={styles.compactPanelTitle}>{t('simulation2.context.title')}</h2>
-                  <Button
-                    ref={assignContextCloseRef}
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className={cn(styles.panelToggle, styles.contextToggle)}
-                    onClick={() => setIsContextOpen(false)}
-                    title={t('simulation2.layout.rightClose')}
-                    aria-label={t('simulation2.layout.rightClose')}
-                    tabIndex={isCompactLayout ? 0 : -1}
-                  >
-                    <ChevronsRight className={styles.contextToggleIcon} />
-                  </Button>
-                </div>
-                <div className={styles.panelBody}>{contextPanel}</div>
-              </aside>
-            )}
+            {/* Keep visited viewer controls and portal hosts mounted between tabs. */}
+            <aside
+              id={contextPanelId}
+              hidden={!contextPanelEnabled}
+              ref={contextPanelRef}
+              className={cn(styles.sidePanel, styles.rightPanel)}
+              data-open={isContextPanelOpen ? 'true' : 'false'}
+              data-layout-ready={isLayoutReady ? 'true' : 'false'}
+              role={isCompactLayout && isContextPanelOpen ? 'dialog' : undefined}
+              aria-modal={isCompactLayout && isContextPanelOpen ? true : undefined}
+              aria-label={isCompactLayout && isContextPanelOpen ? t('simulation2.context.title') : undefined}
+              aria-hidden={isCompactLayout && !isContextPanelOpen ? true : undefined}
+              tabIndex={-1}
+              onKeyDown={event => handleCompactPanelKeyDown('context', event)}
+              onTransitionEnd={event => {
+                if (
+                  event.target === event.currentTarget
+                  && event.propertyName === 'transform'
+                  && isCompactLayout
+                  && isContextPanelOpen
+                ) contextCloseRef.current?.focus();
+              }}
+            >
+              <div className={styles.compactPanelHeader} aria-hidden={!isCompactLayout ? true : undefined}>
+                <h2 className={styles.compactPanelTitle}>{t('simulation2.context.title')}</h2>
+                <Button
+                  ref={assignContextCloseRef}
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className={cn(styles.panelToggle, styles.contextToggle)}
+                  onClick={() => { setIsContextOpen(false); persistPanelOpen('context', false); }}
+                  title={t('simulation2.layout.rightClose')}
+                  aria-label={t('simulation2.layout.rightClose')}
+                  tabIndex={isCompactLayout ? 0 : -1}
+                >
+                  <ChevronsRight className={styles.contextToggleIcon} />
+                </Button>
+              </div>
+              <div className={styles.panelBody}>{contextPanel}</div>
+            </aside>
           </div>
         </div>
-
-        <button
-          type="button"
-          className={styles.heightResizeHandle}
-          title={t('simulation2.layout.heightResize')}
-          aria-label={t('simulation2.layout.heightResize')}
-          role="separator"
-          aria-orientation="horizontal"
-          aria-valuemin={workbenchHeight === null ? 0 : MIN_WORKBENCH_HEIGHT}
-          aria-valuemax={Number.MAX_SAFE_INTEGER}
-          aria-valuenow={renderedWorkbenchHeight || workbenchHeight || MIN_WORKBENCH_HEIGHT}
-          aria-valuetext={workbenchHeight === null
-            ? t('simulation2.layout.heightAuto')
-            : `${renderedWorkbenchHeight || workbenchHeight}px`}
-          data-pfm-workbench-height-resize="true"
-          onPointerDown={handleWorkbenchHeightPointerDown}
-          onPointerMove={handleWorkbenchHeightPointerMove}
-          onPointerUp={handleWorkbenchHeightPointerEnd}
-          onPointerCancel={handleWorkbenchHeightPointerEnd}
-          onLostPointerCapture={handleWorkbenchHeightPointerEnd}
-          onKeyDown={handleWorkbenchHeightKeyDown}
-        >
-          <GripHorizontal className="h-3 w-8" />
-        </button>
       </div>
     </section>
   );

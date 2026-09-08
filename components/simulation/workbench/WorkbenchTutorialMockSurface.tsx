@@ -1,11 +1,12 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
   BarChart3,
   Check,
   ChevronRight,
+  ChevronUp,
   CircleHelp,
   LogOut,
   Play,
@@ -13,6 +14,7 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  ServerCog,
   Settings,
   SkipBack,
   SkipForward,
@@ -24,6 +26,12 @@ import type { ChatMessage } from '@/components/pages/simulation/simulation2/work
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -34,7 +42,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
-import { ChatContextPanel } from '@/components/simulation/workbench/ChatContextPanel';
+import { RunProgressSection } from '@/components/simulation/workbench/RunProgressSection';
 import { ContextInformationDisclosure } from '@/components/simulation/workbench/ContextInformationDisclosure';
 import { ContextPanel } from '@/components/simulation/workbench/ContextPanel';
 import { JobLogConsolePanel } from '@/components/simulation/workbench/JobLogConsolePanel';
@@ -43,8 +51,13 @@ import { PfmWorkbenchLayout } from '@/components/simulation/workbench/PfmWorkben
 import { VisualizationWorkbenchView } from '@/components/simulation/workbench/VisualizationWorkbenchView';
 import { WorkbenchSecondaryActions } from '@/components/simulation/workbench/WorkbenchSecondaryActions';
 import { WorkbenchTabs } from '@/components/simulation/workbench/WorkbenchTabs';
+import { useMobileWorkbenchPresentation } from './useMobileWorkbenchPresentation';
 import type { WorkbenchTab } from '@/components/simulation/workbench/types';
 import { VtkViewerToolbar } from '@/components/simulation/viewer/VtkViewerToolbar';
+import {
+  VtkOptimizationSettingsPanel,
+  type VtkOptimizationSettings,
+} from '@/components/simulation/viewer/VtkOptimizationSettingsPanel';
 
 import contextSectionStyles from './ContextPanelSection.module.css';
 import parameterStyles from '@/components/pages/simulation/simulation2/ParameterPanel.module.css';
@@ -103,7 +116,7 @@ function TutorialWorkspaceSidebar({ onSessionSelect }: { onSessionSelect: () => 
           <Input
             readOnly
             placeholder={t('simulation2.sidebar.search')}
-            className="h-10 rounded-[var(--pfm-radius-control,0.5rem)] border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f8fafc)] pl-9 text-[13px]"
+            className="h-10 rounded-[var(--pfm-radius-control,0.5rem)] border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface-subtle,#f8fafc)] pl-9 text-[0.8125rem]"
           />
         </div>
       </div>
@@ -116,7 +129,7 @@ function TutorialWorkspaceSidebar({ onSessionSelect }: { onSessionSelect: () => 
             <button
               type="button"
               data-tutorial-target="session"
-              className="relative isolate flex min-h-11 min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-[var(--pfm-radius-control,0.5rem)] bg-[var(--pfm-primary-soft,#eff6ff)] px-2 py-2 text-left text-[13px] text-[var(--pfm-primary,#1d4ed8)] before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-r-full before:bg-[var(--pfm-primary,#07539a)] before:content-['']"
+              className="relative isolate flex min-h-11 min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-[var(--pfm-radius-control,0.5rem)] bg-[var(--pfm-primary-soft,#eff6ff)] px-2 py-2 text-left text-[0.8125rem] text-[var(--pfm-primary,#1d4ed8)] before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-r-full before:bg-[var(--pfm-primary,#07539a)] before:content-['']"
               onClick={onSessionSelect}
             >
               <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--pfm-status-success,#166a4f)]" aria-hidden="true" />
@@ -125,12 +138,12 @@ function TutorialWorkspaceSidebar({ onSessionSelect }: { onSessionSelect: () => 
             </button>
           </div>
           <div className="ml-10 border-l border-[var(--pfm-border,#e2e8f0)] pl-2">
-            <div className="flex min-h-10 items-center justify-between gap-2 rounded-[var(--pfm-radius-control,0.5rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-2 text-[13px]">
+            <div className="flex min-h-10 items-center justify-between gap-2 rounded-[var(--pfm-radius-control,0.5rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-2 text-[0.8125rem]">
               <span className="truncate">PFM-873K</span>
-              <span className="text-[11px] text-[var(--pfm-status-success,#166a4f)]">{t('simulation2.help.tutorial.mockDraftShort')}</span>
+              <span className="text-[0.6875rem] text-[var(--pfm-status-success,#166a4f)]">{t('simulation2.help.tutorial.mockDraftShort')}</span>
             </div>
           </div>
-          <div className="flex min-h-11 items-center gap-2 rounded-[var(--pfm-radius-control,0.5rem)] px-11 text-[13px] text-[var(--pfm-text-muted,#64748b)]">
+          <div className="flex min-h-11 items-center gap-2 rounded-[var(--pfm-radius-control,0.5rem)] px-11 text-[0.8125rem] text-[var(--pfm-text-muted,#64748b)]">
             {t('simulation2.help.tutorial.mockPreviousSession')}
           </div>
         </div>
@@ -219,9 +232,11 @@ function StaticContextSection({ title, children }: { title: ReactNode; children:
 function TutorialVisualizationContext({
   analysisComplete,
   onAnalysis,
+  runProgress,
 }: {
   analysisComplete: boolean;
   onAnalysis: () => void;
+  runProgress: ReactNode;
 }) {
   const { t } = useOptionalLanguage();
 
@@ -238,10 +253,11 @@ function TutorialVisualizationContext({
         </dl>
       </ContextInformationDisclosure>
       <div className="min-h-0 flex-1 overflow-auto">
+        {runProgress}
         <StaticContextSection title={t('simulation2.visualization.resultSelectorLabel')}>
-          <Select defaultValue="tutorial-result-01">
+          <Select defaultValue="tutorial-job-01">
             <SelectTrigger className="h-9 w-full text-xs"><SelectValue /></SelectTrigger>
-            <SelectContent><SelectItem value="tutorial-result-01">PFM-873K · result 01</SelectItem></SelectContent>
+            <SelectContent><SelectItem value="tutorial-job-01">PFM-873K · Job 01</SelectItem></SelectContent>
           </Select>
         </StaticContextSection>
         <StaticContextSection title={t('simulation2.context.viewerTools')}>
@@ -294,9 +310,18 @@ function TutorialViewer({
 }) {
   const { t } = useOptionalLanguage();
   const timestep = timelineMoved ? 60 : 0;
+  const [optimizationSettings, setOptimizationSettings] = useState<VtkOptimizationSettings>({
+    cacheCompressionMode: 'balanced',
+    cacheRetentionPolicy: 'retain-across-results',
+    cacheStrategy: 'next-first',
+    geometryDetail: 'balanced',
+    indexedDbCacheSizeGiB: 4,
+    renderingBackend: 'auto',
+    renderResolutionScale: 1,
+  });
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[#050b14]">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[#f3f4f6]">
       <VtkViewerToolbar
         ariaLabel={t('simulation2.vtk.viewerControls')}
         showAdvancedLabel={t('simulation2.vtk.showAdvancedControls')}
@@ -304,20 +329,55 @@ function TutorialViewer({
       >
         {({ advancedControlClassName, controlIds, mobileDisclosure }) => (
           <>
-            <Select defaultValue="phase-field">
-              <SelectTrigger className="h-9 w-[168px] shrink-0 rounded-[var(--pfm-radius-control,8px)] text-xs"><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem value="phase-field">{t('simulation2.help.tutorial.mockPhaseField')}</SelectItem></SelectContent>
-            </Select>
-            {mobileDisclosure}
-            <div id={controlIds.settings} className={advancedControlClassName}>
-              <Select defaultValue="surface">
-                <SelectTrigger className="h-9 w-[104px] shrink-0 text-xs"><SelectValue /></SelectTrigger>
-                <SelectContent><SelectItem value="surface">{t('simulation2.vtk.renderMode.surface')}</SelectItem></SelectContent>
+            <div className="flex w-full min-w-0 flex-nowrap items-center gap-2 overflow-x-auto">
+              <Select defaultValue="phase-field">
+                <SelectTrigger className="h-9 w-[168px] shrink-0 rounded-[var(--pfm-radius-control,8px)] text-xs"><SelectValue /></SelectTrigger>
+                <SelectContent><SelectItem value="phase-field">{t('simulation2.help.tutorial.mockPhaseField')}</SelectItem></SelectContent>
               </Select>
+              <VtkOptimizationSettingsPanel
+                renderingCapabilities={{
+                  status: 'ready',
+                  webgl: true,
+                  webgpu: false,
+                  webGpuUnavailableReason: 'api-unavailable',
+                }}
+                settings={optimizationSettings}
+                onCacheCompressionModeChange={cacheCompressionMode => setOptimizationSettings(
+                  current => ({ ...current, cacheCompressionMode }),
+                )}
+                onCacheRetentionPolicyChange={cacheRetentionPolicy => setOptimizationSettings(
+                  current => ({ ...current, cacheRetentionPolicy }),
+                )}
+                onCacheStrategyChange={cacheStrategy => setOptimizationSettings(
+                  current => ({ ...current, cacheStrategy }),
+                )}
+                onGeometryDetailChange={geometryDetail => setOptimizationSettings(
+                  current => ({ ...current, geometryDetail }),
+                )}
+                onIndexedDbCacheSizeGiBChange={indexedDbCacheSizeGiB => setOptimizationSettings(
+                  current => ({ ...current, indexedDbCacheSizeGiB }),
+                )}
+                onRenderingBackendChange={renderingBackend => setOptimizationSettings(
+                  current => ({ ...current, renderingBackend }),
+                )}
+                onRenderResolutionScaleChange={renderResolutionScale => setOptimizationSettings(
+                  current => ({ ...current, renderResolutionScale }),
+                )}
+              />
+              {mobileDisclosure}
+              <div id={controlIds.settings} className={advancedControlClassName}>
+                <Select defaultValue="surface">
+                  <SelectTrigger className="h-9 w-[104px] shrink-0 text-xs"><SelectValue /></SelectTrigger>
+                  <SelectContent><SelectItem value="surface">{t('simulation2.vtk.renderMode.surface')}</SelectItem></SelectContent>
+                </Select>
+              </div>
+              <div id={controlIds.camera} className={`flex items-center gap-1 ${advancedControlClassName}`}>
+                <Button type="button" variant="outline" size="icon" className="h-9 w-9"><RefreshCw className="h-4 w-4" /></Button>
+              </div>
             </div>
             <div
               data-tutorial-target="timeline"
-              className="flex min-w-[360px] flex-1 flex-nowrap items-center gap-1.5 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-1"
+              className="flex w-full min-w-0 flex-nowrap items-center gap-1.5 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-1"
               onPointerDown={onTimelineMove}
             >
               <Slider
@@ -337,13 +397,10 @@ function TutorialViewer({
               <Button type="button" variant="outline" size="icon" className="h-9 w-9"><SkipBack className="h-4 w-4" /></Button>
               <Button type="button" variant="outline" size="icon" className="h-9 w-9"><SkipForward className="h-4 w-4" /></Button>
             </div>
-            <div id={controlIds.camera} className={`flex items-center gap-1 ${advancedControlClassName}`}>
-              <Button type="button" variant="outline" size="icon" className="h-9 w-9"><RefreshCw className="h-4 w-4" /></Button>
-            </div>
           </>
         )}
       </VtkViewerToolbar>
-      <div className="relative min-h-0 flex-1 overflow-hidden bg-[#050b14]">
+      <div className="relative min-h-0 flex-1 overflow-hidden bg-[#f3f4f6]">
         <svg viewBox="0 0 900 520" className="h-full w-full" role="img" aria-label={t('simulation2.help.tutorial.mockViewerGraphic')}>
           <defs>
             <radialGradient id="tutorial-actual-phase-a"><stop stopColor="#fde047" /><stop offset="1" stopColor="#22c55e" /></radialGradient>
@@ -357,11 +414,11 @@ function TutorialViewer({
           <ellipse cx={timelineMoved ? 580 : 540} cy="270" rx="150" ry="105" fill="url(#tutorial-actual-phase-b)" opacity="0.82" />
           <path d="M130 360 C270 290 360 410 510 330 S700 290 770 350" fill="none" stroke="#a78bfa" strokeWidth="9" opacity="0.86" />
         </svg>
-        <div className="absolute left-3 top-3 rounded border border-white/20 bg-black/55 px-2 py-1 font-mono text-[10px] text-white">X&nbsp;&nbsp;Y&nbsp;&nbsp;Z</div>
+        <div className="absolute left-3 top-3 rounded border border-white/20 bg-black/55 px-2 py-1 font-mono text-[0.625rem] text-white">X&nbsp;&nbsp;Y&nbsp;&nbsp;Z</div>
         <div className="absolute right-4 top-16 h-32 w-3 rounded-sm bg-gradient-to-b from-yellow-300 via-emerald-500 to-indigo-800" />
       </div>
       {statusPortalElement ? createPortal(
-        <div className="flex h-full min-w-0 items-center gap-3 overflow-hidden px-2 text-[11px] text-[var(--pfm-text-muted,#5d6b7c)]">
+        <div className="flex h-full min-w-0 items-center gap-3 overflow-hidden px-2 text-[0.6875rem] text-[var(--pfm-text-muted,#5d6b7c)]">
           <span className="whitespace-nowrap font-mono">{t('simulation2.vtk.statusTimestep')} {timestep} / 100</span>
           <span className="whitespace-nowrap">{t('simulation2.visualization.currentResultPrefix')} Result <span className="font-mono">7f32ab10</span></span>
           <span className="whitespace-nowrap">{t('simulation2.vtk.statusCaching')} <span className="font-mono tabular-nums">{timelineMoved ? '61' : '8'}/101</span></span>
@@ -392,12 +449,20 @@ export function WorkbenchTutorialMockSurface({
   onAnalysis,
 }: WorkbenchTutorialMockSurfaceProps) {
   const { language, t } = useOptionalLanguage();
+  const mobile = useMobileWorkbenchPresentation();
+  const surfaceRef = useRef<HTMLDivElement>(null);
   const [parameterSectionId, setParameterSectionId] = useState('process-conditions');
   const [statusPortalElement, setStatusPortalElement] = useState<HTMLDivElement | null>(null);
   const [jobLogOpen, setJobLogOpen] = useState(false);
 
+  useEffect(() => {
+    // The next target lives in the compact drawer; opening only the mock never changes saved panels.
+    if (timelineMoved) surfaceRef.current?.querySelector('[data-pfm-workbench]')?.dispatchEvent(new Event('pfm-open-analysis'));
+  }, [timelineMoved]);
+
   return (
     <div
+      ref={surfaceRef}
       className={styles.actualWorkbenchHost}
       onClickCapture={(event) => {
         const target = event.target;
@@ -413,7 +478,7 @@ export function WorkbenchTutorialMockSurface({
         disclosurePersistenceEnabled={false}
         idPrefix="pfm-tutorial-workbench"
         sidebarEdgeRevealEnabled={activeTab === 'chat'}
-        contextPanelEnabled
+        contextPanelEnabled={activeTab === 'results' || activeTab === 'nodeMonitoring'}
         toolbarActions={(
           <>
             <WorkbenchSecondaryActions onRefresh={() => undefined} />
@@ -433,19 +498,23 @@ export function WorkbenchTutorialMockSurface({
         contextPanel={(
           <ContextPanel
             activeTab={activeTab}
-            chatPanel={(
-              <ChatContextPanel
-                simulationId="tutorial-simulation-01"
-                jobId={visualizationOpen ? 'tutorial-job-01' : null}
-                statusLabel={visualizationOpen ? t('simulation2.status.completed') : t('simulation2.status.draft')}
-                events={[]}
-                inputFileContent={null}
-                isWorkflowPending={false}
-                showRunProgress={false}
-                workflowError={null}
+            visualizationPanel={(
+              <TutorialVisualizationContext
+                analysisComplete={analysisComplete}
+                onAnalysis={onAnalysis}
+                runProgress={(
+                  <RunProgressSection
+                    simulationId="tutorial-simulation-01"
+                    jobId={visualizationOpen ? 'tutorial-job-01' : null}
+                    statusLabel={visualizationOpen ? t('simulation2.status.completed') : t('simulation2.status.draft')}
+                    events={[]}
+                    isWorkflowPending={false}
+                    showRunProgress={false}
+                    workflowError={null}
+                  />
+                )}
               />
             )}
-            visualizationPanel={<TutorialVisualizationContext analysisComplete={analysisComplete} onAnalysis={onAnalysis} />}
             nodeMonitoringPanel={null}
           />
         )}
@@ -454,6 +523,8 @@ export function WorkbenchTutorialMockSurface({
           <div className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
             <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
               <WorkbenchTabs
+                isMobilePresentation={Boolean(mobile)}
+                layoutPersistenceEnabled={false}
                 activeTab={activeTab}
                 isVisualizationFullscreen={isWorkbenchFullscreen}
                 simulationStatus={visualizationOpen ? 'completed' : 'draft'}
@@ -462,10 +533,8 @@ export function WorkbenchTutorialMockSurface({
                 navigationTrailingActions={navigationTrailingActions}
                 showNodeMonitoringTab
                 nodeMonitoringView={(
-                  <div className="h-full min-h-0 overflow-auto p-3">
-                    <div className="rounded-[var(--pfm-radius-panel,12px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-4 text-sm text-[var(--pfm-text-muted,#5d6b7c)]">
-                      {t('simulation2.tabs.nodes')}
-                    </div>
+                  <div className="rounded-[var(--pfm-radius-panel,12px)] border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-4 text-sm text-[var(--pfm-text-muted,#5d6b7c)]">
+                    {t('simulation2.tabs.nodes')}
                   </div>
                 )}
                 chatView={(
@@ -503,6 +572,7 @@ export function WorkbenchTutorialMockSurface({
                 )}
                 parameterView={(
                   <ParametersWorkbenchView
+                    layoutPersistenceEnabled={false}
                     parameterNavigation={({ collapsed, onCollapsedChange }) => (
                       <ParameterSectionTabs
                         sections={PARAMETER_SECTIONS.map(section => ({
@@ -551,15 +621,45 @@ export function WorkbenchTutorialMockSurface({
                       <p className="text-xs text-[var(--pfm-status-success,#166a4f)] sm:mr-auto">
                         {visualizationOpen ? t('simulation2.help.tutorial.mockResultReady') : t('simulation2.parameters.runReady')}
                       </p>
-                      <Button
-                        type="button"
-                        className="min-h-11 w-full shrink-0 bg-[var(--pfm-primary,#07539a)] px-5 font-semibold text-white hover:brightness-95 sm:w-auto"
-                        data-tutorial-target="run"
-                        onClick={onRun}
-                      >
-                        <Play className="mr-2 h-4 w-4" aria-hidden="true" />
-                        {t('simulation2.toolbar.start')}
-                      </Button>
+                      <div className="flex min-h-11 w-full shrink-0 sm:w-auto">
+                        <Button
+                          type="button"
+                          className="min-h-11 min-w-0 flex-1 rounded-r-none bg-[var(--pfm-primary,#07539a)] px-5 font-semibold text-white hover:brightness-95 sm:flex-none"
+                          data-tutorial-target="run"
+                          title={t('simulation2.runMode.automatic')}
+                          onClick={onRun}
+                        >
+                          <Play className="mr-2 h-4 w-4" aria-hidden="true" />
+                          {t('simulation2.toolbar.start')}
+                        </Button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              type="button"
+                              className="min-h-11 w-11 shrink-0 rounded-l-none border-l border-white/35 bg-[var(--pfm-primary,#07539a)] px-0 text-white hover:brightness-95"
+                              aria-label={t('simulation2.runMode.openMenu')}
+                            >
+                              <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent
+                            align="end"
+                            className="min-w-64 rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-1.5 shadow-[var(--pfm-shadow-overlay)]"
+                          >
+                            <DropdownMenuItem
+                              className="min-h-11 gap-2 rounded-[var(--pfm-radius-control,8px)] text-sm"
+                              onSelect={onRun}
+                            >
+                              <Play className="h-4 w-4" aria-hidden="true" />
+                              {t('simulation2.runMode.automatic')}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem className="min-h-11 gap-2 rounded-[var(--pfm-radius-control,8px)] text-sm">
+                              <ServerCog className="h-4 w-4" aria-hidden="true" />
+                              {t('simulation2.runMode.manualMpi')}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
                     </div>
                   </div>
                 )}

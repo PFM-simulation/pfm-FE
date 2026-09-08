@@ -9,6 +9,7 @@ import rehypeKatex from 'rehype-katex';
 import 'katex/dist/katex.min.css';
 
 import { cn } from '@/lib/utils';
+import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 
 interface MarkdownMessageProps {
   content: string;
@@ -18,7 +19,7 @@ interface MarkdownMessageProps {
 // 챗 버블에 맞춘 prose 스타일: stock prose 마진 축소, bg-muted 위 코드블록 대비 확보,
 // 긴 URL/표/display 수식 오버플로 처리.
 const PROSE_CLASSES =
-  'prose prose-sm dark:prose-invert max-w-none text-sm max-md:text-xs break-words ' +
+  'prose prose-sm dark:prose-invert min-w-0 max-w-full text-sm [overflow-wrap:anywhere] ' +
   'prose-p:my-1 prose-headings:my-2 prose-pre:my-2 prose-ul:my-1 prose-ol:my-1 ' +
   'prose-li:my-0.5 prose-blockquote:my-2 prose-hr:my-3 prose-table:my-2 ' +
   'prose-pre:bg-background/60 prose-pre:border prose-pre:text-foreground ' +
@@ -32,6 +33,32 @@ function normalizeMathDelimiters(text: string): string {
   return text
     .replace(/\\\[([\s\S]*?)\\\]/g, (_, expr: string) => `\n\n$$\n${expr.trim()}\n$$\n\n`)
     .replace(/\\\(([\s\S]*?)\\\)/g, (_, expr: string) => `$${expr.trim()}$`);
+}
+
+function ChatMarkdownTable({ children, className, ...props }: React.ComponentPropsWithoutRef<'table'>) {
+  const { t } = useOptionalLanguage();
+
+  return (
+    <div
+      className="my-2 min-w-0 max-w-full overflow-x-auto overscroll-x-contain rounded-md border border-[var(--pfm-border,#e2e8f0)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--pfm-primary,#1d4ed8)]"
+      role="region"
+      aria-label={t('simulation2.chat.dataTable')}
+      tabIndex={0}
+    >
+      <table
+        {...props}
+        className={cn(
+          '!my-0 w-full min-w-[24rem] text-left text-xs text-[var(--pfm-text,#132238)]',
+          '[&_th]:whitespace-nowrap [&_th]:bg-[var(--pfm-surface-subtle,#f7f9fc)] [&_th]:px-3 [&_th]:py-2',
+          '[&_td]:border-t [&_td]:border-[var(--pfm-border,#e2e8f0)] [&_td]:px-3 [&_td]:py-2 [&_td]:align-top',
+          '[&_tr:nth-child(even)]:bg-[var(--pfm-surface,#fff)]',
+          className,
+        )}
+      >
+        {children}
+      </table>
+    </div>
+  );
 }
 
 // react-markdown은 커스텀 컴포넌트에 `node` prop을 넘기므로 destructure로 제거해 DOM에 새지 않게 한다.
@@ -49,7 +76,7 @@ const markdownComponents: Components = {
     void node;
 
     return (
-      <pre {...props} className={cn('overflow-x-auto', className)}>
+      <pre {...props} className={cn('min-w-0 max-w-full overflow-x-auto whitespace-pre', className)}>
         {children}
       </pre>
     );
@@ -57,11 +84,7 @@ const markdownComponents: Components = {
   table: ({ node, children, ...props }) => {
     void node;
 
-    return (
-      <div className="overflow-x-auto">
-        <table {...props}>{children}</table>
-      </div>
-    );
+    return <ChatMarkdownTable {...props}>{children}</ChatMarkdownTable>;
   },
 };
 

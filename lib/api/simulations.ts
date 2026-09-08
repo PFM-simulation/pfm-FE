@@ -4,6 +4,7 @@ import {
   listSimulationJobs as listSimulationJobsApi,
   submitSimulationJob as submitSimulationJobApi,
   type SubmitSimulationJobBody,
+  type SubmitSimulationJobOptions,
   type SubmitSimulationJobResponse,
   type SyncOption,
 } from './jobs';
@@ -74,6 +75,19 @@ export const AA_PFM_INPUT_FILENAME = 'AA_PFM_input.TXT';
 
 export type ManualSimulationAlloyType = 'aluminum' | 'ndfeb';
 
+export const SIMULATION_PARAMETER_GENERATION_STATUSES = [
+  'REVIEW_REQUIRED',
+  'AI_GENERATED',
+  'UNCHANGED',
+  'USER_CREATED',
+] as const;
+
+export type SimulationParameterGenerationStatus =
+  (typeof SIMULATION_PARAMETER_GENERATION_STATUSES)[number];
+
+/** Compatibility alias for consumers of the earlier public type name. */
+export type ParameterGenerationStatus = SimulationParameterGenerationStatus;
+
 export interface ManualSimulationParameterValue {
   /** Uppercase canonical identity returned by the current Lab dictionary. */
   inputName: string;
@@ -96,7 +110,7 @@ export interface ConvertedSimulationParameterValue {
 
 export interface SimulationParameterDictionaryEntry {
   inputName: string;
-  actualInputName: string | null;
+  actualInputName: string;
   parameterLabel: string | null;
   readerContract: Record<string, unknown>;
   observations: Array<Record<string, unknown>>;
@@ -251,7 +265,13 @@ export interface InputPreview {
   generatedAt: string;
 }
 
-export type { JobSummary, ResultSummary, SubmitSimulationJobBody, SubmitSimulationJobResponse };
+export type {
+  JobSummary,
+  ResultSummary,
+  SubmitSimulationJobBody,
+  SubmitSimulationJobOptions,
+  SubmitSimulationJobResponse,
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -512,11 +532,30 @@ export async function replaceManualSimulationParameters(
   return normalizeSimulationDetail(response);
 }
 
+export interface ConfirmSimulationParameterReviewBody {
+  inputNames: string[];
+}
+
+/** Confirms exact canonical identities atomically; individual review uses one item. */
+export async function confirmSimulationParameterReview(
+  simulationId: string,
+  inputNames: string[],
+): Promise<SimulationDetail> {
+  const body: ConfirmSimulationParameterReviewBody = { inputNames: [...new Set(inputNames)] };
+  const response = await apiRequest<SimulationDetailResponseDto>(
+    `/api/v1/simulations/${encodePathSegment(simulationId)}/parameters/review-confirmation`,
+    { method: 'PUT', body: JSON.stringify(body) },
+  );
+
+  return normalizeSimulationDetail(response);
+}
+
 export function submitSimulationJob(
   simulationId: string,
   body: SubmitSimulationJobBody,
+  options: SubmitSimulationJobOptions = {},
 ): Promise<SubmitSimulationJobResponse> {
-  return submitSimulationJobApi(simulationId, body);
+  return submitSimulationJobApi(simulationId, body, options);
 }
 
 export function listSimulationJobs(

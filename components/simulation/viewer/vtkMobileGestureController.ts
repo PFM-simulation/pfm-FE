@@ -1,5 +1,17 @@
 export type VtkTouchGestureEvent = 'TouchStart' | 'TouchMove' | 'TouchEnd';
 
+export type VtkMouseInteractionMode = 'rotate' | 'pan' | 'spin';
+
+export interface VtkViewerInteractionOptions {
+  getMouseInteractionMode?: () => VtkMouseInteractionMode;
+  is2dViewLocked?: () => boolean;
+}
+
+export interface VtkViewerInteractionController {
+  dispose: () => void;
+  reset: () => void;
+}
+
 export interface VtkTouchPosition {
   x: number;
   y: number;
@@ -25,6 +37,7 @@ export interface VtkTouchGestureInteractor {
   leftButtonReleaseEvent?: (callData: VtkPointerCallData) => void;
   leftButtonPressEvent?: (callData: VtkPointerCallData) => void;
   mouseMoveEvent?: (callData: VtkPointerCallData) => void;
+  handlePointerCancel?: (event: PointerEvent) => void;
   findPokedRenderer?: (x: number, y: number) => unknown;
   render?: () => void;
   setContainer?: (container: HTMLElement | null) => void;
@@ -142,16 +155,24 @@ export function createVtkMobileGestureRecognizer(
   };
 }
 
+/** Owns pointer lifetimes and maps locked single-pointer input to camera pan on every device. */
 export function installVtkViewerInteractionController(
   interactor: VtkTouchGestureInteractor,
   container: HTMLElement,
-): () => void {
+  options: VtkViewerInteractionOptions = {},
+): VtkViewerInteractionController {
   const controller = createVtkMobileGestureRecognizer(interactor);
   const activePointers = new Map<number, VtkTouchPosition>();
+  const nativePointers = new Map<number, PointerEvent>();
+  let singlePointerModifiers: Pick<VtkPointerCallData, 'shiftKey'> = {};
   let customGestureActive = false;
   let manualSinglePointerActive = false;
-  let shiftPanPointerId: number | null = null;
-  let shiftPanPosition: VtkTouchPosition | null = null;
+  let mouseOverridePointerId: number | null = null;
+  let mouseOverridePosition: VtkTouchPosition | null = null;
+  let mouseOverrideStartPosition: VtkTouchPosition | null = null;
+  let mouseOverrideModifiers: Pick<VtkPointerCallData, 'shiftKey' | 'controlKey' | 'altKey'> | null = null;
+  let mouseOverrideMoved = false;
+  let suppressNextMouseClick = false;
 
   const getPointerPosition = (event: PointerEvent): VtkTouchPosition => {
     const canvas = container.querySelector('canvas');
@@ -173,47 +194,131 @@ export function installVtkViewerInteractionController(
     event.preventDefault();
     event.stopImmediatePropagation();
   };
-  const buildShiftPanCallData = (position: VtkTouchPosition): VtkPointerCallData => ({
+  const stopNativeMouseInteraction = (event: PointerEvent) => {
+    event.stopImmediatePropagation();
+  };
+  const buildMouseInteractionCallData = (
+    position: VtkTouchPosition,
+    modifiers: Pick<VtkPointerCallData, 'shiftKey' | 'controlKey' | 'altKey'>,
+  ): VtkPointerCallData => ({
     position,
     deviceType: 'mouse',
-    shiftKey: true,
-    controlKey: false,
-    altKey: false,
+    ...modifiers,
   });
-  const finishShiftPan = (event?: PointerEvent) => {
-    if (shiftPanPointerId === null || !shiftPanPosition) return;
-
-    interactor.leftButtonReleaseEvent?.(buildShiftPanCallData(shiftPanPosition));
-    if (container.hasPointerCapture?.(shiftPanPointerId)) {
-      container.releasePointerCapture?.(shiftPanPointerId);
+  const getMouseOverrideModifiers = (
+    event: PointerEvent,
+  ): Pick<VtkPointerCallData, 'shiftKey' | 'controlKey' | 'altKey'> | null => {
+    if (event.shiftKey) {
+      return {
+        shiftKey: true,
+        controlKey: event.ctrlKey,
+        altKey: event.altKey,
+      };
     }
-    shiftPanPointerId = null;
-    shiftPanPosition = null;
-    if (event) suppressNativeGesture(event);
+    if (event.ctrlKey || event.altKey) return null;
+
+    const configuredMode = options.getMouseInteractionMode?.() ?? 'rotate';
+    const effectiveMode = options.is2dViewLocked?.() && configuredMode === 'rotate'
+      ? 'pan'
+      : configuredMode;
+    if (effectiveMode === 'rotate') return null;
+
+    return {
+      shiftKey: effectiveMode === 'pan',
+      controlKey: effectiveMode === 'spin',
+      altKey: false,
+    };
+  };
+  const finishMouseOverride = (event?: PointerEvent) => {
+    const pointerId = mouseOverridePointerId;
+    if (pointerId !== null && mouseOverridePosition && mouseOverrideModifiers) {
+      interactor.leftButtonReleaseEvent?.(buildMouseInteractionCallData(
+        mouseOverridePosition,
+        mouseOverrideModifiers,
+      ));
+    }
+    if (event?.type === 'pointerup' && mouseOverrideMoved) {
+      suppressNextMouseClick = true;
+    }
+    mouseOverridePointerId = null;
+    mouseOverridePosition = null;
+    mouseOverrideStartPosition = null;
+    mouseOverrideModifiers = null;
+    mouseOverrideMoved = false;
+    if (pointerId !== null && container.hasPointerCapture?.(pointerId)) {
+      container.releasePointerCapture?.(pointerId);
+    }
+    if (event) stopNativeMouseInteraction(event);
   };
   const resetNativePointerState = () => {
     interactor.setContainer?.(null);
     interactor.setContainer?.(container);
   };
+  const resetInteraction = () => {
+    const capturedPointerIds = [...activePointers.keys(), ...nativePointers.keys()];
+    finishMouseOverride();
+    controller.reset();
+    if (manualSinglePointerActive) {
+      const position = activePointers.values().next().value as VtkTouchPosition | undefined;
+      if (position) interactor.leftButtonReleaseEvent?.({ position, deviceType: 'touch' });
+    }
+    // Rebinding clears vtk's pointer cache, but does not end its camera style/animation.
+    nativePointers.forEach(event => interactor.handlePointerCancel?.(event));
+    nativePointers.clear();
+    activePointers.clear();
+    customGestureActive = false;
+    manualSinglePointerActive = false;
+    suppressNextMouseClick = false;
+    capturedPointerIds.forEach(pointerId => {
+      if (container.hasPointerCapture?.(pointerId)) container.releasePointerCapture?.(pointerId);
+    });
+    resetNativePointerState();
+  };
   const handlePointerDown = (event: PointerEvent) => {
-    if (event.pointerType === 'mouse' && event.button === 0 && event.shiftKey) {
-      shiftPanPointerId = event.pointerId;
-      shiftPanPosition = getPointerPosition(event);
+    if (event.pointerType === 'mouse') suppressNextMouseClick = false;
+
+    const mouseOverride = event.pointerType === 'mouse' && event.button === 0
+      ? getMouseOverrideModifiers(event)
+      : null;
+    if (mouseOverride) {
+      mouseOverridePointerId = event.pointerId;
+      mouseOverridePosition = getPointerPosition(event);
+      mouseOverrideStartPosition = mouseOverridePosition;
+      mouseOverrideModifiers = mouseOverride;
+      mouseOverrideMoved = false;
       const renderer = interactor.findPokedRenderer?.(
-        shiftPanPosition.x,
-        shiftPanPosition.y,
+        mouseOverridePosition.x,
+        mouseOverridePosition.y,
       );
       if (renderer) interactor.setCurrentRenderer?.(renderer);
       container.setPointerCapture?.(event.pointerId);
-      interactor.leftButtonPressEvent?.(buildShiftPanCallData(shiftPanPosition));
-      suppressNativeGesture(event);
+      interactor.leftButtonPressEvent?.(buildMouseInteractionCallData(
+        mouseOverridePosition,
+        mouseOverride,
+      ));
+      stopNativeMouseInteraction(event);
       return;
     }
 
-    if (event.pointerType !== 'touch') return;
+    nativePointers.set(event.pointerId, event);
+    if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return;
 
     activePointers.set(event.pointerId, getPointerPosition(event));
+    if (activePointers.size === 1 && options.is2dViewLocked?.()) {
+      // A locked camera must pan: native one-finger/pen rotation is undone by the lock.
+      nativePointers.delete(event.pointerId);
+      manualSinglePointerActive = true;
+      singlePointerModifiers = { shiftKey: true };
+      container.setPointerCapture?.(event.pointerId);
+      interactor.leftButtonPressEvent?.({
+        position: getPointerPosition(event), deviceType: event.pointerType, ...singlePointerModifiers,
+      });
+      stopNativeMouseInteraction(event);
+      return;
+    }
     if (activePointers.size < 2 && !manualSinglePointerActive) return;
+    nativePointers.delete(event.pointerId);
+    container.setPointerCapture?.(event.pointerId);
 
     if (!customGestureActive && activePointers.size >= 2) {
       const firstPosition = activePointers.values().next().value as VtkTouchPosition;
@@ -225,20 +330,33 @@ export function installVtkViewerInteractionController(
     suppressNativeGesture(event);
   };
   const handlePointerMove = (event: PointerEvent) => {
-    if (event.pointerId === shiftPanPointerId) {
-      shiftPanPosition = getPointerPosition(event);
-      interactor.mouseMoveEvent?.(buildShiftPanCallData(shiftPanPosition));
+    if (event.pointerId === mouseOverridePointerId && mouseOverrideModifiers) {
+      mouseOverridePosition = getPointerPosition(event);
+      if (
+        mouseOverrideStartPosition
+        && Math.hypot(
+          mouseOverridePosition.x - mouseOverrideStartPosition.x,
+          mouseOverridePosition.y - mouseOverrideStartPosition.y,
+        ) >= 3
+      ) {
+        mouseOverrideMoved = true;
+      }
+      interactor.mouseMoveEvent?.(buildMouseInteractionCallData(
+        mouseOverridePosition,
+        mouseOverrideModifiers,
+      ));
       suppressNativeGesture(event);
       return;
     }
 
-    if (event.pointerType !== 'touch' || !activePointers.has(event.pointerId)) return;
+    if (!activePointers.has(event.pointerId)) return;
 
     activePointers.set(event.pointerId, getPointerPosition(event));
     if (manualSinglePointerActive) {
       interactor.mouseMoveEvent?.({
         position: activePointers.get(event.pointerId) as VtkTouchPosition,
         deviceType: 'touch',
+        ...singlePointerModifiers,
       });
       suppressNativeGesture(event);
       return;
@@ -251,13 +369,14 @@ export function installVtkViewerInteractionController(
     suppressNativeGesture(event);
   };
   const handlePointerEnd = (event: PointerEvent) => {
-    if (event.pointerId === shiftPanPointerId) {
-      shiftPanPosition = getPointerPosition(event);
-      finishShiftPan(event);
+    nativePointers.delete(event.pointerId);
+    if (event.pointerId === mouseOverridePointerId) {
+      mouseOverridePosition = getPointerPosition(event);
+      finishMouseOverride(event);
       return;
     }
 
-    if (event.pointerType !== 'touch' || !activePointers.has(event.pointerId)) return;
+    if (!activePointers.has(event.pointerId)) return;
 
     const endedPosition = getPointerPosition(event);
     activePointers.delete(event.pointerId);
@@ -284,26 +403,50 @@ export function installVtkViewerInteractionController(
     if (activePointers.size === 1) {
       const remainingPosition = activePointers.values().next().value as VtkTouchPosition;
       manualSinglePointerActive = true;
-      interactor.leftButtonPressEvent?.({ position: remainingPosition, deviceType: 'touch' });
+      singlePointerModifiers = { shiftKey: options.is2dViewLocked?.() ?? false };
+      interactor.leftButtonPressEvent?.({
+        position: remainingPosition, deviceType: 'touch', ...singlePointerModifiers,
+      });
     }
+  };
+  const handleLostPointerCapture = (event: PointerEvent): void => {
+    if (event.target !== container || container.hasPointerCapture?.(event.pointerId)) return;
+    if (event.pointerId === mouseOverridePointerId
+      || activePointers.has(event.pointerId)
+      || nativePointers.has(event.pointerId)) resetInteraction();
+  };
+  const handleVisibilityChange = (): void => {
+    if (document.hidden) resetInteraction();
+  };
+  const handleClick = (event: MouseEvent) => {
+    if (!suppressNextMouseClick) return;
+
+    suppressNextMouseClick = false;
+    event.preventDefault();
+    event.stopImmediatePropagation();
   };
 
   container.addEventListener('pointerdown', handlePointerDown, { capture: true, passive: false });
   container.addEventListener('pointermove', handlePointerMove, { capture: true, passive: false });
   container.addEventListener('pointerup', handlePointerEnd, { capture: true, passive: false });
   container.addEventListener('pointercancel', handlePointerEnd, { capture: true, passive: false });
+  container.addEventListener('click', handleClick, { capture: true });
+  container.addEventListener('lostpointercapture', handleLostPointerCapture);
+  window.addEventListener('blur', resetInteraction);
+  document.addEventListener('visibilitychange', handleVisibilityChange);
 
-  return () => {
-    container.removeEventListener('pointerdown', handlePointerDown, { capture: true });
-    container.removeEventListener('pointermove', handlePointerMove, { capture: true });
-    container.removeEventListener('pointerup', handlePointerEnd, { capture: true });
-    container.removeEventListener('pointercancel', handlePointerEnd, { capture: true });
-    finishShiftPan();
-    controller.reset();
-    if (manualSinglePointerActive) {
-      const position = activePointers.values().next().value as VtkTouchPosition | undefined;
-      if (position) interactor.leftButtonReleaseEvent?.({ position, deviceType: 'touch' });
-    }
-    activePointers.clear();
+  return {
+    dispose: () => {
+      container.removeEventListener('pointerdown', handlePointerDown, { capture: true });
+      container.removeEventListener('pointermove', handlePointerMove, { capture: true });
+      container.removeEventListener('pointerup', handlePointerEnd, { capture: true });
+      container.removeEventListener('pointercancel', handlePointerEnd, { capture: true });
+      container.removeEventListener('click', handleClick, { capture: true });
+      container.removeEventListener('lostpointercapture', handleLostPointerCapture);
+      window.removeEventListener('blur', resetInteraction);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      resetInteraction();
+    },
+    reset: resetInteraction,
   };
 }

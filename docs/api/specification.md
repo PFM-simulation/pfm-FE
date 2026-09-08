@@ -438,7 +438,7 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 | --- | --- | --- |
 | `/api/v1/chat-sessions/{sessionId}/events/ws` | `messages`; optional `pollIntervalSeconds` | `data.items` 전체 message snapshot을 현재 session에 병합하고 pending→terminal에서 관련 session/simulation을 한 번 재검증 |
 | `/api/v1/catalogs/events/ws` | `catalogs` | opaque `catalogVersion`의 `updated` 또는 재연결 `snapshot`에서 이전 version과 달라진 경우를 invalidation 신호로 사용해 현재 template/TDB/capabilities HTTP data를 다시 읽음. Version 문자열의 의미나 순서를 해석하지 않음 |
-| `/api/v1/simulations/{simulationId}/events/ws` | `jobs`; optional `pollIntervalSeconds` | `data.simulation`, 전체 `jobs`, `outputCounts`, `resultReadyJobIds`를 선택·펼친 소유 Simulation snapshot에 반영. 새 Result 준비 ID가 보이면 기존 Result 목록 HTTP를 한 번 갱신 |
+| `/api/v1/simulations/{simulationId}/events/ws` | `jobs`; optional `pollIntervalSeconds` | `data.simulation`, 전체 `jobs`, `outputCounts`, `resultReadyJobIds`를 선택·펼친 소유 Simulation snapshot에 반영. Visualization에서 Result가 없는 Job을 선택해도 구독을 유지하며 새 Result 준비 ID가 보이면 기존 Result 목록 HTTP를 한 번 갱신하고 선택 Job의 최신 Result를 자동 표시 |
 | `/api/v1/results/{resultId}/events/ws` | `channels=outputs|derived_outputs`; `fields` 최대 10개, `outputTimesteps` 최대 20개 | `outputs`의 Result/field/선택 field 첫 file page와 `derived_outputs.items`를 검증한다. Active viewer는 output event에서 metadata HTTP를 갱신하고 Dohyen은 실제 timestep lifecycle로 완료/실패를 판정. `pollIntervalSeconds`는 호환 query일 뿐 REST polling을 예약하지 않음 |
 | `/api/v1/admin/nodes/monitor/ws` | `nodes` | 최초 count/CPU HTTP query 뒤 통합 `data.count`, `data.cpuUsage` snapshot으로 TanStack Query cache를 교체 |
 | `/api/v1/jobs/{jobId}/monitor/ws` | client `subscribe`의 `status|scalars|images|log|outputs|derived_outputs` | Workbench Job status/output 변경과 active Job log를 구독. 현재 monitor는 `status,outputs`, log panel은 독립 `log` 구독을 사용 |
@@ -538,15 +538,21 @@ materialization을 확인하는 제한된 후속 HTTP 수렴은 WebSocket 전환
 
 ### Job submit, Simulation event와 Job monitor adapter
 
-- `submitSimulationJob`은 `POST /api/v1/simulations/{simulationId}/jobs`에 required `title`,
-  optional nullable `description`, optional `mpiNodes`, optional nullable `tdbFile`만 직렬화한다.
-  Request DTO는 strict/exact shape이며 서버 visualization session용 호환 필드를 추가하지 않는다.
+- `submitSimulationJob`은 수동 제출에서 `POST /api/v1/simulations/{simulationId}/jobs`로
+  trim한 required `title`을 전송한다. 자동 실행은 `?autoSubmit=true`를 명시하고
+  `title`을 body에서 완전히 생략해 canonical parameter를 사용한 Job 제목 생성을
+  서버에 위임한다. 두 모드 모두 optional nullable `description`, optional `mpiNodes`,
+  optional nullable `tdbFile`만 추가로 직렬화하며 visualization session용 호환 필드를 넣지 않는다.
 - 같은 Simulation에 `submitted|pending|running` Job이 있어도 새 Job 제출을 차단하지 않는다.
   각 POST의 동기 single-flight lock과 제출 준비 snapshot의 CAS만 중복/경쟁 경계다. 기존 active
   Job 존재 여부를 client preflight 오류로 만들거나 backend `409` 사유로 추측하지 않는다.
 - Job create의 `409`는 canonical parameter/prepared snapshot precondition 실패로 처리한다.
   Simulation detail, canonical parameter와 전체 Job snapshot을 다시 읽어 baseline을 재구성하되
   기존 active Job이 원인이라고 귀속하지 않고 POST를 자동 반복하지 않는다.
+- 자동 제목 단계의 `LLM_JOB_TITLE_GENERATION_FAILED`(502)와
+  `LLM_JOB_TITLE_UNAVAILABLE`(503)은 로컬 Job attempt·Lab create 이전 실패다. 따라서 이 두
+  code는 create 결과 불확실 대상에서 제외하고, uncertain marker·GET reconciliation·자동
+  POST retry를 시작하지 않으며 사용자의 명시적인 재실행을 기다린다.
 - create 성공 응답은 새 Job identity/status와 그 Job의 monitor만 시작한다. 부모 Simulation에
   `queued`를 client에서 합성하지 않으며, 부모는 Simulation event/detail의 전체 자식 aggregate인
   `running` 또는 `isExecutable` 기반 `ready|draft`가 도착할 때만 갱신한다.
@@ -600,16 +606,19 @@ UTF-8 `AA_PFM_input.TXT` 원문을 읽는다. 전체 upstream field/status/error
 - `GET /api/v1/simulation-parameter-dictionary`는 `sourceFile`, `schemaVersion`,
   생성기/runtime metadata, ordered `parameters[]`, `arrayGroups`, `unresolvedLabels`,
   `summary.parameter_count`와 PUT용 `requestPayload`를 반환한다. Dictionary definition의
-  `actualInputName`은 nullable이고 copy-ready `requestPayload.parameters[]`에서는 필수다.
+  `actualInputName`과 copy-ready `requestPayload.parameters[]`의 `actualInputName`은 모두 필수
+  non-null exact runtime 문자열이다. `parameterLabel`은 key가 필수이며 값만 nullable이다.
 - API DTO의 유일한 parameter identity는 대문자 `inputName`이다.
   nullable `parameterLabel`은 표시 metadata이며 identity 비교에 사용하지 않는다.
 - `actualInputName`은 identity나 React key가 아니라 current dictionary가 제공하는 exact
   Lab runtime 철자다. 저장 snapshot, raw input 변환, preview, PUT과 Job input payload에서
   변형 없이 보존한다.
-- Dictionary의 definition entry만 `actualInputName`이 nullable이다. Dictionary copy-ready
-  payload, template 상세, input payload 변환, input preview, simulation parameter PUT과
+- Dictionary definition과 copy-ready payload, template 상세, input payload 변환, input preview, simulation parameter PUT과
   historical input payload의 parameter item은 모두 exact
-  `{ inputName, actualInputName, parameterLabel, value }`를 사용한다.
+  `{ inputName, actualInputName, parameterLabel, value }`를 사용한다. Simulation detail의
+  저장 parameter item은 읽기 호환을 위해 `actualInputName`을 생략할 수 있으며 required
+  `generationStatus`를 추가한 `{ inputName, actualInputName?, parameterLabel, value,
+  generationStatus }` 형태다.
 - 신규 PUT의 `inputName`은 `^[A-Z_][A-Z0-9_]*$`, `actualInputName`은
   `^[A-Za-z_][A-Za-z0-9_]*$`이며 둘은 대소문자를 무시하면 같아야 한다. Exact runtime 철자는
   PUT 시점 current dictionary와도 일치해야 하고, `parameterLabel`은 identity가 아닌 표시
@@ -621,6 +630,9 @@ UTF-8 `AA_PFM_input.TXT` 원문을 읽는다. 전체 upstream field/status/error
   `body.parameters.{index}.actualInputName` 같은 위치를 가리킨다. DTO 통과 후 stale dictionary,
   unknown identity 또는 current exact 철자 불일치는 application `VALIDATION_ERROR`의
   `details.field`/`details.reason`으로 오며 공통 error adapter가 같은 field 오류로 승격한다.
+- Simulation detail의 `generationStatus`는
+  `REVIEW_REQUIRED|AI_GENERATED|UNCHANGED|USER_CREATED` 중 하나이며, 프런트엔드는 값을
+  비교해 출처를 추정하지 않고 `AI_GENERATED`와 `REVIEW_REQUIRED`만 검토 대상으로 표시한다.
 - 편집 UI는 DTO를 직접 사용하지 않고 adapter에서 별도 view model로 변환한다.
   반복 표시용 이름과 순번은 nullable label, 알려진 indexed Lab identity family,
   응답 순서로 파생한다. API identity는 계속 `inputName`만 사용한다.
@@ -649,6 +661,39 @@ UTF-8 `AA_PFM_input.TXT` 원문을 읽는다. 전체 upstream field/status/error
   PUT의 `409`는 canonical/snapshot precondition 실패로만 처리해 현재 Simulation과 canonical
   parameter를 다시 읽고 사용자 draft를 조정할 기회를 제공한다. 기존 active Job의 존재나 status를
   충돌 원인 또는 편집 잠금 조건으로 사용하지 않는다.
+
+#### AI 생성 parameter 검토 완료
+
+- Method/URL: `PUT /api/v1/simulations/{simulationId}/parameters/review-confirmation`
+- 인증: PFM access token이 필요하며 소유 Simulation에만 접근한다.
+- Path: `simulationId`는 대상 Simulation UUID다. Query는 없다.
+- JSON Body: `{ "inputNames": ["AB1", "AB2"] }`. 필수 non-null 문자열 배열이며 최소 1개다.
+  각 identity는 서버 응답의 exact uppercase canonical `^[A-Z_][A-Z0-9_]*$`를 변환 없이 사용한다.
+  중복은 최초 순서대로 제거하고 미정의 본문 필드는 보내지 않는다. 개별 확인도 길이 1 배열을 전송한다.
+- 성공: `200`과 전체 `SimulationResponseDto`를 반환한다. 대상이 `AI_GENERATED` 또는
+  `REVIEW_REQUIRED`이면 `USER_CREATED`로 전환하며, 이미 `USER_CREATED`이면 쓰기 없이 같은
+  성공 응답을 반환한다. Parameter 값, Simulation status, 실행 가능 여부는 이 동작으로
+  변경하지 않는다.
+- 원자성: 모든 대상 검증 후 한 번에 반영한다. 하나라도 없으면 `404 SIMULATION_PARAMETER_NOT_FOUND`,
+  `UNCHANGED`이면 `409 PARAMETER_REVIEW_CONFIRMATION_NOT_ALLOWED`로 전체 실패하며 부분 성공을 적용하지 않는다.
+  동시 snapshot 변경은 `409 CONFLICT`다. 요청 대상 중 이미 `USER_CREATED`인 항목은 건너뛴다.
+  모든 항목이 이미 완료라면 updatedAt도 유지한다. 실제 전환 시 updatedAt을 갱신하고,
+  final snapshot은 같은 identity와 exact value가 일치하는 항목의 상태만 갱신한다.
+- UI: 개별, 전체, 섹션 컨펌 모두 같은 adapter를 호출한다. 전체는 current 서버 검토 대상 전체,
+  섹션은 현재 분류에 속한 검토 대상 전체(조건부 비노출 항목 포함)를 사용한다.
+  `AI_GENERATED|REVIEW_REQUIRED`만 대상이며 빈 대상과 처리 중 요청은 비활성화한다.
+- 프런트엔드 반영: 성공 응답의 Simulation parameter snapshot을 현재 workflow의 authoritative
+  metadata로 교체한다. 사용자가 아직 저장하지 않은 editable value draft는 덮어쓰지 않는다.
+- 오류: `401`, `403`, `404`, `422`, `502`, `503`은 공통 error envelope로 정규화한다.
+  `UNCHANGED` 대상은 `409 PARAMETER_REVIEW_CONFIRMATION_NOT_ALLOWED`로 처리하며 성공으로
+  추정하지 않는다. 공통 오류 adapter는 `EMAIL_VERIFICATION_REQUIRED`를 permission,
+  `SIMULATION_PARAMETER_NOT_FOUND`를 not-found,
+  `PARAMETER_REVIEW_CONFIRMATION_NOT_ALLOWED`를 conflict category로 명시적으로 분류한다.
+- 본문 형식 오류는 FastAPI `detail[]` 형식의 `422`이며 loc은 `body.inputNames` 및 항목 index다.
+  오류 details의 inputName은 실패한 exact identity이며 상태 오류는 generationStatus도 포함한다.
+  확인 자체는 Worker/LLM/Lab 작업을 호출하지 않지만 선행 lazy migration은 외부 조회와
+  `422 VALIDATION_ERROR|LEGACY_PARAMETER_MIGRATION_FAILED`, `502 UPSTREAM_LAB_ERROR|UPSTREAM_LAB_CONTRACT_ERROR`,
+  `503 LAB_PARAMETER_DICTIONARY_UNAVAILABLE`를 발생시킬 수 있다.
 
 ### AA_PFM_input.txt 변환 adapter
 
@@ -712,8 +757,9 @@ Result HTTP API와 browser vtk.js를 사용한다. 전체 upstream field/status/
 - 선택 field의 `GET .../timesteps`는 `{ total_timesteps }` 개수만 반환한다. 실제 불연속
   timestep label은 `GET .../files`의 `items[].timestep`을 page 끝까지 읽어 수집하며
   `0..total_timesteps-1`로 합성하지 않는다.
-- 선택 label의 `GET .../timesteps/{timestep}/content` manifest를 읽고, 같은
-  `content_version`으로 1-based chunk를 요청한다. Chunk의 content type, byte range,
+- 선택 label의 `GET .../timesteps/{timestep}/content` manifest를 읽고, 정확히 64자
+  lowercase SHA-256인 `content_version`, 64 KiB 이상 `chunk_size_bytes`, 최대 16,384개
+  `files`를 검증한 뒤 같은 version으로 1-based chunk를 요청한다. Chunk의 content type, byte range,
   content version, 번호와 총 개수를 검증한 뒤 root PVTR과 VTR piece를 browser에서 복원한다. Chunk worker는 한 snapshot당 동시 HTTP 요청을 최대 2개로 제한하고 번호 순서의 byte range로만 stream을 확정한다.
 - owning Job이 `submitted|pending|running`이면
   `/results/{resultId}/events/ws?channels=outputs&fields={fieldName}`를 구독한다. 최초 HTTP metadata
@@ -870,7 +916,7 @@ browser vtk.js만 사용한다.
 
 | Endpoint/그룹 | 현재 frontend 상태 | 표시·정책 경계 |
 | --- | --- | --- |
-| Simulation/Job WebSocket | 사용 | 소유 Simulation의 전체 Job snapshot을 유지하고 선택 Job의 `status,outputs` 신호마다 canonical events/detail HTTP snapshot을 한 번 읽어 `ChatContextPanel`에 표시한다. |
+| Simulation/Job WebSocket | 사용 | 소유 Simulation의 전체 Job snapshot을 유지하고 선택 Job의 `status,outputs` 신호마다 canonical events/detail HTTP snapshot을 한 번 읽어 실행 탭의 `RunProgressSection`에 표시한다. |
 | `PATCH /api/v1/jobs/{jobId}` | 사용 | Sidebar의 Job 이름 편집 action과 fresh Job 목록 조회까지 연결한다. |
 | Job log WebSocket + REST log API | 사용 | REST bootstrap/recovery와 `log_section|log_updates` event, append/backlog drain, 50줄 상단 추가 로드, `section_id` 기반 탭 memory cache를 하단 panel에 연결한다. 완결 section이 없으면 recent-lines를 표시한다. |
 | `PATCH /api/v1/simulations/{simulationId}` | 의도적 미지원; frontend helper 제거 | Chat session PATCH가 연결된 Simulation title도 동기화한다. 독립 Simulation title 정책이 정해지기 전에는 역방향 rename을 추가하지 않는다. |

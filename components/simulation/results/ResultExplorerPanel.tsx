@@ -119,7 +119,7 @@ export function ResultExplorerPanel({
   if (!resultId) {
     return (
       <Card className="border-0 shadow-none" style={RESULT_SURFACE_STYLE}>
-        <CardContent className="space-y-2 p-4 text-[13px] leading-5 text-[var(--pfm-text-muted,#64748b)] md:p-5">
+        <CardContent className="space-y-2 p-4 text-[0.8125rem] leading-5 text-[var(--pfm-text-muted,#64748b)] md:p-5">
           {hasSelectableResults ? (
             <>
               <p className="font-medium text-[var(--pfm-text,#0f172a)]">열람할 결과를 선택해주세요.</p>

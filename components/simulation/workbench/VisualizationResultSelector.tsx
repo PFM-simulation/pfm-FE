@@ -1,10 +1,8 @@
 'use client';
 
 import { useId, type ReactNode } from 'react';
-import { Eye, EyeOff, Loader2, StopCircle } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
-import { Button } from '@/components/ui/button';
 import {
   Select,
   SelectContent,
@@ -14,74 +12,52 @@ import {
 } from '@/components/ui/select';
 import styles from './VisualizationResultSelector.module.css';
 
-export interface VisualizationResultOption {
-  resultId: string;
+export interface VisualizationJobOption {
+  jobId: string;
   jobTitle: string;
-  createdAt: string;
+  submittedAt: string;
+  resultId: string | null;
 }
 
 export interface VisualizationResultSelectorProps {
-  options: VisualizationResultOption[];
-  selectedResultId: string | null;
-  currentResultId: string | null;
-  isVisualizationActive: boolean;
-  isLoadingResults: boolean;
-  hasResultsError: boolean;
-  visualizationPending: boolean;
-  isCloseVisualizationPending: boolean;
-  canCancelVisualizationPreparation: boolean;
+  options: VisualizationJobOption[];
+  selectedJobId: string | null;
+  isLoadingJobs: boolean;
+  hasJobsError: boolean;
   secondaryAction?: ReactNode;
   layout?: 'bar' | 'panel';
   showLabel?: boolean;
   disabled?: boolean;
-  onSelectedResultChange: (resultId: string) => void;
-  onOpenSelectedResult: () => void | Promise<void>;
-  onCloseVisualization: () => void | Promise<void>;
-  onCancelVisualizationPreparation: () => void | Promise<void>;
+  onSelectedJobChange: (jobId: string) => void;
 }
 
-function getShortResultId(resultId: string): string {
-  return resultId.slice(0, 8);
+function getShortJobId(jobId: string): string {
+  return jobId.slice(0, 8);
 }
 
-/** Selects a visualization source without mutating the Result Explorer selection. */
+/** Selects a Job and lets the page controller resolve its latest Result automatically. */
 export function VisualizationResultSelector({
   options,
-  selectedResultId,
-  currentResultId,
-  isVisualizationActive,
-  isLoadingResults,
-  hasResultsError,
-  visualizationPending,
-  isCloseVisualizationPending,
-  canCancelVisualizationPreparation,
+  selectedJobId,
+  isLoadingJobs,
+  hasJobsError,
   secondaryAction = null,
   layout = 'bar',
   showLabel = true,
   disabled = false,
-  onSelectedResultChange,
-  onOpenSelectedResult,
-  onCloseVisualization,
-  onCancelVisualizationPreparation,
+  onSelectedJobChange,
 }: VisualizationResultSelectorProps) {
   const { language, t } = useOptionalLanguage();
   const selectId = useId();
-  const selectedOption = options.find(option => option.resultId === selectedResultId) ?? null;
-  const currentOption = options.find(option => option.resultId === currentResultId) ?? null;
-  const unavailableLabel = hasResultsError
+  const selectedOption = options.find(option => option.jobId === selectedJobId) ?? null;
+  const unavailableLabel = hasJobsError
     ? t('simulation2.visualization.resultSelectorError')
-    : isLoadingResults
+    : isLoadingJobs
       ? t('simulation2.visualization.resultSelectorLoading')
       : t('simulation2.visualization.resultSelectorEmpty');
   const triggerLabel = selectedOption
-    ? `${selectedOption.jobTitle} · ${getShortResultId(selectedOption.resultId)}`
+    ? `${selectedOption.jobTitle} · ${getShortJobId(selectedOption.jobId)}`
     : unavailableLabel;
-  const actionLabel = isVisualizationActive
-    ? t('simulation2.closeVisualization')
-    : t('simulation2.openVisualization');
-  const isActionPending = isVisualizationActive
-    ? isCloseVisualizationPending
-    : visualizationPending;
   const dateFormatter = new Intl.DateTimeFormat(language === 'ko' ? 'ko-KR' : 'en-US', {
     dateStyle: 'short',
     timeStyle: 'short',
@@ -96,38 +72,38 @@ export function VisualizationResultSelector({
           </label>
         )}
         <Select
-          value={selectedOption?.resultId ?? ''}
-          disabled={disabled || visualizationPending || options.length === 0}
-          onValueChange={onSelectedResultChange}
+          value={selectedOption?.jobId ?? ''}
+          disabled={disabled || options.length === 0}
+          onValueChange={onSelectedJobChange}
         >
           <SelectTrigger
             id={selectId}
             className={styles.trigger}
             aria-label={`${t('simulation2.visualization.resultSelectorLabel')}: ${triggerLabel}`}
-            title={selectedOption?.resultId ?? triggerLabel}
+            title={selectedOption?.jobId ?? triggerLabel}
+            data-visualization-job-selector="true"
           >
             <SelectValue placeholder={unavailableLabel}>{triggerLabel}</SelectValue>
           </SelectTrigger>
-          <SelectContent
-            position="popper"
-            align="start"
-            sideOffset={4}
-            className={styles.content}
-          >
+          <SelectContent position="popper" align="start" sideOffset={4} className={styles.content}>
             {options.map(option => {
-              const createdAt = new Date(option.createdAt);
-              const createdAtLabel = Number.isNaN(createdAt.getTime())
-                ? option.createdAt
-                : dateFormatter.format(createdAt);
-              const visibleLabel = `${option.jobTitle} · ${getShortResultId(option.resultId)} · ${createdAtLabel}`;
+              const submittedAt = new Date(option.submittedAt);
+              const submittedAtLabel = Number.isNaN(submittedAt.getTime())
+                ? option.submittedAt
+                : dateFormatter.format(submittedAt);
+              const availabilityLabel = option.resultId
+                ? t('simulation2.visualization.jobResultReady')
+                : t('simulation2.visualization.jobResultPending');
+              const visibleLabel = `${option.jobTitle} · ${getShortJobId(option.jobId)} · ${availabilityLabel} · ${submittedAtLabel}`;
 
               return (
                 <SelectItem
-                  key={option.resultId}
-                  value={option.resultId}
-                  textValue={`${option.jobTitle}, ${option.resultId}, ${createdAtLabel}`}
-                  title={option.resultId}
+                  key={option.jobId}
+                  value={option.jobId}
+                  textValue={`${option.jobTitle}, ${option.jobId}, ${availabilityLabel}, ${submittedAtLabel}`}
+                  title={option.jobId}
                   className={styles.item}
+                  data-result-ready={option.resultId ? 'true' : 'false'}
                 >
                   {visibleLabel}
                 </SelectItem>
@@ -135,58 +111,9 @@ export function VisualizationResultSelector({
             })}
           </SelectContent>
         </Select>
-
-        {isVisualizationActive && currentResultId && (
-          <span className={styles.currentResult} title={currentResultId}>
-            {t('simulation2.visualization.currentResultPrefix')}
-            {' · '}
-            {currentOption?.jobTitle ?? t('simulation2.visualization.untitledJob')}
-            {' · '}
-            {getShortResultId(currentResultId)}
-          </span>
-        )}
       </div>
 
-      <div className={styles.actionGroup}>
-        {canCancelVisualizationPreparation ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className={styles.cancelButton}
-            title={t('simulation2.visualization.cancelPreparation')}
-            onClick={() => void onCancelVisualizationPreparation()}
-          >
-            <StopCircle className="mr-1.5 h-3.5 w-3.5" />
-            {t('simulation2.visualization.cancelPreparation')}
-          </Button>
-        ) : (
-          <Button
-            type="button"
-            size="sm"
-            className={styles.actionButton}
-            disabled={disabled || isActionPending || (!isVisualizationActive && !selectedOption)}
-            title={actionLabel}
-            onClick={() => void (
-              isVisualizationActive
-                ? onCloseVisualization()
-                : onOpenSelectedResult()
-            )}
-          >
-            {isActionPending ? (
-              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-            ) : isVisualizationActive ? (
-              <EyeOff className="mr-1.5 h-3.5 w-3.5" />
-            ) : (
-              <Eye className="mr-1.5 h-3.5 w-3.5" />
-            )}
-            {isActionPending && !isVisualizationActive
-              ? t('simulation2.visualization.requestPending')
-              : actionLabel}
-          </Button>
-        )}
-        {secondaryAction}
-      </div>
+      {secondaryAction ? <div className={styles.actionGroup}>{secondaryAction}</div> : null}
     </div>
   );
 }

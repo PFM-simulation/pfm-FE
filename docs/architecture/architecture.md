@@ -56,6 +56,8 @@ Browser -> ContactPage -> lib/contactEmailClient -> EmailJS browser SDK
 
 ### 브라우저/UI 계층
 
+시각화 분석은 기존 우측 panel 안에서 인스턴스별로 관리한다. `viewer/analysis`의 모델/registry, UI, Worker 계산, VTK actor adapter를 분리하며 서버 simulation 계산/API 계약은 바꾸지 않는다. 로드된 모델 기반 계산과 정확도 제한은 [분석 workspace](analysis-workspace.md)에 명시한다.
+
 - `app/**/page.tsx`는 URL 진입점과 화면 조립만 담당한다.
 - `components/pages/**`는 기능 단위 화면을 구성한다.
 - `components/simulation/**`, `components/node-monitoring/**`, `components/cms/**`는 도메인별 재사용 UI와 feature orchestration을 담당한다.
@@ -263,6 +265,8 @@ override가 있으면 `PFM_PHASE_CALCULATOR_PYTHON`을 최우선으로 사용한
 | 백엔드 전체 명세를 `.codex/ref_docs`로 분리 | frontend 소유 계약과 외부 계약 혼동 방지 | 루트 docs는 실제 frontend surface와 mapping만 문서화 |
 
 ## 관련 문서
+
+- [UI Preferences와 전역 UI 크기](ui-preferences.md): `LanguageProvider` 아래 전역 `UIPreferencesProvider`가 기존 browser settings 저장 경계를 한 번만 소유한다. UI control/token/portal에 적용하며 server state·API·과학적 데이터 계산에 의존하지 않는다. 기존 VTK 설정은 해당 viewer panel에서 계속 편집하며 UI transfer/reset과 분리한다.
 
 - [디렉토리와 route](directory.md)
 - [컴포넌트/모듈 경계](component.md)

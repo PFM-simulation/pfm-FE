@@ -26,7 +26,9 @@
 | VTK content | PFM/Lab result storage | browser memory LRU + IndexedDB | localStorage에는 payload를 쓰지 않음 |
 | Language preference | browser localStorage | 작은 string | 사용자 환경설정 |
 | Workbench disclosure preference | browser localStorage | 작은 versioned boolean map | 구조적 panel open 상태만 저장하고 resource identity와 payload는 저장하지 않음 |
-| Workbench user settings | browser localStorage | 작은 versioned settings object | primary tab shortcut, VTK renderer·geometry·resolution, IndexedDB cache 상한, background strategy와 Result retention policy만 저장하며 사용자·resource identity와 VTK payload는 저장하지 않음 |
+| Workbench user settings | browser localStorage | 작은 versioned settings object | 탭·창·분석 도구 shortcut, VTK renderer·geometry·resolution, IndexedDB cache 상한, background strategy와 Result retention policy만 저장하며 사용자·resource identity와 VTK payload는 저장하지 않음 |
+| Workbench tutorial prompt | browser localStorage | 작은 versioned 상태 object | Desktop 최초 튜토리얼 안내의 미응답·처리 여부만 저장하고 tutorial 진행 상태와 사용자/resource identity는 저장하지 않음 |
+| Results floating chat first-use guide | browser localStorage | 작은 versioned 상태 object | Results 최초 채팅 버튼 안내의 미완료·완료 여부만 저장하고 사용자/resource identity와 채팅 내용은 저장하지 않음 |
 
 ## Browser storage schema
 
@@ -185,15 +187,27 @@ version·순서·canonical/runtime identity 대조에만 사용하고 runtime �
 
 ### `localStorage`: `app-language`
 
+Owner는 `LanguageProvider`이며 `/simulation2` 외 페이지의 언어를 저장한다. IDE 설정 변경·import·reset은 이 값을 수정하지 않는다.
+
 | Field | Type | Required | Default | Enum/설명 |
 | --- | --- | --- | --- | --- |
-| value | string | 아니오 | `en` | `en`, `ko`; document language에도 반영 |
+| value | string | 아니오 | `ko` | `en`, `ko`; document language에도 반영 |
+
+사이트 전체의 기본 언어는 한국어(`ko`)다. 값이 없거나 유효하지 않거나 storage를 읽을 수 없으면 한국어로 표시한다. 저장된 `en` 또는 `ko` 선택은 복원하며 기본 언어 변경으로 덮어쓰지 않는다.
+
+### `localStorage`: `pfm-simulation-language`
+
+| Field | Type | Required | Default | Enum/설명 |
+| --- | --- | --- | --- | --- |
+| value | string | 아니오 | `ko` | `en`, `ko`; `/simulation2` 전용, 활성 경로의 document language에도 반영 |
+
+Owner는 `LanguageProvider`다. 값이 없거나 유효하지 않으면 기존 `app-language`의 유효한 선택을 초기값으로 사용하고, 그것도 없으면 `ko`다. 언어 변경·설정 import·reset은 현재 경로의 저장 key만 갱신한다. 경로 간 이동 시 각 언어를 복원하며 storage 실패는 in-memory 상태로 처리한다.
 
 ### `localStorage`: `pfm-workbench-preferences-v1`
 
 - Owner: `components/simulation/workbench/workbenchPreferencesStorage.ts`
 - 목적: 재접속 후 구조적 workbench disclosure의 마지막 open 상태 복원
-- 저장하지 않는 값: 좌측 Workspace overlay open/폭, 다른 panel 폭·높이, 활성 route/tab, modal/form 상태, resource UUID와 API payload
+- 저장하지 않는 값: 활성 route/tab, 일반 modal/form 상태, resource UUID와 API payload. 패널 크기는 별도 `pfm-workbench-layout-v1`에 저장한다.
 - 실패 처리: storage 접근 실패, JSON/schema 손상 또는 알 수 없는 값은 component 기본값으로 복구
 
 | Field | Type | Required | 설명 |
@@ -201,34 +215,100 @@ version·순서·canonical/runtime identity 대조에만 사용하고 runtime �
 | `version` | integer enum `1` | 예 | storage schema version |
 | `disclosures` | object<string, boolean> | 예 | stable disclosure key별 open 여부 |
 | `disclosures.layout.right-sidebar` | boolean | 아니오 | desktop 우측 context sidebar |
+| `disclosures.layout.left-sidebar` | boolean | 아니오 | desktop Workspace 명시적 open; 기본 false, hover preview 제외 |
+| `disclosures.layout.mobile-left-sidebar` | boolean | 아니오 | compact Workspace drawer; 기본 false |
+| `disclosures.layout.mobile-right-sidebar` | boolean | 아니오 | compact Context drawer; 기본 false, 좌측 drawer와 동시 복원하지 않음 |
+| `disclosures.viewer.analysis-shortcuts` | boolean | 아니오 | 분석 바로가기 펼침; 기본 true |
+| `disclosures.parameters.navigation` | boolean | 아니오 | 파라미터 navigation 펼침; 기본 true, 튜토리얼은 저장 제외 |
 | `disclosures.panel.job-log` | boolean | 아니오 | 하단 Job log panel |
 | `disclosures.context.*` | boolean | 아니오 | Chat/Result/Visualization 우측 section별 open 여부 |
 
 `localStorage` read/write가 보안 설정이나 quota 등으로 실패해도 `LanguageProvider`는 예외를 UI 경계 밖으로 전파하지 않고 현재 탭의 in-memory 언어 선택과 `<html lang>`을 유지한다.
 
+### `localStorage`: `pfm-workbench-layout-v1`
+
+Owner: `workbenchLayoutStorage.ts`. Payload는 `{ version: 1, sizes: { ... } }`이며 모든 크기 field는 optional finite number다. 사용자가 드래그/키보드로 변경했을 때만 저장한다. 없거나 유효하지 않으면 기존 기본값으로 표시하며 viewport 축소에 따른 clamp는 저장값을 바꾸지 않는다. 저장 실패 시 현재 UI는 계속 동작한다.
+
+| `sizes` field | 저장 범위 | 기본값/의미 |
+| --- | --- | --- |
+| `sidebarWidth` | 160~4000 | UI 설정 sidebarWidth; UI scale을 제외한 px, 표시 시 240~512px 및 viewport 제한 |
+| `contextWidth` | 160~4000 | UI 설정 rightPanelWidth; UI scale을 제외한 px, 중앙 최소 폭 확보 |
+| `jobLogHeight` | 100~2000 | Job 로그 초기 200px; 현재 host 높이에 맞춰 표시 |
+| `chatPanePercent` | 0~100 | 50%; 채팅/파라미터 분할 |
+| `splitColumnPercent` | 0~100 | 50%; 시각화 열 분할 |
+| `splitRowPercent` | 0~100 | 50%; 시각화 행 분할 |
+| `floatingChatWidth` | 100~4000 | 440px; popup 가용 폭 내 표시 |
+| `floatingChatHeight` | 100~4000 | 620px; popup 가용 높이 내 표시 |
+
+전체 작업영역의 높이는 항상 viewport(`100dvh`, fallback `100vh`)에 맞춘다. 이전 payload의 `workbenchHeight`는 무시하고 다음 크기 저장 시 제거하며 나머지 저장값은 유지한다.
+
+브라우저 profile 범위이며 서버 동기화나 사용자/resource 식별자는 포함하지 않는다. 기존 UI 설정 import/export/reset 및 홍보용 페이지와 분리한다. 튜토리얼의 `disclosurePersistenceEnabled=false` layout은 저장값을 읽거나 갱신하지 않는다.
+
 ### `localStorage`: `pfm-workbench-settings-v1`
 
+아래 settings와 별도로 `pfm-workbench-layout-v1`은 마지막 사용 크기를 보존한다. UI 설정에서 sidebar 폭을 명시적으로 바꾸면 해당 마지막 사용 폭도 갱신한다.
+
 - Owner: `components/simulation/workbench/workbenchSettingsStorage.ts`
-- 목적: 현재 머신과 browser profile에서 primary tab shortcut, VTK renderer·geometry·resolution, IndexedDB cache 상한, background strategy와 Result 간 cache retention policy 복원
+- 목적: 현재 browser profile의 UI 개인화, 탭·창·분석 도구 shortcut 및 기존 VTK 옵션 복원
+- UI owner: 전역 `UIPreferencesProvider`; 언어/UI/shortcut form은 `WorkbenchSettingsDialog`, 기존 VTK 옵션은 `VtkOptimizationSettingsPanel`
 - 저장하지 않는 값: 사용자 ID, session/Simulation/Job/Result ID, 인증 정보, VTK payload와 cache entry
 - 실패 처리: storage 접근 실패, JSON/schema 손상, 지원하지 않는 shortcut/cache size/strategy 값은 안전한 기본값으로 복구
 
 | Field | Type | Required | Default | Enum/설명 |
 | --- | --- | --- | --- | --- |
-| `version` | integer enum `5` | 예 | `5` | storage schema version; version 1~4는 기존 값을 보존하고 누락된 설정 기본값을 채워 이관. version 4의 memory cache 값은 IndexedDB 상한으로 이관하지 않음 |
-| `keyboardShortcutsEnabled` | boolean | 예 | `true` | Workbench primary tab shortcut 전체 사용 여부 |
-| `shortcutBindings.chat` | string/null | 예 | `1` | `Alt+1..9`의 숫자 부분; `null`은 미지정 |
+| `version` | integer enum `8` | 예 | `8` | version 1~7의 지원하던 값과 단축키 해제를 보존하고 UI·단축키 기본값을 충돌 없이 추가한다. version 4 memory cache 값은 IndexedDB 상한으로 이관하지 않음 |
+| `keyboardShortcutsEnabled` | boolean | 예 | `true` | Workbench 탭·창·분석 도구 shortcut 전체 사용 여부 |
+| `uiPreferences` | object | 예 | UI 기본값 | 모든 field의 타입·기본값·enum·허용 범위는 [UI Preferences 저장 모델](../architecture/ui-preferences.md)에 명시. null 불가 |
+| `shortcutBindings.chat` | string/null | 예 | `1` | `Alt`를 제외한 키: `1..9`, `Shift+1..9`, `A`, `C`, `L`, `U`; 모든 action 간 중복 불가, `null`은 미지정 |
 | `shortcutBindings.parameters` | string/null | 예 | `2` | 다른 action과 중복 불가 |
 | `shortcutBindings.results` | string/null | 예 | `3` | 다른 action과 중복 불가 |
 | `shortcutBindings.nodeMonitoring` | string/null | 예 | `4` | 권한이 없으면 실행하지 않음 |
+| `shortcutBindings.floatingChat` | string/null | 예 | `C` | 데스크톱 채팅 팝업 열기/닫기 |
+| `shortcutBindings.jobLog` | string/null | 예 | `L` | 실행 탭 작업 로그 펼치기/접기 |
+| `shortcutBindings.viewerUi` | string/null | 예 | `U` | 실행 탭 시각화 내부 UI 켜기/끄기 |
+| `shortcutBindings.analysisShortcuts` | string/null | 예 | `A` | 데스크톱 선택 뷰어 분석 바로가기 펼치기/접기 |
+| `shortcutBindings.analysisColorMap` | string/null | 예 | `Shift+1` | 컬러맵 선택 |
+| `shortcutBindings.analysisRange` | string/null | 예 | `Shift+2` | 범위 선택 |
+| `shortcutBindings.analysisProbe` | string/null | 예 | `Shift+3` | 프로브 선택 |
+| `shortcutBindings.analysisProfile` | string/null | 예 | `Shift+4` | 프로파일 선택 |
+| `shortcutBindings.analysisStatistics` | string/null | 예 | `Shift+5` | 통계 선택 |
+| `shortcutBindings.analysisTime` | string/null | 예 | `Shift+6` | 시간 분석 선택 |
+| `shortcutBindings.analysisExport` | string/null | 예 | `Shift+7` | 내보내기 도구 선택(다운로드를 시작하지 않음) |
 | `vtkRenderingBackend` | string enum | 예 | `auto` | `auto`, `webgl`, `webgpu`; 확인된 browser capability에 따라 실제 vtk.js backend 결정 |
 | `vtkGeometryDetail` | string enum | 예 | `balanced` | `performance`, `balanced`, `quality`, `original`; 렌더 point budget 75K, 200K, 500K, 원본 |
 | `vtkRenderResolutionScale` | number enum | 예 | `1` | `0.5`, `0.75`, `1`; CSS viewport와 별개인 device-pixel framebuffer 배율 |
 | `vtkCacheStrategy` | string enum | 예 | `next-first` | `next-first`, `previous-first`, `alternating`; current demand 이후 window/background caching 순서 |
+| `vtkCacheCompressionMode` | string enum | 예 | `balanced` | `off`, `conservative`, `balanced`, `maximum`; version 6부터 저장하는 기존 무손실 cache 압축 설정 |
 | `vtkCacheRetentionPolicy` | string enum | 예 | `retain-across-results` | `retain-across-results`, `clear-on-result-change`; 후자는 다른 Result를 열 때 memory와 IndexedDB content cache를 초기화 |
 | `vtkIndexedDbCacheSizeGiB` | integer enum | 예 | `4` | `1`, `2`, `4`, `8`; persistent timestep IndexedDB의 사용자 상한. 실제 한도는 browser origin 가용 quota보다 클 수 없음 |
 
 설정은 현재 browser profile에만 적용되며 API나 서버 사용자 설정으로 동기화하지 않는다. VTK content 자체는 이 payload에 포함하지 않고 기존 memory LRU와 IndexedDB lifecycle을 따른다.
+
+### `localStorage`: `pfm-workbench-tutorial-prompt-v1`
+
+- Owner: `components/simulation/workbench/workbenchTutorialPromptStorage.ts`
+- 목적: Desktop 시뮬레이션 Workbench 최초 진입에서 튜토리얼 진행 여부를 한 번만 묻기 위한 browser-profile marker
+- 저장하지 않는 값: tutorial 단계, mock 입력·메시지, 사용자 ID, session/Simulation/Job/Result ID와 API payload
+- 실패 처리: storage 접근 실패가 Workbench 또는 현재 안내를 중단하지 않지만 다음 방문의 중복 안내 억제는 보장하지 않음
+
+| Field | Type | Required | Default | Enum/설명 |
+| --- | --- | --- | --- | --- |
+| `version` | integer enum `1` | 예 | `1` | storage schema version |
+| `status` | string enum | 예 | `pending` | `pending`: 최초 안내 미응답, `handled`: 시작·건너뛰기·닫기로 안내 처리 완료 |
+
+### `localStorage`: `pfm-floating-chat-first-use-v1`
+
+- Owner: `components/simulation/workbench/floatingChatFirstUseStorage.ts`
+- 목적: Results 작업영역의 플로팅 채팅 진입점을 browser profile당 한 번 안내
+- 표시 조건: 실제 Results 탭이며 튜토리얼 최초 안내와 전체 화면 튜토리얼이 모두 닫힌 상태
+- 완료 조건: spotlight가 가리키는 실제 플로팅 채팅 버튼으로 popup을 연 경우
+- 저장하지 않는 값: 사용자 ID, session/Simulation/Job/Result ID, 채팅 메시지와 API payload
+- 실패 처리: storage 접근 실패가 Results 또는 채팅 사용을 중단하지 않지만 다음 방문의 중복 안내 억제는 보장하지 않음
+
+| Field | Type | Required | Default | Enum/설명 |
+| --- | --- | --- | --- | --- |
+| `version` | integer enum `1` | 예 | `1` | storage schema version |
+| `status` | string enum | 예 | `pending` | `pending`: 안내 미완료, `handled`: 실제 플로팅 채팅 버튼으로 popup을 열어 안내 완료 |
 
 ### `localStorage`: `pfm-feedback-prompt-deferrals-v1`
 

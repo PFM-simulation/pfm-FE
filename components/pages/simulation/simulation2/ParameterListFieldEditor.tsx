@@ -25,6 +25,7 @@ import {
   type ParameterFieldSize,
 } from './parameterFormLayout';
 import { getParameterToggleState } from './parameterVisibility';
+import { ParameterReviewButton } from './ParameterReviewButton';
 import styles from './ParameterPanel.module.css';
 
 export interface ParameterListFieldItem {
@@ -33,7 +34,7 @@ export interface ParameterListFieldItem {
   value: string | null;
   defaultValue?: string | null;
   isInvalid: boolean;
-  isLlmUpdated: boolean;
+  isReviewRequired: boolean;
   validationMessages: string[];
 }
 
@@ -45,8 +46,11 @@ interface ParameterListFieldEditorProps {
   language: 'en' | 'ko';
   disabled: boolean;
   fallbackValidationMessage: string;
-  llmUpdatedLabel: string;
+  reviewConfirmationLabel: string;
+  reviewConfirmationPendingLabel: string;
+  reviewPendingInputName: string | null;
   onValuesChange: (values: (string | null)[]) => void;
+  onConfirmReview: (inputName: string) => void | Promise<void>;
   onFirstInputRef?: (element: HTMLInputElement | null, originalIndex: number) => void;
 }
 
@@ -69,8 +73,11 @@ export function ParameterListFieldEditor({
   language,
   disabled,
   fallbackValidationMessage,
-  llmUpdatedLabel,
+  reviewConfirmationLabel,
+  reviewConfirmationPendingLabel,
+  reviewPendingInputName,
   onValuesChange,
+  onConfirmReview,
   onFirstInputRef,
 }: ParameterListFieldEditorProps) {
   const requiredVisibleCount = getRequiredVisibleCount(items);
@@ -161,7 +168,6 @@ export function ParameterListFieldEditor({
             <div
               key={item.inputName}
               className={styles.listParameterRow}
-              data-llm-updated={item.isLlmUpdated || undefined}
             >
               <div className={styles.listParameterIdentity}>
                 <Label
@@ -172,9 +178,6 @@ export function ParameterListFieldEditor({
                   <span className={styles.parameterFieldLabelText}>
                     {label} {itemIndex + 1}
                   </span>
-                  {item.isLlmUpdated ? (
-                    <span className={styles.llmUpdateBadge}>{llmUpdatedLabel}</span>
-                  ) : null}
                 </Label>
                 <p
                   id={inputNameId}
@@ -184,86 +187,103 @@ export function ParameterListFieldEditor({
                   ({item.inputName})
                 </p>
               </div>
-              {toggleState ? (
-                <div className={cn(
-                  styles.checkboxParameterControl,
-                  styles.listParameterInput,
-                )} data-field-size={fieldSize}>
-                  <Checkbox
+              <div className={styles.parameterControlRow}>
+                {toggleState ? (
+                  <div className={cn(
+                    styles.checkboxParameterControl,
+                    styles.listParameterInput,
+                  )} data-field-size={fieldSize}>
+                    <Checkbox
+                      id={inputId}
+                      name={`parameters.${item.originalIndex}.value`}
+                      className={cn(
+                        'h-5 w-5',
+                        item.isReviewRequired && styles.aiReviewControl,
+                      )}
+                      disabled={disabled}
+                      checked={toggleState.isChecked}
+                      aria-invalid={item.isInvalid || undefined}
+                      aria-describedby={describedBy}
+                      onCheckedChange={checked => updateValueAtIndex(
+                        itemIndex,
+                        checked === true
+                          ? toggleState.checkedValue
+                          : toggleState.uncheckedValue,
+                      )}
+                    />
+                    <Label htmlFor={inputId} className="cursor-pointer text-xs font-semibold">
+                      {toggleState.isChecked ? 'ON' : 'OFF'}
+                    </Label>
+                  </div>
+                ) : selectOptions ? (
+                  <Select
+                    name={`parameters.${item.originalIndex}.value`}
+                    value={effectiveSelectValue}
+                    disabled={disabled}
+                    onValueChange={value => updateValueAtIndex(itemIndex, value)}
+                  >
+                    <SelectTrigger
+                      id={inputId}
+                      aria-invalid={item.isInvalid || undefined}
+                      aria-describedby={describedBy}
+                      data-field-size={fieldSize}
+                      className={cn(
+                        styles.listParameterInput,
+                        'h-8 px-2.5 text-[0.8125rem] [@media(pointer:coarse)]:h-11',
+                        item.isReviewRequired && styles.aiReviewControl,
+                        item.isInvalid && 'border-destructive focus:ring-destructive',
+                      )}
+                    >
+                      <SelectValue
+                        placeholder={showDefaultHint ? item.defaultValue ?? undefined : undefined}
+                      />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {selectOptions.map(option => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <Input
                     id={inputId}
                     name={`parameters.${item.originalIndex}.value`}
-                    className="h-5 w-5"
+                    type="text"
+                    inputMode="text"
                     disabled={disabled}
-                    checked={toggleState.isChecked}
-                    aria-invalid={item.isInvalid || undefined}
-                    aria-describedby={describedBy}
-                    onCheckedChange={checked => updateValueAtIndex(
+                    value={item.value ?? ''}
+                    placeholder={showDefaultHint ? item.defaultValue ?? undefined : undefined}
+                    onChange={event => updateValueAtIndex(
                       itemIndex,
-                      checked === true
-                        ? toggleState.checkedValue
-                        : toggleState.uncheckedValue,
+                      event.target.value === '' ? null : event.target.value,
                     )}
-                  />
-                  <Label htmlFor={inputId} className="cursor-pointer text-xs font-semibold">
-                    {toggleState.isChecked ? 'ON' : 'OFF'}
-                  </Label>
-                </div>
-              ) : selectOptions ? (
-                <Select
-                  name={`parameters.${item.originalIndex}.value`}
-                  value={effectiveSelectValue}
-                  disabled={disabled}
-                  onValueChange={value => updateValueAtIndex(itemIndex, value)}
-                >
-                  <SelectTrigger
-                    id={inputId}
+                    ref={element => {
+                      if (itemIndex === 0) onFirstInputRef?.(element, item.originalIndex);
+                    }}
                     aria-invalid={item.isInvalid || undefined}
                     aria-describedby={describedBy}
                     data-field-size={fieldSize}
                     className={cn(
                       styles.listParameterInput,
                       'h-8 px-2.5 text-[0.8125rem] [@media(pointer:coarse)]:h-11',
-                      item.isInvalid && 'border-destructive focus:ring-destructive',
+                      item.isReviewRequired && styles.aiReviewControl,
+                      item.isInvalid && 'border-destructive focus-visible:ring-destructive',
                     )}
-                  >
-                    <SelectValue
-                      placeholder={showDefaultHint ? item.defaultValue ?? undefined : undefined}
-                    />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {selectOptions.map(option => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : (
-                <Input
-                  id={inputId}
-                  name={`parameters.${item.originalIndex}.value`}
-                  type="text"
-                  inputMode="text"
-                  disabled={disabled}
-                  value={item.value ?? ''}
-                  placeholder={showDefaultHint ? item.defaultValue ?? undefined : undefined}
-                  onChange={event => updateValueAtIndex(
-                    itemIndex,
-                    event.target.value === '' ? null : event.target.value,
-                  )}
-                  ref={element => {
-                    if (itemIndex === 0) onFirstInputRef?.(element, item.originalIndex);
-                  }}
-                  aria-invalid={item.isInvalid || undefined}
-                  aria-describedby={describedBy}
-                  data-field-size={fieldSize}
-                  className={cn(
-                    styles.listParameterInput,
-                    'h-8 px-2.5 text-[0.8125rem] [@media(pointer:coarse)]:h-11',
-                    item.isInvalid && 'border-destructive focus-visible:ring-destructive',
-                  )}
-                />
-              )}
+                  />
+                )}
+                {item.isReviewRequired ? (
+                  <ParameterReviewButton
+                    disabled={disabled}
+                    inputName={item.inputName}
+                    isPending={reviewPendingInputName === item.inputName}
+                    label={reviewConfirmationLabel}
+                    pendingLabel={reviewConfirmationPendingLabel}
+                    onConfirm={onConfirmReview}
+                  />
+                ) : null}
+              </div>
               <Button
                 type="button"
                 variant="ghost"

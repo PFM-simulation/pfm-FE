@@ -18,6 +18,7 @@ import {
 
 import { MarkdownMessage } from '@/components/simulation/sessions/MarkdownMessage';
 import { SessionDeleteDialog } from '@/components/simulation/sessions/SessionListView';
+import { useMobileWorkbenchPresentation } from '@/components/simulation/workbench/useMobileWorkbenchPresentation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -39,7 +40,9 @@ import {
 } from '@/lib/api/chatSessions';
 
 import { toDisplayError } from './workflowHelpers';
+import { AssistantPendingText } from './AssistantPendingText';
 import type { ChatMessage } from './workflowTypes';
+import styles from './ChatPanel.module.css';
 
 const CHAT_TEXTAREA_MIN_HEIGHT = 52;
 const CHAT_TEXTAREA_MAX_HEIGHT = 132;
@@ -90,11 +93,26 @@ function resizeChatTextarea(textarea: HTMLTextAreaElement) {
   const lineHeight = getCssPixelValue(style.lineHeight) || 20;
   const verticalPadding = getCssPixelValue(style.paddingTop) + getCssPixelValue(style.paddingBottom);
   const verticalBorder = getCssPixelValue(style.borderTopWidth) + getCssPixelValue(style.borderBottomWidth);
-  const maxHeight = Math.max(CHAT_TEXTAREA_MAX_HEIGHT, lineHeight + verticalPadding + verticalBorder);
-  const nextHeight = Math.min(Math.max(textarea.scrollHeight, CHAT_TEXTAREA_MIN_HEIGHT), maxHeight);
+  const minHeight = getCssPixelValue(style.minHeight) || CHAT_TEXTAREA_MIN_HEIGHT;
+  const maxHeight = Math.max(
+    getCssPixelValue(style.maxHeight) || CHAT_TEXTAREA_MAX_HEIGHT,
+    minHeight,
+    lineHeight + verticalPadding + verticalBorder,
+  );
+  const nextHeight = Math.min(Math.max(textarea.scrollHeight + verticalBorder, minHeight), maxHeight);
 
   textarea.style.height = `${nextHeight}px`;
   textarea.style.overflowY = textarea.scrollHeight > maxHeight ? 'auto' : 'hidden';
+}
+
+/** A completed desktop action can hide its header after the viewport switches to mobile. */
+function restoreChatHeaderActionFocus(button: HTMLButtonElement | null) {
+  if (button && !button.disabled && button.getClientRects().length > 0) {
+    button.focus({ preventScroll: true });
+    return;
+  }
+  button?.closest('[data-workbench-chat-panel]')
+    ?.querySelector<HTMLTextAreaElement>('textarea')?.focus({ preventScroll: true });
 }
 
 function toStableKeyPart(value: unknown): string {
@@ -184,7 +202,7 @@ function ChatPanelHeader({
 
   const closeTitleEdit = () => {
     setIsEditingTitle(false);
-    requestAnimationFrame(() => editTitleButtonRef.current?.focus());
+    requestAnimationFrame(() => restoreChatHeaderActionFocus(editTitleButtonRef.current));
   };
 
   const cancelTitleEdit = () => {
@@ -248,7 +266,10 @@ function ChatPanelHeader({
   };
 
   return (
-    <CardHeader className="shrink-0 border-b border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-4 py-3 max-md:px-3 max-md:py-2">
+    <CardHeader
+      className={`${styles.header} shrink-0 border-b border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-4 py-3 max-md:px-3 max-md:py-2`}
+      data-session-action-active={Boolean(isEditingTitle || errorMessage || deleteTarget || pendingAction)}
+    >
       <div className="space-y-1">
         <div className="flex min-w-0 items-center justify-between gap-2">
           <CardTitle className="flex min-w-0 flex-1 items-center gap-2 text-sm">
@@ -352,9 +373,7 @@ function ChatPanelHeader({
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          const returnTarget = deleteSessionButtonRef.current;
-          if (returnTarget && !returnTarget.disabled) returnTarget.focus();
-          else document.getElementById('simulation-chat-message')?.focus();
+          restoreChatHeaderActionFocus(deleteSessionButtonRef.current);
         }}
         onConfirm={(deletionType) => void confirmDeleteSession(deletionType)}
       />
@@ -373,11 +392,11 @@ function EmptyChatState({
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-start gap-3">
-        <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[var(--pfm-primary-soft,#eff6ff)]">
+      <div className={styles.messageRow} data-chat-role="assistant">
+        <div className={`${styles.avatar} bg-[var(--pfm-primary-soft,#eff6ff)]`} data-chat-avatar="assistant">
           <Bot className="h-4 w-4 text-primary" />
         </div>
-        <div className="max-w-[min(42rem,88%)] rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-4 py-3">
+        <div className={`${styles.bubble} rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-subtle,#f8fafc)]`}>
           <p className="break-words whitespace-pre-wrap text-sm font-medium text-[var(--pfm-text,#0f172a)]">
             {t('simulation2.chat.greetingPrefix')} {displayNickname}! {t('simulation2.chat.greetingSuffix')}
           </p>
@@ -389,7 +408,7 @@ function EmptyChatState({
             key={index}
             variant="outline"
             size="sm"
-            className="h-auto min-h-11 justify-start whitespace-normal rounded-[var(--pfm-radius-control,0.5rem)] border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-3 py-2 text-left text-[13px] leading-relaxed hover:bg-[var(--pfm-primary-soft,#eff6ff)]"
+            className="h-auto min-h-11 justify-start whitespace-normal rounded-[var(--pfm-radius-control,0.5rem)] border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-3 py-2 text-left text-[0.8125rem] leading-relaxed hover:bg-[var(--pfm-primary-soft,#eff6ff)]"
             onClick={() => void onSendMessage(prompt)}
             disabled={isMessagePending || isSendBlocked}
           >
@@ -435,7 +454,7 @@ function AssistantMessageFeedbackControls({
           type="button"
           variant={selectedFeedback === 'LIKE' ? 'secondary' : 'ghost'}
           size="sm"
-          className="h-8 px-2 text-[11px] [@media(pointer:coarse)]:h-11"
+          className="h-8 px-2 text-[0.6875rem] [@media(pointer:coarse)]:h-11"
           disabled={pendingFeedback !== null}
           aria-pressed={selectedFeedback === 'LIKE'}
           title={t('simulation2.chat.feedbackLikeTitle')}
@@ -452,7 +471,7 @@ function AssistantMessageFeedbackControls({
           type="button"
           variant={selectedFeedback === 'DISLIKE' ? 'secondary' : 'ghost'}
           size="sm"
-          className="h-8 px-2 text-[11px] [@media(pointer:coarse)]:h-11"
+          className="h-8 px-2 text-[0.6875rem] [@media(pointer:coarse)]:h-11"
           disabled={pendingFeedback !== null}
           aria-pressed={selectedFeedback === 'DISLIKE'}
           title={t('simulation2.chat.feedbackDislikeTitle')}
@@ -467,7 +486,7 @@ function AssistantMessageFeedbackControls({
         </Button>
       </div>
       {errorMessage && (
-        <p role="alert" className="text-[10px] text-destructive">
+        <p role="alert" className="text-[0.625rem] text-destructive">
           {errorMessage}
         </p>
       )}
@@ -517,21 +536,21 @@ function ChatMessages({
         }
 
         return (
-          <div key={messageKey} className={`flex gap-3 max-md:gap-2 ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+          <div key={messageKey} className={styles.messageRow} data-chat-role={message.role}>
             {message.role === 'assistant' && (
-              <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[var(--pfm-primary-soft,#eff6ff)]">
+              <div className={`${styles.avatar} bg-[var(--pfm-primary-soft,#eff6ff)]`} data-chat-avatar="assistant">
                 <Bot className="h-4 w-4 text-primary" />
               </div>
             )}
-            <div className={`min-w-0 rounded-[var(--pfm-radius-panel,0.75rem)] px-4 py-3 ${
+            <div className={`${styles.bubble} rounded-[var(--pfm-radius-panel,0.75rem)] ${
               message.role === 'user'
                 ? message.deliveryStatus === 'failed'
-                  ? 'max-w-[80%] border border-[color:color-mix(in_srgb,var(--pfm-status-danger,#b23b47)_35%,transparent)] bg-[var(--pfm-status-danger-soft,#fff0f1)] text-[var(--pfm-status-danger,#b23b47)] max-md:max-w-[calc(100%-2.5rem)]'
-                  : 'max-w-[80%] bg-[var(--pfm-primary,#1d4ed8)] text-white max-md:max-w-[calc(100%-2.5rem)]'
-                : 'max-w-[min(42rem,88%)] bg-[var(--pfm-surface-subtle,#f8fafc)] text-[var(--pfm-text,#0f172a)] max-md:max-w-[calc(100%-2.5rem)]'
+                  ? 'border border-[color:color-mix(in_srgb,var(--pfm-status-danger,#b23b47)_35%,transparent)] bg-[var(--pfm-status-danger-soft,#fff0f1)] text-[var(--pfm-status-danger,#b23b47)]'
+                  : 'bg-[var(--pfm-primary,#1d4ed8)] text-white'
+                : 'bg-[var(--pfm-surface-subtle,#f8fafc)] text-[var(--pfm-text,#0f172a)]'
             }`}>
               {message.role === 'assistant' ? (
-                <MarkdownMessage content={messageText} className="max-md:text-[13px] [overflow-wrap:anywhere]" />
+                <MarkdownMessage content={messageText} className="max-md:text-[0.8125rem] [overflow-wrap:anywhere]" />
               ) : (
                 <p className="break-words whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{messageText}</p>
               )}
@@ -541,7 +560,7 @@ function ChatMessages({
                   messageId={message.id as string}
                 />
               )}
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs opacity-70">
+              <div className={styles.metadata}>
                 <span>{message.timestamp.toLocaleTimeString()}</span>
                 {message.role === 'user' && message.deliveryStatus === 'sending' && (
                   <span className="inline-flex items-center gap-1" role="status">
@@ -586,7 +605,7 @@ function ChatMessages({
               )}
             </div>
             {message.role === 'user' && (
-              <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[var(--pfm-primary,#1d4ed8)]">
+              <div className={`${styles.avatar} bg-[var(--pfm-primary,#1d4ed8)]`} data-chat-avatar="user">
                 <User className="h-4 w-4 text-white" />
               </div>
             )}
@@ -598,17 +617,15 @@ function ChatMessages({
 }
 
 function AssistantPendingMessage() {
-  const { t } = useOptionalLanguage();
-
   return (
-    <div className="flex justify-start gap-3 max-md:gap-2" role="status" aria-live="polite">
-      <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[var(--pfm-primary-soft,#eff6ff)]">
-        <Bot className="h-4 w-4 text-primary" />
+    <div className={styles.messageRow} data-chat-role="assistant" role="status" aria-live="polite">
+      <div className={`${styles.avatar} bg-[var(--pfm-primary-soft,#eff6ff)]`} data-chat-avatar="assistant">
+        <Bot className="h-4 w-4 text-primary" aria-hidden="true" />
       </div>
-      <div className="max-w-[min(42rem,88%)] rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-subtle,#f8fafc)] px-4 py-3 max-md:max-w-[calc(100%-2.5rem)]">
-        <div className="flex items-center gap-2 text-[13px] text-[var(--pfm-text-muted,#64748b)]">
-          <Loader2 className="h-3.5 w-3.5 flex-shrink-0 animate-spin text-primary motion-reduce:animate-none" />
-          <span className="break-words">{t('simulation2.chat.assistantPending')}</span>
+      <div className={`${styles.bubble} rounded-[var(--pfm-radius-panel,0.75rem)] bg-[var(--pfm-surface-subtle,#f8fafc)]`}>
+        <div className="flex items-center gap-2 text-[0.8125rem] text-[var(--pfm-text-muted,#64748b)]">
+          <Loader2 className="h-3.5 w-3.5 flex-shrink-0 animate-spin text-primary motion-reduce:animate-none" aria-hidden="true" />
+          <AssistantPendingText />
         </div>
       </div>
     </div>
@@ -626,12 +643,25 @@ function ChatInput({
 }: Pick<ChatPanelProps, 'isActive' | 'input' | 'messageInputId' | 'isMessagePending' | 'isSendBlocked' | 'onInputChange' | 'onSendMessage'>) {
   const { t } = useOptionalLanguage();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const isMobilePresentation = useMobileWorkbenchPresentation() === true;
 
   useEffect(() => {
     if (isActive && textareaRef.current) {
       resizeChatTextarea(textareaRef.current);
     }
-  }, [input, isActive]);
+  }, [input, isActive, isMobilePresentation]);
+
+  useEffect(() => {
+    if (!isActive || !textareaRef.current) return;
+    const textarea = textareaRef.current;
+    const resize = () => resizeChatTextarea(textarea);
+    window.addEventListener('resize', resize);
+    window.visualViewport?.addEventListener('resize', resize);
+    return () => {
+      window.removeEventListener('resize', resize);
+      window.visualViewport?.removeEventListener('resize', resize);
+    };
+  }, [isActive]);
 
   return (
     <div className="flex items-end gap-2">
@@ -649,8 +679,8 @@ function ChatInput({
           }
         }}
         aria-label={t('simulation2.chat.messageInputLabel')}
-        placeholder={t('simulation2.chat.inputPlaceholder')}
-        className="h-[52px] min-h-[52px] resize-none overflow-hidden rounded-[var(--pfm-radius-control,0.5rem)] border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface,#fff)] px-4 py-3 text-sm leading-5 focus-visible:ring-[var(--pfm-primary,#1d4ed8)]"
+        placeholder={t(isMobilePresentation ? 'simulation2.chat.messageInputLabel' : 'simulation2.chat.inputPlaceholder')}
+        className={`${styles.input} resize-none overflow-hidden rounded-[var(--pfm-radius-control,0.5rem)] border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface,#fff)] px-4 py-3 text-sm leading-5 focus-visible:ring-[var(--pfm-primary,#1d4ed8)]`}
         disabled={isMessagePending || isSendBlocked}
       />
       <Button
@@ -658,7 +688,8 @@ function ChatInput({
         data-workbench-chat-send="true"
         disabled={!input.trim() || isMessagePending || isSendBlocked}
         size={null}
-        className="h-[52px] w-[52px] flex-shrink-0 rounded-[var(--pfm-radius-control,0.5rem)] p-0 [&_svg]:h-5 [&_svg]:w-5"
+        aria-label={t('simulation2.chat.sendMessage')}
+        className={`${styles.sendButton} flex-shrink-0 rounded-[var(--pfm-radius-control,0.5rem)] p-0 [&_svg]:h-5 [&_svg]:w-5`}
         title={t('simulation2.chat.sendMessage')}
       >
         {isMessagePending
@@ -727,7 +758,7 @@ export function ChatPanel({
   ]);
 
   return (
-    <Card className={`flex min-h-0 flex-col overflow-hidden rounded-none border-0 bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)] shadow-none ${className}`}>
+    <Card data-workbench-chat-panel="true" className={`flex min-h-0 flex-col overflow-hidden rounded-none border-0 bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)] shadow-none ${className}`}>
       <ChatPanelHeader
         currentSession={currentSession}
         onDeleteSessionStarted={onDeleteSessionStarted}
@@ -737,13 +768,13 @@ export function ChatPanel({
         isBackendActionPending={isBackendActionPending}
       />
 
-      <CardContent className="flex min-h-0 flex-1 flex-col p-0">
+      <CardContent className={`${styles.content} flex min-h-0 flex-1 flex-col p-0`}>
         <ScrollArea
           ref={chatScrollRef}
-          className="min-h-0 flex-1"
+          className={`${styles.messageScroll} min-h-0 flex-1`}
         >
-          <div className="w-full px-[clamp(0.75rem,2vw,2rem)] py-[clamp(1rem,2vh,1.5rem)]">
-            {messages.length === 0 && !isWorkflowActive ? (
+          <div className={`${styles.messages} w-full`}>
+            {messages.length === 0 && !isWorkflowActive && !isAwaitingAssistantResponse ? (
               <EmptyChatState
                 displayNickname={displayNickname}
                 examplePrompts={examplePrompts}
@@ -759,13 +790,13 @@ export function ChatPanel({
                   canRateAssistantMessages={canRateAssistantMessages}
                   onRestoreFailedMessage={onRestoreFailedMessage}
                 />
-                {isAwaitingAssistantResponse && <AssistantPendingMessage />}
+                {isAwaitingAssistantResponse && <AssistantPendingMessage key={chatSessionId ?? 'new-chat'} />}
               </div>
             )}
           </div>
         </ScrollArea>
 
-        <div className="shrink-0 border-t border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)] px-[clamp(0.75rem,2vw,2rem)] py-[clamp(0.625rem,1.25vh,0.875rem)]">
+        <div className={`${styles.composer} shrink-0 border-t border-[var(--pfm-border,#e2e8f0)] bg-[var(--pfm-surface,#fff)]`}>
           <div className="w-full space-y-2">
             {sendBlockedReason && (
               <p className="text-xs text-[var(--pfm-warning,#b45309)]" role="status">

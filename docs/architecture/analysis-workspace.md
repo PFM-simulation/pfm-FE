@@ -1,0 +1,79 @@
+# 시각화 분석 workspace
+
+## 범위와 UI
+
+모든 분석 카드 제목 줄에 도움말 아이콘을 제공한다. 역할은 registry 설명, 도구별 사용 순서는 `analysisHelp.ts`를 참조한다. 기존 `VtkToolHelpPreview`로 hover/키보드 focus 시 카드를 열고 body 또는 fullscreen portal로 렌더링하여 사이드바 overflow에 잘리지 않게 한다. 뷰포트 너비·높이에 맞춰 배치하고 긴 내용은 내부 스크롤을 사용한다.
+
+컬러바 제목 배치는 `vtkScalarBarLayout.ts`에서 VTK setter만 사용한다. 읽기 전용 helper의 메서드를 교체하지 않는다. horizontal title 배치와 하단 여백 계산 후 제목 offset만 조정하며, frozen helper 회귀 테스트와 실제 VTK 컬러바 브라우저 fixture로 최초 렌더 오류를 검증한다.
+
+컬러바 설정 버튼은 컬러바 우측 중앙에 배치하여 이동·크기 변경을 따라간다. 필드 제목은 VTK scalar-bar 하단에 회전 없이 가로로 렌더링하며 제목 공간을 확보한다. HTML 제목을 중복 표시하지 않아 UI 숨김과 PNG에서도 VTK 제목이 유지된다.
+
+모든 registry 도구를 최초 표시와 Result 변경 시 각각 한 장씩 기본 배치한다. 카드는 접힌 상태이며 컬러맵·범위만 기본 활성화한다. 다른 도구는 사용자가 활성화해야 계산하므로 초기 추출 결과 중첩과 불필요한 계산/시간 조회를 방지한다. 추가 메뉴는 동일 유형의 추가 분석을 만들 때 사용한다. 본문·입력은 최소 14px, 설명·표는 최소 13px이며 시뮬레이션 글꼴/크기 토큰을 따른다. 네이티브 입력 스타일은 신규 분석 컨트롤에 한정하여 기존 컬러 입력·슬라이더·공용 버튼을 덮어쓰지 않는다.
+
+새 페이지 없이 기존 우측 뷰어 도구 영역을 사용한다. 단일 도구를 교체하던 select/tab 대신 `+ 분석 추가`, 검색 가능한 카테고리 메뉴, 독립된 분석 카드 목록을 표시한다. 메뉴는 `min(340px, 40dvh)` 내부 스크롤을 사용하며 페이지 전체 스크롤을 만들지 않는다. 기존 색상 토큰, dark/light 테마, 그래프 확대 Dialog와 PNG 기능을 재사용한다.
+
+메뉴와 캔버스 바로가기는 `analysisRegistry.ts` 한 곳의 이름·아이콘·카테고리·설명·기본 설정을 참조한다. 카테고리는 표현/표시, 공간 분석, 정량 분석, 필드 연산, 구조 분석, 시간 분석, 출력이다. 최근 사용은 현재 viewer 메모리에 최대 5개 유지한다. 바로가기는 프로브·Slice·Threshold·Contour·프로파일만 표시하며 누르면 카드를 추가하고 펼친다. `pfm-open-analysis` 이벤트는 해당 workbench 안에서만 우측 패널을 연다. 기존 분석 단축키도 카드 추가 방식이며 통계/시간 기본 단축키는 새 Statistics/Time Plot을 사용한다. 나머지 도구는 캔버스 바로가기에 표시하지 않고 사이드바에서 접근한다.
+
+카드 제목은 아이콘·도구명만 표시하며 field는 제목에서 제외한다. 펼침/접힘, 활성화, 표시/숨김, 초기화, 삭제를 제공한다. 숨김은 결과 표시만 억제하고 활성 해제는 새 계산을 중지한다. 펼침 상태는 계산 여부와 무관하다. 삭제 아이콘은 hover/focus 시 강조하며 touch에서는 항상 표시한다. 설명은 메뉴 title·설명과 카드 안내로 제공한다. 현재 포인터 입력을 받을 카드만 `focusedId`로 구별한다.
+
+## 책임 분리
+
+추가된 카드 목록도 registry의 카테고리 순서(표현/표시, 공간 분석, 정량 분석, 필드 연산, 구조 분석, 시간 분석, 출력)로 그룹화한다. 각 그룹에는 이름과 도구 개수를 표시하고 빈 그룹은 생략한다. 같은 그룹 안에서는 인스턴스 순서를 유지하며 그룹화가 개별 설정·접힘·표시 상태를 변경하지 않는다.
+
+카드별 접기/펼치기·결과 표시/숨김과 별도로 목록 상단에서 모두 펼치기·모두 접기·모두 표시·모두 숨기기를 제공한다. 일괄 표시 조작은 collapsed/visible만 변경하며 활성화 여부·설정·결과는 보존한다. 활성 상태는 제목 줄의 전원 토글(aria-pressed, 상태 툴팁), 표시 상태는 눈 토글로 표현한다. 별도 상태 행과 본문의 중복 활성화 체크박스는 두지 않는다.
+
+- `analysisTypes.ts`: `AnalysisType`, `AnalysisInstance`, `AnalysisConfig`, `AnalysisSource`, `AnalysisResult`, geometry/outcome 계약.
+- `analysisRegistry.ts`: 도구 catalog와 기본값. 새 도구의 메뉴/검색/바로가기 노출은 여기서 관리한다. 실제 계산과 설정 UI 추가는 각각 compute/controls 모듈에서 구현한다.
+- `useAnalysisWorkspace.ts`: 인스턴스 추가/수정/삭제/초기화, 입력 포커스, Worker lifecycle, timestep 결과 식별, Time Plot 기록.
+- `AnalysisWorkspace.tsx`, `AnalysisControls.tsx`, `AnalysisResults.tsx`, CSS Module: 공통 카드/메뉴/입력/결과 표현.
+- `analysis.worker.ts`, `analysisCompute.ts`: 로드된 field 데이터의 계산과 제한된 결과 cache. API/인증/렌더러를 참조하지 않는다.
+- `analysisTopology.ts`, `analysisContour.ts`: 실제 격자 인덱스·좌표 기반 공간 계산.
+- `useAnalysisActors.ts`: 카드별 VTK actor/mapper/polydata/lookup table의 생성·해제. 기본 renderer의 lookup table은 공유하거나 삭제하지 않는다.
+- `analysisExport.ts`: 브라우저 CSV/JSON 저장, spreadsheet formula prefix 방어. 그래프 PNG/확대는 기존 `AnalysisChartFrame`을 사용한다.
+- `VtkResultViewer`: 기존 로딩·카메라·필드·타임라인을 유지하고 분석 controller, actor hook과 기존 도구 UI slot을 조립한다.
+
+## 인스턴스 상태와 갱신
+
+인스턴스는 `id`, `type`, `field`, `enabled`, `visible`, `collapsed`, `source`, `config`를 보유한다. 결과/error는 id별 `AnalysisOutcomes`로 분리한다. 설정은 해당 인스턴스에만 적용되며 새 Threshold/Contour/Histogram/Statistics/Probe 등은 동일 유형을 여러 개 만들 수 있다.
+
+`source`는 `{kind: original}` 또는 `{kind: analysis, instanceId}`를 표현한다. 현재 실행은 original만 허용하고 결과 연결 입력은 명시적으로 거절한다. node graph UI는 없다. Calculator/Gradient 결과는 이름 있는 field로 같은 worker batch의 후속 분석에서 사용할 수 있다. 생산자는 원본 field만 입력받아 순환 참조를 차단한다. 출력 이름 중복, 없는 field, 잘못된 범위·수식은 카드 안에 오류로 표시하고 이전 결과를 남기지 않는다.
+
+Result identity 변경 시 기본 카드 목록을 복원하고 결과·Time Plot 기록을 비운다. timestep/model 변경 시 설정과 프로브의 물리 좌표를 유지하고 새 모델에 대해 계산한다. 원본 field 선택을 바꾸어 기존 카드의 field가 로드되지 않았다면 자동으로 다른 field로 바꾸지 않고 재선택 안내를 표시한다. 데이터 로드 전에 만든 카드의 빈 field만 최초 로드된 기본 field로 초기화한다. 분석 데이터/설정은 localStorage나 서버에 저장하지 않는다.
+
+## 구현된 도구
+
+| 도구 | 동작 / 정확도 범위 |
+| --- | --- |
+| 컬러맵 / 범위 | 기존 팔레트·전달함수·auto/current/cached/manual 범위를 재사용. 기본 화면에 하나씩 적용하는 공용 singleton. 숨김/비활성 시 기본 팔레트/자동 범위로 표시하고 설정은 보존 |
+| 프로브 | 복수 좌표 보관. 포커스한 카드에 캔버스 클릭 좌표를 저장하고 timestep마다 가장 가까운 로드 포인트/셀 중심 값 표시. 기존 커서·hover preview 유지 |
+| Slice | X/Y/Z와 숫자·slider 좌표. 가장 가까운 격자층을 포인트로 추출. 단일층 축은 제한. 연속 평면 보간 단면은 아님 |
+| Threshold | 선택 field의 inclusive min/max로 포인트/셀 중심 추출. 숫자·slider와 현재 field 범위 제공 |
+| Contour / Iso-surface | 최대 8개 등치값. 2D marching triangles, 3D marching tetrahedra 선형 보간. cell 데이터는 셀 중심 사이 보간이며 정확한 원본 cell face 경계는 아님 |
+| Histogram | 1~256 bins, inclusive min/max filter, count, SVG hover bin range/count, CSV/JSON 및 그래프 확대/PNG |
+| Statistics | finite count/invalid count, min/max/mean/median, 모집단 표준편차·분산, 선형 보간 25/75 percentile, sum |
+| Integrate | 전체 로드 domain의 sum/average와 물리 좌표 가중 integral을 구분. cell: 실제 경계폭의 곱, point: tensor-product 사다리꼴 구적. 단위는 field × 좌표단위^차원. 샘플링·누락·무효값이 있으면 integral 미제공 |
+| Calculator | 기존 제한형 AST parser 재사용. `+ - * /`, 괄호, `sqrt/abs/log/exp`, 최대 512자. `eval`/`Function`/JS 실행 없음. 출력 이름 지정 및 다른 새 분석에서 field로 선택 |
+| Gradient | 실제 좌표 간 차분. 내부 중앙차분, 경계 단측차분. 크기 또는 X/Y/Z 성분을 파생 field로 제공. 단일층 축 성분은 0 |
+| Connectivity | threshold 범위 안의 face-adjacent 연결 영역. id/count·크기순 목록과 region ID 선택 강조. 대각선 연결 없음. 샘플링 격자는 거절 |
+| Time Plot | 활성 카드가 있는 동안 방문한 최근 100개 timestep의 mean/min/max. 추가 I/O 없음. 임의 probe의 시계열과 미방문 캐시 탐색은 미지원 |
+| Export | 새 카드별 의미 있는 표의 CSV/JSON. type/field/timestep/config/source 등 JSON metadata 포함. 기존 PNG·scalar/probe/profile CSV 유지 |
+
+기존 프로파일(해상도·선분 스타일·다중 계열), ROI/다중 계열 통계, 시간/질량 분석, Export는 `AnalysisLegacyContent` slot으로 보존한다. 기존 state가 기본 viewer에 연결된 도구는 singleton이다. 프로파일은 다른 카드를 선택해도 확정 선분을 유지하고 입력만 포커스한 카드에서 받는다. 기존 고급 시간 분석은 명시적인 범위 로딩 기능을 그대로 유지하므로 새 Time Plot의 무-I/O 계약과 구분한다.
+
+## 렌더와 색상
+
+새 공간 결과는 독립 actor로 동시에 렌더한다. 활성·표시 중인 Slice/Threshold/Connectivity/Calculator/Gradient 결과가 있으면 기본 원본 actor를 숨겨 추출 범위 밖 데이터가 보이지 않게 한다. 모든 추출 결과를 숨기거나 삭제하면 원본 actor가 복귀한다. Contour/Probe는 기본 화면 위에 겹친다. 빈 정상 추출 결과와 오류는 구분한다.
+
+각 actor는 자신의 field 범위를 사용하며 기본 field에 대한 분석은 기본 화면의 표시 범위도 따른다. 컬러바는 여전히 기본 화면 field를 나타낸다. 서로 다른 field의 actor를 함께 볼 때 공통 컬러바로 모두 해석하지 않도록 패널에 안내한다. Calculator/Gradient는 분석 actor와 분석 field 목록에 추가되며 서버 field 목록/기본 viewer field 선택지를 변경하지 않는다.
+
+## 성능과 제한
+
+새 무거운 계산은 전용 Web Worker에서 실행한다. 모델당 복사본을 한 번 전달하며 원본 ArrayBuffer는 detach하지 않는다. 활성 계산이 없으면 worker를 만들지 않는다. 모델 변경/분석 비활성화 시 worker를 종료하고 request identity로 지연 응답을 버린다. 입력 변경은 120ms debounce하고 펼침·표시 변경은 계산 signature에 포함하지 않는다. worker cache는 현재 모델에서 type/field/config/파생 입력 key 기준이며 개수를 활성 분석 수에 비례해 제한한다.
+
+모든 새 분석은 현재 `VtkRectilinearPointCloud` 기준이다. geometry optimization으로 줄인 모델이면 샘플/원본 개수와 근사임을 표시한다. Gradient/Contour도 이 격자 기준이다. 원본 전체 정확도가 필요하면 뷰어 설정에서 원본 해상도를 사용해야 한다. Connectivity와 Integral은 샘플링 결과를 정확한 원본 값으로 제시하지 않는다. 여러 대형 actor/파생 배열, CSV/JSON 직렬화에는 여전히 메모리 비용이 있다. 이 단계는 전체 raw payload의 독립 분석 저장소나 서버 계산을 도입하지 않는다.
+
+후속 개선은 결과-source 연결, cell surface 기반 Threshold, 보간 Slice, 프로브 Time Plot·캐시 이력 조회, actor별 컬러바, legacy singleton state의 추가 분리, 대용량 결과의 transferable/budget 기반 cache를 우선한다.
+
+## 검증
+
+`tests/AnalysisWorkspace.test.tsx`는 수치 fixture, 복수 카드, 검색, field 오류와 parser 보안을 확인한다. `tests/browser/analysis-workspace.cjs`는 외부 API 없이 실제 Web Worker/VTK actor와 production 분석 UI를 조립해 중복 추가, field/timestep 변경, Histogram/Contour, 표시·삭제, Calculator→Statistics 및 1366×768/390×700 폭을 확인한다. 브라우저 fixture 검증은 인증된 실제 Job 또는 WebGPU 실기기 검증을 대체하지 않는다.

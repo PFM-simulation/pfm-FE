@@ -5,11 +5,12 @@
 
 .mobileTrigger {
   display: flex;
-  width: 100%;
-  min-height: var(--pfm-touch-target, 44px);
+  width: max(44px, var(--control-height, 40px));
+  height: max(44px, var(--control-height, 40px));
+  flex: 0 0 auto;
   align-items: center;
-  gap: 8px;
-  padding: 0 12px;
+  justify-content: center;
+  padding: 0;
   border: 1px solid var(--pfm-border-strong, #cbd5e1);
   border-radius: var(--pfm-radius-control, 8px);
   color: var(--pfm-text, #132238);
@@ -36,12 +37,13 @@
 }
 
 .mobileTrigger > svg {
-  width: 17px;
-  height: 17px;
+  width: var(--icon-size, 18px);
+  height: var(--icon-size, 18px);
   flex: 0 0 auto;
 }
 
 .mobileTrigger > span {
+  display: none;
   min-width: 0;
   flex: 1;
   overflow: hidden;
@@ -50,11 +52,13 @@
   white-space: nowrap;
 }
 
-.mobileTrigger .mobileTriggerChevron {
-  width: 15px;
-  height: 15px;
-  color: var(--pfm-text-muted, #5d6b7c);
+:global([data-ui-force-labels='true']) .mobileTrigger {
+  width: auto;
+  gap: 6px;
+  padding-inline: 8px;
 }
+
+:global([data-ui-force-labels='true']) .mobileTrigger > span { display: inline; }
 
 .mobileSheet {
   display: grid;
@@ -362,8 +366,8 @@
   padding: 10px 12px 18px;
   color: inherit;
   background: transparent;
-  font-family: var(--font-mono, 'JetBrains Mono'), 'Fira Code', Consolas, monospace;
-  font-size: 12px;
+  font-family: var(--ui-mono-font, Consolas, monospace);
+  font-size: var(--ui-mono-size, 12px);
   font-weight: 400;
   line-height: 1.65;
   white-space: pre;

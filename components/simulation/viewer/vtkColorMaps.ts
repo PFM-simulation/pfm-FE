@@ -72,6 +72,24 @@ export interface VtkScalarBarBox {
   size: [number, number];
 }
 
+export interface VtkColorLegendViewport {
+  width: number;
+  height: number;
+  rasterScale: number;
+}
+
+export interface VtkScalarBarTextMetrics {
+  axisFontSize: number;
+  tickFontSize: number;
+}
+
+export interface VtkScalarBarTextSettings {
+  fieldNameFontColor: string | null;
+  fieldNameFontSize: number;
+  valueFontColor: string | null;
+  valueFontSize: number;
+}
+
 export interface VtkColorStopInput {
   position: number;
   color: string;
@@ -84,6 +102,14 @@ export interface BuildColorMapResult {
 }
 
 export const VTK_COLOR_LEGEND_TICK_INTERVAL = 0.1;
+export const VTK_SCALAR_BAR_FONT_SIZE_MIN = 8;
+export const VTK_SCALAR_BAR_FONT_SIZE_MAX = 32;
+export const DEFAULT_VTK_SCALAR_BAR_TEXT_SETTINGS: VtkScalarBarTextSettings = {
+  fieldNameFontColor: null,
+  fieldNameFontSize: 13,
+  valueFontColor: null,
+  valueFontSize: 11,
+};
 export const DEFAULT_VTK_COLOR_LEGEND_LAYOUT: VtkColorLegendLayout = {
   left: 0.86,
   top: 0.12,
@@ -92,9 +118,11 @@ export const DEFAULT_VTK_COLOR_LEGEND_LAYOUT: VtkColorLegendLayout = {
 };
 
 const VTK_COLOR_LEGEND_MARGIN = 0.02;
-const VTK_COLOR_LEGEND_MIN_WIDTH = 0.06;
+const VTK_COLOR_LEGEND_MIN_WIDTH = 0.02;
 const VTK_COLOR_LEGEND_MIN_HEIGHT = 0.36;
 const VTK_COLOR_LEGEND_VERTICAL_GAP = 0.01;
+const VTK_COLOR_LEGEND_MIN_WIDTH_PX = 72;
+const VTK_COLOR_LEGEND_MAX_WIDTH_PX = 112;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
@@ -130,6 +158,54 @@ export function clampColorLegendLayout(
     ),
     width,
     height,
+  };
+}
+
+/** Keeps the legend readable without letting normalized width become oversized on wide canvases. */
+export function getResponsiveColorLegendLayout(
+  layout: VtkColorLegendLayout,
+  viewport: VtkColorLegendViewport | null,
+): VtkColorLegendLayout {
+  const clampedLayout = clampColorLegendLayout(layout);
+  if (!viewport || viewport.width <= 0 || viewport.height <= 0) return clampedLayout;
+
+  // Reserve the right-hand settings hit target inside the canvas, including narrow phones.
+  const right = Math.min(clampedLayout.left + clampedLayout.width, 1 - 52 / viewport.width);
+  const widthPixels = clamp(
+    clampedLayout.width * viewport.width,
+    VTK_COLOR_LEGEND_MIN_WIDTH_PX,
+    VTK_COLOR_LEGEND_MAX_WIDTH_PX,
+  );
+  const width = widthPixels / viewport.width;
+
+  return clampColorLegendLayout({
+    ...clampedLayout,
+    left: right - width,
+    width,
+  });
+}
+
+/** Converts stable CSS-pixel typography into the active VTK raster resolution. */
+export function getResponsiveScalarBarTextMetrics(
+  viewport: VtkColorLegendViewport | null,
+  settings: VtkScalarBarTextSettings = DEFAULT_VTK_SCALAR_BAR_TEXT_SETTINGS,
+): VtkScalarBarTextMetrics {
+  const viewportScale = viewport
+    ? clamp(Math.min(viewport.width / 960, viewport.height / 640), 0.9, 1.15)
+    : 1;
+  const rasterScale = viewport ? clamp(viewport.rasterScale, 0.5, 4) : 1;
+
+  return {
+    axisFontSize: Math.round(clamp(
+      settings.fieldNameFontSize * viewportScale,
+      VTK_SCALAR_BAR_FONT_SIZE_MIN,
+      VTK_SCALAR_BAR_FONT_SIZE_MAX,
+    ) * rasterScale),
+    tickFontSize: Math.round(clamp(
+      settings.valueFontSize * viewportScale,
+      VTK_SCALAR_BAR_FONT_SIZE_MIN,
+      VTK_SCALAR_BAR_FONT_SIZE_MAX,
+    ) * rasterScale),
   };
 }
 

@@ -34,13 +34,13 @@ export function ParameterSectionSelector({
   const activeSection = sections.find(section => section.id === activeSectionId) ?? sections[0];
 
   return (
-    <div className="hidden border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-3 py-2 max-md:block">
+    <div className="hidden border-b border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface-subtle,#f7f9fc)] px-[var(--page-gutter)] py-[var(--spacing-xs)] max-md:block">
       <Sheet>
         <SheetTrigger asChild>
           <Button
             type="button"
             variant="outline"
-            className="h-11 w-full min-w-0 justify-between rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface,#fff)] px-3 text-sm font-semibold text-[var(--pfm-text,#132238)]"
+            className="w-full min-w-0 justify-between rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface,#fff)] px-3 text-sm font-medium text-[var(--pfm-text,#132238)]"
             aria-label={t('simulation2.parameters.sectionSelector')}
             data-mobile-parameter-section-selector="true"
           >
@@ -48,9 +48,9 @@ export function ParameterSectionSelector({
               <span className="truncate">
                 {activeSection?.label ?? t('simulation2.parameters.sectionSelector')}
               </span>
-              {activeSection?.hasLlmUpdate ? (
+              {activeSection?.hasAiReviewRequired ? (
                 <span className="shrink-0 rounded-full border border-[color:color-mix(in_srgb,var(--pfm-primary,#07539a)_42%,transparent)] bg-[var(--pfm-primary-soft,#e7f1fb)] px-1.5 py-0.5 text-[0.625rem] font-bold leading-none text-[var(--pfm-primary-strong,#053f76)]">
-                  {t('simulation2.parameters.llmUpdated')}
+                  {t('simulation2.parameters.aiReviewRequired')}
                 </span>
               ) : null}
             </span>
@@ -59,10 +59,10 @@ export function ParameterSectionSelector({
         </SheetTrigger>
         <SheetContent
           side="bottom"
-          className="max-h-[76dvh] overflow-hidden rounded-none border-x-0 border-b-0 border-t border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface,#fff)] p-0 shadow-[0_-16px_40px_rgb(15_23_42_/_18%)]"
+          className="flex max-h-[76dvh] flex-col overflow-hidden rounded-none border-x-0 border-b-0 border-t border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface,#fff)] p-0 shadow-[0_-16px_40px_rgb(15_23_42_/_18%)]"
           overlayClassName="bg-slate-950/40 backdrop-blur-none"
         >
-          <SheetHeader className="border-b border-[var(--pfm-border,#d9e2ec)] px-4 pb-3 pt-4 pr-12 text-left">
+          <SheetHeader className="shrink-0 border-b border-[var(--pfm-border,#d9e2ec)] p-[var(--card-padding)] pr-12 text-left">
             <SheetTitle className="text-base">{t('simulation2.parameters.sectionSelector')}</SheetTitle>
             <SheetDescription className="text-xs">
               {t('simulation2.parameters.sectionSelectorDescription')}
@@ -71,12 +71,12 @@ export function ParameterSectionSelector({
           <div
             role="listbox"
             aria-label={t('simulation2.parameters.sectionSelector')}
-            className="max-h-[calc(76dvh-76px)] overflow-y-auto overscroll-contain px-2 pb-[calc(8px+env(safe-area-inset-bottom))] pt-2"
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-[calc(8px+env(safe-area-inset-bottom))] pt-2"
           >
             {sections.map(section => {
               const isActive = section.id === activeSectionId;
-              const sectionLabel = section.hasLlmUpdate
-                ? `${section.label}, ${t('simulation2.parameters.llmUpdatedSection')}`
+              const sectionLabel = section.hasAiReviewRequired
+                ? `${section.label}, ${t('simulation2.parameters.aiReviewRequiredSection')}`
                 : section.label;
 
               return (
@@ -95,9 +95,9 @@ export function ParameterSectionSelector({
                   >
                     <Check className={`h-4 w-4 shrink-0 ${isActive ? 'opacity-100' : 'opacity-0'}`} aria-hidden="true" />
                     <span className="min-w-0 flex-1 truncate">{section.label}</span>
-                    {section.hasLlmUpdate ? (
+                    {section.hasAiReviewRequired ? (
                       <span className="shrink-0 rounded-full border border-[color:color-mix(in_srgb,var(--pfm-primary,#07539a)_42%,transparent)] bg-[var(--pfm-primary-soft,#e7f1fb)] px-1.5 py-0.5 text-[0.625rem] font-bold leading-none text-[var(--pfm-primary-strong,#053f76)]">
-                        {t('simulation2.parameters.llmUpdated')}
+                        {t('simulation2.parameters.aiReviewRequired')}
                       </span>
                     ) : null}
                   </button>
