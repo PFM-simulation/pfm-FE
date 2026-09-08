@@ -39,6 +39,17 @@ Raw HTML은 활성화하지 않는다. 차단된 이미지에는 대체 문구�
 허용된 이미지는 채팅 폭에 맞추고 alt·lazy loading·비동기 디코딩을 적용한다.
 이 기능은 pycalphad 계산 그림 표시이며 시뮬레이션 VTR/PVTR 결과 자동 분석과는 별개다.
 
+2026-09-08 운영 반영: 코드 커밋 `73bc370e329c20d26d057e0d0728ccf3c8d9766e`,
+Vercel `cmsl` 배포 `dpl_7DpkwsePcBFjjQCETK8oJHBfF8iG`가 READY이고
+`cmsl.kookmin.ac.kr`·`cmsl.vercel.app`에 연결됨을 확인했다. 배포 전 main `58edd4a8`과
+작업 기준 dev `f1719925`의 소스 트리가 동일함을 확인하여 무관한 dev 변경은 포함하지 않았다.
+프로젝트 설정·환경변수·도메인을 변경하지 않았다. 직전 롤백 대상은
+`dpl_4PEo12JAZesHVJdHDYDaKvj5f5Ym`이다.
+검증은 변경 파일 ESLint, 전체 TypeScript, 기존 Markdown SSR 및 일회성 이미지·보안 17항목이 통과했다.
+배포된 `/simulation2` JS에서 PNG·IHDR·크기 제한 코드와 이미지 renderer를 확인했고,
+두 도메인 홈·workbench HTTP 200, 비로그인 `/api/v1/auth/me` HTTP 403(배포 전과 동일)을 확인했다.
+로그인 사용자 세션에 메시지를 쓰거나 실제 과학 계산을 수행한 검증은 이 FE 검증 범위에 포함하지 않았다.
+
 `WorkbenchRunControls.tsx`는 page가 전달한 실행 가능 여부·차단 사유·진행 상태와 callback을 표시한다.
 자동 실행/수동 MPI의 판단과 Job 취소 lifecycle은 기존 page/feature 경계에 남는다.
 Mobile에서는 로그·중단·실행을 하나의 action row에 표시하고, Desktop은 상태 문구와 label을 유지한다.
