@@ -148,6 +148,12 @@
    runtime literal을 editable input value로 그대로 채우며, 같은 응답을 기본 TDB와
    nullable canonical value의 안내에도 재사용해 effect에서 중복 조회하지 않는다.
 3. 호환되면 복원하고, 아니면 stale draft를 폐기하고 dictionary/template baseline으로 시작한다.
+   Desktop·Mobile 모두 `PH2`, `TEMGRADX`는 백엔드 응답값을 그대로 사용한다.
+   Phase 목록 편집과 가능한 상 결과 반영에서도 두 번째 상 이름을 강제하지 않는다.
+   `NG1…N`(상별 결정립 방향 수)와 `CYCLE1…N`(상별 핵생성 주기 수)은 `NPHAT`에
+   맞춰 빈 값도 입력 행으로 표시한다. 이 두 묶음은 별도 추가·삭제 버튼을 제공하지 않는다.
+   상 개수가 줄면 범위 밖 행을 숨기고 값을 보존하므로 다시 늘릴 때 복원한다.
+   행은 API가 제공한 canonical identity 범위에서 표시하며 새 runtime 철자를 추정하지 않는다.
 4. 사용자는 값을 직접 편집하거나 UTF-8 `AA_PFM_input.txt` 전체 파일을 선택한다.
 5. 파일을 선택하면 `POST /simulation-input-payloads`로 원문을 전송한다. 성공 응답의
    current dictionary ordered `inputName`, required exact `actualInputName`, nullable label과
