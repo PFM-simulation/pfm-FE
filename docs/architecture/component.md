@@ -142,6 +142,14 @@ view model만 받고 WebSocket URL이나 token을 알지 않는다.
 
 ### Simulation workbench
 
+수동 파라미터 기본값은 백엔드 dictionary/template 응답이 소유한다. Desktop·Mobile의
+새 draft는 `simulationParameterMappers.ts`에서 `PH2`, `TEMGRADX`를 포함한 응답값을
+그대로 복사하며, Phase 목록 편집에서도 두 번째 상을 특정 이름으로 강제하지 않는다.
+`parameterVisibility.ts`는 `NPHAT`(없으면 입력된 Phase 값)에서 활성 상 개수를 파생하며,
+`ParameterPanel`은 이를 `ParameterListFieldEditor.controlledVisibleCount`로 전달한다.
+NG/CYCLE 묶음은 활성 상마다 빈 행까지 표시하고 개별 추가·삭제는 제공하지 않는다.
+범위 밖 canonical 행과 값은 상태에 보존하며, 다른 반복 입력의 기존 추가·삭제는 유지한다.
+
 ```text
 Simulation2Page
   PfmWorkbenchLayout
