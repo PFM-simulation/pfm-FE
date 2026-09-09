@@ -27,6 +27,29 @@
 
 ## 공통 컴포넌트와 기능 전용 컴포넌트
 
+### 채팅 과학 그림
+
+`MarkdownMessage`는 일반·플로팅 채팅이 공유하는 assistant Markdown 표시 경계다.
+`chatMarkdownUrls.ts`는 이미지 `src`에만 `data:image/png;base64,`를 허용하며 base64 본문
+240,000자(디코딩 최대 180,000바이트), PNG signature·IHDR, 가로 1–1600·세로 1–1200px를 확인한다.
+Worker가 실제 계산 결과의 PNG 크기·해시·출처를 검증한 뒤 기존 응답 Markdown에 포함하며,
+프런트엔드는 파일 생성·과학 계산·출처 판정을 수행하지 않는다. API DTO나 endpoint는 추가하지 않는다.
+일반 URL은 `react-markdown` 기본 URL 변환을 유지하고 data 링크·SVG·HTML 이미지는 허용하지 않는다.
+Raw HTML은 활성화하지 않는다. 차단된 이미지에는 대체 문구만 표시한다.
+허용된 이미지는 채팅 폭에 맞추고 alt·lazy loading·비동기 디코딩을 적용한다.
+이 기능은 pycalphad 계산 그림 표시이며 시뮬레이션 VTR/PVTR 결과 자동 분석과는 별개다.
+
+2026-09-08 운영 반영: 코드 커밋 `73bc370e329c20d26d057e0d0728ccf3c8d9766e`,
+Vercel `cmsl` 배포 `dpl_7DpkwsePcBFjjQCETK8oJHBfF8iG`가 READY이고
+`cmsl.kookmin.ac.kr`·`cmsl.vercel.app`에 연결됨을 확인했다. 배포 전 main `58edd4a8`과
+작업 기준 dev `f1719925`의 소스 트리가 동일함을 확인하여 무관한 dev 변경은 포함하지 않았다.
+프로젝트 설정·환경변수·도메인을 변경하지 않았다. 직전 롤백 대상은
+`dpl_4PEo12JAZesHVJdHDYDaKvj5f5Ym`이다.
+검증은 변경 파일 ESLint, 전체 TypeScript, 기존 Markdown SSR 및 일회성 이미지·보안 17항목이 통과했다.
+배포된 `/simulation2` JS에서 PNG·IHDR·크기 제한 코드와 이미지 renderer를 확인했고,
+두 도메인 홈·workbench HTTP 200, 비로그인 `/api/v1/auth/me` HTTP 403(배포 전과 동일)을 확인했다.
+로그인 사용자 세션에 메시지를 쓰거나 실제 과학 계산을 수행한 검증은 이 FE 검증 범위에 포함하지 않았다.
+
 `WorkbenchRunControls.tsx`는 page가 전달한 실행 가능 여부·차단 사유·진행 상태와 callback을 표시한다.
 자동 실행/수동 MPI의 판단과 Job 취소 lifecycle은 기존 page/feature 경계에 남는다.
 Mobile에서는 로그·중단·실행을 하나의 action row에 표시하고, Desktop은 상태 문구와 label을 유지한다.
@@ -118,6 +141,14 @@ event의 통합 snapshot을 두 TanStack Query cache에 원자적으로 반영�
 view model만 받고 WebSocket URL이나 token을 알지 않는다.
 
 ### Simulation workbench
+
+수동 파라미터 기본값은 백엔드 dictionary/template 응답이 소유한다. Desktop·Mobile의
+새 draft는 `simulationParameterMappers.ts`에서 `PH2`, `TEMGRADX`를 포함한 응답값을
+그대로 복사하며, Phase 목록 편집에서도 두 번째 상을 특정 이름으로 강제하지 않는다.
+`parameterVisibility.ts`는 `NPHAT`(없으면 입력된 Phase 값)에서 활성 상 개수를 파생하며,
+`ParameterPanel`은 이를 `ParameterListFieldEditor.controlledVisibleCount`로 전달한다.
+NG/CYCLE 묶음은 활성 상마다 빈 행까지 표시하고 개별 추가·삭제는 제공하지 않는다.
+범위 밖 canonical 행과 값은 상태에 보존하며, 다른 반복 입력의 기존 추가·삭제는 유지한다.
 
 ```text
 Simulation2Page
@@ -213,7 +244,7 @@ Simulation2Page
 | `parameterFormLayout.ts` | API field inventory를 소유하지 않고 category 내부 관계 section, `76|96|150|220px` 최소 field size, 표시 이름의 glyph 기반 확장 폭과 mockup으로 확인한 select option을 파생한다. 매칭되지 않은 field와 현재 unknown option literal은 그대로 보존한다 |
 | `parameterVisibility.ts` | mockup에서 확인된 `ON|OFF` 또는 `1|0` controller runtime 계약과 종속 canonical inputName 관계로 checkbox 상태와 표현 전용 hidden set을 파생하며 form 값은 변경하지 않음 |
 | `simulationParameterMappers.ts` | canonical parameter DTO와 편집 view model 변환, input 변환 응답의 required exact `actualInputName` 보존·current source 대조, 저장 응답의 required `generationStatus` 검증과 검토 대상 identity 파생, 선택 template runtime literal 반영, current dictionary가 제공한 `PH*` 행에 ordered 개별 입력을 반영하고 내부 `NPHAT`를 동기화 |
-| `PreRunReviewDialog.tsx` | 수동 MPI 실행에서만 여는 MPI node/slot 선택 dialog. 첫 node dropdown을 즉시 제공하고 CPU 사용량 표시·중복 node 차단·slot 정수 검증만 소유하며 title/description/TDB/parameter/input 설정은 표시하지 않음 |
+| `PreRunReviewDialog.tsx` | 수동 MPI 실행에서만 여는 MPI node/slot 선택 dialog. 첫 node dropdown을 즉시 제공하고 CPU 사용률·추정 잔여 슬롯 수 표시, 중복 node 차단·slot 정수 검증만 소유하며 title/description/TDB/parameter/input 설정은 표시하지 않음. Computational Resource 탭과 같은 `useNodeMonitoringQueries` 데이터의 `availableCpuSlots`를 받아 선택된 값과 dropdown 선택지에 표시하고 Desktop/Mobile 모두 두 줄과 자동 높이로 배치함 |
 | `VisualizationWorkbenchView.tsx` | 중앙 Visualization의 viewer/빈 상태를 조립하고 열린 viewer의 전체 화면 action을 Desktop 메인 시각화 영역 우측 상단에 제공한다. 선택 Job의 Result를 기다리는 동안에는 Job 선택을 유지한 채 Desktop과 Mobile 모두 VTK.js 대기 장면과 결과 생성 안내를 표시한다. Mobile에서는 전체 화면 진입점을 렌더링하지 않으며 viewer를 열기 전에도 Job Sheet 진입용 compact toolbar를 표시한다. 최하단에는 24px 상태줄과 선택 viewer 상태 portal을 소유해 준비·실패·취소, 현재 timestep·Result, catalog 캐시 `n/k`, IndexedDB 사용 progress, 원본/렌더 point와 실제 렌더 방식을 한 줄에 표시한다. 실제 Fullscreen API 대상과 우측 context panel open 상태는 `PfmWorkbenchLayout`에 위임한다 |
 | `VtkPendingResultScene.tsx` | Result가 아직 없는 Job을 위한 경량 browser VTK.js 장면을 소유한다. 옅은 회색 renderer에 파란 CMSL 큐브를 렌더링하고 container resize를 따라 canvas를 갱신한다. WebGL 또는 runtime 초기화가 실패해도 같은 크기의 CSS fallback object를 남기며 Job 상태 조회나 Result 전환은 소유하지 않는다 |
 | `ResultWorkspace.tsx` | result와 viewer split layout을 조립하고 Desktop 시각화 상단 toolbar에 timestep 재생과 `1|2|4분할` control을 제공한다. 선택 pane의 authoritative timestep catalog만 재생 설정 경계에 전달한다. Mobile presentation에서는 재생·분할 control을 렌더링하지 않고 유효 mode를 `single`로 제한하며 Result Sheet 진입점을 선택 viewer toolbar의 선두에 전달한다. 현재 Desktop viewer 크기에서 불가능한 mode는 capability에 따라 비활성화하고, 분할 상태에서는 선택 pane의 공용 toolbar에 control을 전달한다. 중앙 viewer의 중복 제목·닫기 header는 렌더링하지 않고, 시각화를 연 뒤 사용자 설정 Grid를 각 VTK pane으로 전달해 첫 실제 frame 렌더 전의 임시 actor 수명주기를 유지 |

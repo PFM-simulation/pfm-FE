@@ -449,6 +449,12 @@ Backend validation 대상 field는 숨기지 않는다.
 
 ### `pfm-parameter-draft-store-v1` (`sessionStorage`, version 7)
 
+새 수동 dictionary/template draft는 Desktop·Mobile 공통으로 `PH2`, `TEMGRADX`를
+포함한 백엔드 응답값을 그대로 저장한다. 응답이 `null`이면 `null`을 유지하고 명시적 값이
+있으면 해당 값을 사용한다. Phase 목록 변경은 입력값을 반영하고 `NPHAT`를 동기화한다.
+NG/CYCLE의 표시 행 수는 `NPHAT`에서 파생하므로 별도로
+저장하지 않는다. 상 감소로 숨긴 행도 canonical 값은 유지하고 상 증가 시 다시 표시한다.
+
 - simulation ID별 `EditableSimulationParameters`
 - 새 manual simulation key: `__new-manual-simulation__`
 - TTL: 12시간

@@ -132,6 +132,9 @@
 
 ## Hooks와 상태 저장소
 
+`components/simulation/sessions/chatMarkdownUrls.ts`는 공유 채팅 Markdown의 제한된 PNG data URL과
+기본 링크 scheme 정책을 소유하는 순수 표시 helper다. 외부 호출이나 영속 상태를 만들지 않는다.
+
 | Path | 책임 |
 | --- | --- |
 | `components/simulation/viewer/useElectricPotentialConversion.ts` | 전위 전환의 캐시 확인 전 잠금, 로딩, 작업 식별, 오류·취소 lifecycle; ElectricPotentialPanel의 비동기 로직 분리 |
