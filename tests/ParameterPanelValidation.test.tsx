@@ -3,9 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ParameterPanel } from '@/components/pages/simulation/simulation2/ParameterPanel';
 import {
+  applyInitialManualParameterValues,
   applyManualParameterListValues,
+  applyManualParameterValuesToTemplateDraft,
   applySimulationInputPayloadToTemplateDraft,
   buildReplaceManualSimulationParametersBody,
+  buildSimulationInputPreviewBody,
+  cloneEditableParams,
+  createBlankManualSimulationParameterDraftFromTemplate,
   createManualSimulationParameterDraftFromTemplate,
   getManualParameterDisplayName,
 } from '@/components/pages/simulation/simulation2/simulationParameterMappers';
@@ -18,6 +23,7 @@ describe('backend manual parameter defaults', () => {
   const values: Array<[string, string | null]> = [
     ['PH1', 'LIQUID:L'], ['PH2', "'BCC_A2'"], ['NPHAT', '2'],
     ['MATRIX', 'PH1'], ['TEMGRADX', '12.0'], ['COOLRATE', '-3.0'],
+    ['M_BASIC', '10'], ['M_GRAPHIC', '20'], ['M_MEMORY', null], ['M_PERF', '40'],
   ];
   const template: SimulationInputTemplateDetail = {
     inputTemplate: 'test-template', alloyType: 'aluminum', dictionaryVersion: 'dictionary',
@@ -33,6 +39,56 @@ describe('backend manual parameter defaults', () => {
     },
   };
 
+  it('prefills only the six initial values without changing template metadata or source values', () => {
+    const baseline = createManualSimulationParameterDraftFromTemplate(template);
+    const draft = applyInitialManualParameterValues(baseline);
+    const body = buildReplaceManualSimulationParametersBody(draft);
+    const preview = buildSimulationInputPreviewBody(draft, { simulationTitle: null });
+    const expectedValues = values.map(([inputName, value]) => [inputName,
+      inputName === 'PH2' ? 'FCC_A1'
+        : inputName === 'TEMGRADX' ? '0.0'
+          : inputName.startsWith('M_') ? '100' : value,
+    ]);
+
+    expect(body?.parameters.map(({ inputName, value }) => [inputName, value])).toEqual(expectedValues);
+    expect(preview?.parameters).toEqual(body?.parameters);
+    expect(draft).toEqual({
+      ...baseline,
+      parameters: baseline.parameters.map((parameter, index) => ({
+        ...parameter, value: expectedValues[index][1],
+      })),
+    });
+    expect(baseline.parameters.map(({ inputName, value }) => [inputName, value])).toEqual(values);
+    expect(template.requestPayload.parameters.map(({ inputName, value }) => [inputName, value])).toEqual(values);
+  });
+
+  it('saves and restores user changes to all initial values, including an explicitly cleared value', () => {
+    const draft = applyInitialManualParameterValues(createManualSimulationParameterDraftFromTemplate(template));
+    const edited = applyManualParameterListValues(draft, 'Phase', ['LIQUID:L', 'BCC_A2']);
+    const changes = new Map<string, string | null>([
+      ['TEMGRADX', '-2.5'], ['M_BASIC', '250'], ['M_GRAPHIC', '300'],
+      ['M_MEMORY', null], ['M_PERF', '500'],
+    ]);
+    edited.parameters = edited.parameters.map(parameter => ({
+      ...parameter, value: changes.has(parameter.inputName) ? changes.get(parameter.inputName)! : parameter.value,
+    }));
+    const restored = cloneEditableParams(edited);
+    const body = buildReplaceManualSimulationParametersBody(restored);
+
+    expect(restored).toEqual(edited);
+    expect(body?.parameters.find(parameter => parameter.inputName === 'PH2')?.value).toBe('BCC_A2');
+    for (const [inputName, value] of changes) {
+      expect(body?.parameters.find(parameter => parameter.inputName === inputName)?.value).toBe(value);
+    }
+  });
+
+  it('keeps explicit blank templates empty and does not synthesize missing parameter rows', () => {
+    const blank = createBlankManualSimulationParameterDraftFromTemplate(template);
+    expect(blank.parameters.every(parameter => parameter.value === null)).toBe(true);
+    const partialDraft = { ...blank, parameters: blank.parameters.filter(parameter => parameter.inputName === 'COOLRATE') };
+    expect(applyInitialManualParameterValues(partialDraft)).toEqual(partialDraft);
+  });
+
   it('preserves backend phase and temperature-gradient values in the draft and outgoing payload', () => {
     const draft = createManualSimulationParameterDraftFromTemplate(template);
     const body = buildReplaceManualSimulationParametersBody(draft);
@@ -46,7 +102,7 @@ describe('backend manual parameter defaults', () => {
   });
 
   it('preserves explicit imported values instead of applying new-draft defaults again', () => {
-    const draft = createManualSimulationParameterDraftFromTemplate(template);
+    const draft = applyInitialManualParameterValues(createManualSimulationParameterDraftFromTemplate(template));
     const imported = applySimulationInputPayloadToTemplateDraft(draft, {
       dictionaryVersion: 'dictionary', parameterCount: values.length, unmappedInputNames: [],
       requestPayload: {
@@ -55,6 +111,8 @@ describe('backend manual parameter defaults', () => {
     });
     expect(imported?.parameters.find(parameter => parameter.inputName === 'PH2')?.value).toBe("'BCC_A2'");
     expect(imported?.parameters.find(parameter => parameter.inputName === 'TEMGRADX')?.value).toBe('12.0');
+    expect(imported?.parameters.map(({ inputName, value }) => [inputName, value])).toEqual(values);
+    expect(applyManualParameterValuesToTemplateDraft(draft, imported!)?.parameters).toEqual(imported?.parameters);
   });
 });
 

@@ -409,6 +409,17 @@ Admin Simulation input preview는 `{ requestId, simulationId }`를 exact operati
 
 ## Draft와 browser persistence lifecycle
 
+### 수동 파라미터 최초 입력값
+
+Desktop·Mobile은 새 수동 초안 생성과 template 선택에 따른 초기화 시 같은 편집 모델에
+`PH2=FCC_A1`, `TEMGRADX=0.0`, `M_BASIC=M_GRAPHIC=M_MEMORY=M_PERF=100`을 채운다.
+값은 문자열 literal이며 `applyInitialManualParameterValues`가 기존 canonical 행에만 적용한다.
+나머지 값과 서버의 identity·순서·버전은 유지하고 원본 dictionary/template 응답은 변경하지 않는다.
+이 값은 사용자 수정이 가능한 최초 입력값으로, 호환 draft와 저장된 서버값 복원,
+파일·과거 실험 가져오기, 명시적인 빈 파라미터 생성에는 재적용하지 않는다.
+사용자가 수정하거나 비운 값은 그대로 저장/미리보기 요청에 전달한다. 기존 `null`의
+case 기본값 사용 의미와 template 안내값은 유지한다. 별도 영속 설정이나 storage migration은 추가하지 않는다.
+
 ### `pfm-draft-store-v1` (`sessionStorage`, version 9)
 
 - chat input: session ID별 저장, 새 session은 `__new-chat-session__`
@@ -449,9 +460,9 @@ Backend validation 대상 field는 숨기지 않는다.
 
 ### `pfm-parameter-draft-store-v1` (`sessionStorage`, version 7)
 
-새 수동 dictionary/template draft는 Desktop·Mobile 공통으로 `PH2`, `TEMGRADX`를
-포함한 백엔드 응답값을 그대로 저장한다. 응답이 `null`이면 `null`을 유지하고 명시적 값이
-있으면 해당 값을 사용한다. Phase 목록 변경은 입력값을 반영하고 `NPHAT`를 동기화한다.
+새 수동 dictionary/template draft는 위 최초 입력값 정책을 적용한 편집 모델을 저장한다.
+호환되는 기존 draft는 `null`을 포함한 사용자 값을 그대로 복원하며 초기값으로 덮어쓰지 않는다.
+Phase 목록 변경은 입력값을 반영하고 `NPHAT`를 동기화한다.
 NG/CYCLE의 표시 행 수는 `NPHAT`에서 파생하므로 별도로
 저장하지 않는다. 상 감소로 숨긴 행도 canonical 값은 유지하고 상 증가 시 다시 표시한다.
 

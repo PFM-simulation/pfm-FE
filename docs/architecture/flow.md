@@ -145,10 +145,14 @@
 2. 저장된 parameter draft가 dictionary version, canonical `inputName` identity 순서,
    template과 호환되는지 확인한다. nullable `parameterLabel`은 표시 metadata로만
    사용한다. 사용자가 template을 선택하면 template 상세의 ordered parameter와
-   runtime literal을 editable input value로 그대로 채우며, 같은 응답을 기본 TDB와
+   runtime literal을 복사한 뒤 새 초안 초기값을 editable input value로 채우며, 원본 응답을 기본 TDB와
    nullable canonical value의 안내에도 재사용해 effect에서 중복 조회하지 않는다.
 3. 호환되면 복원하고, 아니면 stale draft를 폐기하고 dictionary/template baseline으로 시작한다.
-   Desktop·Mobile 모두 `PH2`, `TEMGRADX`는 백엔드 응답값을 그대로 사용한다.
+   새 수동 초안과 template 선택으로 초기화하는 초안은 Desktop·Mobile 모두
+   `PH2=FCC_A1`, `TEMGRADX=0.0`, `M_BASIC=M_GRAPHIC=M_MEMORY=M_PERF=100`으로 시작한다.
+   초기값은 placeholder가 아닌 수정 가능한 실제 입력값이며 기존 행에만 적용한다.
+   호환 draft/서버값 복원, 파일·과거 실험 가져오기와 명시적 빈 입력에는 적용하지 않는다.
+   수정·재렌더·저장·미리보기 시 초기값을 재적용하지 않으며 기존 null의 case 기본값 사용 의미도 유지한다.
    Phase 목록 편집과 가능한 상 결과 반영에서도 두 번째 상 이름을 강제하지 않는다.
    `NG1…N`(상별 결정립 방향 수)와 `CYCLE1…N`(상별 핵생성 주기 수)은 `NPHAT`에
    맞춰 빈 값도 입력 행으로 표시한다. 이 두 묶음은 별도 추가·삭제 버튼을 제공하지 않는다.

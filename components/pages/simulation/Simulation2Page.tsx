@@ -187,6 +187,7 @@ import {
 } from './simulation2/ParameterSectionTabs';
 import { PreRunReviewDialog } from './simulation2/PreRunReviewDialog';
 import {
+  applyInitialManualParameterValues,
   applyManualParameterValuesToTemplateDraft,
   applyManualParameterListValues,
   applySimulationInputPayloadToTemplateDraft,
@@ -5164,7 +5165,9 @@ export function Simulation2Page({
           )
         );
 
-      let nextEditableParams = createManualSimulationParameterDraft(dictionary);
+      let nextEditableParams = applyInitialManualParameterValues(
+        createManualSimulationParameterDraft(dictionary),
+      );
       let nextActiveTemplateDetail: SimulationInputTemplateDetail | null = null;
       if (persistedDraft && canRestoreDraft) {
         if (persistedDraft.params.inputTemplate === null) {
@@ -5178,7 +5181,7 @@ export function Simulation2Page({
             nextEditableParams = cloneEditableParams(persistedDraft.params);
           } else {
             clearParameterDraft(workflow.simulationId);
-            nextEditableParams = templateParams;
+            nextEditableParams = applyInitialManualParameterValues(templateParams);
           }
         }
       } else if (persistedDraft) {
@@ -5263,7 +5266,7 @@ export function Simulation2Page({
       if (!isCurrentOperation()) return;
       const templateDraft = inputPayloadImportResult
         ? createBlankManualSimulationParameterDraftFromTemplate(template)
-        : createManualSimulationParameterDraftFromTemplate(template);
+        : applyInitialManualParameterValues(createManualSimulationParameterDraftFromTemplate(template));
       const nextEditableParams = inputPayloadImportResult
         ? applyManualParameterValuesToTemplateDraft(templateDraft, editableParams)
         : templateDraft;
@@ -5573,9 +5576,11 @@ export function Simulation2Page({
 
       appliedEditableParamsRef.current = null;
       setManualInputTemplates(templateList.templates);
-      // Template values are the editable baseline, not placeholder-only hints.
+      // Prefill a new editable baseline once; later edits and imports keep their values.
       setActiveTemplateDetail(template);
-      setEditableParams(createManualSimulationParameterDraftFromTemplate(template));
+      setEditableParams(applyInitialManualParameterValues(
+        createManualSimulationParameterDraftFromTemplate(template),
+      ));
       setIsBlankTemplateSelected(false);
       setInputPayloadImportResult(null);
       setInputPayloadImportErrorDetails(null);
