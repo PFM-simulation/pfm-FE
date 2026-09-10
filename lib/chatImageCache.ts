@@ -1,10 +1,11 @@
-import { fetchChatImage, type ChatImage } from './api/chatImages';
+import { fetchChatImage, revalidateChatImage, type ChatImage } from './api/chatImages';
 import { getAuthSessionEpoch, subscribeAuthSessionChanged } from './authSessionEvents';
 import { subscribeChatImagesDeleted } from './chatImageEvents';
 
 const MAX_CACHE_BYTES = 64 * 1024 * 1024;
 const MAX_CACHE_ENTRIES = 16;
 const IDLE_LIFETIME_MS = 120_000;
+const ACCESS_LIFETIME_MS = 60_000;
 
 interface CachedImage {
   key: string;
@@ -16,6 +17,10 @@ interface CachedImage {
   consumers: Map<symbol, () => void>;
   lastUsed: number;
   idleTimer: ReturnType<typeof setTimeout> | null;
+  image: ChatImage;
+  lastValidatedAt: number;
+  validationFlight: Promise<void> | null;
+  validationTimer: ReturnType<typeof setTimeout> | null;
 }
 
 export interface ChatImageLease {
@@ -33,9 +38,50 @@ function discard(entry: CachedImage): void {
   reservedBytes -= entry.reservedBytes;
   entry.controller.abort(new DOMException('Image access ended', 'AbortError'));
   if (entry.idleTimer) clearTimeout(entry.idleTimer);
+  if (entry.validationTimer) clearTimeout(entry.validationTimer);
   if (entry.objectUrl) URL.revokeObjectURL(entry.objectUrl);
   entry.consumers.forEach(invalidate => invalidate());
   entry.consumers.clear();
+}
+
+function scheduleValidation(entry: CachedImage): void {
+  if (entry.validationTimer) clearTimeout(entry.validationTimer);
+  entry.validationTimer = null;
+  if (images.get(entry.key) !== entry || entry.consumers.size === 0 || !entry.objectUrl) return;
+  entry.validationTimer = setTimeout(() => {
+    entry.validationTimer = null;
+    void validateAccess(entry).then(() => scheduleValidation(entry)).catch(() => undefined);
+  }, Math.max(0, ACCESS_LIFETIME_MS - (Date.now() - entry.lastValidatedAt)));
+}
+
+function validateAccess(entry: CachedImage): Promise<void> {
+  if (entry.validationFlight) return entry.validationFlight;
+  if (images.get(entry.key) !== entry || entry.controller.signal.aborted) {
+    return Promise.reject(new DOMException('Image access ended', 'AbortError'));
+  }
+  if (Date.now() - entry.lastValidatedAt < ACCESS_LIFETIME_MS) return Promise.resolve();
+  entry.validationFlight = revalidateChatImage(entry.image, entry.controller.signal).then(() => {
+    if (images.get(entry.key) !== entry || entry.controller.signal.aborted) {
+      throw new DOMException('Image access ended', 'AbortError');
+    }
+    entry.lastValidatedAt = Date.now();
+  }).catch(error => {
+    discard(entry);
+    throw error;
+  }).finally(() => { entry.validationFlight = null; });
+  return entry.validationFlight;
+}
+
+// Browser background throttling must not postpone access checks after returning to the tab.
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    for (const entry of images.values()) {
+      if (entry.consumers.size > 0 && entry.objectUrl) {
+        void validateAccess(entry).then(() => scheduleValidation(entry)).catch(() => undefined);
+      }
+    }
+  });
 }
 
 function makeRoom(byteSize: number): void {
@@ -68,7 +114,8 @@ export function acquireChatImage(
     makeRoom(image.byteSize);
     const controller = new AbortController();
     entry = { key, sessionId, reservedBytes: image.byteSize, controller,
-      promise: null, objectUrl: null, consumers: new Map(), lastUsed: Date.now(), idleTimer: null };
+      promise: null, objectUrl: null, consumers: new Map(), lastUsed: Date.now(), idleTimer: null,
+      image, lastValidatedAt: 0, validationFlight: null, validationTimer: null };
     const pendingEntry = entry;
     images.set(key, entry);
     reservedBytes += image.byteSize;
@@ -77,6 +124,8 @@ export function acquireChatImage(
         throw new DOMException('Image access ended', 'AbortError');
       }
       pendingEntry.objectUrl = URL.createObjectURL(blob);
+      pendingEntry.lastValidatedAt = Date.now();
+      scheduleValidation(pendingEntry);
       return pendingEntry.objectUrl;
     }).catch(error => {
       discard(pendingEntry);
@@ -90,13 +139,19 @@ export function acquireChatImage(
   const retainedEntry = entry;
   let released = false;
   return {
-    originalUrl: entry.promise,
+    originalUrl: entry.promise.then(async objectUrl => {
+      await validateAccess(retainedEntry);
+      scheduleValidation(retainedEntry);
+      return objectUrl;
+    }),
     isValid: () => images.get(key) === retainedEntry && !retainedEntry.controller.signal.aborted,
     release: () => {
       if (released) return;
       released = true;
       retainedEntry.consumers.delete(consumer);
       if (images.get(key) !== retainedEntry || retainedEntry.consumers.size > 0) return;
+      if (retainedEntry.validationTimer) clearTimeout(retainedEntry.validationTimer);
+      retainedEntry.validationTimer = null;
       retainedEntry.lastUsed = Date.now();
       if (!retainedEntry.objectUrl) discard(retainedEntry);
       else retainedEntry.idleTimer = setTimeout(() => discard(retainedEntry), IDLE_LIFETIME_MS);

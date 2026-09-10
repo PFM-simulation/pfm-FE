@@ -1009,3 +1009,5 @@ browser vtk.js만 사용한다.
 - 현재 frontend runtime의 PFM HTTP 연동은 same-origin catch-all proxy를 사용하고, 확인된 여섯
   WebSocket은 configured PFM API origin에 전용 adapter로 직접 연결한다.
 - 외부 명세에만 있고 `lib/api/*`에서 사용하지 않는 endpoint를 frontend 지원 기능으로 간주하지 않는다.
+
+표시 중인 채팅 원본은 60초마다 인증 HEAD 요청으로 접근 권한과 메타데이터를 다시 확인한다. 유휴 캐시 재사용과 백그라운드 탭 복귀 시에도 만료된 권한을 확인한다. HEAD는 이미지 바이트를 재전송하지 않으며 실패 시 Blob URL과 표시 참조를 폐기한다.

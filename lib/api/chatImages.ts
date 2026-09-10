@@ -116,6 +116,22 @@ export async function fetchChatImage(image: ChatImage, signal: AbortSignal): Pro
   }
 }
 
+/** Recheck access to an already downloaded original without transferring its bytes again. */
+export async function revalidateChatImage(image: ChatImage, signal: AbortSignal): Promise<void> {
+  const response = await authFetch(originalImageUrl(image.assetId), {
+    method: 'HEAD', signal, timeoutMs: 15_000, cache: 'no-store', credentials: 'omit',
+    redirect: 'error', headers: { Accept: image.mimeType },
+  });
+  await response.body?.cancel();
+  if (!response.ok) {
+    throw new ApiError(response.status, { error: { code: 'CHAT_IMAGE_UNAVAILABLE', message: 'Chat image is unavailable.' } });
+  }
+  if (response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== image.mimeType
+    || Number(response.headers.get('Content-Length')) !== image.byteSize) {
+    throw new Error('Chat image response does not match its metadata.');
+  }
+}
+
 export function chatImageFilename(image: ChatImage): string {
   const extension = image.mimeType === 'image/jpeg' ? 'jpg' : image.mimeType.split('/')[1];
   return `${image.assetId}.${extension}`;
