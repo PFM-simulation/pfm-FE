@@ -1,5 +1,5 @@
 import { authTokenStorage } from './authTokenStorage';
-import { notifyAuthSessionLost, resetAuthSessionLoss } from './authSessionEvents';
+import { notifyAuthSessionChanged, notifyAuthSessionLost, resetAuthSessionLoss } from './authSessionEvents';
 
 export const PFM_API_BASE_URL =
   getPfmApiBaseUrl();
@@ -190,6 +190,7 @@ function writeTokens(accessToken: string, refreshToken: string) {
  */
 export function invalidateAuthRefreshSession(): void {
   authSessionGeneration += 1;
+  notifyAuthSessionChanged();
   const staleFlight = refreshFlight;
   refreshFlight = null;
   staleFlight?.controller.abort(new DOMException('Auth session changed', 'AbortError'));

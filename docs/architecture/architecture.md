@@ -275,3 +275,7 @@ override가 있으면 `PFM_PHASE_CALCULATOR_PYTHON`을 최우선으로 사용한
 - [프런트엔드 endpoint index](../api/endpoints.md)
 - [프런트엔드 API 명세](../api/specification.md)
 - [DB 및 브라우저 저장소 경계](../database/schema.md)
+
+## 채팅 원본 이미지 전달 (2026-09-10)
+
+API/WS message의 optional `images`를 공용 parser로 검증하고 UI view model까지 보존한다. `ChatOriginalImage` → `useChatImage` → `chatImageCache` → `lib/api/chatImages.ts` → 기존 `authFetch` 순서로 책임을 나눈다. 원본 binary는 configured API origin에서 browser로 직접 전달하며 JSON/WS/Vercel proxy를 거치지 않는다. 저장·생성 책임은 API/Worker에 있고 FE는 기존 PNG Markdown 호환성을 유지하면서 asset 참조를 추가 표시한다. 상세 wire·CORS·한도는 [API 계약](../api/specification.md#채팅-원본-이미지-adapter)을 따른다.

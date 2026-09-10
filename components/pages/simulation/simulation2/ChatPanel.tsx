@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 
 import { MarkdownMessage } from '@/components/simulation/sessions/MarkdownMessage';
+import { ChatOriginalImage } from '@/components/simulation/sessions/ChatOriginalImage';
 import { SessionDeleteDialog } from '@/components/simulation/sessions/SessionListView';
 import { useMobileWorkbenchPresentation } from '@/components/simulation/workbench/useMobileWorkbenchPresentation';
 import { Button } from '@/components/ui/button';
@@ -550,7 +551,12 @@ function ChatMessages({
                 : 'bg-[var(--pfm-surface-subtle,#f8fafc)] text-[var(--pfm-text,#0f172a)]'
             }`}>
               {message.role === 'assistant' ? (
-                <MarkdownMessage content={messageText} className="max-md:text-[0.8125rem] [overflow-wrap:anywhere]" />
+                <>
+                  {messageText && <MarkdownMessage content={messageText} className="max-md:text-[0.8125rem] [overflow-wrap:anywhere]" />}
+                  {sessionId && message.images?.map(image => (
+                    <ChatOriginalImage key={`${sessionId}:${image.assetId}`} sessionId={sessionId} image={image} />
+                  ))}
+                </>
               ) : (
                 <p className="break-words whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{messageText}</p>
               )}

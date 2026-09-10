@@ -514,7 +514,7 @@ materialization을 확인하는 제한된 후속 HTTP 수렴은 WebSocket 전환
 
 ### Chat message adapter
 
-- `lib/api/chatSessions.ts`는 `GET /api/v1/chat-sessions/{sessionId}/messages`의 각 message를 `messageId`, `role`, `content`, `status`, `createdAt` DTO로 소비한다.
+- `lib/api/chatSessions.ts`는 `GET /api/v1/chat-sessions/{sessionId}/messages`의 각 message를 `messageId`, `role`, `content`, `status`, `createdAt`과 optional `images` DTO로 소비한다.
 - Canonical `status`는 필수 문자열 enum `pending|completed|failed`다. `pending`은 LLM assistant 응답 처리 중이며, `completed`와 `failed`는 terminal 상태다.
 - `POST /api/v1/chat-sessions/{sessionId}/messages`는 message를 `pending`으로 저장한 뒤 `202 Accepted`로 수락하고, Worker 완료는 같은 session의 message event WebSocket으로 관찰한다. 프런트는 POST를 장기 LLM 요청으로 기다리지 않고 30초 수락 timeout만 적용한다.
 - Canonical GET/POST message DTO는 위 `status`를 필수로 노출한다. Adapter는 누락, `null`, 빈 문자열과 미지원 enum을 계약 오류로 처리하며 주변 message 배열로 상태를 추론하지 않는다.
@@ -524,7 +524,7 @@ materialization을 확인하는 제한된 후속 HTTP 수렴은 WebSocket 전환
   adapter는 이 불변식을 runtime에서 검증한다.
 - Mutable chat session 목록/detail/messages GET은 `cache: no-store`로 요청해 초기 복원·수동/visible-focus 재검증이 브라우저 HTTP cache의 과거 pending snapshot을 재사용하지 않게 한다.
 - API DTO로 확인된 user message는 서버 저장이 완료된 것이므로 `status`와 무관하게 UI view model의 `deliveryStatus=sent`로 변환한다. `status=pending`은 별도 `processingStatus=pending`으로 보존해 assistant 응답 대기 문구를 유지한다. 서버 확인 전 optimistic message만 `deliveryStatus=sending`이며 transport 결과를 확인하지 못한 local-only message는 `failed`가 될 수 있다. `createdAt`부터 10분 이상 pending이면 `processingTimedOut=true`로 파생해 stale cleanup용 다음 POST만 허용하되 delivery와 server `status`는 변경하지 않는다.
-- `status=completed`인데 다음 user message 전까지 non-empty assistant message가 없거나 POST 응답의 `assistantMessage`가 `null`/빈 본문인 경우, 전달 성공 상태는 유지하되 별도 응답 부재 안내를 표시한다. `completed`를 `pending`으로 되돌리거나 assistant가 있다고 추측하지 않는다.
+- `status=completed`인데 다음 user message 전까지 본문 또는 이미지가 있는 assistant message가 없거나 POST 응답의 `assistantMessage`가 `null`/본문·이미지가 모두 비어 있는 경우, 전달 성공 상태는 유지하되 별도 응답 부재 안내를 표시한다. `completed`를 `pending`으로 되돌리거나 assistant가 있다고 추측하지 않는다.
 - 모든 message의 server `status`를 UI `processingStatus`로 보존한다. Assistant bubble은 `pending|completed|failed`를 직접 표시하며, `failed`는 alert로 노출한다. User message의 `status=failed`도 terminal delivery와 assistant 처리 실패를 별도로 표시한다.
 - session 복원과 workbench refresh는 message 목록에 `role=user,status=pending`이 하나라도 있으면 timeout 경과 후에도 assistant 응답 대기 UI를 표시한다. 새 message 전송 잠금에는 timeout 전의 active pending user message만 사용한다.
 - 현재 session의 첫 authoritative HTTP message snapshot이 준비되면 message event WebSocket을 연다.
@@ -535,6 +535,31 @@ materialization을 확인하는 제한된 후속 HTTP 수렴은 WebSocket 전환
 - Session detail과 message 목록은 독립적으로 적용한다. 두 요청을 동시에 시작하더라도 message success handler는 detail 요청의 settle을 기다리지 않고 현재 generation/session/mutation revision을 확인한 즉시 화면 snapshot과 pending UI를 게시한다. Detail 요청이 실패해도 성공한 message 목록을 폐기하지 않으며, message mutation revision보다 오래된 복원/refresh snapshot은 게시하지 않는다. Stale transport callback의 확인용 GET도 UI snapshot을 직접 게시하지 않고 현재 restore 이후 fresh refresh로 넘긴다.
 - 기존 session에서는 현재 session ID의 첫 fresh message 목록 조회가 성공한 뒤에만 composer를 연다. 이 authoritative baseline이 없으면 과거 동일-content row와 새 전송을 안전하게 구분할 수 없으므로 전송하지 않는다. 생성 직후 비어 있음이 확정된 session은 즉시 baseline이 준비된 것으로 취급하며, 60초 one-shot session marker로 URL hydration 한 번에만 이 사실을 전달한다.
 - Message feedback `PUT /api/v1/chat-sessions/{sessionId}/messages/{messageId}/feedback`은 message identity별 ref single-flight로 호출한다. 같은 message의 연속 LIKE/DISLIKE를 병행하지 않고, session/message가 바뀐 뒤 도착한 응답은 현재 선택 state를 갱신하지 않는다.
+
+### 채팅 원본 이미지 adapter
+
+기존 GET/POST message와 WS `snapshot|updated`의 message에는 optional `images` 배열이 올 수 있다. 생략은 기존 텍스트 계약이며 빈 배열도 허용한다. HTTP와 WS가 `lib/api/chatImages.ts`의 동일 parser를 사용한다. 이미지 단독 assistant도 정상 응답이다. 기존 메시지 전송 본문 `{content}`와 endpoint는 유지한다.
+
+| Field | Type | 필수/nullable | 의미 |
+| --- | --- | --- | --- |
+| `assetId` | string | 필수, non-null | UUID 원본 자산 식별자 |
+| `contentUrl` | string | 필수, non-null | 정확히 `/api/v1/chat-images/{assetId}/content` |
+| `mimeType` | string | 필수, non-null | `image/png`, `image/jpeg`, `image/webp` |
+| `byteSize` | integer | 필수, non-null | 원본 바이트, 1–20 MiB |
+| `width`, `height` | integer | 필수, non-null | 양수, 곱은 최대 32,000,000 pixels |
+| `altText` | string | 선택, nullable | 최대 1,000자 대체 설명; 누락은 null |
+
+배열은 최대 4개·합계 40 MiB이며 중복 assetId나 다른 URL은 계약 오류다. DB 저장 경로, storage token, base64 본문은 이 DTO에 없다.
+
+- Method/path: `GET /api/v1/chat-images/{assetId}/content`; path parameter는 UUID, query와 request body는 없다.
+- Owner/auth: PFM API의 원본 조회 계약. 기존 `authFetch`의 Bearer·401 refresh를 사용하고 cookie는 `credentials: omit`으로 보내지 않는다.
+- URL은 설정된 `NEXT_PUBLIC_PFM_API_URL`(fallback `NEXT_PUBLIC_PFM_API_BASE_URL`)의 origin과 UUID 고정 path로 재구성한다. `contentUrl`을 임의 fetch URL로 사용하지 않으며 redirect를 허용하지 않는다. API origin 설정이 없는 로컬 실행만 기존 same-origin path를 사용한다.
+- 브라우저가 원본을 API에서 직접 받아 Vercel 중계 홉을 제거한다. API/Nginx는 실제 FE origin을 CORS에 허용해야 한다. 다른 환경 API를 향하도록 FE 환경변수를 임의 변경하지 않는다.
+- 성공 `200`의 `Content-Type`, 존재하는 `Content-Length`, 실제 읽은 바이트가 DTO와 일치해야 한다. 스트림은 선언 크기를 넘기면 중단한다. 연결 응답 한도 30초와 본문까지 포함한 총 45초 deadline을 적용한다.
+- 인증·접근·삭제·일시적 장애 등 non-2xx 또는 MIME/크기 오류는 이미지를 표시하지 않고 다시 불러오기 동작을 제공한다. 원격 오류 본문과 토큰은 화면이나 로그에 포함하지 않는다. 이미지 요청의 자동 재시도는 기존 401 토큰 갱신 1회뿐이다.
+- 표시·확대·다운로드는 동일 원본 Blob/object URL을 재사용한다. 썸네일·Next 이미지 최적화·재인코딩·localStorage/IndexedDB 이미지 저장을 하지 않는다.
+- 캐시는 탭 메모리에서 pending 예약을 포함해 원본 최대 64 MiB/16항목을 유지한다. 비표시 항목은 2분 후 또는 용량 필요 시 폐기하며 표시 참조가 없어진 미완료 요청은 즉시 취소한다. 캐시가 표시 중인 이미지로 가득 차면 추가 요청을 거절하고 수동 재시도를 제공한다.
+- 로그인 교체/로그아웃으로 auth epoch가 바뀌거나 session 삭제가 성공하면 진행 중 요청을 취소하고 object URL을 폐기한다. 늦게 완료한 요청은 epoch·cache entry·삭제 상태 검증을 통과해야 표시된다.
 
 ### Job submit, Simulation event와 Job monitor adapter
 

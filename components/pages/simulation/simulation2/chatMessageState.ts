@@ -51,7 +51,7 @@ export function mapApiChatMessages(items: ApiChatMessage[]): ChatMessage[] {
       for (let index = messageIndex + 1; index < items.length; index += 1) {
         const nextMessage = items[index];
         if (nextMessage.role === 'user') break;
-        if (nextMessage.role === 'assistant' && nextMessage.content.trim()) {
+        if (nextMessage.role === 'assistant' && (nextMessage.content.trim() || nextMessage.images?.length)) {
           hasUsableAssistantResponse = true;
           break;
         }
@@ -62,6 +62,7 @@ export function mapApiChatMessages(items: ApiChatMessage[]): ChatMessage[] {
       id: message.messageId,
       role: message.role,
       content: message.content,
+      ...(message.images === undefined ? {} : { images: message.images }),
       timestamp: new Date(message.createdAt),
       deliveryStatus: getApiChatMessageDeliveryStatus(message),
       processingStatus: message.status,

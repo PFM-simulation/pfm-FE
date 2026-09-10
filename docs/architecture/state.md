@@ -538,3 +538,7 @@ Import는 전체 검증 후 UI와 shortcut을 한 번에 교체하고 기존 언
 UI reset은 UI/shortcut/언어만 기본값으로 되돌리고 VTK option, 인증, draft, resource와 cache를 보존한다.
 
 새 status/role/enum 값, transition, persisted key/version/TTL, retry 또는 terminal 판정이 바뀌면 이 문서와 관련 [기능 흐름](flow.md), [저장소 문서](../database/schema.md)를 함께 갱신한다.
+
+## 채팅 이미지 수명 (2026-09-10)
+
+서버 message의 optional `images` metadata는 HTTP/WS authoritative state이며 Blob은 비영속 자원 캐시다. UI는 `idle`(화면 밖), `loading`(원본 읽기), `ready`(원본 표시), `error`(조회 실패/권한 폐기)를 구분한다. 확대 Dialog가 열려 있으면 원본 참조를 유지하고 그렇지 않으면 viewport를 벗어날 때 참조를 반환한다. 소비자 없는 미완료 요청은 중단하고 완성된 원본만 최대 2분 유지한다. 저장 용량 64 MiB/16항목은 미완료 예약도 포함한다. `invalidateAuthRefreshSession`은 비밀 값이 없는 auth epoch 알림으로 이미지 요청·object URL도 폐기하며 정상 access-token 갱신은 epoch를 바꾸지 않는다. session 삭제 성공은 해당 세션의 모든 원본 자원을 폐기한다.
