@@ -6,6 +6,7 @@ import {
   type WebSocketSubscription,
 } from './websocket';
 import type { ChatMessage } from './chatSessions';
+import { parseChatImages } from './chatImages';
 import type { NodeCountResponse, NodeCpuUsageResponse } from './nodeMonitoring';
 import type { DohyenDerivedOutputState } from './resultDerivedOutputs';
 import type {
@@ -397,6 +398,7 @@ function parseChatMessagesData(value: unknown): ChatMessagesEventData {
         `data.items[${index}].status`,
       ),
       createdAt: requireTimestamp(message.createdAt, `data.items[${index}].createdAt`),
+      ...(message.images === undefined ? {} : { images: parseChatImages(message.images, `data.items[${index}].images`) }),
     };
   });
 

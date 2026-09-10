@@ -376,3 +376,9 @@ Frontend browser storage에는 관계형 FK가 없다. 논리 관계만 다음�
 - storage key를 바꾸면 legacy read/cleanup 정책과 만료 동작을 문서화한다.
 - PFM backend table/schema 변경은 이 저장소에서 migration을 만들지 않고, 대응 DTO/API 문서만 갱신한다.
 - IndexedDB, Service Worker cache, browser cookie를 새 영속 경계로 도입하면 이 문서에 owner, schema, TTL, 삭제, 민감정보 정책을 추가한다.
+
+## 채팅 이미지 클라이언트 저장 경계 (2026-09-10)
+
+FE는 원본 파일이나 base64를 browser DB/localStorage/sessionStorage에 저장하지 않는다. 서버 message metadata의 `images`는 API/WS 원본 상태이며 원본 Blob/object URL만 탭 메모리의 최대 64 MiB/16항목 캐시에 둔다. 유휴 2분·용량 회수·로그아웃/로그인 교체·세션 삭제로 폐기한다. 서버 이미지 테이블과 파일 lifecycle의 소유자는 PFM API이며 프런트는 migration이나 storage key를 다루지 않는다.
+
+표시 중인 채팅 원본은 60초마다 인증 HEAD 요청으로 접근 권한과 메타데이터를 다시 확인한다. 유휴 캐시 재사용과 백그라운드 탭 복귀 시에도 만료된 권한을 확인한다. HEAD는 이미지 바이트를 재전송하지 않으며 실패 시 Blob URL과 표시 참조를 폐기한다.

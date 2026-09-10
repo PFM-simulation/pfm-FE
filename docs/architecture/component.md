@@ -444,3 +444,7 @@ Profile 분석 도구는 별도의 line mode toggle을 두지 않고 Profile tab
 - API DTO 변경: `lib/api/*`, [API 명세](../api/specification.md)
 - persisted state 변경: migration/version, [DB/저장소 문서](../database/schema.md)
 - 외부 연동 변경: [architecture.md](architecture.md), timeout/retry/error mapping 문서
+
+## 채팅 자산 이미지 표시 (2026-09-10)
+
+`ChatOriginalImage`는 원본 표시·확대 Dialog·다운로드 UI를 소유하며 endpoint나 token을 다루지 않는다. `useChatImage`는 viewport 관찰, 자원 참조 수명, 늦은 완료 무시를 담당한다. `lib/chatImageCache.ts`가 동일 원본을 최대 64 MiB/16항목·유휴 2분 동안 공유하고 `lib/api/chatImages.ts`가 DTO/인증 전송을 담당한다. 일반/플로팅 채팅의 공통 `ChatPanel`에서 사용하므로 두 표면의 표시 계약은 같다. 기존 Markdown data PNG와 새 asset 원본은 서로 변환하지 않는다.

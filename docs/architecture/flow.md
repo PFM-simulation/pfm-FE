@@ -622,3 +622,12 @@ Desktop popup이 열린 상태에서 Mobile로 전환하면 기존 popup의 visi
 - stale async response는 selection/generation ID가 다르면 폐기한다.
 - terminal backend status는 늦은 snapshot으로 non-terminal로 되돌리지 않는다.
 - 외부 계약이 없는 기능은 TODO/mock 경계를 표시하고 실제 성공처럼 문서화하지 않는다.
+
+## 채팅 원본 이미지 표시 흐름 (2026-09-10)
+
+1. 기존 메시지 POST를 수락한 뒤 GET 또는 WS snapshot의 `images`를 같은 parser로 확인한다.
+2. Message view model에 metadata를 보존하고 본문 없이 이미지만 있어도 assistant 응답으로 판정한다.
+3. 이미지 영역이 화면에 가까워지면 기존 authFetch로 configured API origin의 UUID 고정 원본 경로를 읽는다.
+4. MIME와 정확한 크기를 확인한 동일 Blob/object URL을 말풍선·확대 Dialog·원본 다운로드에서 재사용한다.
+5. 실패하면 대체 문구와 수동 다시 불러오기를 표시한다. 다른 사용자/다른 origin URL로 fallback하지 않는다.
+6. 참조·deadline·메모리 한도에 따라 요청을 취소하거나 유휴 원본을 폐기한다. 로그아웃/로그인 교체/세션 삭제는 즉시 폐기하며 늦은 응답이 다시 캐시에 들어오지 못한다.

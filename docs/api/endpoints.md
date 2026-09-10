@@ -30,7 +30,7 @@
 
 ## 현재 frontend 런타임이 호출하는 PFM upstream endpoint
 
-아래 HTTP URL은 browser에서 same-origin `/api/v1/*`로 보이지만 계약 owner는 PFM API 서버다. WebSocket URL은 Next.js proxy를 통과하지 않고 configured PFM API origin에 직접 연결한다. 전체 upstream 계약은 [외부 API 서버 명세](../../.codex/ref_docs/specification.md)를 참고한다.
+채팅 원본 이미지는 configured API origin에 직접 GET한다. 나머지 아래 HTTP URL은 browser에서 same-origin `/api/v1/*`로 보이지만 계약 owner는 PFM API 서버다. WebSocket URL은 Next.js proxy를 통과하지 않고 configured PFM API origin에 직접 연결한다. 전체 upstream 계약은 [외부 API 서버 명세](../../.codex/ref_docs/specification.md)를 참고한다.
 
 ### 계정과 인증
 
@@ -57,6 +57,7 @@
 | PATCH | `/api/v1/chat-sessions/{sessionId}` | PFM auth | Chat session title 수정 |
 | DELETE | `/api/v1/chat-sessions/{sessionId}` | PFM auth | `deletionType=soft|hard`에 따른 Session 표시 삭제 또는 영구 삭제 |
 | GET | `/api/v1/chat-sessions/{sessionId}/messages` | PFM auth | 메시지 목록 |
+| GET | `/api/v1/chat-images/{assetId}/content` | PFM auth | 설정된 API origin에서 인증된 원본 이미지 직접 조회 |
 | POST | `/api/v1/chat-sessions/{sessionId}/messages` | PFM auth | `pending` 메시지 수락(`202`), Worker 결과는 message event WebSocket으로 수신 |
 | PUT | `/api/v1/chat-sessions/{sessionId}/messages/{messageId}/feedback` | PFM auth | Assistant message 평가 저장 |
 | WS | `/api/v1/chat-sessions/{sessionId}/events/ws` | PFM WS auth | 전체 message `snapshot|updated`와 heartbeat/error 수신 |
