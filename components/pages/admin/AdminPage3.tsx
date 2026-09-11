@@ -76,6 +76,7 @@ import {
 import { AdminPage } from '@/components/pages/admin/AdminPage';
 import { AdminPage2 } from '@/components/pages/admin/AdminPage2';
 import { AdminCmsAssetsPanel } from '@/components/pages/admin/AdminCmsAssetsPanel';
+import { AdminPublicationPopupsPanel } from '@/components/pages/admin/AdminPublicationPopupsPanel';
 import { FeedbackSheetPage } from '@/components/pages/simulation/feedback/FeedbackSheetPage';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { useAuthSession } from '@/components/providers/AuthSessionProvider';
@@ -683,6 +684,7 @@ export function AdminPage3() {
   const isCmsTab =
     activeTab === 'cms-posts'
     || activeTab === 'cms-content'
+    || activeTab === 'publication-popups'
     || activeTab === 'cms-assets'
     || activeTab === 'feedback-sheets';
   const handleRefreshResults = useCallback(() => {
@@ -788,13 +790,16 @@ export function AdminPage3() {
         onValueChange={(value) => replaceQuery({ tab: value, page: 1 })}
         className="space-y-4"
       >
-        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 xl:grid-cols-8">
+        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 lg:h-auto xl:h-10 xl:grid-cols-9">
           <TabsTrigger value="overview">{t('admin.tabs.system')}</TabsTrigger>
           <TabsTrigger value="account-requests">{t('admin.tabs.requests')}</TabsTrigger>
           <TabsTrigger value="users">{t('admin.tabs.users')}</TabsTrigger>
           <TabsTrigger value="simulations">{t('admin.tabs.simulations')}</TabsTrigger>
           <TabsTrigger value="cms-posts">{t('admin.tabs.cmsPosts')}</TabsTrigger>
           <TabsTrigger value="cms-content">{t('admin.tabs.cmsContent')}</TabsTrigger>
+          <TabsTrigger value="publication-popups" className="hidden lg:inline-flex">
+            {t('admin.tabs.publicationPopups')}
+          </TabsTrigger>
           <TabsTrigger value="cms-assets">{t('admin.tabs.cmsAssets')}</TabsTrigger>
           <TabsTrigger value="feedback-sheets">{t('admin.tabs.feedbackSheets')}</TabsTrigger>
         </TabsList>
@@ -1035,6 +1040,10 @@ export function AdminPage3() {
           <AdminPage2
             embedded
           />
+        </TabsContent>
+
+        <TabsContent value="publication-popups" className="space-y-4">
+          <AdminPublicationPopupsPanel />
         </TabsContent>
 
         <TabsContent value="cms-assets" className="space-y-4">

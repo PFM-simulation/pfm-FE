@@ -943,6 +943,13 @@ browser vtk.js만 사용한다.
 - 두 번째 pass도 불완전하면 `CMS_PAGINATION_INCOMPLETE`, status `502`, `details.retryable=false`를 반환하며 수집한 부분 배열은 버린다. 화면의 명시적 재조회가 새 pass를 시작한다.
 - Abort, network와 upstream API 오류는 consistency mismatch로 바꾸거나 내부 재순회하지 않고 원본 그대로 전달한다.
 
+#### 데스크톱 홈 논문 팝업 mapping
+
+- `HomePublicationPopup`은 1024px 이상에서만 `collectAllCmsRecords('popups', { active: true })`를 호출한다. 모바일/태블릿에서는 popup query를 enable하지 않는다.
+- `lib/cmsPublicationPopups.ts`는 `title`, `image_asset_id` 또는 legacy `image_url`, HTTP(S) `link_url`, `is_active=true`가 모두 유효한 record만 public View Model로 변환하고 생성 시각·ID 역순의 최신 한 건을 선택한다.
+- 관리자 PDF 선택은 새 backend 필드를 만들지 않는다. `lib/pdfFirstPageImage.ts`가 browser에서 page 1을 JPEG로 변환하고 `uploadCmsAsset`이 생성 JPEG만 `/api/v1/admin/cms/assets/uploads`에 전송한다. 반환된 `assetId`는 기존 `popups.image_asset_id`로, 사용자가 입력한 destination은 기존 `popups.link_url`로 저장한다.
+- PDF 원본 bytes, 파일명과 전체 문서는 CMS asset 또는 popup request body에 포함하지 않는다.
+
 ### Feedback 전체 목록 수집 adapter
 
 `lib/api/feedbackForms.ts`의 전체 form/row collector는 각 응답을 런타임에서 검증한 완전한 snapshot만 게시한다.

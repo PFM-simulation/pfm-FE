@@ -10,6 +10,7 @@ import { ResearchHighlightsSlider } from '@/components/public-site/ResearchHighl
 import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
 import { CmsImage } from '@/components/cms/CmsImage';
+import { HomePublicationPopup } from '@/components/pages/public/HomePublicationPopup';
 import { usePrefersReducedMotion } from '@/hooks/use-prefers-reduced-motion';
 import { useCmsPageContentQuery, useCmsRecordsQuery } from '@/hooks/useCmsQueries';
 import {
@@ -216,6 +217,8 @@ export function HomePage() {
 
   return (
     <div className="w-full">
+      <HomePublicationPopup />
+
       {/* Hero Section */}
       <section className="relative h-[90svh] flex items-center justify-center overflow-hidden [@media(max-height:500px)_and_(orientation:landscape)]:h-[calc(100svh-4rem)] [@media(max-height:500px)_and_(orientation:landscape)]:min-h-[19rem]">
         <div className="absolute inset-0 z-0 select-none">

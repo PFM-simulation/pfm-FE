@@ -114,11 +114,11 @@
 | `components/providers/` | 전역 provider | `LanguageProvider.tsx` |
 | `components/public-site/` | 공개 페이지 재사용 표현과 People category mapping | carousel, slider, `MemberDetailModal.tsx`, `peopleCategories.ts`, animation |
 | `components/cms/` | CMS asset 표현 | `CmsImage.tsx` |
-| `components/pages/public/` | 공개 route 화면과 교수 profile 표현, 경력을 제외하는 명예교수 wrapper | Home, People, `ProfessorProfile.tsx`, `EmeritusProfessorProfile.tsx`, Research, Contact |
+| `components/pages/public/` | 공개 route 화면, 데스크톱 홈 논문 팝업과 교수 profile 표현, 경력을 제외하는 명예교수 wrapper | Home, `HomePublicationPopup.tsx`, `homePublicationPopupStorage.ts`, People, `ProfessorProfile.tsx`, `EmeritusProfessorProfile.tsx`, Research, Contact |
 | `components/pages/board/` | CMS board 목록/상세/편집과 guard | Notice, Gallery, `CmsAdminRouteGuard.tsx` |
-| `components/pages/cms/` | CMS page/record/asset 편집기와 asset 삭제 lifecycle | edit forms, `FacultyProfileEditor.tsx`, `EmeritusFacultyProfileEditor.tsx`, `EditEmeritusProfessorPage.tsx`, asset picker/browser, `useCmsAssetDelete.ts` |
+| `components/pages/cms/` | CMS page/record/asset 편집기, browser PDF 첫 페이지 변환을 사용하는 논문 팝업 편집기와 asset 삭제 lifecycle | edit forms, `EditPopupPage.tsx`, `FacultyProfileEditor.tsx`, `EmeritusFacultyProfileEditor.tsx`, `EditEmeritusProfessorPage.tsx`, asset picker/browser, `useCmsAssetDelete.ts` |
 | `components/pages/auth/` | PFM 로그인 화면과 이메일 인증 lifecycle | `LoginPage.tsx`, `useEmailVerificationFlow.ts` |
-| `components/pages/admin/` | 통합 admin page와 panel, resource mutation lifecycle | `AdminPage3.tsx`, Result metadata/direct VTK panel, URL state, `useAdminInputPreview.ts`, `useAdminSimulationEvents.ts`, `useAdminResultMaterializationRecovery.ts`, `useCmsRecordDelete.ts` |
+| `components/pages/admin/` | 통합 admin page와 panel, 최상위 논문 팝업 관리, resource mutation lifecycle | `AdminPage3.tsx`, `AdminPublicationPopupsPanel.tsx`, Result metadata/direct VTK panel, URL state, `useAdminInputPreview.ts`, `useAdminSimulationEvents.ts`, `useAdminResultMaterializationRecovery.ts`, `useCmsRecordDelete.ts` |
 | `components/node-monitoring/` | Lab node 상태 표현 | monitoring panel/query panel |
 | `components/pages/simulation/` | simulation route-level 화면과 workbench feature 상태 조정 | `Simulation2Page.tsx`, `simulation2/chatMessageState.ts`, `simulation2/useChatMessageOperations.ts`, `simulation2/useHistoricalJobInputSelection.ts`, experiment dashboard data hook, feedback |
 | `components/simulation/` | simulation 기능이 공유하는 표시 경계 | `InputFileCodeViewer.tsx`, `InputFileSyntaxHighlight.tsx` |
@@ -226,6 +226,8 @@
 | `lib/api/chatSessions.ts` | chat session/message/feedback adapter |
 | `lib/api/cms.ts` | public/admin CMS page, record, asset adapter |
 | `lib/api/cmsStableTraversal.ts` | CMS 전체 목록의 page shape/unique ID 검증, first-page confirmation과 제한된 consistency 재순회 |
+| `lib/cmsPublicationPopups.ts` | generic `popups` CMS record를 데스크톱 홈 표시용 image/link View Model로 변환하고 HTTP(S) 링크를 검증 |
+| `lib/pdfFirstPageImage.ts` | 선택한 PDF page 1을 browser canvas에서 최대 1200×1697px JPEG로 변환하며 PDF 원본을 서버에 전달하지 않는 PDF.js adapter |
 | `lib/api/feedbackForms.ts` | feedback form/column/row adapter |
 | `lib/api/jobs.ts` | 수동 title/서버 제목 생성 `autoSubmit` Job submit, read/cancel/events와 Job log REST bootstrap/recovery adapter |
 | `lib/api/simulations.ts` | simulation/template/dictionary/TDB adapter |

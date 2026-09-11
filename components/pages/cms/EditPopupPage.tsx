@@ -1,187 +1,217 @@
 'use client';
 
-import React, { useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ExternalLink, FileText, Loader2 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+
+import { CmsImage } from '@/components/cms/CmsImage';
+import { CmsDraftConflictAlert } from '@/components/pages/cms/CmsDraftConflictAlert';
+import { CmsEditorLoadError } from '@/components/pages/cms/CmsEditorLoadError';
+import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { createCmsRecord, updateCmsRecord } from '@/lib/api/cms';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Label as CheckboxLabel } from '@/components/ui/label';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { TiptapEditor } from '@/components/ui/tiptap-editor';
-import type { TiptapAssetRequestKind, TiptapAssetRequestOptions } from '@/components/ui/tiptap-editor';
-import type { Editor } from '@tiptap/react';
-import { CmsImage } from '@/components/cms/CmsImage';
-import { CmsAssetPickerDialog } from '@/components/pages/cms/CmsAssetPickerDialog';
-import type { CmsAssetDto } from '@/lib/api/cms';
-import {
-  getCmsMediaUrl,
-  getErrorMessage,
-  resolveCmsAssetContentUrl,
-  resolveCmsHtmlAssetUrls,
-  stripUnsafeCmsHtmlImages,
-} from '@/lib/cmsUtils';
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { invalidateCmsRecordFamily, useCmsRecordQuery } from '@/hooks/useCmsQueries';
 import { useServerDraftReconciliation } from '@/hooks/useServerDraftReconciliation';
-import { CmsDraftConflictAlert } from '@/components/pages/cms/CmsDraftConflictAlert';
-import { CmsEditorLoadError } from '@/components/pages/cms/CmsEditorLoadError';
+import { createCmsRecord, updateCmsRecord, uploadCmsAsset } from '@/lib/api/cms';
+import {
+  type CmsPublicationPopupData,
+  normalizeCmsPopupLinkUrl,
+} from '@/lib/cmsPublicationPopups';
+import { getCmsMediaUrl, getErrorMessage, parseCmsAssetId } from '@/lib/cmsUtils';
+import { createPdfFirstPageImage } from '@/lib/pdfFirstPageImage';
 
 interface EditPopupPageProps {
   popupId?: number;
   onBack: () => void;
 }
 
-interface PopupRecord {
+interface PopupFormData {
   title: string;
-  content: string;
-  link_url: string;
-  is_active: boolean;
-  image_url?: string | null;
-  image_asset_id?: number | string | null;
+  linkUrl: string;
+  isActive: boolean;
 }
 
-export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
-  const queryClient = useQueryClient();
-  const popupQuery = useCmsRecordQuery<PopupRecord>('popups', popupId, !!popupId);
-  const [formData, setFormData] = useState({
-    title: '',
-    content: '',
-    link_url: '',
-    is_active: false
-  });
-  const [newImageAsset, setNewImageAsset] = useState<CmsAssetDto | null>(null);
-  const [existingImageUrl, setExistingImageUrl] = useState('');
+interface PreparedPopupPreview {
+  imageFile: File;
+  objectUrl: string;
+  sourcePdfName: string;
+}
 
-  const [loading, setLoading] = useState(false);
+interface PopupEditorDraft {
+  formData: PopupFormData;
+  existingImageAssetId: number | null;
+  existingImageUrl: string;
+  preparedImageFileName: string | null;
+}
+
+const EMPTY_FORM_DATA: PopupFormData = {
+  title: '',
+  linkUrl: '',
+  isActive: false,
+};
+
+/** Converts an uploaded PDF cover and persists only its first-page image reference. */
+export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
+  const { t } = useLanguage();
+  const queryClient = useQueryClient();
+  const popupQuery = useCmsRecordQuery<CmsPublicationPopupData>('popups', popupId, !!popupId);
+  const pdfPreparationGenerationRef = useRef(0);
+  const [formData, setFormData] = useState<PopupFormData>(EMPTY_FORM_DATA);
+  const [existingImageAssetId, setExistingImageAssetId] = useState<number | null>(null);
+  const [existingImageUrl, setExistingImageUrl] = useState('');
+  const [preparedPreview, setPreparedPreview] = useState<PreparedPopupPreview | null>(null);
+  const [isPreparingPdf, setIsPreparingPdf] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
-  const [assetPicker, setAssetPicker] = useState<{
-    target: 'editor' | 'popup-image';
-    editor?: Editor;
-    kind?: TiptapAssetRequestKind;
-    initialFiles?: File[];
-  } | null>(null);
+
+  useEffect(() => {
+    const objectUrl = preparedPreview?.objectUrl;
+    return () => {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [preparedPreview?.objectUrl]);
+
+  useEffect(() => () => {
+    pdfPreparationGenerationRef.current += 1;
+  }, []);
+
+  const draft: PopupEditorDraft = {
+    formData,
+    existingImageAssetId,
+    existingImageUrl,
+    preparedImageFileName: preparedPreview?.imageFile.name ?? null,
+  };
 
   const { hasConflict, reloadServerDraft } = useServerDraftReconciliation({
     scopeKey: `popups:${popupId ?? 'new'}`,
-    snapshot: popupId ? popupQuery.data : null,
-    draft: { formData, newImageAsset, existingImageUrl },
-    toDraft: (data) => data
-      ? {
-          formData: {
-            title: data.title,
-            content: data.content,
-            link_url: data.link_url,
-            is_active: data.is_active,
-          },
-          newImageAsset: null,
-          existingImageUrl: getCmsMediaUrl(data, 'image_url', 'image_asset_id'),
-        }
-      : {
-          formData: { title: '', content: '', link_url: '', is_active: false },
-          newImageAsset: null,
-          existingImageUrl: '',
-        },
+    snapshot: popupId ? popupQuery.data : undefined,
+    draft,
+    toDraft: (data): PopupEditorDraft => ({
+      formData: {
+        title: typeof data.title === 'string' ? data.title : '',
+        linkUrl: typeof data.link_url === 'string' ? data.link_url : '',
+        isActive: data.is_active === true,
+      },
+      existingImageAssetId: parseCmsAssetId(data.image_asset_id),
+      existingImageUrl: getCmsMediaUrl(data, 'image_url', 'image_asset_id'),
+      preparedImageFileName: null,
+    }),
     applyDraft: (nextDraft) => {
       setFormData(nextDraft.formData);
-      setNewImageAsset(nextDraft.newImageAsset);
+      setExistingImageAssetId(nextDraft.existingImageAssetId);
       setExistingImageUrl(nextDraft.existingImageUrl);
+      setPreparedPreview(null);
     },
   });
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
+  const handlePdfSelection = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const pdfFile = event.target.files?.[0];
+    event.target.value = '';
+    if (!pdfFile) return;
+
+    const generation = pdfPreparationGenerationRef.current + 1;
+    pdfPreparationGenerationRef.current = generation;
+    setIsPreparingPdf(true);
+    setMessage('');
+
+    try {
+      const imageFile = await createPdfFirstPageImage(pdfFile);
+      if (pdfPreparationGenerationRef.current !== generation) return;
+
+      setPreparedPreview({
+        imageFile,
+        objectUrl: URL.createObjectURL(imageFile),
+        sourcePdfName: pdfFile.name,
+      });
+      setMessage(t('admin.cms.popups.pdfPrepared'));
+    } catch (error: unknown) {
+      if (pdfPreparationGenerationRef.current === generation) {
+        setMessage(getErrorMessage(error, t('admin.cms.popups.pdfPrepareError')));
+      }
+    } finally {
+      if (pdfPreparationGenerationRef.current === generation) {
+        setIsPreparingPdf(false);
+      }
+    }
   };
 
-  const handleAssetRequest = useCallback((
-    editor: Editor,
-    kind: TiptapAssetRequestKind,
-    options?: TiptapAssetRequestOptions,
-  ) => {
-    setAssetPicker({ target: 'editor', editor, kind, initialFiles: options?.files });
-  }, []);
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (isPreparingPdf || isSaving) return;
 
-  const handleSelectCmsAsset = useCallback((asset: CmsAssetDto) => {
-    if (!assetPicker) return;
-    const assetUrl = asset.contentPath || resolveCmsAssetContentUrl(asset.assetId);
-
-    if (assetPicker.target === 'popup-image') {
-      setNewImageAsset(asset);
-      setMessage('팝업 CMS 이미지가 선택되었습니다.');
+    const title = formData.title.trim();
+    const linkUrl = normalizeCmsPopupLinkUrl(formData.linkUrl);
+    if (!title) {
+      setMessage(t('admin.cms.popups.titleRequired'));
+      return;
+    }
+    if (!linkUrl) {
+      setMessage(t('admin.cms.popups.linkRequired'));
+      return;
+    }
+    if (!preparedPreview && !existingImageAssetId) {
+      setMessage(t('admin.cms.popups.pdfRequired'));
       return;
     }
 
-    if (!assetPicker.editor) return;
-    if (assetPicker.kind === 'image') {
-      assetPicker.editor.chain().focus().setImage({
-        src: assetUrl,
-        alt: asset.fileName,
-        title: asset.fileName,
-      }).run();
-      setMessage('CMS 이미지가 본문에 추가되었습니다.');
-      return;
-    }
-
-    assetPicker.editor
-      .chain()
-      .focus()
-      .insertContent({
-        type: 'paragraph',
-        content: [
-          {
-            type: 'text',
-            text: `Attachment: ${asset.fileName}`,
-            marks: [{ type: 'link', attrs: { href: assetUrl } }],
-          },
-        ],
-      })
-      .run();
-    setMessage('CMS 첨부파일이 본문에 추가되었습니다.');
-  }, [assetPicker]);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
+    setIsSaving(true);
     setMessage('');
-    try {
-      const imageData = newImageAsset
-        ? {
-            image_asset_id: newImageAsset.assetId,
-          }
-        : {};
+    let saveSucceeded = false;
 
-      const finalData = {
-        ...formData,
-        ...imageData,
-        content: stripUnsafeCmsHtmlImages(formData.content),
+    try {
+      let imageAssetId = existingImageAssetId;
+      if (preparedPreview) {
+        const uploadedPreview = await uploadCmsAsset(preparedPreview.imageFile, {
+          sourceRelativePath: `popup-previews/${preparedPreview.imageFile.name}`,
+          contentType: preparedPreview.imageFile.type,
+        });
+        imageAssetId = uploadedPreview.assetId;
+      }
+
+      if (!imageAssetId) {
+        throw new Error(t('admin.cms.popups.pdfRequired'));
+      }
+
+      const requestData: CmsPublicationPopupData = {
+        title,
+        link_url: linkUrl,
+        image_asset_id: imageAssetId,
+        is_active: formData.isActive,
       };
 
       if (popupId) {
-        await updateCmsRecord<PopupRecord>('popups', popupId, finalData);
-        setMessage('팝업이 성공적으로 수정되었습니다.');
+        await updateCmsRecord<CmsPublicationPopupData>('popups', popupId, requestData);
+        setMessage(t('admin.cms.popups.updateSuccess'));
       } else {
-        await createCmsRecord<PopupRecord>('popups', finalData);
-        setMessage('새 팝업이 성공적으로 추가되었습니다.');
+        await createCmsRecord<CmsPublicationPopupData>('popups', requestData);
+        setMessage(t('admin.cms.popups.createSuccess'));
       }
+
       await invalidateCmsRecordFamily(queryClient, 'popups');
-      setTimeout(onBack, 1000);
+      saveSucceeded = true;
+      window.setTimeout(onBack, 1000);
     } catch (error: unknown) {
-      setMessage(`오류 발생: ${getErrorMessage(error)}`);
+      setMessage(getErrorMessage(error));
     } finally {
-      setLoading(false);
+      if (!saveSucceeded) setIsSaving(false);
     }
   };
 
-  if (loading || popupQuery.isLoading) return <p className="text-center p-8">Loading...</p>;
+  if (popupQuery.isLoading) {
+    return <p className="p-8 text-center">{t('common.loading')}</p>;
+  }
 
   if (popupId && popupQuery.isError) {
     return (
@@ -193,107 +223,162 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
     );
   }
 
-  const popupPreviewImageUrl = newImageAsset
-    ? resolveCmsAssetContentUrl(newImageAsset.assetId)
-    : existingImageUrl;
+  const previewImageUrl = preparedPreview?.objectUrl || existingImageUrl;
+  const normalizedPreviewLinkUrl = normalizeCmsPopupLinkUrl(formData.linkUrl);
 
   return (
-    <>
+    <div className="hidden lg:block">
       <Card>
         <CardHeader>
-          <CardTitle>{popupId ? '팝업 수정' : '새 팝업 추가'}</CardTitle>
-          <CardDescription>팝업 내용을 입력하세요. &apos;Active&apos;로 체크된 팝업만 홈페이지에 표시됩니다.</CardDescription>
+          <CardTitle>
+            {popupId ? t('admin.cms.popups.editTitle') : t('admin.cms.popups.createTitle')}
+          </CardTitle>
+          <CardDescription>{t('admin.cms.popups.editorDescription')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <CmsDraftConflictAlert hasConflict={hasConflict} onReload={reloadServerDraft} />
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <Label>Title (필수)</Label>
-              <Input name="title" value={formData.title} onChange={handleChange} required />
-            </div>
 
+          <form onSubmit={handleSubmit} className="space-y-5">
             <div className="space-y-2">
-              <Label>Content (내용 및 이미지)</Label>
-              <TiptapEditor
-                value={formData.content || ''}
-                onChange={(content) => setFormData(prev => ({ ...prev, content }))}
-                onAssetRequest={handleAssetRequest}
+              <Label htmlFor="popup-title">{t('admin.cms.popups.titleLabel')}</Label>
+              <Input
+                id="popup-title"
+                value={formData.title}
+                onChange={(event) => setFormData(previous => ({
+                  ...previous,
+                  title: event.target.value,
+                }))}
+                required
               />
             </div>
 
             <div className="space-y-2">
-              <Label>Link URL (클릭 시 이동할 주소)</Label>
-              <Input name="link_url" value={formData.link_url || ''} onChange={handleChange} placeholder="https://..." />
+              <Label htmlFor="popup-link-url">{t('admin.cms.popups.linkLabel')}</Label>
+              <Input
+                id="popup-link-url"
+                type="url"
+                value={formData.linkUrl}
+                onChange={(event) => setFormData(previous => ({
+                  ...previous,
+                  linkUrl: event.target.value,
+                }))}
+                placeholder="https://..."
+                required
+              />
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="popup-image-input">Popup Image</Label>
-              {popupPreviewImageUrl && (
-                <CmsImage
-                  src={popupPreviewImageUrl}
-                  alt={formData.title || 'Popup image'}
-                  className="max-h-48 w-auto rounded-md border object-contain"
-                />
+            <div className="space-y-3 rounded-md border p-4">
+              <div className="space-y-1">
+                <Label htmlFor="popup-pdf">{t('admin.cms.popups.pdfLabel')}</Label>
+                <p className="text-sm text-muted-foreground">{t('admin.cms.popups.pdfHelp')}</p>
+              </div>
+              <Input
+                id="popup-pdf"
+                type="file"
+                accept=".pdf,application/pdf"
+                disabled={isPreparingPdf || isSaving}
+                onChange={(event) => { void handlePdfSelection(event); }}
+              />
+
+              {isPreparingPdf && (
+                <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  {t('admin.cms.popups.preparingPdf')}
+                </p>
               )}
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setAssetPicker({ target: 'popup-image' })}
-              >
-                CMS 이미지 선택
-              </Button>
-              {newImageAsset && <p className="text-xs text-muted-foreground">선택됨: {newImageAsset.fileName} (Asset #{newImageAsset.assetId})</p>}
+
+              {preparedPreview && (
+                <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <FileText className="h-4 w-4" aria-hidden="true" />
+                  {preparedPreview.sourcePdfName}
+                </p>
+              )}
+
+              {previewImageUrl && (
+                <div className="flex justify-center rounded-md border bg-muted/20 p-3">
+                  <CmsImage
+                    src={previewImageUrl}
+                    alt={`${formData.title || t('admin.cms.popups.untitled')} ${t('home.publicationPopup.firstPage')}`}
+                    width={1200}
+                    height={1697}
+                    className="max-h-[560px] w-auto max-w-full object-contain"
+                  />
+                </div>
+              )}
             </div>
 
             <div className="flex items-center space-x-2 pt-2">
-              <Checkbox id="is_active" checked={formData.is_active} onCheckedChange={(checked) => setFormData(prev => ({ ...prev, is_active: !!checked }))} />
-              <CheckboxLabel htmlFor="is_active">이 팝업을 홈페이지에 표시 (Active)</CheckboxLabel>
+              <Checkbox
+                id="popup-is-active"
+                checked={formData.isActive}
+                onCheckedChange={(checked) => setFormData(previous => ({
+                  ...previous,
+                  isActive: checked === true,
+                }))}
+              />
+              <Label htmlFor="popup-is-active">{t('admin.cms.popups.activeLabel')}</Label>
             </div>
 
-            <div className="flex justify-end gap-2 pt-4 border-t">
-              <Button type="button" variant="outline" onClick={onBack}>목록으로</Button>
-              <Button type="button" variant="secondary" onClick={() => setIsPreviewOpen(true)}>미리보기</Button>
-              <Button type="submit" disabled={loading}>{loading ? '저장 중...' : '저장'}</Button>
+            <div className="flex justify-end gap-2 border-t pt-4">
+              <Button type="button" variant="outline" onClick={onBack}>
+                {t('admin.cms.action.backToList')}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={!previewImageUrl || !normalizedPreviewLinkUrl}
+                onClick={() => setIsPreviewOpen(true)}
+              >
+                {t('admin.cms.popups.preview')}
+              </Button>
+              <Button type="submit" disabled={isPreparingPdf || isSaving}>
+                {isSaving ? t('admin.cms.action.saving') : t('admin.cms.action.save')}
+              </Button>
             </div>
-            {message && <p className="text-sm text-center pt-2">{message}</p>}
+
+            {message && <p className="text-center text-sm" role="status">{message}</p>}
           </form>
         </CardContent>
       </Card>
 
       <Dialog open={isPreviewOpen} onOpenChange={setIsPreviewOpen}>
-        <DialogContent className="w-auto max-w-[90vw] sm:max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>{formData.title || '제목 없음'}</DialogTitle>
+        <DialogContent className="hidden max-h-[92vh] w-[min(82vw,720px)] max-w-none grid-rows-[auto_minmax(0,1fr)_auto] gap-3 overflow-hidden p-5 lg:grid">
+          <DialogHeader className="pr-8">
+            <DialogTitle>{formData.title || t('admin.cms.popups.untitled')}</DialogTitle>
+            <DialogDescription>{t('admin.cms.popups.previewDescription')}</DialogDescription>
           </DialogHeader>
 
-          <div className="py-4 prose prose-sm dark:prose-invert max-w-none">
-            {popupPreviewImageUrl && (
+          {previewImageUrl && normalizedPreviewLinkUrl && (
+            <a
+              href={normalizedPreviewLinkUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex min-h-0 items-center justify-center overflow-hidden rounded-md border bg-white"
+            >
               <CmsImage
-                src={popupPreviewImageUrl}
-                alt={formData.title || 'Popup image'}
-                className="mb-4 max-h-64 w-full rounded-md object-cover"
+                src={previewImageUrl}
+                alt={`${formData.title || t('admin.cms.popups.untitled')} ${t('home.publicationPopup.firstPage')}`}
+                width={1200}
+                height={1697}
+                className="max-h-[68vh] w-auto max-w-full object-contain"
               />
-            )}
-            <div dangerouslySetInnerHTML={{ __html: resolveCmsHtmlAssetUrls(formData.content) }} />
-          </div>
+            </a>
+          )}
 
-          <DialogFooter className="sm:justify-between gap-2">
-            <Button type="button" variant="ghost" onClick={() => setIsPreviewOpen(false)}>
-              오늘 하루 보지 않기
-            </Button>
-            <Button type="button" onClick={() => setIsPreviewOpen(false)} disabled={!formData.link_url}>
-              자세히 보기
+          <DialogFooter>
+            <Button asChild>
+              <a
+                href={normalizedPreviewLinkUrl ?? undefined}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {t('home.publicationPopup.openLink')}
+                <ExternalLink aria-hidden="true" />
+              </a>
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <CmsAssetPickerDialog
-        open={assetPicker !== null}
-        assetKind={assetPicker?.target === 'editor' && assetPicker.kind === 'attachment' ? 'any' : 'image'}
-        initialFiles={assetPicker?.initialFiles}
-        onOpenChange={(open) => !open && setAssetPicker(null)}
-        onSelectAsset={handleSelectCmsAsset}
-      />
-    </>
+    </div>
   );
 }

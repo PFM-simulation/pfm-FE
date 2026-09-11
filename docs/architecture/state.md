@@ -15,6 +15,7 @@ Chat/Parameters에서는 우측 context와 열기 버튼을 숨기며, 실행(`r
 | Tutorial first-visit prompt | `workbenchTutorialPromptStorage`/`WorkbenchHelpMenu` | browser `localStorage` + prompt UI state | 예 | Desktop 최초 안내의 `pending|handled`; tutorial 진행 상태와 사용자/resource 식별자는 저장하지 않음 |
 | Help tutorial practice | `WorkbenchTutorialDialog` | viewport-sized dialog-local mock state | 아니오 | 단계 index, production Workbench tab/Workspace disclosure, mock LLM message, option, 선택 Job Result viewer 진입, timeline, analysis 완료 상태 |
 | Results floating chat first-use guide | `floatingChatFirstUseStorage`/`Simulation2Page` | browser `localStorage` + spotlight UI state | 예 | Results 최초 진입의 `pending|handled`; 실제 플로팅 채팅 버튼을 열면 완료하며 tutorial 안내가 표시되는 동안 대기 |
+| Home publication popup dismissal | `homePublicationPopupStorage`/`HomePublicationPopup` | browser `localStorage` + dialog-local close state | 오늘 날짜까지 | 최신 활성 논문 popup ID와 방문자 로컬 `YYYY-MM-DD`; 일반 닫기는 현재 mount에만 적용 |
 | Floating chat popup size | `useFloatingChatResize` | component state + pointer gesture ref | 아니오 | 기본 440×620px에서 모서리 drag/방향키로 조절한 선호 크기; 닫았다 다시 열어도 유지하며 viewport가 줄면 실제 표시만 제한하고 넓어지면 선호 크기로 복원. 닫기·anchor/viewport 변경·pointer 종료/cancel·capture 상실·blur·unmount는 gesture를 정리 |
 | Workspace overlay disclosure | `PfmWorkbenchLayout` | component state | 아니오 | `closed`, desktop Chat 탭에서 edge hover 자동 열림, 집 아이콘과 Workspace 라벨 버튼으로 수동 고정 열림; 열린 상태는 dim backdrop 표시, 고정 상태만 backdrop pointer 입력으로 닫힘 |
 | Chat / Parameters split ratio | `WorkbenchTabs` | component state | 아니오 | Desktop 통합 작업면에서만 기본 50:50이며 현재 main-stage 폭에 따른 양쪽 최소 폭 안에서 pointer·keyboard 입력으로 조절; Mobile은 독립 탭이므로 분할하지 않음 |
@@ -187,6 +188,7 @@ Terminal status를 관찰한 뒤 늦게 도착한 non-terminal snapshot은 무�
 | Language | `en`, `ko` | `LanguageProvider`; 사이트 전체의 초기값과 Provider 없는 경우의 대체값은 `ko`. 공개 페이지는 `app-language`, IDE는 `pfm-simulation-language` 선택을 복원한다. IDE 값이 없으면 기존 공개 언어로 초기화하고 둘 다 없으면 한국어 유지 |
 | Manual alloy type | `aluminum`, `ndfeb` | simulation adapter |
 | CMS resource | `notices`, `gallery`, `publications`, `projects`, `members`, `alumni`, `popups` | CMS adapter |
+| Public publication popup | `closed`, `visible`, `dismissed-today` | `HomePublicationPopup`; 1024px 이상에서만 active popup snapshot을 읽고 최신 valid record 하나를 표시 |
 | Member 표시 직책 카테고리 | `Emeritus Professor`, `Research Professor`, `Postdoctoral Researcher`, `Ph.D. Student`, `M.S. Student`, `Undergraduate Student` | `EditMemberPage`/`MembersPage`가 소유하는 frontend-only 분류. Backend CMS의 `position`은 free-form string |
 | Sidebar Simulation status filter | `all`, `draft`, `ready`, `queued`, `running`, `completed`, `failed` | `SimulationTreeSidebar`; `all`은 API query를 생략하는 UI-only 값 |
 | VTK renderer preference | `auto`, `webgl`, `webgpu` | browser-local setting. 지원되지 않는 명시 backend는 사용 가능한 backend로 fallback |
@@ -398,6 +400,8 @@ Node monitoring query는 count/CPU HTTP bootstrap과 수동 refresh를 유지하
 Stream 오류는 마지막 성공 data와 분리해 표시하며 connection open에서 transport 오류를 정리한다.
 
 Admin CMS 목록은 `data === undefined`와 성공 snapshot 유무를 기준으로 초기 오류, 빈 목록, 기존 snapshot을 유지한 재조회 오류를 구분한다. CMS record/asset 전체 목록은 100-page safety cap 안에서 page metadata, exact item 수와 safe-integer unique ID를 확인하고 첫 page confirmation까지 같은 snapshot인 경우에만 query data로 게시한다. Consistency mismatch는 한 번 재순회하며 두 번째에도 실패하면 `CMS_PAGINATION_INCOMPLETE`로 전환하고 부분 배열로 기존 snapshot을 덮지 않는다. `useCmsRecordDelete`는 members/alumni/popups resource별 `pendingId`와 오류를 소유하며 pending 동안 편집·추가·중복 삭제를 잠그고 실패한 목록 snapshot을 보존한다. `useCmsAssetDelete`는 확인 dialog의 고정 target과 ref operation ID를 소유하며 실패 시 선택/target을 보존한다.
+
+논문 팝업 편집의 PDF 원본과 browser canvas는 비영속 임시 상태다. 첫 페이지 JPEG 생성이 완료된 뒤 저장할 때만 JPEG file을 CMS asset adapter로 업로드하고 반환된 `assetId`를 popup record에 연결한다. 홈 화면의 `closedPopupId`는 mount-local이며 `dismissed-today`만 versioned localStorage에 남긴다.
 
 `useExperimentDashboardData`는 Experiment의 최상위 Simulation query와 row별 detail, Job, Feedback annotation enrichment를 소유하고 `useExperimentSimulationEvents`는 현재 page의 구독 집합을 소유한다. 최상위 초기 오류와 stale snapshot 재조회 오류를 구분해 후자에서는 마지막 성공 목록을 유지하고, 각 source를 `loading|error|complete`로 표시한다. Job enrichment가 불완전한 row의 outcome은 `unknown`이며 확인된 집계에 포함하지 않는다. Job snapshot이 없거나 active Job이 있는 Simulation은 5초 서버 producer 주기의 event WebSocket으로 exact detail/Job cache를 갱신하고, terminal·page 변경·unmount에서 구독과 해당 stream 오류를 정리한다. Active stream 오류는 마지막 성공 data와 분리된 Job enrichment 오류로 표시한다. 최상위 query에 오류가 없고 모든 enrichment가 `complete`이며 관련 query가 refetch 중이 아닐 때만 CSV를 생성한다. Feedback pagination은 최초 `total`, page/size, exact item 수와 unique resource ID가 모두 일치해야 게시한다. `FEEDBACK_PAGINATION_INCOMPLETE` 뒤에는 `getCompleteCollectionQueryOptions`가 focus/reconnect/remount 자동 순회를 중단하고 화면의 명시적 새로고침만 새 순회를 시작한다. Network/5xx처럼 manual-only code가 아닌 오류는 정상 remount 복구를 유지한다.
 
