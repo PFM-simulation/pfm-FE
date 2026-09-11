@@ -15,6 +15,7 @@ export type AdminTab =
   | 'feedback-sheets'
   | 'cms-posts'
   | 'cms-content'
+  | 'publication-popups'
   | 'cms-assets';
 export type RequestStatusFilter = 'all' | 'pending' | 'approved' | 'rejected';
 export type SimulationStatusFilter =
@@ -55,6 +56,7 @@ export const VALID_ADMIN_TABS = new Set<AdminTab>([
   'feedback-sheets',
   'cms-posts',
   'cms-content',
+  'publication-popups',
   'cms-assets',
 ]);
 

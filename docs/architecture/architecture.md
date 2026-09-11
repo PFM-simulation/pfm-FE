@@ -24,6 +24,7 @@
 | Server state | TanStack Query |
 | Client state | React state, Zustand, `sessionStorage`, `localStorage` |
 | Visualization | vtk.js, Three.js |
+| PDF first-page conversion | PDF.js (`pdfjs-dist`, browser-only) |
 | Motion | Framer Motion, GSAP, Lenis |
 | Local calculation | Python 3, PyCalphad |
 | External AI | Google Gemini (`/api/chat`, 레거시) |
@@ -63,6 +64,7 @@ Browser -> ContactPage -> lib/contactEmailClient -> EmailJS browser SDK
 - `components/simulation/**`, `components/node-monitoring/**`, `components/cms/**`는 도메인별 재사용 UI와 feature orchestration을 담당한다.
 - `hooks/**`와 feature hook은 서버 상태 조회, 비동기 lifecycle, 복잡한 UI 전이를 캡슐화한다.
 - `components/ui/**`는 도메인을 모르는 공통 primitive다.
+- 데스크톱 홈의 논문 팝업은 `HomePublicationPopup`이 공개 `popups` snapshot, 현재 화면의 닫힘 상태와 오늘 하루 숨김 상태를 조합하고, `cmsPublicationPopups.ts`가 generic CMS record를 링크 가능한 이미지 View Model로 좁힌다.
 
 ### API/Application 경계
 
@@ -70,6 +72,7 @@ Browser -> ContactPage -> lib/contactEmailClient -> EmailJS browser SDK
 - `lib/auth.ts`가 로그인/인증 관련 use case와 토큰 lifecycle 진입점을 소유한다.
 - `lib/authRedirect.ts`가 로그인 화면과 보호 route guard가 공유하는 내부 redirect 검증을 소유한다.
 - `lib/api/cmsStableTraversal.ts`는 `cms.ts` 공개 adapter 뒤에서 전체 목록의 runtime page 검증과 consistency-only 재순회를 소유한다.
+- `lib/pdfFirstPageImage.ts`는 관리자 브라우저에서 선택한 PDF의 첫 페이지만 JPEG로 변환한다. PDF 원본은 API 요청에 포함하지 않고 생성된 JPEG만 기존 CMS asset adapter로 전달한다.
 - `lib/apiClient.ts`가 인증 헤더, token refresh, timeout, 오류 정규화, same-origin URL 선택을 공통 처리한다.
 - `lib/api/websocket.ts`가 direct PFM WebSocket URL, access-token query, bounded reconnect와 auth-loss cleanup을 소유하고 `resourceEvents.ts`와 `jobMonitor.ts`가 event DTO/protocol을 검증한다.
 - UI 컴포넌트는 PFM endpoint를 직접 조립하지 않는다.
@@ -203,6 +206,7 @@ delay와 ordered HTTP convergence를 순서대로 await한다.
 
 - 인증 token, chat/parameter draft, 새 빈 chat session one-shot handoff와 불확실한 create marker: 탭 범위 `sessionStorage`
 - VTK renderer·geometry·resolution·cache 설정, 언어와 workbench disclosure preference: `localStorage`
+- 데스크톱 홈 논문 팝업의 오늘 하루 숨김: popup ID 목록과 방문자 로컬 날짜만 `localStorage`
 - VTK XML payload: 메모리 byte-LRU와 IndexedDB persistent cache
 - PFM 도메인 resource: PFM API 서버가 source of truth
 

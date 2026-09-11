@@ -13,11 +13,9 @@ import {
   type EmeritusPageContent,
 } from '@/components/pages/cms/EditEmeritusProfessorPage';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { Badge } from '@/components/ui/badge';
 import { EditPageContentForm } from '@/components/pages/cms/EditPageContentForm';
 import { EditHomePageForm } from '@/components/pages/cms/EditHomePageForm';
 import { EditIntroductionPageForm } from '@/components/pages/cms/EditIntroductionPageForm';
-import { EditPopupPage } from '@/components/pages/cms/EditPopupPage';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import {
   isCmsPageNotFoundError,
@@ -32,11 +30,11 @@ import {
 } from '@/hooks/useCmsQueries';
 import { useCmsRecordDelete } from '@/components/pages/admin/useCmsRecordDelete';
 
-type ContentView = 'members' | 'emeritus' | 'alumni' | 'pages' | 'popups';
+type ContentView = 'members' | 'emeritus' | 'alumni' | 'pages';
 type EditView =
   | { type: 'list' }
   | { type: 'page'; key: string }
-  | { type: 'member' | 'alumni' | 'popup'; id?: number }
+  | { type: 'member' | 'alumni'; id?: number }
   | { type: 'emeritus'; index?: number };
 
 interface ManagedMember {
@@ -54,12 +52,6 @@ interface ManagedAlumni {
 interface ManagedPage {
   page_key: string;
   title?: string | null;
-}
-
-interface ManagedPopup {
-  id: number;
-  title: string;
-  is_active: boolean;
 }
 
 interface AdminPage2Props {
@@ -116,9 +108,6 @@ export function AdminPage2({
     'emeritus', listIsVisible && contentView === 'emeritus',
   );
   const pagesQuery = useCmsPagesQuery(listIsVisible && contentView === 'pages');
-  const popupsQuery = useAllCmsRecordsQuery<ManagedPopup>(
-    'popups', {}, listIsVisible && contentView === 'popups',
-  );
   const members = useMemo(() => [...(membersQuery.data ?? [])]
     .sort((a, b) => (a.display_order ?? 99) - (b.display_order ?? 99)), [membersQuery.data]);
   const alumni = useMemo(() => [...(alumniQuery.data ?? [])]
@@ -133,13 +122,9 @@ export function AdminPage2({
     });
     return items;
   }, []), [pagesQuery.data]);
-  const popups = useMemo(() => [...(popupsQuery.data ?? [])]
-    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()), [popupsQuery.data]);
-
   const membersHaveSnapshot = membersQuery.data !== undefined;
   const alumniHaveSnapshot = alumniQuery.data !== undefined;
   const pagesHaveSnapshot = pagesQuery.data !== undefined;
-  const popupsHaveSnapshot = popupsQuery.data !== undefined;
   const emeritusContent = emeritusQuery.data ?? { profiles: [] };
   const emeritusProfiles = Array.isArray(emeritusContent.profiles)
     ? emeritusContent.profiles
@@ -202,12 +187,6 @@ export function AdminPage2({
     if (!canDeleteRecord('alumni')) return;
     if (!window.confirm(t('admin.cms.alumni.deleteConfirm'))) return;
     await deleteRecord('alumni', id);
-  };
-
-  const handleDeletePopup = async (id: number) => {
-    if (!canDeleteRecord('popups')) return;
-    if (!window.confirm(t('admin.cms.popups.deleteConfirm'))) return;
-    await deleteRecord('popups', id);
   };
 
   const handleBackToList = () => {
@@ -300,14 +279,6 @@ export function AdminPage2({
     );
   }
 
-  if (editView.type === 'popup') {
-    return (
-      <div className={pageClassName}>
-         <EditPopupPage popupId={editView.id} onBack={handleBackToList} />
-      </div>
-    );
-  }
-
   return (
     <div className={listPageClassName}>
       <Card>
@@ -326,7 +297,6 @@ export function AdminPage2({
               || v === 'emeritus'
               || v === 'alumni'
               || v === 'pages'
-              || v === 'popups'
             ) {
               setActionFeedback(null);
               setContentView(v);
@@ -336,7 +306,6 @@ export function AdminPage2({
             <ToggleGroupItem value="emeritus">{t('admin.cms.tabs.emeritus')}</ToggleGroupItem>
             <ToggleGroupItem value="alumni">{t('admin.cms.tabs.alumni')}</ToggleGroupItem>
             <ToggleGroupItem value="pages">{t('admin.cms.tabs.pages')}</ToggleGroupItem>
-            <ToggleGroupItem value="popups">{t('admin.cms.tabs.popups')}</ToggleGroupItem>
           </ToggleGroup>
 
           {actionFeedback && (
@@ -580,38 +549,6 @@ export function AdminPage2({
             </div>
           )}
 
-          {contentView === 'popups' && (
-            <div>
-              <div className="flex justify-between items-center mb-4">
-                <h3 className="text-xl font-bold">Popup Management</h3>
-                <Button onClick={() => setEditView({ type: 'popup' })}>Add New Popup</Button>
-              </div>
-              <div className="space-y-2">
-                {popupsQuery.isLoading && <p>Loading popups...</p>}
-                {popupsHaveSnapshot && popups.map(popup => (
-                  <div
-                    key={popup.id}
-                    className="grid grid-cols-1 gap-3 rounded-md border p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-start">
-                        <span className="block max-w-full whitespace-normal break-words text-sm font-semibold leading-6 sm:max-w-[28rem] sm:text-base">
-                          {popup.title}
-                        </span>
-                        <Badge variant={popup.is_active ? 'default' : 'outline'} className="shrink-0 sm:mt-1">
-                          {popup.is_active ? 'Active' : 'Inactive'}
-                        </Badge>
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 gap-2 sm:justify-end">
-                      <Button variant="outline" size="sm" onClick={() => setEditView({ type: 'popup', id: popup.id })}>Edit</Button>
-                      <Button variant="destructive" size="sm" onClick={() => handleDeletePopup(popup.id)}>Delete</Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
         </CardContent>
       </Card>
     </div>
