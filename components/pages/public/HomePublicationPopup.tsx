@@ -1,23 +1,15 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, X } from 'lucide-react';
 
 import { CmsImage } from '@/components/cms/CmsImage';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { useAllCmsRecordsQuery } from '@/hooks/useCmsQueries';
 import {
   type CmsPublicationPopupData,
-  selectLatestPublicationPopup,
+  selectPublicationPopups,
 } from '@/lib/cmsPublicationPopups';
 import {
   dismissHomePublicationPopupToday,
@@ -27,15 +19,17 @@ import {
 
 const DESKTOP_POPUP_MEDIA_QUERY = '(min-width: 1024px)';
 
-/** Owns the desktop-only public popup lifecycle and dismissal interaction. */
+interface PopupDismissalState {
+  popupSignature: string;
+  dismissedPopupIds: number[];
+}
+
+/** Owns the desktop-only public popup collection, layout and dismissal interaction. */
 export function HomePublicationPopup() {
   const { t } = useLanguage();
   const [isDesktop, setIsDesktop] = useState(false);
-  const [closedPopupId, setClosedPopupId] = useState<number | null>(null);
-  const [dismissalState, setDismissalState] = useState<{
-    popupId: number;
-    isDismissed: boolean;
-  } | null>(null);
+  const [closedPopupIds, setClosedPopupIds] = useState<number[]>([]);
+  const [dismissalState, setDismissalState] = useState<PopupDismissalState | null>(null);
 
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return undefined;
@@ -54,80 +48,143 @@ export function HomePublicationPopup() {
     { active: true },
     isDesktop,
   );
-  const popup = useMemo(
-    () => selectLatestPublicationPopup(popupsQuery.data ?? []),
+  const popups = useMemo(
+    () => selectPublicationPopups(popupsQuery.data ?? []),
     [popupsQuery.data],
+  );
+  const popupSignature = useMemo(
+    () => popups.map(popup => popup.id).join(','),
+    [popups],
   );
 
   useEffect(() => {
-    if (!popup) {
+    if (!popups.length) {
       setDismissalState(null);
       return;
     }
 
     setDismissalState({
-      popupId: popup.id,
-      isDismissed: isHomePublicationPopupDismissedToday(popup.id),
+      popupSignature,
+      dismissedPopupIds: popups
+        .filter(popup => isHomePublicationPopupDismissedToday(popup.id))
+        .map(popup => popup.id),
     });
-  }, [popup]);
+  }, [popupSignature, popups]);
 
   useEffect(() => {
-    if (!dismissalState?.isDismissed) return undefined;
+    if (!dismissalState?.dismissedPopupIds.length) return undefined;
 
     const timerId = window.setTimeout(() => {
       setDismissalState(current => current
-        ? { ...current, isDismissed: false }
+        ? { ...current, dismissedPopupIds: [] }
         : current);
     }, getMillisecondsUntilNextLocalDay());
 
     return () => window.clearTimeout(timerId);
   }, [dismissalState]);
 
-  if (!isDesktop || !popup || dismissalState?.popupId !== popup.id) return null;
+  if (
+    !isDesktop
+    || !popups.length
+    || dismissalState?.popupSignature !== popupSignature
+  ) {
+    return null;
+  }
 
-  const isOpen = closedPopupId !== popup.id && !dismissalState.isDismissed;
-  const closePopup = () => setClosedPopupId(popup.id);
-  const dismissToday = () => {
-    dismissHomePublicationPopupToday(popup.id);
-    setDismissalState({ popupId: popup.id, isDismissed: true });
+  const visiblePopups = popups.filter(popup => (
+    !closedPopupIds.includes(popup.id)
+    && !dismissalState.dismissedPopupIds.includes(popup.id)
+  ));
+
+  if (!visiblePopups.length) return null;
+
+  const closePopup = (popupId: number) => {
+    setClosedPopupIds(current => current.includes(popupId) ? current : [...current, popupId]);
+  };
+  const dismissToday = (popupId: number) => {
+    dismissHomePublicationPopupToday(popupId);
+    setDismissalState(current => {
+      if (!current || current.dismissedPopupIds.includes(popupId)) return current;
+      return {
+        ...current,
+        dismissedPopupIds: [...current.dismissedPopupIds, popupId],
+      };
+    });
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && closePopup()}>
-      <DialogContent className="hidden max-h-[92vh] w-[min(82vw,720px)] max-w-none grid-rows-[auto_minmax(0,1fr)_auto] gap-3 overflow-hidden p-5 lg:grid">
-        <DialogHeader className="pr-8">
-          <DialogTitle className="text-xl leading-snug">{popup.title}</DialogTitle>
-          <DialogDescription>{t('home.publicationPopup.description')}</DialogDescription>
-        </DialogHeader>
+    <div
+      className="fixed left-5 top-5 z-50 flex max-w-[calc(100vw-2.5rem)] items-start gap-3 overflow-x-auto pb-1"
+      role="region"
+      aria-label={t('home.publicationPopup.regionLabel')}
+    >
+      {visiblePopups.map((popup) => {
+        const titleId = `home-publication-popup-title-${popup.id}`;
 
-        <a
-          href={popup.linkUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex min-h-0 items-center justify-center overflow-hidden rounded-md border bg-white shadow-inner focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-          aria-label={`${popup.title} ${t('home.publicationPopup.openLink')}`}
-        >
-          <CmsImage
-            src={popup.imageUrl}
-            alt={`${popup.title} ${t('home.publicationPopup.firstPage')}`}
-            width={1200}
-            height={1697}
-            className="max-h-[68vh] w-auto max-w-full object-contain"
-          />
-        </a>
+        return (
+          <article
+            key={popup.id}
+            role="dialog"
+            aria-modal="false"
+            aria-labelledby={titleId}
+            className="relative grid max-h-[calc(100vh-2.5rem)] w-[240px] shrink-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-2 overflow-hidden rounded-lg border bg-background p-3"
+          >
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="absolute right-1 top-1 z-10 h-6 w-6"
+              aria-label={t('home.publicationPopup.close')}
+              onClick={() => closePopup(popup.id)}
+            >
+              <X aria-hidden="true" />
+            </Button>
 
-        <DialogFooter className="items-center sm:justify-between sm:space-x-0">
-          <Button type="button" variant="ghost" onClick={dismissToday}>
-            {t('home.publicationPopup.dismissToday')}
-          </Button>
-          <Button asChild>
-            <a href={popup.linkUrl} target="_blank" rel="noopener noreferrer">
-              {t('home.publicationPopup.openLink')}
-              <ExternalLink aria-hidden="true" />
+            <header className="space-y-1 pr-5">
+              <h2 id={titleId} className="text-sm font-semibold leading-snug">
+                {popup.title}
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                {t('home.publicationPopup.description')}
+              </p>
+            </header>
+
+            <a
+              href={popup.linkUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex min-h-0 items-center justify-center overflow-hidden rounded-md border bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+              aria-label={`${popup.title} ${t('home.publicationPopup.openLink')}`}
+            >
+              <CmsImage
+                src={popup.imageUrl}
+                alt={`${popup.title} ${t('home.publicationPopup.firstPage')}`}
+                width={1200}
+                height={1697}
+                className="max-h-[46vh] w-auto max-w-full object-contain"
+              />
             </a>
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+
+            <footer className="flex flex-col-reverse gap-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 w-full px-2 text-xs"
+                onClick={() => dismissToday(popup.id)}
+              >
+                {t('home.publicationPopup.dismissToday')}
+              </Button>
+              <Button asChild size="sm" className="h-7 w-full px-2 text-xs">
+                <a href={popup.linkUrl} target="_blank" rel="noopener noreferrer">
+                  {t('home.publicationPopup.openLink')}
+                  <ExternalLink aria-hidden="true" />
+                </a>
+              </Button>
+            </footer>
+          </article>
+        );
+      })}
+    </div>
   );
 }

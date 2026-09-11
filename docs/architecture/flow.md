@@ -22,16 +22,16 @@
 8. `/people/professor`는 `professor` page의 단일 profile을 공통 교수 표현에 전달한다. `/people/emeritus`는 `emeritus.content.profiles[]`를 배열 순서대로 명예교수 전용 wrapper에 전달하며, 교수 항목 중 `experience` 경력만 제외한다.
 9. Members는 `position=Researcher`를 Postdoctoral Researcher 다음 group으로 분류하고, Alumni는 `degree=Research Professor` → `Ph.D.` → `M.S.` 순서로 비어 있지 않은 group만 표시한다. `Research Professor`의 한국어 tab/group label은 `연구교수`다.
 10. Alumni의 `image_asset_ids[0]`이 있으면 대표 사진을 표시하고, 없으면 별도 빈 이미지 영역 없이 text card를 표시한다.
-11. `/`가 1024px 이상 데스크톱이면 `active=true`인 `popups` 전체 snapshot을 조회하고, title·`image_asset_id`/legacy image URL·HTTP(S) `link_url`이 유효한 최신 record 하나를 홈 논문 팝업 View Model로 선택한다. 모바일과 태블릿에서는 query와 팝업을 모두 활성화하지 않는다.
-12. 선택한 논문 팝업은 PDF 첫 페이지에서 생성된 CMS 이미지를 적정 크기의 dialog로 표시한다. 이미지 또는 링크 action을 클릭하면 저장된 HTTP(S) 주소를 새 탭에서 열고, 일반 닫기는 현재 mount에서만 숨긴다.
-13. `오늘 하루 보지 않기`는 exact popup ID와 방문자 로컬 날짜를 versioned `localStorage`에 기록한다. 같은 popup은 날짜가 바뀔 때까지 다시 열지 않으며 새 popup ID는 같은 날에도 표시할 수 있다.
+11. `/`가 1024px 이상 데스크톱이면 `active=true`인 `popups` 전체 snapshot을 조회하고, CMS의 `is_active=true|1`을 활성 boolean으로 정규화한 뒤 title·`image_asset_id`/legacy image URL·HTTP(S) `link_url`이 유효한 모든 record를 홈 논문 팝업 View Model 목록으로 변환한다. 목록은 생성 시각·ID 역순으로 정렬한다. 모바일과 태블릿에서는 query와 팝업을 모두 활성화하지 않는다.
+12. 활성 논문 팝업은 PDF 첫 페이지에서 생성된 CMS 이미지를 각각 240px 너비의 compact non-modal panel로 표시한다. 첫 팝업은 desktop viewport 좌측 상단 20px에 고정하고 후속 팝업은 12px 간격으로 오른쪽에 배치하며, panel·이미지에는 그림자를 적용하지 않는다. 이미지 또는 링크 action을 클릭하면 저장된 HTTP(S) 주소를 새 탭에서 열고, 일반 닫기는 해당 팝업만 현재 mount에서 숨긴다. 관리자 미리보기도 같은 위치·크기와 무그림자 표현을 사용한다.
+13. `오늘 하루 보지 않기`는 exact popup ID 목록과 방문자 로컬 날짜를 versioned `localStorage`에 기록한다. 선택한 popup만 날짜가 바뀔 때까지 다시 열지 않으며 다른 활성 popup과 새 popup ID는 같은 날에도 표시할 수 있다.
 
 - Validation: CMS asset URL은 `lib/cmsUtils.ts`가 허용 경계로 정규화한다. 전체 목록 수집은 page metadata, exact item 수, 양의 safe-integer unique ID와 confirmation page가 모두 일치하고 100-page client safety cap 안에 있어야 성공한다.
 - Empty state: 목록/페이지 데이터가 없으면 각 공개 화면의 empty/fallback content를 표시한다. 명예교수 목록이 비었거나 Member/Alumni에 표시 가능한 canonical record가 없으면 localized empty 안내를 표시하고, 개별 빈 category는 숨긴다.
 - Error state: 조회 실패를 loading과 구분하고 기존 static shell을 유지한다. People 화면은 localized 독립 오류 상태를 표시한다. 홈 논문 팝업 조회 실패나 유효 record 부재는 홈 본문을 차단하지 않고 팝업만 생략한다.
 - Permission: public CMS read에는 bearer token을 보내지 않는다.
 - Retry/recovery: mutable CMS query는 stale time 0과 window-focus revalidation을 사용한다. Pagination consistency mismatch는 adapter 내부에서 한 번만 전체 재순회하고, `CMS_PAGINATION_INCOMPLETE` 뒤에는 bounded 전체 목록 query의 focus/reconnect/remount 자동 순회를 중단해 기존 snapshot을 유지한 채 오류 화면의 명시적 재조회만 제공한다.
-- Side effects: website language control 또는 Desktop modal/Mobile 설정 page의 language 선택은 `app-language` localStorage와 `<html lang>`에 즉시 반영한다. 홈 논문 팝업의 오늘 하루 숨김은 popup ID와 로컬 날짜만 별도 localStorage key에 기록한다.
+- Side effects: website language control 또는 Desktop modal/Mobile 설정 page의 language 선택은 `app-language` localStorage와 `<html lang>`에 즉시 반영한다. 홈 논문 팝업의 오늘 하루 숨김은 popup ID 목록과 로컬 날짜만 별도 localStorage key에 기록한다.
 - Related API: `GET /api/v1/cms/{resourceName}`, `GET /api/v1/cms/{resourceName}/{contentId}`, `GET /api/v1/cms/pages`, `GET /api/v1/cms/pages/{pageKey}`, CMS asset content
 - Persistence: PFM API DB
 

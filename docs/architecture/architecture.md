@@ -206,7 +206,7 @@ delay와 ordered HTTP convergence를 순서대로 await한다.
 
 - 인증 token, chat/parameter draft, 새 빈 chat session one-shot handoff와 불확실한 create marker: 탭 범위 `sessionStorage`
 - VTK renderer·geometry·resolution·cache 설정, 언어와 workbench disclosure preference: `localStorage`
-- 데스크톱 홈 논문 팝업의 오늘 하루 숨김: popup ID와 방문자 로컬 날짜만 `localStorage`
+- 데스크톱 홈 논문 팝업의 오늘 하루 숨김: popup ID 목록과 방문자 로컬 날짜만 `localStorage`
 - VTK XML payload: 메모리 byte-LRU와 IndexedDB persistent cache
 - PFM 도메인 resource: PFM API 서버가 source of truth
 

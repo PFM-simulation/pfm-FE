@@ -226,7 +226,7 @@
 | `lib/api/chatSessions.ts` | chat session/message/feedback adapter |
 | `lib/api/cms.ts` | public/admin CMS page, record, asset adapter |
 | `lib/api/cmsStableTraversal.ts` | CMS 전체 목록의 page shape/unique ID 검증, first-page confirmation과 제한된 consistency 재순회 |
-| `lib/cmsPublicationPopups.ts` | generic `popups` CMS record를 데스크톱 홈 표시용 image/link View Model로 변환하고 HTTP(S) 링크를 검증 |
+| `lib/cmsPublicationPopups.ts` | generic `popups` CMS record들을 데스크톱 홈 표시용 정렬된 image/link View Model 목록으로 변환하고 HTTP(S) 링크를 검증 |
 | `lib/pdfFirstPageImage.ts` | 선택한 PDF page 1을 browser canvas에서 최대 1200×1697px JPEG로 변환하며 PDF 원본을 서버에 전달하지 않는 PDF.js adapter |
 | `lib/api/feedbackForms.ts` | feedback form/column/row adapter |
 | `lib/api/jobs.ts` | 수동 title/서버 제목 생성 `autoSubmit` Job submit, read/cancel/events와 Job log REST bootstrap/recovery adapter |

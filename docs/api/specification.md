@@ -946,7 +946,7 @@ browser vtk.js만 사용한다.
 #### 데스크톱 홈 논문 팝업 mapping
 
 - `HomePublicationPopup`은 1024px 이상에서만 `collectAllCmsRecords('popups', { active: true })`를 호출한다. 모바일/태블릿에서는 popup query를 enable하지 않는다.
-- `lib/cmsPublicationPopups.ts`는 `title`, `image_asset_id` 또는 legacy `image_url`, HTTP(S) `link_url`, `is_active=true`가 모두 유효한 record만 public View Model로 변환하고 생성 시각·ID 역순의 최신 한 건을 선택한다.
+- `lib/cmsPublicationPopups.ts`는 실제 CMS 응답의 `is_active=true|1`을 활성 boolean으로 정규화한다. 이후 `title`, `image_asset_id` 또는 legacy `image_url`, HTTP(S) `link_url`, 활성 상태가 모두 유효한 모든 record를 public View Model로 변환하고 생성 시각·ID 역순으로 정렬한다.
 - 관리자 PDF 선택은 새 backend 필드를 만들지 않는다. `lib/pdfFirstPageImage.ts`가 browser에서 page 1을 JPEG로 변환하고 `uploadCmsAsset`이 생성 JPEG만 `/api/v1/admin/cms/assets/uploads`에 전송한다. 반환된 `assetId`는 기존 `popups.image_asset_id`로, 사용자가 입력한 destination은 기존 `popups.link_url`로 저장한다.
 - PDF 원본 bytes, 파일명과 전체 문서는 CMS asset 또는 popup request body에 포함하지 않는다.
 

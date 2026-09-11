@@ -77,7 +77,7 @@ Desktop·portrait tablet의 기존 3열, 링크 목적지, 연락처 내용과 I
 (기본 2개, 768px 이상 3개, 1280px 이상 6개)에 맞춘 카드 폭과 간격을 유지하고,
 표시할 직분이 적거나 마지막 행이 덜 찬 경우에도 Desktop/Mobile 모두 가운데 배치한다.
 
-- `components/pages/public/**`: route 단위 공개 화면, `HomePublicationPopup`의 데스크톱 전용 최신 활성 논문 popup 표현·오늘 하루 숨김 lifecycle과 `ProfessorProfile`/`EmeritusProfessorProfile` 교수 profile 표현
+- `components/pages/public/**`: route 단위 공개 화면, `HomePublicationPopup`의 데스크톱 전용 활성 논문 popup 수평 목록·팝업별 오늘 하루 숨김 lifecycle과 `ProfessorProfile`/`EmeritusProfessorProfile` 교수 profile 표현
 - `components/public-site/**`: carousel, research template, member modal과 `peopleCategories.ts`처럼 여러 공개 화면에서 재사용하는 표현·People category mapping
 - `components/pages/board/**`: CMS notice/gallery 목록·상세·편집과 edit guard
 - `components/pages/cms/**`: CMS page/record/asset 편집 전용 UI. `EditPopupPage`는 desktop에서 PDF 선택·첫 페이지 생성 상태를 소유하되 PDF 파싱/렌더는 `lib/pdfFirstPageImage.ts`, CMS write는 `lib/api/cms.ts`에 위임한다. `FacultyProfileEditor`와 `EmeritusFacultyProfileEditor`가 교수·명예교수 field 경계를 분리하고, `EditEmeritusProfessorPage`가 명예교수 한 명의 등록·수정을 조립한다. `useCmsAssetDelete`는 asset 삭제 target, 동기 lock, mutation과 cache 정리를 소유
@@ -344,7 +344,7 @@ Profile 분석 도구는 별도의 line mode toggle을 두지 않고 Profile tab
 | `AA_PFM_input.TXT` preview | `lib/api/simulations.ts`, `simulationParameterMappers.ts`, `InputFileCodeViewer.tsx`, `InputFileSyntaxHighlight.tsx` | canonical `inputName`과 exact runtime 철자를 포함한 parameter 및 실행 옵션을 renderer request로 변환하고, 응답 text의 원문·개행·공백을 보존한 채 accessibility tree와 복사 action에 포함되지 않는 줄 번호 및 구분선·주석·parameter·값 구문 강조를 sidebar·대형 modal에 표시. 복사·다운로드는 표시 metadata를 제외한 server 원문만 사용 |
 | Simulation/Job event + canonical HTTP snapshot | `resourceEvents.ts`, `jobMonitor.ts`, `workflowMappers.ts` | 복수 Job snapshot과 선택 Job의 status/current step/error hint |
 | CMS content DTO | public/board page boundary | resource-specific display record |
-| CMS `popups` record | `lib/cmsPublicationPopups.ts` | 1024px 이상 홈에서 사용할 title, first-page image URL, 검증된 HTTP(S) link의 `PublicationPopupViewModel` |
+| CMS `popups` record | `lib/cmsPublicationPopups.ts` | 1024px 이상 홈에서 사용할 title, first-page image URL, 검증된 HTTP(S) link의 정렬된 `PublicationPopupViewModel[]` |
 | `professor`/`emeritus` CMS page | People page boundary | 단일 profile 또는 경력을 제외한 ordered profile list view model |
 | `members.position`, `alumni.degree` | People category mapper | 현재 언어의 group/filter/badge label |
 | TDB capabilities | `lib/api/phaseCalculator.ts` | calculator database definition |

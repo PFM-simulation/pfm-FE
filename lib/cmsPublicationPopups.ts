@@ -7,7 +7,7 @@ export interface CmsPublicationPopupData {
   image_asset_id?: number | string | null;
   image_url?: string | null;
   link_url?: string | null;
-  is_active?: boolean | null;
+  is_active?: boolean | 0 | 1 | null;
 }
 
 /** Public-home view model separated from the generic CMS persistence payload. */
@@ -35,6 +35,11 @@ export function normalizeCmsPopupLinkUrl(value: unknown): string | null {
   }
 }
 
+/** Normalizes the boolean and integer flags emitted by the CMS popup API. */
+export function isCmsPublicationPopupActive(value: unknown): boolean {
+  return value === true || value === 1;
+}
+
 function toPublicationPopupViewModel(
   record: CmsRecord<CmsPublicationPopupData>,
 ): PublicationPopupViewModel | null {
@@ -42,7 +47,9 @@ function toPublicationPopupViewModel(
   const imageUrl = getCmsMediaUrl(record, 'image_url', 'image_asset_id');
   const linkUrl = normalizeCmsPopupLinkUrl(record.link_url);
 
-  if (record.is_active !== true || !title || !imageUrl || !linkUrl) return null;
+  if (!isCmsPublicationPopupActive(record.is_active) || !title || !imageUrl || !linkUrl) {
+    return null;
+  }
 
   return {
     id: record.id,
@@ -53,10 +60,10 @@ function toPublicationPopupViewModel(
   };
 }
 
-/** Selects one deterministic home popup when multiple records are active. */
-export function selectLatestPublicationPopup(
+/** Returns all valid active home popups in deterministic newest-first order. */
+export function selectPublicationPopups(
   records: Array<CmsRecord<CmsPublicationPopupData>>,
-): PublicationPopupViewModel | null {
+): PublicationPopupViewModel[] {
   return records
     .map(toPublicationPopupViewModel)
     .filter((popup): popup is PublicationPopupViewModel => popup !== null)
@@ -65,5 +72,5 @@ export function selectLatestPublicationPopup(
       return Number.isFinite(createdAtDifference) && createdAtDifference !== 0
         ? createdAtDifference
         : right.id - left.id;
-    })[0] ?? null;
+    });
 }

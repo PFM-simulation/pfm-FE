@@ -9,12 +9,13 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAllCmsRecordsQuery } from '@/hooks/useCmsQueries';
+import { isCmsPublicationPopupActive } from '@/lib/cmsPublicationPopups';
 import { useCmsRecordDelete } from './useCmsRecordDelete';
 
 interface ManagedPopup {
   id: number;
   title: string;
-  is_active: boolean;
+  is_active: boolean | 0 | 1;
 }
 
 type PopupPanelView =
@@ -123,10 +124,10 @@ export function AdminPublicationPopupsPanel() {
                       {popup.title}
                     </span>
                     <Badge
-                      variant={popup.is_active ? 'default' : 'outline'}
+                      variant={isCmsPublicationPopupActive(popup.is_active) ? 'default' : 'outline'}
                       className="mt-1 shrink-0"
                     >
-                      {popup.is_active
+                      {isCmsPublicationPopupActive(popup.is_active)
                         ? t('admin.cms.popups.active')
                         : t('admin.cms.popups.inactive')}
                     </Badge>

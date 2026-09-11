@@ -1425,6 +1425,8 @@ const translations: Record<Language, Record<string, string>> = {
     'home.publicationPopup.firstPage': 'first page',
     'home.publicationPopup.dismissToday': 'Do not show again today',
     'home.publicationPopup.openLink': 'Open publication link',
+    'home.publicationPopup.close': 'Close publication popup',
+    'home.publicationPopup.regionLabel': 'Publication popups',
 
     // Research Page Titles
     'research.casting': 'Real Scale PFM',
@@ -2996,6 +2998,8 @@ const translations: Record<Language, Record<string, string>> = {
     'home.publicationPopup.firstPage': '첫 페이지',
     'home.publicationPopup.dismissToday': '오늘 하루 보지 않기',
     'home.publicationPopup.openLink': '논문 링크 열기',
+    'home.publicationPopup.close': '논문 팝업 닫기',
+    'home.publicationPopup.regionLabel': '논문 팝업 목록',
 
     // Research Page Titles
     'research.casting': 'Real Scale PFM',

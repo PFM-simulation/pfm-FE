@@ -29,7 +29,7 @@
 | Workbench user settings | browser localStorage | 작은 versioned settings object | 탭·창·분석 도구 shortcut, VTK renderer·geometry·resolution, IndexedDB cache 상한, background strategy와 Result retention policy만 저장하며 사용자·resource identity와 VTK payload는 저장하지 않음 |
 | Workbench tutorial prompt | browser localStorage | 작은 versioned 상태 object | Desktop 최초 튜토리얼 안내의 미응답·처리 여부만 저장하고 tutorial 진행 상태와 사용자/resource identity는 저장하지 않음 |
 | Results floating chat first-use guide | browser localStorage | 작은 versioned 상태 object | Results 최초 채팅 버튼 안내의 미완료·완료 여부만 저장하고 사용자/resource identity와 채팅 내용은 저장하지 않음 |
-| Home publication popup dismissal | browser localStorage | popup ID와 로컬 날짜 | 데스크톱 홈의 `오늘 하루 보지 않기`만 저장하며 PDF, 첫 페이지 이미지, 링크와 CMS payload는 저장하지 않음 |
+| Home publication popup dismissal | browser localStorage | popup ID 목록과 로컬 날짜 | 데스크톱 홈의 팝업별 `오늘 하루 보지 않기`만 저장하며 PDF, 첫 페이지 이미지, 링크와 CMS payload는 저장하지 않음 |
 
 ## Browser storage schema
 
@@ -311,19 +311,20 @@ Owner: `workbenchLayoutStorage.ts`. Payload는 `{ version: 1, sizes: { ... } }`�
 | `version` | integer enum `1` | 예 | `1` | storage schema version |
 | `status` | string enum | 예 | `pending` | `pending`: 안내 미완료, `handled`: 실제 플로팅 채팅 버튼으로 popup을 열어 안내 완료 |
 
-### `localStorage`: `pfm-home-publication-popup-dismissal-v1`
+### `localStorage`: `pfm-home-publication-popup-dismissals-v2`
 
 - Owner: `components/pages/public/homePublicationPopupStorage.ts`
-- 목적: 데스크톱 홈 논문 팝업의 `오늘 하루 보지 않기` 선택을 방문자 로컬 날짜까지 유지
-- 적용 조건: 저장된 `popupId`가 현재 최신 활성 popup과 같고 `dismissedLocalDate`가 현재 로컬 날짜와 같을 때만 숨김
-- 새 popup 동작: 같은 날이라도 최신 활성 popup ID가 달라지면 새 popup을 표시
+- 목적: 데스크톱 홈 논문 팝업별 `오늘 하루 보지 않기` 선택을 방문자 로컬 날짜까지 유지
+- 적용 조건: 현재 활성 popup ID가 저장된 `popupIds`에 포함되고 `dismissedLocalDate`가 현재 로컬 날짜와 같을 때만 해당 popup을 숨김
+- 다중 popup 동작: 한 popup을 숨겨도 다른 활성 popup은 유지하며, 같은 날 추가된 새 popup ID도 표시
+- Migration: 같은 로컬 날짜의 legacy `pfm-home-publication-popup-dismissal-v1` 단일 `popupId`를 읽어 v2 저장 시 목록에 병합
 - 저장하지 않는 값: PDF 원본, 생성된 첫 페이지 JPEG, 링크 URL, 제목, 사용자·인증 정보와 전체 CMS record
 - 실패 처리: storage 접근 실패가 홈 화면이나 현재 popup 닫기를 중단하지 않지만 재방문 시 같은 날 숨김은 보장하지 않음
 
 | Field | Type | Required | Default | Enum/설명 |
 | --- | --- | --- | --- | --- |
-| `version` | integer enum `1` | 예 | `1` | storage schema version |
-| `popupId` | positive safe integer | 예 | 없음 | 숨긴 exact CMS popup record ID |
+| `version` | integer enum `2` | 예 | `2` | storage schema version |
+| `popupIds` | positive safe integer array | 예 | `[]` | 오늘 숨긴 exact CMS popup record ID 목록; 중복 제거 |
 | `dismissedLocalDate` | string | 예 | 없음 | 방문자 local timezone의 `YYYY-MM-DD` |
 
 ### `localStorage`: `pfm-feedback-prompt-deferrals-v1`

@@ -26,6 +26,7 @@ import { useServerDraftReconciliation } from '@/hooks/useServerDraftReconciliati
 import { createCmsRecord, updateCmsRecord, uploadCmsAsset } from '@/lib/api/cms';
 import {
   type CmsPublicationPopupData,
+  isCmsPublicationPopupActive,
   normalizeCmsPopupLinkUrl,
 } from '@/lib/cmsPublicationPopups';
 import { getCmsMediaUrl, getErrorMessage, parseCmsAssetId } from '@/lib/cmsUtils';
@@ -102,7 +103,7 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
       formData: {
         title: typeof data.title === 'string' ? data.title : '',
         linkUrl: typeof data.link_url === 'string' ? data.link_url : '',
-        isActive: data.is_active === true,
+        isActive: isCmsPublicationPopupActive(data.is_active),
       },
       existingImageAssetId: parseCmsAssetId(data.image_asset_id),
       existingImageUrl: getCmsMediaUrl(data, 'image_url', 'image_asset_id'),
@@ -342,10 +343,14 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
       </Card>
 
       <Dialog open={isPreviewOpen} onOpenChange={setIsPreviewOpen}>
-        <DialogContent className="hidden max-h-[92vh] w-[min(82vw,720px)] max-w-none grid-rows-[auto_minmax(0,1fr)_auto] gap-3 overflow-hidden p-5 lg:grid">
-          <DialogHeader className="pr-8">
-            <DialogTitle>{formData.title || t('admin.cms.popups.untitled')}</DialogTitle>
-            <DialogDescription>{t('admin.cms.popups.previewDescription')}</DialogDescription>
+        <DialogContent className="left-5 top-5 hidden max-h-[calc(100vh-2.5rem)] w-[240px] max-w-[calc(100vw-2.5rem)] translate-x-0 translate-y-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-2 overflow-hidden p-3 shadow-none lg:grid">
+          <DialogHeader className="space-y-1 pr-5">
+            <DialogTitle className="text-sm leading-snug">
+              {formData.title || t('admin.cms.popups.untitled')}
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              {t('admin.cms.popups.previewDescription')}
+            </DialogDescription>
           </DialogHeader>
 
           {previewImageUrl && normalizedPreviewLinkUrl && (
@@ -360,13 +365,13 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
                 alt={`${formData.title || t('admin.cms.popups.untitled')} ${t('home.publicationPopup.firstPage')}`}
                 width={1200}
                 height={1697}
-                className="max-h-[68vh] w-auto max-w-full object-contain"
+                className="max-h-[46vh] w-auto max-w-full object-contain"
               />
             </a>
           )}
 
           <DialogFooter>
-            <Button asChild>
+            <Button asChild size="sm" className="h-7 w-full px-2 text-xs">
               <a
                 href={normalizedPreviewLinkUrl ?? undefined}
                 target="_blank"
