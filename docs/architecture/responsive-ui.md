@@ -126,3 +126,9 @@ node tests/browser/ui-preferences.cjs
 - 키보드는 visualViewport 축소 이벤트로 검증했다. 물리 iOS/Android 키보드, 노치 safe-area, Safari/Firefox, 모든 확대/글꼴/언어 조합의 실기기 점검은 추가로 필요하다.
 - 외부 웹폰트 로딩 실패/지연은 시스템 fallback과 차이가 있을 수 있다. 과학 컬러바의 사용자 지정 폰트 크기는 UI density로 덮어쓰지 않는다.
 - 기존 드래그로 저장된 아주 좁은 패널이나 수동 150%+큰 글자 조합은 내부 스크롤/줄바꿈을 사용한다. 모든 가능한 저장 조합을 전수 검증했다고 주장하지 않는다.
+
+## 범위 다운로드 Dialog (2026-09-12)
+
+파일 선택은 체크박스가 있는 dropdown이며 전체 선택/전체 해제 버튼을 제공한다. 메뉴는 긴 이름을 줄바꿈하고 viewport 안에서 스크롤한다. 여러 파일을 선택하면 timestep 기준마다 시작·종료 한 쌍을 표시하고, 같은 VTK 기준은 공유한다. 메뉴 checkbox/전체 선택 버튼은 44px 이상이며 Space로 체크 상태를 바꾸고 Escape로 메뉴만 닫는다. 전체 화면에서는 메뉴와 Dialog가 같은 fullscreen root에 portal된다.
+
+`SidebarDownloadDialog.module.css`는 최대 폭 640px, 폭/높이 각각 viewport에서 24px 여유, scrollable body와 safe-area footer를 사용한다. 640px 미만에서 두 timestep dropdown을 1열로 전환하고 action의 다운로드 버튼을 전체 폭으로 배치한다. Control 높이는 44px다. Desktop 1366×768, Mobile 360/390/430px 및 가로 844×390에서 실제 파일 선택·저장과 overflow를 확인했다.

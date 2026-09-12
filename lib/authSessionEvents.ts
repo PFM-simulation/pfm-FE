@@ -8,6 +8,23 @@ export type AuthSessionLossReason =
 const AUTH_SESSION_LOST_EVENT = 'pfm:auth-session-lost';
 
 let lossEventDispatched = false;
+let sessionEpoch = 0;
+const sessionChangeListeners = new Set<() => void>();
+
+export function getAuthSessionEpoch(): number {
+  return sessionEpoch;
+}
+
+/** Credential replacement/removal invalidates private resources; ordinary token refresh does not. */
+export function notifyAuthSessionChanged(): void {
+  sessionEpoch += 1;
+  sessionChangeListeners.forEach(listener => listener());
+}
+
+export function subscribeAuthSessionChanged(listener: () => void): () => void {
+  sessionChangeListeners.add(listener);
+  return () => { sessionChangeListeners.delete(listener); };
+}
 
 export function resetAuthSessionLoss(): void {
   lossEventDispatched = false;

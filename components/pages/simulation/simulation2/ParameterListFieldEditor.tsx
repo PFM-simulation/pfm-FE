@@ -45,6 +45,8 @@ interface ParameterListFieldEditorProps {
   fieldSize: ParameterFieldSize;
   language: 'en' | 'ko';
   disabled: boolean;
+  /** When provided, the caller owns the number of visible rows. */
+  controlledVisibleCount?: number;
   fallbackValidationMessage: string;
   reviewConfirmationLabel: string;
   reviewConfirmationPendingLabel: string;
@@ -72,6 +74,7 @@ export function ParameterListFieldEditor({
   fieldSize,
   language,
   disabled,
+  controlledVisibleCount,
   fallbackValidationMessage,
   reviewConfirmationLabel,
   reviewConfirmationPendingLabel,
@@ -84,8 +87,11 @@ export function ParameterListFieldEditor({
   const groupLabelId = `${idPrefix}-label`;
   const [visibleCount, setVisibleCount] = useState(requiredVisibleCount);
   const visibleItems = useMemo(
-    () => items.slice(0, Math.min(items.length, Math.max(visibleCount, requiredVisibleCount))),
-    [items, requiredVisibleCount, visibleCount],
+    () => items.slice(0, Math.min(
+      items.length,
+      controlledVisibleCount ?? Math.max(visibleCount, requiredVisibleCount),
+    )),
+    [items, requiredVisibleCount, visibleCount, controlledVisibleCount],
   );
   const identityWidthStyle = {
     '--parameter-list-label-width': getParameterLabelWidth(
@@ -124,7 +130,7 @@ export function ParameterListFieldEditor({
         >
           {label}
         </p>
-        <Button
+        {controlledVisibleCount === undefined && <Button
           type="button"
           variant="outline"
           size="sm"
@@ -134,7 +140,7 @@ export function ParameterListFieldEditor({
         >
           <Plus className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
           {language === 'ko' ? '추가' : 'Add'}
-        </Button>
+        </Button>}
       </div>
 
       <div className={styles.listParameterRows}>
@@ -284,7 +290,7 @@ export function ParameterListFieldEditor({
                   />
                 ) : null}
               </div>
-              <Button
+              {controlledVisibleCount === undefined && <Button
                 type="button"
                 variant="ghost"
                 size="icon"
@@ -295,7 +301,7 @@ export function ParameterListFieldEditor({
                 onClick={() => removeValueAtIndex(itemIndex)}
               >
                 <Minus className="h-4 w-4" aria-hidden="true" />
-              </Button>
+              </Button>}
               {showDefaultHint ? (
                 <p
                   id={defaultValueId}

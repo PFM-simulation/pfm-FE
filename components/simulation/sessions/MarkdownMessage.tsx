@@ -10,6 +10,7 @@ import 'katex/dist/katex.min.css';
 
 import { cn } from '@/lib/utils';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
+import { transformChatMarkdownUrl } from './chatMarkdownUrls';
 
 interface MarkdownMessageProps {
   content: string;
@@ -63,6 +64,24 @@ function ChatMarkdownTable({ children, className, ...props }: React.ComponentPro
 
 // react-markdown은 커스텀 컴포넌트에 `node` prop을 넘기므로 destructure로 제거해 DOM에 새지 않게 한다.
 const markdownComponents: Components = {
+  img: ({ node, src, alt, className, ...props }) => {
+    void node;
+
+    if (!src) return <span>{alt}</span>;
+
+    return (
+      // Inline scientific PNGs must not be sent to Next's remote image optimizer.
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        {...props}
+        src={src}
+        alt={alt || 'Scientific diagram'}
+        loading="lazy"
+        decoding="async"
+        className={cn('my-2 h-auto max-w-full rounded-md object-contain', className)}
+      />
+    );
+  },
   a: ({ node, children, ...props }) => {
     void node;
 
@@ -104,6 +123,7 @@ export function MarkdownMessage({ content, className }: MarkdownMessageProps) {
         remarkPlugins={[remarkGfm, remarkMath, remarkBreaks]}
         rehypePlugins={[[rehypeKatex, { throwOnError: false }]]}
         components={markdownComponents}
+        urlTransform={transformChatMarkdownUrl}
       >
         {normalized}
       </ReactMarkdown>

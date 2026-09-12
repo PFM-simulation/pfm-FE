@@ -1397,6 +1397,21 @@ export function sampleLineProfile(
 
   const start = getPointCoordinate(model, startPointId);
   const end = getPointCoordinate(model, endPointId);
+  return sampleLineProfileAtCoordinates(model, scalarName, start, end, resolution, samplingPattern);
+}
+
+/** Range exports preserve physical endpoints across changed timestep tuple ordering. */
+export function sampleLineProfileAtCoordinates(
+  model: VtkRectilinearPointCloud,
+  scalarName: string | null | undefined,
+  start: [number, number, number],
+  end: [number, number, number],
+  resolution: number,
+  samplingPattern: VtkProfileSamplingPattern = 'sample-uniformly',
+): VtkLineProfileSample[] {
+  const scalarArray = getScalarArray(model, scalarName);
+  if (!scalarArray) return [];
+  const startPointId = findNearestPointId(model, start)?.pointId ?? 0;
   const dx = end[0] - start[0];
   const dy = end[1] - start[1];
   const dz = end[2] - start[2];

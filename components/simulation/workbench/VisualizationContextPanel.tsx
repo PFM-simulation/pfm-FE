@@ -25,6 +25,7 @@ interface VisualizationContextPanelProps {
   resultId: string | null;
   resultSummaryContent: ReactNode;
   runProgress: ReactNode;
+  downloadContent?: ReactNode;
   selectedField: string | null;
   fieldsAvailable: string[];
   selectedPaneIndex: number;
@@ -40,6 +41,7 @@ export function VisualizationContextPanel({
   resultId,
   resultSummaryContent,
   runProgress,
+  downloadContent,
   selectedField,
   fieldsAvailable,
   selectedPaneIndex,
@@ -87,6 +89,7 @@ export function VisualizationContextPanel({
           persistenceKey={WORKBENCH_DISCLOSURE_KEYS.visualizationTools}
         >
           <div className="space-y-6">
+            {downloadContent}
             <div className="space-y-2">
               <h4 className="text-xs font-semibold text-[var(--pfm-text,#0f172a)]">
                 {t('simulation2.context.fieldSelection')}

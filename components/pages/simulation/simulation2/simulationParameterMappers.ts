@@ -27,6 +27,14 @@ const PHASE_PARAMETER = 'Phase';
 const PHASE_COUNT_INPUT_NAME = 'NPHAT';
 const MATRIX_PHASE_PARAMETER = 'Initial matrix phase';
 const REQUIRED_LIQUID_PHASE = 'LIQUID:L';
+const INITIAL_MANUAL_PARAMETER_VALUES: ReadonlyMap<string, string> = new Map([
+  ['PH2', 'FCC_A1'],
+  ['TEMGRADX', '0.0'],
+  ['M_BASIC', '100'],
+  ['M_GRAPHIC', '100'],
+  ['M_MEMORY', '100'],
+  ['M_PERF', '100'],
+]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -400,6 +408,23 @@ export function createManualSimulationParameterDraftFromTemplate(
     inputTemplateVersion: template.requestPayload.inputTemplateVersion,
     parameterDictionaryVersion: template.requestPayload.parameterDictionaryVersion,
     parameters: createEditableManualParameterValues(template.requestPayload.parameters),
+  };
+}
+
+/**
+ * Prefills a fresh manual draft with editable frontend defaults. Call only at
+ * draft initialization, never during hydration, import, editing or submission.
+ * Preserve the server-authored row identities and leave source snapshots intact.
+ */
+export function applyInitialManualParameterValues(
+  params: EditableSimulationParameters,
+): EditableSimulationParameters {
+  return {
+    ...params,
+    parameters: params.parameters.map(parameter => ({
+      ...parameter,
+      value: INITIAL_MANUAL_PARAMETER_VALUES.get(parameter.inputName) ?? parameter.value,
+    })),
   };
 }
 

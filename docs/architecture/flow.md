@@ -148,9 +148,19 @@
 2. 저장된 parameter draft가 dictionary version, canonical `inputName` identity 순서,
    template과 호환되는지 확인한다. nullable `parameterLabel`은 표시 metadata로만
    사용한다. 사용자가 template을 선택하면 template 상세의 ordered parameter와
-   runtime literal을 editable input value로 그대로 채우며, 같은 응답을 기본 TDB와
+   runtime literal을 복사한 뒤 새 초안 초기값을 editable input value로 채우며, 원본 응답을 기본 TDB와
    nullable canonical value의 안내에도 재사용해 effect에서 중복 조회하지 않는다.
 3. 호환되면 복원하고, 아니면 stale draft를 폐기하고 dictionary/template baseline으로 시작한다.
+   새 수동 초안과 template 선택으로 초기화하는 초안은 Desktop·Mobile 모두
+   `PH2=FCC_A1`, `TEMGRADX=0.0`, `M_BASIC=M_GRAPHIC=M_MEMORY=M_PERF=100`으로 시작한다.
+   초기값은 placeholder가 아닌 수정 가능한 실제 입력값이며 기존 행에만 적용한다.
+   호환 draft/서버값 복원, 파일·과거 실험 가져오기와 명시적 빈 입력에는 적용하지 않는다.
+   수정·재렌더·저장·미리보기 시 초기값을 재적용하지 않으며 기존 null의 case 기본값 사용 의미도 유지한다.
+   Phase 목록 편집과 가능한 상 결과 반영에서도 두 번째 상 이름을 강제하지 않는다.
+   `NG1…N`(상별 결정립 방향 수)와 `CYCLE1…N`(상별 핵생성 주기 수)은 `NPHAT`에
+   맞춰 빈 값도 입력 행으로 표시한다. 이 두 묶음은 별도 추가·삭제 버튼을 제공하지 않는다.
+   상 개수가 줄면 범위 밖 행을 숨기고 값을 보존하므로 다시 늘릴 때 복원한다.
+   행은 API가 제공한 canonical identity 범위에서 표시하며 새 runtime 철자를 추정하지 않는다.
 4. 사용자는 값을 직접 편집하거나 UTF-8 `AA_PFM_input.txt` 전체 파일을 선택한다.
 5. 파일을 선택하면 `POST /simulation-input-payloads`로 원문을 전송한다. 성공 응답의
    current dictionary ordered `inputName`, required exact `actualInputName`, nullable label과
@@ -224,6 +234,7 @@
 1. Run 본문을 누르면 `실행(자동)`을 즉시 시작한다. 별개의 위쪽 화살표를 누르면 `실행(자동)`과 `실행(MPI 노드 수동 설정)` dropdown을 제공한다. 사용자가 실행 방식을 선택하면 활성 조건을 다시 확인하고 같은 event loop에서 공용 Run request lock을 획득해 모든 Run 진입점을 즉시 비활성화한다.
 2. `실행(자동)`은 dialog를 열지 않고 `autoSubmit=true`를 선택해 Job `title`을 전송하지 않는다. 서버가 canonical parameter로 현재 Job의 제목을 생성하며 description과 MPI node는 생략해 Lab 자동 node 배정을 사용한다. Parameters 화면에서 선택한 TDB가 있으면 두 방식 모두 같은 제출 옵션으로 유지한다.
 3. `실행(MPI 노드 수동 설정)`은 MPI node dropdown과 slot 입력만 있는 dialog를 연다. 첫 node/slot 행은 즉시 표시하며 필요하면 중복되지 않는 node 행을 추가할 수 있다. 기존 title, description, TDB, parameter count, input preview와 warning 설정은 이 dialog에 표시하지 않는다.
+   Desktop/Mobile 모두 선택된 node와 dropdown의 각 선택지에 CPU 사용률과 잔여 슬롯 수를 두 줄로 표시한다. 잔여 슬롯은 Computational Resource 탭과 같은 HTTP bootstrap/WebSocket 갱신 데이터의 `availableCpuSlots`를 그대로 표시하며, 0은 `0`, 로딩 중 값이 없으면 `…`, 응답에 해당 node나 값이 없으면 `—`로 표시한다. 갱신 실패 시 마지막 수신값이 남을 수 있음을 안내하고 node 선택은 유지한다. 잔여 슬롯은 조회 시점의 추정치로만 안내하며 slot 입력 상한이나 실행 차단 조건으로 사용하지 않는다.
 4. 현재 Simulation Job snapshot을 확인해 known Job identity를 보존한다. 기존
    `submitted|pending|running` Job은 새 독립 Job 제출을 차단하지 않는다.
 5. server의 최신 simulation detail과 canonical parameter snapshot을 조회하고 canonical parameter contract와 `isExecutable`을 다시 확인한다.
@@ -355,6 +366,8 @@
 - Sidebar 폭을 조절하면 단일·다중 계열 분석 그래프의 SVG 높이도 원본 `320:156` 비율에 맞춰 함께 변한다. 점·선·축 글자는 동일 비율로 확대/축소하고, hover 좌표와 안내 위치는 실제 SVG 영역을 기준으로 유지한다. 세로 공간이 부족하면 기존 sidebar scroll을 사용하며 그래프 card 자체를 눌러 맞추지 않는다.
 
 - 분석 그래프의 `전체 화면` action은 선택한 그래프를 viewport 크기 modal로 연다. 현재 데이터·계열 색상·축·범례·hover를 유지하며 원래 그래프와 VTK renderer를 초기화하지 않는다. 현재 fullscreen root가 있으면 그 안에 portal하고, 닫기 또는 Escape로 닫으면 진입 버튼에 focus를 돌려준다. Desktop·Mobile에서 동일하게 동작한다. 그래프 또는 확대창의 `PNG` action은 클릭 시점 SVG를 snapshot하고 제목·축 설명·계열 범례를 추가해 흰 배경의 1600px 폭 PNG를 로컬 다운로드한다. Hover 안내/가이드와 action 버튼은 이미지에서 제외하고, 생성 중 중복 다운로드는 차단한다. 실패 시 해당 그래프에 오류 안내를 표시하고 같은 버튼으로 재시도할 수 있다. 기존 CSV 출력은 유지한다.
+
+Probe 확정 결과는 기존 좌표·field 값 아래에 상별 분율 영역을 표시한다. 확인된 source가 있는 경우 Worker가 같은 격자 위치의 분율과 상별 상태를 생성하고 기존 카드 및 CSV/JSON에 전달한다. 모바일도 같은 표현을 사용하며 백분율은 제공하지 않는다. 현재 운영 viewer의 backend source 연결은 미완료이므로 분율 확인 불가 안내를 표시한다. 새 HTTP 요청이나 hover 기반 조회는 추가하지 않았다. 상세 계약과 검증 범위는 [분석 workspace](analysis-workspace.md)를 따른다.
 
 ## 11. 전기화학 전위 파생 분석
 
@@ -619,3 +632,23 @@ Desktop popup이 열린 상태에서 Mobile로 전환하면 기존 popup의 visi
 - stale async response는 selection/generation ID가 다르면 폐기한다.
 - terminal backend status는 늦은 snapshot으로 non-terminal로 되돌리지 않는다.
 - 외부 계약이 없는 기능은 TODO/mock 경계를 표시하고 실제 성공처럼 문서화하지 않는다.
+
+## 채팅 원본 이미지 표시 흐름 (2026-09-10)
+
+1. 기존 메시지 POST를 수락한 뒤 GET 또는 WS snapshot의 `images`를 같은 parser로 확인한다.
+2. Message view model에 metadata를 보존하고 본문 없이 이미지만 있어도 assistant 응답으로 판정한다.
+3. 이미지 영역이 화면에 가까워지면 기존 authFetch로 configured API origin의 UUID 고정 원본 경로를 읽는다.
+4. MIME와 정확한 크기를 확인한 동일 Blob/object URL을 말풍선·확대 Dialog·원본 다운로드에서 재사용한다.
+5. 실패하면 대체 문구와 수동 다시 불러오기를 표시한다. 다른 사용자/다른 origin URL로 fallback하지 않는다.
+6. 참조·deadline·메모리 한도에 따라 요청을 취소하거나 유휴 원본을 폐기한다. 로그아웃/로그인 교체/세션 삭제는 즉시 폐기하며 늦은 응답이 다시 캐시에 들어오지 못한다.
+
+## 시각화 데이터 범위 다운로드 (2026-09-12)
+
+1. 현재 선택한 Job 또는 viewer pane에서 다운로드 창을 열어 설정 snapshot을 만든다.
+2. 파일 드롭다운의 체크박스/전체 선택으로 대상 파일들을 선택한다. Integrated는 실제 NNNN 목록을 같은 snapshot으로 순회하고, VTK는 field files의 실제 output label 목록을 읽는다. 서로 다른 기준은 별도 범위를 사용한다.
+3. 기준별 시작·종료를 실제 label로 검증한다. 파일 미선택/빈 목록/역전/없는 경계는 실행하지 않는다.
+4. Integrated는 서버 범위 CSV를 그대로 받고 VTK는 demand queue와 별도 Worker로 각 선택 timestep을 다시 계산한다. 원본 ZIP은 PVTR의 모든 piece를 검증한다. Field PNG는 별도 renderer에서 생성한다.
+5. 선택 파일을 순차 준비한다. 오류·취소·길이 불일치·합산 출력 예산 초과는 저장을 막는다. 한 파일은 그대로, 여러 파일은 전부 성공한 경우에만 하나의 ZIP으로 게시한다.
+6. Snapshot expired/changed는 새 목록에서 경계를 재확인하게 하고, cursor invalid는 같은 snapshot으로 한 번 재순회한다. 사용자 재시도 없이 전체 파일/최신 snapshot으로 대체하지 않는다.
+
+[파일/정확도/반응형/검증](sidebar-download-plan.md), [API 계약](../api/integrated-data.md).

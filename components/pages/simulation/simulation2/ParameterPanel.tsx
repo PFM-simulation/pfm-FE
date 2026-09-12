@@ -69,8 +69,10 @@ import {
 } from './ParameterSectionTabs';
 import { createParameterProfileDocument } from './parameterProfile';
 import {
+  getActiveParameterPhaseCount,
   getConditionallyHiddenParameterInputNames,
   getParameterToggleState,
+  isPhaseCountControlledParameter,
 } from './parameterVisibility';
 import {
   PossiblePhasesPanel,
@@ -276,6 +278,7 @@ export function ParameterPanel({
     || ((isBlankTemplateSelected || !!inputPayloadImportResult)
       && editableParams.parameters.length > 0);
   const parameterCategoryDictionary = createParameterCategoryDictionary(editableParams.parameters);
+  const activePhaseCount = getActiveParameterPhaseCount(editableParams.parameters, parameterDefaults);
   const conditionallyHiddenParameterInputNames = getConditionallyHiddenParameterInputNames(
     editableParams.parameters,
     parameterDefaults,
@@ -781,7 +784,11 @@ export function ParameterPanel({
                             parameterNameGroup.parameterName,
                           ),
                         } as CSSProperties;
-                        const isListParameter = parameterNameGroup.parameterName === 'Phase'
+                        const isPhaseCountControlled = parameterNameGroup.parameters.every(
+                          ({ parameter }) => isPhaseCountControlledParameter(parameter.inputName),
+                        );
+                        const isListParameter = isPhaseCountControlled
+                          || parameterNameGroup.parameterName === 'Phase'
                           || parameterNameGroup.parameters.length > 1;
                         const firstParameter = parameterNameGroup.parameters[0];
                         const groupId = `${fieldIdPrefix}-parameter-group-${firstParameter.originalIndex}`;
@@ -817,6 +824,7 @@ export function ParameterPanel({
                               fieldSize={fieldSize}
                               language={language}
                               disabled={isLoading}
+                              controlledVisibleCount={isPhaseCountControlled ? activePhaseCount : undefined}
                               fallbackValidationMessage={validationUserMessage}
                               reviewConfirmationLabel={reviewConfirmationLabel}
                               reviewConfirmationPendingLabel={reviewConfirmationPendingLabel}

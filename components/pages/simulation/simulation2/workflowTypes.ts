@@ -55,6 +55,7 @@ export interface ChatMessage {
   processingStatus?: 'pending' | 'completed' | 'failed';
   processingTimedOut?: boolean;
   assistantResponseMissing?: boolean;
+  images?: import('@/lib/api/chatImages').ChatImage[];
 }
 
 export type WorkflowStage =

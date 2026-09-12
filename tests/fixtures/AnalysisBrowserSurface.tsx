@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@kitware/vtk.js/Rendering/Profiles/Geometry';
 import vtkGenericRenderWindow from '@kitware/vtk.js/Rendering/Misc/GenericRenderWindow';
@@ -16,6 +16,7 @@ import { useAnalysisWorkspace } from '@/components/simulation/viewer/analysis/us
 import { useAnalysisActors } from '@/components/simulation/viewer/analysis/useAnalysisActors';
 import { getColorMapTemplate, DEFAULT_VTK_COLOR_MAP_ID } from '@/components/simulation/viewer/vtkColorMaps';
 import { analysisModel } from './analysisModel';
+import type { ProbePhaseSource } from '@/components/simulation/viewer/analysis/probePhaseFractions';
 
 const baseModel = analysisModel([Array.from({ length: 20 }, (_, index) => index), [0], Array.from({ length: 20 }, (_, index) => index)]);
 const colorMap = getColorMapTemplate(DEFAULT_VTK_COLOR_MAP_ID);
@@ -24,7 +25,13 @@ function Surface() {
   const [model, setModel] = useState(baseModel);
   const [scene, setScene] = useState<VtkScene | null>(null);
   const canvas = useRef<HTMLDivElement>(null);
-  const controller = useAnalysisWorkspace(model, 'browser-fixture', step);
+  // Explicit synthetic phase contract for the UI/Worker fixture, not a production mapping.
+  const phaseSources = useMemo<ProbePhaseSource[]>(() => ['LIQUID:L', 'FCC_A1'].map((phase, index) => ({
+    definition: { phaseId: phase, phaseName: phase, fieldName: phase, arrayName: phase },
+    status: 'ready',
+    model: { ...model, scalarArrays: [{ name: phase, values: new Float32Array(model.pointCount).fill(index === 0 ? 0.25 : 0.75), range: [0, 1] }] },
+  })), [model]);
+  const controller = useAnalysisWorkspace(model, 'browser-fixture', step, phaseSources);
   useEffect(() => {
     const genericRenderWindow = vtkGenericRenderWindow.newInstance({ background: [0.9, 0.9, 0.9] });
     genericRenderWindow.setContainer(canvas.current!); genericRenderWindow.resize();
@@ -53,6 +60,7 @@ function Surface() {
     <div style={{ position: 'relative', flex: 1, minWidth: 0 }}><div ref={canvas} style={{ width: '100%', height: '100%' }} />
       <div style={{ position: 'absolute', top: 5, right: 5 }}><AnalysisShortcuts controller={controller} expanded onExpandedChange={() => undefined} /></div>
       <button style={{ position: 'absolute', bottom: 5, left: 5 }} onClick={() => { setStep(value => value + 1); setModel({ ...baseModel, scalarArrays: baseModel.scalarArrays.map(field => ({ ...field, values: Float32Array.from(field.values, value => value + step + 1) })) }); }}>다음 timestep</button>
+      <button style={{ position: 'absolute', bottom: 40, left: 5 }} onClick={() => controller.pick([1, 0, 2])}>Probe 위치 지정</button>
     </div>
     <aside style={{ width: 'min(330px, 65vw)', overflowY: 'auto', minWidth: 0, padding: 8 }}>
       <AnalysisWorkspace controller={controller} model={model} onLegacyReset={() => undefined}>{null}</AnalysisWorkspace>

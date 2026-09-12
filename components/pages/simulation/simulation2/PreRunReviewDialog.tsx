@@ -79,6 +79,8 @@ function formatNodeCpuUsage(value: number | null | undefined, locale: string): s
 function NodeOptionLabel({
   node,
   cpuUsagePercent,
+  availableCpuSlots,
+  availableSlotsLabel,
   locale,
   showCpuUsage,
   isLoading,
@@ -88,6 +90,8 @@ function NodeOptionLabel({
 }: {
   node: string;
   cpuUsagePercent: number | null | undefined;
+  availableCpuSlots: number | undefined;
+  availableSlotsLabel: string;
   locale: string;
   showCpuUsage: boolean;
   isLoading: boolean;
@@ -96,6 +100,9 @@ function NodeOptionLabel({
   unavailableLabel: string;
 }) {
   const formattedUsage = formatNodeCpuUsage(cpuUsagePercent, locale);
+  const formattedSlots = typeof availableCpuSlots === 'number' && Number.isFinite(availableCpuSlots)
+    ? availableCpuSlots.toLocaleString(locale, { maximumFractionDigits: 0 })
+    : isLoading ? '…' : '—';
   const usageText = formattedUsage ?? (isLoading ? '…' : '—');
   const accessibleUsageText = formattedUsage
     ? `${usageLabel}: ${formattedUsage}`
@@ -111,15 +118,22 @@ function NodeOptionLabel({
         : 'border-[color:color-mix(in_srgb,var(--pfm-status-info,#1170bd)_30%,transparent)] bg-[var(--pfm-status-info-soft,#e8f2fc)] text-[var(--pfm-status-info,#1170bd)]';
 
   return (
-    <span className="flex w-full min-w-0 items-center justify-between gap-3">
-      <span className="truncate font-mono">{node}</span>
+    <span className="flex w-full min-w-0 flex-col gap-1 text-left">
+      <span className="flex w-full min-w-0 items-center justify-between gap-3">
+        <span className="truncate font-mono">{node}</span>
+        {showCpuUsage && (
+          <span
+            aria-label={accessibleUsageText}
+            title={accessibleUsageText}
+            className={`inline-flex min-w-14 shrink-0 justify-center rounded-full border px-2 py-0.5 text-xs font-semibold tabular-nums ${usageTone}`}
+          >
+            {usageText}
+          </span>
+        )}
+      </span>
       {showCpuUsage && (
-        <span
-          aria-label={accessibleUsageText}
-          title={accessibleUsageText}
-          className={`inline-flex min-w-14 shrink-0 justify-center rounded-full border px-2 py-0.5 text-xs font-semibold tabular-nums ${usageTone}`}
-        >
-          {usageText}
+        <span className="whitespace-normal text-xs text-[var(--pfm-text-muted,#5d6b7c)]">
+          {availableSlotsLabel}: <span className="font-semibold tabular-nums">{formattedSlots}</span>
         </span>
       )}
     </span>
@@ -146,7 +160,7 @@ export function PreRunReviewDialog({
   const nextMpiRowIdRef = useRef(2);
   const wasOpenRef = useRef(open);
   const nodeCpuUsageByName = useMemo(
-    () => new Map(nodeCpuUsageItems.map(node => [node.node, node.cpuUsagePercent])),
+    () => new Map(nodeCpuUsageItems.map(node => [node.node, node])),
     [nodeCpuUsageItems],
   );
 
@@ -255,12 +269,15 @@ export function PreRunReviewDialog({
                           id={`run-job-mpi-node-${row.id}`}
                           autoFocus={index === 0}
                           aria-describedby="run-job-mpi-nodes-help"
+                          style={{ height: 'auto' }}
                           className="border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] [&>span:first-child]:flex [&>span:first-child]:w-full"
                         >
                           <SelectValue>
                             <NodeOptionLabel
                               node={row.node}
-                              cpuUsagePercent={nodeCpuUsageByName.get(row.node)}
+                              cpuUsagePercent={nodeCpuUsageByName.get(row.node)?.cpuUsagePercent}
+                              availableCpuSlots={nodeCpuUsageByName.get(row.node)?.availableCpuSlots}
+                              availableSlotsLabel={t('simulation2.runReview.mpiNodeAvailableSlots')}
                               locale={locale}
                               showCpuUsage={canViewNodeCpuUsage}
                               isLoading={isLoadingNodeCpuUsage}
@@ -283,7 +300,9 @@ export function PreRunReviewDialog({
                             >
                               <NodeOptionLabel
                                 node={node}
-                                cpuUsagePercent={nodeCpuUsageByName.get(node)}
+                                cpuUsagePercent={nodeCpuUsageByName.get(node)?.cpuUsagePercent}
+                                availableCpuSlots={nodeCpuUsageByName.get(node)?.availableCpuSlots}
+                                availableSlotsLabel={t('simulation2.runReview.mpiNodeAvailableSlots')}
                                 locale={locale}
                                 showCpuUsage={canViewNodeCpuUsage}
                                 isLoading={isLoadingNodeCpuUsage}

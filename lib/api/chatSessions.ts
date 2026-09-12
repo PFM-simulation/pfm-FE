@@ -1,5 +1,7 @@
 import { apiRequest, type ApiRequestOptions } from '../apiClient';
 import { encodePathSegment, withQuery } from './http';
+import { parseChatImages, type ChatImage } from './chatImages';
+import { notifyChatImagesDeleted } from '../chatImageEvents';
 
 export const CHAT_MESSAGE_PROCESSING_STALE_MS = 10 * 60 * 1000;
 const CHAT_MESSAGE_ACCEPT_TIMEOUT_MS = 30_000;
@@ -32,6 +34,7 @@ export interface ChatMessage {
   content: string;
   status: ChatMessageProcessingStatus;
   createdAt: string;
+  images?: ChatImage[];
 }
 
 export type ChatMessageFeedbackType = 'LIKE' | 'DISLIKE';
@@ -170,6 +173,7 @@ function parseChatMessage(
     content,
     status: status as ChatMessageProcessingStatus,
     createdAt,
+    ...(message.images === undefined ? {} : { images: parseChatImages(message.images, `${responseField}.images`) }),
   };
 }
 
@@ -377,7 +381,7 @@ export function deleteChatSession(
         `chat session ${deletionType} deletion response.status must be ${expectedStatus}.`,
       );
     }
-
+    notifyChatImagesDeleted(sessionId);
     return response;
   });
 }

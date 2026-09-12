@@ -27,6 +27,29 @@
 
 ## 공통 컴포넌트와 기능 전용 컴포넌트
 
+### 채팅 과학 그림
+
+`MarkdownMessage`는 일반·플로팅 채팅이 공유하는 assistant Markdown 표시 경계다.
+`chatMarkdownUrls.ts`는 이미지 `src`에만 `data:image/png;base64,`를 허용하며 base64 본문
+240,000자(디코딩 최대 180,000바이트), PNG signature·IHDR, 가로 1–1600·세로 1–1200px를 확인한다.
+Worker가 실제 계산 결과의 PNG 크기·해시·출처를 검증한 뒤 기존 응답 Markdown에 포함하며,
+프런트엔드는 파일 생성·과학 계산·출처 판정을 수행하지 않는다. API DTO나 endpoint는 추가하지 않는다.
+일반 URL은 `react-markdown` 기본 URL 변환을 유지하고 data 링크·SVG·HTML 이미지는 허용하지 않는다.
+Raw HTML은 활성화하지 않는다. 차단된 이미지에는 대체 문구만 표시한다.
+허용된 이미지는 채팅 폭에 맞추고 alt·lazy loading·비동기 디코딩을 적용한다.
+이 기능은 pycalphad 계산 그림 표시이며 시뮬레이션 VTR/PVTR 결과 자동 분석과는 별개다.
+
+2026-09-08 운영 반영: 코드 커밋 `73bc370e329c20d26d057e0d0728ccf3c8d9766e`,
+Vercel `cmsl` 배포 `dpl_7DpkwsePcBFjjQCETK8oJHBfF8iG`가 READY이고
+`cmsl.kookmin.ac.kr`·`cmsl.vercel.app`에 연결됨을 확인했다. 배포 전 main `58edd4a8`과
+작업 기준 dev `f1719925`의 소스 트리가 동일함을 확인하여 무관한 dev 변경은 포함하지 않았다.
+프로젝트 설정·환경변수·도메인을 변경하지 않았다. 직전 롤백 대상은
+`dpl_4PEo12JAZesHVJdHDYDaKvj5f5Ym`이다.
+검증은 변경 파일 ESLint, 전체 TypeScript, 기존 Markdown SSR 및 일회성 이미지·보안 17항목이 통과했다.
+배포된 `/simulation2` JS에서 PNG·IHDR·크기 제한 코드와 이미지 renderer를 확인했고,
+두 도메인 홈·workbench HTTP 200, 비로그인 `/api/v1/auth/me` HTTP 403(배포 전과 동일)을 확인했다.
+로그인 사용자 세션에 메시지를 쓰거나 실제 과학 계산을 수행한 검증은 이 FE 검증 범위에 포함하지 않았다.
+
 `WorkbenchRunControls.tsx`는 page가 전달한 실행 가능 여부·차단 사유·진행 상태와 callback을 표시한다.
 자동 실행/수동 MPI의 판단과 Job 취소 lifecycle은 기존 page/feature 경계에 남는다.
 Mobile에서는 로그·중단·실행을 하나의 action row에 표시하고, Desktop은 상태 문구와 label을 유지한다.
@@ -119,6 +142,19 @@ event의 통합 snapshot을 두 TanStack Query cache에 원자적으로 반영�
 view model만 받고 WebSocket URL이나 token을 알지 않는다.
 
 ### Simulation workbench
+
+수동 파라미터의 dictionary/template 원본 변환은 서버 응답을 그대로 보존한다.
+Desktop·Mobile의 새 수동 draft와 template 선택에 따른 초기화에는
+`simulationParameterMappers.ts`의 `applyInitialManualParameterValues`를 명시적으로 호출하여
+`PH2=FCC_A1`, `TEMGRADX=0.0`, `M_BASIC=M_GRAPHIC=M_MEMORY=M_PERF=100`을
+실제 편집값으로 채운다. 이 함수는 기존 canonical 행의 값만 바꾸며 identity·순서·버전과 원본 응답을 보존한다.
+`Simulation2Page`는 초기화 시점의 호출만 연결하고 UI component와 API adapter는 이 정책을 소유하지 않는다.
+기존 서버값·호환 draft 복원·파일/과거 실험 가져오기·명시적 빈 입력에는 적용하지 않는다.
+사용자가 변경하거나 비운 값은 저장/미리보기까지 유지하며 Phase 목록 편집에서도 두 번째 상을 강제하지 않는다.
+`parameterVisibility.ts`는 `NPHAT`(없으면 입력된 Phase 값)에서 활성 상 개수를 파생하며,
+`ParameterPanel`은 이를 `ParameterListFieldEditor.controlledVisibleCount`로 전달한다.
+NG/CYCLE 묶음은 활성 상마다 빈 행까지 표시하고 개별 추가·삭제는 제공하지 않는다.
+범위 밖 canonical 행과 값은 상태에 보존하며, 다른 반복 입력의 기존 추가·삭제는 유지한다.
 
 ```text
 Simulation2Page
@@ -214,7 +250,7 @@ Simulation2Page
 | `parameterFormLayout.ts` | API field inventory를 소유하지 않고 category 내부 관계 section, `76|96|150|220px` 최소 field size, 표시 이름의 glyph 기반 확장 폭과 mockup으로 확인한 select option을 파생한다. 매칭되지 않은 field와 현재 unknown option literal은 그대로 보존한다 |
 | `parameterVisibility.ts` | mockup에서 확인된 `ON|OFF` 또는 `1|0` controller runtime 계약과 종속 canonical inputName 관계로 checkbox 상태와 표현 전용 hidden set을 파생하며 form 값은 변경하지 않음 |
 | `simulationParameterMappers.ts` | canonical parameter DTO와 편집 view model 변환, input 변환 응답의 required exact `actualInputName` 보존·current source 대조, 저장 응답의 required `generationStatus` 검증과 검토 대상 identity 파생, 선택 template runtime literal 반영, current dictionary가 제공한 `PH*` 행에 ordered 개별 입력을 반영하고 내부 `NPHAT`를 동기화 |
-| `PreRunReviewDialog.tsx` | 수동 MPI 실행에서만 여는 MPI node/slot 선택 dialog. 첫 node dropdown을 즉시 제공하고 CPU 사용량 표시·중복 node 차단·slot 정수 검증만 소유하며 title/description/TDB/parameter/input 설정은 표시하지 않음 |
+| `PreRunReviewDialog.tsx` | 수동 MPI 실행에서만 여는 MPI node/slot 선택 dialog. 첫 node dropdown을 즉시 제공하고 CPU 사용률·추정 잔여 슬롯 수 표시, 중복 node 차단·slot 정수 검증만 소유하며 title/description/TDB/parameter/input 설정은 표시하지 않음. Computational Resource 탭과 같은 `useNodeMonitoringQueries` 데이터의 `availableCpuSlots`를 받아 선택된 값과 dropdown 선택지에 표시하고 Desktop/Mobile 모두 두 줄과 자동 높이로 배치함 |
 | `VisualizationWorkbenchView.tsx` | 중앙 Visualization의 viewer/빈 상태를 조립하고 열린 viewer의 전체 화면 action을 Desktop 메인 시각화 영역 우측 상단에 제공한다. 선택 Job의 Result를 기다리는 동안에는 Job 선택을 유지한 채 Desktop과 Mobile 모두 VTK.js 대기 장면과 결과 생성 안내를 표시한다. Mobile에서는 전체 화면 진입점을 렌더링하지 않으며 viewer를 열기 전에도 Job Sheet 진입용 compact toolbar를 표시한다. 최하단에는 24px 상태줄과 선택 viewer 상태 portal을 소유해 준비·실패·취소, 현재 timestep·Result, catalog 캐시 `n/k`, IndexedDB 사용 progress, 원본/렌더 point와 실제 렌더 방식을 한 줄에 표시한다. 실제 Fullscreen API 대상과 우측 context panel open 상태는 `PfmWorkbenchLayout`에 위임한다 |
 | `VtkPendingResultScene.tsx` | Result가 아직 없는 Job을 위한 경량 browser VTK.js 장면을 소유한다. 옅은 회색 renderer에 파란 CMSL 큐브를 렌더링하고 container resize를 따라 canvas를 갱신한다. WebGL 또는 runtime 초기화가 실패해도 같은 크기의 CSS fallback object를 남기며 Job 상태 조회나 Result 전환은 소유하지 않는다 |
 | `ResultWorkspace.tsx` | result와 viewer split layout을 조립하고 Desktop 시각화 상단 toolbar에 timestep 재생과 `1|2|4분할` control을 제공한다. 선택 pane의 authoritative timestep catalog만 재생 설정 경계에 전달한다. Mobile presentation에서는 재생·분할 control을 렌더링하지 않고 유효 mode를 `single`로 제한하며 Result Sheet 진입점을 선택 viewer toolbar의 선두에 전달한다. 현재 Desktop viewer 크기에서 불가능한 mode는 capability에 따라 비활성화하고, 분할 상태에서는 선택 pane의 공용 toolbar에 control을 전달한다. 중앙 viewer의 중복 제목·닫기 header는 렌더링하지 않고, 시각화를 연 뒤 사용자 설정 Grid를 각 VTK pane으로 전달해 첫 실제 frame 렌더 전의 임시 actor 수명주기를 유지 |
@@ -300,6 +336,8 @@ Workspace의 `PfmWorkbenchLayout/PfmWorkbenchLayout.tsx`는 화면 배치용 com
 VTK 분석 도구의 표현 계층은 [분석 workspace](analysis-workspace.md)의 카드 구조를 사용한다. 카드 헤더는 도구명·field와 공통 action을 제공하고, 기존 도구 content는 legacy slot으로 재사용한다. 기존 `VtkToolHelpPreview`의 viewport portal, hover/focus 도움말과 `AnalysisChartFrame`의 확대/PNG 동작은 유지한다.
 
 Probe 카드를 포커스하면 Desktop canvas의 crosshair와 hover 미리보기가 활성화된다. 클릭은 포커스한 Probe 인스턴스의 물리 좌표를 기록하고 각 카드가 선택한 field 값을 독립적으로 표시한다. 다른 카드의 좌표는 바꾸지 않으며 timestep 전환 시 저장 좌표에서 최근접 값을 다시 구한다. Mobile은 hover 없이 tap으로 지정한다.
+
+`ProbePhaseResults`는 기존 결과 아래의 상별 분율과 상태만 표현하고 `probePhaseFractions.ts`가 확인된 분석 source의 동일 격자 위치 값을 추출한다. 백분율은 표시하지 않으며 Desktop/Mobile에서 같은 목록을 사용한다. 현재 운영 viewer는 source를 공급하지 않아 확인 불가 안내만 표시한다. 실제 데이터 연결에 필요한 미확정 계약과 타입/실패 상태는 [분석 workspace](analysis-workspace.md)의 Probe 항목을 따른다.
 
 Desktop 시각화 canvas의 분석 바로가기는 카메라 조작 막대 아래에서 프로브·Slice·Threshold·Contour·프로파일를 추가한다. 우측 패널은 단일 select 대신 검색/카테고리별 `+ 분석 추가`와 독립 카드 목록을 제공한다. 바로가기는 default 펼침·browser-local 저장 상태를 유지하며 Mobile에서는 기존 drawer의 메뉴로 추가한다. 도구·카드·Worker·정확도 범위는 [분석 workspace](analysis-workspace.md)를 따른다. 나머지 도구는 캔버스 바로가기에 표시하지 않고 사이드바에서 접근한다.
 
@@ -415,3 +453,13 @@ Profile 분석 도구는 별도의 line mode toggle을 두지 않고 Profile tab
 - API DTO 변경: `lib/api/*`, [API 명세](../api/specification.md)
 - persisted state 변경: migration/version, [DB/저장소 문서](../database/schema.md)
 - 외부 연동 변경: [architecture.md](architecture.md), timeout/retry/error mapping 문서
+
+## 채팅 자산 이미지 표시 (2026-09-10)
+
+`ChatOriginalImage`는 원본 표시·확대 Dialog·다운로드 UI를 소유하며 endpoint나 token을 다루지 않는다. `useChatImage`는 viewport 관찰, 자원 참조 수명, 늦은 완료 무시를 담당한다. `lib/chatImageCache.ts`가 동일 원본을 최대 64 MiB/16항목·유휴 2분 동안 공유하고 `lib/api/chatImages.ts`가 DTO/인증 전송을 담당한다. 일반/플로팅 채팅의 공통 `ChatPanel`에서 사용하므로 두 표면의 표시 계약은 같다. 기존 Markdown data PNG와 새 asset 원본은 서로 변환하지 않는다.
+
+## 시각화 데이터 다운로드 (2026-09-12)
+
+파일 선택은 `SidebarDownloadDialog`의 Radix checkbox dropdown과 전체 선택/해제로 표현한다. `useSidebarDownload`가 복수 선택과 rangeKey별 범위 view model을 만들고 `downloadSelection.ts`가 순차 준비와 단일 ZIP 게시를 담당한다. 공통 `DropdownMenuContent`의 optional `container` prop으로 fullscreen viewer 안에서도 메뉴를 표시한다. 생략하면 기존 body portal을 사용한다.
+
+`SidebarDownloadDialog`는 파일·범위·진행/오류 표현만 담당한다. `useSidebarDownload`는 owner별 작업 수명과 선택을, `integratedDataSource`는 PFM snapshot 목록/다운로드를, `vtkDataSources`는 cache/분석 Worker를 조합한다. `VtkResultViewer`는 현재 field·카드·프로파일·ROI·표시 설정을 전달하고 `ResultWorkspace`는 공개 Job ID를 전달한다. Result가 아직 없으면 `VisualizationContextPanel`의 `IntegratedDataDownloadButton`이 같은 흐름에 Job만 연결한다. 기존 카드 CSV/JSON과 Export PNG 진입점은 콜백으로 범위 창을 연다. [파일 형식과 책임](sidebar-download-plan.md).

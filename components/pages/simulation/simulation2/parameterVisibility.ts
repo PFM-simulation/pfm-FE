@@ -17,6 +17,28 @@ const NUMERIC_TOGGLE_INPUT_NAMES = new Set([
   'OUTPUT_PPM_IMAGE',
 ]);
 
+/** Derives the active phase count for phase-indexed editors on every viewport. */
+export function getActiveParameterPhaseCount(
+  parameters: readonly EditableManualParameterValue[],
+  parameterDefaults?: ReadonlyMap<string, string | null> | null,
+): number {
+  const phaseCount = parameters.find(parameter => parameter.inputName === 'NPHAT');
+  const phaseCountValue = phaseCount?.value ?? parameterDefaults?.get('NPHAT');
+  if (phaseCountValue?.trim() && /^\d+$/.test(phaseCountValue.trim())) {
+    return Number(phaseCountValue);
+  }
+
+  return parameters.filter(parameter => (
+    /^PH[1-9]\d*$/.test(parameter.inputName)
+    && (parameter.value ?? parameterDefaults?.get(parameter.inputName))?.trim()
+  )).length;
+}
+
+/** Grain and nucleation-cycle rows use NPHAT rather than manual add/remove. */
+export function isPhaseCountControlledParameter(inputName: string): boolean {
+  return /^(?:NG|CYCLE)[1-9]\d*$/.test(inputName);
+}
+
 const CONDITIONAL_PARAMETER_GROUPS = [
   {
     controllerInputName: 'HETERO_NUCL_SPOT_SWITCH',

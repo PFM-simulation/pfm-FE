@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Eye, EyeOff, LogOut } from 'lucide-react';
+import { IntegratedDataDownloadButton } from '@/components/simulation/viewer/downloads/IntegratedDataDownloadButton';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import {
@@ -188,6 +189,7 @@ import {
 import { PreRunReviewDialog } from './simulation2/PreRunReviewDialog';
 import {
   applyAcceptedActualInputNames,
+  applyInitialManualParameterValues,
   applyManualParameterValuesToTemplateDraft,
   applyManualParameterListValues,
   applySimulationInputPayloadToTemplateDraft,
@@ -5171,7 +5173,9 @@ export function Simulation2Page({
           )
         );
 
-      let nextEditableParams = createManualSimulationParameterDraft(dictionary);
+      let nextEditableParams = applyInitialManualParameterValues(
+        createManualSimulationParameterDraft(dictionary),
+      );
       let nextActiveTemplateDetail: SimulationInputTemplateDetail | null = null;
       if (persistedDraft && canRestoreDraft) {
         if (persistedDraft.params.inputTemplate === null) {
@@ -5185,7 +5189,7 @@ export function Simulation2Page({
             nextEditableParams = cloneEditableParams(persistedDraft.params);
           } else {
             clearParameterDraft(workflow.simulationId);
-            nextEditableParams = templateParams;
+            nextEditableParams = applyInitialManualParameterValues(templateParams);
           }
         }
       } else if (persistedDraft) {
@@ -5270,7 +5274,7 @@ export function Simulation2Page({
       if (!isCurrentOperation()) return;
       const templateDraft = inputPayloadImportResult
         ? createBlankManualSimulationParameterDraftFromTemplate(template)
-        : createManualSimulationParameterDraftFromTemplate(template);
+        : applyInitialManualParameterValues(createManualSimulationParameterDraftFromTemplate(template));
       const nextEditableParams = inputPayloadImportResult
         ? applyManualParameterValuesToTemplateDraft(templateDraft, editableParams)
         : templateDraft;
@@ -5580,9 +5584,11 @@ export function Simulation2Page({
 
       appliedEditableParamsRef.current = null;
       setManualInputTemplates(templateList.templates);
-      // Template values are the editable baseline, not placeholder-only hints.
+      // Prefill a new editable baseline once; later edits and imports keep their values.
       setActiveTemplateDetail(template);
-      setEditableParams(createManualSimulationParameterDraftFromTemplate(template));
+      setEditableParams(applyInitialManualParameterValues(
+        createManualSimulationParameterDraftFromTemplate(template),
+      ));
       setIsBlankTemplateSelected(false);
       setInputPayloadImportResult(null);
       setInputPayloadImportErrorDetails(null);
@@ -6920,6 +6926,7 @@ export function Simulation2Page({
     />
   );
   const resultWorkspaceProps = {
+    visualizationJobId: visualizationJobTargetId,
     selectedResultSummary,
     selectedResultDetail,
     requestResultDetail: loadResultDetail,
@@ -7154,6 +7161,9 @@ export function Simulation2Page({
               )}
               resultSelectorProps={visualizationResultSelectorProps}
               resultId={workflow.visualizationResultId}
+              downloadContent={!showVisualization && visualizationJobTargetId ? (
+                <IntegratedDataDownloadButton jobId={visualizationJobTargetId} jobLabel={selectedVisualizationJobOption?.jobTitle ?? visualizationJobTargetId} />
+              ) : null}
               resultSummaryContent={(
                 <div className="space-y-3">
                   <ResultWorkspace
