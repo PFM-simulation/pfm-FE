@@ -1,0 +1,85 @@
+# Integrated CSV 프론트 연동 계약
+
+2026-09-12에 반영된 [PFM 참고 명세](../../.codex/ref_docs/specification.md)의 Git 변경사항을 기준으로 구현했다. 계약 owner는 PFM API 서버이며, FE는 `lib/api/integratedData.ts` → `lib/api/downloadTransport.ts` → `authFetch` → same-origin proxy를 사용한다. 브라우저에서 Lab API key나 Lab namespace를 구성하지 않는다.
+
+## 목록: GET /api/v1/jobs/{jobId}/integrated-data/timesteps
+
+- 인증: PFM JWT. 소유자/관리자 권한 검사는 PFM 서버가 수행한다.
+- Path: `jobId` string, 필수/non-null, API 서버 Job UUID.
+- Body: 없음. 성공: `200 application/json`, `Cache-Control: private, no-store`.
+- Query는 camelCase로만 URL 인코딩한다. `NNNN`은 solver step이며 VTK 출력 번호·물리시간·목록 순번과 혼용하지 않는다.
+
+| Query | Type | 필수 / null | 의미 |
+| --- | --- | --- | --- |
+| `limit` | integer 1..1000 | 선택 / 불가 | 서버 기본 500, FE 순회 1000 |
+| `snapshotId` | string | 선택 / 불가 | 최초 생략, 후속 페이지는 최초 응답 ID |
+| `cursor` | string | 선택 / 불가 | 이전 nextCursor. 지정 시 snapshotId 필수 |
+
+Token은 1..1024개의 printable ASCII `!`..`~`이며 공백/제어문자/빈 문자열을 허용하지 않는다.
+
+모든 성공 응답 필드는 필수다.
+
+| Response field | Type | null | 의미 |
+| --- | --- | --- | --- |
+| `jobId` | string | 불가 | 요청 Job과 일치 |
+| `filename` | literal string | 불가 | `integrated_data.csv` |
+| `snapshotId` | opaque string | 불가 | 지정했다면 요청 ID와 일치 |
+| `snapshotExpiresAt` | datetime string | 불가 | offset 포함. Lab 발행 후 고정 600초 |
+| `timestepColumn` | object | 불가 | name/valueType/meaning의 고정 metadata |
+| `timestepColumn.name` | literal string | 불가 | `NNNN` |
+| `timestepColumn.valueType` | literal string | 불가 | `integer` |
+| `timestepColumn.meaning` | literal string | 불가 | `solver-step` |
+| `vtkTimestepRelation` | enum string | 불가 | `same-label`, `different-label`, `unverified` |
+| `totalTimesteps` | integer ≥0 | 불가 | 전체 unique step 수 |
+| `minTimestep`, `maxTimestep` | integer 0..2147483647 | 허용 | 빈 목록이면 null |
+| `timesteps` | integer[] | 불가 | 현재 페이지의 unique 오름차순 step |
+| `nextCursor` | string | 허용 | 마지막 페이지면 null |
+
+FE는 JSON 최대 256 KiB와 타입/enum/순서/통계를 검증한다. 같은 snapshot의 모든 페이지를 순회하며 페이지 간 범위·개수·만료 시각·관계 metadata가 바뀌거나 cursor가 반복되면 실패한다. 완료 시 총 step 개수를 다시 확인한다. 헤더만 있으면 빈 목록과 다운로드 비활성을 표시한다. 같은 창에서 파일 유형을 바꿨다가 돌아오면 유효한 기존 목록을 재사용한다.
+
+## 다운로드: GET /api/v1/jobs/{jobId}/integrated-data/download
+
+인증/Path는 목록과 같고 Body는 없다. 성공은 `200` CSV binary이며 206 byte range를 사용하지 않는다.
+
+| Query | Type | 필수 / null | 의미 |
+| --- | --- | --- | --- |
+| `fromTimestep` | integer 0..2147483647 | 범위 요청 시 필수 / 불가 | 시작 NNNN 포함 |
+| `toTimestep` | integer 0..2147483647 | 범위 요청 시 필수 / 불가 | 종료 NNNN 포함 |
+| `snapshotId` | opaque string | 범위 요청 시 필수 / 불가 | 목록과 같은 ID |
+
+Adapter는 query 없음(최신 전체), snapshotId만 있음(고정 전체), 세 필드가 모두 있음(범위)을 지원한다. 실제 범위 UI는 두 경계와 snapshotId를 보낸다. 양 경계는 목록에 존재해야 하며 시작≤종료다. 같은 값도 허용한다. 없는 step을 채우거나 CSV를 정렬하지 않는다.
+
+| Header | Type / 필수 / null | 처리 |
+| --- | --- | --- |
+| `Content-Type` | string / 필수 / 불가 | `text/csv`와 원본 charset |
+| `Content-Disposition` | string / 필수 / 불가 | 전체 `integrated_data.csv`, 범위 `integrated_data_{from}_{to}.csv` |
+| `Content-Length` | 양수 integer / 필수 / 불가 | BOM·헤더 포함 실제 결과 byte 수 |
+| `X-Integrated-Data-Snapshot` | string / 필수 / 불가 | 실제 ID, 요청 snapshot과 일치 |
+| `Cache-Control` | string / 필수 / 불가 | `private, no-store` |
+
+프록시는 해당 CSV 요청에 `Accept-Encoding: identity`를 사용하고 성공 CSV의 Content-Length를 보존한다. FE 응답에는 `Cache-Control: private, no-store, no-transform`을 지정해 Next.js와 중간 프록시의 재압축을 방지한다. Content-Disposition·snapshot·갱신 token 헤더도 전달한다. 압축 성공 응답은 거부한다. 다른 일반 endpoint의 length/encoding 제거 정책은 유지한다.
+
+FE는 CSV를 수치로 재파싱하거나 재직렬화하지 않는다. BOM·공백·지수 표기·quoted newline·중복 record를 원본 bytes 그대로 저장한다. 파일명·MIME·snapshot·길이를 검증하고 본문 수신이 정상 완료된 경우에만 Blob 다운로드를 시작한다.
+
+## 오류와 수명
+
+서버 서비스 오류는 `error.code` string, `error.message` string, optional non-null `error.details` object다. Query 검증의 FastAPI `detail[]`는 공통 ApiError 정규화를 사용한다. 오류 본문 최대 16 KiB.
+
+| Status / code | 메시지 / FE 처리 |
+| --- | --- |
+| 401 인증 코드 | 공통 authFetch의 token refresh와 세션 상실 처리 |
+| 403 `FORBIDDEN` | 권한 없음 메시지, 자동 재시도 없음 |
+| 404 `NOT_FOUND`, `INTEGRATED_DATA_NOT_FOUND` | Job/파일 없음 메시지 |
+| 409 `LAB_JOB_NOT_READY`, `INTEGRATED_DATA_NOT_READY` | 실행 번호·완성 CSV 준비되지 않음. 명시적 목록 새로고침 |
+| 409 `INTEGRATED_DATA_SNAPSHOT_EXPIRED`, `INTEGRATED_DATA_SNAPSHOT_CHANGED` | 기존 snapshot/cursor 폐기, 새 목록 재조회. 유지 가능한 경계만 복원하고 재확인 후 사용자가 다운로드 |
+| 413 `INTEGRATED_DATA_TOO_LARGE` | 서버 메시지와 제공된 `limitKind` 표시. source/index 제한에 범위 축소가 반드시 해결책이라고 안내하지 않음 |
+| 422 `INTEGRATED_DATA_CURSOR_INVALID` | 같은 snapshot에서 cursor 없이 한 번 재순회. 반복 실패는 표시 |
+| 422 `INTEGRATED_DATA_RANGE_INVALID`, `VALIDATION_ERROR` | 선택 범위/요청 오류. 전체 CSV로 대체하지 않음 |
+| 502 `INTEGRATED_DATA_SCHEMA_INVALID`, `INTEGRATED_DATA_UPSTREAM_ERROR` | 원본/응답 계약 오류 메시지 |
+| 503 `INTEGRATED_DATA_UPSTREAM_UNAVAILABLE` | 일시 장애 메시지, 명시적으로 재시도 |
+| FE 502 `DOWNLOAD_CONTRACT_ERROR` | `다운로드 응답을 확인할 수 없습니다. 다시 시도해 주세요.` 타입·길이·MIME·snapshot·목록 일관성 오류 |
+| FE 413 `DOWNLOAD_TOO_LARGE` | `브라우저 저장 한도를 초과했습니다. 더 작은 범위를 선택해 주세요.` 256 MiB 출력 예산 |
+
+서버의 optional `limitKind` string, `maxBytes`/`maxCount` integer, `retryable` boolean은 ApiError.details에 보존한다. Byte 진행 상태를 표시하고 근거 없는 완료 백분율을 만들지 않는다. 헤더 대기/본문 read idle은 각각 60초, 전체 요청은 1800초다. 사용자 취소·Job/pane/field 전환·세션 교체·unmount는 요청과 계산 Worker를 취소한다. 프록시의 client abort listener는 응답 헤더 뒤에도 유지되어 본문 완료/취소/오류 때 해제된다. 전송 중 이어붙이기 재시도는 없다.
+
+실제 작업 흐름과 파일 종류는 [사이드바 다운로드 구현](../architecture/sidebar-download-plan.md)에 기록한다.

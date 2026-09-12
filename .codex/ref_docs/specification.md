@@ -3997,6 +3997,208 @@ Error Details Fields:
 - `operation`: 실패한 랩 연동 작업 종류, `cancel`
 - 나머지 `details` 필드는 `POST /api/v1/simulations/{simulationId}/jobs` 와 동일하다.
 
+## GET /api/v1/jobs/{jobId}/integrated-data/timesteps
+
+설명:
+CSV 전체를 받지 않고 실제 `NNNN`의 오름차순 unique 목록을 조회한다. `NNNN`은 첫 핵생성 이후 solver step이며 CSV 행 번호나 VTK output label이 아니다. Lab이 발행한 immutable snapshot을 pagination과 다운로드에 재사용한다.
+
+인증·접근:
+- `Authorization: Bearer <accessToken>` JWT 인증과 Job 소유자 또는 관리자 권한이 필요하다.
+- Path `jobId`: required string, API 서버 Job UUID. 관리자로 요청해도 DB에 저장된 작업 소유자의 Lab namespace를 사용한다.
+- 실행 상태·Result 유무로 선차단하지 않는다. 상태/결과 동기화와 DB 변경을 수행하지 않는다.
+- Body 없음. Lab API key·Lab 사용자 ID·파일 경로를 공개 입력으로 받지 않는다.
+
+Request Query:
+
+| Field | Type | 필수·기본값·의미 |
+| --- | --- | --- |
+| `limit` | integer | optional, 기본 500, 1..1000. 다음 페이지에서 변경 가능 |
+| `snapshotId` | string | optional. 최초 생략 시 최신 완성 snapshot, 지정 시 같은 snapshot 첫 페이지 |
+| `cursor` | string | optional. 지정 시 snapshotId 필수. 이전 nextCursor를 그대로 사용 |
+
+Token은 1..1024 printable ASCII(`!`..`~`)의 opaque string이며 빈 문자열·공백·제어문자를 허용하지 않는다. Query에 URL 인코딩하여 보낸다. 미정의·중복 query와 snake_case 내부 필드명은 422다. 정수 query는 ASCII 십진 숫자로 전달하며 소수·지수·공백 문자열을 정수로 변환하지 않는다.
+
+Request Example:
+
+```http
+GET /api/v1/jobs/502e4376-6c98-4098-8876-f489ad2bedf3/integrated-data/timesteps?limit=2
+Authorization: Bearer <accessToken>
+```
+
+성공 `200 application/json`, `Cache-Control: private, no-store`. 아래 값은 응답 구조를 설명하는 예시이며 token·만료 시각·timestep은 실제 요청에서 받은 값으로 사용한다.
+
+```json
+{
+  "jobId": "502e4376-6c98-4098-8876-f489ad2bedf3",
+  "filename": "integrated_data.csv",
+  "snapshotId": "opaque-snapshot-token",
+  "snapshotExpiresAt": "2026-09-12T01:10:00Z",
+  "timestepColumn": {"name": "NNNN", "valueType": "integer", "meaning": "solver-step"},
+  "vtkTimestepRelation": "different-label",
+  "totalTimesteps": 3,
+  "minTimestep": 100,
+  "maxTimestep": 300,
+  "timesteps": [100, 200],
+  "nextCursor": "opaque-next-cursor"
+}
+```
+
+위 응답의 다음 페이지 요청은 같은 snapshotId와 반환된 nextCursor를 사용한다. Token은 해석하거나 조립하지 않고 `URLSearchParams` 등으로 URL 인코딩한다.
+
+```http
+GET /api/v1/jobs/502e4376-6c98-4098-8876-f489ad2bedf3/integrated-data/timesteps?limit=2&snapshotId=opaque-snapshot-token&cursor=opaque-next-cursor
+Authorization: Bearer <accessToken>
+```
+
+`nextCursor=null`이면 마지막 페이지다. 다음 페이지에서 limit을 바꾸어도 같은 snapshot을 유지하며, snapshotId만 보내면 해당 snapshot의 첫 페이지를 조회한다.
+
+모든 응답 필드는 required다.
+
+| Field | Type / null | 의미·enum |
+| --- | --- | --- |
+| `jobId` | string / non-null | 공개 Job UUID |
+| `filename` | string / non-null | `integrated_data.csv` |
+| `snapshotId` | string / non-null | 실제 사용한 snapshot ID |
+| `snapshotExpiresAt` | datetime string / non-null | offset 있는 만료 시각. Lab 발행 후 고정 600초 |
+| `timestepColumn` | object / non-null | 아래 원본 열 metadata |
+| `timestepColumn.name` | enum string / non-null | `NNNN` |
+| `timestepColumn.valueType` | enum string / non-null | `integer` |
+| `timestepColumn.meaning` | enum string / non-null | `solver-step` |
+| `vtkTimestepRelation` | enum string / non-null | `same-label`, `different-label`, `unverified`. 현재 Lab은 일반 VTK의 solver-step/출력 번호 구분을 뜻하는 different-label을 제공한다. 개별 파일 존재·특별 출력 대응을 검증한 값이 아니다 |
+| `totalTimesteps` | integer / non-null | snapshot 전체의 unique label 개수. record 개수 아님 |
+| `minTimestep`, `maxTimestep` | integer / nullable | 전체 label의 최소·최대, empty이면 null |
+| `timesteps` | integer[] / non-null | 현재 페이지의 오름차순 unique label, 각각 0..2147483647 |
+| `nextCursor` | string / nullable | 다음 페이지 cursor, 마지막이면 null |
+
+완성 헤더만 있으면 200, totalTimesteps=0, timesteps=[], min/max/nextCursor=null이다. Cursor만 있는 요청은 query 조합 검증 422이며 Lab을 호출하지 않는다. 형식이 맞는 cursor는 Lab에서 snapshot 확인 후 검증하므로 만료 snapshot이 cursor 오류보다 우선한다. 페이지 조회로 TTL을 연장하지 않는다.
+
+PFM은 Lab 목록을 최대 256 KiB만 읽는다. 필수 필드·타입·enum·시간 offset·범위·unique 정렬·통계·cursor 및 요청 snapshot/limit 일치를 검증한다. 잘못된 Lab JSON을 보정하거나 그대로 공개하지 않고 502로 처리한다. `total_records`, `record_count`, Lab 내부 식별자 등 공개 DTO에 없는 필드는 반환하지 않는다.
+
+오류는 아래 다운로드와 동일한 도메인 envelope·상태를 사용한다. 목록의 cursor 오류는 `422 INTEGRATED_DATA_CURSOR_INVALID`, CSV 스키마 오류는 `502 INTEGRATED_DATA_SCHEMA_INVALID`다.
+
+## GET /api/v1/jobs/{jobId}/integrated-data/download
+
+설명:
+실행 작업의 전체 CSV 또는 지정한 solver-step 범위를 원본 bytes로 다운로드한다. 인증·Path·실행 상태 접근 규칙은 위 목록 API와 같다. Request body는 없다.
+
+Request Query:
+
+| Field | Type | 필수·의미 |
+| --- | --- | --- |
+| `fromTimestep` | integer, 0..2147483647 | 범위 요청 시 필수, 시작 실제 NNNN 포함 |
+| `toTimestep` | integer, 0..2147483647 | 범위 요청 시 필수, 종료 실제 NNNN 포함 |
+| `snapshotId` | opaque string | 범위 요청 시 필수, 단독 지정 가능. 목록과 같은 token 검증 |
+
+지원하는 요청 조합:
+
+| fromTimestep | toTimestep | snapshotId | 동작 |
+| --- | --- | --- | --- |
+| 생략 | 생략 | 생략 | 최신 전체 CSV, 기존 query 없는 다운로드와 호환 |
+| 생략 | 생략 | 지정 | 지정 snapshot 전체 CSV |
+| 지정 | 지정 | 지정 | 양 끝을 포함한 실제 NNNN 범위 CSV |
+| 그 밖의 조합 | 그 밖의 조합 | 지정 또는 생략 | query 검증 422, 전체 다운로드로 우회하지 않음 |
+
+범위 조건:
+
+- 시작≤종료이고 두 경계가 snapshot의 실제 목록에 있어야 한다. 역전 또는 없는 경계는 `422 INTEGRATED_DATA_RANGE_INVALID`다.
+- 양 끝과 그 사이에 실제 존재하는 모든 label을 포함한다. 동일 경계는 그 timestep의 모든 record를 제공한다.
+- 원본에 중복·감소 step이 있어도 해당 record를 모두 포함하고 원본 순서를 유지한다. 다운로드 CSV를 정렬하지 않는다.
+- 미정의·중복 query와 잘못된 정수 문자열은 422다. 과거처럼 query를 무시한 전체 파일 200을 반환하지 않는다.
+
+Request Example (위 예시 snapshot의 목록에서 100과 300을 확인한 경우):
+
+```http
+GET /api/v1/jobs/502e4376-6c98-4098-8876-f489ad2bedf3/integrated-data/download?fromTimestep=100&toTimestep=300&snapshotId=opaque-snapshot-token
+Authorization: Bearer <accessToken>
+```
+
+snapshotId만 지정하면 해당 목록과 같은 시점의 전체 파일을 받는다. 동일 timestep 전체 record는 fromTimestep과 toTimestep을 같은 실제 값으로 지정한다. 목록 페이지를 전부 조회해야만 다운로드할 수 있는 것은 아니며, 두 경계가 해당 snapshot에 존재하는지는 Lab이 검증한다.
+
+성공 응답:
+
+- `200`, JSON이 아닌 CSV binary. 행 필터링이며 HTTP byte-range 206이 아니다.
+- `Content-Type: text/csv`와 Lab의 원본 charset을 보존한다.
+- 전체 `Content-Disposition: attachment; filename="integrated_data.csv"`.
+- 범위 `Content-Disposition: attachment; filename="integrated_data_{fromTimestep}_{toTimestep}.csv"`.
+- `Content-Length`: 선택 결과의 실제 양수 byte 길이. BOM·원본 헤더 포함.
+- `X-Integrated-Data-Snapshot`: 실제 snapshot ID. query 없는 전체도 제공한다.
+- `Cache-Control: private, no-store`.
+- CORS는 `Content-Disposition`, `X-Integrated-Data-Snapshot`, 기존 `X-New-Access-Token`과 시각화 헤더를 노출한다.
+
+원본 열 순서·공백·숫자 정밀도·지수 표기·BOM·quoting·줄바꿈을 변경하지 않는다. Lab이 quote 밖의 개행으로 완성 record 경계를 판단하고 미완성 tail을 제외한다. PFM은 CSV를 파싱·인덱싱하거나 메모리/디스크에 전체 적재하지 않는다. 같은 snapshot의 전체와 min~max 범위는 각 전송 상한 안에서 동일 bytes다.
+
+### CSV snapshot 수명과 제한
+
+- Snapshot TTL은 Lab 발행 후 고정 600초다. 발행 후 원본 append·교체·truncate·삭제는 이미 확보한 저장본 bytes를 바꾸지 않는다. 매 요청 Job 접근 조건은 다시 확인한다.
+- 만료·회수·유실·유효하지 않은 서명은 최신 파일로 대체하지 않고 `409 INTEGRATED_DATA_SNAPSHOT_EXPIRED`로 공개한다. Lab 410을 변환한 결과다.
+- 발행 저장본의 무결성 실패는 `409 INTEGRATED_DATA_SNAPSHOT_CHANGED`다. 준비 중 원본 변경은 기존 NOT_READY로 구별한다.
+- TTL 안에 읽기·전송 참조를 확보한 전송은 TTL 경과만으로 끊지 않는다. Lab은 별도의 send idle 60초·전체 전송 1800초 제한을 적용한다.
+- Lab master 한 호스트의 worker 공용 local 저장소를 사용한다. 다중 호스트 snapshot 저장소를 보장하지 않는다.
+- Lab 현재 전체 다운로드 256 MiB, 목록 원본 scan 1 GiB, 범위 결과 256 MiB, index 128 MiB, header 64 KiB, record 1 MiB 상한이다. 300 MiB 원본의 작은 범위는 가능하지만 같은 snapshot 전체는 413일 수 있다.
+- Lab 준비 deadline 30초, 공용 저장 예산 4 GiB, snapshot 총 16개/사용자 4개/Job 2개, 준비 동시성 2/다운로드 참조 4/대기 8 제한이다. 반복 최신 snapshot 요청도 이 예산을 소비하므로 같은 목록·다운로드에서는 ID를 재사용한다.
+- 위 Lab 값은 설정 변경에 따라 달라질 수 있으며 기준은 [현재 Lab 명세](../../.codex/ref_docs/lab_server/lab_server_api_docs.md)의 integrated CSV 절이다.
+
+### 공통 오류
+
+전송 시작 전 서비스 오류는 다음 envelope다. query 필드·조합 검증은 기존 FastAPI/Pydantic `{"detail":[...]}` 형태이며 서비스 오류와 구별한다.
+
+```json
+{
+  "error": {
+    "code": "INTEGRATED_DATA_SNAPSHOT_EXPIRED",
+    "message": "다운로드 목록의 유효기간이 지났습니다. 목록을 다시 불러와 주세요.",
+    "details": {}
+  }
+}
+```
+
+| Status | Error code | Message / 발생 조건 |
+| --- | --- | --- |
+| 401 | 기존 인증 오류 코드 | JWT 누락·불일치 등 기존 인증 정책 |
+| 403 | FORBIDDEN | 해당 리소스에 접근할 권한이 없습니다. Job 접근 불가 또는 유효한 다른 Job/소유자 snapshot |
+| 404 | NOT_FOUND | 시뮬레이션 실행 정보를 찾을 수 없습니다. 공개 Job 없음 |
+| 404 | INTEGRATED_DATA_NOT_FOUND | 통합 CSV 파일을 찾을 수 없습니다. Lab 작업·CSV 없음 |
+| 409 | LAB_JOB_NOT_READY | 아직 랩서버 실행 번호가 없는 실행입니다. |
+| 409 | INTEGRATED_DATA_NOT_READY | CSV 스냅샷을 준비할 수 없습니다. 잠시 후 다시 시도해 주세요. 헤더 미완성·준비 중 원본 변경 |
+| 409 | INTEGRATED_DATA_SNAPSHOT_EXPIRED | 다운로드 목록의 유효기간이 지났습니다. 목록을 다시 불러와 주세요. 만료·회수·유실·서명 불일치 |
+| 409 | INTEGRATED_DATA_SNAPSHOT_CHANGED | CSV 저장본이 변경되었습니다. 목록을 다시 불러와 주세요. 발행 저장본 무결성 실패 |
+| 413 | INTEGRATED_DATA_TOO_LARGE | 요청한 CSV 데이터가 랩서버 크기 제한을 초과했습니다. |
+| 422 | INTEGRATED_DATA_RANGE_INVALID | 선택한 timestep 범위가 올바르지 않습니다. |
+| 422 | INTEGRATED_DATA_CURSOR_INVALID | timestep 목록의 조회 위치가 올바르지 않습니다. |
+| 502 | INTEGRATED_DATA_SCHEMA_INVALID | 통합 CSV의 timestep 형식을 확인할 수 없습니다. Lab INVALID_SCHEMA, details.retryable=false |
+| 502 | INTEGRATED_DATA_UPSTREAM_ERROR | 랩서버 CSV 조회에 실패했습니다. Lab 인증·응답 계약 오류, details.retryable=false |
+| 503 | INTEGRATED_DATA_UPSTREAM_UNAVAILABLE | 랩서버 CSV 조회에 실패했습니다. timeout·일시 장애·준비/저장 예산 부족, details.retryable=true |
+
+Lab 도메인 오류의 `details`에서 제공된 `limit_kind`, `max_bytes`, `max_count`만 검증 후 공개 `limitKind` string, `maxBytes` integer, `maxCount` integer로 옮긴다. 없는 값은 생략하며 내부 경로·원문 메시지·token은 전달하지 않는다. 잘못된 status/code·retryable 조합과 미정의 machine code는 upstream 계약 오류로 처리한다. 오류 본문은 최대 16 KiB만 읽는다.
+
+### 클라이언트 오류 처리와 재조회
+
+| 응답 | 클라이언트 처리 |
+| --- | --- |
+| `409 INTEGRATED_DATA_SNAPSHOT_EXPIRED` / `INTEGRATED_DATA_SNAPSHOT_CHANGED` | 저장한 snapshot/cursor·선택 목록을 폐기하고 token 없는 목록 요청부터 재조회한다. 새 목록에서 선택 경계를 다시 확인한다 |
+| `422 INTEGRATED_DATA_CURSOR_INVALID` | 같은 유효 snapshot에서 cursor를 생략해 첫 페이지부터 조회한다. snapshot까지 만료됐으면 409 처리로 전환한다 |
+| `422 INTEGRATED_DATA_RANGE_INVALID` | 현재 snapshot의 실제 NNNN 목록으로 경계 존재·순서를 수정한다 |
+| `422`와 `detail` 배열 | query 이름·중복·정수·필수 조합을 수정한다. 정상 전체 다운로드로 간주하지 않는다 |
+| `413 INTEGRATED_DATA_TOO_LARGE` | 제공된 `details.limitKind`, `maxBytes`, `maxCount`를 확인한다. 결과 크기 제한이면 더 작은 범위를 선택할 수 있으나 원본 scan/index 등의 제한에는 같은 해결을 보장하지 않는다 |
+| `503 INTEGRATED_DATA_UPSTREAM_UNAVAILABLE` | 일시 장애이므로 잠시 후 재시도한다. snapshot TTL이 지났으면 목록부터 다시 조회한다 |
+| `502 INTEGRATED_DATA_SCHEMA_INVALID` / `INTEGRATED_DATA_UPSTREAM_ERROR` | CSV 원본 스키마 또는 Lab 응답 계약 오류로 처리한다. 프론트 경계 입력 오류와 구분한다 |
+| 응답 본문 전송 중 오류·취소·길이 불일치 | 부분 파일을 정상 다운로드로 저장하지 않는다. 필요하면 유효 snapshot으로 새 요청을 시작한다 |
+
+API 서버는 오류 발생 시 최신 snapshot이나 전체 CSV로 요청을 자동 대체하지 않는다. 브라우저는 응답 상태 확인뿐 아니라 본문 수신 완료까지 성공해야 파일 저장을 완료한다. 단계별 요청 처리는 [실행 CSV 흐름](../architecture/flow.md#실행-csv-목록범위-다운로드-흐름)을 따른다.
+
+### 연동·스트리밍 경계
+
+- 목록은 Lab `GET /api/v1/users/{user_uuid}/simulations/{lab_job_id}/integrated-data/timesteps`, 다운로드는 동일 prefix의 `/download`에 연결한다.
+- PFM 공개 camelCase query를 Lab snake_case로 URL 인코딩한다. 서버 인증은 기존 공통 헤더 팩토리에서 구성한다.
+- 동기 DB 권한 검사는 worker thread에서 실행한다. 일반 Lab 상태 조회의 host cooldown과 분리된 CSV 전용 가용성 상태를 목록·다운로드에 사용한다.
+- connect timeout 최대 10초, read 대기 60초. 기존 재시도 정책은 본문 전송 전까지만 적용한다. 본문 중 이어 붙이기 재시도는 없다.
+- CSV 성공 상태·media type·미압축 본문·양수 Content-Length와 snapshot 헤더를 전송 전에 검증한다. 지정한 snapshot과 다른 ID나 헤더 누락은 502이며 파일 응답을 시작하지 않는다.
+- 최대 64 KiB 청크로 전달하며 실제 수신 길이가 다르거나 중간 오류가 나면 stream을 실패시킨다. 이미 시작한 응답은 JSON 오류로 바꿀 수 없다.
+- 완료·취소·ASGI 오류에서 upstream 응답·클라이언트를 닫는다. CSV 본문과 snapshot/cursor는 로그에 남기지 않는다.
+
+컴포넌트 책임·snapshot 저장·검증 경계는 [아키텍처](../architecture/architecture.md#실행-csv-목록범위-다운로드-구조), 원본 헤더·5개 record는 [관찰 샘플](examples/integrated_data_observed_sample.json), CSV/VTK 의미·단위는 [Lab 변경 요구서의 데이터 계약](integrated_data_lab_change_request.md)를 참고한다. 배포 당시 검증 결과는 [구현 기록](../architecture/integrated_data_range_implementation.md)에 보존한다.
+
+
 ## WS /api/v1/jobs/{jobId}/monitor/ws
 
 설명:

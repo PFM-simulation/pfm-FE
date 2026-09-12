@@ -337,6 +337,8 @@ VTK 분석 도구의 표현 계층은 [분석 workspace](analysis-workspace.md)�
 
 Probe 카드를 포커스하면 Desktop canvas의 crosshair와 hover 미리보기가 활성화된다. 클릭은 포커스한 Probe 인스턴스의 물리 좌표를 기록하고 각 카드가 선택한 field 값을 독립적으로 표시한다. 다른 카드의 좌표는 바꾸지 않으며 timestep 전환 시 저장 좌표에서 최근접 값을 다시 구한다. Mobile은 hover 없이 tap으로 지정한다.
 
+`ProbePhaseResults`는 기존 결과 아래의 상별 분율과 상태만 표현하고 `probePhaseFractions.ts`가 확인된 분석 source의 동일 격자 위치 값을 추출한다. 백분율은 표시하지 않으며 Desktop/Mobile에서 같은 목록을 사용한다. 현재 운영 viewer는 source를 공급하지 않아 확인 불가 안내만 표시한다. 실제 데이터 연결에 필요한 미확정 계약과 타입/실패 상태는 [분석 workspace](analysis-workspace.md)의 Probe 항목을 따른다.
+
 Desktop 시각화 canvas의 분석 바로가기는 카메라 조작 막대 아래에서 프로브·Slice·Threshold·Contour·프로파일를 추가한다. 우측 패널은 단일 select 대신 검색/카테고리별 `+ 분석 추가`와 독립 카드 목록을 제공한다. 바로가기는 default 펼침·browser-local 저장 상태를 유지하며 Mobile에서는 기존 drawer의 메뉴로 추가한다. 도구·카드·Worker·정확도 범위는 [분석 workspace](analysis-workspace.md)를 따른다. 나머지 도구는 캔버스 바로가기에 표시하지 않고 사이드바에서 접근한다.
 
 Range 분석 도구는 scalar 범위 방식·수동 경계와 현재/캐시/적용 범위 정보만 표시한다. Camera의 2D lock 상태와 변경 action은 viewer toolbar가 단독 소유하며 Range 도구에서 반복하지 않는다.
@@ -455,3 +457,9 @@ Profile 분석 도구는 별도의 line mode toggle을 두지 않고 Profile tab
 ## 채팅 자산 이미지 표시 (2026-09-10)
 
 `ChatOriginalImage`는 원본 표시·확대 Dialog·다운로드 UI를 소유하며 endpoint나 token을 다루지 않는다. `useChatImage`는 viewport 관찰, 자원 참조 수명, 늦은 완료 무시를 담당한다. `lib/chatImageCache.ts`가 동일 원본을 최대 64 MiB/16항목·유휴 2분 동안 공유하고 `lib/api/chatImages.ts`가 DTO/인증 전송을 담당한다. 일반/플로팅 채팅의 공통 `ChatPanel`에서 사용하므로 두 표면의 표시 계약은 같다. 기존 Markdown data PNG와 새 asset 원본은 서로 변환하지 않는다.
+
+## 시각화 데이터 다운로드 (2026-09-12)
+
+파일 선택은 `SidebarDownloadDialog`의 Radix checkbox dropdown과 전체 선택/해제로 표현한다. `useSidebarDownload`가 복수 선택과 rangeKey별 범위 view model을 만들고 `downloadSelection.ts`가 순차 준비와 단일 ZIP 게시를 담당한다. 공통 `DropdownMenuContent`의 optional `container` prop으로 fullscreen viewer 안에서도 메뉴를 표시한다. 생략하면 기존 body portal을 사용한다.
+
+`SidebarDownloadDialog`는 파일·범위·진행/오류 표현만 담당한다. `useSidebarDownload`는 owner별 작업 수명과 선택을, `integratedDataSource`는 PFM snapshot 목록/다운로드를, `vtkDataSources`는 cache/분석 Worker를 조합한다. `VtkResultViewer`는 현재 field·카드·프로파일·ROI·표시 설정을 전달하고 `ResultWorkspace`는 공개 Job ID를 전달한다. Result가 아직 없으면 `VisualizationContextPanel`의 `IntegratedDataDownloadButton`이 같은 흐름에 Job만 연결한다. 기존 카드 CSV/JSON과 Export PNG 진입점은 콜백으로 범위 창을 연다. [파일 형식과 책임](sidebar-download-plan.md).

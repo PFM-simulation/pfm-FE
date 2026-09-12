@@ -1,0 +1,190 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ApiError } from '@/lib/apiClient';
+import { subscribeAuthSessionChanged } from '@/lib/authSessionEvents';
+import { saveDownload, type DownloadCatalog, type DownloadSource } from './downloadTypes';
+import { downloadSelection, DownloadSelectionError } from './downloadSelection';
+
+type DownloadStatus = 'idle' | 'loading' | 'ready' | 'downloading' | 'saved' | 'error' | 'cancelled';
+
+export interface DownloadRangeGroup {
+  key: string;
+  catalog: DownloadCatalog;
+  from: number | null;
+  to: number | null;
+  selectedCount: number;
+}
+
+export interface SidebarDownloadController {
+  open: boolean;
+  sources: DownloadSource[];
+  selectedIds: string[];
+  selectionLabel: string;
+  description: string;
+  allSelected: boolean;
+  rangeGroups: DownloadRangeGroup[];
+  status: DownloadStatus;
+  message: string;
+  error: string;
+  busy: boolean;
+  canDownload: boolean;
+  show: (preferred?: string) => void;
+  setFrom: (key: string, value: number) => void;
+  setTo: (key: string, value: number) => void;
+  download: () => Promise<void>;
+  cancel: () => void;
+  close: () => void;
+  toggleSource: (id: string) => void;
+  toggleAll: () => void;
+  reload: () => void;
+}
+
+function rangeKey(source: DownloadSource): string { return source.rangeKey ?? source.id; }
+
+/** Owns file selection, distinct timestep ranges, and one cancellable batch lifetime. */
+export function useSidebarDownload(ownerKey: string, getSources: () => DownloadSource[]): SidebarDownloadController {
+  const [open, setOpen] = useState(false);
+  const [sources, setSources] = useState<DownloadSource[]>([]);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [rangeGroups, setRangeGroups] = useState<DownloadRangeGroup[]>([]);
+  const [status, setStatus] = useState<DownloadStatus>('idle');
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const active = useRef<AbortController | null>(null);
+  const selection = useRef<DownloadSource[]>([]);
+  const ranges = useRef(new Map<string, DownloadRangeGroup>());
+  const getSourcesRef = useRef(getSources);
+  getSourcesRef.current = getSources;
+
+  const cancel = useCallback(() => {
+    active.current?.abort(); active.current = null;
+    setStatus('cancelled'); setMessage('다운로드를 취소했습니다.'); setError('');
+  }, []);
+
+  useEffect(() => {
+    const reset = () => {
+      active.current?.abort(); active.current = null;
+      selection.current = []; ranges.current.clear();
+      setOpen(false); setSources([]); setSelectedIds([]); setRangeGroups([]);
+      setStatus('idle'); setMessage(''); setError('');
+    };
+    reset();
+    const unsubscribe = subscribeAuthSessionChanged(reset);
+    return () => { active.current?.abort(); active.current = null; unsubscribe(); };
+  }, [ownerKey]);
+
+  const load = useCallback(async (nextSources: DownloadSource[], refreshKeys: string[] = [], reconfirm = false) => {
+    active.current?.abort();
+    const controller = new AbortController(); active.current = controller;
+    selection.current = nextSources;
+    setSelectedIds(nextSources.map(source => source.id)); setRangeGroups([]);
+    setError(''); setMessage(nextSources.length ? 'timestep 목록을 불러오는 중…' : '다운로드할 파일을 선택해 주세요.');
+    setStatus(nextSources.length ? 'loading' : 'idle');
+    try {
+      const nextGroups: DownloadRangeGroup[] = [];
+      for (const source of nextSources) {
+        const key = rangeKey(source);
+        if (nextGroups.some(group => group.key === key)) continue;
+        const cached = ranges.current.get(key);
+        if (refreshKeys.includes(key)) ranges.current.delete(key);
+        const canReuse = cached && !refreshKeys.includes(key)
+          && (!cached.catalog.integrated || Date.parse(cached.catalog.integrated.snapshotExpiresAt) > Date.now());
+        const catalog = canReuse ? cached.catalog : await source.loadCatalog(controller.signal);
+        if (controller.signal.aborted || active.current !== controller) return;
+        const retains = cached && cached.from !== null && cached.to !== null
+          && catalog.timesteps.includes(cached.from) && catalog.timesteps.includes(cached.to);
+        const group = { key, catalog, from: retains ? cached.from : catalog.timesteps[0] ?? null,
+          to: retains ? cached.to : catalog.timesteps.at(-1) ?? null, selectedCount: 0 };
+        ranges.current.set(key, group); nextGroups.push(group);
+      }
+      if (controller.signal.aborted || active.current !== controller) return;
+      setRangeGroups(nextGroups); setStatus(nextSources.length ? 'ready' : 'idle');
+      if (nextSources.length) setMessage(reconfirm ? '목록이 갱신되었습니다. 범위를 확인한 뒤 다시 다운로드해 주세요.' : '');
+    } catch (failure) {
+      if (controller.signal.aborted || active.current !== controller) return;
+      setStatus('error'); setMessage(''); setError(describeDownloadError(failure));
+    } finally { if (active.current === controller) active.current = null; }
+  }, []);
+
+  const show = useCallback((preferred?: string) => {
+    const next = getSourcesRef.current();
+    ranges.current.clear(); setSources(next); setOpen(true);
+    const first = next.find(item => item.id === preferred) ?? next[0];
+    void load(first ? [first] : []);
+  }, [load]);
+
+  const groups = rangeGroups.map(group => ({ ...group, selectedCount: group.from !== null && group.to !== null
+    ? group.catalog.timesteps.filter(step => step >= group.from! && step <= group.to!).length : 0 }));
+  const busy = status === 'loading' || status === 'downloading';
+  const canDownload = !busy && selectedIds.length > 0 && groups.length > 0 && groups.every(group => group.selectedCount > 0);
+
+  const download = async (): Promise<void> => {
+    if (!canDownload || active.current) return;
+    const controller = new AbortController(); active.current = controller;
+    setStatus('downloading'); setError(''); setMessage('다운로드 준비 중…');
+    try {
+      const planned = selection.current.map(source => {
+        const group = groups.find(item => item.key === rangeKey(source));
+        if (!group || group.from === null || group.to === null) throw new Error('파일의 timestep 범위를 확인해 주세요.');
+        return { source, catalog: group.catalog, range: { from: group.from, to: group.to } };
+      });
+      const result = await downloadSelection(planned, controller.signal, progress => {
+        if (active.current === controller && !controller.signal.aborted) setMessage(progress);
+      });
+      if (controller.signal.aborted || active.current !== controller) return;
+      saveDownload(result); setStatus('saved'); setMessage('파일 저장을 시작했습니다.');
+    } catch (failure) {
+      if (controller.signal.aborted || active.current !== controller) return;
+      const cause = failure instanceof DownloadSelectionError ? failure.failure : failure;
+      if (failure instanceof DownloadSelectionError && cause instanceof ApiError
+        && ['INTEGRATED_DATA_SNAPSHOT_EXPIRED', 'INTEGRATED_DATA_SNAPSHOT_CHANGED'].includes(cause.code)) {
+        await load(selection.current, [rangeKey(failure.source)], true);
+      } else {
+        setStatus('error'); setMessage('');
+        setError(`${failure instanceof DownloadSelectionError ? `${failure.source.label}: ` : ''}${describeDownloadError(cause)}`);
+      }
+    } finally { if (active.current === controller) active.current = null; }
+  };
+
+  const setBoundary = (key: string, boundary: 'from' | 'to', value: number): void => {
+    if (busy) return;
+    const current = ranges.current.get(key);
+    if (!current || !current.catalog.timesteps.includes(value)) return;
+    const next = { ...current, [boundary]: value };
+    ranges.current.set(key, next);
+    setRangeGroups(previous => previous.map(group => group.key === key ? next : group));
+    setError(''); setMessage(''); setStatus('ready');
+  };
+
+  const allSelected = sources.length > 0 && selectedIds.length === sources.length;
+  const selectedSources = sources.filter(source => selectedIds.includes(source.id));
+  return { open, show, sources, selectedIds, allSelected, rangeGroups: groups, status, message, error, busy, canDownload,
+    selectionLabel: selectedSources.length === 1 ? selectedSources[0].label : selectedSources.length ? `${selectedSources.length}개 파일 선택됨` : '파일을 선택해 주세요',
+    description: selectedSources.length === 1 ? selectedSources[0].description : selectedSources.length ? '선택한 파일을 하나의 ZIP으로 저장합니다. 같은 timestep 기준을 사용하는 파일에는 같은 범위가 적용됩니다.' : '',
+    setFrom: (key, value) => setBoundary(key, 'from', value), setTo: (key, value) => setBoundary(key, 'to', value), download, cancel,
+    close: () => { cancel(); setOpen(false); setRangeGroups([]); },
+    toggleSource: id => {
+      if (status === 'downloading') return;
+      const next = sources.find(item => item.id === id);
+      if (!next) return;
+      const ids = new Set(selection.current.map(item => item.id));
+      if (ids.has(id)) ids.delete(id); else ids.add(id);
+      void load(sources.filter(item => ids.has(item.id)));
+    },
+    toggleAll: () => {
+      if (status !== 'downloading') void load(selection.current.length === sources.length ? [] : sources);
+    },
+    reload: () => { if (!busy) void load(selection.current, selection.current.map(rangeKey)); },
+  };
+}
+
+/** Service errors describe recovery without confusing input, source, and output size limits. */
+export function describeDownloadError(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 413) return `${error.message}${error.details?.limitKind ? ` (제한: ${String(error.details.limitKind)})` : ''}`;
+    return error.message;
+  }
+  if (error instanceof Error && error.name === 'TimeoutError') return '응답 대기 시간이 지났습니다. 다시 시도해 주세요.';
+  return error instanceof Error ? error.message : '다운로드에 실패했습니다. 다시 시도해 주세요.';
+}

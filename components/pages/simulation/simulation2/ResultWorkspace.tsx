@@ -78,6 +78,7 @@ interface ResultWorkspaceProps {
   showVisualization: boolean;
   visualizationResultId: string | null;
   visualizationJobStatus: JobStatus | null;
+  visualizationJobId?: string | null;
   visualizationCacheStrategy?: VtkCacheStrategy;
   visualizationGeometryDetail?: VtkGeometryDetail;
   visualizationRenderingBackend?: VtkResolvedRenderingBackend;
@@ -168,6 +169,7 @@ function VisualizationSplitModeToolbarSelect({
 
 function ViewerBody({
   resultId,
+  jobId,
   jobStatus,
   fieldName,
   initialGrid,
@@ -195,6 +197,7 @@ function ViewerBody({
   fillContainer = false,
 }: {
   resultId: string | null;
+  jobId?: string | null;
   jobStatus: JobStatus | null;
   fieldName: string | null;
   initialGrid?: VtkGridConfiguration | null;
@@ -237,6 +240,7 @@ function ViewerBody({
   return (
     <VtkResultViewer
       resultId={resultId}
+      jobId={jobId}
       jobStatus={jobStatus}
       fieldName={fieldName}
       initialGrid={initialGrid}
@@ -298,6 +302,7 @@ export function ResultWorkspace({
   showVisualization,
   visualizationResultId,
   visualizationJobStatus,
+  visualizationJobId = null,
   visualizationCacheStrategy,
   visualizationGeometryDetail,
   visualizationRenderingBackend,
@@ -580,6 +585,7 @@ export function ResultWorkspace({
       >
         <ViewerBody
           resultId={visualizationResultId}
+          jobId={visualizationJobId}
           jobStatus={visualizationJobStatus}
           fieldName={paneFieldName}
           initialGrid={initialGrid}

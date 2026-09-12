@@ -266,6 +266,14 @@
 - `tests/useElectricPotentialConversion.test.tsx`: 지연 캐시, 중복 클릭, 캐시 실패, identity 변경, abort/unmount, 실패 후 재시도 검증. 실제 서버나 GPU는 호출하지 않는다.
 - 테스트 도구는 `package.json`과 `package-lock.json`의 개발 의존성으로 관리하며 실제 macOS/Safari/트랙패드와 GPU 실기기 검증은 별도로 수행한다.
 
+### Probe 상분율 분석 모듈
+
+| 경로 | 역할 |
+| --- | --- |
+| `components/simulation/viewer/analysis/probePhaseFractions.ts` | 확인된 phase source/결과 타입과 동일 격자 위치의 국소 분율 추출. 실제 backend 배열 매핑은 아직 연결되지 않음 |
+| `components/simulation/viewer/analysis/ProbePhaseResults.tsx` | Desktop/Mobile 공통 상별 분율·조회 상태 표시. 백분율 없음 |
+| `tests/ProbePhaseFractions.test.tsx` | 합성 상분율 수치·위치 대응·실패·표시·export·Worker source 무효화 검증 |
+
 ## 파일 추가/이동 시 갱신 규칙
 
 UI Preferences 관련 추가 모듈:
@@ -307,3 +315,15 @@ UI Preferences 관련 추가 모듈:
 | `lib/chatImageEvents.ts` | 성공한 chat session 삭제에 대한 자원 폐기 알림 |
 | `components/simulation/sessions/useChatImage.ts` | viewport lazy 요청과 컴포넌트 자원 lease 정리 |
 | `components/simulation/sessions/ChatOriginalImage.tsx` | 일반/플로팅 채팅 공통 원본 표시·확대·다운로드 |
+
+## 범위 다운로드 모듈 (2026-09-12)
+
+| 경로 | 책임 |
+| --- | --- |
+| `components/simulation/viewer/downloads/` | 공통 범위 dialog/hook, source 계약, integrated·VTK adapter 조합, 계산 Worker, JSON/CSV·ZIP 직렬화, 별도 PNG renderer |
+| `components/simulation/viewer/downloads/downloadSelection.ts` | 복수 선택 파일의 순차 준비·완성 ZIP 생성과 실패 source 전달 |
+| `lib/api/integratedData.ts` | PFM CSV 목록/다운로드 공개 DTO·query·응답 검증 |
+| `lib/api/downloadTransport.ts` | 인증 응답의 본문 완료까지 취소/시간/byte 예산과 완전성 검증 |
+| `lib/server/proxyResponseStream.ts` | Next.js proxy downstream/upstream stream 수명 연결 |
+| `docs/api/integrated-data.md` | 확정된 통합 CSV 연동 계약 |
+| `tests/browser/sidebar-download.cjs` | production UI/adapter/Worker 기반 반응형 다운로드 검증 |

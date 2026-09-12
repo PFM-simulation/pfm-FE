@@ -523,6 +523,8 @@ NG/CYCLE의 표시 행 수는 `NPHAT`에서 파생하므로 별도로
 
 ## Validation 책임
 
+Probe의 optional `phaseFractions`는 Worker 결과에 속하며 browser storage에 저장하지 않는다. source 상태는 `ready|loading|error|unavailable`이고 계산 결과에는 `missing-array|incompatible-grid|invalid-value`가 추가된다. `value=null`은 조회/검증 실패를 뜻하며 실제 분율 0과 구분한다. source가 바뀌면 Probe cache revision을 변경하고 model·signature·source identity가 일치하는 결과만 게시한다. 현재 운영 viewer의 source는 비어 있으며 실제 배열/상 매핑 연결은 [분석 workspace](analysis-workspace.md)의 확인 대기 사항이다.
+
 | Validation | 책임 위치 |
 | --- | --- |
 | HTTP shape와 upstream auth/permission | PFM API server |
@@ -559,3 +561,7 @@ UI reset은 UI/shortcut/언어만 기본값으로 되돌리고 VTK option, 인�
 서버 message의 optional `images` metadata는 HTTP/WS authoritative state이며 Blob은 비영속 자원 캐시다. UI는 `idle`(화면 밖), `loading`(원본 읽기), `ready`(원본 표시), `error`(조회 실패/권한 폐기)를 구분한다. 확대 Dialog가 열려 있으면 원본 참조를 유지하고 그렇지 않으면 viewport를 벗어날 때 참조를 반환한다. 소비자 없는 미완료 요청은 중단하고 완성된 원본만 최대 2분 유지한다. 저장 용량 64 MiB/16항목은 미완료 예약도 포함한다. `invalidateAuthRefreshSession`은 비밀 값이 없는 auth epoch 알림으로 이미지 요청·object URL도 폐기하며 정상 access-token 갱신은 epoch를 바꾸지 않는다. session 삭제 성공은 해당 세션의 모든 원본 자원을 폐기한다.
 
 표시 중인 채팅 원본은 60초마다 인증 HEAD 요청으로 접근 권한과 메타데이터를 다시 확인한다. 유휴 캐시 재사용과 백그라운드 탭 복귀 시에도 만료된 권한을 확인한다. HEAD는 이미지 바이트를 재전송하지 않으며 실패 시 Blob URL과 표시 참조를 폐기한다.
+
+## 다운로드 상태 (2026-09-12)
+
+`useSidebarDownload`는 비영속 owner별 state를 가진다. `idle` 초기/파일 미선택, `loading` 목록 준비, `ready` 범위 선택, `downloading` 선택 파일의 순차 수신/계산/ZIP 생성, `saved` 완성 Blob의 브라우저 저장 시작, `error` 실패, `cancelled` 명시적 취소다. 목록/snapshot은 server state이며 `selectedIds`, `rangeKey`별 from/to와 진행 문구는 UI state다. 같은 rangeKey만 목록과 범위를 공유한다. 전체 선택/해제와 개별 체크는 진행 중인 목록 조회를 교체하며 늦은 응답은 폐기한다. 파일 생성 중에는 선택 변경을 막는다. 설정은 창을 열 때 고정한다. Snapshot 만료/변경은 해당 목록만 갱신한 뒤 ready로 돌아가며 파일 선택과 유효한 경계를 유지하고 자동 저장하지 않는다. 일괄 다운로드는 모든 파일이 완료되기 전에는 저장하지 않는다. Cursor 복구는 동일 ID로 최대 한 번이다. Owner/pane/field 전환과 인증 epoch 변경은 요청·Worker·목록을 폐기하고 늦은 응답을 무시한다. 영속 token/cursor 저장이나 새 DB state는 없다.

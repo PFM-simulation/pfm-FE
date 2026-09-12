@@ -87,6 +87,8 @@
 
 | Method | URL | Auth | 설명 |
 | --- | --- | --- | --- |
+| GET | `/api/v1/jobs/{jobId}/integrated-data/timesteps` | PFM auth | 통합 CSV snapshot의 실제 solver step 목록 |
+| GET | `/api/v1/jobs/{jobId}/integrated-data/download` | PFM auth | 전체 또는 선택 solver step 범위의 원본 CSV |
 | POST | `/api/v1/simulations/{simulationId}/jobs` | PFM auth | 독립 Job 제출. `autoSubmit=true`는 `title`을 생략하고 서버가 canonical parameter로 제목을 생성하며, 수동 제출은 제목을 전송. 기존 active Job은 차단 조건이 아니며 `409`는 canonical/prepared snapshot precondition으로 처리 |
 | GET | `/api/v1/simulations/{simulationId}/jobs` | PFM auth | Simulation Job 목록 |
 | GET | `/api/v1/job-inputs` | PFM auth | Historical Job input 목록 |

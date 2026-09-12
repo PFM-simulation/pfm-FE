@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { proxyResponseStream } from '@/lib/server/proxyResponseStream';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,10 +43,17 @@ function createProxyRequestHeaders(request: NextRequest): Headers {
   return headers;
 }
 
-function createProxyResponseHeaders(response: Response): Headers {
+function createProxyResponseHeaders(response: Response, preserveLength: boolean): Headers {
   const headers = new Headers(response.headers);
 
   RESPONSE_HEADERS_TO_DROP.forEach((headerName) => headers.delete(headerName));
+  if (preserveLength && response.headers.has('content-length')) {
+    headers.set('content-length', response.headers.get('content-length')!);
+  }
+  if (preserveLength) {
+    // Keep Next.js compression and intermediaries from changing the CSV bytes/length.
+    headers.set('cache-control', 'private, no-store, no-transform');
+  }
   return headers;
 }
 
@@ -70,6 +78,14 @@ async function proxy(request: NextRequest): Promise<NextResponse> {
     : await request.arrayBuffer();
   const upstreamController = new AbortController();
   const abortFromClient = () => upstreamController.abort(request.signal.reason);
+  const isIntegratedDownload = /^\/api\/v1\/jobs\/[^/]+\/integrated-data\/download$/.test(request.nextUrl.pathname);
+  const headers = createProxyRequestHeaders(request);
+  if (isIntegratedDownload) headers.set('accept-encoding', 'identity');
+  let ownsBody = false;
+  const cleanup = () => {
+    request.signal.removeEventListener('abort', abortFromClient);
+    upstreamController.abort();
+  };
 
   if (request.signal.aborted) {
     abortFromClient();
@@ -80,17 +96,25 @@ async function proxy(request: NextRequest): Promise<NextResponse> {
   try {
     const response = await fetch(targetUrl, {
       method: request.method,
-      headers: createProxyRequestHeaders(request),
+      headers,
       body,
       redirect: 'manual',
       signal: upstreamController.signal,
     });
 
-    return new NextResponse(response.body, {
+    const encoding = response.headers.get('content-encoding');
+    if (isIntegratedDownload && response.ok && encoding && encoding !== 'identity') {
+      await response.body?.cancel();
+      throw new Error('Expected an uncompressed CSV stream');
+    }
+    const responseBody = response.body ? proxyResponseStream(response.body, upstreamController.signal, cleanup) : null;
+    const result = new NextResponse(responseBody, {
       status: response.status,
       statusText: response.statusText,
-      headers: createProxyResponseHeaders(response),
+      headers: createProxyResponseHeaders(response, isIntegratedDownload && response.ok),
     });
+    ownsBody = responseBody !== null;
+    return result;
   } catch {
     return NextResponse.json(
       {
@@ -103,7 +127,7 @@ async function proxy(request: NextRequest): Promise<NextResponse> {
       { status: 502 },
     );
   } finally {
-    request.signal.removeEventListener('abort', abortFromClient);
+    if (!ownsBody) cleanup();
   }
 }
 
