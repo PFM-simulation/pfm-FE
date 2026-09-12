@@ -234,7 +234,7 @@
 1. Run 본문을 누르면 `실행(자동)`을 즉시 시작한다. 별개의 위쪽 화살표를 누르면 `실행(자동)`과 `실행(MPI 노드 수동 설정)` dropdown을 제공한다. 사용자가 실행 방식을 선택하면 활성 조건을 다시 확인하고 같은 event loop에서 공용 Run request lock을 획득해 모든 Run 진입점을 즉시 비활성화한다.
 2. `실행(자동)`은 dialog를 열지 않고 `autoSubmit=true`를 선택해 Job `title`을 전송하지 않는다. 서버가 canonical parameter로 현재 Job의 제목을 생성하며 description과 MPI node는 생략해 Lab 자동 node 배정을 사용한다. Parameters 화면에서 선택한 TDB가 있으면 두 방식 모두 같은 제출 옵션으로 유지한다.
 3. `실행(MPI 노드 수동 설정)`은 MPI node dropdown과 slot 입력만 있는 dialog를 연다. 첫 node/slot 행은 즉시 표시하며 필요하면 중복되지 않는 node 행을 추가할 수 있다. 기존 title, description, TDB, parameter count, input preview와 warning 설정은 이 dialog에 표시하지 않는다.
-   Desktop/Mobile 모두 선택된 node와 dropdown의 각 선택지에 CPU 사용률과 잔여 슬롯 수를 두 줄로 표시한다. 잔여 슬롯은 Computational Resource 탭과 같은 HTTP bootstrap/WebSocket 갱신 데이터의 `availableCpuSlots`를 그대로 표시하며, 0은 `0`, 로딩 중 값이 없으면 `…`, 응답에 해당 node나 값이 없으면 `—`로 표시한다. 갱신 실패 시 마지막 수신값이 남을 수 있음을 안내하고 node 선택은 유지한다. 잔여 슬롯은 조회 시점의 추정치로만 안내하며 slot 입력 상한이나 실행 차단 조건으로 사용하지 않는다.
+   Desktop/Mobile 모두 선택된 node와 dropdown의 각 선택지에 CPU 사용률과 잔여 슬롯 수를 두 줄로 표시한다. 잔여 슬롯은 Computational Resource 탭과 같은 HTTP bootstrap/WebSocket 갱신 데이터의 `availableCpuSlots`를 그대로 표시하며, 0은 `0`, 로딩 중 값이 없으면 `…`, 응답에 해당 node나 값이 없으면 `—`로 표시한다. 갱신 실패 시 마지막 수신값이 남을 수 있음을 안내하고 node 선택은 유지한다. 유효한 `availableCpuSlots`가 있으면 이를 slot 입력의 상한으로 사용한다. 사용자의 입력이나 실시간 용량 갱신으로 배치값이 상한을 초과하면 해당 입력과 실행 불가 alert를 빨간색으로 표시하고 제출 action을 비활성화한다. 응답에 해당 node 또는 유효한 잔여 슬롯 값이 없을 때는 이를 0으로 추정하지 않고 정수·최솟값 검증만 적용한다.
 4. 현재 Simulation Job snapshot을 확인해 known Job identity를 보존한다. 기존
    `submitted|pending|running` Job은 새 독립 Job 제출을 차단하지 않는다.
 5. server의 최신 simulation detail과 canonical parameter snapshot을 조회하고 canonical parameter contract와 `isExecutable`을 다시 확인한다.

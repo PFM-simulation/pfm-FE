@@ -30,6 +30,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import type { NodeCpuUsageItem } from '@/lib/api/nodeMonitoring';
+import { getMpiSlotValidationError } from './mpiSlotCapacity';
 
 const MPI_NODE_OPTIONS = Array.from(
   { length: 30 },
@@ -57,14 +58,6 @@ interface PreRunReviewDialogProps {
 
 function createInitialMpiNodeRows(): MpiNodeRow[] {
   return [{ id: 1, node: MPI_NODE_OPTIONS[0], slot: '1' }];
-}
-
-function isValidMpiSlot(value: string): boolean {
-  const normalizedValue = value.trim();
-  if (!/^\d+$/.test(normalizedValue)) return false;
-
-  const slot = Number(normalizedValue);
-  return Number.isSafeInteger(slot) && slot >= 1;
 }
 
 function formatNodeCpuUsage(value: number | null | undefined, locale: string): string | null {
@@ -163,6 +156,12 @@ export function PreRunReviewDialog({
     () => new Map(nodeCpuUsageItems.map(node => [node.node, node])),
     [nodeCpuUsageItems],
   );
+  const hasUnavailableMpiAllocation = mpiNodeRows.some(row => (
+    getMpiSlotValidationError(
+      row.slot,
+      nodeCpuUsageByName.get(row.node)?.availableCpuSlots,
+    ) === 'exceeds-available-slots'
+  ));
 
   useEffect(() => {
     if (open && !wasOpenRef.current) {
@@ -175,9 +174,14 @@ export function PreRunReviewDialog({
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (isVerifying || error) return;
+    if (isVerifying || error || hasUnavailableMpiAllocation) return;
 
-    if (mpiNodeRows.some(row => !isValidMpiSlot(row.slot))) {
+    if (mpiNodeRows.some(row => (
+      getMpiSlotValidationError(
+        row.slot,
+        nodeCpuUsageByName.get(row.node)?.availableCpuSlots,
+      ) !== null
+    ))) {
       setShowMpiValidationErrors(true);
       return;
     }
@@ -248,7 +252,16 @@ export function PreRunReviewDialog({
 
             <div className="space-y-3">
               {mpiNodeRows.map((row, index) => {
-                const slotIsInvalid = !isValidMpiSlot(row.slot);
+                const availableCpuSlots = nodeCpuUsageByName.get(row.node)?.availableCpuSlots;
+                const slotValidationError = getMpiSlotValidationError(
+                  row.slot,
+                  availableCpuSlots,
+                );
+                const slotExceedsAvailableSlots = (
+                  slotValidationError === 'exceeds-available-slots'
+                );
+                const shouldShowSlotError = slotExceedsAvailableSlots
+                  || (showMpiValidationErrors && slotValidationError === 'invalid');
                 const slotErrorId = `run-job-mpi-slot-error-${row.id}`;
 
                 return (
@@ -324,25 +337,33 @@ export function PreRunReviewDialog({
                         id={`run-job-mpi-slot-${row.id}`}
                         type="number"
                         min={1}
+                        max={availableCpuSlots}
                         step={1}
                         inputMode="numeric"
                         value={row.slot}
                         disabled={isVerifying}
-                        aria-invalid={showMpiValidationErrors && slotIsInvalid}
-                        aria-describedby={showMpiValidationErrors && slotIsInvalid
+                        aria-invalid={shouldShowSlotError || undefined}
+                        aria-describedby={shouldShowSlotError
                           ? slotErrorId
                           : undefined}
                         placeholder={t('simulation2.runReview.mpiSlotPlaceholder')}
-                        className="border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)]"
+                        className={shouldShowSlotError
+                          ? 'border-[var(--pfm-status-danger,#b23b47)] bg-[var(--pfm-surface,#fff)] focus-visible:ring-[var(--pfm-status-danger,#b23b47)]'
+                          : 'border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)]'}
                         onChange={event => updateMpiNodeRow(row.id, { slot: event.target.value })}
                       />
-                      {showMpiValidationErrors && slotIsInvalid && (
+                      {shouldShowSlotError && (
                         <p
                           id={slotErrorId}
                           role="alert"
                           className="text-xs text-[var(--pfm-status-danger,#b23b47)]"
                         >
-                          {t('simulation2.runReview.mpiSlotError')}
+                          {slotExceedsAvailableSlots
+                            ? t('simulation2.runReview.mpiSlotCapacityError').replace(
+                              '{available}',
+                              availableCpuSlots?.toLocaleString(locale) ?? '0',
+                            )
+                            : t('simulation2.runReview.mpiSlotError')}
                         </p>
                       )}
                     </div>
@@ -373,6 +394,16 @@ export function PreRunReviewDialog({
                     : t('simulation2.runReview.manualMpiHelp')}
             </p>
 
+            {hasUnavailableMpiAllocation && (
+              <p
+                id="run-job-mpi-capacity-error"
+                role="alert"
+                className="rounded-[var(--pfm-radius-control,0.5rem)] border border-[color:color-mix(in_srgb,var(--pfm-status-danger,#b23b47)_30%,transparent)] bg-[var(--pfm-status-danger-soft,#fff0f1)] px-3 py-2 text-sm font-medium text-[var(--pfm-status-danger,#b23b47)]"
+              >
+                {t('simulation2.runReview.mpiCapacityUnavailable')}
+              </p>
+            )}
+
             {error && (
               <p role="alert" className="rounded-[var(--pfm-radius-control,0.5rem)] border border-[color:color-mix(in_srgb,var(--pfm-status-danger,#b23b47)_30%,transparent)] bg-[var(--pfm-status-danger-soft,#fff0f1)] px-3 py-2 text-sm text-[var(--pfm-status-danger,#b23b47)]">
                 {error}
@@ -393,10 +424,15 @@ export function PreRunReviewDialog({
             <Button
               type="submit"
               className="min-h-11 bg-[var(--pfm-primary,#07539a)] px-5 text-white hover:brightness-95"
-              disabled={isVerifying || !!error}
+              disabled={isVerifying || !!error || hasUnavailableMpiAllocation}
+              aria-describedby={hasUnavailableMpiAllocation
+                ? 'run-job-mpi-capacity-error'
+                : undefined}
             >
               {isVerifying
                 ? t('simulation2.runReview.verifying')
+                : hasUnavailableMpiAllocation
+                  ? t('simulation2.runReview.manualMpiUnavailable')
                 : t('simulation2.runReview.manualMpiConfirm')}
             </Button>
           </DialogFooter>
