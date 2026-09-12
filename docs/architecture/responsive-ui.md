@@ -129,6 +129,16 @@ node tests/browser/ui-preferences.cjs
 
 ## 범위 다운로드 Dialog (2026-09-12)
 
+Integrated 그래프 Dialog는 최대 폭 960px와 viewport 24px 여유를 사용한다. 640px 미만에서 범위·X/Y 선택을 세로로 배치하며 Y열 메뉴, 본문과 그래프는 가로 overflow 없이 표시한다. 선택한 Y열은 공통 X·Y축의 한 그래프에 여러 선으로 겹쳐 표시하고 범례는 자동 줄바꿈한다. 기존 확대·PNG action은 선택한 모든 선과 범례를 함께 제공한다. [그래프 명세](integrated-data-charts.md).
+
+Desktop·Mobile 모두 완료된 범위를 메모리에 보관해 창 재열기 시 CSV 재전송·재파싱 없이 복원한다. 캐시 재사용과 목록 새로고침 안내는 기존 본문에서 줄바꿈하며 별도 컨트롤을 추가하지 않는다. 최대 3개 범위와 공통 수신 byte/cell 예산을 적용한다.
+
+두 화면 모두 그래프 진입점은 `VisualizationContextPanel`의 Job 도구 영역에서 유지한다. 기본 그리드에서 실제 VTK 파일로 전환되거나 필드·pane을 바꾸어도 열린 그래프와 진행 중인 CSV 작업을 유지한다. VTK 도구 portal에 같은 버튼을 중복 생성하지 않는다.
+
+그래프 안의 X·Y 배율은 현재값·양 끝값이 있는 0.5~1000배 슬라이더이며 640px 미만에서 1열로 배치한다. 슬라이더 조작 영역과 확대·축소·보기 초기화 버튼은 44px 이상이다. 방향 이동 버튼은 제거하고 데스크톱은 Space+드래그, 모바일은 그래프의 한 손가락 드래그를 사용한다. `touch-action: none`은 SVG에만 적용해 그래프 밖의 본문 스크롤을 보존한다. 원본/확대창에서 같은 배율·위치를 사용하고 clip으로 데이터가 축/범례 영역을 침범하지 않게 한다.
+
+Integrated 그래프의 hover 값 카드는 최대 240px, plot 폭에서 16px를 뺀 너비 안에 배치한다. 위치는 실제 카드 크기로 뒤집거나 제한하며 긴 열 이름은 생략 표시와 전체 title을 제공한다. 포인터 입력을 통과시켜 wheel·드래그를 유지한다. Mobile에서는 선을 탭해 원본/보간 값을 확인하고 드래그 시 카드를 숨긴다. 확대창에서도 같은 배치 규칙을 적용한다.
+
 파일 선택은 체크박스가 있는 dropdown이며 전체 선택/전체 해제 버튼을 제공한다. 메뉴는 긴 이름을 줄바꿈하고 viewport 안에서 스크롤한다. 여러 파일을 선택하면 timestep 기준마다 시작·종료 한 쌍을 표시하고, 같은 VTK 기준은 공유한다. 메뉴 checkbox/전체 선택 버튼은 44px 이상이며 Space로 체크 상태를 바꾸고 Escape로 메뉴만 닫는다. 전체 화면에서는 메뉴와 Dialog가 같은 fullscreen root에 portal된다.
 
 `SidebarDownloadDialog.module.css`는 최대 폭 640px, 폭/높이 각각 viewport에서 24px 여유, scrollable body와 safe-area footer를 사용한다. 640px 미만에서 두 timestep dropdown을 1열로 전환하고 action의 다운로드 버튼을 전체 폭으로 배치한다. Control 높이는 44px다. Desktop 1366×768, Mobile 360/390/430px 및 가로 844×390에서 실제 파일 선택·저장과 overflow를 확인했다.

@@ -59,7 +59,7 @@ Adapter는 query 없음(최신 전체), snapshotId만 있음(고정 전체), 세
 
 프록시는 해당 CSV 요청에 `Accept-Encoding: identity`를 사용하고 성공 CSV의 Content-Length를 보존한다. FE 응답에는 `Cache-Control: private, no-store, no-transform`을 지정해 Next.js와 중간 프록시의 재압축을 방지한다. Content-Disposition·snapshot·갱신 token 헤더도 전달한다. 압축 성공 응답은 거부한다. 다른 일반 endpoint의 length/encoding 제거 정책은 유지한다.
 
-FE는 CSV를 수치로 재파싱하거나 재직렬화하지 않는다. BOM·공백·지수 표기·quoted newline·중복 record를 원본 bytes 그대로 저장한다. 파일명·MIME·snapshot·길이를 검증하고 본문 수신이 정상 완료된 경우에만 Blob 다운로드를 시작한다.
+파일 다운로드 경로는 CSV를 수치로 재파싱하거나 재직렬화하지 않는다. BOM·공백·지수 표기·quoted newline·중복 record를 원본 bytes 그대로 저장한다. 파일명·MIME·snapshot·길이를 검증하고 본문 수신이 정상 완료된 경우에만 Blob 다운로드를 시작한다. 별도의 그래프 기능은 같은 범위 CSV를 Worker에서 읽어 수치 view model을 만들며 원본 파일을 재작성하지 않는다.
 
 ## 오류와 수명
 
@@ -83,3 +83,9 @@ FE는 CSV를 수치로 재파싱하거나 재직렬화하지 않는다. BOM·공
 서버의 optional `limitKind` string, `maxBytes`/`maxCount` integer, `retryable` boolean은 ApiError.details에 보존한다. Byte 진행 상태를 표시하고 근거 없는 완료 백분율을 만들지 않는다. 헤더 대기/본문 read idle은 각각 60초, 전체 요청은 1800초다. 사용자 취소·Job/pane/field 전환·세션 교체·unmount는 요청과 계산 Worker를 취소한다. 프록시의 client abort listener는 응답 헤더 뒤에도 유지되어 본문 완료/취소/오류 때 해제된다. 전송 중 이어붙이기 재시도는 없다.
 
 실제 작업 흐름과 파일 종류는 [사이드바 다운로드 구현](../architecture/sidebar-download-plan.md)에 기록한다.
+
+## 그래프 소비자 (2026-09-12)
+
+`useIntegratedCharts`는 같은 목록·범위 endpoint와 snapshot/오류 계약을 사용한다. CSV에 timestep 열이 있다는 가정을 하지 않는다. 선택한 실제 timestep마다 `fromTimestep=toTimestep`으로 조회해 응답 record 모두에 해당 요청 timestep을 metadata로 부여한다. 모든 요청은 같은 snapshotId를 사용하며, 실제 헤더가 응답 간 동일한지 검증한다. 열 목록용 서버 API는 추가하지 않는다. X축의 가상 `타임스탭`은 이 metadata를 사용하고 X/Y 선택 변경만으로 서버 요청을 반복하지 않는다.
+
+FE `downloadIntegratedData`의 마지막 optional `maxBytes` argument는 양의 safe integer이며 기본값은 256 MiB, 최대 256 MiB다. HTTP query로 전송하지 않는 소비자별 byte 예산이다. 그래프는 합산 64 MiB에서 이전 timestep까지 받은 bytes를 뺀 남은 예산을 전달한다. Content-Length가 작은 소비자 예산을 넘으면 본문 수신 전 `413 DOWNLOAD_TOO_LARGE`, `데이터 크기 한도를 초과했습니다. 더 작은 timestep 범위를 선택해 주세요.`, details의 실제 `maxBytes`와 `limitKind=browser`를 반환한다. 기본 예산의 기존 다운로드 오류는 유지한다. 공개 목록 DTO의 `timestepColumn` wire 필드는 기존 서버 계약대로 검증하지만, 그래프 CSV 헤더의 존재 조건으로 사용하지 않는다. [그래프 데이터 의미·수명](../architecture/integrated-data-charts.md)을 따른다.

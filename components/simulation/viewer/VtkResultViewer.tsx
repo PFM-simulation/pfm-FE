@@ -40,6 +40,7 @@ import { useSidebarDownload } from './downloads/useSidebarDownload';
 import { createIntegratedDataSource } from './downloads/integratedDataSource';
 import { createVtkDataSources } from './downloads/vtkDataSources';
 import { SidebarDownloadDialog } from './downloads/SidebarDownloadDialog';
+import { IntegratedChartsButton } from './integrated/IntegratedChartsButton';
 import { createOriginalVtkSource } from './downloads/vtkOriginalSource';
 import { useAnalysisActors } from './analysis/useAnalysisActors';
 import type { AnalysisType, LegacyAnalysisType } from './analysis/analysisTypes';
@@ -5355,6 +5356,7 @@ export function VtkResultViewer({
 
         <Button type="button" variant="outline" className="mb-3 min-h-11 w-full text-xs" onClick={() => sidebarDownload.show()}><Download size={16} className="mr-2" />데이터 다운로드</Button>
         <SidebarDownloadDialog controller={sidebarDownload} contextLabel={`Job ${jobId ?? '—'} · ${fieldName}`} />
+        {jobId && !shouldUseExternalToolLayout && <IntegratedChartsButton jobId={jobId} jobLabel={`Job ${jobId}`} />}
         <AnalysisWorkspace controller={analysis} model={renderedModel} onLegacyReset={handleLegacyAnalysisReset} onDownload={(id, format) => sidebarDownload.show(`${id}:${format}`)}>
           {hasCustomMultiSeriesAnalysis ? (
             <div className="mb-3 overflow-hidden rounded-[4px] border border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface,#fff)]">
