@@ -1,6 +1,6 @@
 import { ApiError } from '../apiClient';
 import { encodePathSegment, getFilenameFromContentDisposition, withQuery, type BinaryDownload } from './http';
-import { DOWNLOAD_MAX_BYTES, downloadContractError, readDownloadBytes, withDownloadResponse } from './downloadTransport';
+import { DOWNLOAD_MAX_BYTES, downloadContractError, downloadSizeError, readDownloadBytes, withDownloadResponse } from './downloadTransport';
 
 /** PFM public DTO. Solver steps are independent of VTK output labels. */
 export interface IntegratedDataTimestepPage {
@@ -65,9 +65,9 @@ export async function getIntegratedDataTimesteps(jobId: string, query: Integrate
 }
 
 /** Full and range requests share authentication; range failures never fall back to full downloads. */
-export async function downloadIntegratedData(jobId: string, query: IntegratedDataDownloadQuery, signal: AbortSignal, onProgress?: (bytes: number) => void): Promise<IntegratedDataDownload> {
+export async function downloadIntegratedData(jobId: string, query: IntegratedDataDownloadQuery, signal: AbortSignal, onProgress?: (bytes: number) => void, maxBytes = DOWNLOAD_MAX_BYTES): Promise<IntegratedDataDownload> {
   const range = query.fromTimestep !== undefined || query.toTimestep !== undefined;
-  if (!jobId || (query.snapshotId !== undefined && !isToken(query.snapshotId))
+  if (!jobId || !Number.isSafeInteger(maxBytes) || maxBytes <= 0 || maxBytes > DOWNLOAD_MAX_BYTES || (query.snapshotId !== undefined && !isToken(query.snapshotId))
     || (range && (!isStep(query.fromTimestep) || !isStep(query.toTimestep) || query.fromTimestep > query.toTimestep || !query.snapshotId))) throw invalidQuery();
   const filename = range ? `integrated_data_${query.fromTimestep}_${query.toTimestep}.csv` : 'integrated_data.csv';
   return withDownloadResponse(withQuery(`/api/v1/jobs/${encodePathSegment(jobId)}/integrated-data/download`, query), signal, async (response, bodySignal) => {
@@ -78,7 +78,11 @@ export async function downloadIntegratedData(jobId: string, query: IntegratedDat
       || !isToken(snapshotId) || (query.snapshotId && snapshotId !== query.snapshotId)
       || !length || !/^[0-9]+$/.test(length) || !Number.isSafeInteger(Number(length)) || Number(length) <= 0
       || getFilenameFromContentDisposition(response.headers.get('content-disposition')) !== filename) throw downloadContractError();
-    const bytes = await readDownloadBytes(response, bodySignal, DOWNLOAD_MAX_BYTES, Number(length), onProgress);
+    if (Number(length) > maxBytes) {
+      if (maxBytes === DOWNLOAD_MAX_BYTES) throw downloadSizeError();
+      throw new ApiError(413, { error: { code: 'DOWNLOAD_TOO_LARGE', message: '데이터 크기 한도를 초과했습니다. 더 작은 timestep 범위를 선택해 주세요.', details: { maxBytes, limitKind: 'browser' } } });
+    }
+    const bytes = await readDownloadBytes(response, bodySignal, maxBytes, Number(length), onProgress);
     return { blob: new Blob([bytes], { type: contentType }), filename, contentType, snapshotId };
   });
 }

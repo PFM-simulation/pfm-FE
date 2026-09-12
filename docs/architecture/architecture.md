@@ -286,4 +286,14 @@ API/WS message의 optional `images`를 공용 parser로 검증하고 UI view mod
 
 ## 시각화 범위 다운로드
 
+Integrated 그래프는 `IntegratedChartsDialog` → `useIntegratedCharts` → 기존 integrated API adapter / `IntegratedChartSession` Worker로 흐른다. Worker가 CSV 수치 원본을 소유하고 UI에는 축·표시점 view model만 전달한다. [범위·열 그래프의 데이터 의미와 수명](integrated-data-charts.md)을 따른다.
+
+Workbench의 그래프 상태 소유자는 선택 Job에 귀속된 `VisualizationContextPanel`이다. 첫 Result 생성 전후에 동일 컴포넌트를 유지하며 VTK 파일·actor·field·pane 수명과 분리한다. `VtkResultViewer`의 외부 도구 portal에는 중복 그래프 인스턴스를 만들지 않는다. Job 변경·해제와 인증 변경은 기존 요청/캐시 무효화 경계를 유지한다.
+
+Hook의 `IntegratedChartCache`가 완성된 범위별 Worker·헤더 통계·마지막 그래프를 메모리에 소유한다. 재열기/동일 범위는 캐시를 먼저 복원하며 LRU·용량 제한으로 Worker 수명을 관리한다. 요청 중인 Worker와 완료 캐시의 소유를 구별하고 Job/owner/인증 변경·unmount·명시적 목록 새로고침 시 모두 해제한다. HTTP/API 계약과 브라우저 영속 저장 구조는 변경하지 않는다.
+
+그래프 배율·이동은 `IntegratedChartControls`/`IntegratedChartPlot` → `useIntegratedChartViewport` → 순수 `integratedChartViewport` 계산으로 흐른다. `useIntegratedPlotNavigation`은 SVG별 Space·wheel·pointer capture와 마우스/터치 드래그 수명을 관리한다. Worker가 만든 표시점을 재투영하며 API/CSV 원본 경계를 호출하지 않는다. 원본 그래프와 확대창은 같은 viewport를 공유하고 PNG는 그 표시 결과를 저장한다.
+
+Hover는 `IntegratedChartPlot` → 순수 `integratedChartHover`의 표시선/점 탐색 → `IntegratedChartTooltip`으로 흐른다. 원본점 값과 표시선의 선형 보간 값을 별도의 일시 view model로 전달하며 CSV/공개 DTO를 변경하지 않는다.
+
 공통 UI → feature hook/source → integrated API adapter 또는 공유 VTK cache/별도 분석 Worker로 흐른다. 생성·수신 파일은 256 MiB 출력 예산 안에서 정상 완료된 경우만 저장한다. [상세 흐름과 정확도](sidebar-download-plan.md), [서버 CSV 계약](../api/integrated-data.md)을 따른다.

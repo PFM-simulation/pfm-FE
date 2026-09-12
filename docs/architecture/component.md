@@ -460,6 +460,16 @@ Profile 분석 도구는 별도의 line mode toggle을 두지 않고 Profile tab
 
 ## 시각화 데이터 다운로드 (2026-09-12)
 
+별도의 `IntegratedChartsButton`/`IntegratedChartsDialog`가 같은 Job의 CSV 그래프를 연다. 범위·단일 X·복수 Y 선택과 처리는 `useIntegratedCharts`/전용 Worker에 위임한다. `IntegratedLineChart`는 공통 X·Y축으로 계산된 모든 Y계열을 단일 SVG에 겹쳐 표시하고 열별 범례·값 탐색을 제공한다. 기존 `AnalysisChartFrame`의 확대·PNG UI에 전체 계열을 전달한다. [모듈 계약](integrated-data-charts.md).
+
+Workbench에서는 `VisualizationContextPanel`이 선택 Job ID로 그래프 진입점을 계속 소유한다. Result가 없는 동안의 다운로드 영역과 VTK pane portal 사이로 그래프를 이동시키지 않는다. Result·field·pane 갱신은 기존 hook/Worker 수명에 영향을 주지 않으며 Job 변경/해제에서만 소유 컴포넌트를 교체한다. 외부 도구 레이아웃의 `VtkResultViewer`는 중복 그래프 버튼을 생성하지 않고 독립 inline viewer만 자체 진입점을 사용한다.
+
+`IntegratedChartCache`는 hook 인스턴스에 귀속된 완료 범위의 자원을 소유한다. `CachedIntegratedRange`는 Worker processor·헤더 통계·수신 byte 크기·마지막 X/Y 그래프 모델이며 서버 DTO와 분리한다. Hook은 수신/파싱이 모두 끝난 후에만 등록하고 UI는 재사용 안내만 표현한다. 동일 범위 재열기는 기존 모델을 즉시 전달하며 캐시 미적중만 API adapter와 새 Worker를 사용한다.
+
+`IntegratedLineChart`는 `useIntegratedChartViewport`를 소유하고 `IntegratedChartControls`와 `IntegratedChartPlot`을 조립한다. Controls는 0.5~1000배 축별 슬라이더·확대/축소·초기화, Plot은 clip된 선과 현재 축·커서·보이는 점의 값 탐색을 표현한다. `useIntegratedPlotNavigation`이 SVG별 native wheel, Space modifier, pointer capture·드래그 수명을 관리하고 계산은 `integratedChartViewport`에 위임한다. 방향 이동 버튼은 제공하지 않으며 데스크톱 Space+드래그와 모바일 터치 드래그를 지원한다. 원본/확대창 viewport를 공유하므로 PNG도 현재 배율·위치의 그래프를 저장한다.
+
+`IntegratedChartPlot`은 `integratedChartHover`의 최근접 선/점 탐색 결과를 `IntegratedChartTooltip`에 전달한다. Hover 모델은 CSV/표시점 모델과 분리하고 원본점 값과 표시선의 선형 보간 값을 구별한다. Tooltip은 plot 안에서 위치를 조절하며 입력을 가로채지 않는다. 마우스·터치·키보드와 확대창에 동일한 값 카드를 제공하고 PNG에는 포함하지 않는다.
+
 파일 선택은 `SidebarDownloadDialog`의 Radix checkbox dropdown과 전체 선택/해제로 표현한다. `useSidebarDownload`가 복수 선택과 rangeKey별 범위 view model을 만들고 `downloadSelection.ts`가 순차 준비와 단일 ZIP 게시를 담당한다. 공통 `DropdownMenuContent`의 optional `container` prop으로 fullscreen viewer 안에서도 메뉴를 표시한다. 생략하면 기존 body portal을 사용한다.
 
 `SidebarDownloadDialog`는 파일·범위·진행/오류 표현만 담당한다. `useSidebarDownload`는 owner별 작업 수명과 선택을, `integratedDataSource`는 PFM snapshot 목록/다운로드를, `vtkDataSources`는 cache/분석 Worker를 조합한다. `VtkResultViewer`는 현재 field·카드·프로파일·ROI·표시 설정을 전달하고 `ResultWorkspace`는 공개 Job ID를 전달한다. Result가 아직 없으면 `VisualizationContextPanel`의 `IntegratedDataDownloadButton`이 같은 흐름에 Job만 연결한다. 기존 카드 CSV/JSON과 Export PNG 진입점은 콜백으로 범위 창을 연다. [파일 형식과 책임](sidebar-download-plan.md).

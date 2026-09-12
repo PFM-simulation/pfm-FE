@@ -564,4 +564,16 @@ UI reset은 UI/shortcut/언어만 기본값으로 되돌리고 VTK option, 인�
 
 ## 다운로드 상태 (2026-09-12)
 
+Integrated 그래프는 다운로드 dialog와 독립적인 비영속 상태를 가진다. `idle`, `loadingCatalog`, `ready`, `loadingData`, `plotting`, `shown`, `error`, `cancelled`를 사용하며 [각 상태의 의미와 복구](integrated-data-charts.md#상태와-복구)를 따른다. `loadingData`는 단일 timestep별 CSV를 같은 snapshot에서 누적하는 동안 유지한다. X 선택은 가상 `'timestep'` 또는 실제 CSV 열 index이며 기본값은 가상 축이다. 범위 변경은 이전 그래프와 열 선택 UI를 지우되 완료 Worker 데이터는 캐시에 보관한다. 축 변경은 Worker 수치 데이터와 record별 timestep metadata를 다시 사용한다. Snapshot 만료/변경 오류는 부분 데이터와 캐시를 폐기하고 목록 재확인 후 사용자 재요청을 기다린다.
+
+`IntegratedChartCache`는 현재 Job·owner·인증 세션에 귀속된 완료 범위를 snapshotId·양 경계로 구별한다. 최대 3개 범위/합산 64 MiB 수신 bytes/2,000,000 cell을 LRU로 보관한다. 창을 닫아도 유지하며 재열기는 마지막 범위·축·그래프를 네트워크와 재파싱 없이 복원한다. 완료 데이터는 서버 TTL 이후에도 과거 값으로 재사용하고 최신 데이터는 목록 새로고침으로 요청한다. 명시적 새로고침, Job/owner/인증 세션 변경, unmount에서 전부 해제한다. 실패·취소된 부분 데이터는 보관하지 않으며 IndexedDB/localStorage 영속 상태는 추가하지 않는다. [캐시 수명과 예산](integrated-data-charts.md#완료-범위-메모리-캐시).
+
+Workbench 그래프의 ownerKey는 선택 Job ID다. `VisualizationContextPanel`이 Result 유무와 관계없이 같은 그래프 컴포넌트를 유지하므로 기본 그리드→실제 파일 렌더, 첫 Result 도착·갱신, 필드·선택 pane 전환은 상태 초기화 조건이 아니다. 이 전환 중에도 `loadingCatalog`, `loadingData`, `plotting`, `shown`과 완료 캐시를 유지한다. Job 변경·선택 해제 및 인증 세션 변경은 기존 요청을 취소하고 늦은 완료를 폐기한다.
+
+`useIntegratedChartViewport`는 각 축의 `scale`(0.5~1000)과 `center`(원래 축 범위의 정규화 좌표 0~1)를 비영속 UI 상태로 소유한다. 초기값은 양 축 scale=1, center=0.5다. 슬라이더는 해당 축 배율만, 확대/축소는 양 축 배율을 바꾼다. 일반 휠은 Y축, Shift+휠은 X축 중심을 바꾼다. Space+드래그/터치 드래그는 두 축 중심을 한 번에 갱신한다. 원본/확대창에서 상태를 공유하고 새 그래프 모델 또는 보기 초기화에서 기본값으로 돌아간다. CSV/Worker 원본·다운로드 범위·VTK timestep 상태는 변경하지 않는다.
+
+`useIntegratedPlotNavigation`은 SVG별 Space 눌림·드래그 활성 상태, pointer ID·직전 포인터 좌표를 보유한다. 드래그는 Space+왼쪽 pointerdown 또는 primary touch에서 시작한다. 키 해제·pointerup/cancel/lost capture·포커스 이탈·페이지 숨김·unmount에서 종료하고 capture와 listener를 정리한다. 입력 컨트롤의 Space 기본 동작과 숨겨진 원본 plot의 키 경계를 보존한다.
+
+`IntegratedChartPlot`은 현재 표시 모델 참조와 hover 결과를 일시 상태로 보유한다. 결과는 계열·좌표·원본/보간 구분·양 끝 record이며 원본 CSV record와 섞지 않는다. 모델 참조가 바뀌면 이전 결과를 즉시 숨긴다. 포인터 이탈/빈 영역·blur에서 해제하고 Space/드래그 중에는 표시하지 않는다. 터치 탭의 값은 pointerleave 이후에도 유지하며 다음 드래그에서 폐기한다. 확대창은 자체 hover 상태를 가지되 같은 viewport 데이터에서 계산한다.
+
 `useSidebarDownload`는 비영속 owner별 state를 가진다. `idle` 초기/파일 미선택, `loading` 목록 준비, `ready` 범위 선택, `downloading` 선택 파일의 순차 수신/계산/ZIP 생성, `saved` 완성 Blob의 브라우저 저장 시작, `error` 실패, `cancelled` 명시적 취소다. 목록/snapshot은 server state이며 `selectedIds`, `rangeKey`별 from/to와 진행 문구는 UI state다. 같은 rangeKey만 목록과 범위를 공유한다. 전체 선택/해제와 개별 체크는 진행 중인 목록 조회를 교체하며 늦은 응답은 폐기한다. 파일 생성 중에는 선택 변경을 막는다. 설정은 창을 열 때 고정한다. Snapshot 만료/변경은 해당 목록만 갱신한 뒤 ready로 돌아가며 파일 선택과 유효한 경계를 유지하고 자동 저장하지 않는다. 일괄 다운로드는 모든 파일이 완료되기 전에는 저장하지 않는다. Cursor 복구는 동일 ID로 최대 한 번이다. Owner/pane/field 전환과 인증 epoch 변경은 요청·Worker·목록을 폐기하고 늦은 응답을 무시한다. 영속 token/cursor 저장이나 새 DB state는 없다.
