@@ -3,6 +3,7 @@
 import { type ReactNode } from 'react';
 
 import { CustomFieldSelector } from '@/components/simulation/viewer/CustomFieldSelector';
+import { IntegratedChartsButton } from '@/components/simulation/viewer/integrated/IntegratedChartsButton';
 import {
   ElectricPotentialPanel,
   type ElectricPotentialConversionEvent,
@@ -53,6 +54,8 @@ export function VisualizationContextPanel({
 }: VisualizationContextPanelProps) {
   const { t } = useOptionalLanguage();
   const isMobilePresentation = useMobileWorkbenchPresentation() === true;
+  const graphJobId = resultSelectorProps.selectedJobId;
+  const graphJobLabel = resultSelectorProps.options.find(option => option.jobId === graphJobId)?.jobTitle;
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#0f172a)]">
@@ -90,6 +93,8 @@ export function VisualizationContextPanel({
         >
           <div className="space-y-6">
             {downloadContent}
+            {/* CSV belongs to the Job: keep its request/Worker alive when the VTK Result or pane changes. */}
+            {graphJobId && <IntegratedChartsButton key={graphJobId} jobId={graphJobId} jobLabel={graphJobLabel ?? graphJobId} />}
             <div className="space-y-2">
               <h4 className="text-xs font-semibold text-[var(--pfm-text,#0f172a)]">
                 {t('simulation2.context.fieldSelection')}

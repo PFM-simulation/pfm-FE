@@ -1021,6 +1021,8 @@ browser vtk.js만 사용한다.
 
 ## Integrated CSV 목록·범위 다운로드 adapter (2026-09-12)
 
+범위 CSV는 파일 저장 외에 X/Y열 그래프에도 사용한다. 공개 query/DTO는 동일하며 그래프 소비자의 64 MiB 수신 예산은 FE adapter 내부 옵션이다. 실제 헤더 파싱·수치 변환은 전용 Worker에서 수행한다. [그래프 명세](../architecture/integrated-data-charts.md).
+
 현재 frontend는 `GET /api/v1/jobs/{jobId}/integrated-data/timesteps`와 `GET /api/v1/jobs/{jobId}/integrated-data/download`를 same-origin proxy로 호출한다. 계약 owner는 PFM API 서버이며 method/path, 인증, query/response 전체 필드, 성공 header, status/error, snapshot 복구와 transport 수명은 [통합 CSV 연동 계약](integrated-data.md)에 명시한다. FE는 Job 소유권이나 Lab 인증을 재구현하지 않는다.
 
 Proxy는 해당 CSV 성공 경로에만 `Accept-Encoding: identity`와 정확한 `Content-Length` 보존을 적용한다. 다른 응답은 기존 length/encoding 제거 정책을 유지한다. 모든 proxy body의 client abort listener는 헤더 수신 때 해제하지 않고 stream 완료/취소/오류까지 유지한다.

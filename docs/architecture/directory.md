@@ -322,8 +322,15 @@ UI Preferences 관련 추가 모듈:
 | --- | --- |
 | `components/simulation/viewer/downloads/` | 공통 범위 dialog/hook, source 계약, integrated·VTK adapter 조합, 계산 Worker, JSON/CSV·ZIP 직렬화, 별도 PNG renderer |
 | `components/simulation/viewer/downloads/downloadSelection.ts` | 복수 선택 파일의 순차 준비·완성 ZIP 생성과 실패 source 전달 |
+| `components/simulation/viewer/integrated/` | Integrated CSV 그래프 진입점·범위/축 선택 hook·CSV 파서·전용 Worker·그래프 view model·반응형 표시 |
+| `components/simulation/viewer/integrated/IntegratedChartCache.ts` | 완료 범위의 Worker·통계·그래프 모델 메모리 캐시, snapshot/양 경계 키와 LRU·용량 제한·해제 |
+| `components/simulation/viewer/integrated/integratedChartViewport.ts`, `useIntegratedChartViewport.ts` | 축별 배율·이동 계산, 표시점 재투영, 원본/확대창의 viewport 공유 |
+| `components/simulation/viewer/integrated/IntegratedChartControls.tsx`, `IntegratedChartPlot.tsx` | 반응형 배율·이동 UI, 여러 선의 SVG clip, wheel·포인터/키보드 상호작용 |
+| `components/simulation/viewer/integrated/useIntegratedPlotNavigation.ts` | SVG별 wheel·Space modifier·pointer capture, 마우스/터치 드래그와 종료·listener 수명 |
+| `components/simulation/viewer/integrated/integratedChartHover.ts`, `IntegratedChartTooltip.tsx` | 최근접 선/점 값 탐색, 원본/보간 구분과 plot 내부 hover 툴팁 |
 | `lib/api/integratedData.ts` | PFM CSV 목록/다운로드 공개 DTO·query·응답 검증 |
 | `lib/api/downloadTransport.ts` | 인증 응답의 본문 완료까지 취소/시간/byte 예산과 완전성 검증 |
 | `lib/server/proxyResponseStream.ts` | Next.js proxy downstream/upstream stream 수명 연결 |
 | `docs/api/integrated-data.md` | 확정된 통합 CSV 연동 계약 |
 | `tests/browser/sidebar-download.cjs` | production UI/adapter/Worker 기반 반응형 다운로드 검증 |
+| `docs/architecture/integrated-data-charts.md` | CSV 그래프의 기능·모델·예산·복구 명세 |

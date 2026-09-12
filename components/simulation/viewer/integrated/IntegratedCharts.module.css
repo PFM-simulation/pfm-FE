@@ -1,0 +1,57 @@
+.dialog { width: min(960px, calc(100vw - 24px)); max-width: 960px; max-height: calc(100dvh - 24px); padding: 0; gap: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; color: var(--pfm-text, #132238); background: var(--pfm-surface, #fff); }
+.heading { padding: 24px 40px 16px 20px; border-bottom: 1px solid var(--pfm-border, #e2e8f0); }
+.description { margin-top: 10px; overflow-wrap: anywhere; }
+.body { min-height: 0; overflow-y: auto; padding: 20px 20px max(20px, env(safe-area-inset-bottom)); display: grid; gap: 24px; }
+.controls { display: grid; gap: 14px; }
+.controls p, .chartCard p { font-size: 12px; color: var(--pfm-text-muted, #64748b); overflow-wrap: anywhere; line-height: 1.6; }
+.range { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.range label, .ySelector { min-width: 0; display: grid; gap: 8px; font-size: 13px; }
+.controls select, .controls button { min-width: 0; min-height: 44px; padding: 8px 12px; border: 1px solid var(--pfm-border, #cbd5e1); border-radius: 6px; color: inherit; background: var(--pfm-surface, #fff); font-size: 13px; }
+.controls select { width: 100%; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.actions .primary { color: white; background: var(--pfm-primary, #07539a); }
+.controls select:disabled, .controls button:disabled { opacity: .5; cursor: not-allowed; }
+.controls .error { color: #b91c1c; }
+.yTrigger { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; }
+.columnMenu { z-index: 75; width: var(--radix-dropdown-menu-trigger-width); max-width: calc(100vw - 32px); max-height: min(360px, var(--radix-dropdown-menu-content-available-height)); overflow-y: auto; background: var(--pfm-surface, #fff); color: var(--pfm-text, #132238); }
+.columnOption { min-height: 44px; padding-top: 10px; padding-bottom: 10px; cursor: pointer; overflow-wrap: anywhere; }
+.columnOption[data-highlighted] { background: var(--pfm-surface-muted, #eef4fa); }
+.charts { display: grid; gap: 24px; min-width: 0; }
+.chartCard { min-width: 0; display: grid; gap: 10px; }
+.chartCard h3 { font-size: 14px; font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 12px; padding: 0; list-style: none; }
+.legend li { min-width: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; overflow-wrap: anywhere; }
+.swatch { width: 18px; height: 3px; flex-shrink: 0; border-radius: 2px; }
+.seriesSummary { display: grid; gap: 4px; padding: 0; list-style: none; }
+.chartSurface { min-width: 0; padding: 12px; border: 1px solid var(--pfm-border-strong, #cbd5e1); border-radius: 4px; background: var(--pfm-surface, #fff); }
+.chart { display: block; width: 100%; height: auto; cursor: crosshair; touch-action: none; user-select: none; }
+.chart[data-pan-ready="true"] { cursor: grab; }
+.chart[data-dragging="true"] { cursor: grabbing; }
+.chart text { fill: #64748b; font-size: 12px; }
+.axisCaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding-top: 8px; border-top: 1px solid var(--pfm-border, #e2e8f0); color: var(--pfm-text-muted, #64748b); font-size: 12px; overflow-wrap: anywhere; }
+.hoverValue { min-height: 20px; margin-top: 6px; }
+.plotArea { position: relative; min-width: 0; }
+.valueTooltip { position: absolute; z-index: 2; width: min(240px, calc(100% - 16px)); box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--pfm-border-strong, #cbd5e1); border-radius: 6px; background: var(--pfm-surface, #fff); color: var(--pfm-text, #132238); box-shadow: 0 3px 12px #0f172a26; pointer-events: none; font-size: 12px; line-height: 1.5; }
+.tooltipTitle { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.tooltipTitle strong, .tooltipRow span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tooltipRow { display: flex; justify-content: space-between; gap: 8px; }
+.tooltipRow b { flex-shrink: 0; font-weight: 500; font-variant-numeric: tabular-nums; }
+.valueTooltip p { margin-top: 4px; font-size: 11px; line-height: 1.4; }
+.viewportControls { display: grid; gap: 10px; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--pfm-border, #e2e8f0); }
+.viewportControls button { min-width: 44px; min-height: 44px; padding: 8px 10px; border: 1px solid var(--pfm-border, #cbd5e1); border-radius: 6px; color: inherit; background: var(--pfm-surface, #fff); font-size: 12px; }
+.scaleHeading, .scaleLimits { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.scaleHeading output { color: var(--pfm-primary, #07539a); font-variant-numeric: tabular-nums; font-weight: 600; }
+.scaleLimits { color: var(--pfm-text-muted, #64748b); font-size: 11px; }
+.scaleSlider { display: block; width: 100%; min-width: 0; height: 44px; margin: -8px 0; accent-color: var(--pfm-primary, #07539a); cursor: pointer; }
+.viewportControls button { display: inline-flex; justify-content: center; align-items: center; gap: 4px; }
+.viewportControls button:disabled { opacity: .5; cursor: not-allowed; }
+.viewportControls p { color: var(--pfm-text-muted, #64748b); font-size: 12px; line-height: 1.6; }
+.viewportActions, .viewportActions > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.viewportActions { justify-content: space-between; }
+@media (max-width: 639px) {
+  .range { grid-template-columns: minmax(0, 1fr); }
+  .heading { padding-left: 16px; }
+  .body { padding-inline: 16px; }
+  .actions button { flex: 1; }
+  .chartSurface { padding: 8px 4px; }
+}
