@@ -114,11 +114,11 @@
 | `components/providers/` | 전역 provider | `LanguageProvider.tsx` |
 | `components/public-site/` | 공개 페이지 재사용 표현과 People category mapping | carousel, slider, `MemberDetailModal.tsx`, `peopleCategories.ts`, animation |
 | `components/cms/` | CMS asset 표현 | `CmsImage.tsx` |
-| `components/pages/public/` | 공개 route 화면과 교수 profile 표현, 경력을 제외하는 명예교수 wrapper | Home, People, `ProfessorProfile.tsx`, `EmeritusProfessorProfile.tsx`, Research, Contact |
+| `components/pages/public/` | 공개 route 화면, 데스크톱 홈 논문 팝업과 교수 profile 표현, 경력을 제외하는 명예교수 wrapper | Home, `HomePublicationPopup.tsx`, `homePublicationPopupStorage.ts`, People, `ProfessorProfile.tsx`, `EmeritusProfessorProfile.tsx`, Research, Contact |
 | `components/pages/board/` | CMS board 목록/상세/편집과 guard | Notice, Gallery, `CmsAdminRouteGuard.tsx` |
-| `components/pages/cms/` | CMS page/record/asset 편집기와 asset 삭제 lifecycle | edit forms, `FacultyProfileEditor.tsx`, `EmeritusFacultyProfileEditor.tsx`, `EditEmeritusProfessorPage.tsx`, asset picker/browser, `useCmsAssetDelete.ts` |
+| `components/pages/cms/` | CMS page/record/asset 편집기, browser PDF 첫 페이지 변환을 사용하는 논문 팝업 편집기와 asset 삭제 lifecycle | edit forms, `EditPopupPage.tsx`, `FacultyProfileEditor.tsx`, `EmeritusFacultyProfileEditor.tsx`, `EditEmeritusProfessorPage.tsx`, asset picker/browser, `useCmsAssetDelete.ts` |
 | `components/pages/auth/` | PFM 로그인 화면과 이메일 인증 lifecycle | `LoginPage.tsx`, `useEmailVerificationFlow.ts` |
-| `components/pages/admin/` | 통합 admin page와 panel, resource mutation lifecycle | `AdminPage3.tsx`, Result metadata/direct VTK panel, URL state, `useAdminInputPreview.ts`, `useAdminSimulationEvents.ts`, `useAdminResultMaterializationRecovery.ts`, `useCmsRecordDelete.ts` |
+| `components/pages/admin/` | 통합 admin page와 panel, 최상위 논문 팝업 관리, resource mutation lifecycle | `AdminPage3.tsx`, `AdminPublicationPopupsPanel.tsx`, Result metadata/direct VTK panel, URL state, `useAdminInputPreview.ts`, `useAdminSimulationEvents.ts`, `useAdminResultMaterializationRecovery.ts`, `useCmsRecordDelete.ts` |
 | `components/node-monitoring/` | Lab node 상태 표현 | monitoring panel/query panel |
 | `components/pages/simulation/` | simulation route-level 화면과 workbench feature 상태 조정 | `Simulation2Page.tsx`, `simulation2/chatMessageState.ts`, `simulation2/useChatMessageOperations.ts`, `simulation2/useHistoricalJobInputSelection.ts`, experiment dashboard data hook, feedback |
 | `components/simulation/` | simulation 기능이 공유하는 표시 경계 | `InputFileCodeViewer.tsx`, `InputFileSyntaxHighlight.tsx` |
@@ -229,6 +229,8 @@
 | `lib/api/chatSessions.ts` | chat session/message/feedback adapter |
 | `lib/api/cms.ts` | public/admin CMS page, record, asset adapter |
 | `lib/api/cmsStableTraversal.ts` | CMS 전체 목록의 page shape/unique ID 검증, first-page confirmation과 제한된 consistency 재순회 |
+| `lib/cmsPublicationPopups.ts` | generic `popups` CMS record들을 데스크톱 홈 표시용 정렬된 image/link View Model 목록으로 변환하고 HTTP(S) 링크를 검증 |
+| `lib/pdfFirstPageImage.ts` | 선택한 PDF page 1을 browser canvas에서 최대 1200×1697px JPEG로 변환하며 PDF 원본을 서버에 전달하지 않는 PDF.js adapter |
 | `lib/api/feedbackForms.ts` | feedback form/column/row adapter |
 | `lib/api/jobs.ts` | 수동 title/서버 제목 생성 `autoSubmit` Job submit, read/cancel/events와 Job log REST bootstrap/recovery adapter |
 | `lib/api/simulations.ts` | simulation/template/dictionary/TDB adapter |
@@ -263,6 +265,14 @@
 - `tests/workspaceHover.test.tsx`: 화면 폭별 hover preview와 클릭 modal의 focus·inert·backdrop, touch/drag/capability 조건 검증.
 - `tests/useElectricPotentialConversion.test.tsx`: 지연 캐시, 중복 클릭, 캐시 실패, identity 변경, abort/unmount, 실패 후 재시도 검증. 실제 서버나 GPU는 호출하지 않는다.
 - 테스트 도구는 `package.json`과 `package-lock.json`의 개발 의존성으로 관리하며 실제 macOS/Safari/트랙패드와 GPU 실기기 검증은 별도로 수행한다.
+
+### Probe 상분율 분석 모듈
+
+| 경로 | 역할 |
+| --- | --- |
+| `components/simulation/viewer/analysis/probePhaseFractions.ts` | 확인된 phase source/결과 타입과 동일 격자 위치의 국소 분율 추출. 실제 backend 배열 매핑은 아직 연결되지 않음 |
+| `components/simulation/viewer/analysis/ProbePhaseResults.tsx` | Desktop/Mobile 공통 상별 분율·조회 상태 표시. 백분율 없음 |
+| `tests/ProbePhaseFractions.test.tsx` | 합성 상분율 수치·위치 대응·실패·표시·export·Worker source 무효화 검증 |
 
 ## 파일 추가/이동 시 갱신 규칙
 
@@ -305,3 +315,15 @@ UI Preferences 관련 추가 모듈:
 | `lib/chatImageEvents.ts` | 성공한 chat session 삭제에 대한 자원 폐기 알림 |
 | `components/simulation/sessions/useChatImage.ts` | viewport lazy 요청과 컴포넌트 자원 lease 정리 |
 | `components/simulation/sessions/ChatOriginalImage.tsx` | 일반/플로팅 채팅 공통 원본 표시·확대·다운로드 |
+
+## 범위 다운로드 모듈 (2026-09-12)
+
+| 경로 | 책임 |
+| --- | --- |
+| `components/simulation/viewer/downloads/` | 공통 범위 dialog/hook, source 계약, integrated·VTK adapter 조합, 계산 Worker, JSON/CSV·ZIP 직렬화, 별도 PNG renderer |
+| `components/simulation/viewer/downloads/downloadSelection.ts` | 복수 선택 파일의 순차 준비·완성 ZIP 생성과 실패 source 전달 |
+| `lib/api/integratedData.ts` | PFM CSV 목록/다운로드 공개 DTO·query·응답 검증 |
+| `lib/api/downloadTransport.ts` | 인증 응답의 본문 완료까지 취소/시간/byte 예산과 완전성 검증 |
+| `lib/server/proxyResponseStream.ts` | Next.js proxy downstream/upstream stream 수명 연결 |
+| `docs/api/integrated-data.md` | 확정된 통합 CSV 연동 계약 |
+| `tests/browser/sidebar-download.cjs` | production UI/adapter/Worker 기반 반응형 다운로드 검증 |

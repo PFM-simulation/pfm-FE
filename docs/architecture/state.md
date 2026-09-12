@@ -15,6 +15,7 @@ Chat/Parameters에서는 우측 context와 열기 버튼을 숨기며, 실행(`r
 | Tutorial first-visit prompt | `workbenchTutorialPromptStorage`/`WorkbenchHelpMenu` | browser `localStorage` + prompt UI state | 예 | Desktop 최초 안내의 `pending|handled`; tutorial 진행 상태와 사용자/resource 식별자는 저장하지 않음 |
 | Help tutorial practice | `WorkbenchTutorialDialog` | viewport-sized dialog-local mock state | 아니오 | 단계 index, production Workbench tab/Workspace disclosure, mock LLM message, option, 선택 Job Result viewer 진입, timeline, analysis 완료 상태 |
 | Results floating chat first-use guide | `floatingChatFirstUseStorage`/`Simulation2Page` | browser `localStorage` + spotlight UI state | 예 | Results 최초 진입의 `pending|handled`; 실제 플로팅 채팅 버튼을 열면 완료하며 tutorial 안내가 표시되는 동안 대기 |
+| Home publication popup dismissal | `homePublicationPopupStorage`/`HomePublicationPopup` | browser `localStorage` + panel-local close state | 오늘 날짜까지 | 활성 논문 popup ID 목록과 방문자 로컬 `YYYY-MM-DD`; 일반 닫기는 해당 popup의 현재 mount에만 적용 |
 | Floating chat popup size | `useFloatingChatResize` | component state + pointer gesture ref | 아니오 | 기본 440×620px에서 모서리 drag/방향키로 조절한 선호 크기; 닫았다 다시 열어도 유지하며 viewport가 줄면 실제 표시만 제한하고 넓어지면 선호 크기로 복원. 닫기·anchor/viewport 변경·pointer 종료/cancel·capture 상실·blur·unmount는 gesture를 정리 |
 | Workspace overlay disclosure | `PfmWorkbenchLayout` | component state | 아니오 | `closed`, desktop Chat 탭에서 edge hover 자동 열림, 집 아이콘과 Workspace 라벨 버튼으로 수동 고정 열림; 열린 상태는 dim backdrop 표시, 고정 상태만 backdrop pointer 입력으로 닫힘 |
 | Chat / Parameters split ratio | `WorkbenchTabs` | component state | 아니오 | Desktop 통합 작업면에서만 기본 50:50이며 현재 main-stage 폭에 따른 양쪽 최소 폭 안에서 pointer·keyboard 입력으로 조절; Mobile은 독립 탭이므로 분할하지 않음 |
@@ -187,6 +188,7 @@ Terminal status를 관찰한 뒤 늦게 도착한 non-terminal snapshot은 무�
 | Language | `en`, `ko` | `LanguageProvider`; 사이트 전체의 초기값과 Provider 없는 경우의 대체값은 `ko`. 공개 페이지는 `app-language`, IDE는 `pfm-simulation-language` 선택을 복원한다. IDE 값이 없으면 기존 공개 언어로 초기화하고 둘 다 없으면 한국어 유지 |
 | Manual alloy type | `aluminum`, `ndfeb` | simulation adapter |
 | CMS resource | `notices`, `gallery`, `publications`, `projects`, `members`, `alumni`, `popups` | CMS adapter |
+| Public publication popup | `closed`, `visible`, `dismissed-today` | `HomePublicationPopup`; 1024px 이상에서만 active popup snapshot을 읽고 모든 valid record를 최신순 수평 panel로 표시 |
 | Member 표시 직책 카테고리 | `Emeritus Professor`, `Research Professor`, `Postdoctoral Researcher`, `Ph.D. Student`, `M.S. Student`, `Undergraduate Student` | `EditMemberPage`/`MembersPage`가 소유하는 frontend-only 분류. Backend CMS의 `position`은 free-form string |
 | Sidebar Simulation status filter | `all`, `draft`, `ready`, `queued`, `running`, `completed`, `failed` | `SimulationTreeSidebar`; `all`은 API query를 생략하는 UI-only 값 |
 | VTK renderer preference | `auto`, `webgl`, `webgpu` | browser-local setting. 지원되지 않는 명시 backend는 사용 가능한 backend로 fallback |
@@ -399,6 +401,8 @@ Stream 오류는 마지막 성공 data와 분리해 표시하며 connection open
 
 Admin CMS 목록은 `data === undefined`와 성공 snapshot 유무를 기준으로 초기 오류, 빈 목록, 기존 snapshot을 유지한 재조회 오류를 구분한다. CMS record/asset 전체 목록은 100-page safety cap 안에서 page metadata, exact item 수와 safe-integer unique ID를 확인하고 첫 page confirmation까지 같은 snapshot인 경우에만 query data로 게시한다. Consistency mismatch는 한 번 재순회하며 두 번째에도 실패하면 `CMS_PAGINATION_INCOMPLETE`로 전환하고 부분 배열로 기존 snapshot을 덮지 않는다. `useCmsRecordDelete`는 members/alumni/popups resource별 `pendingId`와 오류를 소유하며 pending 동안 편집·추가·중복 삭제를 잠그고 실패한 목록 snapshot을 보존한다. `useCmsAssetDelete`는 확인 dialog의 고정 target과 ref operation ID를 소유하며 실패 시 선택/target을 보존한다.
 
+논문 팝업 편집의 PDF 원본과 browser canvas는 비영속 임시 상태다. 첫 페이지 JPEG 생성이 완료된 뒤 저장할 때만 JPEG file을 CMS asset adapter로 업로드하고 반환된 `assetId`를 popup record에 연결한다. 홈 화면의 `closedPopupIds`는 mount-local이며 팝업별 `dismissed-today` 목록만 versioned localStorage에 남긴다.
+
 `useExperimentDashboardData`는 Experiment의 최상위 Simulation query와 row별 detail, Job, Feedback annotation enrichment를 소유하고 `useExperimentSimulationEvents`는 현재 page의 구독 집합을 소유한다. 최상위 초기 오류와 stale snapshot 재조회 오류를 구분해 후자에서는 마지막 성공 목록을 유지하고, 각 source를 `loading|error|complete`로 표시한다. Job enrichment가 불완전한 row의 outcome은 `unknown`이며 확인된 집계에 포함하지 않는다. Job snapshot이 없거나 active Job이 있는 Simulation은 5초 서버 producer 주기의 event WebSocket으로 exact detail/Job cache를 갱신하고, terminal·page 변경·unmount에서 구독과 해당 stream 오류를 정리한다. Active stream 오류는 마지막 성공 data와 분리된 Job enrichment 오류로 표시한다. 최상위 query에 오류가 없고 모든 enrichment가 `complete`이며 관련 query가 refetch 중이 아닐 때만 CSV를 생성한다. Feedback pagination은 최초 `total`, page/size, exact item 수와 unique resource ID가 모두 일치해야 게시한다. `FEEDBACK_PAGINATION_INCOMPLETE` 뒤에는 `getCompleteCollectionQueryOptions`가 focus/reconnect/remount 자동 순회를 중단하고 화면의 명시적 새로고침만 새 순회를 시작한다. Network/5xx처럼 manual-only code가 아닌 오류는 정상 remount 복구를 유지한다.
 
 Admin의 선택 Simulation/Job 초기 snapshot은 resource별 Query가 읽고, 이후 active 또는 초기 상태의 선택 Simulation은 `useAdminSimulationEvents`가 10초 서버 producer 주기의 event WebSocket으로 exact detail/Job cache를 갱신한다. Status filter가 적용될 수 있는 Simulation summary 목록은 직접 덮지 않고 실제 title/status 전이에 한 번 invalidate한다. 선택 Job 상태가 reconnect `snapshot`을 포함한 이전 cache와 달라지면 persisted events Query를 한 번 invalidate하고, 새 `resultReadyJobIds` 중 아직 materialize되지 않은 Job이 있으면 Result 목록을 한 번 invalidate한다. 수동 refresh와 visible/focus는 Job 목록 `sync=true`, 선택 Job detail/events `sync=false`를 single-flight로 한 번 읽는다. Simulation/Job 선택 변경, terminal snapshot과 unmount는 구독을 정리하며 transport 상태와 오류는 domain status와 분리한다.
@@ -408,6 +412,17 @@ Admin terminal Result materialization은 `useAdminResultMaterializationRecovery`
 Admin Simulation input preview는 `{ requestId, simulationId }`를 exact operation identity로 사용한다. 선택 simulation이 바뀌거나 page가 unmount되면 ownership을 무효화하고, success/error callback은 현재 operation과 선택이 모두 일치할 때만 preview state를 갱신한다.
 
 ## Draft와 browser persistence lifecycle
+
+### 수동 파라미터 최초 입력값
+
+Desktop·Mobile은 새 수동 초안 생성과 template 선택에 따른 초기화 시 같은 편집 모델에
+`PH2=FCC_A1`, `TEMGRADX=0.0`, `M_BASIC=M_GRAPHIC=M_MEMORY=M_PERF=100`을 채운다.
+값은 문자열 literal이며 `applyInitialManualParameterValues`가 기존 canonical 행에만 적용한다.
+나머지 값과 서버의 identity·순서·버전은 유지하고 원본 dictionary/template 응답은 변경하지 않는다.
+이 값은 사용자 수정이 가능한 최초 입력값으로, 호환 draft와 저장된 서버값 복원,
+파일·과거 실험 가져오기, 명시적인 빈 파라미터 생성에는 재적용하지 않는다.
+사용자가 수정하거나 비운 값은 그대로 저장/미리보기 요청에 전달한다. 기존 `null`의
+case 기본값 사용 의미와 template 안내값은 유지한다. 별도 영속 설정이나 storage migration은 추가하지 않는다.
 
 ### `pfm-draft-store-v1` (`sessionStorage`, version 9)
 
@@ -449,9 +464,9 @@ Backend validation 대상 field는 숨기지 않는다.
 
 ### `pfm-parameter-draft-store-v1` (`sessionStorage`, version 7)
 
-새 수동 dictionary/template draft는 Desktop·Mobile 공통으로 `PH2`, `TEMGRADX`를
-포함한 백엔드 응답값을 그대로 저장한다. 응답이 `null`이면 `null`을 유지하고 명시적 값이
-있으면 해당 값을 사용한다. Phase 목록 변경은 입력값을 반영하고 `NPHAT`를 동기화한다.
+새 수동 dictionary/template draft는 위 최초 입력값 정책을 적용한 편집 모델을 저장한다.
+호환되는 기존 draft는 `null`을 포함한 사용자 값을 그대로 복원하며 초기값으로 덮어쓰지 않는다.
+Phase 목록 변경은 입력값을 반영하고 `NPHAT`를 동기화한다.
 NG/CYCLE의 표시 행 수는 `NPHAT`에서 파생하므로 별도로
 저장하지 않는다. 상 감소로 숨긴 행도 canonical 값은 유지하고 상 증가 시 다시 표시한다.
 
@@ -508,6 +523,8 @@ NG/CYCLE의 표시 행 수는 `NPHAT`에서 파생하므로 별도로
 
 ## Validation 책임
 
+Probe의 optional `phaseFractions`는 Worker 결과에 속하며 browser storage에 저장하지 않는다. source 상태는 `ready|loading|error|unavailable`이고 계산 결과에는 `missing-array|incompatible-grid|invalid-value`가 추가된다. `value=null`은 조회/검증 실패를 뜻하며 실제 분율 0과 구분한다. source가 바뀌면 Probe cache revision을 변경하고 model·signature·source identity가 일치하는 결과만 게시한다. 현재 운영 viewer의 source는 비어 있으며 실제 배열/상 매핑 연결은 [분석 workspace](analysis-workspace.md)의 확인 대기 사항이다.
+
 | Validation | 책임 위치 |
 | --- | --- |
 | HTTP shape와 upstream auth/permission | PFM API server |
@@ -544,3 +561,7 @@ UI reset은 UI/shortcut/언어만 기본값으로 되돌리고 VTK option, 인�
 서버 message의 optional `images` metadata는 HTTP/WS authoritative state이며 Blob은 비영속 자원 캐시다. UI는 `idle`(화면 밖), `loading`(원본 읽기), `ready`(원본 표시), `error`(조회 실패/권한 폐기)를 구분한다. 확대 Dialog가 열려 있으면 원본 참조를 유지하고 그렇지 않으면 viewport를 벗어날 때 참조를 반환한다. 소비자 없는 미완료 요청은 중단하고 완성된 원본만 최대 2분 유지한다. 저장 용량 64 MiB/16항목은 미완료 예약도 포함한다. `invalidateAuthRefreshSession`은 비밀 값이 없는 auth epoch 알림으로 이미지 요청·object URL도 폐기하며 정상 access-token 갱신은 epoch를 바꾸지 않는다. session 삭제 성공은 해당 세션의 모든 원본 자원을 폐기한다.
 
 표시 중인 채팅 원본은 60초마다 인증 HEAD 요청으로 접근 권한과 메타데이터를 다시 확인한다. 유휴 캐시 재사용과 백그라운드 탭 복귀 시에도 만료된 권한을 확인한다. HEAD는 이미지 바이트를 재전송하지 않으며 실패 시 Blob URL과 표시 참조를 폐기한다.
+
+## 다운로드 상태 (2026-09-12)
+
+`useSidebarDownload`는 비영속 owner별 state를 가진다. `idle` 초기/파일 미선택, `loading` 목록 준비, `ready` 범위 선택, `downloading` 선택 파일의 순차 수신/계산/ZIP 생성, `saved` 완성 Blob의 브라우저 저장 시작, `error` 실패, `cancelled` 명시적 취소다. 목록/snapshot은 server state이며 `selectedIds`, `rangeKey`별 from/to와 진행 문구는 UI state다. 같은 rangeKey만 목록과 범위를 공유한다. 전체 선택/해제와 개별 체크는 진행 중인 목록 조회를 교체하며 늦은 응답은 폐기한다. 파일 생성 중에는 선택 변경을 막는다. 설정은 창을 열 때 고정한다. Snapshot 만료/변경은 해당 목록만 갱신한 뒤 ready로 돌아가며 파일 선택과 유효한 경계를 유지하고 자동 저장하지 않는다. 일괄 다운로드는 모든 파일이 완료되기 전에는 저장하지 않는다. Cursor 복구는 동일 ID로 최대 한 번이다. Owner/pane/field 전환과 인증 epoch 변경은 요청·Worker·목록을 폐기하고 늦은 응답을 무시한다. 영속 token/cursor 저장이나 새 DB state는 없다.

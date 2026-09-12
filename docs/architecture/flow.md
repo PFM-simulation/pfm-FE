@@ -22,13 +22,16 @@
 8. `/people/professor`는 `professor` page의 단일 profile을 공통 교수 표현에 전달한다. `/people/emeritus`는 `emeritus.content.profiles[]`를 배열 순서대로 명예교수 전용 wrapper에 전달하며, 교수 항목 중 `experience` 경력만 제외한다.
 9. Members는 `position=Researcher`를 Postdoctoral Researcher 다음 group으로 분류하고, Alumni는 `degree=Research Professor` → `Ph.D.` → `M.S.` 순서로 비어 있지 않은 group만 표시한다. `Research Professor`의 한국어 tab/group label은 `연구교수`다.
 10. Alumni의 `image_asset_ids[0]`이 있으면 대표 사진을 표시하고, 없으면 별도 빈 이미지 영역 없이 text card를 표시한다.
+11. `/`가 1024px 이상 데스크톱이면 `active=true`인 `popups` 전체 snapshot을 조회하고, CMS의 `is_active=true|1`을 활성 boolean으로 정규화한 뒤 title·`image_asset_id`/legacy image URL·HTTP(S) `link_url`이 유효한 모든 record를 홈 논문 팝업 View Model 목록으로 변환한다. 목록은 생성 시각·ID 역순으로 정렬한다. 모바일과 태블릿에서는 query와 팝업을 모두 활성화하지 않는다.
+12. 활성 논문 팝업은 PDF 첫 페이지에서 생성된 CMS 이미지를 각각 240px 너비의 compact non-modal panel로 표시한다. 첫 팝업은 desktop viewport 좌측 상단 20px에 고정하고 후속 팝업은 12px 간격으로 오른쪽에 배치하며, panel·이미지에는 그림자를 적용하지 않는다. 이미지 또는 링크 action을 클릭하면 저장된 HTTP(S) 주소를 새 탭에서 열고, 일반 닫기는 해당 팝업만 현재 mount에서 숨긴다. 관리자 미리보기도 같은 위치·크기와 무그림자 표현을 사용한다.
+13. `오늘 하루 보지 않기`는 exact popup ID 목록과 방문자 로컬 날짜를 versioned `localStorage`에 기록한다. 선택한 popup만 날짜가 바뀔 때까지 다시 열지 않으며 다른 활성 popup과 새 popup ID는 같은 날에도 표시할 수 있다.
 
 - Validation: CMS asset URL은 `lib/cmsUtils.ts`가 허용 경계로 정규화한다. 전체 목록 수집은 page metadata, exact item 수, 양의 safe-integer unique ID와 confirmation page가 모두 일치하고 100-page client safety cap 안에 있어야 성공한다.
 - Empty state: 목록/페이지 데이터가 없으면 각 공개 화면의 empty/fallback content를 표시한다. 명예교수 목록이 비었거나 Member/Alumni에 표시 가능한 canonical record가 없으면 localized empty 안내를 표시하고, 개별 빈 category는 숨긴다.
-- Error state: 조회 실패를 loading과 구분하고 기존 static shell을 유지한다. People 화면은 localized 독립 오류 상태를 표시한다.
+- Error state: 조회 실패를 loading과 구분하고 기존 static shell을 유지한다. People 화면은 localized 독립 오류 상태를 표시한다. 홈 논문 팝업 조회 실패나 유효 record 부재는 홈 본문을 차단하지 않고 팝업만 생략한다.
 - Permission: public CMS read에는 bearer token을 보내지 않는다.
 - Retry/recovery: mutable CMS query는 stale time 0과 window-focus revalidation을 사용한다. Pagination consistency mismatch는 adapter 내부에서 한 번만 전체 재순회하고, `CMS_PAGINATION_INCOMPLETE` 뒤에는 bounded 전체 목록 query의 focus/reconnect/remount 자동 순회를 중단해 기존 snapshot을 유지한 채 오류 화면의 명시적 재조회만 제공한다.
-- Side effects: website language control 또는 Desktop modal/Mobile 설정 page의 language 선택은 `app-language` localStorage와 `<html lang>`에 즉시 반영한다.
+- Side effects: website language control 또는 Desktop modal/Mobile 설정 page의 language 선택은 `app-language` localStorage와 `<html lang>`에 즉시 반영한다. 홈 논문 팝업의 오늘 하루 숨김은 popup ID 목록과 로컬 날짜만 별도 localStorage key에 기록한다.
 - Related API: `GET /api/v1/cms/{resourceName}`, `GET /api/v1/cms/{resourceName}/{contentId}`, `GET /api/v1/cms/pages`, `GET /api/v1/cms/pages/{pageKey}`, CMS asset content
 - Persistence: PFM API DB
 
@@ -145,10 +148,14 @@
 2. 저장된 parameter draft가 dictionary version, canonical `inputName` identity 순서,
    template과 호환되는지 확인한다. nullable `parameterLabel`은 표시 metadata로만
    사용한다. 사용자가 template을 선택하면 template 상세의 ordered parameter와
-   runtime literal을 editable input value로 그대로 채우며, 같은 응답을 기본 TDB와
+   runtime literal을 복사한 뒤 새 초안 초기값을 editable input value로 채우며, 원본 응답을 기본 TDB와
    nullable canonical value의 안내에도 재사용해 effect에서 중복 조회하지 않는다.
 3. 호환되면 복원하고, 아니면 stale draft를 폐기하고 dictionary/template baseline으로 시작한다.
-   Desktop·Mobile 모두 `PH2`, `TEMGRADX`는 백엔드 응답값을 그대로 사용한다.
+   새 수동 초안과 template 선택으로 초기화하는 초안은 Desktop·Mobile 모두
+   `PH2=FCC_A1`, `TEMGRADX=0.0`, `M_BASIC=M_GRAPHIC=M_MEMORY=M_PERF=100`으로 시작한다.
+   초기값은 placeholder가 아닌 수정 가능한 실제 입력값이며 기존 행에만 적용한다.
+   호환 draft/서버값 복원, 파일·과거 실험 가져오기와 명시적 빈 입력에는 적용하지 않는다.
+   수정·재렌더·저장·미리보기 시 초기값을 재적용하지 않으며 기존 null의 case 기본값 사용 의미도 유지한다.
    Phase 목록 편집과 가능한 상 결과 반영에서도 두 번째 상 이름을 강제하지 않는다.
    `NG1…N`(상별 결정립 방향 수)와 `CYCLE1…N`(상별 핵생성 주기 수)은 `NPHAT`에
    맞춰 빈 값도 입력 행으로 표시한다. 이 두 묶음은 별도 추가·삭제 버튼을 제공하지 않는다.
@@ -227,7 +234,7 @@
 1. Run 본문을 누르면 `실행(자동)`을 즉시 시작한다. 별개의 위쪽 화살표를 누르면 `실행(자동)`과 `실행(MPI 노드 수동 설정)` dropdown을 제공한다. 사용자가 실행 방식을 선택하면 활성 조건을 다시 확인하고 같은 event loop에서 공용 Run request lock을 획득해 모든 Run 진입점을 즉시 비활성화한다.
 2. `실행(자동)`은 dialog를 열지 않고 `autoSubmit=true`를 선택해 Job `title`을 전송하지 않는다. 서버가 canonical parameter로 현재 Job의 제목을 생성하며 description과 MPI node는 생략해 Lab 자동 node 배정을 사용한다. Parameters 화면에서 선택한 TDB가 있으면 두 방식 모두 같은 제출 옵션으로 유지한다.
 3. `실행(MPI 노드 수동 설정)`은 MPI node dropdown과 slot 입력만 있는 dialog를 연다. 첫 node/slot 행은 즉시 표시하며 필요하면 중복되지 않는 node 행을 추가할 수 있다. 기존 title, description, TDB, parameter count, input preview와 warning 설정은 이 dialog에 표시하지 않는다.
-   Desktop/Mobile 모두 선택된 node와 dropdown의 각 선택지에 CPU 사용률과 잔여 슬롯 수를 두 줄로 표시한다. 잔여 슬롯은 Computational Resource 탭과 같은 HTTP bootstrap/WebSocket 갱신 데이터의 `availableCpuSlots`를 그대로 표시하며, 0은 `0`, 로딩 중 값이 없으면 `…`, 응답에 해당 node나 값이 없으면 `—`로 표시한다. 갱신 실패 시 마지막 수신값이 남을 수 있음을 안내하고 node 선택은 유지한다. 잔여 슬롯은 조회 시점의 추정치로만 안내하며 slot 입력 상한이나 실행 차단 조건으로 사용하지 않는다.
+   Desktop/Mobile 모두 선택된 node와 dropdown의 각 선택지에 CPU 사용률과 잔여 슬롯 수를 두 줄로 표시한다. 잔여 슬롯은 Computational Resource 탭과 같은 HTTP bootstrap/WebSocket 갱신 데이터의 `availableCpuSlots`를 그대로 표시하며, 0은 `0`, 로딩 중 값이 없으면 `…`, 응답에 해당 node나 값이 없으면 `—`로 표시한다. 갱신 실패 시 마지막 수신값이 남을 수 있음을 안내하고 node 선택은 유지한다. 유효한 `availableCpuSlots`가 있으면 이를 slot 입력의 상한으로 사용한다. 사용자의 입력이나 실시간 용량 갱신으로 배치값이 상한을 초과하면 해당 입력과 실행 불가 alert를 빨간색으로 표시하고 제출 action을 비활성화한다. 응답에 해당 node 또는 유효한 잔여 슬롯 값이 없을 때는 이를 0으로 추정하지 않고 정수·최솟값 검증만 적용한다.
 4. 현재 Simulation Job snapshot을 확인해 known Job identity를 보존한다. 기존
    `submitted|pending|running` Job은 새 독립 Job 제출을 차단하지 않는다.
 5. server의 최신 simulation detail과 canonical parameter snapshot을 조회하고 canonical parameter contract와 `isExecutable`을 다시 확인한다.
@@ -360,6 +367,8 @@
 
 - 분석 그래프의 `전체 화면` action은 선택한 그래프를 viewport 크기 modal로 연다. 현재 데이터·계열 색상·축·범례·hover를 유지하며 원래 그래프와 VTK renderer를 초기화하지 않는다. 현재 fullscreen root가 있으면 그 안에 portal하고, 닫기 또는 Escape로 닫으면 진입 버튼에 focus를 돌려준다. Desktop·Mobile에서 동일하게 동작한다. 그래프 또는 확대창의 `PNG` action은 클릭 시점 SVG를 snapshot하고 제목·축 설명·계열 범례를 추가해 흰 배경의 1600px 폭 PNG를 로컬 다운로드한다. Hover 안내/가이드와 action 버튼은 이미지에서 제외하고, 생성 중 중복 다운로드는 차단한다. 실패 시 해당 그래프에 오류 안내를 표시하고 같은 버튼으로 재시도할 수 있다. 기존 CSV 출력은 유지한다.
 
+Probe 확정 결과는 기존 좌표·field 값 아래에 상별 분율 영역을 표시한다. 확인된 source가 있는 경우 Worker가 같은 격자 위치의 분율과 상별 상태를 생성하고 기존 카드 및 CSV/JSON에 전달한다. 모바일도 같은 표현을 사용하며 백분율은 제공하지 않는다. 현재 운영 viewer의 backend source 연결은 미완료이므로 분율 확인 불가 안내를 표시한다. 새 HTTP 요청이나 hover 기반 조회는 추가하지 않았다. 상세 계약과 검증 범위는 [분석 workspace](analysis-workspace.md)를 따른다.
+
 ## 11. 전기화학 전위 파생 분석
 
 전위 필드 활성화와 원래 필드 복귀 시 `vtkFieldTransition`은 기존 actor 제거 전에 진행 중 입력을 종료한다. 변환·캐시 읽기 완료 시점과 이전 drag 종료가 겹쳐도 새 Grid는 이전 camera gesture를 이어받지 않는다. Desktop·Mobile 모두 2D lock 중 단일 mouse/touch/pen drag는 pan으로 동작한다. 브라우저가 pointer capture를 해제하거나 창이 focus를 잃으면 입력을 초기화하고 다음 drag를 허용한다. 두 손가락 확대·축소 후 한 손가락으로 돌아와도 현재 lock에 맞춰 pan/rotate를 다시 선택한다.
@@ -461,6 +470,7 @@
 15. faculty page 저장은 원본 page/profile JSON object에 알려진 field만 반영해 편집기가 알지 못하는 field를 보존한다. 프로필 이미지는 먼저 CMS asset을 선택한 뒤 `profile_image_asset_id`로 연결하고, 제거 시 기존 asset ID와 URL field를 함께 제거한다.
 16. Member 편집은 canonical `position=Researcher` 선택지를 제공한다. Alumni 편집은 기존 `degree` 값을 보존하면서 `Research Professor`를 선택할 수 있고, 대표 사진 교체는 `image_asset_ids=[assetId]`, 제거는 `image_asset_ids=[]`로 저장한다.
 17. CMS content 목록과 수정 form의 label, loading/error/empty/success 상태는 `LanguageProvider`의 EN/KO 상태를 사용한다. 인물 입력값 자체는 언어별로 복제하지 않는다.
+18. `/cmsl20043?tab=publication-popups` 최상위 논문 팝업 탭은 1024px 이상에서만 노출되며 PDF와 HTTP(S) 링크를 입력받는다. `pdfFirstPageImage.ts`가 PDF page 1을 최대 1200×1697px JPEG로 browser-local 변환하고, `EditPopupPage`는 생성된 JPEG만 `POST /api/v1/admin/cms/assets/uploads`로 업로드한 뒤 기존 `popups.image_asset_id`, `title`, `link_url`, `is_active`를 저장한다. 선택한 PDF 원본 bytes는 CMS/API로 전송하지 않는다.
 
 - Validation: query의 허용 enum/page/size를 `adminUrlState.ts`가 정규화한다.
 - Empty state: 각 panel이 성공한 빈 snapshot일 때만 독립 empty state를 표시한다.
@@ -631,3 +641,14 @@ Desktop popup이 열린 상태에서 Mobile로 전환하면 기존 popup의 visi
 4. MIME와 정확한 크기를 확인한 동일 Blob/object URL을 말풍선·확대 Dialog·원본 다운로드에서 재사용한다.
 5. 실패하면 대체 문구와 수동 다시 불러오기를 표시한다. 다른 사용자/다른 origin URL로 fallback하지 않는다.
 6. 참조·deadline·메모리 한도에 따라 요청을 취소하거나 유휴 원본을 폐기한다. 로그아웃/로그인 교체/세션 삭제는 즉시 폐기하며 늦은 응답이 다시 캐시에 들어오지 못한다.
+
+## 시각화 데이터 범위 다운로드 (2026-09-12)
+
+1. 현재 선택한 Job 또는 viewer pane에서 다운로드 창을 열어 설정 snapshot을 만든다.
+2. 파일 드롭다운의 체크박스/전체 선택으로 대상 파일들을 선택한다. Integrated는 실제 NNNN 목록을 같은 snapshot으로 순회하고, VTK는 field files의 실제 output label 목록을 읽는다. 서로 다른 기준은 별도 범위를 사용한다.
+3. 기준별 시작·종료를 실제 label로 검증한다. 파일 미선택/빈 목록/역전/없는 경계는 실행하지 않는다.
+4. Integrated는 서버 범위 CSV를 그대로 받고 VTK는 demand queue와 별도 Worker로 각 선택 timestep을 다시 계산한다. 원본 ZIP은 PVTR의 모든 piece를 검증한다. Field PNG는 별도 renderer에서 생성한다.
+5. 선택 파일을 순차 준비한다. 오류·취소·길이 불일치·합산 출력 예산 초과는 저장을 막는다. 한 파일은 그대로, 여러 파일은 전부 성공한 경우에만 하나의 ZIP으로 게시한다.
+6. Snapshot expired/changed는 새 목록에서 경계를 재확인하게 하고, cursor invalid는 같은 snapshot으로 한 번 재순회한다. 사용자 재시도 없이 전체 파일/최신 snapshot으로 대체하지 않는다.
+
+[파일/정확도/반응형/검증](sidebar-download-plan.md), [API 계약](../api/integrated-data.md).

@@ -15,7 +15,7 @@ import styles from './AnalysisWorkspace.module.css';
 /** Slot boundary retaining existing controls without duplicating their renderer or state. */
 export function AnalysisLegacyContent({ children }: { type: LegacyAnalysisType; children: ReactNode }) { return <>{children}</>; }
 
-export function AnalysisWorkspace({ controller, model, children, onLegacyReset }: { controller: AnalysisWorkspaceController; model: VtkRectilinearPointCloud | null; children: ReactNode; onLegacyReset: (type: LegacyAnalysisType) => void }) {
+export function AnalysisWorkspace({ controller, model, children, onLegacyReset, onDownload }: { controller: AnalysisWorkspaceController; model: VtkRectilinearPointCloud | null; children: ReactNode; onLegacyReset: (type: LegacyAnalysisType) => void; onDownload?: (id: string, format: 'csv' | 'json') => void }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState('');
   const root = useRef<HTMLDivElement>(null);
@@ -80,7 +80,7 @@ export function AnalysisWorkspace({ controller, model, children, onLegacyReset }
             {instance.enabled && !model && <p>결과 데이터가 로드되면 분석합니다.</p>}
             {instance.enabled && model && !outcome && <p role="status">계산 중…</p>}
             {instance.enabled && outcome?.error && <p role="alert" className={styles.error}>{outcome.error}</p>}
-            {instance.enabled && instance.visible && outcome?.result && <AnalysisResults instance={instance} result={outcome.result} />}
+            {instance.enabled && instance.visible && outcome?.result && <AnalysisResults instance={instance} result={outcome.result} onDownload={onDownload ? format => onDownload(instance.id, format) : undefined} />}
           </>}
           <button type="button" onClick={reset}><RotateCcw size={13} /> 초기화</button>
         </div>

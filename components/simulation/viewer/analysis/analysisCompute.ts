@@ -3,6 +3,7 @@ import type { VtkRectilinearPointCloud } from '../vtkRectilinearPointCloud';
 import type { AnalysisGeometry, AnalysisInstance, AnalysisResult } from './analysisTypes';
 import { computeContour } from './analysisContour';
 import { buildAnalysisTopology, computeIntegral } from './analysisTopology';
+import { computeProbePhaseFractions, type ProbePhaseSource } from './probePhaseFractions';
 
 function statistics(values: Float32Array): Record<string, number | null> {
   const finite = values.filter(Number.isFinite).sort();
@@ -74,7 +75,7 @@ function connectivity(model: VtkRectilinearPointCloud, values: Float32Array, ins
 }
 
 /** Pure loaded-data analysis entry point. Executed in a Worker, never in a render function. */
-export function computeAnalysis(model: VtkRectilinearPointCloud, instance: AnalysisInstance): AnalysisResult {
+export function computeAnalysis(model: VtkRectilinearPointCloud, instance: AnalysisInstance, phaseSources: readonly ProbePhaseSource[] = []): AnalysisResult {
   if (instance.source.kind !== 'original') throw new Error('분석 결과 연결은 아직 지원하지 않습니다. 원본 입력을 선택하세요.');
   const { config, type } = instance;
   const field = model.scalarArrays.find(array => array.name === instance.field);
@@ -106,7 +107,7 @@ export function computeAnalysis(model: VtkRectilinearPointCloud, instance: Analy
     }
     if (nearest < 0) throw new Error('선택 가능한 포인트가 없습니다.');
     const row = { x: model.points[nearest * 3], y: model.points[nearest * 3 + 1], z: model.points[nearest * 3 + 2], i: model.gridIndices[nearest * 3], j: model.gridIndices[nearest * 3 + 1], k: model.gridIndices[nearest * 3 + 2], value: Number.isFinite(values[nearest]) ? values[nearest] : null };
-    return { columns: Object.keys(row), rows: [row], note, geometry: pointGeometry(model, values, point => point === nearest) };
+    return { columns: Object.keys(row), rows: [row], note, phaseFractions: computeProbePhaseFractions(model, nearest, phaseSources), geometry: pointGeometry(model, values, point => point === nearest) };
   }
   if (type === 'slice') {
     if (![0, 1, 2].includes(config.axis) || !Number.isFinite(config.position)) throw new Error('단면 축과 좌표를 확인하세요.');

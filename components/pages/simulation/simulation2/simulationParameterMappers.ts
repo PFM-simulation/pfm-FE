@@ -27,6 +27,14 @@ const PHASE_PARAMETER = 'Phase';
 const PHASE_COUNT_INPUT_NAME = 'NPHAT';
 const MATRIX_PHASE_PARAMETER = 'Initial matrix phase';
 const REQUIRED_LIQUID_PHASE = 'LIQUID:L';
+const INITIAL_MANUAL_PARAMETER_VALUES: ReadonlyMap<string, string> = new Map([
+  ['PH2', 'FCC_A1'],
+  ['TEMGRADX', '0.0'],
+  ['M_BASIC', '100'],
+  ['M_GRAPHIC', '100'],
+  ['M_MEMORY', '100'],
+  ['M_PERF', '100'],
+]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -404,6 +412,23 @@ export function createManualSimulationParameterDraftFromTemplate(
 }
 
 /**
+ * Prefills a fresh manual draft with editable frontend defaults. Call only at
+ * draft initialization, never during hydration, import, editing or submission.
+ * Preserve the server-authored row identities and leave source snapshots intact.
+ */
+export function applyInitialManualParameterValues(
+  params: EditableSimulationParameters,
+): EditableSimulationParameters {
+  return {
+    ...params,
+    parameters: params.parameters.map(parameter => ({
+      ...parameter,
+      value: INITIAL_MANUAL_PARAMETER_VALUES.get(parameter.inputName) ?? parameter.value,
+    })),
+  };
+}
+
+/**
  * Keeps only the selected template's identity and ordered parameter skeleton.
  * This is reserved for imported input payloads whose converted values must be
  * applied independently from the selected template defaults.
@@ -471,6 +496,50 @@ export function applyTemplateActualInputNames(
       ...parameter,
       actualInputName: actualInputNameByInputName.get(parameter.inputName)
         ?? parameter.actualInputName,
+    })),
+  };
+}
+
+/**
+ * A successful parameter PUT can return the stored canonical snapshot without
+ * `actualInputName`. The request that produced that response has already been
+ * checked against the current dictionary by the server, so it is safe to use
+ * its runtime identities to keep the returned values renderable.
+ *
+ * Server-returned runtime names still win when present, and no identity is
+ * copied when the template contract or ordered canonical identities changed.
+ */
+export function applyAcceptedActualInputNames(
+  savedParams: EditableSimulationParameters,
+  acceptedParams: EditableSimulationParameters,
+): EditableSimulationParameters {
+  if (
+    savedParams.alloyType !== acceptedParams.alloyType
+    || savedParams.inputTemplate !== acceptedParams.inputTemplate
+    || savedParams.inputTemplateVersion !== acceptedParams.inputTemplateVersion
+    || savedParams.parameterDictionaryVersion !== acceptedParams.parameterDictionaryVersion
+    || !haveSameManualParameterIdentities(
+      savedParams.parameters,
+      acceptedParams.parameters,
+    )
+  ) {
+    return savedParams;
+  }
+
+  const acceptedActualInputNames = new Map(
+    acceptedParams.parameters.map(parameter => [
+      parameter.inputName,
+      parameter.actualInputName,
+    ]),
+  );
+
+  return {
+    ...savedParams,
+    parameters: savedParams.parameters.map(parameter => ({
+      ...parameter,
+      actualInputName: parameter.actualInputName
+        ?? acceptedActualInputNames.get(parameter.inputName)
+        ?? null,
     })),
   };
 }

@@ -24,6 +24,7 @@
 | Server state | TanStack Query |
 | Client state | React state, Zustand, `sessionStorage`, `localStorage` |
 | Visualization | vtk.js, Three.js |
+| PDF first-page conversion | PDF.js (`pdfjs-dist`, browser-only) |
 | Motion | Framer Motion, GSAP, Lenis |
 | Local calculation | Python 3, PyCalphad |
 | External AI | Google Gemini (`/api/chat`, 레거시) |
@@ -63,6 +64,7 @@ Browser -> ContactPage -> lib/contactEmailClient -> EmailJS browser SDK
 - `components/simulation/**`, `components/node-monitoring/**`, `components/cms/**`는 도메인별 재사용 UI와 feature orchestration을 담당한다.
 - `hooks/**`와 feature hook은 서버 상태 조회, 비동기 lifecycle, 복잡한 UI 전이를 캡슐화한다.
 - `components/ui/**`는 도메인을 모르는 공통 primitive다.
+- 데스크톱 홈의 논문 팝업은 `HomePublicationPopup`이 공개 `popups` snapshot, 현재 화면의 닫힘 상태와 오늘 하루 숨김 상태를 조합하고, `cmsPublicationPopups.ts`가 generic CMS record를 링크 가능한 이미지 View Model로 좁힌다.
 
 ### API/Application 경계
 
@@ -70,6 +72,7 @@ Browser -> ContactPage -> lib/contactEmailClient -> EmailJS browser SDK
 - `lib/auth.ts`가 로그인/인증 관련 use case와 토큰 lifecycle 진입점을 소유한다.
 - `lib/authRedirect.ts`가 로그인 화면과 보호 route guard가 공유하는 내부 redirect 검증을 소유한다.
 - `lib/api/cmsStableTraversal.ts`는 `cms.ts` 공개 adapter 뒤에서 전체 목록의 runtime page 검증과 consistency-only 재순회를 소유한다.
+- `lib/pdfFirstPageImage.ts`는 관리자 브라우저에서 선택한 PDF의 첫 페이지만 JPEG로 변환한다. PDF 원본은 API 요청에 포함하지 않고 생성된 JPEG만 기존 CMS asset adapter로 전달한다.
 - `lib/apiClient.ts`가 인증 헤더, token refresh, timeout, 오류 정규화, same-origin URL 선택을 공통 처리한다.
 - `lib/api/websocket.ts`가 direct PFM WebSocket URL, access-token query, bounded reconnect와 auth-loss cleanup을 소유하고 `resourceEvents.ts`와 `jobMonitor.ts`가 event DTO/protocol을 검증한다.
 - UI 컴포넌트는 PFM endpoint를 직접 조립하지 않는다.
@@ -163,9 +166,9 @@ UI guard는 가시성과 이동을 제어할 뿐 authorization의 보안 경계�
 - upstream origin 우선순위: `NEXT_PUBLIC_PFM_API_URL` → `NEXT_PUBLIC_PFM_API_BASE_URL`
 - 설정 값 끝의 `/`와 `/api/v1`은 제거한 뒤 원래 path/query를 붙인다.
 - request의 hop-by-hop header를 제거하고 나머지 header/body를 보존한다.
-- response body/status/header를 streaming하며 재압축으로 잘못된 길이가 전달되지 않도록 `content-encoding`, `content-length`, `transfer-encoding`을 제거한다.
+- response body/status/header를 streaming한다. 일반 응답의 `content-encoding`, `content-length`, `transfer-encoding`은 제거한다. Integrated CSV 성공 응답은 identity encoding을 요구하고 원본 Content-Length를 보존해 수신 완전성을 검증한다.
 - origin 누락은 `500 CONFIGURATION_ERROR`, network 실패는 retryable `502 UPSTREAM_REQUEST_ERROR`다.
-- client request abort를 upstream fetch에 전달한다.
+- client request abort를 upstream fetch에 전달하며 body 완료/취소/오류까지 listener를 유지한다. `lib/server/proxyResponseStream.ts`가 reader 정리와 downstream 취소를 연결한다.
 - redirect는 자동 추적하지 않고 upstream 응답을 그대로 반환한다.
 
 ### 오류와 retry
@@ -203,6 +206,7 @@ delay와 ordered HTTP convergence를 순서대로 await한다.
 
 - 인증 token, chat/parameter draft, 새 빈 chat session one-shot handoff와 불확실한 create marker: 탭 범위 `sessionStorage`
 - VTK renderer·geometry·resolution·cache 설정, 언어와 workbench disclosure preference: `localStorage`
+- 데스크톱 홈 논문 팝업의 오늘 하루 숨김: popup ID 목록과 방문자 로컬 날짜만 `localStorage`
 - VTK XML payload: 메모리 byte-LRU와 IndexedDB persistent cache
 - PFM 도메인 resource: PFM API 서버가 source of truth
 
@@ -279,3 +283,7 @@ override가 있으면 `PFM_PHASE_CALCULATOR_PYTHON`을 최우선으로 사용한
 ## 채팅 원본 이미지 전달 (2026-09-10)
 
 API/WS message의 optional `images`를 공용 parser로 검증하고 UI view model까지 보존한다. `ChatOriginalImage` → `useChatImage` → `chatImageCache` → `lib/api/chatImages.ts` → 기존 `authFetch` 순서로 책임을 나눈다. 원본 binary는 configured API origin에서 browser로 직접 전달하며 JSON/WS/Vercel proxy를 거치지 않는다. 저장·생성 책임은 API/Worker에 있고 FE는 기존 PNG Markdown 호환성을 유지하면서 asset 참조를 추가 표시한다. 상세 wire·CORS·한도는 [API 계약](../api/specification.md#채팅-원본-이미지-adapter)을 따른다.
+
+## 시각화 범위 다운로드
+
+공통 UI → feature hook/source → integrated API adapter 또는 공유 VTK cache/별도 분석 Worker로 흐른다. 생성·수신 파일은 256 MiB 출력 예산 안에서 정상 완료된 경우만 저장한다. [상세 흐름과 정확도](sidebar-download-plan.md), [서버 CSV 계약](../api/integrated-data.md)을 따른다.

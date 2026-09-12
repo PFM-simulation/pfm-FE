@@ -107,7 +107,7 @@ describe('analysis instances and registry UI', () => {
     expect(hook.result.current.outcomes[id].result!.rows[0].mean).toBe(2);
     act(() => hook.result.current.update(id, { collapsed: true, visible: false }));
     act(() => vi.advanceTimersByTime(130));
-    expect(old.requests).toHaveLength(2);
+    expect(old.requests).toHaveLength(3);
     hook.rerender({ data: { ...model }, step: 1 });
     expect(old.terminated).toBe(true);
     act(() => old.onmessage?.({ data: { requestId: oldRequest.requestId, outcomes: { [id]: { error: 'stale' } } } } as MessageEvent));

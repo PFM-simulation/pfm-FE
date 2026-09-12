@@ -4,6 +4,9 @@
 
 2026-09-07 작업은 컨트롤러/라우트/UI 경계 작업, 레이아웃 리팩터링과 문서화다. 전역·아키텍처·코드 스타일·문서화 규칙을 적용한다. 공통 primitive → 레이아웃 → 기능별 표현 순서로 변경하며 API/인증/파라미터 검증, VTK 데이터 처리·렌더러 lifecycle은 변경하지 않는다. `/simulation2` 설정은 홍보 페이지에 전파하지 않는다. 최초 구현은 배포 없이 진행했으며, 후속 사용자 요청에 따라 회귀 점검 후 새 브랜치 → dev PR → main PR 순으로 배포한다.
 
+홈 논문 팝업과 `/cmsl20043?tab=publication-popups` 최상위 논문 팝업 관리 탭은 사용자 지정 범위에 따라 1024px 이상 desktop에만 제공한다. tablet/mobile에서는 관련 query, dialog와 편집 진입점을 활성화하지 않으며 별도 축소 UI를 만들지 않는다.
+데스크톱 홈 논문 팝업과 관리자 미리보기는 폭 240px의 무그림자 panel로 표시한다. 홈의 첫 팝업은 viewport 좌측 상단 20px에 고정하고 추가 팝업은 12px 간격으로 오른쪽에 배치하며, 목록이 가용 폭을 넘으면 해당 수평 영역에서 스크롤한다. 높이는 첫 페이지 비율과 header/action을 따르되 viewport 높이를 넘지 않는다.
+
 ## 1. 기존 구조 조사와 핵심 문제
 
 | 조사 대상 | 소유 파일/영역 | 확인한 문제 또는 유지한 경계 |
@@ -123,3 +126,9 @@ node tests/browser/ui-preferences.cjs
 - 키보드는 visualViewport 축소 이벤트로 검증했다. 물리 iOS/Android 키보드, 노치 safe-area, Safari/Firefox, 모든 확대/글꼴/언어 조합의 실기기 점검은 추가로 필요하다.
 - 외부 웹폰트 로딩 실패/지연은 시스템 fallback과 차이가 있을 수 있다. 과학 컬러바의 사용자 지정 폰트 크기는 UI density로 덮어쓰지 않는다.
 - 기존 드래그로 저장된 아주 좁은 패널이나 수동 150%+큰 글자 조합은 내부 스크롤/줄바꿈을 사용한다. 모든 가능한 저장 조합을 전수 검증했다고 주장하지 않는다.
+
+## 범위 다운로드 Dialog (2026-09-12)
+
+파일 선택은 체크박스가 있는 dropdown이며 전체 선택/전체 해제 버튼을 제공한다. 메뉴는 긴 이름을 줄바꿈하고 viewport 안에서 스크롤한다. 여러 파일을 선택하면 timestep 기준마다 시작·종료 한 쌍을 표시하고, 같은 VTK 기준은 공유한다. 메뉴 checkbox/전체 선택 버튼은 44px 이상이며 Space로 체크 상태를 바꾸고 Escape로 메뉴만 닫는다. 전체 화면에서는 메뉴와 Dialog가 같은 fullscreen root에 portal된다.
+
+`SidebarDownloadDialog.module.css`는 최대 폭 640px, 폭/높이 각각 viewport에서 24px 여유, scrollable body와 safe-area footer를 사용한다. 640px 미만에서 두 timestep dropdown을 1열로 전환하고 action의 다운로드 버튼을 전체 폭으로 배치한다. Control 높이는 44px다. Desktop 1366×768, Mobile 360/390/430px 및 가로 844×390에서 실제 파일 선택·저장과 overflow를 확인했다.
