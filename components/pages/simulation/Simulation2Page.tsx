@@ -188,6 +188,7 @@ import {
 } from './simulation2/ParameterSectionTabs';
 import { PreRunReviewDialog } from './simulation2/PreRunReviewDialog';
 import {
+  applyAcceptedActualInputNames,
   applyInitialManualParameterValues,
   applyManualParameterValuesToTemplateDraft,
   applyManualParameterListValues,
@@ -4705,8 +4706,10 @@ export function Simulation2Page({
           return null;
         }
       }
-      const savedParams = getEditableCanonicalSimulationParameters(simDetail.parameters)
-        ?? cloneEditableParams(resolvedParams);
+      const canonicalSavedParams = getEditableCanonicalSimulationParameters(simDetail.parameters);
+      const savedParams = canonicalSavedParams
+        ? applyAcceptedActualInputNames(canonicalSavedParams, resolvedParams)
+        : cloneEditableParams(resolvedParams);
 
       appliedEditableParamsRef.current = cloneEditableParams(savedParams);
       setEditableParams(savedParams);
@@ -4738,6 +4741,10 @@ export function Simulation2Page({
       });
 
       setIsEditing(false);
+      // Parameter persistence is an explicit AA_PFM_input.TXT refresh boundary.
+      // This also retriggers the renderer when the normalized snapshot shape is
+      // otherwise unchanged between two successful saves.
+      setInputPreviewRefreshKey(key => key + 1);
       setParameterSaveErrorDetails(null);
       console.info('[ParameterSave] PUT success', {
         simulationId,

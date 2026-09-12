@@ -500,6 +500,50 @@ export function applyTemplateActualInputNames(
   };
 }
 
+/**
+ * A successful parameter PUT can return the stored canonical snapshot without
+ * `actualInputName`. The request that produced that response has already been
+ * checked against the current dictionary by the server, so it is safe to use
+ * its runtime identities to keep the returned values renderable.
+ *
+ * Server-returned runtime names still win when present, and no identity is
+ * copied when the template contract or ordered canonical identities changed.
+ */
+export function applyAcceptedActualInputNames(
+  savedParams: EditableSimulationParameters,
+  acceptedParams: EditableSimulationParameters,
+): EditableSimulationParameters {
+  if (
+    savedParams.alloyType !== acceptedParams.alloyType
+    || savedParams.inputTemplate !== acceptedParams.inputTemplate
+    || savedParams.inputTemplateVersion !== acceptedParams.inputTemplateVersion
+    || savedParams.parameterDictionaryVersion !== acceptedParams.parameterDictionaryVersion
+    || !haveSameManualParameterIdentities(
+      savedParams.parameters,
+      acceptedParams.parameters,
+    )
+  ) {
+    return savedParams;
+  }
+
+  const acceptedActualInputNames = new Map(
+    acceptedParams.parameters.map(parameter => [
+      parameter.inputName,
+      parameter.actualInputName,
+    ]),
+  );
+
+  return {
+    ...savedParams,
+    parameters: savedParams.parameters.map(parameter => ({
+      ...parameter,
+      actualInputName: parameter.actualInputName
+        ?? acceptedActualInputNames.get(parameter.inputName)
+        ?? null,
+    })),
+  };
+}
+
 export type ReplaceManualSimulationParametersBlockerCode =
   | 'PARAMETER_SAVE_ALLOY_TYPE_REQUIRED'
   | 'PARAMETER_SAVE_INPUT_TEMPLATE_REQUIRED'
