@@ -367,6 +367,8 @@
 
 - 분석 그래프의 `전체 화면` action은 선택한 그래프를 viewport 크기 modal로 연다. 현재 데이터·계열 색상·축·범례·hover를 유지하며 원래 그래프와 VTK renderer를 초기화하지 않는다. 현재 fullscreen root가 있으면 그 안에 portal하고, 닫기 또는 Escape로 닫으면 진입 버튼에 focus를 돌려준다. Desktop·Mobile에서 동일하게 동작한다. 그래프 또는 확대창의 `PNG` action은 클릭 시점 SVG를 snapshot하고 제목·축 설명·계열 범례를 추가해 흰 배경의 1600px 폭 PNG를 로컬 다운로드한다. Hover 안내/가이드와 action 버튼은 이미지에서 제외하고, 생성 중 중복 다운로드는 차단한다. 실패 시 해당 그래프에 오류 안내를 표시하고 같은 버튼으로 재시도할 수 있다. 기존 CSV 출력은 유지한다.
 
+Probe 확정 결과는 기존 좌표·field 값 아래에 상별 분율 영역을 표시한다. 확인된 source가 있는 경우 Worker가 같은 격자 위치의 분율과 상별 상태를 생성하고 기존 카드 및 CSV/JSON에 전달한다. 모바일도 같은 표현을 사용하며 백분율은 제공하지 않는다. 현재 운영 viewer의 backend source 연결은 미완료이므로 분율 확인 불가 안내를 표시한다. 새 HTTP 요청이나 hover 기반 조회는 추가하지 않았다. 상세 계약과 검증 범위는 [분석 workspace](analysis-workspace.md)를 따른다.
+
 ## 11. 전기화학 전위 파생 분석
 
 전위 필드 활성화와 원래 필드 복귀 시 `vtkFieldTransition`은 기존 actor 제거 전에 진행 중 입력을 종료한다. 변환·캐시 읽기 완료 시점과 이전 drag 종료가 겹쳐도 새 Grid는 이전 camera gesture를 이어받지 않는다. Desktop·Mobile 모두 2D lock 중 단일 mouse/touch/pen drag는 pan으로 동작한다. 브라우저가 pointer capture를 해제하거나 창이 focus를 잃으면 입력을 초기화하고 다음 drag를 허용한다. 두 손가락 확대·축소 후 한 손가락으로 돌아와도 현재 lock에 맞춰 pan/rotate를 다시 선택한다.
@@ -639,3 +641,14 @@ Desktop popup이 열린 상태에서 Mobile로 전환하면 기존 popup의 visi
 4. MIME와 정확한 크기를 확인한 동일 Blob/object URL을 말풍선·확대 Dialog·원본 다운로드에서 재사용한다.
 5. 실패하면 대체 문구와 수동 다시 불러오기를 표시한다. 다른 사용자/다른 origin URL로 fallback하지 않는다.
 6. 참조·deadline·메모리 한도에 따라 요청을 취소하거나 유휴 원본을 폐기한다. 로그아웃/로그인 교체/세션 삭제는 즉시 폐기하며 늦은 응답이 다시 캐시에 들어오지 못한다.
+
+## 시각화 데이터 범위 다운로드 (2026-09-12)
+
+1. 현재 선택한 Job 또는 viewer pane에서 다운로드 창을 열어 설정 snapshot을 만든다.
+2. 파일 드롭다운의 체크박스/전체 선택으로 대상 파일들을 선택한다. Integrated는 실제 NNNN 목록을 같은 snapshot으로 순회하고, VTK는 field files의 실제 output label 목록을 읽는다. 서로 다른 기준은 별도 범위를 사용한다.
+3. 기준별 시작·종료를 실제 label로 검증한다. 파일 미선택/빈 목록/역전/없는 경계는 실행하지 않는다.
+4. Integrated는 서버 범위 CSV를 그대로 받고 VTK는 demand queue와 별도 Worker로 각 선택 timestep을 다시 계산한다. 원본 ZIP은 PVTR의 모든 piece를 검증한다. Field PNG는 별도 renderer에서 생성한다.
+5. 선택 파일을 순차 준비한다. 오류·취소·길이 불일치·합산 출력 예산 초과는 저장을 막는다. 한 파일은 그대로, 여러 파일은 전부 성공한 경우에만 하나의 ZIP으로 게시한다.
+6. Snapshot expired/changed는 새 목록에서 경계를 재확인하게 하고, cursor invalid는 같은 snapshot으로 한 번 재순회한다. 사용자 재시도 없이 전체 파일/최신 snapshot으로 대체하지 않는다.
+
+[파일/정확도/반응형/검증](sidebar-download-plan.md), [API 계약](../api/integrated-data.md).

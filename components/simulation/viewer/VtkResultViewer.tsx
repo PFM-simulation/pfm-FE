@@ -35,6 +35,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Slider } from '@/components/ui/slider';
 import { AnalysisWorkspace, AnalysisLegacyContent, AnalysisShortcuts } from './analysis/AnalysisWorkspace';
 import { useAnalysisWorkspace } from './analysis/useAnalysisWorkspace';
+import { useVtkRequestCache } from './VtkRequestCache';
+import { useSidebarDownload } from './downloads/useSidebarDownload';
+import { createIntegratedDataSource } from './downloads/integratedDataSource';
+import { createVtkDataSources } from './downloads/vtkDataSources';
+import { SidebarDownloadDialog } from './downloads/SidebarDownloadDialog';
+import { createOriginalVtkSource } from './downloads/vtkOriginalSource';
 import { useAnalysisActors } from './analysis/useAnalysisActors';
 import type { AnalysisType, LegacyAnalysisType } from './analysis/analysisTypes';
 import { useToast } from '@/hooks/use-toast';
@@ -74,9 +80,7 @@ import {
 } from './useVtkAnalysisTimestepContent';
 import { useVtkTimestepLoadFailureNotification } from './useVtkTimestepLoadFailureNotification';
 import {
-  buildCsv,
   buildPointProbeResult,
-  buildScalarPointCsv,
   computeHistogram,
   computeMassCheckFromSamples,
   computePhaseFractionsFromSamples,
@@ -96,9 +100,6 @@ import {
   type ScalarRangeMode,
   type VtkHistogramResult,
   type VtkLineProfileSample,
-  type VtkMassCheckResult,
-  type VtkPhaseFractionRow,
-  type VtkPointProbeResult,
   type VtkRoiRange,
   type VtkSummaryStatistics,
   type VtkTimeAnalysisRange,
@@ -392,6 +393,7 @@ const VTK_TOOL_HELP_CONTENT_EN: typeof VTK_TOOL_HELP_CONTENT = {
 
 export interface VtkResultViewerProps {
   resultId: string;
+  jobId?: string | null;
   jobStatus: JobStatus | null;
   fieldName: string;
   initialGrid?: VtkGridConfiguration | null;
@@ -503,6 +505,9 @@ interface VtkRendererInstance {
 }
 
 interface VtkCameraInstance {
+  getParallelProjection?: () => boolean;
+  getParallelScale?: () => number;
+  getViewAngle?: () => number;
   getFocalPoint: () => [number, number, number];
   getPosition: () => [number, number, number];
   getViewUp: () => [number, number, number];
@@ -1451,16 +1456,6 @@ function parseHexColorToNormalizedRgb(
   ];
 }
 
-function downloadTextFile(filename: string, content: string, mimeType = 'text/csv;charset=utf-8') {
-  const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
-}
-
 function parseFiniteNumber(value: string): number | null {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
@@ -1499,100 +1494,6 @@ function rangeToDraft(range: VtkRoiRange): Record<keyof VtkRoiRange, string> {
     kMin: String(range.kMin),
     kMax: String(range.kMax),
   };
-}
-
-function buildStatsCsv(label: string, stats: VtkSummaryStatistics | null): string {
-  return buildCsv([
-    ['metric', 'value'],
-    ['label', label],
-    ['count', stats?.count],
-    ['invalid_count', stats?.invalidCount],
-    ['min', stats?.min],
-    ['max', stats?.max],
-    ['mean', stats?.mean],
-    ['standard_deviation', stats?.standardDeviation],
-    ['sum', stats?.sum],
-  ]);
-}
-
-function buildProbeCsv(probe: VtkPointProbeResult): string {
-  return buildCsv([
-    ['metric', 'value'],
-    ['timestep', probe.timestep],
-    ['point_id', probe.pointId],
-    ['i', probe.gridIndex[0]],
-    ['j', probe.gridIndex[1]],
-    ['k', probe.gridIndex[2]],
-    ['x', probe.coordinate[0]],
-    ['y', probe.coordinate[1]],
-    ['z', probe.coordinate[2]],
-    ['selected_scalar', probe.scalarName],
-    ['selected_value', probe.scalarValue],
-    ...probe.values.map(value => [value.name, value.value] as [string, number | null]),
-  ]);
-}
-
-function buildLineProfileCsv(samples: VtkLineProfileSample[]): string {
-  return buildCsv([
-    [
-      'sample_index',
-      'sampling_pattern',
-      'sampling_method',
-      'cell_segment_index',
-      'support_point_ids',
-      'nearest_point_id',
-      'distance',
-      'value',
-      'i',
-      'j',
-      'k',
-      'x',
-      'y',
-      'z',
-    ],
-    ...samples.map(sample => [
-      sample.sampleIndex,
-      sample.samplingPattern,
-      sample.samplingMethod,
-      sample.cellSegmentIndex,
-      sample.supportPointIds.join('|'),
-      sample.pointId,
-      sample.distance,
-      sample.value,
-      sample.gridIndex[0],
-      sample.gridIndex[1],
-      sample.gridIndex[2],
-      sample.coordinate[0],
-      sample.coordinate[1],
-      sample.coordinate[2],
-    ]),
-  ]);
-}
-
-function buildHistogramCsv(histogram: VtkHistogramResult): string {
-  return buildCsv([
-    ['bin_min', 'bin_max', 'count'],
-    ...histogram.bins.map(bin => [bin.min, bin.max, bin.count]),
-  ]);
-}
-
-function buildPhaseFractionCsv(rows: VtkPhaseFractionRow[]): string {
-  return buildCsv([
-    ['timestep', 'field', 'fraction', 'point_count'],
-    ...rows.map(row => [row.timestep, row.fieldName, row.fraction, row.pointCount]),
-  ]);
-}
-
-function buildMassCheckCsv(result: VtkMassCheckResult): string {
-  return buildCsv([
-    ['timestep', 'mean', 'difference', 'relative_error_percent'],
-    ...result.rows.map(row => [
-      row.timestep,
-      row.mean,
-      row.difference,
-      row.relativeErrorPercent,
-    ]),
-  ]);
 }
 
 function StatisticsGrid({ stats }: { stats: VtkSummaryStatistics | null }) {
@@ -2772,6 +2673,7 @@ function scheduleWebGpuPipelineSettleRender(
 
 export function VtkResultViewer({
   resultId,
+  jobId = null,
   jobStatus,
   fieldName,
   initialGrid = null,
@@ -3631,6 +3533,28 @@ export function VtkResultViewer({
   const baseExportName = useMemo(() => (
     `pfm_${safeFilenameSegment(customFieldSpec?.scalarName ?? fieldName)}_timestep_${safeFilenameSegment(cache.currentTimestep)}`
   ), [cache.currentTimestep, customFieldSpec?.scalarName, fieldName]);
+  const downloadCache = useVtkRequestCache();
+  const sidebarDownload = useSidebarDownload(`${jobId}:${resultId}:${fieldName}:${showViewerChrome}`, () => {
+    const camera = sceneRef.current?.genericRenderWindow.getRenderer().getActiveCamera();
+    const size = sceneRef.current?.genericRenderWindow.getApiSpecificRenderWindow?.().getSize?.();
+    const capture = camera?.getParallelScale && camera.getParallelProjection && camera.getViewAngle && size ? {
+      width: size[0], height: size[1],
+      camera: { position: [...camera.getPosition()], focalPoint: [...camera.getFocalPoint()], viewUp: [...camera.getViewUp()], parallelProjection: camera.getParallelProjection(), parallelScale: camera.getParallelScale(), viewAngle: camera.getViewAngle() },
+      colorMap: activeColorMap, scalarRange: scalarRangeMode === 'auto-current' ? null : appliedScalarRange, renderMode: selectedRenderMode,
+    } : undefined;
+    return [
+    ...(jobId ? [createIntegratedDataSource(jobId)] : []),
+    ...createVtkDataSources(downloadCache, {
+      resultId, jobId, field: activeScalarName, primaryField: cacheFieldName, customField: customFieldSpec,
+      supplementalFields: supplementalFieldNames, maxPoints: getVtkGeometryPointBudget(geometryDetail), instances: analysis.instances, probeCoordinate: pointProbe?.coordinate ?? null,
+      profile: { start: lineStartCoordinate, end: lineEndCoordinate, resolution: lineResolution, pattern: lineSamplingPattern },
+      roi: roiRange, histogram: { bins: histogramBinCount, range: appliedScalarRange }, massThreshold,
+      display: { colorMap: activeColorMap, scalarRangeMode, appliedScalarRange, renderMode: selectedRenderMode },
+      capture,
+    }),
+    createOriginalVtkSource(downloadCache, resultId, cacheFieldName),
+    ];
+  });
   const analysisScopeLabel = renderedModel?.sampled
     ? `${t('simulation2.vtk.analysisScopeSamplePrefix')} ${renderedModel.pointCount.toLocaleString()} ${t('simulation2.vtk.analysisScopeSampleSuffix')}`
     : t('simulation2.vtk.analysisScopeLoaded');
@@ -4846,42 +4770,13 @@ export function VtkResultViewer({
     link.click();
   }, [baseExportName]);
 
-  const handleExportScalarCsv = useCallback(() => {
-    if (!renderedModel) return;
-    downloadTextFile(`${baseExportName}_points.csv`, buildScalarPointCsv(renderedModel, activeScalarName));
-  }, [activeScalarName, baseExportName, renderedModel]);
-
-  const handleExportProbeCsv = useCallback(() => {
-    if (!pointProbe) return;
-    downloadTextFile(`${baseExportName}_point_probe.csv`, buildProbeCsv(pointProbe));
-  }, [baseExportName, pointProbe]);
-
-  const handleExportLineProfileCsv = useCallback(() => {
-    if (lineProfileSamples.length === 0) return;
-    downloadTextFile(`${baseExportName}_line_profile.csv`, buildLineProfileCsv(lineProfileSamples));
-  }, [baseExportName, lineProfileSamples]);
-
-  const handleExportRoiStatsCsv = useCallback(() => {
-    downloadTextFile(
-      `${baseExportName}_roi_statistics.csv`,
-      buildStatsCsv(`${activeScalarName ?? 'scalar'} ROI`, roiStatistics),
-    );
-  }, [activeScalarName, baseExportName, roiStatistics]);
-
-  const handleExportHistogramCsv = useCallback(() => {
-    if (!histogram) return;
-    downloadTextFile(`${baseExportName}_histogram.csv`, buildHistogramCsv(histogram));
-  }, [baseExportName, histogram]);
-
-  const handleExportPhaseFractionCsv = useCallback(() => {
-    if (phaseFraction.rows.length === 0) return;
-    downloadTextFile('pfm_phase_fraction_range.csv', buildPhaseFractionCsv(phaseFraction.rows));
-  }, [phaseFraction.rows]);
-
-  const handleExportMassCheckCsv = useCallback(() => {
-    if (!massCheck) return;
-    downloadTextFile('pfm_mass_check_range.csv', buildMassCheckCsv(massCheck));
-  }, [massCheck]);
+  const handleExportScalarCsv = () => sidebarDownload.show('scalar:csv');
+  const handleExportProbeCsv = () => sidebarDownload.show('probe_point:csv');
+  const handleExportLineProfileCsv = () => sidebarDownload.show('profile:csv');
+  const handleExportRoiStatsCsv = () => sidebarDownload.show('roi:csv');
+  const handleExportHistogramCsv = () => sidebarDownload.show('histogram:csv');
+  const handleExportPhaseFractionCsv = () => sidebarDownload.show('phase:csv');
+  const handleExportMassCheckCsv = () => sidebarDownload.show('mass:csv');
 
   const updateCustomColorStop = useCallback((
     id: string,
@@ -5458,7 +5353,9 @@ export function VtkResultViewer({
           </span>
         </div>
 
-        <AnalysisWorkspace controller={analysis} model={renderedModel} onLegacyReset={handleLegacyAnalysisReset}>
+        <Button type="button" variant="outline" className="mb-3 min-h-11 w-full text-xs" onClick={() => sidebarDownload.show()}><Download size={16} className="mr-2" />데이터 다운로드</Button>
+        <SidebarDownloadDialog controller={sidebarDownload} contextLabel={`Job ${jobId ?? '—'} · ${fieldName}`} />
+        <AnalysisWorkspace controller={analysis} model={renderedModel} onLegacyReset={handleLegacyAnalysisReset} onDownload={(id, format) => sidebarDownload.show(`${id}:${format}`)}>
           {hasCustomMultiSeriesAnalysis ? (
             <div className="mb-3 overflow-hidden rounded-[4px] border border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface,#fff)]">
               <div className="border-b border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface-inset,#f1f5f9)] px-2.5 py-1.5 text-[0.6875rem] font-semibold text-[var(--pfm-text,#334155)]">
@@ -6121,7 +6018,7 @@ export function VtkResultViewer({
                 size="sm"
                 className="h-8 text-xs"
                 disabled={!renderedModel}
-                onClick={handleDownloadPng}
+                onClick={() => sidebarDownload.show('field:png')}
               >
                 <Download className="mr-1 h-3.5 w-3.5" />
                 PNG

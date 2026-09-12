@@ -1,4 +1,5 @@
 import type { VtkRectilinearPointCloud } from '../vtkRectilinearPointCloud';
+import type { ProbePhaseFraction } from './probePhaseFractions';
 
 export type LegacyAnalysisType = 'colorMap' | 'range' | 'profile' | 'stats' | 'time' | 'export';
 export type AnalysisType = LegacyAnalysisType | 'probe' | 'slice' | 'threshold' | 'contour' | 'histogram' | 'statistics' | 'integrate' | 'calculator' | 'gradient' | 'connectivity' | 'timePlot';
@@ -36,6 +37,8 @@ export interface AnalysisGeometry {
   scalars?: Float32Array;
 }
 export interface AnalysisResult {
+  /** Local phase fractions at the confirmed Probe tuple; absent on other analyses. */
+  phaseFractions?: ProbePhaseFraction[];
   timestep?: number | null;
   rows: Array<Record<string, number | string | null>>;
   columns: string[];

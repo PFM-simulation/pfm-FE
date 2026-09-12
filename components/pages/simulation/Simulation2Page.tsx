@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Eye, EyeOff, LogOut } from 'lucide-react';
+import { IntegratedDataDownloadButton } from '@/components/simulation/viewer/downloads/IntegratedDataDownloadButton';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import {
@@ -6918,6 +6919,7 @@ export function Simulation2Page({
     />
   );
   const resultWorkspaceProps = {
+    visualizationJobId: visualizationJobTargetId,
     selectedResultSummary,
     selectedResultDetail,
     requestResultDetail: loadResultDetail,
@@ -7152,6 +7154,9 @@ export function Simulation2Page({
               )}
               resultSelectorProps={visualizationResultSelectorProps}
               resultId={workflow.visualizationResultId}
+              downloadContent={!showVisualization && visualizationJobTargetId ? (
+                <IntegratedDataDownloadButton jobId={visualizationJobTargetId} jobLabel={selectedVisualizationJobOption?.jobTitle ?? visualizationJobTargetId} />
+              ) : null}
               resultSummaryContent={(
                 <div className="space-y-3">
                   <ResultWorkspace

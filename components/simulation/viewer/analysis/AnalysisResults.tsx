@@ -1,9 +1,10 @@
 import { AnalysisChartFrame } from '../AnalysisChartFrame';
 import type { AnalysisInstance, AnalysisResult } from './analysisTypes';
 import { downloadAnalysis } from './analysisExport';
+import { ProbePhaseResults } from './ProbePhaseResults';
 import styles from './AnalysisWorkspace.module.css';
 
-export function AnalysisResults({ instance, result }: { instance: AnalysisInstance; result: AnalysisResult }) {
+export function AnalysisResults({ instance, result, onDownload }: { instance: AnalysisInstance; result: AnalysisResult; onDownload?: (format: 'csv' | 'json') => void }) {
   const histogram = instance.type === 'histogram';
   const time = instance.type === 'timePlot';
   const chartRows = time ? result.rows.filter(row => typeof row.value === 'number' && Number.isFinite(row.value)) : result.rows;
@@ -34,6 +35,7 @@ export function AnalysisResults({ instance, result }: { instance: AnalysisInstan
     </AnalysisChartFrame>}
     {result.rows.length === 1 ? <dl className={styles.metrics}>{result.columns.map(column => <div key={column}><dt>{column}</dt><dd>{result.rows[0][column] ?? '—'}</dd></div>)}</dl>
       : result.rows.length > 0 && <div className={styles.table}><table><thead><tr>{result.columns.map(column => <th key={column}>{column}</th>)}</tr></thead><tbody>{result.rows.slice(0, 200).map((row, index) => <tr key={index}>{result.columns.map(column => <td key={column}>{row[column] ?? '—'}</td>)}</tr>)}</tbody></table>{result.rows.length > 200 && <p>상위 200행 표시 · 전체 결과는 CSV/JSON 저장</p>}</div>}
-    {result.rows.length > 0 && <div className={styles.actions}><button type="button" onClick={() => downloadAnalysis(instance, result, 'csv')}>CSV</button><button type="button" onClick={() => downloadAnalysis(instance, result, 'json')}>JSON</button></div>}
+    {instance.type === 'probe' && result.rows.length > 0 && <ProbePhaseResults phases={result.phaseFractions ?? []} />}
+    {result.rows.length > 0 && <div className={styles.actions}><button type="button" onClick={() => onDownload ? onDownload('csv') : downloadAnalysis(instance, result, 'csv')}>CSV</button><button type="button" onClick={() => onDownload ? onDownload('json') : downloadAnalysis(instance, result, 'json')}>JSON</button></div>}
   </div>;
 }

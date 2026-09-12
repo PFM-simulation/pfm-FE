@@ -1018,3 +1018,9 @@ browser vtk.js만 사용한다.
 - 외부 명세에만 있고 `lib/api/*`에서 사용하지 않는 endpoint를 frontend 지원 기능으로 간주하지 않는다.
 
 표시 중인 채팅 원본은 60초마다 인증 HEAD 요청으로 접근 권한과 메타데이터를 다시 확인한다. 유휴 캐시 재사용과 백그라운드 탭 복귀 시에도 만료된 권한을 확인한다. HEAD는 이미지 바이트를 재전송하지 않으며 실패 시 Blob URL과 표시 참조를 폐기한다.
+
+## Integrated CSV 목록·범위 다운로드 adapter (2026-09-12)
+
+현재 frontend는 `GET /api/v1/jobs/{jobId}/integrated-data/timesteps`와 `GET /api/v1/jobs/{jobId}/integrated-data/download`를 same-origin proxy로 호출한다. 계약 owner는 PFM API 서버이며 method/path, 인증, query/response 전체 필드, 성공 header, status/error, snapshot 복구와 transport 수명은 [통합 CSV 연동 계약](integrated-data.md)에 명시한다. FE는 Job 소유권이나 Lab 인증을 재구현하지 않는다.
+
+Proxy는 해당 CSV 성공 경로에만 `Accept-Encoding: identity`와 정확한 `Content-Length` 보존을 적용한다. 다른 응답은 기존 length/encoding 제거 정책을 유지한다. 모든 proxy body의 client abort listener는 헤더 수신 때 해제하지 않고 stream 완료/취소/오류까지 유지한다.

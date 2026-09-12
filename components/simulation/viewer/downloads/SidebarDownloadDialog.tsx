@@ -1,0 +1,70 @@
+'use client';
+
+import { ChevronDown, Download } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuCheckboxItem, DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
+import type { SidebarDownloadController } from './useSidebarDownload';
+import styles from './SidebarDownloadDialog.module.css';
+
+export function SidebarDownloadDialog({ controller, contextLabel }: { controller: SidebarDownloadController; contextLabel: string }) {
+  return <Dialog open={controller.open} onOpenChange={open => { if (!open) controller.close(); }}>
+    <DialogContent className={styles.dialog}>
+      <div className={styles.heading}>
+        <DialogTitle>시각화 데이터 다운로드</DialogTitle>
+        <DialogDescription className={styles.context}>{contextLabel}</DialogDescription>
+      </div>
+      <div className={styles.body}>
+        <div className={styles.filePicker}>
+          <div className={styles.fileHeading}>
+            <span>다운로드할 파일</span>
+            <button type="button" className={styles.selectAll} onClick={controller.toggleAll} disabled={controller.status === 'downloading' || !controller.sources.length}>
+              {controller.allSelected ? '전체 해제' : '전체 선택'}
+            </button>
+          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button" className={styles.fileTrigger} aria-label="다운로드할 파일" disabled={controller.status === 'downloading' || !controller.sources.length}>
+                <span>{controller.selectionLabel}</span><ChevronDown size={16} aria-hidden="true" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" collisionPadding={8} className={styles.fileMenu}
+              container={typeof document !== 'undefined' && document.fullscreenElement instanceof HTMLElement ? document.fullscreenElement : undefined}>
+              {controller.sources.map(source => <DropdownMenuCheckboxItem key={source.id} className={styles.fileOption}
+                checked={controller.selectedIds.includes(source.id)} onCheckedChange={() => controller.toggleSource(source.id)} onSelect={event => event.preventDefault()}>
+                {source.label}
+              </DropdownMenuCheckboxItem>)}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem className={styles.fileDone}>선택 완료</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+        {controller.description && <p>{controller.description}</p>}
+        {controller.rangeGroups.map(group => <fieldset key={group.key} className={styles.rangeGroup}>
+          <legend>{group.catalog.label}</legend>
+          <div className={styles.range}>
+            <label>시작 timestep
+              <select aria-label="시작 timestep" value={group.from ?? ''} disabled={controller.busy || !group.catalog.timesteps.length} onChange={event => controller.setFrom(group.key, Number(event.target.value))}>
+                {!group.catalog.timesteps.length && <option value="">선택할 timestep 없음</option>}
+                {group.catalog.timesteps.map((step, index) => <option key={step} value={step} disabled={group.to !== null && step > group.to}>{index + 1}번째 · {step}</option>)}
+              </select>
+            </label>
+            <label>종료 timestep
+              <select aria-label="종료 timestep" value={group.to ?? ''} disabled={controller.busy || !group.catalog.timesteps.length} onChange={event => controller.setTo(group.key, Number(event.target.value))}>
+                {!group.catalog.timesteps.length && <option value="">선택할 timestep 없음</option>}
+                {group.catalog.timesteps.map((step, index) => <option key={step} value={step} disabled={group.from !== null && step < group.from}>{index + 1}번째 · {step}</option>)}
+              </select>
+            </label>
+          </div>
+          <p>{group.catalog.timesteps.length ? `${group.selectedCount.toLocaleString()}개 timestep · 양 끝 포함` : '기록된 timestep이 없습니다. 나중에 목록을 새로고침해 주세요.'}</p>
+        </fieldset>)}
+        {controller.message && <p role="status">{controller.message}</p>}
+        {controller.error && <p className={styles.error} role="alert">{controller.error}</p>}
+      </div>
+      <div className={styles.actions}>
+        <button type="button" onClick={controller.reload} disabled={controller.busy || !controller.selectedIds.length}>목록 새로고침</button>
+        <button type="button" onClick={controller.busy ? controller.cancel : controller.close}>{controller.busy ? '작업 취소' : '닫기'}</button>
+        <button type="button" className={styles.primary} onClick={() => void controller.download()} disabled={!controller.canDownload}><Download size={16} /> 다운로드</button>
+      </div>
+    </DialogContent>
+  </Dialog>;
+}

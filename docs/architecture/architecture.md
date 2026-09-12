@@ -166,9 +166,9 @@ UI guard는 가시성과 이동을 제어할 뿐 authorization의 보안 경계�
 - upstream origin 우선순위: `NEXT_PUBLIC_PFM_API_URL` → `NEXT_PUBLIC_PFM_API_BASE_URL`
 - 설정 값 끝의 `/`와 `/api/v1`은 제거한 뒤 원래 path/query를 붙인다.
 - request의 hop-by-hop header를 제거하고 나머지 header/body를 보존한다.
-- response body/status/header를 streaming하며 재압축으로 잘못된 길이가 전달되지 않도록 `content-encoding`, `content-length`, `transfer-encoding`을 제거한다.
+- response body/status/header를 streaming한다. 일반 응답의 `content-encoding`, `content-length`, `transfer-encoding`은 제거한다. Integrated CSV 성공 응답은 identity encoding을 요구하고 원본 Content-Length를 보존해 수신 완전성을 검증한다.
 - origin 누락은 `500 CONFIGURATION_ERROR`, network 실패는 retryable `502 UPSTREAM_REQUEST_ERROR`다.
-- client request abort를 upstream fetch에 전달한다.
+- client request abort를 upstream fetch에 전달하며 body 완료/취소/오류까지 listener를 유지한다. `lib/server/proxyResponseStream.ts`가 reader 정리와 downstream 취소를 연결한다.
 - redirect는 자동 추적하지 않고 upstream 응답을 그대로 반환한다.
 
 ### 오류와 retry
@@ -283,3 +283,7 @@ override가 있으면 `PFM_PHASE_CALCULATOR_PYTHON`을 최우선으로 사용한
 ## 채팅 원본 이미지 전달 (2026-09-10)
 
 API/WS message의 optional `images`를 공용 parser로 검증하고 UI view model까지 보존한다. `ChatOriginalImage` → `useChatImage` → `chatImageCache` → `lib/api/chatImages.ts` → 기존 `authFetch` 순서로 책임을 나눈다. 원본 binary는 configured API origin에서 browser로 직접 전달하며 JSON/WS/Vercel proxy를 거치지 않는다. 저장·생성 책임은 API/Worker에 있고 FE는 기존 PNG Markdown 호환성을 유지하면서 asset 참조를 추가 표시한다. 상세 wire·CORS·한도는 [API 계약](../api/specification.md#채팅-원본-이미지-adapter)을 따른다.
+
+## 시각화 범위 다운로드
+
+공통 UI → feature hook/source → integrated API adapter 또는 공유 VTK cache/별도 분석 Worker로 흐른다. 생성·수신 파일은 256 MiB 출력 예산 안에서 정상 완료된 경우만 저장한다. [상세 흐름과 정확도](sidebar-download-plan.md), [서버 CSV 계약](../api/integrated-data.md)을 따른다.

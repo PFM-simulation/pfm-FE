@@ -74,6 +74,22 @@ Result identity 변경 시 기본 카드 목록을 복원하고 결과·Time Plo
 
 후속 개선은 결과-source 연결, cell surface 기반 Threshold, 보간 Slice, 프로브 Time Plot·캐시 이력 조회, actor별 컬러바, legacy singleton state의 추가 분리, 대용량 결과의 transferable/budget 기반 cache를 우선한다.
 
+## Probe 상별 국소 분율 — 데이터 연결 대기
+
+Probe 결과 모델·Worker 계산·Desktop/Mobile 공통 표현과 CSV/JSON 직렬화는 상별 국소 분율을 지원한다. `useAnalysisWorkspace`의 네 번째 인자는 확인된 `ProbePhaseSource[]`이며, `phaseId`, `phaseName`, exact `fieldName`/`arrayName` 대응과 ready 모델 또는 조회 상태를 전달한다. 이 계약은 프론트 내부 분석 입력이며 새 backend DTO가 아니다.
+
+현재 `VtkResultViewer`는 이 인자를 공급하지 않는다. 저장소의 backend 참고 명세는 필드 목록/VTK 전송을 정의하지만 상별 국소 분율 배열과 상 이름의 대응을 정의하지 않는다. 따라서 운영 연결과 추가 field 조회는 미완료이며, 현재 Probe에는 `상별 분율을 확인할 수 없습니다.`를 표시한다. 합성 fixture의 LIQUID/FCC 매핑은 제품의 필드 매핑으로 사용하지 않는다. 실제 배열/성분 의미가 확인되어야 전용 hook/adapter의 데이터 연결을 완료할 수 있다. 현재 API 호출, 캐시, VTK 파서는 변경하지 않았다.
+
+확인된 source가 전달되면 기존 Probe의 최근접 포인트/셀 중심 위치에 대해 원본 grid index와 물리 좌표가 일치하는 tuple을 찾는다. 배열 순서가 다른 piece는 위치로 대응하고 PointData/CellData를 혼용하지 않는다. 각 상은 원본 유한 숫자를 분율로 표시하며 백분율, 공간 평균, 합계 정규화 또는 임의 phase 추론은 적용하지 않는다. 0~1 밖 유한 값은 원값과 범위 안내를 함께 표시하고 비유한 값은 null이다. 기본 Probe 좌표/field 값과 geometry는 유지한다.
+
+`AnalysisResult.phaseFractions`는 Probe에만 존재하는 optional 목록이다. 각 행은 식별/출처, nullable `value`, `ready|loading|error|unavailable|missing-array|incompatible-grid|invalid-value` 상태를 가진다. CSV는 기존 열 뒤에 `phase.{phaseId}.name/fraction/status`를 추가하며 JSON은 같은 typed 목록을 보존한다. source 갱신은 기본 model Worker를 재생성하지 않고 Probe cache revision을 변경한다. 결과 게시 시 model·계산 signature·source identity를 함께 검사하며 source 제거 시 이전 값을 폐기한다.
+
+`tests/ProbePhaseFractions.test.tsx`는 2/3상, 위치별 0/1, 누락·비정상값, piece 순서 변경, 데이터 위치 불일치, 백분율 없는 표시와 export, 늦은 Worker 응답 및 source 제거를 검증한다. 브라우저 fixture는 실제 Worker와 공통 Probe 카드의 합성 상분율을 1366×768 및 390×700에서 검증한다. 실제 서버 데이터/상 이름 매핑과 운영 모바일 canvas tap부터 API 조회까지의 통합 검증은 아직 수행하지 않았다.
+
 ## 검증
 
 `tests/AnalysisWorkspace.test.tsx`는 수치 fixture, 복수 카드, 검색, field 오류와 parser 보안을 확인한다. `tests/browser/analysis-workspace.cjs`는 외부 API 없이 실제 Web Worker/VTK actor와 production 분석 UI를 조립해 중복 추가, field/timestep 변경, Histogram/Contour, 표시·삭제, Calculator→Statistics 및 1366×768/390×700 폭을 확인한다. 브라우저 fixture 검증은 인증된 실제 Job 또는 WebGPU 실기기 검증을 대체하지 않는다.
+
+## 범위 파일 저장 (2026-09-12)
+
+Production 카드의 CSV/JSON은 공통 범위 다운로드 창으로 연결한다. 다운로드 계산은 기존 방문 기록과 화면 Worker를 변경하지 않는 별도 Worker에서 수행하며, 미방문 timestep도 실제 catalog에서 읽는다. 새 JSON serializer는 기존 단일 결과 serializer가 생략하던 geometry/derived typed arrays를 명시적인 배열로 보존한다. CSV는 가변 길이 구조를 series/path/value로 담는다. 고정된 Probe 좌표, Profile 양끝, ROI/config와 정확도 제한은 [다운로드 문서](sidebar-download-plan.md)를 따른다. 상별 분율의 미확정 production source 연결은 이 변경에 포함되지 않는다.
