@@ -8,3 +8,7 @@
   .controls { padding: var(--spacing-sm, 8px) var(--page-gutter, 10px); max-height: 35%; overflow-y: auto; overscroll-behavior: contain; }
   .controls > * + * { margin-top: var(--spacing-sm, 6px); }
 }
+
+@media (max-width: 767px), (max-width: 932px) and (max-height: 536px) and (orientation: landscape) {
+  .triggerLabel { display: none; }
+}

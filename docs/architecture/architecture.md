@@ -66,7 +66,7 @@ Browser -> ContactPage -> lib/contactEmailClient -> EmailJS browser SDK
 - `components/simulation/**`, `components/node-monitoring/**`, `components/cms/**`는 도메인별 재사용 UI와 feature orchestration을 담당한다.
 - `hooks/**`와 feature hook은 서버 상태 조회, 비동기 lifecycle, 복잡한 UI 전이를 캡슐화한다.
 - `components/ui/**`는 도메인을 모르는 공통 primitive다.
-- 데스크톱 홈의 논문 팝업은 `HomePublicationPopup`이 공개 `popups` snapshot, 현재 화면의 닫힘 상태와 오늘 하루 숨김 상태를 조합하고, `cmsPublicationPopups.ts`가 generic CMS record를 링크 가능한 이미지 View Model로 좁힌다.
+- 홈의 Latest Research 카드는 `useHomePublicationPopup`이 CMS snapshot·carousel·숨김을, `useResearchPopupDrag`가 Desktop 위치를, `HomePublicationPopup`이 Desktop/Mobile별 표현을 소유한다. 세부 계약은 [Home 연구 카드](home-research-card.md)를 따른다.
 
 ### API/Application 경계
 
@@ -208,7 +208,7 @@ delay와 ordered HTTP convergence를 순서대로 await한다.
 
 - 인증 token, chat/parameter draft, 새 빈 chat session one-shot handoff와 불확실한 create marker: 탭 범위 `sessionStorage`
 - VTK renderer·geometry·resolution·cache 설정, 언어와 workbench disclosure preference: `localStorage`
-- 데스크톱 홈 논문 팝업의 오늘 하루 숨김: popup ID 목록과 방문자 로컬 날짜만 `localStorage`
+- 홈 연구 카드의 오늘/7일 숨김: popup ID·수정 버전·만료 시각을 `localStorage`에 저장하며 Desktop 위치는 별도 versioned 좌표로 보관한다. 기존 오늘 숨김 저장값도 읽는다.
 - VTK XML payload: 메모리 byte-LRU와 IndexedDB persistent cache
 - PFM 도메인 resource: PFM API 서버가 source of truth
 

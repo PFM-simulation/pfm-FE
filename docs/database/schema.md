@@ -29,7 +29,7 @@
 | Workbench user settings | browser localStorage | 작은 versioned settings object | 탭·창·분석 도구 shortcut, VTK renderer·geometry·resolution, IndexedDB cache 상한, background strategy와 Result retention policy만 저장하며 사용자·resource identity와 VTK payload는 저장하지 않음 |
 | Workbench tutorial prompt | browser localStorage | 작은 versioned 상태 object | Desktop 최초 튜토리얼 안내의 미응답·처리 여부만 저장하고 tutorial 진행 상태와 사용자/resource identity는 저장하지 않음 |
 | Results floating chat first-use guide | browser localStorage | 작은 versioned 상태 object | Results 최초 채팅 버튼 안내의 미완료·완료 여부만 저장하고 사용자/resource identity와 채팅 내용은 저장하지 않음 |
-| Home publication popup dismissal | browser localStorage | popup ID 목록과 로컬 날짜 | 데스크톱 홈의 팝업별 `오늘 하루 보지 않기`만 저장하며 PDF, 첫 페이지 이미지, 링크와 CMS payload는 저장하지 않음 |
+| Home research card preferences | browser localStorage | popup ID·revision·만료 시각, 별도 Desktop 좌표 | 오늘/7일 숨김과 위치만 저장하며 PDF, 첫 페이지 이미지, 링크와 CMS payload는 저장하지 않음. 기존 v1/v2 오늘 숨김도 읽음 |
 
 ## Browser storage schema
 
@@ -313,6 +313,8 @@ Owner: `workbenchLayoutStorage.ts`. Payload는 `{ version: 1, sizes: { ... } }`�
 
 ### `localStorage`: `pfm-home-publication-popup-dismissals-v2`
 
+이 항목과 v1은 호환 읽기용 legacy 계약이다. 새 Home 카드에서는 아래 v3 계약으로 기록한다.
+
 - Owner: `components/pages/public/homePublicationPopupStorage.ts`
 - 목적: 데스크톱 홈 논문 팝업별 `오늘 하루 보지 않기` 선택을 방문자 로컬 날짜까지 유지
 - 적용 조건: 현재 활성 popup ID가 저장된 `popupIds`에 포함되고 `dismissedLocalDate`가 현재 로컬 날짜와 같을 때만 해당 popup을 숨김
@@ -326,6 +328,36 @@ Owner: `workbenchLayoutStorage.ts`. Payload는 `{ version: 1, sizes: { ... } }`�
 | `version` | integer enum `2` | 예 | `2` | storage schema version |
 | `popupIds` | positive safe integer array | 예 | `[]` | 오늘 숨긴 exact CMS popup record ID 목록; 중복 제거 |
 | `dismissedLocalDate` | string | 예 | 없음 | 방문자 local timezone의 `YYYY-MM-DD` |
+
+### `localStorage`: `pfm-home-publication-popup-dismissals-v3`
+
+- Owner: `components/pages/public/homePublicationPopupStorage.ts`
+- 목적: Desktop/Mobile Home 카드의 현재 보이는 carousel 목록을 오늘 또는 7일 숨김
+- 적용: exact ID와 revision이 모두 같고 `expiresAt > Date.now()`일 때만 숨김. 새 ID/수정 버전은 표시
+- 만료: 오늘은 다음 방문자 로컬 자정, 7일은 선택 날짜에서 7일 뒤 로컬 자정. 만료 항목은 읽기/쓰기 시 제거
+- 호환: v1/v2의 현재 로컬 날짜 숨김도 계속 읽으며, 해당 legacy ID는 그 날짜 동안 숨김
+- 저장 실패: mount 메모리에서 숨김 유지. 재방문 영속성은 보장하지 않음
+
+| Field | Type | Required | Default | Nullable | 의미 |
+| --- | --- | --- | --- | --- | --- |
+| `version` | integer enum `3` | 예 | `3` | 아니오 | schema version |
+| `entries` | object array | 예 | `[]` | 아니오 | 숨김 항목 |
+| `entries[].id` | positive safe integer | 예 | 없음 | 아니오 | exact CMS popup ID |
+| `entries[].revision` | string | 예 | 없음 | 아니오 | `updated_at`, 없으면 `created_at`; 둘 다 없으면 빈 문자열 |
+| `entries[].expiresAt` | finite number | 예 | 없음 | 아니오 | 만료 epoch milliseconds |
+
+### `localStorage`: `pfm-home-publication-popup-position-v1`
+
+- Owner: `homePublicationPopupStorage.ts`, consumer: `useResearchPopupDrag.ts`
+- Desktop에서만 읽기/쓰기. 복원/resize/카드 크기 변경 시 viewport 12px 여백 안으로 보정
+- 기본값 (20,80)은 기존 60px 헤더 아래다. storage 실패 시 현재 mount 이동은 가능
+- 논문 내용/사용자 identity와 독립적이며 관계형 index, unique, FK, migration은 해당 없음
+
+| Field | Type | Required | Default | Nullable | 의미 |
+| --- | --- | --- | --- | --- | --- |
+| `version` | integer enum `1` | 예 | `1` | 아니오 | schema version |
+| `x` | finite number | 예 | `20` | 아니오 | viewport 기준 좌측 CSS px |
+| `y` | finite number | 예 | `80` | 아니오 | viewport 기준 상단 CSS px |
 
 ### `localStorage`: `pfm-feedback-prompt-deferrals-v1`
 

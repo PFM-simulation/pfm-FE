@@ -114,7 +114,7 @@
 | `components/providers/` | 전역 provider | `LanguageProvider.tsx` |
 | `components/public-site/` | 공개 페이지 재사용 표현과 People category mapping | carousel, slider, `MemberDetailModal.tsx`, `peopleCategories.ts`, animation |
 | `components/cms/` | CMS asset 표현 | `CmsImage.tsx` |
-| `components/pages/public/` | 공개 route 화면, 데스크톱 홈 논문 팝업과 교수 profile 표현, 경력을 제외하는 명예교수 wrapper | Home, `HomePublicationPopup.tsx`, `homePublicationPopupStorage.ts`, People, `ProfessorProfile.tsx`, `EmeritusProfessorProfile.tsx`, Research, Contact |
+| `components/pages/public/` | 공개 route 화면, Home 연구 카드와 교수 profile 표현, 경력을 제외하는 명예교수 wrapper | Home, `HomePublicationPopup.tsx`, `HomePublicationPopup.module.css`, `useHomePublicationPopup.ts`, `useResearchPopupDrag.ts`, `homePublicationPopupStorage.ts`, People, `ProfessorProfile.tsx`, `EmeritusProfessorProfile.tsx`, Research, Contact |
 | `components/pages/board/` | CMS board 목록/상세/편집과 guard | Notice, Gallery, `CmsAdminRouteGuard.tsx` |
 | `components/pages/cms/` | CMS page/record/asset 편집기, browser PDF 첫 페이지 변환을 사용하는 논문 팝업 편집기와 asset 삭제 lifecycle | edit forms, `EditPopupPage.tsx`, `FacultyProfileEditor.tsx`, `EmeritusFacultyProfileEditor.tsx`, `EditEmeritusProfessorPage.tsx`, asset picker/browser, `useCmsAssetDelete.ts` |
 | `components/pages/auth/` | PFM 로그인 화면과 이메일 인증 lifecycle | `LoginPage.tsx`, `useEmailVerificationFlow.ts` |
@@ -216,6 +216,8 @@
 
 ## API와 Infrastructure modules
 
+- `lib/introductionResearchLinks.ts`: Introduction CMS의 legacy `/research/casting` 링크를 공개 `/research/pfm` route로 보정한다. CMS page key는 변경하지 않는다.
+
 | Path | 소유 계약 |
 | --- | --- |
 | `lib/apiClient.ts` | base URL, auth fetch, refresh, common errors/retry |
@@ -229,7 +231,7 @@
 | `lib/api/chatSessions.ts` | chat session/message/feedback adapter |
 | `lib/api/cms.ts` | public/admin CMS page, record, asset adapter |
 | `lib/api/cmsStableTraversal.ts` | CMS 전체 목록의 page shape/unique ID 검증, first-page confirmation과 제한된 consistency 재순회 |
-| `lib/cmsPublicationPopups.ts` | generic `popups` CMS record들을 데스크톱 홈 표시용 정렬된 image/link View Model 목록으로 변환하고 HTTP(S) 링크를 검증 |
+| `lib/cmsPublicationPopups.ts` | generic popups를 최신순 image/link View Model로 변환하고 기존 publications의 exact match metadata만 보완 |
 | `lib/pdfFirstPageImage.ts` | 선택한 PDF page 1을 browser canvas에서 최대 1200×1697px JPEG로 변환하며 PDF 원본을 서버에 전달하지 않는 PDF.js adapter |
 | `lib/api/feedbackForms.ts` | feedback form/column/row adapter |
 | `lib/api/jobs.ts` | 수동 title/서버 제목 생성 `autoSubmit` Job submit, read/cancel/events와 Job log REST bootstrap/recovery adapter |
@@ -258,6 +260,12 @@
 실제 `/simulation2` 가능한 상 계산은 backend TDB capabilities/preview를 입력으로 받아야 하며, `phase-calculator/data/`를 frontend API의 source of truth로 사용하지 않는다.
 
 ## 회귀 테스트
+
+- `components/pages/public/introduction/DemoVideoCard.tsx`, `Section4_Demo.module.css`: Introduction 영상 카드 표현과 50dvh 간격.
+- `tests/fixtures/IntroductionDemoSurface.tsx`, `tests/browser/introduction-demo.cjs`: 실제 MP4·GSAP·Lenis로 스크롤 재생과 해제를 검증한다.
+
+- `tests/HomePublicationPopup.test.tsx`: popup 유효성·최신순·metadata의 exact match, legacy 숨김과 만료·storage 실패를 검증한다.
+- `tests/fixtures/HomeResearchSurface.tsx`, `tests/browser/home-research.cjs`: 실제 홍보 카드·CMS adapter·번역·CSS를 사용해 Desktop/Mobile 11개 viewport와 드래그·노출 제어를 검증한다. 상세 범위는 [Home 연구 카드](home-research-card.md)를 따른다.
 
 - `tests/vtkViewerInteraction.test.tsx`: 실제 vtk.js interactor/camera style을 사용하여 전위 field 교체 경계의 입력 초기화, mouse/touch/pen 2D pan, framebuffer 배율, capture/focus 상실과 pinch 후 단일 drag 복귀를 검증한다. GPU view는 테스트 대역이며 실제 WebGL/WebGPU 드라이버 검증은 포함하지 않는다.
 
@@ -334,3 +342,5 @@ UI Preferences 관련 추가 모듈:
 | `docs/api/integrated-data.md` | 확정된 통합 CSV 연동 계약 |
 | `tests/browser/sidebar-download.cjs` | production UI/adapter/Worker 기반 반응형 다운로드 검증 |
 | `docs/architecture/integrated-data-charts.md` | CSV 그래프의 기능·모델·예산·복구 명세 |
+
+- `components/simulation/viewer/MobileViewerChoice.tsx`: 모바일 실행 도구의 아이콘 trigger와 선택 모달 표현.

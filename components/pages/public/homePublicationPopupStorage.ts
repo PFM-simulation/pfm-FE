@@ -1,5 +1,76 @@
 const HOME_PUBLICATION_POPUP_DISMISSALS_KEY = 'pfm-home-publication-popup-dismissals-v2';
 const LEGACY_HOME_PUBLICATION_POPUP_DISMISSAL_KEY = 'pfm-home-publication-popup-dismissal-v1';
+const RESEARCH_DISMISSALS_KEY = 'pfm-home-publication-popup-dismissals-v3';
+const RESEARCH_POSITION_KEY = 'pfm-home-publication-popup-position-v1';
+
+export type ResearchSuppressionDays = 1 | 7;
+
+export interface ResearchPopupIdentity {
+  id: number;
+  revision: string;
+}
+
+export interface ResearchSuppression extends ResearchPopupIdentity {
+  expiresAt: number;
+}
+
+export interface ResearchPopupPosition {
+  x: number;
+  y: number;
+}
+
+/** Keep only valid, unexpired exact-record revisions; corrupt/unavailable storage fails open. */
+export function readResearchSuppressions(now = Date.now()): ResearchSuppression[] {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(RESEARCH_DISMISSALS_KEY) || 'null');
+    if (value?.version !== 3 || !Array.isArray(value.entries)) return [];
+    return value.entries.filter((entry: Partial<ResearchSuppression> | null): entry is ResearchSuppression => (
+      !!entry && isValidPopupId(entry.id) && typeof entry.revision === 'string'
+      && typeof entry.expiresAt === 'number' && Number.isFinite(entry.expiresAt) && entry.expiresAt > now
+    ));
+  } catch {
+    return [];
+  }
+}
+
+/** Suppress the visible carousel snapshot until local midnight after the selected number of days. */
+export function suppressResearchPopups(
+  popups: ResearchPopupIdentity[],
+  days: ResearchSuppressionDays,
+  now = new Date(),
+): ResearchSuppression[] {
+  const expiresAt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days).getTime();
+  const entries = [
+    ...readResearchSuppressions(now.getTime()).filter(entry => !popups.some(popup => popup.id === entry.id)),
+    ...popups.map(popup => ({ id: popup.id, revision: popup.revision, expiresAt })),
+  ];
+  try {
+    window.localStorage.setItem(RESEARCH_DISMISSALS_KEY, JSON.stringify({ version: 3, entries }));
+  } catch {
+    // Return the same entries so closing still works in memory when storage is blocked.
+  }
+  return entries;
+}
+
+/** Restore only finite desktop coordinates; the layout hook clamps against the current viewport. */
+export function readResearchPopupPosition(): ResearchPopupPosition | null {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(RESEARCH_POSITION_KEY) || 'null');
+    return value?.version === 1 && Number.isFinite(value.x) && Number.isFinite(value.y)
+      ? { x: value.x, y: value.y } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Desktop position is browser-local and independent of paper content or suppression. */
+export function saveResearchPopupPosition(position: ResearchPopupPosition): void {
+  try {
+    window.localStorage.setItem(RESEARCH_POSITION_KEY, JSON.stringify({ version: 1, ...position }));
+  } catch {
+    // Dragging remains usable without persistence.
+  }
+}
 
 interface HomePublicationPopupDismissals {
   version: 2;

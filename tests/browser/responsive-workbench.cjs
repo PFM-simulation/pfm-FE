@@ -89,12 +89,16 @@ const assert = require('node:assert/strict');
         const navigation = page.locator('[data-workbench-bottom-navigation="true"]');
         if (width < 768) {
           assert.ok((await composer.boundingBox()).y + (await composer.boundingBox()).height <= (await navigation.boundingBox()).y);
-          const positions = await navigation.locator('[role="tab"]').evaluateAll(tabs => tabs.map(tab => ({
-            iconBottom: tab.querySelector('svg').getBoundingClientRect().bottom,
-            labelTop: tab.querySelector('[class*="tabLabel"]').getBoundingClientRect().top,
+          const controls = await navigation.locator('[role="tab"]').evaluateAll(tabs => tabs.map(tab => ({
+            name: tab.getAttribute('aria-label'),
+            labelHidden: getComputedStyle(tab.querySelector('[class*="tabLabel"]')).display === 'none',
+            padding: parseFloat(getComputedStyle(tab).paddingTop),
           })));
-          for (const position of positions) assert.ok(position.labelTop >= position.iconBottom, 'navigation label overlaps icon: ' + JSON.stringify(position));
-          assert.ok(Math.max(...positions.map(p => p.labelTop)) - Math.min(...positions.map(p => p.labelTop)) < 2, 'navigation label baselines differ');
+          for (const control of controls) assert.ok(control.name && control.labelHidden && control.padding >= 8, 'icon tabs retain accessible names and padding');
+          await navigation.locator('[role="tab"]').first().focus();
+          await page.waitForTimeout(650);
+          assert.equal(await page.locator('.ui-tooltip').count(), 0, 'mobile focus does not show button-name popups');
+
         }
         await page.locator('[data-chat-role="assistant"]').scrollIntoViewIfNeeded(); await capture('chat');
       });
@@ -136,7 +140,56 @@ const assert = require('node:assert/strict');
         await page.goto(`${base}?view=results`);
         const canvas = page.locator('[data-vtk-rendered-timestep]'); await canvas.waitFor();
         await fit('viewer');
+        assert.equal(await page.locator('[data-testid=vtk-viewer-status]').count(), width < 768 ? 0 : 1, 'viewer status is desktop only');
+        if (width < 768) {
+          const firstRow = page.locator('[data-vtk-toolbar-row="controls"]');
+          assert.ok(await firstRow.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'first row has no horizontal overflow');
+          await page.locator('[data-vtk-advanced-disclosure]').click();
+          const advanced = page.getByRole('dialog'); await advanced.waitFor();
+          assert.ok(await advanced.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'advanced tools fit modal');
+          await page.keyboard.press('Escape'); await advanced.waitFor({state:'hidden'});
+          assert.ok(await firstRow.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+          const row = page.locator('[data-vtk-timeline-toolbar-row="true"]');
+          assert.ok(await row.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'timeline overflow ' + JSON.stringify(await row.evaluate(el => ({width:el.clientWidth,scroll:el.scrollWidth,columns:getComputedStyle(el).gridTemplateColumns,children:[...el.children].map(c=>({tag:c.tagName,width:c.getBoundingClientRect().width,display:getComputedStyle(c).display,children:[...c.children].map(d=>({tag:d.tagName,width:d.getBoundingClientRect().width,min:getComputedStyle(d).minWidth}))}))}))));
+          const buttons = await row.locator('button').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top));
+          assert.ok(Math.max(...buttons) - Math.min(...buttons) < 2, 'timeline stays in one row');
+          const choice = page.locator('[data-mobile-viewer-choice="true"]').first();
+          await choice.click();
+          const dialog = page.getByRole('dialog'); await dialog.waitFor();
+          assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'choice modal fits');
+          await dialog.locator('button[aria-pressed]').first().click();
+          await dialog.waitFor({ state: 'hidden' });
+          await choice.focus();
+          assert.ok(await choice.evaluate(el => document.activeElement === el));
+        }
+
         const c = await canvas.boundingBox(); assert.ok(c.height >= height * .4, 'canvas height ' + c.height);
+        const legend = page.locator('[data-vtk-scalar-bar-frame]');
+        const legendBounds = await legend.boundingBox();
+        if (width < 768) {
+          assert.equal(await legend.getAttribute('data-vtk-scalar-bar-orientation'), 'horizontal');
+          assert.ok(legendBounds.width > legendBounds.height * 3 && legendBounds.y > c.y + c.height / 2, 'mobile legend is compact and horizontal at bottom');
+          assert.equal(await legend.locator('[role=separator]').count(), 0);
+        } else assert.equal(await legend.getAttribute('data-vtk-scalar-bar-orientation'), 'vertical');
+        if (width < 768) {
+          const modes = page.locator('[data-vtk-camera-controls]');
+          await modes.waitFor();
+          const bounds = await modes.boundingBox();
+          assert.ok(bounds.width <= 120 && bounds.x >= c.x && bounds.x + bounds.width <= c.x + c.width + 1, 'compact camera controls fit');
+          const spin = modes.locator('button').nth(2); await spin.click();
+          assert.equal(await spin.getAttribute('aria-pressed'), 'true');
+          const axes = page.locator('[data-vtk-camera-axes]');
+          const before = await axes.innerHTML();
+          const session = await page.context().newCDPSession(page);
+          await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: c.x + c.width * .75, y: c.y + c.height * .4 }] });
+          await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: c.x + c.width * .7, y: c.y + c.height * .6 }] });
+          await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          await page.waitForTimeout(200);
+          assert.notEqual(await axes.innerHTML(), before, 'one-finger spin changes camera axes');
+          await modes.locator('button').nth(1).click();
+          assert.equal(await modes.locator('button').nth(1).getAttribute('aria-pressed'), 'true');
+          await session.detach();
+        }
         const gear = page.locator('[data-vtk-scalar-bar-settings-trigger]');
         const g = await gear.boundingBox(); assert.ok(g.x >= c.x && g.x + g.width <= c.x + c.width + 1, 'legend settings button clipped');
         await gear.click();

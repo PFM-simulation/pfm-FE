@@ -127,7 +127,8 @@ export function VisualizationWorkbenchView({
 
       <div
         className={styles.visualizationStatusBar}
-        style={showVisualization && !isViewerUiVisible ? { display: 'none' } : undefined}
+        style={(showVisualization && !isViewerUiVisible) || (isMobilePresentation && !preparationStatusLabel)
+          ? { display: 'none' } : undefined}
         role="status"
         aria-live="polite"
         aria-atomic="false"

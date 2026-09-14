@@ -495,6 +495,7 @@ export function formatScalarValue(value: number): string {
 
 export function getColorLegendTicks(
   scalarRange: [number, number] | null,
+  tickCount = 11,
 ): VtkColorLegendTick[] {
   if (!scalarRange) return [];
 
@@ -502,7 +503,7 @@ export function getColorLegendTicks(
   if (!Number.isFinite(min) || !Number.isFinite(max) || min >= max) return [];
 
   const span = max - min;
-  const segmentCount = Math.round(1 / VTK_COLOR_LEGEND_TICK_INTERVAL);
+  const segmentCount = Math.max(1, Math.round(tickCount) - 1);
 
   return Array.from({ length: segmentCount + 1 }, (_, index) => {
     const position = index / segmentCount;
@@ -513,4 +514,12 @@ export function getColorLegendTicks(
       valueLabel: formatScalarValue(value),
     };
   });
+}
+
+/** Fixed phone legend: short horizontal strip with room for tick labels and settings. */
+export function getMobileColorLegendLayout(viewport: VtkColorLegendViewport | null): VtkColorLegendLayout {
+  const width = viewport?.width || 320;
+  const height = viewport?.height || 400;
+  const barWidth = Math.min(260, Math.max(100, width - 104));
+  return { left: 36 / width, top: Math.max(.1, 1 - 64 / height), width: barWidth / width, height: 30 / height };
 }

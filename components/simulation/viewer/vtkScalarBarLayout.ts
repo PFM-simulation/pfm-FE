@@ -21,7 +21,7 @@ interface ScalarBarLayoutActor {
 }
 
 /** Uses VTK setters only: helper methods are frozen by vtk.js in production. */
-export function createScalarBarAutoLayout(actor: ScalarBarLayoutActor) {
+export function createScalarBarAutoLayout(actor: ScalarBarLayoutActor, horizontal = false) {
   return (helper: VtkScalarBarLayoutHelper) => {
     Object.assign(helper.getAxisTextStyle(), actor.getAxisTextStyle());
     Object.assign(helper.getTickTextStyle(), actor.getTickTextStyle());
@@ -34,6 +34,14 @@ export function createScalarBarAutoLayout(actor: ScalarBarLayoutActor) {
     box[0] = width;
     box[1] = height;
     const sizes = helper.updateTextureAtlas();
+    if (horizontal) {
+      helper.setBoxPosition([left, bottom]);
+      helper.recomputeBarSegments(sizes);
+      // VTK places horizontal ticks and titles above the same strip by default.
+      // Keep ticks above and move the title below without changing the bar geometry.
+      helper.setAxisTitlePixelOffset(-height * helper.getLastSize()[1] / 2);
+      return;
+    }
     const pixels = helper.getLastSize()[1];
     const titleHeight = (sizes as { titleHeight?: number }).titleHeight ?? 14;
     const titleSpace = pixels > 0 ? 2 * (titleHeight + actor.getAxisTitlePixelOffset()) / pixels : 0;
