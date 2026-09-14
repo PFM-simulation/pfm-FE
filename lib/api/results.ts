@@ -67,6 +67,9 @@ export interface ResultFieldTimestepContentResponse {
   field: string;
   timestep: number;
   physical_time: number | null;
+  /** Version of the exact bytes decoded below; older browser cache entries may lack it. */
+  content_version?: string;
+  physical_time_unit?: 's' | 'ms' | 'us' | 'ns' | null;
   filename: string;
   content: string;
   content_encoding: string;
@@ -87,6 +90,7 @@ export interface ResultFieldTimestepContentManifest extends VisualizationContent
   field: string;
   timestep: number;
   physicalTime: number | null;
+  physicalTimeUnit?: 's' | 'ms' | 'us' | 'ns' | null;
 }
 
 function buildResultFieldFilesQuery(params: ListResultFieldFilesParams) {
@@ -243,6 +247,8 @@ function normalizeResultFieldTimestepContentManifest(
     field: expectedField,
     timestep: expectedTimestep,
     physicalTime: physicalTime as number | null,
+    physicalTimeUnit: ['s', 'ms', 'us', 'ns'].includes(payload.physical_time_unit as string)
+      ? payload.physical_time_unit as 's' | 'ms' | 'us' | 'ns' : null,
     ...normalizeVisualizationContentManifest(payload, 'snake_case'),
   };
 }
@@ -291,6 +297,8 @@ export async function getResultFieldTimestepContent(
     field: fieldName,
     timestep,
     physical_time: loaded.manifest.physicalTime,
+    content_version: loaded.manifest.contentVersion,
+    physical_time_unit: loaded.manifest.physicalTimeUnit ?? null,
     filename: loaded.rootFile.filename,
     content: loaded.rootFile.content,
     content_encoding: loaded.rootFile.contentEncoding,

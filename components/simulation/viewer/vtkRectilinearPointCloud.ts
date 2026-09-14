@@ -319,7 +319,7 @@ function getBackendPhysicalTimeMetadata(
 
   return {
     value,
-    unit: 's',
+    unit: normalizePhysicalTimeUnit(response.physical_time_unit),
     source: 'backend',
     rawName: 'physical_time',
   };
