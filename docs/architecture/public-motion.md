@@ -18,6 +18,7 @@ Header/Footer의 기존 route별 표시 조건은 각 컴포넌트가 계속 소
 | --- | --- | --- | --- |
 | `components/public-site/PublicPageTransition.tsx` | 공개 페이지로 이동하면 새 본문 opacity 0.65 → 1. 기존 main/페이지를 애니메이션 목적으로 remount하지 않음 | 220ms | 160ms |
 | `components/public-site/ScrollAnimation.tsx` | 기존 적용 section이 viewport에 처음 들어올 때 opacity 0.55 → 1, 아래에서 소폭 이동 | 12px / 420ms, 요청 delay 상한 160ms | 6px / 280ms, 요청 delay 상한 80ms |
+| `components/pages/public/HomePage.tsx` | hero poster를 즉시 표시하고 최적화 MP4를 5초 단위로 반복. 파일 자체가 원본의 2배속이며 별도 `playbackRate`를 적용하지 않음 | 1280×720 H.264 공통 source | Desktop과 같은 source·속도 |
 | `components/layout/Navigation.tsx`, `Navigation.module.css` | 연구원·연구·게시판·PFM Tools 하위 메뉴. 열 때 opacity 0 → 1, 위쪽 4px → 제자리; 닫을 때 역순 | 열기 180ms, 닫기 140ms. 기존 포인터 이탈 유예 150ms 유지 | Desktop 메뉴가 표시되는 1280px 이상에서만 적용 |
 | `components/layout/MobileNavigation.tsx` | 기존 우측 메뉴 sheet slide와 배경 fade의 시간 조정 | 1280px 미만에서 같은 메뉴 사용 | sheet 열기 300ms / 닫기 200ms, 배경 200ms |
 | `components/layout/MobileNavigation.module.css` | 하위 메뉴 높이를 0fr ↔ 1fr로 펼침/접음. opacity와 화살표 회전으로 상태 변화 표시 | 1280px 미만에서 같은 메뉴 사용 | 열기 높이 220ms / opacity 180ms, 닫기 높이 180ms / opacity 140ms. 화살표는 기존 효과 유지 |

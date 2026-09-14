@@ -25,8 +25,10 @@
 11. `/`가 1024px 이상 데스크톱이면 `active=true`인 `popups` 전체 snapshot을 조회하고, CMS의 `is_active=true|1`을 활성 boolean으로 정규화한 뒤 title·`image_asset_id`/legacy image URL·HTTP(S) `link_url`이 유효한 모든 record를 홈 논문 팝업 View Model 목록으로 변환한다. 목록은 생성 시각·ID 역순으로 정렬한다. 모바일과 태블릿에서는 query와 팝업을 모두 활성화하지 않는다.
 12. 활성 논문 팝업은 PDF 첫 페이지에서 생성된 CMS 이미지를 각각 240px 너비의 compact non-modal panel로 표시한다. 첫 팝업은 desktop viewport 좌측 상단 20px에 고정하고 후속 팝업은 12px 간격으로 오른쪽에 배치하며, panel·이미지에는 그림자를 적용하지 않는다. 이미지 또는 링크 action을 클릭하면 저장된 HTTP(S) 주소를 새 탭에서 열고, 일반 닫기는 해당 팝업만 현재 mount에서 숨긴다. 관리자 미리보기도 같은 위치·크기와 무그림자 표현을 사용한다.
 13. `오늘 하루 보지 않기`는 exact popup ID 목록과 방문자 로컬 날짜를 versioned `localStorage`에 기록한다. 선택한 popup만 날짜가 바뀔 때까지 다시 열지 않으며 다른 활성 popup과 새 popup ID는 같은 날에도 표시할 수 있다.
+14. `/`의 hero 배경은 CMS URL을 요청하지 않고 `public/videos/bg1-optimized.mp4`를 Desktop·Mobile 공통 source로 사용한다. route 응답은 73,108-byte WebP poster를 high-priority preload하고 video가 decode되기 전까지 표시한다. MP4는 1280×720 H.264, 30fps, 5초 무음 loop이며 원본 동작을 2배속으로 인코딩한 1,620,105-byte 파일이다.
+15. 홈 카드 요약은 CMS HTML을 active document에 삽입하지 않고 `lib/cmsUtils.ts`의 inert `DOMParser`로 text만 추출한다. 따라서 요약에 포함된 `<img>` 원본 asset은 카드 text 계산만으로 요청하지 않는다. Core Capabilities의 화면 밖 이미지는 lazy decode한다.
 
-- Validation: CMS asset URL은 `lib/cmsUtils.ts`가 허용 경계로 정규화한다. 전체 목록 수집은 page metadata, exact item 수, 양의 safe-integer unique ID와 confirmation page가 모두 일치하고 100-page client safety cap 안에 있어야 성공한다.
+- Validation: CMS asset URL은 `lib/cmsUtils.ts`가 허용 경계로 정규화한다. CMS HTML text 추출은 active document mutation 없이 동작해야 한다. 전체 목록 수집은 page metadata, exact item 수, 양의 safe-integer unique ID와 confirmation page가 모두 일치하고 100-page client safety cap 안에 있어야 성공한다.
 - Empty state: 목록/페이지 데이터가 없으면 각 공개 화면의 empty/fallback content를 표시한다. 명예교수 목록이 비었거나 Member/Alumni에 표시 가능한 canonical record가 없으면 localized empty 안내를 표시하고, 개별 빈 category는 숨긴다.
 - Error state: 조회 실패를 loading과 구분하고 기존 static shell을 유지한다. People 화면은 localized 독립 오류 상태를 표시한다. 홈 논문 팝업 조회 실패나 유효 record 부재는 홈 본문을 차단하지 않고 팝업만 생략한다.
 - Permission: public CMS read에는 bearer token을 보내지 않는다.

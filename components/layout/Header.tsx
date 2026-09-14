@@ -157,7 +157,7 @@ export function Header() {
           </div>
         </div>
 
-        <div className="fixed right-4 top-4 z-50 flex items-center gap-2 min-[1280px]:hidden">
+        <div className="absolute inset-y-0 right-4 z-50 flex items-center gap-2 min-[1280px]:hidden">
           {showAuthenticatedLogout && (
             <Button
               type="button"
