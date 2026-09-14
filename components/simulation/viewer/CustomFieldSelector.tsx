@@ -2,6 +2,10 @@
 
 import { useEffect, useId, useMemo, useState } from 'react';
 
+import { Layers } from 'lucide-react';
+import { MobileViewerChoice } from './MobileViewerChoice';
+import { useMobileWorkbenchPresentation } from '../workbench/useMobileWorkbenchPresentation';
+
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -31,6 +35,7 @@ interface CustomFieldSelectorProps {
   triggerClassName?: string;
   inputClassName?: string;
   compact?: boolean;
+  mobileDialog?: boolean;
 }
 
 function getUniqueFields(fieldsAvailable: string[], selectedField: string | null): string[] {
@@ -48,7 +53,9 @@ export function CustomFieldSelector({
   triggerClassName,
   inputClassName,
   compact = false,
+  mobileDialog = false,
 }: CustomFieldSelectorProps) {
+  const isMobile = useMobileWorkbenchPresentation();
   const { t } = useOptionalLanguage();
   const fieldControlId = useId();
   const validationErrorId = `${fieldControlId}-expression-error`;
@@ -89,40 +96,7 @@ export function CustomFieldSelector({
     onFieldChange(result.spec.encodedFieldName);
   };
 
-  return (
-    <div className={cn('space-y-1.5', className)}>
-      <Select
-        name="visualizationField"
-        value={selectValue}
-        onValueChange={value => {
-          if (value === CUSTOM_FIELD_OPTION_VALUE) {
-            setIsEditingCustomField(true);
-            return;
-          }
-
-          setIsEditingCustomField(false);
-          setValidationError(null);
-          onFieldChange(value);
-        }}
-      >
-        <SelectTrigger
-          id={`${fieldControlId}-select`}
-          className={triggerClassName}
-          aria-label={t('simulation2.context.field')}
-        >
-          <SelectValue placeholder="field" />
-        </SelectTrigger>
-        <SelectContent>
-          {fieldOptions.map(field => (
-            <SelectItem key={field} value={field}>
-              {field}
-            </SelectItem>
-          ))}
-          <SelectItem value={CUSTOM_FIELD_OPTION_VALUE}>{t('simulation2.customField.option')}</SelectItem>
-        </SelectContent>
-      </Select>
-
-      {isEditingCustomField ? (
+  const customEditor = isEditingCustomField ? (
         <div className={compact ? 'space-y-1' : 'grid gap-1.5'}>
           <div className={compact ? 'grid grid-cols-[minmax(0,1fr)_48px] gap-1' : 'grid grid-cols-[minmax(0,1fr)_56px] gap-1.5'}>
             <Input
@@ -160,7 +134,57 @@ export function CustomFieldSelector({
             <p id={validationErrorId} role="alert" className="text-[0.6875rem] leading-4 text-destructive">{validationError}</p>
           ) : null}
         </div>
-      ) : null}
+      ) : null;
+
+  if (mobileDialog && isMobile) {
+    return <MobileViewerChoice label={t('simulation2.context.field')} icon={<Layers aria-hidden="true" />}
+      value={isEditingCustomField ? CUSTOM_FIELD_OPTION_VALUE : selectValue}
+      options={[...fieldOptions.map(field => ({ value: field, label: field })), { value: CUSTOM_FIELD_OPTION_VALUE, label: t('simulation2.customField.option') }]}
+      keepOpenValue={CUSTOM_FIELD_OPTION_VALUE}
+      onValueChange={value => {
+        if (value === CUSTOM_FIELD_OPTION_VALUE) { setIsEditingCustomField(true); return; }
+        setIsEditingCustomField(false);
+        setValidationError(null);
+        onFieldChange(value);
+      }}>
+      {customEditor}
+    </MobileViewerChoice>;
+  }
+
+  return (
+    <div className={cn('space-y-1.5', className)}>
+      <Select
+        name="visualizationField"
+        value={selectValue}
+        onValueChange={value => {
+          if (value === CUSTOM_FIELD_OPTION_VALUE) {
+            setIsEditingCustomField(true);
+            return;
+          }
+
+          setIsEditingCustomField(false);
+          setValidationError(null);
+          onFieldChange(value);
+        }}
+      >
+        <SelectTrigger
+          id={`${fieldControlId}-select`}
+          className={triggerClassName}
+          aria-label={t('simulation2.context.field')}
+        >
+          <SelectValue placeholder="field" />
+        </SelectTrigger>
+        <SelectContent>
+          {fieldOptions.map(field => (
+            <SelectItem key={field} value={field}>
+              {field}
+            </SelectItem>
+          ))}
+          <SelectItem value={CUSTOM_FIELD_OPTION_VALUE}>{t('simulation2.customField.option')}</SelectItem>
+        </SelectContent>
+      </Select>
+
+      {customEditor}
     </div>
   );
 }

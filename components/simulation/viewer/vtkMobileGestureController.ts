@@ -4,6 +4,7 @@ export type VtkMouseInteractionMode = 'rotate' | 'pan' | 'spin';
 
 export interface VtkViewerInteractionOptions {
   getMouseInteractionMode?: () => VtkMouseInteractionMode;
+  getTouchInteractionMode?: () => VtkMouseInteractionMode;
   is2dViewLocked?: () => boolean;
 }
 
@@ -164,7 +165,11 @@ export function installVtkViewerInteractionController(
   const controller = createVtkMobileGestureRecognizer(interactor);
   const activePointers = new Map<number, VtkTouchPosition>();
   const nativePointers = new Map<number, PointerEvent>();
-  let singlePointerModifiers: Pick<VtkPointerCallData, 'shiftKey'> = {};
+  let singlePointerModifiers: Pick<VtkPointerCallData, 'shiftKey' | 'controlKey'> = {};
+  const getSinglePointerModifiers = () => {
+    const mode = options.getTouchInteractionMode?.() ?? 'rotate';
+    return { shiftKey: mode === 'pan' || (mode === 'rotate' && !!options.is2dViewLocked?.()), controlKey: mode === 'spin' };
+  };
   let customGestureActive = false;
   let manualSinglePointerActive = false;
   let mouseOverridePointerId: number | null = null;
@@ -304,11 +309,11 @@ export function installVtkViewerInteractionController(
     if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return;
 
     activePointers.set(event.pointerId, getPointerPosition(event));
-    if (activePointers.size === 1 && options.is2dViewLocked?.()) {
-      // A locked camera must pan: native one-finger/pen rotation is undone by the lock.
+    if (activePointers.size === 1 && (options.is2dViewLocked?.() || options.getTouchInteractionMode?.() === 'pan' || options.getTouchInteractionMode?.() === 'spin')) {
+      // Honor the selected camera mode for one-finger/pen input; locked rotation becomes pan.
       nativePointers.delete(event.pointerId);
       manualSinglePointerActive = true;
-      singlePointerModifiers = { shiftKey: true };
+      singlePointerModifiers = getSinglePointerModifiers();
       container.setPointerCapture?.(event.pointerId);
       interactor.leftButtonPressEvent?.({
         position: getPointerPosition(event), deviceType: event.pointerType, ...singlePointerModifiers,
@@ -403,7 +408,7 @@ export function installVtkViewerInteractionController(
     if (activePointers.size === 1) {
       const remainingPosition = activePointers.values().next().value as VtkTouchPosition;
       manualSinglePointerActive = true;
-      singlePointerModifiers = { shiftKey: options.is2dViewLocked?.() ?? false };
+      singlePointerModifiers = getSinglePointerModifiers();
       interactor.leftButtonPressEvent?.({
         position: remainingPosition, deviceType: 'touch', ...singlePointerModifiers,
       });

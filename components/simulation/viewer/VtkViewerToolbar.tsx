@@ -3,6 +3,8 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useMobileWorkbenchPresentation } from '../workbench/useMobileWorkbenchPresentation';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import styles from './VtkViewerToolbar.module.css';
@@ -19,6 +21,7 @@ interface VtkViewerToolbarRenderState {
   controlIds: VtkViewerToolbarControlIds;
   mobileAdvancedExpanded: boolean;
   mobileDisclosure: React.ReactNode;
+  renderAdvancedControls: (controls: React.ReactNode) => React.ReactNode;
 }
 
 interface VtkViewerToolbarProps {
@@ -35,6 +38,7 @@ export function VtkViewerToolbar({
   children,
 }: VtkViewerToolbarProps) {
   const idPrefix = useId();
+  const isMobile = useMobileWorkbenchPresentation();
   const [mobileAdvancedExpanded, setMobileAdvancedExpanded] = useState(false);
   const disclosureButtonRef = useRef<HTMLButtonElement>(null);
   const controlIds: VtkViewerToolbarControlIds = {
@@ -90,6 +94,15 @@ export function VtkViewerToolbar({
       )}
     >
       {children({
+        renderAdvancedControls: controls => isMobile ? (
+          <Dialog open={mobileAdvancedExpanded} onOpenChange={setMobileAdvancedExpanded}>
+            <DialogContent aria-describedby={undefined} className="!w-[calc(100vw-24px)] !max-w-md rounded-xl"
+              onCloseAutoFocus={event => { event.preventDefault(); disclosureButtonRef.current?.focus(); }}>
+              <DialogHeader><DialogTitle className="pr-8">{showAdvancedLabel}</DialogTitle></DialogHeader>
+              <div className="grid min-w-0 gap-3">{controls}</div>
+            </DialogContent>
+          </Dialog>
+        ) : controls,
         advancedControlClassName: mobileAdvancedExpanded
           ? ''
           : styles.advancedClosed,

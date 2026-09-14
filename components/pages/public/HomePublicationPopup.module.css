@@ -1,0 +1,118 @@
+.card {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #dce3ec;
+  border-radius: 16px;
+  background: #fff;
+  color: #182b48;
+  box-shadow: 0 8px 32px rgb(15 35 65 / 13%), 0 2px 6px rgb(15 35 65 / 5%);
+}
+
+.desktop {
+  top: 80px;
+  left: 20px;
+  width: 460px;
+  height: 540px;
+  height: min(540px, calc(100dvh - 104px));
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+}
+
+.header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 12px 12px 18px;
+  border-bottom: 1px solid #edf0f5;
+}
+
+.desktop .header { cursor: grab; touch-action: none; user-select: none; }
+.desktop .header[data-dragging='true'] { cursor: grabbing; }
+.documentIcon { display: grid; place-items: center; flex: none; width: 34px; height: 38px; border-radius: 9px; background: #eef3fa; color: #244f87; }
+.heading { min-width: 0; flex: 1; }
+.eyebrow { margin: 0 0 3px; color: #526781; font-size: 10px; font-weight: 700; letter-spacing: .14em; }
+.heading h2 { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.4; }
+.card .iconButton { width: 36px; height: 36px; flex: none; color: #53647b; cursor: pointer; }
+.body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 18px 18px 0; }
+.paper { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 14px; }
+.thumbnail { display: block; height: 116px; overflow: hidden; border: 1px solid #e0e5ed; border-radius: 5px; background: #f8f9fb; }
+.thumbnailImage { width: 100%; height: 100%; object-fit: contain; }
+.paperDetails { min-width: 0; }
+.publicationStatus { margin: 0 0 7px; color: #60718a; font-size: 11px; font-weight: 500; }
+.publicationStatus span { padding: 0 3px; }
+.paperTitle { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; margin: 0; font-size: 16px; line-height: 1.45; font-weight: 650; color: #142c4d; }
+.metadata { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; margin: 8px 0 0; color: #526178; font-size: 12px; line-height: 1.5; }
+.summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; margin: 14px 0 0; color: #5b687a; font-size: 12px; line-height: 1.6; }
+.actions { flex: none; padding: 12px 18px 16px; }
+.carousel { display: flex; align-items: center; justify-content: center; gap: 12px; margin: -4px 0 8px; }
+.indicators { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; max-width: 160px; max-height: 24px; overflow: hidden; }
+.indicators span { width: 5px; height: 5px; border-radius: 50%; background: #c6d0de; }
+.indicators span[data-active='true'] { width: 7px; height: 7px; background: #255796; }
+.card .primaryButton { display: flex; width: 100%; height: 44px; border-radius: 8px; background: #24538a; color: #fff; font-size: 13px; font-weight: 600; }
+.card .primaryButton:hover { background: #193e6b; }
+.footer { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid #e7ecf2; padding: 5px 12px; background: #fafbfd; }
+.suppression { min-width: 0; max-width: 100%; height: 36px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: #53647b; font-size: 12px; cursor: pointer; }
+.card .footerClose { height: 36px; padding: 0 10px; color: #53647b; font-size: 12px; }
+.thumbnail:focus-visible, .suppression:focus-visible { outline: 2px solid #24538a; outline-offset: 2px; }
+
+.desktop .header { padding: 20px 18px 18px 24px; gap: 12px; }
+.desktop .documentIcon { width: 40px; height: 44px; }
+.desktop .heading h2 { font-size: 18px; }
+.desktop .eyebrow { font-size: 11px; }
+.desktop .body { flex: 1; padding: 24px 24px 0; }
+.desktop .paper { grid-template-columns: 120px minmax(0, 1fr); gap: 20px; }
+.desktop .thumbnail { height: 164px; }
+.desktop .paperTitle { font-size: 20px; }
+.desktop .publicationStatus { font-size: 12px; margin-bottom: 10px; }
+.desktop .metadata { font-size: 14px; margin-top: 12px; }
+.desktop .summary { font-size: 14px; margin-top: 20px; }
+.desktop .actions { padding: 16px 24px 20px; }
+.desktop .iconButton { width: 44px; height: 44px; }
+.desktop .primaryButton { height: 48px; font-size: 15px; }
+.desktop .footer { padding: 8px 18px; }
+.desktop .suppression, .desktop .footerClose { height: 40px; font-size: 13px; }
+
+/* Mobile starts below the site header; its compact layout is independent of desktop. */
+.mobile {
+  left: 12px;
+  right: 12px;
+  top: calc(72px + env(safe-area-inset-top));
+  max-height: min(440px, calc(100vh - 84px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  max-height: min(440px, calc(100dvh - 84px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+}
+.mobile .header { padding: 8px 8px 8px 14px; gap: 8px; }
+.mobile .documentIcon { width: 30px; height: 32px; }
+.mobile .heading h2 { font-size: 14px; }
+.mobile .eyebrow { font-size: 9px; }
+.mobile .body { padding: 12px 14px 0; }
+.mobile .paper { grid-template-columns: minmax(0, 1fr) 62px; gap: 12px; }
+.mobile .thumbnail { grid-column: 2; grid-row: 1; height: 84px; }
+.mobile .paperDetails { grid-column: 1; grid-row: 1; }
+.mobile .paperTitle { font-size: 15px; line-height: 1.4; }
+.mobile .publicationStatus { margin-bottom: 5px; }
+.mobile .metadata { margin-top: 6px; font-size: 11px; -webkit-line-clamp: 1; }
+.mobile .summary { margin-top: 8px; -webkit-line-clamp: 1; }
+.mobile .actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 10px 14px 12px; }
+.mobile .primaryButton { grid-column: 1; grid-row: 1; }
+.mobile .carousel { grid-column: 2; grid-row: 1; gap: 0; margin: 0; }
+.mobile .indicators { max-width: 28px; gap: 3px; }
+.mobile .iconButton, .mobile .footerClose, .mobile .suppression { min-width: 44px; height: 44px; }
+.mobile .footer { padding: 0 8px; }
+.mobile .suppression { font-size: 13px; }
+
+@media (max-width: 359px) {
+  .mobile .actions { gap: 2px; padding-inline: 10px; }
+  .mobile .primaryButton { gap: 5px; font-size: 12px; }
+  .mobile .indicators { display: none; }
+}
+
+@media (max-height: 500px) {
+  .mobile .header { padding-block: 2px; }
+  .mobile .body { padding-top: 8px; }
+  .mobile .summary { display: none; }
+  .mobile .actions { padding-block: 6px; }
+}

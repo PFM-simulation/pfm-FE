@@ -465,7 +465,7 @@
     width: auto;
     max-width: none;
     flex-direction: row;
-    gap: 0;
+    gap: 6px;
   }
 
   .toolbarActions {
@@ -473,8 +473,9 @@
   }
 
   .panelToggle.workspaceTrigger {
-    width: var(--toolbar-button-size, 34px) !important;
-    padding-inline: 0 !important;
+    width: max(44px, var(--toolbar-button-size, 40px)) !important;
+    min-height: 44px;
+    padding: 8px !important;
   }
 
   .workspaceToggleLabel {

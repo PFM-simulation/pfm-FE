@@ -1,5 +1,5 @@
 import type { CmsRecord } from '@/lib/api/cms';
-import { getCmsMediaUrl } from '@/lib/cmsUtils';
+import { getCmsHtmlText, getCmsMediaUrl } from '@/lib/cmsUtils';
 
 /** Upstream `popups` data contract used for publication PDF popups. */
 export interface CmsPublicationPopupData {
@@ -17,6 +17,37 @@ export interface PublicationPopupViewModel {
   imageUrl: string;
   linkUrl: string;
   createdAt: string;
+  revision: string;
+  journal: string | null;
+  year: number | null;
+  summary: string | null;
+}
+
+/** Existing publications fields; optional enrichment never controls popup eligibility or links. */
+export interface PopupPublicationMetadata {
+  title?: string | null;
+  doi_link?: string | null;
+  journal?: string | null;
+  year?: number | null;
+  abstract?: string | null;
+}
+
+/** Match only an unambiguous existing publication, preferring its exact normalized destination. */
+export function enrichPublicationPopups(
+  popups: PublicationPopupViewModel[],
+  publications: PopupPublicationMetadata[],
+): PublicationPopupViewModel[] {
+  return popups.map(popup => {
+    const linked = publications.filter(publication => normalizeCmsPopupLinkUrl(publication.doi_link) === popup.linkUrl);
+    const matches = linked.length ? linked : publications.filter(publication => publication.title?.trim() === popup.title);
+    const publication = matches.length === 1 ? matches[0] : undefined;
+    return {
+      ...popup,
+      journal: typeof publication?.journal === 'string' ? publication.journal.trim() || null : null,
+      year: typeof publication?.year === 'number' && Number.isInteger(publication.year) && publication.year > 0 ? publication.year : null,
+      summary: typeof publication?.abstract === 'string' ? getCmsHtmlText(publication.abstract).trim() || null : null,
+    };
+  });
 }
 
 /** Allows only explicit HTTP(S) destinations for a public popup click. */
@@ -57,6 +88,10 @@ function toPublicationPopupViewModel(
     imageUrl,
     linkUrl,
     createdAt: record.created_at,
+    revision: record.updated_at || record.created_at,
+    journal: null,
+    year: null,
+    summary: null,
   };
 }
 

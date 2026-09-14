@@ -359,10 +359,10 @@
   .navigation {
     position: static;
     z-index: 30;
-    height: calc(var(--header-height, 40px) + 1px);
-    min-height: calc(var(--header-height, 40px) + 1px);
+    height: calc(var(--header-height, 40px) + 9px);
+    min-height: calc(var(--header-height, 40px) + 9px);
     overflow: visible;
-    padding: 0 6px;
+    padding: 0 10px;
     border-bottom: 1px solid var(--pfm-border, #d9e2ec);
     background: var(--pfm-surface, #fff);
   }
@@ -433,8 +433,8 @@
     height: calc(var(--mobile-nav-height) - 4px) !important;
     flex: 1 1 auto;
     flex-direction: column;
-    gap: 3px;
-    padding: 3px 2px !important;
+    gap: 0;
+    padding: 8px 10px !important;
     font-size: var(--pfm-font-size-2xs, 11px) !important;
     line-height: 1;
   }
@@ -450,7 +450,7 @@
   }
 
   .tabLabel {
-    display: block;
+    display: none;
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -469,14 +469,14 @@
   }
 
   :global([data-ui-force-labels='true']) .tabLabel {
-    display: block;
+    display: none;
     width: 100%;
   }
 
   .navigationLeadingAction,
   .navigationTrailingActions {
     align-self: center;
-    padding: 0;
+    padding: 0 2px;
   }
 
   .navigationTrailingActions {

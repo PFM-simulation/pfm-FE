@@ -218,7 +218,7 @@ export function HomePage() {
       <HomePublicationPopup />
 
       {/* Hero Section */}
-      <section className="relative h-[90svh] flex items-center justify-center overflow-hidden [@media(max-height:500px)_and_(orientation:landscape)]:h-[calc(100svh-4rem)] [@media(max-height:500px)_and_(orientation:landscape)]:min-h-[19rem]">
+      <section className="relative h-screen supports-[height:100dvh]:h-[100dvh] flex items-center justify-center overflow-hidden">
         <div className="absolute inset-0 z-0 select-none">
           <video
             ref={heroVideoRef}
@@ -433,7 +433,7 @@ export function HomePage() {
           {/* Recent Achievements */}
           <ScrollAnimation>
             <section>
-              <div className="flex justify-between items-end mb-12 border-b pb-6 border-border">
+              <div className="flex justify-between items-end mb-12 border-b pb-6 border-border max-md:flex-col max-md:items-start max-md:gap-4">
                 <h2 className="text-4xl md:text-5xl font-extrabold text-primary tracking-tight">Recent Achievements</h2>
                 <Button asChild variant="ghost" className="text-primary hover:bg-primary/5 font-medium">
                   <Link href="/publications">View All Publications →</Link>

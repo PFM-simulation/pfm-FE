@@ -1,190 +1,97 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { ExternalLink, X } from 'lucide-react';
-
+import { useId, type JSX } from 'react';
+import { ChevronLeft, ChevronRight, ExternalLink, FileText, X } from 'lucide-react';
 import { CmsImage } from '@/components/cms/CmsImage';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
-import { useAllCmsRecordsQuery } from '@/hooks/useCmsQueries';
-import {
-  type CmsPublicationPopupData,
-  selectPublicationPopups,
-} from '@/lib/cmsPublicationPopups';
-import {
-  dismissHomePublicationPopupToday,
-  getMillisecondsUntilNextLocalDay,
-  isHomePublicationPopupDismissedToday,
-} from './homePublicationPopupStorage';
+import { useHomePublicationPopup } from './useHomePublicationPopup';
+import { useResearchPopupDrag } from './useResearchPopupDrag';
+import styles from './HomePublicationPopup.module.css';
 
-const DESKTOP_POPUP_MEDIA_QUERY = '(min-width: 1024px)';
-
-interface PopupDismissalState {
-  popupSignature: string;
-  dismissedPopupIds: number[];
-}
-
-/** Owns the desktop-only public popup collection, layout and dismissal interaction. */
-export function HomePublicationPopup() {
+/** Render one non-modal research carousel with separate desktop and mobile layout rules. */
+export function HomePublicationPopup(): JSX.Element | null {
   const { t } = useLanguage();
-  const [isDesktop, setIsDesktop] = useState(false);
-  const [closedPopupIds, setClosedPopupIds] = useState<number[]>([]);
-  const [dismissalState, setDismissalState] = useState<PopupDismissalState | null>(null);
-
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return undefined;
-
-    const mediaQuery = window.matchMedia(DESKTOP_POPUP_MEDIA_QUERY);
-    const syncDesktop = (matches: boolean) => setIsDesktop(matches);
-    const handleChange = (event: MediaQueryListEvent) => syncDesktop(event.matches);
-
-    syncDesktop(mediaQuery.matches);
-    mediaQuery.addEventListener('change', handleChange);
-    return () => mediaQuery.removeEventListener('change', handleChange);
-  }, []);
-
-  const popupsQuery = useAllCmsRecordsQuery<CmsPublicationPopupData>(
-    'popups',
-    { active: true },
-    isDesktop,
-  );
-  const popups = useMemo(
-    () => selectPublicationPopups(popupsQuery.data ?? []),
-    [popupsQuery.data],
-  );
-  const popupSignature = useMemo(
-    () => popups.map(popup => popup.id).join(','),
-    [popups],
-  );
-
-  useEffect(() => {
-    if (!popups.length) {
-      setDismissalState(null);
-      return;
-    }
-
-    setDismissalState({
-      popupSignature,
-      dismissedPopupIds: popups
-        .filter(popup => isHomePublicationPopupDismissedToday(popup.id))
-        .map(popup => popup.id),
-    });
-  }, [popupSignature, popups]);
-
-  useEffect(() => {
-    if (!dismissalState?.dismissedPopupIds.length) return undefined;
-
-    const timerId = window.setTimeout(() => {
-      setDismissalState(current => current
-        ? { ...current, dismissedPopupIds: [] }
-        : current);
-    }, getMillisecondsUntilNextLocalDay());
-
-    return () => window.clearTimeout(timerId);
-  }, [dismissalState]);
-
-  if (
-    !isDesktop
-    || !popups.length
-    || dismissalState?.popupSignature !== popupSignature
-  ) {
-    return null;
-  }
-
-  const visiblePopups = popups.filter(popup => (
-    !closedPopupIds.includes(popup.id)
-    && !dismissalState.dismissedPopupIds.includes(popup.id)
-  ));
-
-  if (!visiblePopups.length) return null;
-
-  const closePopup = (popupId: number) => {
-    setClosedPopupIds(current => current.includes(popupId) ? current : [...current, popupId]);
-  };
-  const dismissToday = (popupId: number) => {
-    dismissHomePublicationPopupToday(popupId);
-    setDismissalState(current => {
-      if (!current || current.dismissedPopupIds.includes(popupId)) return current;
-      return {
-        ...current,
-        dismissedPopupIds: [...current.dismissedPopupIds, popupId],
-      };
-    });
-  };
+  const controller = useHomePublicationPopup();
+  const { popups, activeIndex, isDesktop } = controller;
+  const drag = useResearchPopupDrag(isDesktop, popups.length > 0);
+  const headingId = useId();
+  const paper = popups[activeIndex];
+  if (!paper) return null;
 
   return (
-    <div
-      className="fixed left-5 top-5 z-50 flex max-w-[calc(100vw-2.5rem)] items-start gap-3 overflow-x-auto pb-1"
-      role="region"
-      aria-label={t('home.publicationPopup.regionLabel')}
+    <article
+      ref={drag.cardRef}
+      role="dialog"
+      aria-modal="false"
+      aria-labelledby={headingId}
+      data-research-layout={isDesktop ? 'desktop' : 'mobile'}
+      className={`${styles.card} ${isDesktop ? styles.desktop : styles.mobile}`}
+      style={isDesktop && drag.position ? { left: drag.position.x, top: drag.position.y } : undefined}
+      onKeyDown={event => {
+        if (event.key === 'Escape' && !(event.target instanceof HTMLSelectElement)) {
+          event.stopPropagation();
+          controller.close();
+        }
+      }}
     >
-      {visiblePopups.map((popup) => {
-        const titleId = `home-publication-popup-title-${popup.id}`;
+      <header className={styles.header} data-dragging={drag.isDragging} {...drag.headerEvents}>
+        <span className={styles.documentIcon}><FileText size={19} aria-hidden="true" /></span>
+        <div className={styles.heading}>
+          <p className={styles.eyebrow}>LATEST RESEARCH</p>
+          <h2 id={headingId}>{t('home.publicationPopup.heading')}</h2>
+        </div>
+        <Button variant="ghost" size="icon" className={styles.iconButton} aria-label={t('home.publicationPopup.close')} onClick={controller.close}>
+          <X aria-hidden="true" />
+        </Button>
+      </header>
 
-        return (
-          <article
-            key={popup.id}
-            role="dialog"
-            aria-modal="false"
-            aria-labelledby={titleId}
-            className="relative grid max-h-[calc(100vh-2.5rem)] w-[240px] shrink-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-2 overflow-hidden rounded-lg border bg-background p-3"
-          >
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="absolute right-1 top-1 z-10 h-6 w-6"
-              aria-label={t('home.publicationPopup.close')}
-              onClick={() => closePopup(popup.id)}
-            >
-              <X aria-hidden="true" />
-            </Button>
+      <div className={styles.body}>
+        <div className={styles.paper}>
+          <a href={paper.linkUrl} target="_blank" rel="noopener noreferrer" className={styles.thumbnail}
+            aria-label={`${paper.title} — ${t('home.publicationPopup.openLink')}`}>
+            <CmsImage src={paper.imageUrl} alt={`${paper.title} ${t('home.publicationPopup.firstPage')}`}
+              width={170} height={230} className={styles.thumbnailImage} />
+          </a>
+          <div className={styles.paperDetails}>
+            <p className={styles.publicationStatus} aria-live="polite" aria-atomic="true">
+              {activeIndex + 1} / {popups.length} <span aria-hidden="true">·</span> {t('home.publicationPopup.recent')}
+            </p>
+            <h3 className={styles.paperTitle} title={paper.title}>{paper.title}</h3>
+            {(paper.journal || paper.year) && <p className={styles.metadata}>{[paper.journal, paper.year].filter(Boolean).join(' · ')}</p>}
+          </div>
+        </div>
+        {paper.summary && <p className={styles.summary}>{paper.summary}</p>}
+      </div>
 
-            <header className="space-y-1 pr-5">
-              <h2 id={titleId} className="text-sm font-semibold leading-snug">
-                {popup.title}
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                {t('home.publicationPopup.description')}
-              </p>
-            </header>
+      <div className={styles.actions}>
+        {popups.length > 1 && <nav className={styles.carousel} aria-label={t('home.publicationPopup.carousel')}>
+          <Button variant="ghost" size="icon" className={styles.iconButton} aria-label={t('home.publicationPopup.previous')}
+            onClick={() => controller.selectPaper((activeIndex - 1 + popups.length) % popups.length)}><ChevronLeft aria-hidden="true" /></Button>
+          <div className={styles.indicators} aria-hidden="true">
+            {popups.map((popup, index) => <span key={popup.id} data-active={index === activeIndex} />)}
+          </div>
+          <Button variant="ghost" size="icon" className={styles.iconButton} aria-label={t('home.publicationPopup.next')}
+            onClick={() => controller.selectPaper((activeIndex + 1) % popups.length)}><ChevronRight aria-hidden="true" /></Button>
+        </nav>}
+        <Button asChild className={styles.primaryButton}>
+          <a href={paper.linkUrl} target="_blank" rel="noopener noreferrer">
+            {t('home.publicationPopup.openLink')}<ExternalLink aria-hidden="true" />
+          </a>
+        </Button>
+      </div>
 
-            <a
-              href={popup.linkUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex min-h-0 items-center justify-center overflow-hidden rounded-md border bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-              aria-label={`${popup.title} ${t('home.publicationPopup.openLink')}`}
-            >
-              <CmsImage
-                src={popup.imageUrl}
-                alt={`${popup.title} ${t('home.publicationPopup.firstPage')}`}
-                width={1200}
-                height={1697}
-                className="max-h-[46vh] w-auto max-w-full object-contain"
-              />
-            </a>
-
-            <footer className="flex flex-col-reverse gap-1">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-7 w-full px-2 text-xs"
-                onClick={() => dismissToday(popup.id)}
-              >
-                {t('home.publicationPopup.dismissToday')}
-              </Button>
-              <Button asChild size="sm" className="h-7 w-full px-2 text-xs">
-                <a href={popup.linkUrl} target="_blank" rel="noopener noreferrer">
-                  {t('home.publicationPopup.openLink')}
-                  <ExternalLink aria-hidden="true" />
-                </a>
-              </Button>
-            </footer>
-          </article>
-        );
-      })}
-    </div>
+      <footer className={styles.footer}>
+        <select className={styles.suppression} value="" aria-label={t('home.publicationPopup.suppression')}
+          onChange={event => {
+            if (event.target.value === '1' || event.target.value === '7') controller.suppress(event.target.value === '1' ? 1 : 7);
+          }}>
+          <option value="" disabled>{t('home.publicationPopup.suppression')}</option>
+          <option value="1">{t('home.publicationPopup.dismissToday')}</option>
+          <option value="7">{t('home.publicationPopup.dismissWeek')}</option>
+        </select>
+        <Button variant="ghost" className={styles.footerClose} onClick={controller.close}>{t('home.publicationPopup.closeShort')}</Button>
+      </footer>
+    </article>
   );
 }

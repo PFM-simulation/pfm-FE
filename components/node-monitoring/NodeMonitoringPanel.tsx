@@ -135,7 +135,7 @@ function MobileNodeUsageItem({ node, locale }: { node: NodeCpuUsageItem; locale:
     : 0;
 
   return (
-    <article className="min-w-0 border-b border-border p-[var(--card-padding,12px)] last:border-b-0">
+    <article className="min-w-0 border-b border-[color:var(--pfm-border-strong,hsl(var(--border)))] p-[var(--card-padding,12px)] last:border-b-0">
       <div className="flex items-center justify-between gap-3">
         <strong className="min-w-0 truncate font-mono text-sm">{node.node}</strong>
         <Badge variant={getUsageBadgeVariant(node.cpuUsagePercent)} className="shrink-0 tabular-nums">
@@ -223,13 +223,15 @@ export function NodeMonitoringSummaryPanel({
           className={compact ? 'w-full justify-center' : undefined}
           onClick={onRefresh}
           disabled={isRefreshing}
+          aria-label={t('nodeMonitoring.refresh')}
+          data-mobile-icon-action="true"
         >
           {isRefreshing ? (
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
           ) : (
             <RefreshCw className="mr-2 h-4 w-4" />
           )}
-          {t('nodeMonitoring.refresh')}
+          <span data-mobile-action-label>{t('nodeMonitoring.refresh')}</span>
         </Button>
       </div>
 
@@ -339,7 +341,7 @@ export function NodeCpuUsagePanel({ cpuUsage }: NodeCpuUsagePanelProps) {
               </TableBody>
             </Table>
           </div>
-          <div className="divide-y-0 md:hidden" data-mobile-node-list="true">
+          <div className="md:hidden" data-mobile-node-list="true">
             {cpuUsage.isLoading ? (
               <p className="px-3 py-10 text-center text-sm text-muted-foreground">
                 {t('nodeMonitoring.loading')}

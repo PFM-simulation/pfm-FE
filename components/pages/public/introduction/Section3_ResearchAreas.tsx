@@ -7,6 +7,7 @@ import InfiniteMenu from '@/components/reactbits/InfiniteMenu';
 
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { usePrefersReducedMotion } from '@/hooks/use-prefers-reduced-motion';
+import { resolveIntroductionResearchLink } from '@/lib/introductionResearchLinks';
 import styles from './Section3_ResearchAreas/Section3_ResearchAreas.module.css';
 
 interface Section3Props {
@@ -45,7 +46,7 @@ export function Section3_ResearchAreas({ content, loading }: Section3Props) {
     title: getLocalizedText(item.title, language),
     description: getLocalizedText(item.description, language),
     image: getText(item.imageUrl, 'https://placehold.co/600x400/18181b/FFF?text=No+Image'),
-    link: getText(item.link, getText(item.url)),
+    link: resolveIntroductionResearchLink(getText(item.link, getText(item.url))),
   }));
 
   const menuItems = researchItems.map((item) => {

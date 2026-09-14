@@ -453,6 +453,7 @@ export function VtkPlaybackDialog({
         variant="outline"
         size="sm"
         className="h-9 shrink-0 gap-1.5"
+        aria-label={t('simulation2.vtk.playback.button')}
         title={hasPlayableRange
           ? t('simulation2.vtk.playback.openConfiguration')
           : t('simulation2.vtk.playback.unavailable')}
@@ -460,7 +461,7 @@ export function VtkPlaybackDialog({
         onClick={openConfiguration}
       >
         <Play className="h-4 w-4" aria-hidden="true" />
-        {t('simulation2.vtk.playback.button')}
+        <span className={styles.triggerLabel}>{t('simulation2.vtk.playback.button')}</span>
       </Button>
 
       <Dialog open={configurationOpen} onOpenChange={setConfigurationOpen}>

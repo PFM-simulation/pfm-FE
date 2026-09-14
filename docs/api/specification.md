@@ -970,9 +970,15 @@ browser vtk.js만 사용한다.
 - 두 번째 pass도 불완전하면 `CMS_PAGINATION_INCOMPLETE`, status `502`, `details.retryable=false`를 반환하며 수집한 부분 배열은 버린다. 화면의 명시적 재조회가 새 pass를 시작한다.
 - Abort, network와 upstream API 오류는 consistency mismatch로 바꾸거나 내부 재순회하지 않고 원본 그대로 전달한다.
 
-#### 데스크톱 홈 논문 팝업 mapping
+#### Introduction 연구 링크 mapping
 
-- `HomePublicationPopup`은 1024px 이상에서만 `collectAllCmsRecords('popups', { active: true })`를 호출한다. 모바일/태블릿에서는 popup query를 enable하지 않는다.
+Introduction의 연구 링크는 `lib/introductionResearchLinks.ts`가 legacy `/research/casting`만
+`/research/pfm`으로 보정해 표시한다. 기존 CMS `research-casting` page key와 API 계약은 유지한다.
+
+#### Home Latest Research 카드 mapping
+
+- `useHomePublicationPopup`은 모든 viewport에서 기존 `collectAllCmsRecords('popups', { active: true })`를 사용한다. 유효 popup이 있으면 기존 publications 전체 query로 metadata를 선택적으로 보완한다. API endpoint/body/auth 계약은 바꾸지 않는다.
+- public View Model의 `revision`은 `updated_at` 또는 `created_at`이며, 선택적 `journal: string|null`, `year: number|null`, `summary: string|null`은 기존 publications에서 단일 DOI 링크 또는 제목 일치가 있을 때만 제공한다. metadata 오류는 popup 링크와 노출을 차단하지 않는다. 키워드 필드를 새로 가정하지 않는다. [Home 연구 카드](../architecture/home-research-card.md).
 - `lib/cmsPublicationPopups.ts`는 실제 CMS 응답의 `is_active=true|1`을 활성 boolean으로 정규화한다. 이후 `title`, `image_asset_id` 또는 legacy `image_url`, HTTP(S) `link_url`, 활성 상태가 모두 유효한 모든 record를 public View Model로 변환하고 생성 시각·ID 역순으로 정렬한다.
 - 관리자 PDF 선택은 새 backend 필드를 만들지 않는다. `lib/pdfFirstPageImage.ts`가 browser에서 page 1을 JPEG로 변환하고 `uploadCmsAsset`이 생성 JPEG만 `/api/v1/admin/cms/assets/uploads`에 전송한다. 반환된 `assetId`는 기존 `popups.image_asset_id`로, 사용자가 입력한 destination은 기존 `popups.link_url`로 저장한다.
 - PDF 원본 bytes, 파일명과 전체 문서는 CMS asset 또는 popup request body에 포함하지 않는다.
