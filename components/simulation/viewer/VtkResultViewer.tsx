@@ -1656,7 +1656,7 @@ function AnalysisHoverChart({
   const barSlotWidth = plotWidth / Math.max(1, plotRows.length);
   const barWidth = Math.max(2, barSlotWidth * 0.68);
 
-  const chartContent = (
+  const chartContent = (showDots: boolean) => (
     <div className="min-w-0 shrink-0 overflow-hidden rounded-[4px] border border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface,#fff)] px-2 py-2 shadow-inner">
       <div className="relative">
         <svg
@@ -1764,7 +1764,7 @@ function AnalysisHoverChart({
                   className="text-primary"
                 />
               ) : null}
-              {plotRows.map(row => (
+              {showDots && plotRows.map(row => (
                 <circle
                   key={row.id}
                   cx={row.plotX}
@@ -1792,14 +1792,14 @@ function AnalysisHoverChart({
                 vectorEffect="non-scaling-stroke"
                 className="text-primary/70"
               />
-              <circle
+              {showDots && <circle
                 cx={hoveredRow.plotX}
                 cy={hoveredRow.plotY}
                 r="3.8"
                 vectorEffect="non-scaling-stroke"
                 className="fill-primary stroke-background"
                 strokeWidth="1.2"
-              />
+              />}
             </g>
           ) : null}
         </svg>
@@ -1827,7 +1827,7 @@ function AnalysisHoverChart({
   );
 
   return (
-    <AnalysisChartFrame xAxisLabel={xAxisLabel} yAxisLabel={yAxisLabel}>
+    <AnalysisChartFrame showDotToggle={chartKind !== 'bar'} xAxisLabel={xAxisLabel} yAxisLabel={yAxisLabel}>
       {chartContent}
     </AnalysisChartFrame>
   );
@@ -1897,7 +1897,7 @@ function AnalysisMultiSeriesHoverChart({
   const barSlotWidth = plotWidth / Math.max(1, Math.max(...plotRowsBySeries.map(item => item.rows.length)));
   const barWidth = Math.max(1.5, (barSlotWidth / seriesCount) * 0.72);
 
-  const chartContent = (
+  const chartContent = (showDots: boolean) => (
     <div className="min-w-0 shrink-0 overflow-hidden rounded-[4px] border border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface,#fff)] px-2 py-2 shadow-inner">
       <div className="relative">
         <svg
@@ -2003,7 +2003,7 @@ function AnalysisMultiSeriesHoverChart({
                     vectorEffect="non-scaling-stroke"
                   />
                 ) : null}
-                {item.rows.map(row => (
+                {showDots && item.rows.map(row => (
                   <circle
                     key={`${item.id}-${row.id}`}
                     cx={row.plotX}
@@ -2029,7 +2029,7 @@ function AnalysisMultiSeriesHoverChart({
                 strokeWidth="0.8"
                 vectorEffect="non-scaling-stroke"
               />
-              <circle
+              {showDots && <circle
                 cx={hoveredRow.plotX}
                 cy={hoveredRow.plotY}
                 r="3.8"
@@ -2037,7 +2037,7 @@ function AnalysisMultiSeriesHoverChart({
                 fill={hoveredRow.color}
                 className="stroke-background"
                 strokeWidth="1.2"
-              />
+              />}
             </g>
           ) : null}
         </svg>
@@ -2074,7 +2074,7 @@ function AnalysisMultiSeriesHoverChart({
   );
 
   return (
-    <AnalysisChartFrame xAxisLabel={xAxisLabel} yAxisLabel={yAxisLabel} series={series}>
+    <AnalysisChartFrame showDotToggle={chartKind !== 'bar'} xAxisLabel={xAxisLabel} yAxisLabel={yAxisLabel} series={series}>
       {chartContent}
     </AnalysisChartFrame>
   );

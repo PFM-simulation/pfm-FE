@@ -28,16 +28,17 @@ export function useAnalysisWorkspace(model: VtkRectilinearPointCloud | null, own
   const historyRef = useRef(new Map<string, Map<number, Record<string, number | string | null>>>());
   const modelRef = useRef(model); modelRef.current = model;
   const instancesRef = useRef(instances); instancesRef.current = instances;
+  /** A tool type is unique within this viewer; shortcuts reopen its existing card. */
   const add = useCallback((type: AnalysisType) => {
     const tool = analysisToolRegistry[type];
-    const existing = tool.singleton ? instancesRef.current.find(instance => instance.type === type) : undefined;
+    const existing = instancesRef.current.find(instance => instance.type === type);
     if (existing) {
       setInstances(current => current.map(instance => instance.id === existing.id ? { ...instance, collapsed: false, enabled: true } : instance));
       setFocusedId(existing.id);
     } else {
       const field = modelRef.current?.scalarName ?? modelRef.current?.scalarArrays[0]?.name ?? '';
       const id = `analysis-${++serialRef.current}`;
-      setInstances(current => tool.singleton && current.some(instance => instance.type === type)
+      setInstances(current => current.some(instance => instance.type === type)
         ? current.map(instance => instance.type === type ? { ...instance, enabled: true, collapsed: false } : instance)
         : [...current, { id, type, field, source: { kind: 'original' }, enabled: true, visible: true, collapsed: false,
           config: { ...tool.createDefaultConfig(modelRef.current, field), outputName: `derived_${id.replace(/\W/g, '_')}` } }]);
@@ -58,7 +59,7 @@ export function useAnalysisWorkspace(model: VtkRectilinearPointCloud | null, own
   useEffect(() => { setInstances(defaultInstances(modelRef.current)); setFocusedId(null); setResponse(null); historyRef.current.clear(); }, [owner]);
   useEffect(() => {
     if (focusedId && !instances.some(instance => instance.id === focusedId)) {
-      const existing = instances.find(instance => instance.type === recent[0] && analysisToolRegistry[instance.type].singleton);
+      const existing = instances.find(instance => instance.type === recent[0]);
       if (existing) setFocusedId(existing.id);
     }
   }, [focusedId, instances, recent]);

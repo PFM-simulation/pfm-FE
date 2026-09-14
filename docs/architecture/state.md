@@ -4,6 +4,10 @@ Chat/Parameters에서는 우측 context와 열기 버튼을 숨기며, 실행(`r
 
 ## 상태 분류
 
+분석 카드 목록은 viewer별 `AnalysisType`당 최대 하나를 보유한다. 숨김·접힘·비활성화는 유형을 제거하지 않으며 삭제했을 때만 해당 유형을 다시 추가할 수 있다. Result 변경 시 유형별 기본 카드 한 장씩을 복원한다.
+
+그래프의 `showDots`는 `AnalysisChartFrame`이 소유하는 기본값 `true`의 비영속 UI state다. 원래 그래프와 확대창은 같은 값을 사용하며 Desktop·Mobile 모두 토글할 수 있다. SVG와 PNG의 점 표시만 바꾸고 수치·field·분석 설정·Worker 계산 signature는 바꾸지 않는다. 그래프가 unmount되면 초기화된다.
+
 | 상태 종류 | Owner | Source of truth | Persisted | 예시 |
 | --- | --- | --- | --- | --- |
 | PFM server state | PFM API server | API response | backend DB | user, simulation, job, result, CMS, feedback |

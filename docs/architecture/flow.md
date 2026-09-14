@@ -163,7 +163,7 @@
    맞춰 빈 값도 입력 행으로 표시한다. 이 두 묶음은 별도 추가·삭제 버튼을 제공하지 않는다.
    상 개수가 줄면 범위 밖 행을 숨기고 값을 보존하므로 다시 늘릴 때 복원한다.
    행은 API가 제공한 canonical identity 범위에서 표시하며 새 runtime 철자를 추정하지 않는다.
-4. 사용자는 값을 직접 편집하거나 UTF-8 `AA_PFM_input.txt` 전체 파일을 선택한다.
+4. 사용자는 값을 직접 편집하거나 UTF-8 PFM 입력 파일 전체를 선택한다. Desktop·Mobile 모두 파일명·확장자 필터 없이 선택하며 `AA_PFM_input.txt`라는 이름을 요구하지 않는다. UTF-8 디코딩과 서버의 입력 내용 검증은 유지한다.
 5. 파일을 선택하면 `POST /simulation-input-payloads`로 원문을 전송한다. 성공 응답의
    current dictionary ordered `inputName`, required exact `actualInputName`, nullable label과
    exact runtime literal을 직접 보존한다. 선택 template 또는 같은 version의 live dictionary와
@@ -186,7 +186,7 @@
 15. 저장 성공 후 canonical parameter, 선택 template와 현재 TDB를 `POST /simulation-input-previews`에 보내 실제 `AA_PFM_input.TXT`를 렌더링한다. Profile의 AA_Input 형식에서만 원문과 전체보기·복사·download action을 표시한다. 미저장 변경이 있으면 이전 파일을 숨기고 저장 안내를 표시하며, 로딩·오류·미리보기 없음은 각각 별도 상태로 표시한다. 이때 오래된 파일의 전체보기·복사·download는 비활성화한다. Markdown은 현재 editable 값을 즉시 반영한다. 전체보기는 같은 원문을 별도 API 호출 없이 viewport 크기의 읽기 전용 modal로 확대하고, focus trap·Escape/overlay 닫기·trigger focus 복귀를 제공한다. Profile과 modal은 accessibility tree와 복사 action에 포함되지 않는 줄 번호 gutter 및 구문 강조를 공유한다. 원본 개행과 공백은 두 영역에서 유지하고 긴 한 줄은 각 표시 영역 폭 안에서 자동 개행해 가로 스크롤 없이 읽을 수 있게 한다. 복사와 다운로드는 server renderer가 반환한 원문만 사용하며 줄 번호나 구문 표시 metadata를 포함하지 않는다. Endpoint·staging 같은 구현 안내는 노출하지 않는다. Canonical parameter, simulation title, TDB 또는 executable 조건이 바뀔 때만 다시 렌더링하며, 전역 loading이나 Simulation 실행 status 변화만으로 같은 요청을 반복하지 않는다.
 16. 미리보기는 Job, staging directory 또는 server file을 만들지 않는다. 편집이나 TDB 변경 즉시 이전 원문을 무효화한다. `useHistoricalJobInputSelection`은 대화상자의 한 open generation에 Job 목록·선택·미리보기·import를 함께 귀속해 닫힌·재조회 후 도착한 stale completion을 폐기한다. 선택한 Job의 `/jobs/{jobId}/input` payload도 현재 import operation과 open generation이 모두 일치할 때만 반영하며 Import 중에는 선택 Job과 control을 잠근다. Historical `/jobs/{jobId}/input`은 Result Overview의 실행 파라미터 미리보기에도 사용하고, 기존 `/simulations/{id}/input-preview` JSON snapshot은 관리자 화면에만 남긴다.
 
-- Validation: UTF-8 파일명/content, parameter identity/version, numeric literal, template version, backend validation.
+- Validation: UTF-8 content, parameter identity/version, numeric literal, template version, backend validation. 업로드 파일명·확장자는 검증 조건이 아니다.
 - 파라미터 편집기는 Desktop·Mobile 모두 `저장 전 확인이 필요한 항목` 제목 아래 `parameters.N.value` 같은 내부 누락 필드 경로를 나열하는 요약 상자를 표시하지 않는다. 개별 입력의 validation 오류·category 검토 표시와 고정 하단 action bar의 저장/실행 제한 안내는 유지하며 실제 검증이나 누락 필드 상태를 제거하지 않는다.
 - Empty state: template 미선택 또는 blank template은 저장 가능한 필드가 준비될 때까지 실행을 차단한다.
 - Error state: 파일 변환·미리보기 422/502/503과 미매핑 입력명을 각 영역에 표시하고, 저장 validation은 field details, conflict는 dialog와 current server snapshot을 표시한다. 파라미터 저장 click, request-body 생성, simulation 확보, PUT dispatch/response 단계는 runtime literal을 기록하지 않는 `ParameterSave` console 진단과 구체적인 error code를 남기며 `Unknown error`를 사용자 오류 원인으로 사용하지 않는다. 저장·실행을 포함한 workbench action 오류는 우측 ContextPanel 내부에 중복 표시하지 않고 viewport 우측 하단의 닫을 수 있는 독립 팝업으로 표시한다. 팝업은 최대 `min(26rem, 50dvh)` 높이를 사용하고 제목·닫기 action을 노출한 채 긴 메시지와 상세 정보만 내부에서 scroll한다.

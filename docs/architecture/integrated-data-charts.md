@@ -1,5 +1,9 @@
 # Integrated CSV 범위·열 그래프
 
+## 도트 표시
+
+Desktop·Mobile의 그래프와 확대창에 `도트 표시: 켜짐/꺼짐` 버튼을 제공한다. 기본값은 켜짐이며 두 화면은 `AnalysisChartFrame`의 같은 비영속 표시 상태를 사용한다. 끄면 일반 데이터점·단독점·hover 원형 표시를 숨기고 선·툴팁·배율·이동·원본 데이터는 유지한다. PNG도 현재 선택을 반영한다. 켜짐 상태의 기존 표시점 수 제한(100개 이하 또는 단독점)은 유지하며 추가 CSV 조회나 Worker 재계산을 요청하지 않는다.
+
 2026-09-12. 시각화 우측 도구의 **Integrated CSV 그래프**에서 `integrated_data.csv`의 timestep 범위와 X/Y열을 선택한다. Desktop과 반응형 Mobile에 동일한 기능을 제공한다. 기존 [CSV API 계약](../api/integrated-data.md)을 사용하며 새 서버 endpoint는 추가하지 않는다.
 
 ## 사용자 흐름

@@ -241,7 +241,6 @@ import {
 } from './simulation2/workflowHelpers';
 
 const AMBIGUOUS_CREATE_HTTP_STATUSES = new Set([408, 502, 504]);
-const LAB_SIMULATION_INPUT_FILE_NAME = 'aa_pfm_input.txt';
 const UNCERTAIN_JOB_RECONCILIATION_MAX_ATTEMPTS = 8;
 const UNCERTAIN_JOB_RECONCILIATION_MAX_DELAY_MS = 30000;
 const UNCERTAIN_JOB_RECONCILIATION_MAX_DURATION_MS = 180000;
@@ -5400,7 +5399,7 @@ export function Simulation2Page({
   ]);
 
   /**
-   * Converts a complete AA_PFM_input.txt document into an editable parameter
+   * Converts a complete PFM input document, regardless of filename, into an editable parameter
    * draft. The file content is sent directly to the API and is never persisted
    * in browser storage; only the converted public parameter values enter the
    * existing draft lifecycle.
@@ -5416,13 +5415,6 @@ export function Simulation2Page({
     setInputPreviewErrorDetails(null);
 
     try {
-      if (file.name.toLowerCase() !== LAB_SIMULATION_INPUT_FILE_NAME) {
-        throw {
-          code: 'SIMULATION_INPUT_FILE_NAME_INVALID',
-          message: t('simulation2.parameters.inputFileNameError'),
-        };
-      }
-
       let content: string;
       try {
         content = await readUtf8SimulationInputFile(file);
