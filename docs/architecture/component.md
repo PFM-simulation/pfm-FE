@@ -94,6 +94,9 @@ Navigation/MobileNavigation/ScrollToTopButton/Footer의 CSS Module은 각 contro
 Desktop grid와 정렬의 실제 CSS는 `components/layout/Header.module.css`가 소유한다.
 로고와 메뉴 사이 gap을 유지하며, 공간이 부족한 브랜드 이름만 desktop에서 말줄임한다.
 1280px 미만의 모바일 헤더/메뉴와 로그인 action이 있는 authenticated 하위 화면의 기존 배치는 유지한다.
+모바일 Header의 햄버거 action은 60px header row의 수직 중앙에 배치해 버튼의 위·아래 여백을
+동일하게 유지한다. MobileNavigation sheet header는 `CMSL` title만 표시하고 중복된
+`네비게이션` 보조 문구는 시각적으로 출력하지 않되 trigger와 nav의 접근성 이름은 유지한다.
 
 `Footer.tsx`는 기존 연구실·학교 정보, 바로가기 4개, 연락처, 주소·저작권을 표시한다.
 `Footer.module.css`는 768px 미만과 폭 932px 이하·높이 536px 이하의 phone landscape에서

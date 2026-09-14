@@ -7,7 +7,6 @@ import {
   Sheet,
   SheetClose,
   SheetContent,
-  SheetDescription,
   SheetHeader,
   SheetTitle,
   SheetTrigger,
@@ -116,12 +115,7 @@ export function MobileNavigation() {
         }}
       >
         <SheetHeader className="flex-row items-center justify-between space-y-0 border-b p-5 text-left">
-          <div>
-            <SheetTitle className="text-xl font-bold text-blue-900 dark:text-blue-400">CMSL</SheetTitle>
-            <SheetDescription className="text-[10px] uppercase tracking-widest text-zinc-500">
-              {t('nav.mobile.navigation')}
-            </SheetDescription>
-          </div>
+          <SheetTitle className="text-xl font-bold text-blue-900 dark:text-blue-400">CMSL</SheetTitle>
           <SheetClose asChild>
             <Button
               variant="ghost"
