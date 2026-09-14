@@ -47,9 +47,10 @@ export async function readDownloadBytes(
   maxBytes: number,
   expectedBytes?: number,
   onProgress?: (bytes: number) => void,
+  createLimitError?: () => ApiError,
 ): Promise<Uint8Array<ArrayBuffer>> {
   if (!response.body) throw downloadContractError();
-  if (expectedBytes !== undefined && expectedBytes > maxBytes) throw downloadSizeError();
+  if (expectedBytes !== undefined && expectedBytes > maxBytes) throw createLimitError?.() ?? downloadSizeError();
   const reader = response.body.getReader();
   const abort = () => { void reader.cancel(signal.reason).catch(() => {}); };
   signal.addEventListener('abort', abort, { once: true });
@@ -69,7 +70,8 @@ export async function readDownloadBytes(
       signal.throwIfAborted();
       if (next.done) break;
       size += next.value.byteLength;
-      if (size > maxBytes) throw maxBytes < DOWNLOAD_MAX_BYTES ? downloadContractError() : downloadSizeError();
+      // CSV 소비자의 메모리 초과 오류와 작은 JSON 응답의 계약 오류를 구분한다.
+      if (size > maxBytes) throw createLimitError?.() ?? (maxBytes < DOWNLOAD_MAX_BYTES ? downloadContractError() : downloadSizeError());
       if (expectedBytes !== undefined && size > expectedBytes) throw downloadContractError();
       chunks.push(next.value);
       onProgress?.(size);
@@ -86,6 +88,9 @@ export async function readDownloadBytes(
   }
 }
 
-export function downloadSizeError(): ApiError {
-  return new ApiError(413, { error: { code: 'DOWNLOAD_TOO_LARGE', message: '브라우저 저장 한도를 초과했습니다. 더 작은 범위를 선택해 주세요.', details: { maxBytes: DOWNLOAD_MAX_BYTES, limitKind: 'browser' } } });
+export function downloadSizeError(maxBytes = DOWNLOAD_MAX_BYTES): ApiError {
+  const message = maxBytes === DOWNLOAD_MAX_BYTES
+    ? '브라우저 저장 한도를 초과했습니다. 더 작은 범위를 선택해 주세요.'
+    : '데이터 크기 한도를 초과했습니다. 더 작은 timestep 범위를 선택해 주세요.';
+  return new ApiError(413, { error: { code: 'DOWNLOAD_TOO_LARGE', message, details: { maxBytes, limitKind: 'browser' } } });
 }

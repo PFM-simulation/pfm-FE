@@ -53,13 +53,15 @@ Adapter는 query 없음(최신 전체), snapshotId만 있음(고정 전체), 세
 | --- | --- | --- |
 | `Content-Type` | string / 필수 / 불가 | `text/csv`와 원본 charset |
 | `Content-Disposition` | string / 필수 / 불가 | 전체 `integrated_data.csv`, 범위 `integrated_data_{from}_{to}.csv` |
-| `Content-Length` | 양수 integer / 필수 / 불가 | BOM·헤더 포함 실제 결과 byte 수 |
+| `Content-Length` | 양수 integer / API 원본 필수, 브라우저 수신 선택 / 불가 | 미압축 응답에서만 BOM·헤더 포함 실제 결과 byte 수와 비교 |
 | `X-Integrated-Data-Snapshot` | string / 필수 / 불가 | 실제 ID, 요청 snapshot과 일치 |
 | `Cache-Control` | string / 필수 / 불가 | `private, no-store` |
 
-프록시는 해당 CSV 요청에 `Accept-Encoding: identity`를 사용하고 성공 CSV의 Content-Length를 보존한다. FE 응답에는 `Cache-Control: private, no-store, no-transform`을 지정해 Next.js와 중간 프록시의 재압축을 방지한다. Content-Disposition·snapshot·갱신 token 헤더도 전달한다. 압축 성공 응답은 거부한다. 다른 일반 endpoint의 length/encoding 제거 정책은 유지한다.
+프록시는 해당 CSV 요청에 `Accept-Encoding: identity`를 사용하고 성공 CSV의 Content-Length를 보존한다. FE 응답에는 `Cache-Control: private, no-store, no-transform`을 지정하고 Content-Disposition·snapshot·갱신 token 헤더도 전달한다. 프록시가 API로부터 직접 받은 압축 성공 응답은 거부한다. 다만 이 설정만으로 브라우저까지의 전체 전달 구간에서 재압축이나 길이 헤더 제거가 없음을 보장하지 않는다. 다른 일반 endpoint의 length/encoding 제거 정책은 유지한다.
 
-파일 다운로드 경로는 CSV를 수치로 재파싱하거나 재직렬화하지 않는다. BOM·공백·지수 표기·quoted newline·중복 record를 원본 bytes 그대로 저장한다. 파일명·MIME·snapshot·길이를 검증하고 본문 수신이 정상 완료된 경우에만 Blob 다운로드를 시작한다. 별도의 그래프 기능은 같은 범위 CSV를 Worker에서 읽어 수치 view model을 만들며 원본 파일을 재작성하지 않는다.
+브라우저 adapter는 `Content-Encoding`이 없거나 `identity`인 응답에 Content-Length가 있을 때 양의 safe integer 형식·사전 크기 제한·최종 길이 일치를 검사한다. 이 경우 잘못된 길이 헤더는 생략으로 간주하지 않고 계약 오류로 처리한다. 길이가 없거나 `br`·`gzip` 등 압축 인코딩이 있으면 브라우저가 압축 해제한 본문을 읽고, 압축 전송 길이를 원본 CSV 길이와 비교하지 않는다. 매 청크의 실제 수신량으로 소비자별 한도를 검사하며 초과 시 즉시 중단한다. 별도 압축 해제나 CSV 재인코딩은 수행하지 않는다.
+
+파일 다운로드 경로는 CSV를 수치로 재파싱하거나 재직렬화하지 않는다. BOM·공백·지수 표기·quoted newline·중복 record를 원본 bytes 그대로 저장한다. 파일명·MIME·snapshot 및 적용 가능한 길이를 검증하고 비어 있지 않은 본문 수신이 정상 완료된 경우에만 Blob 다운로드를 시작한다. 원본 길이를 알 수 없는 응답은 선언 크기와의 일치 검사를 할 수 없으며, 스트림의 정상 종료와 실제 수신량 제한으로 확인 범위가 제한된다. 별도의 그래프 기능은 같은 범위 CSV를 Worker에서 읽어 수치 view model을 만들며 원본 파일을 재작성하지 않는다.
 
 ## 오류와 수명
 
@@ -89,3 +91,5 @@ Adapter는 query 없음(최신 전체), snapshotId만 있음(고정 전체), 세
 `useIntegratedCharts`는 같은 목록·범위 endpoint와 snapshot/오류 계약을 사용한다. CSV에 timestep 열이 있다는 가정을 하지 않는다. 선택한 실제 timestep마다 `fromTimestep=toTimestep`으로 조회해 응답 record 모두에 해당 요청 timestep을 metadata로 부여한다. 모든 요청은 같은 snapshotId를 사용하며, 실제 헤더가 응답 간 동일한지 검증한다. 열 목록용 서버 API는 추가하지 않는다. X축의 가상 `타임스탭`은 이 metadata를 사용하고 X/Y 선택 변경만으로 서버 요청을 반복하지 않는다.
 
 FE `downloadIntegratedData`의 마지막 optional `maxBytes` argument는 양의 safe integer이며 기본값은 256 MiB, 최대 256 MiB다. HTTP query로 전송하지 않는 소비자별 byte 예산이다. 그래프는 합산 64 MiB에서 이전 timestep까지 받은 bytes를 뺀 남은 예산을 전달한다. Content-Length가 작은 소비자 예산을 넘으면 본문 수신 전 `413 DOWNLOAD_TOO_LARGE`, `데이터 크기 한도를 초과했습니다. 더 작은 timestep 범위를 선택해 주세요.`, details의 실제 `maxBytes`와 `limitKind=browser`를 반환한다. 기본 예산의 기존 다운로드 오류는 유지한다. 공개 목록 DTO의 `timestepColumn` wire 필드는 기존 서버 계약대로 검증하지만, 그래프 CSV 헤더의 존재 조건으로 사용하지 않는다. [그래프 데이터 의미·수명](../architecture/integrated-data-charts.md)을 따른다.
+
+위 사전 예산 검사는 미압축 응답의 유효한 Content-Length에만 적용한다. 길이를 모르거나 압축된 응답도 실제 수신량이 예산을 초과하면 같은 `413 DOWNLOAD_TOO_LARGE`와 실제 소비자 한도를 반환한다. 이는 프론트 메모리 보호 오류이며 서버 처리 자원 부족을 의미하지 않는다. 목록 JSON의 256 KiB 및 오류 JSON의 16 KiB 초과는 기존 `502 DOWNLOAD_CONTRACT_ERROR`를 유지한다.
