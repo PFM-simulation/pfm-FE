@@ -29,6 +29,8 @@ import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { CustomFieldSelector } from '@/components/simulation/viewer/CustomFieldSelector';
 import { captureResultRenderedFrame } from './resultRenderedFrame';
+import { useViewedVisualizationPreview } from './useViewedVisualizationPreview';
+import { isViewedPreviewVisible } from './viewedPreviewCapture';
 import type { ResultRenderedFrame } from '@/lib/api/resultAnalysis';
 import { Button, type ButtonProps } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -2734,6 +2736,7 @@ export function VtkResultViewer({
   const scalarBarDescriptionId = `${formControlIdPrefix}-scalar-bar-description`;
   const scalarBarInteractionDescriptionId = `${formControlIdPrefix}-scalar-bar-interaction-description`;
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const recordViewedPreview = useViewedVisualizationPreview();
   const sceneRef = useRef<VtkScene | null>(null);
   const activePolyDataRef = useRef<VtkPolyDataInstance | null>(null);
   const activeInitialGroundPlaneSourceRef = useRef<VtkPlaneSourceInstance | null>(null);
@@ -4125,6 +4128,14 @@ export function VtkResultViewer({
       );
       if (cache.currentTimestep !== null) {
         onCurrentTimestepRenderedRef.current?.(cache.currentTimestep);
+        if (isViewedPreviewVisible(containerRef.current)) {
+          recordViewedPreview({ resultId, fieldName, timestep: cache.currentTimestep, viewedAt: new Date().toISOString() }, async () => {
+            if (!isVtkSceneActive(sceneRef, scene) || !isViewedPreviewVisible(containerRef.current)) return null;
+            const capture = scene.genericRenderWindow.getRenderWindow().captureImages?.('image/png', { resetCamera: false })[0];
+            renderActiveVtkScene(sceneRef, scene);
+            return capture ? await capture : containerRef.current?.querySelector('canvas')?.toDataURL('image/png') ?? null;
+          });
+        }
       }
       prefetchBufferedTimesteps();
     } catch (error) {
@@ -4148,6 +4159,7 @@ export function VtkResultViewer({
     readyScene,
     scheduleCameraAxesUpdate,
     fieldName,
+    recordViewedPreview,
   ]);
 
   useEffect(() => {

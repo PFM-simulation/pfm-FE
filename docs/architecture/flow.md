@@ -2,9 +2,11 @@
 
 ## PC Job 호버 시각화 미리보기
 
-워크스페이스 Job 행에 마우스를 300ms 올리면 최신 Result의 `phase` 필드(없으면 첫 필드)의 최신 실제 timestep을 별도 미리보기로 표시한다. Result는 같은 Job의 `createdAt` 기준으로 선택하고 field files catalog 전체의 실제 label 최댓값을 사용한다. 개수나 부분 캐시의 마지막 label로 추정하지 않는다. 조회 중·결과 없음·오류도 팝업에 표시한다.
-
-미리보기는 body 또는 현재 fullscreen element에 portal로 렌더링해 sidebar overflow 및 workspace backdrop 위에 표시한다. 호버 해제·클릭·Escape·전체 화면 전환·인증 변경 시 닫고 viewer를 해제한다. 모바일과 터치에서는 열거나 조회하지 않는다. 기본 시각화의 선택 Job·Result·field·timestep을 변경하지 않고, 인접 frame prefetch 없이 선택 frame만 로드한다. 늦게 완료된 조회는 닫힌 미리보기에 반영하지 않으며 다시 호버하면 최신 목록을 재확인한다.
+워크스페이스 Job 행에 마우스를 300ms 올리면 해당 Job의 DB 저장 PNG 한 장을 조회한다.
+가장 최근에 사용자가 본 프레임을 표시하며 최대 timestep 탐색이나 VTK 원본 다운로드는 하지 않는다.
+저장 이미지가 없으면 빈 상태를 표시한다. 미리보기는 body 또는 fullscreen element에 portal로 렌더링한다.
+호버 해제·클릭·Escape·전체 화면 전환·인증 변경 시 닫고 늦은 응답은 폐기한다. 모바일에서는 호버를 열지 않는다.
+실제 뷰어의 표시 이미지 저장은 모바일·데스크톱에 모두 적용한다. 자세한 흐름은 아래 마지막 표시 PNG 절을 따른다.
 
 ## 문서 사용법
 
@@ -684,3 +686,17 @@ Integrated CSV 그래프 진입점도 같은 목록/범위 계약을 사용한�
 6. Snapshot expired/changed는 새 목록에서 경계를 재확인하게 하고, cursor invalid는 같은 snapshot으로 한 번 재순회한다. 사용자 재시도 없이 전체 파일/최신 snapshot으로 대체하지 않는다.
 
 [파일/정확도/반응형/검증](sidebar-download-plan.md), [API 계약](../api/integrated-data.md).
+
+## Job 호버: 마지막으로 본 PNG
+
+데스크톱 300ms hover/focus 이후 `GET /jobs/{jobId}/visualization-preview` 한 번으로 DB PNG를 읽는다.
+기존 결과/필드/timestep 목록 조회와 별도 VTK viewer 생성을 제거했다. 미저장은 빈 상태이고
+Lab fallback은 없다. 호버 종료·선택·전체화면 변경·로그인 변경 시 기존처럼 닫는다. 모바일에는 호버를 만들지 않는다.
+
+실제 VtkResultViewer의 성공 렌더 이후 두 animation frame으로 paint 기회를 준 뒤 화면 이미지를 캡처한다.
+숨겨진 탭·화면 밖/크기 0인 canvas·실패 렌더·prefetch는 저장 후보를 만들지 않는다. 기존 scene에서
+현재 카메라를 유지한 채 PNG를 얻고 480×320 이내로 축소한다. 연속 프레임은 마지막 이미지 저장으로 합친다.
+데스크톱과 모바일 뷰어 모두 저장한다. 마지막의 의미는 최대 timestep이 아니라 마지막으로 본 viewedAt이다.
+
+API 서버가 최초 이미지 접근 시 Lazy Migration으로 테이블을 준비한다. 과거 출력 자동 캡처/backfill은 없다.
+API 서버 PR을 적용한 뒤 프론트 PR을 적용해야 하며, API 미지원 오류도 원본 조회로 우회하지 않는다.

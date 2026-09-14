@@ -1,24 +1,20 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JobVisualizationPreview } from '@/components/simulation/workbench/JobVisualizationPreview';
-import { listResultFields, listResultFieldTimestepLabels, listSimulationResults } from '@/lib/api/results';
+import { getJobVisualizationPreview } from '@/lib/api/visualizationPreview';
 import { notifyAuthSessionChanged } from '@/lib/authSessionEvents';
 
 vi.mock('next/dynamic', () => ({ default: () => (props: { resultId: string; initialTimestep: number }) => <div data-testid="preview-frame">{props.resultId}:{props.initialTimestep}</div> }));
-vi.mock('@/lib/api/results', () => ({ listSimulationResults: vi.fn(), listResultFields: vi.fn(), listResultFieldTimestepLabels: vi.fn() }));
+vi.mock('@/lib/api/visualizationPreview', () => ({ getJobVisualizationPreview: vi.fn() }));
 vi.mock('@/hooks/useAnchoredPanelPosition', () => ({ useAnchoredPanelPosition: () => ({ left: 320, top: 100 }) }));
 
 const job = { id: 'job-1', title: 'Al-1Mn', status: 'completed' as const };
-const latest = { resultId: 'latest', jobId: job.id, status: 'completed' as const, createdAt: '2026-09-15T10:00:00+09:00' };
+const latest = { resultId: 'result', fieldName: 'phase', timestep: 100, viewedAt: '2026-09-15T01:00:00Z', imageDataUrl: 'data:image/png;base64,cG5n' };
 
 beforeEach(() => {
+  vi.clearAllMocks();
   vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query.includes('hover: hover'), addEventListener() {}, removeEventListener() {} })));
-  vi.mocked(listSimulationResults).mockResolvedValue({ items: [
-    { ...latest, resultId: 'other-job', jobId: 'other', createdAt: '2026-09-16T10:00:00+09:00' },
-    { ...latest, resultId: 'old', createdAt: '2026-09-14T10:00:00+09:00' }, latest,
-  ] });
-  vi.mocked(listResultFields).mockResolvedValue({ resultId: 'latest', fields: ['MN', 'phase'], items: [], totalFiles: null, totalSizeBytes: null, catalogStatus: 'ready' });
-  vi.mocked(listResultFieldTimestepLabels).mockResolvedValue([0, 900, 100]);
+  vi.mocked(getJobVisualizationPreview).mockResolvedValue(latest);
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
@@ -29,13 +25,15 @@ function mountPreview() {
 }
 
 describe('PC Job hover visualization', () => {
-  it('portals the latest actual label for this Job without selecting it, then disposes on leave', async () => {
+  it('portals the DB image for this Job without mounting VTK or selecting the job, then disposes on leave', async () => {
     const { container, select, trigger } = mountPreview();
-    expect(listSimulationResults).not.toHaveBeenCalled();
+    expect(getJobVisualizationPreview).not.toHaveBeenCalled();
     fireEvent.mouseEnter(trigger);
-    await waitFor(() => expect(screen.getByTestId('preview-frame').textContent).toBe('latest:900'));
+    await waitFor(() => expect(screen.getByRole('img').getAttribute('src')).toBe(latest.imageDataUrl));
+    expect(screen.queryByTestId('preview-frame')).toBeNull();
+    expect(screen.getByRole('img').getAttribute('alt')).toContain('100');
     expect(container.contains(screen.getByRole('tooltip'))).toBe(false);
-    expect(listResultFieldTimestepLabels).toHaveBeenCalledWith('latest', 'phase');
+    expect(getJobVisualizationPreview).toHaveBeenCalledExactlyOnceWith(job.id, { signal: expect.any(AbortSignal) });
     expect(select).not.toHaveBeenCalled();
     fireEvent.mouseLeave(trigger);
     expect(screen.queryByRole('tooltip')).toBeNull();
@@ -47,36 +45,36 @@ describe('PC Job hover visualization', () => {
     fireEvent.mouseEnter(trigger);
     fireEvent.mouseLeave(trigger);
     await act(async () => { vi.advanceTimersByTime(500); });
-    expect(listSimulationResults).not.toHaveBeenCalled();
+    expect(getJobVisualizationPreview).not.toHaveBeenCalled();
     unmount();
     vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: !query.includes('hover: hover'), addEventListener() {}, removeEventListener() {} })));
     const mobile = mountPreview();
     fireEvent.mouseEnter(mobile.trigger);
     await act(async () => { vi.advanceTimersByTime(500); });
-    expect(listSimulationResults).not.toHaveBeenCalled();
+    expect(getJobVisualizationPreview).not.toHaveBeenCalled();
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
   it('ignores results completed after leaving and closes on authentication change', async () => {
-    let resolve!: (value: { items: typeof latest[] }) => void;
-    vi.mocked(listSimulationResults).mockImplementationOnce(() => new Promise(done => { resolve = done; }));
+    let resolve!: (value: typeof latest) => void;
+    vi.mocked(getJobVisualizationPreview).mockImplementationOnce(() => new Promise(done => { resolve = done; }));
     const { trigger } = mountPreview();
     fireEvent.mouseEnter(trigger);
     await screen.findByRole('tooltip');
     fireEvent.mouseLeave(trigger);
-    await act(async () => { resolve({ items: [latest] }); });
-    expect(listResultFields).not.toHaveBeenCalled();
+    await act(async () => { resolve(latest); });
+    expect(screen.queryByRole('img')).toBeNull();
     fireEvent.mouseEnter(trigger);
-    await screen.findByTestId('preview-frame');
+    await screen.findByRole('img');
     act(() => notifyAuthSessionChanged());
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
   it('shows an empty result state and preserves click selection', async () => {
-    vi.mocked(listSimulationResults).mockResolvedValue({ items: [] });
+    vi.mocked(getJobVisualizationPreview).mockResolvedValue(null);
     const { trigger, select } = mountPreview();
     fireEvent.mouseEnter(trigger);
-    await screen.findByText('아직 시각화 결과가 없습니다.');
+    await screen.findByText('아직 직접 확인한 시각화 이미지가 없습니다.');
     fireEvent.click(trigger);
     expect(select).toHaveBeenCalledOnce();
     expect(screen.queryByRole('tooltip')).toBeNull();

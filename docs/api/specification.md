@@ -1052,3 +1052,37 @@ Introduction의 연구 링크는 `lib/introductionResearchLinks.ts`가 legacy `/
 현재 frontend는 `GET /api/v1/jobs/{jobId}/integrated-data/timesteps`와 `GET /api/v1/jobs/{jobId}/integrated-data/download`를 same-origin proxy로 호출한다. 계약 owner는 PFM API 서버이며 method/path, 인증, query/response 전체 필드, 성공 header, status/error, snapshot 복구와 transport 수명은 [통합 CSV 연동 계약](integrated-data.md)에 명시한다. FE는 Job 소유권이나 Lab 인증을 재구현하지 않는다.
 
 Proxy는 해당 CSV 성공 경로에만 `Accept-Encoding: identity`와 정확한 `Content-Length` 보존을 적용한다. 다른 응답은 기존 length/encoding 제거 정책을 유지한다. 모든 proxy body의 client abort listener는 헤더 수신 때 해제하지 않고 stream 완료/취소/오류까지 유지한다.
+
+## DB 시각화 미리보기 API
+
+`lib/api/visualizationPreview.ts`는 공통 apiRequest의 인증·refresh·timeout을 사용한다.
+
+### PUT /api/v1/results/{resultId}/visualization-preview
+
+Path `resultId`: 필수 string 공개 결과 UUID. Query 없음. 결과 소유자/관리자 인증 필요.
+JSON body의 모든 필드는 필수이고 null 불가다:
+
+```json
+{"fieldName":"phase","timestep":10000,"viewedAt":"2026-09-15T01:00:00.123Z","imageDataUrl":"data:image/png;base64,<PNG>"}
+```
+
+`fieldName`: 1..1000자, 제어문자 불가. 일반 필드와 custom-field: 식별자를 보존한다. `timestep`: 실제 표시 label, 정수 0..9007199254740991.
+`viewedAt`: 화면에 렌더된 시각, timezone 필수. 서버보다 5분 초과 미래이면 거절한다. 같은 시각/이전 시각은
+204 no-op이다. `imageDataUrl`: PNG만 허용, 디코딩 후 최대 1 MiB, 가로 최대 1600·세로 최대 1200.
+프론트는 기존 렌더 이미지를 480×320 이내로 축소한다.
+응답 204, 본문 없음. 401 인증 실패, 403 소유권 오류, 404 NOT_FOUND 결과/부모 없음·삭제,
+422 DTO 오류 또는 INVALID_PREVIEW, 503 PREVIEW_UNAVAILABLE 저장소 준비/저장 실패.
+
+### GET /api/v1/jobs/{jobId}/visualization-preview
+
+Path `jobId`: 필수 string 공개 작업 UUID. Query/Body 없음. 작업 소유자/관리자 인증 필요.
+200 JSON은 위 네 필드와 `resultId`(필수 string)를 반환한다. null 필드는 없다.
+응답 이미지를 img data URL로 직접 표시한다. Cache-Control은 private, no-store다.
+401 인증 실패, 403 소유권 오류, 404 NOT_FOUND 작업/부모 없음·삭제,
+404 PREVIEW_NOT_FOUND 저장 이미지 없음, 503 PREVIEW_UNAVAILABLE 저장소 준비/조회 실패.
+서비스 오류는 `{"error":{"code":"PREVIEW_NOT_FOUND","message":"아직 직접 확인한 시각화 이미지가 없습니다.","details":{}}}`다.
+PREVIEW_NOT_FOUND만 정상 빈 상태로 변환하고 다른 오류는 공통 오류 메시지로 보여준다.
+어떤 실패에서도 Lab 카탈로그·manifest·chunk로 fallback하지 않는다.
+
+이미지는 결과별 한 장이며 권한 있는 사용자 사이에 공유한다. 표시 시각으로 갱신하므로 timestep을
+뒤로 이동해도 마지막으로 본 이미지가 저장된다. 기기 시계가 동기화되어 있어야 한다.
