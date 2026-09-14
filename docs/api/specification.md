@@ -722,6 +722,8 @@ UTF-8 `AA_PFM_input.TXT` 원문을 읽는다. 전체 upstream field/status/error
 
 ### AA_PFM_input.txt 변환 adapter
 
+Desktop·Mobile 입력 파일 업로드는 임의 파일명·확장자를 허용한다. `AA_PFM_input.txt`는 입력 문서 형식을 가리키며 업로드 파일명 제약이 아니다. 프런트엔드는 UTF-8 디코딩 후 기존 adapter에 본문만 전달한다. 원래 파일명은 가져오기 결과 안내에만 사용하며 API에 보내지 않는다. 서버의 입력 내용·파라미터 검증 계약은 유지한다.
+
 `lib/api/simulations.ts`의 `convertSimulationInputPayload`는 보호된 upstream
 `POST /api/v1/simulation-input-payloads`에 UTF-8 파일 전체 원문을
 `{ "content": string }`으로 전송한다. 전체 upstream field/status/error 계약은

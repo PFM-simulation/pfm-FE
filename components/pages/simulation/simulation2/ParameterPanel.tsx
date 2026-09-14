@@ -562,7 +562,6 @@ export function ParameterPanel({
           <input
             ref={inputPayloadFileRef}
             type="file"
-            accept=".txt,text/plain"
             className="sr-only"
             disabled={isLoading}
             aria-describedby={inputPayloadHelpId}

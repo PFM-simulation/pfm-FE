@@ -7,6 +7,7 @@
 .menuList { max-height: min(340px, 40dvh); overflow: auto; overscroll-behavior: contain; }
 .menu h4 { font-weight: 600; color: var(--pfm-text-muted, #64748b); padding: 7px 4px 3px; }
 .menu section > button { display: flex; width: 100%; text-align: left; align-items: flex-start; }
+.menu section > button:disabled { opacity: 0.5; cursor: not-allowed; background: transparent; }
 .menu small { display: block; color: var(--pfm-text-muted, #64748b); font-size: var(--font-size-small, 13px); line-height: 1.4; }
 .card { margin-top: 8px; min-width: 0; border: 1px solid var(--pfm-border, #d9e2ec); border-radius: 4px; overflow: hidden; }
 .card[data-focused='true'] { border-color: var(--pfm-primary, #07539a); }

@@ -11,12 +11,13 @@ import styles from './IntegratedCharts.module.css';
 
 interface IntegratedChartPlotProps {
   charts: IntegratedChartView[];
+  showDots?: boolean;
   onPan: (axis: IntegratedViewportAxis, fraction: number) => void;
   onDrag: (xFraction: number, yFraction: number) => void;
 }
 
 /** Each inline/expanded SVG owns its wheel listener and clip ID while sharing the parent's viewport. */
-export function IntegratedChartPlot({ charts, onPan, onDrag }: IntegratedChartPlotProps): ReactElement {
+export function IntegratedChartPlot({ charts, showDots = true, onPan, onDrag }: IntegratedChartPlotProps): ReactElement {
   const navigation = useIntegratedPlotNavigation(onPan, onDrag);
   const clipId = `integrated-plot-${useId().replace(/:/g, '')}`;
   const tooltipId = `${clipId}-tooltip`;
@@ -65,11 +66,11 @@ export function IntegratedChartPlot({ charts, onPan, onDrag }: IntegratedChartPl
       <g clipPath={`url(#${clipId})`} data-integrated-plot="true">
         {charts.map(chart => <g key={chart.column}>
           <path data-integrated-series="true" data-series-column={chart.column} data-series-label={chart.yLabel} d={chart.path} fill="none" stroke={chart.color} strokeWidth="1.8" vectorEffect="non-scaling-stroke" />
-          {chart.points.filter(point => isIntegratedPointVisible(point) && (point.isolated || chart.points.length <= 100)).map(point => <circle key={point.row} cx={point.plotX} cy={point.plotY} r="2.5" fill={chart.color}><title>{`${chart.yLabel} · ${point.x}: ${point.y}`}</title></circle>)}
+          {showDots && chart.points.filter(point => isIntegratedPointVisible(point) && (point.isolated || chart.points.length <= 100)).map(point => <circle key={point.row} cx={point.plotX} cy={point.plotY} r="2.5" fill={chart.color}><title>{`${chart.yLabel} · ${point.x}: ${point.y}`}</title></circle>)}
         </g>)}
         {selected && <g data-analysis-chart-transient="true">
           <line x1={selected.plotX} x2={selected.plotX} y1={geometry.top} y2={geometry.height - geometry.bottom} stroke={selected.color} strokeDasharray="4 3" />
-          <circle cx={selected.plotX} cy={selected.plotY} r="4" fill={selected.color} stroke="#fff" />
+          {showDots && <circle cx={selected.plotX} cy={selected.plotY} r="4" fill={selected.color} stroke="#fff" />}
         </g>}
       </g>
     </svg>

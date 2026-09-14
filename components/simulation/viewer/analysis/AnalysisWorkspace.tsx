@@ -18,6 +18,7 @@ export function AnalysisLegacyContent({ children }: { type: LegacyAnalysisType; 
 export function AnalysisWorkspace({ controller, model, children, onLegacyReset, onDownload }: { controller: AnalysisWorkspaceController; model: VtkRectilinearPointCloud | null; children: ReactNode; onLegacyReset: (type: LegacyAnalysisType) => void; onDownload?: (id: string, format: 'csv' | 'json') => void }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const existingTypes = new Set(controller.instances.map(instance => instance.type));
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => { root.current?.querySelector(`[data-analysis-id="${controller.focusedId}"]`)?.scrollIntoView?.({ block: 'nearest' }); }, [controller.focusedId]);
   const slots = new Map<LegacyAnalysisType, ReactNode>();
@@ -31,10 +32,10 @@ export function AnalysisWorkspace({ controller, model, children, onLegacyReset, 
     {menuOpen && <div className={styles.menu} onKeyDown={event => { if (event.key === 'Escape') { setMenuOpen(false); event.stopPropagation(); } }}>
       <input aria-label="분석 도구 검색" placeholder="분석 도구 검색..." value={query} onChange={event => setQuery(event.target.value)} autoFocus />
       <div className={styles.menuList}>
-        {!query && controller.recent.length > 0 && <section><h4>최근 사용</h4>{controller.recent.map(type => <button type="button" key={type} title={analysisToolRegistry[type].description} onClick={() => add(type)}>{analysisToolRegistry[type].name}</button>)}</section>}
+        {!query && controller.recent.length > 0 && <section><h4>최근 사용</h4>{controller.recent.map(type => <button type="button" key={type} disabled={existingTypes.has(type)} title={existingTypes.has(type) ? '이미 추가된 분석항목입니다.' : analysisToolRegistry[type].description} onClick={() => add(type)}>{analysisToolRegistry[type].name}{existingTypes.has(type) && <small>추가됨</small>}</button>)}</section>}
         {Object.entries(ANALYSIS_CATEGORIES).map(([category, name]) => {
           const matches = analysisTools.filter(tool => tool.category === category && `${tool.name} ${tool.description}`.toLowerCase().includes(query.toLowerCase()));
-          return matches.length > 0 && <section key={category}><h4>{name}</h4>{matches.map(tool => <button type="button" key={tool.type} title={tool.description} onClick={() => add(tool.type)}><tool.icon size={14} /><span>{tool.name}<small>{tool.description}</small></span></button>)}</section>;
+          return matches.length > 0 && <section key={category}><h4>{name}</h4>{matches.map(tool => <button type="button" key={tool.type} disabled={existingTypes.has(tool.type)} title={existingTypes.has(tool.type) ? '이미 추가된 분석항목입니다.' : tool.description} onClick={() => add(tool.type)}><tool.icon size={14} /><span>{tool.name}{existingTypes.has(tool.type) && ' · 추가됨'}<small>{tool.description}</small></span></button>)}</section>;
         })}
         {analysisTools.every(tool => !`${tool.name} ${tool.description}`.toLowerCase().includes(query.toLowerCase())) && <p>검색 결과가 없습니다.</p>}
       </div>
@@ -94,6 +95,9 @@ export function AnalysisWorkspace({ controller, model, children, onLegacyReset, 
 export function AnalysisShortcuts({ controller, expanded, onExpandedChange }: { controller: AnalysisWorkspaceController; expanded: boolean; onExpandedChange: (expanded: boolean) => void }) {
   return <div className={styles.shortcuts} data-vtk-analysis-shortcuts={expanded ? 'expanded' : 'collapsed'}>
     <button type="button" aria-label={expanded ? '분석 바로가기 접기' : '분석 바로가기 펼치기'} aria-expanded={expanded} onClick={() => onExpandedChange(!expanded)}><Wrench size={16} />{expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}</button>
-    {expanded && <div role="toolbar" aria-label="분석 추가 바로가기">{analysisTools.filter(tool => tool.shortcut).map(tool => <button key={tool.type} type="button" title={`${tool.name} 추가 — ${tool.description}`} aria-label={`${tool.name} 추가`} onClick={event => { controller.add(tool.type); event.currentTarget.dispatchEvent(new CustomEvent('pfm-open-analysis', { bubbles: true })); }}><tool.icon size={16} /></button>)}</div>}
+    {expanded && <div role="toolbar" aria-label="분석 도구 바로가기">{analysisTools.filter(tool => tool.shortcut).map(tool => {
+      const action = controller.instances.some(instance => instance.type === tool.type) ? '열기' : '추가';
+      return <button key={tool.type} type="button" title={`${tool.name} ${action} — ${tool.description}`} aria-label={`${tool.name} ${action}`} onClick={event => { controller.add(tool.type); event.currentTarget.dispatchEvent(new CustomEvent('pfm-open-analysis', { bubbles: true })); }}><tool.icon size={16} /></button>;
+    })}</div>}
   </div>;
 }
