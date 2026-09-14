@@ -55,6 +55,8 @@ import { AnalysisChartFrame } from './AnalysisChartFrame';
 import { useWorkbenchKeyboardShortcuts } from '../workbench/useWorkbenchKeyboardShortcuts';
 import { usePersistentWorkbenchDisclosure } from '../workbench/usePersistentWorkbenchDisclosure';
 import { WORKBENCH_DISCLOSURE_KEYS } from '../workbench/workbenchPreferencesStorage';
+import { MobileViewerChoice } from './MobileViewerChoice';
+import { Box } from 'lucide-react';
 import { VtkViewerToolbar } from './VtkViewerToolbar';
 import { ProfileResolutionControl } from './ProfileResolutionControl';
 import { VtkProbeCursorPreview } from './VtkProbeCursorPreview';
@@ -122,6 +124,7 @@ import {
   VTK_COLOR_MAP_TEMPLATES,
   buildCustomColorMap,
   getResponsiveColorLegendLayout,
+  getMobileColorLegendLayout,
   getResponsiveScalarBarTextMetrics,
   getColorLegendTicks,
   getColorMapTemplate,
@@ -589,6 +592,7 @@ interface VtkScalarBarActorInstance extends VtkPropInstance {
     generateTicks: (helper: VtkScalarBarTickHelper) => void,
   ) => boolean | void;
   setOrientationToVertical: () => boolean | void;
+  setOrientationToHorizontal: () => boolean | void;
   setScalarsToColors: (lookupTable: VtkColorTransferFunctionInstance) => boolean | void;
   setTickLabelPixelOffset: (offset: number) => boolean | void;
   setTickTextStyle: (style: Record<string, unknown>) => boolean | void;
@@ -1095,8 +1099,9 @@ function applyScalarBarTextStyle(
 function applyScalarBarLayout(
   scalarBarActor: VtkScalarBarActorInstance,
   layout: VtkColorLegendLayout,
+  horizontal = false,
 ) {
-  const scalarBarBox = toVtkScalarBarBox(layout);
+  const scalarBarBox = horizontal ? { position: [(layout.left * 2) - 1, 1 - ((layout.top + layout.height) * 2)] as [number, number], size: [layout.width * 2, layout.height * 2] as [number, number] } : toVtkScalarBarBox(layout);
   scalarBarActor.setBoxPosition(scalarBarBox.position);
   scalarBarActor.setBoxSize(scalarBarBox.size);
 }
@@ -1128,6 +1133,7 @@ function applyColorMapToScene(
   colorMap: VtkColorMapDefinition,
   activeLookupTableRef: React.MutableRefObject<VtkColorTransferFunctionInstance | null>,
   scalarRangeOverride?: [number, number] | null,
+  mobileLegend = false,
 ) {
   const scalarRange = createRenderableScalarRange(scalarRangeOverride ?? model.scalarRange);
   if (!model.scalars || !scalarRange) {
@@ -1155,7 +1161,8 @@ function applyColorMapToScene(
   scene.mapper.setScalarVisibility(true);
   scene.mapper.setScalarRange(...scalarRange);
   scene.scalarBarActor.setScalarsToColors(lookupTable);
-  scene.scalarBarActor.setAxisLabel(model.scalarName ?? 'Scalar');
+  const scalarLabel = model.scalarName ?? 'Scalar';
+  scene.scalarBarActor.setAxisLabel(mobileLegend && scalarLabel.length > 26 ? `${scalarLabel.slice(0, 23)}...` : scalarLabel);
   scene.scalarBarActor.setVisibility(true);
 }
 
@@ -1404,7 +1411,9 @@ function getReadablePhysicalTimeUnit(seconds: number): KnownPhysicalTimeUnit {
   return 'm';
 }
 
-function formatPhysicalTimeLabel(metadata: VtkPhysicalTimeMetadata | null | undefined): string {
+function formatPhysicalTimeLabel(metadata: VtkPhysicalTimeMetadata | null | undefined, compact = false): string {
+  if (compact && !metadata) return '-';
+  if (compact && metadata && !metadata.unit) return formatAnalysisNumber(metadata.value);
   if (!metadata) return '메타데이터 없음';
   if (!metadata.unit) return `${formatAnalysisNumber(metadata.value)} (단위 없음)`;
 
@@ -2410,10 +2419,12 @@ function LabeledToolbarButton({
 }
 
 function CameraMouseInteractionControls({
+  compact = false,
   lock2dView,
   mode,
   onModeChange,
 }: {
+  compact?: boolean;
   lock2dView: boolean;
   mode: VtkMouseInteractionMode;
   onModeChange: (mode: VtkMouseInteractionMode) => void;
@@ -2455,6 +2466,7 @@ function CameraMouseInteractionControls({
     <div
       role="group"
       aria-label={t('simulation2.vtk.mouseControls')}
+      data-vtk-camera-controls="true"
       className="pointer-events-auto flex items-center gap-1 rounded-[var(--pfm-radius-control,8px)] border border-white/15 bg-slate-950/70 p-1 text-white/90 shadow-sm backdrop-blur"
     >
       {controls.map(control => (
@@ -2465,6 +2477,7 @@ function CameraMouseInteractionControls({
           size="icon"
           className={cn(
             'h-8 w-8 rounded-md p-0 text-white/90 hover:bg-white/15 hover:text-white md:h-8 md:w-8',
+            compact && '!h-6 !w-6 !min-h-6 !min-w-6 !p-1 [&_svg]:!h-3.5 [&_svg]:!w-3.5',
             mode === control.mode && 'bg-white/20 text-white hover:bg-white/25',
           )}
           title={control.title}
@@ -2482,10 +2495,12 @@ function CameraMouseInteractionControls({
 
 
 function CameraAxisOverlay({
+  compact = false,
   axes,
   physicalTimeLabel,
   physicalTimeTitle,
 }: {
+  compact?: boolean;
   axes: VtkCameraAxisOverlayVector[];
   physicalTimeLabel: string | null;
   physicalTimeTitle: string | null;
@@ -2498,14 +2513,14 @@ function CameraAxisOverlay({
 
   return (
     <div
-      className="pointer-events-none absolute left-2 top-2 z-20 flex items-start gap-2"
+      className={cn('pointer-events-none absolute left-2 top-2 z-20 flex items-start', compact ? 'gap-1.5' : 'gap-2')}
     >
       <div
-        className="rounded-[var(--pfm-radius-control,8px)] border border-white/15 bg-slate-950/70 p-1 text-white/90 shadow-sm backdrop-blur"
+        className={cn('rounded-[var(--pfm-radius-control,8px)] border border-white/15 bg-slate-950/70 text-white/90 shadow-sm backdrop-blur', compact ? 'p-0.5' : 'p-1')}
         aria-hidden="true"
         title={t('simulation2.vtk.cameraAxisTitle')}
       >
-        <svg width="76" height="76" viewBox="0 0 76 76" className="block">
+        <svg width={compact ? 52 : 76} height={compact ? 52 : 76} viewBox="0 0 76 76" className="block" data-vtk-camera-axes="true">
           <circle cx={center} cy={center} r="2.5" fill="#0f172a" opacity="0.55" />
           {sortedAxes.map(axis => {
             const hasScreenDirection = axis.projectionLength >= 0.12;
@@ -2575,7 +2590,10 @@ function CameraAxisOverlay({
       </div>
       {physicalTimeLabel && (
         <span
-          className="whitespace-nowrap rounded-[var(--pfm-radius-control,8px)] border border-white/15 bg-slate-950/70 px-2 py-1.5 text-xs font-medium text-white/90 shadow-sm backdrop-blur"
+          data-vtk-physical-time="true"
+          aria-label={`${t('simulation2.vtk.statusPhysicalTime')} ${physicalTimeLabel}`}
+          className={cn('whitespace-nowrap rounded-[var(--pfm-radius-control,8px)] border border-white/15 bg-slate-950/70 font-medium text-white/90 shadow-sm backdrop-blur',
+            compact ? 'px-1.5 py-1 text-[10px] leading-none' : 'px-2 py-1.5 text-xs')}
           title={physicalTimeTitle ?? undefined}
         >
           {physicalTimeLabel}
@@ -2744,7 +2762,6 @@ export function VtkResultViewer({
   );
   const lock2dViewRef = useRef(true);
   const mouseInteractionModeRef = useRef<VtkMouseInteractionMode>('pan');
-  const desktopMouseControlsEnabledRef = useRef(false);
   const hasNotifiedFirstTimestepLoadedRef = useRef(false);
   const onCurrentTimestepChangeRef = useRef(onCurrentTimestepChange);
   const onCurrentTimestepRenderedRef = useRef(onCurrentTimestepRendered);
@@ -2779,6 +2796,8 @@ export function VtkResultViewer({
     containerRef.current?.dispatchEvent(new CustomEvent('pfm-open-analysis', { bubbles: true }));
   }, [addAnalysis]);
   const isMobilePresentation = useMobileWorkbenchPresentation();
+  const mobilePresentationRef = useRef(false);
+  mobilePresentationRef.current = !!isMobilePresentation;
   const [areAnalysisShortcutsExpanded, setAreAnalysisShortcutsExpanded] = usePersistentWorkbenchDisclosure(WORKBENCH_DISCLOSURE_KEYS.analysisShortcuts, true);
   useWorkbenchKeyboardShortcuts({
     enabled: keyboardShortcutsEnabled && showViewerChrome,
@@ -2799,6 +2818,7 @@ export function VtkResultViewer({
   const [scalarBarTextSettings, setScalarBarTextSettings] = useState(
     DEFAULT_VTK_SCALAR_BAR_TEXT_SETTINGS,
   );
+  const [mobileScalarBarTextSettings, setMobileScalarBarTextSettings] = useState({ ...DEFAULT_VTK_SCALAR_BAR_TEXT_SETTINGS, fieldNameFontSize: 10, valueFontSize: 10 });
   const [scalarBarViewport, setScalarBarViewport] = useState<VtkColorLegendViewport | null>(null);
   const [customColorStops, setCustomColorStops] = useState<EditableVtkColorStop[]>(() => (
     createDefaultEditableColorStops()
@@ -2874,8 +2894,8 @@ export function VtkResultViewer({
         ? 'final'
         : 'hidden';
   const responsiveScalarBarLayout = useMemo(
-    () => getResponsiveColorLegendLayout(scalarBarLayout, scalarBarViewport),
-    [scalarBarLayout, scalarBarViewport],
+    () => isMobilePresentation ? getMobileColorLegendLayout(scalarBarViewport) : getResponsiveColorLegendLayout(scalarBarLayout, scalarBarViewport),
+    [isMobilePresentation, scalarBarLayout, scalarBarViewport],
   );
   const nextCustomStopIdRef = useRef(DEFAULT_CUSTOM_COLOR_STOPS.length);
   const selectedColorMapIdRef = useRef(DEFAULT_VTK_COLOR_MAP_ID);
@@ -2970,7 +2990,6 @@ export function VtkResultViewer({
   });
   lock2dViewRef.current = lock2dView;
   mouseInteractionModeRef.current = mouseInteractionMode;
-  desktopMouseControlsEnabledRef.current = isMobilePresentation === false;
   scalarBarTextSettingsRef.current = scalarBarTextSettings;
   lineStartPointIdRef.current = lineStartPointId;
   lineEndPointIdRef.current = lineEndPointId;
@@ -3355,8 +3374,8 @@ export function VtkResultViewer({
   activeColorMapRef.current = activeColorMap;
   renderScalarRangeOverrideRef.current = renderScalarRangeOverride;
   const scalarBarTicks = useMemo(
-    () => getColorLegendTicks(createRenderableScalarRange(appliedScalarRange)),
-    [appliedScalarRange],
+    () => getColorLegendTicks(createRenderableScalarRange(appliedScalarRange), isMobilePresentation ? 3 : 11),
+    [appliedScalarRange, isMobilePresentation],
   );
   const scalarBarDescription = scalarBarTicks.length > 0
     ? `${t('simulation2.vtk.colorMap')}: ${activeColorMap.name}. ${activeScalarName}. ${scalarBarTicks
@@ -3755,11 +3774,8 @@ export function VtkResultViewer({
           genericRenderWindow.getInteractor(),
           container,
           {
-            getMouseInteractionMode: () => (
-              desktopMouseControlsEnabledRef.current
-                ? mouseInteractionModeRef.current
-                : 'rotate'
-            ),
+            getMouseInteractionMode: () => mouseInteractionModeRef.current,
+            getTouchInteractionMode: () => mobilePresentationRef.current ? mouseInteractionModeRef.current : 'rotate',
             is2dViewLocked: () => lock2dViewRef.current,
           },
         );
@@ -3973,10 +3989,10 @@ export function VtkResultViewer({
       scene.scalarBarActor,
       viewerBackgroundColor,
       scalarBarViewport,
-      scalarBarTextSettings,
+      isMobilePresentation ? mobileScalarBarTextSettings : scalarBarTextSettings,
     );
     renderActiveVtkScene(sceneRef, scene);
-  }, [readyScene, scalarBarTextSettings, scalarBarViewport, viewerBackgroundColor]);
+  }, [readyScene, scalarBarTextSettings, mobileScalarBarTextSettings, isMobilePresentation, scalarBarViewport, viewerBackgroundColor]);
 
   useEffect(() => {
     scalarBarLayoutRef.current = scalarBarLayout;
@@ -3984,9 +4000,22 @@ export function VtkResultViewer({
     const scene = sceneRef.current;
     if (!readyScene || !isVtkSceneActive(sceneRef, scene)) return;
 
-    applyScalarBarLayout(scene.scalarBarActor, responsiveScalarBarLayout);
+    const actor = scene.scalarBarActor;
+    if (isMobilePresentation) actor.setOrientationToHorizontal();
+    else actor.setOrientationToVertical();
+    actor.setAxisTitlePixelOffset(isMobilePresentation ? 3 : 6);
+    actor.setTickLabelPixelOffset(isMobilePresentation ? 3 : 6);
+    actor.setAutoLayout(createScalarBarAutoLayout(actor, !!isMobilePresentation));
+    actor.setGenerateTicks(isMobilePresentation ? helper => {
+      const ticks = getColorLegendTicks(helper.getLastTickBounds(), 3);
+      helper.setTicks(ticks.map(tick => tick.value));
+      helper.setTickStrings(ticks.map(tick => tick.valueLabel));
+    } : generateScalarBarTicks);
+    const label = renderedModel?.scalarName ?? 'Scalar';
+    actor.setAxisLabel(isMobilePresentation && label.length > 26 ? `${label.slice(0, 23)}...` : label);
+    applyScalarBarLayout(actor, responsiveScalarBarLayout, !!isMobilePresentation);
     renderActiveVtkScene(sceneRef, scene);
-  }, [readyScene, responsiveScalarBarLayout, scalarBarLayout]);
+  }, [readyScene, responsiveScalarBarLayout, scalarBarLayout, isMobilePresentation, renderedModel]);
 
   useEffect(() => {
     const scene = sceneRef.current;
@@ -4066,6 +4095,7 @@ export function VtkResultViewer({
         activeColorMapRef.current,
         activeLookupTableRef,
         renderScalarRangeOverrideRef.current,
+        mobilePresentationRef.current,
       );
       appliedColorMapStateRef.current = {
         model,
@@ -4145,7 +4175,7 @@ export function VtkResultViewer({
       && previousApplication.scalarRange?.[1] === scalarRange?.[1]
     ) return;
 
-    applyColorMapToScene(scene, renderedModel, activeColorMap, activeLookupTableRef, appliedScalarRange);
+    applyColorMapToScene(scene, renderedModel, activeColorMap, activeLookupTableRef, appliedScalarRange, mobilePresentationRef.current);
     appliedColorMapStateRef.current = {
       model: renderedModel,
       colorMap: activeColorMap,
@@ -4848,7 +4878,7 @@ export function VtkResultViewer({
     persistentCacheStats.persistentByteSize,
   )} / ${formatCacheStorageBytes(persistentCacheStats.persistentMaxByteSize)}`;
 
-  const viewerStatusNode = (
+  const viewerStatusNode = isMobilePresentation ? null : (
     <div
       className={cn(
         'flex min-w-0 flex-nowrap items-center gap-3 overflow-x-auto overscroll-x-contain whitespace-nowrap px-2 text-[0.6875rem] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
@@ -4935,7 +4965,7 @@ export function VtkResultViewer({
         showAdvancedLabel={t('simulation2.vtk.showAdvancedControls')}
         hideAdvancedLabel={t('simulation2.vtk.hideAdvancedControls')}
       >
-        {({ advancedControlClassName, controlIds, mobileDisclosure }) => (
+        {({ advancedControlClassName, controlIds, mobileDisclosure, renderAdvancedControls }) => (
           <>
             <div
               data-vtk-toolbar-row="controls"
@@ -4951,6 +4981,7 @@ export function VtkResultViewer({
                 triggerClassName="w-[168px] shrink-0 rounded-[var(--pfm-radius-control,8px)] text-xs max-md:w-[112px]"
                 inputClassName="min-w-0"
                 compact
+                mobileDialog
                 onFieldChange={handleViewerFieldChange}
               />
             )}
@@ -4963,6 +4994,7 @@ export function VtkResultViewer({
                 triggerClassName="h-9 w-[112px] shrink-0 rounded-[var(--pfm-radius-control,8px)] text-xs"
                 inputClassName="h-9"
                 compact
+                mobileDialog
                 onFieldChange={handleViewerFieldChange}
               />
             )}
@@ -4983,6 +5015,7 @@ export function VtkResultViewer({
 
             {mobileDisclosure}
 
+            {renderAdvancedControls(<>
             <div
               id={controlIds.settings}
               className={cn(
@@ -4990,6 +5023,12 @@ export function VtkResultViewer({
                 advancedControlClassName,
               )}
             >
+              {isMobilePresentation ? <MobileViewerChoice
+                label={t('simulation2.vtk.renderMode')} icon={<Box aria-hidden="true" />}
+                value={selectedRenderMode}
+                options={VTK_RENDER_MODE_OPTIONS.map(option => ({ value: option.value, label: t(option.labelKey) }))}
+                onValueChange={value => setSelectedRenderMode(value as VtkRenderMode)}
+              /> : (
               <Select
                 name="renderMode"
                 value={selectedRenderMode}
@@ -5014,6 +5053,7 @@ export function VtkResultViewer({
                   ))}
                 </SelectContent>
               </Select>
+              )}
 
               <label
                 htmlFor={`${formControlIdPrefix}-background-color`}
@@ -5084,6 +5124,7 @@ export function VtkResultViewer({
                 onClick={handleDownloadPng}
               />
             </div>
+            </>)}
             </div>
 
             <div
@@ -5105,6 +5146,7 @@ export function VtkResultViewer({
                 />
               )}
               <span
+                data-vtk-mobile-timestep-status="true"
                 className={cn('min-w-0 flex-1 items-center whitespace-nowrap px-2 font-mono text-sm font-medium tabular-nums text-[var(--pfm-text,#132238)]', isMobilePresentation ? 'flex' : 'hidden')}
                 aria-label={t('simulation2.viewerControl.timestep')}
               >
@@ -5118,6 +5160,7 @@ export function VtkResultViewer({
               </span>
               <div
                 id={controlIds.directTimestep}
+                data-vtk-direct-timestep="true"
                 className="flex shrink-0 items-center gap-1"
               >
                 <Input
@@ -5177,6 +5220,11 @@ export function VtkResultViewer({
           </>
         )}
       </VtkViewerToolbar>
+      {isMobilePresentation && timestepInputError && (
+        <p id={`${formControlIdPrefix}-timestep-input-error`} role="alert" className="px-2 text-xs text-destructive">
+          {timestepInputError}
+        </p>
+      )}
     </>
   ) : null;
 
@@ -6203,30 +6251,35 @@ export function VtkResultViewer({
                 bottom: t('simulation2.vtk.scalarBarResizeBottom'),
               }}
               instructions={t('simulation2.vtk.scalarBarInteractionInstructions')}
-              textSettings={scalarBarTextSettings}
+              fixedHorizontal={!!isMobilePresentation}
+              textSettings={isMobilePresentation ? mobileScalarBarTextSettings : scalarBarTextSettings}
               onLayoutChange={setScalarBarLayout}
-              onTextSettingsChange={setScalarBarTextSettings}
+              onTextSettingsChange={isMobilePresentation ? setMobileScalarBarTextSettings : setScalarBarTextSettings}
             />
           )}
           {cameraAxes.length > 0 && (
             <CameraAxisOverlay
               axes={cameraAxes}
+              compact={!!isMobilePresentation}
               physicalTimeLabel={renderedModel
-                ? `${t('simulation2.vtk.statusPhysicalTime')} ${formatPhysicalTimeLabel(renderedModel.physicalTime)}`
+                ? isMobilePresentation
+                  ? formatPhysicalTimeLabel(renderedModel.physicalTime, true)
+                  : `${t('simulation2.vtk.statusPhysicalTime')} ${formatPhysicalTimeLabel(renderedModel.physicalTime)}`
                 : null}
               physicalTimeTitle={renderedModel
                 ? formatPhysicalTimeTitle(renderedModel.physicalTime)
                 : null}
             />
           )}
-          {isMobilePresentation === false && (
-            <div className={cn('absolute right-2 top-2 z-20 flex flex-col items-end gap-2', !isViewerUiVisible && 'hidden')}>
+          {isMobilePresentation !== undefined && (
+            <div className={cn('absolute z-20 flex flex-col items-end gap-2', isMobilePresentation ? 'right-1 top-1' : 'right-2 top-2', !isViewerUiVisible && 'hidden')}>
               <CameraMouseInteractionControls
+                compact={!!isMobilePresentation}
                 lock2dView={lock2dView}
                 mode={mouseInteractionMode}
                 onModeChange={handleMouseInteractionModeChange}
               />
-              {showAnalysisShortcuts && <AnalysisShortcuts controller={analysis} expanded={areAnalysisShortcutsExpanded} onExpandedChange={setAreAnalysisShortcutsExpanded} />}
+              {isMobilePresentation === false && showAnalysisShortcuts && <AnalysisShortcuts controller={analysis} expanded={areAnalysisShortcutsExpanded} onExpandedChange={setAreAnalysisShortcutsExpanded} />}
             </div>
           )}
           <VtkTimestepLoadingOverlay

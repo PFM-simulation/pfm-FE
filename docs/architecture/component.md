@@ -12,6 +12,10 @@
 
 ## 분리 원칙
 
+Introduction 영상은 `Section4_Demo`(목록)와 `DemoVideoCard`(native 자동 반복 재생 표현)로 분리한다.
+스크롤 연동 hook이나 페이지 잠금을 사용하지 않는다. 간격은 `Section4_Demo.module.css`에서
+Desktop/Mobile 모두 50dvh로 지정한다. [영상 동작](public-motion.md#introduction-시뮬레이션-영상의-자동-반복-재생).
+
 | 단위 | 책임 | 입력/출력 | 포함하면 안 되는 것 |
 | --- | --- | --- | --- |
 | App Router page | URL params/search params 해석, guard와 page component 조립 | route params → props | 비즈니스 validation, raw fetch |
@@ -110,7 +114,7 @@ Desktop·portrait tablet의 기존 3열, 링크 목적지, 연락처 내용과 I
 (기본 2개, 768px 이상 3개, 1280px 이상 6개)에 맞춘 카드 폭과 간격을 유지하고,
 표시할 직분이 적거나 마지막 행이 덜 찬 경우에도 Desktop/Mobile 모두 가운데 배치한다.
 
-- `components/pages/public/**`: route 단위 공개 화면, `HomePublicationPopup`의 데스크톱 전용 활성 논문 popup 수평 목록·팝업별 오늘 하루 숨김 lifecycle과 `ProfessorProfile`/`EmeritusProfessorProfile` 교수 profile 표현
+- `components/pages/public/**`: 공개 화면, `HomePublicationPopup`의 Desktop floating/Mobile top card, `useHomePublicationPopup`의 query·carousel·숨김 lifecycle, `useResearchPopupDrag`의 위치 보정과 교수 profile 표현. [Home 연구 카드](home-research-card.md).
 - `components/public-site/**`: carousel, research template, member modal과 `peopleCategories.ts`처럼 여러 공개 화면에서 재사용하는 표현·People category mapping
 - `components/pages/board/**`: CMS notice/gallery 목록·상세·편집과 edit guard
 - `components/pages/cms/**`: CMS page/record/asset 편집 전용 UI. `EditPopupPage`는 desktop에서 PDF 선택·첫 페이지 생성 상태를 소유하되 PDF 파싱/렌더는 `lib/pdfFirstPageImage.ts`, CMS write는 `lib/api/cms.ts`에 위임한다. `FacultyProfileEditor`와 `EmeritusFacultyProfileEditor`가 교수·명예교수 field 경계를 분리하고, `EditEmeritusProfessorPage`가 명예교수 한 명의 등록·수정을 조립한다. `useCmsAssetDelete`는 asset 삭제 target, 동기 lock, mutation과 cache 정리를 소유
@@ -396,7 +400,7 @@ Profile 분석 도구는 별도의 line mode toggle을 두지 않고 Profile tab
 | `AA_PFM_input.TXT` preview | `lib/api/simulations.ts`, `simulationParameterMappers.ts`, `InputFileCodeViewer.tsx`, `InputFileSyntaxHighlight.tsx` | canonical `inputName`과 exact runtime 철자를 포함한 parameter 및 실행 옵션을 renderer request로 변환하고, 응답 text의 원문·개행·공백을 보존한 채 accessibility tree와 복사 action에 포함되지 않는 줄 번호 및 구분선·주석·parameter·값 구문 강조를 sidebar·대형 modal에 표시. 복사·다운로드는 표시 metadata를 제외한 server 원문만 사용 |
 | Simulation/Job event + canonical HTTP snapshot | `resourceEvents.ts`, `jobMonitor.ts`, `workflowMappers.ts` | 복수 Job snapshot과 선택 Job의 status/current step/error hint |
 | CMS content DTO | public/board page boundary | resource-specific display record |
-| CMS `popups` record | `lib/cmsPublicationPopups.ts` | 1024px 이상 홈에서 사용할 title, first-page image URL, 검증된 HTTP(S) link의 정렬된 `PublicationPopupViewModel[]` |
+| CMS `popups` record | `lib/cmsPublicationPopups.ts` | 모든 viewport에서 쓸 활성 popup View Model; 기존 image/link를 유지하고 exact publication match의 journal/year/plain-text summary만 선택적으로 보완 |
 | `professor`/`emeritus` CMS page | People page boundary | 단일 profile 또는 경력을 제외한 ordered profile list view model |
 | `members.position`, `alumni.degree` | People category mapper | 현재 언어의 group/filter/badge label |
 | TDB capabilities | `lib/api/phaseCalculator.ts` | calculator database definition |
@@ -487,3 +491,9 @@ Workbench에서는 `VisualizationContextPanel`이 선택 Job ID로 그래프 진
 파일 선택은 `SidebarDownloadDialog`의 Radix checkbox dropdown과 전체 선택/해제로 표현한다. `useSidebarDownload`가 복수 선택과 rangeKey별 범위 view model을 만들고 `downloadSelection.ts`가 순차 준비와 단일 ZIP 게시를 담당한다. 공통 `DropdownMenuContent`의 optional `container` prop으로 fullscreen viewer 안에서도 메뉴를 표시한다. 생략하면 기존 body portal을 사용한다.
 
 `SidebarDownloadDialog`는 파일·범위·진행/오류 표현만 담당한다. `useSidebarDownload`는 owner별 작업 수명과 선택을, `integratedDataSource`는 PFM snapshot 목록/다운로드를, `vtkDataSources`는 cache/분석 Worker를 조합한다. `VtkResultViewer`는 현재 field·카드·프로파일·ROI·표시 설정을 전달하고 `ResultWorkspace`는 공개 Job ID를 전달한다. Result가 아직 없으면 `VisualizationContextPanel`의 `IntegratedDataDownloadButton`이 같은 흐름에 Job만 연결한다. 기존 카드 CSV/JSON과 Export PNG 진입점은 콜백으로 범위 창을 연다. [파일 형식과 책임](sidebar-download-plan.md).
+
+`MobileViewerChoice`는 모바일 실행 도구의 선택 모달과 포커스/열림 상태만 소유한다. 필드 검증·렌더링 모드·분할 가능 여부는 기존 호출부가 소유한다. Desktop Select 계약은 유지한다.
+
+모바일 컬러바 배치/눈금 계산은 `vtkColorMaps.ts`, native 제목·눈금 배치는 `vtkScalarBarLayout.ts`가 소유한다. `VtkScalarBarInteractionOverlay`는 모바일 하단 고정 컬러바의 설정 접근과 Desktop 이동/크기 조절을 구분한다.
+
+카메라 모드 버튼은 `VtkResultViewer`가 표시하고 `vtkMobileGestureController`가 선택 모드를 한 손가락/펜의 pan·spin modifier로 전달한다. 2D 잠금과 멀티터치 lifecycle은 기존 controller 경계에서 유지한다.

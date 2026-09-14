@@ -1,0 +1,170 @@
+/* Same esbuild/Playwright/Tailwind harness as responsive-workbench; production UI and CMS adapter. */
+const { build } = require('esbuild');
+const { chromium } = require('playwright');
+const { createServer } = require('node:http');
+const { readFileSync, mkdirSync, writeFileSync } = require('node:fs');
+const postcss = require('postcss');
+const tailwindcss = require('tailwindcss');
+const assert = require('node:assert/strict');
+
+(async () => {
+  const surface = await build({ bundle: true, write: false, platform: 'browser', jsx: 'automatic', outdir: '/virtual',
+    entryPoints: ['tests/fixtures/HomeResearchSurface.tsx'], loader: { '.module.css': 'local-css' },
+    define: { 'process.env.NODE_ENV': '"production"', 'process.env': '{}' },
+    plugins: [{ name: 'local-navigation', setup(builder) {
+      builder.onResolve({ filter: /^next\/navigation$/ }, () => ({ path: 'navigation', namespace: 'fixture' }));
+      builder.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: 'export const usePathname = () => "/";' }));
+    } }],
+  });
+  const utility = await postcss([tailwindcss({ config: './tailwind.config.ts', content: ['./components/**/*.{ts,tsx}'] })])
+    .process(readFileSync('app/globals.css', 'utf8').replace(/^@import.*$/gm, '').replace(/@font-face\s*\{[^}]*\}/g, ''), { from: undefined });
+  const css = utility.css + surface.outputFiles.find(file => file.path.endsWith('.css')).text;
+  const js = surface.outputFiles.find(file => file.path.endsWith('.js')).text;
+  const thumbnail = `<svg xmlns="http://www.w3.org/2000/svg" width="170" height="230"><rect width="170" height="230" fill="white"/><rect x="14" y="14" width="142" height="8" fill="#244f87"/><text x="14" y="39" font-size="10" fill="#203551">RESEARCH ARTICLE</text><text x="14" y="53" font-size="6">Computational materials science</text>${Array.from({ length: 9 }, (_, index) => `<rect x="14" y="${65 + index * 5}" width="${index % 2 ? 130 : 142}" height="2" fill="#a2aab5"/>`).join('')}<rect x="14" y="116" width="142" height="56" fill="#eef3fa"/><path d="M20 165 Q50 110 75 150 T150 128" fill="none" stroke="#3d709e" stroke-width="3"/>${Array.from({ length: 6 }, (_, index) => `<rect x="14" y="${185 + index * 5}" width="142" height="2" fill="#a2aab5"/>`).join('')}</svg>`;
+  let mode = 'normal';
+  const requests = [];
+  const papers = [1, 2, 3].map(id => ({ resource: 'popups', id, createdAt: `2026-09-${10 + id}T00:00:00+09:00`, updatedAt: `revision-${id}`,
+    data: { title: id === 3 ? 'Multiscale phase-field modeling of ferroelectric domain evolution in hafnium zirconium oxide thin films under coupled electrochemical and mechanical loading' : `Research paper ${id}`,
+      image_asset_id: id, link_url: `https://example.org/paper-${id}`, is_active: true } }));
+  const server = createServer((request, response) => {
+    const url = new URL(request.url, 'http://localhost');
+    if (url.pathname === '/app.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(js); }
+    else if (/\/assets\/\d+\/content/.test(url.pathname)) { response.setHeader('Content-Type', 'image/svg+xml'); response.end(thumbnail); }
+    else if (url.pathname === '/api/v1/cms/popups' || url.pathname === '/api/v1/cms/publications') {
+      requests.push(url.pathname + url.search);
+      if ((mode === 'popup-error' && url.pathname.endsWith('/popups')) || (mode === 'metadata-error' && url.pathname.endsWith('/publications'))) {
+        response.writeHead(500, { 'Content-Type': 'application/json' });
+        response.end(JSON.stringify({ error: { code: 'INTERNAL_SERVER_ERROR', message: 'Fixture failure' } })); return;
+      }
+      let items = mode === 'empty' ? [] : papers;
+      if (url.pathname.endsWith('/publications')) {
+        items = mode === 'metadata-error' ? [] : papers.map(paper => ({ ...paper, resource: 'publications', data: {
+          title: paper.data.title, doi_link: paper.data.link_url, journal: 'Acta Materialia', year: 2026,
+          abstract: '<p>A computational study of coupled microstructure evolution, connecting phase-field simulations with materials design across multiple length scales.</p>',
+        } }));
+      } else if (mode === 'single') items = [papers[2]];
+      else if (mode === 'new') items = [...papers, { ...papers[0], id: 4, createdAt: '2026-09-14', data: { ...papers[0].data, title: 'Newly registered paper' } }];
+      else if (mode === 'revised') items = papers.map(paper => paper.id === 3 ? { ...paper, updatedAt: 'revision-new' } : paper);
+      response.setHeader('Content-Type', 'application/json');
+      response.end(JSON.stringify({ items, page: Number(url.searchParams.get('page') || 1), size: Number(url.searchParams.get('size') || 100), total: items.length }));
+    } else response.end(`<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>${css}</style><div id="root"></div><script src="/app.js"></script></html>`);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const browser = await chromium.launch({ headless: true });
+  const artifacts = 'test-results/home-research'; mkdirSync(artifacts, { recursive: true });
+  const results = [];
+  const base = `http://127.0.0.1:${server.address().port}`;
+  async function fit(page) {
+    const box = await page.getByRole('dialog').boundingBox();
+    const { width, height } = page.viewportSize();
+    assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= width + 1 && box.y + box.height <= height + 1, JSON.stringify(box));
+    assert.equal(await page.getByRole('dialog').evaluate(element => element.scrollWidth > element.clientWidth), false);
+    return box;
+  }
+  async function dragHeader(page, x, y) {
+    const box = await page.getByRole('dialog').locator('header').boundingBox();
+    await page.mouse.move(box.x + 90, box.y + 20); await page.mouse.down();
+    await page.mouse.move(x, y, { steps: 6 }); await page.mouse.up();
+  }
+  try {
+    for (const [width, height] of [[1920,1080], [1440,900], [1366,768], [1280,720], [1024,600], [320,568], [360,640], [390,844], [430,932], [768,1024], [844,390]]) {
+      const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 1024 });
+      const page = await context.newPage(); page.setDefaultTimeout(10000);
+      const errors = []; page.on('pageerror', error => errors.push(error.message));
+      await page.route('https://example.org/**', route => route.fulfill({ body: '<h1>Paper destination</h1>', contentType: 'text/html' }));
+      mode = 'normal';
+      await page.goto(base); await page.getByText('Acta Materialia · 2026').waitFor();
+      const dialog = page.getByRole('dialog');
+      assert.equal(await dialog.count(), 1);
+      assert.equal(await dialog.getAttribute('data-research-layout'), width >= 1024 ? 'desktop' : 'mobile');
+      const initial = await fit(page);
+      const thumbnail = await dialog.locator('img').boundingBox();
+      const title = await dialog.locator('h3').boundingBox();
+      if (width >= 1024) {
+        assert.equal(initial.width, 460); assert.equal(initial.height, Math.min(540, height - 104));
+        assert.ok(initial.y >= 60); assert.ok(thumbnail.x < title.x);
+      }
+      else {
+        assert.ok(Math.abs(initial.x - 12) < 1 && Math.abs(initial.width - (width - 24)) < 1);
+        assert.equal(initial.y, 72, 'mobile starts below the site header');
+        assert.ok(thumbnail.x > title.x, 'mobile thumbnail uses its own trailing column');
+        assert.ok(initial.height <= 440);
+        for (const control of await dialog.locator('button, select').all()) assert.ok((await control.boundingBox()).height >= 44);
+      }
+      await page.screenshot({ path: `${artifacts}/${width}-${height}-ko.png` });
+      await page.getByRole('button', { name: '다음 논문', exact: true }).click();
+      assert.equal(await dialog.locator('h3').innerText(), 'Research paper 2');
+      await page.getByRole('button', { name: '이전 논문', exact: true }).click();
+      assert.ok((await dialog.locator('h3').innerText()).startsWith('Multiscale'));
+      const link = page.getByRole('link', { name: '논문 자세히 보기', exact: true });
+      assert.equal(await link.getAttribute('href'), 'https://example.org/paper-3');
+      const popupPromise = page.waitForEvent('popup'); await link.click(); const tab = await popupPromise;
+      await tab.waitForLoadState(); assert.equal(tab.url(), 'https://example.org/paper-3'); await tab.close();
+      await page.keyboard.press('Tab'); await link.focus(); assert.ok(await link.evaluate(element => element.matches(':focus-visible')));
+      if (width >= 1024) {
+        await dragHeader(page, width + 200, height + 200); await fit(page);
+        const moved = await fit(page); assert.ok(moved.x > initial.x);
+        await page.reload(); await dialog.waitFor();
+        assert.ok(Math.abs((await fit(page)).x - moved.x) < 1, 'position restored');
+        await page.setViewportSize({ width: 1024, height: 600 }); await page.waitForTimeout(100); await fit(page);
+        await dragHeader(page, -200, -200); assert.ok((await fit(page)).x >= 12);
+        await page.setViewportSize({ width, height });
+      } else {
+        await dragHeader(page, 180, 100); const unchanged = await fit(page);
+        assert.equal(unchanged.x, initial.x); assert.equal(unchanged.y, initial.y);
+        assert.equal(await page.evaluate(() => localStorage.getItem('pfm-home-publication-popup-position-v1')), null);
+      }
+      await page.getByRole('combobox', { name: '숨김 기간 선택' }).selectOption('1');
+      await dialog.waitFor({ state: 'detached' }); await page.reload(); await page.waitForTimeout(250); assert.equal(await dialog.count(), 0);
+      await page.evaluate(() => localStorage.removeItem('pfm-home-publication-popup-dismissals-v3')); await page.reload(); await dialog.waitFor();
+      await page.getByRole('combobox', { name: '숨김 기간 선택' }).selectOption('7'); await dialog.waitFor({ state: 'detached' });
+      await page.reload(); await page.waitForTimeout(250); assert.equal(await dialog.count(), 0);
+      mode = 'new'; await page.reload(); await dialog.waitFor(); assert.equal(await dialog.locator('h3').innerText(), 'Newly registered paper');
+      mode = 'revised'; await page.reload(); await dialog.waitFor(); assert.ok((await dialog.locator('h3').innerText()).startsWith('Multiscale'));
+      await page.getByRole('button', { name: '논문 팝업 닫기', exact: true }).click(); await dialog.waitFor({ state: 'detached' });
+      await page.reload(); await dialog.waitFor();
+      await page.getByRole('button', { name: '닫기', exact: true }).click(); await dialog.waitFor({ state: 'detached' });
+      await page.reload(); await dialog.waitFor();
+      await page.getByRole('button', { name: '한국어 / English' }).click();
+      await page.getByText('New research from CMSL', { exact: true }).waitFor(); await fit(page);
+      await page.screenshot({ path: `${artifacts}/${width}-${height}-en.png` });
+      await page.getByRole('button', { name: 'Close publication popup' }).focus(); await page.keyboard.press('Escape'); await dialog.waitFor({ state: 'detached' });
+      assert.deepEqual(errors, []); results.push({ width, height, passed: true }); console.log('PASS', width, height);
+      await context.close();
+    }
+    // Failure, persistence compatibility, expiry, and breakpoint transitions use real hooks as well.
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const dialog = page.getByRole('dialog');
+    mode = 'empty'; await page.goto(base); await page.waitForTimeout(300); assert.equal(await dialog.count(), 0);
+    mode = 'popup-error'; await page.reload(); await page.waitForTimeout(300); assert.equal(await dialog.count(), 0);
+    mode = 'metadata-error'; await page.reload(); await dialog.waitFor();
+    assert.equal(await page.getByText('Acta Materialia · 2026').count(), 0); await fit(page);
+    mode = 'single'; await page.reload(); await dialog.waitFor();
+    assert.equal(await page.getByRole('button', { name: '다음 논문' }).count(), 0);
+    await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(100); await fit(page);
+    assert.equal(await dialog.getAttribute('data-research-layout'), 'desktop');
+    await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(100); await fit(page);
+    assert.equal(await dialog.getAttribute('data-research-layout'), 'mobile');
+    mode = 'normal';
+    await page.evaluate(() => {
+      const now = new Date(); const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      localStorage.setItem('pfm-home-publication-popup-dismissals-v2', JSON.stringify({ version: 2, popupIds: [3], dismissedLocalDate: localDate }));
+    });
+    await page.reload(); await dialog.waitFor(); assert.equal(await dialog.locator('h3').innerText(), 'Research paper 2');
+    await page.evaluate(() => {
+      localStorage.clear(); localStorage.setItem('pfm-home-publication-popup-dismissals-v3', JSON.stringify({ version: 3,
+        entries: [1, 2, 3].map(id => ({ id, revision: `revision-${id}`, expiresAt: Date.now() + 1200 })) }));
+    });
+    await page.reload(); await page.waitForTimeout(300); assert.equal(await dialog.count(), 0);
+    await dialog.waitFor({ timeout: 3000 });
+    await page.evaluate(() => {
+      localStorage.clear(); Storage.prototype.setItem = () => { throw new Error('Storage blocked'); };
+    });
+    await page.getByRole('combobox', { name: '숨김 기간 선택' }).selectOption('7'); await dialog.waitFor({ state: 'detached' });
+    await page.evaluate(() => window.dispatchEvent(new Event('focus'))); await page.waitForTimeout(100); assert.equal(await dialog.count(), 0);
+    await page.close();
+    results.push({ edgeCases: 'empty, query error, metadata error, single, breakpoint transition, legacy, expiry, blocked storage', passed: true });
+    assert.ok(requests.some(request => request.startsWith('/api/v1/cms/popups?') && request.includes('active=true')));
+    writeFileSync(`${artifacts}/results.json`, JSON.stringify(results, null, 2));
+  } finally { await browser.close(); server.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

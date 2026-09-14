@@ -61,6 +61,7 @@ const EDGES = Object.keys(EDGE_CLASS_NAMES) as VtkColorLegendEdge[];
 const CORNERS = Object.keys(CORNER_CLASS_NAMES) as VtkColorLegendCorner[];
 
 export interface VtkScalarBarInteractionOverlayProps {
+  fixedHorizontal?: boolean;
   automaticTextColor: string;
   descriptionId: string;
   fieldName: string;
@@ -74,6 +75,7 @@ export interface VtkScalarBarInteractionOverlayProps {
 }
 
 export function VtkScalarBarInteractionOverlay({
+  fixedHorizontal = false,
   automaticTextColor,
   descriptionId,
   fieldName,
@@ -186,15 +188,17 @@ export function VtkScalarBarInteractionOverlay({
     <div ref={boundsRef} className="pointer-events-none absolute inset-0 z-20">
       <div
         role="group"
-        tabIndex={0}
+        tabIndex={fixedHorizontal ? undefined : 0}
         aria-label={`${fieldName}: ${moveLabel}`}
         aria-describedby={descriptionId}
         title={moveLabel}
         data-vtk-scalar-bar-frame="true"
         data-vtk-scalar-bar-field={fieldName}
+        data-vtk-scalar-bar-orientation={fixedHorizontal ? 'horizontal' : 'vertical'}
         data-vtk-scalar-bar-action="move"
         className={cn(
-          'group pointer-events-auto absolute cursor-move touch-none select-none rounded-sm border',
+          'group pointer-events-auto absolute select-none rounded-sm border',
+          !fixedHorizontal && 'cursor-move touch-none',
           'border-transparent transition-colors hover:border-[var(--pfm-border-strong,#c3cfdd)]',
           'focus-visible:outline-none focus-visible:ring-2',
           'focus-visible:ring-[var(--pfm-focus-ring-color,#07539a)] focus-visible:ring-offset-1',
@@ -206,13 +210,13 @@ export function VtkScalarBarInteractionOverlay({
           width: `${layout.width * 100}%`,
           height: `${layout.height * 100}%`,
         }}
-        onKeyDown={handleMoveKeyDown}
-        onPointerDown={event => beginPointerInteraction(event, 'move')}
+        onKeyDown={fixedHorizontal ? undefined : handleMoveKeyDown}
+        onPointerDown={fixedHorizontal ? undefined : event => beginPointerInteraction(event, 'move')}
         onPointerMove={handlePointerMove}
         onPointerUp={finishPointerInteraction}
         onPointerCancel={finishPointerInteraction}
       >
-        {EDGES.map(edge => (
+        {!fixedHorizontal && EDGES.map(edge => (
           <div
             key={edge}
             role="separator"
@@ -231,7 +235,7 @@ export function VtkScalarBarInteractionOverlay({
             onPointerDown={event => beginPointerInteraction(event, edge)}
           />
         ))}
-        {CORNERS.map(corner => (
+        {!fixedHorizontal && CORNERS.map(corner => (
           <div
             key={corner}
             aria-hidden="true"

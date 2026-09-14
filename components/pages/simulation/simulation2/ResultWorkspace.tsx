@@ -6,6 +6,8 @@ import { Columns2, Grid2X2, Square } from 'lucide-react';
 
 import { ResultExplorerPanel } from '@/components/simulation/results/ResultExplorerPanel';
 import { VtkPlaybackDialog } from '@/components/simulation/viewer/VtkPlaybackDialog';
+import { MobileViewerChoice } from '@/components/simulation/viewer/MobileViewerChoice';
+import { useMobileWorkbenchPresentation } from '@/components/simulation/workbench/useMobileWorkbenchPresentation';
 import { VtkResultViewer } from '@/components/simulation/viewer/VtkResultViewer';
 import type { VtkGridConfiguration } from '@/components/simulation/viewer/vtkGridPlaceholder';
 import type { VtkCacheStrategy } from '@/components/simulation/viewer/vtkCachePreferences';
@@ -121,6 +123,16 @@ function VisualizationSplitModeToolbarSelect({
   const selectedOption = VISUALIZATION_SPLIT_MODE_OPTIONS.find(option => option.value === mode)
     ?? VISUALIZATION_SPLIT_MODE_OPTIONS[0];
   const SelectedIcon = SPLIT_MODE_ICONS[selectedOption.value];
+  const isMobile = useMobileWorkbenchPresentation();
+
+  if (isMobile) {
+    return <MobileViewerChoice label={t('simulation2.context.splitMode')} icon={<SelectedIcon aria-hidden="true" />}
+      value={mode} options={VISUALIZATION_SPLIT_MODE_OPTIONS.map(option => ({
+        value: option.value,
+        label: capabilities[option.value] ? t(option.labelKey) : `${t(option.labelKey)} · ${t('simulation2.context.splitUnavailable')}`,
+        disabled: !capabilities[option.value],
+      }))} onValueChange={value => onModeChange(value as VisualizationSplitMode)} />;
+  }
 
   return (
     <Select

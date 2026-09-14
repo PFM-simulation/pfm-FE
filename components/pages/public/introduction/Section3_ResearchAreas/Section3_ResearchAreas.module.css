@@ -7,3 +7,10 @@
   height: 600px;
   position: relative;
 }
+
+@media (max-width: 767px) {
+  .menuFrame {
+    height: 50vh;
+    height: 50dvh;
+  }
+}

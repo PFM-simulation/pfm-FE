@@ -14,6 +14,11 @@ Header/Footer의 기존 route별 표시 조건은 각 컴포넌트가 계속 소
 
 ## 위치별 효과
 
+Home의 hero 배경 영역은 Desktop과 Mobile(가로모드 포함) 모두 `100dvh` 높이로 표시한다.
+동적 viewport 단위를 지원하지 않는 브라우저에서는 `100vh`를 사용한다. 기존 60px 헤더 spacer
+아래에서 hero 자체가 화면 높이를 차지하며, 첫 화면 하단에 다음 섹션이 드러나지 않는다.
+배경 영상과 poster는 `object-cover`로 영역을 채우므로 화면 비율에 따라 가장자리가 잘릴 수 있다.
+
 | 위치 / 소유 파일 | 트리거와 효과 | Desktop | Mobile |
 | --- | --- | --- | --- |
 | `components/public-site/PublicPageTransition.tsx` | 공개 페이지로 이동하면 새 본문 opacity 0.65 → 1. 기존 main/페이지를 애니메이션 목적으로 remount하지 않음 | 220ms | 160ms |
@@ -30,6 +35,25 @@ Header/Footer의 기존 route별 표시 조건은 각 컴포넌트가 계속 소
 연구 성과, 연구 소개 template, 문의, 뉴스·갤러리 목록이다. 새로 전체 카드에 반복 효과를 씌우지 않는다.
 
 ## 접근성 및 안정성
+
+### Introduction 시뮬레이션 영상의 자동 반복 재생
+
+`Section4_Demo`는 목록을 조립하고 `DemoVideoCard`는 제목과 native video를 표시한다.
+Desktop/Mobile 모두 `autoPlay loop muted playsInline controls`로 음소거 자동 반복 재생한다.
+영상 metadata 로드 시 `defaultPlaybackRate`와 `playbackRate`를 2로 설정하여 기본 2배속으로 재생한다.
+스크롤 진행률 매핑, 중앙 진입 감지, pin/spacer, 페이지 스크롤 잠금은 사용하지 않는다.
+재생 중에도 사용자는 자유롭게 스크롤하며 native controls로 영상을 일시정지할 수 있다.
+브라우저가 자동 재생을 제한하면 같은 controls에서 수동 재생한다.
+
+카드는 일반 문서 흐름에서 `50dvh` (`50vh` fallback) 간격으로 배치한다. 한 카드가 화면 중앙에
+있을 때 앞뒤 카드가 보이지 않도록 Desktop/Mobile에 같은 기준을 적용한다. 영상은 최대 1100px
+폭과 가시 높이 제한 안에서 `object-fit: contain`으로 표시한다. CMS `demo.items[].title/videoUrl`
+계약은 변경하지 않는다. 스크롤 연동 안내 문구는 기본 소개 문구에서 제거한다.
+
+`tests/browser/introduction-demo.cjs`는 실제 Lenis와 로컬 MP4를 사용해 1920×1080, 1440×900,
+1280×720, 1024×600, 360×640, 390×844, 430×932, 844×390의 자동 재생·반복·수동 일시정지,
+재생 중 스크롤, 중앙 카드 외 앞뒤 카드 비노출, unmount를 검증한다. 결과와 스크린샷은
+`test-results/introduction-demo/`에 저장한다. 물리 iOS/Safari 검증은 별도다.
 
 - OS `prefers-reduced-motion: reduce`와 기존 UI 설정 `motion=reduced|off`를 존중한다.
   새 JS 효과를 실행하지 않고, 이미 실행 중인 효과는 설정 변경 시 취소한다.

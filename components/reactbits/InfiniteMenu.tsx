@@ -1138,6 +1138,7 @@ const InfiniteMenu: FC<InfiniteMenuProps> = ({ items = [] }) => {
               top-[25%] left-[5%] z-20
               /* 화면의 40% 너비 제한 */
               w-full max-w-[45%] md:max-w-[40%]
+              max-md:top-6 max-md:max-w-[90%]
               flex flex-col items-start justify-start
               /* pointer-events-none을 제거해야 내부 버튼 클릭 가능 */
               pointer-events-none 
@@ -1155,13 +1156,13 @@ const InfiniteMenu: FC<InfiniteMenuProps> = ({ items = [] }) => {
           >
             {/* 1. 타이틀 */}
             <h2 
-              className="font-black text-white tracking-tighter leading-[0.95] text-4xl md:text-5xl lg:text-6xl mb-8 drop-shadow-2xl"
+              className="font-black text-white tracking-tighter leading-[0.95] text-4xl md:text-5xl lg:text-6xl mb-8 drop-shadow-2xl max-md:text-2xl max-md:leading-tight max-md:mb-3"
               style={{ textShadow: '0 4px 30px rgba(0,0,0,0.8)' }}
             >
               {activeItem.title}
             </h2>
 
-            <div className="w-12 h-1 bg-cyan-500 mb-4" />
+            <div className="hidden md:block w-12 h-1 bg-cyan-500 mb-4" />
             
             {/* 2. 텍스트 박스 (버튼 포함) */}
             <div 
@@ -1177,12 +1178,14 @@ const InfiniteMenu: FC<InfiniteMenuProps> = ({ items = [] }) => {
                 shadow-2xl
                 /* 중요: 박스 내부는 클릭 가능해야 함 */
                 pointer-events-auto
+                max-md:bg-transparent max-md:backdrop-blur-none max-md:border-0
+                max-md:p-0 max-md:shadow-none max-md:pointer-events-none
               `}
             >
 
 
               {/* 설명 텍스트 */}
-              <div className="text-gray-200 text-lg md:text-xl leading-relaxed font-medium mb-6">
+              <div className="hidden md:block text-gray-200 text-lg md:text-xl leading-relaxed font-medium mb-6">
                 {activeItem.description}
               </div>
 
@@ -1200,6 +1203,8 @@ const InfiniteMenu: FC<InfiniteMenuProps> = ({ items = [] }) => {
                       hover:text-cyan-400 transition-colors
                       cursor-pointer
                       no-underline
+                      max-md:pointer-events-auto max-md:min-h-11 max-md:px-4
+                      max-md:rounded-md max-md:bg-zinc-950/80 max-md:border max-md:border-white/20
                     "
                     // 드래그 씹힘 방지
                     onPointerDown={(e) => e.stopPropagation()} 

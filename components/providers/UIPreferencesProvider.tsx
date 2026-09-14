@@ -21,6 +21,7 @@ export function UIPreferencesProvider({ children }: { children: ReactNode }) {
   const preferences = controller.settings.uiPreferences;
   const [viewport, setViewport] = useState(INITIAL_VIEWPORT);
   const [systemDark, setSystemDark] = useState(false);
+  const mobileLayout = ['small-mobile', 'mobile', 'large-mobile'].includes(getResponsiveLayout(viewport.width, viewport.availableHeight));
   const effectiveScale = getEffectiveUIScale(preferences, viewport);
 
   // Apply before paint so leaving the IDE never carries its dark theme onto public pages.
@@ -79,11 +80,11 @@ export function UIPreferencesProvider({ children }: { children: ReactNode }) {
     root.dataset.uiPreferences = 'true';
     root.dataset.uiAccent = preferences.accent;
     root.dataset.uiMotion = preferences.motion;
-    root.dataset.uiTooltips = String(preferences.tooltipsEnabled);
+    root.dataset.uiTooltips = String(preferences.tooltipsEnabled && !mobileLayout);
     root.dataset.uiContrast = String(preferences.highContrast);
     root.dataset.uiFocus = String(preferences.enhancedFocus);
-    root.dataset.uiLabels = String(preferences.forceLabels || preferences.sidebarLabels);
-    root.dataset.uiForceLabels = String(preferences.forceLabels);
+    root.dataset.uiLabels = String(!mobileLayout && (preferences.forceLabels || preferences.sidebarLabels));
+    root.dataset.uiForceLabels = String(preferences.forceLabels && !mobileLayout);
     root.dataset.uiHeaderCompact = String(preferences.headerCompact);
     root.dataset.uiBounds = String(preferences.layoutBounds);
     root.dataset.uiLargeControls = String(preferences.largeControls);
@@ -103,7 +104,7 @@ export function UIPreferencesProvider({ children }: { children: ReactNode }) {
       });
       window.dispatchEvent(new Event('pfm-ui-tokens-changed'));
     };
-  }, [isSimulationPage, controller.isReady, preferences, viewport]);
+  }, [isSimulationPage, controller.isReady, preferences, viewport, mobileLayout]);
 
   useEffect(() => {
     if (!isSimulationPage || !controller.isReady || !preferences.ctrlWheelZoom) return;
@@ -126,7 +127,7 @@ export function UIPreferencesProvider({ children }: { children: ReactNode }) {
     <WorkbenchSettingsContext.Provider value={isSimulationPage ? controller : null}>
       <MotionConfig reducedMotion={!isSimulationPage || preferences.motion === 'normal' ? 'user' : 'always'}>
         {children}
-        {isSimulationPage && <GlobalUITooltip enabled={preferences.tooltipsEnabled} delay={preferences.tooltipDelay} />}
+        {isSimulationPage && <GlobalUITooltip enabled={preferences.tooltipsEnabled && !mobileLayout} delay={preferences.tooltipDelay} />}
         {isSimulationPage && preferences.developerInfo && (
           <output className="ui-debug-info" aria-label="UI debug information">
             {viewport.width} × {viewport.height} · DPR {viewport.devicePixelRatio} · UI {Math.round(effectiveScale * 100)}% · {preferences.density}

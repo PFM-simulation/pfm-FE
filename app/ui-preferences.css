@@ -137,3 +137,30 @@ html[data-ui-preferences='true'] .ui-toast-viewport[data-position^='bottom'] { b
 html[data-ui-preferences='true'] .ui-sheet { max-width: 100%; max-height: calc(var(--ui-viewport-height, 100dvh) - 10px); }
 html[data-ui-preferences='true'] .ui-sheet[data-ui-side='bottom'] { bottom: max(0px, calc(100dvh - var(--ui-viewport-height, 100dvh) - var(--ui-viewport-top, 0px))); }
 html[data-ui-preferences='true'] .ui-sheet-close { display: grid; place-items: center; width: var(--button-height); height: var(--button-height); top: var(--spacing-sm); right: var(--spacing-sm); }
+
+/* Phone action controls retain breathing room independently of icon size. */
+@media (max-width: 767px), (max-width: 932px) and (max-height: 536px) and (orientation: landscape) {
+  html[data-ui-preferences='true'] .ui-button:is([data-ui-size='icon'], [data-mobile-icon-action='true']) {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px;
+    gap: 0;
+  }
+  html[data-ui-preferences='true'] [data-mobile-icon-action='true'] {
+    width: max(44px, var(--button-height, 40px));
+    align-self: flex-end;
+  }
+  html[data-ui-preferences='true'] [data-mobile-icon-action='true'] > svg { margin: 0; }
+  html[data-ui-preferences='true'] [data-mobile-action-label] { display: none; }
+  html[data-ui-preferences='true'] .ui-button[data-vtk-scalar-bar-settings-trigger='true'] {
+    width: 28px !important;
+    min-width: 28px !important;
+    height: 28px !important;
+    min-height: 28px !important;
+    padding: 6px !important;
+  }
+  html[data-ui-preferences='true'] [data-vtk-scalar-bar-settings-trigger='true'] svg {
+    width: 14px !important;
+    height: 14px !important;
+  }
+}

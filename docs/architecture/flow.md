@@ -6,6 +6,14 @@
 
 ## 1. 애플리케이션 bootstrap과 공개 CMS 조회
 
+Introduction demo는 Desktop/Mobile 모두 음소거 자동 반복 재생한다. 스크롤은 항상 독립적으로
+동작하며 카드 간격은 50dvh다. [영상 재생 흐름](public-motion.md#introduction-시뮬레이션-영상의-자동-반복-재생).
+
+Introduction 연구 영역의 CMS 링크 `/research/casting`은 `lib/introductionResearchLinks.ts`에서
+실제 공개 route `/research/pfm`으로 보정한다. query/hash는 보존하며 Desktop/Mobile 캔버스의
+Learn More와 접근 가능한 연구 목록에 같은 결과를 전달한다. PFM 페이지가 읽는 CMS page key
+`research-casting`과 저장된 CMS 콘텐츠는 변경하지 않는다. 다른 연구/외부 링크는 유지한다.
+
 - Actor: 익명 또는 인증 사용자
 - Entry point: `/`, `/introduction`, `/people/**`, `/publications`, `/research/**`, `/board/**`
 - Preconditions: 없음
@@ -22,9 +30,9 @@
 8. `/people/professor`는 `professor` page의 단일 profile을 공통 교수 표현에 전달한다. `/people/emeritus`는 `emeritus.content.profiles[]`를 배열 순서대로 명예교수 전용 wrapper에 전달하며, 교수 항목 중 `experience` 경력만 제외한다.
 9. Members는 `position=Researcher`를 Postdoctoral Researcher 다음 group으로 분류하고, Alumni는 `degree=Research Professor` → `Ph.D.` → `M.S.` 순서로 비어 있지 않은 group만 표시한다. `Research Professor`의 한국어 tab/group label은 `연구교수`다.
 10. Alumni의 `image_asset_ids[0]`이 있으면 대표 사진을 표시하고, 없으면 별도 빈 이미지 영역 없이 text card를 표시한다.
-11. `/`가 1024px 이상 데스크톱이면 `active=true`인 `popups` 전체 snapshot을 조회하고, CMS의 `is_active=true|1`을 활성 boolean으로 정규화한 뒤 title·`image_asset_id`/legacy image URL·HTTP(S) `link_url`이 유효한 모든 record를 홈 논문 팝업 View Model 목록으로 변환한다. 목록은 생성 시각·ID 역순으로 정렬한다. 모바일과 태블릿에서는 query와 팝업을 모두 활성화하지 않는다.
-12. 활성 논문 팝업은 PDF 첫 페이지에서 생성된 CMS 이미지를 각각 240px 너비의 compact non-modal panel로 표시한다. 첫 팝업은 desktop viewport 좌측 상단 20px에 고정하고 후속 팝업은 12px 간격으로 오른쪽에 배치하며, panel·이미지에는 그림자를 적용하지 않는다. 이미지 또는 링크 action을 클릭하면 저장된 HTTP(S) 주소를 새 탭에서 열고, 일반 닫기는 해당 팝업만 현재 mount에서 숨긴다. 관리자 미리보기도 같은 위치·크기와 무그림자 표현을 사용한다.
-13. `오늘 하루 보지 않기`는 exact popup ID 목록과 방문자 로컬 날짜를 versioned `localStorage`에 기록한다. 선택한 popup만 날짜가 바뀔 때까지 다시 열지 않으며 다른 활성 popup과 새 popup ID는 같은 날에도 표시할 수 있다.
+11. `/`에서 Desktop/Mobile 모두 `active=true` popups 전체 snapshot을 조회한다. 활성 상태·제목·이미지·HTTP(S) 링크가 유효한 record를 생성 시각·ID 역순으로 정렬한다. 기존 publications 목록의 단일 링크/제목 일치 항목이 있으면 저널·연도·초록을 보완한다.
+12. 활성 목록을 하나의 [Latest Research 카드](home-research-card.md)로 표시한다. Desktop은 460×540px의 draggable card(가용 높이 안으로 제한), Mobile은 헤더 아래 상단 72px에서 시작하는 별도 layout이다. 이전/다음은 수동 순환하며 이미지/CTA는 기존 링크를 새 탭에서 연다. 일반 닫기는 현재 carousel 목록 ID를 현재 mount에서 숨긴다. 관리자 240px 미리보기는 기존 동작을 유지한다.
+13. 숨김 기간 선택은 현재 보이는 목록의 popup ID·revision·만료 시각을 v3 localStorage에 저장한다. 오늘은 다음 로컬 자정, 7일은 7일 뒤 로컬 자정에 만료한다. 새 ID/수정 버전은 숨김과 별개로 노출하며 기존 v1/v2 오늘 숨김도 읽는다.
 14. `/`의 hero 배경은 CMS URL을 요청하지 않고 `public/videos/bg1-optimized.mp4`를 Desktop·Mobile 공통 source로 사용한다. route 응답은 73,108-byte WebP poster를 high-priority preload하고 video가 decode되기 전까지 표시한다. MP4는 1280×720 H.264, 30fps, 5초 무음 loop이며 원본 동작을 2배속으로 인코딩한 1,620,105-byte 파일이다.
 15. 홈 카드 요약은 CMS HTML을 active document에 삽입하지 않고 `lib/cmsUtils.ts`의 inert `DOMParser`로 text만 추출한다. 따라서 요약에 포함된 `<img>` 원본 asset은 카드 text 계산만으로 요청하지 않는다. Core Capabilities의 화면 밖 이미지는 lazy decode한다.
 
@@ -33,7 +41,7 @@
 - Error state: 조회 실패를 loading과 구분하고 기존 static shell을 유지한다. People 화면은 localized 독립 오류 상태를 표시한다. 홈 논문 팝업 조회 실패나 유효 record 부재는 홈 본문을 차단하지 않고 팝업만 생략한다.
 - Permission: public CMS read에는 bearer token을 보내지 않는다.
 - Retry/recovery: mutable CMS query는 stale time 0과 window-focus revalidation을 사용한다. Pagination consistency mismatch는 adapter 내부에서 한 번만 전체 재순회하고, `CMS_PAGINATION_INCOMPLETE` 뒤에는 bounded 전체 목록 query의 focus/reconnect/remount 자동 순회를 중단해 기존 snapshot을 유지한 채 오류 화면의 명시적 재조회만 제공한다.
-- Side effects: website language control 또는 Desktop modal/Mobile 설정 page의 language 선택은 `app-language` localStorage와 `<html lang>`에 즉시 반영한다. 홈 논문 팝업의 오늘 하루 숨김은 popup ID 목록과 로컬 날짜만 별도 localStorage key에 기록한다.
+- Side effects: website language control 또는 Desktop modal/Mobile 설정 page의 language 선택은 `app-language` localStorage와 `<html lang>`에 즉시 반영한다. 홈 연구 카드의 숨김은 popup ID·revision·만료 시각을 저장하고 Desktop 위치는 별도 key에 저장한다.
 - Related API: `GET /api/v1/cms/{resourceName}`, `GET /api/v1/cms/{resourceName}/{contentId}`, `GET /api/v1/cms/pages`, `GET /api/v1/cms/pages/{pageKey}`, CMS asset content
 - Persistence: PFM API DB
 
