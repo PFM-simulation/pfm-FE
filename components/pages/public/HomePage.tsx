@@ -14,17 +14,19 @@ import { HomePublicationPopup } from '@/components/pages/public/HomePublicationP
 import { usePrefersReducedMotion } from '@/hooks/use-prefers-reduced-motion';
 import { useCmsPageContentQuery, useCmsRecordsQuery } from '@/hooks/useCmsQueries';
 import {
+  getCmsHtmlText,
   getCmsMediaUrl,
   getLocalizedField,
   isCmsRecord,
   type LocalizedCmsRecord,
 } from '@/lib/cmsUtils';
 
+const HOME_HERO_VIDEO_SRC = '/videos/bg1-optimized.mp4';
+const HOME_HERO_POSTER_SRC = '/images/bg1-poster.webp';
+
 type ResearchHighlight = React.ComponentProps<typeof ResearchHighlightsSlider>['highlights'][number];
 
-interface HomeHero extends LocalizedCmsRecord {
-  background_gif_url?: string;
-}
+type HomeHero = LocalizedCmsRecord;
 
 interface HomeCapability extends LocalizedCmsRecord {
   id: number;
@@ -119,6 +121,10 @@ function getHomeSectionImageUrl(item: object): string {
   return getCmsMediaUrl(item, 'bgImage', 'bgImage_asset_id') || '/images/logo.png';
 }
 
+function stripHtmlAndTruncate(html: string, length: number): string {
+  return getCmsHtmlText(html).substring(0, length);
+}
+
 export function HomePage() {
   const { t, language } = useLanguage(); // language 상태 가져오기
   const prefersReducedMotion = usePrefersReducedMotion();
@@ -186,14 +192,6 @@ export function HomePage() {
     window.requestAnimationFrame(() => capabilityTriggerRef.current?.focus());
   };
 
-  const stripHtmlAndTruncate = (html: string, length: number) => {
-    if (!html) return '';
-    const tempDiv = document.createElement('div');
-    tempDiv.innerHTML = html;
-    const text = tempDiv.textContent || tempDiv.innerText || '';
-    return text.substring(0, length);
-  };
-
   if (loading) {
     return <div className="text-center p-20">{t('common.loading')}</div>;
   }
@@ -224,12 +222,15 @@ export function HomePage() {
         <div className="absolute inset-0 z-0 select-none">
           <video
             ref={heroVideoRef}
-            src={pageContent.hero?.background_gif_url}
+            src={HOME_HERO_VIDEO_SRC}
+            poster={HOME_HERO_POSTER_SRC}
             className="absolute inset-0 w-full h-full object-cover z-0"
             autoPlay={!prefersReducedMotion}
             loop={!prefersReducedMotion}
             muted
             playsInline
+            preload="auto"
+            aria-hidden="true"
           />
           {/* Softer overlay for better text readability */}
           <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/40 to-black/70" />
@@ -302,6 +303,8 @@ export function HomePage() {
                         layoutId={prefersReducedMotion ? undefined : `capability-img-${cap.id}`}
                         src={getHomeSectionImageUrl(cap)}
                         alt={cap.title}
+                        loading="lazy"
+                        decoding="async"
                         className="absolute inset-0 w-full h-full object-cover grayscale group-hover:grayscale-0 smooth-transition scale-100 group-hover:scale-110"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent opacity-80 group-hover:opacity-60 smooth-transition" />

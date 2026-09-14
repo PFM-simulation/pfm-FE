@@ -153,6 +153,30 @@ export function getFirstCmsHtmlImageUrl(html: unknown): string {
   return resolveCmsAssetUrl(getFirstImageSrcFromHtml(html));
 }
 
+export function getCmsHtmlText(html: unknown): string {
+  if (typeof html !== 'string' || !html) return '';
+
+  if (typeof DOMParser !== 'undefined') {
+    try {
+      const document = new DOMParser().parseFromString(html, 'text/html');
+      return document.body.textContent ?? '';
+    } catch {
+      // Fall back to text-only parsing below.
+    }
+  }
+
+  return html
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#(?:39|x27);/gi, "'");
+}
+
 export function stripUnsafeCmsHtmlImages(html: string): string {
   if (!html) return html;
 
