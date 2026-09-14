@@ -28,6 +28,8 @@ import {
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { CustomFieldSelector } from '@/components/simulation/viewer/CustomFieldSelector';
+import { captureResultRenderedFrame } from './resultRenderedFrame';
+import type { ResultRenderedFrame } from '@/lib/api/resultAnalysis';
 import { Button, type ButtonProps } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -410,6 +412,7 @@ export interface VtkResultViewerProps {
   onFirstTimestepLoaded?: () => void;
   onCurrentTimestepChange?: (timestep: number | null) => void;
   onCurrentTimestepRendered?: (timestep: number) => void;
+  onRenderedFrameChange?: (frame: ResultRenderedFrame | null) => void;
   onCurrentTimestepLoadError?: (timestep: number) => void;
   onTimestepCatalogChange?: (timesteps: number[]) => void;
   onExternalLoadingError?: () => void;
@@ -2690,6 +2693,7 @@ export function VtkResultViewer({
   onFirstTimestepLoaded,
   onCurrentTimestepChange,
   onCurrentTimestepRendered,
+  onRenderedFrameChange,
   onCurrentTimestepLoadError,
   onTimestepCatalogChange,
   onExternalLoadingError,
@@ -2744,6 +2748,8 @@ export function VtkResultViewer({
   const hasNotifiedFirstTimestepLoadedRef = useRef(false);
   const onCurrentTimestepChangeRef = useRef(onCurrentTimestepChange);
   const onCurrentTimestepRenderedRef = useRef(onCurrentTimestepRendered);
+  const onRenderedFrameChangeRef = useRef(onRenderedFrameChange);
+  onRenderedFrameChangeRef.current = onRenderedFrameChange;
   const onCurrentTimestepLoadErrorRef = useRef(onCurrentTimestepLoadError);
   const onTimestepCatalogChangeRef = useRef(onTimestepCatalogChange);
   const onExternalLoadingErrorRef = useRef(onExternalLoadingError);
@@ -2904,6 +2910,11 @@ export function VtkResultViewer({
   useEffect(() => {
     onCurrentTimestepChangeRef.current = onCurrentTimestepChange;
   }, [onCurrentTimestepChange]);
+
+  useEffect(() => {
+    onRenderedFrameChangeRef.current?.(null);
+    return () => onRenderedFrameChangeRef.current?.(null);
+  }, [resultId, fieldName]);
 
   useEffect(() => {
     onCurrentTimestepRenderedRef.current = onCurrentTimestepRendered;
@@ -3603,6 +3614,7 @@ export function VtkResultViewer({
   }, [updateCameraAxes]);
 
   const markRenderedFieldStale = useCallback(() => {
+    onRenderedFrameChangeRef.current?.(null);
     setRenderedModel(null);
     setRenderedTimestep(null);
     setRenderError(null);
@@ -4075,6 +4087,9 @@ export function VtkResultViewer({
       setRenderedModel(model);
       setRenderedTimestep(cache.currentTimestep);
       setRenderError(null);
+      onRenderedFrameChangeRef.current?.(
+        captureResultRenderedFrame(resultId, fieldName, cache.currentContent, model),
+      );
       if (cache.currentTimestep !== null) {
         onCurrentTimestepRenderedRef.current?.(cache.currentTimestep);
       }
@@ -4084,6 +4099,7 @@ export function VtkResultViewer({
 
       const message = error instanceof Error ? error.message : 'VTK 데이터를 렌더링하지 못했습니다.';
       setRenderError(message);
+      onRenderedFrameChangeRef.current?.(null);
       if (cache.currentTimestep !== null) {
         onCurrentTimestepLoadErrorRef.current?.(cache.currentTimestep);
       }
@@ -4098,6 +4114,7 @@ export function VtkResultViewer({
     resultId,
     readyScene,
     scheduleCameraAxesUpdate,
+    fieldName,
   ]);
 
   useEffect(() => {

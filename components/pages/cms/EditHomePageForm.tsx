@@ -153,13 +153,16 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
             
             {/* 공통 요소 */}
             <div className="space-y-2">
-              <Label>배경 비디오/GIF URL (Common)</Label>
-              <Input 
-                name="background_gif_url" 
-                value={content?.hero?.background_gif_url || ''} 
-                onChange={(e) => handleSimpleChange(e, 'hero')} 
-                placeholder="/videos/bg1.mp4"
+              <Label htmlFor="home-hero-video-source">배경 비디오 (Frontend Static Asset)</Label>
+              <Input
+                id="home-hero-video-source"
+                value="/videos/bg1-optimized.mp4"
+                readOnly
+                aria-readonly="true"
               />
+              <p className="text-sm text-muted-foreground">
+                초기 로딩 성능을 위해 공개 홈은 빌드에 포함된 최적화 MP4를 사용하며 CMS URL은 사용하지 않습니다.
+              </p>
             </div>
             
             {/* 언어별 탭 */}

@@ -81,12 +81,22 @@ Mobile에서는 로그·중단·실행을 하나의 action row에 표시하고, 
 Navigation/MobileNavigation/ScrollToTopButton/Footer의 CSS Module은 각 control의 전환만 소유하며
 기존 모션 감소 설정, 닫힌 메뉴의 inert, 메뉴 포커스 복원을 유지한다.
 
+`HomePage`의 hero는 CMS가 제공하는 제목·설명과 정적 media 책임을 분리한다. 배경은
+`public/videos/bg1-optimized.mp4`와 `public/images/bg1-poster.webp`로 고정하며 Desktop·Mobile이
+같은 source를 사용한다. `app/page.tsx`는 작은 poster만 우선 preload하고 `HomePage`는 poster를
+표시한 상태에서 MP4를 자동 재생한다. CMS HTML 요약은 `lib/cmsUtils.ts`의 inert text 변환을 사용해
+표시용 text 계산이 embedded image의 network request를 만들지 않게 한다. 홈 CMS 편집기는 실제
+공개 동작과 일치하도록 hero 정적 video 경로를 읽기 전용으로 안내한다.
+
 공개 페이지의 desktop Header(`>=1280px`)는 최대 1920px의 대칭 3열 grid를 사용한다.
 좌측 브랜드와 같은 폭을 우측에도 확보하여 Home부터 PFM Tools까지 메뉴 항목 묶음의 중심을 viewport 중앙에 맞춘다.
 언어 전환은 Navigation에서 분리해 Header의 우측 action 영역에 둔다. 좌우 내용의 폭이 달라도 메뉴 중심은 이동하지 않는다.
 Desktop grid와 정렬의 실제 CSS는 `components/layout/Header.module.css`가 소유한다.
 로고와 메뉴 사이 gap을 유지하며, 공간이 부족한 브랜드 이름만 desktop에서 말줄임한다.
 1280px 미만의 모바일 헤더/메뉴와 로그인 action이 있는 authenticated 하위 화면의 기존 배치는 유지한다.
+모바일 Header의 햄버거 action은 60px header row의 수직 중앙에 배치해 버튼의 위·아래 여백을
+동일하게 유지한다. MobileNavigation sheet header는 `CMSL` title만 표시하고 중복된
+`네비게이션` 보조 문구는 시각적으로 출력하지 않되 trigger와 nav의 접근성 이름은 유지한다.
 
 `Footer.tsx`는 기존 연구실·학교 정보, 바로가기 4개, 연락처, 주소·저작권을 표시한다.
 `Footer.module.css`는 768px 미만과 폭 932px 이하·높이 536px 이하의 phone landscape에서

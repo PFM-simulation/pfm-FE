@@ -87,6 +87,7 @@ export interface SimulationDraftSummary {
 
 export interface SendChatSessionMessageBody {
   content: string;
+  resultContext?: import('./resultAnalysis').ResultRenderedFrame;
 }
 
 export interface SendChatSessionMessageResponse {
@@ -331,17 +332,23 @@ export function updateChatSession(
   });
 }
 
-export function sendChatSessionMessage(
+export async function sendChatSessionMessage(
   sessionId: string,
   body: SendChatSessionMessageBody,
   options: SendChatSessionMessageRequestOptions = {},
 ): Promise<SendChatSessionMessageResponse> {
+  if (body.resultContext) {
+    // A preflight acknowledgment prevents an older API from silently ignoring
+    // the new context and routing a result question into parameter generation.
+    const { verifyResultChatContext } = await import('./resultAnalysis');
+    await verifyResultChatContext(sessionId, body.resultContext, options.signal);
+  }
   const requestOptions: ApiRequestOptions = {
     method: 'POST',
     body: JSON.stringify(body),
-    // The endpoint only persists a pending message and returns 202. Worker
-    // completion is observed through the session messages event WebSocket.
-    timeoutMs: options.timeoutMs ?? CHAT_MESSAGE_ACCEPT_TIMEOUT_MS,
+    // Result-context requests first classify intent, then persist a frozen
+    // read-only plan. Numerical work remains asynchronous.
+    timeoutMs: options.timeoutMs ?? (body.resultContext ? 180_000 : CHAT_MESSAGE_ACCEPT_TIMEOUT_MS),
   };
   if (options.signal) requestOptions.signal = options.signal;
 
