@@ -15,6 +15,12 @@
    Markdown renderer를 사용하므로 답변을 위해 새로운 채팅 UI나 이미지 저장 계약을 만들지 않는다.
 5. 계산 완료 답변은 API가 저장하며 실험 파라미터 변경을 나타내는 simulationDraft는 null이다.
 
+전송 전 컨텍스트 확인 실패는 `ChatMessageNotSubmittedError`로 구분한다. 프론트는
+해당 요청을 즉시 전송 실패로 표시하고 설명·다시 입력 기능을 제공하며 전송 잠금을 해제한다.
+이미 POST를 시도한 네트워크 오류만 접수 여부 미확인 상태에서 기존 이력 대조를 유지한다.
+연결 비활성·권한 거절·버전 변경·사전 확인 시간 초과를 특정 문구에 의존하지 않고 동일하게 처리한다.
+다른 세션으로 이동한 경우에도 오류와 입력 초안은 원래 세션에 남으며 실험 결과는 변경하지 않는다.
+
 새 전송 값은 resultId, fieldName, arrayAssociation(point/cell), component(현재 뷰어는 0),
 outputTimestep, contentVersion, physicalTime(환산 전 원본값/null), sourceKind=original이다.
 원본 배열·URL·파일 경로·서비스 키·로그인 토큰을 message content에 넣지 않는다.
@@ -28,6 +34,8 @@ outputTimestep, contentVersion, physicalTime(환산 전 원본값/null), sourceK
 API manifest의 optional `physical_time_unit`은 실행 당시 VTK_TIME_UNIT이다. `physical_time`은
 항상 초라는 기존 가정을 제거했다. unit이 확인된 경우에만 시간 축을 초로 환산한다.
 단위가 없는 과거 API/캐시는 미확인으로 표시하며 현재 파라미터로 과거 실행 시간을 덮어쓰지 않는다.
+API는 실행 스냅샷의 Fortran 문자열 표기(`'s'`, `'um'` 등)도 같은 단위로 정규화한다.
+단위 정보 없이 저장된 기존 브라우저 캐시는 원본 새로고침으로 최신 manifest를 받아야 한다.
 Agent는 화면 다운샘플이 아닌 원본 전체를 분석한다. 단위/물리 의미가 확인되지 않은 필드를
 wt%/상분율로 변환하지 않으며, 특정 상이나 모양의 원인을 단일 scalar에서 확정하지 않는다.
 
@@ -59,3 +67,34 @@ API와 consumer를 함께 교체하고 별도 키/URL을 구성한 뒤 분석 en
 최종 증거: Next.js production build 성공; 기존 201개 회귀와 신규 프레임 검사 1개 통과
 (신규 사례를 포함한 관련 파일 16개 테스트 재검증). 익명 PVTR의 순서가 뒤집힌 두 조각도
 실제 내부 HTTP 경로에서 전체 통계·시점 비교가 단일 VTR과 동일한 수치로 검증되었다.
+
+## 2026-09-14 실제 결과 재검증과 수정
+
+지정된 테스트 계정의 dev 사이트에서는 컨텍스트 조회가 200이지만
+`chatAnalysisAvailable=false`였고 메시지 POST 전에 2분 이상 대기가 남았다.
+전송 전 실패를 구분한 로컬 production build에서는 마지막 검증에서 3.009초 내 안내를
+표시하고 초안 복원·재전송을 허용했다. 대기 문구·잘못된 전달 미확인 안내·UNKNOWN_ERROR는
+표시하지 않았다. 메시지 POST는 0회이고 기존 서버 대화 기록은 동일했다.
+이 검사는 **수정한 로컬 FE + 운영 dev API**이며 Vercel에 새 FE를 배포한 증거가 아니다.
+
+동일 계정의 실제 Fe/Zn 원본 각각 51파일(50조각)을 격리 Agent HTTP 분석기로 읽었다.
+274,500행 중 중복 24,500행을 제외한 250,000개 유효 값을 계산했고, 독립 XML 재계산과
+최소·최대·평균이 일치했다. Fe의 0→1 출력 비교와 Worker Markdown 렌더도 HTTP200이었다.
+Lab의 빈 `DataArray` 병렬 선언과 Fortran 인용 단위가 확인되어 Agent/API에서 보완했다.
+Worker의 `0번`·`1번째` 출력 번호 근거 검사도 자연어 접사와 식별자를 구분하도록 수정했다.
+
+검증: FE 기존 29파일 212테스트와 production build 통과. API는 작업 중 갱신된
+dev `9d8c2dd`를 반영한 후 전체 786개 통과했다. 초기 검사에서 남았던 기존 공백 오류는
+해당 upstream 변경에서 수정됐으며 이번 작업에서 별도로 고치지 않았다.
+Worker 전체 1,420통과. Agent 716실행, 실패0·기존 skip31.
+코드/설정은 로컬 수정 상태이며 운영 배포·사이트 end-to-end 완료는 아직 아니다.
+API/Worker 운영 설정 접근과 CMSL Vercel 배포 인증이 필요하다.
+
+## 2026-09-14 릴리스 인계
+
+후속 요청으로 위 수정의 커밋·dev PR을 진행한다. 사용자가 FE/API는 기존 Git CI/CD를
+사용하도록 지정했으므로 이 작업에서는 Vercel 수동 배포나 dev 강제 merge를 하지 않는다.
+이미 검증된 FE 소스는 변경하지 않았다. 배포 전 실패 안내와 접수 여부 미확인 안내를
+분리한 수정이며, 상도/일반 채팅까지 막힌 Worker DNS 장애와는 별개다.
+12:44 Worker 재생성 시 Proxy 공유 네트워크가 누락된 문제는 Worker 배포에서 복구한다.
+dev 반영 후 실제 결과 화면에서 연결 미활성 안내·입력 복구와 분석 성공을 각각 확인한다.
