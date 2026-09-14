@@ -585,10 +585,14 @@ function ChatMessages({
                 <div className="mt-2 border-t border-[color:color-mix(in_srgb,var(--pfm-status-danger,#b23b47)_25%,transparent)] pt-2 text-xs">
                   <p className="flex items-start gap-1.5 font-medium" role="alert">
                     <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                    <span>{t('simulation2.chat.deliveryFailed')}</span>
+                    <span>{message.deliveryFailureKind === 'not_submitted'
+                      ? message.deliveryError || t('simulation2.chat.notSubmitted')
+                      : t('simulation2.chat.deliveryFailed')}</span>
                   </p>
                   <p className="mt-1 text-[var(--pfm-status-danger,#b23b47)]">
-                    {t('simulation2.chat.deliveryFailedHint')}
+                    {t(message.deliveryFailureKind === 'not_submitted'
+                      ? 'simulation2.chat.notSubmittedHint'
+                      : 'simulation2.chat.deliveryFailedHint')}
                   </p>
                   <Button
                     className="mt-2 min-h-9 px-2.5 text-[var(--pfm-status-danger,#b23b47)] [@media(pointer:coarse)]:min-h-11"

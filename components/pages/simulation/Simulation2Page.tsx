@@ -102,6 +102,7 @@ import type {
   ElectricPotentialConversionEvent,
 } from '@/components/simulation/viewer/ElectricPotentialPanel';
 import {
+  ChatMessageNotSubmittedError,
   createChatSession,
   didChatMessageUpdateSimulationDraft,
   getChatSession,
@@ -241,7 +242,6 @@ import {
 } from './simulation2/workflowHelpers';
 
 const AMBIGUOUS_CREATE_HTTP_STATUSES = new Set([408, 502, 504]);
-const LAB_SIMULATION_INPUT_FILE_NAME = 'aa_pfm_input.txt';
 const UNCERTAIN_JOB_RECONCILIATION_MAX_ATTEMPTS = 8;
 const UNCERTAIN_JOB_RECONCILIATION_MAX_DELAY_MS = 30000;
 const UNCERTAIN_JOB_RECONCILIATION_MAX_DURATION_MS = 180000;
@@ -4062,6 +4062,7 @@ export function Simulation2Page({
     let releaseSessionMutationLock = acquireSessionMutationLock(initialChatSessionId);
     const shouldPreserveExecutionForMessage = hasExecutionOwnedChatState;
     let hasMessageReachedBackend = false;
+    let hasAttemptedMessageSubmission = false;
     let didRecoverMessageFromHistory = false;
     let simulationListRefreshPending = false;
     const hadTimedOutPendingMessage = messages.some(message => (
@@ -4146,6 +4147,7 @@ export function Simulation2Page({
         ));
       }
 
+      hasAttemptedMessageSubmission = true;
       const msgData = await sendChatSessionMessage(sessionId, { content, resultContext });
       hasMessageReachedBackend = true;
       if (isActivePendingChatMessage(msgData.userMessage)) {
@@ -4295,13 +4297,17 @@ export function Simulation2Page({
       clearChatInputDraft(activeChatSessionId);
     } catch (err: unknown) {
       advanceChatMessageMutationRevision(activeChatSessionId);
-      const normalized = normalizeApiError(err);
-      const errorMsg = normalized.message || t('simulation2.requestErrorFallback');
+      const isNotSubmitted = !hasAttemptedMessageSubmission
+        || err instanceof ChatMessageNotSubmittedError;
+      const deliveryError = err instanceof ChatMessageNotSubmittedError ? err.cause : err;
+      const normalized = normalizeApiError(deliveryError);
+      const errorMsg = normalized.userMessage || t('simulation2.requestErrorFallback');
       updateChatMessageOperationPhase(
         activeChatSessionId,
         clientMessageId,
-        'uncertain',
+        isNotSubmitted ? 'failed' : 'uncertain',
         errorMsg,
+        isNotSubmitted ? 'not_submitted' : undefined,
       );
       if (
         activeChatSessionId
@@ -4313,7 +4319,7 @@ export function Simulation2Page({
       if (!isCurrentSessionOperation()) {
         setSessionListRefreshKey(k => k + 1);
         setSimulationListRefreshKey(k => k + 1);
-        if (activeChatSessionId) {
+        if (activeChatSessionId && !isNotSubmitted) {
           const reconciliationMutationRevision =
             chatMessageMutationRevisionsRef.current.get(activeChatSessionId) ?? 0;
           const isOriginalOperationOwner = () => (
@@ -4372,7 +4378,7 @@ export function Simulation2Page({
         // not. Reconcile the affected simulation catalog once.
         setSimulationListRefreshKey(k => k + 1);
       }
-      if (!hasMessageReachedBackend && activeChatSessionId) {
+      if (!isNotSubmitted && !hasMessageReachedBackend && activeChatSessionId) {
         // A transport error or backend conflict can happen after the user
         // message was stored. Reconcile once before offering a resend.
         setSessionListRefreshKey(key => key + 1);
@@ -4425,7 +4431,8 @@ export function Simulation2Page({
           );
           setMessages(prev => prev.map(message => (
             message.clientId === clientMessageId
-              ? { ...message, deliveryStatus: 'failed', deliveryError: errorMsg }
+              ? { ...message, deliveryStatus: 'failed', deliveryError: errorMsg,
+                  deliveryFailureKind: isNotSubmitted ? 'not_submitted' : undefined }
               : message
           )));
         }
@@ -4442,11 +4449,14 @@ export function Simulation2Page({
         || shouldPreserveExecutionForMessage
         || isWorkflowJobActive(prev.jobStatus, prev.stage)
           ? prev
+          : isNotSubmitted
+          ? { ...prev, stage: workflow.stage, currentStep: workflow.currentStep,
+              error: null, errorDetails: null }
           : {
               ...prev,
               stage: 'failed',
               error: errorMsg,
-              errorDetails: toWorkflowErrorDetails(err),
+              errorDetails: toWorkflowErrorDetails(deliveryError),
               currentStep: statusLabels.failed,
             }
       ));
@@ -5400,7 +5410,7 @@ export function Simulation2Page({
   ]);
 
   /**
-   * Converts a complete AA_PFM_input.txt document into an editable parameter
+   * Converts a complete PFM input document, regardless of filename, into an editable parameter
    * draft. The file content is sent directly to the API and is never persisted
    * in browser storage; only the converted public parameter values enter the
    * existing draft lifecycle.
@@ -5416,13 +5426,6 @@ export function Simulation2Page({
     setInputPreviewErrorDetails(null);
 
     try {
-      if (file.name.toLowerCase() !== LAB_SIMULATION_INPUT_FILE_NAME) {
-        throw {
-          code: 'SIMULATION_INPUT_FILE_NAME_INVALID',
-          message: t('simulation2.parameters.inputFileNameError'),
-        };
-      }
-
       let content: string;
       try {
         content = await readUtf8SimulationInputFile(file);

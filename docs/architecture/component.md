@@ -373,6 +373,10 @@ Profile 분석 도구는 별도의 line mode toggle을 두지 않고 Profile tab
 
 ## Props와 View model 규칙
 
+`AnalysisChartFrame`은 선 그래프의 도트 표시 상태를 소유하고 render callback에 `showDots`를 전달한다. `showDotToggle`을 사용하는 그래프에 한해 같은 토글을 inline·확대창에 제공한다. `VtkResultViewer`의 단일/다중 계열 그래프, `AnalysisResults`의 Time Plot, `IntegratedLineChart`/`IntegratedChartPlot`은 이 값으로 SVG 점을 렌더링한다. 분석 계산·export 데이터 모델과 분리된 Desktop·Mobile 공통 표현 상태다.
+
+`useAnalysisWorkspace`는 모든 분석 유형을 viewer별 하나로 제한하며 UI와 바로가기 호출 모두에서 중복 생성을 막는다. `AnalysisWorkspace`는 현재 목록으로 추가 가능 여부를 표시하고 기존 유형을 비활성화한다. 캔버스 바로가기는 기존 카드 열기와 없는 카드 추가를 구분한다.
+
 - component의 공개 props에는 의미 있는 interface/type을 둔다.
 - ID, status, user context는 primitive 묶음 대신 해당 기능의 좁은 typed model을 선호한다.
 - API DTO는 `lib/api/*`에서 정의하고, 화면 전용 selection/layout/error 상태는 feature 폴더에서 정의한다.

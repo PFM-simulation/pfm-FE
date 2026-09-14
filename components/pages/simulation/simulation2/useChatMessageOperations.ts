@@ -24,6 +24,7 @@ export interface PendingChatMessageOperation {
   knownServerMessageIds: ReadonlySet<string>;
   phase: 'sending' | 'pending' | 'uncertain' | 'failed';
   error?: string;
+  failureKind?: ChatMessage['deliveryFailureKind'];
   reconciliationMisses?: number;
 }
 
@@ -42,6 +43,7 @@ interface ChatMessageOperations {
     clientMessageId: string,
     phase: PendingChatMessageOperation['phase'],
     error?: string,
+    failureKind?: ChatMessage['deliveryFailureKind'],
   ) => void;
   clearOperationForSession: (
     sessionId: string | null,
@@ -109,6 +111,7 @@ export function useChatMessageOperations(): ChatMessageOperations {
     clientMessageId: string,
     phase: PendingChatMessageOperation['phase'],
     error?: string,
+    failureKind?: ChatMessage['deliveryFailureKind'],
   ) => {
     if (!sessionId) return;
 
@@ -119,6 +122,7 @@ export function useChatMessageOperations(): ChatMessageOperations {
       ...current,
       phase,
       ...(error ? { error } : {}),
+      ...(failureKind ? { failureKind } : {}),
     });
     syncPendingSession(sessionId, phase !== 'failed');
   }, [syncPendingSession]);
@@ -214,6 +218,7 @@ export function useChatMessageOperations(): ChatMessageOperations {
       content: pendingOperation.content,
       timestamp: pendingOperation.createdAt,
       deliveryStatus: isFailed ? 'failed' : 'sending',
+      ...(reconciledOperation.failureKind ? { deliveryFailureKind: reconciledOperation.failureKind } : {}),
       ...(reconciledOperation.error
         ? { deliveryError: reconciledOperation.error }
         : {}),

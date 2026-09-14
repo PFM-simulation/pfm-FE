@@ -4,6 +4,10 @@ Chat/Parameters에서는 우측 context와 열기 버튼을 숨기며, 실행(`r
 
 ## 상태 분류
 
+분석 카드 목록은 viewer별 `AnalysisType`당 최대 하나를 보유한다. 숨김·접힘·비활성화는 유형을 제거하지 않으며 삭제했을 때만 해당 유형을 다시 추가할 수 있다. Result 변경 시 유형별 기본 카드 한 장씩을 복원한다.
+
+그래프의 `showDots`는 `AnalysisChartFrame`이 소유하는 기본값 `true`의 비영속 UI state다. 원래 그래프와 확대창은 같은 값을 사용하며 Desktop·Mobile 모두 토글할 수 있다. SVG와 PNG의 점 표시만 바꾸고 수치·field·분석 설정·Worker 계산 signature는 바꾸지 않는다. 그래프가 unmount되면 초기화된다.
+
 | 상태 종류 | Owner | Source of truth | Persisted | 예시 |
 | --- | --- | --- | --- | --- |
 | PFM server state | PFM API server | API response | backend DB | user, simulation, job, result, CMS, feedback |
@@ -37,7 +41,7 @@ Chat/Parameters에서는 우측 context와 열기 버튼을 숨기며, 실행(`r
 | Auth token state | `authTokenStorage` | `sessionStorage` | 탭 session | access/refresh token |
 | Recoverable draft | Zustand stores | browser storage | 예 | chat/parameter draft, uncertain create marker |
 | Feedback prompt deferral | `feedbackPromptDeferralStorage` | `localStorage` + auth-session marker | 로그인 세션 동안 | `나중에`를 선택한 terminal Job ID |
-| In-flight chat operation | `useChatMessageOperations` session-keyed registry | browser memory | 아니오 | client message identity, pending/uncertain phase, known server IDs, authoritative pending session IDs |
+| In-flight chat operation | `useChatMessageOperations` session-keyed registry | browser memory | 아니오 | client message identity, pending/uncertain phase, known server IDs, authoritative pending session IDs, optional not_submitted failure kind |
 | Viewer timeline metadata | `useVtkPhysicalTimeCatalog` | component memory | 아니오 | Desktop의 authoritative timestep별 content manifest `physical_time`, 조회 진행 상태 |
 | AI parameter review metadata | Simulation detail `generationStatus` | API server | 예 | canonical `inputName`별 `AI_GENERATED|REVIEW_REQUIRED|UNCHANGED|USER_CREATED`; 앞의 두 상태만 검토 대상으로 파생 |
 | Parameter review operation | `Simulation2Page` | browser memory | 아니오 | 단일 `inputName`의 검토 완료 요청 lock, pending identity와 정규화된 오류 |

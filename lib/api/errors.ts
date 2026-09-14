@@ -119,7 +119,6 @@ const ERROR_TITLES: Record<string, string> = {
   WEBSOCKET_SEND_ERROR: '실시간 구독 요청을 보내지 못했습니다',
   WEBSOCKET_OPEN_HANDLER_ERROR: '실시간 구독을 시작하지 못했습니다',
   WEBSOCKET_CONSUMER_ERROR: '실시간 이벤트를 화면에 반영하지 못했습니다',
-  SIMULATION_INPUT_FILE_NAME_INVALID: '입력 파일을 확인해주세요',
   SIMULATION_INPUT_FILE_ENCODING_INVALID: '입력 파일을 확인해주세요',
   SIMULATION_INPUT_TEMPLATE_MISMATCH: '입력 템플릿을 확인해주세요',
   SIMULATION_INPUT_VALIDATION_ERROR: '입력 파일을 확인해주세요',

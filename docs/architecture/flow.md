@@ -111,6 +111,11 @@
 
    Linked Simulation의 identity와 parameter snapshot은 Job 목록 조회를 시작하기 위해 먼저 내부 workflow에 연결하지만, 실행 `stage`와 오류는 이 중간 Simulation snapshot에서 사용자에게 확정해 보이지 않는다. `useSimulationJobResults`의 같은 Simulation Job snapshot이 준비되면 active Job을 우선하고, active Job이 없으면 최신 terminal Job을 기준으로 `jobId`, `jobStatus`, `stage`, `currentStep`, 오류를 한 번에 반영한다. Job이 하나도 없을 때만 Simulation status를 fallback으로 사용한다. Job 목록 조회가 실패하면 Simulation status로 실행 결과를 추측하지 않고 workflow snapshot 복원 오류를 표시하며, 실행·파라미터 mutation은 명시적 새로고침으로 Job snapshot이 확인될 때까지 차단한다.
 5. chat input은 session별 `sessionStorage` draft로 저장한다.
+   전송 전 결과 컨텍스트 확인 실패는 즉시 `failed`와 UI-only
+   `deliveryFailureKind=not_submitted`로 표시한다. 원인과 초안 복원 안내를 보여 주고
+   대기 잠금을 해제한다. 아직 메시지를 POST하지 않은 경우에는 접수 여부 대조를
+   시작하거나 기존 실험·Job을 실패로 바꾸지 않는다. 실제 POST 이후의 불확실 오류는
+   기존 중복 방지용 이력 대조 정책을 유지한다.
 6. 메시지 전송은 ref lock으로 같은 render tick의 중복 진입을 막고 optimistic message를 `sending`으로 표시한 뒤 `POST /messages`의 `202 Accepted`를 최대 30초 기다린다. Worker 완료는 POST를 유지하지 않고 이미 열린 message event WebSocket으로 관찰한다. 작업은 `{sessionId, clientMessageId}`와 `sending|pending|uncertain|failed` phase로 추적하고 session 이동 뒤에도 원 session의 draft/operation 소유권을 유지한다.
 7. `202` response를 server ID/시간에 맞춰 원자적으로 병합하고 session 목록을 한 번 갱신한다. 이후 `snapshot|updated`의 strict `pending|completed|failed`를 적용하며 content가 아니라 server/client message ID로 optimistic row를 조정한다. Timeout된 pending 정리 POST와 전송 결과가 불확실한 경우에만 message HTTP를 명시적으로 fresh 조회한다. 성공 fresh read에서 새 row가 3회 연속 없을 때만 local delivery를 `failed`로 수렴하고 GET 오류는 negative evidence로 쓰지 않는다.
 8. `simulationDraft.draftUpdateAllowed=true`인 terminal POST 응답 또는 message WebSocket에서 pending 뒤 terminal 전환을 확인하면 linked simulation을 다시 조회해 parameter/executable/missing-field 상태를 반영한다. Fresh Simulation의 parameter item마다 서버가 제공한 required `generationStatus`를 검증하고, `AI_GENERATED|REVIEW_REQUIRED`인 canonical `inputName`만 검토 대상으로 파생한다. Message 전후 값을 browser에서 비교해 AI 출처를 추정하거나 별도 baseline을 저장하지 않는다. 서버의 canonical snapshot이 실제로 바뀌었으면 이전 local parameter draft와 편집 상태를 폐기하고 input preview refresh key를 증가시킨다. `status=ready`, `isExecutable=true`인 canonical LLM snapshot은 수동 PUT을 다시 요구하지 않고 즉시 실행 가능 상태가 된다. 실행 중인 기존 Job이 있어도 Job stage는 유지하되 부모 Simulation의 새 canonical parameter는 editor와 다음 Job 실행 조건에 반영한다. 이 canonical draft 변경 또는 연결 simulation identity/status의 실제 변경이 있을 때만 simulation 목록을 한 번 갱신한다. 최신 canonical parameter 반영과 같은 렌더에서 `POST /simulation-input-previews`를 다시 호출해 `AA_PFM_input.TXT` 원문을 교체한다. 이 draft 반영 단계에서는 아직 결과가 필요하지 않으므로 simulation result 목록을 조회하지 않는다.
@@ -163,7 +168,7 @@
    맞춰 빈 값도 입력 행으로 표시한다. 이 두 묶음은 별도 추가·삭제 버튼을 제공하지 않는다.
    상 개수가 줄면 범위 밖 행을 숨기고 값을 보존하므로 다시 늘릴 때 복원한다.
    행은 API가 제공한 canonical identity 범위에서 표시하며 새 runtime 철자를 추정하지 않는다.
-4. 사용자는 값을 직접 편집하거나 UTF-8 `AA_PFM_input.txt` 전체 파일을 선택한다.
+4. 사용자는 값을 직접 편집하거나 UTF-8 PFM 입력 파일 전체를 선택한다. Desktop·Mobile 모두 파일명·확장자 필터 없이 선택하며 `AA_PFM_input.txt`라는 이름을 요구하지 않는다. UTF-8 디코딩과 서버의 입력 내용 검증은 유지한다.
 5. 파일을 선택하면 `POST /simulation-input-payloads`로 원문을 전송한다. 성공 응답의
    current dictionary ordered `inputName`, required exact `actualInputName`, nullable label과
    exact runtime literal을 직접 보존한다. 선택 template 또는 같은 version의 live dictionary와
@@ -186,7 +191,7 @@
 15. 저장 성공 후 canonical parameter, 선택 template와 현재 TDB를 `POST /simulation-input-previews`에 보내 실제 `AA_PFM_input.TXT`를 렌더링한다. Profile의 AA_Input 형식에서만 원문과 전체보기·복사·download action을 표시한다. 미저장 변경이 있으면 이전 파일을 숨기고 저장 안내를 표시하며, 로딩·오류·미리보기 없음은 각각 별도 상태로 표시한다. 이때 오래된 파일의 전체보기·복사·download는 비활성화한다. Markdown은 현재 editable 값을 즉시 반영한다. 전체보기는 같은 원문을 별도 API 호출 없이 viewport 크기의 읽기 전용 modal로 확대하고, focus trap·Escape/overlay 닫기·trigger focus 복귀를 제공한다. Profile과 modal은 accessibility tree와 복사 action에 포함되지 않는 줄 번호 gutter 및 구문 강조를 공유한다. 원본 개행과 공백은 두 영역에서 유지하고 긴 한 줄은 각 표시 영역 폭 안에서 자동 개행해 가로 스크롤 없이 읽을 수 있게 한다. 복사와 다운로드는 server renderer가 반환한 원문만 사용하며 줄 번호나 구문 표시 metadata를 포함하지 않는다. Endpoint·staging 같은 구현 안내는 노출하지 않는다. Canonical parameter, simulation title, TDB 또는 executable 조건이 바뀔 때만 다시 렌더링하며, 전역 loading이나 Simulation 실행 status 변화만으로 같은 요청을 반복하지 않는다.
 16. 미리보기는 Job, staging directory 또는 server file을 만들지 않는다. 편집이나 TDB 변경 즉시 이전 원문을 무효화한다. `useHistoricalJobInputSelection`은 대화상자의 한 open generation에 Job 목록·선택·미리보기·import를 함께 귀속해 닫힌·재조회 후 도착한 stale completion을 폐기한다. 선택한 Job의 `/jobs/{jobId}/input` payload도 현재 import operation과 open generation이 모두 일치할 때만 반영하며 Import 중에는 선택 Job과 control을 잠근다. Historical `/jobs/{jobId}/input`은 Result Overview의 실행 파라미터 미리보기에도 사용하고, 기존 `/simulations/{id}/input-preview` JSON snapshot은 관리자 화면에만 남긴다.
 
-- Validation: UTF-8 파일명/content, parameter identity/version, numeric literal, template version, backend validation.
+- Validation: UTF-8 content, parameter identity/version, numeric literal, template version, backend validation. 업로드 파일명·확장자는 검증 조건이 아니다.
 - 파라미터 편집기는 Desktop·Mobile 모두 `저장 전 확인이 필요한 항목` 제목 아래 `parameters.N.value` 같은 내부 누락 필드 경로를 나열하는 요약 상자를 표시하지 않는다. 개별 입력의 validation 오류·category 검토 표시와 고정 하단 action bar의 저장/실행 제한 안내는 유지하며 실제 검증이나 누락 필드 상태를 제거하지 않는다.
 - Empty state: template 미선택 또는 blank template은 저장 가능한 필드가 준비될 때까지 실행을 차단한다.
 - Error state: 파일 변환·미리보기 422/502/503과 미매핑 입력명을 각 영역에 표시하고, 저장 validation은 field details, conflict는 dialog와 current server snapshot을 표시한다. 파라미터 저장 click, request-body 생성, simulation 확보, PUT dispatch/response 단계는 runtime literal을 기록하지 않는 `ParameterSave` console 진단과 구체적인 error code를 남기며 `Unknown error`를 사용자 오류 원인으로 사용하지 않는다. 저장·실행을 포함한 workbench action 오류는 우측 ContextPanel 내부에 중복 표시하지 않고 viewport 우측 하단의 닫을 수 있는 독립 팝업으로 표시한다. 팝업은 최대 `min(26rem, 50dvh)` 높이를 사용하고 제목·닫기 action을 노출한 채 긴 메시지와 상세 정보만 내부에서 scroll한다.

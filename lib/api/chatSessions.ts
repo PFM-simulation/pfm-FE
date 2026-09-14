@@ -6,6 +6,14 @@ import { notifyChatImagesDeleted } from '../chatImageEvents';
 export const CHAT_MESSAGE_PROCESSING_STALE_MS = 10 * 60 * 1000;
 const CHAT_MESSAGE_ACCEPT_TIMEOUT_MS = 30_000;
 
+/** The message POST was never attempted; retrying cannot duplicate a message. */
+export class ChatMessageNotSubmittedError extends Error {
+  constructor(readonly cause: unknown) {
+    super('채팅 전송 전 확인 단계에서 요청이 중단되었습니다.');
+    this.name = 'ChatMessageNotSubmittedError';
+  }
+}
+
 export type ChatSessionStatus = 'active' | 'closed';
 export type MessageRole = 'user' | 'assistant' | 'system';
 export type ChatMessageProcessingStatus = 'pending' | 'completed' | 'failed';
@@ -340,8 +348,12 @@ export async function sendChatSessionMessage(
   if (body.resultContext) {
     // A preflight acknowledgment prevents an older API from silently ignoring
     // the new context and routing a result question into parameter generation.
-    const { verifyResultChatContext } = await import('./resultAnalysis');
-    await verifyResultChatContext(sessionId, body.resultContext, options.signal);
+    try {
+      const { verifyResultChatContext } = await import('./resultAnalysis');
+      await verifyResultChatContext(sessionId, body.resultContext, options.signal);
+    } catch (error) {
+      throw new ChatMessageNotSubmittedError(error);
+    }
   }
   const requestOptions: ApiRequestOptions = {
     method: 'POST',

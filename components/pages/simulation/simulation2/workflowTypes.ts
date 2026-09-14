@@ -51,6 +51,7 @@ export interface ChatMessage {
   /** Client-to-API transport state. A persisted API message is always sent. */
   deliveryStatus?: 'sending' | 'sent' | 'failed';
   deliveryError?: string;
+  deliveryFailureKind?: 'not_submitted';
   /** API-owned LLM worker lifecycle, independent from transport delivery. */
   processingStatus?: 'pending' | 'completed' | 'failed';
   processingTimedOut?: boolean;

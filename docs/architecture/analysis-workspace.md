@@ -8,11 +8,11 @@
 
 컬러바 설정 버튼은 컬러바 우측 중앙에 배치하여 이동·크기 변경을 따라간다. 필드 제목은 VTK scalar-bar 하단에 회전 없이 가로로 렌더링하며 제목 공간을 확보한다. HTML 제목을 중복 표시하지 않아 UI 숨김과 PNG에서도 VTK 제목이 유지된다.
 
-모든 registry 도구를 최초 표시와 Result 변경 시 각각 한 장씩 기본 배치한다. 카드는 접힌 상태이며 컬러맵·범위만 기본 활성화한다. 다른 도구는 사용자가 활성화해야 계산하므로 초기 추출 결과 중첩과 불필요한 계산/시간 조회를 방지한다. 추가 메뉴는 동일 유형의 추가 분석을 만들 때 사용한다. 본문·입력은 최소 14px, 설명·표는 최소 13px이며 시뮬레이션 글꼴/크기 토큰을 따른다. 네이티브 입력 스타일은 신규 분석 컨트롤에 한정하여 기존 컬러 입력·슬라이더·공용 버튼을 덮어쓰지 않는다.
+모든 registry 도구를 최초 표시와 Result 변경 시 각각 한 장씩 기본 배치한다. 카드는 접힌 상태이며 컬러맵·범위만 기본 활성화한다. 다른 도구는 사용자가 활성화해야 계산하므로 초기 추출 결과 중첩과 불필요한 계산/시간 조회를 방지한다. 추가 메뉴는 현재 없는 유형의 분석만 추가하며 이미 있는 유형은 `추가됨`으로 표시하고 비활성화한다. 삭제한 유형은 다시 추가할 수 있다. 본문·입력은 최소 14px, 설명·표는 최소 13px이며 시뮬레이션 글꼴/크기 토큰을 따른다. 네이티브 입력 스타일은 신규 분석 컨트롤에 한정하여 기존 컬러 입력·슬라이더·공용 버튼을 덮어쓰지 않는다.
 
 새 페이지 없이 기존 우측 뷰어 도구 영역을 사용한다. 단일 도구를 교체하던 select/tab 대신 `+ 분석 추가`, 검색 가능한 카테고리 메뉴, 독립된 분석 카드 목록을 표시한다. 메뉴는 `min(340px, 40dvh)` 내부 스크롤을 사용하며 페이지 전체 스크롤을 만들지 않는다. 기존 색상 토큰, dark/light 테마, 그래프 확대 Dialog와 PNG 기능을 재사용한다.
 
-메뉴와 캔버스 바로가기는 `analysisRegistry.ts` 한 곳의 이름·아이콘·카테고리·설명·기본 설정을 참조한다. 카테고리는 표현/표시, 공간 분석, 정량 분석, 필드 연산, 구조 분석, 시간 분석, 출력이다. 최근 사용은 현재 viewer 메모리에 최대 5개 유지한다. 바로가기는 프로브·Slice·Threshold·Contour·프로파일만 표시하며 누르면 카드를 추가하고 펼친다. `pfm-open-analysis` 이벤트는 해당 workbench 안에서만 우측 패널을 연다. 기존 분석 단축키도 카드 추가 방식이며 통계/시간 기본 단축키는 새 Statistics/Time Plot을 사용한다. 나머지 도구는 캔버스 바로가기에 표시하지 않고 사이드바에서 접근한다.
+메뉴와 캔버스 바로가기는 `analysisRegistry.ts` 한 곳의 이름·아이콘·카테고리·설명·기본 설정을 참조한다. 카테고리는 표현/표시, 공간 분석, 정량 분석, 필드 연산, 구조 분석, 시간 분석, 출력이다. 최근 사용은 현재 viewer 메모리에 최대 5개 유지하며 추가 메뉴와 같은 중복 제한을 적용한다. 바로가기는 프로브·Slice·Threshold·Contour·프로파일만 표시하며 이미 있는 유형은 `열기`, 없는 유형은 `추가`로 안내한다. 기존 카드는 설정을 보존한 채 활성화하고 펼쳐 포커스하며, 없는 카드만 새로 만든다. `pfm-open-analysis` 이벤트는 해당 workbench 안에서만 우측 패널을 연다. 기존 분석 단축키에도 같은 유일성 규칙을 적용하며 통계/시간 기본 단축키는 새 Statistics/Time Plot을 사용한다. 나머지 도구는 캔버스 바로가기에 표시하지 않고 사이드바에서 접근한다.
 
 카드 제목은 아이콘·도구명만 표시하며 field는 제목에서 제외한다. 펼침/접힘, 활성화, 표시/숨김, 초기화, 삭제를 제공한다. 숨김은 결과 표시만 억제하고 활성 해제는 새 계산을 중지한다. 펼침 상태는 계산 여부와 무관하다. 삭제 아이콘은 hover/focus 시 강조하며 touch에서는 항상 표시한다. 설명은 메뉴 title·설명과 카드 안내로 제공한다. 현재 포인터 입력을 받을 카드만 `focusedId`로 구별한다.
 
@@ -34,7 +34,7 @@
 
 ## 인스턴스 상태와 갱신
 
-인스턴스는 `id`, `type`, `field`, `enabled`, `visible`, `collapsed`, `source`, `config`를 보유한다. 결과/error는 id별 `AnalysisOutcomes`로 분리한다. 설정은 해당 인스턴스에만 적용되며 새 Threshold/Contour/Histogram/Statistics/Probe 등은 동일 유형을 여러 개 만들 수 있다.
+인스턴스는 `id`, `type`, `field`, `enabled`, `visible`, `collapsed`, `source`, `config`를 보유한다. 결과/error는 id별 `AnalysisOutcomes`로 분리한다. 모든 분석은 viewer별 `type`을 유일성 기준으로 삼는다. field·설정·활성화·표시 여부가 달라도 같은 유형을 중복 생성하지 않는다. `useAnalysisWorkspace.add`의 함수형 상태 갱신에서도 현재 목록을 검사하여 연속 호출에 의한 중복을 차단한다. 이 규칙은 Desktop·Mobile 공통이며 삭제 후 재추가와 서로 다른 유형의 동시 사용은 허용한다.
 
 `source`는 `{kind: original}` 또는 `{kind: analysis, instanceId}`를 표현한다. 현재 실행은 original만 허용하고 결과 연결 입력은 명시적으로 거절한다. node graph UI는 없다. Calculator/Gradient 결과는 이름 있는 field로 같은 worker batch의 후속 분석에서 사용할 수 있다. 생산자는 원본 field만 입력받아 순환 참조를 차단한다. 출력 이름 중복, 없는 field, 잘못된 범위·수식은 카드 안에 오류로 표시하고 이전 결과를 남기지 않는다.
 
@@ -62,6 +62,8 @@ Result identity 변경 시 기본 카드 목록을 복원하고 결과·Time Plo
 
 ## 렌더와 색상
 
+도트가 있는 그래프는 공통 `AnalysisChartFrame`에서 `도트 표시: 켜짐/꺼짐` 버튼을 제공한다. 기본은 켜짐이며 프로파일·단일/다중 계열·시간/질량·Time Plot·Integrated CSV 그래프에 적용한다. 각 그래프의 비영속 UI 상태로 관리하며 원래 그래프와 확대창이 값을 공유하고 PNG에도 현재 표시를 반영한다. 끄면 데이터점과 hover 원형 표시를 숨기며 선·값·기존 툴팁 계산은 유지한다. 점이 하나뿐인 계열은 끄면 선이 없으므로 점도 보이지 않는다. 막대형 Histogram에는 도트 버튼을 제공하지 않는다. Desktop·Mobile에 같은 기능을 제공하며 터치 버튼은 최소 44px 높이, 확대창 헤더는 줄바꿈을 지원한다.
+
 새 공간 결과는 독립 actor로 동시에 렌더한다. 활성·표시 중인 Slice/Threshold/Connectivity/Calculator/Gradient 결과가 있으면 기본 원본 actor를 숨겨 추출 범위 밖 데이터가 보이지 않게 한다. 모든 추출 결과를 숨기거나 삭제하면 원본 actor가 복귀한다. Contour/Probe는 기본 화면 위에 겹친다. 빈 정상 추출 결과와 오류는 구분한다.
 
 각 actor는 자신의 field 범위를 사용하며 기본 field에 대한 분석은 기본 화면의 표시 범위도 따른다. 컬러바는 여전히 기본 화면 field를 나타낸다. 서로 다른 field의 actor를 함께 볼 때 공통 컬러바로 모두 해석하지 않도록 패널에 안내한다. Calculator/Gradient는 분석 actor와 분석 field 목록에 추가되며 서버 field 목록/기본 viewer field 선택지를 변경하지 않는다.
@@ -88,7 +90,7 @@ Probe 결과 모델·Worker 계산·Desktop/Mobile 공통 표현과 CSV/JSON 직
 
 ## 검증
 
-`tests/AnalysisWorkspace.test.tsx`는 수치 fixture, 복수 카드, 검색, field 오류와 parser 보안을 확인한다. `tests/browser/analysis-workspace.cjs`는 외부 API 없이 실제 Web Worker/VTK actor와 production 분석 UI를 조립해 중복 추가, field/timestep 변경, Histogram/Contour, 표시·삭제, Calculator→Statistics 및 1366×768/390×700 폭을 확인한다. 브라우저 fixture 검증은 인증된 실제 Job 또는 WebGPU 실기기 검증을 대체하지 않는다.
+기존 `tests/AnalysisWorkspace.test.tsx`와 `tests/browser/analysis-workspace.cjs`에는 수치 fixture, 검색, field/timestep, Worker/VTK actor와 카드 조작 시나리오가 있다. 2026-09-14 도트 토글·유형별 유일성 변경에서 테스트와 브라우저 자동화는 실행하거나 수정하지 않았다. 기존 중복 생성 기대값의 조정과 Desktop·Mobile의 도트 토글·확대창·PNG·삭제 후 재추가 확인은 개발자 QA 범위다.
 
 ## 범위 파일 저장 (2026-09-12)
 
