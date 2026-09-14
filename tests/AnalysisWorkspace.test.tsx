@@ -129,21 +129,24 @@ describe('analysis instances and registry UI', () => {
       expect(ANALYSIS_HELP_STEPS[tool.type].length).toBeGreaterThan(0);
     }
   });
-  it('supports independent same-type cards and restores default cards on result change', () => {
+  it('keeps one card per type, allows re-adding after deletion, and restores defaults on result change', () => {
     const hook = renderHook(({ owner }) => useAnalysisWorkspace(model, owner, 0), { initialProps: { owner: 'one' } });
-    act(() => { hook.result.current.add('threshold'); hook.result.current.add('threshold'); });
-    expect(hook.result.current.instances).toHaveLength(analysisTools.length + 2);
-    const [first, second] = hook.result.current.instances.slice(-2);
+    const first = hook.result.current.instances.find(item => item.type === 'threshold')!;
     act(() => hook.result.current.update(first.id, { visible: false, collapsed: true, field: 'ip1' }));
-    expect(hook.result.current.instances.at(-1)).toEqual(second);
+    act(() => { hook.result.current.add('threshold'); hook.result.current.add('threshold'); });
+    expect(hook.result.current.instances).toHaveLength(analysisTools.length);
+    expect(hook.result.current.instances.find(item => item.type === 'threshold')).toMatchObject({ id: first.id, field: 'ip1', visible: false, collapsed: false, enabled: true });
     act(() => hook.result.current.remove(first.id));
-    expect(hook.result.current.instances).toHaveLength(analysisTools.length + 1);
+    expect(hook.result.current.instances).toHaveLength(analysisTools.length - 1);
+    act(() => { hook.result.current.add('threshold'); hook.result.current.add('threshold'); });
+    expect(hook.result.current.instances).toHaveLength(analysisTools.length);
+    expect(hook.result.current.instances.find(item => item.type === 'threshold')?.id).not.toBe(first.id);
     hook.rerender({ owner: 'two' });
     expect(hook.result.current.instances.map(item => item.type)).toEqual(analysisTools.map(tool => tool.type));
     expect(hook.result.current.instances.every(item => item.collapsed)).toBe(true);
     expect(hook.result.current.instances.filter(item => item.enabled).map(item => item.type)).toEqual(['colorMap', 'range']);
   });
-  it('searches categories and shortcuts append instances rather than replacing them', () => {
+  it('searches categories and shortcuts reopen existing cards without duplicates', () => {
     function Surface() {
       const controller = useAnalysisWorkspace(model, 'one', 0);
       return <><AnalysisShortcuts controller={controller} expanded onExpandedChange={() => undefined} /><AnalysisWorkspace controller={controller} model={model} onLegacyReset={() => undefined}>{null}</AnalysisWorkspace></>;
@@ -163,14 +166,15 @@ describe('analysis instances and registry UI', () => {
       const card = view.container.querySelector(`[data-analysis-id="analysis-default-${tool.type}"]`);
       expect(card?.closest('[data-analysis-category]')?.getAttribute('data-analysis-category')).toBe(tool.category);
     }
-    fireEvent.click(view.getByRole('button', { name: 'Threshold 추가' }));
-    fireEvent.click(view.getByRole('button', { name: 'Threshold 추가' }));
-    expect(view.container.querySelectorAll('[data-analysis-id]')).toHaveLength(analysisTools.length + 2);
-    expect(view.container.querySelectorAll('[data-analysis-category="spatial"] [data-analysis-id]')).toHaveLength(6);
+    fireEvent.click(view.getByRole('button', { name: 'Threshold 열기' }));
+    fireEvent.click(view.getByRole('button', { name: 'Threshold 열기' }));
+    expect(view.container.querySelectorAll('[data-analysis-id]')).toHaveLength(analysisTools.length);
+    expect(view.container.querySelectorAll('[data-analysis-category="spatial"] [data-analysis-id]')).toHaveLength(4);
     fireEvent.click(view.getByRole('button', { name: '분석 추가' }));
     fireEvent.change(view.getByRole('textbox', { name: '분석 도구 검색' }), { target: { value: 'Histogram' } });
     expect(view.getByRole('heading', { name: '정량 분석', level: 4 })).toBeTruthy();
-    fireEvent.click(view.getByRole('button', { name: /Histogram\s*field/ }));
-    expect(view.container.querySelectorAll('[data-analysis-id]')).toHaveLength(analysisTools.length + 3);
+    const histogramOption = view.getByRole('button', { name: /Histogram.*추가됨/ }) as HTMLButtonElement;
+    expect(histogramOption.disabled).toBe(true);
+    expect(view.container.querySelectorAll('[data-analysis-id]')).toHaveLength(analysisTools.length);
   });
 });
