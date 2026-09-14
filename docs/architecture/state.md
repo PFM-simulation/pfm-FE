@@ -1,6 +1,6 @@
 # pfm-FE 상태 모델과 전이
 
-PC Job hover 미리보기의 open timer·portal host·조회/렌더 상태는 행에 귀속된 비영속 UI 상태다. 기본 viewer selection과 분리하며 300ms 이전 호버 해제는 조회를 시작하지 않는다. 종료·Job 변경·인증 변경 이후의 늦은 완료를 폐기하고, 다시 호버할 때 최신 Result와 timestep을 재조회한다. `JobVisualizationPreview`와 `useJobVisualizationPreview`가 이 경계를 소유한다.
+PC Job hover 미리보기의 open timer·portal host·DB 이미지 조회 상태는 행에 귀속된 비영속 UI 상태다. 기본 viewer selection과 분리하며 300ms 이전 호버 해제는 조회를 시작하지 않는다. 종료·Job 변경·인증 변경 이후의 늦은 완료를 폐기하고, 다시 호버할 때 DB의 마지막 표시 이미지만 재조회한다. `JobVisualizationPreview`와 `useJobVisualizationPreview`가 이 경계를 소유한다.
 
 Chat/Parameters에서는 우측 context와 열기 버튼을 숨기며, 실행(`results`)과 컴퓨팅 자원(`nodeMonitoring`)에서만 활성화한다. 실행 진행과정은 `RunProgressSection`이 기존 `context.chat.progress` disclosure key를 유지해 표시한다. 탭 전환으로 숨긴 실행 panel과 VTK 도구 portal host는 mount를 유지한다. Desktop의 마지막 열림 선호를 복원하되 Mobile은 닫힌 drawer로 시작한다.
 
@@ -585,3 +585,10 @@ Workbench 그래프의 ownerKey는 선택 Job ID다. `VisualizationContextPanel`
 `IntegratedChartPlot`은 현재 표시 모델 참조와 hover 결과를 일시 상태로 보유한다. 결과는 계열·좌표·원본/보간 구분·양 끝 record이며 원본 CSV record와 섞지 않는다. 모델 참조가 바뀌면 이전 결과를 즉시 숨긴다. 포인터 이탈/빈 영역·blur에서 해제하고 Space/드래그 중에는 표시하지 않는다. 터치 탭의 값은 pointerleave 이후에도 유지하며 다음 드래그에서 폐기한다. 확대창은 자체 hover 상태를 가지되 같은 viewport 데이터에서 계산한다.
 
 `useSidebarDownload`는 비영속 owner별 state를 가진다. `idle` 초기/파일 미선택, `loading` 목록 준비, `ready` 범위 선택, `downloading` 선택 파일의 순차 수신/계산/ZIP 생성, `saved` 완성 Blob의 브라우저 저장 시작, `error` 실패, `cancelled` 명시적 취소다. 목록/snapshot은 server state이며 `selectedIds`, `rangeKey`별 from/to와 진행 문구는 UI state다. 같은 rangeKey만 목록과 범위를 공유한다. 전체 선택/해제와 개별 체크는 진행 중인 목록 조회를 교체하며 늦은 응답은 폐기한다. 파일 생성 중에는 선택 변경을 막는다. 설정은 창을 열 때 고정한다. Snapshot 만료/변경은 해당 목록만 갱신한 뒤 ready로 돌아가며 파일 선택과 유효한 경계를 유지하고 자동 저장하지 않는다. 일괄 다운로드는 모든 파일이 완료되기 전에는 저장하지 않는다. Cursor 복구는 동일 ID로 최대 한 번이다. Owner/pane/field 전환과 인증 epoch 변경은 요청·Worker·목록을 폐기하고 늦은 응답을 무시한다. 영속 token/cursor 저장이나 새 DB state는 없다.
+
+## 마지막 표시 이미지 저장 상태
+
+프레임이 실제 보인 후에만 저장 후보를 만든다. 후보는 resultId·fieldName·timestep·viewedAt·PNG를 함께
+보관한다. 600ms 동안 새 후보가 오면 마지막 후보만 유지한다. 뷰어 종료 시 완료된 후보를 전송한다.
+인증 변경은 대기 후보를 폐기하고 진행 중 업로드를 취소한다. 오래된 비동기 캡처는 generation 검사로
+제외한다. 업로드 실패는 실제 뷰어를 막지 않으며 다음 표시에서 다시 저장을 시도한다.

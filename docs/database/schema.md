@@ -431,3 +431,9 @@ Frontend browser storage에는 관계형 FK가 없다. 논리 관계만 다음�
 FE는 원본 파일이나 base64를 browser DB/localStorage/sessionStorage에 저장하지 않는다. 서버 message metadata의 `images`는 API/WS 원본 상태이며 원본 Blob/object URL만 탭 메모리의 최대 64 MiB/16항목 캐시에 둔다. 유휴 2분·용량 회수·로그아웃/로그인 교체·세션 삭제로 폐기한다. 서버 이미지 테이블과 파일 lifecycle의 소유자는 PFM API이며 프런트는 migration이나 storage key를 다루지 않는다.
 
 표시 중인 채팅 원본은 60초마다 인증 HEAD 요청으로 접근 권한과 메타데이터를 다시 확인한다. 유휴 캐시 재사용과 백그라운드 탭 복귀 시에도 만료된 권한을 확인한다. HEAD는 이미지 바이트를 재전송하지 않으며 실패 시 Blob URL과 표시 참조를 폐기한다.
+
+## API 소유 result_visualization_previews
+
+프론트는 DB를 직접 열지 않고 인증된 미리보기 API만 사용한다. API 서버는 최초 이미지 요청에서
+Lazy Migration으로 결과당 1행의 result_id(PK/FK)·field_name·timestep·viewed_at(UTC)·image_data(PNG BLOB)를 준비한다.
+기존 결과는 backfill하지 않는다. 표시 시각이 더 최근인 경우만 원자적으로 교체하며 결과 물리 삭제 시 cascade한다.
