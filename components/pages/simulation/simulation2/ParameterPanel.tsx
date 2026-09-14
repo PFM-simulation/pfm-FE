@@ -58,6 +58,8 @@ import {
 } from './parameterFormLayout';
 import type { WeightFractionValidationError } from './parameterNumericDraft';
 import { ParameterListFieldEditor } from './ParameterListFieldEditor';
+import { ParameterDiagnosticsSummary } from './ParameterDiagnosticsSummary';
+import type { ParameterDiagnosticsSummaryViewModel } from './parameterDiagnostics';
 import { ParameterProfilePanel, type ParameterProfilePreviewMode } from './ParameterProfilePanel';
 import { ParameterReviewButton } from './ParameterReviewButton';
 import { PeriodicTableCompositionEditor } from './PeriodicTableCompositionEditor';
@@ -141,6 +143,7 @@ const IMPORT_HISTORICAL_TEMPLATE_VALUE = '__import-historical-template__';
 const PHASE_COUNT_INPUT_NAME = 'NPHAT';
 interface ParameterPanelProps {
   editableParams: EditableSimulationParameters;
+  parameterDiagnostics?: ParameterDiagnosticsSummaryViewModel | null;
   activeParameterSectionId: string;
   parameterSectionIdPrefix: string;
   inputFileContent?: string | null;
@@ -197,6 +200,7 @@ interface ParameterPanelProps {
 
 export function ParameterPanel({
   editableParams,
+  parameterDiagnostics = null,
   activeParameterSectionId,
   parameterSectionIdPrefix,
   inputFileContent = null,
@@ -457,6 +461,8 @@ export function ParameterPanel({
           </div>
 
           <div className="space-y-3 bg-white pt-3">
+        {parameterDiagnostics && <ParameterDiagnosticsSummary summary={parameterDiagnostics}
+          hasUnsavedChanges={hasUnsavedChanges} language={language} />}
         {activeParameterSectionId === PARAMETER_INPUT_SETUP_SECTION_ID && (
         <div
           id={getParameterSectionPanelId(fieldIdPrefix, PARAMETER_INPUT_SETUP_SECTION_ID)}
@@ -727,7 +733,7 @@ export function ParameterPanel({
                   </div>
                   <div className={styles.sectionContent}>
                     {onConfirmParameterReviews && <Button type="button" variant="outline" size="sm" className="mb-3"
-                      disabled={isLoading || Boolean(reviewPendingInputName) || !sectionReviewInputNames.length}
+                      disabled={isLoading || hasUnsavedChanges || Boolean(reviewPendingInputName) || !sectionReviewInputNames.length}
                       onClick={() => { void onConfirmParameterReviews(sectionReviewInputNames); }}>
                       <CheckCircle2 className="h-4 w-4" />{language === 'ko' ? '섹션 컨펌' : 'Confirm section'} ({sectionReviewInputNames.length})
                     </Button>}
@@ -748,6 +754,7 @@ export function ParameterPanel({
                         reviewConfirmationLabel={reviewConfirmationLabel}
                         reviewConfirmationPendingLabel={reviewConfirmationPendingLabel}
                         reviewPendingInputName={reviewPendingInputName}
+                        isReviewConfirmationDisabled={hasUnsavedChanges}
                         disabled={isLoading}
                         invalidParameterIndexes={validationParameterIndexes}
                         compositionValidationError={compositionValidationError}
@@ -828,6 +835,7 @@ export function ParameterPanel({
                               reviewConfirmationLabel={reviewConfirmationLabel}
                               reviewConfirmationPendingLabel={reviewConfirmationPendingLabel}
                               reviewPendingInputName={reviewPendingInputName}
+                              isReviewConfirmationDisabled={hasUnsavedChanges}
                               onValuesChange={values => onParameterListValueChange(
                                 parameterNameGroup.parameterName,
                                 values,
@@ -976,7 +984,7 @@ export function ParameterPanel({
                               )}
                               {isReviewRequired ? (
                                 <ParameterReviewButton
-                                  disabled={isLoading}
+                                  disabled={isLoading || hasUnsavedChanges}
                                   inputName={parameter.inputName}
                                   isPending={reviewPendingInputName === parameter.inputName}
                                   label={reviewConfirmationLabel}

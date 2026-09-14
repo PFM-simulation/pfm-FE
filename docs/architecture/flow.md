@@ -201,6 +201,7 @@ Learn More와 접근 가능한 연구 목록에 같은 결과를 전달한다. P
 
 - Validation: UTF-8 content, parameter identity/version, numeric literal, template version, backend validation. 업로드 파일명·확장자는 검증 조건이 아니다.
 - 파라미터 편집기는 Desktop·Mobile 모두 `저장 전 확인이 필요한 항목` 제목 아래 `parameters.N.value` 같은 내부 누락 필드 경로를 나열하는 요약 상자를 표시하지 않는다. 개별 입력의 validation 오류·category 검토 표시와 고정 하단 action bar의 저장/실행 제한 안내는 유지하며 실제 검증이나 누락 필드 상태를 제거하지 않는다.
+- 대신 서버가 제공한 per-item `diagnostic`을 `파라미터 상태` 영역에 표시한다. 전체 항목/값 설정 수를 분리하고 `추가 입력 필요`, `값 검토 필요`, `수정 필요` 그룹에서 해당 항목의 표시명·값·출처·설명을 제공한다. 전체 파라미터 편집기는 그대로 유지한다. 비활성 항목과 비워 둘 수 있는 선택 항목은 오류나 추가 입력 대상으로 나열하지 않는다. Metadata가 없거나 해석되지 않는 항목은 누락으로 추정하지 않으며 기존 응답의 값이 있는 검토 대상만 호환 표시한다. 상태 요약은 저장된 snapshot에서 파생하므로 미저장 값과 혼합하지 않는다. 미저장 편집 중에는 개별/섹션/전체 확인 요청만 잠그고 저장 후 최신 상태를 검토하도록 안내한다. `SET`이나 확인 action만으로 실행 준비 완료를 선언하지 않는다.
 - Empty state: template 미선택 또는 blank template은 저장 가능한 필드가 준비될 때까지 실행을 차단한다.
 - Error state: 파일 변환·미리보기 422/502/503과 미매핑 입력명을 각 영역에 표시하고, 저장 validation은 field details, conflict는 dialog와 current server snapshot을 표시한다. 파라미터 저장 click, request-body 생성, simulation 확보, PUT dispatch/response 단계는 runtime literal을 기록하지 않는 `ParameterSave` console 진단과 구체적인 error code를 남기며 `Unknown error`를 사용자 오류 원인으로 사용하지 않는다. 저장·실행을 포함한 workbench action 오류는 우측 ContextPanel 내부에 중복 표시하지 않고 viewport 우측 하단의 닫을 수 있는 독립 팝업으로 표시한다. 팝업은 최대 `min(26rem, 50dvh)` 높이를 사용하고 제목·닫기 action을 노출한 채 긴 메시지와 상세 정보만 내부에서 scroll한다.
 - Permission: resource owner/admin backend 규칙.

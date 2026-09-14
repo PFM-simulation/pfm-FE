@@ -205,6 +205,7 @@ import {
   createBlankManualSimulationParameterDraftFromTemplate,
   getEditableCanonicalSimulationParameters,
   getManualParameterIdentityKey,
+  getParameterDiagnosticsSummary,
   getReviewRequiredParameterInputNames,
   getReplaceManualSimulationParametersBlocker,
   haveSameManualParameterIdentities,
@@ -691,6 +692,10 @@ export function Simulation2Page({
   const [editableParams, setEditableParams] = useState<EditableSimulationParameters | null>(null);
   const reviewRequiredParameterInputNames = useMemo(
     () => getReviewRequiredParameterInputNames(workflow.parameters),
+    [workflow.parameters],
+  );
+  const parameterDiagnostics = useMemo(
+    () => getParameterDiagnosticsSummary(workflow.parameters),
     [workflow.parameters],
   );
   const parameterSectionNavigation = useParameterSectionNavigation(
@@ -5689,6 +5694,7 @@ export function Simulation2Page({
     if (
       !simulationId
       || isParameterEditorBusy
+      || isEditing
       || parameterReviewLockTokenRef.current !== null
       || inputNames.length === 0
       || inputNames.some(inputName => !reviewRequiredParameterInputNames.has(inputName))
@@ -5765,6 +5771,7 @@ export function Simulation2Page({
     createSessionOperationGuard,
     isParameterEditorBusy,
     reviewRequiredParameterInputNames,
+    isEditing,
     workflow.chatSessionId,
     workflow.simulationId,
   ]);
@@ -6607,6 +6614,7 @@ export function Simulation2Page({
       isBlankTemplateSelected={isBlankTemplateSelected}
       autoFocusFirstParameter={!workflow.simulationId}
       hasUnsavedChanges={isEditing}
+      parameterDiagnostics={parameterDiagnostics}
       reviewRequiredParameterInputNames={reviewRequiredParameterInputNames}
       reviewPendingInputName={parameterReviewPendingInputName}
       compositionValidationError={parameterCompositionValidationError}
@@ -7293,7 +7301,7 @@ export function Simulation2Page({
             onSaveParameters={handleSaveParameters}
             onConfirmAllParameters={() => handleConfirmParameterReview([...reviewRequiredParameterInputNames])}
             reviewParameterCount={reviewRequiredParameterInputNames.size}
-            isConfirmParametersDisabled={isParameterEditorBusy || Boolean(parameterReviewPendingInputName)}
+            isConfirmParametersDisabled={isParameterEditorBusy || isEditing || Boolean(parameterReviewPendingInputName)}
             onCreateManualDraft={handleCreateManualDraft}
             onImportInputPayloadFile={handleImportSimulationInputFile}
             onShowChat={() => setWorkbenchTab('chat')}

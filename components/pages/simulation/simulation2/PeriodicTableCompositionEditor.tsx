@@ -36,6 +36,7 @@ interface PeriodicTableCompositionEditorProps {
   reviewConfirmationLabel: string;
   reviewConfirmationPendingLabel: string;
   reviewPendingInputName: string | null;
+  isReviewConfirmationDisabled?: boolean;
   invalidParameterIndexes: Set<number>;
   compositionValidationError: WeightFractionValidationError | null;
   database: PhaseCalculatorDatabase | null;
@@ -110,6 +111,7 @@ export function PeriodicTableCompositionEditor({
   reviewConfirmationLabel,
   reviewConfirmationPendingLabel,
   reviewPendingInputName,
+  isReviewConfirmationDisabled = false,
   invalidParameterIndexes,
   compositionValidationError,
   database,
@@ -354,7 +356,7 @@ export function PeriodicTableCompositionEditor({
         <div className="flex flex-wrap items-center justify-end gap-1.5">
           {isCountReviewRequired && countParameter ? (
             <ParameterReviewButton
-              disabled={disabled}
+              disabled={disabled || isReviewConfirmationDisabled}
               inputName={countParameter.parameter.inputName}
               isPending={reviewPendingInputName === countParameter.parameter.inputName}
               label={reviewConfirmationLabel}
@@ -575,7 +577,7 @@ export function PeriodicTableCompositionEditor({
                         />
                         {isCompositionReviewRequired && entry.compositionInputName ? (
                           <ParameterReviewButton
-                            disabled={disabled}
+                            disabled={disabled || isReviewConfirmationDisabled}
                             inputName={entry.compositionInputName}
                             isPending={reviewPendingInputName === entry.compositionInputName}
                             label={reviewConfirmationLabel}
@@ -597,7 +599,7 @@ export function PeriodicTableCompositionEditor({
                   <div className="flex flex-col gap-1">
                     {isElementReviewRequired ? (
                       <ParameterReviewButton
-                        disabled={disabled}
+                        disabled={disabled || isReviewConfirmationDisabled}
                         inputName={entry.elementInputName}
                         isPending={reviewPendingInputName === entry.elementInputName}
                         label={reviewConfirmationLabel}
