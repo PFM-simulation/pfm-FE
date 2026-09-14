@@ -1,5 +1,7 @@
 # pfm-FE 아키텍처
 
+결과 화면의 채팅 원본 연결과 시간 단위 처리는 [결과 필드 채팅 연결](result-field-chat.md)을 따른다.
+
 ## 문서 목적과 기준
 
 이 문서는 `pfm-FE` 저장소가 실제로 소유하는 런타임 경계, 의존성 방향, 인증 및 외부 연동 방식을 설명하는 프로젝트 기준 문서다. 백엔드의 전체 계약은 사용자 관리 참고자료인 [API 서버 명세](../../.codex/ref_docs/specification.md)를 따른다. 이 문서와 참고자료가 다르면 프런트엔드 구현 여부는 현재 소스가, upstream 계약은 참고자료가 기준이다. 현재 frontend runtime은 same-origin HTTP와 확인된 PFM WebSocket을 함께 사용한다. 제거된 Trame visualization/session 계약은 소비하지 않는다.

@@ -36,6 +36,7 @@ import {
 } from '@/components/simulation/viewer/visualizationSplitLayout';
 import type { ResultDetail, ResultSummary } from '@/lib/api/results';
 import type { JobStatus } from '@/lib/api/jobs';
+import type { ResultRenderedFrame } from '@/lib/api/resultAnalysis';
 import { cn } from '@/lib/utils';
 
 const SPLIT_MODE_ICONS = {
@@ -98,6 +99,7 @@ interface ResultWorkspaceProps {
     fieldName: string | null,
     timestep: number,
   ) => void;
+  onVisualizationPaneRenderedFrameChange?: (paneIndex: number, frame: ResultRenderedFrame | null) => void;
   onVisualizationPaneLoadingError?: (
     paneIndex: number,
     fieldName: string | null,
@@ -184,6 +186,7 @@ function ViewerBody({
   externalLoadingLabel,
   onCurrentTimestepChange,
   onCurrentTimestepRendered,
+  onRenderedFrameChange,
   onTimestepCatalogChange,
   onExternalLoadingError,
   toolsPortalElement,
@@ -221,6 +224,7 @@ function ViewerBody({
   externalLoadingLabel?: string | null;
   onCurrentTimestepChange?: (timestep: number | null) => void;
   onCurrentTimestepRendered?: (timestep: number) => void;
+  onRenderedFrameChange?: (frame: ResultRenderedFrame | null) => void;
   onTimestepCatalogChange?: (timesteps: number[]) => void;
   onExternalLoadingError?: () => void;
 }) {
@@ -255,6 +259,7 @@ function ViewerBody({
       externalLoadingLabel={externalLoadingLabel}
       onCurrentTimestepChange={onCurrentTimestepChange}
       onCurrentTimestepRendered={onCurrentTimestepRendered}
+      onRenderedFrameChange={onRenderedFrameChange}
       onTimestepCatalogChange={onTimestepCatalogChange}
       onExternalLoadingError={onExternalLoadingError}
       preferExternalTools={preferExternalTools}
@@ -311,6 +316,7 @@ export function ResultWorkspace({
   visualizationSplitMode = 'single',
   visualizationSplitCapabilities = DEFAULT_VISUALIZATION_SPLIT_CAPABILITIES,
   visualizationPaneFields = [],
+  onVisualizationPaneRenderedFrameChange,
   visualizationPaneTimesteps = [],
   visualizationPaneFieldOverrides = [],
   visualizationPaneLoadingLabels = [],
@@ -618,6 +624,7 @@ export function ResultWorkspace({
           onCurrentTimestepRendered={timestep => {
             onVisualizationPaneTimestepRendered?.(paneIndex, paneFieldName, timestep);
           }}
+          onRenderedFrameChange={frame => onVisualizationPaneRenderedFrameChange?.(paneIndex, frame)}
           onTimestepCatalogChange={timesteps => {
             if (!visualizationResultId || !paneFieldName) return;
 

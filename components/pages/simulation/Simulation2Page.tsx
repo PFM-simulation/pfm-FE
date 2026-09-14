@@ -4,6 +4,7 @@ import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Eye, EyeOff, LogOut } from 'lucide-react';
 import { IntegratedDataDownloadButton } from '@/components/simulation/viewer/downloads/IntegratedDataDownloadButton';
+import type { ResultRenderedFrame } from '@/lib/api/resultAnalysis';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import {
@@ -807,6 +808,14 @@ export function Simulation2Page({
   const runSubmissionLockRef = useRef(false);
   const runRequestLockRef = useRef(false);
   const [workbenchTab, setWorkbenchTab] = useState<WorkbenchTab>('chat');
+  const renderedResultFramesRef = useRef<Map<number, ResultRenderedFrame>>(new Map());
+  const handleVisualizationPaneRenderedFrameChange = useCallback((paneIndex: number, frame: ResultRenderedFrame | null) => {
+    if (frame) renderedResultFramesRef.current.set(paneIndex, frame);
+    else renderedResultFramesRef.current.delete(paneIndex);
+  }, []);
+  useEffect(() => {
+    renderedResultFramesRef.current.clear();
+  }, [workflow.chatSessionId, workflow.visualizationResultId]);
   const [isFloatingChatOpen, setIsFloatingChatOpen] = useState(false);
   const [floatingChatTriggerElement, setFloatingChatTriggerElement] =
     useState<HTMLButtonElement | null>(null);
@@ -4016,6 +4025,18 @@ export function Simulation2Page({
       || isChatMessagePending
       || isChatSendBlocked
     ) return;
+    // Freeze the completed render, not the moving slider, before any async work.
+    const displayedFrame = workbenchTab === 'results'
+      ? renderedResultFramesRef.current.get(activeVisualizationPaneIndex)
+      : undefined;
+    const resultContext = displayedFrame?.resultId === workflow.visualizationResultId
+      ? { ...displayedFrame }
+      : undefined;
+    if (workbenchTab === 'results' && workflow.visualizationResultId && !resultContext) {
+      toast({ title: '분석할 원본 필드를 선택해 주세요',
+        description: '원본 필드가 표시된 뒤 질문해 주세요. 이전 캐시나 파생 필드라면 새로고침하거나 원본 필드로 전환해 주세요. 일반 실험 질문은 채팅 탭에서 계속할 수 있습니다.' });
+      return;
+    }
     const chatSendLockToken = Symbol('chat-send');
     chatSendLockTokenRef.current = chatSendLockToken;
     const operationGeneration = sessionOperationGenerationRef.current;
@@ -4125,7 +4146,7 @@ export function Simulation2Page({
         ));
       }
 
-      const msgData = await sendChatSessionMessage(sessionId, { content });
+      const msgData = await sendChatSessionMessage(sessionId, { content, resultContext });
       hasMessageReachedBackend = true;
       if (isActivePendingChatMessage(msgData.userMessage)) {
         updateChatMessageOperationPhase(sessionId, clientMessageId, 'pending');
@@ -6990,6 +7011,7 @@ export function Simulation2Page({
     onSelectedVisualizationPaneChange: handleSelectedVisualizationPaneChange,
     onVisualizationPaneTimestepChange: handleVisualizationPaneTimestepChange,
     onVisualizationPaneTimestepRendered: handleVisualizationPaneTimestepRendered,
+    onVisualizationPaneRenderedFrameChange: handleVisualizationPaneRenderedFrameChange,
     onVisualizationPaneLoadingError: handleVisualizationPaneLoadingError,
     onVisualizationSplitModeChange: isMobilePresentation
       ? undefined

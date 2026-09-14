@@ -13,8 +13,24 @@ import { analysisModel } from './fixtures/analysisModel';
 import { appendOriginalVtk } from '@/components/simulation/viewer/downloads/vtkOriginalSource';
 import { ZipStore } from '@/components/simulation/viewer/downloads/zipStore';
 import { Blob as NodeBlob } from 'node:buffer';
+import { captureResultRenderedFrame } from '@/components/simulation/viewer/resultRenderedFrame';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it('binds chat context to exact original render and refuses legacy or derived metadata', () => {
+  const model = analysisModel();
+  const content = { field: 'TEMP', timestep: 120, physical_time: 288.7554, content_version: 'a'.repeat(64),
+    filename: 'root.vtr', content: '', content_encoding: 'utf-8', media_type: 'application/xml',
+    size_bytes: 0, piece_files: [], total_piece_files: 0 };
+  const frame = captureResultRenderedFrame('result-1', 'TEMP', content, model);
+  expect(frame).toMatchObject({ outputTimestep: 120, physicalTime: 288.7554, component: 0,
+    arrayAssociation: 'point', contentVersion: 'a'.repeat(64), sourceKind: 'original' });
+  expect(captureResultRenderedFrame('result-1', 'TEMP', { ...content, content_version: undefined }, model)).toBeNull();
+  expect(captureResultRenderedFrame('result-1', 'TEMP', content, { ...model, scalarName: 'custom' })).toBeNull();
+  expect(captureResultRenderedFrame('result-1', 'ZN', content, model)).toBeNull();
+  expect(captureResultRenderedFrame('result-1', 'TEMP', { ...content, physical_time: NaN }, model)).toBeNull();
+  expect(captureResultRenderedFrame('result-1', 'TEMP', { ...content, timestep: 1.5 }, model)).toBeNull();
+});
 const source = (): DownloadSource => ({ id: 'integrated', label: 'CSV', description: '', loadCatalog: vi.fn(async () => ({ timesteps: [100, 200, 500], label: 'NNNN' })), download: vi.fn(async () => ({ blob: new Blob(['complete']), filename: 'data.csv', contentType: 'text/csv' })) });
 
 describe('download workflow', () => {

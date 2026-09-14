@@ -108,10 +108,12 @@ export function useVtkPhysicalTimeCatalog({
             timestep,
             { priority: 'low', signal: controller.signal },
           );
-          if (manifest.physicalTime === null) {
+          const factors = { s: 1, ms: 0.001, us: 0.000001, ns: 0.000000001 };
+          const factor = manifest.physicalTimeUnit ? factors[manifest.physicalTimeUnit] : undefined;
+          if (manifest.physicalTime === null || factor === undefined) {
             unavailableTimesteps += 1;
           } else {
-            physicalTimes.set(timestep, manifest.physicalTime);
+            physicalTimes.set(timestep, manifest.physicalTime * factor);
           }
         } catch {
           if (controller.signal.aborted) return;

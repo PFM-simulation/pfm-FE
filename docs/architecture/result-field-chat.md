@@ -1,0 +1,61 @@
+# 원본 결과 필드 채팅 연결
+
+2026-09-14. `origin/dev` `8914f2c`에서 작업했다. API 기준은 같은 날 dev `ebc580f`의
+기존 manifest/chunk 계약과 이번 결과 분석 계약 추가분이다.
+
+## 동작
+
+1. `VtkResultViewer`가 실제 렌더 완료한 원본의 결과/필드/출력 label/원본 버전/배열 위치를 알린다.
+2. `ResultWorkspace`는 pane index와 함께 전달하고 `Simulation2Page`는 활성 pane의 프레임을
+   채팅 전송 직전에 복사한다. 대기 중 슬라이더 값이나 단순 출력 개수를 시점으로 사용하지 않는다.
+3. `lib/api/chatSessions.ts`는 `resultAnalysis.ts`로 컨텍스트 확인 API를 호출한다.
+   `chatAnalysisAvailable=true` 및 세션/결과/버전 일치를 확인한 뒤 기존 메시지 POST에
+   선택적 `resultContext`를 보낸다. 구 API의 조용한 필드 무시를 허용하지 않는다.
+4. API가 local LLM 의도를 분류하고 분석 계획을 저장한다. 기존 pending/WebSocket/메시지 목록과
+   Markdown renderer를 사용하므로 답변을 위해 새로운 채팅 UI나 이미지 저장 계약을 만들지 않는다.
+5. 계산 완료 답변은 API가 저장하며 실험 파라미터 변경을 나타내는 simulationDraft는 null이다.
+
+새 전송 값은 resultId, fieldName, arrayAssociation(point/cell), component(현재 뷰어는 0),
+outputTimestep, contentVersion, physicalTime(환산 전 원본값/null), sourceKind=original이다.
+원본 배열·URL·파일 경로·서비스 키·로그인 토큰을 message content에 넣지 않는다.
+
+결과 탭에서 정상 프레임이 없는 동안에는 원본 선택을 안내한다. 구 IndexedDB 캐시에 버전이
+없으면 새 manifest 버전을 옛 bytes에 붙이지 않고 새로고침을 요구한다. 파생/사용자 수식 필드는
+원본처럼 전송하지 않는다. 일반 실험 질문은 채팅 탭에서 기존대로 사용할 수 있다.
+
+## 시간과 해석
+
+API manifest의 optional `physical_time_unit`은 실행 당시 VTK_TIME_UNIT이다. `physical_time`은
+항상 초라는 기존 가정을 제거했다. unit이 확인된 경우에만 시간 축을 초로 환산한다.
+단위가 없는 과거 API/캐시는 미확인으로 표시하며 현재 파라미터로 과거 실행 시간을 덮어쓰지 않는다.
+Agent는 화면 다운샘플이 아닌 원본 전체를 분석한다. 단위/물리 의미가 확인되지 않은 필드를
+wt%/상분율로 변환하지 않으며, 특정 상이나 모양의 원인을 단일 scalar에서 확정하지 않는다.
+
+사용 예:
+
+- 지금 Zn 필드의 평균과 범위를 알려줘.
+- 200 ms의 Zn 필드 통계를 정리해줘.
+- Zn 필드를 200 ms와 300 ms에서 비교해줘.
+- 현재 필드의 히스토그램을 보여줘.
+
+현재 채팅은 전체 통계/분포/두 시점 비교를 지원한다. 선택 ROI·probe·line의 채팅 전송과
+화면 이미지 기반 형태 판별은 별도 작업이다. 원본 크기 제한은 32MiB/300,000점/128파일이며,
+시간 검색은 완전한 64출력 이하 카탈로그에서만 선택한다.
+
+## 저장소·운영 상태
+
+Desktop에는 dev `pfm-FE`만 남겼다. 중복 세 worktree는 삭제 대신
+`/home/joonsimjoon/pfm-fe-archive-20260914.zdS8T9`에 보존했다. main-sync timer는 비활성화했다.
+노드 의존성은 기존 package-lock으로 `npm ci --ignore-scripts`하여 복원했다.
+
+운영 배포는 API/Worker의 서비스 계정 소유 compose 접근 제한으로 진행하지 않았다.
+API와 consumer를 함께 교체하고 별도 키/URL을 구성한 뒤 분석 enabled flag를 활성화해야 한다.
+기존 이미지 인증·원본 volumes는 보존한다. 실제 FE 로그인·재접속 검증은 활성화 후 필요하다.
+
+검증은 타입 검사, 기존 Vitest, 프레임 version/field/성분 매칭 검사, 실제 local LLM 및
+격리 Worker/Agent HTTP 수치 연동을 수행했다. 최신 lock의 Vitest/OXC JSX 호환 때문에
+테스트 실행에만 OXC `{jsx:{runtime:'automatic'}}` override를 사용했으며 설정 파일을 추가하지 않았다.
+
+최종 증거: Next.js production build 성공; 기존 201개 회귀와 신규 프레임 검사 1개 통과
+(신규 사례를 포함한 관련 파일 16개 테스트 재검증). 익명 PVTR의 순서가 뒤집힌 두 조각도
+실제 내부 HTTP 경로에서 전체 통계·시점 비교가 단일 VTR과 동일한 수치로 검증되었다.
