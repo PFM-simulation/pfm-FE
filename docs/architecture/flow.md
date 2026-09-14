@@ -1,5 +1,11 @@
 # pfm-FE 주요 기능 흐름
 
+## PC Job 호버 시각화 미리보기
+
+워크스페이스 Job 행에 마우스를 300ms 올리면 최신 Result의 `phase` 필드(없으면 첫 필드)의 최신 실제 timestep을 별도 미리보기로 표시한다. Result는 같은 Job의 `createdAt` 기준으로 선택하고 field files catalog 전체의 실제 label 최댓값을 사용한다. 개수나 부분 캐시의 마지막 label로 추정하지 않는다. 조회 중·결과 없음·오류도 팝업에 표시한다.
+
+미리보기는 body 또는 현재 fullscreen element에 portal로 렌더링해 sidebar overflow 및 workspace backdrop 위에 표시한다. 호버 해제·클릭·Escape·전체 화면 전환·인증 변경 시 닫고 viewer를 해제한다. 모바일과 터치에서는 열거나 조회하지 않는다. 기본 시각화의 선택 Job·Result·field·timestep을 변경하지 않고, 인접 frame prefetch 없이 선택 frame만 로드한다. 늦게 완료된 조회는 닫힌 미리보기에 반영하지 않으며 다시 호버하면 최신 목록을 재확인한다.
+
 ## 문서 사용법
 
 각 흐름은 actor, 진입점, 사전조건, 단계, validation, empty/error/permission/retry, side effect와 관련 API를 함께 기록한다. Backend DB table은 이 저장소가 소유하지 않으므로 PFM API가 영속성을 담당한다고만 표시한다.

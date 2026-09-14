@@ -406,6 +406,8 @@ export interface VtkResultViewerProps {
   initialTimestep?: number | null;
   requestedTimestep?: number | null;
   cacheStrategy?: VtkCacheStrategy;
+  /** Hover previews load only their selected frame instead of prefetching adjacent frames. */
+  prefetchTimesteps?: boolean;
   geometryDetail?: VtkGeometryDetail;
   renderingBackend?: VtkResolvedRenderingBackend;
   renderResolutionScale?: VtkRenderResolutionScale;
@@ -2702,6 +2704,7 @@ export function VtkResultViewer({
   initialTimestep = null,
   requestedTimestep = null,
   cacheStrategy,
+  prefetchTimesteps = true,
   geometryDetail = 'balanced',
   renderingBackend = 'WebGL',
   renderResolutionScale = 1,
@@ -2978,7 +2981,7 @@ export function VtkResultViewer({
     metadataFieldName: electricPotentialMetadataField,
     enabled: cacheFieldName !== null && electricPotentialMetadataField !== null,
     cacheStrategy,
-    currentOnly: isElectricPotentialField(cacheFieldName),
+    currentOnly: !prefetchTimesteps || isElectricPotentialField(cacheFieldName),
     metadataStreamingEnabled: isActiveJobStatus(jobStatus),
   });
   const { prefetchBufferedTimesteps, setCurrentTimestep, timesteps } = cache;

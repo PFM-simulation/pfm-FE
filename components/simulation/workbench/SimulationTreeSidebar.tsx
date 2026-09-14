@@ -78,6 +78,7 @@ import {
   type SimulationStatusFilter,
 } from './simulationStatusPresentation';
 import type { ChatSessionNode, JobNode, SimulationNode } from './types';
+import { JobVisualizationPreview } from './JobVisualizationPreview';
 
 const JOB_TREE_PAGE_SIZE = 8;
 
@@ -1760,6 +1761,7 @@ function SimulationTreeJob({
   }
 
   return (
+    <JobVisualizationPreview job={job} simulationId={simulationId}>
     <div
       aria-current={active ? 'true' : undefined}
       className={`relative isolate flex min-h-11 min-w-0 items-center gap-1 overflow-hidden rounded-[var(--pfm-radius-control,0.5rem)] px-1 py-1 text-[0.8125rem] transition-colors before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:origin-center before:rounded-r-full before:bg-[var(--pfm-primary,#07539a)] before:transition-transform before:duration-200 before:content-[''] motion-reduce:transition-none motion-reduce:before:transition-none ${
@@ -1821,5 +1823,6 @@ function SimulationTreeJob({
         </Button>
       )}
     </div>
+    </JobVisualizationPreview>
   );
 }

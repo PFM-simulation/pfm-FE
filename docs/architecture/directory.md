@@ -13,6 +13,7 @@
 `docs/architecture/responsive-ui.md`는 UI 구조 조사, viewport/density 정책과 검증 한계를 기록한다.
 `components/simulation/workbench/preferences/responsiveLayout.ts`는 기존 mobile query와 compact 분류를 통합한다.
 `hooks/useAnchoredPanelPosition.ts`는 가시 viewport와 anchor에 맞춘 경량 popup 위치를 계산한다.
+`components/simulation/workbench/JobVisualizationPreview.tsx`는 PC Job 행의 hover와 sidebar 밖 preview portal을 소유한다. `useJobVisualizationPreview.ts`는 최신 Job Result·field·실제 timestep 조회와 stale completion 차단을 소유하며 기존 VTK viewer를 독립적으로 사용한다.
 `components/simulation/viewer/VtkPlaybackDialog.module.css`는 재생 모달의 가변 controls/canvas 레이아웃을 소유한다.
 `tests/ResponsiveLayout.test.tsx`는 density/클릭 영역/legend 공간을 검증한다.
 `tests/fixtures/ResponsiveWorkbenchSurface.tsx`와 `tests/browser/responsive-workbench.cjs`는 실제 VTK·분석 Worker·작업면을 11개 viewport에서 검증한다. 인증/원격 데이터는 로컬 fixture로 대체하며 production route를 추가하지 않는다.
