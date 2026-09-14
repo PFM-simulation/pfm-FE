@@ -1,5 +1,7 @@
 # pfm-FE 상태 모델과 전이
 
+PC Job hover 미리보기의 open timer·portal host·조회/렌더 상태는 행에 귀속된 비영속 UI 상태다. 기본 viewer selection과 분리하며 300ms 이전 호버 해제는 조회를 시작하지 않는다. 종료·Job 변경·인증 변경 이후의 늦은 완료를 폐기하고, 다시 호버할 때 최신 Result와 timestep을 재조회한다. `JobVisualizationPreview`와 `useJobVisualizationPreview`가 이 경계를 소유한다.
+
 Chat/Parameters에서는 우측 context와 열기 버튼을 숨기며, 실행(`results`)과 컴퓨팅 자원(`nodeMonitoring`)에서만 활성화한다. 실행 진행과정은 `RunProgressSection`이 기존 `context.chat.progress` disclosure key를 유지해 표시한다. 탭 전환으로 숨긴 실행 panel과 VTK 도구 portal host는 mount를 유지한다. Desktop의 마지막 열림 선호를 복원하되 Mobile은 닫힌 drawer로 시작한다.
 
 ## 상태 분류
