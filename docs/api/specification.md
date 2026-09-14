@@ -643,7 +643,7 @@ UTF-8 `AA_PFM_input.TXT` 원문을 읽는다. 전체 upstream field/status/error
   `{ inputName, actualInputName, parameterLabel, value }`를 사용한다. Simulation detail의
   저장 parameter item은 읽기 호환을 위해 `actualInputName`을 생략할 수 있으며 required
   `generationStatus`를 추가한 `{ inputName, actualInputName?, parameterLabel, value,
-  generationStatus }` 형태다.
+  generationStatus, diagnostic? }` 형태다.
 - 신규 PUT의 `inputName`은 `^[A-Z_][A-Z0-9_]*$`, `actualInputName`은
   `^[A-Za-z_][A-Za-z0-9_]*$`이며 둘은 대소문자를 무시하면 같아야 한다. Exact runtime 철자는
   PUT 시점 current dictionary와도 일치해야 하고, `parameterLabel`은 identity가 아닌 표시
@@ -656,8 +656,20 @@ UTF-8 `AA_PFM_input.TXT` 원문을 읽는다. 전체 upstream field/status/error
   unknown identity 또는 current exact 철자 불일치는 application `VALIDATION_ERROR`의
   `details.field`/`details.reason`으로 오며 공통 error adapter가 같은 field 오류로 승격한다.
 - Simulation detail의 `generationStatus`는
-  `REVIEW_REQUIRED|AI_GENERATED|UNCHANGED|USER_CREATED` 중 하나이며, 프런트엔드는 값을
-  비교해 출처를 추정하지 않고 `AI_GENERATED`와 `REVIEW_REQUIRED`만 검토 대상으로 표시한다.
+  `REVIEW_REQUIRED|AI_GENERATED|UNCHANGED|USER_CREATED` 중 하나다. 신규 optional `diagnostic`은
+  `{ status, source, reasonCode, message }`이며 네 필드 모두 non-null 문자열이다.
+  `status`는 `SET|REQUIRED_MISSING|REVIEW_REQUIRED|INVALID|INACTIVE|OPTIONAL_UNSET|UNKNOWN`,
+  `source`는 `USER|AI|REFERENCE|THERMODYNAMIC|UNKNOWN`이다. `reasonCode`는 1..128자,
+  `message`는 1..1000자다. 상태와 출처는 `generationStatus`와 독립적이며 `SET`은
+  값 설정만 의미하고 실행 검증 완료를 보증하지 않는다. Simulation detail과 Simulation
+  WebSocket의 parameter item에 동일한 응답 metadata를 사용한다.
+- `lib/api/parameterDiagnostics.ts`가 이 응답 전용 metadata를 검증한다. Metadata가 없거나
+  해석되지 않아도 기존 canonical 값은 표시한다. 잘못된 metadata는 `UNKNOWN`으로 취급하고
+  null이라는 이유만으로 누락·LLM 실패를 추측하지 않는다. Diagnostic이 없을 때만 기존
+  `AI_GENERATED|REVIEW_REQUIRED` 중 값이 있는 항목을 검토 대상으로 유지한다.
+- `diagnostic`과 `generationStatus`는 editable value draft, 수동 PUT, 입력 미리보기,
+  파일 변환 요청에 복사하지 않는다. Worker/API의 `parameterDiagnostics.v1` 응답 기능 협상은
+  서비스 내부 계약이며 프런트엔드는 capability를 전송하지 않는다.
 - 편집 UI는 DTO를 직접 사용하지 않고 adapter에서 별도 view model로 변환한다.
   반복 표시용 이름과 순번은 nullable label, 알려진 indexed Lab identity family,
   응답 순서로 파생한다. API identity는 계속 `inputName`만 사용한다.
@@ -695,22 +707,28 @@ UTF-8 `AA_PFM_input.TXT` 원문을 읽는다. 전체 upstream field/status/error
 - JSON Body: `{ "inputNames": ["AB1", "AB2"] }`. 필수 non-null 문자열 배열이며 최소 1개다.
   각 identity는 서버 응답의 exact uppercase canonical `^[A-Z_][A-Z0-9_]*$`를 변환 없이 사용한다.
   중복은 최초 순서대로 제거하고 미정의 본문 필드는 보내지 않는다. 개별 확인도 길이 1 배열을 전송한다.
-- 성공: `200`과 전체 `SimulationResponseDto`를 반환한다. 대상이 `AI_GENERATED` 또는
+- 성공: `200`과 전체 `SimulationResponseDto`를 반환한다. Diagnostic이 없는 기존 대상이 `AI_GENERATED` 또는
   `REVIEW_REQUIRED`이면 `USER_CREATED`로 전환하며, 이미 `USER_CREATED`이면 쓰기 없이 같은
   성공 응답을 반환한다. Parameter 값, Simulation status, 실행 가능 여부는 이 동작으로
   변경하지 않는다.
+- 신규 diagnostic이 있는 항목은 값이 채워진 `REVIEW_REQUIRED`일 때 기존 `generationStatus`와
+  독립적으로 확인할 수 있다. 확인 후 `diagnostic.status=SET`, `reasonCode=USER_CONFIRMED`가
+  되며 `source`는 보존한다. 확인 자체로 실행 가능 여부를 높이지 않는다.
 - 원자성: 모든 대상 검증 후 한 번에 반영한다. 하나라도 없으면 `404 SIMULATION_PARAMETER_NOT_FOUND`,
-  `UNCHANGED`이면 `409 PARAMETER_REVIEW_CONFIRMATION_NOT_ALLOWED`로 전체 실패하며 부분 성공을 적용하지 않는다.
+  legacy `UNCHANGED`이거나 값이 없거나 `REQUIRED_MISSING|INVALID`이면
+  `409 PARAMETER_REVIEW_CONFIRMATION_NOT_ALLOWED`로 전체 실패하며 부분 성공을 적용하지 않는다.
   동시 snapshot 변경은 `409 CONFLICT`다. 요청 대상 중 이미 `USER_CREATED`인 항목은 건너뛴다.
   모든 항목이 이미 완료라면 updatedAt도 유지한다. 실제 전환 시 updatedAt을 갱신하고,
   final snapshot은 같은 identity와 exact value가 일치하는 항목의 상태만 갱신한다.
 - UI: 개별, 전체, 섹션 컨펌 모두 같은 adapter를 호출한다. 전체는 current 서버 검토 대상 전체,
   섹션은 현재 분류에 속한 검토 대상 전체(조건부 비노출 항목 포함)를 사용한다.
-  `AI_GENERATED|REVIEW_REQUIRED`만 대상이며 빈 대상과 처리 중 요청은 비활성화한다.
+  신규 diagnostic은 값이 있는 `REVIEW_REQUIRED`만, legacy는 값이 있는
+  `AI_GENERATED|REVIEW_REQUIRED`만 대상으로 한다. 빈 대상·처리 중·미저장 편집이 있을 때
+  확인 요청을 비활성화하며 값 편집과 저장은 계속 허용한다.
 - 프런트엔드 반영: 성공 응답의 Simulation parameter snapshot을 현재 workflow의 authoritative
   metadata로 교체한다. 사용자가 아직 저장하지 않은 editable value draft는 덮어쓰지 않는다.
 - 오류: `401`, `403`, `404`, `422`, `502`, `503`은 공통 error envelope로 정규화한다.
-  `UNCHANGED` 대상은 `409 PARAMETER_REVIEW_CONFIRMATION_NOT_ALLOWED`로 처리하며 성공으로
+  확인 조건을 충족하지 않은 대상은 `409 PARAMETER_REVIEW_CONFIRMATION_NOT_ALLOWED`로 처리하며 성공으로
   추정하지 않는다. 공통 오류 adapter는 `EMAIL_VERIFICATION_REQUIRED`를 permission,
   `SIMULATION_PARAMETER_NOT_FOUND`를 not-found,
   `PARAMETER_REVIEW_CONFIRMATION_NOT_ALLOWED`를 conflict category로 명시적으로 분류한다.

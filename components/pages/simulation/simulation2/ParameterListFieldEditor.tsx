@@ -51,6 +51,7 @@ interface ParameterListFieldEditorProps {
   reviewConfirmationLabel: string;
   reviewConfirmationPendingLabel: string;
   reviewPendingInputName: string | null;
+  isReviewConfirmationDisabled?: boolean;
   onValuesChange: (values: (string | null)[]) => void;
   onConfirmReview: (inputName: string) => void | Promise<void>;
   onFirstInputRef?: (element: HTMLInputElement | null, originalIndex: number) => void;
@@ -79,6 +80,7 @@ export function ParameterListFieldEditor({
   reviewConfirmationLabel,
   reviewConfirmationPendingLabel,
   reviewPendingInputName,
+  isReviewConfirmationDisabled = false,
   onValuesChange,
   onConfirmReview,
   onFirstInputRef,
@@ -281,7 +283,7 @@ export function ParameterListFieldEditor({
                 )}
                 {item.isReviewRequired ? (
                   <ParameterReviewButton
-                    disabled={disabled}
+                    disabled={disabled || isReviewConfirmationDisabled}
                     inputName={item.inputName}
                     isPending={reviewPendingInputName === item.inputName}
                     label={reviewConfirmationLabel}
