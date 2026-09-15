@@ -17,6 +17,11 @@ import type {
 } from './workflowTypes';
 import { getParameterFriendlyName } from './parameterCategories';
 import {
+  buildParameterDiagnosticsSummary,
+  createParameterDiagnosticViewModel,
+  isParameterReviewConfirmable,
+} from './parameterDiagnostics';
+import {
   expandLegacyWeightFractionValues,
   normalizeWeightFractionLiteral,
   validateWeightFractionLiterals,
@@ -57,6 +62,7 @@ function hasExactKeys(value: Record<string, unknown>, expectedKeys: readonly str
 type EditableParameterSourceValue = Omit<ManualSimulationParameterValue, 'actualInputName'> & {
   actualInputName?: string;
   generationStatus?: SimulationParameterGenerationStatus;
+  diagnostic?: unknown;
 };
 
 type StoredCanonicalParameterValue = EditableParameterSourceValue & {
@@ -75,6 +81,7 @@ function isStoredCanonicalParameterValue(
   const expectedKeys = value.actualInputName === undefined
     ? ['inputName', 'parameterLabel', 'value', 'generationStatus']
     : ['inputName', 'actualInputName', 'parameterLabel', 'value', 'generationStatus'];
+  if (Object.prototype.hasOwnProperty.call(value, 'diagnostic')) expectedKeys.push('diagnostic');
 
   return (
     hasExactKeys(value, expectedKeys)
@@ -146,11 +153,27 @@ export function getReviewRequiredParameterInputNames(
 
   const canonicalParameters = parameters.parameters as StoredCanonicalParameterValue[];
   return new Set(canonicalParameters.flatMap(parameter => (
-    parameter.generationStatus === 'AI_GENERATED'
-      || parameter.generationStatus === 'REVIEW_REQUIRED'
+    isParameterReviewConfirmable(parameter)
       ? [parameter.inputName]
       : []
   )));
+}
+
+/** Read assessments from the authoritative snapshot, never from a persisted editor draft. */
+export function getParameterDiagnosticsSummary(parameters: SimulationParametersDto) {
+  const editable = getEditableCanonicalSimulationParameters(parameters);
+  if (!editable) return null;
+  const canonicalParameters = parameters.parameters as StoredCanonicalParameterValue[];
+  return buildParameterDiagnosticsSummary(editable.parameters.map((parameter, index) => {
+    const source = canonicalParameters[index];
+    return {
+      ...parameter,
+      generationStatus: source.generationStatus,
+      ...(Object.prototype.hasOwnProperty.call(source, 'diagnostic')
+        ? { diagnostic: createParameterDiagnosticViewModel(source.diagnostic, source.value) }
+        : {}),
+    };
+  }));
 }
 
 function toManualParameterValue(

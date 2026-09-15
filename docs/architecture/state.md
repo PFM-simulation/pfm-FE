@@ -1,5 +1,7 @@
 # pfm-FE 상태 모델과 전이
 
+PC Job hover 미리보기의 open timer·portal host·DB 이미지 조회 상태는 행에 귀속된 비영속 UI 상태다. 기본 viewer selection과 분리하며 300ms 이전 호버 해제는 조회를 시작하지 않는다. 종료·Job 변경·인증 변경 이후의 늦은 완료를 폐기하고, 다시 호버할 때 DB의 마지막 표시 이미지만 재조회한다. `JobVisualizationPreview`와 `useJobVisualizationPreview`가 이 경계를 소유한다.
+
 Chat/Parameters에서는 우측 context와 열기 버튼을 숨기며, 실행(`results`)과 컴퓨팅 자원(`nodeMonitoring`)에서만 활성화한다. 실행 진행과정은 `RunProgressSection`이 기존 `context.chat.progress` disclosure key를 유지해 표시한다. 탭 전환으로 숨긴 실행 panel과 VTK 도구 portal host는 mount를 유지한다. Desktop의 마지막 열림 선호를 복원하되 Mobile은 닫힌 drawer로 시작한다.
 
 ## 상태 분류
@@ -113,7 +115,7 @@ opaque invalidation token으로만 사용하고 저장하거나 Simulation param
 대기 문구의 index `0..9`와 점 개수 `1..3`은 `useAssistantPendingAnimation`의 비영속 presentation state다. 서버 메시지 상태와 별개이며 API·storage에 기록하지 않는다. pending 말풍선 mount 시 `0/1`로 시작하고 각각 4000ms/450ms에 순환한다. pending 해제·세션 교체·unmount 시 interval 두 개를 해제한다. 일반 채팅/파라미터 요청을 분류하거나 서버 처리 단계를 합성하지 않는다.
 
 Chat message의 UI-only `deliveryStatus`는 client-to-API transport 상태인 `sending`, `sent`, `failed`이며 API DTO에 저장되는 field가 아니다. 서버 DTO에 user message가 존재하면 저장이 확인된 것이므로 `deliveryStatus=sent`이고, LLM 처리 상태는 별도 `processingStatus=pending|completed|failed`로 보존한다. 서버 확인 전 optimistic message만 `sending`으로 표시한다. GET/POST의 `status`는 필수이며 누락, `null`, 빈 문자열과 미지원 값은 주변 row로 추론하지 않고 contract error로 처리한다. 응답 대기 UI는 현재 session의 API-derived pending message, 마지막으로 확인한 session별 server pending 집합 또는 local sending operation에서 파생한다. Pending이 message 생성 시각부터 message request timeout인 10분 이상 유지되면 `processingTimedOut=true`인 회복 가능 상태로 파생해 준비 문구와 `sent` 상태를 유지하고 composer 잠금만 해제한다. 이는 server status를 terminal로 추측하는 것이 아니라, 다음 POST가 stale pending을 정리할 수 있게 하는 UI recovery boundary다. 기존 session은 현재 session ID와 일치하는 첫 authoritative message snapshot이 성공해야 history-ready가 되며, 그 전에는 composer를 잠근다. 새로 생성되어 비어 있음이 확정된 session은 즉시 history-ready다. 이 정보는 `pfm-new-empty-chat-session-v1` one-shot marker로 URL hydration까지만 전달하며 60초 뒤에는 신뢰하지 않는다. `status=failed`에는 처리 실패 안내를, terminal `completed`인데 usable assistant message가 없는 경우에는 응답 부재 안내를 표시한다. 둘 다 전달 성공과 별도이며, 전달 여부가 불확실한 UI-only `deliveryStatus=failed`와 혼용하지 않는다. Local 전송 작업은 session/client message identity로 소유권을 확인한 뒤에만 갱신·삭제하므로 오래된 callback이 같은 session의 새 작업을 지울 수 없다. `uncertain` 작업은 성공한 authoritative message 조회에서 새 저장 row가 3회 연속 없을 때만 `failed`로 수렴한다. GET 오류는 negative evidence가 아니므로 횟수와 관계없이 `uncertain`을 유지한다. Authoritative GET에서 확인한 session별 pending 여부는 다른 session을 선택한 뒤에도 유지해 해당 session의 rename/delete를 잠그며, session 선택 자체는 허용한다. 이 상태는 Job monitor loading과 별도로 관리하며, active Job 자체는 Chat composer를 잠그지 않는다.
-AI parameter 검토 대상은 browser에서 값 차이를 추정하지 않고 fresh Simulation detail의 canonical parameter별 `generationStatus`로 결정한다. `AI_GENERATED|REVIEW_REQUIRED`만 실제 입력 control의 굵은 테두리와 체크 action으로 표시하고 `UNCHANGED|USER_CREATED`는 표시하지 않는다. 검토 완료 PUT 성공 시 전체 Simulation 응답을 workflow의 authoritative metadata로 교체하되, 사용자가 저장하지 않은 editable value draft는 유지한다. 검토 operation은 ref lock과 pending `inputName`을 browser memory에만 두며 session/Simulation identity가 바뀐 뒤 도착한 callback은 현재 상태를 갱신하지 않는다.
+Parameter 검토 대상은 fresh Simulation detail의 optional `diagnostic`으로 결정한다. 값이 있는 `REVIEW_REQUIRED`만 확인 대상으로 표시하며 source와 generationStatus는 독립적이다. Diagnostic이 없는 legacy 응답만 값이 있는 `AI_GENERATED|REVIEW_REQUIRED`로 대체 판단한다. 빈 값, `REQUIRED_MISSING|INVALID|INACTIVE|OPTIONAL_UNSET|UNKNOWN`은 확인 버튼의 대상이 아니다. 파라미터 상태 요약은 authoritative snapshot에서 별도 view model로 파생하고 editable draft나 sessionStorage에 저장하지 않는다. 따라서 metadata 갱신만으로 편집이 dirty가 되거나 이전 진단이 재접속 후 복구되지 않는다. 전체 양식 항목 수·값 설정 수와 추가 입력·값 검토·수정 필요 항목 수를 분리한다. 미저장 편집 중에는 요약이 저장된 값 기준임을 안내하고 확인 action만 잠그며 값 편집은 유지한다. 검토 완료 PUT 성공 시 전체 Simulation 응답을 workflow의 authoritative metadata로 교체한다. 검토 operation은 ref lock과 pending `inputName`을 browser memory에만 두며 session/Simulation identity가 바뀐 뒤 도착한 callback은 현재 상태를 갱신하지 않는다.
 Message feedback PUT은 `{sessionId, messageId}`별 browser-memory operation이다. 같은 message에는 한 요청만 진행하며 identity가 바뀐 뒤 도착한 success/error/finally callback은 새 message의 선택·pending·오류 state를 갱신하지 않는다.
 
 ### Simulation
@@ -583,3 +585,10 @@ Workbench 그래프의 ownerKey는 선택 Job ID다. `VisualizationContextPanel`
 `IntegratedChartPlot`은 현재 표시 모델 참조와 hover 결과를 일시 상태로 보유한다. 결과는 계열·좌표·원본/보간 구분·양 끝 record이며 원본 CSV record와 섞지 않는다. 모델 참조가 바뀌면 이전 결과를 즉시 숨긴다. 포인터 이탈/빈 영역·blur에서 해제하고 Space/드래그 중에는 표시하지 않는다. 터치 탭의 값은 pointerleave 이후에도 유지하며 다음 드래그에서 폐기한다. 확대창은 자체 hover 상태를 가지되 같은 viewport 데이터에서 계산한다.
 
 `useSidebarDownload`는 비영속 owner별 state를 가진다. `idle` 초기/파일 미선택, `loading` 목록 준비, `ready` 범위 선택, `downloading` 선택 파일의 순차 수신/계산/ZIP 생성, `saved` 완성 Blob의 브라우저 저장 시작, `error` 실패, `cancelled` 명시적 취소다. 목록/snapshot은 server state이며 `selectedIds`, `rangeKey`별 from/to와 진행 문구는 UI state다. 같은 rangeKey만 목록과 범위를 공유한다. 전체 선택/해제와 개별 체크는 진행 중인 목록 조회를 교체하며 늦은 응답은 폐기한다. 파일 생성 중에는 선택 변경을 막는다. 설정은 창을 열 때 고정한다. Snapshot 만료/변경은 해당 목록만 갱신한 뒤 ready로 돌아가며 파일 선택과 유효한 경계를 유지하고 자동 저장하지 않는다. 일괄 다운로드는 모든 파일이 완료되기 전에는 저장하지 않는다. Cursor 복구는 동일 ID로 최대 한 번이다. Owner/pane/field 전환과 인증 epoch 변경은 요청·Worker·목록을 폐기하고 늦은 응답을 무시한다. 영속 token/cursor 저장이나 새 DB state는 없다.
+
+## 마지막 표시 이미지 저장 상태
+
+프레임이 실제 보인 후에만 저장 후보를 만든다. 후보는 resultId·fieldName·timestep·viewedAt·PNG를 함께
+보관한다. 600ms 동안 새 후보가 오면 마지막 후보만 유지한다. 뷰어 종료 시 완료된 후보를 전송한다.
+인증 변경은 대기 후보를 폐기하고 진행 중 업로드를 취소한다. 오래된 비동기 캡처는 generation 검사로
+제외한다. 업로드 실패는 실제 뷰어를 막지 않으며 다음 표시에서 다시 저장을 시도한다.

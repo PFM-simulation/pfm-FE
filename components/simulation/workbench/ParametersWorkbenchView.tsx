@@ -157,7 +157,7 @@ export function ParametersWorkbenchView({
                 </p>
               )}
             </div>
-            <div className="flex w-full items-center gap-2 sm:w-auto">
+            <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto sm:shrink-0">
               {onConfirmAllParameters && <Button type="button" variant="outline"
                 className="min-w-0 flex-1 whitespace-normal px-2 text-xs sm:flex-none sm:px-4 sm:text-sm"
                 disabled={isLoading || isConfirmParametersDisabled || reviewParameterCount === 0}

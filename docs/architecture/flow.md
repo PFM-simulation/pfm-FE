@@ -1,5 +1,13 @@
 # pfm-FE 주요 기능 흐름
 
+## PC Job 호버 시각화 미리보기
+
+워크스페이스 Job 행에 마우스를 300ms 올리면 해당 Job의 DB 저장 PNG 한 장을 조회한다.
+가장 최근에 사용자가 본 프레임을 표시하며 최대 timestep 탐색이나 VTK 원본 다운로드는 하지 않는다.
+저장 이미지가 없으면 빈 상태를 표시한다. 미리보기는 body 또는 fullscreen element에 portal로 렌더링한다.
+호버 해제·클릭·Escape·전체 화면 전환·인증 변경 시 닫고 늦은 응답은 폐기한다. 모바일에서는 호버를 열지 않는다.
+실제 뷰어의 표시 이미지 저장은 모바일·데스크톱에 모두 적용한다. 자세한 흐름은 아래 마지막 표시 PNG 절을 따른다.
+
 ## 문서 사용법
 
 각 흐름은 actor, 진입점, 사전조건, 단계, validation, empty/error/permission/retry, side effect와 관련 API를 함께 기록한다. Backend DB table은 이 저장소가 소유하지 않으므로 PFM API가 영속성을 담당한다고만 표시한다.
@@ -201,6 +209,7 @@ Learn More와 접근 가능한 연구 목록에 같은 결과를 전달한다. P
 
 - Validation: UTF-8 content, parameter identity/version, numeric literal, template version, backend validation. 업로드 파일명·확장자는 검증 조건이 아니다.
 - 파라미터 편집기는 Desktop·Mobile 모두 `저장 전 확인이 필요한 항목` 제목 아래 `parameters.N.value` 같은 내부 누락 필드 경로를 나열하는 요약 상자를 표시하지 않는다. 개별 입력의 validation 오류·category 검토 표시와 고정 하단 action bar의 저장/실행 제한 안내는 유지하며 실제 검증이나 누락 필드 상태를 제거하지 않는다.
+- 대신 서버가 제공한 per-item `diagnostic`을 `파라미터 상태` 영역에 표시한다. 전체 항목/값 설정 수를 분리하고 `추가 입력 필요`, `값 검토 필요`, `수정 필요` 그룹에서 해당 항목의 표시명·값·출처·설명을 제공한다. 전체 파라미터 편집기는 그대로 유지한다. 비활성 항목과 비워 둘 수 있는 선택 항목은 오류나 추가 입력 대상으로 나열하지 않는다. Metadata가 없거나 해석되지 않는 항목은 누락으로 추정하지 않으며 기존 응답의 값이 있는 검토 대상만 호환 표시한다. 상태 요약은 저장된 snapshot에서 파생하므로 미저장 값과 혼합하지 않는다. 미저장 편집 중에는 개별/섹션/전체 확인 요청만 잠그고 저장 후 최신 상태를 검토하도록 안내한다. `SET`이나 확인 action만으로 실행 준비 완료를 선언하지 않는다.
 - Empty state: template 미선택 또는 blank template은 저장 가능한 필드가 준비될 때까지 실행을 차단한다.
 - Error state: 파일 변환·미리보기 422/502/503과 미매핑 입력명을 각 영역에 표시하고, 저장 validation은 field details, conflict는 dialog와 current server snapshot을 표시한다. 파라미터 저장 click, request-body 생성, simulation 확보, PUT dispatch/response 단계는 runtime literal을 기록하지 않는 `ParameterSave` console 진단과 구체적인 error code를 남기며 `Unknown error`를 사용자 오류 원인으로 사용하지 않는다. 저장·실행을 포함한 workbench action 오류는 우측 ContextPanel 내부에 중복 표시하지 않고 viewport 우측 하단의 닫을 수 있는 독립 팝업으로 표시한다. 팝업은 최대 `min(26rem, 50dvh)` 높이를 사용하고 제목·닫기 action을 노출한 채 긴 메시지와 상세 정보만 내부에서 scroll한다.
 - Permission: resource owner/admin backend 규칙.
@@ -677,3 +686,17 @@ Integrated CSV 그래프 진입점도 같은 목록/범위 계약을 사용한�
 6. Snapshot expired/changed는 새 목록에서 경계를 재확인하게 하고, cursor invalid는 같은 snapshot으로 한 번 재순회한다. 사용자 재시도 없이 전체 파일/최신 snapshot으로 대체하지 않는다.
 
 [파일/정확도/반응형/검증](sidebar-download-plan.md), [API 계약](../api/integrated-data.md).
+
+## Job 호버: 마지막으로 본 PNG
+
+데스크톱 300ms hover/focus 이후 `GET /jobs/{jobId}/visualization-preview` 한 번으로 DB PNG를 읽는다.
+기존 결과/필드/timestep 목록 조회와 별도 VTK viewer 생성을 제거했다. 미저장은 빈 상태이고
+Lab fallback은 없다. 호버 종료·선택·전체화면 변경·로그인 변경 시 기존처럼 닫는다. 모바일에는 호버를 만들지 않는다.
+
+실제 VtkResultViewer의 성공 렌더 이후 두 animation frame으로 paint 기회를 준 뒤 화면 이미지를 캡처한다.
+숨겨진 탭·화면 밖/크기 0인 canvas·실패 렌더·prefetch는 저장 후보를 만들지 않는다. 기존 scene에서
+현재 카메라를 유지한 채 PNG를 얻고 480×320 이내로 축소한다. 연속 프레임은 마지막 이미지 저장으로 합친다.
+데스크톱과 모바일 뷰어 모두 저장한다. 마지막의 의미는 최대 timestep이 아니라 마지막으로 본 viewedAt이다.
+
+API 서버가 최초 이미지 접근 시 Lazy Migration으로 테이블을 준비한다. 과거 출력 자동 캡처/backfill은 없다.
+API 서버 PR을 적용한 뒤 프론트 PR을 적용해야 하며, API 미지원 오류도 원본 조회로 우회하지 않는다.

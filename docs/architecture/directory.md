@@ -13,6 +13,7 @@
 `docs/architecture/responsive-ui.md`는 UI 구조 조사, viewport/density 정책과 검증 한계를 기록한다.
 `components/simulation/workbench/preferences/responsiveLayout.ts`는 기존 mobile query와 compact 분류를 통합한다.
 `hooks/useAnchoredPanelPosition.ts`는 가시 viewport와 anchor에 맞춘 경량 popup 위치를 계산한다.
+`components/simulation/workbench/JobVisualizationPreview.tsx`는 PC Job 행의 hover와 sidebar 밖 preview portal을 소유한다. `useJobVisualizationPreview.ts`는 Job의 DB 이미지 조회와 stale completion 차단을 소유하며 PNG img만 표시한다.
 `components/simulation/viewer/VtkPlaybackDialog.module.css`는 재생 모달의 가변 controls/canvas 레이아웃을 소유한다.
 `tests/ResponsiveLayout.test.tsx`는 density/클릭 영역/legend 공간을 검증한다.
 `tests/fixtures/ResponsiveWorkbenchSurface.tsx`와 `tests/browser/responsive-workbench.cjs`는 실제 VTK·분석 Worker·작업면을 11개 viewport에서 검증한다. 인증/원격 데이터는 로컬 fixture로 대체하며 production route를 추가하지 않는다.
@@ -150,6 +151,8 @@
 | `components/pages/simulation/simulation2/useHistoricalJobInputSelection.ts` | dialog open generation에 귀속된 과거 Job 목록·미리보기·import lifecycle |
 | `components/pages/simulation/simulation2/ParameterListFieldEditor.tsx` | API canonical row만 사용하는 반복 parameter의 개별 입력 증감 및 ON/OFF checkbox UI |
 | `components/pages/simulation/simulation2/ParameterReviewButton.tsx` | 서버가 검토 대상으로 표시한 canonical parameter의 검토 완료 체크 action과 pending 표시 |
+| `components/pages/simulation/simulation2/parameterDiagnostics.ts` | 저장된 진단을 전체 항목/설정값 개수와 추가 입력·검토·수정 그룹으로 분리하는 순수 view-model adapter와 확인 대상 판정 |
+| `components/pages/simulation/simulation2/ParameterDiagnosticsSummary.tsx` | 파라미터 상태·필요한 조치·출처·설명을 표시하는 공통 Desktop/Mobile presentation |
 | `components/pages/simulation/simulation2/parameterFormLayout.ts` | parameter 관계 section과 값 성격별 compact field size를 파생하는 표현 metadata |
 | `components/pages/simulation/simulation2/parameterVisibility.ts` | 확인된 toggle runtime 계약과 controller 관계에 따른 parameter field 표시 여부 파생 |
 | `components/pages/simulation/experiments/useExperimentDashboardData.ts` | Experiment 목록과 detail/Job/Feedback enrichment query 조립 |
@@ -236,6 +239,7 @@
 | `lib/api/feedbackForms.ts` | feedback form/column/row adapter |
 | `lib/api/jobs.ts` | 수동 title/서버 제목 생성 `autoSubmit` Job submit, read/cancel/events와 Job log REST bootstrap/recovery adapter |
 | `lib/api/simulations.ts` | simulation/template/dictionary/TDB adapter |
+| `lib/api/parameterDiagnostics.ts` | optional per-item diagnostic 응답 타입·enum·길이 검증; 수동 입력 요청과 분리 |
 | `lib/contactEmailClient.ts` | 공개 문의 form의 EmailJS SDK client와 실패 매핑 |
 | `lib/queryPolicies.ts` | bounded 전체 목록 query의 focus/reconnect/remount 자동 재순회 차단 정책 |
 | `lib/simulationEventQueryCache.ts` | Admin/Experiment Simulation event의 exact detail/Job Query cache projection과 summary invalidation 판정 |
@@ -344,3 +348,11 @@ UI Preferences 관련 추가 모듈:
 | `docs/architecture/integrated-data-charts.md` | CSV 그래프의 기능·모델·예산·복구 명세 |
 
 - `components/simulation/viewer/MobileViewerChoice.tsx`: 모바일 실행 도구의 아이콘 trigger와 선택 모달 표현.
+
+## 마지막 표시 이미지
+
+- `lib/api/visualizationPreview.ts`: DB 미리보기 GET/PUT DTO와 API adapter.
+- `components/simulation/workbench/useJobVisualizationPreview.ts`: 호버 시 저장 이미지 단일 조회·취소·빈 상태.
+- `components/simulation/workbench/JobVisualizationPreview.tsx`: 데스크톱 전용 PNG 호버 표시.
+- `components/simulation/viewer/useViewedVisualizationPreview.ts`: 실제 표시 이미지 저장, 연속 프레임 업로드 병합·인증 격리.
+- `components/simulation/viewer/viewedPreviewCapture.ts`: 표시 여부 검사와 캡처 PNG 축소.

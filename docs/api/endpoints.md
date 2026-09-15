@@ -179,3 +179,8 @@
 - Experiment는 현재 page의 Job 미확인·active Simulation을 `/simulations/{simulationId}/events/ws?pollIntervalSeconds=5`로 구독한다.
 - PFM upstream에 존재하지만 현재 frontend 런타임이 호출하지 않는 endpoint는 위 mapping 목록에 추가하지 않는다.
 - `PATCH /simulations/{id}`는 현재 title owner와 중복되어 의도적으로 지원하지 않는다.
+
+## 저장된 시각화 미리보기
+
+- PUT `/api/v1/results/{resultId}/visualization-preview` — 인증 필요, 실제 표시한 프레임 PNG 저장.
+- GET `/api/v1/jobs/{jobId}/visualization-preview` — 인증 필요, 작업의 마지막 표시 이미지 조회.

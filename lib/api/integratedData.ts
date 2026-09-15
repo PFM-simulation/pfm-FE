@@ -73,16 +73,20 @@ export async function downloadIntegratedData(jobId: string, query: IntegratedDat
   return withDownloadResponse(withQuery(`/api/v1/jobs/${encodePathSegment(jobId)}/integrated-data/download`, query), signal, async (response, bodySignal) => {
     const snapshotId = response.headers.get('X-Integrated-Data-Snapshot');
     const length = response.headers.get('content-length');
+    const encoding = response.headers.get('content-encoding')?.trim().toLowerCase();
     const contentType = response.headers.get('content-type') ?? '';
     if (response.status !== 200 || !/^text\/csv(?:;|$)/i.test(contentType)
       || !isToken(snapshotId) || (query.snapshotId && snapshotId !== query.snapshotId)
-      || !length || !/^[0-9]+$/.test(length) || !Number.isSafeInteger(Number(length)) || Number(length) <= 0
       || getFilenameFromContentDisposition(response.headers.get('content-disposition')) !== filename) throw downloadContractError();
-    if (Number(length) > maxBytes) {
-      if (maxBytes === DOWNLOAD_MAX_BYTES) throw downloadSizeError();
-      throw new ApiError(413, { error: { code: 'DOWNLOAD_TOO_LARGE', message: '데이터 크기 한도를 초과했습니다. 더 작은 timestep 범위를 선택해 주세요.', details: { maxBytes, limitKind: 'browser' } } });
+
+    // 브라우저는 압축을 해제하므로 압축된 전송 길이를 CSV 원본 길이와 비교하지 않는다.
+    let expectedBytes: number | undefined;
+    if ((!encoding || encoding === 'identity') && length !== null) {
+      if (!/^[0-9]+$/.test(length) || !Number.isSafeInteger(Number(length)) || Number(length) <= 0) throw downloadContractError();
+      expectedBytes = Number(length);
     }
-    const bytes = await readDownloadBytes(response, bodySignal, maxBytes, Number(length), onProgress);
+    const bytes = await readDownloadBytes(response, bodySignal, maxBytes, expectedBytes, onProgress, () => downloadSizeError(maxBytes));
+    if (bytes.byteLength === 0) throw downloadContractError();
     return { blob: new Blob([bytes], { type: contentType }), filename, contentType, snapshotId };
   });
 }
