@@ -398,7 +398,7 @@ function parseChatMessagesData(value: unknown): ChatMessagesEventData {
         `data.items[${index}].status`,
       ),
       createdAt: requireTimestamp(message.createdAt, `data.items[${index}].createdAt`),
-      ...(message.images === undefined ? {} : { images: parseChatImages(message.images, `data.items[${index}].images`) }),
+      images: parseChatImages(message.images, `data.items[${index}].images`),
     };
   });
 
