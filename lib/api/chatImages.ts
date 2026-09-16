@@ -3,25 +3,26 @@ import { ApiError, authFetch, getPfmApiBaseUrl } from '../apiClient';
 export interface ChatImage {
   assetId: string;
   contentUrl: string;
-  mimeType: 'image/png' | 'image/jpeg' | 'image/webp';
+  mimeType: 'image/png';
   byteSize: number;
   width: number;
   height: number;
-  altText: string | null;
+  altText: string;
 }
 
 const ASSET_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const CHAT_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
-const IMAGE_MIME_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+export const CHAT_IMAGE_MAX_BYTES = 180_000;
+const IMAGE_MIME_TYPES = new Set(['image/png']);
 
 function imageContentPath(assetId: string): string {
   if (!ASSET_ID_PATTERN.test(assetId)) throw new Error('Invalid chat image asset ID.');
   return `/api/v1/chat-images/${assetId}/content`;
 }
 
-/** HTTP and WebSocket snapshots share the same optional, original-image contract. */
-export function parseChatImages(value: unknown, field: string): ChatImage[] | undefined {
-  if (value === undefined) return undefined;
+/** HTTP and WebSocket snapshots share the same original-image contract. */
+export function parseChatImages(value: unknown, field: string): ChatImage[] {
+  // Older stored responses may omit images; normalize these to text-only messages.
+  if (value === undefined) return [];
   if (!Array.isArray(value) || value.length > 4) throw new Error(`${field} must be an image array.`);
 
   const images = value.map((raw, index): ChatImage => {
@@ -35,25 +36,21 @@ export function parseChatImages(value: unknown, field: string): ChatImage[] | un
       throw new Error(`${field}[${index}] has an unsupported image type.`);
     }
     for (const [name, number, maximum] of [
-      ['byteSize', byteSize, CHAT_IMAGE_MAX_BYTES], ['width', width, 32_000_000], ['height', height, 32_000_000],
+      ['byteSize', byteSize, CHAT_IMAGE_MAX_BYTES], ['width', width, 1600], ['height', height, 1200],
     ] as const) {
       if (typeof number !== 'number' || !Number.isSafeInteger(number) || number <= 0 || number > maximum) {
         throw new Error(`${field}[${index}].${name} is invalid.`);
       }
     }
-    if ((width as number) * (height as number) > 32_000_000) throw new Error(`${field}[${index}] has too many pixels.`);
-    if (altText != null && (typeof altText !== 'string' || altText.length > 1000)) {
+    if (typeof altText !== 'string' || altText.length > 1000) {
       throw new Error(`${field}[${index}].altText is invalid.`);
     }
     return { assetId, contentUrl, mimeType: mimeType as ChatImage['mimeType'],
       byteSize: byteSize as number, width: width as number, height: height as number,
-      altText: (altText ?? null) as string | null };
+      altText };
   });
   if (new Set(images.map(image => image.assetId)).size !== images.length) {
     throw new Error(`${field} contains duplicate image IDs.`);
-  }
-  if (images.reduce((total, image) => total + image.byteSize, 0) > 40 * 1024 * 1024) {
-    throw new Error(`${field} exceeds the message image byte limit.`);
   }
   return images;
 }
@@ -133,6 +130,5 @@ export async function revalidateChatImage(image: ChatImage, signal: AbortSignal)
 }
 
 export function chatImageFilename(image: ChatImage): string {
-  const extension = image.mimeType === 'image/jpeg' ? 'jpg' : image.mimeType.split('/')[1];
-  return `${image.assetId}.${extension}`;
+  return `${image.assetId}.png`;
 }

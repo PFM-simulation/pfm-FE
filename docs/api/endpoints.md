@@ -58,6 +58,7 @@
 | DELETE | `/api/v1/chat-sessions/{sessionId}` | PFM auth | `deletionType=soft|hard`에 따른 Session 표시 삭제 또는 영구 삭제 |
 | GET | `/api/v1/chat-sessions/{sessionId}/messages` | PFM auth | 메시지 목록 |
 | GET | `/api/v1/chat-images/{assetId}/content` | PFM auth | 설정된 API origin에서 인증된 원본 이미지 직접 조회 |
+| HEAD | `/api/v1/chat-images/{assetId}/content` | Bearer | 저장된 채팅 이미지의 접근 권한·무결성 및 원본 헤더 확인 |
 | POST | `/api/v1/chat-sessions/{sessionId}/messages` | PFM auth | `pending` 메시지 수락(`202`), Worker 결과는 message event WebSocket으로 수신 |
 | PUT | `/api/v1/chat-sessions/{sessionId}/messages/{messageId}/feedback` | PFM auth | Assistant message 평가 저장 |
 | WS | `/api/v1/chat-sessions/{sessionId}/events/ws` | PFM WS auth | 전체 message `snapshot|updated`와 heartbeat/error 수신 |

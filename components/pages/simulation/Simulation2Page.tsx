@@ -4172,7 +4172,8 @@ export function Simulation2Page({
       const normalizedAssistantContent = msgData.assistantMessage
         ? formatAssistantContent(msgData.assistantMessage.content)
         : '';
-      const assistantMessage = msgData.assistantMessage && normalizedAssistantContent
+      // Image-only responses are complete messages even without Markdown text.
+      const assistantMessage = msgData.assistantMessage
         ? { ...msgData.assistantMessage, content: normalizedAssistantContent }
         : null;
       setMessages(previous => reconcilePostedChatMessages(

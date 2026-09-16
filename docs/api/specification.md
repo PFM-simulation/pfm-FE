@@ -514,7 +514,7 @@ materialization을 확인하는 제한된 후속 HTTP 수렴은 WebSocket 전환
 
 ### Chat message adapter
 
-- `lib/api/chatSessions.ts`는 `GET /api/v1/chat-sessions/{sessionId}/messages`의 각 message를 `messageId`, `role`, `content`, `status`, `createdAt`과 optional `images` DTO로 소비한다.
+- `lib/api/chatSessions.ts`는 `GET /api/v1/chat-sessions/{sessionId}/messages`의 각 message를 `messageId`, `role`, `content`, `status`, `createdAt`과 `images` DTO로 소비한다.
 - Canonical `status`는 필수 문자열 enum `pending|completed|failed`다. `pending`은 LLM assistant 응답 처리 중이며, `completed`와 `failed`는 terminal 상태다.
 - `POST /api/v1/chat-sessions/{sessionId}/messages`는 message를 `pending`으로 저장한 뒤 `202 Accepted`로 수락하고, Worker 완료는 같은 session의 message event WebSocket으로 관찰한다. 프런트는 POST를 장기 LLM 요청으로 기다리지 않고 30초 수락 timeout만 적용한다.
 - Canonical GET/POST message DTO는 위 `status`를 필수로 노출한다. Adapter는 누락, `null`, 빈 문자열과 미지원 enum을 계약 오류로 처리하며 주변 message 배열로 상태를 추론하지 않는다.
@@ -538,18 +538,18 @@ materialization을 확인하는 제한된 후속 HTTP 수렴은 WebSocket 전환
 
 ### 채팅 원본 이미지 adapter
 
-기존 GET/POST message와 WS `snapshot|updated`의 message에는 optional `images` 배열이 올 수 있다. 생략은 기존 텍스트 계약이며 빈 배열도 허용한다. HTTP와 WS가 `lib/api/chatImages.ts`의 동일 parser를 사용한다. 이미지 단독 assistant도 정상 응답이다. 기존 메시지 전송 본문 `{content}`와 endpoint는 유지한다.
+2026-09-16 제공된 백엔드 명세 기준으로 GET/POST message와 WS `snapshot|updated`의 message에는 `images` 배열이 항상 반환된다. 이미지가 없으면 `[]`이다. 이전 텍스트 응답에서의 생략은 호환 처리를 위해 `[]`로 정규화한다. HTTP와 WS가 `lib/api/chatImages.ts`의 동일 parser를 사용한다. 이미지 단독 assistant도 정상 응답이다. 메시지 전송은 `{content, resultContext?}` 계약을 유지하며 이미지 원본이나 asset URL을 후속 본문에 첨부하지 않는다.
 
 | Field | Type | 필수/nullable | 의미 |
 | --- | --- | --- | --- |
 | `assetId` | string | 필수, non-null | UUID 원본 자산 식별자 |
 | `contentUrl` | string | 필수, non-null | 정확히 `/api/v1/chat-images/{assetId}/content` |
-| `mimeType` | string | 필수, non-null | `image/png`, `image/jpeg`, `image/webp` |
-| `byteSize` | integer | 필수, non-null | 원본 바이트, 1–20 MiB |
-| `width`, `height` | integer | 필수, non-null | 양수, 곱은 최대 32,000,000 pixels |
-| `altText` | string | 선택, nullable | 최대 1,000자 대체 설명; 누락은 null |
+| `mimeType` | string | 필수, non-null | `image/png` |
+| `byteSize` | integer | 필수, non-null | 원본 바이트, 1–180,000 |
+| `width`, `height` | integer | 필수, non-null | 너비 1–1600, 높이 1–1200 |
+| `altText` | string | 필수, non-null | 최대 1,000자 대체 설명; 빈 문자열 허용 |
 
-배열은 최대 4개·합계 40 MiB이며 중복 assetId나 다른 URL은 계약 오류다. DB 저장 경로, storage token, base64 본문은 이 DTO에 없다.
+배열은 최대 4개이며 중복 assetId나 다른 URL은 계약 오류다. DB 저장 경로, storage token, base64 본문은 이 DTO에 없다.
 
 - Method/path: `GET /api/v1/chat-images/{assetId}/content`; path parameter는 UUID, query와 request body는 없다.
 - Owner/auth: PFM API의 원본 조회 계약. 기존 `authFetch`의 Bearer·401 refresh를 사용하고 cookie는 `credentials: omit`으로 보내지 않는다.
@@ -560,6 +560,11 @@ materialization을 확인하는 제한된 후속 HTTP 수렴은 WebSocket 전환
 - 표시·확대·다운로드는 동일 원본 Blob/object URL을 재사용한다. 썸네일·Next 이미지 최적화·재인코딩·localStorage/IndexedDB 이미지 저장을 하지 않는다.
 - 캐시는 탭 메모리에서 pending 예약을 포함해 원본 최대 64 MiB/16항목을 유지한다. 비표시 항목은 2분 후 또는 용량 필요 시 폐기하며 표시 참조가 없어진 미완료 요청은 즉시 취소한다. 캐시가 표시 중인 이미지로 가득 차면 추가 요청을 거절하고 수동 재시도를 제공한다.
 - 로그인 교체/로그아웃으로 auth epoch가 바뀌거나 session 삭제가 성공하면 진행 중 요청을 취소하고 object URL을 폐기한다. 늦게 완료한 요청은 epoch·cache entry·삭제 상태 검증을 통과해야 표시된다.
+
+- `HEAD /api/v1/chat-images/{assetId}/content`도 같은 Bearer 인증과 path를 사용하며 query/body는 없다. GET과 같은 헤더와 원본 Content-Length를 반환하고 본문은 비어 있다. 캐시 원본 재사용 시 접근 권한을 확인한다.
+- GET/HEAD 상태: 200 성공, 401 인증 실패, 403 계정·이메일 정책 거절, 404 `IMAGE_NOT_FOUND`(자산 없음/다른 소유자/삭제된 세션), 503 `IMAGE_UNAVAILABLE`(무결성·저장소 준비 실패). HEAD 오류에는 JSON 본문이 없다.
+- GET 성공은 PNG 바이너리이며 `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, inline PNG filename을 반환한다. 인증 transport가 `X-New-Access-Token` 갱신을 처리한다. Range/304를 사용하지 않는다.
+- 결과 분석 응답은 현재 Markdown과 `images=[]`, `simulationDraft=null`이다. 과학 계산 채팅의 이미지 응답과 구분한다. 사용자 이미지 업로드는 추가하지 않는다.
 
 ### Job submit, Simulation event와 Job monitor adapter
 
