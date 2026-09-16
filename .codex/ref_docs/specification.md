@@ -972,6 +972,234 @@ Error:
 - `CONFLICT`: 랩서버에 존재하거나 원격 부재를 확인할 수 없는 활성 작업 또는 삭제할 수 없는 실행 작업 상태
 - `UPSTREAM_LAB_ERROR`: 랩서버 활성 작업 존재 확인 또는 결과 삭제 호출 실패
 
+## 채팅 이미지 공통 DTO
+
+메시지 생성 응답의 `userMessage`/`assistantMessage`, 메시지 목록의 `items[]`, 기존 채팅
+events WebSocket의 메시지 항목은 동일한 `ChatMessageItemResponseDto`를 사용한다.
+모든 메시지는 `images` 배열을 반환한다. 이미지가 없으면 `[]`이며 assistant 본문이 빈 문자열이어도
+이미지가 있으면 완료된 메시지다. Base64는 공개 이미지 메타데이터나 새로운 메시지 본문에 포함하지 않는다.
+
+```json
+{
+  "messageId": "57f143c4-492b-4cab-89db-c8390618115f",
+  "role": "assistant",
+  "content": "계산한 상평형 그래프입니다.",
+  "status": "completed",
+  "createdAt": "2026-09-14T08:00:00Z",
+  "images": [
+    {
+      "assetId": "ed92d8b0-8bed-4718-95fd-50c1a5012e1f",
+      "contentUrl": "/api/v1/chat-images/ed92d8b0-8bed-4718-95fd-50c1a5012e1f/content",
+      "mimeType": "image/png",
+      "byteSize": 34781,
+      "width": 800,
+      "height": 600,
+      "altText": "Al-Si 상평형 그래프"
+    }
+  ]
+}
+```
+
+메시지 필드:
+- `messageId` (`string`, 항상 반환): 메시지 UUID.
+- `role` (`string`, 항상 반환): `user`, `assistant`, `system`.
+- `content` (`string`, 항상 반환): 이미지 원본을 분리한 텍스트. 이미지 단독이면 빈 문자열.
+- `status` (`string`, 항상 반환): `pending`, `completed`, `failed`.
+- `createdAt` (`string`, 항상 반환): 생성 시각, ISO 8601.
+- `images` (`array`, 항상 반환): 최대 4개 이미지 메타데이터. 아래 항목의 모든 필드는 항상 반환한다.
+- `images[].assetId` (`string`): API가 발급한 자산 UUID. Worker 자산 ID가 아니다.
+- `images[].contentUrl` (`string`): API origin 기준 상대 URL. 사용자 Bearer 인증이 필요하다.
+- `images[].mimeType` (`string`): 현재 `image/png`.
+- `images[].byteSize` (`integer`): 원본 바이트 수, 1~180000.
+- `images[].width` (`integer`): PNG 너비, 1~1600.
+- `images[].height` (`integer`): PNG 높이, 1~1200.
+- `images[].altText` (`string`): 이미지 설명, 최대 1000자. 빈 문자열 가능, null 불가.
+
+프론트는 API origin에 `contentUrl`을 결합하고 인증 fetch로 받은 Blob을 표시한다.
+원본을 파라미터나 후속 채팅 본문에 넣지 않는다. API가 Proxy를 호출해 전달받은 Worker 과학 계산 응답을 대상으로 하며
+사용자 이미지 업로드 API는 추가하지 않는다. 기존 저장 메시지는 일괄 변환하지 않는다.
+
+## 결과 분석 채팅: 기존 메시지 생성 API 확장
+
+`POST /api/v1/chat-sessions/{sessionId}/messages`에 optional `resultContext`를 추가한다.
+생략/null이면 기존 채팅 계약을 유지한다. 지정하면 `content`는 1~12000자이고,
+인증 사용자와 세션·결과 연결, 표시 프레임의 원본 버전·시간을 검사한 뒤 기존 202 pending으로 접수한다.
+외부 plan/계산/render는 consumer가 수행한다. 외부 실패는 기존 outbox 재시도·최종 failed로 처리한다.
+
+`resultContext`는 다음 필드를 모두 요구하며 추가 필드는 거절한다.
+
+| 필드 | 타입·제약 | null |
+| --- | --- | --- |
+| resultId | UUID, 현재 채팅과 연결된 결과 | 불가 |
+| fieldName | 1~200자, `^[A-Za-z0-9_][A-Za-z0-9_.-]*$` | 불가 |
+| arrayAssociation | `point` 또는 `cell` | 불가 |
+| component | `scalar`, `magnitude`, 또는 정수 0~8; boolean 불가 | 불가 |
+| outputTimestep | 실제 출력 label인 정수 0~9007199254740991; 초가 아님 | 불가 |
+| contentVersion | lowercase SHA-256 형식 64자 원본 버전 토큰 | 불가 |
+| physicalTime | 원본 manifest의 유한한 0 이상 수치; 단위는 실행 snapshot으로 확인 | 허용하나 필드 생략 불가 |
+| sourceKind | `original` | 불가 |
+
+```json
+{
+  "content": "현재 TEMP 필드와 300ms 시점을 비교해줘",
+  "resultContext": {
+    "resultId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    "fieldName": "TEMP",
+    "arrayAssociation": "point",
+    "component": "scalar",
+    "outputTimestep": 8,
+    "contentVersion": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "physicalTime": 200,
+    "sourceKind": "original"
+  }
+}
+```
+
+응답은 기존 `ChatMessageCreateResponseDto`다. 접수 시 user.status=`pending`, assistantMessage=null,
+simulationDraft=null이고 완료 후 기존 메시지 목록·events WS에서 assistant를 조회한다.
+분석 답변은 Markdown 텍스트이며 `images=[]`, `simulationDraft=null`이다. 원본 Base64·외부 report·서비스 키는
+공개 응답이나 대화 이력에 포함하지 않는다. 유효한 Worker `not_applicable` 결정만 기존 일반 채팅으로 전환할 수 있다.
+`clarify`는 선택 안내를 저장한다. 분석 중에는 실험 파라미터·중복 확인 상태를 변경하지 않는다.
+
+추가 접수 오류: 409 `RESULT_SESSION_MISMATCH`, `OUTPUT_SNAPSHOT_CHANGED`, `OUTPUT_TIME_CHANGED`;
+422 요청 검증 실패; 503 `RESULT_ANALYSIS_UNCONFIGURED`. 기존 인증·세션·pending 충돌 오류도 유지한다.
+실행 중 `RESULT_ANALYSIS_UPSTREAM_ERROR`, `RESULT_ANALYSIS_UPSTREAM_REJECTED`,
+`RESULT_ANALYSIS_INVALID_PLAN`, `RESULT_ANALYSIS_INVALID_RESPONSE`, `RESULT_ANALYSIS_EVIDENCE_MISMATCH`,
+`RESULT_ANALYSIS_BUDGET_EXCEEDED` 등은 outbox 오류로 처리하고 최종 실패 시 메시지 errorCode에 보존한다.
+
+## POST /api/v1/results/{resultId}/analysis-context
+
+인증·이메일 확인이 필요한 읽기 전용 분석 컨텍스트 조회다. 기존 Bearer 인증·토큰 갱신 헤더를 유지한다.
+Controller는 결과 권한을 서비스에 위임하며 응답에 `Cache-Control: no-store`를 설정한다.
+관리자라도 다른 세션의 결과를 현재 채팅 결과로 조합할 수 없다.
+
+Path: `resultId` 결과 식별자. Query 없음. JSON body는 아래와 같으며 추가 필드를 거절한다.
+
+| 필드 | 필수·기본값 | 타입·조건 |
+| --- | --- | --- |
+| sessionId | 필수, non-null | 채팅 UUID |
+| fieldName | 필수, non-null | 위 resultContext와 동일한 필드명 제약 |
+| arrayAssociation | 필수, non-null | point 또는 cell |
+| component | 선택, scalar | scalar/magnitude/정수 0~8, non-null |
+| time | 필수, non-null | 아래 시간 선택 객체 |
+| region | 선택, 전체 영역 | `{scope:whole_domain,bounds:null}` 또는 `{scope:roi,bounds:[xmin,xmax,ymin,ymax,zmin,zmax]}`; 유한 수치·축별 min≤max |
+| expectedContentVersion | 선택/null | 표시 프레임의 lowercase 64-hex 버전 |
+| expectedPhysicalTime | 선택/null | 유한한 0 이상 원본 시간. 필드를 명시하면 null도 manifest와 비교 |
+
+time.mode와 허용 값:
+
+- `output_timestep`: timestep 정수 0~9007199254740991 필수. 나머지 선택 값은 생략/null.
+- `physical_time`: seconds 유한 수치 ≥0, matchPolicy=`exact` 또는 `nearest` 필수.
+  nearest만 maxDeltaSeconds 양수 필수. timestep은 생략/null.
+- `latest_complete`: 그 외 시간 선택 값은 생략/null.
+
+```json
+{
+  "sessionId": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  "fieldName": "TEMP",
+  "arrayAssociation": "point",
+  "component": "scalar",
+  "time": {"mode": "physical_time", "seconds": 0.2, "matchPolicy": "exact"}
+}
+```
+
+200 응답 필드(반환 시 모든 필드 포함):
+
+| 필드 | 타입·null | 의미 |
+| --- | --- | --- |
+| analysisContextId | string | 응답 메타데이터의 SHA-256; 접근 토큰이나 저장 레코드 ID가 아님 |
+| chatAnalysisAvailable | boolean | 기능 활성화와 필수 설정 충족 여부; health 보장이 아님 |
+| sessionId, simulationId, jobId, resultId | string | 권한 검증한 연결 식별자 |
+| fieldName | string | 선택한 실제 필드 |
+| arrayAssociation | point 또는 cell | 요청한 배열 위치 |
+| component | scalar/magnitude/정수 0~8 | 요청한 성분 |
+| outputTimestep | integer | 선택한 실제 출력 label |
+| contentVersion | string | 원본 manifest 버전 |
+| physicalTime | number/null | manifest의 원본 시간 |
+| physicalTimeUnit | string/null | 실행 당시 VTK_TIME_UNIT: s/ms/us/ns; 미확인·충돌은 null |
+| physicalTimeSeconds | number/null | 확인한 단위로 환산한 초 |
+| coordinateUnit | string/null | 실행 당시 VTK_LENGTH_UNIT: m/mm/um/nm |
+| fieldUnit | null | 원본 계산 전 필드 단위를 추정하지 않음 |
+| fieldSemantic | unverified | 물리적 의미 미확인 |
+| arrayMetadataVerified | false | manifest 조회만으로 원본 배열 의미를 검증하지 않음 |
+| requestedTime | object | 위 time 형식; 미사용 선택 필드는 null로 반환 |
+| timeDeltaSeconds | number/null | 선택한 초−요청한 초; 물리 시간 선택이 아니거나 단위 미확인이면 null |
+| region | object | 요청 scope와 bounds; 기본 whole_domain/null |
+| totalSizeBytes, totalFiles | integer | 선택 원본 크기와 파일 수 |
+| readOnly | true | 실험 상태를 변경하지 않음 |
+| warnings | string[] | 원본·단위·분석 한도 안내 |
+
+warnings는 `ARRAY_METADATA_REQUIRES_ORIGINAL_VALIDATION`, `FIELD_UNIT_UNVERIFIED`를 포함한다.
+시간 단위 미확인 시 `OUTPUT_TIME_UNIT_UNVERIFIED`, 원본 32 MiB/128파일 초과 시
+`ORIGINAL_ANALYSIS_BUDGET_EXCEEDED`를 추가한다. 컨텍스트 조회는 원본 다운로드·계산을 수행하지 않는다.
+feature 비활성 상태에서도 조회할 수 있으며 이때 chatAnalysisAvailable=false다.
+
+시간 단위는 현재 편집 중인 파라미터가 아니라 해당 Job의 parameter/final snapshot에서 확인한다.
+따옴표가 있는 Fortran 단위도 정규화하며 서로 충돌하거나 알 수 없는 단위는 추정하지 않는다.
+물리 시간·latest_complete 조회는 최대 64개의 완전한 출력 목록과 metadata 시간 검사 30초를 사용한다.
+부분 목록·중복 label·동률·허용 오차 밖 선택·변경된 manifest를 거절하고 원본을 보간하지 않는다.
+
+상태 코드: 200 성공, 401 미인증, 403 권한/계정 제한, 404 접근 가능한 리소스 없음,
+409 연결·시점·원본 충돌, 422 요청 DTO 검증 실패, 502 외부 원본 조회·시간 응답 오류.
+ApplicationException 오류 응답은 기존 공통 `{"error":{"code":"...","message":"...","details":{}}}` 형식이다.
+FastAPI 요청 DTO 검증 실패의 422는 기존 `{"detail":[...]}` 형식을 유지한다.
+409 코드: `RESULT_SESSION_MISMATCH`, `OUTPUT_TIME_UNIT_UNVERIFIED`, `OUTPUT_CATALOG_BUDGET_EXCEEDED`,
+`OUTPUT_CATALOG_INCOMPLETE`, `OUTPUT_TIME_CATALOG_INCOMPLETE`, `OUTPUT_CATALOG_CHANGED`,
+`OUTPUT_TIME_AMBIGUOUS`, `OUTPUT_TIME_NOT_FOUND`, `OUTPUT_SNAPSHOT_CHANGED`, `OUTPUT_TIME_CHANGED`.
+
+기존 `GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content` manifest 응답에는
+nullable `physical_time_unit`을 추가한다. 반환 시간 자체는 원본 단위이며 변경하지 않는다.
+정확한 생성 schema는 `openapi.json`, 처리·설정·재시도·DB 보강은
+[결과 분석 복원 문서](../architecture/result-field-chat-integration.md)를 따른다.
+
+## GET /api/v1/chat-images/{assetId}/content
+
+설명: API가 저장한 과학 계산 PNG 원본을 반환한다. OpenAPI path 변수명은 `asset_id`다.
+
+Request:
+- Header `Authorization: Bearer <accessToken>`: 필수. 기존 계정·이메일 인증 정책을 따른다.
+- Path `assetId` (`string`, required): API 이미지 자산의 canonical UUID.
+- Query: 없음.
+- Body: 없음.
+
+Response `200`:
+- 본문: PNG 원본 바이너리. JSON 응답이 아니다.
+- `Content-Type: image/png`
+- `Content-Length`: 원본 바이트 수.
+- `Content-Disposition: inline; filename="<assetId>.png"`
+- `Cache-Control: private, no-store`
+- `X-Content-Type-Options: nosniff`
+- `X-New-Access-Token`: 기존 인증 dependency에서 갱신한 토큰.
+
+Status Code:
+- `200`: 활성 세션의 소유자 또는 관리자가 조회했다.
+- `401`: 인증 실패.
+- `403`: 기존 계정·이메일 검증 정책에 의한 접근 거절.
+- `404`: 잘못된 UUID, 존재하지 않는 이미지, 타 소유자 이미지 또는 표시 삭제된 세션.
+- `503`: 저장된 원본의 길이·SHA-256 무결성 검증 실패.
+
+Error: 공통 `{"error":{"code":"...","message":"...","details":{}}}` 형식.
+- `IMAGE_NOT_FOUND`: 이미지 없음 또는 접근 불가. 이미지 존재 여부를 구분해 공개하지 않는다.
+- `IMAGE_UNAVAILABLE`: 원본 무결성 확인 실패, 이미지 조회 서비스 미설정 또는 이미지 저장소 lazy migration 실패. 이미지 메타데이터를 조회하는 메시지 목록에서도 저장소 준비 실패 시 503을 반환한다. [DB 이관 규칙](../database/chat_image_lazy_migration.md)을 따른다.
+- 인증 실패는 기존 인증 공통 오류 코드를 사용한다.
+
+Range/조건부 조회를 제공하지 않는다. GET의 Range 헤더는 전체 `200` 응답으로 처리하며 ETag·304는 없다.
+세션 hard delete 시 메시지와 함께 원본도 제거된다. soft delete 후에는 관리자에게도 조회되지 않는다.
+
+## HEAD /api/v1/chat-images/{assetId}/content
+
+설명: GET과 동일한 인증·소유권·삭제·무결성 검사를 수행한 뒤 원본 헤더만 반환한다.
+
+Request:
+- Header `Authorization: Bearer <accessToken>`: 필수.
+- Path `assetId` (`string`, required): canonical 이미지 UUID. OpenAPI 변수명 `asset_id`.
+- Query: 없음.
+- Body: 없음.
+
+Response `200`: GET과 같은 헤더 및 원본 `Content-Length`. 본문은 항상 비어 있다.
+Status Code: GET과 같은 `200`, `401`, `403`, `404`, `503`.
+Error: GET과 동일한 오류 판정이며 HEAD에는 JSON 본문도 전송하지 않는다.
+
 ## GET /api/v1/chat-sessions/{sessionId}/messages
 
 공통 FastAPI/OpenAPI schema는 `ChatMessageItemResponseDto`이며 생성된 전체 계약은 `docs/api/openapi.json`에서 확인한다.
@@ -998,7 +1226,8 @@ Response `200 OK`:
       "role": "user",
       "content": "cooling rate is 100",
       "status": "pending",
-      "createdAt": "2026-04-01T00:00:00Z"
+      "createdAt": "2026-04-01T00:00:00Z",
+      "images": []
     }
   ]
 }
@@ -1048,7 +1277,8 @@ Response `202 Accepted`:
     "role": "user",
     "content": "cooling rate is 100",
     "status": "pending",
-    "createdAt": "2026-04-01T00:00:00Z"
+    "createdAt": "2026-04-01T00:00:00Z",
+    "images": []
   },
   "assistantMessage": null,
   "simulationDraft": null
@@ -1064,14 +1294,16 @@ Response `202 Accepted`:
     "role": "user",
     "content": "cooling rate is 100",
     "status": "completed",
-    "createdAt": "2026-04-01T00:00:00Z"
+    "createdAt": "2026-04-01T00:00:00Z",
+    "images": []
   },
   "assistantMessage": {
     "messageId": "assistant-message-uuid",
     "role": "assistant",
     "content": "파라미터 생성 결과를 시뮬레이션 초안에 반영하지 못했습니다. 응답에 저장 가능한 파라미터 값이 없어 아직 시뮬레이션은 준비되지 않았습니다. 합금 조성, 상, 격자, 냉각 속도 정보를 다시 확인해주세요.",
     "status": "completed",
-    "createdAt": "2026-04-01T00:00:01Z"
+    "createdAt": "2026-04-01T00:00:01Z",
+    "images": []
   },
   "simulationDraft": {
     "simulationId": "simulation-uuid",
@@ -1194,7 +1426,8 @@ Server Event:
         "role": "user",
         "content": "시뮬레이션 준비해줘",
         "status": "pending",
-        "createdAt": "2026-08-31T13:00:00+09:00"
+        "createdAt": "2026-08-31T13:00:00+09:00",
+        "images": []
       }
     ]
   }
@@ -4134,8 +4367,8 @@ snapshotId만 지정하면 해당 목록과 같은 시점의 전체 파일을 �
 - 발행 저장본의 무결성 실패는 `409 INTEGRATED_DATA_SNAPSHOT_CHANGED`다. 준비 중 원본 변경은 기존 NOT_READY로 구별한다.
 - TTL 안에 읽기·전송 참조를 확보한 전송은 TTL 경과만으로 끊지 않는다. Lab은 별도의 send idle 60초·전체 전송 1800초 제한을 적용한다.
 - Lab master 한 호스트의 worker 공용 local 저장소를 사용한다. 다중 호스트 snapshot 저장소를 보장하지 않는다.
-- Lab 현재 전체 다운로드 256 MiB, 목록 원본 scan 1 GiB, 범위 결과 256 MiB, index 128 MiB, header 64 KiB, record 1 MiB 상한이다. 300 MiB 원본의 작은 범위는 가능하지만 같은 snapshot 전체는 413일 수 있다.
-- Lab 준비 deadline 30초, 공용 저장 예산 4 GiB, snapshot 총 16개/사용자 4개/Job 2개, 준비 동시성 2/다운로드 참조 4/대기 8 제한이다. 반복 최신 snapshot 요청도 이 예산을 소비하므로 같은 목록·다운로드에서는 ID를 재사용한다.
+- 2026-09-12 참조 계약의 Lab 상한은 전체 다운로드 256 MiB, 목록 원본 scan 1 GiB, 범위 결과 256 MiB, index 128 MiB, header 64 KiB, record 1 MiB다. 이 계약에서는 300 MiB 원본의 작은 범위는 가능하지만 같은 snapshot 전체는 413일 수 있다.
+- 같은 참조 계약의 Lab 준비 deadline은 30초, 공용 저장 예산은 4 GiB, snapshot 총 16개/사용자 4개/Job 2개, 준비 동시성 2/다운로드 참조 4/대기 8이다. 현재 서버 설정을 이번 재구현에서 확인한 값은 아니다. 같은 목록·다운로드의 일관성을 유지하려면 받은 ID를 명시적으로 재사용한다.
 - 위 Lab 값은 설정 변경에 따라 달라질 수 있으며 기준은 [현재 Lab 명세](../../.codex/ref_docs/lab_server/lab_server_api_docs.md)의 integrated CSV 절이다.
 
 ### 공통 오류
@@ -4171,6 +4404,12 @@ snapshotId만 지정하면 해당 목록과 같은 시점의 전체 파일을 �
 
 Lab 도메인 오류의 `details`에서 제공된 `limit_kind`, `max_bytes`, `max_count`만 검증 후 공개 `limitKind` string, `maxBytes` integer, `maxCount` integer로 옮긴다. 없는 값은 생략하며 내부 경로·원문 메시지·token은 전달하지 않는다. 잘못된 status/code·retryable 조합과 미정의 machine code는 upstream 계약 오류로 처리한다. 오류 본문은 최대 16 KiB만 읽는다.
 
+### 최신 조회의 snapshot 개수 제한
+
+snapshotId 없는 요청은 매번 최신 완성 CSV를 요청한다. PFM은 기존 snapshot을 최신으로 간주해 자동 재사용하지 않는다. 2026-09-12 기록의 Lab 정책에서는 완료된 저장본의 재사용을 보장하지 않고 Job당 2개·사용자당 4개·전체 16개 snapshot을 제한했다. 이런 정책에서는 반복 최신 조회가 `503 INTEGRATED_DATA_UPSTREAM_UNAVAILABLE`와 `details.limitKind=job_snapshots`, `maxCount=2`로 거절될 수 있다. `limit=1000`의 페이지 크기 검증 오류와 구분한다. 실제 서버의 현재 보관 정책은 별도 확인 대상이다.
+
+같은 시점의 데이터를 계속 조회할 때는 받은 snapshotId를 명시할 수 있다. 매번 최신 데이터를 받아야 하는 사용처는 이전 ID 재사용으로 대신하지 않으며 Lab의 생성·보관 정책 수정이 필요하다. 현재 장애 원인·최신성 유지 조건·Lab 수용 검증은 [최신 snapshot 정책 수정 요구서](../architecture/integrated_data_range_implementation.md)에 정리했다.
+
 ### 클라이언트 오류 처리와 재조회
 
 | 응답 | 클라이언트 처리 |
@@ -4190,13 +4429,13 @@ API 서버는 오류 발생 시 최신 snapshot이나 전체 CSV로 요청을 �
 
 - 목록은 Lab `GET /api/v1/users/{user_uuid}/simulations/{lab_job_id}/integrated-data/timesteps`, 다운로드는 동일 prefix의 `/download`에 연결한다.
 - PFM 공개 camelCase query를 Lab snake_case로 URL 인코딩한다. 서버 인증은 기존 공통 헤더 팩토리에서 구성한다.
-- 동기 DB 권한 검사는 worker thread에서 실행한다. 일반 Lab 상태 조회의 host cooldown과 분리된 CSV 전용 가용성 상태를 목록·다운로드에 사용한다.
+- 동기 DB 권한 검사는 worker thread에서 실행한다. 일반 Lab 상태 조회의 host cooldown과 분리된 CSV 전용 가용성 상태를 목록·다운로드에 사용한다. 검증된 `503 INTEGRATED_DATA_UNAVAILABLE`는 CSV 자원 부족으로 처리해 현재 요청에만 반환하고 호스트 장애 대기를 설정하거나 같은 요청 안에서 즉시 재시도하지 않는다. 기존 snapshot이나 다른 Job의 요청은 정상적으로 Lab에 전달할 수 있다.
 - connect timeout 최대 10초, read 대기 60초. 기존 재시도 정책은 본문 전송 전까지만 적용한다. 본문 중 이어 붙이기 재시도는 없다.
 - CSV 성공 상태·media type·미압축 본문·양수 Content-Length와 snapshot 헤더를 전송 전에 검증한다. 지정한 snapshot과 다른 ID나 헤더 누락은 502이며 파일 응답을 시작하지 않는다.
 - 최대 64 KiB 청크로 전달하며 실제 수신 길이가 다르거나 중간 오류가 나면 stream을 실패시킨다. 이미 시작한 응답은 JSON 오류로 바꿀 수 없다.
 - 완료·취소·ASGI 오류에서 upstream 응답·클라이언트를 닫는다. CSV 본문과 snapshot/cursor는 로그에 남기지 않는다.
 
-컴포넌트 책임·snapshot 저장·검증 경계는 [아키텍처](../architecture/architecture.md#실행-csv-목록범위-다운로드-구조), 원본 헤더·5개 record는 [관찰 샘플](examples/integrated_data_observed_sample.json), CSV/VTK 의미·단위는 [Lab 변경 요구서의 데이터 계약](integrated_data_lab_change_request.md)를 참고한다. 배포 당시 검증 결과는 [구현 기록](../architecture/integrated_data_range_implementation.md)에 보존한다.
+컴포넌트 책임·snapshot 저장·검증 경계는 [아키텍처](../architecture/architecture.md#실행-csv-목록범위-다운로드-구조)를 따른다. 기준 커밋·외부 계약 출처와 이번 정적 확인 범위는 [재구현 기록](../architecture/integrated_data_range_implementation.md)에 구분해 기록한다. 이번 재구현에서 서버 배포나 실제 HTTP QA는 수행하지 않았다.
 
 
 ## WS /api/v1/jobs/{jobId}/monitor/ws

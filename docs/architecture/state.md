@@ -566,7 +566,7 @@ UI reset은 UI/shortcut/언어만 기본값으로 되돌리고 VTK option, 인�
 
 ## 채팅 이미지 수명 (2026-09-10)
 
-서버 message의 optional `images` metadata는 HTTP/WS authoritative state이며 Blob은 비영속 자원 캐시다. UI는 `idle`(화면 밖), `loading`(원본 읽기), `ready`(원본 표시), `error`(조회 실패/권한 폐기)를 구분한다. 확대 Dialog가 열려 있으면 원본 참조를 유지하고 그렇지 않으면 viewport를 벗어날 때 참조를 반환한다. 소비자 없는 미완료 요청은 중단하고 완성된 원본만 최대 2분 유지한다. 저장 용량 64 MiB/16항목은 미완료 예약도 포함한다. `invalidateAuthRefreshSession`은 비밀 값이 없는 auth epoch 알림으로 이미지 요청·object URL도 폐기하며 정상 access-token 갱신은 epoch를 바꾸지 않는다. session 삭제 성공은 해당 세션의 모든 원본 자원을 폐기한다.
+서버 message의 `images` (이전 응답 생략은 빈 배열로 정규화) metadata는 HTTP/WS authoritative state이며 Blob은 비영속 자원 캐시다. UI는 `idle`(화면 밖), `loading`(원본 읽기), `ready`(원본 표시), `error`(조회 실패/권한 폐기)를 구분한다. 확대 Dialog가 열려 있으면 원본 참조를 유지하고 그렇지 않으면 viewport를 벗어날 때 참조를 반환한다. 소비자 없는 미완료 요청은 중단하고 완성된 원본만 최대 2분 유지한다. 저장 용량 64 MiB/16항목은 미완료 예약도 포함한다. `invalidateAuthRefreshSession`은 비밀 값이 없는 auth epoch 알림으로 이미지 요청·object URL도 폐기하며 정상 access-token 갱신은 epoch를 바꾸지 않는다. session 삭제 성공은 해당 세션의 모든 원본 자원을 폐기한다.
 
 표시 중인 채팅 원본은 60초마다 인증 HEAD 요청으로 접근 권한과 메타데이터를 다시 확인한다. 유휴 캐시 재사용과 백그라운드 탭 복귀 시에도 만료된 권한을 확인한다. HEAD는 이미지 바이트를 재전송하지 않으며 실패 시 Blob URL과 표시 참조를 폐기한다.
 

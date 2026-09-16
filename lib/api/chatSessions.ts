@@ -182,7 +182,7 @@ function parseChatMessage(
     content,
     status: status as ChatMessageProcessingStatus,
     createdAt,
-    ...(message.images === undefined ? {} : { images: parseChatImages(message.images, `${responseField}.images`) }),
+    images: parseChatImages(message.images, `${responseField}.images`),
   };
 }
 
