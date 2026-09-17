@@ -111,7 +111,7 @@
 | --- | --- | --- |
 | `components/ui/` | 도메인 독립 UI primitive | `button.tsx`, `dialog.tsx`, `table.tsx`, `tiptap-editor.tsx` |
 | `components/layout/` | 사이트 shell/navigation | `Header.tsx`, `Navigation.tsx`, `Footer.tsx` |
-| `components/common/` | 횡단 오류 표시 | `ApiErrorNotice.tsx`, `ApiErrorDetailsPanel.tsx` |
+| `components/common/` | 횡단 오류 표시와 도메인 독립 mobile disclosure 표현 | `ApiErrorNotice.tsx`, `ApiErrorDetailsPanel.tsx`, `MobileExpandableListItem.tsx` |
 | `components/providers/` | 전역 provider | `LanguageProvider.tsx` |
 | `components/public-site/` | 공개 페이지 재사용 표현과 People category mapping | carousel, slider, `MemberDetailModal.tsx`, `peopleCategories.ts`, animation |
 | `components/cms/` | CMS asset 표현 | `CmsImage.tsx` |
@@ -119,7 +119,7 @@
 | `components/pages/board/` | CMS board 목록/상세/편집과 guard | Notice, Gallery, `CmsAdminRouteGuard.tsx` |
 | `components/pages/cms/` | CMS page/record/asset 편집기, browser PDF 첫 페이지 변환을 사용하는 논문 팝업 편집기와 asset 삭제 lifecycle | edit forms, `EditPopupPage.tsx`, `FacultyProfileEditor.tsx`, `EmeritusFacultyProfileEditor.tsx`, `EditEmeritusProfessorPage.tsx`, asset picker/browser, `useCmsAssetDelete.ts` |
 | `components/pages/auth/` | PFM 로그인 화면과 이메일 인증 lifecycle | `LoginPage.tsx`, `useEmailVerificationFlow.ts` |
-| `components/pages/admin/` | 통합 admin page와 panel, 최상위 논문 팝업 관리, resource mutation lifecycle | `AdminPage3.tsx`, `AdminPublicationPopupsPanel.tsx`, Result metadata/direct VTK panel, URL state, `useAdminInputPreview.ts`, `useAdminSimulationEvents.ts`, `useAdminResultMaterializationRecovery.ts`, `useCmsRecordDelete.ts` |
+| `components/pages/admin/` | 통합 admin page와 panel, mobile top-level icon navigation, 논문 팝업 관리, resource mutation lifecycle | `AdminPage3.tsx`, `AdminMobileTabNavigation.tsx`, `AdminMobileListItem.tsx`, `AdminPublicationPopupsPanel.tsx`, Result metadata/direct VTK panel, URL state, `useAdminInputPreview.ts`, `useAdminSimulationEvents.ts`, `useAdminResultMaterializationRecovery.ts`, `useCmsRecordDelete.ts` |
 | `components/node-monitoring/` | Lab node 상태 표현 | monitoring panel/query panel |
 | `components/pages/simulation/` | simulation route-level 화면과 workbench feature 상태 조정 | `Simulation2Page.tsx`, `simulation2/chatMessageState.ts`, `simulation2/useChatMessageOperations.ts`, `simulation2/useHistoricalJobInputSelection.ts`, experiment dashboard data hook, feedback |
 | `components/simulation/` | simulation 기능이 공유하는 표시 경계 | `InputFileCodeViewer.tsx`, `InputFileSyntaxHighlight.tsx` |

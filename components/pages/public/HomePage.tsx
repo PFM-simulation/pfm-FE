@@ -30,14 +30,14 @@ type HomeHero = LocalizedCmsRecord;
 
 interface HomeCapability extends LocalizedCmsRecord {
   id: number;
-  bgImage: string;
+  bgImage?: string;
   bgImage_asset_id?: number | string | null;
   title: string;
 }
 
 interface HomeTopic extends LocalizedCmsRecord {
   path: string;
-  bgImage: string;
+  bgImage?: string;
   bgImage_asset_id?: number | string | null;
   title: string;
 }

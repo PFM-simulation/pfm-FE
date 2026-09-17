@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { ArrowDown, ArrowUp, Pencil, Trash2 } from 'lucide-react';
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { CmsImage } from '@/components/cms/CmsImage';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -29,6 +30,7 @@ import {
   useOptionalCmsPageContentQuery,
 } from '@/hooks/useCmsQueries';
 import { useCmsRecordDelete } from '@/components/pages/admin/useCmsRecordDelete';
+import { AdminMobileListItem } from '@/components/pages/admin/AdminMobileListItem';
 
 type ContentView = 'members' | 'emeritus' | 'alumni' | 'pages';
 type EditView =
@@ -320,7 +322,7 @@ export function AdminPage2({
           {contentView === 'members' && (
              <div>
               <div className="flex justify-between items-center mb-4">
-                <h3 className="text-xl font-bold">{t('admin.cms.members.management')}</h3>
+                <h3 className="text-lg font-bold md:text-xl">{t('admin.cms.members.management')}</h3>
                 <Button
                   disabled={!membersHaveSnapshot || deleteStates.members.pendingId !== null}
                   onClick={() => setEditView({ type: 'member' })}
@@ -328,7 +330,7 @@ export function AdminPage2({
                   {t('admin.cms.members.add')}
                 </Button>
               </div>
-              <div className="space-y-2">
+              <div className="md:space-y-2">
                 {membersQuery.isLoading && <p>{t('admin.cms.members.loading')}</p>}
                 {membersQuery.isSuccess && members.length === 0 && (
                   <p className="text-sm text-muted-foreground">{t('admin.cms.members.empty')}</p>
@@ -338,7 +340,7 @@ export function AdminPage2({
                   const hasPendingDelete = deleteStates.members.pendingId !== null;
 
                   return (
-                    <div key={member.id} className="flex items-center justify-between p-2 border rounded-md">
+                    <div key={member.id} className="hidden items-center justify-between rounded-md border p-2 md:flex">
                       <div><p className="font-semibold">{member.name} {member.position && <span className="text-sm text-muted-foreground">({getMemberPositionLabel(member.position)})</span>}</p></div>
                       <div className="space-x-2">
                         <Button
@@ -361,6 +363,57 @@ export function AdminPage2({
                     </div>
                   );
                 })}
+                {membersHaveSnapshot && members.map(member => {
+                  const isDeleting = deleteStates.members.pendingId === member.id;
+                  const hasPendingDelete = deleteStates.members.pendingId !== null;
+
+                  return (
+                    <div key={`mobile-${member.id}`} className="md:hidden">
+                      <AdminMobileListItem
+                        itemValue={`member-${member.id}`}
+                        triggerLabel={`${member.name} details`}
+                        summary={<p className="truncate font-medium">{member.name}</p>}
+                        details={(
+                          <dl className="grid gap-3 text-sm">
+                            <div className="flex items-center justify-between gap-3">
+                              <dt className="text-xs text-muted-foreground">Member ID</dt>
+                              <dd className="font-mono text-xs">#{member.id}</dd>
+                            </div>
+                            <div>
+                              <dt className="text-xs text-muted-foreground">Position</dt>
+                              <dd className="mt-1">{member.position ? getMemberPositionLabel(member.position) : '-'}</dd>
+                            </div>
+                          </dl>
+                        )}
+                      >
+                        <div className="flex justify-end gap-2 border-t pt-3">
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            className="h-9 w-9"
+                            disabled={hasPendingDelete}
+                            aria-label={`${member.name} ${t('admin.cms.action.edit')}`}
+                            title={t('admin.cms.action.edit')}
+                            onClick={() => setEditView({ type: 'member', id: member.id })}
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="destructive"
+                            size="icon"
+                            className="h-9 w-9"
+                            disabled={hasPendingDelete}
+                            aria-label={`${member.name} ${t('admin.cms.action.delete')}`}
+                            title={t('admin.cms.action.delete')}
+                            onClick={() => { void handleDeleteMember(member.id); }}
+                          >
+                            {isDeleting ? <span className="text-xs">…</span> : <Trash2 className="h-4 w-4" />}
+                          </Button>
+                        </div>
+                      </AdminMobileListItem>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -369,7 +422,7 @@ export function AdminPage2({
             <div>
               <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
-                  <h3 className="text-xl font-bold">{t('admin.cms.emeritus.management')}</h3>
+                  <h3 className="text-lg font-bold md:text-xl">{t('admin.cms.emeritus.management')}</h3>
                   <p className="mt-1 text-sm text-muted-foreground">
                     {t('admin.cms.emeritus.description')}
                   </p>
@@ -409,7 +462,7 @@ export function AdminPage2({
                   return (
                     <div
                       key={`emeritus-${index}`}
-                      className={`grid grid-cols-1 gap-4 rounded-md border p-3 md:items-center ${
+                      className={`hidden grid-cols-1 gap-4 rounded-md border p-3 md:grid md:items-center ${
                         imageUrl
                           ? 'md:grid-cols-[auto_minmax(0,1fr)_auto]'
                           : 'md:grid-cols-[minmax(0,1fr)_auto]'
@@ -476,6 +529,104 @@ export function AdminPage2({
                     </div>
                   );
                 })}
+                {emeritusQuery.isSuccess && emeritusProfiles.map((profile, index) => {
+                  const imageUrl = getCmsMediaUrl(
+                    profile,
+                    'profile_image_url',
+                    'profile_image_asset_id',
+                  );
+                  const profileName = profile.name || t('admin.cms.emeritus.unnamedProfile');
+
+                  return (
+                    <div key={`mobile-emeritus-${index}`} className="md:hidden">
+                      <AdminMobileListItem
+                        itemValue={`emeritus-${index}`}
+                        triggerLabel={`${profileName} details`}
+                        summary={(
+                          <div className="flex min-w-0 items-center gap-2">
+                            {imageUrl && (
+                              <CmsImage
+                                src={imageUrl}
+                                alt={`${profileName} ${t('admin.cms.emeritus.listImageAlt')}`}
+                                className="h-9 w-9 shrink-0 rounded-md border object-cover"
+                                width={36}
+                                height={36}
+                              />
+                            )}
+                            <p className="truncate font-medium">{profileName}</p>
+                          </div>
+                        )}
+                        details={(
+                          <dl className="grid gap-3 text-sm">
+                            <div>
+                              <dt className="text-xs text-muted-foreground">Title</dt>
+                              <dd className="mt-1 break-words">{profile.title || '-'}</dd>
+                            </div>
+                            <div>
+                              <dt className="text-xs text-muted-foreground">Department</dt>
+                              <dd className="mt-1 break-words">{profile.department || '-'}</dd>
+                            </div>
+                            <div className="flex items-center justify-between gap-3">
+                              <dt className="text-xs text-muted-foreground">Display order</dt>
+                              <dd>{index + 1}</dd>
+                            </div>
+                          </dl>
+                        )}
+                      >
+                        <div className="flex justify-end gap-2 border-t pt-3">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            className="h-9 w-9"
+                            disabled={emeritusSaving || index === 0}
+                            aria-label={`${profileName} ${t('admin.cms.faculty.moveUp')}`}
+                            title={t('admin.cms.faculty.moveUp')}
+                            onClick={() => { void handleMoveEmeritus(index, -1); }}
+                          >
+                            <ArrowUp className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            className="h-9 w-9"
+                            disabled={emeritusSaving || index === emeritusProfiles.length - 1}
+                            aria-label={`${profileName} ${t('admin.cms.faculty.moveDown')}`}
+                            title={t('admin.cms.faculty.moveDown')}
+                            onClick={() => { void handleMoveEmeritus(index, 1); }}
+                          >
+                            <ArrowDown className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            className="h-9 w-9"
+                            disabled={emeritusSaving}
+                            aria-label={`${profileName} ${t('admin.cms.action.edit')}`}
+                            title={t('admin.cms.action.edit')}
+                            onClick={() => setEditView({ type: 'emeritus', index })}
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            size="icon"
+                            className="h-9 w-9"
+                            disabled={emeritusSaving}
+                            aria-label={`${profileName} ${t('admin.cms.action.delete')}`}
+                            title={t('admin.cms.action.delete')}
+                            onClick={() => { void handleDeleteEmeritus(index); }}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </AdminMobileListItem>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -483,7 +634,7 @@ export function AdminPage2({
           {contentView === 'alumni' && (
             <div>
               <div className="flex justify-between items-center mb-4">
-                <h3 className="text-xl font-bold">{t('admin.cms.alumni.management')}</h3>
+                <h3 className="text-lg font-bold md:text-xl">{t('admin.cms.alumni.management')}</h3>
                 <Button
                   disabled={!alumniHaveSnapshot || deleteStates.alumni.pendingId !== null}
                   onClick={() => setEditView({ type: 'alumni' })}
@@ -491,7 +642,7 @@ export function AdminPage2({
                   {t('admin.cms.alumni.add')}
                 </Button>
               </div>
-              <div className="space-y-2">
+              <div className="md:space-y-2">
                 {alumniQuery.isLoading && <p>{t('admin.cms.alumni.loading')}</p>}
                 {alumniQuery.isSuccess && alumni.length === 0 && (
                   <p className="text-sm text-muted-foreground">{t('admin.cms.alumni.empty')}</p>
@@ -501,7 +652,7 @@ export function AdminPage2({
                   const hasPendingDelete = deleteStates.alumni.pendingId !== null;
 
                   return (
-                    <div key={alum.id} className="flex items-center justify-between p-2 border rounded-md">
+                    <div key={alum.id} className="hidden items-center justify-between rounded-md border p-2 md:flex">
                       <div><p className="font-semibold">{alum.name} {alum.degree && <span className="text-sm text-muted-foreground">({getAlumniDegreeLabel(alum.degree)})</span>}</p></div>
                       <div className="space-x-2">
                         <Button
@@ -524,6 +675,57 @@ export function AdminPage2({
                     </div>
                   );
                 })}
+                {alumniHaveSnapshot && alumni.map(alum => {
+                  const isDeleting = deleteStates.alumni.pendingId === alum.id;
+                  const hasPendingDelete = deleteStates.alumni.pendingId !== null;
+
+                  return (
+                    <div key={`mobile-${alum.id}`} className="md:hidden">
+                      <AdminMobileListItem
+                        itemValue={`alumni-${alum.id}`}
+                        triggerLabel={`${alum.name} details`}
+                        summary={<p className="truncate font-medium">{alum.name}</p>}
+                        details={(
+                          <dl className="grid gap-3 text-sm">
+                            <div className="flex items-center justify-between gap-3">
+                              <dt className="text-xs text-muted-foreground">Alumni ID</dt>
+                              <dd className="font-mono text-xs">#{alum.id}</dd>
+                            </div>
+                            <div>
+                              <dt className="text-xs text-muted-foreground">Degree</dt>
+                              <dd className="mt-1">{alum.degree ? getAlumniDegreeLabel(alum.degree) : '-'}</dd>
+                            </div>
+                          </dl>
+                        )}
+                      >
+                        <div className="flex justify-end gap-2 border-t pt-3">
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            className="h-9 w-9"
+                            disabled={hasPendingDelete}
+                            aria-label={`${alum.name} ${t('admin.cms.action.edit')}`}
+                            title={t('admin.cms.action.edit')}
+                            onClick={() => setEditView({ type: 'alumni', id: alum.id })}
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="destructive"
+                            size="icon"
+                            className="h-9 w-9"
+                            disabled={hasPendingDelete}
+                            aria-label={`${alum.name} ${t('admin.cms.action.delete')}`}
+                            title={t('admin.cms.action.delete')}
+                            onClick={() => { void handleDeleteAlumni(alum.id); }}
+                          >
+                            {isDeleting ? <span className="text-xs">…</span> : <Trash2 className="h-4 w-4" />}
+                          </Button>
+                        </div>
+                      </AdminMobileListItem>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -531,18 +733,48 @@ export function AdminPage2({
           {contentView === 'pages' && (
             <div>
               <div className="flex justify-between items-center mb-4">
-                <h3 className="text-xl font-bold">Page Content Management</h3>
+                <h3 className="text-lg font-bold md:text-xl">Page Content Management</h3>
               </div>
-              <div className="space-y-2">
+              <div className="md:space-y-2">
                 {pagesQuery.isLoading && <p>Loading pages...</p>}
                 {pagesHaveSnapshot && pages.map(page => (
                   // ⬇️ 이 부분을 수정하여 중복된 버튼을 제거합니다. ⬇️
-                  <div key={page.page_key} className="flex items-center justify-between p-2 border rounded-md">
+                  <div key={page.page_key} className="hidden items-center justify-between rounded-md border p-2 md:flex">
                     <p className="font-semibold">
                       {/* 'home' 키는 'Home Page'로, 'introduction' 키는 'Introduction Page' 등으로 표시 */}
                       {getPageLabel(page)}
                     </p>
                     <Button variant="outline" size="sm" onClick={() => setEditView({ type: 'page', key: page.page_key })}>Edit</Button>
+                  </div>
+                ))}
+                {pagesHaveSnapshot && pages.map(page => (
+                  <div key={`mobile-${page.page_key}`} className="md:hidden">
+                    <AdminMobileListItem
+                      itemValue={`page-${page.page_key}`}
+                      triggerLabel={`${getPageLabel(page)} details`}
+                      summary={<p className="truncate font-medium">{getPageLabel(page)}</p>}
+                      details={(
+                        <dl className="grid gap-3 text-sm">
+                          <div>
+                            <dt className="text-xs text-muted-foreground">Page key</dt>
+                            <dd className="mt-1 break-all font-mono text-xs">{page.page_key}</dd>
+                          </div>
+                        </dl>
+                      )}
+                    >
+                      <div className="flex justify-end border-t pt-3">
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          className="h-9 w-9"
+                          aria-label={`${getPageLabel(page)} ${t('admin.cms.action.edit')}`}
+                          title={t('admin.cms.action.edit')}
+                          onClick={() => setEditView({ type: 'page', key: page.page_key })}
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </AdminMobileListItem>
                   </div>
                 ))}
               </div>

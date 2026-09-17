@@ -17,7 +17,11 @@ import {
 } from '@/components/pages/cms/FacultyProfileEditor';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import type { CmsAssetDto } from '@/lib/api/cms';
-import { getErrorMessage } from '@/lib/cmsUtils';
+import { getErrorMessage, parseCmsAssetId } from '@/lib/cmsUtils';
+import {
+  normalizeCmsPageAssetReference,
+  selectCmsPageAssetReference,
+} from '@/lib/cmsPageAssetReferences';
 import {
   invalidateCmsPageFamily,
   useAllCmsRecordsQuery,
@@ -41,6 +45,7 @@ interface PublicationOption {
 
 interface ResearchMediaItem {
   url?: string;
+  asset_id?: number | string | null;
   type?: string;
   alt?: string;
   [key: string]: unknown;
@@ -61,8 +66,40 @@ interface PageEditorContent extends FacultyProfileContent {
   subtitle_ko?: string;
   representative_media?: ResearchMediaItem;
   research_sections?: ResearchSectionEditor[];
+  gallery_images?: ResearchMediaItem[];
   related_publications_title?: string;
   related_publication_ids?: number[];
+}
+
+type PageMediaPickerTarget =
+  | { scope: 'representative' }
+  | { scope: 'section'; sectionIndex: number; mediaIndex: number };
+
+function normalizeResearchMediaItem(item: ResearchMediaItem): ResearchMediaItem {
+  return normalizeCmsPageAssetReference(item, 'asset_id', 'url');
+}
+
+function normalizeResearchPageContent(content: PageEditorContent | null): PageEditorContent {
+  const nextContent: PageEditorContent = { ...(content ?? {}) };
+
+  if (nextContent.representative_media) {
+    nextContent.representative_media = normalizeResearchMediaItem(nextContent.representative_media);
+  }
+
+  if (Array.isArray(nextContent.research_sections)) {
+    nextContent.research_sections = nextContent.research_sections.map((section) => ({
+      ...section,
+      images: Array.isArray(section.images)
+        ? section.images.map(normalizeResearchMediaItem)
+        : section.images,
+    }));
+  }
+
+  if (Array.isArray(nextContent.gallery_images)) {
+    nextContent.gallery_images = nextContent.gallery_images.map(normalizeResearchMediaItem);
+  }
+
+  return nextContent;
 }
 
 export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProps) {
@@ -76,6 +113,7 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [facultyImagePickerOpen, setFacultyImagePickerOpen] = useState(false);
+  const [mediaPickerTarget, setMediaPickerTarget] = useState<PageMediaPickerTarget | null>(null);
   const allPublications = useMemo(
     () => [...(publicationsQuery.data ?? [])].sort((a, b) => b.year - a.year),
     [publicationsQuery.data],
@@ -86,14 +124,15 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
     snapshot: pageQuery.data,
     draft: content,
     toDraft: (data) => {
-      const processedContent: PageEditorContent = data
-        ? {
-            ...data,
-            research_sections: data.research_sections || [],
-            representative_media: data.representative_media || { url: '', type: 'image', alt: '' },
-          }
-        : { research_sections: [] };
-      return processedContent;
+      if (pageKey === 'professor') return data ?? {};
+
+      return {
+        ...normalizeResearchPageContent(data),
+        research_sections: data?.research_sections || [],
+        representative_media: data?.representative_media
+          ? normalizeResearchMediaItem(data.representative_media)
+          : { type: 'image', alt: '' },
+      };
     },
     applyDraft: setContent,
   });
@@ -144,7 +183,7 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
     const updatedSections = [...(content?.research_sections || [])];
     if (!updatedSections[sectionIndex]) return;
     const currentImages = updatedSections[sectionIndex].images || [];
-    updatedSections[sectionIndex].images = [...currentImages, { url: '', type: 'image', alt: '' }];
+    updatedSections[sectionIndex].images = [...currentImages, { type: 'image', alt: '' }];
     setContent(prev => ({ ...prev, research_sections: updatedSections }));
   };
 
@@ -166,13 +205,57 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
     setContent(prev => ({ ...prev, research_sections: updatedSections }));
   };
 
+  const handleSelectMediaAsset = (asset: CmsAssetDto) => {
+    if (!mediaPickerTarget) return;
+
+    if (mediaPickerTarget.scope === 'representative') {
+      setContent((current) => ({
+        ...(current ?? {}),
+        representative_media: selectCmsPageAssetReference(
+          current?.representative_media ?? { type: 'image', alt: '' },
+          'asset_id',
+          'url',
+          asset.assetId,
+        ),
+      }));
+      return;
+    }
+
+    setContent((current) => {
+      const sections = [...(current?.research_sections ?? [])];
+      const section = sections[mediaPickerTarget.sectionIndex];
+      if (!section) return current;
+
+      const images = [...(section.images ?? [])];
+      const image = images[mediaPickerTarget.mediaIndex];
+      if (!image) return current;
+
+      images[mediaPickerTarget.mediaIndex] = selectCmsPageAssetReference(
+        image,
+        'asset_id',
+        'url',
+        asset.assetId,
+      );
+      sections[mediaPickerTarget.sectionIndex] = { ...section, images };
+      return { ...(current ?? {}), research_sections: sections };
+    });
+  };
+
+  const selectedMediaType = mediaPickerTarget?.scope === 'representative'
+    ? content?.representative_media?.type
+    : mediaPickerTarget
+      ? content?.research_sections?.[mediaPickerTarget.sectionIndex]?.images?.[mediaPickerTarget.mediaIndex]?.type
+      : 'image';
+
   // --- Professor & Submit Handlers ---
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setMessage('');
     try {
-      const finalContent = { ...content };
+      const finalContent = pageKey === 'professor'
+        ? { ...content }
+        : normalizeResearchPageContent(content);
 
       const updatedPage = await updateCmsPageContent(pageKey, finalContent);
       await invalidateCmsPageFamily(queryClient, pageKey, updatedPage.content);
@@ -263,8 +346,22 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
                     <Label className="font-bold text-primary">Representative Figure (Top)</Label>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div className="space-y-1">
-                        <Label>URL</Label>
-                        <Input value={content?.representative_media?.url || ''} onChange={(e) => handleRepresentativeChange('url', e.target.value)} placeholder="Image/Video URL" />
+                        <Label>CMS Asset</Label>
+                        <div className="flex min-h-10 flex-wrap items-center gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setMediaPickerTarget({ scope: 'representative' })}
+                          >
+                            Select CMS Asset
+                          </Button>
+                          <span className="text-xs text-muted-foreground">
+                            {parseCmsAssetId(content?.representative_media?.asset_id)
+                              ? `Asset #${parseCmsAssetId(content?.representative_media?.asset_id)}`
+                              : 'No CMS asset selected'}
+                          </span>
+                        </div>
                       </div>
                       <div className="space-y-1">
                         <Label>Type</Label>
@@ -362,13 +459,25 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
 
                                 {/* 2. URL 입력 */}
                                 <div className="col-span-5 space-y-1">
-                                    <span className="text-xs text-muted-foreground">URL</span>
-                                    <Input
-                                      value={img.url}
-                                      onChange={(e) => handleSectionImageChange(idx, imgIdx, 'url', e.target.value)}
-                                      className="h-8 bg-background"
-                                      placeholder="https://..."
-                                    />
+                                    <span className="text-xs text-muted-foreground">CMS Asset</span>
+                                    <div className="flex h-8 items-center gap-2">
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-8"
+                                        onClick={() => setMediaPickerTarget({
+                                          scope: 'section', sectionIndex: idx, mediaIndex: imgIdx,
+                                        })}
+                                      >
+                                        Select Asset
+                                      </Button>
+                                      <span className="truncate text-xs text-muted-foreground">
+                                        {parseCmsAssetId(img.asset_id)
+                                          ? `Asset #${parseCmsAssetId(img.asset_id)}`
+                                          : 'No asset selected'}
+                                      </span>
+                                    </div>
                                 </div>
 
                                 {/* 3. Alt Text 입력 */}
@@ -468,6 +577,16 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
                 return nextContent;
               });
             }}
+            />
+          )}
+        {pageKey !== 'professor' && (
+          <CmsAssetPickerDialog
+            open={mediaPickerTarget !== null}
+            assetKind={selectedMediaType === 'video' ? 'any' : 'image'}
+            onOpenChange={(open) => {
+              if (!open) setMediaPickerTarget(null);
+            }}
+            onSelectAsset={handleSelectMediaAsset}
           />
         )}
       </CardContent>

@@ -1,7 +1,7 @@
 "use client";
 
 import React from 'react';
-import { isCmsRecord } from '@/lib/cmsUtils';
+import { getCmsMediaUrl, isCmsRecord } from '@/lib/cmsUtils';
 import { useCmsPageContentQuery } from '@/hooks/useCmsQueries';
 
 import { useLanguage } from '@/components/providers/LanguageProvider';
@@ -148,7 +148,7 @@ function readDemoItems(value: unknown): DemoItem[] {
     .filter(isCmsRecord)
     .map((item) => ({
       title: readText(item.title),
-      videoUrl: readText(item.videoUrl),
+      videoUrl: getCmsMediaUrl(item, 'videoUrl', 'video_asset_id'),
     }))
     .filter((item) => item.title || item.videoUrl);
 }

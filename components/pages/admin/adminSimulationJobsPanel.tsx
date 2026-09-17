@@ -19,6 +19,7 @@ import {
   formatMpiNodes,
   formatNullableNumber,
 } from '@/components/pages/admin/adminFormatters';
+import { AdminMobileListItem } from '@/components/pages/admin/AdminMobileListItem';
 import {
   AdminErrorDescription,
   CopyableText,
@@ -231,7 +232,7 @@ export function AdminSimulationJobsPanel({
         </Alert>
       )}
 
-      <div className="overflow-x-auto">
+      <div className="hidden overflow-x-auto md:block">
         <Table>
           <TableHeader>
             <TableRow>
@@ -285,6 +286,62 @@ export function AdminSimulationJobsPanel({
             )}
           </TableBody>
         </Table>
+      </div>
+      <div className="md:hidden">
+        {jobs.isLoading ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">Loading jobs...</p>
+        ) : jobs.data?.items.length ? (
+          jobs.data.items.map((job) => {
+            const isSelected = selectedJobId === job.jobId;
+            return (
+              <AdminMobileListItem
+                key={job.jobId}
+                itemValue={job.jobId}
+                triggerLabel={`Show details for job ${job.jobId}`}
+                onMoreClick={() => onSelectJob(job.jobId)}
+                summary={(
+                  <div className="flex min-w-0 items-center gap-2">
+                    <p className="truncate font-mono text-xs">{job.jobId}</p>
+                    <StatusBadge status={job.status} />
+                    {isSelected && <span className="text-xs text-muted-foreground">Selected</span>}
+                  </div>
+                )}
+                details={(
+                  <dl className="grid gap-3 text-sm">
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Job ID</dt>
+                      <dd className="mt-1"><CopyableText value={job.jobId} buttonLabel="Copy job ID" /></dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground">MPI nodes</dt>
+                      <dd className="mt-1 break-words">{formatMpiNodes(job.mpiNodes)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground">MPI processes</dt>
+                      <dd className="mt-1">{formatNullableNumber(job.mpiProcesses)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Submitted</dt>
+                      <dd className="mt-1">{formatDate(job.submittedAt)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Started</dt>
+                      <dd className="mt-1">{formatDate(job.startedAt)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Finished</dt>
+                      <dd className="mt-1">{formatDate(job.finishedAt)}</dd>
+                    </div>
+                  </dl>
+                )}
+              >
+                <p className="border-t pt-3 text-xs text-muted-foreground">Select this item to inspect its job detail and events.</p>
+              </AdminMobileListItem>
+            );
+          })
+        ) : (
+          <p className="py-6 text-center text-sm text-muted-foreground">No jobs for this simulation.</p>
+        )}
       </div>
 
       {liveUpdates.connectionError && (
@@ -385,7 +442,8 @@ export function AdminSimulationJobsPanel({
                 <AdminErrorDescription error={jobEvents.error} />
               </Alert>
             ) : (
-              <div className="overflow-x-auto rounded-md border bg-background">
+              <>
+              <div className="hidden overflow-x-auto rounded-md border bg-background md:block">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -419,6 +477,42 @@ export function AdminSimulationJobsPanel({
                   </TableBody>
                 </Table>
               </div>
+              <div className="md:hidden">
+                {jobEvents.isLoading ? (
+                  <p className="py-4 text-center text-sm text-muted-foreground">Loading events...</p>
+                ) : jobEvents.data?.items.length ? (
+                  jobEvents.data.items.map((event) => (
+                    <AdminMobileListItem
+                      key={event.eventId}
+                      itemValue={event.eventId}
+                      triggerLabel={`Show details for ${event.type} event`}
+                      summary={(
+                        <div className="flex min-w-0 items-center gap-2">
+                          <p className="truncate font-mono text-xs">{event.type}</p>
+                          <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                            {formatDate(event.createdAt)}
+                          </span>
+                        </div>
+                      )}
+                      details={(
+                        <dl className="grid gap-3 text-sm">
+                          <div>
+                            <dt className="text-xs text-muted-foreground">Message</dt>
+                            <dd className="mt-1 break-words">{event.message || '-'}</dd>
+                          </div>
+                          <div>
+                            <dt className="text-xs text-muted-foreground">Created</dt>
+                            <dd className="mt-1">{formatDate(event.createdAt)}</dd>
+                          </div>
+                        </dl>
+                      )}
+                    />
+                  ))
+                ) : (
+                  <p className="py-4 text-center text-sm text-muted-foreground">No events for this job.</p>
+                )}
+              </div>
+              </>
             )}
           </div>
         </div>
