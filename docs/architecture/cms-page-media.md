@@ -42,12 +42,21 @@ the public home page, which uses its defined optimized hero video and poster.
 They were removed from both CMS page documents instead of creating unrelated
 replacement assets.
 
+The production home document also retained three old
+`publication-images/public/**` paths for research-highlight thumbnails. Their
+CMS asset records and binary content were already present, so the page was
+repaired by setting the matching `image_asset_id` values and removing only the
+legacy path fields. The paper title, authors, description, and the image files
+were preserved.
+
 ## Verification
 
-After migration, both environments must have no page JSON values that begin
-with `/images/` or `/videos/`, and no page JSON that keeps a Supabase Storage
-URL. Run the authenticated page read survey after any manual CMS migration and
-before declaring the migration complete.
+After migration, both environments must have no direct image or video path in
+the migrated page media fields, including `/images/**`, `/videos/**`,
+`publication-images/**`, and Supabase Storage URLs. Every referenced CMS asset
+ID must resolve through `GET /api/v1/cms/assets/{assetId}/content`. Run the
+authenticated page read survey after any manual CMS migration and before
+declaring the migration complete.
 
 ## Encoding-safe administrative migration
 
