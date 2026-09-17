@@ -182,6 +182,7 @@ import {
   pickLatestJob,
 } from './simulation2/workflowMappers';
 import { ChatPanel } from './simulation2/ChatPanel';
+import { useWorkspaceJobNavigation, type WorkspaceJobNavigationRequest } from './simulation2/useWorkspaceJobNavigation';
 import { HistoricalExperimentImportDialog } from './simulation2/HistoricalExperimentImportDialog';
 import { ParameterPanel } from './simulation2/ParameterPanel';
 import {
@@ -466,13 +467,6 @@ interface CancelConfirmationRequest {
   resolve: (confirmed: boolean) => void;
 }
 
-interface SidebarVisualizationRequest {
-  requestId: number;
-  sessionId: string;
-  simulationId: string;
-  jobId: string | null;
-}
-
 interface WorkbenchSessionRefreshOptions {
   includeMessages?: boolean;
   reconcileCompletedChat?: boolean;
@@ -511,7 +505,7 @@ export function Simulation2Page({
   const requestedChatSessionIdRef = useRef<string | null>(initialSessionId);
   const newEmptyChatSessionHandoffRef = useRef<string | null>(null);
   const [sidebarVisualizationRequest, setSidebarVisualizationRequest] =
-    useState<SidebarVisualizationRequest | null>(null);
+    useState<WorkspaceJobNavigationRequest | null>(null);
   const sidebarVisualizationRequestIdRef = useRef(0);
   // 시뮬레이션 리스트는 새 시뮬 생성 / 잡 제출 / 종료 등에서 갱신.
   const [simulationListRefreshKey, setSimulationListRefreshKey] = useState(0);
@@ -1028,6 +1022,10 @@ export function Simulation2Page({
     resultTabVisualizationLoadAttemptRef.current = null;
     setPendingAction(null);
     resetVisualizationPreparationState();
+    setSelectedJobId(jobId);
+    setSelectedResultSummary(null);
+    setSelectedResultDetail(null);
+    setSelectedResultField(null);
     setWorkflow(prev => ({
       ...prev,
       stage: prev.stage === 'visualizing' || prev.stage === 'ready'
@@ -2404,14 +2402,14 @@ export function Simulation2Page({
   // ---------- Session selection ----------
   const handleSelectSession = useCallback((sid: string) => {
     jobSelectionGenerationRef.current += 1;
+    setSidebarSelectionSignal(signal => signal + 1);
+    setSidebarVisualizationRequest(null);
     if (
       requestedChatSessionIdRef.current === sid
       && workflow.chatSessionId === sid
       && !isSessionRestoring
     ) return;
     requestedChatSessionIdRef.current = sid;
-    setSidebarSelectionSignal(signal => signal + 1);
-    setSidebarVisualizationRequest(null);
     resetSessionState();
     if (sid === initialSessionId) {
       setSessionRestoreRetryKey(key => key + 1);
@@ -2419,13 +2417,14 @@ export function Simulation2Page({
     router.replace(`/simulation2?session=${encodeURIComponent(sid)}`);
   }, [initialSessionId, isSessionRestoring, resetSessionState, router, workflow.chatSessionId]);
 
-  /** 좌측 Simulation/Job 선택을 현재 session 복원과 조기 시각화 준비 의도로 연결한다. */
+  /** Workspace selection enters execution immediately; Job selection waits for session restoration. */
   const requestSidebarVisualization = useCallback((
     sessionId: string,
     simulationId: string,
     jobId: string | null,
   ) => {
     handleSelectSession(sessionId);
+    setWorkbenchTab('results');
     sidebarVisualizationRequestIdRef.current += 1;
     setSidebarVisualizationRequest({
       requestId: sidebarVisualizationRequestIdRef.current,
@@ -3030,71 +3029,22 @@ export function Simulation2Page({
     selectedResultSummary?.resultId,
   ]);
 
-  const {
-    refreshResults: refreshSidebarVisualizationResults,
-    resultsError: sidebarVisualizationResultsError,
-    resultsLoading: areSidebarVisualizationResultsLoading,
-    resultsSnapshot: sidebarVisualizationResultsSnapshot,
-  } = jobResults;
-
-  // 좌측 트리 선택은 Result 탭 진입을 기다리지 않고 완료 Result metadata를 확인한다.
-  useEffect(() => {
-    const request = sidebarVisualizationRequest;
-    if (
-      !request
-      || request.sessionId !== workflow.chatSessionId
-      || request.simulationId !== workflow.simulationId
-    ) return;
-
-    const resultSnapshot = sidebarVisualizationResultsSnapshot;
-    if (!resultSnapshot || resultSnapshot.simulationId !== request.simulationId) {
-      if (sidebarVisualizationResultsError) {
-        setSidebarVisualizationRequest(current => (
-          current?.requestId === request.requestId ? null : current
-        ));
-        return;
-      }
-      if (!areSidebarVisualizationResultsLoading) {
-        void refreshSidebarVisualizationResults();
-      }
-      return;
-    }
-
-    const targetResult = pickLatestVisualizationCandidateResult(resultSnapshot.items, request.jobId);
-    if (!targetResult) {
-      setSidebarVisualizationRequest(current => (
-        current?.requestId === request.requestId ? null : current
-      ));
-      return;
-    }
-
-    if (isBackendActionPending && pendingAction !== 'open-viz') return;
-
-    setSidebarVisualizationRequest(current => (
-      current?.requestId === request.requestId ? null : current
-    ));
-    setSelectedResultSummary(targetResult);
-    setSelectedResultDetail(current => (
-      current?.resultId === targetResult.resultId ? current : null
-    ));
-    setSelectedResultField(null);
-    void openResultVisualization(
-      targetResult,
-      null,
-      { activateVisualizationView: false },
-    );
-  }, [
-    isBackendActionPending,
-    areSidebarVisualizationResultsLoading,
-    openResultVisualization,
-    pendingAction,
-    refreshSidebarVisualizationResults,
-    sidebarVisualizationRequest,
-    sidebarVisualizationResultsError,
-    sidebarVisualizationResultsSnapshot,
-    workflow.chatSessionId,
-    workflow.simulationId,
-  ]);
+  const notifyWorkspaceJobUnavailable = useCallback(() => {
+    toast({ title: t('simulation2.sidebar.jobUnavailable'), variant: 'destructive' });
+  }, [t, toast]);
+  const viewedWorkspaceJobId = useWorkspaceJobNavigation({
+    request: sidebarVisualizationRequest,
+    setRequest: setSidebarVisualizationRequest,
+    sessionId: workflow.chatSessionId,
+    simulationId: workflow.simulationId,
+    jobIds: visualizationJobOptionIds,
+    hasJobsSnapshot: currentJobsSnapshot?.simulationId === workflow.simulationId,
+    isRestoring: isSessionRestoring,
+    activeTab: workbenchTab,
+    targetJobId: visualizationJobTargetId,
+    onSelectJob: handleVisualizationJobTargetChange,
+    onUnavailableJob: notifyWorkspaceJobUnavailable,
+  });
 
   // ---------- Sync editable params from workflow ----------
   useEffect(() => {
@@ -5976,7 +5926,8 @@ export function Simulation2Page({
       return;
     }
     if (
-      pendingActionRef.current
+      sidebarVisualizationRequest
+      || pendingActionRef.current
       || isBackendActionPending
       || isVisualizationPreparing
     ) return;
@@ -6035,6 +5986,7 @@ export function Simulation2Page({
     openResultVisualization,
     selectedResultField,
     selectedResultSummary,
+    sidebarVisualizationRequest,
     visualizationPreparationState.phase,
     visualizationPreparationState.resultId,
     visualizationJobTargetId,
@@ -7148,7 +7100,7 @@ export function Simulation2Page({
           currentSimulationId={workflow.simulationId}
           currentSimulationTitle={workflow.simulationTitle}
           currentSimulationStatus={workflow.simulationStatus}
-          currentJobId={selectedJobId ?? workflow.jobId}
+          currentJobId={viewedWorkspaceJobId}
           jobResults={jobResults}
           refreshKey={sessionListRefreshKey}
           simulationRefreshKey={simulationListRefreshKey}

@@ -1203,18 +1203,17 @@ export function PfmWorkbenchLayout({
     if (previousSidebarSelectionSignalRef.current === sidebarSelectionSignal) return;
     previousSidebarSelectionSignalRef.current = sidebarSelectionSignal;
     if (!isLayoutReady || !isSidebarOpen) return;
-    if (!isCompactLayout && isSidebarManuallyOpened) return;
 
     focusWorkspaceAfterSidebarSelectionRef.current = isSidebarModal;
     if (!isSidebarModal && sidebarPanelRef.current?.contains(document.activeElement)) {
       focusActiveWorkbenchTab();
     }
     setIsSidebarOpen(false);
+    setIsSidebarManuallyOpened(false);
   }, [
     focusActiveWorkbenchTab,
     isCompactLayout,
     isLayoutReady,
-    isSidebarManuallyOpened,
     isSidebarModal,
     isSidebarOpen,
     sidebarSelectionSignal,
