@@ -149,6 +149,7 @@
 | `components/simulation/sessions/useBulkChatSessionDeletion.ts` | modal 전용 session pagination과 확인된 단건 DELETE의 순차 조합, 부분 성공 result |
 | `components/pages/simulation/simulation2/useJobMonitorSession.ts` | generation-scoped Job status/output WebSocket, event-driven HTTP snapshot과 terminal convergence lifecycle |
 | `components/pages/simulation/simulation2/useHistoricalJobInputSelection.ts` | dialog open generation에 귀속된 과거 Job 목록·미리보기·import lifecycle |
+| `components/pages/simulation/simulation2/useWorkspaceJobNavigation.ts` | workspace Job 선택을 session 복원 후 실행 Job selector에 전달하고 현재 열어 둔 Job의 scoped highlight identity를 유지 |
 | `components/pages/simulation/simulation2/ParameterListFieldEditor.tsx` | API canonical row만 사용하는 반복 parameter의 개별 입력 증감 및 ON/OFF checkbox UI |
 | `components/pages/simulation/simulation2/ParameterReviewButton.tsx` | 서버가 검토 대상으로 표시한 canonical parameter의 검토 완료 체크 action과 pending 표시 |
 | `components/pages/simulation/simulation2/parameterDiagnostics.ts` | 저장된 진단을 전체 항목/설정값 개수와 추가 입력·검토·수정 그룹으로 분리하는 순수 view-model adapter와 확인 대상 판정 |
