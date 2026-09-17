@@ -1,6 +1,6 @@
 'use client';
 
-import { Loader2, RotateCw } from 'lucide-react';
+import { Download, Loader2, RotateCw } from 'lucide-react';
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { InputFileCodeViewer } from '@/components/simulation/InputFileCodeViewer';
@@ -26,6 +26,11 @@ export function JobInputPreview({ jobId }: { jobId: string | null }) {
             {preview.file?.title ?? t('simulation2.jobInputPreview.readOnly')}
           </p>
           <div className="flex shrink-0 items-center gap-1">
+            <Button type="button" variant="ghost" size="icon" className="h-8 w-8" data-job-input-download
+              disabled={preview.status !== 'ready' || !preview.file} onClick={preview.download}
+              aria-label={t('simulation2.inputPreview.download')} title={t('simulation2.inputPreview.download')}>
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
             <Button type="button" variant="ghost" size="icon" className="h-8 w-8"
               disabled={!jobId || preview.status === 'loading'} onClick={preview.retry}
               aria-label={t('simulation2.jobInputPreview.reload')}>

@@ -32,6 +32,7 @@ import { useAnalysisWorkspace } from '@/components/simulation/viewer/analysis/us
 import type { JobNode, WorkbenchTab } from '@/components/simulation/workbench/types';
 import type { ChatMessage } from '@/components/pages/simulation/simulation2/workflowTypes';
 import { analysisModel } from './analysisModel';
+import { WorkspaceJobNavigationSurface } from './WorkspaceJobNavigationSurface';
 
 const noop = () => undefined;
 const longName = '니켈-크롬-철-니오븀-몰리브덴 다성분 합금 / LIQUID:L + FCC_A1';
@@ -143,6 +144,6 @@ function Surface() {
 
 createRoot(document.getElementById('root')!).render(<UIPreferencesProvider>
   {params.has('job-hover') ? <JobHoverSurface /> : <VtkRequestCacheProvider dataSource={source}>
-    {params.has('tutorial') ? <WorkbenchTutorialDialog open onOpenChange={noop} /> : <Surface />}
+    {params.has('workspace-jobs') ? <WorkspaceJobNavigationSurface /> : params.has('tutorial') ? <WorkbenchTutorialDialog open onOpenChange={noop} /> : <Surface />}
   </VtkRequestCacheProvider>}
 </UIPreferencesProvider>);

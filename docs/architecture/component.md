@@ -2,6 +2,8 @@
 
 ## 목적
 
+워크스페이스 Job 클릭은 `Simulation2Page`에서 실행 탭 진입과 sidebar 닫기 신호를 발생시키며, `useWorkspaceJobNavigation`이 session 복원과 해당 Simulation의 Job snapshot 확인 후 공통 Job selector에 선택을 전달한다. Result 조회·VTK 준비는 기존 실행 탭 자동 로더 한 곳에서 수행하며, pending workspace 선택 중에는 기본 Job을 먼저 열지 않는다. `SimulationTreeSidebar.currentJobId`는 모니터링 Job이 아니라 실행 화면에서 열어 둔 Job의 scoped identity를 사용해 기존 파란 행·`aria-current`를 표시한다. 명시적 선택은 Desktop에서 수동으로 열어 둔 Workspace도 닫아 실행 화면을 보여준다.
+
 Desktop 전용 `VtkTimestepTimeline`에서 결과 timestep이 정확히 하나이면 타임스텝·물리시간 slider 모두 표시용 범위 `0..1`, 고정 value `1`, 우측 끝 세로 마커 하나를 사용한다. 실제 timestep label과 물리시간 표시는 변경하지 않는다. 물리시간 metadata를 불러오는 중에도 단일 결과의 우측 위치를 유지하며, 결과가 둘 이상이 되면 기존 다중 결과 범위·마커·선택을 복원한다. Mobile은 이 component를 렌더링하지 않으므로 기존 표시를 유지한다.
 
 시뮬레이션 설정의 의도·적용 범위·점검 결과는 [UI 설정 명세](ui-settings.md)를 따른다. `UIPreferencesProvider`는 IDE 전용 토큰을 제공하고, 실행 목록의 텍스트는 rem을 사용해 배율/글자 크기에 반응한다. 패널 너비의 명시적 변경·가져오기·초기화는 `workbenchLayoutStorage`의 전용 이벤트로 전달하여 이전 드래그 override에 가려지지 않는다.
@@ -241,7 +243,7 @@ Simulation2Page
 | `RunProgressSection.tsx` | 실행 탭 우측 `VisualizationContextPanel`의 첫 disclosure에서 simulation status/events/error를 표시한다. 최근 실행 event는 message 아래에 canonical `createdAt`을 현재 언어와 browser 시간대로 변환한 날짜·초 단위 시각을 함께 표시한다. Simulation/Job UUID는 기본적으로 숨기고 `i` 아이콘 hover/focus 미리보기에서만 표시하며, 중복되는 결과·실행 action과 Parameter 검토·수정 및 새 simulation 실행 action은 소유하지 않음 |
 | `InputFilePreviewDialog.tsx` | Profile 또는 Job 미리보기가 받은 동일한 input 원문을 별도 조회 없이 viewport 크기의 읽기 전용 modal로 확대한다. Dialog focus/Escape/복귀 경계와 local open state를 소유하고 원문 자동 줄바꿈, 내부 세로 scroll을 유지하며, 원문이 무효화되면 열린 modal을 닫는다 |
 | `JobInputPreview.tsx` | 실행 sidebar의 Job 선택 다음, 뷰어 도구 이전에 독립 `AA_PFM_Input Preview` disclosure를 표시한다. Desktop은 파일명과 최대 320px 본문, Mobile은 간결한 metadata·아이콘 action과 최대 `min(28dvh,12rem)` 본문을 사용한다. 공통 코드 뷰어·전체 화면 modal을 재사용하고 Job 변경 시 이전 modal을 닫는다 |
-| `useJobInputPreview.ts` | 선택 Job UUID로 실제 저장된 TXT를 조회하고 idle/loading/ready/error 및 재시도를 소유한다. Result·Simulation 생성 preview에 의존하지 않으며 선택 변경·unmount·인증 교체 시 요청을 abort하고 이전 원문과 늦은 응답을 제거한다 |
+| `useJobInputPreview.ts` | 선택 Job UUID로 실제 저장된 TXT를 조회하고 idle/loading/ready/error, 재시도 및 명시적 TXT 다운로드를 소유한다. ready 상태의 현재 Job 원문만 공통 `saveBlobDownload`로 저장하며 API 재호출·직렬화 없이 UTF-8·줄바꿈과 서버 파일명을 보존한다. Result·Simulation 생성 preview에 의존하지 않으며 선택 변경·unmount·인증 교체 시 요청을 abort하고 이전 원문과 늦은 응답을 제거한다 |
 | `ResultContextPanel.tsx` | Result 탐색 sidebar에서 공유 Result 목록을 compact disclosure로 표시한다. 중앙 Result Explorer 및 시각화 화면과 중복되는 결과 작업 action은 표시하지 않음 |
 | `WorkbenchBottomPanel.tsx` | main stage 폭을 그대로 사용하는 흰색 기반 범용 하단 tab surface. 제어/비제어 disclosure와 pointer·keyboard 세로 resize를 소유하고, 좌우 sidebar sash와 같은 inset 배경·grip·hover/focus 상태의 접근 가능한 가로 separator를 제공하며 닫힌 content도 mount한 채 `hidden` 처리 |
 | `JobLogConsolePanel.tsx` | hook의 과거→최신 로그 view model을 표시한다. Desktop에서는 높이 조절 가능한 흰색 하단 panel을 사용하고, Mobile에서는 시각화 바로 아래의 작업 로그 버튼과 화면 하단에서 올라오는 modal sheet를 사용한다. 두 presentation 모두 `JobLogTargetSelect`와 수동 새로고침을 제공하고, 맨 위 scroll에서 과거 50줄 window load를 요청한다. 과거 section이 하나씩 prepend될 때마다 직전 `scrollHeight`와 위치를 새 anchor로 갱신해 읽던 지점을 누적 보존한다. 완결 section 전에는 recent-lines를 표시하고 아직 Lab Job ID 또는 로그가 없으면 정상 empty를 표시하며, 과거 로드만 실패하면 follow 상태와 분리된 overlay retry를 제공한다. Visualization 하위 탭에 진입하거나 Mobile presentation으로 전환할 때는 viewer 가용 영역을 우선하도록 닫힌 상태로 시작한다 |

@@ -6,6 +6,8 @@ Chat/Parameters에서는 우측 context와 열기 버튼을 숨기며, 실행(`r
 
 ## 상태 분류
 
+`useWorkspaceJobNavigation`은 workspace의 `{ requestId, sessionId, simulationId, jobId }` 선택 요청과 실행 화면에서 열어 둔 `{ sessionId, simulationId, jobId }`를 구분한다. 요청은 현재 session 복원과 authoritative Job snapshot 준비 후 소비하며 최신 요청만 유지한다. Result가 없는 Job도 선택을 유지해 실행 대기 화면과 Job 원문 미리보기를 제공한다. 열린 Job identity는 workbench 수명 동안 React state에 기억해 Chat/Parameters 탭으로 돌아와도 파란 강조를 유지한다. 최초 Chat 진입의 기본·모니터링 Job에는 표시하지 않고 session 변경·복원·Job 제거·선택 해제 시 표시를 지운다. API나 browser storage에 별도 저장하지 않는다.
+
 `useJobInputPreview`는 선택 Job별 비영속 `idle | loading | ready | error` 상태와 파일 원문·metadata를 소유한다. 선택이 없으면 `idle`이며, 선택/수동 재조회 시 이전 원문을 비우고 `loading`, 성공 시 `ready`, 실패 시 `error`로 전이한다. Job 변경·unmount는 이전 요청을 취소하고 늦은 응답을 무시한다. 인증 정보 교체 시 요청을 취소하고 원문을 제거한 `idle`로 돌아가며 재조회 버튼으로 다시 읽을 수 있다. 파일 원문은 browser storage나 공유 Query cache에 저장하지 않는다. `context.visualization.input-preview`에는 독립 section의 열림 여부만 저장한다. 전체 화면 modal은 Job ID를 key로 사용해 대상 변경 시 닫힌다.
 
 분석 카드 목록은 viewer별 `AnalysisType`당 최대 하나를 보유한다. 숨김·접힘·비활성화는 유형을 제거하지 않으며 삭제했을 때만 해당 유형을 다시 추가할 수 있다. Result 변경 시 유형별 기본 카드 한 장씩을 복원한다.

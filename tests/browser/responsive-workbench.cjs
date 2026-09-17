@@ -54,6 +54,48 @@ const assert = require('node:assert/strict');
         try { await run(); console.log(`PASS ${width}x${height} ${name}`); }
         catch (error) { failures.push(`${width}x${height} ${name}: ${error.message}`); console.error(failures.at(-1)); await capture(`${name}-failure`); }
       };
+      await check('workspace-jobs', async () => {
+        await page.route('**/api/v1/**', route => {
+          const path = new URL(route.request().url()).pathname;
+          const simulation = { simulationId: 'simulation', title: 'Simulation', status: 'completed', createdAt: '2026-09-17T00:00:00Z', updatedAt: '2026-09-17T00:00:00Z' };
+          const session = { sessionId: 'session', title: 'Chat session', status: 'active', linkedSimulationId: 'simulation', createdAt: simulation.createdAt, updatedAt: simulation.updatedAt };
+          if (path === '/api/v1/chat-sessions') return route.fulfill({ json: { items: [session], page: 1, size: 20, total: 1 } });
+          if (path === '/api/v1/simulations') return route.fulfill({ json: { items: [simulation], page: 1, size: 20, total: 1 } });
+          if (path === '/api/v1/simulations/simulation') return route.fulfill({ json: simulation });
+          return route.fulfill({ json: { items: [], total: 0, page: 1, size: 20 } });
+        });
+        await page.goto(`${base}?workspace-jobs`);
+        const workspace = page.locator('aside').filter({ has: page.getByRole('button', { name: 'Job one', exact: false }) });
+        const openWorkspace = async () => {
+          await page.locator('[data-pfm-sidebar-toggle="navigation"]').first().click();
+          await workspace.waitFor({ state: 'visible' });
+          await page.waitForTimeout(250);
+        };
+        await openWorkspace();
+        const job = title => workspace.getByRole('button', { name: new RegExp(title) });
+        const marked = async title => job(title).evaluate(el => el.parentElement.getAttribute('aria-current') === 'true');
+        assert.equal(await marked('Job one'), false, 'initial monitoring/default Job has no viewed highlight');
+        await job('Job without result').click();
+        await page.locator('[data-opened-job="job-2"]').waitFor();
+        await page.waitForFunction(() => !document.querySelector('aside:has(button[title="Job one"])')?.matches('[data-open="true"]'));
+        await openWorkspace();
+        assert.equal(await marked('Job without result'), true);
+        assert.equal(await marked('Job one'), false);
+        await capture('workspace-job-highlight');
+        await job('Job one').click();
+        await page.locator('[data-opened-job="job-1"]').waitFor();
+        await page.locator('[data-workbench-tab="chat"]').filter({ visible: true }).first().click();
+        await openWorkspace();
+        assert.equal(await marked('Job one'), true, 'viewed Job survives returning to chat');
+        await job('Job one').click();
+        await page.locator('[data-opened-job="job-1"]').waitFor();
+        await page.getByRole('button', { name: 'Clear opened Job' }).click();
+        await openWorkspace();
+        assert.equal(await marked('Job one'), false);
+        assert.equal(await marked('Job without result'), false);
+        await fit('workspace selection');
+        await page.unroute('**/api/v1/**');
+      });
       await check('tutorial', async () => {
         await page.goto(`${base}?tutorial`);
         const dialog = page.getByTestId('pfm-mock-tutorial'); await dialog.waitFor();
@@ -138,6 +180,7 @@ const assert = require('node:assert/strict');
       });
       await check('job-input', async () => {
         const requests = [];
+        const storedContent = new Map();
         let missing = true;
         await page.route('**/api/v1/**', route => {
           const path = new URL(route.request().url()).pathname;
@@ -147,6 +190,7 @@ const assert = require('node:assert/strict');
           const jobId = match[1];
           if (jobId === 'missing' && missing) return route.fulfill({ status: 404, json: { error: { code: 'HISTORICAL_INPUT_NOT_FOUND', message: 'Stored input file unavailable' } } });
           const content = `! Stored input for ${jobId}\r\n${'  COOLRATE=-20.0D0 ! 원본 주석 및 긴 입력 행 '.repeat(10)}\r\n${'IMORI=100\r\n'.repeat(80)}`;
+          storedContent.set(jobId, content);
           return route.fulfill({ json: { jobId, title: `${jobId} · Job input`, description: null, filename: 'AA_PFM_input.TXT', content,
             contentEncoding: 'utf-8', mediaType: 'text/plain', sizeBytes: Buffer.byteLength(content) } });
         });
@@ -158,6 +202,15 @@ const assert = require('node:assert/strict');
         };
         await openPanel();
         await section.getByText('! Stored input for job-one', { exact: true }).waitFor();
+        const downloadButton = section.getByRole('button', { name: 'AA_PFM_input.TXT 다운로드', exact: true });
+        const verifyDownload = async jobId => {
+          const requestCount = requests.length;
+          const [download] = await Promise.all([page.waitForEvent('download'), downloadButton.click()]);
+          assert.equal(download.suggestedFilename(), 'AA_PFM_input.TXT');
+          assert.deepEqual(readFileSync(await download.path()), Buffer.from(storedContent.get(jobId), 'utf8'), 'download preserves exact UTF-8, CRLF and whitespace');
+          assert.equal(requests.length, requestCount, 'download reuses the loaded original without another API call');
+        };
+        await verifyDownload('job-one');
         assert.equal(await section.locator('[data-job-input-preview]').getAttribute('data-job-input-preview'), width < 768 ? 'mobile' : 'desktop');
         assert.ok(await section.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'preview fits sidebar');
         const code = section.locator('pre');
@@ -189,9 +242,11 @@ const assert = require('node:assert/strict');
         };
         await selectJob('job-two');
         await section.getByText('! Stored input for job-two', { exact: true }).waitFor();
+        await verifyDownload('job-two');
         assert.ok(!(await section.innerText()).includes('! Stored input for job-one'));
         await selectJob('missing');
         await section.getByRole('alert').waitFor();
+        assert.ok(await downloadButton.isDisabled(), 'no download of an earlier Job after a failed selection');
         assert.equal(await section.locator('pre').count(), 0);
         missing = false;
         await section.getByRole('button', { name: 'Job 입력 파일 다시 불러오기' }).click();

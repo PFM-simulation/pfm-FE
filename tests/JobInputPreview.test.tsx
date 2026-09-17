@@ -5,6 +5,9 @@ import { useJobInputPreview } from '@/components/simulation/workbench/useJobInpu
 import { getHistoricalJobInputFile } from '@/lib/api/jobs';
 import { ApiError, apiRequest } from '@/lib/apiClient';
 import { notifyAuthSessionChanged } from '@/lib/authSessionEvents';
+import { saveBlobDownload } from '@/components/pages/simulation/simulation2/workflowHelpers';
+
+vi.mock('@/components/pages/simulation/simulation2/workflowHelpers', () => ({ saveBlobDownload: vi.fn() }));
 
 vi.mock('@/lib/apiClient', async importOriginal => ({
   ...await importOriginal<typeof import('@/lib/apiClient')>(), apiRequest: vi.fn(),
@@ -24,6 +27,24 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('selected Job solver input preview', () => {
+  it('downloads an empty stored TXT and disables download when the Job is cleared or loading', async () => {
+    vi.mocked(apiRequest).mockResolvedValueOnce(file('job-one', ''));
+    const view = render(<JobInputPreview jobId="job-one" />);
+    const download = screen.getByRole('button', { name: 'AA_PFM_input.TXT 다운로드' }) as HTMLButtonElement;
+    expect(download.disabled).toBe(true);
+    await waitFor(() => expect(download.disabled).toBe(false));
+    fireEvent.click(download);
+    expect(saveBlobDownload).toHaveBeenCalledExactlyOnceWith(expect.any(Blob), 'AA_PFM_input.TXT');
+    const blob = vi.mocked(saveBlobDownload).mock.calls[0][0];
+    expect(blob.size).toBe(0);
+    expect(blob.type).toBe('text/plain;charset=utf-8');
+    expect(apiRequest).toHaveBeenCalledTimes(1);
+    view.rerender(<JobInputPreview jobId={null} />);
+    expect(download.disabled).toBe(true);
+    fireEvent.click(download);
+    expect(saveBlobDownload).toHaveBeenCalledTimes(1);
+  });
+
   it('does not request a file without a selected Job, then preserves the exact stored text', async () => {
     const { result, rerender } = renderHook(({ jobId }: { jobId: string | null }) => useJobInputPreview(jobId), { initialProps: { jobId: null } });
     expect(apiRequest).not.toHaveBeenCalled();
