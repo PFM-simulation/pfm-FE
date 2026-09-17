@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   Check,
   ClipboardList,
+  Eye,
   FileSpreadsheet,
   ListChecks,
   Loader2,
@@ -20,6 +21,7 @@ import {
 } from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
+import { MobileExpandableListItem } from '@/components/common/MobileExpandableListItem';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import {
   AlertDialog,
@@ -2015,17 +2017,22 @@ export function FeedbackSheetPage({
               </div>
               {loadingForms && <Loader2 className="h-4 w-4 animate-spin text-[var(--pfm-text-muted,#5d6b7c)] motion-reduce:animate-none" />}
             </div>
-            <div className="max-h-[420px] space-y-2 overflow-y-auto p-2">
+            <div className={cn(
+              'max-h-[420px] overflow-y-auto',
+              embedded ? 'p-0 md:space-y-2 md:p-2' : 'space-y-2 p-2',
+            )}>
               {forms.length === 0 && !loadingForms ? (
                 <p className="px-3 py-4 text-xs text-[var(--pfm-text-muted,#5d6b7c)]">생성된 sheet가 없습니다.</p>
               ) : (
                 forms.map((form, index) => (
+                  <React.Fragment key={form.formId}>
                   <button
                     key={form.formId}
                     type="button"
                     disabled={!!pendingAction}
                     className={cn(
                       'grid w-full grid-cols-[32px_minmax(0,1fr)] overflow-hidden rounded-[var(--pfm-radius-control,8px)] border text-left text-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#07539a)]',
+                      embedded && 'hidden md:grid',
                       selectedFormId === form.formId
                         ? 'border-[var(--pfm-primary,#07539a)] bg-[var(--pfm-primary-soft,#e7f1fb)] text-[var(--pfm-primary-strong,#053f76)] shadow-sm'
                         : 'border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#132238)] hover:bg-[var(--pfm-surface-subtle,#f7f9fc)]',
@@ -2043,6 +2050,45 @@ export function FeedbackSheetPage({
                       </span>
                     </span>
                   </button>
+                  {embedded && (
+                    <div className="md:hidden">
+                      <MobileExpandableListItem
+                        density="compact"
+                        detailsPresentation="attached-card"
+                        itemValue={form.formId}
+                        triggerLabel={`${form.name} details`}
+                        summary={<p className="truncate font-semibold text-sm">{form.name}</p>}
+                        details={(
+                          <dl className="grid gap-3 text-sm">
+                            <div>
+                              <dt className="text-xs text-[var(--pfm-text-muted,#5d6b7c)]">Description</dt>
+                              <dd className="mt-1 break-words">{form.description || '-'}</dd>
+                            </div>
+                            <div>
+                              <dt className="text-xs text-[var(--pfm-text-muted,#5d6b7c)]">Sheet ID</dt>
+                              <dd className="mt-1 break-all font-mono text-xs">{form.formId}</dd>
+                            </div>
+                          </dl>
+                        )}
+                      >
+                        <div className="flex justify-end border-t pt-3">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            className="h-9 w-9"
+                            disabled={!!pendingAction}
+                            aria-label={`${form.name} select`}
+                            title="Select sheet"
+                            onClick={() => switchFeedbackForm(form.formId)}
+                          >
+                            <Eye className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </MobileExpandableListItem>
+                    </div>
+                  )}
+                  </React.Fragment>
                 ))
               )}
             </div>

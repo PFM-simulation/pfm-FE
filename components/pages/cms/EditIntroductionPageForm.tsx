@@ -6,9 +6,15 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { updateCmsPageContent } from '@/lib/api/cms';
+import type { CmsAssetDto } from '@/lib/api/cms';
+import { CmsAssetPickerDialog } from '@/components/pages/cms/CmsAssetPickerDialog';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Trash2, Plus } from 'lucide-react';
-import { getErrorMessage, isCmsRecord } from '@/lib/cmsUtils';
+import { getErrorMessage, isCmsRecord, parseCmsAssetId } from '@/lib/cmsUtils';
+import {
+  normalizeCmsPageAssetReference,
+  selectCmsPageAssetReference,
+} from '@/lib/cmsPageAssetReferences';
 import { invalidateCmsPageFamily, useCmsPageContentQuery } from '@/hooks/useCmsQueries';
 import { useServerDraftReconciliation } from '@/hooks/useServerDraftReconciliation';
 import { CmsDraftConflictAlert } from '@/components/pages/cms/CmsDraftConflictAlert';
@@ -23,8 +29,10 @@ interface IntroductionEditorItem {
   title?: string;
   description?: LocalizedDescription;
   imageUrl?: string;
+  image_asset_id?: number | string | null;
   link?: string;
   videoUrl?: string;
+  video_asset_id?: number | string | null;
   [key: string]: unknown;
 }
 
@@ -41,18 +49,51 @@ interface IntroductionEditorContent {
   [key: string]: unknown;
 }
 
+type IntroductionAssetPickerTarget = {
+  section: 'research' | 'demo';
+  index: number;
+  assetKind: 'image' | 'any';
+  assetIdField: 'image_asset_id' | 'video_asset_id';
+  legacyUrlField: 'imageUrl' | 'videoUrl';
+};
+
+function normalizeIntroductionPageContent(
+  content: IntroductionEditorContent | null,
+): IntroductionEditorContent {
+  const nextContent: IntroductionEditorContent = { ...(content ?? {}) };
+  const normalizeItems = (
+    section: IntroductionEditorSection | undefined,
+    assetIdField: IntroductionAssetPickerTarget['assetIdField'],
+    legacyUrlField: IntroductionAssetPickerTarget['legacyUrlField'],
+  ) => {
+    if (!section) return section;
+
+    return {
+      ...section,
+      items: Array.isArray(section.items)
+        ? section.items.map((item) => normalizeCmsPageAssetReference(item, assetIdField, legacyUrlField))
+        : section.items,
+    };
+  };
+
+  nextContent.research = normalizeItems(nextContent.research, 'image_asset_id', 'imageUrl');
+  nextContent.demo = normalizeItems(nextContent.demo, 'video_asset_id', 'videoUrl');
+  return nextContent;
+}
+
 export function EditIntroductionPageForm({ onBack }: EditIntroductionPageFormProps) {
   const queryClient = useQueryClient();
   const pageQuery = useCmsPageContentQuery<IntroductionEditorContent>('introduction');
   const [content, setContent] = useState<IntroductionEditorContent | null>(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
+  const [assetPickerTarget, setAssetPickerTarget] = useState<IntroductionAssetPickerTarget | null>(null);
 
   const { hasConflict, reloadServerDraft } = useServerDraftReconciliation({
     scopeKey: 'pages:introduction',
     snapshot: pageQuery.data,
     draft: content,
-    toDraft: (data) => data || {},
+    toDraft: normalizeIntroductionPageContent,
     applyDraft: setContent,
   });
 
@@ -91,12 +132,39 @@ export function EditIntroductionPageForm({ onBack }: EditIntroductionPageFormPro
     handleSectionChange(section, arrayName, updatedItems);
   };
 
+  const handleSelectCmsAsset = (asset: CmsAssetDto) => {
+    if (!assetPickerTarget) return;
+
+    setContent((current) => {
+      const section = current?.[assetPickerTarget.section];
+      if (!isCmsRecord(section) || !Array.isArray(section.items)) return current;
+
+      const items = [...section.items] as IntroductionEditorItem[];
+      const item = items[assetPickerTarget.index];
+      if (!item) return current;
+
+      items[assetPickerTarget.index] = selectCmsPageAssetReference(
+        item,
+        assetPickerTarget.assetIdField,
+        assetPickerTarget.legacyUrlField,
+        asset.assetId,
+      );
+      return {
+        ...(current ?? {}),
+        [assetPickerTarget.section]: { ...section, items },
+      };
+    });
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setMessage('');
     try {
-      const updatedPage = await updateCmsPageContent('introduction', content);
+      const updatedPage = await updateCmsPageContent(
+        'introduction',
+        normalizeIntroductionPageContent(content),
+      );
       await invalidateCmsPageFamily(queryClient, 'introduction', updatedPage.content);
       setMessage('소개 페이지 콘텐츠가 성공적으로 저장되었습니다.');
       setTimeout(onBack, 1500);
@@ -120,6 +188,7 @@ export function EditIntroductionPageForm({ onBack }: EditIntroductionPageFormPro
   }
 
   return (
+    <>
     <Card>
       <CardHeader>
         <CardTitle>Introduction 페이지 수정</CardTitle>
@@ -185,8 +254,28 @@ export function EditIntroductionPageForm({ onBack }: EditIntroductionPageFormPro
                     </div>
 
                     <div className="space-y-2">
-                      <Label>Image URL (Optional)</Label>
-                      <Input value={item.imageUrl} onChange={(e) => handleArrayItemChange('research', 'items', index, 'imageUrl', e.target.value)} />
+                      <Label>CMS Image</Label>
+                      <div className="flex min-h-10 flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setAssetPickerTarget({
+                            section: 'research',
+                            index,
+                            assetKind: 'image',
+                            assetIdField: 'image_asset_id',
+                            legacyUrlField: 'imageUrl',
+                          })}
+                        >
+                          Select CMS Image
+                        </Button>
+                        <span className="text-xs text-muted-foreground">
+                          {parseCmsAssetId(item.image_asset_id)
+                            ? `Asset #${parseCmsAssetId(item.image_asset_id)}`
+                            : 'No CMS image selected'}
+                        </span>
+                      </div>
                     </div>
 
                     <div className="space-y-2">
@@ -210,7 +299,6 @@ export function EditIntroductionPageForm({ onBack }: EditIntroductionPageFormPro
                     icon: 'Car',
                     title: '',
                     description: { ko: '', en: '' },
-                    imageUrl: '',
                     link: ''
                   })}
                 >
@@ -269,13 +357,28 @@ export function EditIntroductionPageForm({ onBack }: EditIntroductionPageFormPro
                       </div>
 
                       <div className="space-y-2">
-                        <Label>Video URL ({index + 1})</Label>
-                        <Input
-                          value={item.videoUrl || ''}
-                          onChange={(e) => handleArrayItemChange('demo', 'items', index, 'videoUrl', e.target.value)}
-                          placeholder="/videos/demo.mp4 or External Link"
-                        />
-                        <p className="text-xs text-muted-foreground">public/videos 폴더 내의 경로 혹은 외부 URL</p>
+                        <Label>CMS Video ({index + 1})</Label>
+                        <div className="flex min-h-10 flex-wrap items-center gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setAssetPickerTarget({
+                              section: 'demo',
+                              index,
+                              assetKind: 'any',
+                              assetIdField: 'video_asset_id',
+                              legacyUrlField: 'videoUrl',
+                            })}
+                          >
+                            Select CMS Video
+                          </Button>
+                          <span className="text-xs text-muted-foreground">
+                            {parseCmsAssetId(item.video_asset_id)
+                              ? `Asset #${parseCmsAssetId(item.video_asset_id)}`
+                              : 'No CMS video selected'}
+                          </span>
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -285,8 +388,7 @@ export function EditIntroductionPageForm({ onBack }: EditIntroductionPageFormPro
                     variant="outline"
                     className="w-full border-dashed"
                     onClick={() => addItemToArray('demo', 'items', {
-                      title: 'New Video Title',
-                      videoUrl: ''
+                      title: 'New Video Title'
                     })}
                   >
                     <Plus className="mr-2 h-4 w-4" /> Add Video
@@ -306,5 +408,14 @@ export function EditIntroductionPageForm({ onBack }: EditIntroductionPageFormPro
         </form>
       </CardContent>
     </Card>
+    <CmsAssetPickerDialog
+      open={assetPickerTarget !== null}
+      assetKind={assetPickerTarget?.assetKind ?? 'any'}
+      onOpenChange={(open) => {
+        if (!open) setAssetPickerTarget(null);
+      }}
+      onSelectAsset={handleSelectCmsAsset}
+    />
+    </>
   );
 }

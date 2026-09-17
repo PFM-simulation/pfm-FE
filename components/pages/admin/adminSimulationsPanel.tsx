@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertCircle, Database } from 'lucide-react';
+import { AlertCircle, Database, Eye } from 'lucide-react';
 
 import { Alert, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -23,6 +23,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { formatDate } from '@/components/pages/admin/adminFormatters';
+import { AdminMobileListItem } from '@/components/pages/admin/AdminMobileListItem';
 import {
   AdminErrorDescription,
   StatusBadge,
@@ -144,7 +145,7 @@ export function AdminSimulationsPanel({
             <AdminErrorDescription error={simulations.error} />
           </Alert>
         )}
-        <div className="overflow-x-auto">
+        <div className="hidden overflow-x-auto md:block">
           {/*
             리스트 아이템은 한눈에 스캔 가능한 짧은 정보만 노출한다.
             소유자 UUID, Job, Result 등 상세 정보는 선택 시 여는 모달에서 보여준다.
@@ -206,6 +207,62 @@ export function AdminSimulationsPanel({
               )}
             </TableBody>
           </Table>
+        </div>
+        <div className="md:hidden">
+          {simulations.isLoading ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">Loading simulations...</p>
+          ) : simulations.data?.items.length ? (
+            simulations.data.items.map((simulation) => (
+              <AdminMobileListItem
+                key={simulation.simulationId}
+                itemValue={simulation.simulationId}
+                triggerLabel={`Show details for ${simulation.title}`}
+                summary={(
+                  <div className="flex min-w-0 items-center gap-2">
+                    <p className="truncate font-medium">{simulation.title}</p>
+                    <StatusBadge status={simulation.status} />
+                  </div>
+                )}
+                details={(
+                  <dl className="grid gap-3 text-sm">
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Simulation ID</dt>
+                      <dd className="mt-1 break-all font-mono text-xs">{simulation.simulationId}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Owner</dt>
+                      <dd className="mt-1 break-words">{simulation.owner.name || '-'}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Created</dt>
+                      <dd className="mt-1">{formatDate(simulation.createdAt)}</dd>
+                    </div>
+                  </dl>
+                )}
+              >
+                <div className="flex justify-end border-t pt-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="h-9 w-9"
+                    aria-haspopup="dialog"
+                    aria-label={`View details for ${simulation.title}`}
+                    title="View details"
+                    onClick={() => onSelectSimulation(simulation.simulationId)}
+                  >
+                    <Eye className="h-4 w-4" />
+                  </Button>
+                </div>
+              </AdminMobileListItem>
+            ))
+          ) : (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              {simulationStatus !== 'all' || ownerUserId
+                ? 'No simulations match current filters.'
+                : 'No simulations.'}
+            </p>
+          )}
         </div>
         <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-muted-foreground">

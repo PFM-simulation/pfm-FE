@@ -20,6 +20,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from '@/components/ui/badge';
 import { getErrorMessage, resolveCmsAssetContentUrl, stripUnsafeCmsHtmlImages } from '@/lib/cmsUtils';
 import { CmsAssetPickerDialog } from '@/components/pages/cms/CmsAssetPickerDialog';
+import { AdminMobileListItem } from '@/components/pages/admin/AdminMobileListItem';
 import type { CmsAssetDto } from '@/lib/api/cms';
 import { EditGalleryPage } from '@/components/pages/board/EditGalleryPage';
 import { EditNoticePage } from '@/components/pages/board/EditNoticePage';
@@ -689,14 +690,14 @@ export function AdminPage({
     }
 
     return (
-      <div className="space-y-2">
+      <div className="md:space-y-2">
         {managedPosts.map((post) => {
           const editType = POST_TYPE_BY_RESOURCE[post.resource as AdminPostResourceName];
 
           return (
             <div
               key={`${post.resource}-${post.id}`}
-              className="grid gap-3 rounded-md border p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start"
+              className="hidden gap-3 rounded-md border p-3 md:grid md:grid-cols-[minmax(0,1fr)_auto] md:items-start"
             >
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -731,6 +732,67 @@ export function AdminPage({
                   Delete
                 </Button>
               </div>
+            </div>
+          );
+        })}
+        {managedPosts.map((post) => {
+          const editType = POST_TYPE_BY_RESOURCE[post.resource as AdminPostResourceName];
+          const highlighted = (post.resource === 'notices' && post.is_pinned)
+            || (post.resource === 'publications' && post.is_featured);
+
+          return (
+            <div key={`mobile-${post.resource}-${post.id}`} className="md:hidden">
+              <AdminMobileListItem
+                itemValue={`${post.resource}-${post.id}`}
+                triggerLabel={`${getPostTitle(post)} details`}
+                summary={(
+                  <div className="flex min-w-0 items-center gap-2">
+                    <p className="truncate font-medium">{getPostTitle(post)}</p>
+                    {highlighted && <Badge>{post.resource === 'notices' ? 'Pinned' : 'Featured'}</Badge>}
+                  </div>
+                )}
+                details={(
+                  <dl className="grid gap-3 text-sm">
+                    <div className="flex items-center justify-between gap-3">
+                      <dt className="text-xs text-muted-foreground">Post ID</dt>
+                      <dd className="font-mono text-xs">#{post.id}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Type</dt>
+                      <dd className="mt-1">{POST_TYPE_LABEL[editType]}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Details</dt>
+                      <dd className="mt-1 break-words">{getPostMeta(post)}</dd>
+                    </div>
+                  </dl>
+                )}
+              >
+                <div className="flex justify-end gap-2 border-t pt-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="h-9 w-9"
+                    aria-label={`Edit ${getPostTitle(post)}`}
+                    title="Edit"
+                    onClick={() => setEditPostView({ type: editType, id: post.id })}
+                  >
+                    <Edit className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="icon"
+                    className="h-9 w-9"
+                    aria-label={`Delete ${getPostTitle(post)}`}
+                    title="Delete"
+                    onClick={() => void handleDeletePost(post)}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
+              </AdminMobileListItem>
             </div>
           );
         })}

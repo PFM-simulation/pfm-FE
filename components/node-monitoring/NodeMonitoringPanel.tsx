@@ -11,6 +11,10 @@ import {
 
 import { Alert, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
+import {
+  MobileExpandableListItem,
+  type MobileExpandableListItemDensity,
+} from '@/components/common/MobileExpandableListItem';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
@@ -39,6 +43,8 @@ interface NodeMonitoringPanelProps {
   isRefreshing: boolean;
   onRefresh: () => void;
   healthStatus?: LabHealthStatus;
+  mobileListDensity?: MobileExpandableListItemDensity;
+  showRefresh?: boolean;
   title?: string;
   description?: string;
 }
@@ -49,6 +55,7 @@ interface NodeMonitoringSummaryPanelProps extends NodeMonitoringPanelProps {
 
 interface NodeCpuUsagePanelProps {
   cpuUsage: NodeMonitoringReadState<NodeCpuUsageResponse>;
+  mobileListDensity?: MobileExpandableListItemDensity;
 }
 
 function formatCheckedAt(value: string | null | undefined, locale: string): string {
@@ -128,32 +135,60 @@ function NodeUsageRow({ node, locale }: { node: NodeCpuUsageItem; locale: string
   );
 }
 
-function MobileNodeUsageItem({ node, locale }: { node: NodeCpuUsageItem; locale: string }) {
+function MobileNodeUsageItem({
+  node,
+  locale,
+  density,
+}: {
+  node: NodeCpuUsageItem;
+  locale: string;
+  density: MobileExpandableListItemDensity;
+}) {
   const { t } = useOptionalLanguage();
   const usageValue = typeof node.cpuUsagePercent === 'number'
     ? Math.min(100, Math.max(0, node.cpuUsagePercent))
     : 0;
 
   return (
-    <article className="min-w-0 border-b border-[color:var(--pfm-border-strong,hsl(var(--border)))] p-[var(--card-padding,12px)] last:border-b-0">
-      <div className="flex items-center justify-between gap-3">
-        <strong className="min-w-0 truncate font-mono text-sm">{node.node}</strong>
-        <Badge variant={getUsageBadgeVariant(node.cpuUsagePercent)} className="shrink-0 tabular-nums">
-          {typeof node.cpuUsagePercent === 'number' ? `${formatNumber(node.cpuUsagePercent, locale)}%` : '-'}
-        </Badge>
-      </div>
-      <Progress value={usageValue} className="mt-2 h-2" />
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
-        <span>
-          {formatInteger(node.availableCpuSlots, locale)} / {formatInteger(node.usableCpus, locale)} {t('nodeMonitoring.available')}
-        </span>
-        <span className="shrink-0 tabular-nums">
-          {t('nodeMonitoring.load1m')} {formatNumber(node.loadAverage1m, locale)}
-          {' · '}{formatNumber(node.loadAverage5m, locale)}
-          {' · '}{formatNumber(node.loadAverage15m, locale)}
-        </span>
-      </div>
-    </article>
+    <MobileExpandableListItem
+      density={density}
+      detailsPresentation={density === 'compact' ? 'attached-card' : 'inline'}
+      itemValue={node.node}
+      triggerLabel={`${node.node} details`}
+      summary={(
+        <div className="flex min-w-0 items-center justify-between gap-3">
+          <strong className="min-w-0 truncate font-mono text-sm">{node.node}</strong>
+          <Badge variant={getUsageBadgeVariant(node.cpuUsagePercent)} className="shrink-0 tabular-nums">
+            {typeof node.cpuUsagePercent === 'number' ? `${formatNumber(node.cpuUsagePercent, locale)}%` : '-'}
+          </Badge>
+        </div>
+      )}
+      details={(
+        <div className="space-y-3 text-sm">
+          <Progress value={usageValue} className="h-2" />
+          <dl className="grid gap-2">
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-xs text-muted-foreground">{t('nodeMonitoring.available')}</dt>
+              <dd>{formatInteger(node.availableCpuSlots, locale)} / {formatInteger(node.usableCpus, locale)}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-xs text-muted-foreground">{t('nodeMonitoring.total')}</dt>
+              <dd>{formatInteger(node.totalCpus, locale)}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-xs text-muted-foreground">{t('nodeMonitoring.reserved')}</dt>
+              <dd>{formatInteger(node.reservedCpus, locale)}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-xs text-muted-foreground">{t('nodeMonitoring.load1m')}</dt>
+              <dd className="tabular-nums">
+                {formatNumber(node.loadAverage1m, locale)} · {formatNumber(node.loadAverage5m, locale)} · {formatNumber(node.loadAverage15m, locale)}
+              </dd>
+            </div>
+          </dl>
+        </div>
+      )}
+    />
   );
 }
 
@@ -162,6 +197,7 @@ export function NodeMonitoringSummaryPanel({
   cpuUsage,
   isRefreshing,
   onRefresh,
+  showRefresh = true,
   compact = false,
   healthStatus,
   title,
@@ -216,30 +252,69 @@ export function NodeMonitoringSummaryPanel({
           </div>
           <p className="mt-1 text-sm text-muted-foreground">{description ?? t('nodeMonitoring.description')}</p>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className={compact ? 'w-full justify-center' : undefined}
-          onClick={onRefresh}
-          disabled={isRefreshing}
-          aria-label={t('nodeMonitoring.refresh')}
-          data-mobile-icon-action="true"
-        >
-          {isRefreshing ? (
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-          ) : (
-            <RefreshCw className="mr-2 h-4 w-4" />
-          )}
-          <span data-mobile-action-label>{t('nodeMonitoring.refresh')}</span>
-        </Button>
+        {showRefresh && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className={compact ? 'w-full justify-center' : undefined}
+            onClick={onRefresh}
+            disabled={isRefreshing}
+            aria-label={t('nodeMonitoring.refresh')}
+            data-mobile-icon-action="true"
+          >
+            {isRefreshing ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <RefreshCw className="mr-2 h-4 w-4" />
+            )}
+            <span data-mobile-action-label>{t('nodeMonitoring.refresh')}</span>
+          </Button>
+        )}
       </div>
 
       {count.isError && (
         <NodeMonitoringError error={count.error} title={t('nodeMonitoring.countError')} />
       )}
 
-      <div className={compact ? 'grid gap-2' : 'grid gap-4 md:grid-cols-3'}>
+      <Card className="overflow-hidden md:hidden" data-mobile-node-summary="true">
+        <CardContent className="p-0">
+          <dl className="grid grid-cols-3 divide-x">
+            <div className="min-w-0 px-2 py-3 text-center" data-mobile-node-stat="live-nodes">
+              <dt className="flex min-h-7 items-center justify-center gap-1 text-[10px] leading-3 text-muted-foreground">
+                <Server aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-primary" />
+                <span className="break-words">{t('nodeMonitoring.liveNodes')}</span>
+              </dt>
+              <dd className="mt-1 text-xl font-semibold tabular-nums">
+                {count.isLoading ? '-' : formatInteger(count.data?.totalNodes, locale)}
+              </dd>
+            </div>
+            <div className="min-w-0 px-2 py-3 text-center" data-mobile-node-stat="usage-nodes">
+              <dt className="flex min-h-7 items-center justify-center gap-1 text-[10px] leading-3 text-muted-foreground">
+                <Cpu aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-primary" />
+                <span className="break-words">{t('nodeMonitoring.cpuUsageNodes')}</span>
+              </dt>
+              <dd className="mt-1 text-xl font-semibold tabular-nums">
+                {cpuUsage.isLoading ? '-' : formatInteger(cpuUsageData?.totalNodes, locale)}
+              </dd>
+            </div>
+            <div className="min-w-0 px-2 py-3 text-center" data-mobile-node-stat="reserved-cores">
+              <dt className="flex min-h-7 items-center justify-center gap-1 text-[10px] leading-3 text-muted-foreground">
+                <Activity aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-primary" />
+                <span className="break-words">{t('nodeMonitoring.reservedCpusPerNode')}</span>
+              </dt>
+              <dd className="mt-1 text-xl font-semibold tabular-nums">
+                {cpuUsage.isLoading ? '-' : formatInteger(cpuUsageData?.reservedCpusPerNode, locale)}
+              </dd>
+            </div>
+          </dl>
+          <p className="border-t px-3 py-2 text-center text-[11px] text-muted-foreground">
+            {t('nodeMonitoring.checked')} {formatCheckedAt(cpuUsageData?.checkedAt ?? count.data?.checkedAt, locale)}
+          </p>
+        </CardContent>
+      </Card>
+
+      <div className={compact ? 'hidden gap-2 md:grid' : 'hidden gap-4 md:grid md:grid-cols-3'}>
         <Card>
           <CardHeader className={compact ? 'p-3 pb-2' : 'pb-2'}>
             <CardDescription>{t('nodeMonitoring.liveNodes')}</CardDescription>
@@ -289,7 +364,10 @@ export function NodeMonitoringSummaryPanel({
   );
 }
 
-export function NodeCpuUsagePanel({ cpuUsage }: NodeCpuUsagePanelProps) {
+export function NodeCpuUsagePanel({
+  cpuUsage,
+  mobileListDensity = 'standard',
+}: NodeCpuUsagePanelProps) {
   const { language, t } = useOptionalLanguage();
   const locale = language === 'ko' ? 'ko-KR' : 'en-US';
   const nodeRows = cpuUsage.data?.nodes ?? [];
@@ -341,14 +419,22 @@ export function NodeCpuUsagePanel({ cpuUsage }: NodeCpuUsagePanelProps) {
               </TableBody>
             </Table>
           </div>
-          <div className="md:hidden" data-mobile-node-list="true">
+          <div
+            className={mobileListDensity === 'compact' ? 'md:hidden' : 'space-y-2 p-2 md:hidden'}
+            data-mobile-node-list="true"
+          >
             {cpuUsage.isLoading ? (
               <p className="px-3 py-10 text-center text-sm text-muted-foreground">
                 {t('nodeMonitoring.loading')}
               </p>
             ) : nodeRows.length ? (
               nodeRows.map(node => (
-                <MobileNodeUsageItem key={node.node} node={node} locale={locale} />
+                <MobileNodeUsageItem
+                  key={node.node}
+                  node={node}
+                  locale={locale}
+                  density={mobileListDensity}
+                />
               ))
             ) : (
               <p className="px-3 py-10 text-center text-sm text-muted-foreground">
@@ -366,7 +452,10 @@ export function NodeMonitoringPanel(props: NodeMonitoringPanelProps) {
   return (
     <div className="space-y-4">
       <NodeMonitoringSummaryPanel {...props} />
-      <NodeCpuUsagePanel cpuUsage={props.cpuUsage} />
+      <NodeCpuUsagePanel
+        cpuUsage={props.cpuUsage}
+        mobileListDensity={props.mobileListDensity}
+      />
     </div>
   );
 }

@@ -1,0 +1,63 @@
+# CMS page-media contract and migration
+
+## Contract
+
+Page JSON must refer to CMS-managed images and videos with a positive CMS asset
+ID. It must not retain a static `/images/**` or `/videos/**` path, or a legacy
+Supabase Storage URL, after an editor saves the document.
+
+| Page content | CMS field | Public reader |
+| --- | --- | --- |
+| Home capability and research-topic backgrounds | `bgImage_asset_id` | `HomePage` via `getCmsMediaUrl` |
+| Home research-highlight image | `image_asset_id` | `ResearchHighlightsSlider` via `getCmsMediaUrl` |
+| Introduction research-area image | `image_asset_id` | `Section3_ResearchAreas` via `getCmsMediaUrl` |
+| Introduction demo video | `video_asset_id` | `IntroductionPage` via `getCmsMediaUrl` |
+| Research representative and carousel media | `asset_id` | `ResearchPageTemplate` via `getCmsMediaUrl` |
+
+`CmsAssetPickerDialog` is the only page-content selection UI. Its result is
+normalized by `lib/cmsPageAssetReferences.ts`: it writes the CMS asset ID and
+removes the corresponding legacy URL field before the existing page update
+adapter sends the page document.
+
+## Legacy local-reference migration
+
+The migration covered `home`, `introduction`, `research-biodegradable`,
+`research-casting`, and `research-films` on both the development and production
+CMS environments. Existing files were uploaded to the CMS `page-content/images`
+or `page-content/videos` folder and page JSON was changed to the fields in the
+table above. Seven source videos over the CMS upload limit were compressed for
+their CMS copies; original files in `public/` were not changed.
+
+| Page | Local references moved to CMS |
+| --- | --- |
+| Home | `pfm.png`, `cal1.png`, `hdc1.png`, `ai.png`, `rt1.png`, `rt2.png`, `rt3.png`, `inorg_chem.jpeg`, `hzo.png`, `acs_anm.jpg`, `Biodegad.png` |
+| Introduction | `demo2.mp4`, `p2.mp4`, `p3.mp4`, `ra1.png` through `ra9.png` |
+| Biodegradable research | `bgg.png`, `bgg1.png`, `bgg3.png`, `demo2.mp4` |
+| Casting research | `ca10.png`, `ca11.png`, `p1.mp4` through `p9.mp4`, `p1.png`, `p2.png`, `p3.png` |
+| Thin-films research | `ff1.mp4`, `ff2.mp4`, `ff3.mp4`, `ff4.mp4`, `ff5.png`, `ff6.mp4`, `ff7.mp4` |
+
+Two stale home fields pointed to files absent from the repository:
+`/videos/bg1.mp4` and `/images/dynamic_background_1.gif`. Neither is read by
+the public home page, which uses its defined optimized hero video and poster.
+They were removed from both CMS page documents instead of creating unrelated
+replacement assets.
+
+## Verification
+
+After migration, both environments must have no page JSON values that begin
+with `/images/` or `/videos/`, and no page JSON that keeps a Supabase Storage
+URL. Run the authenticated page read survey after any manual CMS migration and
+before declaring the migration complete.
+
+## Encoding-safe administrative migration
+
+Administrative migration scripts must read CMS JSON response bytes as UTF-8 and
+send `PATCH /api/v1/admin/cms/pages/{pageKey}` request bodies as explicit
+UTF-8 bytes with `Content-Type: application/json; charset=utf-8`. Do not use a
+shell's implicit response-text encoding as a page-content source.
+
+The 2026-09 page-media migration introduced a reversible double-decoding error
+for Korean and other non-ASCII text. The affected text values on both CMS
+environments were restored from the stored UTF-8 representation. Verification
+uses raw response bytes: every migrated page now has Korean text and zero
+remaining double-encoded strings.

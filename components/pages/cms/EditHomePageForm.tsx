@@ -7,27 +7,35 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { updateCmsPageContent } from '@/lib/api/cms';
-import { getErrorMessage } from '@/lib/cmsUtils';
+import { CmsAssetPickerDialog } from '@/components/pages/cms/CmsAssetPickerDialog';
+import type { CmsAssetDto } from '@/lib/api/cms';
+import { getErrorMessage, parseCmsAssetId } from '@/lib/cmsUtils';
+import {
+  normalizeCmsPageAssetReference,
+  selectCmsPageAssetReference,
+} from '@/lib/cmsPageAssetReferences';
 import { invalidateCmsPageFamily, useCmsPageContentQuery } from '@/hooks/useCmsQueries';
 import { useServerDraftReconciliation } from '@/hooks/useServerDraftReconciliation';
 import { CmsDraftConflictAlert } from '@/components/pages/cms/CmsDraftConflictAlert';
 import { CmsEditorLoadError } from '@/components/pages/cms/CmsEditorLoadError';
 
 interface HomeContentItem {
-  id?: number | string;
-  path?: string;
+  id?: unknown;
+  path?: unknown;
   title?: string;
   title_ko?: string;
   description?: string;
   description_ko?: string;
   bgImage?: string;
+  bgImage_asset_id?: number | string | null;
   authors?: string;
   journal?: string;
   year?: string;
   image?: string;
+  image_asset_id?: number | string | null;
   doi?: string;
   category?: string;
-  [key: string]: string | number | boolean | undefined;
+  [key: string]: unknown;
 }
 
 interface HomePageEditorContent {
@@ -43,18 +51,58 @@ interface EditHomePageFormProps {
   onBack: () => void;
 }
 
+type HomeAssetPickerTarget = {
+  section: 'capabilities' | 'research_topics' | 'research_highlights';
+  index: number;
+};
+
+function normalizeHomePageContent(content: HomePageEditorContent | null): HomePageEditorContent {
+  const nextContent: HomePageEditorContent = { ...(content ?? {}) };
+  const normalizeBackgroundItems = (items: HomeContentItem[] | undefined) => (
+    Array.isArray(items)
+      ? items.map((item) => normalizeCmsPageAssetReference(item, 'bgImage_asset_id', 'bgImage'))
+      : items
+  );
+
+  nextContent.capabilities = normalizeBackgroundItems(nextContent.capabilities);
+  nextContent.research_topics = normalizeBackgroundItems(nextContent.research_topics);
+  if (Array.isArray(nextContent.research_highlights)) {
+    nextContent.research_highlights = nextContent.research_highlights.map((item) => (
+      normalizeCmsPageAssetReference(item, 'image_asset_id', 'image')
+    ));
+  }
+
+  return nextContent;
+}
+
+function getHomeEditorListKey(
+  section: HomeAssetPickerTarget['section'],
+  index: number,
+  identifier: unknown,
+): string {
+  const safeIdentifier =
+    typeof identifier === 'number' && Number.isFinite(identifier)
+      ? String(identifier)
+      : typeof identifier === 'string' && identifier.trim().length > 0
+        ? identifier.trim()
+        : 'item';
+
+  return `${section}-${safeIdentifier}-${index}`;
+}
+
 export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
   const queryClient = useQueryClient();
   const pageQuery = useCmsPageContentQuery<HomePageEditorContent>('home');
   const [content, setContent] = useState<HomePageEditorContent | null>(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
+  const [assetPickerTarget, setAssetPickerTarget] = useState<HomeAssetPickerTarget | null>(null);
 
   const { hasConflict, reloadServerDraft } = useServerDraftReconciliation({
     scopeKey: 'pages:home',
     snapshot: pageQuery.data,
     draft: content,
-    toDraft: (data) => data || {},
+    toDraft: normalizeHomePageContent,
     applyDraft: setContent,
   });
 
@@ -86,7 +134,7 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
     const newHighlight = {
       title: "", authors: "", journal: "", year: "",
       description: "", description_ko: "", // 한국어 필드 초기화
-      category: "", image: "", doi: ""
+      category: "", doi: ""
     };
     setContent({
       ...(content ?? {}),
@@ -102,13 +150,32 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
     });
   };
 
+  const handleSelectCmsAsset = (asset: CmsAssetDto) => {
+    if (!assetPickerTarget) return;
+
+    setContent((current) => {
+      const items = current?.[assetPickerTarget.section];
+      if (!Array.isArray(items) || !items[assetPickerTarget.index]) return current;
+
+      const nextItems = [...items] as HomeContentItem[];
+      const isBackgroundImage = assetPickerTarget.section !== 'research_highlights';
+      nextItems[assetPickerTarget.index] = selectCmsPageAssetReference(
+        nextItems[assetPickerTarget.index],
+        isBackgroundImage ? 'bgImage_asset_id' : 'image_asset_id',
+        isBackgroundImage ? 'bgImage' : 'image',
+        asset.assetId,
+      );
+      return { ...(current ?? {}), [assetPickerTarget.section]: nextItems };
+    });
+  };
+
   // 저장 핸들러
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setMessage('');
     try {
-      const updatedPage = await updateCmsPageContent('home', content);
+      const updatedPage = await updateCmsPageContent('home', normalizeHomePageContent(content));
       await invalidateCmsPageFamily(queryClient, 'home', updatedPage.content);
       
       setMessage('메인 페이지 콘텐츠가 성공적으로 저장되었습니다.');
@@ -134,6 +201,7 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
   }
 
   return (
+    <>
     <Card className="w-full">
       <CardHeader>
         <CardTitle>메인 페이지 콘텐츠 수정</CardTitle>
@@ -219,15 +287,25 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
             <h3 className="text-lg font-semibold border-b pb-2">2. Core Capabilities (핵심 역량)</h3>
             
             {(content?.capabilities || []).map((item, index) => (
-              <div key={item.id || index} className="p-4 border rounded-md bg-muted/20 space-y-3">
+              <div
+                key={getHomeEditorListKey('capabilities', index, item.id)}
+                className="p-4 border rounded-md bg-muted/20 space-y-3"
+              >
                 <div className="flex justify-between items-center">
                   <Label className="font-bold text-base">Capability #{index + 1}</Label>
                 </div>
                 
                 {/* 공통 요소 */}
                 <div className="space-y-1">
-                  <Label className="text-xs text-muted-foreground">Background Image URL</Label>
-                  <Input value={item.bgImage} onChange={(e) => handleInputChange('capabilities', index, 'bgImage', e.target.value)} />
+                  <Label className="text-xs text-muted-foreground">Background CMS Image</Label>
+                  <div className="flex min-h-10 flex-wrap items-center gap-2">
+                    <Button type="button" variant="outline" size="sm" onClick={() => setAssetPickerTarget({ section: 'capabilities', index })}>
+                      Select CMS Image
+                    </Button>
+                    <span className="text-xs text-muted-foreground">
+                      {parseCmsAssetId(item.bgImage_asset_id) ? `Asset #${parseCmsAssetId(item.bgImage_asset_id)}` : 'No CMS image selected'}
+                    </span>
+                  </div>
                 </div>
 
                 <Tabs defaultValue="en" className="mt-2">
@@ -266,13 +344,23 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
             <h3 className="text-lg font-semibold border-b pb-2">3. Research Topics (연구 주제)</h3>
             
              {(content?.research_topics || []).map((item, index) => (
-              <div key={item.path || index} className="p-4 border rounded-md bg-muted/20 space-y-3">
+              <div
+                key={getHomeEditorListKey('research_topics', index, item.path)}
+                className="p-4 border rounded-md bg-muted/20 space-y-3"
+              >
                 <Label className="font-bold text-base">Topic #{index + 1}</Label>
                 
                 {/* 공통 요소 */}
                 <div className="space-y-1">
-                  <Label className="text-xs text-muted-foreground">Background Image URL</Label>
-                  <Input value={item.bgImage} onChange={(e) => handleInputChange('research_topics', index, 'bgImage', e.target.value)} />
+                  <Label className="text-xs text-muted-foreground">Background CMS Image</Label>
+                  <div className="flex min-h-10 flex-wrap items-center gap-2">
+                    <Button type="button" variant="outline" size="sm" onClick={() => setAssetPickerTarget({ section: 'research_topics', index })}>
+                      Select CMS Image
+                    </Button>
+                    <span className="text-xs text-muted-foreground">
+                      {parseCmsAssetId(item.bgImage_asset_id) ? `Asset #${parseCmsAssetId(item.bgImage_asset_id)}` : 'No CMS image selected'}
+                    </span>
+                  </div>
                 </div>
 
                 <Tabs defaultValue="en" className="mt-2">
@@ -304,7 +392,10 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
             </div>
 
              {(content?.research_highlights || []).map((item, index) => (
-              <div key={index} className="p-4 border rounded-md bg-muted/20 space-y-4 relative">
+              <div
+                key={getHomeEditorListKey('research_highlights', index, item.id)}
+                className="p-4 border rounded-md bg-muted/20 space-y-4 relative"
+              >
                 <div className="flex justify-between items-center">
                   <Label className="font-bold text-base">Highlight #{index + 1}</Label>
                   <Button type="button" variant="destructive" size="sm" className="h-8" onClick={() => removeHighlight(index)}>삭제</Button>
@@ -319,7 +410,17 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
                       <div className="space-y-1"><Label>Journal</Label><Input value={item.journal} onChange={(e) => handleInputChange('research_highlights', index, 'journal', e.target.value)} /></div>
                       <div className="space-y-1"><Label>Authors</Label><Input value={item.authors} onChange={(e) => handleInputChange('research_highlights', index, 'authors', e.target.value)} /></div>
                       <div className="space-y-1"><Label>Year</Label><Input value={item.year} onChange={(e) => handleInputChange('research_highlights', index, 'year', e.target.value)} /></div>
-                      <div className="space-y-1"><Label>Image URL</Label><Input value={item.image} onChange={(e) => handleInputChange('research_highlights', index, 'image', e.target.value)} /></div>
+                      <div className="space-y-1">
+                        <Label>CMS Image</Label>
+                        <div className="flex min-h-10 flex-wrap items-center gap-2">
+                          <Button type="button" variant="outline" size="sm" onClick={() => setAssetPickerTarget({ section: 'research_highlights', index })}>
+                            Select CMS Image
+                          </Button>
+                          <span className="text-xs text-muted-foreground">
+                            {parseCmsAssetId(item.image_asset_id) ? `Asset #${parseCmsAssetId(item.image_asset_id)}` : 'No CMS image selected'}
+                          </span>
+                        </div>
+                      </div>
                       <div className="space-y-1"><Label>DOI Link</Label><Input value={item.doi} onChange={(e) => handleInputChange('research_highlights', index, 'doi', e.target.value)} /></div>
                     </div>
                     <div className="space-y-1">
@@ -381,5 +482,14 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
         </form>
       </CardContent>
     </Card>
+    <CmsAssetPickerDialog
+      open={assetPickerTarget !== null}
+      assetKind="image"
+      onOpenChange={(open) => {
+        if (!open) setAssetPickerTarget(null);
+      }}
+      onSelectAsset={handleSelectCmsAsset}
+    />
+    </>
   );
 }
