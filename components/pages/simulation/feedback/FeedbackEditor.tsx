@@ -1,0 +1,53 @@
+'use client';
+
+import { Paperclip, Save } from 'lucide-react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
+import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
+import type { FeedbackForm } from '@/lib/api/feedbackForms';
+import { FeedbackAttachments } from './FeedbackAttachments';
+import { orderedBoardColumns, parseFeedbackFileIds } from './feedbackBoardModel';
+import { useFeedbackEditor, type FeedbackEditorTarget } from './useFeedbackEditor';
+
+function FileField({ formId, value, onChange, editor, label }: { formId: string; value: string; onChange: (value: string) => void; editor: ReturnType<typeof useFeedbackEditor>; label: string }) {
+  let ids: string[];
+  try { ids = parseFeedbackFileIds(value); }
+  catch { return <p role="alert" className="text-sm text-red-700">첨부 목록 형식이 올바르지 않습니다. 관리자에게 문의해 주세요.</p>; }
+  return <div className="space-y-2">
+    <label className={`inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border bg-white px-3 py-2 text-xs focus-within:ring-2 focus-within:ring-blue-600 ${editor.pending ? 'pointer-events-none opacity-50' : ''}`}>
+      <Paperclip className="h-4 w-4" aria-hidden /><span>파일 첨부</span>
+      <input type="file" multiple className="sr-only" aria-label={`${label} 파일 첨부`} disabled={editor.pending || ids.length >= 10}
+        onChange={async event => { const files = Array.from(event.target.files ?? []); event.target.value = ''; const added = await editor.attachments.upload(files, ids.length); onChange(JSON.stringify([...ids, ...added])); }} />
+    </label>
+    <span className="ml-2 text-xs text-slate-500">{ids.length}/10 · 파일당 10MiB</span>
+    <FeedbackAttachments formId={formId} ids={ids} disabled={editor.pending} onRemove={async id => { if (await editor.attachments.remove(id)) onChange(JSON.stringify(ids.filter(item => item !== id))); }} />
+  </div>;
+}
+
+export function FeedbackEditor({ form, target, onSaved, onClose }: { form: FeedbackForm; target: FeedbackEditorTarget; onSaved: () => void; onClose: () => void }) {
+  const editor = useFeedbackEditor(form, target, onSaved, onClose);
+  const isPost = target.kind === 'post';
+  return <Dialog open onOpenChange={open => { if (!open) void editor.close(); }}>
+    <DialogContent className="max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-2xl overflow-y-auto" onInteractOutside={event => event.preventDefault()} onEscapeKeyDown={event => { if (editor.pending) event.preventDefault(); }}>
+      <DialogHeader><DialogTitle>{isPost ? (target.row ? '게시글 수정' : '새 게시글') : (target.comment ? '댓글 수정' : '게시판 댓글 작성')}</DialogTitle><DialogDescription>{form.name}{!isPost && ' · 게시판 전체에 공유하는 댓글입니다.'}</DialogDescription></DialogHeader>
+      <form className="min-w-0 space-y-5" onSubmit={event => { event.preventDefault(); void editor.save(); }}>
+        <fieldset disabled={editor.pending} className="min-w-0 space-y-4">
+          {isPost ? orderedBoardColumns(form).map(column => <div key={column.columnId} className="min-w-0 space-y-2">
+            <Label htmlFor={`field-${column.columnId}`} className="text-sm">{column.name}{column.isRequired && <span className="ml-1 text-red-600">*</span>}</Label>
+            {column.description && <p className="text-xs text-slate-500">{column.description}</p>}
+            {column.dataType === 'file'
+              ? <FileField formId={form.formId} label={column.name} value={editor.values[column.columnId] ?? ''} editor={editor} onChange={value => editor.setValues(current => ({ ...current, [column.columnId]: value }))} />
+              : <Textarea id={`field-${column.columnId}`} required={column.isRequired} className="min-h-20 text-sm" value={editor.values[column.columnId] ?? ''} onChange={event => editor.setValues(current => ({ ...current, [column.columnId]: event.target.value }))} />}
+          </div>) : <>
+            <Label htmlFor="board-comment">댓글</Label><Textarea id="board-comment" required maxLength={5000} className="min-h-32 text-sm" value={editor.content} onChange={event => editor.setContent(event.target.value)} />
+            <FileField formId={form.formId} label="댓글" value={JSON.stringify(editor.attachmentIds)} editor={editor} onChange={value => editor.setAttachmentIds(parseFeedbackFileIds(value))} />
+          </>}
+        </fieldset>
+        {!!editor.error && <ApiErrorNotice error={editor.error} compact />}
+        <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={editor.pending} onClick={() => void editor.close()}>취소</Button><Button type="submit" disabled={editor.pending} className="gap-2 bg-blue-700 hover:bg-blue-800"><Save className="h-4 w-4" />{editor.pending ? '저장 중…' : '등록'}</Button></div>
+      </form>
+    </DialogContent>
+  </Dialog>;
+}

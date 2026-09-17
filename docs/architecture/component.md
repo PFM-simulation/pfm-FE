@@ -521,3 +521,5 @@ Workbench에서는 `VisualizationContextPanel`이 선택 Job ID로 그래프 진
 모바일 컬러바 배치/눈금 계산은 `vtkColorMaps.ts`, native 제목·눈금 배치는 `vtkScalarBarLayout.ts`가 소유한다. `VtkScalarBarInteractionOverlay`는 모바일 하단 고정 컬러바의 설정 접근과 Desktop 이동/크기 조절을 구분한다.
 
 카메라 모드 버튼은 `VtkResultViewer`가 표시하고 `vtkMobileGestureController`가 선택 모드를 한 손가락/펜의 pan·spin modifier로 전달한다. 2D 잠금과 멀티터치 lifecycle은 기존 controller 경계에서 유지한다.
+
+연구자 게시판은 [게시판 명세](research-feedback-board.md)의 UI/hook/API 분리를 따른다. 기존 Google Form형 시트 component는 제거하고 관리자 embed와 연구자 route에서 같은 게시판 기능을 조립한다.

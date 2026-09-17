@@ -1,0 +1,130 @@
+import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { apiRequest } from '@/lib/apiClient';
+import { FeedbackBoardPage } from '@/components/pages/simulation/feedback/FeedbackBoardPage';
+import { parseFeedbackFileIds, validateBoardValues } from '@/components/pages/simulation/feedback/feedbackBoardModel';
+import { useFeedbackEditor } from '@/components/pages/simulation/feedback/useFeedbackEditor';
+import { useFeedbackBoardManager } from '@/components/pages/simulation/feedback/useFeedbackBoardManager';
+import { useFeedbackAttachmentDraft } from '@/components/pages/simulation/feedback/useFeedbackAttachmentDraft';
+import { uploadFeedbackAttachment } from '@/lib/api/feedbackDiscussion';
+import { listFeedbackFormRows, type FeedbackForm } from '@/lib/api/feedbackForms';
+import { useFeedbackAttachment } from '@/components/pages/simulation/feedback/useFeedbackAttachment';
+import { notifyAuthSessionChanged } from '@/lib/authSessionEvents';
+import * as http from '@/lib/api/http';
+import * as workflowHelpers from '@/components/pages/simulation/simulation2/workflowHelpers';
+
+vi.mock('@/lib/apiClient', async original => ({ ...await original<typeof import('@/lib/apiClient')>(), apiRequest: vi.fn() }));
+vi.mock('next/link', () => ({ default: ({ children, ...props }: React.ComponentProps<'a'>) => <a {...props}>{children}</a> }));
+const user = { userId: 'owner', role: 'kmu_cmsl' };
+const stamp = '2026-09-18T00:00:00Z';
+const form: FeedbackForm = { formId: 'board', name: '임의 연구 게시판', description: null, allowedRoles: ['ADMIN','KMU_CMSL'], createdBy: 'owner', updatedBy: 'owner', createdAt: stamp, updatedAt: stamp,
+  columns: [{ columnId: 'description', name: '자유 설명', dataType: 'text', description: null, displayOrder: 0, isRequired: true, createdAt: stamp, updatedAt: stamp }, { columnId: 'files', name: '관찰 이미지', dataType: 'file', description: null, displayOrder: 1, isRequired: false, createdAt: stamp, updatedAt: stamp }] };
+const attachment = { attachmentId: 'file-one', formId: 'board', uploaderUserId: 'owner', fileName: '연구.png', contentType: 'image/png', sizeBytes: 1, createdAt: stamp, contentPath: '/content' };
+beforeEach(() => { vi.clearAllMocks(); vi.mocked(apiRequest).mockResolvedValue(form); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+describe('research feedback board', () => {
+  it.each(['user', '', 'unknown'])('denies role %s before any API call', role => {
+    render(<QueryClientProvider client={new QueryClient()}><FeedbackBoardPage user={{ userId: 'owner', role }} /></QueryClientProvider>);
+    expect(screen.getByRole('alert').textContent).toContain('연구자 전용 게시판');
+    expect(apiRequest).not.toHaveBeenCalled();
+  });
+
+  it('preserves string metadata and serializes file references without adding a Job', () => {
+    expect(validateBoardValues(form, { description: '  한글\r\n설명  ', files: '["file-one"]' })).toEqual({ description: '  한글\r\n설명  ', files: '["file-one"]' });
+    expect(() => validateBoardValues(form, { description: ' ' })).toThrow('자유 설명');
+    expect(() => validateBoardValues({ ...form, columns: [{ ...form.columns[1], isRequired: true }] }, { files: '[]' })).toThrow('관찰 이미지');
+  });
+
+  it.each(['{}', '[1]', '["a","a"]', 'not-json', JSON.stringify(Array.from({ length: 11 }, (_, i) => String(i)))])('rejects malformed file references %s', value => {
+    expect(() => parseFeedbackFileIds(value)).toThrow();
+  });
+
+  it('creates an arbitrary board with research roles and never seeds fixed columns', async () => {
+    const done = vi.fn();
+    const { result } = renderHook(() => useFeedbackBoardManager(null, user, done));
+    act(() => result.current.setName('서비스 개선 토론'));
+    await act(async () => { await result.current.save(); });
+    expect(apiRequest).toHaveBeenCalledTimes(1);
+    const [path, request] = vi.mocked(apiRequest).mock.calls[0];
+    expect(path).toBe('/api/v1/feedback-forms');
+    expect(JSON.parse(request!.body as string)).toEqual({ name: '서비스 개선 토론', description: null, allowedRoles: ['ADMIN','KMU_CMSL'] });
+    expect(done).toHaveBeenCalledWith('board');
+  });
+
+  it('posts values only and keeps text exact after checking the current schema', async () => {
+    const saved = vi.fn();
+    const { result } = renderHook(() => useFeedbackEditor(form, { kind: 'post' }, saved, vi.fn()));
+    act(() => result.current.setValues({ description: '한글\r\n  원본', files: '["file-one"]' }));
+    await act(async () => { await result.current.save(); });
+    expect(apiRequest).toHaveBeenLastCalledWith('/api/v1/feedback-forms/board/rows', { method: 'POST', body: JSON.stringify({ values: { description: '한글\r\n  원본', files: '["file-one"]' } }) });
+    expect(saved).toHaveBeenCalledOnce();
+  });
+
+  it('does not silently lose an edited draft when the board schema changed', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({ ...form, columns: [] });
+    const saved = vi.fn();
+    const { result } = renderHook(() => useFeedbackEditor(form, { kind: 'post' }, saved, vi.fn()));
+    act(() => result.current.setValues({ description: '보존할 초안' }));
+    await act(async () => { await result.current.save(); });
+    expect(apiRequest).toHaveBeenCalledTimes(1);
+    expect(saved).not.toHaveBeenCalled();
+    expect(result.current.values.description).toBe('보존할 초안');
+    expect(result.current.error).toBeInstanceOf(Error);
+  });
+
+  it('blocks overwriting a concurrently changed post', async () => {
+    const row = { rowId: 'row', formId: 'board', authorUserId: 'owner', values: { description: '원본' }, createdAt: stamp, updatedAt: stamp };
+    vi.mocked(apiRequest).mockResolvedValueOnce(form).mockResolvedValueOnce({ items: [{ ...row, values: { description: '다른 창에서 수정' } }], page: 1, size: 100, total: 1 });
+    const { result } = renderHook(() => useFeedbackEditor(form, { kind: 'post', row }, vi.fn(), vi.fn()));
+    act(() => result.current.setValues({ description: '새 초안' }));
+    await act(async () => { await result.current.save(); });
+    expect(vi.mocked(apiRequest).mock.calls.every(([, options]) => !options?.method)).toBe(true);
+    expect(result.current.values.description).toBe('새 초안');
+  });
+
+  it('posts a board-wide comment with no row/Job identity and attachments', async () => {
+    const { result } = renderHook(() => useFeedbackEditor(form, { kind: 'comment' }, vi.fn(), vi.fn()));
+    act(() => { result.current.setContent(' 논의 내용 '); result.current.setAttachmentIds(['file-one']); });
+    await act(async () => { await result.current.save(); });
+    expect(apiRequest).toHaveBeenCalledWith('/api/v1/feedback-forms/board/comments', { method: 'POST', body: JSON.stringify({ content: '논의 내용', attachmentIds: ['file-one'] }) });
+  });
+
+  it('uses paginated row queries without the removed jobId filter', async () => {
+    await listFeedbackFormRows('board', { page: 2, size: 20, authorUserId: 'owner' });
+    expect(apiRequest).toHaveBeenCalledWith('/api/v1/feedback-forms/board/rows?page=2&size=20&authorUserId=owner');
+  });
+
+  it('validates empty/oversized uploads without issuing requests', () => {
+    expect(() => uploadFeedbackAttachment('board', new File([], 'empty.png'))).toThrow();
+    expect(() => uploadFeedbackAttachment('board', new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'large.png'))).toThrow();
+    expect(apiRequest).not.toHaveBeenCalled();
+  });
+
+  it('cleans up a late upload after leaving the editor', async () => {
+    let finish!: (value: unknown) => void;
+    vi.mocked(apiRequest).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const { result, unmount } = renderHook(() => useFeedbackAttachmentDraft('board'));
+    let request!: Promise<string[]>;
+    act(() => { request = result.current.upload([new File(['x'], 'research.png')], 0); });
+    unmount();
+    await act(async () => { finish(attachment); await request; });
+    await waitFor(() => expect(apiRequest).toHaveBeenLastCalledWith('/api/v1/feedback-forms/board/files/file-one', { method: 'DELETE' }));
+  });
+
+  it('discards a pending private download when authentication changes', async () => {
+    vi.mocked(apiRequest).mockResolvedValue({ ...attachment, contentType: 'application/pdf' });
+    let finish!: (value: http.BinaryDownload) => void;
+    vi.spyOn(http, 'downloadBinary').mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const save = vi.spyOn(workflowHelpers, 'saveBlobDownload').mockImplementation(() => {});
+    const { result } = renderHook(() => useFeedbackAttachment('board', 'file-one'));
+    await waitFor(() => expect(result.current.file).not.toBeNull());
+    let request!: Promise<void>;
+    act(() => { request = result.current.download(); });
+    act(() => notifyAuthSessionChanged());
+    await act(async () => { finish({ blob: new Blob(['private']), filename: 'research.pdf', contentType: 'application/pdf' }); await request; });
+    expect(result.current.file).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+  });
+});

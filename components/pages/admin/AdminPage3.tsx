@@ -82,7 +82,7 @@ import { AdminPage } from '@/components/pages/admin/AdminPage';
 import { AdminPage2 } from '@/components/pages/admin/AdminPage2';
 import { AdminCmsAssetsPanel } from '@/components/pages/admin/AdminCmsAssetsPanel';
 import { AdminPublicationPopupsPanel } from '@/components/pages/admin/AdminPublicationPopupsPanel';
-import { FeedbackSheetPage } from '@/components/pages/simulation/feedback/FeedbackSheetPage';
+import { FeedbackBoardPage } from '@/components/pages/simulation/feedback/FeedbackBoardPage';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { useAuthSession } from '@/components/providers/AuthSessionProvider';
 import {
@@ -1058,11 +1058,9 @@ export function AdminPage3() {
         </TabsContent>
 
         <TabsContent value="feedback-sheets" className="space-y-4">
-          <FeedbackSheetPage
+          <FeedbackBoardPage
             user={authUser}
-            initialJobId={selectedJobId || null}
             embedded
-            mode="manager"
           />
         </TabsContent>
 
