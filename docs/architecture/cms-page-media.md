@@ -58,6 +58,26 @@ ID must resolve through `GET /api/v1/cms/assets/{assetId}/content`. Run the
 authenticated page read survey after any manual CMS migration and before
 declaring the migration complete.
 
+## Public research destinations
+
+Home research-topic links and Introduction Learn More links use the public
+routes `/research/pfm`, `/research/films`, and `/research/biodegradable`.
+`research-casting` remains the CMS document key; it is not a public route.
+On 2026-09-17, each environment's home topic and five Introduction items were
+changed from `/research/casting` to `/research/pfm` (six links per environment).
+UTF-8 snapshots and a full JSON comparison verified that only those link values
+changed. The shared `lib/publicResearchLinks.ts` resolver handles old cached CMS
+values in both screens, and `next.config.ts` redirects direct legacy requests
+to `/research/pfm` with HTTP 308. The code redirect takes effect after deployment.
+
+Verification: all three destination pages returned HTTP 200 on the public site.
+The local production build passed desktop (1440px) and mobile (390px) browser
+navigation checks for Home cards, canvas Learn More, and the nine-item research
+directory using pre-repair CMS snapshots. Direct legacy requests returned 308
+followed by 200, including trailing-slash and query-string cases.
+`tests/PublicResearchLinks.test.tsx` covers route mapping, real page entry points,
+and the legacy redirect configuration.
+
 ## Encoding-safe administrative migration
 
 Administrative migration scripts must read CMS JSON response bytes as UTF-8 and
