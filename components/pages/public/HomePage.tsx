@@ -13,6 +13,7 @@ import { CmsImage } from '@/components/cms/CmsImage';
 import { HomePublicationPopup } from '@/components/pages/public/HomePublicationPopup';
 import { usePrefersReducedMotion } from '@/hooks/use-prefers-reduced-motion';
 import { resolvePublicResearchLink } from '@/lib/publicResearchLinks';
+import { readHomeCapabilities } from '@/lib/homeCapabilities';
 import { useCmsPageContentQuery, useCmsRecordsQuery } from '@/hooks/useCmsQueries';
 import {
   getCmsHtmlText,
@@ -28,13 +29,6 @@ const HOME_HERO_POSTER_SRC = '/images/bg1-poster.webp';
 type ResearchHighlight = React.ComponentProps<typeof ResearchHighlightsSlider>['highlights'][number];
 
 type HomeHero = LocalizedCmsRecord;
-
-interface HomeCapability extends LocalizedCmsRecord {
-  id: number;
-  bgImage?: string;
-  bgImage_asset_id?: number | string | null;
-  title: string;
-}
 
 interface HomeTopic extends LocalizedCmsRecord {
   path: string;
@@ -68,7 +62,7 @@ interface HomeNewsItem extends LocalizedCmsRecord {
 
 interface HomePageContent {
   hero?: HomeHero;
-  capabilities?: HomeCapability[];
+  capabilities?: unknown;
   research_topics?: HomeTopic[];
   research_highlights?: ResearchHighlight[];
   video_src?: string;
@@ -167,13 +161,14 @@ export function HomePage() {
     return [...noticeItems, ...galleryItems]
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
   }, [galleryQuery.data?.items, noticesQuery.data?.items]);
-  const [selectedCapabilityId, setSelectedCapabilityId] = useState<number | null>(null);
+  const capabilities = useMemo(() => readHomeCapabilities(pageContent?.capabilities), [pageContent?.capabilities]);
+  const [selectedCapabilityId, setSelectedCapabilityId] = useState<string | null>(null);
 
   // 🌍 언어 선택 헬퍼 함수 (JSON 데이터용)
   const getContent = (data: LocalizedCmsRecord | null | undefined, field: string) =>
     getLocalizedField(data, field, language);
 
-  const selectedCapability = pageContent?.capabilities?.find((c) => c.id === selectedCapabilityId);
+  const selectedCapability = capabilities.find((capability) => capability.viewId === selectedCapabilityId);
 
   useEffect(() => {
     const video = heroVideoRef.current;
@@ -282,26 +277,30 @@ export function HomePage() {
                 </p>
               </div>
 
-              <div className="relative" onMouseLeave={() => setSelectedCapabilityId(null)}>
+              <div className="relative" onPointerLeave={(event) => {
+                if (event.pointerType === 'mouse') setSelectedCapabilityId(null);
+              }}>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-8 min-h-[32rem]">
-                  {(pageContent.capabilities || []).map((cap) => (
+                  {capabilities.map((cap) => (
                     <motion.button
-                      key={cap.id}
+                      key={cap.viewId}
                       type="button"
                       aria-label={getContent(cap, 'title')}
-                      aria-expanded={selectedCapabilityId === cap.id}
-                      aria-controls={`capability-detail-${cap.id}`}
-                      layoutId={prefersReducedMotion ? undefined : `capability-card-${cap.id}`}
+                      aria-expanded={selectedCapabilityId === cap.viewId}
+                      aria-controls={`capability-detail-${cap.viewId}`}
+                      layoutId={prefersReducedMotion ? undefined : `capability-card-${cap.viewId}`}
                       tabIndex={selectedCapabilityId === null ? 0 : -1}
-                      onMouseEnter={() => setSelectedCapabilityId(cap.id)}
+                      onPointerEnter={(event) => {
+                        if (event.pointerType === 'mouse') setSelectedCapabilityId(cap.viewId);
+                      }}
                       onClick={(event) => {
                         capabilityTriggerRef.current = event.currentTarget;
-                        setSelectedCapabilityId(cap.id);
+                        setSelectedCapabilityId(cap.viewId);
                       }}
                       className="group relative h-full overflow-hidden rounded-2xl border border-border/50 bg-card text-left elegant-shadow smooth-transition hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none"
                     >
                       <motion.img
-                        layoutId={prefersReducedMotion ? undefined : `capability-img-${cap.id}`}
+                        layoutId={prefersReducedMotion ? undefined : `capability-img-${cap.viewId}`}
                         src={getHomeSectionImageUrl(cap)}
                         alt={cap.title}
                         loading="lazy"
@@ -323,15 +322,16 @@ export function HomePage() {
                 <AnimatePresence initial={!prefersReducedMotion}>
                   {selectedCapability && (
                     <motion.div
-                      id={`capability-detail-${selectedCapability.id}`}
+                      key={selectedCapability.viewId}
+                      id={`capability-detail-${selectedCapability.viewId}`}
                       aria-live="polite"
                       role="region"
                       aria-label={`${getContent(selectedCapability, 'title')} capability details`}
-                      layoutId={prefersReducedMotion ? undefined : `capability-card-${selectedCapability.id}`}
+                      layoutId={prefersReducedMotion ? undefined : `capability-card-${selectedCapability.viewId}`}
                       className="absolute inset-0 w-full h-full rounded-2xl overflow-hidden shadow-2xl bg-card z-20"
                     >
                       <motion.img
-                        layoutId={prefersReducedMotion ? undefined : `capability-img-${selectedCapability.id}`}
+                        layoutId={prefersReducedMotion ? undefined : `capability-img-${selectedCapability.viewId}`}
                         src={getHomeSectionImageUrl(selectedCapability)}
                         alt={selectedCapability.title}
                         className="absolute inset-0 w-full h-full object-cover"

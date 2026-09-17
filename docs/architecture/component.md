@@ -92,6 +92,12 @@ Navigation/MobileNavigation/ScrollToTopButton/Footer의 CSS Module은 각 contro
 표시용 text 계산이 embedded image의 network request를 만들지 않게 한다. 홈 CMS 편집기는 실제
 공개 동작과 일치하도록 hero 정적 video 경로를 읽기 전용으로 안내한다.
 
+Core Capabilities는 `lib/homeCapabilities.ts`에서 CMS JSON을 화면 모델로 변환한다.
+객체·누락·중복 `id`를 React key나 Framer Motion `layoutId`로 직접 사용하지 않는다.
+유효한 문자열·숫자 ID에는 타입과 중복 순번을, 나머지에는 배열 위치를 사용한 `viewId`를 부여한다.
+카드 선택, 상세 영역의 접근성 ID, 카드·이미지의 공유 애니메이션이 모두 같은 `viewId`를 사용한다.
+이 식별자는 CMS에 저장하지 않으며, 같은 순서의 재조회에서도 안정적으로 유지된다.
+
 공개 페이지의 desktop Header(`>=1280px`)는 최대 1920px의 대칭 3열 grid를 사용한다.
 좌측 브랜드와 같은 폭을 우측에도 확보하여 Home부터 PFM Tools까지 메뉴 항목 묶음의 중심을 viewport 중앙에 맞춘다.
 언어 전환은 Navigation에서 분리해 Header의 우측 action 영역에 둔다. 좌우 내용의 폭이 달라도 메뉴 중심은 이동하지 않는다.
@@ -114,7 +120,7 @@ Desktop·portrait tablet의 기존 3열, 링크 목적지, 연락처 내용과 I
 (기본 2개, 768px 이상 3개, 1280px 이상 6개)에 맞춘 카드 폭과 간격을 유지하고,
 표시할 직분이 적거나 마지막 행이 덜 찬 경우에도 Desktop/Mobile 모두 가운데 배치한다.
 
-- `components/pages/public/**`: 공개 화면, `HomePublicationPopup`의 Desktop floating/Mobile top card, `useHomePublicationPopup`의 query·carousel·숨김 lifecycle, `useResearchPopupDrag`의 위치 보정과 교수 profile 표현. [Home 연구 카드](home-research-card.md).
+- `components/pages/public/**`: 공개 화면, `HomePublicationPopup`의 Desktop floating card/Mobile 중앙 Radix modal, `useHomePublicationPopup`의 query·carousel·기존 숨김 복원 lifecycle, `useResearchPopupDrag`의 위치 보정과 교수 profile 표현. [Home 연구 카드](home-research-card.md).
 - `components/public-site/**`: carousel, research template, member modal과 `peopleCategories.ts`처럼 여러 공개 화면에서 재사용하는 표현·People category mapping
 - `components/pages/board/**`: CMS notice/gallery 목록·상세·편집과 edit guard
 - `components/pages/cms/**`: CMS page/record/asset 편집 전용 UI. `EditPopupPage`는 desktop에서 PDF 선택·첫 페이지 생성 상태를 소유하되 PDF 파싱/렌더는 `lib/pdfFirstPageImage.ts`, CMS write는 `lib/api/cms.ts`에 위임한다. `FacultyProfileEditor`와 `EmeritusFacultyProfileEditor`가 교수·명예교수 field 경계를 분리하고, `EditEmeritusProfessorPage`가 명예교수 한 명의 등록·수정을 조립한다. `useCmsAssetDelete`는 asset 삭제 target, 동기 lock, mutation과 cache 정리를 소유
