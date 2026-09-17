@@ -12,6 +12,7 @@ import { X } from 'lucide-react';
 import { CmsImage } from '@/components/cms/CmsImage';
 import { HomePublicationPopup } from '@/components/pages/public/HomePublicationPopup';
 import { usePrefersReducedMotion } from '@/hooks/use-prefers-reduced-motion';
+import { resolvePublicResearchLink } from '@/lib/publicResearchLinks';
 import { useCmsPageContentQuery, useCmsRecordsQuery } from '@/hooks/useCmsQueries';
 import {
   getCmsHtmlText,
@@ -382,7 +383,7 @@ export function HomePage() {
                 {(pageContent.research_topics || []).map((topic) => (
                   <Link
                     key={topic.title}
-                    href={topic.path}
+                    href={resolvePublicResearchLink(topic.path)}
                     className="group relative h-[28rem] overflow-hidden rounded-2xl bg-white elegant-shadow smooth-transition hover:shadow-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none"
                   >
                     <div className="absolute inset-0 z-0">
