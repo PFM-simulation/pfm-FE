@@ -157,6 +157,8 @@
 
 ### Feedback form
 
+아래는 기존 FE가 호출하는 경로다. 최신 서버 계약 및 FE 미반영 항목은 [피드백 명세](feedback-forms.md)에 있다.
+
 | Method | URL | Auth | 설명 |
 | --- | --- | --- | --- |
 | GET | `/api/v1/feedback-forms` | PFM auth | Form 목록 |
@@ -168,7 +170,7 @@
 | PATCH | `/api/v1/feedback-forms/{formId}/columns/{columnId}` | admin\|kmu_cmsl | Column 수정 |
 | DELETE | `/api/v1/feedback-forms/{formId}/columns/{columnId}` | admin\|kmu_cmsl | Column soft delete |
 | GET | `/api/v1/feedback-forms/{formId}/rows` | PFM auth | Row 목록 |
-| POST | `/api/v1/feedback-forms/{formId}/rows` | admin\|kmu_cmsl | Job-linked row 생성 |
+| POST | `/api/v1/feedback-forms/{formId}/rows` | admin\|kmu_cmsl + form 접근 | 범용 row 생성; 기존 FE Job 연결 요청은 이관 필요 |
 | PATCH | `/api/v1/feedback-forms/{formId}/rows/{rowId}` | 작성자 + 허용 role | Row 수정 |
 | DELETE | `/api/v1/feedback-forms/{formId}/rows/{rowId}` | 작성자 + 허용 role | Row soft delete |
 
@@ -180,6 +182,23 @@
 - Experiment는 현재 page의 Job 미확인·active Simulation을 `/simulations/{simulationId}/events/ws?pollIntervalSeconds=5`로 구독한다.
 - PFM upstream에 존재하지만 현재 frontend 런타임이 호출하지 않는 endpoint는 위 mapping 목록에 추가하지 않는다.
 - `PATCH /simulations/{id}`는 현재 title owner와 중복되어 의도적으로 지원하지 않는다.
+
+## 서버 제공·FE 미연동 endpoint (2026-09-17)
+
+현재 FE 호출 목록과 구분한 upstream 계약 index다. 상세는 [피드백 명세](feedback-forms.md)와
+[서버 버전 계약](upstream-sync-20260917.md)을 따른다.
+
+| Method | URL | Auth | 설명 |
+| --- | --- | --- | --- |
+| GET | `/ver.txt` | public | API 서버 버전 plain text 조회 |
+| GET | `/api/v1/feedback-forms/{formId}/comments` | PFM auth + form 접근 | Form 코멘트 목록 |
+| POST | `/api/v1/feedback-forms/{formId}/comments` | PFM auth + form 접근 | Form 코멘트 생성 |
+| PATCH | `/api/v1/feedback-forms/{formId}/comments/{commentId}` | 작성자 + form 접근 | 본인 코멘트 수정 |
+| DELETE | `/api/v1/feedback-forms/{formId}/comments/{commentId}` | 작성자 + form 접근 | 본인 코멘트 soft delete |
+| POST | `/api/v1/feedback-forms/{formId}/files` | PFM auth + form 접근 | 파일 업로드 |
+| GET | `/api/v1/feedback-forms/{formId}/files/{attachmentId}` | PFM auth + form/파일 접근 | 파일 metadata 조회 |
+| GET | `/api/v1/feedback-forms/{formId}/files/{attachmentId}/content` | PFM auth + form/파일 접근 | 원본 파일 다운로드 |
+| DELETE | `/api/v1/feedback-forms/{formId}/files/{attachmentId}` | 업로더 + form 접근 | 미연결 파일 삭제 |
 
 ## 저장된 시각화 미리보기
 

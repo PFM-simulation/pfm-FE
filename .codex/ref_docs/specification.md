@@ -1,5 +1,19 @@
 # API Specification
 
+## GET /ver.txt
+
+설명: 인증 없이 현재 서버 버전 코드만 조회한다. `/api/v1` 접두사 규칙의 명시적 예외다.
+
+Request: Path·Query·Body 없음. 인증 헤더 불필요.
+
+Response `200 OK`: `Content-Type: text/plain; charset=utf-8`, `Cache-Control: no-store`.
+
+```text
+0.1.0
+```
+
+실제 본문은 따옴표·JSON·설명·줄바꿈 없이 `0.1.0`만 반환한다. 이후 버전은 저장소 루트 `ver.txt` 값에 따른다. 별도 응답 필드나 DB 조회는 없다. 버전 파일 누락 등 서버 구성 오류는 500이며 가짜 기본 버전으로 대체하지 않는다.
+
 ## 공통 규칙
 
 - 모든 REST API 기본 경로는 `/api/v1` 이다.
@@ -76,7 +90,7 @@ FastAPI/Pydantic가 Controller 호출 전에 판별하는 body/path/query 형식
 - 결과 상태: `completed`, `failed`
 - 결과 파일 타입: `input`, `output`, `log`, `metadata`, `image`, `other`
 - CMS 리소스 이름: `notices`, `gallery`, `publications`, `projects`, `members`, `alumni`, `popups`
-- 피드백 form 질문 컬럼 데이터 타입: `text`, `number`, `boolean`, `datetime`, `json`
+- 피드백 form 질문 컬럼 데이터 타입: `text`, `number`, `boolean`, `datetime`, `json`, `file`
 
 ## POST /api/v1/account-requests
 
@@ -1344,6 +1358,7 @@ Response Fields:
 
 현재 구현 규칙:
 - API 요청 트랜잭션은 같은 세션 행을 잠근 뒤 사용자 메시지를 `pending`으로 저장하고 `chat_message_processing_jobs` outbox 작업을 함께 저장한다. 둘 중 하나라도 실패하면 모두 rollback한다.
+- `chat_message_processing_jobs`는 startup DDL 대상이 아니다. API의 최초 메시지 예약·orphan 복구 또는 worker의 최초 outbox 접근에서 채팅 도메인 lazy schema initializer가 `CREATE TABLE IF NOT EXISTS`를 실행하며, 실패하면 현재 요청을 실패시키고 다음 접근에서 재시도한다.
 - 신규 POST는 LLM proxy를 호출하지 않고 `userMessage.status=pending`, `assistantMessage=null`, `simulationDraft=null`을 즉시 반환한다.
 - 별도 chat worker는 `FOR UPDATE SKIP LOCKED`로 outbox 작업을 점유하고 LLM proxy `/llm-api/v1/check-param`을 호출한다. 프로세스가 중단되면 lease가 만료된 작업을 다른 worker가 재점유한다.
 - assistant 메시지 저장과 같은 user message row의 `completed` 전환은 한 DB 트랜잭션에서 수행한다. 새 user message row를 만들지 않는다.
@@ -1355,18 +1370,18 @@ Response Fields:
 - 세션에 연결된 시뮬레이션이 없으면 세션 제목 기준 `draft` 시뮬레이션을 생성한다.
 - 세션에 연결된 기존 시뮬레이션에 legacy typed/raw 파라미터가 있으면 LLM 요청 payload를 만들기 전에 현재 dictionary skeleton으로 자동 이관해 simulation row를 저장한다. 저장된 공식 case가 없거나 알 수 없으면 유사도 추측 없이 고정 reference `alsi_dendritic`을 사용한다. 값이 충돌하면 legacy payload를 Worker에 임의 전송하지 않고 요청 처리를 실패시키며, 이미 저장한 사용자 메시지는 pending으로 남기지 않고 failed로 종결한다.
 - 연결된 시뮬레이션의 현재 파라미터와 최신 사용자 메시지를 LLM proxy `/llm-api/v1/check-param` 으로 전달한다. API 서버는 pfm-llm-worker 를 직접 호출하거나 proxy의 raw `/llm-api/v1/chat/completions` 를 사용하지 않는다.
-- Proxy inbound 계약은 호환용 `userId`, `organizationId`를 선택적으로 허용하지만 API 서버는 identity-free subset인 `param`, `msg`, `conversationHistory`, `sessionId`, `chatSessionUuid`, `chatSessionTitle`, `duplicatePendingState` 일곱 필드만 전송한다. Proxy는 두 identity를 Worker에 전달하지 않으며 Worker check-param은 이 정확한 일곱 필드만 허용한다. `WorkbenchChatMessageService`는 `LlmProxyCheckParamRequestDto`로 요청을 생성하고 `AiChatGateway`는 외부 연동 직전 같은 DTO로 다시 투영한다. 내부 payload에 `userId`, `organizationId` 또는 다른 subset 외 필드가 섞이면 값은 폐기하고 필드명만 경고 로그로 남긴다.
+- Proxy 요청은 identity-free 기본 일곱 필드 `param`, `msg`, `conversationHistory`, `sessionId`, `chatSessionUuid`, `chatSessionTitle`, `duplicatePendingState`와 선택적 `responseCapabilities`만 허용한다. 최신 `AiChatGateway`는 `responseCapabilities:["parameterDiagnostics.v1"]`를 명시한다. 배열은 최대 1개이며 허용 값은 `parameterDiagnostics.v1`뿐이다. DTO helper에서 생략하면 기존 일곱 필드를 유지한다. Worker는 미협상 요청에 기존 네 필드 응답을 유지하므로 Worker를 먼저 배포한다. 기존 Proxy JSON body 전달 경로를 사용하며 header나 Proxy 변경은 없다. 사용자 identity와 그 밖의 내부 필드는 폐기하고 이름만 경고 로그로 남긴다.
 - 최신 사용자 메시지는 `msg`, 대화 세션은 `sessionId` 와 `chatSessionUuid` 로 전달하며, 대화 세션 제목은 worker 로깅용 `chatSessionTitle` 로 전달한다. `conversationHistory` 에는 최신 사용자 메시지를 제외한 과거 USER/ASSISTANT 메시지 중 `completed` 상태만 최근 5턴(최대 10개)까지 시간순으로 전달한다.
 - 현재 inbound 요청의 `X-Request-ID` 는 같은 값으로 LLM proxy에 전달한다. API 요청 컨텍스트에 요청 ID가 없는 내부 호출이면 API 서버가 별도 값을 만들지 않고 proxy가 계약대로 생성하게 둔다.
 - API DB는 `lab_parameter_dictionary_v2` persistence 계약을 유지하지만 Worker 요청 `param`은 수정된 wire 계약인 `lab_parameter_dictionary_v1`을 사용한다. 실제 legacy v1 저장값은 먼저 승인 artifact로 v2에 이관하며, 송신 adapter가 storage-only `_migrationAudit`과 `_parameterGenerationStatuses`를 제거하고 `contract`, `alloyType`, `inputTemplate`, `inputTemplateVersion`, `tdbFile`, `parameterDictionaryVersion`, `parameters`의 exact 7-field Worker DTO로 변환한다. 저장 snapshot에 `tdbFile`이 없으면 기존 Lab template-detail 연동으로 선택 template의 검증된 exact TDB 파일명을 조회한다. Lab dictionary/template response의 `parameter_label`은 required nullable key로 검증하며 Worker item의 필수 `parameterLabel`로 변환한다. 항목은 `inputName`, nullable `parameterLabel`, `value`만 전달하고 배열 순서와 `string|null` literal을 보존한다.
 - 세션에 레거시 `DUPLICATE_CONFIRMATION` pending action 이 있으면 저장된 원본 JSON 을 다음 proxy 요청 body 의 `duplicatePendingState` 필드로 첨부할 수 있다. 최신 worker public 응답은 새 duplicate pending state 를 반환하지 않는다.
-- LLM proxy/worker 최신 public 정상 응답은 `canRun:boolean`, `parameter:object|null`, `missingFields:array<string>`, `llmResponse:string` 네 필드로 고정된다. 필드 누락·추가 또는 타입 오류가 있는 HTTP 200 응답은 값을 보정하지 않고 `invalid_response_contract` 외부 연동 실패로 격리해 시뮬레이션 초안을 갱신하지 않는다.
+- LLM proxy/worker public 정상 응답은 required `canRun:boolean`, `parameter:object|null`, `missingFields:array<string>`, `llmResponse:string`과 optional `parameterDiagnostics`만 허용한다. 진단은 최대 1024개 배열이며 빈 배열·legacy 생략도 유효하다. 각 항목은 정확히 required `inputName`(1~128자 exact canonical identity, 대소문자 보존), `status`, `source`, `reasonCode`(1~128자), `message`(1~1000자) 다섯 문자열이다. null·추가 key·중복 이름·같은 응답 canonical parameter에 없는 이름은 거부한다. `status`는 `SET|REQUIRED_MISSING|REVIEW_REQUIRED|INVALID|INACTIVE|OPTIONAL_UNSET|UNKNOWN`, `source`는 `USER|AI|REFERENCE|THERMODYNAMIC|UNKNOWN`이다. `SET`은 값 설정 상태이지 실행 검증 성공은 아니다. `canRun=true`와 `REQUIRED_MISSING`/`REVIEW_REQUIRED`/`INVALID` 진단은 모순으로 거부한다. 계약 오류 HTTP 200은 `invalid_response_contract`로 격리하며 zero-write다.
 - `llmResponse` 는 assistant 메시지 본문으로 저장한다. 신규 외부 응답에서는 `llm_msg`, `message`, `response` 같은 제거된 메시지 필드를 읽지 않는다.
 - `parameter` 는 시뮬레이션 parameter cache 저장 대상이다. `parameter` 가 `null` 이거나 빈 객체이면 초안을 덮어쓰지 않는다.
 - `parameter.contract="lab_parameter_dictionary_v1"`인 Worker canonical 응답은 위 exact 7-field wire snapshot이며, API adapter는 item/value를 바꾸지 않고 contract만 storage `lab_parameter_dictionary_v2`로 변환해 저장한다. Worker가 반환한 안전한 `tdbFile`도 v2 snapshot에 보존하며 이후 Lab preview/실행 payload의 기본 `tdb_file`로 사용한다. 실행 요청이 별도 `tdbFile`을 지정하면 해당 값이 우선한다.
 - canonical 후보는 `PFM_LOCAL_PARAMETER_VALIDATION_ENABLED`와 무관하게 root/item shape, family/case, SHA-256 형식, 안전한 `tdbFile`, identity 중복, runtime literal 안전성을 검증한다. 내부 `_legacyMigrationRequestFingerprint`, `_migrationAudit`, `_parameterGenerationStatuses`, unknown contract, canonical·legacy 혼합은 `422 VALIDATION_ERROR`이며 zero-write다. API 서버는 current identity 개수나 최신 Lab version을 하드코딩하지 않으며 Lab 제출 경계가 최종 검증한다.
-- canonical 응답은 `canRun=true`이고 `missingFields=[]`일 때만 `ready`, `isExecutable=true`로 parameter/final snapshot과 preview를 함께 저장한다. false이거나 누락 목록이 있으면 `draft`, `isExecutable=false`로 저장하고 final/preview를 제거하며 `missingFields`를 영속화한다. false인데 목록이 비면 내부 `llmValidation`을 사용한다. 저장 전 이전 snapshot과 같은 `inputName`의 exact `value`를 비교해 동일 값은 `UNCHANGED`, 신규·변경 값은 `AI_GENERATED`로 root `_parameterGenerationStatuses`에 기록한다. `parameterLabel`과 배열 순서는 변경 판정에 사용하지 않는다.
-- Worker public 응답에는 항목별 검토 필요 identity가 없으므로 현재 API 서버는 `REVIEW_REQUIRED`를 추정하지 않는다. 추후 외부 계약이 해당 identity를 명시하기 전까지 모든 신규·변경 LLM 값은 `AI_GENERATED`로 fallback한다.
+- canonical 응답은 `canRun=true`, `missingFields=[]`이고 차단 진단이 없을 때만 ready/final/preview를 저장한다. false이면 기존처럼 draft로 저장하고 final/preview를 제거하며 목록이 비면 `llmValidation`을 사용한다. 생성 상태는 exact 값이 같거나 신규 값이 null이면 `UNCHANGED`, 신규·변경된 비어 있지 않은 값이면 `AI_GENERATED`다. 새 null을 AI가 생성한 값으로 표시하지 않는다.
+- 진단은 `generationStatus`와 별도 `_parameterDiagnostics` map으로 저장한다. 동일 값의 `UNCHANGED`는 `REVIEW_REQUIRED` 진단을 지우지 않는다. 각 진단은 exact 값과 전체 canonical 문맥(다른 값·dictionary/template/TDB/root 정보 포함)의 SHA-256에 묶인다. 문맥 변경 시 오래된 진단을 노출하지 않는다. 생략 응답은 전체 문맥이 같은 기존 진단만 유지하고 명시적 빈 배열은 지운다. 진단만 바뀌어도 저장하며 새 차단 진단을 과거 ready echo로 무시하지 않는다. 수동 전체 저장은 과거 진단을 제거한다. 내부 map과 공개 `diagnostic`은 Worker/Lab/Job 입력에 복사하지 않는다.
 - Worker wire를 v2 persistence 형태로 정규화한 뒤 저장된 공개 canonical snapshot과 동일한 `parameter`를 `canRun=false`, `missingFields=[]`로 echo하면 `unchanged_parameter_echo`로 기존 parameter 값과 ready/final/preview를 유지하고 generation status map만 `UNCHANGED`로 저장한다. 이 비교와 응답 동일성 판정에서는 storage-only map을 제외한다. 이 처리는 canonical에만 적용하며 구 `parameterName+occurrence` 응답은 저장하지 않는다.
 - legacy `SimulationParameter` flat shape는 먼저 nested typed 구조로 정규화하고 로컬 typed missing 계산과 설정된 `SimulationPayloadPreprocessor`를 적용한다. 명시적 `alloySystem`이 없어 composition에서 표시값을 만들 때는 solvent와 모든 solute 원소 identifier를 저장 순서와 표기 그대로 연결하며 앞의 두 원소만 남기거나 Title Case로 축약하지 않는다. 이어 현재 dictionary와 선택된 reference template으로 canonical snapshot을 만든 뒤, LLM 결과와 함께 최초 row 기준 full-snapshot CAS 한 번으로 저장한다. 저장된 case가 없거나 알 수 없으면 고정 reference `alsi_dendritic`을 사용한다. 변환 실패 시 simulation row는 갱신하지 않는다.
 - 최신 worker 응답에서는 `task_type`, `validation_status`, `backend_action`, `duplicate_pending_state` 를 public JSON 으로 받지 않는다. API 서버는 신규 LLM proxy 응답에서 제거된 metadata 를 해석하거나 새 pending action 으로 복원하지 않는다.
@@ -2476,6 +2491,8 @@ Response Fields:
 - `parameters`: 세부 파라미터 객체. 수동 PUT 또는 검증된 LLM 응답의 canonical 저장에서는 `contract`, `alloyType`, `inputTemplate`, nullable `inputTemplateVersion`, `parameterDictionaryVersion`, `parameters[]` snapshot
 - `parameters.parameters[]`: canonical 항목 목록. Public simulation 응답은 required `inputName`, 하위 호환상 생략될 수 있는 exact `actualInputName`, required nullable `parameterLabel`, required nullable `value`, required `generationStatus`를 포함한다. 과거 Worker/legacy snapshot에서 `actualInputName`이 없으면 수동 PUT 전에 current dictionary 응답으로 보강해야 하며 `inputName`에서 임의 생성하지 않는다.
 - `parameters.parameters[].generationStatus`: `REVIEW_REQUIRED`, `AI_GENERATED`, `UNCHANGED`, `USER_CREATED` 중 하나. DB root의 `_parameterGenerationStatuses`를 항목별로 투영한 공개 표시 metadata이며 identity나 실행 가능성 판정에 사용하지 않는다.
+- `parameters.parameters[].diagnostic` (`object`, optional): 현재 값·문맥에 유효한 진단이 있을 때만 제공한다. 객체가 있으면 `status`, `source`, `reasonCode`, `message` 네 문자열은 모두 필수·non-null이다. status/source enum과 reasonCode/message 길이는 위 Worker 진단과 같다. 예: `{"status":"REQUIRED_MISSING","source":"UNKNOWN","reasonCode":"REQUIRED_VALUE_MISSING","message":"필수 값이 채워지지 않았습니다."}`. 전체 항목 목록은 유지하며 FE가 필수 누락/검토 대기를 분리해 표시할 수 있다. 상세 GET과 동일 DTO를 사용하는 simulation WebSocket에서 제공하며, 채팅 완료 후에는 기존처럼 상세를 다시 조회한다.
+- 수동 PUT body에는 표시 전용 `diagnostic`, `generationStatus`, 내부 `_parameterDiagnostics`를 보내지 않는다. 기존 strict request DTO가 이 필드를 `422`로 거부하고, API 송신 adapter는 Worker/Lab/Job payload에서 이를 제거한다.
 - `isExecutable`: 실행 가능 여부
 - `missingFields`: 누락 필드 목록
 - `warnings`: 레거시 typed 파라미터 전처리 경고 목록. canonical dictionary 계약에서는 빈 배열
@@ -2958,9 +2975,11 @@ Response Fields:
 
 현재 구현 규칙:
 - 접근 권한을 확인한 뒤 기존 access-triggered lazy migration을 먼저 수행한다. migration에서 생성 주체를 알 수 없는 과거 항목은 `USER_CREATED`로 보강되며, 그 결과 요청 항목이 모두 이미 `USER_CREATED`이면 확인 단계는 추가 write를 수행하지 않는다.
+- 현재 진단이 `REVIEW_REQUIRED`이고 값이 있으면 위 legacy 생성 상태와 관계없이(UNCHANGED/USER_CREATED 포함) 확인할 수 있다. 진단은 `SET`, `reasonCode=USER_CONFIRMED`, 사용자 확인 메시지로 바뀌고 `source`는 보존된다. `REQUIRED_MISSING`/`INVALID` 진단 또는 null 값은 `409 PARAMETER_REVIEW_CONFIRMATION_NOT_ALLOWED`로 전체 요청을 거부한다. 확인만으로 `isExecutable`을 높이지 않는다.
+- 현재 유효한 진단이 있으면 진단 상태가 확인 대상 여부의 권위다. 값이 있는 `SET`/`INACTIVE`/`OPTIONAL_UNSET`/`UNKNOWN`은 과거 생성 상태가 AI_GENERATED/REVIEW_REQUIRED여도 확인 대상으로 선택하지 않고 보존한다. legacy 생성 상태 기반 전이는 현재 유효한 진단이 없는 항목에만 적용한다.
 - current `parameters[]`에 exact `inputName`이 없으면 다른 이름이나 label을 추정하지 않고 `404 SIMULATION_PARAMETER_NOT_FOUND`를 반환한다.
 - 실제 확인은 current root `_parameterGenerationStatuses`의 요청된 전환 대상 key들을 한 번에 `USER_CREATED`로 바꾼다. 요청하지 않은 항목의 generation status, 모든 `value`, 항목 순서와 root metadata는 보존한다.
-- `final_parameters_json`에 같은 `inputName`이 있고 그 `value`가 current의 exact 값과 같은 경우에만 final 대상 상태도 `USER_CREATED`로 반영한다. final 항목이 없거나 값이 다르면 해당 final 항목의 상태는 보존하고, 조건을 만족한 다른 요청 항목만 반영한다. `null`도 exact 값으로 비교한다.
+- `final_parameters_json`의 같은 identity에 비어 있지 않은 exact 값이 일치하는 경우만 legacy 생성 상태를 final에도 반영한다. final 진단은 final 자체 문맥에 유효한 REVIEW_REQUIRED이며 final의 전체 과학 문맥 SHA-256이 사용자가 확인한 current와 같을 때만 함께 확인한다. 대상 값이 같아도 다른 값·dictionary/template/TDB 문맥이 다르면 final 진단은 보존하고 대신 승인하지 않는다.
 - 하나 이상의 상태가 실제로 전환될 때 전체 요청에 대해 Repository를 한 번 호출한다. Repository는 부모 row를 잠그고 서비스가 읽은 full persisted snapshot과 비교한 뒤 `parameters_json`, 조건을 만족한 `final_parameters_json`, `updated_at`만 원자적으로 저장한다. 동시 writer가 하나라도 바꿨으면 `409 CONFLICT`이며 부분 결과를 저장하지 않는다.
 - 확인으로 제목, 파라미터 값과 순서, `status`, `isExecutable`, `missingFields`, preview, 실행 시각, 연결 세션 또는 기존 Job snapshot을 변경하지 않는다. 확인 자체는 Worker, LLM proxy, Lab dictionary 또는 Lab Job API를 호출하지 않는다. 선행 lazy migration에 필요한 외부 조회 여부는 lazy migration 계약을 따른다.
 - 성공 응답은 기존 `SimulationResponseDto`이며 내부 `_parameterGenerationStatuses`를 노출하지 않고 각 항목의 `generationStatus`만 반환한다. 프론트엔드는 이 응답으로 현재 시뮬레이션 상세 cache를 교체한다.
@@ -7076,7 +7095,250 @@ Error:
 - `NODE_STATUS_UNAVAILABLE`: Lab 노드 상태 스트림 연결, 오류 이벤트 또는 응답 계약 검증 실패. 공개 error 이벤트 전송 후 close code `1011`
 - `WEBSOCKET_CLIENT_TOO_SLOW`: 이벤트 전송 제한 시간 초과. 공개 error 전송을 시도하며, 수신 여부와 무관하게 close code `1013`이 최종 신호다.
 
+## 피드백 파일 사용 흐름
+
+1. `POST /api/v1/feedback-forms/{formId}/files`에 multipart `file`을 업로드한다. PNG·PDF·JPEG·ZIP·문서 등 확장자 제한 없이 비어 있지 않은 바이너리를 받으며 파일당 최대 **10MiB(10,485,760 bytes)**다.
+2. 코멘트는 기존 POST/PATCH에 `attachmentIds: ["파일 UUID"]`를 전달한다. 코멘트당 최대 10개이며 중복 UUID는 거부한다. 본문은 종전처럼 필수다. PATCH에서 `attachmentIds`를 생략하면 기존 첨부를 유지하고 `[]`는 전부 해제한다.
+3. 셀은 `dataType: "file"` 질문 컬럼을 만든 뒤 row의 `values`에 **UUID 배열을 JSON으로 직렬화한 문자열**을 전달한다. 기존 `columnId -> string` 계약을 유지한다. 셀당 최대 10개다.
+   ```json
+   {"values":{"file-column-uuid":"[\"550e8400-e29b-41d4-a716-446655440000\"]"}}
+   ```
+   선택 파일 셀은 `"[]"` 또는 `""`로 연결을 해제할 수 있다. 필수 파일 컬럼에는 생성·수정 시 한 개 이상 필요하다. row 작성·수정 권한은 기존 ADMIN/KMU_CMSL 및 작성자 정책을 유지한다.
+4. 코멘트·셀에는 **같은 form에 본인이 업로드한 파일**만 연결할 수 있다. 연결 검사와 저장은 같은 트랜잭션에서 수행하며 하나라도 잘못되면 전체 변경을 롤백한다.
+5. 연결된 파일은 form을 열람할 수 있는 모든 인증 계정이 조회·다운로드한다. 아직 연결하지 않았거나 연결이 전부 해제된 파일은 업로더만 열람한다. 부모 form 삭제 시 업로더를 포함해 접근할 수 없다. 삭제된 코멘트·row·컬럼은 활성 참조로 계산하지 않는다.
+6. 파일 삭제는 업로더만 가능하며 모든 활성 연결을 먼저 해제해야 한다. `409 ATTACHMENT_IN_USE`이면 코멘트나 row를 수정하여 연결을 해제한다. 삭제 시 메타데이터에 삭제 시각을 남기고 실제 파일 bytes를 비운다. 미연결 업로드의 자동 만료는 없으므로 업로드 취소 시 DELETE를 호출한다.
+7. 파일의 MIME은 파일명에서 추론한 표시용 값이다. 업로드 내용을 실행·변환하지 않는다. 모든 다운로드는 `attachment`·`nosniff`·`sandbox` 헤더를 사용한다.
+
+### FeedbackAttachment 공통 응답
+
+```json
+{"attachmentId":"550e8400-e29b-41d4-a716-446655440000","formId":"form-uuid","uploaderUserId":"user-uuid","fileName":"report.pdf","contentType":"application/pdf","sizeBytes":1234,"createdAt":"2026-09-17T12:00:00+09:00","contentPath":"/api/v1/feedback-forms/form-uuid/files/550e8400-e29b-41d4-a716-446655440000/content"}
+```
+- `attachmentId`, `formId`, `uploaderUserId` (`string`, required): 파일·form·업로더 공개 UUID
+- `fileName` (`string`, required): 경로·제어 문자를 제거한 1~255자 파일명
+- `contentType` (`string`, required): 파일명 기반 MIME. 추론 불가 시 `application/octet-stream`
+- `sizeBytes` (`integer`, required): 원본 bytes 크기
+- `createdAt` (`datetime`, required): 업로드 시각
+- `contentPath` (`string`, required): 인증이 필요한 원본 다운로드 경로
+
+## POST /api/v1/feedback-forms/{formId}/files
+
+설명: 인증된 모든 역할이 form에 파일을 먼저 업로드한다. 코멘트·셀에 자동 연결하지 않는다.
+
+Request:
+- Header: `Authorization: Bearer {accessToken}`, `Content-Type: multipart/form-data` 필수
+- Path: `formId` (`string`, required)
+- Query: 없음
+- Body: `file` (`binary`, required), 단일 파일. 파일명과 비어 있지 않은 본문 필요
+
+Response `201 Created`: 위 `FeedbackAttachment` 전체 JSON 응답.
+
+Status / Error:
+- `201`: 업로드 성공
+- `400 / EMPTY_FILE`: 빈 파일
+- `400 / INVALID_FILE_NAME`: 정리 후 파일명이 없거나 255자 초과
+- `401 / UNAUTHORIZED`: 인증 실패. 기존 이메일 확인 정책의 `403`도 적용
+- `404 / NOT_FOUND`: form 없음 또는 삭제됨
+- `413 / FILE_TOO_LARGE`: 10MiB 초과
+- `422`: multipart 파일 필드 누락·형식 오류
+- `503 / FEEDBACK_MIGRATION_UNAVAILABLE`: 기존 form 이관 실패
+
+## GET /api/v1/feedback-forms/{formId}/files/{attachmentId}
+
+설명: 바이너리를 제외한 파일 메타데이터를 반환한다.
+
+Request:
+- Header: `Authorization: Bearer {accessToken}` 필수
+- Path: `formId`, `attachmentId` (`string`, required)
+- Query / Body: 없음
+
+Response `200 OK`: 위 `FeedbackAttachment` 전체 JSON 응답.
+
+Status / Error:
+- `200`: 조회 성공
+- `401 / UNAUTHORIZED`: 인증 실패. 기존 이메일 확인 정책의 `403`도 적용
+- `404 / NOT_FOUND`: form·파일 없음/삭제, 다른 form의 파일, 타인의 미연결 파일
+
+## GET /api/v1/feedback-forms/{formId}/files/{attachmentId}/content
+
+설명: 메타데이터와 동일한 접근 권한으로 원본 바이너리를 다운로드한다.
+
+Request:
+- Header: `Authorization: Bearer {accessToken}` 필수
+- Path: `formId`, `attachmentId` (`string`, required)
+- Query / Body: 없음
+
+Response `200 OK`:
+- Body: 저장된 원본 bytes
+- `Content-Type`: 저장된 파일 MIME
+- `Content-Disposition`: `attachment; filename*=UTF-8''...` 형식의 URL 인코딩 파일명
+- `X-Content-Type-Options: nosniff`, `Cache-Control: private, no-store`, `Content-Security-Policy: sandbox`
+
+Status / Error:
+- `200`: 다운로드 성공
+- `401 / UNAUTHORIZED`: 인증 실패. 기존 이메일 확인 정책의 `403`도 적용
+- `404 / NOT_FOUND`: form·파일 없음/삭제, 다른 form의 파일, 타인의 미연결 파일
+
+## DELETE /api/v1/feedback-forms/{formId}/files/{attachmentId}
+
+설명: 업로더가 활성 연결이 없는 파일을 삭제한다.
+
+Request:
+- Header: `Authorization: Bearer {accessToken}` 필수
+- Path: `formId`, `attachmentId` (`string`, required)
+- Query / Body: 없음
+
+Response `200 OK`:
+```json
+{"attachmentId":"550e8400-e29b-41d4-a716-446655440000","formId":"form-uuid","deleted":true}
+```
+- `attachmentId`, `formId` (`string`, required): 대상 파일·form UUID
+- `deleted` (`boolean`, required): 성공 시 `true`
+
+Status / Error:
+- `200`: 삭제 완료
+- `401 / UNAUTHORIZED`: 인증 실패
+- `403 / FORBIDDEN`: 업로더 아님. 기존 이메일 확인 정책도 적용
+- `404 / NOT_FOUND`: form·파일 없음 또는 삭제됨
+- `409 / ATTACHMENT_IN_USE`: 활성 코멘트 또는 셀에 연결됨. 동시 요청으로 이미 삭제되어 더 이상 변경할 수 없는 경우도 포함
+
+파일 연결에 대한 공통 추가 오류:
+- `400 / INVALID_ATTACHMENT_IDS`: UUID 배열/JSON 형식 오류, 중복, 최대 10개 초과
+- `400 / INVALID_ATTACHMENT`: 타인·다른 form·삭제된 파일 또는 존재하지 않는 파일 참조
+- `400 / VALIDATION_ERROR`: 필수 파일 컬럼에 파일 없음
+- `409 / COLUMN_TYPE_CONFLICT`: 저장된 비어 있지 않은 값(삭제된 셀 포함)이 있는 컬럼을 `file`로 또는 `file`에서 다른 타입으로 변경. 일반 타입 사이의 전환은 종전 정책 유지
+
+## GET /api/v1/feedback-forms/{formId}/comments
+
+설명: 인증된 사용자가 form 코멘트를 작성 시각 오름차순으로 조회한다. 동일 시각이면 내부 ID 순으로 정렬하며 삭제된 코멘트는 제외한다.
+
+Request:
+- Header: `Authorization: Bearer {accessToken}` 필수. 기존 이메일 확인 정책 적용.
+- Path: `formId` (`string`, required), form UUID
+- Query: `page` (`integer`, optional, 기본 `1`, 최소 `1`), `size` (`integer`, optional, 기본 `20`, 범위 `1~100`)
+- Body: 없음
+
+Response `200 OK`:
+```json
+{
+  "items": [{"commentId":"comment-uuid","formId":"form-uuid","authorUserId":"user-uuid","attachmentIds":[],"content":"확인 부탁드립니다.","createdAt":"2026-09-17T12:00:00+09:00","updatedAt":"2026-09-17T12:00:00+09:00"}],
+  "page":1,
+  "size":20,
+  "total":1
+}
+```
+- `items` (`FeedbackFormComment[]`, required): 코멘트 목록. 각 필드는 아래 공통 모델 참조
+- `page`, `size` (`integer`, required): 요청 페이지·크기
+- `total` (`integer`, required): 해당 form의 삭제되지 않은 전체 코멘트 수
+- 코멘트가 없거나 페이지 범위를 벗어나면 `items: []`를 반환한다.
+
+Status / Error:
+- `200`: 조회 성공
+- `401 / UNAUTHORIZED`: 인증 실패
+- `403`: 기존 인증의 이메일 확인 정책 위반
+- `404 / NOT_FOUND`: form이 없거나 삭제됨
+- `422`: page·size 검증 실패, FastAPI `detail` 오류 배열
+- `503 / FEEDBACK_MIGRATION_UNAVAILABLE`: 기존 form 데이터 lazy migration 실패
+
+## POST /api/v1/feedback-forms/{formId}/comments
+
+설명: 인증된 사용자가 자신 또는 다른 사용자의 form에 코멘트를 작성한다. `user`, `admin`, `kmu_cmsl` 모두 허용하며 작성자는 인증 계정으로 결정한다.
+
+Request:
+- Header: `Authorization: Bearer {accessToken}` 필수. 기존 이메일 확인 정책 적용.
+- Path: `formId` (`string`, required), form UUID
+- Query: 없음
+- Body: `{"attachmentIds":[],"content":"확인 부탁드립니다."}`
+- `content` (`string`, required): 앞뒤 공백 제거 후 `1~5000`자 일반 텍스트. 공백만 있는 본문·null·누락·추가 필드(작성자 ID 등)는 허용하지 않는다.
+- `attachmentIds` (`string[]`, optional, 기본 `[]`): 같은 form에 본인이 업로드한 파일 UUID. 최대 10개, 중복 불가
+
+Response `201 Created`:
+```json
+{"commentId":"comment-uuid","formId":"form-uuid","authorUserId":"user-uuid","attachmentIds":[],"content":"확인 부탁드립니다.","createdAt":"2026-09-17T12:00:00+09:00","updatedAt":"2026-09-17T12:00:00+09:00"}
+```
+응답 필드는 아래 `FeedbackFormComment` 공통 모델을 따른다.
+
+Status / Error:
+- `201`: 생성 성공
+- `401 / UNAUTHORIZED`: 인증 실패
+- `403`: 기존 인증의 이메일 확인 정책 위반
+- `404 / NOT_FOUND`: form이 없거나 삭제됨
+- `422`: 본문 검증 실패, FastAPI `detail` 오류 배열
+- `503 / FEEDBACK_MIGRATION_UNAVAILABLE`: 기존 form 데이터 lazy migration 실패
+
+## PATCH /api/v1/feedback-forms/{formId}/comments/{commentId}
+
+설명: 코멘트 작성자 본인이 본문을 수정한다. form 소유자나 관리자도 타인의 코멘트를 수정할 수 없다.
+
+Request:
+- Header: `Authorization: Bearer {accessToken}` 필수. 기존 이메일 확인 정책 적용.
+- Path: `formId`, `commentId` (`string`, required), form·코멘트 UUID
+- Query: 없음
+- Body: `{"attachmentIds":[],"content":"수정한 의견입니다."}`
+- `content` (`string`, required): POST와 동일한 검증. 전체 본문을 교체하며 생성 시각과 작성자는 유지한다.
+- `attachmentIds` (`string[]`, optional): 전달하면 첨부 목록 전체 교체. 생략 시 유지, `[]`로 전부 해제. UUID·소유권 검증은 POST와 동일
+
+Response `200 OK`:
+```json
+{"commentId":"comment-uuid","formId":"form-uuid","authorUserId":"user-uuid","attachmentIds":[],"content":"수정한 의견입니다.","createdAt":"2026-09-17T12:00:00+09:00","updatedAt":"2026-09-17T12:05:00+09:00"}
+```
+응답 필드는 아래 `FeedbackFormComment` 공통 모델을 따른다.
+
+Status / Error:
+- `200`: 수정 성공. 동일 본문 재전송도 허용
+- `401 / UNAUTHORIZED`: 인증 실패
+- `403 / FORBIDDEN`: 타인 코멘트 수정 시도. 기존 인증의 이메일 확인 정책도 적용
+- `404 / NOT_FOUND`: form 또는 코멘트가 없거나 삭제됨, 다른 form의 코멘트 ID 사용
+- `422`: 본문 검증 실패, FastAPI `detail` 오류 배열
+- `503 / FEEDBACK_MIGRATION_UNAVAILABLE`: 기존 form 데이터 lazy migration 실패
+
+## DELETE /api/v1/feedback-forms/{formId}/comments/{commentId}
+
+설명: 코멘트 작성자 본인이 삭제 시각을 기록한다. 실제 본문은 DB에 보존하며 이후 목록·변경에서 제외한다.
+
+Request:
+- Header: `Authorization: Bearer {accessToken}` 필수. 기존 이메일 확인 정책 적용.
+- Path: `formId`, `commentId` (`string`, required), form·코멘트 UUID
+- Query / Body: 없음
+
+Response `200 OK`:
+```json
+{"formId":"form-uuid","commentId":"comment-uuid","deleted":true}
+```
+- `formId`, `commentId` (`string`, required): 대상 공개 UUID
+- `deleted` (`boolean`, required): 삭제 완료 여부, 성공 시 `true`
+
+Status / Error:
+- `200`: 삭제 성공
+- `401 / UNAUTHORIZED`: 인증 실패
+- `403 / FORBIDDEN`: 타인 코멘트 삭제 시도. 기존 인증의 이메일 확인 정책도 적용
+- `404 / NOT_FOUND`: form 또는 코멘트가 없거나 삭제됨, 다른 form의 코멘트 ID 사용, 중복 삭제 요청
+- `503 / FEEDBACK_MIGRATION_UNAVAILABLE`: 기존 form 데이터 lazy migration 실패
+
+코멘트 서비스 오류 응답 형식:
+```json
+{"error":{"code":"FORBIDDEN","message":"코멘트 작성자만 수정하거나 삭제할 수 있습니다.","details":{}}}
+```
+
 ## Feedback Form 공통 모델
+
+코멘트는 개별 row가 아닌 form 자체에 연결한다. 인증·이메일 확인을 통과한 모든 역할(`user`, `admin`, `kmu_cmsl`)이 자신 또는 타인이 만든 form에 코멘트를 작성·조회할 수 있다. 수정·삭제는 코멘트 작성자만 가능하며 form 소유자·관리자에게 별도 타인 코멘트 변경 권한을 부여하지 않는다.
+
+피드백 form은 job과 독립적인 범용 문자열 form이다. row 생성 요청과 응답의 최상위 `jobId`, row 목록의 `jobId` 필터는 제거되었다. 구 클라이언트는 `values` 계약으로 전환해야 하며 `jobId` query를 필터로 사용해서는 안 된다.
+
+최초 피드백 접근에서 기존 job UUID를 일반 `text` 질문 컬럼 `jobId`로 자동 이관한다. 동명 컬럼이 있으면 `jobId (legacy 1)`부터 사용하지 않는 이름을 선택한다. 컬럼은 필수가 아니며 이후 일반 질문과 동일하게 수정·삭제할 수 있다. 새 form에는 자동 생성하지 않는다.
+
+공통 추가 오류: 최초 스키마 보강·job 이관의 잠금 획득 실패, DB 오류 또는 기존 데이터 충돌 시 `503 / FEEDBACK_MIGRATION_UNAVAILABLE`을 반환한다. form·코멘트·파일 저장소는 첫 SQL 전에 누락된 테이블과 권한/첨부 컬럼을 보강한다. 일부 DDL이 완료된 뒤 실패한 경우에도 다음 요청에서 재시도하며 기존 본문·파일·권한은 보존한다. job 작성자 충돌이나 변경된 이관 복사본은 추정 복구하지 않는다. 상세 운영 절차는 DB 명세의 lazy migration 항목을 따른다.
+
+### FeedbackFormComment
+
+- `commentId` (`string`, required): 코멘트 공개 UUID
+- `formId` (`string`, required): 연결된 form 공개 UUID
+- `authorUserId` (`string`, required): 인증 계정에서 결정한 코멘트 작성자 공개 UUID
+- `content` (`string`, required): 앞뒤 공백을 제거한 1~5000자 일반 텍스트. 클라이언트는 HTML로 실행하지 않고 텍스트로 표시한다.
+- `attachmentIds` (`string[]`, required): 연결된 파일 UUID 목록. 첨부가 없으면 `[]`. 파일명·크기·다운로드 경로는 파일 메타데이터 API로 조회
+- `createdAt` (`datetime`, required): 최초 작성 시각
+- `updatedAt` (`datetime`, required): 마지막 수정 시각
 
 ### FeedbackForm
 
@@ -7089,11 +7351,14 @@ Error:
 - `createdAt` (`datetime`, required): 생성 시각
 - `updatedAt` (`datetime`, required): 수정 시각
 
+
+- `allowedRoles` (`string[]`, required): form 접근 허용 역할 목록. 값은 `USER`, `ADMIN`, `KMU_CMSL`.
+
 ### FeedbackFormColumn
 
 - `columnId` (`string`, required): 질문 컬럼 UUID
 - `name` (`string`, required): 질문 이름
-- `dataType` (`string`, required): 표시용 데이터 타입. 값 `text`, `number`, `boolean`, `datetime`, `json`
+- `dataType` (`string`, required): 값 `text`, `number`, `boolean`, `datetime`, `json`, `file`. `file`은 파일 UUID 배열 문자열과 첨부 권한을 검증하고 나머지는 표시용 metadata다.
 - `description` (`string|null`, required): 질문 설명
 - `isRequired` (`boolean`, required): row 생성 시 필수 입력 여부
 - `displayOrder` (`integer`, required): sheet 화면 표시 순서
@@ -7105,15 +7370,24 @@ Error:
 - `rowId` (`string`, required): sheet row UUID
 - `formId` (`string`, required): 피드백 form UUID
 - `authorUserId` (`string`, required): row 작성자 사용자 UUID
-- `jobId` (`string`, required): row 가 연결된 시뮬레이션 job UUID
 - `values` (`object`, required): `columnId -> string value` 맵. 모든 값은 내부적으로 문자열로 저장된다.
 - `createdAt` (`datetime`, required): row 최초 생성 시각
 - `updatedAt` (`datetime`, required): row 마지막 수정 시각
 
 ## GET /api/v1/feedback-forms
 
+### form별 접근 권한 공통 규칙
+
+- form 생성·수정 body의 `allowedRoles`로 접근 가능한 역할을 선택한다. 값은 `USER`, `KMU_CMSL`, `ADMIN`이다. 예: `{"allowedRoles":["ADMIN","KMU_CMSL"]}`.
+- 생성 시 생략하면 세 역할을 모두 허용한다. 수정 시 생략하면 기존 목록을 유지한다. null, 빈 목록, 중복, 알 수 없는 역할은 허용하지 않는다. 요청자 자신의 역할을 반드시 포함해야 한다.
+- 설정은 기존 form 관리 권한인 ADMIN/KMU_CMSL만 변경하며, 수정 대상 form에 현재 접근 권한도 있어야 한다. 허용 역할은 접근 범위만 결정하고 기존 작성·수정·삭제 권한을 확대하지 않는다.
+- 목록은 허용된 form만 SQL 페이지 조회하며 `total`도 같은 기준으로 계산한다.
+- 권한이 없으면 관리자·form 작성자·코멘트 작성자·파일 업로더도 우회할 수 없다. form 상세·수정·삭제, 모든 컬럼·row·코멘트·파일 API는 `404 NOT_FOUND`를 반환한다. 파일 metadata와 원본 다운로드도 차단한다. 인증 실패는 기존처럼 401이다.
+- 권한은 서버에서 매 요청마다 확인한다. 기존 데이터에 권한 컬럼을 추가할 때 NULL은 종전과 같이 세 역할 모두 허용하며 응답은 명시적 배열로 반환한다.
+- 생성의 null/빈 목록/알 수 없는 역할 및 수정의 빈 목록/알 수 없는 역할은 422다. 수정의 null과 중복·자기 역할 제외는 `400 INVALID_ALLOWED_ROLES`다.
+
 설명:
-인증된 사용자가 삭제되지 않은 피드백 form 목록을 조회한다. 타인이 만든 form도 읽을 수 있다.
+인증된 사용자가 자신의 역할에 허용된 활성 form 목록을 조회한다. 타인이 만든 form도 허용 역할에 포함되어야 읽을 수 있다.
 
 Request Path:
 - 없음
@@ -7136,6 +7410,7 @@ Response `200 OK`:
       "description": "Al-Si 합금 실험 피드백 sheet",
       "createdBy": "user-uuid",
       "updatedBy": "user-uuid",
+      "allowedRoles": ["USER", "ADMIN", "KMU_CMSL"],
       "columns": [],
       "createdAt": "2026-07-09T00:00:00+09:00",
       "updatedAt": "2026-07-09T00:00:00+09:00"
@@ -7177,6 +7452,7 @@ Request Body:
 
 Request Fields:
 - `name` (`string`, required, 1~200자): form 이름
+- `allowedRoles` (`string[]`, optional): 접근 허용 역할. 생략 시 `USER`, `ADMIN`, `KMU_CMSL` 전체. 1~3개, 중복 불가, 본인 역할 포함
 - `description` (`string|null`, optional, 최대 2000자): form 설명
 
 Response `201 Created`:
@@ -7242,6 +7518,7 @@ Request Body:
 
 Request Fields:
 - `name` (`string`, optional, 1~200자): form 이름. `null` 불가
+- `allowedRoles` (`string[]`, optional): 접근 허용 역할 전체 교체. 생략 시 유지. 1~3개, 중복·null 불가, 본인 역할 포함
 - `description` (`string|null`, optional, 최대 2000자): form 설명
 
 Response `200 OK`:
@@ -7298,7 +7575,7 @@ Error:
 ## POST /api/v1/feedback-forms/{formId}/columns
 
 설명:
-관리자 또는 KMU_CMSL 사용자가 피드백 form 질문 컬럼을 추가한다. `dataType`은 표시와 해석을 위한 metadata이며, 실제 row 값은 모두 문자열로 저장된다.
+관리자 또는 KMU_CMSL 사용자가 질문 컬럼을 추가한다. 일반 `dataType`은 표시용 metadata이고 `file`은 파일 UUID 배열을 검증한다. 실제 row 값은 모두 문자열로 저장한다.
 
 Request Path:
 - `formId` (`string`, required): 피드백 form UUID
@@ -7320,7 +7597,7 @@ Request Body:
 
 Request Fields:
 - `name` (`string`, required, 1~200자): 질문 컬럼 이름
-- `dataType` (`string`, optional, 기본값 `text`): `text`, `number`, `boolean`, `datetime`, `json`
+- `dataType` (`string`, optional, 기본값 `text`): `text`, `number`, `boolean`, `datetime`, `json`, `file`
 - `description` (`string|null`, optional, 최대 2000자): 질문 설명
 - `isRequired` (`boolean`, optional, 기본값 `false`): row 생성 시 필수 여부
 - `displayOrder` (`integer`, optional, 기본값 `0`): 표시 순서
@@ -7345,7 +7622,7 @@ Error:
 ## PATCH /api/v1/feedback-forms/{formId}/columns/{columnId}
 
 설명:
-관리자 또는 KMU_CMSL 사용자가 피드백 form 질문 컬럼을 수정한다. `dataType`을 변경해도 기존 cell 값은 문자열 그대로 유지된다.
+관리자 또는 KMU_CMSL 사용자가 질문 컬럼을 수정한다. 일반 타입 변경 시 기존 cell 값은 유지된다. 비어 있지 않은 저장 값이 있는 컬럼은 `file`로 또는 `file`에서 다른 타입으로 변경할 수 없으며 `409 / COLUMN_TYPE_CONFLICT`를 반환한다.
 
 Request Path:
 - `formId` (`string`, required): 피드백 form UUID
@@ -7368,7 +7645,7 @@ Request Body:
 
 Request Fields:
 - `name` (`string`, optional): 질문 컬럼 이름. `null` 불가
-- `dataType` (`string`, optional): `text`, `number`, `boolean`, `datetime`, `json`. `null` 불가
+- `dataType` (`string`, optional): `text`, `number`, `boolean`, `datetime`, `json`, `file`. `null` 불가. 값이 있는 컬럼의 file 타입 전환은 409로 거부한다.
 - `description` (`string|null`, optional): 질문 설명
 - `isRequired` (`boolean`, optional): 필수 여부. `null` 불가
 - `displayOrder` (`integer`, optional): 표시 순서. `null` 불가
@@ -7437,7 +7714,6 @@ Request Path:
 Request Query:
 - `page` (`integer`, optional, 기본값 `1`): 페이지 번호
 - `size` (`integer`, optional, 기본값 `20`, 최대 `100`): 페이지 크기
-- `jobId` (`string`, optional): 특정 시뮬레이션 job UUID 필터
 - `authorUserId` (`string`, optional): 특정 작성자 사용자 UUID 필터
 
 Request Body:
@@ -7452,7 +7728,6 @@ Response `200 OK`:
       "rowId": "row-uuid",
       "formId": "form-uuid",
       "authorUserId": "user-uuid",
-      "jobId": "job-uuid",
       "values": {
         "column-uuid": "-10.0"
       },
@@ -7479,7 +7754,7 @@ Error:
 ## POST /api/v1/feedback-forms/{formId}/rows
 
 설명:
-관리자 또는 KMU_CMSL 사용자가 특정 시뮬레이션 job UUID를 함께 남기며 피드백 row를 작성한다. 시스템은 row 값이 job의 실제 합금/조성/파라미터와 일치하는지 판별하지 않는다.
+관리자 또는 KMU_CMSL 사용자가 job과 무관한 범용 form row를 작성한다. 요청은 `values`만 받으며, 이전 `jobId` 필드를 보내면 `422`를 반환한다. job 식별자가 필요한 경우 일반 질문 컬럼을 만들고 그 `columnId`에 문자열 값을 입력한다.
 
 Request Path:
 - `formId` (`string`, required): 피드백 form UUID
@@ -7491,7 +7766,6 @@ Request Body:
 
 ```json
 {
-  "jobId": "job-uuid",
   "values": {
     "column-uuid": "-10.0"
   }
@@ -7499,7 +7773,6 @@ Request Body:
 ```
 
 Request Fields:
-- `jobId` (`string`, required): 연결할 시뮬레이션 job UUID
 - `values` (`object`, required): `columnId -> string value` 맵. 최소 1개 필요
 
 Response `201 Created`:
@@ -7510,14 +7783,14 @@ Status Code:
 - `400`: 존재하지 않는 column 값, 필수 column 누락, 요청 body 검증 실패
 - `401`: 인증 실패
 - `403`: 피드백 form 작성 권한 없음
-- `404`: form 또는 simulation job 없음
+- `404`: form 없음
 - `422`: 요청 본문 타입·길이 또는 빈 `values` 오류
 
 Error:
 - `VALIDATION_ERROR`: 요청 값 검증 실패
 - `UNAUTHORIZED`: 인증 실패
 - `FORBIDDEN`: 권한 없음
-- `NOT_FOUND`: 피드백 form 또는 simulation job 없음
+- `NOT_FOUND`: 피드백 form 없음
 
 ## PATCH /api/v1/feedback-forms/{formId}/rows/{rowId}
 
@@ -7596,3 +7869,71 @@ Error:
 - `UNAUTHORIZED`: 인증 실패
 - `FORBIDDEN`: 권한 없음 또는 타인 row 삭제 시도
 - `NOT_FOUND`: 피드백 form 또는 row 없음
+# 저장된 시각화 미리보기
+
+## PUT /api/v1/results/{result_id}/visualization-preview
+
+인증된 결과 소유자 또는 관리자가 실제 화면에 표시한 프레임을 저장한다. 결과와 부모 시뮬레이션의
+접근 권한을 검사한다. 조회 가능한 실제 출력의 최대 label이 아니라 가장 최근 **표시 시각**을 기준으로
+결과당 한 장을 유지한다. 작은 timestep을 다시 본 경우도 새 이미지로 교체한다.
+
+Path: `result_id` (필수 string, 공개 결과 UUID). Query: 없음.
+
+Request JSON (모두 필수, null 불가):
+
+```json
+{
+  "fieldName": "phase",
+  "timestep": 10000,
+  "viewedAt": "2026-09-15T01:00:00.123Z",
+  "imageDataUrl": "data:image/png;base64,<PNG base64>"
+}
+```
+
+- `fieldName`: 1..1000자, 제어문자 불가. 일반 필드와 프론트의 `custom-field:` 식별자를 보존한다.
+- `timestep`: 실제 표시한 label, 정수 0..9007199254740991. bool/실수 불가.
+- `viewedAt`: 프론트에서 렌더 성공 후 기록한 timezone 필수 ISO 8601 시각. 서버 시각보다
+  5분 초과 미래이면 422. 같은 시각/더 오래된 업로드는 무시하며 204를 반환한다.
+  클라이언트 시계에 의존하므로 기기 시계를 동기화해야 한다.
+- `imageDataUrl`: PNG data URL만 허용한다. 디코딩한 원본 최대 1 MiB, 가로 1..1600,
+  세로 1..1200. PNG 청크·CRC·픽셀 스트림을 검증하며 URL 다운로드나 서버 렌더링은 하지 않는다.
+  프론트는 실제 보이는 canvas를 최대 480×320으로 축소하고 연속 프레임의 저장을 합친다.
+
+Response: `204 No Content` (본문 없음). `Cache-Control: private, no-store`.
+
+Status/Error:
+- 401: 기존 인증 실패 계약.
+- 403 `FORBIDDEN`: 다른 소유자의 결과/부모 시뮬레이션.
+- 404 `NOT_FOUND`: 결과 또는 부모 시뮬레이션 없음/삭제됨.
+- 422: DTO 검증 실패는 FastAPI `detail` 계약. 미래 시각·잘못된 PNG는 `INVALID_PREVIEW`.
+- 503 `PREVIEW_UNAVAILABLE`: Lazy Migration 실패, DB 잠금 시간 초과, 저장 실패.
+
+## GET /api/v1/jobs/{job_id}/visualization-preview
+
+인증된 작업 소유자 또는 관리자가 DB에 저장된 이미지만 읽는다. Path `job_id`는 필수 string
+공개 작업 UUID다. Query와 Request Body는 없다. 작업과 부모 시뮬레이션 권한을 검사한다.
+Lab, 결과 동기화, 출력 카탈로그, manifest, chunk를 호출하지 않는다.
+
+Response `200` (모든 필드 필수, null 불가):
+
+```json
+{
+  "resultId": "결과 UUID",
+  "fieldName": "phase",
+  "timestep": 10000,
+  "viewedAt": "2026-09-15T01:00:00.123Z",
+  "imageDataUrl": "data:image/png;base64,<PNG base64>"
+}
+```
+
+필드 의미는 PUT과 같고 `resultId`는 이 이미지가 속한 공개 결과 UUID다.
+`Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`를 반환한다.
+결과의 권한 있는 사용자들이 공유하는 한 장이며 계정별 이미지 이력은 만들지 않는다.
+
+Status/Error:
+- 401/403/404 `NOT_FOUND`: 기존 인증·소유권·부모 삭제 검사.
+- 404 `PREVIEW_NOT_FOUND`: 결과 또는 저장 이미지 없음. 프론트는 빈 상태를 표시하고 Lab fallback 금지.
+- 503 `PREVIEW_UNAVAILABLE`: 저장소 준비 또는 이미지 조회 실패.
+
+서비스 오류 형식: `{"error":{"code":"PREVIEW_NOT_FOUND","message":"아직 직접 확인한 시각화 이미지가 없습니다.","details":{}}}`.
+호버는 데스크톱에서만 제공하고 실제 화면 이미지 저장은 데스크톱·모바일에 모두 적용한다.

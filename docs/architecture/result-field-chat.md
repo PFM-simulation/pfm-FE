@@ -5,6 +5,14 @@
 
 ## 동작
 
+2026-09-17 서버 dev 대조: [서버 결과 분석 계약](https://github.com/PFM-simulation/pfm-api-server/blob/fa659e5979f9de922838f0ebbc0204cb7e67aac0/docs/architecture/result-field-chat-integration.md)은
+히스토그램 PNG도 기존 ChatImageMarkdownService로 검증·분리 저장하고 assistant의 `images`
+metadata와 인증된 content URL로 제공한다. FE는 기존 채팅 이미지 adapter/renderer를 재사용하며
+표를 역파싱하거나 별도 분석 이미지 API를 가정하지 않는다. PNG 한 장 180 KB/1600×1200,
+텍스트 50,000자와 이미지 포함 transport 290,000자 제한은 서버 수신 검증의 책임이다.
+API 수신 변경을 먼저 배포한 뒤 Worker 이미지를 활성화하며 기존 답변의 이미지를 소급 생성하지 않는다.
+아래 과거 검증·배포 기록은 당시 상태이며 이번 문서 대조는 현재 운영 배포 확인이 아니다.
+
 1. `VtkResultViewer`가 실제 렌더 완료한 원본의 결과/필드/출력 label/원본 버전/배열 위치를 알린다.
 2. `ResultWorkspace`는 pane index와 함께 전달하고 `Simulation2Page`는 활성 pane의 프레임을
    채팅 전송 직전에 복사한다. 대기 중 슬라이더 값이나 단순 출력 개수를 시점으로 사용하지 않는다.

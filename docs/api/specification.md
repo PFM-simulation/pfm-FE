@@ -2,6 +2,10 @@
 
 ## 범위와 source of truth
 
+2026-09-17 서버 dev 문서 대조 기준과 미반영 계약은 [대조 기록](upstream-sync-20260917.md)에 있다.
+피드백의 Job 독립 row·접근 역할·코멘트·파일 계약은 [피드백 연동 명세](feedback-forms.md)를 따른다.
+해당 서버 변경은 현재 FE adapter/UI에 아직 반영되지 않았으며 FE 지원 완료로 간주하지 않는다.
+
 이 문서는 `pfm-FE`가 직접 구현하는 Next.js/Vercel HTTP endpoint의 계약서다. `/api/v1/{path}`가 전달하는 PFM backend endpoint별 body/status/error는 이 저장소의 소유 계약이 아니며 [외부 API 서버 명세](../../.codex/ref_docs/specification.md)를 따른다.
 
 [엔드포인트 목록](endpoints.md)의 “pfm-FE가 직접 소유하는 HTTP endpoint”와 이 문서의 endpoint set은 동일해야 한다.
@@ -724,7 +728,10 @@ UTF-8 `AA_PFM_input.TXT` 원문을 읽는다. 전체 upstream field/status/error
   `409 PARAMETER_REVIEW_CONFIRMATION_NOT_ALLOWED`로 전체 실패하며 부분 성공을 적용하지 않는다.
   동시 snapshot 변경은 `409 CONFLICT`다. 요청 대상 중 이미 `USER_CREATED`인 항목은 건너뛴다.
   모든 항목이 이미 완료라면 updatedAt도 유지한다. 실제 전환 시 updatedAt을 갱신하고,
-  final snapshot은 같은 identity와 exact value가 일치하는 항목의 상태만 갱신한다.
+  final snapshot의 legacy 생성 상태는 같은 identity의 비어 있지 않은 exact value가 일치할 때만 갱신한다.
+  final 진단은 final 자체 문맥에 유효한 REVIEW_REQUIRED이고 전체 과학 문맥 SHA-256이
+  확인한 current와 일치할 때만 함께 확인한다. 대상 값만 같고 다른 값·dictionary/template/TDB가
+  다르면 final 진단은 보존한다.
 - UI: 개별, 전체, 섹션 컨펌 모두 같은 adapter를 호출한다. 전체는 current 서버 검토 대상 전체,
   섹션은 현재 분류에 속한 검토 대상 전체(조건부 비노출 항목 포함)를 사용한다.
   신규 diagnostic은 값이 있는 `REVIEW_REQUIRED`만, legacy는 값이 있는
@@ -1007,6 +1014,11 @@ Introduction의 연구 링크는 `lib/introductionResearchLinks.ts`가 legacy `/
 - PDF 원본 bytes, 파일명과 전체 문서는 CMS asset 또는 popup request body에 포함하지 않는다.
 
 ### Feedback 전체 목록 수집 adapter
+
+현재 adapter의 row `jobId` 계약은 최신 서버와 불일치한다. 최신 서버는 POST의 `jobId`를
+422로 거부하며 목록의 Job 필터와 응답 최상위 `jobId`도 제거했다. `allowedRoles`, 코멘트와
+파일 셀도 미반영이다. 아래는 기존 순회 구현 설명이며 [서버 계약과 이관 범위](feedback-forms.md)를
+함께 읽어야 한다. 순회 성공만으로 최신 DTO 전체의 호환성이 검증되지는 않는다.
 
 `lib/api/feedbackForms.ts`의 전체 form/row collector는 각 응답을 런타임에서 검증한 완전한 snapshot만 게시한다.
 

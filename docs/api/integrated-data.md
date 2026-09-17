@@ -1,5 +1,10 @@
 # Integrated CSV 프론트 연동 계약
 
+2026-09-17 서버 dev 문서 대조에서도 두 공개 endpoint와 snapshot/범위 계약을 확인했다.
+[서버 재구현 기록](https://github.com/PFM-simulation/pfm-api-server/blob/fa659e5979f9de922838f0ebbc0204cb7e67aac0/docs/architecture/integrated_data_range_implementation.md)의
+`http.client`/AnyIO, 최대 64 KiB 청크와 연결 자원 정리는 서버 구현이다. FE의 브라우저 수신
+예산·proxy 정책과 구분하며 서버 문서의 테스트/배포 이력을 이번 FE 검증 결과로 사용하지 않는다.
+
 2026-09-12에 반영된 [PFM 참고 명세](../../.codex/ref_docs/specification.md)의 Git 변경사항을 기준으로 구현했다. 계약 owner는 PFM API 서버이며, FE는 `lib/api/integratedData.ts` → `lib/api/downloadTransport.ts` → `authFetch` → same-origin proxy를 사용한다. 브라우저에서 Lab API key나 Lab namespace를 구성하지 않는다.
 
 ## 목록: GET /api/v1/jobs/{jobId}/integrated-data/timesteps

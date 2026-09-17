@@ -8,6 +8,19 @@
 
 ## DB table inventory
 
+2026-09-17 서버 저장소 변경은 [서버 문서 대조 기록](../api/upstream-sync-20260917.md) 기준이다.
+서버의 feedback form 권한·코멘트·첨부 테이블과 Job UUID의 일반 text 컬럼 이관은
+백엔드 소유이며 FE table inventory에 추가하지 않는다. 피드백 최초 접근의 스키마/데이터
+이관 실패는 `503 FEEDBACK_MIGRATION_UNAVAILABLE`다. 부분 DDL이 남을 수 있고 서버가
+다음 접근에서 재시도하므로 FE가 직접 이관·추정 복구·대체 row 생성을 수행하지 않는다.
+
+파라미터의 서버 storage-only `_parameterDiagnostics`는 exact 값과 전체 과학 문맥 SHA-256에
+연결된다. 공개 DTO에는 현재 유효한 per-item `diagnostic`만 노출한다. Worker의 진단 생략은
+동일 문맥의 기존 진단만 유지하고 빈 배열은 제거하며 수동 전체 PUT은 과거 진단을 지운다.
+이 map을 FE 영속 모델·편집 draft·Worker/Lab/Job 입력으로 복제하지 않는다.
+채팅 outbox는 서버 최초 접근 lazy DDL 대상이고 시각화 preview 저장소도 최초 이미지 API
+접근 시 준비된다. FE는 서버 startup에서 이 저장소들이 모두 준비되었다고 가정하지 않는다.
+
 | Table | 목적 | Owner module | Soft delete | Migration |
 | --- | --- | --- | --- | --- |
 | 없음 | pfm-FE는 DB에 직접 연결하지 않음 | 해당 없음 | 해당 없음 | 해당 없음 |
