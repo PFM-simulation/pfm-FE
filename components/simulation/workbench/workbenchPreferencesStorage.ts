@@ -12,6 +12,7 @@ export const WORKBENCH_DISCLOSURE_KEYS = {
   inputPreview: 'context.chat.input-preview',
   resultList: 'context.results.result-list',
   visualizationResult: 'context.visualization.result',
+  visualizationInputPreview: 'context.visualization.input-preview',
   visualizationTools: 'context.visualization.tools',
 } as const;
 
