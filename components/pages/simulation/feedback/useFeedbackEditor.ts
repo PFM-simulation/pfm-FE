@@ -1,0 +1,51 @@
+'use client';
+
+import { useRef, useState } from 'react';
+import { createFeedbackFormRow, updateFeedbackFormRow, getFeedbackForm, listAllFeedbackFormRows, type FeedbackForm, type FeedbackFormRow } from '@/lib/api/feedbackForms';
+import { createFeedbackComment, updateFeedbackComment, type FeedbackComment } from '@/lib/api/feedbackDiscussion';
+import { validateBoardValues } from './feedbackBoardModel';
+import { useFeedbackAttachmentDraft } from './useFeedbackAttachmentDraft';
+
+export type FeedbackEditorTarget = { kind: 'post'; row?: FeedbackFormRow } | { kind: 'comment'; comment?: FeedbackComment };
+
+/** A modal owns a draft until save or explicit cancel; reads/refetches never overwrite edits. */
+export function useFeedbackEditor(form: FeedbackForm, target: FeedbackEditorTarget, onSaved: () => void, onClose: () => void) {
+  const [values, setValues] = useState<Record<string, string>>(target.kind === 'post' ? target.row?.values ?? {} : {});
+  const [content, setContent] = useState(target.kind === 'comment' ? target.comment?.content ?? '' : '');
+  const [attachmentIds, setAttachmentIds] = useState(target.kind === 'comment' ? target.comment?.attachmentIds ?? [] : []);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const busy = useRef(false);
+  const attachments = useFeedbackAttachmentDraft(form.formId);
+  const save = async () => {
+    if (busy.current || attachments.pending) return;
+    busy.current = true; setPending(true); setError(null);
+    try {
+      if (target.kind === 'post') {
+        const currentForm = await getFeedbackForm(form.formId);
+        const schema = (board: FeedbackForm) => JSON.stringify(board.columns.map(column => [column.columnId, column.dataType, column.isRequired]).sort());
+        if (schema(currentForm) !== schema(form)) throw new Error('게시판 입력 항목이 변경되었습니다. 작성 내용을 복사한 뒤 다시 열어 주세요.');
+        if (target.row) {
+          const current = (await listAllFeedbackFormRows(form.formId)).find(row => row.rowId === target.row?.rowId);
+          if (!current || current.updatedAt !== target.row.updatedAt || JSON.stringify(current.values) !== JSON.stringify(target.row.values)) {
+            throw new Error('이 게시글이 다른 화면에서 변경되거나 삭제되었습니다. 작성 내용을 복사한 뒤 다시 열어 주세요.');
+          }
+        }
+        const body = { values: validateBoardValues(currentForm, values) };
+        if (target.row) await updateFeedbackFormRow(form.formId, target.row.rowId, body);
+        else await createFeedbackFormRow(form.formId, body);
+      } else {
+        if (!content.trim() || content.trim().length > 5000) throw new Error('댓글은 1~5000자로 작성해 주세요.');
+        const body = { content: content.trim(), attachmentIds };
+        if (target.comment) await updateFeedbackComment(form.formId, target.comment.commentId, body);
+        else await createFeedbackComment(form.formId, body);
+      }
+      attachments.commit();
+      onSaved();
+    } catch (failure) { setError(failure); }
+    finally { busy.current = false; setPending(false); }
+  };
+  const close = async () => { if (!busy.current && !attachments.pending && await attachments.cancel()) onClose(); };
+  return { values, setValues, content, setContent, attachmentIds, setAttachmentIds, attachments,
+    pending: pending || attachments.pending, error: error ?? attachments.error, save, close };
+}

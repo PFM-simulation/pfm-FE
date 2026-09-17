@@ -168,9 +168,18 @@
 | PATCH | `/api/v1/feedback-forms/{formId}/columns/{columnId}` | admin\|kmu_cmsl | Column 수정 |
 | DELETE | `/api/v1/feedback-forms/{formId}/columns/{columnId}` | admin\|kmu_cmsl | Column soft delete |
 | GET | `/api/v1/feedback-forms/{formId}/rows` | PFM auth | Row 목록 |
-| POST | `/api/v1/feedback-forms/{formId}/rows` | admin\|kmu_cmsl | Job-linked row 생성 |
+| POST | `/api/v1/feedback-forms/{formId}/rows` | admin\|kmu_cmsl | Job과 독립적인 게시글 생성 |
 | PATCH | `/api/v1/feedback-forms/{formId}/rows/{rowId}` | 작성자 + 허용 role | Row 수정 |
 | DELETE | `/api/v1/feedback-forms/{formId}/rows/{rowId}` | 작성자 + 허용 role | Row soft delete |
+
+| GET | `/api/v1/feedback-forms/{formId}/comments` | PFM auth + form role | 게시판 공용 댓글 목록 |
+| POST | `/api/v1/feedback-forms/{formId}/comments` | PFM auth + form role | 공용 댓글 작성 |
+| PATCH | `/api/v1/feedback-forms/{formId}/comments/{commentId}` | 작성자 + form role | 댓글 수정 |
+| DELETE | `/api/v1/feedback-forms/{formId}/comments/{commentId}` | 작성자 + form role | 댓글 삭제 |
+| POST | `/api/v1/feedback-forms/{formId}/files` | PFM auth + form role | 첨부파일 업로드 |
+| GET | `/api/v1/feedback-forms/{formId}/files/{attachmentId}` | PFM auth + attachment access | 첨부 metadata |
+| GET | `/api/v1/feedback-forms/{formId}/files/{attachmentId}/content` | PFM auth + attachment access | 첨부 원본 다운로드 |
+| DELETE | `/api/v1/feedback-forms/{formId}/files/{attachmentId}` | 업로더 + form role | 미연결 첨부 삭제 |
 
 ## 목록 제외 기준
 

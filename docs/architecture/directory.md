@@ -86,7 +86,7 @@
 | `/reset-password` | redirect | public | `/pfm_chat/login`으로 이동 |
 | `/simulation2` | `ProtectedPfmRoute` + `ChatSessionEntryGate` + `Simulation2Page` | verified account | site Header/Footer 없는 full-viewport PFM workbench, 내부 logout action |
 | `/simulation2/experiments` | `ProtectedPfmRoute` + `ExperimentDashboardPage` | verified account | 실험 검색/대시보드 |
-| `/simulation2/feedback-sheet` | `ProtectedPfmRoute` + `FeedbackSheetPage` | verified account | 피드백 시트 |
+| `/simulation2/feedback-sheet` | `ProtectedPfmRoute` + `FeedbackBoardPage` | verified kmu_cmsl/admin | 연구자 게시판 (기존 URL 유지) |
 | `/viewer` | dynamic `VtiViewerPage` | public route | 독립 VTI viewer |
 | `/cmsl20043` | `AdminPage3` | active admin | 통합 관리자 UI |
 | `/cmsl2004` | redirect | admin target | `/cmsl20043?tab=cms-posts`로 이동 |
@@ -359,3 +359,7 @@ UI Preferences 관련 추가 모듈:
 - `components/simulation/workbench/JobVisualizationPreview.tsx`: 데스크톱 전용 Job 호버 portal에서 PNG와 저장된 `AA_PFM_input.TXT`를 독립 상태로 함께 표시.
 - `components/simulation/viewer/useViewedVisualizationPreview.ts`: 실제 표시 이미지 저장, 연속 프레임 업로드 병합·인증 격리.
 - `components/simulation/viewer/viewedPreviewCapture.ts`: 표시 여부 검사와 캡처 PNG 축소.
+
+## 연구자 게시판 모듈
+
+`components/pages/simulation/feedback/`는 기존 단일 `FeedbackSheetPage` 대신 `FeedbackBoardPage`, `FeedbackBoardManager`, `FeedbackEditor`, `FeedbackAttachments`와 기능별 hook을 소유한다. `feedbackBoardModel.ts`는 column 정렬·제목 view model·file/필수 입력 검증 경계다. `lib/api/feedbackDiscussion.ts`는 댓글/첨부 adapter이며 기존 form/row adapter와 함께 사용한다. 자세한 파일 책임은 [게시판 명세](research-feedback-board.md#소유-경계)를 따른다.

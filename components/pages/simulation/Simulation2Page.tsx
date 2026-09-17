@@ -1332,10 +1332,9 @@ export function Simulation2Page({
     setFeedbackPromptJob({ jobId, status, deferOnDismiss: true });
   }, [canUseFeedback]);
 
-  const openFeedbackSheet = useCallback((jobId: string | null = null) => {
+  const openFeedbackSheet = useCallback(() => {
     setFeedbackPromptJob(null);
-    const query = jobId ? `?jobId=${encodeURIComponent(jobId)}` : '';
-    router.push(`/simulation2/feedback-sheet${query}`);
+    router.push('/simulation2/feedback-sheet');
   }, [router]);
 
   const openFeedbackPrompt = useCallback(() => {
@@ -7449,7 +7448,7 @@ export function Simulation2Page({
           <AlertDialogAction
             className="[@media(pointer:coarse)]:min-h-11"
             onClick={() => {
-              if (feedbackPromptJob) openFeedbackSheet(feedbackPromptJob.jobId);
+              if (feedbackPromptJob) openFeedbackSheet();
             }}
           >
             {t('simulation2.feedbackPrompt.openSheet')}
