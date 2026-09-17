@@ -11,6 +11,7 @@ import {
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { ContextInformationDisclosure } from './ContextInformationDisclosure';
 import { ContextPanelSection } from './ContextPanelSection';
+import { JobInputPreview } from './JobInputPreview';
 import {
   VisualizationResultSelector,
   type VisualizationResultSelectorProps,
@@ -85,6 +86,8 @@ export function VisualizationContextPanel({
             />
           </ContextPanelSection>
         )}
+
+        <JobInputPreview jobId={resultSelectorProps.selectedJobId} />
 
         <ContextPanelSection
           key={WORKBENCH_DISCLOSURE_KEYS.visualizationTools}

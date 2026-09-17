@@ -136,6 +136,69 @@ const assert = require('node:assert/strict');
         await page.getByRole('tab', { name: /AA.*Input/ }).click();
         await page.locator('[data-parameter-input-preview]').waitFor(); await fit('input preview');
       });
+      await check('job-input', async () => {
+        const requests = [];
+        let missing = true;
+        await page.route('**/api/v1/**', route => {
+          const path = new URL(route.request().url()).pathname;
+          requests.push(path);
+          const match = path.match(/^\/api\/v1\/jobs\/([^/]+)\/input$/);
+          if (!match) return route.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND', message: 'Unexpected test request' } } });
+          const jobId = match[1];
+          if (jobId === 'missing' && missing) return route.fulfill({ status: 404, json: { error: { code: 'HISTORICAL_INPUT_NOT_FOUND', message: 'Stored input file unavailable' } } });
+          const content = `! Stored input for ${jobId}\r\n${'  COOLRATE=-20.0D0 ! 원본 주석 및 긴 입력 행 '.repeat(10)}\r\n${'IMORI=100\r\n'.repeat(80)}`;
+          return route.fulfill({ json: { jobId, title: `${jobId} · Job input`, description: null, filename: 'AA_PFM_input.TXT', content,
+            contentEncoding: 'utf-8', mediaType: 'text/plain', sizeBytes: Buffer.byteLength(content) } });
+        });
+        await page.goto(`${base}?view=results&job-input`);
+        const section = page.getByRole('region', { name: 'AA_PFM_Input Preview', exact: true });
+        const openPanel = async () => {
+          if (!await section.isVisible()) await page.getByRole('button', { name: '우측 패널 열기', exact: true }).first().click();
+          await section.waitFor();
+        };
+        await openPanel();
+        await section.getByText('! Stored input for job-one', { exact: true }).waitFor();
+        assert.equal(await section.locator('[data-job-input-preview]').getAttribute('data-job-input-preview'), width < 768 ? 'mobile' : 'desktop');
+        assert.ok(await section.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'preview fits sidebar');
+        const code = section.locator('pre');
+        assert.ok((await code.boundingBox()).height <= (width < 768 ? height * .28 + 1 : 321), 'bounded preview height');
+        assert.ok(await code.evaluate(el => el.scrollHeight > el.clientHeight), 'long input scrolls inside preview');
+        if (width >= 768) {
+          assert.equal(await section.evaluate(el => el.parentElement.previousElementSibling.querySelector('h3').textContent), '시각화 Job', 'independent section immediately after Job selector');
+        }
+        await fit('job input'); await capture('job-input');
+        await section.getByRole('button', { name: '입력 파일 전체 화면 미리보기' }).click();
+        const dialog = page.getByRole('dialog', { name: 'AA_PFM_input.TXT 전체 미리보기', exact: true });
+        await dialog.waitFor();
+        await page.waitForTimeout(250);
+        const box = await dialog.boundingBox();
+        assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= width + 1 && box.y + box.height <= height + 1, 'full preview fits viewport');
+        assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+        await capture('job-input-expanded');
+        const closePreview = dialog.getByRole('button', { name: 'Close', exact: true });
+        const closeBox = await closePreview.boundingBox();
+        assert.ok(closeBox.y >= box.y && closeBox.y + closeBox.height <= box.y + box.height, 'close remains visible without scrolling');
+        await closePreview.click(); await dialog.waitFor({ state: 'hidden' });
+        const selectJob = async name => {
+          if (width < 768) {
+            await page.getByRole('button', { name: '우측 패널 접기', exact: true }).filter({ visible: true }).last().click();
+            await page.locator('[data-mobile-result-selector-trigger]').click();
+          } else await page.getByRole('combobox').click();
+          await page.getByRole('option', { name: new RegExp(name) }).click();
+          await openPanel();
+        };
+        await selectJob('job-two');
+        await section.getByText('! Stored input for job-two', { exact: true }).waitFor();
+        assert.ok(!(await section.innerText()).includes('! Stored input for job-one'));
+        await selectJob('missing');
+        await section.getByRole('alert').waitFor();
+        assert.equal(await section.locator('pre').count(), 0);
+        missing = false;
+        await section.getByRole('button', { name: 'Job 입력 파일 다시 불러오기' }).click();
+        await section.getByText('! Stored input for missing', { exact: true }).waitFor();
+        assert.ok(requests.every(path => /^\/api\/v1\/jobs\/[^/]+\/input$/.test(path)), 'no simulation preview or JSON payload endpoint');
+        await page.unroute('**/api/v1/**');
+      });
       await check('viewer', async () => {
         await page.goto(`${base}?view=results`);
         const canvas = page.locator('[data-vtk-rendered-timestep]'); await canvas.waitFor();

@@ -160,6 +160,8 @@
 | `components/pages/admin/useAdminSimulationEvents.ts` | 선택 Simulation event WebSocket snapshot을 Admin Query cache에 투영하고 수동·visible/focus HTTP refresh와 Job event/Result readiness 보강을 소유 |
 | `components/pages/admin/useAdminResultMaterializationRecovery.ts` | terminal Job의 Result 생성과 ordered convergence를 await 기반 backoff로 수행하고 selection 변경 시 abort하는 bounded async recovery |
 | `components/simulation/workbench/useJobLog.ts` | exact section/count/cursor REST bootstrap/recovery와 Job log WebSocket을 조합하고 최신 catch-up·과거 추가 로드, backlog drain과 오류 상태를 분리 |
+| `components/simulation/workbench/JobInputPreview.tsx` | Desktop/Mobile 실행 sidebar의 독립 Job 입력 원문 section과 코드 뷰어·전체 화면 미리보기 조립 |
+| `components/simulation/workbench/useJobInputPreview.ts` | 실제 Job 입력 파일 조회, DTO→preview 모델 변환, 요청 취소·오류·재시도 lifecycle |
 | `components/simulation/workbench/jobLogSnapshotService.ts` | count-stable 최신 후보 확인, 마지막 표시 index부터 응답 단위로 전진하는 section gap catch-up과 실패 격리된 50줄 과거 보강 |
 | `components/simulation/workbench/jobLogMemoryCache.ts` | stable `section_id`별 본문/cursor/revision, 0부터 최신 방향으로 증가하는 section index와 ready/empty snapshot 상태를 Job UUID별 탭 memory `Map`으로 보존하고 append 및 과거→최신 view model 조립 |
 | `components/simulation/workbench/workbenchPreferencesStorage.ts` | 우측 context sidebar, 우측 section과 Job log panel의 open 여부를 저장하는 versioned browser `localStorage` adapter. 좌측 Workspace overlay는 저장하지 않음 |
