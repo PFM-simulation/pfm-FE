@@ -92,6 +92,12 @@ Navigation/MobileNavigation/ScrollToTopButton/Footer의 CSS Module은 각 contro
 표시용 text 계산이 embedded image의 network request를 만들지 않게 한다. 홈 CMS 편집기는 실제
 공개 동작과 일치하도록 hero 정적 video 경로를 읽기 전용으로 안내한다.
 
+Core Capabilities는 `lib/homeCapabilities.ts`에서 CMS JSON을 화면 모델로 변환한다.
+객체·누락·중복 `id`를 React key나 Framer Motion `layoutId`로 직접 사용하지 않는다.
+유효한 문자열·숫자 ID에는 타입과 중복 순번을, 나머지에는 배열 위치를 사용한 `viewId`를 부여한다.
+카드 선택, 상세 영역의 접근성 ID, 카드·이미지의 공유 애니메이션이 모두 같은 `viewId`를 사용한다.
+이 식별자는 CMS에 저장하지 않으며, 같은 순서의 재조회에서도 안정적으로 유지된다.
+
 공개 페이지의 desktop Header(`>=1280px`)는 최대 1920px의 대칭 3열 grid를 사용한다.
 좌측 브랜드와 같은 폭을 우측에도 확보하여 Home부터 PFM Tools까지 메뉴 항목 묶음의 중심을 viewport 중앙에 맞춘다.
 언어 전환은 Navigation에서 분리해 Header의 우측 action 영역에 둔다. 좌우 내용의 폭이 달라도 메뉴 중심은 이동하지 않는다.
