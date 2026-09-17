@@ -471,6 +471,8 @@ Probe 확정 결과는 기존 좌표·field 값 아래에 상별 분율 영역�
 
 ## 14. 통합 관리자
 
+모바일 관리자 목록은 카드 대신 항목 하단 수평선으로 구분하고 14px 제목과 상태만 먼저 렌더한다. CMS 자산을 제외한 icon-only 더보기를 선택하면 원본 항목 바로 아래에 결합된 detail/action card를 열며, CMS 자산은 inline detail을 유지한다. 관리자 overview의 모바일 노드 조회·health check 새로고침은 상단 header control만 사용하고 본문 텍스트 새로고침은 표시하지 않는다. 이 표현 상태는 API DTO, URL selection, query와 mutation lifecycle을 바꾸지 않는다. Simulation·Job·Result의 선택, account approval, CMS 편집/삭제, asset 선택, feedback sheet 선택은 기존 handler를 펼친 영역의 action에 연결한다.
+
 - Actor: active admin
 - Entry point: `/cmsl20043?tab=...`
 - Preconditions: `GET /auth/me`가 active admin
@@ -494,7 +496,7 @@ Probe 확정 결과는 기존 좌표·field 값 아래에 상별 분율 영역�
 15. faculty page 저장은 원본 page/profile JSON object에 알려진 field만 반영해 편집기가 알지 못하는 field를 보존한다. 프로필 이미지는 먼저 CMS asset을 선택한 뒤 `profile_image_asset_id`로 연결하고, 제거 시 기존 asset ID와 URL field를 함께 제거한다.
 16. Member 편집은 canonical `position=Researcher` 선택지를 제공한다. Alumni 편집은 기존 `degree` 값을 보존하면서 `Research Professor`를 선택할 수 있고, 대표 사진 교체는 `image_asset_ids=[assetId]`, 제거는 `image_asset_ids=[]`로 저장한다.
 17. CMS content 목록과 수정 form의 label, loading/error/empty/success 상태는 `LanguageProvider`의 EN/KO 상태를 사용한다. 인물 입력값 자체는 언어별로 복제하지 않는다.
-18. `/cmsl20043?tab=publication-popups` 최상위 논문 팝업 탭은 1024px 이상에서만 노출되며 PDF와 HTTP(S) 링크를 입력받는다. `pdfFirstPageImage.ts`가 PDF page 1을 최대 1200×1697px JPEG로 browser-local 변환하고, `EditPopupPage`는 생성된 JPEG만 `POST /api/v1/admin/cms/assets/uploads`로 업로드한 뒤 기존 `popups.image_asset_id`, `title`, `link_url`, `is_active`를 저장한다. 선택한 PDF 원본 bytes는 CMS/API로 전송하지 않는다.
+18. `/cmsl20043?tab=publication-popups`는 Desktop과 Mobile 모두에서 PDF와 HTTP(S) 링크를 입력받는다. Mobile top-level navigation은 별도 icon button으로 열리는 modal에서 모든 `AdminTab`을 제공하되 동일 URL state와 query enable 조건을 사용한다. tab 선택 뒤에는 modal을 닫고 선택한 화면을 표시한다. `pdfFirstPageImage.ts`가 PDF page 1을 최대 1200×1697px JPEG로 browser-local 변환하고, `EditPopupPage`는 생성된 JPEG만 `POST /api/v1/admin/cms/assets/uploads`로 업로드한 뒤 기존 `popups.image_asset_id`, `title`, `link_url`, `is_active`를 저장한다. 선택한 PDF 원본 bytes는 CMS/API로 전송하지 않는다.
 
 - Validation: query의 허용 enum/page/size를 `adminUrlState.ts`가 정규화한다.
 - Empty state: 각 panel이 성공한 빈 snapshot일 때만 독립 empty state를 표시한다.

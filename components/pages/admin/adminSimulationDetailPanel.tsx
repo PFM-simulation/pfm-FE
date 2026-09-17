@@ -118,7 +118,7 @@ export function AdminSimulationDetailPanel({
           <>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h2 className="text-lg font-semibold leading-tight">
+                <h2 className="text-base font-semibold leading-tight md:text-lg">
                   {simulation.title}
                 </h2>
                 <div className="mt-1">

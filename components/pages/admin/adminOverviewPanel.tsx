@@ -31,6 +31,8 @@ export function AdminOverviewPanel({
         isRefreshing={isRefreshing}
         onRefresh={onRefresh}
         healthStatus={healthStatus}
+        mobileListDensity="compact"
+        showRefresh={false}
         title="System Node Monitoring"
         description="Monitor Lab Gateway worker node count and CPU usage."
       />

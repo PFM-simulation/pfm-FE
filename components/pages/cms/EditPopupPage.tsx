@@ -228,7 +228,7 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
   const normalizedPreviewLinkUrl = normalizeCmsPopupLinkUrl(formData.linkUrl);
 
   return (
-    <div className="hidden lg:block">
+    <div>
       <Card>
         <CardHeader>
           <CardTitle>
@@ -343,7 +343,7 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
       </Card>
 
       <Dialog open={isPreviewOpen} onOpenChange={setIsPreviewOpen}>
-        <DialogContent className="left-5 top-5 hidden max-h-[calc(100vh-2.5rem)] w-[240px] max-w-[calc(100vw-2.5rem)] translate-x-0 translate-y-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-2 overflow-hidden p-3 shadow-none lg:grid">
+        <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-md overflow-y-auto p-4 sm:max-w-lg lg:left-5 lg:top-5 lg:grid lg:max-h-[calc(100vh-2.5rem)] lg:w-[240px] lg:max-w-[calc(100vw-2.5rem)] lg:translate-x-0 lg:translate-y-0 lg:grid-rows-[auto_minmax(0,1fr)_auto] lg:gap-2 lg:overflow-hidden lg:p-3 lg:shadow-none">
           <DialogHeader className="space-y-1 pr-5">
             <DialogTitle className="text-sm leading-snug">
               {formData.title || t('admin.cms.popups.untitled')}

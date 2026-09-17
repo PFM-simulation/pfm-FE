@@ -47,7 +47,7 @@ Desktop/Mobile 모두 `autoPlay loop muted playsInline controls`로 음소거 �
 
 카드는 일반 문서 흐름에서 `50dvh` (`50vh` fallback) 간격으로 배치한다. 한 카드가 화면 중앙에
 있을 때 앞뒤 카드가 보이지 않도록 Desktop/Mobile에 같은 기준을 적용한다. 영상은 최대 1100px
-폭과 가시 높이 제한 안에서 `object-fit: contain`으로 표시한다. CMS `demo.items[].title/videoUrl`
+폭과 가시 높이 제한 안에서 `object-fit: contain`으로 표시한다. CMS `demo.items[].title/video_asset_id`
 계약은 변경하지 않는다. 스크롤 연동 안내 문구는 기본 소개 문구에서 제거한다.
 
 `tests/browser/introduction-demo.cjs`는 실제 Lenis와 로컬 MP4를 사용해 1920×1080, 1440×900,
