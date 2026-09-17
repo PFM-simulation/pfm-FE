@@ -701,11 +701,15 @@ Integrated CSV 그래프 진입점도 같은 목록/범위 계약을 사용한�
 
 [파일/정확도/반응형/검증](sidebar-download-plan.md), [API 계약](../api/integrated-data.md).
 
-## Job 호버: 마지막으로 본 PNG
+## Job 호버: 마지막으로 본 PNG와 AA Input
 
-데스크톱 300ms hover/focus 이후 `GET /jobs/{jobId}/visualization-preview` 한 번으로 DB PNG를 읽는다.
-기존 결과/필드/timestep 목록 조회와 별도 VTK viewer 생성을 제거했다. 미저장은 빈 상태이고
-Lab fallback은 없다. 호버 종료·선택·전체화면 변경·로그인 변경 시 기존처럼 닫는다. 모바일에는 호버를 만들지 않는다.
+데스크톱 300ms hover/focus 이후 `GET /jobs/{jobId}/visualization-preview`로 DB PNG를 읽는 동시에,
+Run 탭과 같은 `useJobInputPreview` 경계로 `GET /jobs/{jobId}/input`의 실제 저장
+`AA_PFM_input.TXT`를 읽는다. 두 결과는 같은 portal에서 독립적인 loading·empty·error 상태로 표시하므로
+한쪽 실패가 다른 쪽의 정상 결과를 숨기지 않는다. 기존 결과/필드/timestep 목록 조회와 별도 VTK viewer는
+생성하지 않으며 PNG 미저장은 빈 상태이고 Lab fallback은 없다. 입력 원문은 browser storage나 공유 cache에
+저장하지 않는다. 호버 종료·선택·전체화면 변경·로그인 변경 시 두 요청을 취소하고 portal을 닫는다.
+모바일에는 호버나 별도 진입점을 만들지 않는다.
 
 실제 VtkResultViewer의 성공 렌더 이후 두 animation frame으로 paint 기회를 준 뒤 화면 이미지를 캡처한다.
 숨겨진 탭·화면 밖/크기 0인 canvas·실패 렌더·prefetch는 저장 후보를 만들지 않는다. 기존 scene에서

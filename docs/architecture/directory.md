@@ -13,7 +13,7 @@
 `docs/architecture/responsive-ui.md`는 UI 구조 조사, viewport/density 정책과 검증 한계를 기록한다.
 `components/simulation/workbench/preferences/responsiveLayout.ts`는 기존 mobile query와 compact 분류를 통합한다.
 `hooks/useAnchoredPanelPosition.ts`는 가시 viewport와 anchor에 맞춘 경량 popup 위치를 계산한다.
-`components/simulation/workbench/JobVisualizationPreview.tsx`는 PC Job 행의 hover와 sidebar 밖 preview portal을 소유한다. `useJobVisualizationPreview.ts`는 Job의 DB 이미지 조회와 stale completion 차단을 소유하며 PNG img만 표시한다.
+`components/simulation/workbench/JobVisualizationPreview.tsx`는 PC Job 행의 hover와 sidebar 밖 preview portal을 소유하고, 저장된 마지막 시각화 PNG와 같은 Job의 실제 `AA_PFM_input.TXT`를 함께 표시한다. PNG는 `useJobVisualizationPreview.ts`, 입력 원문은 Run 탭과 같은 `useJobInputPreview.ts`가 각각 조회·취소·stale completion 차단을 담당한다.
 `components/simulation/viewer/VtkPlaybackDialog.module.css`는 재생 모달의 가변 controls/canvas 레이아웃을 소유한다.
 `tests/ResponsiveLayout.test.tsx`는 density/클릭 영역/legend 공간을 검증한다.
 `tests/fixtures/ResponsiveWorkbenchSurface.tsx`와 `tests/browser/responsive-workbench.cjs`는 실제 VTK·분석 Worker·작업면을 11개 viewport에서 검증한다. 인증/원격 데이터는 로컬 fixture로 대체하며 production route를 추가하지 않는다.
@@ -355,6 +355,6 @@ UI Preferences 관련 추가 모듈:
 
 - `lib/api/visualizationPreview.ts`: DB 미리보기 GET/PUT DTO와 API adapter.
 - `components/simulation/workbench/useJobVisualizationPreview.ts`: 호버 시 저장 이미지 단일 조회·취소·빈 상태.
-- `components/simulation/workbench/JobVisualizationPreview.tsx`: 데스크톱 전용 PNG 호버 표시.
+- `components/simulation/workbench/JobVisualizationPreview.tsx`: 데스크톱 전용 Job 호버 portal에서 PNG와 저장된 `AA_PFM_input.TXT`를 독립 상태로 함께 표시.
 - `components/simulation/viewer/useViewedVisualizationPreview.ts`: 실제 표시 이미지 저장, 연속 프레임 업로드 병합·인증 격리.
 - `components/simulation/viewer/viewedPreviewCapture.ts`: 표시 여부 검사와 캡처 PNG 축소.
