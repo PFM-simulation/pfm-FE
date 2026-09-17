@@ -6,6 +6,15 @@ const nextConfig: NextConfig = {
   // an explicit tracing root, Next.js treats the whole home directory as the
   // workspace and can stall while starting the local development server.
   outputFileTracingRoot: path.join(__dirname),
+  async redirects() {
+    return [
+      {
+        source: '/research/casting',
+        destination: '/research/pfm',
+        permanent: true,
+      },
+    ];
+  },
   images: {
     remotePatterns: [
       {

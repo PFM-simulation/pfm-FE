@@ -219,7 +219,7 @@
 
 ## API와 Infrastructure modules
 
-- `lib/introductionResearchLinks.ts`: Introduction CMS의 legacy `/research/casting` 링크를 공개 `/research/pfm` route로 보정한다. CMS page key는 변경하지 않는다.
+- `lib/publicResearchLinks.ts`: Home 연구 카드와 Introduction의 canvas·모바일·directory 링크가 함께 사용하는 경로 보정. legacy `/research/casting`을 `/research/pfm`으로 변환하고 query/hash를 보존한다. `next.config.ts`는 이전 주소로 직접 접근해도 308 redirect로 같은 페이지에 연결한다. CMS page key `research-casting`은 변경하지 않는다.
 
 | Path | 소유 계약 |
 | --- | --- |
