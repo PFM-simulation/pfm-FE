@@ -33,6 +33,14 @@ Desktop/Mobile 모두 50dvh로 지정한다. [영상 동작](public-motion.md#in
 
 ### 채팅 과학 그림
 
+`chatHistogram.ts`는 Worker의 기존 `원본 값 구간 | 표본 수` 분포표를 표시 전용 모델로 변환한다.
+유한한 연속 구간 1–64개와 안전한 정수 표본 수·합계를 검사하며, 일반 파라미터 표나 잘못된 표는 변환하지 않는다.
+`ChatHistogram`은 이 모델을 로컬 React SVG 막대로 표시한다. 숫자 표는 그대로 남기고 원본 필드를
+다시 집계하거나 단위·상분율을 추론하지 않는다. Raw SVG/HTML을 Markdown 입력으로 허용하는 기능이 아니다.
+일반/플로팅 채팅 및 저장된 과거 답변에서 같은 renderer를 사용하므로 새 분석 호출 없이도 차트를 표시한다.
+단일 상수값은 표시용 막대 폭임을 명시하며 0 표본 구간은 높이 0을 유지한다.
+이는 뷰어의 원본 분포 분석 결과를 시각화하는 기능이며 새 계산/이미지 API를 추가하지 않는다.
+
 `MarkdownMessage`는 일반·플로팅 채팅이 공유하는 assistant Markdown 표시 경계다.
 `chatMarkdownUrls.ts`는 이미지 `src`에만 `data:image/png;base64,`를 허용하며 base64 본문
 240,000자(디코딩 최대 180,000바이트), PNG signature·IHDR, 가로 1–1600·세로 1–1200px를 확인한다.

@@ -11,6 +11,8 @@ import 'katex/dist/katex.min.css';
 import { cn } from '@/lib/utils';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { transformChatMarkdownUrl } from './chatMarkdownUrls';
+import { histogramFromTable } from './chatHistogram';
+import { ChatHistogram } from './ChatHistogram';
 
 interface MarkdownMessageProps {
   content: string;
@@ -101,9 +103,11 @@ const markdownComponents: Components = {
     );
   },
   table: ({ node, children, ...props }) => {
-    void node;
-
-    return <ChatMarkdownTable {...props}>{children}</ChatMarkdownTable>;
+    const histogram = histogramFromTable(node);
+    return <>
+      {histogram && <ChatHistogram data={histogram} />}
+      <ChatMarkdownTable {...props}>{children}</ChatMarkdownTable>
+    </>;
   },
 };
 

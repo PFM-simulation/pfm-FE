@@ -133,6 +133,8 @@
 
 ## Hooks와 상태 저장소
 
+`components/simulation/sessions/chatHistogram.ts`는 기존 결과 분포표의 구간·표본 수 검증 및 표시 모델 변환을,
+`components/simulation/sessions/ChatHistogram.tsx`는 반응형 SVG 히스토그램 표시를 담당한다.
 `components/simulation/sessions/chatMarkdownUrls.ts`는 공유 채팅 Markdown의 제한된 PNG data URL과
 기본 링크 scheme 정책을 소유하는 순수 표시 helper다. 외부 호출이나 영속 상태를 만들지 않는다.
 
