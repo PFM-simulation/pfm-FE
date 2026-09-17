@@ -477,7 +477,7 @@ export function ExperimentDashboardPage({ user }: { user: AuthUser }) {
               </div>
               <div className="flex flex-wrap justify-end gap-2">
                 <Button variant="outline" onClick={() => router.push(`/cmsl20043?tab=simulations&simulationId=${encodeURIComponent(selectedRow.summary.simulationId)}`)}>운영 상세 <ExternalLink className="h-4 w-4" /></Button>
-                <Button disabled={!selectedRow.latestJob} onClick={() => router.push(`/simulation2/feedback-sheet${selectedRow.latestJob ? `?jobId=${encodeURIComponent(selectedRow.latestJob.jobId)}` : ''}`)}><FileSpreadsheet className="h-4 w-4" /> 실험 기록 작성</Button>
+                <Button onClick={() => router.push('/simulation2/feedback-sheet')}><FileSpreadsheet className="h-4 w-4" /> 연구자 게시판</Button>
               </div>
             </>
           )}

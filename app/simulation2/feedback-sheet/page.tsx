@@ -1,22 +1,17 @@
 'use client';
 
 import { Suspense } from 'react';
-import { useSearchParams } from 'next/navigation';
 
-import { FeedbackSheetPage } from '@/components/pages/simulation/feedback/FeedbackSheetPage';
+import { FeedbackBoardPage } from '@/components/pages/simulation/feedback/FeedbackBoardPage';
 import { PfmAuthFallback, ProtectedPfmRoute } from '@/components/pages/simulation/simulation2/pfmAuthGate';
 
 function FeedbackSheetInner() {
-  const params = useSearchParams();
-  const jobId = params.get('jobId');
 
   return (
     <ProtectedPfmRoute>
       {(user) => (
-        <FeedbackSheetPage
+        <FeedbackBoardPage
           user={user}
-          initialJobId={jobId}
-          mode="experimenter"
         />
       )}
     </ProtectedPfmRoute>

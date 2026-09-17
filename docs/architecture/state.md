@@ -184,7 +184,7 @@ Terminal status를 관찰한 뒤 늦게 도착한 non-terminal snapshot은 무�
 | --- | --- | --- |
 | 전기화학 전위 분석 상태 | `queued`, `running`, `completed`, `failed` | `dohyen` wire contract를 사용하는 파생 결과 lifecycle |
 | Feedback role | `admin`, `kmu_cmsl` | form 관리/row 작성 가능 role |
-| Feedback column type | `text`, `number`, `boolean`, `datetime`, `json` | 표시/해석 metadata; cell은 문자열 저장 |
+| Feedback column type | `text`, `number`, `boolean`, `datetime`, `json`, `file` | 일반 타입은 표시 metadata, file은 UUID 배열 문자열; cell은 문자열 저장 |
 
 ### UI/Local enum
 
@@ -401,9 +401,9 @@ Result Job input preview는 실제 Lab `AA_PFM_input.TXT` 원문을 현재 선�
 - 자동 진행은 현재 timestep의 vtk.js canvas 렌더 완료 callback과 다음 frame의 preload 완료를 모두 확인한 뒤 배속별 timer를 시작한다. 다음 frame이 준비되지 않았으면 마지막 정상 frame을 유지하고 `buffering`으로 기다리며 frame을 건너뛰지 않는다.
 - 개별 prefetch 실패는 이후 frame 준비를 계속하며, 실제 frame load가 실패하면 재생을 멈추고 해당 frame의 명시적 재시도를 제공한다.
 
-### Feedback edit snapshot
+### Research feedback board state
 
-Query 함수는 form/column/row GET만 수행한다. Default column 생성은 명시적인 새 form 생성 흐름에만 속한다. Dirty form/column/row는 편집 시작 snapshot을 baseline으로 유지하고, write 직전 fresh GET이 baseline과 다르면 mutation을 차단한다. 성공 mutation response와 delete tombstone은 exact query cache에 즉시 반영한다. Backend 계약에 version/ETag 기반 조건부 write가 없으므로 preflight GET 이후 mutation 전까지의 경쟁은 frontend만으로 원자적으로 차단할 수 없다.
+`useFeedbackBoard`는 계정 ID/role별 query key와 게시판·게시글·댓글 페이지, 선택과 pending/error를 소유한다. Query refetch는 GET만 수행한다. draft는 편집 modal에 머물고 새 질문을 자동 생성하지 않는다. `useFeedbackEditor`는 schema/row 변경을 저장 직전 확인하여 초안을 덮어쓰지 않고 오류를 표시한다. 수정·삭제 후 관련 query를 invalidate한다. 미연결 upload UUID는 `useFeedbackAttachmentDraft`가 소유하고 등록 성공 시 정리 대상에서 제외하며 명시적 취소 시 DELETE한다. Blob URL은 비영속이고 인증 변경·unmount에서 제거한다. 상세 범위와 서버 권한 한계는 [게시판 명세](research-feedback-board.md)를 따른다.
 
 ### Query-backed Admin/Experiment state
 

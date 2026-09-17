@@ -463,30 +463,9 @@ Probe 확정 결과는 기존 좌표·field 값 아래에 상별 분율 영역�
 
 확인된 HTTP 대체 계약이 없는 server animation, composite와 export는 Admin에서도 지원하지 않는다. Result 원본 파일 다운로드도 제공하지 않으며 browser viewer의 PNG/CSV 기능만 유지한다.
 
-## 13. Feedback sheet
+## 13. 연구자 피드백 게시판
 
-- Actor: 읽기는 인증 사용자, 관리는 `admin|kmu_cmsl`
-- Entry point: `/simulation2/feedback-sheet` 또는 admin tab
-- Preconditions: protected route, mutation은 권한 role
-
-### Steps
-
-1. form 목록을 pagination 끝까지 순회해 선택 목록을 만든다. Query 함수는 GET만 수행하며 retry/focus refetch에서 form이나 기본 column을 생성하지 않는다. 최초 `total`을 고정하고 각 응답의 requested page/size, exact item 수와 unique `formId`/`rowId`를 검증한다. 50-page 안전 한도 또는 metadata/ID 검증을 통과하지 못하면 부분 목록을 성공 data로 반환하지 않고 status `502`, `retryable=false`인 `FEEDBACK_PAGINATION_INCOMPLETE`로 실패한다.
-2. 선택 form의 column과 row를 조회한다. 기본 column seed는 사용자가 새 form을 명시적으로 만든 직후에만, 이미 존재하는 정규화 이름을 제외하고 실행한다.
-3. 필요하면 `jobId`, `authorUserId` filter를 적용한다.
-4. manager는 form/column을 생성·수정·soft delete한다.
-5. 허용 role은 Job ID와 `columnId -> string` values로 row를 생성한다.
-6. row 수정/삭제는 backend의 작성자 규칙을 따른다.
-7. `initialJobId`가 바뀌거나 다른 sheet/action으로 전환할 때 form, 기존/신규 column, dirty row/new-row 초안을 모두 save/discard/cancel guard에 포함한다. 결정 전에는 query key와 mutation body를 기존 active Job과 source form에 고정하고, Job 전환 완료 시 가장 최근 요청 Job을 적용한다. 사용자가 Job 전환을 보류하면 현재 active Job과 요청 Job을 함께 표시하고 명시적인 재개 action을 제공하며, 부모 요청이 원래 Job으로 돌아오면 stale dialog를 닫고 초안을 유지한다.
-8. dirty row의 server `updatedAt`/values 변경, server 삭제, column schema 및 form/column snapshot 변경은 초안을 덮지 않고 conflict로 표시한다. 사용자가 server snapshot 적용, local 초안 유지 또는 삭제 row를 새 응답으로 복구하는 동작을 명시적으로 선택하기 전에는 관련 저장을 차단한다. 신규 column 초안은 form identity에 귀속해 form 전환 시 다른 form으로 운반하지 않는다.
-9. focus refetch에서 현재 form이 목록에서 사라지면 dirty 초안과 source form ID를 tombstone처럼 유지하고 모든 write를 차단한다. Clean form만 다음 form으로 자동 보정하며, dirty form은 사용자가 삭제 사실을 확인하고 초안을 명시적으로 버린 뒤에만 fallback form으로 이동한다.
-10. form/column write 직전에는 form과 column의 fresh snapshot을, row update/delete 직전에는 해당 Job의 fresh row 목록을 읽어 편집 baseline과 비교한다. 불일치하면 write를 보내지 않고 conflict로 전환한다. Mutation 응답은 exact cache에 즉시 반영하고 column delete는 tombstone을 먼저 게시한 뒤 canonical GET으로 확인한다. API 계약에 version/ETag 조건부 쓰기가 없으므로 이 검사는 best-effort이며 GET과 mutation 사이의 동시 변경을 완전히 막으려면 backend CAS 계약이 필요하다.
-
-- Validation: required column, 존재하는 column ID, column data type, pagination 최대 100/page, 전체 순회의 stable total과 unique resource ID.
-- Empty state: form/row 없음, 선택 Job 없음.
-- Error state: 400 validation, 403 role/owner, 404 soft-deleted resource.
-- Retry/recovery: 목록/선택 sheet 재조회. `FEEDBACK_PAGINATION_INCOMPLETE`는 50-page client safety cap 전체를 자동으로 반복 순회하지 않고 화면의 명시적 새로고침만 복구 경로로 사용한다. Dirty row 충돌은 row별 server 적용/local 유지로, 삭제 충돌은 새 row 복구 또는 local 폐기로 해결한다.
-- Side effects: PFM API DB의 soft delete/update.
+기존 시트 화면은 게시판·게시글·공용 댓글 UI로 교체한다. 기능 전체는 `kmu_cmsl|admin`으로 제한하고 게시판별 역할도 두 역할 안에서 설정한다. 관리자가 게시판과 입력 항목을 명시적으로 만들며 기본 질문이나 Job 연결을 자동 생성하지 않는다. 상세한 흐름, 파일 정리, 권한 경계와 검증은 [연구자 피드백 게시판](research-feedback-board.md)을 따른다.
 
 ### Experiment dashboard enrichment
 

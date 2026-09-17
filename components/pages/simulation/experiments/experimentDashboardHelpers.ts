@@ -67,14 +67,18 @@ export function buildAnnotationByJobId(
 
   formRows.forEach(({ form, rows }) => {
     rows.forEach(row => {
-      const current = annotations.get(row.jobId) ?? EMPTY_EXPERIMENT_ANNOTATION;
+      // Backend migrates historical Job IDs to an ordinary optional text column.
+      const jobColumn = form.columns.find(column => /^jobId(?: \(legacy \d+\))?$/.test(column.name));
+      const jobId = jobColumn ? row.values[jobColumn.columnId]?.trim() : '';
+      if (!jobId) return;
+      const current = annotations.get(jobId) ?? EMPTY_EXPERIMENT_ANNOTATION;
       const next = Object.fromEntries(
         (Object.keys(ANNOTATION_PATTERNS) as Array<keyof ExperimentAnnotation>).map(key => {
           const value = valueForColumnNames(form, row, ANNOTATION_PATTERNS[key]);
           return [key, [current[key], value].filter(Boolean).join(' · ')];
         }),
       ) as unknown as ExperimentAnnotation;
-      annotations.set(row.jobId, next);
+      annotations.set(jobId, next);
     });
   });
 

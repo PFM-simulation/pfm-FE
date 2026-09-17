@@ -1011,12 +1011,56 @@ Introduction의 연구 링크는 `lib/introductionResearchLinks.ts`가 legacy `/
 
 ### Feedback 전체 목록 수집 adapter
 
+연구자 게시판 화면은 form/row/comment를 20개씩 페이지 조회한다. 아래 전체 수집 adapter는 실험 dashboard 보강과 수정 전 row snapshot 확인에 사용한다. 기존 Job 전용 필터와 top-level `jobId`는 제거했다.
+
 `lib/api/feedbackForms.ts`의 전체 form/row collector는 각 응답을 런타임에서 검증한 완전한 snapshot만 게시한다.
 
 - 최초 응답의 `total`을 고정하고 모든 page의 requested `page`/`size`, 동일 `total`, exact item 수를 검증한다.
 - Form은 non-empty unique `formId`, row는 non-empty unique `rowId`가 있어야 한다.
 - Page size 100, 최대 50 page를 넘거나 metadata/ID가 불일치하면 부분 배열을 버리고 `FEEDBACK_PAGINATION_INCOMPLETE`, status `502`, `details.retryable=false`로 실패한다.
 - 이 오류 뒤에는 `lib/queryPolicies.ts`가 cached error code를 확인해 window focus, network reconnect와 route remount의 자동 재순회를 막으며 화면의 명시적 새로고침만 새 순회를 시작한다. Network/5xx 등 다른 오류의 정상 remount 복구는 유지한다.
+
+### 연구자 게시판의 외부 API 소비 계약
+
+`lib/api/feedbackForms.ts`와 `lib/api/feedbackDiscussion.ts`가 [외부 명세의 피드백 form·댓글·파일 계약](../../.codex/ref_docs/specification.md#피드백-파일-사용-흐름)을 소비한다. Next.js에 새 backend endpoint를 만들지 않는다. 모든 요청은 공통 인증·refresh·오류 처리를 사용한다. frontend 화면 전체의 `kmu_cmsl|admin` 제한과 upstream의 더 넓은 허용 범위는 [게시판 권한 경계](../architecture/research-feedback-board.md#범위와-접근)에서 구분한다.
+
+#### 기존 form/column/row 변경
+
+- Form 응답의 `allowedRoles: ('USER'|'ADMIN'|'KMU_CMSL')[]`는 필수다. 생성/수정 body에서는 선택이며 생략 시 생성은 세 역할 전체, 수정은 유지다. null·빈 목록·중복·본인 역할 제외는 허용하지 않는다. 새 FE는 `ADMIN|KMU_CMSL`만 선택한다.
+- Column `dataType`에 `file`을 추가한다. Row body는 `{values: Record<string,string>}`만 사용하며 최소 한 항목이 필요하다. `jobId` body는 422이고 query 필터로도 사용하지 않는다. 일반 값은 원문 문자열이고 파일 값은 같은 form에 본인이 업로드한 UUID 배열의 JSON 문자열이다. 선택 파일은 `[]`/빈 문자열로 해제하며 필수 파일은 최소 한 개다.
+- 게시판에 접근할 수 없으면 form/row/column/comment/file API가 공통으로 404를 반환한다. Row 수정/삭제는 작성자만 가능하다. API 명세의 version/ETag 조건부 write는 없으며 FE의 preflight GET은 원자적 CAS가 아니다.
+
+#### 공용 댓글
+
+모든 path의 `formId`, `commentId`는 필수 string UUID다. 댓글은 row가 아닌 form에 연결되며 모든 응답 필드는 non-null이다.
+
+| Method / path | Query / body | 성공 |
+| --- | --- | --- |
+| GET `/api/v1/feedback-forms/{formId}/comments` | `page?: integer=1` (최소 1), `size?: integer=20` (1~100) | 200 `{items: FeedbackComment[], page:number, size:number, total:number}` |
+| POST `/api/v1/feedback-forms/{formId}/comments` | `{content:string, attachmentIds?:string[]=[]}` | 201 `FeedbackComment` |
+| PATCH `/api/v1/feedback-forms/{formId}/comments/{commentId}` | `{content:string, attachmentIds?:string[]}` | 200 `FeedbackComment` |
+| DELETE `/api/v1/feedback-forms/{formId}/comments/{commentId}` | 없음 | 200 `{formId:string, commentId:string, deleted:true}` |
+
+`FeedbackComment`의 필수 필드는 `commentId`, `formId`, `authorUserId`, `content`, `createdAt`, `updatedAt` (모두 string)와 `attachmentIds:string[]`다. 시각은 backend datetime 문자열이다. `content`는 trim 후 1~5000자 일반 텍스트이며 HTML로 실행하지 않는다. 첨부는 최대 10개, 중복 UUID 불가. PATCH 첨부 생략은 유지, `[]`는 해제다. 목록은 생성 시각 오름차순이며 pagination으로 후속 댓글을 읽는다.
+
+인증 실패 401, 작성자 아닌 수정/삭제와 이메일 정책 위반 403, form/comment 없음·다른 form·권한 없음 404, body/page/size 검증 422, 이관 실패 503 `FEEDBACK_MIGRATION_UNAVAILABLE`를 표시한다. 공통 오류 `{error:{code:string,message:string,details:object}}`와 FastAPI `detail` 검증 오류는 공통 adapter가 처리한다.
+
+#### 첨부파일
+
+모든 path의 `formId`, `attachmentId`는 필수 string UUID다. query는 없다.
+
+| Method / path | Body | 성공 |
+| --- | --- | --- |
+| POST `/api/v1/feedback-forms/{formId}/files` | multipart `file:binary` 필수, 단일 파일 | 201 `FeedbackAttachment` |
+| GET `/api/v1/feedback-forms/{formId}/files/{attachmentId}` | 없음 | 200 `FeedbackAttachment` |
+| GET `/api/v1/feedback-forms/{formId}/files/{attachmentId}/content` | 없음 | 200 원본 bytes |
+| DELETE `/api/v1/feedback-forms/{formId}/files/{attachmentId}` | 없음 | 200 `{formId:string,attachmentId:string,deleted:true}` |
+
+`FeedbackAttachment` 필수/non-null 필드는 `attachmentId`, `formId`, `uploaderUserId`, `fileName`, `contentType`, `createdAt`, `contentPath` (string) 및 `sizeBytes:integer`다. 파일은 1바이트~10MiB이며 타입 제한은 없다. 파일명은 서버가 경로·제어 문자를 제거한 1~255자다. MIME은 파일명에서 추론한 표시용 값이다. 업로드만으로 row/comment에 연결되지 않는다. 연결된 파일은 form 열람자가, 미연결 파일은 업로더만 읽는다. 삭제는 업로더만 가능하고 활성 참조가 없어야 한다.
+
+원본은 `Content-Disposition: attachment`, `nosniff`, `Cache-Control: private, no-store`, CSP `sandbox`를 사용한다. FE는 metadata의 임의 URL을 따르지 않고 UUID로 인증 경로를 조립한다. 안전한 raster 이미지의 미리보기와 다운로드 모두 같은 인증 binary adapter를 통과한다.
+
+실패: 빈 파일 400 `EMPTY_FILE`, 잘못된 이름 400 `INVALID_FILE_NAME`, 연결 UUID 400 `INVALID_ATTACHMENT_IDS|INVALID_ATTACHMENT`, 필수 누락 400 `VALIDATION_ERROR`, 인증 401, 업로더/이메일 403, 접근 불가·삭제·다른 form 404, 활성 참조 409 `ATTACHMENT_IN_USE`, file 타입 전환 409 `COLUMN_TYPE_CONFLICT`, 크기 초과 413 `FILE_TOO_LARGE`, multipart 검증 422, 이관 실패 503. 실패한 작성은 초안을 유지하며 미연결 업로드 취소는 DELETE를 호출한다.
 
 ### EmailJS contact client
 
