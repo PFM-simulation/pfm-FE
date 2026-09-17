@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getHistoricalJobInputFile } from '@/lib/api/jobs';
 import { subscribeAuthSessionChanged } from '@/lib/authSessionEvents';
+import { saveBlobDownload } from '@/components/pages/simulation/simulation2/workflowHelpers';
 
 interface JobInputPreviewFile {
   title: string;
@@ -19,6 +20,7 @@ interface JobInputPreviewState {
 
 export interface JobInputPreviewModel extends JobInputPreviewState {
   retry: () => void;
+  download: () => void;
 }
 
 /** Reads only the selected Job's stored solver file; selection changes cancel and discard old reads. */
@@ -51,9 +53,16 @@ export function useJobInputPreview(jobId: string | null): JobInputPreviewModel {
     return () => { controller.abort(); unsubscribe(); };
   }, [jobId, revision]);
 
+  const download = useCallback(() => {
+    if (!jobId || state.jobId !== jobId || state.status !== 'ready' || !state.file) return;
+    // Preserve the stored UTF-8 text, including empty files and original line endings.
+    saveBlobDownload(new Blob([state.file.content], { type: 'text/plain;charset=utf-8' }), state.file.filename);
+  }, [jobId, state]);
+
   // The effect runs after render: mask the previous file during that intervening render too.
   return {
     ...(state.jobId === jobId ? state : { jobId, status: jobId ? 'loading' as const : 'idle' as const, file: null, error: null }),
     retry,
+    download,
   };
 }
