@@ -457,14 +457,30 @@ export function getHistoricalJobInputPayload(
   );
 }
 
-export function getHistoricalJobInputFile(
+export async function getHistoricalJobInputFile(
   jobId: string,
   requestOptions?: JobReadRequestOptions,
 ): Promise<HistoricalJobInputFile> {
   const path = `/api/v1/jobs/${encodePathSegment(jobId)}/input`;
-  return requestOptions
-    ? apiRequest<HistoricalJobInputFile>(path, requestOptions)
-    : apiRequest<HistoricalJobInputFile>(path);
+  const payload = await apiRequest<unknown>(path, { cache: 'no-store', ...requestOptions });
+  // Never display a submission snapshot or another Job's file as solver input.
+  if (
+    !isRecord(payload)
+    || payload.jobId !== jobId
+    || typeof payload.title !== 'string'
+    || !(payload.description === null || typeof payload.description === 'string')
+    || typeof payload.filename !== 'string'
+    || typeof payload.content !== 'string'
+    || payload.contentEncoding !== 'utf-8'
+    || payload.mediaType !== 'text/plain'
+    || !isNonNegativeSafeInteger(payload.sizeBytes)
+  ) {
+    throw new ApiError(502, { error: {
+      code: 'INVALID_HISTORICAL_INPUT_RESPONSE',
+      message: 'The Job input file response does not match the requested Job or file contract.',
+    } });
+  }
+  return payload as unknown as HistoricalJobInputFile;
 }
 
 export function listSimulationJobs(

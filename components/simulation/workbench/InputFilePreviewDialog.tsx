@@ -53,15 +53,15 @@ export function InputFilePreviewDialog({
         </Button>
       </DialogTrigger>
 
-      <DialogContent className="grid h-[calc(100dvh-1rem)] w-[calc(100%_-_1rem)] max-w-none grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden rounded-[var(--pfm-radius-panel,0.75rem)] border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-0 text-[var(--pfm-text,#132238)] sm:h-[92dvh] sm:w-[92vw] sm:rounded-[var(--pfm-radius-panel,0.75rem)] [&>button]:right-3 [&>button]:top-3 [&>button]:flex [&>button]:h-11 [&>button]:w-11 [&>button]:items-center [&>button]:justify-center">
-        <DialogHeader className="border-b border-[var(--pfm-border,#d9e2ec)] px-5 py-4 pr-16 text-left">
+      <DialogContent data-ui-dialog-layout="fullscreen" className="grid h-[calc(100dvh-1rem)] w-[calc(100%_-_1rem)] max-w-none grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden rounded-[var(--pfm-radius-panel,0.75rem)] border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-0 text-[var(--pfm-text,#132238)] sm:h-[92dvh] sm:w-[92vw] sm:rounded-[var(--pfm-radius-panel,0.75rem)] [&>button]:right-3 [&>button]:top-3 [&>button]:flex [&>button]:h-11 [&>button]:w-11 [&>button]:items-center [&>button]:justify-center">
+        <DialogHeader className="min-w-0 border-b border-[var(--pfm-border,#d9e2ec)] px-5 py-4 pr-16 text-left">
           <div className="flex min-w-0 items-center justify-between gap-3">
             <DialogTitle className="flex min-w-0 items-center gap-2 text-base text-[var(--pfm-text,#132238)]">
               <FileText
                 className="h-4 w-4 shrink-0 text-[var(--pfm-primary,#07539a)]"
                 aria-hidden="true"
               />
-              {t('simulation2.inputPreview.fullScreenTitle')}
+              <span className="min-w-0 [overflow-wrap:anywhere]">{t('simulation2.inputPreview.fullScreenTitle')}</span>
             </DialogTitle>
             <InputFileCopyButton
               content={inputFileContent}
@@ -73,7 +73,7 @@ export function InputFilePreviewDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="min-h-0 overflow-hidden bg-[var(--pfm-surface,#fff)] p-3 sm:p-4">
+        <div className="min-h-0 min-w-0 overflow-hidden bg-[var(--pfm-surface,#fff)] p-3 sm:p-4">
           <InputFileCodeViewer
             content={inputFileContent ?? ''}
             ariaLabel={t('simulation2.inputPreview.contentLabel')}

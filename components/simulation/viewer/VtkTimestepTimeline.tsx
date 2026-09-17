@@ -170,17 +170,19 @@ export function VtkTimestepTimeline({
   timesteps: number[];
   onTimestepChange: (timestep: number) => void;
 }) {
+  // A lone result uses a presentation-only 0..1 range, independent of its real labels.
+  const isSingleTimestep = timesteps.length === 1;
   const currentTimestepIndex = Math.max(0, timesteps.indexOf(currentTimestep ?? timesteps[0]));
-  const timestepCoordinateMax = Math.max(1, timesteps[timesteps.length - 1] ?? 0);
+  const timestepCoordinateMax = isSingleTimestep ? 1 : Math.max(1, timesteps[timesteps.length - 1] ?? 0);
   const timestepCoordinateStep = timesteps.length <= 1
     ? 1
     : timestepCoordinateMax / (timesteps.length - 1);
-  const currentTimestepCoordinate = currentTimestepIndex * timestepCoordinateStep;
+  const currentTimestepCoordinate = isSingleTimestep ? 1 : currentTimestepIndex * timestepCoordinateStep;
   const timestepMarks = useMemo(() => (
     timesteps.length <= 1
-      ? [0]
+      ? [isSingleTimestep ? 1 : 0]
       : timesteps.map((_, index) => index / (timesteps.length - 1))
-  ), [timesteps]);
+  ), [timesteps, isSingleTimestep]);
   const physicalTimeEntriesByTime = useMemo(() => (
     [...physicalTimeEntries].sort((left, right) => (
       left.physicalTime - right.physicalTime || left.timestep - right.timestep
@@ -237,6 +239,7 @@ export function VtkTimestepTimeline({
         value={currentTimestepCoordinate}
         valueText={String(currentTimestep ?? timesteps[0] ?? 0)}
         onValueChange={coordinate => {
+          if (isSingleTimestep) return;
           const index = timesteps.length <= 1
             ? 0
             : Math.round((coordinate / timestepCoordinateMax) * (timesteps.length - 1));
@@ -253,16 +256,17 @@ export function VtkTimestepTimeline({
       </span>
       <TimelineSlider
         ariaLabel={physicalTimeLabel}
-        disabled={!hasPhysicalTimeRange || currentPhysicalTimeEntry === null}
-        marks={physicalTimeStatus === 'ready' ? physicalTimeMarks : []}
-        min={physicalTimeRange?.min ?? 0}
-        max={hasPhysicalTimeRange ? physicalTimeRange.max : 1}
-        step={hasPhysicalTimeRange
+        disabled={isSingleTimestep || !hasPhysicalTimeRange || currentPhysicalTimeEntry === null}
+        marks={isSingleTimestep ? timestepMarks : physicalTimeStatus === 'ready' ? physicalTimeMarks : []}
+        min={isSingleTimestep ? 0 : physicalTimeRange?.min ?? 0}
+        max={!isSingleTimestep && hasPhysicalTimeRange ? physicalTimeRange.max : 1}
+        step={!isSingleTimestep && hasPhysicalTimeRange
           ? Math.max(Number.EPSILON, (physicalTimeRange.max - physicalTimeRange.min) / 10_000)
           : 1}
-        value={physicalTimeValue}
+        value={isSingleTimestep ? 1 : physicalTimeValue}
         valueText={physicalTimeValueLabel}
         onValueChange={physicalTime => {
+          if (isSingleTimestep) return;
           const entry = findNearestPhysicalEntry(physicalTimeEntriesByTime, physicalTime);
           if (entry) onTimestepChange(entry.timestep);
         }}

@@ -619,14 +619,17 @@ UTF-8 `AA_PFM_input.TXT` 원문을 읽는다. 전체 upstream field/status/error
   `contentEncoding="utf-8"`, `mediaType="text/plain"`, `sizeBytes`를 가진다.
 - 이 원문은 Job detail의 `inputFile`과 의미가 다르다. Job detail의 필드는 제출 당시
   `lab-simulation-request.json` outbound snapshot이므로 Result 실행 파라미터 UI에 사용하지 않는다.
-- Result Overview는 선택 Result의 `jobId`만 adapter에 전달한다. Lab 사용자 ID나 Lab Job ID,
+- 실행 탭의 독립 `AA_PFM_Input Preview` section은 Job selector의 `selectedJobId`만 adapter에 전달한다. Result가 없어도 조회한다. Lab 사용자 ID나 Lab Job ID,
   내부 경로를 browser에서 조립하거나 전송하지 않는다.
-- `useResultJobInputPreview`는 API DTO를 읽기 전용 preview view model로 축소하고, 선택 Job이
-  바뀌면 이전 request를 abort한다. 응답 `jobId`와 현재 대상이 다르면 stale 응답을 폐기한다.
+- `useJobInputPreview`는 API DTO를 읽기 전용 preview view model로 축소하고, 선택 Job이
+  바뀌거나 unmount되면 이전 request를 abort한다. Abort를 무시하고 늦게 끝난 요청도 폐기한다.
+- Adapter는 응답 Job ID, 필수 원문/metadata 타입, UTF-8/plain-text 계약을 검사하며 불일치는
+  `502 INVALID_HISTORICAL_INPUT_RESPONSE`로 처리한다. 브라우저 HTTP cache는 `no-store`이며,
+  이 section의 조회 timeout은 45초다. 입력 생성·JSON payload endpoint로 대체하지 않는다.
 - 원문은 inline 자동 줄바꿈과 전체 화면 modal에서만 표시하고 다운로드, 로그,
   Zustand 또는 browser storage에 저장하지 않는다.
 - `401`, `403`, `404`, `409`, `502`, `503`과 upstream error envelope는 공통
-  `ApiError`로 정규화하며 Result 상세 본문과 독립된 오류 및 수동 재시도를 제공한다.
+  `ApiError`로 정규화하며 sidebar에서 독립된 오류 및 수동 재시도를 제공한다.
 
 ### Lab parameter dictionary와 수동 parameter adapter
 
