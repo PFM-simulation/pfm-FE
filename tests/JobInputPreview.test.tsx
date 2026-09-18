@@ -5,6 +5,7 @@ import { useJobInputPreview } from '@/components/simulation/workbench/useJobInpu
 import { getHistoricalJobInputFile } from '@/lib/api/jobs';
 import { ApiError, apiRequest } from '@/lib/apiClient';
 import { notifyAuthSessionChanged } from '@/lib/authSessionEvents';
+import { observeJobInputReadiness } from '@/components/simulation/workbench/jobInputPreviewRequest';
 import { saveBlobDownload } from '@/components/pages/simulation/simulation2/workflowHelpers';
 
 vi.mock('@/components/pages/simulation/simulation2/workflowHelpers', () => ({ saveBlobDownload: vi.fn() }));
@@ -20,6 +21,8 @@ function file(jobId = 'job-one', content = '! 원본 주석\r\n  COOLRATE=-20.0D
 
 beforeEach(() => {
   vi.clearAllMocks();
+  notifyAuthSessionChanged();
+  observeJobInputReadiness(['job-one', 'job-two'].map(jobId => ({ jobId, simulationId: 'simulation', labJobId: 'lab-' + jobId, status: 'submitted' })));
   localStorage.clear();
   vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })));
   vi.mocked(apiRequest).mockResolvedValue(file());
@@ -52,7 +55,7 @@ describe('selected Job solver input preview', () => {
     await waitFor(() => expect(result.current.status).toBe('ready'));
     expect(result.current.file?.content).toBe(file().content);
     expect(apiRequest).toHaveBeenCalledExactlyOnceWith('/api/v1/jobs/job-one/input', {
-      cache: 'no-store', signal: expect.any(AbortSignal), timeoutMs: 45_000,
+      cache: 'no-store', signal: expect.any(AbortSignal), timeoutMs: expect.any(Number),
     });
   });
 
@@ -74,7 +77,7 @@ describe('selected Job solver input preview', () => {
     expect(vi.mocked(apiRequest).mock.calls[1][1]?.signal?.aborted).toBe(true);
   });
 
-  it.each([404, 409, 403, 503])('shows HTTP %s failure without substituting JSON, and retries the same Job', async status => {
+  it.each([404, 409, 503])('shows HTTP %s failure without substituting JSON, and retries the same Job', async status => {
     vi.mocked(apiRequest).mockRejectedValueOnce(new ApiError(status, { error: { code: 'HISTORICAL_INPUT_NOT_FOUND', message: 'Input unavailable' } }));
     const view = render(<JobInputPreview jobId="job-one" />);
     await screen.findByRole('alert');

@@ -1,5 +1,7 @@
 'use client';
 
+import { ContextPanelActive } from '../ContextPanel';
+
 import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from 'react';
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -1709,7 +1711,11 @@ export function PfmWorkbenchLayout({
                   <ChevronsRight className={styles.contextToggleIcon} />
                 </Button>
               </div>
-              <div className={styles.panelBody}>{contextPanel}</div>
+              <div className={styles.panelBody}>
+                <ContextPanelActive.Provider value={isContextPanelOpen}>
+                  {contextPanel}
+                </ContextPanelActive.Provider>
+              </div>
             </aside>
           </div>
         </div>

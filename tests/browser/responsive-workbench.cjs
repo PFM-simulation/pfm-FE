@@ -185,6 +185,8 @@ const assert = require('node:assert/strict');
         await page.route('**/api/v1/**', route => {
           const path = new URL(route.request().url()).pathname;
           requests.push(path);
+          const detail = path.match(/^\/api\/v1\/jobs\/([^/]+)$/);
+          if (detail) return route.fulfill({ json: { jobId: detail[1], simulationId: 'simulation', labJobId: 'lab-' + detail[1], status: 'submitted' } });
           const match = path.match(/^\/api\/v1\/jobs\/([^/]+)\/input$/);
           if (!match) return route.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND', message: 'Unexpected test request' } } });
           const jobId = match[1];
@@ -251,7 +253,7 @@ const assert = require('node:assert/strict');
         missing = false;
         await section.getByRole('button', { name: 'Job 입력 파일 다시 불러오기' }).click();
         await section.getByText('! Stored input for missing', { exact: true }).waitFor();
-        assert.ok(requests.every(path => /^\/api\/v1\/jobs\/[^/]+\/input$/.test(path)), 'no simulation preview or JSON payload endpoint');
+        assert.ok(requests.every(path => /^\/api\/v1\/jobs\/[^/]+(?:\/input)?$/.test(path)), 'only readiness detail and stored input endpoints');
         await page.unroute('**/api/v1/**');
       });
       await check('job-hover', async () => {

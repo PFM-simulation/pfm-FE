@@ -1,5 +1,8 @@
 'use client';
 
+import { getAuthSessionEpoch } from '@/lib/authSessionEvents';
+import { observeJobInputReadiness } from '@/components/simulation/workbench/jobInputPreviewRequest';
+
 import {
   useCallback,
   useEffect,
@@ -674,6 +677,7 @@ export function useSimulationJobResults({
     const targetSimulationId = simulationId;
     const selectionGeneration = selectionRef.current.generation;
     const knownResultReadyJobIds = knownResultReadyJobIdsRef.current.ids;
+    const inputReadinessEpoch = getAuthSessionEpoch();
     const subscription = subscribeSimulationEvents(targetSimulationId, {
       onEvent: event => {
         if (
@@ -690,6 +694,7 @@ export function useSimulationJobResults({
           return;
         }
         if (event.type !== 'snapshot' && event.type !== 'updated') return;
+        observeJobInputReadiness(event.data.jobs, inputReadinessEpoch);
 
         const requestSeq = jobsRequestSeqRef.current + 1;
         jobsRequestSeqRef.current = requestSeq;

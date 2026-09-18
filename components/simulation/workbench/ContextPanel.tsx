@@ -1,9 +1,12 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { useEffect, useRef } from 'react';
+import { createContext, useContext, useEffect, useRef } from 'react';
 
 import type { WorkbenchTab } from './types';
+
+/** Distinguishes a mounted panel from a currently visible one. */
+export const ContextPanelActive = createContext(true);
 
 interface ContextPanelProps {
   activeTab: WorkbenchTab;
@@ -16,6 +19,7 @@ export function ContextPanel({
   visualizationPanel,
   nodeMonitoringPanel,
 }: ContextPanelProps) {
+  const isPanelOpen = useContext(ContextPanelActive);
   const activePanel = activeTab === 'results'
     ? 'visualization'
     : activeTab === 'nodeMonitoring'
@@ -59,7 +63,9 @@ export function ContextPanel({
     <div ref={rootRef} className="h-full min-h-0">
       {visitedPanelsRef.current.has('visualization') && (
         <div ref={element => { panelRefs.current.visualization = element; }} hidden={activePanel !== 'visualization'} className="h-full min-h-0" tabIndex={-1}>
-          {visualizationPanel}
+          <ContextPanelActive.Provider value={isPanelOpen && activePanel === 'visualization'}>
+            {visualizationPanel}
+          </ContextPanelActive.Provider>
         </div>
       )}
       {visitedPanelsRef.current.has('nodeMonitoring') && (

@@ -21,13 +21,13 @@
 ### 입력 원문 조회
 
 1. Desktop 실행 우측 sidebar는 진행과정 → Job 선택 → 독립 `AA_PFM_Input Preview` → 뷰어 도구 순서다. Mobile은 기존 상단 Job 선택 Sheet를 유지하며, 같은 선택을 사용하는 미리보기 section을 우측 drawer의 진행과정 다음·뷰어 도구 이전에 둔다.
-2. Job이 선택되면 Result 유무와 무관하게 `GET /api/v1/jobs/{jobId}/input`으로 Lab에 저장된 실제 UTF-8 TXT를 읽는다. Simulation 파라미터 preview, Job detail의 JSON `inputFile`, `/input-payload`로 대체하지 않는다. 파일을 생성·저장하는 요청은 없다.
-3. API adapter는 요청/응답 Job ID와 원문 계약을 확인한다. 서버의 인증·소유권 검증을 그대로 적용하고 파일 없음(404), 아직 Lab 작업 없음(409), 권한/연동 실패는 해당 section에 오류로 표시한다. 아이콘 재조회는 동일 Job의 원문만 다시 읽는다.
+2. 열린 미리보기는 Result 유무와 무관하게 선택 Job의 준비 상태를 확인한다. 현재 화면의 신규 제출은 개별 제출 시도의 201과 동일 Job의 비어 있지 않은 `labJobId`를 기다린다. 기존 Job은 현재 WS snapshot 또는 `GET /api/v1/jobs/{jobId}?sync=false`로 식별자를 확인한다. 그 뒤 공개 Job ID로 `/input`을 조회하며 실행 상태만으로 차단하지 않는다. 파라미터 preview, JSON `inputFile`, `/input-payload`로 실제 파일을 대체하지 않는다.
+3. 식별자 없음과 `/input`의 `409 LAB_JOB_ID_REQUIRED`는 준비 안내로 표시한다. 기존 WS 갱신을 우선 사용하고 상세 조회를 1·2·4·8·8초 간격, 최대 5회 재시도한다. 진행 중 요청을 포함한 총 한도는 30초이며 이벤트·반복 409로 초기화하지 않는다. 종료 Job에 식별자가 없거나 한도가 끝나면 자동 요청을 중단한다. 다른 409, 파일 없음 404, 권한·인증·통신 오류는 각각 구분한다. 수동 `다시 확인`은 조회만 재시작하고 생성 POST는 재전송하지 않는다.
 4. Desktop은 파일명과 최대 320px 코드 본문, Mobile은 간결한 metadata·아이콘 action 및 `min(28dvh,12rem)` 이내의 코드 본문을 제공한다. 긴 줄은 화면에서만 줄바꿈하고 원문은 보존하며, 전체 화면 미리보기와 복사는 같은 원문을 재사용한다. 좁은 320px modal도 제목·본문의 min-content 폭이 화면을 확장하지 않도록 제한한다.
 5. Desktop·Mobile 모두 다운로드 아이콘으로 조회된 원문을 서버가 제공한 파일명(`AA_PFM_input.TXT`)의 UTF-8 TXT로 저장한다. 추가 API 호출이나 JSON 직렬화 없이 한글·공백·원래 줄바꿈을 보존한다. 빈 파일도 다운로드하며 미선택·조회 중·실패 상태에서는 버튼을 비활성화한다.
-6. Job 변경 시 이전 원문·확대 modal·다운로드 대상을 제거하고 진행 중 조회를 취소한다. 결과가 늦게 도착해도 새 Job의 파일을 덮어쓰지 않는다. 명시적 다운로드 이외에 원문을 영속 저장하거나 로그에 남기지 않는다.
+6. Job 변경, 미리보기 접기, 우측 panel/drawer 닫기, 다른 탭 전환, 인증 교체 시 해당 소비자의 요청·타이머·원문·확대 modal을 정리한다. 같은 계정·Job·저장 파일의 활성 소비자는 요청 하나를 공유하며 마지막 소비자가 닫히면 취소한다. 늦은 성공·오류는 새 화면에 적용하지 않는다. 명시적 다운로드 이외에 원문을 영속 저장하거나 로그에 남기지 않는다.
 
-검증: `tests/JobInputPreview.test.tsx`, `node tests/browser/responsive-workbench.cjs all job-input`. Browser harness는 실제 workbench/sidebar/mobile selector와 preview를 사용하고 외부 API만 로컬 fixture로 대체한다.
+검증: `tests/JobInputPreview.test.tsx`, `tests/JobInputPreviewRace.test.tsx`, `node tests/browser/responsive-workbench.cjs all job-input`. 요청 순서와 인수 결과는 [경합 수정 기록](job-input-preview-race.md)을 따른다. Browser harness는 실제 workbench/sidebar/mobile selector와 preview를 사용하고 외부 API만 로컬 fixture로 대체한다.
 
 전체 화면 미리보기는 `data-ui-dialog-layout="fullscreen"`을 사용해 일반 modal의 추가 padding/scroll 규칙을 제외한다. 좁은 화면에서도 제목과 닫기 버튼은 고정된 header 안에 남고 파일 본문만 스크롤한다.
 

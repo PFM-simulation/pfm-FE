@@ -128,7 +128,7 @@
 | `components/simulation/` | simulation 기능이 공유하는 표시 경계 | `InputFileCodeViewer.tsx`, `InputFileSyntaxHighlight.tsx` |
 | `components/simulation/sessions/` | chat/simulation 목록, 단일·다중 session 삭제 application/UI 경계와 persisted draft | session/list hooks, `SessionDeletionTypeSelector.tsx`, `BulkSessionDeleteDialog.tsx`, `useBulkChatSessionDeletion.ts`, Zustand stores |
 | `components/simulation/workbench/` | 3-column workbench shell/context | layout, sidebar, tabs, context panels, `ContextPanelSection.tsx`, `ContextInformationDisclosure.tsx`, `InputFilePreviewDialog.tsx`, `InputFileCopyButton.tsx`, `VisualizationResultSelector.tsx`, `WorkbenchBottomPanel.tsx`, Job 로그 target selector/console/section hook/tab-memory cache, workbench disclosure와 browser-local shortcut/cache 설정 storage/hook |
-| `components/simulation/results/` | 결과 목록/탐색 orchestration | result explorer, `ResultJobInputPreview.tsx`, Result·owning Job input query hook |
+| `components/simulation/results/` | 결과 목록/탐색 orchestration | result explorer와 Result query hook. 실행 Job의 입력 원문 미리보기는 `workbench/`가 소유 |
 | `components/simulation/viewer/` | VTK 데이터/cache/render/control, desktop 이중 timeline·timestep 재생과 browser GPU capability | `VtkResultViewer.tsx`, `vtkWebGpuUnlitMapper.ts`, `VtkTimestepTimeline.tsx`, `useVtkPhysicalTimeCatalog.ts`, `VtkPlaybackDialog.tsx`, `useVtkPlaybackBuffer.ts`, `vtkPlayback.ts`, cache/data source, rendering preference/capability, analysis |
 | `components/reactbits/` | 시각 효과 component | blur, gradient, tilt, background effects |
 
@@ -165,7 +165,8 @@
 | `components/pages/admin/useAdminResultMaterializationRecovery.ts` | terminal Job의 Result 생성과 ordered convergence를 await 기반 backoff로 수행하고 selection 변경 시 abort하는 bounded async recovery |
 | `components/simulation/workbench/useJobLog.ts` | exact section/count/cursor REST bootstrap/recovery와 Job log WebSocket을 조합하고 최신 catch-up·과거 추가 로드, backlog drain과 오류 상태를 분리 |
 | `components/simulation/workbench/JobInputPreview.tsx` | Desktop/Mobile 실행 sidebar의 독립 Job 입력 원문 section과 코드 뷰어·전체 화면 미리보기 조립 |
-| `components/simulation/workbench/useJobInputPreview.ts` | 실제 Job 입력 파일 조회, DTO→preview 모델 변환, 요청 취소·오류·재시도 lifecycle |
+| `components/simulation/workbench/useJobInputPreview.ts` | 공유 Job 입력 조회 상태 구독과 원문 다운로드 |
+| `components/simulation/workbench/jobInputPreviewRequest.ts` | 준비 metadata·제출 시도·단일 입력 조회와 재조회 예산·취소·오류 분류를 조정하는 기능 서비스 |
 | `components/simulation/workbench/jobLogSnapshotService.ts` | count-stable 최신 후보 확인, 마지막 표시 index부터 응답 단위로 전진하는 section gap catch-up과 실패 격리된 50줄 과거 보강 |
 | `components/simulation/workbench/jobLogMemoryCache.ts` | stable `section_id`별 본문/cursor/revision, 0부터 최신 방향으로 증가하는 section index와 ready/empty snapshot 상태를 Job UUID별 탭 memory `Map`으로 보존하고 append 및 과거→최신 view model 조립 |
 | `components/simulation/workbench/workbenchPreferencesStorage.ts` | 우측 context sidebar, 우측 section과 Job log panel의 open 여부를 저장하는 versioned browser `localStorage` adapter. 좌측 Workspace overlay는 저장하지 않음 |
