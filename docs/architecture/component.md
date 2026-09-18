@@ -1,5 +1,7 @@
 # pfm-FE 컴포넌트와 모듈 경계
 
+2026-09-18: `WorkbenchRunControls`는 coordinator가 전달하는 `isStarting`과 `isExecutionActive`에 따라 시작 버튼/메뉴를 숨기며 Job 상태를 직접 해석하지 않는다. `FloatingChatPopup`은 PC·모바일 공통 표현을 담당하고 `useFloatingChatDrag`가 pointer capture, 이동 임계값, 휴지통 판정, 취소와 페이지 수명의 숨김 상태를 담당한다.
+
 ## 목적
 
 워크스페이스 Job 클릭은 `Simulation2Page`에서 실행 탭 진입과 sidebar 닫기 신호를 발생시키며, `useWorkspaceJobNavigation`이 session 복원과 해당 Simulation의 Job snapshot 확인 후 공통 Job selector에 선택을 전달한다. Result 조회·VTK 준비는 기존 실행 탭 자동 로더 한 곳에서 수행하며, pending workspace 선택 중에는 기본 Job을 먼저 열지 않는다. `SimulationTreeSidebar.currentJobId`는 모니터링 Job이 아니라 실행 화면에서 열어 둔 Job의 scoped identity를 사용해 기존 파란 행·`aria-current`를 표시한다. 명시적 선택은 Desktop에서 수동으로 열어 둔 Workspace도 닫아 실행 화면을 보여준다.

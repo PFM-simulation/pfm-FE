@@ -4855,7 +4855,7 @@ export function Simulation2Page({
     && !isChatMessagePending
     && workflow.isExecutable
     && hasCurrentCanonicalParameterContract
-    && !isJobSubmissionUncertain;
+    && !hasExecutionOwnedChatState;
   const isStartSimulationPending = isRunRequestPending
     || isRunReviewVerifying
     || isRunBlockedByBackendAction;
@@ -7290,7 +7290,8 @@ export function Simulation2Page({
                 : displayMissingFields.length > 0
                   ? t('simulation2.parameters.runBlockedMissing')
                   : t('simulation2.toolbar.startNeedsParametersTitle'))}
-            isStarting={isStartSimulationPending}
+            isStarting={isStartSimulationPending || isRunReviewOpen}
+            isExecutionActive={hasExecutionOwnedChatState}
             canStop={canStopJob}
             stopDisabled={isStopJobDisabled}
             isStopping={isCancelRequestPending || pendingAction === 'cancel-job'}
@@ -7317,7 +7318,7 @@ export function Simulation2Page({
     </PfmWorkbenchLayout>
     </VtkRequestCacheProvider>
     <FloatingChatPopup
-      visible={!isMobilePresentation && workbenchTab !== 'chat'}
+      visible={workbenchTab !== 'chat'}
       open={isFloatingChatOpen}
       onOpenChange={handleFloatingChatOpenChange}
       onTriggerElementChange={setFloatingChatTriggerElement}

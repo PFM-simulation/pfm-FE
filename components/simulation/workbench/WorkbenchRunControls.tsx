@@ -17,6 +17,7 @@ interface WorkbenchRunControlsProps {
   canRun: boolean;
   runReason: string;
   isStarting: boolean;
+  isExecutionActive?: boolean;
   canStop: boolean;
   stopDisabled: boolean;
   isStopping: boolean;
@@ -30,6 +31,7 @@ export function WorkbenchRunControls({
   canRun,
   runReason,
   isStarting,
+  isExecutionActive = false,
   canStop,
   stopDisabled,
   isStopping,
@@ -66,7 +68,7 @@ export function WorkbenchRunControls({
             <span className={styles.actionLabel}>{t('simulation2.resultWorkspace.stop')}</span>
           </Button>
         )}
-        <div className={styles.runGroup}>
+        {!isStarting && !isExecutionActive && <div className={styles.runGroup}>
           <Button
             type="button"
             className={`${styles.actionButton} ${styles.runButton}`}
@@ -107,7 +109,7 @@ export function WorkbenchRunControls({
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-        </div>
+        </div>}
       </div>
     </div>
   );
