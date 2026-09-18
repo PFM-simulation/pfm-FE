@@ -1,6 +1,16 @@
 # 시뮬레이션 반응형 UI와 정보 밀도
 
+2026-09-18 구현, 2026-09-19 디자인 수정: Desktop/Mobile 모두 시작 요청·검토·활성 Job 동안 시작 버튼과 실행 메뉴를 숨긴다. 플로팅 채팅은 Mobile에서도 Chat 이외 탭에 표시한다. 드래그 중 하단 중앙에 60px 차콜 회색 반투명 원과 22px 흰색 휴지통 아이콘을 표시한다. 68px 판정 영역은 고정하고 하단 safe area와 32px 여백을 반영한다. 하단 176px에는 옅은 그라데이션을 표시한다. 대상 진입 시 원을 1.1배 확대하고 밝은 링으로 강조하며, 드래그 중인 버튼은 축소·반투명 처리해 드롭 가능 상태를 전달한다. 안내 문구는 접근성 이름으로만 제공한다. 140–180ms 전환은 reduced-motion에서 비활성화한다. 휴지통 드롭은 현재 페이지에서 버튼과 열린 popup을 숨기고 일반 Chat 탭은 유지한다.
+
+참고: [Pixel 버블 제거 패턴](https://support.google.com/pixelphone/answer/17126710?hl=en)의 하단 드롭 대상과 [Pencil & Paper 드래그 UX](https://www.pencilandpaper.io/articles/ux-pattern-drag-and-drop)의 활성 대상 피드백을 적용했다. 색상·치수·타이밍은 프로젝트 디자인 결정이며 해당 문서의 지정값이 아니다. 표현은 `components/simulation/workbench/FloatingChatPopup.module.css`가 소유하고 드롭 판정은 기존 hook에 유지한다.
+
 ## 범위와 규칙
+
+### 플로팅 버튼 액션 스타일 (2026-09-19)
+
+PC·모바일 모두 그림자를 사용하지 않는다. Material FAB의 hover/pressed/focus 상태 구분을 참고해 흰색 state layer를 hover 8%, 누름·키보드 포커스 12%, 드래그 16%로 적용한다. 이 수치는 프로젝트 선택값이다. hover는 정밀 포인터에서만 적용하고 열린 상태는 8% 표시를 유지한다. 누를 때 아이콘만 92%로 축소해 최소 44px 버튼 영역과 드래그 좌표는 고정한다. 드래그 중에는 grabbing 커서를 사용하며 휴지통 진입 피드백이 우선한다. 키보드 포커스는 그림자 대신 3px 외곽선을 사용한다. 상태 전환은 120–140ms이며 reduced-motion에서는 전환과 누름 축소를 제거한다. 공통 Button의 기본 hover 배경을 해제해 전용 상태 레이어와 충돌하지 않게 한다.
+
+참고: [Material FAB](https://m2.material.io/components/buttons-floating-action-button), [W3C Focus Visible](https://www.w3.org/WAI/WCAG21/Understanding/focus-visible).
 
 2026-09-07 작업은 컨트롤러/라우트/UI 경계 작업, 레이아웃 리팩터링과 문서화다. 전역·아키텍처·코드 스타일·문서화 규칙을 적용한다. 공통 primitive → 레이아웃 → 기능별 표현 순서로 변경하며 API/인증/파라미터 검증, VTK 데이터 처리·렌더러 lifecycle은 변경하지 않는다. `/simulation2` 설정은 홍보 페이지에 전파하지 않는다. 최초 구현은 배포 없이 진행했으며, 후속 사용자 요청에 따라 회귀 점검 후 새 브랜치 → dev PR → main PR 순으로 배포한다.
 

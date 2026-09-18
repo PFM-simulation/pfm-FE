@@ -619,7 +619,7 @@ EmailJS 설정·SDK 호출·provider 실패 매핑은 전용 client 경계에 �
 
 ## 19. Results 플로팅 채팅 최초 안내
 
-Mobile에서는 하단 Chat 탭으로 대화 화면에 진입하며 중복 floating trigger/popup과 이 안내를 표시하지 않는다.
+Mobile에서도 Chat 이외의 탭에서 floating trigger/popup을 제공하며, 하단 Chat 탭도 유지한다. 최초 spotlight 안내는 Desktop에서만 표시한다.
 Desktop popup이 열린 상태에서 Mobile로 전환하면 기존 popup의 visibility cleanup으로 닫는다.
 
 - Actor: `/simulation2` Results 탭을 처음 사용하는 사용자
@@ -637,6 +637,14 @@ Desktop popup이 열린 상태에서 Mobile로 전환하면 기존 popup의 visi
 - Validation: 실제 탭은 `results`, tutorial 상태는 `ready && !blocking`, target element는 mount된 실제 플로팅 채팅 trigger여야 한다.
 - Side effects: versioned browser `localStorage` marker와 popup/spotlight React state만 변경한다. API, 채팅 메시지, workflow와 server resource는 변경하지 않는다.
 - Persistence: 현재 browser profile 범위의 `pending|handled`만 유지하며 사용자 또는 resource ID를 저장하지 않는다.
+
+### 실행 버튼과 플로팅 버튼 숨김 (2026-09-18)
+
+- Desktop/Mobile 공통으로 시작 요청 직후, 실행 검토 창이 열린 동안, 제출 상태 확인 중, 활성 Job(`submitted|pending|running`)과 취소 요청 처리 중에는 시작 버튼과 실행 방식 메뉴를 렌더링하지 않는다. 기존 `isWorkflowJobActive` 판정과 제출 불확실 상태를 실행 가능 조건에도 반영한다.
+- 완료·실패·취소가 확인되거나 시작 요청이 실패/취소되면 시작 버튼을 다시 표시하며, 기존 파라미터 검증에 따라 활성화한다. 중단 버튼과 모바일 로그 버튼은 기존 조건을 유지한다.
+- 플로팅 버튼을 마우스 또는 터치로 4px 넘게 드래그하면 가시 화면 하단 중앙에 휴지통을 표시한다. 버튼 중심이 휴지통 안에 있는 상태에서 놓으면 열린 채팅창을 닫고 버튼을 숨긴다. 화면 safe area를 반영한다.
+- 휴지통 밖 드롭, pointer 취소, capture 손실은 삭제하지 않는다. 드래그 직후 발생하는 click은 채팅을 열지 않는다.
+- 숨김은 현재 페이지 컴포넌트 수명 동안 유지한다. 탭 전환이나 화면 폭 변경으로 복원하지 않으며 페이지 재진입/새로고침으로 초기화된다. 채팅 데이터와 서버 리소스는 삭제하지 않는다.
 
 ### 플로팅 채팅창 크기 조절
 
