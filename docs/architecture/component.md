@@ -498,7 +498,7 @@ Profile 분석 도구는 별도의 line mode toggle을 두지 않고 Profile tab
 
 ## 채팅 자산 이미지 표시 (2026-09-10)
 
-`ChatOriginalImage`는 원본 표시·확대 Dialog·다운로드 UI를 소유하며 endpoint나 token을 다루지 않는다. `useChatImage`는 viewport 관찰, 자원 참조 수명, 늦은 완료 무시를 담당한다. `lib/chatImageCache.ts`가 동일 원본을 최대 64 MiB/16항목·유휴 2분 동안 공유하고 `lib/api/chatImages.ts`가 DTO/인증 전송을 담당한다. 일반/플로팅 채팅의 공통 `ChatPanel`에서 사용하므로 두 표면의 표시 계약은 같다. 기존 Markdown data PNG와 새 asset 원본은 서로 변환하지 않는다.
+`ChatOriginalImage`는 원본 표시·확대 Dialog·다운로드 UI를 소유하며 endpoint나 token을 다루지 않는다. `useChatImage`는 viewport 관찰, 자원 참조 수명, 늦은 완료 무시를 담당한다. `lib/chatImageCache.ts`가 동일 원본을 최대 64 MiB/16항목 메모리에서 시간 만료 없이 공유하고 `lib/chatImageStorage.ts`가 로그인 세션별 IndexedDB 저장을 담당한다. `lib/api/chatImages.ts`가 DTO/인증 전송을 담당한다. 일반/플로팅 채팅과 Desktop/Mobile 모두 같은 [캐시 계약](chat-image-cache.md)을 따른다. 기존 Markdown data PNG와 새 asset 원본은 서로 변환하지 않는다.
 
 ## 시각화 데이터 다운로드 (2026-09-12)
 

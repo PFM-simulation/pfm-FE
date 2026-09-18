@@ -674,6 +674,8 @@ Desktop popup이 열린 상태에서 Mobile로 전환하면 기존 popup의 visi
 
 ## 채팅 원본 이미지 표시 흐름 (2026-09-10)
 
+Desktop/Mobile 모두 메모리 miss 시 로그인 세션의 IndexedDB를 먼저 조회한다. 저장된 원본은 HEAD 검증 후 표시하고 miss 시 아래 GET 흐름으로 다운로드·저장한다. 유휴 시간 만료는 없다. [세션 캐시 흐름](chat-image-cache.md)을 따른다.
+
 1. 기존 메시지 POST를 수락한 뒤 GET 또는 WS snapshot의 `images`를 같은 parser로 확인한다.
 2. Message view model에 metadata를 보존하고 본문 없이 이미지만 있어도 assistant 응답으로 판정한다.
 3. 이미지 영역이 화면에 가까워지면 기존 authFetch로 configured API origin의 UUID 고정 원본 경로를 읽는다.

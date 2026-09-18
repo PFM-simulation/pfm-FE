@@ -1,3 +1,5 @@
+import { resetChatImageStorage } from './chatImageStorage';
+
 export type AuthSessionLossReason =
   | 'logout'
   | 'missing-refresh-token'
@@ -18,6 +20,7 @@ export function getAuthSessionEpoch(): number {
 /** Credential replacement/removal invalidates private resources; ordinary token refresh does not. */
 export function notifyAuthSessionChanged(): void {
   sessionEpoch += 1;
+  resetChatImageStorage();
   sessionChangeListeners.forEach(listener => listener());
 }
 

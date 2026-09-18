@@ -561,8 +561,8 @@ materialization을 확인하는 제한된 후속 HTTP 수렴은 WebSocket 전환
 - 브라우저가 원본을 API에서 직접 받아 Vercel 중계 홉을 제거한다. API/Nginx는 실제 FE origin을 CORS에 허용해야 한다. 다른 환경 API를 향하도록 FE 환경변수를 임의 변경하지 않는다.
 - 성공 `200`의 `Content-Type`, 존재하는 `Content-Length`, 실제 읽은 바이트가 DTO와 일치해야 한다. 스트림은 선언 크기를 넘기면 중단한다. 연결 응답 한도 30초와 본문까지 포함한 총 45초 deadline을 적용한다.
 - 인증·접근·삭제·일시적 장애 등 non-2xx 또는 MIME/크기 오류는 이미지를 표시하지 않고 다시 불러오기 동작을 제공한다. 원격 오류 본문과 토큰은 화면이나 로그에 포함하지 않는다. 이미지 요청의 자동 재시도는 기존 401 토큰 갱신 1회뿐이다.
-- 표시·확대·다운로드는 동일 원본 Blob/object URL을 재사용한다. 썸네일·Next 이미지 최적화·재인코딩·localStorage/IndexedDB 이미지 저장을 하지 않는다.
-- 캐시는 탭 메모리에서 pending 예약을 포함해 원본 최대 64 MiB/16항목을 유지한다. 비표시 항목은 2분 후 또는 용량 필요 시 폐기하며 표시 참조가 없어진 미완료 요청은 즉시 취소한다. 캐시가 표시 중인 이미지로 가득 차면 추가 요청을 거절하고 수동 재시도를 제공한다.
+- 표시·확대·다운로드는 동일 원본 Blob/object URL을 재사용한다. 썸네일·Next 이미지 최적화·재인코딩은 하지 않는다. Desktop/Mobile 모두 로그인 세션별 IndexedDB에 원본을 저장하고 새로고침 후 HEAD 검증으로 복원한다. [저장 정책](../architecture/chat-image-cache.md)을 따른다.
+- 캐시는 탭 메모리에서 pending 예약을 포함해 원본 최대 64 MiB/16항목을 유지한다. 비표시 메모리 항목은 용량 필요 시 폐기하며 시간 만료는 없다. 표시 참조가 없어진 미완료 요청은 즉시 취소한다. 캐시가 표시 중인 이미지로 가득 차면 추가 요청을 거절하고 수동 재시도를 제공한다.
 - 로그인 교체/로그아웃으로 auth epoch가 바뀌거나 session 삭제가 성공하면 진행 중 요청을 취소하고 object URL을 폐기한다. 늦게 완료한 요청은 epoch·cache entry·삭제 상태 검증을 통과해야 표시된다.
 
 - `HEAD /api/v1/chat-images/{assetId}/content`도 같은 Bearer 인증과 path를 사용하며 query/body는 없다. GET과 같은 헤더와 원본 Content-Length를 반환하고 본문은 비어 있다. 캐시 원본 재사용 시 접근 권한을 확인한다.

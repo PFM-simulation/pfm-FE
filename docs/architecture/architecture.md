@@ -289,6 +289,8 @@ override가 있으면 `PFM_PHASE_CALCULATOR_PYTHON`을 최우선으로 사용한
 
 ## 채팅 원본 이미지 전달 (2026-09-10)
 
+Desktop/Mobile의 로그인 세션별 IndexedDB 저장·새로고침 복원 경계는 [채팅 이미지 캐시](chat-image-cache.md)를 따른다. `chatImageCache`가 `chatImageStorage` adapter로 원본을 저장하고 인증 epoch 변경 시 저장 namespace도 폐기한다.
+
 API/WS message의 `images` (이전 응답 생략은 빈 배열로 정규화)를 공용 parser로 검증하고 UI view model까지 보존한다. `ChatOriginalImage` → `useChatImage` → `chatImageCache` → `lib/api/chatImages.ts` → 기존 `authFetch` 순서로 책임을 나눈다. 원본 binary는 configured API origin에서 browser로 직접 전달하며 JSON/WS/Vercel proxy를 거치지 않는다. 저장·생성 책임은 API/Worker에 있고 FE는 기존 PNG Markdown 호환성을 유지하면서 asset 참조를 추가 표시한다. 상세 wire·CORS·한도는 [API 계약](../api/specification.md#채팅-원본-이미지-adapter)을 따른다.
 
 ## 시각화 범위 다운로드
