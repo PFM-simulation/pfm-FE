@@ -34,7 +34,7 @@
 | Chat/session/simulation/job/result | PFM API server | 화면 state/query cache | API response 원본을 장기 저장하지 않음 |
 | Job 로그 section | Lab `simulation.log` / PFM API server | Job UUID별 탭 memory `Map`; stable `section_id` 본문/cursor/revision cache + 오래된 0부터 최신 방향으로 증가하는 index mapping + ready/empty snapshot flag | Ready cache의 cursor append와 원문 또는 확인된 0줄 empty 상태만 표시하며 reset 때 폐기하고 새로고침 시 소멸; browser storage와 DB에는 쓰지 않음 |
 | CMS content/asset metadata | PFM API server | 화면/form state와 query cache | `professor` singleton, ordered `emeritus.profiles[]`, Member/Alumni record와 asset ID를 저장하며 `public/`는 사용자 업로드 DB가 아님 |
-| Feedback form/column/row | PFM API server | 화면 state/query cache | soft delete는 backend가 수행 |
+| Feedback form/column/row/comment/attachment | PFM API server | 화면 state/query cache | soft delete는 backend가 수행 |
 | Manual/chat draft | browser `sessionStorage` | Zustand persisted state | 탭 범위이며 server entity가 아님 |
 | VTK content | PFM/Lab result storage | browser memory LRU + IndexedDB | localStorage에는 payload를 쓰지 않음 |
 | Language preference | browser localStorage | 작은 string | 사용자 환경설정 |
@@ -450,3 +450,5 @@ FE는 원본 파일이나 base64를 browser DB/localStorage/sessionStorage에 �
 프론트는 DB를 직접 열지 않고 인증된 미리보기 API만 사용한다. API 서버는 최초 이미지 요청에서
 Lazy Migration으로 결과당 1행의 result_id(PK/FK)·field_name·timestep·viewed_at(UTC)·image_data(PNG BLOB)를 준비한다.
 기존 결과는 backfill하지 않는다. 표시 시각이 더 최근인 경우만 원자적으로 교체하며 결과 물리 삭제 시 cascade한다.
+
+연구자 게시판의 form/column/row/comment/attachment와 allowedRoles 영속성은 PFM backend가 소유한다. FE DB 변경은 없으며 Job 일반 컬럼 이관도 서버 계약에 따른다. 댓글은 form에 연결하고 파일은 comment/file cell UUID로 참조한다. [게시판 명세](../architecture/research-feedback-board.md).

@@ -2,8 +2,8 @@
 
 ## 범위와 데이터
 
-Home의 활성 논문 팝업을 하나의 non-modal carousel로 표시한다. Desktop(1024px 이상)은
-드래그 가능한 floating card, Mobile/Tablet(1024px 미만)은 별도 상단 floating card다.
+Home의 활성 논문 팝업을 하나의 carousel로 표시한다. Desktop(1024px 이상)은
+드래그 가능한 non-modal floating card, Mobile/Tablet(1024px 미만)은 화면 전체를 덮는 modal이다.
 관리자 논문 팝업 편집기와 240px PDF 첫 페이지 미리보기는 기존 동작을 유지한다.
 
 `useHomePublicationPopup`은 기존 `useAllCmsRecordsQuery('popups', { active: true })`와
@@ -20,21 +20,35 @@ CMS adapter의 전체 snapshot 조회를 사용한다. `is_active=true|1`, 제�
 
 ## 화면과 조작
 
-- 공통: 흰 배경, 네이비 제목/블루 CTA, 16px radius, 얇은 border와 낮은 shadow.
-  document 아이콘, LATEST RESEARCH, 지역화된 제목, X 닫기, 썸네일과 최대 3줄 논문 제목을 제공한다.
-- Desktop: 폭 460px, 높이 540px(낮은 화면에서는 `100dvh - 104px`로 제한), 기본 위치 x=20/y=80px로 60px 사이트 헤더 아래에 놓는다.
-  썸네일 120×164px을 왼쪽에, 제목·저널·연도를 오른쪽에 표시한다. 초록은 2줄,
-  캐러셀은 CTA 위, CTA는 카드 본문 전체 폭이다.
-- Mobile/Tablet: 좌우 12px, 상단 72px에 top safe area를 더해 사이트 헤더 아래에서 시작한다. `scale()`을 사용하지 않는다.
-  텍스트가 왼쪽, 62×84px 썸네일이 오른쪽이며 초록은 1줄이다. CTA와 캐러셀은 같은 행에 배치한다.
+- 공통: 흰 배경과 네이비 제목을 사용한다. PC에만 16px radius, 얇은 border와 낮은 shadow를 적용한다.
+  지역화된 제목, X 닫기, 썸네일과 최대 3줄 논문 제목을 제공한다.
+  PC 팝업과 공통 썸네일은 가로:세로 1:1.6이다. 썸네일 아래에 `Unified - {논문 제목}`,
+  지역화된 클릭 안내, 저널·연도와 초록을 배치한다.
+  document 아이콘, LATEST RESEARCH, 최근 게재 문구, 자세히 보기 CTA, 숨김 기간 select와 하단 닫기는 표시하지 않는다.
+  상단 X와 Escape로 닫는다. 복수 논문일 때만 본문 아래 캐러셀과 현재/전체 숫자를 표시한다.
+  PC 썸네일의 기본 폭은 본문 폭의 76.8%로 직전 PC 96% 폭보다 가로·세로가 20% 작다.
+  제목·안내·metadata·초록과 캐러셀 공간을 먼저 확보하고 남은 높이에 맞춰 이미지를 추가 축소한다.
+  이미지 영역의 size container를 기준으로 폭과 높이를 함께 제한하며 내부 스크롤은 사용하지 않는다.
+  원본 이미지는 `object-fit: contain`으로 보존한다.
+- Desktop: 팝업 가로:세로는 1:1.6이며 폭은 화면 폭의 30%와 화면 높이의 48% 중 작은 값이다.
+  1440×900 화면에서 432×691.2px로 기존 460×540px 대비 면적이 약 20% 커진다.
+  낮은 화면에서는 폭도 함께 줄여 높이가 `100dvh - 104px` 안에 들어오도록 비율을 유지한다.
+  기본 위치 x=20/y=80px로 60px 사이트 헤더 아래에 놓는다.
+  초록은 최대 2줄이다.
+- Mobile/Tablet: Radix Dialog portal을 통해 사이트 헤더를 포함한 화면 전체를 흰색 modal로 덮는다.
+  `inset: 0`, 폭 100%, 높이 `100dvh`를 사용하고 외부 여백·둥근 모서리·테두리·그림자는 제거한다.
+  팝업 자체의 1:1.6 비율 제한은 해제하며 화면 회전과 브라우저 주소창 변화에 맞춰 높이를 조절한다.
+  safe area는 내부 padding으로 확보해 상단 X와 하단 캐러셀이 노치·홈 표시 영역에 가리지 않게 한다.
+  배경 스크롤과 배경 요소 접근을 막고, 상단 X·Escape로 닫는다. 바깥 터치 영역은 노출하지 않으며 드래그하지 않는다.
+  PC와 같은 썸네일 위·제목 아래 배치이며 저널·연도와 초록은 각각 최대 1줄이다.
+  썸네일은 본문 가용 폭의 100%까지 확대하며, 남는 높이를 넘지 않는 최대 크기로 1:1.6 비율을 유지한다.
   360px 미만에서는 점 indicator를 생략하되 `현재 / 전체` 숫자와 이전/다음은 유지한다.
-  최대 높이는 440px와 `100dvh - 84px - top/bottom safe area` 중 작은 값이며 본문만 내부 스크롤한다.
-  높이 500px 이하에서는 초록을 생략하고 세로 여백을 줄인다.
+  높이 500px 이하에서는 초록과 점 indicator를 생략하고 논문 제목을 최대 2줄로 제한하며 세로 여백을 줄인다.
 - 이전/다음은 끝에서 반대편으로 순환한다. 자동 전환은 없다. 단일 논문이면 캐러셀 조작부를 생략한다.
   논문 전환은 ID를 기준으로 유지하고 현재 ID가 사라지면 첫 유효 항목을 선택한다.
-- 이미지와 CTA 모두 기존 검증된 링크를 `target=_blank`, `rel=noopener noreferrer`로 연다.
-- footer의 숨김 기간 select에서 오늘/7일을 선택하면 현재 보이는 **전체 carousel snapshot**을 숨긴다.
-  X와 footer 닫기는 전체 현재 목록의 ID를 현재 mount에서만 닫으며, 다른 경로에서 재방문하면 다시 표시한다.
+- 이미지는 기존 검증된 링크를 `target=_blank`, `rel=noopener noreferrer`로 연다.
+- X와 Escape는 전체 현재 목록의 ID를 현재 mount에서만 닫으며, 다른 경로에서 재방문하면 다시 표시한다.
+  기존에 저장된 오늘/7일 숨김의 만료·복원은 유지하지만 새로운 숨김 기간 선택 UI는 제공하지 않는다.
 
 ## 드래그와 저장
 
@@ -59,10 +73,15 @@ localStorage에 저장한다. 작은 화면에서 Desktop으로 돌아와도 좌
 
 ## 접근성과 검증
 
-공통 Button의 focus ring과 icon aria-label을 사용한다. 영역은 non-modal dialog이며 자동 focus
-이동·focus trap·backdrop을 사용하지 않는다. 카드 내부 Escape는 닫기이며 native select의 Escape는
-브라우저에 위임한다. 현재 위치는 `aria-live=polite`; 전체 논문 제목은 DOM과 title 속성에 유지한다.
-모바일 button/select는 높이 44px 이상이다.
+2026-09-17 크기·본문 배치 변경은 PC와 Mobile/Tablet, 한/영 클릭 안내, 본 문서에 적용했다.
+브라우저 및 자동 회귀 QA는 실행하지 않았으며 실제 화면 배치는 개발자의 시각 확인이 필요하다.
+
+공통 Button의 focus ring과 icon aria-label을 사용한다. PC는 non-modal dialog이며 자동 focus
+이동·focus trap·backdrop을 사용하지 않는다. 모바일은 Radix의 modal dialog로 focus trap,
+배경 스크롤 잠금과 접근 차단을 적용한다. 열 때 첫 조작 요소인 상단 X로 focus를 이동하고,
+닫을 때 이전 focus 요소가 남아 있으면 복원한다. 카드 내부 Escape는 닫기다.
+현재 위치는 `aria-live=polite`; 전체 논문 제목은 DOM과 title 속성에 유지한다.
+모바일 button은 높이 44px 이상이다.
 
 `tests/browser/home-research.cjs`는 기존 `responsive-workbench.cjs`의 esbuild + Playwright + 실제
 Tailwind/CSS 방식을 재사용한 홍보 페이지 전용 harness다. `HomeResearchSurface`는 실제 popup,

@@ -6,6 +6,10 @@ Chat/Parameters에서는 우측 context와 열기 버튼을 숨기며, 실행(`r
 
 ## 상태 분류
 
+`useWorkspaceJobNavigation`은 workspace의 `{ requestId, sessionId, simulationId, jobId }` 선택 요청과 실행 화면에서 열어 둔 `{ sessionId, simulationId, jobId }`를 구분한다. 요청은 현재 session 복원과 authoritative Job snapshot 준비 후 소비하며 최신 요청만 유지한다. Result가 없는 Job도 선택을 유지해 실행 대기 화면과 Job 원문 미리보기를 제공한다. 열린 Job identity는 workbench 수명 동안 React state에 기억해 Chat/Parameters 탭으로 돌아와도 파란 강조를 유지한다. 최초 Chat 진입의 기본·모니터링 Job에는 표시하지 않고 session 변경·복원·Job 제거·선택 해제 시 표시를 지운다. API나 browser storage에 별도 저장하지 않는다.
+
+`useJobInputPreview`는 선택 Job별 비영속 `idle | loading | ready | error` 상태와 파일 원문·metadata를 소유한다. 선택이 없으면 `idle`이며, 선택/수동 재조회 시 이전 원문을 비우고 `loading`, 성공 시 `ready`, 실패 시 `error`로 전이한다. Job 변경·unmount는 이전 요청을 취소하고 늦은 응답을 무시한다. 인증 정보 교체 시 요청을 취소하고 원문을 제거한 `idle`로 돌아가며 재조회 버튼으로 다시 읽을 수 있다. 파일 원문은 browser storage나 공유 Query cache에 저장하지 않는다. `context.visualization.input-preview`에는 독립 section의 열림 여부만 저장한다. 전체 화면 modal은 Job ID를 key로 사용해 대상 변경 시 닫힌다.
+
 분석 카드 목록은 viewer별 `AnalysisType`당 최대 하나를 보유한다. 숨김·접힘·비활성화는 유형을 제거하지 않으며 삭제했을 때만 해당 유형을 다시 추가할 수 있다. Result 변경 시 유형별 기본 카드 한 장씩을 복원한다.
 
 그래프의 `showDots`는 `AnalysisChartFrame`이 소유하는 기본값 `true`의 비영속 UI state다. 원래 그래프와 확대창은 같은 값을 사용하며 Desktop·Mobile 모두 토글할 수 있다. SVG와 PNG의 점 표시만 바꾸고 수치·field·분석 설정·Worker 계산 signature는 바꾸지 않는다. 그래프가 unmount되면 초기화된다.
@@ -180,7 +184,7 @@ Terminal status를 관찰한 뒤 늦게 도착한 non-terminal snapshot은 무�
 | --- | --- | --- |
 | 전기화학 전위 분석 상태 | `queued`, `running`, `completed`, `failed` | `dohyen` wire contract를 사용하는 파생 결과 lifecycle |
 | Feedback role | `admin`, `kmu_cmsl` | form 관리/row 작성 가능 role |
-| Feedback column type | `text`, `number`, `boolean`, `datetime`, `json` | 표시/해석 metadata; cell은 문자열 저장 |
+| Feedback column type | `text`, `number`, `boolean`, `datetime`, `json`, `file` | 일반 타입은 표시 metadata, file은 UUID 배열 문자열; cell은 문자열 저장 |
 
 ### UI/Local enum
 
@@ -397,9 +401,9 @@ Result Job input preview는 실제 Lab `AA_PFM_input.TXT` 원문을 현재 선�
 - 자동 진행은 현재 timestep의 vtk.js canvas 렌더 완료 callback과 다음 frame의 preload 완료를 모두 확인한 뒤 배속별 timer를 시작한다. 다음 frame이 준비되지 않았으면 마지막 정상 frame을 유지하고 `buffering`으로 기다리며 frame을 건너뛰지 않는다.
 - 개별 prefetch 실패는 이후 frame 준비를 계속하며, 실제 frame load가 실패하면 재생을 멈추고 해당 frame의 명시적 재시도를 제공한다.
 
-### Feedback edit snapshot
+### Research feedback board state
 
-Query 함수는 form/column/row GET만 수행한다. Default column 생성은 명시적인 새 form 생성 흐름에만 속한다. Dirty form/column/row는 편집 시작 snapshot을 baseline으로 유지하고, write 직전 fresh GET이 baseline과 다르면 mutation을 차단한다. 성공 mutation response와 delete tombstone은 exact query cache에 즉시 반영한다. Backend 계약에 version/ETag 기반 조건부 write가 없으므로 preflight GET 이후 mutation 전까지의 경쟁은 frontend만으로 원자적으로 차단할 수 없다.
+`useFeedbackBoard`는 계정 ID/role별 query key와 게시판·게시글·댓글 페이지, 선택과 pending/error를 소유한다. Query refetch는 GET만 수행한다. draft는 편집 modal에 머물고 새 질문을 자동 생성하지 않는다. `useFeedbackEditor`는 schema/row 변경을 저장 직전 확인하여 초안을 덮어쓰지 않고 오류를 표시한다. 수정·삭제 후 관련 query를 invalidate한다. 미연결 upload UUID는 `useFeedbackAttachmentDraft`가 소유하고 등록 성공 시 정리 대상에서 제외하며 명시적 취소 시 DELETE한다. Blob URL은 비영속이고 인증 변경·unmount에서 제거한다. 상세 범위와 서버 권한 한계는 [게시판 명세](research-feedback-board.md)를 따른다.
 
 ### Query-backed Admin/Experiment state
 

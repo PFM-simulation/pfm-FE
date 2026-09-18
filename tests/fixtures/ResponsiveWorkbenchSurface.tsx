@@ -19,6 +19,8 @@ import { WorkbenchRunControls } from '@/components/simulation/workbench/Workbenc
 import { WorkbenchSettingsDialog, WorkbenchSettingsPage } from '@/components/simulation/workbench/WorkbenchSettingsDialog';
 import { WorkbenchTutorialDialog } from '@/components/simulation/workbench/WorkbenchTutorialDialog';
 import { useMobileWorkbenchPresentation } from '@/components/simulation/workbench/useMobileWorkbenchPresentation';
+import { VisualizationContextPanel } from '@/components/simulation/workbench/VisualizationContextPanel';
+import { MobileVisualizationResultSelector } from '@/components/simulation/workbench/MobileVisualizationResultSelector';
 import { VtkPlaybackDialog } from '@/components/simulation/viewer/VtkPlaybackDialog';
 import { VtkResultViewer } from '@/components/simulation/viewer/VtkResultViewer';
 import { VtkRequestCacheProvider } from '@/components/simulation/viewer/VtkRequestCache';
@@ -29,6 +31,7 @@ import { useAnalysisWorkspace } from '@/components/simulation/viewer/analysis/us
 import type { WorkbenchTab } from '@/components/simulation/workbench/types';
 import type { ChatMessage } from '@/components/pages/simulation/simulation2/workflowTypes';
 import { analysisModel } from './analysisModel';
+import { WorkspaceJobNavigationSurface } from './WorkspaceJobNavigationSurface';
 
 const noop = () => undefined;
 const longName = '니켈-크롬-철-니오븀-몰리브덴 다성분 합금 / LIQUID:L + FCC_A1';
@@ -86,6 +89,9 @@ function Surface() {
   const mobile = useMobileWorkbenchPresentation() === true;
   const [tab, setTab] = useState<WorkbenchTab>((params.get('view') as WorkbenchTab) || 'chat');
   const [input, setInput] = useState('');
+  const [jobId, setJobId] = useState('job-one');
+  const jobSelector = { selectedJobId: jobId, onSelectedJobChange: setJobId, isLoadingJobs: false, hasJobsError: false,
+    options: ['job-one', 'job-two', 'missing'].map(id => ({ jobId: id, jobTitle: `${id} · ${longName}`, submittedAt: '2026-09-17T00:00:00Z', resultId: null })) };
   const [floatingOpen, setFloatingOpen] = useState(false);
   const [assistantPending, setAssistantPending] = useState(state === 'loading');
   const chatView = <ChatPanel className="h-full" isActive messages={messages} isWorkflowActive={false} displayNickname="연구원" examplePrompts={[longName]}
@@ -93,16 +99,19 @@ function Surface() {
         onInputChange={setInput} currentSession={null} isBackendActionPending={false} onDeleteSessionStarted={noop} onDeleteSessionFailed={noop}
         onDeletedSession={noop} onRenamedSession={noop} onSendMessage={noop} onRestoreFailedMessage={noop} canRateAssistantMessages={false} />;
   const analysis = useAnalysisWorkspace(model, 'responsive-fixture', 100000);
-  return <><PfmWorkbenchLayout sidebarEdgeRevealEnabled={false} contextPanelEnabled={params.has('panels')} disclosurePersistenceEnabled={false}
+  return <><PfmWorkbenchLayout sidebarEdgeRevealEnabled={false} contextPanelEnabled={params.has('panels') || params.has('job-input')} disclosurePersistenceEnabled={false}
     toolbarActions={null} sidebar={params.has('panels') ? <div data-audit-sidebar className="h-full min-w-0 overflow-y-auto"><SessionListView sessions={sessions} visible={sessions} total={12} error={null} loading={false} safePage={1} totalPages={1} showPagination={false} hasCommittedSearch={false} currentSessionId="0" actionsDisabled={false}
       deleteTarget={null} editingSessionId={null} editingTitle="" deletingSessionId={null} renamingSessionId={null} renameError={null} onSelect={noop} onStartRename={noop} onCancelRename={noop} onSaveRename={noop} onEditingTitleChange={noop} onDeleteTargetChange={noop} onGoToPage={noop} /></div> : null}
-    contextPanel={params.has('panels') ? <div data-audit-context style={{ height: '100%', minWidth: 0, overflow: 'auto', padding: 'var(--page-gutter)' }}><AnalysisWorkspace controller={analysis} model={model} onLegacyReset={noop}>{null}</AnalysisWorkspace></div> : null}>
+    contextPanel={params.has('job-input') ? <VisualizationContextPanel resultSelectorProps={jobSelector} resultId={null}
+      resultSummaryContent={null} runProgress={null} selectedField={null} fieldsAvailable={[]} selectedPaneIndex={0}
+      electricPotentialTimestep={null} isElectricPotentialActive={false} onElectricPotentialConversionStateChange={noop}
+      onFieldChange={noop} onToolsPortalElementChange={noop} /> : params.has('panels') ? <div data-audit-context style={{ height: '100%', minWidth: 0, overflow: 'auto', padding: 'var(--page-gutter)' }}><AnalysisWorkspace controller={analysis} model={model} onLegacyReset={noop}>{null}</AnalysisWorkspace></div> : null}>
     {slots => <WorkbenchTabs activeTab={tab} onTabChange={setTab} simulationStatus="running" isMobilePresentation={mobile}
       mobileTitle={longName} showNodeMonitoringTab navigationLeadingAction={slots.navigationLeadingAction}
       navigationTrailingActions={<>{slots.navigationTrailingActions}<WorkbenchSettingsDialog initialCategory="appearance" /></>}
       settingsView={<WorkbenchSettingsPage />} resultFooter={<WorkbenchRunControls canRun runReason="실행 준비 완료" isStarting={false} canStop stopDisabled={false} isStopping={false} stopTitle="시뮬레이션 중단" onRun={noop} onStop={noop} />}
       chatView={chatView}
-      parameterView={<ParameterSurface />} visualizationView={<ViewerSurface />}
+      parameterView={<ParameterSurface />} visualizationView={params.has('job-input') ? <div className="p-3">{mobile && <MobileVisualizationResultSelector {...jobSelector} />}</div> : <ViewerSurface />}
       nodeMonitoringView={params.has('computing') ? <NodeMonitoringPanel
         count={{ data: { totalNodes: 128, checkedAt: '2026-09-07T10:00:00Z' }, isError: state === 'error', error: new Error('노드 상태를 읽지 못했습니다.'), isLoading: state === 'loading', isFetching: false }}
         cpuUsage={{ data: { totalNodes: 128, checkedAt: '2026-09-07T10:00:00Z', reservedCpusPerNode: 2, nodes: state === 'empty' ? [] : [{ node: longName, totalCpus: 128, reservedCpus: 2, usableCpus: 126, availableCpuSlots: 100, loadAverage1m: 1234.5, loadAverage5m: 1024.6, loadAverage15m: 123456.7, cpuUsagePercent: 95 }] },
@@ -117,5 +126,5 @@ function Surface() {
 }
 
 createRoot(document.getElementById('root')!).render(<UIPreferencesProvider><VtkRequestCacheProvider dataSource={source}>
-  {params.has('tutorial') ? <WorkbenchTutorialDialog open onOpenChange={noop} /> : <Surface />}
+  {params.has('workspace-jobs') ? <WorkspaceJobNavigationSurface /> : params.has('tutorial') ? <WorkbenchTutorialDialog open onOpenChange={noop} /> : <Surface />}
 </VtkRequestCacheProvider></UIPreferencesProvider>);

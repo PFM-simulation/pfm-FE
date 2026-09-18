@@ -3,7 +3,8 @@ import type { ApiErrorCode } from './errors';
 import { encodePathSegment, withQuery } from './http';
 
 export type FeedbackRole = 'admin' | 'kmu_cmsl';
-export type FeedbackColumnDataType = 'text' | 'number' | 'boolean' | 'datetime' | 'json';
+export type FeedbackColumnDataType = 'text' | 'number' | 'boolean' | 'datetime' | 'json' | 'file';
+export type FeedbackAllowedRole = 'USER' | 'ADMIN' | 'KMU_CMSL';
 
 export interface FeedbackFormColumn {
   columnId: string;
@@ -17,6 +18,7 @@ export interface FeedbackFormColumn {
 }
 
 export interface FeedbackForm {
+  allowedRoles: FeedbackAllowedRole[];
   formId: string;
   name: string;
   description: string | null;
@@ -31,7 +33,6 @@ export interface FeedbackFormRow {
   rowId: string;
   formId: string;
   authorUserId: string;
-  jobId: string;
   values: Record<string, string>;
   createdAt: string;
   updatedAt: string;
@@ -50,11 +51,13 @@ export interface ListFeedbackFormsParams {
 }
 
 export interface CreateFeedbackFormBody {
+  allowedRoles?: FeedbackAllowedRole[];
   name: string;
   description?: string | null;
 }
 
 export interface UpdateFeedbackFormBody {
+  allowedRoles?: FeedbackAllowedRole[];
   name?: string;
   description?: string | null;
 }
@@ -89,12 +92,10 @@ export interface DeleteFeedbackFormColumnResponse {
 export interface ListFeedbackFormRowsParams {
   page?: number;
   size?: number;
-  jobId?: string;
   authorUserId?: string;
 }
 
 export interface CreateFeedbackFormRowBody {
-  jobId: string;
   values: Record<string, string>;
 }
 
@@ -336,7 +337,7 @@ export const buildFeedbackFormQueryKeys = {
     ['pfm', 'v2', 'feedbackForms', formId, 'rows', 'page', params] as const,
   allRows: (
     formId: string,
-    params: Pick<ListFeedbackFormRowsParams, 'jobId' | 'authorUserId'> = {},
+    params: Pick<ListFeedbackFormRowsParams, 'authorUserId'> = {},
   ) => ['pfm', 'v2', 'feedbackForms', formId, 'rows', 'all', params] as const,
   row: (formId: string, rowId: string) =>
     ['pfm', 'v2', 'feedbackForms', formId, 'rows', rowId] as const,
@@ -377,7 +378,7 @@ export async function listAllFeedbackForms(): Promise<FeedbackForm[]> {
  */
 export async function listAllFeedbackFormRows(
   formId: string,
-  params: Pick<ListFeedbackFormRowsParams, 'jobId' | 'authorUserId'> = {},
+  params: Pick<ListFeedbackFormRowsParams, 'authorUserId'> = {},
 ): Promise<FeedbackFormRow[]> {
   return collectAllFeedbackPages(
     'rows',
@@ -457,7 +458,6 @@ export function listFeedbackFormRows(
     withQuery(`/api/v1/feedback-forms/${encodePathSegment(formId)}/rows`, {
       page: params.page,
       size: params.size,
-      jobId: params.jobId,
       authorUserId: params.authorUserId,
     }),
   );

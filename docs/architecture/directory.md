@@ -89,7 +89,7 @@
 | `/reset-password` | redirect | public | `/pfm_chat/login`으로 이동 |
 | `/simulation2` | `ProtectedPfmRoute` + `ChatSessionEntryGate` + `Simulation2Page` | verified account | site Header/Footer 없는 full-viewport PFM workbench, 내부 logout action |
 | `/simulation2/experiments` | `ProtectedPfmRoute` + `ExperimentDashboardPage` | verified account | 실험 검색/대시보드 |
-| `/simulation2/feedback-sheet` | `ProtectedPfmRoute` + `FeedbackSheetPage` | verified account | 피드백 시트 |
+| `/simulation2/feedback-sheet` | `ProtectedPfmRoute` + `FeedbackBoardPage` | verified kmu_cmsl/admin | 연구자 게시판 (기존 URL 유지) |
 | `/viewer` | dynamic `VtiViewerPage` | public route | 독립 VTI viewer |
 | `/cmsl20043` | `AdminPage3` | active admin | 통합 관리자 UI |
 | `/cmsl2004` | redirect | admin target | `/cmsl20043?tab=cms-posts`로 이동 |
@@ -114,7 +114,7 @@
 | --- | --- | --- |
 | `components/ui/` | 도메인 독립 UI primitive | `button.tsx`, `dialog.tsx`, `table.tsx`, `tiptap-editor.tsx` |
 | `components/layout/` | 사이트 shell/navigation | `Header.tsx`, `Navigation.tsx`, `Footer.tsx` |
-| `components/common/` | 횡단 오류 표시 | `ApiErrorNotice.tsx`, `ApiErrorDetailsPanel.tsx` |
+| `components/common/` | 횡단 오류 표시와 도메인 독립 mobile disclosure 표현 | `ApiErrorNotice.tsx`, `ApiErrorDetailsPanel.tsx`, `MobileExpandableListItem.tsx` |
 | `components/providers/` | 전역 provider | `LanguageProvider.tsx` |
 | `components/public-site/` | 공개 페이지 재사용 표현과 People category mapping | carousel, slider, `MemberDetailModal.tsx`, `peopleCategories.ts`, animation |
 | `components/cms/` | CMS asset 표현 | `CmsImage.tsx` |
@@ -122,7 +122,7 @@
 | `components/pages/board/` | CMS board 목록/상세/편집과 guard | Notice, Gallery, `CmsAdminRouteGuard.tsx` |
 | `components/pages/cms/` | CMS page/record/asset 편집기, browser PDF 첫 페이지 변환을 사용하는 논문 팝업 편집기와 asset 삭제 lifecycle | edit forms, `EditPopupPage.tsx`, `FacultyProfileEditor.tsx`, `EmeritusFacultyProfileEditor.tsx`, `EditEmeritusProfessorPage.tsx`, asset picker/browser, `useCmsAssetDelete.ts` |
 | `components/pages/auth/` | PFM 로그인 화면과 이메일 인증 lifecycle | `LoginPage.tsx`, `useEmailVerificationFlow.ts` |
-| `components/pages/admin/` | 통합 admin page와 panel, 최상위 논문 팝업 관리, resource mutation lifecycle | `AdminPage3.tsx`, `AdminPublicationPopupsPanel.tsx`, Result metadata/direct VTK panel, URL state, `useAdminInputPreview.ts`, `useAdminSimulationEvents.ts`, `useAdminResultMaterializationRecovery.ts`, `useCmsRecordDelete.ts` |
+| `components/pages/admin/` | 통합 admin page와 panel, mobile top-level icon navigation, 논문 팝업 관리, resource mutation lifecycle | `AdminPage3.tsx`, `AdminMobileTabNavigation.tsx`, `AdminMobileListItem.tsx`, `AdminPublicationPopupsPanel.tsx`, Result metadata/direct VTK panel, URL state, `useAdminInputPreview.ts`, `useAdminSimulationEvents.ts`, `useAdminResultMaterializationRecovery.ts`, `useCmsRecordDelete.ts` |
 | `components/node-monitoring/` | Lab node 상태 표현 | monitoring panel/query panel |
 | `components/pages/simulation/` | simulation route-level 화면과 workbench feature 상태 조정 | `Simulation2Page.tsx`, `simulation2/chatMessageState.ts`, `simulation2/useChatMessageOperations.ts`, `simulation2/useHistoricalJobInputSelection.ts`, experiment dashboard data hook, feedback |
 | `components/simulation/` | simulation 기능이 공유하는 표시 경계 | `InputFileCodeViewer.tsx`, `InputFileSyntaxHighlight.tsx` |
@@ -152,6 +152,7 @@
 | `components/simulation/sessions/useBulkChatSessionDeletion.ts` | modal 전용 session pagination과 확인된 단건 DELETE의 순차 조합, 부분 성공 result |
 | `components/pages/simulation/simulation2/useJobMonitorSession.ts` | generation-scoped Job status/output WebSocket, event-driven HTTP snapshot과 terminal convergence lifecycle |
 | `components/pages/simulation/simulation2/useHistoricalJobInputSelection.ts` | dialog open generation에 귀속된 과거 Job 목록·미리보기·import lifecycle |
+| `components/pages/simulation/simulation2/useWorkspaceJobNavigation.ts` | workspace Job 선택을 session 복원 후 실행 Job selector에 전달하고 현재 열어 둔 Job의 scoped highlight identity를 유지 |
 | `components/pages/simulation/simulation2/ParameterListFieldEditor.tsx` | API canonical row만 사용하는 반복 parameter의 개별 입력 증감 및 ON/OFF checkbox UI |
 | `components/pages/simulation/simulation2/ParameterReviewButton.tsx` | 서버가 검토 대상으로 표시한 canonical parameter의 검토 완료 체크 action과 pending 표시 |
 | `components/pages/simulation/simulation2/parameterDiagnostics.ts` | 저장된 진단을 전체 항목/설정값 개수와 추가 입력·검토·수정 그룹으로 분리하는 순수 view-model adapter와 확인 대상 판정 |
@@ -163,6 +164,8 @@
 | `components/pages/admin/useAdminSimulationEvents.ts` | 선택 Simulation event WebSocket snapshot을 Admin Query cache에 투영하고 수동·visible/focus HTTP refresh와 Job event/Result readiness 보강을 소유 |
 | `components/pages/admin/useAdminResultMaterializationRecovery.ts` | terminal Job의 Result 생성과 ordered convergence를 await 기반 backoff로 수행하고 selection 변경 시 abort하는 bounded async recovery |
 | `components/simulation/workbench/useJobLog.ts` | exact section/count/cursor REST bootstrap/recovery와 Job log WebSocket을 조합하고 최신 catch-up·과거 추가 로드, backlog drain과 오류 상태를 분리 |
+| `components/simulation/workbench/JobInputPreview.tsx` | Desktop/Mobile 실행 sidebar의 독립 Job 입력 원문 section과 코드 뷰어·전체 화면 미리보기 조립 |
+| `components/simulation/workbench/useJobInputPreview.ts` | 실제 Job 입력 파일 조회, DTO→preview 모델 변환, 요청 취소·오류·재시도 lifecycle |
 | `components/simulation/workbench/jobLogSnapshotService.ts` | count-stable 최신 후보 확인, 마지막 표시 index부터 응답 단위로 전진하는 section gap catch-up과 실패 격리된 50줄 과거 보강 |
 | `components/simulation/workbench/jobLogMemoryCache.ts` | stable `section_id`별 본문/cursor/revision, 0부터 최신 방향으로 증가하는 section index와 ready/empty snapshot 상태를 Job UUID별 탭 memory `Map`으로 보존하고 append 및 과거→최신 view model 조립 |
 | `components/simulation/workbench/workbenchPreferencesStorage.ts` | 우측 context sidebar, 우측 section과 Job log panel의 open 여부를 저장하는 versioned browser `localStorage` adapter. 좌측 Workspace overlay는 저장하지 않음 |
@@ -222,7 +225,7 @@
 
 ## API와 Infrastructure modules
 
-- `lib/introductionResearchLinks.ts`: Introduction CMS의 legacy `/research/casting` 링크를 공개 `/research/pfm` route로 보정한다. CMS page key는 변경하지 않는다.
+- `lib/publicResearchLinks.ts`: Home 연구 카드와 Introduction의 canvas·모바일·directory 링크가 함께 사용하는 경로 보정. legacy `/research/casting`을 `/research/pfm`으로 변환하고 query/hash를 보존한다. `next.config.ts`는 이전 주소로 직접 접근해도 308 redirect로 같은 페이지에 연결한다. CMS page key `research-casting`은 변경하지 않는다.
 
 | Path | 소유 계약 |
 | --- | --- |
@@ -359,3 +362,7 @@ UI Preferences 관련 추가 모듈:
 - `components/simulation/workbench/JobVisualizationPreview.tsx`: 데스크톱 전용 PNG 호버 표시.
 - `components/simulation/viewer/useViewedVisualizationPreview.ts`: 실제 표시 이미지 저장, 연속 프레임 업로드 병합·인증 격리.
 - `components/simulation/viewer/viewedPreviewCapture.ts`: 표시 여부 검사와 캡처 PNG 축소.
+
+## 연구자 게시판 모듈
+
+`components/pages/simulation/feedback/`는 기존 단일 `FeedbackSheetPage` 대신 `FeedbackBoardPage`, `FeedbackBoardManager`, `FeedbackEditor`, `FeedbackAttachments`와 기능별 hook을 소유한다. `feedbackBoardModel.ts`는 column 정렬·제목 view model·file/필수 입력 검증 경계다. `lib/api/feedbackDiscussion.ts`는 댓글/첨부 adapter이며 기존 form/row adapter와 함께 사용한다. 자세한 파일 책임은 [게시판 명세](research-feedback-board.md#소유-경계)를 따른다.

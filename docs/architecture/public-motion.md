@@ -36,6 +36,15 @@ Home의 hero 배경 영역은 Desktop과 Mobile(가로모드 포함) 모두 `100
 
 ## 접근성 및 안정성
 
+Core Capabilities의 각 카드와 상세 화면은 고유한 화면 식별자로 공유 애니메이션을 연결한다.
+CMS의 `id`가 모두 `{}`인 경우에도 네 카드의 애니메이션이 서로 합쳐지지 않는다.
+Hover 열기·영역 이탈 닫기는 mouse pointer에만 적용한다. 터치는 클릭과 닫기 버튼으로
+조작하여 터치 종료의 pointer leave가 펼쳐진 상세 화면을 즉시 닫지 않도록 한다.
+`tests/browser/home-capabilities.cjs [baseURL]`는 production Next 서버에서 해당 CMS 응답을
+재현하고 1920px·1440px·390px·360px 및 모션 감소 설정의 열기·닫기를 검증한다.
+각 카드를 두 번씩 열고 닫은 뒤 네 카드의 opacity·제목·탭 접근성이 복원되는지 확인한다.
+실행 화면은 `test-results/home-capabilities/`에 저장한다.
+
 ### Introduction 시뮬레이션 영상의 자동 반복 재생
 
 `Section4_Demo`는 목록을 조립하고 `DemoVideoCard`는 제목과 native video를 표시한다.
@@ -47,7 +56,7 @@ Desktop/Mobile 모두 `autoPlay loop muted playsInline controls`로 음소거 �
 
 카드는 일반 문서 흐름에서 `50dvh` (`50vh` fallback) 간격으로 배치한다. 한 카드가 화면 중앙에
 있을 때 앞뒤 카드가 보이지 않도록 Desktop/Mobile에 같은 기준을 적용한다. 영상은 최대 1100px
-폭과 가시 높이 제한 안에서 `object-fit: contain`으로 표시한다. CMS `demo.items[].title/videoUrl`
+폭과 가시 높이 제한 안에서 `object-fit: contain`으로 표시한다. CMS `demo.items[].title/video_asset_id`
 계약은 변경하지 않는다. 스크롤 연동 안내 문구는 기본 소개 문구에서 제거한다.
 
 `tests/browser/introduction-demo.cjs`는 실제 Lenis와 로컬 MP4를 사용해 1920×1080, 1440×900,

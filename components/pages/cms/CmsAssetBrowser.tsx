@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ChevronDown,
   ChevronRight,
+  Eye,
   File,
   FileImage,
   FileText,
@@ -20,6 +21,7 @@ import {
 } from 'lucide-react';
 
 import { CmsImage } from '@/components/cms/CmsImage';
+import { MobileExpandableListItem } from '@/components/common/MobileExpandableListItem';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import {
   AlertDialog,
@@ -982,7 +984,7 @@ export function CmsAssetBrowser({
             </div>
           </div>
           <ScrollArea className="h-[min(52dvh,520px)] min-h-[220px]">
-            <div className="divide-y">
+            <div className={mode === 'manage' ? 'md:divide-y' : 'divide-y'}>
               {assetsQuery.isLoading && allAssets.length === 0 && (
                 <div className="flex items-center justify-center gap-2 p-8 text-sm text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -1000,7 +1002,7 @@ export function CmsAssetBrowser({
                     <button
                       key={entry.path}
                       type="button"
-                      className="flex w-full items-center gap-3 px-3 py-3 text-left hover:bg-muted/50"
+                      className="hidden w-full items-center gap-3 px-3 py-3 text-left hover:bg-muted/50 md:flex"
                       onClick={() => selectFolderPath(entry.path)}
                     >
                       <Folder className="h-5 w-5 text-primary" />
@@ -1016,7 +1018,7 @@ export function CmsAssetBrowser({
                   <button
                     key={asset.assetId}
                     type="button"
-                    className={`grid w-full grid-cols-[minmax(0,1fr)_88px_76px] items-center gap-3 px-3 py-3 text-left hover:bg-muted/50 ${
+                    className={`hidden w-full grid-cols-[minmax(0,1fr)_88px_76px] items-center gap-3 px-3 py-3 text-left hover:bg-muted/50 md:grid ${
                       selected ? 'bg-primary/10' : ''
                     }`}
                     onClick={() => {
@@ -1036,6 +1038,110 @@ export function CmsAssetBrowser({
                     <span className="text-xs text-muted-foreground">{formatBytes(asset.sizeBytes)}</span>
                     <span className="text-xs text-muted-foreground">#{asset.assetId}</span>
                   </button>
+                );
+              })}
+              {entries.map((entry) => {
+                if (entry.type === 'folder') {
+                  return (
+                    <div
+                      key={`mobile-${entry.path}`}
+                      className={mode === 'manage' ? 'md:hidden' : 'p-2 md:hidden'}
+                    >
+                      <MobileExpandableListItem
+                        density={mode === 'manage' ? 'compact' : 'standard'}
+                        itemValue={`folder-${entry.path || 'root'}`}
+                        triggerLabel={`${entry.name} folder details`}
+                        summary={(
+                          <div className="flex min-w-0 items-center gap-2">
+                            <Folder className="h-4 w-4 shrink-0 text-primary" />
+                            <p className="truncate font-medium">{entry.name}</p>
+                          </div>
+                        )}
+                        details={(
+                          <dl className="grid gap-3 text-sm">
+                            <div>
+                              <dt className="text-xs text-muted-foreground">Path</dt>
+                              <dd className="mt-1 break-all font-mono text-xs">/{entry.path || ROOT_LABEL}</dd>
+                            </div>
+                          </dl>
+                        )}
+                      >
+                        <div className="flex justify-end border-t pt-3">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            className="h-9 w-9"
+                            aria-label={`Open ${entry.name} folder`}
+                            title="Open folder"
+                            onClick={() => selectFolderPath(entry.path)}
+                          >
+                            <FolderOpen className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </MobileExpandableListItem>
+                    </div>
+                  );
+                }
+
+                const asset = entry.asset;
+                const selected = asset.assetId === selectedAssetId;
+
+                return (
+                  <div
+                    key={`mobile-${asset.assetId}`}
+                    className={mode === 'manage' ? 'md:hidden' : 'p-2 md:hidden'}
+                  >
+                    <MobileExpandableListItem
+                      density={mode === 'manage' ? 'compact' : 'standard'}
+                      itemValue={`asset-${asset.assetId}`}
+                      triggerLabel={`${asset.fileName} details`}
+                      summary={(
+                        <div className="flex min-w-0 items-center gap-2">
+                          {renderAssetIcon(asset)}
+                          <p className="truncate font-medium">{asset.fileName}</p>
+                          {selected && <span className="text-xs text-muted-foreground">Selected</span>}
+                        </div>
+                      )}
+                      details={(
+                        <dl className="grid gap-3 text-sm">
+                          <div>
+                            <dt className="text-xs text-muted-foreground">Path</dt>
+                            <dd className="mt-1 break-all font-mono text-xs">{getAssetDisplayPath(asset)}</dd>
+                          </div>
+                          <div className="flex items-center justify-between gap-3">
+                            <dt className="text-xs text-muted-foreground">Size</dt>
+                            <dd>{formatBytes(asset.sizeBytes)}</dd>
+                          </div>
+                          <div>
+                            <dt className="text-xs text-muted-foreground">Content type</dt>
+                            <dd className="mt-1 break-all text-xs">{asset.contentType}</dd>
+                          </div>
+                          <div>
+                            <dt className="text-xs text-muted-foreground">Asset ID</dt>
+                            <dd className="mt-1 break-all font-mono text-xs">#{asset.assetId}</dd>
+                          </div>
+                        </dl>
+                      )}
+                    >
+                      <div className="flex justify-end border-t pt-3">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          className="h-9 w-9"
+                          aria-label={`Select ${asset.fileName}`}
+                          title="Select asset"
+                          onClick={() => {
+                            setSelectedAssetId(asset.assetId);
+                            cancelAssetEdit();
+                          }}
+                        >
+                          <Eye className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </MobileExpandableListItem>
+                  </div>
                 );
               })}
             </div>

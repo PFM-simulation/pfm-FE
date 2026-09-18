@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, Check, X } from 'lucide-react';
 
 import { Alert, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -21,6 +21,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { formatDate } from '@/components/pages/admin/adminFormatters';
+import { AdminMobileListItem } from '@/components/pages/admin/AdminMobileListItem';
 import {
   AdminErrorDescription,
   CopyableText,
@@ -103,7 +104,7 @@ export function AdminAccountRequestsPanel({
             <AdminErrorDescription error={accountRequests.error} />
           </Alert>
         )}
-        <div className="overflow-x-auto">
+        <div className="hidden overflow-x-auto md:block">
           <Table>
             <TableHeader>
               <TableRow>
@@ -171,6 +172,78 @@ export function AdminAccountRequestsPanel({
               )}
             </TableBody>
           </Table>
+        </div>
+        <div className="md:hidden">
+          {accountRequests.isLoading ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">Loading requests...</p>
+          ) : accountRequests.data?.items.length ? (
+            accountRequests.data.items.map((request) => (
+              <AdminMobileListItem
+                key={request.requestId}
+                itemValue={request.requestId}
+                triggerLabel={`Show details for ${request.name}`}
+                summary={(
+                  <div className="flex min-w-0 items-center gap-2">
+                    <p className="truncate font-medium">{request.name}</p>
+                    <StatusBadge status={request.status} />
+                  </div>
+                )}
+                details={(
+                  <dl className="grid gap-3 text-sm">
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Login ID</dt>
+                      <dd className="mt-1 break-all font-mono text-xs">{request.userId}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Request ID</dt>
+                      <dd className="mt-1"><CopyableText value={request.requestId} buttonLabel="Copy request ID" /></dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Organization</dt>
+                      <dd className="mt-1 break-words">{request.organization || '-'}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Purpose</dt>
+                      <dd className="mt-1 break-words">{request.purpose || '-'}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Requested</dt>
+                      <dd className="mt-1">{formatDate(request.requestedAt)}</dd>
+                    </div>
+                  </dl>
+                )}
+              >
+                {request.status === 'pending' ? (
+                  <div className="flex justify-end gap-2 border-t pt-3">
+                    <Button
+                      size="icon"
+                      variant="outline"
+                      className="h-9 w-9"
+                      aria-label={`Approve ${request.name}`}
+                      title="Approve"
+                      onClick={() => onReview(request, 'approve')}
+                    >
+                      <Check className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="destructive"
+                      className="h-9 w-9"
+                      aria-label={`Reject ${request.name}`}
+                      title="Reject"
+                      onClick={() => onReview(request, 'reject')}
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="border-t pt-3 text-xs text-muted-foreground">Reviewed</p>
+                )}
+              </AdminMobileListItem>
+            ))
+          ) : (
+            <p className="py-6 text-center text-sm text-muted-foreground">No account requests.</p>
+          )}
         </div>
         <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-muted-foreground">

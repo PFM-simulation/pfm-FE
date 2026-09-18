@@ -26,6 +26,7 @@ import {
   formatNullableNumber,
   formatUnknown,
 } from '@/components/pages/admin/adminFormatters';
+import { AdminMobileListItem } from '@/components/pages/admin/AdminMobileListItem';
 import {
   AdminErrorDescription,
   CopyableText,
@@ -168,7 +169,7 @@ export function AdminSimulationResultsPanel({
         </Alert>
       )}
 
-      <div className="overflow-x-auto">
+      <div className="hidden overflow-x-auto md:block">
         <Table>
           <TableHeader>
             <TableRow>
@@ -217,6 +218,50 @@ export function AdminSimulationResultsPanel({
           </TableBody>
         </Table>
       </div>
+      <div className="md:hidden">
+        {results.isLoading ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">Loading results...</p>
+        ) : results.data?.items.length ? (
+          results.data.items.map((result) => {
+            const isSelected = selectedResultId === result.resultId;
+            return (
+              <AdminMobileListItem
+                key={result.resultId}
+                itemValue={result.resultId}
+                triggerLabel={`Show details for result ${result.resultId}`}
+                onMoreClick={() => onSelectResult(result.resultId)}
+                summary={(
+                  <div className="flex min-w-0 items-center gap-2">
+                    <p className="truncate font-mono text-xs">{result.resultId}</p>
+                    <StatusBadge status={result.status} />
+                    {isSelected && <span className="text-xs text-muted-foreground">Selected</span>}
+                  </div>
+                )}
+                details={(
+                  <dl className="grid gap-3 text-sm">
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Result ID</dt>
+                      <dd className="mt-1"><CopyableText value={result.resultId} buttonLabel="Copy result ID" /></dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Job ID</dt>
+                      <dd className="mt-1"><CopyableText value={result.jobId} buttonLabel="Copy job ID" /></dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Created</dt>
+                      <dd className="mt-1">{formatDate(result.createdAt)}</dd>
+                    </div>
+                  </dl>
+                )}
+              >
+                <p className="border-t pt-3 text-xs text-muted-foreground">Select this item to inspect result details.</p>
+              </AdminMobileListItem>
+            );
+          })
+        ) : (
+          <p className="py-6 text-center text-sm text-muted-foreground">No results for this simulation.</p>
+        )}
+      </div>
 
       {selectedResultId ? (
         <div className="space-y-4 rounded-md border bg-muted/20 p-3">
@@ -263,7 +308,7 @@ export function AdminSimulationResultsPanel({
 
               <div className="space-y-2">
                 <p className="text-xs font-medium uppercase text-muted-foreground">Basic Files</p>
-                <div className="overflow-x-auto rounded-md border bg-background">
+                <div className="hidden overflow-x-auto rounded-md border bg-background md:block">
                   <Table>
                     <TableHeader>
                       <TableRow>
@@ -288,6 +333,28 @@ export function AdminSimulationResultsPanel({
                       )}
                     </TableBody>
                   </Table>
+                </div>
+                <div className="md:hidden">
+                  {selectedResult.data.files.length ? (
+                    selectedResult.data.files.map((file: ResultFileSummary) => (
+                      <AdminMobileListItem
+                        key={file.fileId}
+                        itemValue={file.fileId}
+                        triggerLabel={`Show details for ${file.name}`}
+                        summary={<p className="truncate font-medium">{file.name}</p>}
+                        details={(
+                          <dl className="grid gap-3 text-sm">
+                            <div>
+                              <dt className="text-xs text-muted-foreground">File type</dt>
+                              <dd className="mt-1 break-words">{file.type}</dd>
+                            </div>
+                          </dl>
+                        )}
+                      />
+                    ))
+                  ) : (
+                    <p className="py-4 text-center text-sm text-muted-foreground">No basic files.</p>
+                  )}
                 </div>
               </div>
 
@@ -352,7 +419,8 @@ export function AdminSimulationResultsPanel({
                 )}
 
                 {resultFields.data && (
-                  <div className="overflow-x-auto rounded-md border">
+                  <>
+                  <div className="hidden overflow-x-auto rounded-md border md:block">
                     <Table>
                       <TableHeader>
                         <TableRow>
@@ -397,6 +465,57 @@ export function AdminSimulationResultsPanel({
                       </TableBody>
                     </Table>
                   </div>
+                  <div className="md:hidden">
+                    {resultFieldItems.length ? (
+                      resultFieldItems.map((field: ResultFieldSummary) => (
+                        <AdminMobileListItem
+                          key={field.fieldName}
+                          itemValue={field.fieldName}
+                          triggerLabel={`Show details for ${field.fieldName}`}
+                          summary={(
+                            <div className="flex min-w-0 items-center gap-2">
+                              <p className="truncate font-mono text-xs">{field.fieldName}</p>
+                              <Badge variant="outline">{field.catalogStatus}</Badge>
+                            </div>
+                          )}
+                          details={(
+                            <dl className="grid gap-3 text-sm">
+                              <div className="flex items-center justify-between gap-3">
+                                <dt className="text-xs text-muted-foreground">Files</dt>
+                                <dd>{field.cachedFileCount}</dd>
+                              </div>
+                              <div className="flex items-center justify-between gap-3">
+                                <dt className="text-xs text-muted-foreground">First timestep</dt>
+                                <dd>{formatNullableNumber(field.firstTimestep)}</dd>
+                              </div>
+                              <div className="flex items-center justify-between gap-3">
+                                <dt className="text-xs text-muted-foreground">Last timestep</dt>
+                                <dd>{formatNullableNumber(field.lastTimestep)}</dd>
+                              </div>
+                              <div className="flex items-center justify-between gap-3">
+                                <dt className="text-xs text-muted-foreground">Size</dt>
+                                <dd>{formatBytes(field.totalSizeBytes)}</dd>
+                              </div>
+                            </dl>
+                          )}
+                        >
+                          <div className="flex justify-end border-t pt-3">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={fieldFiles.isFetching}
+                              onClick={() => onLoadFieldFiles(field.fieldName, { page: '1' })}
+                            >
+                              Load Files
+                            </Button>
+                          </div>
+                        </AdminMobileListItem>
+                      ))
+                    ) : (
+                      <p className="py-4 text-center text-sm text-muted-foreground">No fields returned.</p>
+                    )}
+                  </div>
+                  </>
                 )}
 
                 <div className="grid gap-3 md:grid-cols-5">
@@ -476,7 +595,7 @@ export function AdminSimulationResultsPanel({
                       <span>Page {fieldFilesData.page}</span>
                       <span>Status {fieldFilesData.catalogStatus}</span>
                     </div>
-                    <div className="overflow-x-auto rounded-md border">
+                    <div className="hidden overflow-x-auto rounded-md border md:block">
                       <Table>
                         <TableHeader>
                           <TableRow>
@@ -507,6 +626,36 @@ export function AdminSimulationResultsPanel({
                           )}
                         </TableBody>
                       </Table>
+                    </div>
+                    <div className="md:hidden">
+                      {fieldFilesData.items.length ? (
+                        fieldFilesData.items.map((file: ResultFieldFile) => (
+                          <AdminMobileListItem
+                            key={file.fileId}
+                            itemValue={file.fileId}
+                            triggerLabel={`Show details for ${file.name}`}
+                            summary={<p className="truncate font-medium">{file.name}</p>}
+                            details={(
+                              <dl className="grid gap-3 text-sm">
+                                <div>
+                                  <dt className="text-xs text-muted-foreground">File ID</dt>
+                                  <dd className="mt-1 break-all font-mono text-xs">{file.fileId}</dd>
+                                </div>
+                                <div className="flex items-center justify-between gap-3">
+                                  <dt className="text-xs text-muted-foreground">Timestep</dt>
+                                  <dd>{formatNullableNumber(file.timestep)}</dd>
+                                </div>
+                                <div className="flex items-center justify-between gap-3">
+                                  <dt className="text-xs text-muted-foreground">Size</dt>
+                                  <dd>{formatBytes(file.sizeBytes)}</dd>
+                                </div>
+                              </dl>
+                            )}
+                          />
+                        ))
+                      ) : (
+                        <p className="py-4 text-center text-sm text-muted-foreground">No files returned.</p>
+                      )}
                     </div>
                     <div className="flex gap-2">
                       <Button

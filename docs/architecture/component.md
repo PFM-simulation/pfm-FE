@@ -2,6 +2,10 @@
 
 ## 목적
 
+워크스페이스 Job 클릭은 `Simulation2Page`에서 실행 탭 진입과 sidebar 닫기 신호를 발생시키며, `useWorkspaceJobNavigation`이 session 복원과 해당 Simulation의 Job snapshot 확인 후 공통 Job selector에 선택을 전달한다. Result 조회·VTK 준비는 기존 실행 탭 자동 로더 한 곳에서 수행하며, pending workspace 선택 중에는 기본 Job을 먼저 열지 않는다. `SimulationTreeSidebar.currentJobId`는 모니터링 Job이 아니라 실행 화면에서 열어 둔 Job의 scoped identity를 사용해 기존 파란 행·`aria-current`를 표시한다. 명시적 선택은 Desktop에서 수동으로 열어 둔 Workspace도 닫아 실행 화면을 보여준다.
+
+Desktop 전용 `VtkTimestepTimeline`에서 결과 timestep이 정확히 하나이면 타임스텝·물리시간 slider 모두 표시용 범위 `0..1`, 고정 value `1`, 우측 끝 세로 마커 하나를 사용한다. 실제 timestep label과 물리시간 표시는 변경하지 않는다. 물리시간 metadata를 불러오는 중에도 단일 결과의 우측 위치를 유지하며, 결과가 둘 이상이 되면 기존 다중 결과 범위·마커·선택을 복원한다. Mobile은 이 component를 렌더링하지 않으므로 기존 표시를 유지한다.
+
 시뮬레이션 설정의 의도·적용 범위·점검 결과는 [UI 설정 명세](ui-settings.md)를 따른다. `UIPreferencesProvider`는 IDE 전용 토큰을 제공하고, 실행 목록의 텍스트는 rem을 사용해 배율/글자 크기에 반응한다. 패널 너비의 명시적 변경·가져오기·초기화는 `workbenchLayoutStorage`의 전용 이벤트로 전달하여 이전 드래그 override에 가려지지 않는다.
 
 채팅 팝업 trigger는 visual viewport 너비의 4.5%와 높이의 7.5% 중 작은 값을 기준으로 지름을 44–72px로 제한한다. 아이콘도 비례 축소하며 원형을 유지한다. 버튼 배치·드래그 경계·팝업 anchor는 동일한 크기 계산을 공유하여 저해상도, 창 크기 변경, 브라우저 확대에서도 위치가 어긋나지 않도록 한다.
@@ -92,6 +96,12 @@ Navigation/MobileNavigation/ScrollToTopButton/Footer의 CSS Module은 각 contro
 표시용 text 계산이 embedded image의 network request를 만들지 않게 한다. 홈 CMS 편집기는 실제
 공개 동작과 일치하도록 hero 정적 video 경로를 읽기 전용으로 안내한다.
 
+Core Capabilities는 `lib/homeCapabilities.ts`에서 CMS JSON을 화면 모델로 변환한다.
+객체·누락·중복 `id`를 React key나 Framer Motion `layoutId`로 직접 사용하지 않는다.
+유효한 문자열·숫자 ID에는 타입과 중복 순번을, 나머지에는 배열 위치를 사용한 `viewId`를 부여한다.
+카드 선택, 상세 영역의 접근성 ID, 카드·이미지의 공유 애니메이션이 모두 같은 `viewId`를 사용한다.
+이 식별자는 CMS에 저장하지 않으며, 같은 순서의 재조회에서도 안정적으로 유지된다.
+
 공개 페이지의 desktop Header(`>=1280px`)는 최대 1920px의 대칭 3열 grid를 사용한다.
 좌측 브랜드와 같은 폭을 우측에도 확보하여 Home부터 PFM Tools까지 메뉴 항목 묶음의 중심을 viewport 중앙에 맞춘다.
 언어 전환은 Navigation에서 분리해 Header의 우측 action 영역에 둔다. 좌우 내용의 폭이 달라도 메뉴 중심은 이동하지 않는다.
@@ -114,12 +124,22 @@ Desktop·portrait tablet의 기존 3열, 링크 목적지, 연락처 내용과 I
 (기본 2개, 768px 이상 3개, 1280px 이상 6개)에 맞춘 카드 폭과 간격을 유지하고,
 표시할 직분이 적거나 마지막 행이 덜 찬 경우에도 Desktop/Mobile 모두 가운데 배치한다.
 
-- `components/pages/public/**`: 공개 화면, `HomePublicationPopup`의 Desktop floating/Mobile top card, `useHomePublicationPopup`의 query·carousel·숨김 lifecycle, `useResearchPopupDrag`의 위치 보정과 교수 profile 표현. [Home 연구 카드](home-research-card.md).
+- `components/pages/public/**`: 공개 화면, `HomePublicationPopup`의 Desktop floating card/Mobile 전체 화면 Radix modal, `useHomePublicationPopup`의 query·carousel·기존 숨김 복원 lifecycle, `useResearchPopupDrag`의 위치 보정과 교수 profile 표현. [Home 연구 카드](home-research-card.md).
 - `components/public-site/**`: carousel, research template, member modal과 `peopleCategories.ts`처럼 여러 공개 화면에서 재사용하는 표현·People category mapping
 - `components/pages/board/**`: CMS notice/gallery 목록·상세·편집과 edit guard
 - `components/pages/cms/**`: CMS page/record/asset 편집 전용 UI. `EditPopupPage`는 desktop에서 PDF 선택·첫 페이지 생성 상태를 소유하되 PDF 파싱/렌더는 `lib/pdfFirstPageImage.ts`, CMS write는 `lib/api/cms.ts`에 위임한다. `FacultyProfileEditor`와 `EmeritusFacultyProfileEditor`가 교수·명예교수 field 경계를 분리하고, `EditEmeritusProfessorPage`가 명예교수 한 명의 등록·수정을 조립한다. `useCmsAssetDelete`는 asset 삭제 target, 동기 lock, mutation과 cache 정리를 소유
 - `components/cms/CmsImage.tsx`: CMS asset URL 표현 경계
 - `lib/contactEmailClient.ts`: 공개 문의 form의 EmailJS 설정, SDK 호출과 provider 실패 매핑 경계
+
+### CMS page media
+
+`EditHomePageForm`, `EditIntroductionPageForm`, and `EditPageContentForm` reuse
+`CmsAssetPickerDialog` for page-content media. The editor stores CMS asset IDs
+instead of direct static or legacy storage URLs: home cards use
+`bgImage_asset_id` or `image_asset_id`, introduction uses `image_asset_id` or
+`video_asset_id`, and research media uses `asset_id`. The page readers resolve
+those IDs through `getCmsMediaUrl`; the editor's normalization helper removes a
+replaced legacy URL before a page document is saved.
 
 Public CMS read와 Admin write의 endpoint/DTO adapter는 `lib/api/cms.ts`가 소유한다. 전체 record/asset pagination의 page shape·ID 검증, first-page confirmation, 제한된 consistency 재순회와 incomplete 오류 매핑은 `lib/api/cmsStableTraversal.ts`가 소유한다. CMS DTO의 `data`는 backend가 resource별 JSON을 보존하므로 API 계층에서는 generic record이며, 각 화면이 자신의 view model로 좁힌다.
 
@@ -133,7 +153,9 @@ People profile 표현 컴포넌트는 조회나 저장을 소유하지 않고 �
 - `components/pages/simulation/simulation2/pfmAuthGate.tsx`: verified PFM route guard
 - `hooks/useCmsAdminUser.ts`: CMS edit route의 8초 admin 확인
 - `components/pages/admin/AdminPage2.tsx`: CMS page/member/alumni 목록과 편집 화면 전환. `/cmsl20043?tab=cms-content`의 명예교수 하위 탭은 `emeritus.profiles[]`를 공개 순서대로 보여주고 신규 등록, 개별 수정·삭제, 순서 변경으로 진입시킨다.
-- `components/pages/admin/AdminPublicationPopupsPanel.tsx`: `/cmsl20043?tab=publication-popups` 최상위 데스크톱 탭의 논문 팝업 목록·등록·수정·삭제 전환을 소유한다.
+- `components/pages/admin/AdminMobileTabNavigation.tsx`: `/cmsl20043`의 mobile 전용 icon trigger와 modal button chooser, tab label mapping을 소유한다. `Tabs` primitive context에 의존하지 않고, 현재 URL-backed `AdminTab`과 선택 callback을 받아 모든 관리 목적지를 제공한 뒤 modal을 닫는다.
+- `components/common/MobileExpandableListItem.tsx`: 모바일 목록의 summary, icon-only disclosure, 접힌 metadata/action 영역만 표현한다. `compact` density는 관리자 화면에 카드 배경·모서리 대신 항목 하단 수평선을 둔다. `attached-card` detail presentation은 CMS 자산을 제외한 관리자 더보기를 원본 항목 하단에 결합한 detail/action card로 렌더하며, 14px summary·13px detail·36px icon control을 적용한다. 조회·선택·mutation intent와 데이터를 소유하지 않고 각 관리자/CMS/피드백 화면이 전달한다.
+- `components/pages/admin/AdminPublicationPopupsPanel.tsx`: `/cmsl20043?tab=publication-popups`의 논문 팝업 목록·등록·수정·삭제 전환을 소유한다. mobile에서는 compact icon action으로 같은 기능을 제공한다.
 - `components/pages/cms/EditEmeritusProfessorPage.tsx`: 명예교수 한 명의 등록·수정 form. 경력을 제외하는 `EmeritusFacultyProfileEditor`와 asset picker를 조립하고, 기존 page/profile의 알 수 없는 JSON field를 보존한 채 전체 ordered `profiles[]`를 저장한다.
 - `components/pages/admin/AdminPage3.tsx`: admin query/mutation 조립과 `publication-popups`를 포함한 최상위 tab URL state. Simulations tab은 기본적으로 전체 폭 목록만 렌더링하고, URL `simulationId` 선택이 있을 때 Simulation/Job/Result 상세 모달과 Result metadata/field/file catalog를 연결
 - `components/pages/admin/adminSimulationsPanel.tsx`: Simulation filter·페이지네이션·요약 목록을 표현하고 명시적인 상세 보기 intent만 page 경계로 전달
@@ -219,7 +241,9 @@ Simulation2Page
 | `ContextPanelSection.tsx` | VS Code Explorer를 기준으로 한 우측 sidebar 전용 평면형 disclosure. 왼쪽 chevron, full-width section header, keyboard toggle과 `aria-expanded/controls`를 제공하고 닫힌 content도 mount한 채 `hidden`으로만 전환해 draft, 실행 요청과 VTK portal 상태를 보존한다. Stable preference key로 마지막 open 상태를 복원함 |
 | `ContextInformationDisclosure.tsx` | 우측 sidebar의 technical resource identity를 기본 비노출 상태로 유지하고, 비버튼 `i` 아이콘의 hover 또는 keyboard focus에서 접근 가능한 UUID 미리보기 tooltip으로 표시. Tooltip은 트리거부터 화살표 꼬리까지 끊기지 않는 pointer 영역을 가진 말풍선이며, 본문에서 UUID를 선택·복사하는 동안 hover/focus 상태를 유지한다 |
 | `RunProgressSection.tsx` | 실행 탭 우측 `VisualizationContextPanel`의 첫 disclosure에서 simulation status/events/error를 표시한다. 최근 실행 event는 message 아래에 canonical `createdAt`을 현재 언어와 browser 시간대로 변환한 날짜·초 단위 시각을 함께 표시한다. Simulation/Job UUID는 기본적으로 숨기고 `i` 아이콘 hover/focus 미리보기에서만 표시하며, 중복되는 결과·실행 action과 Parameter 검토·수정 및 새 simulation 실행 action은 소유하지 않음 |
-| `InputFilePreviewDialog.tsx` | Profile이 받은 동일한 input 원문을 별도 조회 없이 viewport 크기의 읽기 전용 modal로 확대한다. Dialog focus/Escape/복귀 경계와 local open state를 소유하고 원문 자동 줄바꿈, 내부 세로 scroll을 유지하며, 원문이 무효화되면 열린 modal을 닫는다 |
+| `InputFilePreviewDialog.tsx` | Profile 또는 Job 미리보기가 받은 동일한 input 원문을 별도 조회 없이 viewport 크기의 읽기 전용 modal로 확대한다. Dialog focus/Escape/복귀 경계와 local open state를 소유하고 원문 자동 줄바꿈, 내부 세로 scroll을 유지하며, 원문이 무효화되면 열린 modal을 닫는다 |
+| `JobInputPreview.tsx` | 실행 sidebar의 Job 선택 다음, 뷰어 도구 이전에 독립 `AA_PFM_Input Preview` disclosure를 표시한다. Desktop은 파일명과 최대 320px 본문, Mobile은 간결한 metadata·아이콘 action과 최대 `min(28dvh,12rem)` 본문을 사용한다. 공통 코드 뷰어·전체 화면 modal을 재사용하고 Job 변경 시 이전 modal을 닫는다 |
+| `useJobInputPreview.ts` | 선택 Job UUID로 실제 저장된 TXT를 조회하고 idle/loading/ready/error, 재시도 및 명시적 TXT 다운로드를 소유한다. ready 상태의 현재 Job 원문만 공통 `saveBlobDownload`로 저장하며 API 재호출·직렬화 없이 UTF-8·줄바꿈과 서버 파일명을 보존한다. Result·Simulation 생성 preview에 의존하지 않으며 선택 변경·unmount·인증 교체 시 요청을 abort하고 이전 원문과 늦은 응답을 제거한다 |
 | `ResultContextPanel.tsx` | Result 탐색 sidebar에서 공유 Result 목록을 compact disclosure로 표시한다. 중앙 Result Explorer 및 시각화 화면과 중복되는 결과 작업 action은 표시하지 않음 |
 | `WorkbenchBottomPanel.tsx` | main stage 폭을 그대로 사용하는 흰색 기반 범용 하단 tab surface. 제어/비제어 disclosure와 pointer·keyboard 세로 resize를 소유하고, 좌우 sidebar sash와 같은 inset 배경·grip·hover/focus 상태의 접근 가능한 가로 separator를 제공하며 닫힌 content도 mount한 채 `hidden` 처리 |
 | `JobLogConsolePanel.tsx` | hook의 과거→최신 로그 view model을 표시한다. Desktop에서는 높이 조절 가능한 흰색 하단 panel을 사용하고, Mobile에서는 시각화 바로 아래의 작업 로그 버튼과 화면 하단에서 올라오는 modal sheet를 사용한다. 두 presentation 모두 `JobLogTargetSelect`와 수동 새로고침을 제공하고, 맨 위 scroll에서 과거 50줄 window load를 요청한다. 과거 section이 하나씩 prepend될 때마다 직전 `scrollHeight`와 위치를 새 anchor로 갱신해 읽던 지점을 누적 보존한다. 완결 section 전에는 recent-lines를 표시하고 아직 Lab Job ID 또는 로그가 없으면 정상 empty를 표시하며, 과거 로드만 실패하면 follow 상태와 분리된 overlay retry를 제공한다. Visualization 하위 탭에 진입하거나 Mobile presentation으로 전환할 때는 viewer 가용 영역을 우선하도록 닫힌 상태로 시작한다 |
@@ -299,7 +323,7 @@ main stage의 좌우 경계를 그대로 공유하고, 자체 높이만 좌우 s
 Job 목록 owner의 snapshot만 사용하며 선택만으로 목록 API를 다시 호출하지 않는다. Panel open 여부는
 stable browser preference로 복원하며 높이도 browser-local layout 저장값을 복원한다. Job target 선택만 현재 page state로 유지한다.
 
-우측 `ContextPanel`은 중앙 tab bar 높이를 맞추기 위한 별도 상단 spacer를 두지 않고 desktop sidebar 최상단부터 콘텐츠를 표시한다. 상단 navigation의 Context toggle은 primary tab과 같은 높이·아이콘 토큰을 사용하고 compact sidebar header의 Context toggle은 기존 40px 버튼과 20px 방향 아이콘을 사용하며, 닫힌 sidebar를 왼쪽으로 펼칠 때는 왼쪽 이중 화살표, 열린 sidebar를 오른쪽으로 접을 때는 오른쪽 이중 화살표를 표시한다. 카드 묶음 대신 VS Code Explorer형 평면 section header와 하단 divider를 사용한다. Chat과 Parameters에서는 우측 sidebar와 여는 버튼을 표시하지 않는다. 실행 탭은 진행과정·Job 선택·뷰어 도구를 표시하고 section별 stable key를 사용한다. 이동한 진행과정은 기존 `context.chat.progress` key를 유지한다. 방문한 실행 도구와 portal host는 숨겨진 상태로 mount를 유지해 탭 복귀 시 local state와 연결을 보존한다. Result Overview의 Job/Result 목록은 중앙에서 제거하고 `ResultContextPanel`의 결과 목록 disclosure로 이동한다. 이 목록은 같은 `useSimulationJobResults` snapshot과 선택 callback을 재사용하며, 우측 최소폭에서도 가로 overflow가 생기지 않도록 MPI·기술 상세·wide table header를 생략한 세로형 compact row로 Job 제목·상태·상대 시각과 Result 상태·짧은 ID 및 필요한 icon action만 표시한다. 긴 문자열은 panel 폭에서 말줄임하며 목록 이동만으로 추가 API를 호출하지 않는다. 모든 우측 panel은 중앙 화면·상위 tab·좌측 sidebar에 이미 있는 결과 실행 action을 별도 disclosure로 중복 렌더링하지 않고, 각 tab에 고유한 상태·설정·목록만 제공한다. 저장값이 없는 section은 각 component의 기본값을 사용한다. 접기/펼치기는 browser-local UI preference이며 API 호출·workflow state를 변경하거나 section content를 unmount하지 않는다. Node Monitoring의 우측 slot은 현재 별도 기능이 없어 비어 있는 상태를 유지한다.
+우측 `ContextPanel`은 중앙 tab bar 높이를 맞추기 위한 별도 상단 spacer를 두지 않고 desktop sidebar 최상단부터 콘텐츠를 표시한다. 상단 navigation의 Context toggle은 primary tab과 같은 높이·아이콘 토큰을 사용하고 compact sidebar header의 Context toggle은 기존 40px 버튼과 20px 방향 아이콘을 사용하며, 닫힌 sidebar를 왼쪽으로 펼칠 때는 왼쪽 이중 화살표, 열린 sidebar를 오른쪽으로 접을 때는 오른쪽 이중 화살표를 표시한다. 카드 묶음 대신 VS Code Explorer형 평면 section header와 하단 divider를 사용한다. Chat과 Parameters에서는 우측 sidebar와 여는 버튼을 표시하지 않는다. 실행 탭은 진행과정·Job 선택·독립 AA_PFM_Input Preview·뷰어 도구를 표시하고 section별 stable key를 사용한다. 이동한 진행과정은 기존 `context.chat.progress` key를 유지한다. 방문한 실행 도구와 portal host는 숨겨진 상태로 mount를 유지해 탭 복귀 시 local state와 연결을 보존한다. Result Overview의 Job/Result 목록은 중앙에서 제거하고 `ResultContextPanel`의 결과 목록 disclosure로 이동한다. 이 목록은 같은 `useSimulationJobResults` snapshot과 선택 callback을 재사용하며, 우측 최소폭에서도 가로 overflow가 생기지 않도록 MPI·기술 상세·wide table header를 생략한 세로형 compact row로 Job 제목·상태·상대 시각과 Result 상태·짧은 ID 및 필요한 icon action만 표시한다. 긴 문자열은 panel 폭에서 말줄임하며 목록 이동만으로 추가 API를 호출하지 않는다. 모든 우측 panel은 중앙 화면·상위 tab·좌측 sidebar에 이미 있는 결과 실행 action을 별도 disclosure로 중복 렌더링하지 않고, 각 tab에 고유한 상태·설정·목록만 제공한다. 저장값이 없는 section은 각 component의 기본값을 사용한다. 접기/펼치기는 browser-local UI preference이며 API 호출·workflow state를 변경하거나 section content를 unmount하지 않는다. Node Monitoring의 우측 slot은 현재 별도 기능이 없어 비어 있는 상태를 유지한다.
 
 Desktop pointer resize의 중앙 snap은 grid에 참여하는 우측 `ContextPanel`에만 적용한다. 우측 panel은 먼저 중앙의 420px 초과 여유 폭을 사용하고, 사용자의 raw drag 의도상 잔여 중앙 폭이 절반인 210px 미만이 되면 `420px -> 0px`으로 snap된다. Workspace overlay의 sash는 240–512px 범위에서 overlay 자체 폭만 바꾸며 중앙 폭, 우측 panel 폭과 snap owner를 변경하지 않는다.
 
@@ -497,3 +521,5 @@ Workbench에서는 `VisualizationContextPanel`이 선택 Job ID로 그래프 진
 모바일 컬러바 배치/눈금 계산은 `vtkColorMaps.ts`, native 제목·눈금 배치는 `vtkScalarBarLayout.ts`가 소유한다. `VtkScalarBarInteractionOverlay`는 모바일 하단 고정 컬러바의 설정 접근과 Desktop 이동/크기 조절을 구분한다.
 
 카메라 모드 버튼은 `VtkResultViewer`가 표시하고 `vtkMobileGestureController`가 선택 모드를 한 손가락/펜의 pan·spin modifier로 전달한다. 2D 잠금과 멀티터치 lifecycle은 기존 controller 경계에서 유지한다.
+
+연구자 게시판은 [게시판 명세](research-feedback-board.md)의 UI/hook/API 분리를 따른다. 기존 Google Form형 시트 component는 제거하고 관리자 embed와 연구자 route에서 같은 게시판 기능을 조립한다.

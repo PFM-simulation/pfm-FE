@@ -13,7 +13,7 @@ import { usePrefersReducedMotion } from '@/hooks/use-prefers-reduced-motion';
 import { useAllCmsRecordsQuery, useCmsPageContentQuery } from '@/hooks/useCmsQueries';
 import {
     getLocalizedField,
-    resolveCmsAssetUrl,
+    getCmsMediaUrl,
     resolveCmsHtmlAssetUrls,
     type LocalizedCmsRecord,
 } from '@/lib/cmsUtils';
@@ -23,14 +23,14 @@ export interface ResearchSection {
     [key: string]: unknown;
     heading: string; heading_ko?: string;
     content: string; content_ko?: string;
-    images: { url: string; type: 'image' | 'video'; alt?: string; alt_ko?: string }[];
+    images: { url?: string; asset_id?: number | string | null; type: 'image' | 'video'; alt?: string; alt_ko?: string }[];
 }
 
 export interface ResearchPageContent {
     [key: string]: unknown;
     title: string; title_ko?: string;
     subtitle: string; subtitle_ko?: string;
-    representative_media?: { [key: string]: unknown; url: string, type: 'image' | 'video', alt?: string, alt_ko?: string } | null;
+    representative_media?: { [key: string]: unknown; url?: string; asset_id?: number | string | null; type: 'image' | 'video'; alt?: string; alt_ko?: string } | null;
     
     // 🆕 기존 paragraph_1, 2 대신 섹션 배열 사용
     research_sections: ResearchSection[];
@@ -99,7 +99,7 @@ export function ResearchPageTemplate({ pageKey, defaultContent }: ResearchPageTe
 
     if (loading) return <div className="min-h-screen flex items-center justify-center"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div></div>;
     const representativeMedia = content.representative_media;
-    const representativeMediaUrl = resolveCmsAssetUrl(representativeMedia?.url || '');
+    const representativeMediaUrl = getCmsMediaUrl(representativeMedia, 'url', 'asset_id');
 
     return (
         <div className="w-full bg-background animate-in fade-in duration-500">
@@ -174,6 +174,7 @@ export function ResearchPageTemplate({ pageKey, defaultContent }: ResearchPageTe
                                         <ImageCarousel
                                             items={section.images.map(img => ({
                                                 ...img,
+                                                url: getCmsMediaUrl(img, 'url', 'asset_id'),
                                                 alt: getContent(img, 'alt')
                                             }))}
                                         />

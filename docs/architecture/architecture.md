@@ -19,7 +19,7 @@
 - PFM 계정 신청, 로그인, 이메일 인증, 비밀번호 재설정
 - 채팅 기반/수동 입력/`AA_PFM_input.txt` 변환 기반 시뮬레이션 작성과 실행
 - Job 실시간 모니터링, 결과 탐색, VTK 시각화와 파생 결과 생성
-- 관리자용 계정, 사용자, 시뮬레이션, CMS, 피드백 시트 관리
+- 관리자용 계정, 사용자, 시뮬레이션, CMS, 연구자 게시판 관리
 - 로컬 또는 Vercel Python 런타임을 이용한 PyCalphad 가능한 상 계산
 
 ## 기술 스택
@@ -304,3 +304,5 @@ Hook의 `IntegratedChartCache`가 완성된 범위별 Worker·헤더 통계·마
 Hover는 `IntegratedChartPlot` → 순수 `integratedChartHover`의 표시선/점 탐색 → `IntegratedChartTooltip`으로 흐른다. 원본점 값과 표시선의 선형 보간 값을 별도의 일시 view model로 전달하며 CSV/공개 DTO를 변경하지 않는다.
 
 공통 UI → feature hook/source → integrated API adapter 또는 공유 VTK cache/별도 분석 Worker로 흐른다. 생성·수신 파일은 256 MiB 출력 예산 안에서 정상 완료된 경우만 저장한다. [상세 흐름과 정확도](sidebar-download-plan.md), [서버 CSV 계약](../api/integrated-data.md)을 따른다.
+
+연구자 게시판은 [게시판 명세](research-feedback-board.md)의 UI/hook/API 분리를 따른다. 기존 Google Form형 시트 component는 제거하고 관리자 embed와 연구자 route에서 같은 게시판 기능을 조립한다.

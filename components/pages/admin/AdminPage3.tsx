@@ -52,6 +52,11 @@ import {
   getAdminSimulationSelectionReset,
   useAdminUrlState,
 } from '@/components/pages/admin/adminUrlState';
+import {
+  ADMIN_TAB_ITEMS,
+  AdminMobileTabNavigation,
+  getAdminTabLabel,
+} from '@/components/pages/admin/AdminMobileTabNavigation';
 import { AdminOverviewPanel } from '@/components/pages/admin/adminOverviewPanel';
 import { AdminAccountRequestsPanel } from '@/components/pages/admin/adminAccountRequestsPanel';
 import { AdminUsersPanel } from '@/components/pages/admin/adminUsersPanel';
@@ -77,7 +82,7 @@ import { AdminPage } from '@/components/pages/admin/AdminPage';
 import { AdminPage2 } from '@/components/pages/admin/AdminPage2';
 import { AdminCmsAssetsPanel } from '@/components/pages/admin/AdminCmsAssetsPanel';
 import { AdminPublicationPopupsPanel } from '@/components/pages/admin/AdminPublicationPopupsPanel';
-import { FeedbackSheetPage } from '@/components/pages/simulation/feedback/FeedbackSheetPage';
+import { FeedbackBoardPage } from '@/components/pages/simulation/feedback/FeedbackBoardPage';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { useAuthSession } from '@/components/providers/AuthSessionProvider';
 import {
@@ -745,63 +750,88 @@ export function AdminPage3() {
     );
   }
 
+  const activeTabLabel = getAdminTabLabel(activeTab, t);
+
+  const refreshActiveAdminData = () => {
+    if (activeTab === 'overview') {
+      handleOverviewRefresh();
+    }
+    if (activeTab === 'account-requests') {
+      accountRequestsQuery.refetch();
+    }
+    if (activeTab === 'users') {
+      usersQuery.refetch();
+    }
+    if (activeTab === 'simulations') {
+      simulationsQuery.refetch();
+      if (selectedSimulationId) selectedSimulationQuery.refetch();
+      if (selectedSimulationId) void refreshAdminJobData();
+      if (selectedSimulationId) resultsQuery.refetch();
+      if (selectedResultId) selectedResultQuery.refetch();
+    }
+  };
+
   return (
-    <div className="mx-auto max-w-screen-2xl px-4 py-6 md:px-6 md:py-8">
-      <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-        <div>
+    <div className="mx-auto max-w-screen-2xl px-3 py-3 max-md:[&_.ui-card-header]:p-3 max-md:[&_.ui-card-title]:text-lg sm:px-4 sm:py-6 md:px-6 md:py-8">
+      <div className="mb-3 flex items-start justify-between gap-3 md:mb-6 md:flex-row md:items-start">
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <Shield className="h-5 w-5 text-primary" />
-            <h1 className="text-2xl font-semibold tracking-tight">{t('admin.title')}</h1>
+            <Shield className="h-5 w-5 shrink-0 text-primary" />
+            <h1 className="text-base font-semibold tracking-tight md:text-2xl">{t('admin.title')}</h1>
           </div>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {authUser.name} ({authUser.loginId}) - {authUser.organization || t('admin.noOrganization')}
+          <p className="mt-1 truncate text-xs text-muted-foreground md:text-sm">
+            <span className="md:hidden">{activeTabLabel} · {authUser.name}</span>
+            <span className="hidden md:inline">
+              {authUser.name} ({authUser.loginId}) - {authUser.organization || t('admin.noOrganization')}
+            </span>
           </p>
         </div>
-        {!isCmsTab && (
-          <Button
-            variant="outline"
-            onClick={() => {
-              if (activeTab === 'overview') {
-                handleOverviewRefresh();
-              }
-              if (activeTab === 'account-requests') {
-                accountRequestsQuery.refetch();
-              }
-              if (activeTab === 'users') {
-                usersQuery.refetch();
-              }
-              if (activeTab === 'simulations') {
-                simulationsQuery.refetch();
-                if (selectedSimulationId) selectedSimulationQuery.refetch();
-                if (selectedSimulationId) void refreshAdminJobData();
-                if (selectedSimulationId) resultsQuery.refetch();
-                if (selectedResultId) selectedResultQuery.refetch();
-              }
-            }}
-          >
-            <RefreshCw className="mr-2 h-4 w-4" />
-            {t('admin.refresh')}
-          </Button>
-        )}
+        <div className="flex shrink-0 items-center gap-2 md:contents">
+          <AdminMobileTabNavigation
+            activeTab={activeTab}
+            translate={t}
+            onSelectTab={(tab) => replaceQuery({ tab, page: 1 })}
+          />
+          {!isCmsTab && (
+            <>
+              <Button
+                variant="outline"
+                size="icon"
+                className="h-9 w-9 md:hidden"
+                aria-label={t('admin.refresh')}
+                title={t('admin.refresh')}
+                onClick={refreshActiveAdminData}
+              >
+                <RefreshCw aria-hidden="true" className="h-4 w-4" />
+              </Button>
+              <Button
+                variant="outline"
+                className="hidden md:inline-flex"
+                onClick={refreshActiveAdminData}
+              >
+                <RefreshCw className="mr-2 h-4 w-4" />
+                {t('admin.refresh')}
+              </Button>
+            </>
+          )}
+        </div>
       </div>
 
       <Tabs
         value={activeTab}
         onValueChange={(value) => replaceQuery({ tab: value, page: 1 })}
-        className="space-y-4"
+        className="space-y-3 md:space-y-4"
       >
-        <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 lg:h-auto xl:h-10 xl:grid-cols-9">
-          <TabsTrigger value="overview">{t('admin.tabs.system')}</TabsTrigger>
-          <TabsTrigger value="account-requests">{t('admin.tabs.requests')}</TabsTrigger>
-          <TabsTrigger value="users">{t('admin.tabs.users')}</TabsTrigger>
-          <TabsTrigger value="simulations">{t('admin.tabs.simulations')}</TabsTrigger>
-          <TabsTrigger value="cms-posts">{t('admin.tabs.cmsPosts')}</TabsTrigger>
-          <TabsTrigger value="cms-content">{t('admin.tabs.cmsContent')}</TabsTrigger>
-          <TabsTrigger value="publication-popups" className="hidden lg:inline-flex">
-            {t('admin.tabs.publicationPopups')}
-          </TabsTrigger>
-          <TabsTrigger value="cms-assets">{t('admin.tabs.cmsAssets')}</TabsTrigger>
-          <TabsTrigger value="feedback-sheets">{t('admin.tabs.feedbackSheets')}</TabsTrigger>
+        <TabsList className="hidden w-full grid-cols-2 md:grid md:grid-cols-4 lg:h-auto xl:h-10 xl:grid-cols-9">
+          {ADMIN_TAB_ITEMS.map(({ labelKey, value }) => (
+            <TabsTrigger
+              key={value}
+              value={value}
+              className={value === 'publication-popups' ? 'hidden lg:inline-flex' : undefined}
+            >
+              {t(labelKey)}
+            </TabsTrigger>
+          ))}
         </TabsList>
 
         <TabsContent value="overview" className="space-y-4">
@@ -1028,11 +1058,9 @@ export function AdminPage3() {
         </TabsContent>
 
         <TabsContent value="feedback-sheets" className="space-y-4">
-          <FeedbackSheetPage
+          <FeedbackBoardPage
             user={authUser}
-            initialJobId={selectedJobId || null}
             embedded
-            mode="manager"
           />
         </TabsContent>
 
