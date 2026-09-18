@@ -1,5 +1,7 @@
 # pfm-FE 디렉토리와 Route
 
+`components/simulation/workbench/useFloatingChatDrag.ts`는 PC·모바일 플로팅 버튼 드래그, 휴지통 충돌 판정, 취소 처리와 페이지 수명의 숨김 상태를 소유한다. `FloatingChatPopup.tsx`는 휴지통과 버튼을 표시한다. `tests/FloatingChatDismiss.test.tsx`와 `tests/WorkbenchRunVisibility.test.tsx`는 드롭/취소 및 실행 상태별 버튼 노출을 검증한다.
+
 ## 문서 목적
 
 현재 저장소의 실제 디렉토리, 주요 파일, 소유 계층과 route wiring을 기록한다. 이 프로젝트는 `src/`를 사용하지 않고 저장소 루트의 `app/`, `components/`, `hooks/`, `lib/`를 `@/*` alias로 참조한다.

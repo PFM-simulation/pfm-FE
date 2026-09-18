@@ -189,7 +189,7 @@ Results footer는 `WorkbenchRunControls`가 표현을 소유한다. 작업 로�
 VTK toolbar는 공통 compact spacing과 기본 34px 카메라 action을 사용한다.
 필드·timestep 데이터 선택과 추가 도구 disclosure를 유지하며 두 compact 행의 남은 공간을 canvas에 배정한다.
 모바일에서도 재생 모달을 열 수 있고, 제한된 player 조작부 스크롤과 가변 timeline 열을 사용한다. 컬러바 옆 설정은 가시 viewport에 맞춘 portal로 표시한다.
-Mobile에서는 하단 Chat 탭과 중복되는 floating chat trigger/popup 및 최초 안내를 표시하지 않는다.
+Mobile에서도 Chat 이외의 탭에 floating chat trigger/popup을 표시한다. 최초 spotlight 안내는 Desktop 전용이다. PC·모바일 모두 드래그 중 하단 중앙 휴지통에 놓으면 현재 페이지에서 플로팅 버튼을 숨긴다.
 
 ## 사용자 흐름과 실패 처리
 

@@ -8,11 +8,10 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
-  type PointerEvent,
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { Bot, MoveDiagonal2, X } from 'lucide-react';
+import { Bot, MoveDiagonal2, Trash2, X } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
@@ -25,20 +24,13 @@ import {
   type FloatingChatViewport,
 } from './useFloatingChatResize';
 
+import { useFloatingChatDrag } from './useFloatingChatDrag';
+
 const KEYBOARD_MOVE_STEP = 16;
 
 interface Point {
   x: number;
   y: number;
-}
-
-interface DragState {
-  pointerId: number;
-  offsetX: number;
-  offsetY: number;
-  startX: number;
-  startY: number;
-  moved: boolean;
 }
 
 interface FloatingChatPopupProps {
@@ -86,8 +78,6 @@ export function FloatingChatPopup({
   const popupLayout = resize.layout;
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
-  const dragStateRef = useRef<DragState | null>(null);
-  const suppressClickRef = useRef(false);
   const assignButtonRef = useCallback((element: HTMLButtonElement | null) => {
     buttonRef.current = element;
     onTriggerElementChange?.(element);
@@ -142,41 +132,17 @@ export function FloatingChatPopup({
     setPosition(clampPosition(nextPosition, viewport));
   }, [viewport]);
 
-  const handlePointerDown = (event: PointerEvent<HTMLButtonElement>) => {
-    if (!position || event.button !== 0) return;
-    dragStateRef.current = {
-      pointerId: event.pointerId,
-      offsetX: event.clientX - position.x,
-      offsetY: event.clientY - position.y,
-      startX: event.clientX,
-      startY: event.clientY,
-      moved: false,
-    };
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
+  const drag = useFloatingChatDrag({
+    active: visible,
+    position,
+    buttonSize: BUTTON_SIZE,
+    moveButton,
+    onDismiss: () => onOpenChange(false),
+  });
 
-  const handlePointerMove = (event: PointerEvent<HTMLButtonElement>) => {
-    const dragState = dragStateRef.current;
-    if (!dragState || dragState.pointerId !== event.pointerId) return;
-
-    if (Math.hypot(event.clientX - dragState.startX, event.clientY - dragState.startY) > 4) {
-      dragState.moved = true;
-    }
-    moveButton({
-      x: event.clientX - dragState.offsetX,
-      y: event.clientY - dragState.offsetY,
-    });
-  };
-
-  const finishPointerInteraction = (event: PointerEvent<HTMLButtonElement>) => {
-    const dragState = dragStateRef.current;
-    if (!dragState || dragState.pointerId !== event.pointerId) return;
-    suppressClickRef.current = dragState.moved;
-    dragStateRef.current = null;
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-  };
+  useEffect(() => {
+    if (drag.isDismissed && open) onOpenChange(false);
+  }, [drag.isDismissed, open, onOpenChange]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (!position) return;
@@ -193,7 +159,7 @@ export function FloatingChatPopup({
     moveButton({ x: position.x + direction.x, y: position.y + direction.y });
   };
 
-  if (!visible || !position || !viewport) return null;
+  if (!visible || drag.isDismissed || !position || !viewport) return null;
 
   return createPortal(
     <div className="pointer-events-none fixed inset-0 z-[65]">
@@ -261,6 +227,26 @@ export function FloatingChatPopup({
         </section>
       )}
 
+      {drag.isDragging && (
+        <div
+          ref={drag.trashRef}
+          role="status"
+          data-floating-chat-trash="true"
+          data-active={drag.isOverTrash}
+          className={cn(
+            'fixed flex h-24 w-32 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-red-400 text-sm font-semibold shadow-lg',
+            drag.isOverTrash ? 'bg-red-600 text-white' : 'bg-white text-red-600',
+          )}
+          style={{
+            left: viewport.left + viewport.width / 2,
+            top: `calc(${viewport.top + viewport.height - 112}px - env(safe-area-inset-bottom, 0px))`,
+            transform: 'translateX(-50%)',
+          }}
+        >
+          <Trash2 className="h-7 w-7" aria-hidden="true" />
+          <span>{t('simulation2.chat.floatingTrash')}</span>
+        </div>
+      )}
       <Button
         ref={assignButtonRef}
         data-floating-chat-trigger="true"
@@ -280,16 +266,14 @@ export function FloatingChatPopup({
           padding: 0,
           borderRadius: '50%',
         }}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={finishPointerInteraction}
-        onPointerCancel={finishPointerInteraction}
+        onPointerDown={drag.onPointerDown}
+        onPointerMove={drag.onPointerMove}
+        onPointerUp={drag.onPointerEnd}
+        onPointerCancel={drag.onPointerEnd}
+        onLostPointerCapture={drag.onPointerEnd}
         onKeyDown={handleKeyDown}
         onClick={() => {
-          if (suppressClickRef.current) {
-            suppressClickRef.current = false;
-            return;
-          }
+          if (drag.consumeDragClick()) return;
           onOpenChange(!open);
         }}
         aria-expanded={open}
