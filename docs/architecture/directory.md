@@ -6,6 +6,9 @@
 
 ## 루트 구조
 
+`docs/api/upstream-sync-20260917.md`는 서버 dev 문서의 고정 revision, 계약 대조와 FE 미반영 항목을 기록한다.
+`docs/api/feedback-forms.md`는 최신 피드백 서버 계약과 기존 FE adapter/UI의 이관 필요 범위를 기록한다.
+
 `docs/architecture/ui-settings.md`는 시뮬레이션 설정별 목적·적용 범위·비적용 대상과 점검 결과를 기록한다.
 `tests/UIPreferenceAudit.test.tsx`는 설정 초기화/가져오기 우선순위와 툴팁 동작을 검증한다.
 `tests/fixtures/UIPreferenceBrowserSurface.tsx`와 `tests/browser/ui-preferences.cjs`는 실제 UI 컴포넌트와 CSS로 데스크톱·모바일 설정 반영 및 공개 페이지 격리를 검증한다.

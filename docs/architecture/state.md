@@ -51,7 +51,7 @@ Introduction demo는 native video의 자동 반복 재생·일시정지 상태�
 | Feedback prompt deferral | `feedbackPromptDeferralStorage` | `localStorage` + auth-session marker | 로그인 세션 동안 | `나중에`를 선택한 terminal Job ID |
 | In-flight chat operation | `useChatMessageOperations` session-keyed registry | browser memory | 아니오 | client message identity, pending/uncertain phase, known server IDs, authoritative pending session IDs, optional not_submitted failure kind |
 | Viewer timeline metadata | `useVtkPhysicalTimeCatalog` | component memory | 아니오 | Desktop의 authoritative timestep별 content manifest `physical_time`, 조회 진행 상태 |
-| AI parameter review metadata | Simulation detail `generationStatus` | API server | 예 | canonical `inputName`별 `AI_GENERATED|REVIEW_REQUIRED|UNCHANGED|USER_CREATED`; 앞의 두 상태만 검토 대상으로 파생 |
+| AI parameter review metadata | Simulation detail `diagnostic`, `generationStatus` | API server | 예 | 값이 있는 diagnostic.REVIEW_REQUIRED가 우선; diagnostic 없는 legacy 항목만 값이 있는 AI_GENERATED/REVIEW_REQUIRED로 판단 |
 | Parameter review operation | `Simulation2Page` | browser memory | 아니오 | 단일 `inputName`의 검토 완료 요청 lock, pending identity와 정규화된 오류 |
 | Viewer hot cache | VTK hooks/providers | browser memory | 아니오 | timestep XML, parsed model, load status |
 | Viewer persistent cache | `VtkIndexedDbCache` | IndexedDB | 예 | 한번 내려받은 timestep XML을 raw 또는 `gzip-json`으로 저장하며 실제 저장 byte 기준 LRU를 적용 |
