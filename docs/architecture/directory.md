@@ -329,7 +329,8 @@ UI Preferences 관련 추가 모듈:
 | File | 책임 |
 | --- | --- |
 | `lib/api/chatImages.ts` | HTTP/WS 공용 image DTO parser, 고정 API 원본 경로, 인증 binary adapter |
-| `lib/chatImageCache.ts` | 원본 object URL 공유, 바이트/항목 한도, 유휴 만료와 세션 취소 |
+| `lib/chatImageCache.ts` | 원본 object URL 공유, 메모리 한도, IndexedDB 복원과 세션 취소 |
+| `lib/chatImageStorage.ts` | 로그인 세션별 IndexedDB 원본 저장·조회·삭제, 저장 실패 시 메모리 fallback |
 | `lib/chatImageEvents.ts` | 성공한 chat session 삭제에 대한 자원 폐기 알림 |
 | `components/simulation/sessions/useChatImage.ts` | viewport lazy 요청과 컴포넌트 자원 lease 정리 |
 | `components/simulation/sessions/ChatOriginalImage.tsx` | 일반/플로팅 채팅 공통 원본 표시·확대·다운로드 |

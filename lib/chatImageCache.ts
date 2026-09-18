@@ -1,10 +1,10 @@
+import { getChatImageStorageScope, readStoredChatImage, writeStoredChatImage, deleteStoredChatImages, type ChatImageStorageScope } from './chatImageStorage';
 import { fetchChatImage, revalidateChatImage, type ChatImage } from './api/chatImages';
 import { getAuthSessionEpoch, subscribeAuthSessionChanged } from './authSessionEvents';
 import { subscribeChatImagesDeleted } from './chatImageEvents';
 
 const MAX_CACHE_BYTES = 64 * 1024 * 1024;
 const MAX_CACHE_ENTRIES = 16;
-const IDLE_LIFETIME_MS = 120_000;
 const ACCESS_LIFETIME_MS = 60_000;
 
 interface CachedImage {
@@ -16,7 +16,8 @@ interface CachedImage {
   objectUrl: string | null;
   consumers: Map<symbol, () => void>;
   lastUsed: number;
-  idleTimer: ReturnType<typeof setTimeout> | null;
+  storageScope: ChatImageStorageScope | null;
+  storageKey: string;
   image: ChatImage;
   lastValidatedAt: number;
   validationFlight: Promise<void> | null;
@@ -37,7 +38,6 @@ function discard(entry: CachedImage): void {
   images.delete(entry.key);
   reservedBytes -= entry.reservedBytes;
   entry.controller.abort(new DOMException('Image access ended', 'AbortError'));
-  if (entry.idleTimer) clearTimeout(entry.idleTimer);
   if (entry.validationTimer) clearTimeout(entry.validationTimer);
   if (entry.objectUrl) URL.revokeObjectURL(entry.objectUrl);
   entry.consumers.forEach(invalidate => invalidate());
@@ -66,6 +66,7 @@ function validateAccess(entry: CachedImage): Promise<void> {
     }
     entry.lastValidatedAt = Date.now();
   }).catch(error => {
+    void deleteStoredChatImages(entry.storageScope, entry.sessionId, entry.storageKey);
     discard(entry);
     throw error;
   }).finally(() => { entry.validationFlight = null; });
@@ -97,10 +98,11 @@ function makeRoom(byteSize: number): void {
 
 subscribeAuthSessionChanged(() => [...images.values()].forEach(discard));
 subscribeChatImagesDeleted(sessionId => {
+  void deleteStoredChatImages(getChatImageStorageScope(), sessionId);
   [...images.values()].filter(entry => entry.sessionId === sessionId).forEach(discard);
 });
 
-/** Share the exact original across visible consumers; bound idle retention and cancel orphaned transfers. */
+/** Share the exact original across visible consumers; retain idle originals within the memory budget and cancel orphaned transfers. */
 export function acquireChatImage(
   sessionId: string,
   image: ChatImage,
@@ -113,13 +115,30 @@ export function acquireChatImage(
   if (!entry) {
     makeRoom(image.byteSize);
     const controller = new AbortController();
+    const storageScope = getChatImageStorageScope();
+    const storageKey = `${sessionId}:${image.assetId}:${image.byteSize}:${image.mimeType}`;
     entry = { key, sessionId, reservedBytes: image.byteSize, controller,
-      promise: null, objectUrl: null, consumers: new Map(), lastUsed: Date.now(), idleTimer: null,
+      promise: null, objectUrl: null, consumers: new Map(), lastUsed: Date.now(), storageScope, storageKey,
       image, lastValidatedAt: 0, validationFlight: null, validationTimer: null };
     const pendingEntry = entry;
     images.set(key, entry);
     reservedBytes += image.byteSize;
-    entry.promise = fetchChatImage(image, controller.signal).then(blob => {
+    entry.promise = (async () => {
+      const stored = await readStoredChatImage(storageScope, storageKey);
+      if (controller.signal.aborted) throw controller.signal.reason;
+      if (stored && stored.size === image.byteSize && stored.type === image.mimeType) {
+        try {
+          await revalidateChatImage(image, controller.signal);
+          return stored;
+        } catch (error) {
+          await deleteStoredChatImages(storageScope, sessionId, storageKey);
+          throw error;
+        }
+      }
+      const blob = await fetchChatImage(image, controller.signal);
+      await writeStoredChatImage(storageScope, storageKey, sessionId, blob, controller.signal);
+      return blob;
+    })().then(blob => {
       if (controller.signal.aborted || sessionEpoch !== getAuthSessionEpoch() || images.get(key) !== pendingEntry) {
         throw new DOMException('Image access ended', 'AbortError');
       }
@@ -132,8 +151,6 @@ export function acquireChatImage(
       throw error;
     });
   }
-  if (entry.idleTimer) clearTimeout(entry.idleTimer);
-  entry.idleTimer = null;
   const consumer = Symbol('chat-image');
   entry.consumers.set(consumer, invalidate);
   const retainedEntry = entry;
@@ -154,7 +171,6 @@ export function acquireChatImage(
       retainedEntry.validationTimer = null;
       retainedEntry.lastUsed = Date.now();
       if (!retainedEntry.objectUrl) discard(retainedEntry);
-      else retainedEntry.idleTimer = setTimeout(() => discard(retainedEntry), IDLE_LIFETIME_MS);
     },
   };
 }
