@@ -1,5 +1,7 @@
 'use client';
 
+import { trackJobInputSubmission } from '@/components/simulation/workbench/jobInputPreviewRequest';
+
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Eye, EyeOff, LogOut } from 'lucide-react';
@@ -3667,12 +3669,12 @@ export function Simulation2Page({
       visualizationStatus: null,
     }));
     try {
-      const data = await submitSimulationJob(simulationId, {
+      const data = await trackJobInputSubmission(simulationId, knownJobIds, () => submitSimulationJob(simulationId, {
         ...(!metadata.autoSubmit ? { title: metadata.title } : {}),
         ...(metadata.description ? { description: metadata.description } : {}),
         ...(metadata.tdbFile ? { tdbFile: metadata.tdbFile } : {}),
         ...(metadata.mpiNodes.length > 0 ? { mpiNodes: metadata.mpiNodes } : {}),
-      }, { autoSubmit: metadata.autoSubmit });
+      }, { autoSubmit: metadata.autoSubmit }));
       if (!isCurrentRunRequest()) {
         clearJobSubmissionUncertain(simulationId);
         setSimulationListRefreshKey(k => k + 1);

@@ -625,15 +625,13 @@ UTF-8 `AA_PFM_input.TXT` 원문을 읽는다. 전체 upstream field/status/error
   `lab-simulation-request.json` outbound snapshot이므로 Result 실행 파라미터 UI에 사용하지 않는다.
 - 실행 탭의 독립 `AA_PFM_Input Preview` section은 Job selector의 `selectedJobId`만 adapter에 전달한다. Result가 없어도 조회한다. Lab 사용자 ID나 Lab Job ID,
   내부 경로를 browser에서 조립하거나 전송하지 않는다.
-- `useJobInputPreview`는 API DTO를 읽기 전용 preview view model로 축소하고, 선택 Job이
-  바뀌거나 unmount되면 이전 request를 abort한다. Abort를 무시하고 늦게 끝난 요청도 폐기한다.
-- Adapter는 응답 Job ID, 필수 원문/metadata 타입, UTF-8/plain-text 계약을 검사하며 불일치는
-  `502 INVALID_HISTORICAL_INPUT_RESPONSE`로 처리한다. 브라우저 HTTP cache는 `no-store`이며,
-  이 section의 조회 timeout은 45초다. 입력 생성·JSON payload endpoint로 대체하지 않는다.
-- 원문은 inline 자동 줄바꿈과 전체 화면 modal에서만 표시하고 다운로드, 로그,
-  Zustand 또는 browser storage에 저장하지 않는다.
-- `401`, `403`, `404`, `409`, `502`, `503`과 upstream error envelope는 공통
-  `ApiError`로 정규화하며 sidebar에서 독립된 오류 및 수동 재시도를 제공한다.
+- 현재 화면의 신규 제출은 해당 시도의 201과 동일 Job의 비어 있지 않은 `labJobId`를 확인한 뒤 입력 조회를 시작한다. 기존 Job은 현재 WS 또는 최신 `GET /jobs/{jobId}?sync=false`를 사용한다. `labJobId`는 시작 조건이며 URL에는 공개 Job ID만 사용한다. `failed`·`cancelled`·`completed`라도 식별자가 있으면 조회한다.
+- API DTO→읽기 전용 모델 변환과 자동 복구는 `jobInputPreviewRequest`가 소유한다. 선택 변경·접기·panel/drawer 닫기·탭 비활성·인증 교체 시 해당 소비자를 해제하고 마지막 소비자가 없어지면 abort한다. 계정·Job·저장 파일 종류가 같은 활성 소비자는 단일 요청을 공유한다.
+- Adapter는 응답 Job ID, 필수 원문/metadata 타입, UTF-8/plain-text 계약을 검사하며 불일치는 `502 INVALID_HISTORICAL_INPUT_RESPONSE`다. 입력·상세 조회는 `cache: no-store`를 사용한다. 한 미리보기의 자동 준비·복구 한도는 진행 중 요청을 포함해 30초이며 각 요청에 남은 시간을 적용한다. 상세 재조회는 1·2·4·8·8초 간격의 최대 5회다. 이벤트·상세 성공·반복 409는 예산을 초기화하지 않는다. 이 값은 클라이언트 정책이며 서버의 준비 시간 보장이 아니다.
+- 식별자가 없으면 준비 안내를 표시한다. 식별자 없는 종료 Job과 한도 소진은 자동 대기를 중단하고 수동 `다시 확인`을 제공한다. 이 action은 조회만 새로 시작한다. 생성 응답이 불확실한 경우 기존 Job 목록 확인 흐름을 유지하며 생성 POST를 자동 재전송하지 않는다.
+- 오류는 HTTP 상태와 `error.code`를 함께 비교한다. `409 LAB_JOB_ID_REQUIRED`만 준비 대기로 복구한다. 다른 409는 충돌, `404 HISTORICAL_INPUT_NOT_FOUND`는 파일 없음, `404 NOT_FOUND`는 Job 없음으로 구분한다. 401은 공통 인증 복구 후 실패 시 중단하고 403·Job 없음은 자동/수동 재시도를 중단한다. 502·503·네트워크 오류는 수동 재조회만 제공하며 화면 전환 취소는 오류로 표시하지 않는다.
+- 원문은 inline/전체 화면 modal과 명시적 TXT 다운로드에만 사용한다. 활성 소비자가 있는 동안 메모리에 유지하고 로그·Zustand·browser storage에 저장하지 않는다. 현재 파라미터 API의 `preview`와 저장 파일 API의 `content`를 섞지 않는다.
+- 구현 근거와 검증은 [입력 미리보기 경합 수정 기록](../architecture/job-input-preview-race.md)을 참조한다.
 
 ### Lab parameter dictionary와 수동 parameter adapter
 

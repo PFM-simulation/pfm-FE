@@ -8,7 +8,11 @@ Chat/Parameters에서는 우측 context와 열기 버튼을 숨기며, 실행(`r
 
 `useWorkspaceJobNavigation`은 workspace의 `{ requestId, sessionId, simulationId, jobId }` 선택 요청과 실행 화면에서 열어 둔 `{ sessionId, simulationId, jobId }`를 구분한다. 요청은 현재 session 복원과 authoritative Job snapshot 준비 후 소비하며 최신 요청만 유지한다. Result가 없는 Job도 선택을 유지해 실행 대기 화면과 Job 원문 미리보기를 제공한다. 열린 Job identity는 workbench 수명 동안 React state에 기억해 Chat/Parameters 탭으로 돌아와도 파란 강조를 유지한다. 최초 Chat 진입의 기본·모니터링 Job에는 표시하지 않고 session 변경·복원·Job 제거·선택 해제 시 표시를 지운다. API나 browser storage에 별도 저장하지 않는다.
 
-`useJobInputPreview`는 선택 Job별 비영속 `idle | loading | ready | error` 상태와 파일 원문·metadata를 소유한다. 선택이 없으면 `idle`이며, 선택/수동 재조회 시 이전 원문을 비우고 `loading`, 성공 시 `ready`, 실패 시 `error`로 전이한다. Job 변경·unmount는 이전 요청을 취소하고 늦은 응답을 무시한다. 인증 정보 교체 시 요청을 취소하고 원문을 제거한 `idle`로 돌아가며 재조회 버튼으로 다시 읽을 수 있다. 파일 원문은 browser storage나 공유 Query cache에 저장하지 않는다. `context.visualization.input-preview`에는 독립 section의 열림 여부만 저장한다. 전체 화면 modal은 Job ID를 key로 사용해 대상 변경 시 닫힌다.
+`useJobInputPreview`는 `jobInputPreviewRequest`의 비영속 `idle | waiting | loading | ready | unavailable | error` 상태를 구독하고 다운로드를 제공한다. 이 상태는 Job 실행 상태와 별개다. 인증 epoch·공개 Job ID·저장 파일 종류로 활성 요청을 합치며 파일은 활성 소비자가 있는 동안만 메모리에 유지한다. 식별자 확인 전에는 `waiting`, 실제 파일 조회는 `loading`, 성공은 `ready`, 종료 Job의 식별자 없음·대기 한도 소진은 `unavailable`이다. HTTP 상태와 오류 코드를 함께 판별해 다른 오류는 `error`로 표시한다. 수동 재조회는 새 요청 세대를 시작한다. 상세 재조회 5회와 총 30초 한도는 같은 세대에서 초기화하지 않는다.
+
+`jobInputPreviewRequest`는 하나의 Job entry에 상세/활성 Simulation WS/201의 준비 metadata와 요청을 함께 보관하고, 진행 중 제출 시도만 별도로 추적한다. 준비 metadata는 공개 Job ID·Simulation ID·Lab 식별자·상태 4필드만 유지한다. 제출 응답 전 새로 관측된 후보는 해당 시도에 연결해 보류하고 기존 Job과 이미 201로 확인된 Job은 다른 제출 때문에 차단하지 않는다. 201로 확인한 Job ID를 다른 진행 중 시도의 기존 Job 집합에 반영하므로 완료된 제출 ID의 별도 영구 집합은 필요하지 않다. 생성 결과가 불확실하면 기존 목록 reconciliation을 유지하고 미리보기는 POST를 재전송하지 않는다.
+
+Job 변경·마지막 소비자 해제·인증 교체 시 요청과 모든 타이머를 취소하고 늦은 응답을 폐기한다. `ContextPanel`이 소유한 `ContextPanelActive`가 숨긴 탭과 닫힌 우측 panel/drawer의 미리보기를 비활성화한다. 입력 section만 `unmountOnCollapse`를 사용하며 다른 section의 유지 정책은 그대로다. 원문은 browser storage나 공유 Query cache에 저장하지 않는다. `context.visualization.input-preview`에는 열림 여부만 저장한다. 전체 화면 modal은 Job·조회 상태·panel 활성 상태가 바뀌면 닫힌다.
 
 분석 카드 목록은 viewer별 `AnalysisType`당 최대 하나를 보유한다. 숨김·접힘·비활성화는 유형을 제거하지 않으며 삭제했을 때만 해당 유형을 다시 추가할 수 있다. Result 변경 시 유형별 기본 카드 한 장씩을 복원한다.
 
@@ -390,7 +394,7 @@ Direct viewer는 server visualization resource나 session 상태를 만들지 �
 
 Job monitor는 Job detail의 `resultId`를 viewer identity에 직접 쓰지 않는다. Terminal Result availability는 공유 Result 목록 snapshot으로 확인하고 `visualizableResultId`만 갱신한다. Visualization selector는 공유 Job snapshot에서 Result 유무와 관계없이 option을 만들고, 사용자 명시 선택이 없으면 최신 active Job을 우선하고 active Job이 없을 때 전체 최신 Job을 기본 대상으로 파생한다. 자동 Result open은 명시 선택 state를 만들지 않으며 사용자가 과거 Job을 고른 뒤에는 목록 갱신이 그 선택을 덮어쓰지 않는다. Job 선택 변경 즉시 해당 Job의 최신 Result metadata loading을 시작한다. Result가 없으면 Job 선택은 유지하고 별도 경량 browser VTK.js renderer에 파란 CMSL object와 대기 안내를 표시한다. VTK runtime 또는 WebGL 초기화가 실패해도 CSS fallback object와 안내는 유지한다. 선택 Simulation의 event WebSocket은 `resultReadyJobIds`를 계속 관찰하며 새 ID가 materialize되면 Result 목록을 fresh read하고 선택 Job의 Result를 자동으로 연다. 명시 선택은 session·Simulation 전환 또는 authoritative Job snapshot에서 대상이 사라질 때 비운다. `visualizationResultId`는 대상 Job 변경·error·session 전환에서 비우며, 별도의 server visualization ID나 session identity는 존재하지 않는다.
 
-Result Job input preview는 실제 Lab `AA_PFM_input.TXT` 원문을 현재 선택 Result의 owning Job에만 연결한다. Job ID가 바뀌면 진행 중 요청을 abort하고 generation을 올려 이전 data/error를 폐기하며, 응답 `jobId`가 요청 대상과 일치할 때만 view model을 게시한다. 원문은 React component memory에만 유지하고 Zustand, browser storage 또는 recent file에 저장하지 않는다.
+실행 Job input preview는 실제 Lab `AA_PFM_input.TXT` 원문을 실행 selector의 선택 Job에 연결하며 Result 유무와 독립적이다. 준비 상태·동시 요청·취소는 위 상태 분류의 coordinator를 따르고, 응답 `jobId`가 요청 대상과 일치할 때만 view model을 게시한다. 원문은 활성 소비자의 공유 메모리에만 유지하고 Zustand, browser storage 또는 recent file에 저장하지 않는다.
 
 ### Desktop timestep playback
 

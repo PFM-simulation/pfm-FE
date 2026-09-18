@@ -1,68 +1,48 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { getHistoricalJobInputFile } from '@/lib/api/jobs';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { subscribeAuthSessionChanged } from '@/lib/authSessionEvents';
 import { saveBlobDownload } from '@/components/pages/simulation/simulation2/workflowHelpers';
-
-interface JobInputPreviewFile {
-  title: string;
-  filename: string;
-  content: string;
-}
-
-interface JobInputPreviewState {
-  jobId: string | null;
-  status: 'idle' | 'loading' | 'ready' | 'error';
-  file: JobInputPreviewFile | null;
-  error: unknown;
-}
+import { idleJobInputPreview, subscribeJobInputPreview, type JobInputPreviewState } from './jobInputPreviewRequest';
 
 export interface JobInputPreviewModel extends JobInputPreviewState {
   retry: () => void;
   download: () => void;
 }
 
-/** Reads only the selected Job's stored solver file; selection changes cancel and discard old reads. */
-export function useJobInputPreview(jobId: string | null): JobInputPreviewModel {
+/** Owns a visible consumer, not another transport/retry loop; closing releases all private file state. */
+export function useJobInputPreview(jobId: string | null, enabled = true): JobInputPreviewModel {
   const [revision, setRevision] = useState(0);
-  const [state, setState] = useState<JobInputPreviewState>({ jobId: null, status: 'idle', file: null, error: null });
-  const retry = useCallback(() => setRevision(value => value + 1), []);
+  const [state, setState] = useState<JobInputPreviewState>(idleJobInputPreview());
+  const retryRef = useRef<(() => void) | null>(null);
+  const retry = useCallback(() => {
+    if (retryRef.current) retryRef.current();
+    else setRevision(value => value + 1);
+  }, []);
 
   useEffect(() => {
-    if (!jobId) {
-      setState({ jobId: null, status: 'idle', file: null, error: null });
+    if (!jobId || !enabled) {
+      setState(idleJobInputPreview());
       return;
     }
-    const controller = new AbortController();
-    const unsubscribe = subscribeAuthSessionChanged(() => {
-      controller.abort();
-      setState({ jobId, status: 'idle', file: null, error: null });
+    const subscription = subscribeJobInputPreview(jobId, setState);
+    retryRef.current = subscription.retry;
+    const unsubscribeAuth = subscribeAuthSessionChanged(() => {
+      retryRef.current = null;
+      setState(idleJobInputPreview(jobId));
     });
-    setState({ jobId, status: 'loading', file: null, error: null });
-    void getHistoricalJobInputFile(jobId, { signal: controller.signal, timeoutMs: 45_000 })
-      .then(response => {
-        if (controller.signal.aborted) return;
-        setState({ jobId, status: 'ready', file: {
-          title: response.title, filename: response.filename, content: response.content,
-        }, error: null });
-      })
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) setState({ jobId, status: 'error', file: null, error });
-      });
-    return () => { controller.abort(); unsubscribe(); };
-  }, [jobId, revision]);
+    return () => {
+      retryRef.current = null;
+      subscription.unsubscribe();
+      unsubscribeAuth();
+    };
+  }, [jobId, enabled, revision]);
 
+  const visibleState = enabled && state.jobId === jobId ? state : idleJobInputPreview(jobId);
   const download = useCallback(() => {
-    if (!jobId || state.jobId !== jobId || state.status !== 'ready' || !state.file) return;
-    // Preserve the stored UTF-8 text, including empty files and original line endings.
+    if (!enabled || !jobId || state.jobId !== jobId || state.status !== 'ready' || !state.file) return;
     saveBlobDownload(new Blob([state.file.content], { type: 'text/plain;charset=utf-8' }), state.file.filename);
-  }, [jobId, state]);
+  }, [enabled, jobId, state]);
 
-  // The effect runs after render: mask the previous file during that intervening render too.
-  return {
-    ...(state.jobId === jobId ? state : { jobId, status: jobId ? 'loading' as const : 'idle' as const, file: null, error: null }),
-    retry,
-    download,
-  };
+  return { ...visibleState, retry, download };
 }
