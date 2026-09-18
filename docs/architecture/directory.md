@@ -1,5 +1,7 @@
 # pfm-FE 디렉토리와 Route
 
+`components/simulation/workbench/FloatingChatPopup.module.css`는 플로팅 휴지통의 하단 배경, 원형 표면, 드롭 활성 피드백과 reduced-motion 처리를 소유한다.
+
 `components/simulation/workbench/useFloatingChatDrag.ts`는 PC·모바일 플로팅 버튼 드래그, 휴지통 충돌 판정, 취소 처리와 페이지 수명의 숨김 상태를 소유한다. `FloatingChatPopup.tsx`는 휴지통과 버튼을 표시한다. `tests/FloatingChatDismiss.test.tsx`와 `tests/WorkbenchRunVisibility.test.tsx`는 드롭/취소 및 실행 상태별 버튼 노출을 검증한다.
 
 ## 문서 목적

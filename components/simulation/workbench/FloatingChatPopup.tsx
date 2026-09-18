@@ -25,6 +25,7 @@ import {
 } from './useFloatingChatResize';
 
 import { useFloatingChatDrag } from './useFloatingChatDrag';
+import styles from './FloatingChatPopup.module.css';
 
 const KEYBOARD_MOVE_STEP = 16;
 
@@ -228,31 +229,39 @@ export function FloatingChatPopup({
       )}
 
       {drag.isDragging && (
-        <div
-          ref={drag.trashRef}
-          role="status"
-          data-floating-chat-trash="true"
-          data-active={drag.isOverTrash}
-          className={cn(
-            'fixed flex h-24 w-32 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-red-400 text-sm font-semibold shadow-lg',
-            drag.isOverTrash ? 'bg-red-600 text-white' : 'bg-white text-red-600',
-          )}
-          style={{
-            left: viewport.left + viewport.width / 2,
-            top: `calc(${viewport.top + viewport.height - 112}px - env(safe-area-inset-bottom, 0px))`,
-            transform: 'translateX(-50%)',
-          }}
-        >
-          <Trash2 className="h-7 w-7" aria-hidden="true" />
-          <span>{t('simulation2.chat.floatingTrash')}</span>
-        </div>
+        <>
+          <div
+            aria-hidden="true"
+            className={styles.dismissBackdrop}
+            style={{ left: viewport.left, width: viewport.width, top: viewport.top + viewport.height - 176 }}
+          />
+          <div
+            ref={drag.trashRef}
+            role="status"
+            aria-label={t('simulation2.chat.floatingTrash')}
+            data-floating-chat-trash="true"
+            data-active={drag.isOverTrash}
+            className={styles.dismissTarget}
+            style={{
+              left: viewport.left + viewport.width / 2,
+              top: `calc(${viewport.top + viewport.height - 100}px - env(safe-area-inset-bottom, 0px))`,
+            }}
+          >
+            <span className={styles.dismissSurface}>
+              <Trash2 className="h-[22px] w-[22px]" strokeWidth={1.75} aria-hidden="true" />
+            </span>
+          </div>
+        </>
       )}
       <Button
         ref={assignButtonRef}
         data-floating-chat-trigger="true"
+        data-dragging={drag.isDragging}
+        data-dismiss-active={drag.isOverTrash}
         type="button"
+        variant={null}
         size={null}
-        className="pointer-events-auto fixed shrink-0 touch-none border-2 border-white bg-[var(--pfm-primary,#07539a)] text-white shadow-[0_12px_30px_rgba(7,83,154,0.34)] hover:brightness-95 focus-visible:ring-4 focus-visible:ring-[var(--pfm-primary-soft,#e7f1fb)] active:cursor-grabbing"
+        className={cn(styles.draggedTrigger, 'pointer-events-auto fixed shrink-0 touch-none border-2 border-white bg-[var(--pfm-primary,#07539a)] text-white')}
         // Keep geometry aligned with drag/popup bounds despite global UI density and button styles.
         style={{
           left: position.x,
