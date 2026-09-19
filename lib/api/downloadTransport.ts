@@ -23,7 +23,7 @@ export async function withDownloadResponse<T>(
     clearTimeout(headerTimer);
     if (!response.ok) {
       const bytes = await readDownloadBytes(response, controller.signal, 16 * 1024);
-      throw await createApiErrorFromResponse(new Response(bytes, { status: response.status }));
+      throw await createApiErrorFromResponse(new Response(bytes, { status: response.status, headers: response.headers }));
     }
     return await consume(response, controller.signal);
   } finally {

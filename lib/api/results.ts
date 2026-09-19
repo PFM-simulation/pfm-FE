@@ -8,7 +8,8 @@ import {
   normalizeVisualizationContentManifest,
   type VisualizationContentManifest,
 } from './visualizationContentChunks';
-import { withVisualizationContentRetry } from './visualizationContentRetry';
+import { requestVisualizationManifest } from './visualizationManifestRequests';
+import { withVisualizationContentRetry, type VisualizationRetryBudget } from './visualizationContentRetry';
 import type {
   ResultDetail,
   ResultFieldFilesResponse,
@@ -82,6 +83,7 @@ export interface ResultFieldTimestepContentResponse {
 export interface GetResultFieldTimestepContentParams {
   /** @deprecated The manifest/chunk contract always returns the full PVTR/VTR file set. */
   includePieces?: boolean;
+  retryBudget?: VisualizationRetryBudget;
   priority?: 'high' | 'low' | 'auto';
   signal?: AbortSignal;
 }
@@ -257,15 +259,16 @@ export async function getResultFieldTimestepContentManifest(
   resultId: string,
   fieldName: string,
   timestep: number,
-  params: Pick<GetResultFieldTimestepContentParams, 'priority' | 'signal'> = {},
+  params: Pick<GetResultFieldTimestepContentParams, 'priority' | 'signal' | 'retryBudget'> = {},
 ): Promise<ResultFieldTimestepContentManifest> {
   const path = buildResultFieldTimestepContentPath(resultId, fieldName, timestep);
   const payload = await withVisualizationContentRetry(
-    () => apiRequest<unknown>(path, {
+    () => requestVisualizationManifest(path, {
       priority: params.priority,
       signal: params.signal,
     }),
     params.signal,
+    params.retryBudget ?? { used: params.priority === 'low' ? 2 : 0 },
   );
 
   return normalizeResultFieldTimestepContentManifest(payload, fieldName, timestep);
@@ -277,6 +280,7 @@ export async function getResultFieldTimestepContent(
   timestep: number,
   params: GetResultFieldTimestepContentParams = {},
 ): Promise<ResultFieldTimestepContentResponse> {
+  params = { ...params, retryBudget: params.retryBudget ?? { used: params.priority === 'low' ? 2 : 0 } };
   const contentPath = buildResultFieldTimestepContentPath(resultId, fieldName, timestep);
   const loaded = await loadChunkedVisualizationContent({
     loadManifest: () => getResultFieldTimestepContentManifest(
@@ -291,6 +295,7 @@ export async function getResultFieldTimestepContent(
     ),
     priority: params.priority,
     signal: params.signal,
+    retryBudget: params.retryBudget,
   });
 
   return {

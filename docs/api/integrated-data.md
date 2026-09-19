@@ -98,3 +98,8 @@ Adapter는 query 없음(최신 전체), snapshotId만 있음(고정 전체), 세
 FE `downloadIntegratedData`의 마지막 optional `maxBytes` argument는 양의 safe integer이며 기본값은 256 MiB, 최대 256 MiB다. HTTP query로 전송하지 않는 소비자별 byte 예산이다. 그래프는 합산 64 MiB에서 이전 timestep까지 받은 bytes를 뺀 남은 예산을 전달한다. Content-Length가 작은 소비자 예산을 넘으면 본문 수신 전 `413 DOWNLOAD_TOO_LARGE`, `데이터 크기 한도를 초과했습니다. 더 작은 timestep 범위를 선택해 주세요.`, details의 실제 `maxBytes`와 `limitKind=browser`를 반환한다. 기본 예산의 기존 다운로드 오류는 유지한다. 공개 목록 DTO의 `timestepColumn` wire 필드는 기존 서버 계약대로 검증하지만, 그래프 CSV 헤더의 존재 조건으로 사용하지 않는다. [그래프 데이터 의미·수명](../architecture/integrated-data-charts.md)을 따른다.
 
 위 사전 예산 검사는 미압축 응답의 유효한 Content-Length에만 적용한다. 길이를 모르거나 압축된 응답도 실제 수신량이 예산을 초과하면 같은 `413 DOWNLOAD_TOO_LARGE`와 실제 소비자 한도를 반환한다. 이는 프론트 메모리 보호 오류이며 서버 처리 자원 부족을 의미하지 않는다. 목록 JSON의 256 KiB 및 오류 JSON의 16 KiB 초과는 기존 `502 DOWNLOAD_CONTRACT_ERROR`를 유지한다.
+
+
+## 시각화 요청 조절과 다운로드 오류 처리 (2026-09-19)
+
+PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CSV snapshot 복구와 검증 한계는 [요청 조절 명세](../architecture/visualization-resilience.md)를 따른다. `lib/api/visualizationManifestRequests.ts`가 탭 단위 manifest 요청과 세션별 구독을 소유하고 기존 UI hook은 선택과 표시 상태를 소유한다.

@@ -212,3 +212,8 @@ Desktop의 드롭다운·타임라인 배치는 유지한다.
 모바일 실행 도구 2열의 직접 타임스텝 입력은 12px 글자, 버튼 아이콘은 14×14px로 표시한다. 버튼 크기·패딩과 Desktop 표시는 유지한다.
 
 모바일 컬러바 설정 trigger는 28×28px, 아이콘 14px, 패딩 6px로 축소한다. 설정 패널의 동작과 Desktop 크기는 유지한다.
+
+
+## 시각화 요청 조절과 다운로드 오류 처리 (2026-09-19)
+
+PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CSV snapshot 복구와 검증 한계는 [요청 조절 명세](visualization-resilience.md)를 따른다. `lib/api/visualizationManifestRequests.ts`가 탭 단위 manifest 요청과 세션별 구독을 소유하고 기존 UI hook은 선택과 표시 상태를 소유한다.
