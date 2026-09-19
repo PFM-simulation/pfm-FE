@@ -19,9 +19,6 @@ export interface UseVtkPhysicalTimeCatalogResult {
   unavailableTimesteps: number;
 }
 
-const MIN_PHYSICAL_TIME_WORKERS = 4;
-const MAX_PHYSICAL_TIME_WORKERS = 16;
-
 function normalizeTimesteps(timesteps: number[]): number[] {
   return Array.from(new Set(timesteps))
     .filter(timestep => Number.isFinite(timestep))
@@ -31,14 +28,7 @@ function normalizeTimesteps(timesteps: number[]): number[] {
 function getPhysicalTimeWorkerCount(totalTimesteps: number): number {
   if (totalTimesteps <= 0) return 0;
 
-  const hardwareConcurrency = typeof navigator === 'undefined'
-    ? MIN_PHYSICAL_TIME_WORKERS
-    : navigator.hardwareConcurrency || MIN_PHYSICAL_TIME_WORKERS;
-  return Math.min(
-    totalTimesteps,
-    MAX_PHYSICAL_TIME_WORKERS,
-    Math.max(MIN_PHYSICAL_TIME_WORKERS, hardwareConcurrency),
-  );
+  return 1;
 }
 
 /**
@@ -56,8 +46,8 @@ export function useVtkPhysicalTimeCatalog({
   timesteps: number[];
   enabled: boolean;
 }): UseVtkPhysicalTimeCatalogResult {
-  const normalizedTimesteps = useMemo(() => normalizeTimesteps(timesteps), [timesteps]);
-  const timestepKey = normalizedTimesteps.join(',');
+  const timestepKey = normalizeTimesteps(timesteps).join(',');
+  const normalizedTimesteps = useMemo(() => timestepKey ? timestepKey.split(',').map(Number) : [], [timestepKey]);
   const [result, setResult] = useState<UseVtkPhysicalTimeCatalogResult>({
     entries: [],
     status: 'disabled',
@@ -117,7 +107,9 @@ export function useVtkPhysicalTimeCatalog({
           }
         } catch {
           if (controller.signal.aborted) return;
-          unavailableTimesteps += 1;
+          // Stop this optional catalog pass instead of hammering every remaining frame.
+          unavailableTimesteps += totalTimesteps - timestepIndex;
+          nextIndex = totalTimesteps;
         }
 
         completedTimesteps += 1;

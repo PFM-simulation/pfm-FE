@@ -402,7 +402,7 @@ Learn More와 접근 가능한 연구 목록에 같은 결과를 전달한다. P
 - Empty state: result/field/timestep 없음은 각 단계의 empty UI로 표시한다. Job이 없거나 첫 Lab log section 생성 전이면 하단 로그 영역에서 각각의 안내 상태를 표시한다.
 - Error state: Metadata 또는 content load 실패는 해당 단계의 안전 오류와 retry를 표시한다. Viewer load 실패 시 마지막 정상 model을 유지한다. Job 목록 오류는 기존 option snapshot을 보존한다. 아직 생성되지 않은 Lab ID/section은 empty이고, 그 밖의 log HTTP/stream 오류는 마지막 cache와 수동 refresh를 유지한다. Contract/reset은 strict snapshot, transport 단절은 bounded reconnect로 복구하며 과거 50줄 오류는 별도 overlay로 다시 요청한다.
 - Permission: result owner/admin backend 규칙.
-- Retry/recovery: VTK content는 250/500/1000ms backoff로 최대 3회 재시도한다. Chunk `409`는 manifest를 한 번만 다시 받는다. Viewer는 timestep 재선택/새로고침으로 다시 시도한다. Job 로그는 stream reconnect와 수동/strict REST recovery를 사용하고 cursor backlog는 API의 opaque 값만 사용한다.
+- Retry/recovery: VTK content는 manifest/chunk 전체에서 추가 2회 예산과 2초·4초+jitter backoff를 공유한다. Prefetch는 재시도하지 않는다. Chunk `409`는 manifest를 한 번만 다시 받는다. Viewer는 오류 영역의 수동 재시도도 제공한다. Job 로그는 stream reconnect와 수동/strict REST recovery를 사용하고 cursor backlog는 API의 opaque 값만 사용한다.
 - Side effects: server viewer/session resource를 만들지 않는다. VTK payload와 fetched Job 로그 section은 browser memory에서만 유지하며 로그 cache는 browser storage에 저장하지 않는다.
 - Related API: Result detail/fields/files/timesteps/content, Job log
 
@@ -735,3 +735,8 @@ API 서버 PR을 적용한 뒤 프론트 PR을 적용해야 하며, API 미지�
 새 명세의 PNG/180,000 bytes/1600×1200/최대 4개 제한과 필수 non-null altText를 검사한다.
 이전 텍스트 응답의 images 생략만 빈 배열로 정규화한다. 이미지 조회 실패 시 텍스트는 유지하고
 기존 다시 불러오기 UI를 표시한다. 실제 API 계정에 대한 검증과 별개로 mock 계약·렌더링 회귀 테스트를 수행한다.
+
+
+## 시각화 요청 조절과 다운로드 오류 처리 (2026-09-19)
+
+PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CSV snapshot 복구와 검증 한계는 [요청 조절 명세](visualization-resilience.md)를 따른다. `lib/api/visualizationManifestRequests.ts`가 탭 단위 manifest 요청과 세션별 구독을 소유하고 기존 UI hook은 선택과 표시 상태를 소유한다.

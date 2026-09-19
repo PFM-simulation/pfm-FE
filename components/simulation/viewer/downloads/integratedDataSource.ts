@@ -16,7 +16,11 @@ export async function loadIntegratedCatalog(jobId: string, signal: AbortSignal):
     try {
       page = await getIntegratedDataTimesteps(jobId, { limit: 1000, snapshotId: first?.snapshotId, cursor }, signal);
     } catch (error) {
-      if (error instanceof ApiError && error.code === 'INTEGRATED_DATA_CURSOR_INVALID' && first && cursor && !restarted) {
+      if (error instanceof ApiError && error.status === 409
+        && ['INTEGRATED_DATA_SNAPSHOT_CHANGED', 'INTEGRATED_DATA_SNAPSHOT_EXPIRED'].includes(error.code) && !restarted) {
+        first = undefined; cursor = undefined; steps = []; seen.clear(); restarted = true; continue;
+      }
+      if (error instanceof ApiError && error.status === 422 && error.code === 'INTEGRATED_DATA_CURSOR_INVALID' && first && cursor && !restarted) {
         cursor = undefined; steps = []; seen.clear(); restarted = true; continue;
       }
       throw error;

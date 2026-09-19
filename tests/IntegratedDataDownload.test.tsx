@@ -16,6 +16,22 @@ function csv(bytes: Uint8Array, extra: Record<string, string> = {}) {
 beforeEach(() => fetchMock.mockReset());
 afterEach(() => vi.useRealTimers());
 
+it('restarts a changed paged snapshot once without reusing cursor or token', async () => {
+  fetchMock.mockResolvedValueOnce(response(page({ timesteps: [100], nextCursor: 'old' })))
+    .mockResolvedValueOnce(Response.json({ error: { code: 'INTEGRATED_DATA_SNAPSHOT_CHANGED', message: 'changed' } }, { status: 409 }))
+    .mockResolvedValueOnce(response(page({ snapshotId: 'new' })));
+  expect((await loadIntegratedCatalog('job-1', signal())).snapshotId).toBe('new');
+  const url = new URL(fetchMock.mock.calls[2][0], 'https://local.test');
+  expect(url.searchParams.has('snapshotId')).toBe(false);
+  expect(url.searchParams.has('cursor')).toBe(false);
+});
+
+it.each(['INTEGRATED_DATA_SNAPSHOT_EXPIRED', 'INTEGRATED_DATA_NOT_READY'])('bounds catalog recovery for %s', async code => {
+  fetchMock.mockImplementation(async () => Response.json({ error: { code, message: 'unavailable' } }, { status: 409 }));
+  await expect(loadIntegratedCatalog('job-1', signal())).rejects.toMatchObject({ code });
+  expect(fetchMock).toHaveBeenCalledTimes(code === 'INTEGRATED_DATA_NOT_READY' ? 1 : 2);
+});
+
 describe('Integrated CSV contract and bytes', () => {
   it('encodes opaque tokens and uses public camelCase queries', async () => {
     fetchMock.mockResolvedValue(response(page()));

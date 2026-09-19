@@ -10,6 +10,8 @@ import {
   type ReactNode,
 } from 'react';
 
+import { getAuthSessionEpoch, subscribeAuthSessionChanged } from '@/lib/authSessionEvents';
+
 import {
   type GetResultFieldTimestepContentParams,
   type ResultFieldTimestepCatalog,
@@ -39,7 +41,7 @@ import {
 
 export const VTK_SHARED_CONTENT_CACHE_MAX_BYTES = VTK_CACHE_BROWSER_BYTE_BUDGET;
 export const VTK_SHARED_CONTENT_CACHE_CLEANUP_TARGET_BYTES = VTK_CACHE_BROWSER_CLEANUP_TARGET_BYTES;
-export const VTK_SHARED_CONTENT_MAX_CONCURRENT_LOADS = 8;
+export const VTK_SHARED_CONTENT_MAX_CONCURRENT_LOADS = 2;
 
 type ContentRequest = {
   controller: AbortController;
@@ -150,6 +152,7 @@ export function getVtkContentByteSize(data: ResultFieldTimestepContentResponse):
 }
 
 export class VtkRequestCache {
+  private sessionEpoch = getAuthSessionEpoch();
   private requestEpoch = 0;
 
   private maxContentBytes: number;
@@ -367,8 +370,12 @@ export class VtkRequestCache {
     timestep: number,
     params: VtkContentRequestParams = {},
   ) {
+    if (this.sessionEpoch !== getAuthSessionEpoch()) {
+      this.clear({ clearPersistentContent: true });
+      this.sessionEpoch = getAuthSessionEpoch();
+    }
     const isPrefetch = params.priority === 'low';
-    const includePieces = isElectricPotentialField(fieldName) || params.includePieces === true;
+    const includePieces = true;
     const requestedKey = contentKey(resultId, fieldName, timestep, includePieces);
     const fullPieceKey = includePieces
       ? null
@@ -571,6 +578,14 @@ export class VtkRequestCache {
     request.queueSequence = sequence;
 
     const promise = new Promise<ResultFieldTimestepContentResponse>((resolve, reject) => {
+      if (this.contentLoadQueue.length >= 4) {
+        const obsolete = this.contentLoadQueue.findIndex(item => item.priority >= 2);
+        if (obsolete < 0) {
+          reject(new Error('시각화 요청이 혼잡합니다. 잠시 후 다시 시도해 주세요.'));
+          return;
+        }
+        this.contentLoadQueue.splice(obsolete, 1)[0].reject(new Error('시각화 선행 요청을 중단했습니다. 필요하면 다시 시도해 주세요.'));
+      }
       this.contentLoadQueue.push({
         priority,
         sequence,
@@ -585,7 +600,7 @@ export class VtkRequestCache {
       this.contentLoadQueue.sort((left, right) => (
         left.priority - right.priority || left.sequence - right.sequence
       ));
-      this.preemptActiveContentLoad(priority);
+
     });
 
     void this.processContentLoadQueue();
@@ -604,21 +619,7 @@ export class VtkRequestCache {
     this.contentLoadQueue.sort((left, right) => (
       left.priority - right.priority || left.sequence - right.sequence
     ));
-    this.preemptActiveContentLoad(priority);
-  }
 
-  private preemptActiveContentLoad(priority: number) {
-    if (priority !== 0 || this.activeContentLoads.size < VTK_SHARED_CONTENT_MAX_CONCURRENT_LOADS) {
-      return;
-    }
-
-    const activeLoad = Array.from(this.activeContentLoads)
-      .filter(load => load.priority > priority)
-      .sort((left, right) => right.priority - left.priority)[0];
-    if (!activeLoad) return;
-
-    activeLoad.request.cancelled = true;
-    activeLoad.request.controller.abort();
   }
 
   private processContentLoadQueue(): void {
@@ -933,6 +934,7 @@ export function VtkRequestCacheProvider({
     const cache = cacheRef.current?.cache;
     if (!cache) return undefined;
 
+    const unsubscribe = subscribeAuthSessionChanged(() => cache.clear({ clearPersistentContent: true }));
     const cleanupTimers = cleanupTimersRef.current;
     const pendingCleanup = cleanupTimers.get(cache);
     if (pendingCleanup !== undefined) {
@@ -941,6 +943,7 @@ export function VtkRequestCacheProvider({
     }
 
     return () => {
+      unsubscribe();
       const cleanupTimer = window.setTimeout(() => {
         cache.clear();
         cleanupTimers.delete(cache);
