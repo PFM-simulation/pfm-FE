@@ -354,7 +354,7 @@ Workspace의 `PfmWorkbenchLayout/PfmWorkbenchLayout.tsx`는 화면 배치용 com
 | `useVtkPhysicalTimeCatalog.ts` | Desktop에서만 기존 content manifest를 payload chunk 없이 병렬 조회하고, 전체 catalog의 확인된 `timestep -> physical_time` view data와 진행 상태를 제공한다. 물리시간 범위 확정 전에는 잘못된 축 비율을 공개하지 않는다 |
 | `VtkTimestepTimeline.tsx` | 위쪽은 authoritative catalog 최대 timestep을 `max`로 유지하면서 catalog index를 동일 간격으로 정규화하고, 아래쪽은 `physical_time` 최솟값~최댓값의 실제 비율로 배치한 동일 폭 slider 두 개를 표시한다. 두 slider는 하나의 current timestep을 변경하며 눈금은 대량 DOM node 대신 canvas에 그린다 |
 | `useVtkAnalysisTimestepContent.ts` | 시간 분석이 선택한 범위 sample을 오름차순 demand 요청하는 lifecycle. 현재 frame 선점 뒤 재개하고 content를 즉시 경량 분석 sample로 변환하며 shared request cache 밖에 raw payload/model cache를 소유하지 않음 |
-| `VtkRequestCache.tsx` | current 요청 선점과 root/piece request memory byte-LRU를 제공하는 최대 8개 병렬 shared priority queue provider. Memory budget은 250/200 MiB로 고정하고 설정된 persistent byte ceiling과 압축 mode를 IndexedDB adapter에 전달한다. Clear-on-result-change policy에서는 마지막 Result scope 변경을 layout effect에서 감지해 새 viewer passive load 전에 memory 요청/cache를 비우고 persistent clear를 요청한다 |
+| `VtkRequestCache.tsx` | current 요청 우선과 전체 파일 request memory byte-LRU를 제공하는 최대 2개 병렬·대기 4개 shared priority queue provider. 실행 중 요청을 우선순위 때문에 강제 취소하지 않는다. Memory budget은 250/200 MiB로 고정하고 설정된 persistent byte ceiling과 압축 mode를 IndexedDB adapter에 전달한다. Clear-on-result-change policy와 인증 세션 변경에서 memory 요청/cache를 비우고 persistent clear를 요청한다 |
 | `vtkCachePreferences.ts` | 고정 memory hot-set budget, IndexedDB `1|2|4|8 GiB` 사용자 상한과 cache window 기본값을 정규화 |
 | `vtkRenderingPreferences.ts` | `auto|webgl|webgpu` preference를 확인된 capability에 맞춰 `WebGL|WebGPU`로 좁히고, geometry detail을 7.5만/20만/50만/원본 point budget으로 변환하며 framebuffer scale `0.5|0.75|1`을 검증한다 |
 | `vtkWebGpuUnlitMapper.ts` | vtk.js WebGPU의 `lighting=false` 미반영을 격리하는 rendering adapter. 명시적으로 lighting을 끈 `vtkMapper` actor의 triangle normal input을 pipeline hash 계산 전에 제거해 WebGPU가 기존 flat scalar-color shader를 선택하게 하며, lighting을 사용하는 다른 actor의 stock 경로는 유지한다 |
@@ -527,3 +527,8 @@ Workbench에서는 `VisualizationContextPanel`이 선택 Job ID로 그래프 진
 카메라 모드 버튼은 `VtkResultViewer`가 표시하고 `vtkMobileGestureController`가 선택 모드를 한 손가락/펜의 pan·spin modifier로 전달한다. 2D 잠금과 멀티터치 lifecycle은 기존 controller 경계에서 유지한다.
 
 연구자 게시판은 [게시판 명세](research-feedback-board.md)의 UI/hook/API 분리를 따른다. 기존 Google Form형 시트 component는 제거하고 관리자 embed와 연구자 route에서 같은 게시판 기능을 조립한다.
+
+
+## 시각화 요청 조절과 다운로드 오류 처리 (2026-09-19)
+
+PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CSV snapshot 복구와 검증 한계는 [요청 조절 명세](visualization-resilience.md)를 따른다. `lib/api/visualizationManifestRequests.ts`가 탭 단위 manifest 요청과 세션별 구독을 소유하고 기존 UI hook은 선택과 표시 상태를 소유한다.

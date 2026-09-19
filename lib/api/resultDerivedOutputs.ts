@@ -5,6 +5,7 @@ import {
   normalizeVisualizationContentManifest,
   type VisualizationContentManifest,
 } from './visualizationContentChunks';
+import { requestVisualizationManifest } from './visualizationManifestRequests';
 import { withVisualizationContentRetry } from './visualizationContentRetry';
 import type {
   GetResultFieldTimestepContentParams,
@@ -157,14 +158,15 @@ function normalizeDohyenContentManifest(
 async function getDohyenDerivedOutputContentManifest(
   resultId: string,
   outputTimestep: number,
-  params: Pick<GetResultFieldTimestepContentParams, 'priority' | 'signal'>,
+  params: Pick<GetResultFieldTimestepContentParams, 'priority' | 'signal' | 'retryBudget'>,
 ): Promise<DohyenDerivedOutputContentManifest> {
   const payload = await withVisualizationContentRetry(
-    () => apiRequest<unknown>(`${buildDohyenPath(resultId, outputTimestep)}/content`, {
+    () => requestVisualizationManifest(`${buildDohyenPath(resultId, outputTimestep)}/content`, {
       priority: params.priority,
       signal: params.signal,
     }),
     params.signal,
+    params.retryBudget,
   );
 
   return normalizeDohyenContentManifest(payload, outputTimestep);
@@ -175,6 +177,7 @@ export async function getDohyenDerivedOutputContent(
   outputTimestep: number,
   params: GetResultFieldTimestepContentParams = {},
 ): Promise<ResultFieldTimestepContentResponse> {
+  params = { ...params, retryBudget: params.retryBudget ?? { used: params.priority === 'low' ? 2 : 0 } };
   const contentPath = `${buildDohyenPath(resultId, outputTimestep)}/content`;
   const loaded = await loadChunkedVisualizationContent({
     loadManifest: () => getDohyenDerivedOutputContentManifest(
@@ -188,6 +191,7 @@ export async function getDohyenDerivedOutputContent(
     ),
     priority: params.priority,
     signal: params.signal,
+    retryBudget: params.retryBudget,
   });
 
   return {

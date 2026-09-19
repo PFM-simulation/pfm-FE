@@ -3,7 +3,7 @@ import {
   authFetch,
   createApiErrorFromResponse,
 } from '../apiClient';
-import { withVisualizationContentRetry } from './visualizationContentRetry';
+import { withVisualizationContentRetry, type VisualizationRetryBudget } from './visualizationContentRetry';
 
 export type VisualizationContentManifestFormat = 'snake_case' | 'camelCase';
 export type VisualizationContentFileRole = 'pvtr' | 'vtr_piece';
@@ -53,6 +53,7 @@ interface LoadChunkedVisualizationContentOptions<
   ) => string;
   priority?: 'high' | 'low' | 'auto';
   signal?: AbortSignal;
+  retryBudget?: VisualizationRetryBudget;
 }
 
 export const VISUALIZATION_CONTENT_SNAPSHOT_RESTART_LIMIT = 1;
@@ -206,6 +207,7 @@ async function loadVisualizationChunk(
   chunkNumber: number,
   priority?: 'high' | 'low' | 'auto',
   signal?: AbortSignal,
+  retryBudget?: VisualizationRetryBudget,
 ): Promise<LoadedVisualizationContentChunk> {
   return withVisualizationContentRetry(async () => {
     const response = await authFetch(path, { priority, signal });
@@ -244,7 +246,7 @@ async function loadVisualizationChunk(
       start: contentRange.start,
       end: contentRange.end,
     };
-  }, signal);
+  }, signal, retryBudget);
 }
 
 /**
@@ -259,6 +261,7 @@ async function loadVisualizationChunksInParallel<
   buildChunkPath: LoadChunkedVisualizationContentOptions<TManifest>['buildChunkPath'],
   priority?: 'high' | 'low' | 'auto',
   signal?: AbortSignal,
+  retryBudget?: VisualizationRetryBudget,
 ): Promise<Uint8Array> {
   const stream = new Uint8Array(manifest.totalSizeBytes);
   const chunkAbortController = new AbortController();
@@ -290,6 +293,7 @@ async function loadVisualizationChunksInParallel<
           chunkNumber,
           priority,
           chunkAbortController.signal,
+          retryBudget,
         );
 
         if (chunk.start + chunk.bytes.byteLength > stream.byteLength) {
@@ -366,6 +370,7 @@ export async function loadChunkedVisualizationContent<
   buildChunkPath,
   priority,
   signal,
+  retryBudget = { used: 0 },
 }: LoadChunkedVisualizationContentOptions<TManifest>): Promise<LoadedVisualizationContent<TManifest>> {
   let snapshotRestarts = 0;
 
@@ -378,6 +383,7 @@ export async function loadChunkedVisualizationContent<
         buildChunkPath,
         priority,
         signal,
+        retryBudget,
       );
 
       return decodeVisualizationFiles(manifest, stream);

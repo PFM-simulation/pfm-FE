@@ -52,6 +52,7 @@ export interface ApiRetryDecision {
 }
 
 export class ApiError extends Error {
+  retryAfterMs?: number;
   code: string;
   status: number;
   details?: Record<string, unknown>;
@@ -638,7 +639,14 @@ async function readErrorBody(res: Response): Promise<ApiErrorBody> {
 }
 
 export async function createApiErrorFromResponse(res: Response): Promise<ApiError> {
-  return new ApiError(res.status, await readErrorBody(res));
+  const error = new ApiError(res.status, await readErrorBody(res));
+  const retryAfter = res.headers.get('Retry-After');
+  if (retryAfter) {
+    const delay = /^\d+$/.test(retryAfter.trim())
+      ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now();
+    if (Number.isFinite(delay) && delay >= 0) error.retryAfterMs = delay;
+  }
+  return error;
 }
 
 function createValidationErrorBodyFromFastApiDetail(detail: unknown): ApiErrorBody {

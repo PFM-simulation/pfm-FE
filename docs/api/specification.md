@@ -824,7 +824,7 @@ Result HTTP API와 browser vtk.js를 사용한다. 전체 upstream field/status/
   hydration 뒤 `snapshot|updated` 신호가 올 때만 field/file/timestep HTTP adapter를 fresh read한다.
   Visible focus와 사용자의 명시적 새로고침도 한 번의 HTTP read를 수행하지만 10초 interval은 없다.
   Active Job의 일시적 empty/404는 출력 완료로 단정하지 않는다.
-- Manifest/chunk의 retryable 전송 실패는 250ms, 500ms, 1초 간격으로 최대 3회 재시도한다.
+- Manifest/chunk는 한 content 작업당 추가 2회 retry 예산을 공유한다. 2초·4초에 jitter를 더하고 실제 Retry-After가 더 길면 따른다. Prefetch는 retry하지 않는다. 상세 제한은 [요청 조절 명세](../architecture/visualization-resilience.md)를 따른다.
   Chunk snapshot `409`는 기존 chunk를 폐기하고 새 manifest부터 한 번 다시 시작한다. Viewer는
   마지막 정상 frame을 유지하고 사용자의 timestep 재선택/새로고침으로 명시적 재시도를 제공한다.
 - Field/timestep/colormap/camera/representation/background color는 browser view state다. Representation
@@ -1146,3 +1146,8 @@ PREVIEW_NOT_FOUND만 정상 빈 상태로 변환하고 다른 오류는 공통 �
 
 이미지는 결과별 한 장이며 권한 있는 사용자 사이에 공유한다. 표시 시각으로 갱신하므로 timestep을
 뒤로 이동해도 마지막으로 본 이미지가 저장된다. 기기 시계가 동기화되어 있어야 한다.
+
+
+## 시각화 요청 조절과 다운로드 오류 처리 (2026-09-19)
+
+PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CSV snapshot 복구와 검증 한계는 [요청 조절 명세](../architecture/visualization-resilience.md)를 따른다. `lib/api/visualizationManifestRequests.ts`가 탭 단위 manifest 요청과 세션별 구독을 소유하고 기존 UI hook은 선택과 표시 상태를 소유한다.

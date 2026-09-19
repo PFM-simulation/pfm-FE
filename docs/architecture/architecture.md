@@ -308,3 +308,8 @@ Hover는 `IntegratedChartPlot` → 순수 `integratedChartHover`의 표시선/�
 공통 UI → feature hook/source → integrated API adapter 또는 공유 VTK cache/별도 분석 Worker로 흐른다. 생성·수신 파일은 256 MiB 출력 예산 안에서 정상 완료된 경우만 저장한다. [상세 흐름과 정확도](sidebar-download-plan.md), [서버 CSV 계약](../api/integrated-data.md)을 따른다.
 
 연구자 게시판은 [게시판 명세](research-feedback-board.md)의 UI/hook/API 분리를 따른다. 기존 Google Form형 시트 component는 제거하고 관리자 embed와 연구자 route에서 같은 게시판 기능을 조립한다.
+
+
+## 시각화 요청 조절과 다운로드 오류 처리 (2026-09-19)
+
+PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CSV snapshot 복구와 검증 한계는 [요청 조절 명세](visualization-resilience.md)를 따른다. `lib/api/visualizationManifestRequests.ts`가 탭 단위 manifest 요청과 세션별 구독을 소유하고 기존 UI hook은 선택과 표시 상태를 소유한다.

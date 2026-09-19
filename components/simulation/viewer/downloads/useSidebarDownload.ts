@@ -137,7 +137,7 @@ export function useSidebarDownload(ownerKey: string, getSources: () => DownloadS
     } catch (failure) {
       if (controller.signal.aborted || active.current !== controller) return;
       const cause = failure instanceof DownloadSelectionError ? failure.failure : failure;
-      if (failure instanceof DownloadSelectionError && cause instanceof ApiError
+      if (failure instanceof DownloadSelectionError && cause instanceof ApiError && cause.status === 409
         && ['INTEGRATED_DATA_SNAPSHOT_EXPIRED', 'INTEGRATED_DATA_SNAPSHOT_CHANGED'].includes(cause.code)) {
         await load(selection.current, [rangeKey(failure.source)], true);
       } else {
@@ -182,6 +182,11 @@ export function useSidebarDownload(ownerKey: string, getSources: () => DownloadS
 /** Service errors describe recovery without confusing input, source, and output size limits. */
 export function describeDownloadError(error: unknown): string {
   if (error instanceof ApiError) {
+    if (error.status === 401 || error.status === 403) return '로그인 상태와 접근 권한을 확인해 주세요.';
+    if (error.status === 409 && error.code === 'INTEGRATED_DATA_NOT_READY') return '파일이 아직 준비되지 않았습니다. 잠시 후 목록을 다시 확인해 주세요.';
+    if (error.status === 404) return '현재 파일 또는 결과가 없습니다. 목록을 다시 확인해 주세요.';
+    if (error.status === 422) return '범위 또는 목록 cursor가 유효하지 않습니다. 목록을 새로고침하고 범위를 다시 선택해 주세요.';
+    if (error.status === 502 || error.status === 503) return '데이터 서버가 일시적으로 응답하지 않습니다. 잠시 후 다시 시도해 주세요.';
     if (error.status === 413) return `${error.message}${error.details?.limitKind ? ` (제한: ${String(error.details.limitKind)})` : ''}`;
     return error.message;
   }

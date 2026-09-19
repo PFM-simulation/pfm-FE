@@ -1,8 +1,10 @@
-import { shouldRetryApiRequest } from '../apiClient';
+import { ApiError, shouldRetryApiRequest } from '../apiClient';
 
-export const VISUALIZATION_CONTENT_RETRY_LIMIT = 3;
+export const VISUALIZATION_CONTENT_RETRY_LIMIT = 2;
 
-const VISUALIZATION_CONTENT_RETRY_DELAYS_MS = [250, 500, 1_000] as const;
+const VISUALIZATION_CONTENT_RETRY_DELAYS_MS = [2_000, 4_000] as const;
+
+export interface VisualizationRetryBudget { used: number }
 
 function abortReason(signal: AbortSignal): unknown {
   return signal.reason ?? new DOMException('The operation was aborted.', 'AbortError');
@@ -31,23 +33,25 @@ function waitForRetry(delayMs: number, signal?: AbortSignal): Promise<void> {
 export async function withVisualizationContentRetry<T>(
   request: () => Promise<T>,
   signal?: AbortSignal,
+  budget: VisualizationRetryBudget = { used: 0 },
 ): Promise<T> {
-  let failureCount = 0;
 
   while (true) {
     try {
+      signal?.throwIfAborted();
       return await request();
     } catch (error) {
-      if (!shouldRetryApiRequest(
-        failureCount,
+      if (signal?.aborted || (error instanceof ApiError && [401, 403, 404, 409, 416, 422].includes(error.status)) || !shouldRetryApiRequest(
+        budget.used,
         error,
         VISUALIZATION_CONTENT_RETRY_LIMIT,
       )) {
         throw error;
       }
 
-      const delayMs = VISUALIZATION_CONTENT_RETRY_DELAYS_MS[failureCount];
-      failureCount += 1;
+      const delayMs = Math.max(VISUALIZATION_CONTENT_RETRY_DELAYS_MS[budget.used] + Math.random() * 500,
+        error instanceof ApiError ? error.retryAfterMs ?? 0 : 0);
+      budget.used += 1;
       await waitForRetry(delayMs, signal);
     }
   }

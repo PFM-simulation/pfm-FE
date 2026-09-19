@@ -6163,7 +6163,14 @@ export function VtkResultViewer({
               {cache.pieceResponseError.message}
             </p>
           ) : cache.currentEntry?.status === 'error' ? (
-            <ApiErrorNotice error={cache.currentEntry.error} showDetails compact />
+            <div className="flex flex-wrap items-center gap-2" role="alert">
+              <ApiErrorNotice error={cache.currentEntry.error} showDetails compact />
+              <p className="text-xs text-muted-foreground">새 데이터를 불러오지 못했습니다. 이전 표시가 남아 있을 수 있습니다.</p>
+              <Button type="button" variant="outline" size="sm" className="min-h-11"
+                onClick={() => { cache.retryCurrentTimestep(); supplementalFieldCache.retryCurrentTimestep(); }}>
+                다시 시도
+              </Button>
+            </div>
           ) : supplementalFieldContentError ? (
             <ApiErrorNotice error={supplementalFieldContentError} showDetails compact />
           ) : (
