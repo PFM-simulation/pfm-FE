@@ -10,6 +10,8 @@
 
 ## 루트 구조
 
+`components/simulation/viewer/visualizationFields.ts`는 Result 상태와 무관한 최신 시각화 후보·Job별 Result 선택 및 상세 필드 추출을 담당한다. `tests/FailedResultVisualization.test.tsx`는 실패 결과 선택, Job 격리, 관리자 viewer 진입과 출력 없는 상태를 검증한다.
+
 `docs/api/upstream-sync-20260917.md`는 서버 dev 문서의 고정 revision, 계약 대조와 FE 미반영 항목을 기록한다.
 `docs/api/feedback-forms.md`는 최신 피드백 서버 계약과 기존 FE adapter/UI의 이관 필요 범위를 기록한다.
 

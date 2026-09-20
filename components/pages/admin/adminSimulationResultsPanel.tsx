@@ -687,19 +687,11 @@ export function AdminSimulationResultsPanel({
                 <div>
                   <p className="font-medium">Result Visualization</p>
                   <p className="text-sm text-muted-foreground">
-                    Completed result field content is rendered directly in the browser with VTK.js.
+                    Available result field content is rendered directly in the browser with VTK.js, including failed runs.
                   </p>
                 </div>
 
-                {selectedResult.data.status !== 'completed' ? (
-                  <Alert>
-                    <AlertCircle className="h-4 w-4" />
-                    <AlertTitle>Visualization unavailable</AlertTitle>
-                    <AlertDescription>
-                      Only completed results can be rendered.
-                    </AlertDescription>
-                  </Alert>
-                ) : viewerFields.length === 0 || !viewerField ? (
+                {viewerFields.length === 0 || !viewerField ? (
                   <Alert>
                     <AlertCircle className="h-4 w-4" />
                     <AlertTitle>No visualization field available</AlertTitle>
@@ -714,7 +706,7 @@ export function AdminSimulationResultsPanel({
                   >
                     <VtkResultViewer
                       resultId={selectedResultId}
-                      jobStatus="completed"
+                      jobStatus={selectedResult.data.summary.jobStatus ?? selectedResult.data.status}
                       fieldName={viewerField}
                       fieldsAvailable={viewerFields}
                       onFieldChange={setViewerField}

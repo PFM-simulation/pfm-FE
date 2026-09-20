@@ -88,7 +88,11 @@ import {
   type VisualizationSplitCapabilities,
   type VisualizationSplitMode,
 } from '@/components/simulation/viewer/visualizationSplitLayout';
-import { getResultVisualizationFields } from '@/components/simulation/viewer/visualizationFields';
+import {
+  getLatestVisualizationResultsByJobId,
+  getResultVisualizationFields,
+  pickLatestVisualizationCandidateResult,
+} from '@/components/simulation/viewer/visualizationFields';
 import { readVtkGridConfiguration } from '@/components/simulation/viewer/vtkGridPlaceholder';
 import { getVtkIndexedDbCacheByteBudget } from '@/components/simulation/viewer/vtkCachePreferences';
 import { VtkOptimizationSettingsPanel } from '@/components/simulation/viewer/VtkOptimizationSettingsPanel';
@@ -385,21 +389,6 @@ const INITIAL_WORKFLOW: WorkflowState = {
   missingFields: [],
   warnings: [],
 };
-
-function pickLatestVisualizationCandidateResult(
-  results: ResultSummary[],
-  expectedJobId: string | null = null,
-): ResultSummary | null {
-  const candidates = results.filter(result => (
-    result.status === 'completed'
-    && (!expectedJobId || result.jobId === expectedJobId)
-  ));
-  if (candidates.length === 0) return null;
-
-  return [...candidates].sort((a, b) =>
-    new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-  )[0];
-}
 
 function getVisualizationTargetKey(
   chatSessionId: string | null,
@@ -945,17 +934,7 @@ export function Simulation2Page({
   const [visualizationJobTargetSelection, setVisualizationJobTargetSelection] =
     useState<VisualizationJobTargetSelection | null>(null);
   const visualizationJobOptions = useMemo<VisualizationJobOption[]>(() => {
-    const latestResultByJobId = new Map<string, ResultSummary>();
-    (jobResults.results ?? []).forEach(result => {
-      if (result.status !== 'completed') return;
-      const current = latestResultByJobId.get(result.jobId);
-      if (
-        !current
-        || new Date(result.createdAt).getTime() > new Date(current.createdAt).getTime()
-      ) {
-        latestResultByJobId.set(result.jobId, result);
-      }
-    });
+    const latestResultByJobId = getLatestVisualizationResultsByJobId(jobResults.results ?? []);
 
     return currentSimulationJobs.map(job => ({
       jobId: job.jobId,
