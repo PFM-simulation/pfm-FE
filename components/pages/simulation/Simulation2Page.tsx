@@ -90,7 +90,7 @@ import {
 } from '@/components/simulation/viewer/visualizationSplitLayout';
 import {
   getLatestVisualizationResultsByJobId,
-  getResultVisualizationFields,
+  resolveResultVisualizationFields,
   pickLatestVisualizationCandidateResult,
 } from '@/components/simulation/viewer/visualizationFields';
 import { readVtkGridConfiguration } from '@/components/simulation/viewer/vtkGridPlaceholder';
@@ -3516,7 +3516,8 @@ export function Simulation2Page({
         : await loadResultDetail(resultId);
       if (!isCurrentRequest()) return null;
 
-      const fieldCandidates = getResultVisualizationFields(resultDetail);
+      const fieldCandidates = await resolveResultVisualizationFields(resultDetail);
+      if (!isCurrentRequest()) return null;
       const field = pickDefaultVisualizationField(fieldCandidates, preferredField);
       if (!field) {
         setVisualizationPreparationState({
