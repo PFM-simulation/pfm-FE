@@ -6,7 +6,7 @@ import { createFeedbackComment, updateFeedbackComment, type FeedbackComment } fr
 import { validateBoardValues } from './feedbackBoardModel';
 import { useFeedbackAttachmentDraft } from './useFeedbackAttachmentDraft';
 
-export type FeedbackEditorTarget = { kind: 'post'; row?: FeedbackFormRow } | { kind: 'comment'; comment?: FeedbackComment };
+export type FeedbackEditorTarget = { kind: 'post'; row?: FeedbackFormRow } | { kind: 'comment'; rowId?: string | null; comment?: FeedbackComment };
 
 /** A modal owns a draft until save or explicit cancel; reads/refetches never overwrite edits. */
 export function useFeedbackEditor(form: FeedbackForm, target: FeedbackEditorTarget, onSaved: () => void, onClose: () => void) {
@@ -37,8 +37,10 @@ export function useFeedbackEditor(form: FeedbackForm, target: FeedbackEditorTarg
       } else {
         if (!content.trim() || content.trim().length > 5000) throw new Error('댓글은 1~5000자로 작성해 주세요.');
         const body = { content: content.trim(), attachmentIds };
-        if (target.comment) await updateFeedbackComment(form.formId, target.comment.commentId, body);
-        else await createFeedbackComment(form.formId, body);
+        const rowId = target.rowId ?? null;
+        if (target.comment && (target.comment.formId !== form.formId || target.comment.rowId !== rowId)) throw new Error('댓글의 게시판 또는 게시글이 일치하지 않습니다.');
+        if (target.comment) await updateFeedbackComment(form.formId, target.comment.commentId, body, rowId);
+        else await createFeedbackComment(form.formId, body, rowId);
       }
       attachments.commit();
       onSaved();

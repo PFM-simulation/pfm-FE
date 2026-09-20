@@ -5,6 +5,7 @@ import type { PaginatedFeedbackResponse } from './feedbackForms';
 export interface FeedbackComment {
   commentId: string;
   formId: string;
+  rowId: string | null;
   authorUserId: string;
   content: string;
   attachmentIds: string[];
@@ -27,21 +28,25 @@ export const FEEDBACK_FILE_MAX_BYTES = 10 * 1024 * 1024;
 export const FEEDBACK_ATTACHMENT_LIMIT = 10;
 const formPath = (formId: string) => `/api/v1/feedback-forms/${encodePathSegment(formId)}`;
 
-/** Comments belong to the entire board, never to an individual row. */
-export function listFeedbackComments(formId: string, page = 1) {
-  return apiRequest<PaginatedFeedbackResponse<FeedbackComment>>(withQuery(`${formPath(formId)}/comments`, { page, size: 20 }));
+/** A null row identifies the shared board discussion; row comments have a separate immutable path. */
+function commentsPath(formId: string, rowId: string | null): string {
+  return `${formPath(formId)}${rowId === null ? '' : `/rows/${encodePathSegment(rowId)}`}/comments`;
 }
 
-export function createFeedbackComment(formId: string, body: { content: string; attachmentIds: string[] }) {
-  return apiRequest<FeedbackComment>(`${formPath(formId)}/comments`, { method: 'POST', body: JSON.stringify(body) });
+export function listFeedbackComments(formId: string, page = 1, rowId: string | null = null) {
+  return apiRequest<PaginatedFeedbackResponse<FeedbackComment>>(withQuery(commentsPath(formId, rowId), { page, size: 20 }));
 }
 
-export function updateFeedbackComment(formId: string, commentId: string, body: { content: string; attachmentIds?: string[] }) {
-  return apiRequest<FeedbackComment>(`${formPath(formId)}/comments/${encodePathSegment(commentId)}`, { method: 'PATCH', body: JSON.stringify(body) });
+export function createFeedbackComment(formId: string, body: { content: string; attachmentIds: string[] }, rowId: string | null = null) {
+  return apiRequest<FeedbackComment>(commentsPath(formId, rowId), { method: 'POST', body: JSON.stringify(body) });
 }
 
-export function deleteFeedbackComment(formId: string, commentId: string) {
-  return apiRequest<{ formId: string; commentId: string; deleted: boolean }>(`${formPath(formId)}/comments/${encodePathSegment(commentId)}`, { method: 'DELETE' });
+export function updateFeedbackComment(formId: string, commentId: string, body: { content: string; attachmentIds?: string[] }, rowId: string | null = null) {
+  return apiRequest<FeedbackComment>(`${commentsPath(formId, rowId)}/${encodePathSegment(commentId)}`, { method: 'PATCH', body: JSON.stringify(body) });
+}
+
+export function deleteFeedbackComment(formId: string, commentId: string, rowId: string | null = null) {
+  return apiRequest<{ formId: string; commentId: string; deleted: boolean }>(`${commentsPath(formId, rowId)}/${encodePathSegment(commentId)}`, { method: 'DELETE' });
 }
 
 /** Upload first, then link the returned UUID through a file cell or comment. */

@@ -373,6 +373,7 @@ UI Preferences 관련 추가 모듈:
 
 `components/pages/simulation/feedback/`는 기존 단일 `FeedbackSheetPage` 대신 `FeedbackBoardPage`, `FeedbackBoardManager`, `FeedbackEditor`, `FeedbackAttachments`와 기능별 hook을 소유한다. `feedbackBoardModel.ts`는 column 정렬·제목 view model·file/필수 입력 검증 경계다. `lib/api/feedbackDiscussion.ts`는 댓글/첨부 adapter이며 기존 form/row adapter와 함께 사용한다. 자세한 파일 책임은 [게시판 명세](research-feedback-board.md#소유-경계)를 따른다.
 
+게시글별 댓글은 `FeedbackComments.tsx` / `useFeedbackComments.ts`가 공용 댓글과 분리된 계정·form·row query 및 페이지/편집 상태를 소유한다. 게시글 전환 시 local 상태를 초기화하고 scope가 다른 응답·변경을 거부한다. 자세한 경로와 오류 동작은 [게시글별 댓글](research-feedback-board.md#게시글별-댓글)을 따른다.
 
 ## 시각화 요청 조절과 다운로드 오류 처리 (2026-09-19)
 

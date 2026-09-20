@@ -1,3 +1,8 @@
+.publicHeaderRow {
+  display: flex;
+  max-width: 1480px;
+}
+
 @media (min-width: 1280px) {
   /* Equal side tracks center the menu itself, independently of logo and language widths. */
   .publicHeaderRow {
