@@ -387,3 +387,10 @@ PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CS
 신규 모듈은 모두 `components/simulation/viewer/`에 있다: `physicalTimeCatalogStore.ts`(세션별 시간 저장), `resultOutputUpdateCoordinator.ts`(기존 outputs 이벤트 병합), `vtkBackgroundLoadPolicy.ts`(탭 자동 요청 예산과 시도 이력).
 
 기존 전체 catalog 자동 캐싱·24개 선행 로딩 설명은 현재 기준 최대 4개 이웃 정책으로 대체한다. 24개 window는 보존 범위다. 상세 계약 한계와 검증은 [구현 결과](visualization-incremental-update-plan.md#구현-결과-2026-09-20)를 따른다.
+
+## CSV export Worker 경계 (2026-09-20)
+
+- `lib/downloadLimits.ts`: 인증·DOM 의존성 없이 Worker와 HTTP transport가 공유하는 256 MiB 제한 및 오류 문구.
+- `components/simulation/viewer/downloads/vtkExportWorkerClient.ts`: Worker 초기화/계산 오류, 취소와 종료의 수명 관리. `vtkDataSources.ts`가 파일별 인스턴스를 소유한다.
+- `tests/VtkExportWorkerClient.test.tsx`: 초기화 실패와 계산 오류·취소·메시지 복제 실패 회귀.
+- `tests/browser/sidebar-download.cjs`: 실제 Worker의 CSV/JSON 및 묶음 ZIP 검증. `NEXT_EXPORT_WORKER`에 `.next/static/chunks/`의 export Worker 파일명을 주면 Next production 번들로도 같은 시험을 수행한다.

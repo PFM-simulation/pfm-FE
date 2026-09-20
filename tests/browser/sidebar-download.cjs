@@ -34,9 +34,13 @@ function readStoredZip(zip) {
 
 (async () => {
   const common = { bundle: true, write: false, platform: 'browser', jsx: 'automatic', logLevel: 'silent', define: { 'process.env.NODE_ENV': '"production"', 'process.env': '{}' } };
-  const worker = await build({ ...common, entryPoints: ['components/simulation/viewer/downloads/vtkExport.worker.ts'], format: 'esm' });
+  const worker = await build({ ...common, entryPoints: ['components/simulation/viewer/downloads/vtkExport.worker.ts'], format: 'esm', metafile: true });
+  assert.ok(!Object.keys(worker.metafile.inputs).some(path => /apiClient|authTokenStorage|downloadTransport/.test(path)), 'Worker must not import browser authentication');
+  // Use the real Next production bundle to cover webpack's browser-only substitutions.
+  const nextWorker = process.env.NEXT_EXPORT_WORKER;
+  const workerUrl = nextWorker ? `/_next/static/chunks/${nextWorker}` : '/worker.js';
   const surface = await build({ ...common, entryPoints: ['tests/fixtures/SidebarDownloadSurface.tsx'], outdir: '/virtual', loader: { '.module.css': 'local-css' }, plugins: [{ name: 'worker-url', setup(builder) {
-    builder.onLoad({ filter: /vtkDataSources\.ts$/ }, ({ path }) => ({ contents: readFileSync(path, 'utf8').replace("new URL('./vtkExport.worker.ts', import.meta.url)", "new URL('/worker.js', location.href)"), loader: 'ts' }));
+    builder.onLoad({ filter: /vtkDataSources\.ts$/ }, ({ path }) => ({ contents: readFileSync(path, 'utf8').replace("new URL('./vtkExport.worker.ts', import.meta.url)", `new URL('${workerUrl}', location.href)`).replace("{ type: 'module' }", nextWorker ? "{ type: 'classic' }" : "{ type: 'module' }"), loader: 'ts' }));
   } }] });
   const utility = await postcss([tailwindcss({ config: './tailwind.config.ts', content: ['./components/ui/dialog.tsx', './components/ui/dropdown-menu.tsx', './components/simulation/viewer/downloads/*.tsx'] })]).process('@tailwind base; @tailwind components; @tailwind utilities;', { from: undefined });
   const css = utility.css + surface.outputFiles.find(file => file.path.endsWith('.css')).text;
@@ -45,7 +49,9 @@ function readStoredZip(zip) {
   const requests = [];
   const server = createServer((request, response) => {
     const url = new URL(request.url, 'http://local.test');
-    if (url.pathname === '/worker.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(worker.outputFiles[0].text); }
+    if (/^\/_next\/static\/chunks\/[a-zA-Z0-9._-]+\.js$/.test(url.pathname)) {
+      response.setHeader('Content-Type', 'text/javascript'); response.end(readFileSync(`.next${url.pathname.slice(6)}`));
+    } else if (url.pathname === '/worker.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(worker.outputFiles[0].text); }
     else if (url.pathname === '/app.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(js); }
     else if (url.pathname.endsWith('/integrated-data/timesteps')) {
       requests.push(url);
@@ -95,6 +101,15 @@ function readStoredZip(zip) {
       assert.deepEqual(data.timesteps, [30, 70]);
       assert.deepEqual(data.frames.map(frame => frame.results['probe-1'].rows[0].value), [34, 74]);
       assert.ok((await page.locator('main').innerText()).includes('현재 화면 timestep: 30'));
+      for (const name of [/Scalar \/ point data.*CSV/, /probe-1.*CSV/]) {
+        await selectFiles(page, [name]);
+        const csvEvent = page.waitForEvent('download');
+        await page.getByRole('button', { name: '다운로드', exact: true }).click();
+        const file = await csvEvent;
+        const text = readFileSync(await file.path(), 'utf8');
+        assert.ok(text.startsWith('timestep,physicalTime,'));
+        assert.ok(text.includes('"30"') && text.includes('"70"'));
+      }
       if (width === 1366 || width === 390) {
         await selectFiles(page, [/PNG \/ ZIP/]);
         await start.selectOption('30');
@@ -142,6 +157,13 @@ function readStoredZip(zip) {
         assert.equal(batch.suggestedFilename(), 'visualization_data.zip');
         const files = readStoredZip(readFileSync(await batch.path()));
         assert.equal(files.size, 8);
+        for (const source of ['scalar', 'probe-1']) {
+          const entry = [...files.entries()].find(([name]) => name.includes(source) && name.endsWith('.csv'));
+          assert.ok(entry, `${source} CSV included in the complete archive`);
+          assert.ok(entry[1].toString().startsWith('timestep,physicalTime,'));
+          assert.ok(entry[1].toString().includes('"30"'));
+          assert.ok(entry[1].toString().includes('"70"'));
+        }
         const integrated = [...files.entries()].find(([name]) => name.endsWith('integrated_data_100_500.csv'));
         assert.deepEqual(integrated[1], csv);
         const probe = JSON.parse([...files.entries()].find(([name]) => name.includes('probe-1') && name.endsWith('.json'))[1].toString());
