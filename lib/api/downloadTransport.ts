@@ -1,7 +1,8 @@
 import { ApiError, authFetch, createApiErrorFromResponse } from '../apiClient';
 import { subscribeAuthSessionChanged } from '../authSessionEvents';
+import { DOWNLOAD_MAX_BYTES, downloadSizeMessage } from '../downloadLimits';
 
-export const DOWNLOAD_MAX_BYTES = 256 * 1024 * 1024;
+export { DOWNLOAD_MAX_BYTES } from '../downloadLimits';
 
 /** Keeps cancellation, session replacement and timeout active through body consumption. */
 export async function withDownloadResponse<T>(
@@ -89,8 +90,6 @@ export async function readDownloadBytes(
 }
 
 export function downloadSizeError(maxBytes = DOWNLOAD_MAX_BYTES): ApiError {
-  const message = maxBytes === DOWNLOAD_MAX_BYTES
-    ? '브라우저 저장 한도를 초과했습니다. 더 작은 범위를 선택해 주세요.'
-    : '데이터 크기 한도를 초과했습니다. 더 작은 timestep 범위를 선택해 주세요.';
+  const message = downloadSizeMessage(maxBytes);
   return new ApiError(413, { error: { code: 'DOWNLOAD_TOO_LARGE', message, details: { maxBytes, limitKind: 'browser' } } });
 }
