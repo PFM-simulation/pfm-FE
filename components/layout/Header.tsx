@@ -85,10 +85,10 @@ export function Header() {
         onFocusCapture={() => setIsHeaderVisible(true)}
       >
         <div
-          className={`mx-auto flex h-[60px] w-full max-w-[1480px] items-center px-4 xl:px-8 ${
+          className={`mx-auto h-[60px] w-full items-center px-4 xl:px-8 ${
             !showAuthenticatedLogout
               ? styles.publicHeaderRow
-              : ''
+              : 'flex max-w-[1480px]'
           }`}
           data-pfm-global-header-primary="true"
         >

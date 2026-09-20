@@ -108,6 +108,7 @@ Core Capabilities는 `lib/homeCapabilities.ts`에서 CMS JSON을 화면 모델�
 좌측 브랜드와 같은 폭을 우측에도 확보하여 Home부터 PFM Tools까지 메뉴 항목 묶음의 중심을 viewport 중앙에 맞춘다.
 언어 전환은 Navigation에서 분리해 Header의 우측 action 영역에 둔다. 좌우 내용의 폭이 달라도 메뉴 중심은 이동하지 않는다.
 Desktop grid와 정렬의 실제 CSS는 `components/layout/Header.module.css`가 소유한다.
+공개 Header row의 display와 max-width도 이 모듈만 선언하여 Tailwind flex/max-width utility의 로딩 순서가 desktop grid를 덮어쓰지 않도록 한다.
 로고와 메뉴 사이 gap을 유지하며, 공간이 부족한 브랜드 이름만 desktop에서 말줄임한다.
 1280px 미만의 모바일 헤더/메뉴와 로그인 action이 있는 authenticated 하위 화면의 기존 배치는 유지한다.
 모바일 Header의 햄버거 action은 60px header row의 수직 중앙에 배치해 버튼의 위·아래 여백을
@@ -528,6 +529,7 @@ Workbench에서는 `VisualizationContextPanel`이 선택 Job ID로 그래프 진
 
 연구자 게시판은 [게시판 명세](research-feedback-board.md)의 UI/hook/API 분리를 따른다. 기존 Google Form형 시트 component는 제거하고 관리자 embed와 연구자 route에서 같은 게시판 기능을 조립한다.
 
+게시글별 댓글은 `FeedbackComments.tsx` / `useFeedbackComments.ts`가 공용 댓글과 분리된 계정·form·row query 및 페이지/편집 상태를 소유한다. 게시글 전환 시 local 상태를 초기화하고 scope가 다른 응답·변경을 거부한다. 자세한 경로와 오류 동작은 [게시글별 댓글](research-feedback-board.md#게시글별-댓글)을 따른다.
 
 ## 시각화 요청 조절과 다운로드 오류 처리 (2026-09-19)
 

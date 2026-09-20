@@ -35,7 +35,7 @@ const tailwindcss = require('tailwindcss');
       const field = (columnId, name, dataType, displayOrder) => ({ columnId, name, dataType, displayOrder, description: null, isRequired: dataType === 'text', createdAt: stamp, updatedAt: stamp });
       const boards = [{ formId: 'board', name: '실험 결과와 서비스 버그 리포트', description: '연구 결과 사진 및 재현 절차를 자유롭게 공유합니다.', allowedRoles: ['ADMIN','KMU_CMSL'], createdBy: 'researcher-one', updatedBy: 'researcher-one', columns: [field('title','제목','text',0), field('description','설명','text',1), field('photo','실험 사진','file',2)], createdAt: stamp, updatedAt: stamp }];
       let rows = [{ rowId: 'post-other', formId: 'board', authorUserId: 'researcher-two', values: { title: '다른 연구자의 실험 결과', description: '관찰된 결과를 논의합니다.', photo: '[]' }, createdAt: stamp, updatedAt: stamp }];
-      let comments = [{ commentId: 'comment-other', formId: 'board', authorUserId: 'researcher-two', content: '다른 연구자의 공용 댓글', attachmentIds: [], createdAt: stamp, updatedAt: stamp }];
+      let comments = [{ commentId: 'comment-other', formId: 'board', rowId: null, authorUserId: 'researcher-two', content: '다른 연구자의 공용 댓글', attachmentIds: [], createdAt: stamp, updatedAt: stamp }];
       const files = new Map(); let nextId = 1; const requests = [];
       const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==', 'base64');
       await page.route('**/api/v1/**', async route => {
@@ -57,17 +57,23 @@ const tailwindcss = require('tailwindcss');
           if (method === 'POST') board.columns.push({ ...field(`column-${nextId++}`, '', 'text', 0), ...body });
           return json(board);
         }
+        if (parts[1] === 'comments' || (parts[1] === 'rows' && parts[3] === 'comments')) {
+          const rowId = parts[1] === 'rows' ? parts[2] : null;
+          const commentId = rowId === null ? parts[2] : parts[4];
+          const scoped = comments.filter(comment => comment.formId === board.formId && comment.rowId === rowId);
+          if (rowId !== null && !rows.some(row => row.rowId === rowId)) return route.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND', message: '게시글 없음' } } });
+          if (method === 'GET') return list(scoped);
+          if (method === 'POST') { assert.ok(!('rowId' in body)); const comment = { commentId: `comment-${nextId++}`, formId: board.formId, rowId, authorUserId: 'researcher-one', ...body, createdAt: stamp, updatedAt: stamp }; comments.push(comment); return json(comment); }
+          const comment = scoped.find(item => item.commentId === commentId);
+          if (!comment) return route.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND', message: '다른 범위의 댓글' } } });
+          if (method === 'PATCH') { Object.assign(comment, body); return json(comment); }
+          comments = comments.filter(item => item !== comment); return json({ deleted: true });
+        }
         if (parts[1] === 'rows') {
           if (method === 'GET') { assert.ok(!url.searchParams.has('jobId')); return list(rows.filter(row => row.formId === board.formId)); }
           if (method === 'POST') { assert.deepEqual(Object.keys(body), ['values']); const row = { rowId: `post-${nextId++}`, formId: board.formId, authorUserId: 'researcher-one', ...body, createdAt: stamp, updatedAt: stamp }; rows.unshift(row); return json(row); }
           if (method === 'PATCH') { const row = rows.find(item => item.rowId === parts[2]); Object.assign(row, body); return json(row); }
           rows = rows.filter(row => row.rowId !== parts[2]); return json({ deleted: true });
-        }
-        if (parts[1] === 'comments') {
-          if (method === 'GET') return list(comments.filter(comment => comment.formId === board.formId));
-          if (method === 'POST') { assert.ok(!('rowId' in body)); const comment = { commentId: `comment-${nextId++}`, formId: board.formId, authorUserId: 'researcher-one', ...body, createdAt: stamp, updatedAt: stamp }; comments.push(comment); return json(comment); }
-          if (method === 'PATCH') { const comment = comments.find(item => item.commentId === parts[2]); Object.assign(comment, body); return json(comment); }
-          comments = comments.filter(comment => comment.commentId !== parts[2]); return json({ deleted: true });
         }
         if (parts[1] === 'files') {
           if (method === 'POST') { const id = `00000000-0000-4000-8000-${String(nextId++).padStart(12,'0')}`; const file = { attachmentId: id, formId: board.formId, uploaderUserId: 'researcher-one', fileName: '연구결과.png', contentType: 'image/png', sizeBytes: png.length, createdAt: stamp, contentPath: `/api/v1/feedback-forms/${board.formId}/files/${id}/content` }; files.set(id, file); return json(file); }
@@ -81,11 +87,13 @@ const tailwindcss = require('tailwindcss');
       await page.goto(base);
       await page.getByRole('button', { name: /실험 결과와 서비스 버그 리포트/ }).first().click();
       await page.getByText('다른 연구자의 공용 댓글').waitFor();
+      const commonDiscussion = page.getByRole('region', { name: '게시판 공용 댓글', exact: true });
       assert.equal(await page.getByRole('button', { name: '댓글 수정', exact: true }).count(), 0, 'no editing others comments');
       await page.getByRole('button', { name: '글쓰기', exact: true }).click();
       let dialog = page.getByRole('dialog', { name: '새 게시글', exact: true });
       await dialog.getByLabel('제목', { exact: false }).fill('한글 실험 결과 ' + '아주 긴 제목 '.repeat(18));
-      await dialog.getByLabel('설명', { exact: false }).fill('관찰 내용\n공백과 한글을 보존합니다.');
+      const longDescription = '관찰 내용\n공백과 한글을 보존합니다.\n'.repeat(30) + 'long_unbroken_text_'.repeat(60);
+      await dialog.getByLabel('설명', { exact: false }).fill(longDescription);
       await dialog.getByLabel('실험 사진 파일 첨부', { exact: true }).setInputFiles({ name: '연구결과.png', mimeType: 'image/png', buffer: png });
       await dialog.getByRole('img', { name: '연구결과.png' }).waitFor();
       await dialog.getByRole('button', { name: '등록', exact: true }).click();
@@ -94,6 +102,33 @@ const tailwindcss = require('tailwindcss');
       await post.click();
       await page.getByRole('article').getByRole('img', { name: '연구결과.png' }).waitFor();
       await page.waitForFunction(() => document.querySelector('article img')?.naturalWidth > 0);
+      const descriptionColumn = page.locator('[data-post-column="description"]');
+      const photoColumn = page.locator('[data-post-column="photo"]');
+      const titleColumn = page.locator('[data-post-column="title"]');
+      assert.equal(await descriptionColumn.getAttribute('open'), '');
+      const titleSize = await descriptionColumn.locator('h4').evaluate(el => parseFloat(getComputedStyle(el).fontSize));
+      assert.equal(titleSize, width < 768 ? 16 : 18);
+      const expandedHeight = (await descriptionColumn.boundingBox()).height;
+      assert.ok(await descriptionColumn.locator('summary').evaluate(el => el.getBoundingClientRect().height >= 44));
+      await descriptionColumn.locator('summary').click();
+      assert.equal(await descriptionColumn.getAttribute('open'), null);
+      assert.ok((await descriptionColumn.boundingBox()).height < expandedHeight / 2, 'long text is collapsed');
+      assert.equal(await titleColumn.getAttribute('open'), '', 'columns collapse independently');
+      const imageUrl = await photoColumn.locator('img').getAttribute('src');
+      const requestCount = requests.length;
+      await photoColumn.locator('summary').click();
+      assert.equal(await photoColumn.locator('img').count(), 1, 'collapsed attachment remains mounted');
+      await photoColumn.locator('summary').focus();
+      await page.keyboard.press('Enter');
+      assert.equal(await photoColumn.getAttribute('open'), '');
+      assert.equal(await photoColumn.locator('img').getAttribute('src'), imageUrl);
+      assert.equal(requests.length, requestCount, 'expanding attachments does not reload files');
+      await descriptionColumn.locator('summary').focus();
+      await page.keyboard.press('Space');
+      assert.equal(await descriptionColumn.getAttribute('open'), '');
+      assert.equal(await descriptionColumn.locator('div.whitespace-pre-wrap').textContent(), longDescription);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'long text fits viewport');
+      await descriptionColumn.locator('summary').click();
       await page.screenshot({ path: join(artifacts, `${width}-post-image.png`), fullPage: true });
       await page.getByRole('button', { name: '게시글 수정', exact: true }).click();
       dialog = page.getByRole('dialog', { name: '게시글 수정', exact: true });
@@ -103,17 +138,47 @@ const tailwindcss = require('tailwindcss');
       await post.click();
       await page.getByText('수정한 관찰 결과', { exact: true }).waitFor();
       assert.equal(files.size, 1, 'saved attachment retained');
-      await page.getByRole('button', { name: '댓글 작성', exact: true }).click();
+      const postDiscussion = page.getByRole('region', { name: '게시글 댓글', exact: true });
+      await postDiscussion.getByText('아직 댓글이 없습니다.', { exact: true }).waitFor();
+      await postDiscussion.getByRole('button', { name: '댓글 작성', exact: true }).click();
+      dialog = page.getByRole('dialog', { name: '게시글 댓글 작성', exact: true });
+      await dialog.getByLabel('댓글', { exact: true }).fill('이 게시글에만 남기는 의견');
+      await dialog.getByLabel('댓글 파일 첨부', { exact: true }).setInputFiles({ name: '연구결과.png', mimeType: 'image/png', buffer: png });
+      await dialog.getByRole('img', { name: '연구결과.png' }).waitFor();
+      await dialog.getByRole('button', { name: '등록', exact: true }).click();
+      await postDiscussion.getByText('이 게시글에만 남기는 의견', { exact: true }).waitFor();
+      await postDiscussion.getByRole('img', { name: '연구결과.png' }).waitFor();
+      assert.equal(await commonDiscussion.getByText('이 게시글에만 남기는 의견').count(), 0);
+      const ownRow = rows.find(row => row.authorUserId === 'researcher-one');
+      assert.equal(comments.find(comment => comment.content === '이 게시글에만 남기는 의견').rowId, ownRow.rowId);
+      await page.getByRole('button', { name: '목록으로', exact: true }).click();
+      await page.getByRole('button', { name: /^다른 연구자의 실험 결과/ }).filter({ visible: true }).click();
+      await postDiscussion.getByText('아직 댓글이 없습니다.', { exact: true }).waitFor();
+      assert.equal(await postDiscussion.getByText('이 게시글에만 남기는 의견').count(), 0);
+      await page.getByRole('button', { name: '목록으로', exact: true }).click();
+      await post.click();
+      await postDiscussion.getByText('이 게시글에만 남기는 의견', { exact: true }).waitFor();
+      await postDiscussion.getByRole('button', { name: '댓글 수정', exact: true }).click();
+      dialog = page.getByRole('dialog', { name: '댓글 수정', exact: true });
+      await dialog.getByLabel('댓글', { exact: true }).fill('수정한 게시글 의견');
+      await dialog.getByRole('button', { name: '등록', exact: true }).click();
+      await postDiscussion.getByText('수정한 게시글 의견', { exact: true }).waitFor();
+      await page.screenshot({ path: join(artifacts, `${width}-post-comments.png`), fullPage: true });
+      await postDiscussion.getByRole('button', { name: '댓글 삭제', exact: true }).click();
+      await postDiscussion.getByText('아직 댓글이 없습니다.', { exact: true }).waitFor();
+      assert.equal(await commonDiscussion.getByText('다른 연구자의 공용 댓글').count(), 1);
+
+      await commonDiscussion.getByRole('button', { name: '댓글 작성', exact: true }).click();
       dialog = page.getByRole('dialog', { name: '게시판 댓글 작성', exact: true });
       await dialog.getByLabel('댓글', { exact: true }).fill('재현 결과 공유합니다.');
       await dialog.getByRole('button', { name: '등록', exact: true }).click();
       await page.getByText('재현 결과 공유합니다.', { exact: true }).waitFor();
-      await page.getByRole('button', { name: '댓글 수정', exact: true }).click();
+      await commonDiscussion.getByRole('button', { name: '댓글 수정', exact: true }).click();
       dialog = page.getByRole('dialog', { name: '댓글 수정', exact: true });
       await dialog.getByLabel('댓글', { exact: true }).fill('수정된 공용 의견');
       await dialog.getByRole('button', { name: '등록', exact: true }).click();
       await page.getByText('수정된 공용 의견', { exact: true }).waitFor();
-      await page.getByRole('button', { name: '댓글 삭제', exact: true }).click();
+      await commonDiscussion.getByRole('button', { name: '댓글 삭제', exact: true }).click();
       await page.getByText('수정된 공용 의견', { exact: true }).waitFor({ state: 'hidden' });
       await page.getByRole('button', { name: '글쓰기', exact: true }).click();
       dialog = page.getByRole('dialog', { name: '새 게시글', exact: true });
@@ -121,7 +186,7 @@ const tailwindcss = require('tailwindcss');
       await dialog.getByRole('img', { name: '연구결과.png' }).waitFor();
       await dialog.getByRole('button', { name: '취소', exact: true }).click();
       await dialog.waitFor({ state: 'hidden' });
-      assert.equal(files.size, 1, 'cancel deletes unlinked upload');
+      assert.equal(files.size, 2, 'cancel deletes only new unlinked upload');
       await page.getByRole('button', { name: '게시판 설정', exact: true }).click();
       dialog = page.getByRole('dialog', { name: '게시판 설정', exact: true });
       await dialog.getByLabel('새 항목 이름', { exact: true }).fill('관리자 임의 항목');
@@ -131,6 +196,7 @@ const tailwindcss = require('tailwindcss');
       await dialog.getByRole('button', { name: '닫기', exact: true }).click();
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no horizontal overflow');
       await page.screenshot({ path: join(artifacts, `${width}-board.png`), fullPage: true });
+      if (await page.getByRole('article').isVisible()) await page.getByRole('button', { name: '목록으로', exact: true }).click();
       await post.click();
       await page.getByRole('button', { name: '게시글 삭제', exact: true }).click();
       await page.getByRole('article').waitFor({ state: 'hidden' });
