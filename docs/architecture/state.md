@@ -403,7 +403,7 @@ Result Job input preview는 실제 Lab `AA_PFM_input.TXT` 원문을 현재 선�
 
 ### Research feedback board state
 
-`useFeedbackBoard`는 계정 ID/role별 query key와 게시판·게시글·댓글 페이지, 선택과 pending/error를 소유한다. Query refetch는 GET만 수행한다. draft는 편집 modal에 머물고 새 질문을 자동 생성하지 않는다. `useFeedbackEditor`는 schema/row 변경을 저장 직전 확인하여 초안을 덮어쓰지 않고 오류를 표시한다. 수정·삭제 후 관련 query를 invalidate한다. 미연결 upload UUID는 `useFeedbackAttachmentDraft`가 소유하고 등록 성공 시 정리 대상에서 제외하며 명시적 취소 시 DELETE한다. Blob URL은 비영속이고 인증 변경·unmount에서 제거한다. 상세 범위와 서버 권한 한계는 [게시판 명세](research-feedback-board.md)를 따른다.
+`useFeedbackBoard`는 계정 ID/role별 query key와 게시판·게시글 페이지, 선택과 pending/error를 소유한다. 댓글 페이지와 읽기/변경 상태는 계정·form·row별 `useFeedbackComments`가 소유한다. Query refetch는 GET만 수행한다. draft는 편집 modal에 머물고 새 질문을 자동 생성하지 않는다. `useFeedbackEditor`는 schema/row 변경을 저장 직전 확인하여 초안을 덮어쓰지 않고 오류를 표시한다. 수정·삭제 후 관련 query를 invalidate한다. 미연결 upload UUID는 `useFeedbackAttachmentDraft`가 소유하고 등록 성공 시 정리 대상에서 제외하며 명시적 취소 시 DELETE한다. Blob URL은 비영속이고 인증 변경·unmount에서 제거한다. 상세 범위와 서버 권한 한계는 [게시판 명세](research-feedback-board.md)를 따른다.
 
 ### Query-backed Admin/Experiment state
 
@@ -596,3 +596,5 @@ Workbench 그래프의 ownerKey는 선택 Job ID다. `VisualizationContextPanel`
 보관한다. 600ms 동안 새 후보가 오면 마지막 후보만 유지한다. 뷰어 종료 시 완료된 후보를 전송한다.
 인증 변경은 대기 후보를 폐기하고 진행 중 업로드를 취소한다. 오래된 비동기 캡처는 generation 검사로
 제외한다. 업로드 실패는 실제 뷰어를 막지 않으며 다음 표시에서 다시 저장을 시도한다.
+
+게시글별 댓글은 `FeedbackComments.tsx` / `useFeedbackComments.ts`가 공용 댓글과 분리된 계정·form·row query 및 페이지/편집 상태를 소유한다. 게시글 전환 시 local 상태를 초기화하고 scope가 다른 응답·변경을 거부한다. 자세한 경로와 오류 동작은 [게시글별 댓글](research-feedback-board.md#게시글별-댓글)을 따른다.

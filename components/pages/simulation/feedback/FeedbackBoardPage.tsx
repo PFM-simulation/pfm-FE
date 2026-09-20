@@ -2,12 +2,13 @@
 
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ChevronLeft, ChevronRight, FolderOpen, List, MessageSquare, Pencil, Plus, RefreshCw, Settings2, Trash2 } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, FolderOpen, List, Pencil, Plus, RefreshCw, Settings2, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { canUseFeedbackFeature, type FeedbackForm, type FeedbackFormRow } from '@/lib/api/feedbackForms';
 import { FeedbackBoardManager } from './FeedbackBoardManager';
+import { FeedbackComments } from './FeedbackComments';
 import { FeedbackEditor } from './FeedbackEditor';
 import type { FeedbackEditorTarget } from './useFeedbackEditor';
 import { FeedbackAttachments } from './FeedbackAttachments';
@@ -32,7 +33,22 @@ function StoredFileCell({ formId, value }: { formId: string; value?: string }) {
 }
 
 function PostBody({ form, row }: { form: FeedbackForm; row: FeedbackFormRow }) {
-  return <dl className="space-y-5">{orderedBoardColumns(form).map(column => <div key={column.columnId} className="min-w-0"><dt className="mb-2 text-xs font-medium text-slate-500">{column.name}</dt><dd className="min-w-0 whitespace-pre-wrap break-words text-sm leading-6">{column.dataType === 'file' ? <StoredFileCell formId={form.formId} value={row.values[column.columnId]} /> : row.values[column.columnId] || '—'}</dd></div>)}</dl>;
+  // Native disclosures retain mounted attachments and their URLs while independently collapsed.
+  return <div className="space-y-3 md:space-y-4">
+    {orderedBoardColumns(form).map(column => (
+      <details key={column.columnId} open data-post-column={column.columnId} className="group min-w-0 overflow-hidden rounded-lg border border-slate-200">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 bg-slate-50 px-3 py-3 text-slate-900 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 md:gap-3 md:px-4 [&::-webkit-details-marker]:hidden">
+          <ChevronRight className="h-4 w-4 shrink-0 text-blue-700 transition-transform group-open:rotate-90 motion-reduce:transition-none md:h-5 md:w-5" aria-hidden="true" />
+          <h4 className="min-w-0 text-base font-semibold leading-6 [overflow-wrap:anywhere] md:text-lg md:leading-7">{column.name}</h4>
+        </summary>
+        <div className="min-w-0 border-t border-slate-200 px-3 py-3 text-sm leading-6 md:px-4 md:py-4">
+          {column.dataType === 'file'
+            ? <StoredFileCell formId={form.formId} value={row.values[column.columnId]} />
+            : <div className="whitespace-pre-wrap [overflow-wrap:anywhere]">{row.values[column.columnId] || '—'}</div>}
+        </div>
+      </details>
+    ))}
+  </div>;
 }
 
 /** Research-only entry gate also covers direct routes and embedded admin surfaces. */
@@ -88,6 +104,7 @@ function FeedbackBoardContent({ user, embedded }: { user: FeedbackBoardUser; emb
               {model.posts.isError ? <ApiErrorNotice error={model.posts.error} /> : visibleRow ? <article className="space-y-5 rounded-xl border p-3 md:p-6">
                 <div className="flex justify-between gap-2"><Action label="목록으로" onClick={() => setSelectedRow(null)}><ArrowLeft className="h-4 w-4" /></Action>{visibleRow.authorUserId === user.userId && <div className="flex gap-2"><Action label="게시글 수정" onClick={() => setEditor({ kind: 'post', row: visibleRow })}><Pencil className="h-4 w-4" /></Action><Action label="게시글 삭제" disabled={model.pending} onClick={() => { if (window.confirm('게시글을 삭제할까요?')) void model.deletePost(visibleRow.rowId, () => setSelectedRow(null)); }}><Trash2 className="h-4 w-4" /></Action></div>}</div>
                 <div className="border-b pb-4"><h3 className="break-words text-lg font-semibold">{boardPostTitle(form, visibleRow)}</h3><p className="mt-2 text-xs text-slate-500">{author(visibleRow.authorUserId)} · {date(visibleRow.createdAt)}</p></div><PostBody form={form} row={visibleRow} />
+                <FeedbackComments user={user} form={form} rowId={visibleRow.rowId} />
               </article> : model.posts.isPending ? <p role="status" className="py-6 text-sm">게시글을 불러오는 중…</p> : <>
                 <div className="hidden md:block"><table className="w-full table-fixed text-sm"><thead className="border-y bg-slate-50 text-left text-xs text-slate-500"><tr><th className="p-3">제목</th><th className="w-32 p-3">작성자</th><th className="w-28 p-3">작성일</th></tr></thead><tbody className="divide-y">{model.posts.data?.items.map(row => <tr key={row.rowId} className="hover:bg-slate-50"><td className="p-3"><button className="w-full truncate text-left font-medium text-blue-800 underline-offset-4 hover:underline focus-visible:ring-2" onClick={() => setSelectedRow(row)}>{boardPostTitle(form, row)}</button></td><td className="p-3 text-xs text-slate-500">{author(row.authorUserId)}</td><td className="p-3 text-xs text-slate-500">{date(row.createdAt)}</td></tr>)}</tbody></table></div>
                 <ul className="divide-y border-y md:hidden">{model.posts.data?.items.map(row => <li key={row.rowId}><button className="w-full py-3 text-left focus-visible:ring-2" onClick={() => setSelectedRow(row)}><span className="line-clamp-2 break-words text-sm font-medium">{boardPostTitle(form, row)}</span><span className="mt-1 block text-xs text-slate-500">{author(row.authorUserId)} · {date(row.createdAt)}</span></button></li>)}</ul>
@@ -95,13 +112,7 @@ function FeedbackBoardContent({ user, embedded }: { user: FeedbackBoardUser; emb
                 <Pagination label="게시글" page={model.postPage} total={model.posts.data?.total ?? 0} onChange={model.setPostPage} disabled={model.posts.isFetching} />
               </>}
             </section>
-            <section aria-label="게시판 공용 댓글" className="mt-8 border-t pt-5">
-              <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-semibold">게시판 공용 댓글</h3><Action label="댓글 작성" onClick={() => setEditor({ kind: 'comment' })}><MessageSquare className="h-4 w-4" /></Action></div><p className="mt-2 text-xs text-slate-500">특정 게시글에 한정되지 않는 게시판 전체의 논의입니다.</p>
-              {model.comments.isError ? <ApiErrorNotice error={model.comments.error} /> : model.comments.isPending ? <p role="status" className="py-4 text-sm">댓글을 불러오는 중…</p> : <>
-                <ul className="mt-3 divide-y">{model.comments.data?.items.map(comment => <li key={comment.commentId} className="space-y-3 py-4"><div className="flex items-center justify-between gap-2"><span className="text-xs text-slate-500">{author(comment.authorUserId)} · {date(comment.createdAt)}</span>{comment.authorUserId === user.userId && <div className="flex gap-2"><Action label="댓글 수정" onClick={() => setEditor({ kind: 'comment', comment })}><Pencil className="h-4 w-4" /></Action><Action label="댓글 삭제" disabled={model.pending} onClick={() => { if (window.confirm('댓글을 삭제할까요?')) void model.deleteComment(comment.commentId); }}><Trash2 className="h-4 w-4" /></Action></div>}</div><p className="whitespace-pre-wrap break-words text-sm leading-6">{comment.content}</p><FeedbackAttachments formId={form.formId} ids={comment.attachmentIds} /></li>)}</ul>
-                {!model.comments.data?.items.length && <p className="py-5 text-sm text-slate-500">아직 댓글이 없습니다.</p>}<Pagination label="댓글" page={model.commentPage} total={model.comments.data?.total ?? 0} onChange={model.setCommentPage} disabled={model.comments.isFetching} />
-              </>}
-            </section>
+            <FeedbackComments user={user} form={form} />
           </>}
       </div>
     </div>

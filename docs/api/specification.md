@@ -1032,7 +1032,7 @@ Introduction의 연구 링크는 `lib/introductionResearchLinks.ts`가 legacy `/
 
 #### 공용 댓글
 
-모든 path의 `formId`, `commentId`는 필수 string UUID다. 댓글은 row가 아닌 form에 연결되며 모든 응답 필드는 non-null이다.
+모든 path의 `formId`, `commentId`는 필수 string UUID다. 공용 댓글은 form에 연결되며 `rowId`는 null이다. 게시글 댓글의 `rowId`는 대상 UUID다. 나머지 응답 필드는 non-null이다.
 
 | Method / path | Query / body | 성공 |
 | --- | --- | --- |
@@ -1041,9 +1041,26 @@ Introduction의 연구 링크는 `lib/introductionResearchLinks.ts`가 legacy `/
 | PATCH `/api/v1/feedback-forms/{formId}/comments/{commentId}` | `{content:string, attachmentIds?:string[]}` | 200 `FeedbackComment` |
 | DELETE `/api/v1/feedback-forms/{formId}/comments/{commentId}` | 없음 | 200 `{formId:string, commentId:string, deleted:true}` |
 
-`FeedbackComment`의 필수 필드는 `commentId`, `formId`, `authorUserId`, `content`, `createdAt`, `updatedAt` (모두 string)와 `attachmentIds:string[]`다. 시각은 backend datetime 문자열이다. `content`는 trim 후 1~5000자 일반 텍스트이며 HTML로 실행하지 않는다. 첨부는 최대 10개, 중복 UUID 불가. PATCH 첨부 생략은 유지, `[]`는 해제다. 목록은 생성 시각 오름차순이며 pagination으로 후속 댓글을 읽는다.
+`FeedbackComment`의 필수 필드는 `commentId`, `formId`, `authorUserId`, `content`, `createdAt`, `updatedAt` (모두 string)와 `attachmentIds:string[]`, `rowId:string|null`다. 시각은 backend datetime 문자열이다. `content`는 trim 후 1~5000자 일반 텍스트이며 HTML로 실행하지 않는다. 첨부는 최대 10개, 중복 UUID 불가. PATCH 첨부 생략은 유지, `[]`는 해제다. 목록은 생성 시각 오름차순이며 pagination으로 후속 댓글을 읽는다.
 
 인증 실패 401, 작성자 아닌 수정/삭제와 이메일 정책 위반 403, form/comment 없음·다른 form·권한 없음 404, body/page/size 검증 422, 이관 실패 503 `FEEDBACK_MIGRATION_UNAVAILABLE`를 표시한다. 공통 오류 `{error:{code:string,message:string,details:object}}`와 FastAPI `detail` 검증 오류는 공통 adapter가 처리한다.
+
+#### 게시글별 댓글 (2026-09-20)
+
+[수정된 upstream 공통 계약](../../.codex/ref_docs/specification.md#응답별-댓글-공통-계약)을 사용한다. 경로의 `formId`, `rowId`, `commentId`는 필수 string UUID이며 대상은 생성 이후 변경할 수 없다. Bearer 인증 및 form allowedRoles 검증을 거친다.
+
+| Method / path | Query / body | 성공 |
+| --- | --- | --- |
+| GET `/api/v1/feedback-forms/{formId}/rows/{rowId}/comments` | `page?:integer=1` 최소1, `size?:integer=20` 범위1~100; body 없음 | 200 `{items:FeedbackComment[],page:number,size:number,total:number}` |
+| POST `/api/v1/feedback-forms/{formId}/rows/{rowId}/comments` | `{content:string,attachmentIds?:string[]=[]}`; query 없음 | 201 `FeedbackComment` |
+| PATCH `/api/v1/feedback-forms/{formId}/rows/{rowId}/comments/{commentId}` | `{content:string,attachmentIds?:string[]}`; query 없음 | 200 `FeedbackComment` |
+| DELETE `/api/v1/feedback-forms/{formId}/rows/{rowId}/comments/{commentId}` | query/body 없음 | 200 `{commentId:string,formId:string,deleted:true}` |
+
+`FeedbackComment` 필드는 위 공용 댓글과 동일하되 `rowId`가 대상 게시글 UUID다. `content`는 trim 후 1~5000자, 첨부는 같은 form에 본인이 업로드한 최대10개 UUID다. PATCH에서 첨부 생략은 유지, 배열 전달은 전체 교체, 빈 배열은 해제다. rowId는 URL에만 넣는다. 목록은 생성 시각·내부 ID 오름차순이며 total은 해당 게시글의 활성 댓글 수다.
+
+공통 오류: 401 `UNAUTHORIZED`, 타인 수정/삭제 403 `FORBIDDEN`, 접근 불가/다른 범위/삭제 또는 활성 셀 없는 게시글 404 `NOT_FOUND`, 첨부 형식·소유권·소속 400 `INVALID_ATTACHMENT_IDS|INVALID_ATTACHMENT`, 본문·쿼리 422, 이관 실패 503 `FEEDBACK_MIGRATION_UNAVAILABLE`. GET은 200/401/404/422/503, POST는 201/400/401/404/422/503, PATCH는 200/400/401/403/404/422/503, DELETE는 200/401/403/404/503이다. 부모 삭제 시 댓글 원문은 서버에 보존되고 그 첨부는 활성 공유 참조에서 제외된다.
+
+FE는 공용/게시글별 query key와 mutation path를 분리하고 다른 범위 댓글을 변경하지 않는다. 조회 오류는 캐시 본문을 숨기며 404를 공용 댓글로 fallback하지 않는다. 파일 업로드·취소·download 계약은 기존 form 파일 API를 그대로 사용한다.
 
 #### 첨부파일
 

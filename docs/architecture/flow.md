@@ -714,3 +714,5 @@ API 서버 PR을 적용한 뒤 프론트 PR을 적용해야 하며, API 미지�
 새 명세의 PNG/180,000 bytes/1600×1200/최대 4개 제한과 필수 non-null altText를 검사한다.
 이전 텍스트 응답의 images 생략만 빈 배열로 정규화한다. 이미지 조회 실패 시 텍스트는 유지하고
 기존 다시 불러오기 UI를 표시한다. 실제 API 계정에 대한 검증과 별개로 mock 계약·렌더링 회귀 테스트를 수행한다.
+
+게시글별 댓글은 `FeedbackComments.tsx` / `useFeedbackComments.ts`가 공용 댓글과 분리된 계정·form·row query 및 페이지/편집 상태를 소유한다. 게시글 전환 시 local 상태를 초기화하고 scope가 다른 응답·변경을 거부한다. 자세한 경로와 오류 동작은 [게시글별 댓글](research-feedback-board.md#게시글별-댓글)을 따른다.

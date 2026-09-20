@@ -181,6 +181,11 @@
 | GET | `/api/v1/feedback-forms/{formId}/files/{attachmentId}/content` | PFM auth + attachment access | 첨부 원본 다운로드 |
 | DELETE | `/api/v1/feedback-forms/{formId}/files/{attachmentId}` | 업로더 + form role | 미연결 첨부 삭제 |
 
+| GET | `/api/v1/feedback-forms/{formId}/rows/{rowId}/comments` | PFM auth + form role | 해당 게시글 댓글 목록 |
+| POST | `/api/v1/feedback-forms/{formId}/rows/{rowId}/comments` | PFM auth + form role | 해당 게시글 댓글 작성 |
+| PATCH | `/api/v1/feedback-forms/{formId}/rows/{rowId}/comments/{commentId}` | 작성자 + form role | 해당 게시글 댓글 수정 |
+| DELETE | `/api/v1/feedback-forms/{formId}/rows/{rowId}/comments/{commentId}` | 작성자 + form role | 해당 게시글 댓글 삭제 |
+
 ## 목록 제외 기준
 
 - 제거된 `POST /api/v1/results/{resultId}/visualizations`와 모든 `/api/v1/visualizations*` endpoint는 목록에 포함하지 않는다.
