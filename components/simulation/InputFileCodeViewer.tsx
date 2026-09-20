@@ -7,6 +7,7 @@ interface InputFileCodeViewerProps {
   ariaLabel: string;
   className?: string;
   content: string;
+  isFocusable?: boolean;
 }
 
 /**
@@ -17,12 +18,13 @@ export function InputFileCodeViewer({
   ariaLabel,
   className,
   content,
+  isFocusable = true,
 }: InputFileCodeViewerProps) {
   const lines = content.split(/\r\n|\r|\n/);
 
   return (
     <pre
-      tabIndex={0}
+      tabIndex={isFocusable ? 0 : undefined}
       aria-label={ariaLabel}
       className={cn(
         'min-w-0 overflow-auto overscroll-contain bg-[var(--pfm-surface-subtle,#f7f9fc)] font-mono text-[var(--pfm-text,#132238)] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--pfm-primary,#07539a)]',

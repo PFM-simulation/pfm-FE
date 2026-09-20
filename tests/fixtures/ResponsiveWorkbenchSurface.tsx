@@ -18,6 +18,7 @@ import { WorkbenchTabs } from '@/components/simulation/workbench/WorkbenchTabs';
 import { WorkbenchRunControls } from '@/components/simulation/workbench/WorkbenchRunControls';
 import { WorkbenchSettingsDialog, WorkbenchSettingsPage } from '@/components/simulation/workbench/WorkbenchSettingsDialog';
 import { WorkbenchTutorialDialog } from '@/components/simulation/workbench/WorkbenchTutorialDialog';
+import { JobVisualizationPreview } from '@/components/simulation/workbench/JobVisualizationPreview';
 import { useMobileWorkbenchPresentation } from '@/components/simulation/workbench/useMobileWorkbenchPresentation';
 import { VisualizationContextPanel } from '@/components/simulation/workbench/VisualizationContextPanel';
 import { MobileVisualizationResultSelector } from '@/components/simulation/workbench/MobileVisualizationResultSelector';
@@ -28,7 +29,7 @@ import type { VtkResultDataSource } from '@/components/simulation/viewer/vtkResu
 import { VtkPendingResultScene } from '@/components/simulation/viewer/VtkPendingResultScene';
 import { AnalysisWorkspace } from '@/components/simulation/viewer/analysis/AnalysisWorkspace';
 import { useAnalysisWorkspace } from '@/components/simulation/viewer/analysis/useAnalysisWorkspace';
-import type { WorkbenchTab } from '@/components/simulation/workbench/types';
+import type { JobNode, WorkbenchTab } from '@/components/simulation/workbench/types';
 import type { ChatMessage } from '@/components/pages/simulation/simulation2/workflowTypes';
 import { analysisModel } from './analysisModel';
 import { WorkspaceJobNavigationSurface } from './WorkspaceJobNavigationSurface';
@@ -85,6 +86,22 @@ function ViewerSurface() {
   </div>;
 }
 
+function JobHoverSurface() {
+  const job: JobNode = { id: 'job-hover', title: 'Al-1Mn PC hover preview', status: 'completed' };
+
+  return <main className="h-screen bg-[var(--pfm-surface-subtle,#f7f9fc)] p-8">
+    <aside className="w-72 rounded-lg border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-3">
+      <h1 className="mb-3 text-sm font-semibold">현재 세션</h1>
+      <JobVisualizationPreview job={job} simulationId="simulation-hover">
+        <button type="button" data-job-hover-trigger="true"
+          className="flex min-h-11 w-full items-center rounded-md px-3 text-left text-sm hover:bg-[var(--pfm-primary-soft,#eff6ff)]">
+          {job.title}
+        </button>
+      </JobVisualizationPreview>
+    </aside>
+  </main>;
+}
+
 function Surface() {
   const mobile = useMobileWorkbenchPresentation() === true;
   const [tab, setTab] = useState<WorkbenchTab>((params.get('view') as WorkbenchTab) || 'chat');
@@ -125,6 +142,8 @@ function Surface() {
   </>;
 }
 
-createRoot(document.getElementById('root')!).render(<UIPreferencesProvider><VtkRequestCacheProvider dataSource={source}>
-  {params.has('workspace-jobs') ? <WorkspaceJobNavigationSurface /> : params.has('tutorial') ? <WorkbenchTutorialDialog open onOpenChange={noop} /> : <Surface />}
-</VtkRequestCacheProvider></UIPreferencesProvider>);
+createRoot(document.getElementById('root')!).render(<UIPreferencesProvider>
+  {params.has('job-hover') ? <JobHoverSurface /> : <VtkRequestCacheProvider dataSource={source}>
+    {params.has('workspace-jobs') ? <WorkspaceJobNavigationSurface /> : params.has('tutorial') ? <WorkbenchTutorialDialog open onOpenChange={noop} /> : <Surface />}
+  </VtkRequestCacheProvider>}
+</UIPreferencesProvider>);

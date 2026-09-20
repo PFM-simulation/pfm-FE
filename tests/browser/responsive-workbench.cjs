@@ -28,7 +28,7 @@ const assert = require('node:assert/strict');
   const server = createServer((request, response) => {
     if (request.url === '/worker.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(worker.outputFiles[0].text); }
     else if (request.url === '/app.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(js); }
-    else response.end(`<html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>${css}</style><div id="root"></div><script src="/app.js"></script></html>`);
+    else response.end(`<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>pfm-FE Responsive Workbench QA</title><style>${css}</style></head><body><div id="root"></div><script src="/app.js"></script></body></html>`);
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const browser = await chromium.launch({ headless: true });
@@ -254,6 +254,47 @@ const assert = require('node:assert/strict');
         await section.getByRole('button', { name: 'Job 입력 파일 다시 불러오기' }).click();
         await section.getByText('! Stored input for missing', { exact: true }).waitFor();
         assert.ok(requests.every(path => /^\/api\/v1\/jobs\/[^/]+(?:\/input)?$/.test(path)), 'only readiness detail and stored input endpoints');
+        await page.unroute('**/api/v1/**');
+      });
+      await check('job-hover', async () => {
+        if (width < 1024) return;
+        const requests = [];
+        const previewImageDataUrl = `data:image/png;base64,${readFileSync('public/images/bga8.png').toString('base64')}`;
+        await page.route('**/api/v1/**', route => {
+          const path = new URL(route.request().url()).pathname;
+          requests.push(path);
+          if (path === '/api/v1/jobs/job-hover/visualization-preview') {
+            return route.fulfill({ json: { resultId: 'result-hover', fieldName: 'phase', timestep: 100,
+              viewedAt: '2026-09-17T01:00:00.000Z', imageDataUrl: previewImageDataUrl } });
+          }
+          if (path === '/api/v1/jobs/job-hover/input') {
+            const content = '! Stored immutable solver input\r\nCOOLRATE=-20.0D0\r\nIMORI=100\r\nJMORI=100';
+            return route.fulfill({ json: { jobId: 'job-hover', title: 'Al-1Mn PC hover preview', description: null,
+              filename: 'AA_PFM_input.TXT', content, contentEncoding: 'utf-8', mediaType: 'text/plain', sizeBytes: Buffer.byteLength(content) } });
+          }
+          return route.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND', message: 'Unexpected test request' } } });
+        });
+        await page.goto(`${base}?job-hover`);
+        assert.equal(await page.title(), 'pfm-FE Responsive Workbench QA');
+        const trigger = page.locator('[data-job-hover-trigger="true"]');
+        await trigger.waitFor();
+        assert.deepEqual(requests, [], 'hover APIs stay idle before the pointer settles');
+        await trigger.hover();
+        const popup = page.locator('[data-job-hover-preview="true"]');
+        await popup.waitFor();
+        await popup.getByRole('img').waitFor();
+        await popup.getByLabel('AA_PFM_input.TXT 내용').waitFor();
+        assert.ok((await popup.getByLabel('AA_PFM_input.TXT 내용').textContent()).includes('COOLRATE=-20.0D0'));
+        assert.equal(await popup.getByLabel('AA_PFM_input.TXT 내용').getAttribute('tabindex'), null, 'noninteractive tooltip content is not focusable');
+        assert.equal(requests.filter(path => path.endsWith('/visualization-preview')).length, 1);
+        assert.equal(requests.filter(path => path.endsWith('/input')).length, 1);
+        const bounds = await popup.boundingBox();
+        assert.ok(bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= width + 1 && bounds.y + bounds.height <= height + 1,
+          'hover popup fits the desktop viewport');
+        assert.ok(await popup.evaluate(element => element.scrollWidth <= element.clientWidth + 1), 'hover popup has no horizontal overflow');
+        await capture('job-hover');
+        await page.mouse.move(width - 5, height - 5);
+        await popup.waitFor({ state: 'hidden' });
         await page.unroute('**/api/v1/**');
       });
       await check('viewer', async () => {

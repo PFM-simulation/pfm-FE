@@ -371,7 +371,7 @@ Learn More와 접근 가능한 연구 목록에 같은 결과를 전달한다. P
 ### Steps
 
 1. 공유 simulation Job 목록 snapshot에서 Result 유무와 관계없이 Job option을 구성한다. Visualization selector는 사용자가 명시적으로 고른 Job을 유지하고, 명시 선택이 없으면 제출 시각이 가장 최신인 active(`submitted|pending|running`) Job을 우선하며 active Job이 없을 때 전체 최신 Job을 기본값으로 정한다. 자동으로 Result를 여는 과정은 이 기본 선택을 사용자 선택으로 고정하지 않으므로 새 active Job이 나타나면 기본 대상도 갱신된다. Desktop 선택란 아래와 Mobile Job 선택 Sheet에는 별도의 Viewing 배지를 표시하지 않는다. Dropdown 변경 즉시 기존 viewer source를 가리고 선택 Job의 최신 Result를 연다. 별도 열기·닫기 action은 제공하지 않으며 Result Explorer 선택은 변경하지 않는다. 선택 Job에 Result가 없으면 Desktop과 Mobile 모두 중앙에 옅은 회색 VTK.js 대기 장면을 열어 파란 CMSL object와 결과 생성 대기 안내를 표시하고, 선택 Simulation의 event WebSocket을 유지한다. `resultReadyJobIds`에서 해당 Job을 확인하면 공유 Result 목록을 fresh read하고 새 Result를 자동으로 열어 대기 장면을 교체한다.
-2. `resultId`별 Result detail은 page의 같은 in-flight request 또는 이미 선택된 detail snapshot을 Result Explorer와 Visualization 진입 경로가 재사용한다. 선택 session/simulation/result가 바뀌면 이전 응답은 렌더링하거나 새 workflow에 반영하지 않는다.
+2. `resultId`별 Result detail은 page의 같은 in-flight request 또는 이미 선택된 detail snapshot을 Result Explorer와 Visualization 진입 경로가 재사용한다. 선택 session/simulation/result가 바뀌면 이전 응답은 렌더링하거나 새 workflow에 반영하지 않는다. Desktop·Mobile 모두 최신 Result 후보와 Job별 Result 연결에서 `status=failed`를 제외하지 않는다. 실행 성공 여부와 출력 존재 여부는 별개이며 실제 필드·콘텐츠가 있는 실패 결과도 기존 시각화 화면으로 연다. 출력이 없으면 기존 빈 상태/조회 오류를 유지한다. 관리자 시각화도 같은 원칙을 적용하고 viewer에 실제 `summary.jobStatus`(없으면 Result status)를 전달한다.
 3. Result detail의 field 후보와 `GET /results/{resultId}/fields`, `GET /results/{resultId}/fields/{fieldName}/files`, `GET /results/{resultId}/fields/{fieldName}/timesteps`를 함께 사용해 field/timestep catalog를 만든다. 실제 timestep label은 files 응답을 우선하고 timesteps count와 함께 검증한다.
 4. Owning Job이 `submitted|pending|running`이면 `/results/{resultId}/events/ws`의 `outputs` 채널과 현재 field를 구독한다. `snapshot|updated`가 오면 metadata HTTP를 fresh read하고, 최초 mount·visible focus·사용자 새로고침도 한 번 읽는다. 10초 metadata timer는 없다.
 5. Current timestep의 root/piece 전체 manifest를 `GET /results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content`로 요청한다.
@@ -712,11 +712,15 @@ Integrated CSV 그래프 진입점도 같은 목록/범위 계약을 사용한�
 
 [파일/정확도/반응형/검증](sidebar-download-plan.md), [API 계약](../api/integrated-data.md).
 
-## Job 호버: 마지막으로 본 PNG
+## Job 호버: 마지막으로 본 PNG와 AA Input
 
-데스크톱 300ms hover/focus 이후 `GET /jobs/{jobId}/visualization-preview` 한 번으로 DB PNG를 읽는다.
-기존 결과/필드/timestep 목록 조회와 별도 VTK viewer 생성을 제거했다. 미저장은 빈 상태이고
-Lab fallback은 없다. 호버 종료·선택·전체화면 변경·로그인 변경 시 기존처럼 닫는다. 모바일에는 호버를 만들지 않는다.
+데스크톱 300ms hover/focus 이후 `GET /jobs/{jobId}/visualization-preview`로 DB PNG를 읽는 동시에,
+Run 탭과 같은 `useJobInputPreview` 경계로 `GET /jobs/{jobId}/input`의 실제 저장
+`AA_PFM_input.TXT`를 읽는다. 두 결과는 같은 portal에서 독립적인 loading·empty·error 상태로 표시하므로
+한쪽 실패가 다른 쪽의 정상 결과를 숨기지 않는다. 기존 결과/필드/timestep 목록 조회와 별도 VTK viewer는
+생성하지 않으며 PNG 미저장은 빈 상태이고 Lab fallback은 없다. 입력 원문은 browser storage나 공유 cache에
+저장하지 않는다. 호버 종료·선택·전체화면 변경·로그인 변경 시 두 요청을 취소하고 portal을 닫는다.
+모바일에는 호버나 별도 진입점을 만들지 않는다.
 
 실제 VtkResultViewer의 성공 렌더 이후 두 animation frame으로 paint 기회를 준 뒤 화면 이미지를 캡처한다.
 숨겨진 탭·화면 밖/크기 0인 canvas·실패 렌더·prefetch는 저장 후보를 만들지 않는다. 기존 scene에서

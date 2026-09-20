@@ -1,4 +1,31 @@
-import type { ResultDetail } from '@/lib/api/results';
+import type { ResultDetail, ResultSummary } from '@/lib/api/results';
+
+/** Failed runs can retain output; field/content reads determine renderability. */
+export function pickLatestVisualizationCandidateResult(
+  results: readonly ResultSummary[],
+  expectedJobId: string | null = null,
+): ResultSummary | null {
+  return results.reduce<ResultSummary | null>((latest, result) => {
+    if (expectedJobId && result.jobId !== expectedJobId) return latest;
+    return !latest || new Date(result.createdAt).getTime() > new Date(latest.createdAt).getTime()
+      ? result
+      : latest;
+  }, null);
+}
+
+/** Use the same status-independent selection for desktop and mobile Job options. */
+export function getLatestVisualizationResultsByJobId(
+  results: readonly ResultSummary[],
+): Map<string, ResultSummary> {
+  const latestResults = new Map<string, ResultSummary>();
+  results.forEach(result => {
+    const current = latestResults.get(result.jobId);
+    if (!current || new Date(result.createdAt).getTime() > new Date(current.createdAt).getTime()) {
+      latestResults.set(result.jobId, result);
+    }
+  });
+  return latestResults;
+}
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
