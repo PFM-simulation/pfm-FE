@@ -64,3 +64,13 @@ Snapshot expired/changed는 해당 목록을 폐기하고 재조회한 뒤 사�
 Desktop은 기준별 시작·종료를 2열, 640px 미만은 1열로 배치한다. Dialog는 viewport 폭/높이를 넘지 않으며 본문만 스크롤하고 하단 action은 safe-area를 반영한다. 파일 메뉴도 사용 가능한 viewport 높이 안에서 스크롤하며 긴 파일명은 줄바꿈한다. 모든 선택/실행 control은 44px 터치 높이를 가진다. 파일 선택에는 Radix checkbox menu의 방향키/Space/Escape를, 범위에는 native select를 사용한다. 메뉴의 Escape는 메뉴만 닫고 Dialog로 focus를 돌린다. 전체 화면 viewer에서는 메뉴 portal도 해당 fullscreen root 안에 배치한다.
 
 검증은 `IntegratedDataDownload.test.tsx`, `DownloadProxy.test.tsx`, `SidebarDownload.test.tsx`와 기존 분석 회귀 테스트에서 수행한다. 실제 API 응답을 대체한 로컬 browser fixture에서도 production adapter·UI·cache·Worker를 실행하며 1366×768, 360×640, 390×844, 430×932, 844×390에서 범위 선택, byte 보존, 미방문 Probe 계산과 화면 timestep 유지 여부를 검증했다. Desktop/Mobile에서 PNG ZIP의 두 frame 파일명·PNG signature·이미지 크기도 확인했다. 운영 계정으로 실제 서버 다운로드를 실행한 검증은 포함하지 않는다.
+
+## CSV Worker 초기화 실패 수정 (2026-09-20)
+
+운영 브라우저에서 Integrated CSV는 저장됐지만 Scalar/Probe CSV와 이를 포함한 묶음은 `window is not defined`로 계산 단계에 멈췄다. Export Worker의 용량 제한 import가 HTTP transport와 인증 초기화를 끌어들였고, 초기화 오류가 모델 조회 중 발생하면 뒤늦게 등록된 계산 오류 handler가 놓쳤다.
+
+용량 상수·메시지를 DOM/인증 의존성이 없는 `lib/downloadLimits.ts`로 분리했다. HTTP `ApiError` 구조와 256 MiB 예산은 유지한다. Worker 수명 관리는 생성 직후부터 시작하며, 초기화 오류를 기억하고 계산/메시지 오류·취소·복제 실패를 호출자에게 전달한다. Desktop/Mobile 공통 적용이며 성공 파일 형식, snapshot/범위 및 ZIP의 전체 성공 후 저장 정책은 유지한다. 별도의 Lab 503 문제를 해결하는 변경은 아니다.
+
+검증: 관련 Vitest 46개 통과, lint 및 Next production build 통과. 실제 Next Worker 번들로 1366×768, 360×640, 390×844, 430×932, 844×390의 로컬 fixture 브라우저 검증을 수행했다. Integrated 원본 bytes, Scalar/Probe CSV·JSON, 범위, 8개 파일 ZIP의 CSV 내용과 UI 오류 부재를 확인한다. 브라우저 시험은 외부 API 대신 로컬 fixture만 사용한다. 전체 Vitest는 435개 통과·2개 실패이며, 실패는 수정 전 dev `601d5af7`에서도 재현되는 `JobVisualizationPreview.test.tsx`의 input 접근성 label 조회 2건이다.
+
+재현 명령은 `npm test`, `npm run lint`, `npm run build`다. Browser fixture는 `node tests/browser/sidebar-download.cjs`; production Worker 검증은 빌드된 `.next/static/chunks/`에서 export Worker 파일명을 찾아 `NEXT_EXPORT_WORKER=<파일명> node tests/browser/sidebar-download.cjs`로 실행한다. 브라우저 도구는 esbuild·Playwright 및 Chromium이 필요하다. 빌드 시 EmailJS의 공개 설정이 필요하며 이번 로컬 빌드에는 테스트 전용 값을 사용했다. 운영 배포 검증 결과로 해석하지 않는다.

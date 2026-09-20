@@ -9,8 +9,7 @@ import { VTK_RANGE_CSV_HEADER } from './vtkExportSerialize';
 import { ZipStore } from './zipStore';
 import { captureVtkFieldPng } from './vtkPngCapture';
 import type { ResultFieldTimestepContentResponse } from '@/lib/api/results';
-
-type ExportWorkerResult = { blob: Blob; baseline: Record<string, number | null> };
+import { VtkExportWorkerClient } from './vtkExportWorkerClient';
 
 /** Retries only shared-cache preemption. A cancelled download does not cancel the active viewer. */
 export async function loadExportContent(cache: VtkRequestCache, resultId: string, field: string, timestep: number, signal: AbortSignal): Promise<ResultFieldTimestepContentResponse> {
@@ -30,18 +29,6 @@ async function loadExportModel(cache: VtkRequestCache, settings: VtkDownloadSett
     model = buildCustomFieldPointCloud(model, supplemental, settings.customField);
   }
   return model;
-}
-
-function calculateFrame(worker: Worker, model: VtkRectilinearPointCloud, request: VtkExportRequest, timestep: number, baseline: Record<string, number | null> | null, format: 'csv' | 'json', signal: AbortSignal): Promise<ExportWorkerResult> {
-  return new Promise((resolve, reject) => {
-    const finish = () => { signal.removeEventListener('abort', abort); worker.onmessage = null; worker.onerror = null; };
-    const abort = () => { finish(); reject(signal.reason ?? new DOMException('Cancelled', 'AbortError')); };
-    signal.addEventListener('abort', abort, { once: true });
-    if (signal.aborted) { abort(); return; }
-    worker.onmessage = event => { finish(); if (event.data.error) reject(new Error(event.data.error)); else resolve(event.data); };
-    worker.onerror = () => { finish(); reject(new Error('다운로드 분석 작업에 실패했습니다.')); };
-    worker.postMessage({ model, request, timestep, baseline, format });
-  });
 }
 
 export function createVtkDataSources(cache: VtkRequestCache, settings: VtkDownloadSettings): DownloadSource[] {
@@ -77,9 +64,9 @@ export function createVtkDataSources(cache: VtkRequestCache, settings: VtkDownlo
       const prefix = format === 'json' ? `${JSON.stringify(metadata).slice(0, -1)},"frames":[` : VTK_RANGE_CSV_HEADER;
       const parts: Blob[] = [new Blob([prefix])];
       let byteSize = parts[0].size;
-      const worker = new Worker(new URL('./vtkExport.worker.ts', import.meta.url), { type: 'module' });
-      const abortWorker = () => worker.terminate();
-      signal.addEventListener('abort', abortWorker, { once: true });
+      const worker = new VtkExportWorkerClient(
+        new Worker(new URL('./vtkExport.worker.ts', import.meta.url), { type: 'module' }), signal,
+      );
       let baseline: Record<string, number | null> | null = null;
       try {
         for (const [index, timestep] of timesteps.entries()) {
@@ -87,7 +74,7 @@ export function createVtkDataSources(cache: VtkRequestCache, settings: VtkDownlo
           progress(`${index + 1} / ${timesteps.length} timestep · ${timestep} 읽는 중`);
           const model = await loadExportModel(cache, frozen, timestep, signal);
           progress(`${index + 1} / ${timesteps.length} timestep · ${timestep} 계산 중`);
-          const result = await calculateFrame(worker, model, request, timestep, baseline, format, signal);
+          const result = await worker.calculate({ model, request, timestep, baseline, format });
           baseline = result.baseline;
           const blob = new Blob([format === 'json' && index ? ',' : '', result.blob]);
           byteSize += blob.size;
@@ -100,7 +87,7 @@ export function createVtkDataSources(cache: VtkRequestCache, settings: VtkDownlo
         const safe = (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, '_');
         return { blob: new Blob(parts, { type: contentType }), contentType,
           filename: `${safe(entry.id)}_${safe(frozen.field)}_${safe(frozen.resultId)}_${range.from}_${range.to}.${format}` };
-      } finally { signal.removeEventListener('abort', abortWorker); worker.terminate(); }
+      } finally { worker.dispose(); }
     },
   })));
   if (frozen.capture) sources.push({
