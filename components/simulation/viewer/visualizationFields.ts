@@ -1,9 +1,9 @@
 import { listResultFields, type ResultDetail, type ResultSummary } from '@/lib/api/results';
 
-/** A lightweight detail may omit fields; confirm the catalog before declaring output absent. */
+/** Failed runs may have a stale summary; use the live catalog without changing their status. */
 export async function resolveResultVisualizationFields(result: ResultDetail): Promise<string[]> {
   const summaryFields = getResultVisualizationFields(result);
-  if (summaryFields.length > 0) return summaryFields;
+  if (result.status !== 'failed' && summaryFields.length > 0) return summaryFields;
 
   const catalog = await listResultFields(result.resultId);
   return getResultVisualizationFields({

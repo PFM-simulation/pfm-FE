@@ -754,3 +754,7 @@ PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CS
 완성 목록 증가 → 신규 시간만 조회. outputs/open → 250ms 병합·최소 1초 간격의 목록 대조 → 확인된 content key만 무효화, 시간 변경 범위가 불명확하면 field 시간을 재검증한다. 진행 중 시간 pass는 완료 후 후속 pass 하나로 합친다. 조용한 상태에서는 timer 조회가 없다.
 
 기존 전체 catalog 자동 캐싱·24개 선행 로딩 설명은 현재 기준 최대 4개 이웃 정책으로 대체한다. 24개 window는 보존 범위다. 상세 계약 한계와 검증은 [구현 결과](visualization-incremental-update-plan.md#구현-결과-2026-09-20)를 따른다.
+
+## 실패 실험의 부분 출력 (2026-09-20)
+
+Desktop/Mobile 공통으로 실패 Result도 선택 후보에 유지한다. `resolveResultVisualizationFields`는 실패 Result의 summary.fields가 비어 있지 않더라도 실제 API fields를 조회한다. 실패 직전에 기록된 출력이 DB 요약에 없거나 삭제된 field가 남은 경우에도 live catalog가 우선한다. 다른 Job이나 이전 성공 결과로 대체하지 않으며 Job/Result status와 error는 그대로 유지한다. field/files/manifest 오류는 빈 출력으로 숨기지 않는다. 계획 timestep이 아닌 실제 files label만 탐색하고 실패·불완전 프레임의 오류와 앞선 정상 프레임 접근을 분리한다.
