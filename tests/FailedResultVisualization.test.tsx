@@ -5,8 +5,12 @@ import {
   getLatestVisualizationResultsByJobId,
   getResultVisualizationFields,
   pickLatestVisualizationCandidateResult,
+  resolveResultVisualizationFields,
 } from '@/components/simulation/viewer/visualizationFields';
 import type { ResultDetail, ResultSummary } from '@/lib/api/results';
+import { listResultFields } from '@/lib/api/results';
+
+vi.mock('@/lib/api/results', () => ({ listResultFields: vi.fn() }));
 
 vi.mock('@/components/simulation/viewer/VtkResultViewer', () => ({
   VtkResultViewer: ({ resultId, jobStatus }: { resultId: string; jobStatus: string }) => (
@@ -43,6 +47,29 @@ function renderAdmin(fields: string[]): void {
 }
 
 describe('failed result visualization', () => {
+  it('loads the authoritative catalog when failed result detail has no field summary', async () => {
+    vi.mocked(listResultFields).mockResolvedValue({
+      resultId: failed.resultId, fields: ['phase'], items: [], totalFiles: 1,
+      totalSizeBytes: null, catalogStatus: 'ready',
+    });
+    expect(await resolveResultVisualizationFields(detail([]))).toEqual(['phase']);
+    expect(listResultFields).toHaveBeenCalledWith(failed.resultId);
+  });
+
+  it('does not add a catalog request when detail already supplies fields', async () => {
+    expect(await resolveResultVisualizationFields(detail(['phase']))).toEqual(['phase']);
+    expect(listResultFields).not.toHaveBeenCalled();
+  });
+
+  it('confirms a truly empty catalog and propagates catalog errors', async () => {
+    vi.mocked(listResultFields).mockResolvedValue({
+      resultId: failed.resultId, fields: [], items: [], totalFiles: 0,
+      totalSizeBytes: null, catalogStatus: 'empty',
+    });
+    expect(await resolveResultVisualizationFields(detail([]))).toEqual([]);
+    vi.mocked(listResultFields).mockRejectedValue(new Error('catalog unavailable'));
+    await expect(resolveResultVisualizationFields(detail([]))).rejects.toThrow('catalog unavailable');
+  });
   it('selects the latest failed result instead of an older completed result', () => {
     expect(pickLatestVisualizationCandidateResult([failed, completed], 'job')).toBe(failed);
     expect(pickLatestVisualizationCandidateResult([completed, failed])).toBe(failed);

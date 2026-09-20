@@ -1,4 +1,16 @@
-import type { ResultDetail, ResultSummary } from '@/lib/api/results';
+import { listResultFields, type ResultDetail, type ResultSummary } from '@/lib/api/results';
+
+/** A lightweight detail may omit fields; confirm the catalog before declaring output absent. */
+export async function resolveResultVisualizationFields(result: ResultDetail): Promise<string[]> {
+  const summaryFields = getResultVisualizationFields(result);
+  if (summaryFields.length > 0) return summaryFields;
+
+  const catalog = await listResultFields(result.resultId);
+  return getResultVisualizationFields({
+    ...result,
+    summary: { ...result.summary, fields: catalog.fields, fieldSummaries: catalog.items },
+  });
+}
 
 /** Failed runs can retain output; field/content reads determine renderability. */
 export function pickLatestVisualizationCandidateResult(
