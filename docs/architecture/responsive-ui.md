@@ -217,3 +217,10 @@ Desktop의 드롭다운·타임라인 배치는 유지한다.
 ## 시각화 요청 조절과 다운로드 오류 처리 (2026-09-19)
 
 PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CSV snapshot 복구와 검증 한계는 [요청 조절 명세](visualization-resilience.md)를 따른다. `lib/api/visualizationManifestRequests.ts`가 탭 단위 manifest 요청과 세션별 구독을 소유하고 기존 UI hook은 선택과 표시 상태를 소유한다.
+
+
+## 시각화 증분 갱신 적용 (2026-09-20)
+
+PC·모바일은 같은 이벤트 병합·요청 예산·세션 격리를 사용한다. 모바일은 현재 timestep의 시간만 재검증하며 새 물리시간 축을 추가하지 않는다. 갱신 중 이전 값을 유지하고 stale 값은 별표와 설명으로 구분한다.
+
+기존 전체 catalog 자동 캐싱·24개 선행 로딩 설명은 현재 기준 최대 4개 이웃 정책으로 대체한다. 24개 window는 보존 범위다. 상세 계약 한계와 검증은 [구현 결과](visualization-incremental-update-plan.md#구현-결과-2026-09-20)를 따른다.
