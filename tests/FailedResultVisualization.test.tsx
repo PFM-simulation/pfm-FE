@@ -57,8 +57,16 @@ describe('failed result visualization', () => {
   });
 
   it('does not add a catalog request when detail already supplies fields', async () => {
-    expect(await resolveResultVisualizationFields(detail(['phase']))).toEqual(['phase']);
+    expect(await resolveResultVisualizationFields({ ...detail(['phase']), status: 'completed' })).toEqual(['phase']);
     expect(listResultFields).not.toHaveBeenCalled();
+  });
+
+  it('replaces stale failed-result fields with the live partial-output catalog', async () => {
+    vi.mocked(listResultFields).mockResolvedValue({ resultId: failed.resultId, fields: ['SI'], items: [], totalFiles: 2, totalSizeBytes: null, catalogStatus: 'live' });
+    const result = detail(['obsolete']);
+    expect(await resolveResultVisualizationFields(result)).toEqual(['SI']);
+    expect(result.status).toBe('failed');
+    expect(result.summary?.fields).toEqual(['obsolete']);
   });
 
   it('confirms a truly empty catalog and propagates catalog errors', async () => {
