@@ -80,3 +80,10 @@ chunk 409는 기존과 같이 manifest를 최대 한 번 새로 받아 전체 �
 | `docs/architecture/visualization-resilience-fixture-20260919.json` | 전후 가상 workload 수치 |
 | `docs/architecture/architecture.md`, `docs/architecture/directory.md`, `docs/architecture/component.md`, `docs/architecture/state.md`, `docs/architecture/flow.md`, `docs/architecture/responsive-ui.md` | 관련 정책과 소유 경계 갱신 |
 | `docs/api/specification.md`, `docs/api/integrated-data.md` | 소비 계약·복구 정책 갱신 |
+
+
+## 시각화 증분 갱신 적용 (2026-09-20)
+
+전체 자동 catalog 순회는 제거했다. 자동 content는 현재 기준 이웃 최대 4개, 탭 실행 1개·대기 최대 4개다. 실패/취소/성공 이력은 payload eviction과 분리해 자동 반복을 막는다. 명시적 재생은 demand로 처리하고 worker 2개를 사용한다.
+
+기존 전체 catalog 자동 캐싱·24개 선행 로딩 설명은 현재 기준 최대 4개 이웃 정책으로 대체한다. 24개 window는 보존 범위다. 상세 계약 한계와 검증은 [구현 결과](visualization-incremental-update-plan.md#구현-결과-2026-09-20)를 따른다.

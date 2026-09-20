@@ -10,6 +10,8 @@ import {
   type ReactNode,
 } from 'react';
 
+import { getPhysicalTimeCatalogStore } from './physicalTimeCatalogStore';
+import { vtkBackgroundLoadPolicy, runAutomaticContent, reserveAutomaticContent, backgroundSuppressedError } from './vtkBackgroundLoadPolicy';
 import { getAuthSessionEpoch, subscribeAuthSessionChanged } from '@/lib/authSessionEvents';
 
 import {
@@ -162,6 +164,7 @@ export class VtkRequestCache {
   private readonly dataSource: VtkResultDataSource;
 
   private readonly metadataRequests = new Map<string, Promise<ResultFieldTimestepCatalog>>();
+  private readonly forcedMetadataRequests = new Set<string>();
 
   private readonly metadataCache = new Map<string, ResultFieldTimestepCatalog>();
 
@@ -179,6 +182,7 @@ export class VtkRequestCache {
   private readonly persistentContentCache: VtkIndexedDbCache | null;
 
   private readonly contentPersistWrites = new Map<string, Promise<boolean>>();
+  private persistentWriteFailed = false;
 
   private readonly contentLoadQueue: QueuedContentLoad[] = [];
 
@@ -273,7 +277,7 @@ export class VtkRequestCache {
 
     const existingRequest = this.metadataRequests.get(key);
     if (existingRequest) {
-      if (options.refreshAfterInFlight === true) {
+      if (options.refreshAfterInFlight === true || (options.forceLabelRefresh === true && !this.forcedMetadataRequests.has(key))) {
         return existingRequest
           .then(
             () => undefined,
@@ -314,6 +318,7 @@ export class VtkRequestCache {
           const catalog: ResultFieldTimestepCatalog = {
             ...metadata,
             timesteps: previousCatalog.timesteps,
+            fileFingerprints: previousCatalog.fileFingerprints,
           };
           if (requestEpoch !== this.requestEpoch) throw createAbortError();
           this.metadataCache.set(key, catalog);
@@ -328,12 +333,23 @@ export class VtkRequestCache {
           : partialCatalog?.total_timesteps === metadata.total_timesteps
             ? partialCatalog.timesteps
             : undefined;
+        let fileFingerprints: Record<number, string> | undefined;
         const timesteps = await this.dataSource.listTimestepLabels(
           resultId,
           fieldName,
           metadata.total_timesteps,
           {
             existingLabels: reusableLabels,
+            onCompleteFiles: options.forceLabelRefresh === true || !previousCatalog ? files => {
+              const grouped = new Map<number, string[]>();
+              for (const file of files) {
+                if (file.timestep === null) continue;
+                const items = grouped.get(file.timestep) ?? [];
+                items.push(JSON.stringify([file.fileId, file.name, file.type, file.fieldName, file.timestep, file.sizeBytes]));
+                grouped.set(file.timestep, items);
+              }
+              fileFingerprints = Object.fromEntries([...grouped].map(([key, items]) => [key, JSON.stringify(items.sort())]));
+            } : undefined,
             onPage: partialTimesteps => {
               if (requestEpoch !== this.requestEpoch) return;
               const partial: ResultFieldTimestepCatalog = {
@@ -348,6 +364,7 @@ export class VtkRequestCache {
         const catalog: ResultFieldTimestepCatalog = {
           ...metadata,
           timesteps,
+          fileFingerprints: fileFingerprints ?? previousCatalog?.fileFingerprints,
         };
         if (requestEpoch !== this.requestEpoch) throw createAbortError();
         this.metadataCache.set(key, catalog);
@@ -357,10 +374,12 @@ export class VtkRequestCache {
       .finally(() => {
         if (this.metadataRequests.get(key) === request) {
           this.metadataRequests.delete(key);
+          this.forcedMetadataRequests.delete(key);
         }
         this.metadataProgressListeners.delete(key);
       });
     this.metadataRequests.set(key, request);
+    if (options.forceLabelRefresh) this.forcedMetadataRequests.add(key);
     return request;
   }
 
@@ -388,6 +407,7 @@ export class VtkRequestCache {
     const cachedContent = this.contentCache.get(cachedKey);
     if (cachedContent) {
       if (params.signal?.aborted) return Promise.reject(createAbortError());
+      vtkBackgroundLoadPolicy.cached(resultId, fieldName, timestep);
       this.contentCache.delete(cachedKey);
       this.contentCache.set(cachedKey, cachedContent);
       void this.persistentContentCache?.touch(cachedKey).catch(() => undefined);
@@ -410,6 +430,12 @@ export class VtkRequestCache {
       }
     }
     if (!request) {
+      let releaseAutomatic: (() => void) | undefined;
+      try { if (isPrefetch) releaseAutomatic = reserveAutomaticContent(); }
+      catch (error) {
+        vtkBackgroundLoadPolicy.finish(resultId, fieldName, timestep, error);
+        return Promise.reject(error);
+      }
       const controller = new AbortController();
       const requestEpoch = this.requestEpoch;
       const nextRequest: ContentRequest = {
@@ -438,6 +464,7 @@ export class VtkRequestCache {
         nextRequest,
       )
         .finally(() => {
+          releaseAutomatic?.();
           nextRequest.settled = true;
           if (this.contentRequests.get(requestedKey) === nextRequest) {
             this.contentRequests.delete(requestedKey);
@@ -491,7 +518,7 @@ export class VtkRequestCache {
 
   canPersistMoreContent() {
     const stats = this.persistentContentCache?.getStats();
-    return !!stats?.available && stats.ready && stats.maxByteSize > 0;
+    return !this.persistentWriteFailed && !!stats?.available && stats.ready && !stats.capacityReached && stats.maxByteSize > 0;
   }
 
   recordDemandHit() {
@@ -506,6 +533,8 @@ export class VtkRequestCache {
     includePieces = true,
   ) {
     const key = contentKey(resultId, fieldName, timestep, includePieces);
+    const pending = this.contentRequests.get(key);
+    if (pending) { pending.cancelled = true; pending.controller.abort(); this.contentRequests.delete(key); }
     const cachedContent = this.contentCache.get(key);
     if (cachedContent) {
       this.contentCache.delete(key);
@@ -519,8 +548,10 @@ export class VtkRequestCache {
   }
 
   clear({ clearPersistentContent = false }: { clearPersistentContent?: boolean } = {}) {
+    this.persistentWriteFailed = false;
     this.requestEpoch += 1;
     this.metadataRequests.clear();
+    this.forcedMetadataRequests.clear();
     this.metadataCache.clear();
     this.partialMetadataCache.clear();
     this.metadataProgressListeners.clear();
@@ -627,7 +658,10 @@ export class VtkRequestCache {
       this.activeContentLoads.size < VTK_SHARED_CONTENT_MAX_CONCURRENT_LOADS
       && this.contentLoadQueue.length > 0
     ) {
-      const queuedLoad = this.contentLoadQueue.shift();
+      const index = this.contentLoadQueue.findIndex(candidate => candidate.priority < 2
+        || ![...this.activeContentLoads].some(active => active.priority >= 2));
+      if (index < 0) return;
+      const queuedLoad = this.contentLoadQueue.splice(index, 1)[0];
       if (!queuedLoad) continue;
 
       this.activeContentLoads.add(queuedLoad);
@@ -653,6 +687,7 @@ export class VtkRequestCache {
     signal: AbortSignal,
     request: ContentRequest,
   ): Promise<ResultFieldTimestepContentResponse> {
+    const authEpoch = getAuthSessionEpoch();
     if (
       signal.aborted
       || request.cancelled
@@ -660,6 +695,7 @@ export class VtkRequestCache {
     ) throw createAbortError();
 
     const persistent = await this.getPersistentContent(requestedKey, fullPieceKey);
+    if (authEpoch !== getAuthSessionEpoch()) throw createAbortError();
     if (persistent) {
       if (
         signal.aborted
@@ -672,6 +708,7 @@ export class VtkRequestCache {
         this.cacheHits += 1;
       }
       this.storeContentInMemory(persistent.key, persistent.data);
+      vtkBackgroundLoadPolicy.cached(resultId, fieldName, timestep);
       this.emitStats();
       return persistent.data;
     }
@@ -689,8 +726,12 @@ export class VtkRequestCache {
     }
     this.emitStats();
 
-    const data = await (
-      this.dataSource === apiVtkResultDataSource && isElectricPotentialField(fieldName)
+    const timeStore = getPhysicalTimeCatalogStore(resultId, fieldName);
+    const timeGeneration = timeStore.getGeneration();
+    if (isPrefetch && !vtkBackgroundLoadPolicy.start(resultId, fieldName, timestep)) throw backgroundSuppressedError();
+    const fetchContent = () => {
+      if (isPrefetch && (this.persistentWriteFailed || !vtkBackgroundLoadPolicy.canContinue(resultId, fieldName))) throw backgroundSuppressedError();
+      return this.dataSource === apiVtkResultDataSource && isElectricPotentialField(fieldName)
         ? loadElectricPotentialContent(resultId, timestep, {
           includePieces: true,
           priority: params.priority,
@@ -701,7 +742,21 @@ export class VtkRequestCache {
           priority: params.priority,
           signal,
         })
-    );
+    };
+    let data: ResultFieldTimestepContentResponse;
+    try {
+      data = await (isPrefetch ? runAutomaticContent(signal, fetchContent) : fetchContent());
+      signal.throwIfAborted();
+      if (authEpoch !== getAuthSessionEpoch() || requestEpoch !== this.requestEpoch) throw createAbortError();
+      if (isPrefetch) vtkBackgroundLoadPolicy.finish(resultId, fieldName, timestep);
+      else vtkBackgroundLoadPolicy.demandSucceeded(resultId, fieldName, timestep);
+    } catch (error) {
+      if (isPrefetch && authEpoch === getAuthSessionEpoch() && requestEpoch === this.requestEpoch) {
+        vtkBackgroundLoadPolicy.finish(resultId, fieldName, timestep, error);
+      }
+      throw error;
+    }
+    timeStore.accept(timestep, { physicalTime: data.physical_time, physicalTimeUnit: data.physical_time_unit }, timeGeneration);
     if (!request.cancelled && requestEpoch === this.requestEpoch) {
       this.storeContent(requestedKey, data);
     }
@@ -737,7 +792,11 @@ export class VtkRequestCache {
     this.storeContentInMemory(key, data, sizeBytes);
 
     if (this.persistentContentCache) {
-      const write = this.persistentContentCache.put(key, data, sizeBytes);
+      const writeEpoch = this.requestEpoch;
+      const write = this.persistentContentCache.put(key, data, sizeBytes).catch(() => false).then(saved => {
+        if (!saved && writeEpoch === this.requestEpoch) { this.persistentWriteFailed = true; this.emitStats(); }
+        return saved;
+      });
       this.contentPersistWrites.set(key, write);
       void write.finally(() => {
         if (this.contentPersistWrites.get(key) === write) {

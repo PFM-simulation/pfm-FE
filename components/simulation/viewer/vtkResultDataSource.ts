@@ -3,6 +3,7 @@ import {
   listResultFieldTimestepLabels,
   listResultFieldTimesteps,
   type GetResultFieldTimestepContentParams,
+  type ResultFieldFile,
   type ResultFieldTimestepsResponse,
   type ResultFieldTimestepContentResponse,
 } from '@/lib/api/results';
@@ -26,6 +27,7 @@ export interface VtkResultDataSource {
     options?: {
       existingLabels?: number[];
       onPage?: (labels: number[]) => void;
+      onCompleteFiles?: (files: ResultFieldFile[]) => void;
     },
   ) => Promise<number[]>;
   getContent: (

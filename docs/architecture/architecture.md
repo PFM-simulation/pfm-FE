@@ -313,3 +313,10 @@ Hover는 `IntegratedChartPlot` → 순수 `integratedChartHover`의 표시선/�
 ## 시각화 요청 조절과 다운로드 오류 처리 (2026-09-19)
 
 PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CSV snapshot 복구와 검증 한계는 [요청 조절 명세](visualization-resilience.md)를 따른다. `lib/api/visualizationManifestRequests.ts`가 탭 단위 manifest 요청과 세션별 구독을 소유하고 기존 UI hook은 선택과 표시 상태를 소유한다.
+
+
+## 시각화 증분 갱신 적용 (2026-09-20)
+
+시간 metadata와 이벤트 병합, 자동 다운로드 정책은 각각 `physicalTimeCatalogStore.ts`, `resultOutputUpdateCoordinator.ts`, `vtkBackgroundLoadPolicy.ts`가 소유한다. UI에는 transport/재시도 규칙을 두지 않는다.
+
+기존 전체 catalog 자동 캐싱·24개 선행 로딩 설명은 현재 기준 최대 4개 이웃 정책으로 대체한다. 24개 window는 보존 범위다. 상세 계약 한계와 검증은 [구현 결과](visualization-incremental-update-plan.md#구현-결과-2026-09-20)를 따른다.

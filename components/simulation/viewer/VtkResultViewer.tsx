@@ -2992,8 +2992,16 @@ export function VtkResultViewer({
     resultId,
     fieldName: electricPotentialMetadataField,
     timesteps,
-    enabled: showViewerChrome && isMobilePresentation === false && !cache.metadataPending,
+    enabled: showViewerChrome && !cache.metadataPending && (!isMobilePresentation || cache.currentTimestep !== null),
+    currentTimestep: cache.currentTimestep,
+    currentOnly: isMobilePresentation !== false,
+    catalogReady: cache.catalogReady,
   });
+  const latestRenderedTime = physicalTimeCatalog.values.find(entry => entry.timestep === renderedTimestep)?.value;
+  const displayedPhysicalTime: VtkPhysicalTimeMetadata | null = latestRenderedTime
+    ? latestRenderedTime.physicalTime === null ? null : { value: latestRenderedTime.physicalTime,
+      unit: latestRenderedTime.physicalTimeUnit ?? null, source: 'backend', rawName: 'physical_time' }
+    : renderedModel?.physicalTime ?? null;
   lock2dViewRef.current = lock2dView;
   mouseInteractionModeRef.current = mouseInteractionMode;
   scalarBarTextSettingsRef.current = scalarBarTextSettings;
@@ -4970,7 +4978,7 @@ export function VtkResultViewer({
   const handleRefreshViewerMetadata = () => {
     cache.retryCurrentTimestep();
     supplementalFieldCache.retryCurrentTimestep();
-    void cache.refreshMetadata();
+    void cache.refreshMetadata({ revalidateTimes: true });
   };
 
   const viewerChromeNode = showViewerChrome ? (
@@ -6285,11 +6293,11 @@ export function VtkResultViewer({
               compact={!!isMobilePresentation}
               physicalTimeLabel={renderedModel
                 ? isMobilePresentation
-                  ? formatPhysicalTimeLabel(renderedModel.physicalTime, true)
-                  : `${t('simulation2.vtk.statusPhysicalTime')} ${formatPhysicalTimeLabel(renderedModel.physicalTime)}`
+                  ? `${formatPhysicalTimeLabel(displayedPhysicalTime, true)}${physicalTimeCatalog.stale ? ' *' : ''}`
+                  : `${t('simulation2.vtk.statusPhysicalTime')} ${formatPhysicalTimeLabel(displayedPhysicalTime)}${physicalTimeCatalog.stale ? ' *' : ''}`
                 : null}
               physicalTimeTitle={renderedModel
-                ? formatPhysicalTimeTitle(renderedModel.physicalTime)
+                ? `${formatPhysicalTimeTitle(displayedPhysicalTime)}${physicalTimeCatalog.stale ? ` · ${t('simulation2.vtk.physicalTimeStale')}` : ''}`
                 : null}
             />
           )}
