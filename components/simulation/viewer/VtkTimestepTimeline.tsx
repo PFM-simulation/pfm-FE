@@ -207,14 +207,13 @@ export function VtkTimestepTimeline({
   const currentPhysicalTimeEntry = currentTimestep === null
     ? null
     : physicalTimeEntries.find(entry => entry.timestep === currentTimestep) ?? null;
-  const hasPhysicalTimeRange = physicalTimeStatus === 'ready'
-    && physicalTimeRange !== null
+  const hasPhysicalTimeRange = physicalTimeRange !== null
     && physicalTimeRange.max > physicalTimeRange.min;
   const physicalTimeValue = currentPhysicalTimeEntry?.physicalTime
     ?? physicalTimeRange?.min
     ?? 0;
   const physicalTimeValueLabel = physicalTimeStatus === 'loading'
-    ? physicalTimeProgressLabel
+    ? `${currentPhysicalTimeEntry ? formatPhysicalTime(currentPhysicalTimeEntry.physicalTime) + ' · ' : ''}${physicalTimeProgressLabel}`
     : currentPhysicalTimeEntry
       ? formatPhysicalTime(currentPhysicalTimeEntry.physicalTime)
       : physicalTimeUnavailableLabel;
@@ -257,7 +256,7 @@ export function VtkTimestepTimeline({
       <TimelineSlider
         ariaLabel={physicalTimeLabel}
         disabled={isSingleTimestep || !hasPhysicalTimeRange || currentPhysicalTimeEntry === null}
-        marks={isSingleTimestep ? timestepMarks : physicalTimeStatus === 'ready' ? physicalTimeMarks : []}
+        marks={isSingleTimestep ? timestepMarks : physicalTimeMarks}
         min={isSingleTimestep ? 0 : physicalTimeRange?.min ?? 0}
         max={!isSingleTimestep && hasPhysicalTimeRange ? physicalTimeRange.max : 1}
         step={!isSingleTimestep && hasPhysicalTimeRange

@@ -8,6 +8,19 @@
 
 ## DB table inventory
 
+2026-09-17 서버 저장소 변경은 [서버 문서 대조 기록](../api/upstream-sync-20260917.md) 기준이다.
+서버의 feedback form 권한·코멘트·첨부 테이블과 Job UUID의 일반 text 컬럼 이관은
+백엔드 소유이며 FE table inventory에 추가하지 않는다. 피드백 최초 접근의 스키마/데이터
+이관 실패는 `503 FEEDBACK_MIGRATION_UNAVAILABLE`다. 부분 DDL이 남을 수 있고 서버가
+다음 접근에서 재시도하므로 FE가 직접 이관·추정 복구·대체 row 생성을 수행하지 않는다.
+
+파라미터의 서버 storage-only `_parameterDiagnostics`는 exact 값과 전체 과학 문맥 SHA-256에
+연결된다. 공개 DTO에는 현재 유효한 per-item `diagnostic`만 노출한다. Worker의 진단 생략은
+동일 문맥의 기존 진단만 유지하고 빈 배열은 제거하며 수동 전체 PUT은 과거 진단을 지운다.
+이 map을 FE 영속 모델·편집 draft·Worker/Lab/Job 입력으로 복제하지 않는다.
+채팅 outbox는 서버 최초 접근 lazy DDL 대상이고 시각화 preview 저장소도 최초 이미지 API
+접근 시 준비된다. FE는 서버 startup에서 이 저장소들이 모두 준비되었다고 가정하지 않는다.
+
 | Table | 목적 | Owner module | Soft delete | Migration |
 | --- | --- | --- | --- | --- |
 | 없음 | pfm-FE는 DB에 직접 연결하지 않음 | 해당 없음 | 해당 없음 | 해당 없음 |
@@ -428,7 +441,7 @@ Frontend browser storage에는 관계형 FK가 없다. 논리 관계만 다음�
 
 ## 채팅 이미지 클라이언트 저장 경계 (2026-09-10)
 
-FE는 원본 파일이나 base64를 browser DB/localStorage/sessionStorage에 저장하지 않는다. 서버 message metadata의 `images`는 API/WS 원본 상태이며 원본 Blob/object URL만 탭 메모리의 최대 64 MiB/16항목 캐시에 둔다. 유휴 2분·용량 회수·로그아웃/로그인 교체·세션 삭제로 폐기한다. 서버 이미지 테이블과 파일 lifecycle의 소유자는 PFM API이며 프런트는 migration이나 storage key를 다루지 않는다.
+FE는 검증된 원본 Blob을 로그인 세션별 IndexedDB에 저장하고, 메모리는 최대 64 MiB/16항목으로 유지한다. 시간 만료는 없으며 로그인 교체·로그아웃·채팅 삭제 시 정리한다. 새로고침 후에는 HEAD 검증 후 복원한다. 서버 이미지 테이블은 PFM API가 소유한다. FE의 DB/store/index/필드와 삭제·실패·탭 종료 정책은 [채팅 이미지 캐시 스키마](../architecture/chat-image-cache.md)에 정의한다.
 
 표시 중인 채팅 원본은 60초마다 인증 HEAD 요청으로 접근 권한과 메타데이터를 다시 확인한다. 유휴 캐시 재사용과 백그라운드 탭 복귀 시에도 만료된 권한을 확인한다. HEAD는 이미지 바이트를 재전송하지 않으며 실패 시 Blob URL과 표시 참조를 폐기한다.
 

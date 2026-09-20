@@ -4,6 +4,11 @@
 
 ## 문서 목적과 기준
 
+2026-09-17 서버 dev `fa659e5979f9de922838f0ebbc0204cb7e67aac0`의 문서와 FE 소비 상태를
+[대조 기록](../api/upstream-sync-20260917.md)에 정리했다. 피드백 row의 Job 독립화와
+역할별 form 접근·코멘트·파일 계약은 서버에 추가되었지만 현재 FE에는 미반영이다.
+서버 문서에 존재하는 기능을 FE 구현이나 운영 배포 완료로 간주하지 않는다.
+
 이 문서는 `pfm-FE` 저장소가 실제로 소유하는 런타임 경계, 의존성 방향, 인증 및 외부 연동 방식을 설명하는 프로젝트 기준 문서다. 백엔드의 전체 계약은 사용자 관리 참고자료인 [API 서버 명세](../../.codex/ref_docs/specification.md)를 따른다. 이 문서와 참고자료가 다르면 프런트엔드 구현 여부는 현재 소스가, upstream 계약은 참고자료가 기준이다. 현재 frontend runtime은 same-origin HTTP와 확인된 PFM WebSocket을 함께 사용한다. 제거된 Trame visualization/session 계약은 소비하지 않는다.
 
 ## 시스템 요약
@@ -222,7 +227,7 @@ delay와 ordered HTTP convergence를 순서대로 await한다.
 | PFM resource WebSocket | feature hook → `resourceEvents.ts`/`jobMonitor.ts` → `websocket.ts` | Direct `ws:`/`wss:`와 access-token query, strict DTO/sequence, `UNAUTHORIZED`+`1008` refresh 1회와 최대 30초 bounded reconnect |
 | Lab input payload converter | `convertSimulationInputPayload` → `POST /api/v1/simulation-input-payloads` | exact root/nested DTO, dictionary version/count/order와 canonical `inputName`·required exact `actualInputName`을 검증하고 원문은 저장하지 않음 |
 | Lab input preview renderer | `previewSimulationInput` → `POST /api/v1/simulation-input-previews` | canonical `inputName`과 exact `actualInputName`, 실행 옵션으로 `AA_PFM_input.TXT`를 읽기 전용 렌더링; Job/file lifecycle 없음 |
-| Historical Lab solver input | `ResultJobInputPreview`/과거 실행 가져오기 → `getHistoricalJobInputFile` → `GET /api/v1/jobs/{jobId}/input` | API 서버가 소유권과 저장된 Lab mapping을 검증해 반환한 실제 `AA_PFM_input.TXT`만 표시. Job detail의 outbound JSON snapshot과 분리하고 선택 변경 시 stale request를 abort |
+| Historical Lab solver input | 실행 `JobInputPreview` → `useJobInputPreview` → `jobInputPreviewRequest` → `getHistoricalJobInputFile` → `GET /api/v1/jobs/{jobId}/input` | 제출 시도별 201·Lab 식별자를 확인하며 현재 WS와 `sync=false` 상세 조회로 준비 상태를 조정한다. 계정·Job·파일 종류별 단일 요청, 최대 5회 상세 재조회·총 30초 한도, 오류 분류와 숨김·선택·인증 변경 취소는 feature coordinator가 소유한다. 실제 원문만 표시하고 현재 파라미터 preview와 분리한다. 과거 실행 가져오기도 같은 저장 파일 adapter를 사용한다 |
 | Chat/catalog/Simulation/node events | `Simulation2Page`, Admin/Experiment resource hooks → `resourceEvents.ts` | 전체 snapshot을 적용하고 catalog version은 opaque invalidation으로만 사용. Admin/Experiment는 admin 권한으로 page/selection-scoped Simulation snapshot을 적용하며 node event는 HTTP query cache를 교체 |
 | Job monitor | `useJobMonitorSession.ts` → `jobMonitor.ts` + `jobs.ts` | `status,outputs` event마다 ordered events/detail HTTP snapshot을 한 번 읽고 terminal에서 Result/Simulation을 수렴. Active interval 없음 |
 | Direct VTK result | Result 화면/Admin → `resourceEvents.ts`/`lib/api/results.ts` → `VtkResultViewer` | Active Simulation viewer는 output event로 metadata 변경을 감지하고 Result content HTTP를 읽어 PVTR/VTR을 browser vtk.js로 렌더링. Admin은 HTTP adapter를 공유 |
@@ -284,6 +289,8 @@ override가 있으면 `PFM_PHASE_CALCULATOR_PYTHON`을 최우선으로 사용한
 
 ## 채팅 원본 이미지 전달 (2026-09-10)
 
+Desktop/Mobile의 로그인 세션별 IndexedDB 저장·새로고침 복원 경계는 [채팅 이미지 캐시](chat-image-cache.md)를 따른다. `chatImageCache`가 `chatImageStorage` adapter로 원본을 저장하고 인증 epoch 변경 시 저장 namespace도 폐기한다.
+
 API/WS message의 `images` (이전 응답 생략은 빈 배열로 정규화)를 공용 parser로 검증하고 UI view model까지 보존한다. `ChatOriginalImage` → `useChatImage` → `chatImageCache` → `lib/api/chatImages.ts` → 기존 `authFetch` 순서로 책임을 나눈다. 원본 binary는 configured API origin에서 browser로 직접 전달하며 JSON/WS/Vercel proxy를 거치지 않는다. 저장·생성 책임은 API/Worker에 있고 FE는 기존 PNG Markdown 호환성을 유지하면서 asset 참조를 추가 표시한다. 상세 wire·CORS·한도는 [API 계약](../api/specification.md#채팅-원본-이미지-adapter)을 따른다.
 
 ## 시각화 범위 다운로드
@@ -301,3 +308,15 @@ Hover는 `IntegratedChartPlot` → 순수 `integratedChartHover`의 표시선/�
 공통 UI → feature hook/source → integrated API adapter 또는 공유 VTK cache/별도 분석 Worker로 흐른다. 생성·수신 파일은 256 MiB 출력 예산 안에서 정상 완료된 경우만 저장한다. [상세 흐름과 정확도](sidebar-download-plan.md), [서버 CSV 계약](../api/integrated-data.md)을 따른다.
 
 연구자 게시판은 [게시판 명세](research-feedback-board.md)의 UI/hook/API 분리를 따른다. 기존 Google Form형 시트 component는 제거하고 관리자 embed와 연구자 route에서 같은 게시판 기능을 조립한다.
+
+
+## 시각화 요청 조절과 다운로드 오류 처리 (2026-09-19)
+
+PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CSV snapshot 복구와 검증 한계는 [요청 조절 명세](visualization-resilience.md)를 따른다. `lib/api/visualizationManifestRequests.ts`가 탭 단위 manifest 요청과 세션별 구독을 소유하고 기존 UI hook은 선택과 표시 상태를 소유한다.
+
+
+## 시각화 증분 갱신 적용 (2026-09-20)
+
+시간 metadata와 이벤트 병합, 자동 다운로드 정책은 각각 `physicalTimeCatalogStore.ts`, `resultOutputUpdateCoordinator.ts`, `vtkBackgroundLoadPolicy.ts`가 소유한다. UI에는 transport/재시도 규칙을 두지 않는다.
+
+기존 전체 catalog 자동 캐싱·24개 선행 로딩 설명은 현재 기준 최대 4개 이웃 정책으로 대체한다. 24개 window는 보존 범위다. 상세 계약 한계와 검증은 [구현 결과](visualization-incremental-update-plan.md#구현-결과-2026-09-20)를 따른다.

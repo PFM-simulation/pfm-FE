@@ -1,0 +1,22 @@
+[
+  {
+    "name": "before",
+    "calls": 8,
+    "peak": 8,
+    "fulfilled": 8,
+    "firstMs": 100,
+    "completeMs": 100,
+    "permanent503Calls": 4,
+    "failureMs": 1750
+  },
+  {
+    "name": "after",
+    "calls": 6,
+    "peak": 2,
+    "fulfilled": 6,
+    "firstMs": 100,
+    "completeMs": 300,
+    "permanent503Calls": 3,
+    "failureMs": 6000
+  }
+]

@@ -1,5 +1,7 @@
 'use client';
 
+import { trackJobInputSubmission } from '@/components/simulation/workbench/jobInputPreviewRequest';
+
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Eye, EyeOff, LogOut } from 'lucide-react';
@@ -3667,12 +3669,12 @@ export function Simulation2Page({
       visualizationStatus: null,
     }));
     try {
-      const data = await submitSimulationJob(simulationId, {
+      const data = await trackJobInputSubmission(simulationId, knownJobIds, () => submitSimulationJob(simulationId, {
         ...(!metadata.autoSubmit ? { title: metadata.title } : {}),
         ...(metadata.description ? { description: metadata.description } : {}),
         ...(metadata.tdbFile ? { tdbFile: metadata.tdbFile } : {}),
         ...(metadata.mpiNodes.length > 0 ? { mpiNodes: metadata.mpiNodes } : {}),
-      }, { autoSubmit: metadata.autoSubmit });
+      }, { autoSubmit: metadata.autoSubmit }));
       if (!isCurrentRunRequest()) {
         clearJobSubmissionUncertain(simulationId);
         setSimulationListRefreshKey(k => k + 1);
@@ -4853,7 +4855,7 @@ export function Simulation2Page({
     && !isChatMessagePending
     && workflow.isExecutable
     && hasCurrentCanonicalParameterContract
-    && !isJobSubmissionUncertain;
+    && !hasExecutionOwnedChatState;
   const isStartSimulationPending = isRunRequestPending
     || isRunReviewVerifying
     || isRunBlockedByBackendAction;
@@ -7288,7 +7290,8 @@ export function Simulation2Page({
                 : displayMissingFields.length > 0
                   ? t('simulation2.parameters.runBlockedMissing')
                   : t('simulation2.toolbar.startNeedsParametersTitle'))}
-            isStarting={isStartSimulationPending}
+            isStarting={isStartSimulationPending || isRunReviewOpen}
+            isExecutionActive={hasExecutionOwnedChatState}
             canStop={canStopJob}
             stopDisabled={isStopJobDisabled}
             isStopping={isCancelRequestPending || pendingAction === 'cancel-job'}
@@ -7315,7 +7318,7 @@ export function Simulation2Page({
     </PfmWorkbenchLayout>
     </VtkRequestCacheProvider>
     <FloatingChatPopup
-      visible={!isMobilePresentation && workbenchTab !== 'chat'}
+      visible={workbenchTab !== 'chat'}
       open={isFloatingChatOpen}
       onOpenChange={handleFloatingChatOpenChange}
       onTriggerElementChange={setFloatingChatTriggerElement}

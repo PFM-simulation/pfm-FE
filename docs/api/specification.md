@@ -2,6 +2,10 @@
 
 ## 범위와 source of truth
 
+2026-09-17 서버 dev 문서 대조 기준과 미반영 계약은 [대조 기록](upstream-sync-20260917.md)에 있다.
+피드백의 Job 독립 row·접근 역할·코멘트·파일 계약은 [피드백 연동 명세](feedback-forms.md)를 따른다.
+해당 서버 변경은 현재 FE adapter/UI에 아직 반영되지 않았으며 FE 지원 완료로 간주하지 않는다.
+
 이 문서는 `pfm-FE`가 직접 구현하는 Next.js/Vercel HTTP endpoint의 계약서다. `/api/v1/{path}`가 전달하는 PFM backend endpoint별 body/status/error는 이 저장소의 소유 계약이 아니며 [외부 API 서버 명세](../../.codex/ref_docs/specification.md)를 따른다.
 
 [엔드포인트 목록](endpoints.md)의 “pfm-FE가 직접 소유하는 HTTP endpoint”와 이 문서의 endpoint set은 동일해야 한다.
@@ -557,8 +561,8 @@ materialization을 확인하는 제한된 후속 HTTP 수렴은 WebSocket 전환
 - 브라우저가 원본을 API에서 직접 받아 Vercel 중계 홉을 제거한다. API/Nginx는 실제 FE origin을 CORS에 허용해야 한다. 다른 환경 API를 향하도록 FE 환경변수를 임의 변경하지 않는다.
 - 성공 `200`의 `Content-Type`, 존재하는 `Content-Length`, 실제 읽은 바이트가 DTO와 일치해야 한다. 스트림은 선언 크기를 넘기면 중단한다. 연결 응답 한도 30초와 본문까지 포함한 총 45초 deadline을 적용한다.
 - 인증·접근·삭제·일시적 장애 등 non-2xx 또는 MIME/크기 오류는 이미지를 표시하지 않고 다시 불러오기 동작을 제공한다. 원격 오류 본문과 토큰은 화면이나 로그에 포함하지 않는다. 이미지 요청의 자동 재시도는 기존 401 토큰 갱신 1회뿐이다.
-- 표시·확대·다운로드는 동일 원본 Blob/object URL을 재사용한다. 썸네일·Next 이미지 최적화·재인코딩·localStorage/IndexedDB 이미지 저장을 하지 않는다.
-- 캐시는 탭 메모리에서 pending 예약을 포함해 원본 최대 64 MiB/16항목을 유지한다. 비표시 항목은 2분 후 또는 용량 필요 시 폐기하며 표시 참조가 없어진 미완료 요청은 즉시 취소한다. 캐시가 표시 중인 이미지로 가득 차면 추가 요청을 거절하고 수동 재시도를 제공한다.
+- 표시·확대·다운로드는 동일 원본 Blob/object URL을 재사용한다. 썸네일·Next 이미지 최적화·재인코딩은 하지 않는다. Desktop/Mobile 모두 로그인 세션별 IndexedDB에 원본을 저장하고 새로고침 후 HEAD 검증으로 복원한다. [저장 정책](../architecture/chat-image-cache.md)을 따른다.
+- 캐시는 탭 메모리에서 pending 예약을 포함해 원본 최대 64 MiB/16항목을 유지한다. 비표시 메모리 항목은 용량 필요 시 폐기하며 시간 만료는 없다. 표시 참조가 없어진 미완료 요청은 즉시 취소한다. 캐시가 표시 중인 이미지로 가득 차면 추가 요청을 거절하고 수동 재시도를 제공한다.
 - 로그인 교체/로그아웃으로 auth epoch가 바뀌거나 session 삭제가 성공하면 진행 중 요청을 취소하고 object URL을 폐기한다. 늦게 완료한 요청은 epoch·cache entry·삭제 상태 검증을 통과해야 표시된다.
 
 - `HEAD /api/v1/chat-images/{assetId}/content`도 같은 Bearer 인증과 path를 사용하며 query/body는 없다. GET과 같은 헤더와 원본 Content-Length를 반환하고 본문은 비어 있다. 캐시 원본 재사용 시 접근 권한을 확인한다.
@@ -621,15 +625,13 @@ UTF-8 `AA_PFM_input.TXT` 원문을 읽는다. 전체 upstream field/status/error
   `lab-simulation-request.json` outbound snapshot이므로 Result 실행 파라미터 UI에 사용하지 않는다.
 - 실행 탭의 독립 `AA_PFM_Input Preview` section은 Job selector의 `selectedJobId`만 adapter에 전달한다. Result가 없어도 조회한다. Lab 사용자 ID나 Lab Job ID,
   내부 경로를 browser에서 조립하거나 전송하지 않는다.
-- `useJobInputPreview`는 API DTO를 읽기 전용 preview view model로 축소하고, 선택 Job이
-  바뀌거나 unmount되면 이전 request를 abort한다. Abort를 무시하고 늦게 끝난 요청도 폐기한다.
-- Adapter는 응답 Job ID, 필수 원문/metadata 타입, UTF-8/plain-text 계약을 검사하며 불일치는
-  `502 INVALID_HISTORICAL_INPUT_RESPONSE`로 처리한다. 브라우저 HTTP cache는 `no-store`이며,
-  이 section의 조회 timeout은 45초다. 입력 생성·JSON payload endpoint로 대체하지 않는다.
-- 원문은 inline 자동 줄바꿈과 전체 화면 modal에서만 표시하고 다운로드, 로그,
-  Zustand 또는 browser storage에 저장하지 않는다.
-- `401`, `403`, `404`, `409`, `502`, `503`과 upstream error envelope는 공통
-  `ApiError`로 정규화하며 sidebar에서 독립된 오류 및 수동 재시도를 제공한다.
+- 현재 화면의 신규 제출은 해당 시도의 201과 동일 Job의 비어 있지 않은 `labJobId`를 확인한 뒤 입력 조회를 시작한다. 기존 Job은 현재 WS 또는 최신 `GET /jobs/{jobId}?sync=false`를 사용한다. `labJobId`는 시작 조건이며 URL에는 공개 Job ID만 사용한다. `failed`·`cancelled`·`completed`라도 식별자가 있으면 조회한다.
+- API DTO→읽기 전용 모델 변환과 자동 복구는 `jobInputPreviewRequest`가 소유한다. 선택 변경·접기·panel/drawer 닫기·탭 비활성·인증 교체 시 해당 소비자를 해제하고 마지막 소비자가 없어지면 abort한다. 계정·Job·저장 파일 종류가 같은 활성 소비자는 단일 요청을 공유한다.
+- Adapter는 응답 Job ID, 필수 원문/metadata 타입, UTF-8/plain-text 계약을 검사하며 불일치는 `502 INVALID_HISTORICAL_INPUT_RESPONSE`다. 입력·상세 조회는 `cache: no-store`를 사용한다. 한 미리보기의 자동 준비·복구 한도는 진행 중 요청을 포함해 30초이며 각 요청에 남은 시간을 적용한다. 상세 재조회는 1·2·4·8·8초 간격의 최대 5회다. 이벤트·상세 성공·반복 409는 예산을 초기화하지 않는다. 이 값은 클라이언트 정책이며 서버의 준비 시간 보장이 아니다.
+- 식별자가 없으면 준비 안내를 표시한다. 식별자 없는 종료 Job과 한도 소진은 자동 대기를 중단하고 수동 `다시 확인`을 제공한다. 이 action은 조회만 새로 시작한다. 생성 응답이 불확실한 경우 기존 Job 목록 확인 흐름을 유지하며 생성 POST를 자동 재전송하지 않는다.
+- 오류는 HTTP 상태와 `error.code`를 함께 비교한다. `409 LAB_JOB_ID_REQUIRED`만 준비 대기로 복구한다. 다른 409는 충돌, `404 HISTORICAL_INPUT_NOT_FOUND`는 파일 없음, `404 NOT_FOUND`는 Job 없음으로 구분한다. 401은 공통 인증 복구 후 실패 시 중단하고 403·Job 없음은 자동/수동 재시도를 중단한다. 502·503·네트워크 오류는 수동 재조회만 제공하며 화면 전환 취소는 오류로 표시하지 않는다.
+- 원문은 inline/전체 화면 modal과 명시적 TXT 다운로드에만 사용한다. 활성 소비자가 있는 동안 메모리에 유지하고 로그·Zustand·browser storage에 저장하지 않는다. 현재 파라미터 API의 `preview`와 저장 파일 API의 `content`를 섞지 않는다.
+- 구현 근거와 검증은 [입력 미리보기 경합 수정 기록](../architecture/job-input-preview-race.md)을 참조한다.
 
 ### Lab parameter dictionary와 수동 parameter adapter
 
@@ -727,7 +729,10 @@ UTF-8 `AA_PFM_input.TXT` 원문을 읽는다. 전체 upstream field/status/error
   `409 PARAMETER_REVIEW_CONFIRMATION_NOT_ALLOWED`로 전체 실패하며 부분 성공을 적용하지 않는다.
   동시 snapshot 변경은 `409 CONFLICT`다. 요청 대상 중 이미 `USER_CREATED`인 항목은 건너뛴다.
   모든 항목이 이미 완료라면 updatedAt도 유지한다. 실제 전환 시 updatedAt을 갱신하고,
-  final snapshot은 같은 identity와 exact value가 일치하는 항목의 상태만 갱신한다.
+  final snapshot의 legacy 생성 상태는 같은 identity의 비어 있지 않은 exact value가 일치할 때만 갱신한다.
+  final 진단은 final 자체 문맥에 유효한 REVIEW_REQUIRED이고 전체 과학 문맥 SHA-256이
+  확인한 current와 일치할 때만 함께 확인한다. 대상 값만 같고 다른 값·dictionary/template/TDB가
+  다르면 final 진단은 보존한다.
 - UI: 개별, 전체, 섹션 컨펌 모두 같은 adapter를 호출한다. 전체는 current 서버 검토 대상 전체,
   섹션은 현재 분류에 속한 검토 대상 전체(조건부 비노출 항목 포함)를 사용한다.
   신규 diagnostic은 값이 있는 `REVIEW_REQUIRED`만, legacy는 값이 있는
@@ -819,7 +824,7 @@ Result HTTP API와 browser vtk.js를 사용한다. 전체 upstream field/status/
   hydration 뒤 `snapshot|updated` 신호가 올 때만 field/file/timestep HTTP adapter를 fresh read한다.
   Visible focus와 사용자의 명시적 새로고침도 한 번의 HTTP read를 수행하지만 10초 interval은 없다.
   Active Job의 일시적 empty/404는 출력 완료로 단정하지 않는다.
-- Manifest/chunk의 retryable 전송 실패는 250ms, 500ms, 1초 간격으로 최대 3회 재시도한다.
+- Manifest/chunk는 한 content 작업당 추가 2회 retry 예산을 공유한다. 2초·4초에 jitter를 더하고 실제 Retry-After가 더 길면 따른다. Prefetch는 retry하지 않는다. 상세 제한은 [요청 조절 명세](../architecture/visualization-resilience.md)를 따른다.
   Chunk snapshot `409`는 기존 chunk를 폐기하고 새 manifest부터 한 번 다시 시작한다. Viewer는
   마지막 정상 frame을 유지하고 사용자의 timestep 재선택/새로고침으로 명시적 재시도를 제공한다.
 - Field/timestep/colormap/camera/representation/background color는 browser view state다. Representation
@@ -1011,7 +1016,10 @@ Introduction의 연구 링크는 `lib/introductionResearchLinks.ts`가 legacy `/
 
 ### Feedback 전체 목록 수집 adapter
 
-연구자 게시판 화면은 form/row/comment를 20개씩 페이지 조회한다. 아래 전체 수집 adapter는 실험 dashboard 보강과 수정 전 row snapshot 확인에 사용한다. 기존 Job 전용 필터와 top-level `jobId`는 제거했다.
+현재 adapter의 row `jobId` 계약은 최신 서버와 불일치한다. 최신 서버는 POST의 `jobId`를
+422로 거부하며 목록의 Job 필터와 응답 최상위 `jobId`도 제거했다. `allowedRoles`, 코멘트와
+파일 셀도 미반영이다. 아래는 기존 순회 구현 설명이며 [서버 계약과 이관 범위](feedback-forms.md)를
+함께 읽어야 한다. 순회 성공만으로 최신 DTO 전체의 호환성이 검증되지는 않는다.
 
 `lib/api/feedbackForms.ts`의 전체 form/row collector는 각 응답을 런타임에서 검증한 완전한 snapshot만 게시한다.
 
@@ -1155,3 +1163,13 @@ PREVIEW_NOT_FOUND만 정상 빈 상태로 변환하고 다른 오류는 공통 �
 
 이미지는 결과별 한 장이며 권한 있는 사용자 사이에 공유한다. 표시 시각으로 갱신하므로 timestep을
 뒤로 이동해도 마지막으로 본 이미지가 저장된다. 기기 시계가 동기화되어 있어야 한다.
+
+
+## 시각화 요청 조절과 다운로드 오류 처리 (2026-09-19)
+
+PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CSV snapshot 복구와 검증 한계는 [요청 조절 명세](../architecture/visualization-resilience.md)를 따른다. `lib/api/visualizationManifestRequests.ts`가 탭 단위 manifest 요청과 세션별 구독을 소유하고 기존 UI hook은 선택과 표시 상태를 소유한다.
+
+
+## 시각화 목록 대조 (2026-09-20)
+
+새 wire 필드는 추가하지 않는다. 초기/강제 field files 대조는 마지막 page까지 성공한 뒤 FE 내부 fingerprint를 생성한다. ID·이름·크기는 변경 근거이지만 시간 불변의 증거가 아니다. Result outputs의 시간/revision 부재 때문에 불명확한 갱신은 field 시간 재검증을 유지한다. 정책과 제한은 [구현 결과](../architecture/visualization-incremental-update-plan.md#구현-결과-2026-09-20)를 따른다.

@@ -178,7 +178,7 @@ export function useIntegratedCharts(jobId: string, ownerKey = jobId, services = 
       await displayEntry(entry, false);
     } catch (failure) {
       if (controller.signal.aborted || active.current !== controller) return;
-      if (failure instanceof ApiError && ['INTEGRATED_DATA_SNAPSHOT_EXPIRED', 'INTEGRATED_DATA_SNAPSHOT_CHANGED'].includes(failure.code)) {
+      if (failure instanceof ApiError && failure.status === 409 && ['INTEGRATED_DATA_SNAPSHOT_EXPIRED', 'INTEGRATED_DATA_SNAPSHOT_CHANGED'].includes(failure.code)) {
         await refreshCatalog(true);
       } else {
         processor.current?.dispose(); processor.current = null;

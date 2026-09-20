@@ -13,6 +13,7 @@ interface ContextPanelSectionProps {
   children: ReactNode;
   persistenceKey: WorkbenchDisclosureKey;
   defaultOpen?: boolean;
+  unmountOnCollapse?: boolean;
   headingLevel?: 2 | 3;
   titleAccessory?: ReactNode;
   headerAccessory?: ReactNode;
@@ -26,6 +27,7 @@ export function ContextPanelSection({
   children,
   persistenceKey,
   defaultOpen = true,
+  unmountOnCollapse = false,
   headingLevel = 3,
   titleAccessory = null,
   headerAccessory = null,
@@ -73,7 +75,7 @@ export function ContextPanelSection({
         aria-labelledby={triggerId}
         hidden={!isOpen}
       >
-        {children}
+        {(!unmountOnCollapse || isOpen) && children}
       </div>
     </section>
   );

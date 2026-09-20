@@ -21,13 +21,13 @@
 ### 입력 원문 조회
 
 1. Desktop 실행 우측 sidebar는 진행과정 → Job 선택 → 독립 `AA_PFM_Input Preview` → 뷰어 도구 순서다. Mobile은 기존 상단 Job 선택 Sheet를 유지하며, 같은 선택을 사용하는 미리보기 section을 우측 drawer의 진행과정 다음·뷰어 도구 이전에 둔다.
-2. Job이 선택되면 Result 유무와 무관하게 `GET /api/v1/jobs/{jobId}/input`으로 Lab에 저장된 실제 UTF-8 TXT를 읽는다. Simulation 파라미터 preview, Job detail의 JSON `inputFile`, `/input-payload`로 대체하지 않는다. 파일을 생성·저장하는 요청은 없다.
-3. API adapter는 요청/응답 Job ID와 원문 계약을 확인한다. 서버의 인증·소유권 검증을 그대로 적용하고 파일 없음(404), 아직 Lab 작업 없음(409), 권한/연동 실패는 해당 section에 오류로 표시한다. 아이콘 재조회는 동일 Job의 원문만 다시 읽는다.
+2. 열린 미리보기는 Result 유무와 무관하게 선택 Job의 준비 상태를 확인한다. 현재 화면의 신규 제출은 개별 제출 시도의 201과 동일 Job의 비어 있지 않은 `labJobId`를 기다린다. 기존 Job은 현재 WS snapshot 또는 `GET /api/v1/jobs/{jobId}?sync=false`로 식별자를 확인한다. 그 뒤 공개 Job ID로 `/input`을 조회하며 실행 상태만으로 차단하지 않는다. 파라미터 preview, JSON `inputFile`, `/input-payload`로 실제 파일을 대체하지 않는다.
+3. 식별자 없음과 `/input`의 `409 LAB_JOB_ID_REQUIRED`는 준비 안내로 표시한다. 기존 WS 갱신을 우선 사용하고 상세 조회를 1·2·4·8·8초 간격, 최대 5회 재시도한다. 진행 중 요청을 포함한 총 한도는 30초이며 이벤트·반복 409로 초기화하지 않는다. 종료 Job에 식별자가 없거나 한도가 끝나면 자동 요청을 중단한다. 다른 409, 파일 없음 404, 권한·인증·통신 오류는 각각 구분한다. 수동 `다시 확인`은 조회만 재시작하고 생성 POST는 재전송하지 않는다.
 4. Desktop은 파일명과 최대 320px 코드 본문, Mobile은 간결한 metadata·아이콘 action 및 `min(28dvh,12rem)` 이내의 코드 본문을 제공한다. 긴 줄은 화면에서만 줄바꿈하고 원문은 보존하며, 전체 화면 미리보기와 복사는 같은 원문을 재사용한다. 좁은 320px modal도 제목·본문의 min-content 폭이 화면을 확장하지 않도록 제한한다.
 5. Desktop·Mobile 모두 다운로드 아이콘으로 조회된 원문을 서버가 제공한 파일명(`AA_PFM_input.TXT`)의 UTF-8 TXT로 저장한다. 추가 API 호출이나 JSON 직렬화 없이 한글·공백·원래 줄바꿈을 보존한다. 빈 파일도 다운로드하며 미선택·조회 중·실패 상태에서는 버튼을 비활성화한다.
-6. Job 변경 시 이전 원문·확대 modal·다운로드 대상을 제거하고 진행 중 조회를 취소한다. 결과가 늦게 도착해도 새 Job의 파일을 덮어쓰지 않는다. 명시적 다운로드 이외에 원문을 영속 저장하거나 로그에 남기지 않는다.
+6. Job 변경, 미리보기 접기, 우측 panel/drawer 닫기, 다른 탭 전환, 인증 교체 시 해당 소비자의 요청·타이머·원문·확대 modal을 정리한다. 같은 계정·Job·저장 파일의 활성 소비자는 요청 하나를 공유하며 마지막 소비자가 닫히면 취소한다. 늦은 성공·오류는 새 화면에 적용하지 않는다. 명시적 다운로드 이외에 원문을 영속 저장하거나 로그에 남기지 않는다.
 
-검증: `tests/JobInputPreview.test.tsx`, `node tests/browser/responsive-workbench.cjs all job-input`. Browser harness는 실제 workbench/sidebar/mobile selector와 preview를 사용하고 외부 API만 로컬 fixture로 대체한다.
+검증: `tests/JobInputPreview.test.tsx`, `tests/JobInputPreviewRace.test.tsx`, `node tests/browser/responsive-workbench.cjs all job-input`. 요청 순서와 인수 결과는 [경합 수정 기록](job-input-preview-race.md)을 따른다. Browser harness는 실제 workbench/sidebar/mobile selector와 preview를 사용하고 외부 API만 로컬 fixture로 대체한다.
 
 전체 화면 미리보기는 `data-ui-dialog-layout="fullscreen"`을 사용해 일반 modal의 추가 padding/scroll 규칙을 제외한다. 좁은 화면에서도 제목과 닫기 버튼은 고정된 header 안에 남고 파일 본문만 스크롤한다.
 
@@ -157,9 +157,9 @@ Learn More와 접근 가능한 연구 목록에 같은 결과를 전달한다. P
    기존 중복 방지용 이력 대조 정책을 유지한다.
 6. 메시지 전송은 ref lock으로 같은 render tick의 중복 진입을 막고 optimistic message를 `sending`으로 표시한 뒤 `POST /messages`의 `202 Accepted`를 최대 30초 기다린다. Worker 완료는 POST를 유지하지 않고 이미 열린 message event WebSocket으로 관찰한다. 작업은 `{sessionId, clientMessageId}`와 `sending|pending|uncertain|failed` phase로 추적하고 session 이동 뒤에도 원 session의 draft/operation 소유권을 유지한다.
 7. `202` response를 server ID/시간에 맞춰 원자적으로 병합하고 session 목록을 한 번 갱신한다. 이후 `snapshot|updated`의 strict `pending|completed|failed`를 적용하며 content가 아니라 server/client message ID로 optimistic row를 조정한다. Timeout된 pending 정리 POST와 전송 결과가 불확실한 경우에만 message HTTP를 명시적으로 fresh 조회한다. 성공 fresh read에서 새 row가 3회 연속 없을 때만 local delivery를 `failed`로 수렴하고 GET 오류는 negative evidence로 쓰지 않는다.
-8. `simulationDraft.draftUpdateAllowed=true`인 terminal POST 응답 또는 message WebSocket에서 pending 뒤 terminal 전환을 확인하면 linked simulation을 다시 조회해 parameter/executable/missing-field 상태를 반영한다. Fresh Simulation의 parameter item마다 서버가 제공한 required `generationStatus`를 검증하고, `AI_GENERATED|REVIEW_REQUIRED`인 canonical `inputName`만 검토 대상으로 파생한다. Message 전후 값을 browser에서 비교해 AI 출처를 추정하거나 별도 baseline을 저장하지 않는다. 서버의 canonical snapshot이 실제로 바뀌었으면 이전 local parameter draft와 편집 상태를 폐기하고 input preview refresh key를 증가시킨다. `status=ready`, `isExecutable=true`인 canonical LLM snapshot은 수동 PUT을 다시 요구하지 않고 즉시 실행 가능 상태가 된다. 실행 중인 기존 Job이 있어도 Job stage는 유지하되 부모 Simulation의 새 canonical parameter는 editor와 다음 Job 실행 조건에 반영한다. 이 canonical draft 변경 또는 연결 simulation identity/status의 실제 변경이 있을 때만 simulation 목록을 한 번 갱신한다. 최신 canonical parameter 반영과 같은 렌더에서 `POST /simulation-input-previews`를 다시 호출해 `AA_PFM_input.TXT` 원문을 교체한다. 이 draft 반영 단계에서는 아직 결과가 필요하지 않으므로 simulation result 목록을 조회하지 않는다.
+8. `simulationDraft.draftUpdateAllowed=true`인 terminal POST 응답 또는 message WebSocket에서 pending 뒤 terminal 전환을 확인하면 linked simulation을 다시 조회해 parameter/executable/missing-field 상태를 반영한다. Fresh Simulation의 parameter item마다 서버가 제공한 required `generationStatus`를 검증하고, optional `diagnostic`이 있으면 값이 있는 `REVIEW_REQUIRED`인 canonical `inputName`을 검토 대상으로 파생한다. 진단이 없는 legacy 항목만 값이 있는 `AI_GENERATED|REVIEW_REQUIRED`로 판단한다. Message 전후 값을 browser에서 비교해 AI 출처를 추정하거나 별도 baseline을 저장하지 않는다. 서버의 canonical snapshot이 실제로 바뀌었으면 이전 local parameter draft와 편집 상태를 폐기하고 input preview refresh key를 증가시킨다. `status=ready`, `isExecutable=true`인 canonical LLM snapshot은 수동 PUT을 다시 요구하지 않고 즉시 실행 가능 상태가 된다. 실행 중인 기존 Job이 있어도 Job stage는 유지하되 부모 Simulation의 새 canonical parameter는 editor와 다음 Job 실행 조건에 반영한다. 이 canonical draft 변경 또는 연결 simulation identity/status의 실제 변경이 있을 때만 simulation 목록을 한 번 갱신한다. 최신 canonical parameter 반영과 같은 렌더에서 `POST /simulation-input-previews`를 다시 호출해 `AA_PFM_input.TXT` 원문을 교체한다. 이 draft 반영 단계에서는 아직 결과가 필요하지 않으므로 simulation result 목록을 조회하지 않는다.
 9. 전송 성공 시 해당 session chat input draft를 지운다.
-10. Desktop의 Chat / Parameters 통합 탭은 main stage를 기본 좌우 50:50으로 나누고 Chat panel을 왼쪽, parameter 검토·수정 화면을 오른쪽에 동시에 표시한다. 가운데 resize handle은 mouse pointer와 keyboard focus의 좌우 방향키 또는 Home/End 입력으로 허용 범위 안에서 비율을 조절한다. Mobile에서는 Chat과 Parameters를 각각 전체 main-stage를 사용하는 별도 탭과 별도 bottom-navigation item으로 제공하며 split handle을 표시하지 않는다. 방문한 mobile tab은 mount 상태를 유지하고 동일한 workflow와 parameter draft를 공유하며, Desktop으로 복귀하면 Parameters 선택을 통합 탭으로 정규화한다. Desktop의 각 열은 독립적인 overflow 경계를 가지며 현재 main-stage 폭에서 양쪽 최소 사용 폭을 보장한다. 분할 비율은 Workbench instance에만 유지하고 browser storage나 API에는 기록하지 않는다. 서버가 `AI_GENERATED|REVIEW_REQUIRED`로 표시한 field는 grid 전체 배경이나 badge 대신 실제 input/select/checkbox control의 굵은 PFM primary 테두리와 인접 체크 버튼으로 표시하고, 해당 field가 있는 Desktop category rail과 Mobile section selector에도 검토 marker를 제공한다. 개별 체크·전체 파라미터 컨펌·섹션 컨펌은 exact canonical identity 배열 `{ inputNames }`으로 review-confirmation PUT을 한 번만 전송한다. 전체는 current 검토 대상, 섹션은 현재 분류의 검토 대상(조건부 비노출 포함)만 선택하며 UNCHANGED를 보내지 않는다. 진행 중에는 동일 mutation lock으로 중복 호출을 막고 오류 시 부분 성공을 추정하지 않는다. 성공 응답의 전체 Simulation snapshot으로 workflow metadata를 교체하면서 로컬 미저장 편집값은 유지하고, 서버 상태가 `USER_CREATED`로 바뀌면 해당 강조와 버튼을 제거한다. Chat panel은 사용자가 보낸 message, API 서버가 반환한 assistant message와 assistant 응답 대기만 표시하고 Workflow 오류·완료·parameter 검토 안내를 assistant message로 합성하지 않는다. 새 simulation 실행은 1차 tab navigation의 우측 action과 Parameters 작업면에서 제공한다. 별도 session 제목 command bar는 표시하지 않으며 집 아이콘과 `Workspace` 라벨을 결합한 Workspace 버튼은 tab navigation 왼쪽, 새로고침·실험·Sheet·Context panel action은 tablist 오른쪽에 둔다. Desktop·Mobile 모두 Chat/Parameters에서는 우측 sidebar와 여는 버튼을 숨겨 main stage를 확보한다. AA_Input은 Parameters의 기본 Profile section에서 Markdown과 전환하며 simulation 진행 상태는 실행 탭 우측 `RunProgressSection`으로 옮긴다. 중앙·좌측 제어와 중복되는 결과 실행 작업은 표시하지 않는다. Simulation/Job UUID는 기본 비노출이며 비버튼 `i` 아이콘에 pointer를 올리거나 keyboard focus를 둔 동안 간단한 미리보기 tooltip으로 표시한다. Section을 닫아도 내부 상태는 mount 상태로 유지되고 API 동작은 발생하지 않는다.
+10. Desktop의 Chat / Parameters 통합 탭은 main stage를 기본 좌우 50:50으로 나누고 Chat panel을 왼쪽, parameter 검토·수정 화면을 오른쪽에 동시에 표시한다. 가운데 resize handle은 mouse pointer와 keyboard focus의 좌우 방향키 또는 Home/End 입력으로 허용 범위 안에서 비율을 조절한다. Mobile에서는 Chat과 Parameters를 각각 전체 main-stage를 사용하는 별도 탭과 별도 bottom-navigation item으로 제공하며 split handle을 표시하지 않는다. 방문한 mobile tab은 mount 상태를 유지하고 동일한 workflow와 parameter draft를 공유하며, Desktop으로 복귀하면 Parameters 선택을 통합 탭으로 정규화한다. Desktop의 각 열은 독립적인 overflow 경계를 가지며 현재 main-stage 폭에서 양쪽 최소 사용 폭을 보장한다. 분할 비율은 Workbench instance에만 유지하고 browser storage나 API에는 기록하지 않는다. 서버 진단과 값으로 확인 가능한 검토 대상 field는 grid 전체 배경이나 badge 대신 실제 input/select/checkbox control의 굵은 PFM primary 테두리와 인접 체크 버튼으로 표시하고, 해당 field가 있는 Desktop category rail과 Mobile section selector에도 검토 marker를 제공한다. 개별 체크·전체 파라미터 컨펌·섹션 컨펌은 exact canonical identity 배열 `{ inputNames }`으로 review-confirmation PUT을 한 번만 전송한다. 전체는 current 검토 대상, 섹션은 현재 분류의 검토 대상(조건부 비노출 포함)만 선택한다. 유효한 진단이 REVIEW_REQUIRED이고 값이 있으면 generationStatus가 UNCHANGED여도 대상이며, 진단 없는 legacy UNCHANGED는 보내지 않는다. 진행 중에는 동일 mutation lock으로 중복 호출을 막고 오류 시 부분 성공을 추정하지 않는다. 성공 응답의 전체 Simulation snapshot으로 workflow metadata를 교체하면서 로컬 미저장 편집값은 유지하고, 응답의 진단/생성 상태를 다시 판정해 확인 대상에서 제외되면 해당 강조와 버튼을 제거한다. Chat panel은 사용자가 보낸 message, API 서버가 반환한 assistant message와 assistant 응답 대기만 표시하고 Workflow 오류·완료·parameter 검토 안내를 assistant message로 합성하지 않는다. 새 simulation 실행은 1차 tab navigation의 우측 action과 Parameters 작업면에서 제공한다. 별도 session 제목 command bar는 표시하지 않으며 집 아이콘과 `Workspace` 라벨을 결합한 Workspace 버튼은 tab navigation 왼쪽, 새로고침·실험·Sheet·Context panel action은 tablist 오른쪽에 둔다. Desktop·Mobile 모두 Chat/Parameters에서는 우측 sidebar와 여는 버튼을 숨겨 main stage를 확보한다. AA_Input은 Parameters의 기본 Profile section에서 Markdown과 전환하며 simulation 진행 상태는 실행 탭 우측 `RunProgressSection`으로 옮긴다. 중앙·좌측 제어와 중복되는 결과 실행 작업은 표시하지 않는다. Simulation/Job UUID는 기본 비노출이며 비버튼 `i` 아이콘에 pointer를 올리거나 keyboard focus를 둔 동안 간단한 미리보기 tooltip으로 표시한다. Section을 닫아도 내부 상태는 mount 상태로 유지되고 API 동작은 발생하지 않는다.
 11. Job이 `submitted|pending|running`인 동안에도 Chat composer와 예시 prompt를 사용할 수 있다. 빈 채팅 화면의 예시 prompt 버튼은 `… 실험 준비해줘.` 형태의 문구를 표시하며, 클릭하면 표시된 문자열 전체를 그대로 user message로 전송한다. Chat 입력은 현재 LLM message 요청이 처리 중일 때만 잠기며 Job monitor의 loading 상태는 채팅을 비활성화하지 않는다. LLM 응답이 `draftUpdateAllowed=false`인 경우 active Job의 stage, current step과 error 상태를 유지한다.
 12. session 삭제 dialog는 기본 `soft` 표시 삭제와 `hard` 영구 삭제의 영향을 분리해 보여준다. `soft`는 별도 문구 없이 확인하고, 하위 DB/Lab 데이터를 지우는 `hard`는 exact `영구 삭제` 입력 뒤에만 활성화한다. 복구/휴지통 API가 없으므로 표시 삭제 뒤 복구 기능은 노출하지 않는다.
 13. 삭제를 확인하면 dialog를 즉시 닫고 현재 목록의 session과 total을 먼저 제거한 뒤 `DELETE /chat-sessions/{sessionId}?deletionType={soft|hard}`를 백그라운드에서 수행한다. Frontend는 upstream 기본값 `hard`에 의존하지 않고 query를 항상 명시하며 요청 방식과 응답 `soft_deleted|deleted`가 일치하지 않으면 계약 오류로 처리한다.
@@ -377,7 +377,7 @@ Learn More와 접근 가능한 연구 목록에 같은 결과를 전달한다. P
 5. Current timestep의 root/piece 전체 manifest를 `GET /results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content`로 요청한다.
 6. 응답의 root content와 `piece_files`, `total_piece_files`, encoding/media metadata를 검증한다. Chunk는 한 manifest snapshot에서 worker 최대 2개로 읽고 chunk 번호별 byte range 순서로만 조립한다.
 7. Root `.pvtr`와 포함된 piece `.vtr` content를 browser의 VTK.js model로 변환한다. Content가 아직 준비되지 않았으면 `로딩 중`을, cache hit를 포함해 content가 준비됐지만 현재 timestep의 model·PolyData·canvas render가 끝나지 않았으면 `렌더링 중` overlay를 표시한다. 렌더 작업은 overlay가 먼저 실제 화면에 paint되는 frame 다음에 시작하며 vtk.js render 성공 뒤에만 현재 rendered timestep을 갱신한다. 사용자가 그 사이 다른 timestep을 선택하면 예약된 이전 렌더 frame을 취소한다.
-8. 모든 VTK content load는 shared request cache의 단일 우선순위 queue를 통과한다. 현재 화면 요청, 일반 demand, 현재 주변의 strategy-window prefetch, 전체 catalog background 순으로 처리하고 같은 priority는 등록 순서를 유지한다. 사용자가 timestep을 옮기면 새 current 요청을 최상위로 승격하고 실행 중인 낮은 우선순위 요청도 중단해 즉시 로드를 시작한다. 현재값과 strategy 순서의 이웃 5개를 높은 우선순위 window로 먼저 준비한다. `next-first`는 가까운 미래 전체 뒤 가까운 과거 순서, `previous-first`는 가까운 과거 전체 뒤 가까운 미래 순서, `alternating`은 가까운 과거와 미래를 한 개씩 교차하며, 같은 순서로 나머지 전체 catalog를 계속 자동 저장한다. 기본값은 `next-first`다. Current 또는 strategy 변경 시 이전 window 밖의 buffer 요청과 background 순회를 취소하고 새 기준으로 다시 시작하며, 개별 background 실패는 건너뛰고 다음 timestep을 시도한다.
+8. 모든 VTK content load는 shared request cache의 단일 우선순위 queue를 통과한다. 현재 화면 요청, 일반 demand, 현재 주변의 strategy-window prefetch, 이웃 background 순으로 처리하고 같은 priority는 등록 순서를 유지한다. 사용자가 timestep을 옮기면 새 current 요청을 최상위로 승격하고 실행 중인 낮은 우선순위 요청도 중단해 즉시 로드를 시작한다. 현재값과 strategy 순서의 이웃 5개를 높은 우선순위 window로 먼저 준비한다. `next-first`는 가까운 미래 전체 뒤 가까운 과거 순서, `previous-first`는 가까운 과거 전체 뒤 가까운 미래 순서, `alternating`은 가까운 과거와 미래를 한 개씩 교차하며, 같은 순서로 나머지 전체 catalog를 계속 자동 저장한다. 기본값은 `next-first`다. Current 또는 strategy 변경 시 이전 window 밖의 buffer 요청과 background 순회를 취소하고 새 기준으로 다시 시작하며, 개별 background 실패는 건너뛰고 다음 timestep을 시도한다.
    - 시간 분석은 사용자가 지정한 시작·종료 timestep을 실제 catalog label로 검증하고, graph interval `N`에 따라 catalog 순서의 매 N번째 timestep과 범위 종료점을 sample로 선택한다. 선택 sample은 분석 tab이 열린 동안 오름차순 `demand` 요청하며 custom field의 참조 field도 timestep별로 함께 읽는다. 현재 화면 frame 요청이 이를 선점하면 같은 분석 sample을 다시 queue에 넣는다. Content는 shared byte-LRU/IndexedDB cache에만 저장하고 playback forward window에는 삽입하지 않으며, 분석 hook state에는 계산을 마친 경량 통계 sample만 남긴다. Phase fraction과 Mass check는 로드된 sample을 점진적으로 표시하되 CSV는 전체 선택 sample 로드가 끝난 뒤 활성화한다. Mass check는 적용 범위의 첫 sample을 기준값으로 사용하고 마지막 sample의 오차를 상태로 판단한다. 이 interval은 그래프 sampling 전용이며 viewer의 이전·다음 이동 동작에는 영향을 주지 않는다.
 9. 명시적인 시각화 열기 전에는 vtk.js renderer나 Grid preview를 생성하지 않고 빈 안내 surface만 표시한다. 시각화를 연 뒤 Viewer가 field, timestep, colormap, camera, representation과 분석 도구를 vtk.js renderer 위에 렌더한다. Renderer 배경은 불투명 흰색이 기본이며 사용자가 toolbar의 색상 선택기로 변경하면 canvas, scalar bar 대비색과 PNG 캡처에 즉시 반영한다. Renderer shadow pass와 Main·Ground Plane·profile actor의 lighting은 비활성화하되 ambient/diffuse는 vtk.js 기본값을 유지한다. WebGPU에서는 전용 unlit mapper adapter가 lighting이 꺼진 actor의 normal input을 pipeline hash 전에 제거하여 카메라·표면 방향과 무관한 scalar 색상을 출력한다. 공용 render pass가 0-byte light buffer로 무효화되지 않도록 renderer automatic headlight는 유지하되 unlit actor 색상에는 관여하지 않으며, scalar 색상과 컬러바가 backend 양쪽에서 보존되어야 한다. 최초 WebGPU 데이터 pipeline은 즉시 render 뒤 다음 browser paint 직전에 활성 scene을 확인하고 한 번 더 render해 사용자 상호작용 없이 첫 scalar frame을 표시한다. Scalar bar는 CSS viewport 기준 72~112px 폭과 framebuffer pixel ratio를 반영한 font 크기를 사용한다. Job 실행 후 첫 실제 catalog timestep이 준비되기 전에는 활성 viewer 안에서 시뮬레이션 Grid의 물리 extent와 분리된 단일 quad의 반투명 정사각형 XZ Ground Plane을 vtk.js `PlaneSource`로 표시하며 polygon edge는 그리지 않는다. Files catalog의 중간 page는 실제 첫 label을 보장하지 않으므로 partial catalog만으로 current timestep을 자동 선택하지 않는다. 전체 label 수집이 완료된 뒤 정렬된 실제 최솟값을 첫 frame으로 선택해 timestep `0`이 존재하면 Ground Plane 다음에 반드시 `0`을 표시한다. 임시 Ground Plane은 timestep catalog에 포함되지 않는 pre-timestep 상태이며 자체 bounds와 canvas 종횡비로 표시하되 실제 Result의 초기 카메라 fit 완료 상태로 기록하지 않는다. 첫 실제 model을 actor에 연결하면 VTR model bounds의 각 축 중앙 좌표를 계산해 camera focal point와 position을 Grid 중앙에 맞추고, 해당 bounds와 실제 canvas 종횡비로 `parallelScale`을 다시 계산해 2% 여백 안에서 실험 Grid 전체가 화면을 채우게 하며, Result 전환 시 초기 fit 상태를 재설정한다. Timestep label 값과 무관하게 첫 실제 frame 렌더가 성공한 같은 scene update에서 임시 Ground Plane actor와 source를 제거하고 성공한 `resultId`를 viewer 수명 동안 보존한다. 같은 Result에서는 후속 effect가 실행되거나 Result가 재선택되거나 추가 frame이 렌더되어도 Ground Plane 제거 상태를 재확정하며, 아직 렌더 성공 이력이 없는 다른 Result를 열 때만 그 Result의 첫 frame 성공 전까지 Ground Plane을 허용한다. 기본 `surface`와 `wireframe`은 rectilinear polygon cell만 활성화하고, `points`는 vertex cell만 활성화해 선택 즉시 mapper topology와 actor representation을 함께 바꾼다. 대용량 격자는 축별 stride와 끝점을 보존한 구조적 샘플링으로 surface quad를 유지하며 실제 polygon을 만들 수 없는 데이터만 points로 폴백한다. PNG와 CSV 생성도 browser 기능을 사용한다. Desktop 시각화 상단 toolbar는 선택 pane의 재생 버튼과 `1|2|4분할` dropdown을 제공한다. 재생 설정 modal에서 실제 label 기준 시작·종료와 `pivot >= 1`을 선택하면 별도 player modal을 열고, 선택 frame을 shared VTK cache에 최대 8개씩 선행 로딩한다. Pivot 1은 모든 label, 2는 한 label씩 건너뛰며 종료 label은 항상 포함한다. Player는 실제 frame 렌더 완료와 다음 frame preload를 확인한 뒤에만 배속 timer로 진행하고, 준비되지 않은 경우 현재 정상 frame을 유지한 채 buffering한다. 일시정지·처음부터·이전/다음·timeline 이동·`0.25x|0.5x|1x|1.5x|2x|4x` 배속·반복·실패 frame 재시도를 제공하며 원래 pane의 selection은 바꾸지 않는다. Mobile presentation에서는 재생 버튼과 두 modal을 mount하지 않는다. Desktop 우측 Visualization sidebar는 자주 사용하는 핵심 workflow를 위에 두어 실험 진행과정·Job 선택·독립 AA_PFM_Input Preview·뷰어 도구 순으로 평면 disclosure를 배치한다. Mobile도 실행 탭의 우측 drawer에서 같은 진행과정을 표시하며 Job 선택은 기존 상단 toolbar를 사용한다. Mobile Job 선택은 시각화 상단 toolbar의 아이콘 버튼으로 진입하며 일반 dropdown 대신 하단 Sheet에서 Job을 선택하고 즉시 해당 Job의 최신 Result를 표시한다. 화면 분할은 우측 sidebar에 표시하지 않고 Desktop 시각화 상단 toolbar의 단일 dropdown에서 `1|2|4분할`을 선택하며, 현재 viewer 크기로 지원할 수 없는 mode는 기존 capability 판정에 따라 비활성화한다. 분할 viewer에서는 선택 pane의 공용 toolbar에 같은 dropdown을 유지한다. Mobile presentation에서는 화면 분할 control을 렌더링하지 않고 유효 mode를 `single`로 제한해 하나의 viewer만 표시한다. 뷰어 도구 disclosure는 필드 선택·기존 VTK 분석 도구·전기화학 전위 분석을 하나의 복합 영역으로 조립하되, 필드 선택과 전기화학 전위 분석을 기존 7개 분석 도구 navigation 항목으로 추가하지 않는다. 타임스텝 이동 간격 section은 제공하지 않으며 기본 이전·다음 이동, slider, 전체 timestep 레이블 개수와 직접 입력은 viewer toolbar가 소유한다. Slider의 전체 길이와 `max`는 캐시 완료 개수가 아니라 authoritative catalog의 마지막 실제 timestep을 사용하고, drag 중 가장 가까운 실제 label을 debounce 없이 즉시 current frame으로 선택한다. Catalog에 `0` 하나만 있으면 thumb를 표현 좌표 `1`의 최우측에 두며 다음 label이 발견되면 `0` thumb를 즉시 좌측으로 복귀시킨다. 현재 model의 물리 시간은 시각화 canvas 좌측 상단의 카메라 축 오버레이 오른쪽에 표시한다. Visualization 최하단의 24px 상태줄은 로딩·실패·취소, 선택 viewer의 현재 timestep과 짧은 Result 식별자, 현재 Result/field에서 완료된 timestep 수/전체 catalog 수의 `n/k` 숫자, IndexedDB의 현재 사용 byte 대비 browser 적용 한도 progress, 렌더/원본 point 수와 실제 렌더 방식을 가로 한 줄에 표시한다. IndexedDB 초기화 중과 사용할 수 없는 환경도 별도 문구로 표시하고, 좁은 폭에서는 상태줄 내부 가로 scroll로 보존한다. Job selector는 선택 변경 자체가 시각화 전환 action이며 별도의 열기·닫기·불러오기 취소 button을 제공하지 않는다. 전체 화면 action은 우측 sidebar가 아닌 열린 메인 시각화 영역 우측 상단에 둔다. 전체 화면 진입 시 main stage와 우측 Visualization sidebar를 함께 Fullscreen API 영역에 포함하고 우측 sidebar를 열며, 전체 화면 안에서도 기존 버튼으로 sidebar를 접고 펼치거나 폭을 조절할 수 있다. 열린 direct viewer는 다른 Job 선택 또는 session·Simulation 전환으로 교체·정리한다. Disclosure를 닫아도 custom field draft, 전기화학 전위 요청과 VTK tool portal target을 unmount하지 않는다.
 - 카메라 축 오버레이는 vtk.js view matrix와 같은 오른쪽 기저인 `cross(viewDirection, viewUp)`으로 실제 월드 좌표의 양의 X/Y/Z를 화면에 투영하고 시각화 좌측 상단에 `X+|Y+|Z+` 부호와 함께 표시한다. 화면 법선 축의 부호는 화면 안쪽을 향하는 view direction이 아니라 focal point에서 camera 쪽을 향하는 방향으로 판정한다. `3D 회전|화면 이동|오브젝트 회전` 토글은 Desktop 우측 상단에 독립 배치하고 modifier 없이 왼쪽 drag를 각각 기본 drag, Shift+drag, Control+drag로 전달한다. 실제 Shift 또는 Control 입력은 선택 토글보다 우선해 기존 조작을 유지한다. 2D lock을 켜면 기본 drag와 Shift+drag를 화면 이동으로 사용하고 3D 회전 토글을 비활성화하며, Control+drag와 오브젝트 회전 토글은 현재 화면 평면 안의 회전을 유지한다. 2D lock을 끄면 기본 mode를 3D 회전으로 복원한다. 3D 회전 뒤 2D lock을 다시 켜는 전이는 진행 중인 pointer interaction을 종료한 뒤 camera를 선택 평면의 유한 focal point와 normal 축으로 재고정하고 렌더링을 계속한다. Mobile에서는 이 토글을 렌더링하지 않는다. 기본 XY/XZ/YZ camera는 각각 `+Z/+Y/+X` normal 쪽에 두고 카메라 위치를 바꾸어 좌표계를 뒤집지 않는다. Reset과 2D lock 재고정도 같은 camera side를 사용하며, SVG의 아래쪽 양수 Y 좌표만 표시 시 반전한다.
@@ -402,7 +402,7 @@ Learn More와 접근 가능한 연구 목록에 같은 결과를 전달한다. P
 - Empty state: result/field/timestep 없음은 각 단계의 empty UI로 표시한다. Job이 없거나 첫 Lab log section 생성 전이면 하단 로그 영역에서 각각의 안내 상태를 표시한다.
 - Error state: Metadata 또는 content load 실패는 해당 단계의 안전 오류와 retry를 표시한다. Viewer load 실패 시 마지막 정상 model을 유지한다. Job 목록 오류는 기존 option snapshot을 보존한다. 아직 생성되지 않은 Lab ID/section은 empty이고, 그 밖의 log HTTP/stream 오류는 마지막 cache와 수동 refresh를 유지한다. Contract/reset은 strict snapshot, transport 단절은 bounded reconnect로 복구하며 과거 50줄 오류는 별도 overlay로 다시 요청한다.
 - Permission: result owner/admin backend 규칙.
-- Retry/recovery: VTK content는 250/500/1000ms backoff로 최대 3회 재시도한다. Chunk `409`는 manifest를 한 번만 다시 받는다. Viewer는 timestep 재선택/새로고침으로 다시 시도한다. Job 로그는 stream reconnect와 수동/strict REST recovery를 사용하고 cursor backlog는 API의 opaque 값만 사용한다.
+- Retry/recovery: VTK content는 manifest/chunk 전체에서 추가 2회 예산과 2초·4초+jitter backoff를 공유한다. Prefetch는 재시도하지 않는다. Chunk `409`는 manifest를 한 번만 다시 받는다. Viewer는 오류 영역의 수동 재시도도 제공한다. Job 로그는 stream reconnect와 수동/strict REST recovery를 사용하고 cursor backlog는 API의 opaque 값만 사용한다.
 - Side effects: server viewer/session resource를 만들지 않는다. VTK payload와 fetched Job 로그 section은 browser memory에서만 유지하며 로그 cache는 browser storage에 저장하지 않는다.
 - Related API: Result detail/fields/files/timesteps/content, Job log
 
@@ -463,7 +463,18 @@ Probe 확정 결과는 기존 좌표·field 값 아래에 상별 분율 영역�
 
 확인된 HTTP 대체 계약이 없는 server animation, composite와 export는 Admin에서도 지원하지 않는다. Result 원본 파일 다운로드도 제공하지 않으며 browser viewer의 PNG/CSV 기능만 유지한다.
 
-## 13. 연구자 피드백 게시판
+## 13. Feedback sheet
+
+**2026-09-17 호환성 상태:** 아래 Steps는 현재 FE의 기존 Job 연결 구현이다. 최신 서버는
+row의 최상위 `jobId`와 Job 목록 필터를 제거했다. 따라서 Steps 3·5·10의 Job 기반 요청과
+실험 대시보드의 Job별 피드백 연결은 이관이 필요하며 서버 호환 완료 동작으로 읽으면 안 된다.
+새로운 allowedRoles·코멘트·첨부는 FE 미구현이다. [최신 계약과 이관 범위](../api/feedback-forms.md).
+서버는 모든 하위 리소스에 form 접근 역할을 검사하므로 목록에서 사라짐/404는 삭제 외에
+접근 권한 변경일 수 있다. 기존 UI의 삭제 안내와 이 구분도 후속 구현 대상이다.
+
+- Actor: 읽기는 인증 사용자, 관리는 `admin|kmu_cmsl`
+- Entry point: `/simulation2/feedback-sheet` 또는 admin tab
+- Preconditions: protected route, mutation은 권한 role
 
 기존 시트 화면은 게시판·게시글·공용 댓글 UI로 교체한다. 기능 전체는 `kmu_cmsl|admin`으로 제한하고 게시판별 역할도 두 역할 안에서 설정한다. 관리자가 게시판과 입력 항목을 명시적으로 만들며 기본 질문이나 Job 연결을 자동 생성하지 않는다. 상세한 흐름, 파일 정리, 권한 경계와 검증은 [연구자 피드백 게시판](research-feedback-board.md)을 따른다.
 
@@ -608,7 +619,7 @@ EmailJS 설정·SDK 호출·provider 실패 매핑은 전용 client 경계에 �
 
 ## 19. Results 플로팅 채팅 최초 안내
 
-Mobile에서는 하단 Chat 탭으로 대화 화면에 진입하며 중복 floating trigger/popup과 이 안내를 표시하지 않는다.
+Mobile에서도 Chat 이외의 탭에서 floating trigger/popup을 제공하며, 하단 Chat 탭도 유지한다. 최초 spotlight 안내는 Desktop에서만 표시한다.
 Desktop popup이 열린 상태에서 Mobile로 전환하면 기존 popup의 visibility cleanup으로 닫는다.
 
 - Actor: `/simulation2` Results 탭을 처음 사용하는 사용자
@@ -626,6 +637,14 @@ Desktop popup이 열린 상태에서 Mobile로 전환하면 기존 popup의 visi
 - Validation: 실제 탭은 `results`, tutorial 상태는 `ready && !blocking`, target element는 mount된 실제 플로팅 채팅 trigger여야 한다.
 - Side effects: versioned browser `localStorage` marker와 popup/spotlight React state만 변경한다. API, 채팅 메시지, workflow와 server resource는 변경하지 않는다.
 - Persistence: 현재 browser profile 범위의 `pending|handled`만 유지하며 사용자 또는 resource ID를 저장하지 않는다.
+
+### 실행 버튼과 플로팅 버튼 숨김 (2026-09-18)
+
+- Desktop/Mobile 공통으로 시작 요청 직후, 실행 검토 창이 열린 동안, 제출 상태 확인 중, 활성 Job(`submitted|pending|running`)과 취소 요청 처리 중에는 시작 버튼과 실행 방식 메뉴를 렌더링하지 않는다. 기존 `isWorkflowJobActive` 판정과 제출 불확실 상태를 실행 가능 조건에도 반영한다.
+- 완료·실패·취소가 확인되거나 시작 요청이 실패/취소되면 시작 버튼을 다시 표시하며, 기존 파라미터 검증에 따라 활성화한다. 중단 버튼과 모바일 로그 버튼은 기존 조건을 유지한다.
+- 플로팅 버튼을 마우스 또는 터치로 4px 넘게 드래그하면 가시 화면 하단 중앙에 휴지통을 표시한다. 버튼 중심이 휴지통 안에 있는 상태에서 놓으면 열린 채팅창을 닫고 버튼을 숨긴다. 화면 safe area를 반영한다.
+- 휴지통 밖 드롭, pointer 취소, capture 손실은 삭제하지 않는다. 드래그 직후 발생하는 click은 채팅을 열지 않는다.
+- 숨김은 현재 페이지 컴포넌트 수명 동안 유지한다. 탭 전환이나 화면 폭 변경으로 복원하지 않으며 페이지 재진입/새로고침으로 초기화된다. 채팅 데이터와 서버 리소스는 삭제하지 않는다.
 
 ### 플로팅 채팅창 크기 조절
 
@@ -662,6 +681,8 @@ Desktop popup이 열린 상태에서 Mobile로 전환하면 기존 popup의 visi
 - 외부 계약이 없는 기능은 TODO/mock 경계를 표시하고 실제 성공처럼 문서화하지 않는다.
 
 ## 채팅 원본 이미지 표시 흐름 (2026-09-10)
+
+Desktop/Mobile 모두 메모리 miss 시 로그인 세션의 IndexedDB를 먼저 조회한다. 저장된 원본은 HEAD 검증 후 표시하고 miss 시 아래 GET 흐름으로 다운로드·저장한다. 유휴 시간 만료는 없다. [세션 캐시 흐름](chat-image-cache.md)을 따른다.
 
 1. 기존 메시지 POST를 수락한 뒤 GET 또는 WS snapshot의 `images`를 같은 parser로 확인한다.
 2. Message view model에 metadata를 보존하고 본문 없이 이미지만 있어도 assistant 응답으로 판정한다.
@@ -716,3 +737,14 @@ API 서버 PR을 적용한 뒤 프론트 PR을 적용해야 하며, API 미지�
 기존 다시 불러오기 UI를 표시한다. 실제 API 계정에 대한 검증과 별개로 mock 계약·렌더링 회귀 테스트를 수행한다.
 
 게시글별 댓글은 `FeedbackComments.tsx` / `useFeedbackComments.ts`가 공용 댓글과 분리된 계정·form·row query 및 페이지/편집 상태를 소유한다. 게시글 전환 시 local 상태를 초기화하고 scope가 다른 응답·변경을 거부한다. 자세한 경로와 오류 동작은 [게시글별 댓글](research-feedback-board.md#게시글별-댓글)을 따른다.
+
+## 시각화 요청 조절과 다운로드 오류 처리 (2026-09-19)
+
+PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CSV snapshot 복구와 검증 한계는 [요청 조절 명세](visualization-resilience.md)를 따른다. `lib/api/visualizationManifestRequests.ts`가 탭 단위 manifest 요청과 세션별 구독을 소유하고 기존 UI hook은 선택과 표시 상태를 소유한다.
+
+
+## 시각화 증분 갱신 적용 (2026-09-20)
+
+완성 목록 증가 → 신규 시간만 조회. outputs/open → 250ms 병합·최소 1초 간격의 목록 대조 → 확인된 content key만 무효화, 시간 변경 범위가 불명확하면 field 시간을 재검증한다. 진행 중 시간 pass는 완료 후 후속 pass 하나로 합친다. 조용한 상태에서는 timer 조회가 없다.
+
+기존 전체 catalog 자동 캐싱·24개 선행 로딩 설명은 현재 기준 최대 4개 이웃 정책으로 대체한다. 24개 window는 보존 범위다. 상세 계약 한계와 검증은 [구현 결과](visualization-incremental-update-plan.md#구현-결과-2026-09-20)를 따른다.

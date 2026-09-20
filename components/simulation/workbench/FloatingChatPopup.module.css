@@ -1,0 +1,122 @@
+.dismissBackdrop {
+  position: fixed;
+  pointer-events: none;
+  height: 176px;
+  background: linear-gradient(to top, rgb(15 23 42 / 18%), transparent);
+  animation: dismissBackdropEnter 160ms ease-out both;
+}
+
+.dismissTarget {
+  position: fixed;
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  transform: translateX(-50%);
+  /* Keep the hit area stable; animate only the inner visual surface. */
+}
+
+.dismissSurface {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  color: #fff;
+  background: rgb(55 65 81 / 92%);
+  box-shadow: 0 4px 16px rgb(15 23 42 / 18%), inset 0 0 0 1px rgb(255 255 255 / 12%);
+  backdrop-filter: blur(12px);
+  transition: background-color 160ms ease-out, box-shadow 160ms ease-out, transform 160ms ease-out;
+  animation: dismissTargetEnter 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.dismissTarget[data-active='true'] .dismissSurface {
+  background: #1f2937;
+  transform: scale(1.1);
+  box-shadow: 0 0 0 5px rgb(255 255 255 / 75%), 0 6px 24px rgb(15 23 42 / 24%);
+}
+
+.draggedTrigger[data-floating-chat-trigger] {
+  isolation: isolate;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow: none;
+  transition: opacity 140ms ease-out, transform 140ms ease-out;
+}
+
+/* A state layer changes feedback without changing the drag or touch geometry. */
+.draggedTrigger::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: currentColor;
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+
+.draggedTrigger[aria-expanded='true']::before {
+  opacity: 0.08;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .draggedTrigger:hover::before { opacity: 0.08; }
+}
+
+.draggedTrigger[data-floating-chat-trigger]:focus-visible {
+  outline: 3px solid var(--pfm-primary, #07539a);
+  outline-offset: 3px;
+  box-shadow: none;
+}
+
+.draggedTrigger:focus-visible::before,
+.draggedTrigger:active::before {
+  opacity: 0.12;
+}
+
+.draggedTrigger > svg {
+  transition: transform 120ms ease-out;
+}
+
+.draggedTrigger:active:not([data-dragging='true']) > svg {
+  transform: scale(0.92);
+}
+
+.draggedTrigger[data-dragging='true'] {
+  cursor: grabbing;
+}
+
+.draggedTrigger[data-dragging='true']::before { opacity: 0.16; }
+
+.draggedTrigger[data-dismiss-active='true'] {
+  opacity: 0.35;
+  transform: scale(0.72);
+}
+
+@keyframes dismissTargetEnter {
+  from { opacity: 0; translate: 0 12px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@keyframes dismissBackdropEnter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dismissBackdrop,
+  .dismissSurface,
+  .draggedTrigger[data-floating-chat-trigger],
+  .draggedTrigger::before,
+  .draggedTrigger > svg {
+    animation: none;
+    transition: none;
+  }
+
+  .draggedTrigger:active:not([data-dragging='true']) > svg {
+    transform: none;
+  }
+}

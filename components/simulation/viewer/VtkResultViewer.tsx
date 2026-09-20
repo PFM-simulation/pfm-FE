@@ -2992,8 +2992,16 @@ export function VtkResultViewer({
     resultId,
     fieldName: electricPotentialMetadataField,
     timesteps,
-    enabled: showViewerChrome && isMobilePresentation === false && !cache.metadataPending,
+    enabled: showViewerChrome && !cache.metadataPending && (!isMobilePresentation || cache.currentTimestep !== null),
+    currentTimestep: cache.currentTimestep,
+    currentOnly: isMobilePresentation !== false,
+    catalogReady: cache.catalogReady,
   });
+  const latestRenderedTime = physicalTimeCatalog.values.find(entry => entry.timestep === renderedTimestep)?.value;
+  const displayedPhysicalTime: VtkPhysicalTimeMetadata | null = latestRenderedTime
+    ? latestRenderedTime.physicalTime === null ? null : { value: latestRenderedTime.physicalTime,
+      unit: latestRenderedTime.physicalTimeUnit ?? null, source: 'backend', rawName: 'physical_time' }
+    : renderedModel?.physicalTime ?? null;
   lock2dViewRef.current = lock2dView;
   mouseInteractionModeRef.current = mouseInteractionMode;
   scalarBarTextSettingsRef.current = scalarBarTextSettings;
@@ -4970,7 +4978,7 @@ export function VtkResultViewer({
   const handleRefreshViewerMetadata = () => {
     cache.retryCurrentTimestep();
     supplementalFieldCache.retryCurrentTimestep();
-    void cache.refreshMetadata();
+    void cache.refreshMetadata({ revalidateTimes: true });
   };
 
   const viewerChromeNode = showViewerChrome ? (
@@ -6163,7 +6171,14 @@ export function VtkResultViewer({
               {cache.pieceResponseError.message}
             </p>
           ) : cache.currentEntry?.status === 'error' ? (
-            <ApiErrorNotice error={cache.currentEntry.error} showDetails compact />
+            <div className="flex flex-wrap items-center gap-2" role="alert">
+              <ApiErrorNotice error={cache.currentEntry.error} showDetails compact />
+              <p className="text-xs text-muted-foreground">새 데이터를 불러오지 못했습니다. 이전 표시가 남아 있을 수 있습니다.</p>
+              <Button type="button" variant="outline" size="sm" className="min-h-11"
+                onClick={() => { cache.retryCurrentTimestep(); supplementalFieldCache.retryCurrentTimestep(); }}>
+                다시 시도
+              </Button>
+            </div>
           ) : supplementalFieldContentError ? (
             <ApiErrorNotice error={supplementalFieldContentError} showDetails compact />
           ) : (
@@ -6278,11 +6293,11 @@ export function VtkResultViewer({
               compact={!!isMobilePresentation}
               physicalTimeLabel={renderedModel
                 ? isMobilePresentation
-                  ? formatPhysicalTimeLabel(renderedModel.physicalTime, true)
-                  : `${t('simulation2.vtk.statusPhysicalTime')} ${formatPhysicalTimeLabel(renderedModel.physicalTime)}`
+                  ? `${formatPhysicalTimeLabel(displayedPhysicalTime, true)}${physicalTimeCatalog.stale ? ' *' : ''}`
+                  : `${t('simulation2.vtk.statusPhysicalTime')} ${formatPhysicalTimeLabel(displayedPhysicalTime)}${physicalTimeCatalog.stale ? ' *' : ''}`
                 : null}
               physicalTimeTitle={renderedModel
-                ? formatPhysicalTimeTitle(renderedModel.physicalTime)
+                ? `${formatPhysicalTimeTitle(displayedPhysicalTime)}${physicalTimeCatalog.stale ? ` · ${t('simulation2.vtk.physicalTimeStale')}` : ''}`
                 : null}
             />
           )}

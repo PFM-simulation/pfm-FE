@@ -1,10 +1,17 @@
 # pfm-FE 디렉토리와 Route
 
+`components/simulation/workbench/FloatingChatPopup.module.css`는 플로팅 휴지통의 하단 배경, 원형 표면, 드롭 활성 피드백과 reduced-motion 처리를 소유한다.
+
+`components/simulation/workbench/useFloatingChatDrag.ts`는 PC·모바일 플로팅 버튼 드래그, 휴지통 충돌 판정, 취소 처리와 페이지 수명의 숨김 상태를 소유한다. `FloatingChatPopup.tsx`는 휴지통과 버튼을 표시한다. `tests/FloatingChatDismiss.test.tsx`와 `tests/WorkbenchRunVisibility.test.tsx`는 드롭/취소 및 실행 상태별 버튼 노출을 검증한다.
+
 ## 문서 목적
 
 현재 저장소의 실제 디렉토리, 주요 파일, 소유 계층과 route wiring을 기록한다. 이 프로젝트는 `src/`를 사용하지 않고 저장소 루트의 `app/`, `components/`, `hooks/`, `lib/`를 `@/*` alias로 참조한다.
 
 ## 루트 구조
+
+`docs/api/upstream-sync-20260917.md`는 서버 dev 문서의 고정 revision, 계약 대조와 FE 미반영 항목을 기록한다.
+`docs/api/feedback-forms.md`는 최신 피드백 서버 계약과 기존 FE adapter/UI의 이관 필요 범위를 기록한다.
 
 `docs/architecture/ui-settings.md`는 시뮬레이션 설정별 목적·적용 범위·비적용 대상과 점검 결과를 기록한다.
 `tests/UIPreferenceAudit.test.tsx`는 설정 초기화/가져오기 우선순위와 툴팁 동작을 검증한다.
@@ -125,7 +132,7 @@
 | `components/simulation/` | simulation 기능이 공유하는 표시 경계 | `InputFileCodeViewer.tsx`, `InputFileSyntaxHighlight.tsx` |
 | `components/simulation/sessions/` | chat/simulation 목록, 단일·다중 session 삭제 application/UI 경계와 persisted draft | session/list hooks, `SessionDeletionTypeSelector.tsx`, `BulkSessionDeleteDialog.tsx`, `useBulkChatSessionDeletion.ts`, Zustand stores |
 | `components/simulation/workbench/` | 3-column workbench shell/context | layout, sidebar, tabs, context panels, `ContextPanelSection.tsx`, `ContextInformationDisclosure.tsx`, `InputFilePreviewDialog.tsx`, `InputFileCopyButton.tsx`, `VisualizationResultSelector.tsx`, `WorkbenchBottomPanel.tsx`, Job 로그 target selector/console/section hook/tab-memory cache, workbench disclosure와 browser-local shortcut/cache 설정 storage/hook |
-| `components/simulation/results/` | 결과 목록/탐색 orchestration | result explorer, `ResultJobInputPreview.tsx`, Result·owning Job input query hook |
+| `components/simulation/results/` | 결과 목록/탐색 orchestration | result explorer와 Result query hook. 실행 Job의 입력 원문 미리보기는 `workbench/`가 소유 |
 | `components/simulation/viewer/` | VTK 데이터/cache/render/control, desktop 이중 timeline·timestep 재생과 browser GPU capability | `VtkResultViewer.tsx`, `vtkWebGpuUnlitMapper.ts`, `VtkTimestepTimeline.tsx`, `useVtkPhysicalTimeCatalog.ts`, `VtkPlaybackDialog.tsx`, `useVtkPlaybackBuffer.ts`, `vtkPlayback.ts`, cache/data source, rendering preference/capability, analysis |
 | `components/reactbits/` | 시각 효과 component | blur, gradient, tilt, background effects |
 
@@ -162,7 +169,8 @@
 | `components/pages/admin/useAdminResultMaterializationRecovery.ts` | terminal Job의 Result 생성과 ordered convergence를 await 기반 backoff로 수행하고 selection 변경 시 abort하는 bounded async recovery |
 | `components/simulation/workbench/useJobLog.ts` | exact section/count/cursor REST bootstrap/recovery와 Job log WebSocket을 조합하고 최신 catch-up·과거 추가 로드, backlog drain과 오류 상태를 분리 |
 | `components/simulation/workbench/JobInputPreview.tsx` | Desktop/Mobile 실행 sidebar의 독립 Job 입력 원문 section과 코드 뷰어·전체 화면 미리보기 조립 |
-| `components/simulation/workbench/useJobInputPreview.ts` | 실제 Job 입력 파일 조회, DTO→preview 모델 변환, 요청 취소·오류·재시도 lifecycle |
+| `components/simulation/workbench/useJobInputPreview.ts` | 공유 Job 입력 조회 상태 구독과 원문 다운로드 |
+| `components/simulation/workbench/jobInputPreviewRequest.ts` | 준비 metadata·제출 시도·단일 입력 조회와 재조회 예산·취소·오류 분류를 조정하는 기능 서비스 |
 | `components/simulation/workbench/jobLogSnapshotService.ts` | count-stable 최신 후보 확인, 마지막 표시 index부터 응답 단위로 전진하는 section gap catch-up과 실패 격리된 50줄 과거 보강 |
 | `components/simulation/workbench/jobLogMemoryCache.ts` | stable `section_id`별 본문/cursor/revision, 0부터 최신 방향으로 증가하는 section index와 ready/empty snapshot 상태를 Job UUID별 탭 memory `Map`으로 보존하고 append 및 과거→최신 view model 조립 |
 | `components/simulation/workbench/workbenchPreferencesStorage.ts` | 우측 context sidebar, 우측 section과 Job log panel의 open 여부를 저장하는 versioned browser `localStorage` adapter. 좌측 Workspace overlay는 저장하지 않음 |
@@ -212,7 +220,7 @@
 | `components/simulation/viewer/analysisChartPng.ts` | SVG computed style·축 설명·범례를 독립 이미지로 변환하는 브라우저 PNG export adapter |
 | `components/simulation/viewer/analysis/` | 독립 분석 모델/registry, 검색·카드 UI, Worker 계산, 격자/등치면 분석, actor lifecycle과 CSV/JSON; [상세](analysis-workspace.md) |
 | `components/simulation/viewer/useVtkAnalysisTimestepContent.ts` | 시간 분석 범위의 선택 sample을 shared cache의 demand 우선순위로 순차 읽는 lifecycle |
-| `components/simulation/viewer/VtkRequestCache.tsx` | current 요청 선점, 최대 8개 shared content priority queue, 고정 memory byte-LRU, IndexedDB 상한·압축 설정 전달과 Result scope 변경 시 선택적 memory/persistent clear 조정 |
+| `components/simulation/viewer/VtkRequestCache.tsx` | current 요청 우선, 최대 동시 2개·대기 4개 shared content priority queue, 고정 memory byte-LRU, IndexedDB 상한·압축 설정 전달과 Result scope 변경 시 선택적 memory/persistent clear 조정 |
 | `components/simulation/viewer/VtkIndexedDbCache.ts` | 사용자 상한과 browser 가용 quota 중 작은 범위에 persistent VTK payload를 raw 또는 무손실 gzip으로 저장하고 access-ordered byte-LRU eviction과 직렬 상한 축소/전체 clear 수행 |
 | `components/simulation/viewer/vtkRenderingPreferences.ts` | renderer preference, 구조 보존 geometry point budget, framebuffer 해상도 enum과 backend fallback 결정 |
 | `components/simulation/viewer/vtkWebGpuUnlitMapper.ts` | vtk.js WebGPU가 `lighting=false` actor에 생성하는 surface normal을 pipeline 생성 전에 제거해 광원 비의존 scalar 색상을 보장하는 전용 rendering adapter |
@@ -326,7 +334,8 @@ UI Preferences 관련 추가 모듈:
 | File | 책임 |
 | --- | --- |
 | `lib/api/chatImages.ts` | HTTP/WS 공용 image DTO parser, 고정 API 원본 경로, 인증 binary adapter |
-| `lib/chatImageCache.ts` | 원본 object URL 공유, 바이트/항목 한도, 유휴 만료와 세션 취소 |
+| `lib/chatImageCache.ts` | 원본 object URL 공유, 메모리 한도, IndexedDB 복원과 세션 취소 |
+| `lib/chatImageStorage.ts` | 로그인 세션별 IndexedDB 원본 저장·조회·삭제, 저장 실패 시 메모리 fallback |
 | `lib/chatImageEvents.ts` | 성공한 chat session 삭제에 대한 자원 폐기 알림 |
 | `components/simulation/sessions/useChatImage.ts` | viewport lazy 요청과 컴포넌트 자원 lease 정리 |
 | `components/simulation/sessions/ChatOriginalImage.tsx` | 일반/플로팅 채팅 공통 원본 표시·확대·다운로드 |
@@ -365,3 +374,14 @@ UI Preferences 관련 추가 모듈:
 `components/pages/simulation/feedback/`는 기존 단일 `FeedbackSheetPage` 대신 `FeedbackBoardPage`, `FeedbackBoardManager`, `FeedbackEditor`, `FeedbackAttachments`와 기능별 hook을 소유한다. `feedbackBoardModel.ts`는 column 정렬·제목 view model·file/필수 입력 검증 경계다. `lib/api/feedbackDiscussion.ts`는 댓글/첨부 adapter이며 기존 form/row adapter와 함께 사용한다. 자세한 파일 책임은 [게시판 명세](research-feedback-board.md#소유-경계)를 따른다.
 
 게시글별 댓글은 `FeedbackComments.tsx` / `useFeedbackComments.ts`가 공용 댓글과 분리된 계정·form·row query 및 페이지/편집 상태를 소유한다. 게시글 전환 시 local 상태를 초기화하고 scope가 다른 응답·변경을 거부한다. 자세한 경로와 오류 동작은 [게시글별 댓글](research-feedback-board.md#게시글별-댓글)을 따른다.
+
+## 시각화 요청 조절과 다운로드 오류 처리 (2026-09-19)
+
+PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CSV snapshot 복구와 검증 한계는 [요청 조절 명세](visualization-resilience.md)를 따른다. `lib/api/visualizationManifestRequests.ts`가 탭 단위 manifest 요청과 세션별 구독을 소유하고 기존 UI hook은 선택과 표시 상태를 소유한다.
+
+
+## 시각화 증분 갱신 적용 (2026-09-20)
+
+신규 모듈은 모두 `components/simulation/viewer/`에 있다: `physicalTimeCatalogStore.ts`(세션별 시간 저장), `resultOutputUpdateCoordinator.ts`(기존 outputs 이벤트 병합), `vtkBackgroundLoadPolicy.ts`(탭 자동 요청 예산과 시도 이력).
+
+기존 전체 catalog 자동 캐싱·24개 선행 로딩 설명은 현재 기준 최대 4개 이웃 정책으로 대체한다. 24개 window는 보존 범위다. 상세 계약 한계와 검증은 [구현 결과](visualization-incremental-update-plan.md#구현-결과-2026-09-20)를 따른다.

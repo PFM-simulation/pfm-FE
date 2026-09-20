@@ -8,9 +8,11 @@ import {
   normalizeVisualizationContentManifest,
   type VisualizationContentManifest,
 } from './visualizationContentChunks';
-import { withVisualizationContentRetry } from './visualizationContentRetry';
+import { requestVisualizationManifest } from './visualizationManifestRequests';
+import { withVisualizationContentRetry, type VisualizationRetryBudget } from './visualizationContentRetry';
 import type {
   ResultDetail,
+  ResultFieldFile,
   ResultFieldFilesResponse,
   ResultFieldsResponse,
   ResultSummary,
@@ -52,6 +54,8 @@ export interface ResultFieldTimestepsResponse {
 
 export interface ResultFieldTimestepCatalog extends ResultFieldTimestepsResponse {
   timesteps: number[];
+  /** Frontend-only fingerprints from a complete files traversal, not a server revision. */
+  fileFingerprints?: Record<number, string>;
 }
 
 export interface ResultFieldTimestepPieceFile {
@@ -82,6 +86,7 @@ export interface ResultFieldTimestepContentResponse {
 export interface GetResultFieldTimestepContentParams {
   /** @deprecated The manifest/chunk contract always returns the full PVTR/VTR file set. */
   includePieces?: boolean;
+  retryBudget?: VisualizationRetryBudget;
   priority?: 'high' | 'low' | 'auto';
   signal?: AbortSignal;
 }
@@ -164,6 +169,7 @@ export async function listResultFieldTimestepLabels(
   options: {
     existingLabels?: number[];
     onPage?: (labels: number[]) => void;
+    onCompleteFiles?: (files: ResultFieldFile[]) => void;
   } = {},
 ): Promise<number[]> {
   const normalizedExpectedTotal = (
@@ -172,7 +178,7 @@ export async function listResultFieldTimestepLabels(
   )
     ? Math.max(0, Math.trunc(expectedTotal))
     : null;
-  if (normalizedExpectedTotal === 0) return [];
+  if (normalizedExpectedTotal === 0) { options.onCompleteFiles?.([]); return []; }
 
   const existingLabels = Array.isArray(options.existingLabels)
     ? options.existingLabels.filter(label => Number.isFinite(label))
@@ -182,6 +188,7 @@ export async function listResultFieldTimestepLabels(
   // converted into a files-page offset. Re-read from page 1 when a cached
   // catalog is incomplete; the Set still avoids duplicate labels.
   let page = 1;
+  const files: ResultFieldFile[] = [];
 
   while (true) {
     const response = await listResultFieldFiles(resultId, fieldName, {
@@ -195,10 +202,11 @@ export async function listResultFieldTimestepLabels(
         labels.add(item.timestep);
       }
     });
+    if (options.onCompleteFiles) files.push(...response.items);
     options.onPage?.(Array.from(labels).sort((left, right) => left - right));
 
     if (
-      (normalizedExpectedTotal !== null && labels.size >= normalizedExpectedTotal)
+      (!options.onCompleteFiles && normalizedExpectedTotal !== null && labels.size >= normalizedExpectedTotal)
       || response.hasNext !== true
     ) {
       break;
@@ -207,6 +215,7 @@ export async function listResultFieldTimestepLabels(
     page += 1;
   }
 
+  options.onCompleteFiles?.(files);
   return Array.from(labels).sort((left, right) => left - right);
 }
 
@@ -257,15 +266,16 @@ export async function getResultFieldTimestepContentManifest(
   resultId: string,
   fieldName: string,
   timestep: number,
-  params: Pick<GetResultFieldTimestepContentParams, 'priority' | 'signal'> = {},
+  params: Pick<GetResultFieldTimestepContentParams, 'priority' | 'signal' | 'retryBudget'> = {},
 ): Promise<ResultFieldTimestepContentManifest> {
   const path = buildResultFieldTimestepContentPath(resultId, fieldName, timestep);
   const payload = await withVisualizationContentRetry(
-    () => apiRequest<unknown>(path, {
+    () => requestVisualizationManifest(path, {
       priority: params.priority,
       signal: params.signal,
     }),
     params.signal,
+    params.retryBudget ?? { used: params.priority === 'low' ? 2 : 0 },
   );
 
   return normalizeResultFieldTimestepContentManifest(payload, fieldName, timestep);
@@ -277,6 +287,7 @@ export async function getResultFieldTimestepContent(
   timestep: number,
   params: GetResultFieldTimestepContentParams = {},
 ): Promise<ResultFieldTimestepContentResponse> {
+  params = { ...params, retryBudget: params.retryBudget ?? { used: params.priority === 'low' ? 2 : 0 } };
   const contentPath = buildResultFieldTimestepContentPath(resultId, fieldName, timestep);
   const loaded = await loadChunkedVisualizationContent({
     loadManifest: () => getResultFieldTimestepContentManifest(
@@ -291,6 +302,7 @@ export async function getResultFieldTimestepContent(
     ),
     priority: params.priority,
     signal: params.signal,
+    retryBudget: params.retryBudget,
   });
 
   return {
