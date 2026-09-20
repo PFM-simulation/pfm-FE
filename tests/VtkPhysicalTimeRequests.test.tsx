@@ -1,10 +1,27 @@
+import { notifyAuthSessionChanged } from '@/lib/authSessionEvents';
+import { StrictMode, type ReactNode } from 'react';
 import { cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { getResultFieldTimestepContentManifest } from '@/lib/api/results';
 import { useVtkPhysicalTimeCatalog } from '@/components/simulation/viewer/useVtkPhysicalTimeCatalog';
 
 vi.mock('@/lib/api/results', () => ({ getResultFieldTimestepContentManifest: vi.fn() }));
-afterEach(() => { cleanup(); vi.resetAllMocks(); });
+afterEach(() => { cleanup(); notifyAuthSessionChanged(); vi.resetAllMocks(); });
+
+it('keeps a shared request alive across StrictMode effect reacquisition', async () => {
+  const request = vi.mocked(getResultFieldTimestepContentManifest);
+  let finish!: () => void;
+  request.mockImplementation(async (_r, _f, _step, options) => {
+    await new Promise<void>(resolve => { finish = resolve; });
+    expect(options?.signal?.aborted).toBe(false);
+    return { physicalTime: 1, physicalTimeUnit: 's' } as Awaited<ReturnType<typeof getResultFieldTimestepContentManifest>>;
+  });
+  const hook = renderHook(() => useVtkPhysicalTimeCatalog({ resultId: 'strict', fieldName: 'SI', timesteps: [160], enabled: true }),
+    { wrapper: ({ children }: { children: ReactNode }) => <StrictMode>{children}</StrictMode> });
+  finish();
+  await waitFor(() => expect(hook.result.current.status).toBe('ready'));
+  expect(request).toHaveBeenCalledTimes(1);
+});
 
 it('does not reload all manifests when an equivalent timestep array is rendered', async () => {
   const request = vi.mocked(getResultFieldTimestepContentManifest);

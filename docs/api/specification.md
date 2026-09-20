@@ -1151,3 +1151,8 @@ PREVIEW_NOT_FOUND만 정상 빈 상태로 변환하고 다른 오류는 공통 �
 ## 시각화 요청 조절과 다운로드 오류 처리 (2026-09-19)
 
 PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CSV snapshot 복구와 검증 한계는 [요청 조절 명세](../architecture/visualization-resilience.md)를 따른다. `lib/api/visualizationManifestRequests.ts`가 탭 단위 manifest 요청과 세션별 구독을 소유하고 기존 UI hook은 선택과 표시 상태를 소유한다.
+
+
+## 시각화 목록 대조 (2026-09-20)
+
+새 wire 필드는 추가하지 않는다. 초기/강제 field files 대조는 마지막 page까지 성공한 뒤 FE 내부 fingerprint를 생성한다. ID·이름·크기는 변경 근거이지만 시간 불변의 증거가 아니다. Result outputs의 시간/revision 부재 때문에 불명확한 갱신은 field 시간 재검증을 유지한다. 정책과 제한은 [구현 결과](../architecture/visualization-incremental-update-plan.md#구현-결과-2026-09-20)를 따른다.

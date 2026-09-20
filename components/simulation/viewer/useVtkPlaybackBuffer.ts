@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { useVtkRequestCache } from './VtkRequestCache';
 
-const VTK_PLAYBACK_PREFETCH_WORKERS = 8;
+const VTK_PLAYBACK_PREFETCH_WORKERS = 2;
 
 interface UseVtkPlaybackBufferParams {
   resultId: string;
@@ -59,8 +59,8 @@ export function useVtkPlaybackBuffer({
         try {
           await requestCache.getContent(resultId, fieldName, timestep, {
             includePieces: true,
-            priority: 'low',
-            cachePriority: 'window',
+            priority: 'auto',
+            cachePriority: 'demand',
             signal: controller.signal,
           });
           if (controller.signal.aborted) return;

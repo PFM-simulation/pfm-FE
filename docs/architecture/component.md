@@ -532,3 +532,10 @@ Workbench에서는 `VisualizationContextPanel`이 선택 Job ID로 그래프 진
 ## 시각화 요청 조절과 다운로드 오류 처리 (2026-09-19)
 
 PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CSV snapshot 복구와 검증 한계는 [요청 조절 명세](visualization-resilience.md)를 따른다. `lib/api/visualizationManifestRequests.ts`가 탭 단위 manifest 요청과 세션별 구독을 소유하고 기존 UI hook은 선택과 표시 상태를 소유한다.
+
+
+## 시각화 증분 갱신 적용 (2026-09-20)
+
+`useVtkTimestepCache`는 완성 목록만 적용한다. `useVtkPhysicalTimeCatalog`는 공유 store를 구독하며 `VtkTimestepTimeline`은 갱신 중 기존 축을 유지한다. `VtkResultViewer`의 현재 시간은 갱신 metadata를 반영한다. Supplemental field는 현재 frame demand만 조회한다.
+
+기존 전체 catalog 자동 캐싱·24개 선행 로딩 설명은 현재 기준 최대 4개 이웃 정책으로 대체한다. 24개 window는 보존 범위다. 상세 계약 한계와 검증은 [구현 결과](visualization-incremental-update-plan.md#구현-결과-2026-09-20)를 따른다.

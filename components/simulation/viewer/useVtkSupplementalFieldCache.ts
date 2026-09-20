@@ -101,7 +101,9 @@ export function useVtkSupplementalFieldCache({
 }: UseVtkSupplementalFieldCacheParams): UseVtkSupplementalFieldCacheResult {
   const requestCache = useVtkRequestCache();
   const normalizedFieldNames = useMemo(() => uniqueFieldNames(fieldNames), [fieldNames]);
-  const normalizedTimesteps = useMemo(() => uniqueSortedTimesteps(timesteps), [timesteps]);
+  // Supplemental fields are display demand; playback/analysis own their explicit ranges.
+  const normalizedTimesteps = useMemo(() => uniqueSortedTimesteps(timesteps)
+    .filter(timestep => timestep === currentTimestep), [timesteps, currentTimestep]);
   const [cache, setCache] = useState<Record<string, VtkSupplementalFieldCacheEntry>>({});
   const inFlightRequestsRef = useRef<Map<string, InFlightFieldRequest>>(new Map());
   const resourceVersionRef = useRef(0);
@@ -202,11 +204,13 @@ export function useVtkSupplementalFieldCache({
       inFlightRequestsRef.current.set(key, { controller, resourceVersion });
 
       void requestCache.getContent(resultId, fieldName, timestep, {
+        cachePriority: 'current',
+        priority: 'high',
         includePieces: true,
         signal: controller.signal,
       })
         .then(data => {
-          if (resourceVersion !== resourceVersionRef.current) return;
+          if (controller.signal.aborted || resourceVersion !== resourceVersionRef.current) return;
           setCache(previousCache => ({
             ...previousCache,
             [key]: { status: 'ready', identity, data },

@@ -20,6 +20,16 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('desktop single-result timelines', () => {
+  it('retains the existing physical range and current value while revalidating', () => {
+    render(<VtkTimestepTimeline {...labels} timesteps={[0, 160]} currentTimestep={160}
+      physicalTimeEntries={[{ timestep: 0, physicalTime: 0 }, { timestep: 160, physicalTime: 2 }]}
+      physicalTimeStatus="loading" />);
+    const slider = screen.getAllByRole('slider')[1];
+    expect(slider.getAttribute('aria-valuemax')).toBe('2');
+    expect(slider.getAttribute('aria-valuenow')).toBe('2');
+    expect(slider.hasAttribute('data-disabled')).toBe(false);
+    expect(slider.getAttribute('aria-valuetext')).toContain('0/1');
+  });
   it.each([[0, 0], [240, 3.5], [100000, 0.000002]])('pins both controls and their only marks right for timestep %s', (timestep, physicalTime) => {
     render(<VtkTimestepTimeline {...labels} timesteps={[timestep]} currentTimestep={timestep}
       physicalTimeEntries={[{ timestep, physicalTime }]} physicalTimeStatus="ready" />);
