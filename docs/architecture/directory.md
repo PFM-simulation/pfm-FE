@@ -394,3 +394,5 @@ PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CS
 - `components/simulation/viewer/downloads/vtkExportWorkerClient.ts`: Worker 초기화/계산 오류, 취소와 종료의 수명 관리. `vtkDataSources.ts`가 파일별 인스턴스를 소유한다.
 - `tests/VtkExportWorkerClient.test.tsx`: 초기화 실패와 계산 오류·취소·메시지 복제 실패 회귀.
 - `tests/browser/sidebar-download.cjs`: 실제 Worker의 CSV/JSON 및 묶음 ZIP 검증. `NEXT_EXPORT_WORKER`에 `.next/static/chunks/`의 export Worker 파일명을 주면 Next production 번들로도 같은 시험을 수행한다.
+
+- `components/simulation/viewer/downloads/vtkExportReadiness.ts`: 다운로드 설정 snapshot의 분석 입력·좌표/범위 준비 상태를 I/O 없이 검증하고 선택 불가 이유를 제공한다.

@@ -13,6 +13,8 @@ export interface DownloadSource {
   rangeKey?: string;
   label: string;
   description: string;
+  /** Frozen input readiness; omitted means selectable, not a guarantee that remote I/O succeeds. */
+  unavailableReason?: string;
   loadCatalog: (signal: AbortSignal) => Promise<DownloadCatalog>;
   download: (catalog: DownloadCatalog, range: DownloadRange, signal: AbortSignal, progress: (message: string) => void) => Promise<BinaryDownload>;
 }

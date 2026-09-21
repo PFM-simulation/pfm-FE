@@ -82,6 +82,8 @@ export function useSidebarDownload(ownerKey: string, getSources: () => DownloadS
     setError(''); setMessage(nextSources.length ? 'timestep 목록을 불러오는 중…' : '다운로드할 파일을 선택해 주세요.');
     setStatus(nextSources.length ? 'loading' : 'idle');
     try {
+      const unavailable = nextSources.find(source => source.unavailableReason);
+      if (unavailable) throw new Error(`${unavailable.label}: ${unavailable.unavailableReason}`);
       const nextGroups: DownloadRangeGroup[] = [];
       for (const source of nextSources) {
         const key = rangeKey(source);
@@ -110,14 +112,16 @@ export function useSidebarDownload(ownerKey: string, getSources: () => DownloadS
   const show = useCallback((preferred?: string) => {
     const next = getSourcesRef.current();
     ranges.current.clear(); setSources(next); setOpen(true);
-    const first = next.find(item => item.id === preferred) ?? next[0];
-    void load(first ? [first] : []);
+    const first = next.find(item => item.id === preferred) ?? next.find(item => !item.unavailableReason);
+    void load(first && !first.unavailableReason ? [first] : []);
+    if (first?.unavailableReason) setError(`${first.label}: ${first.unavailableReason}`);
   }, [load]);
 
   const groups = rangeGroups.map(group => ({ ...group, selectedCount: group.from !== null && group.to !== null
     ? group.catalog.timesteps.filter(step => step >= group.from! && step <= group.to!).length : 0 }));
   const busy = status === 'loading' || status === 'downloading';
-  const canDownload = !busy && selectedIds.length > 0 && groups.length > 0 && groups.every(group => group.selectedCount > 0);
+  const canDownload = !busy && selectedIds.length > 0 && groups.length > 0
+    && selection.current.every(source => !source.unavailableReason) && groups.every(group => group.selectedCount > 0);
 
   const download = async (): Promise<void> => {
     if (!canDownload || active.current) return;
@@ -157,7 +161,8 @@ export function useSidebarDownload(ownerKey: string, getSources: () => DownloadS
     setError(''); setMessage(''); setStatus('ready');
   };
 
-  const allSelected = sources.length > 0 && selectedIds.length === sources.length;
+  const availableSources = sources.filter(source => !source.unavailableReason);
+  const allSelected = availableSources.length > 0 && availableSources.every(source => selectedIds.includes(source.id));
   const selectedSources = sources.filter(source => selectedIds.includes(source.id));
   return { open, show, sources, selectedIds, allSelected, rangeGroups: groups, status, message, error, busy, canDownload,
     selectionLabel: selectedSources.length === 1 ? selectedSources[0].label : selectedSources.length ? `${selectedSources.length}개 파일 선택됨` : '파일을 선택해 주세요',
@@ -167,13 +172,13 @@ export function useSidebarDownload(ownerKey: string, getSources: () => DownloadS
     toggleSource: id => {
       if (status === 'downloading') return;
       const next = sources.find(item => item.id === id);
-      if (!next) return;
+      if (!next || next.unavailableReason) return;
       const ids = new Set(selection.current.map(item => item.id));
       if (ids.has(id)) ids.delete(id); else ids.add(id);
       void load(sources.filter(item => ids.has(item.id)));
     },
     toggleAll: () => {
-      if (status !== 'downloading') void load(selection.current.length === sources.length ? [] : sources);
+      if (status !== 'downloading') void load(allSelected ? [] : availableSources);
     },
     reload: () => { if (!busy) void load(selection.current, selection.current.map(rangeKey)); },
   };

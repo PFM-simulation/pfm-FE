@@ -148,7 +148,7 @@ describe('download workflow', () => {
   });
 });
 
-const settings = (): VtkDownloadSettings => ({ jobId: 'job', resultId: 'result', field: 'TEMP', primaryField: 'TEMP', customField: null, supplementalFields: [], maxPoints: 200000, instances: [], probeCoordinate: null,
+const settings = (): VtkDownloadSettings => ({ jobId: 'job', resultId: 'result', field: 'TEMP', primaryField: 'TEMP', availableFields: ['TEMP'], customField: null, supplementalFields: [], maxPoints: 200000, instances: [], probeCoordinate: null,
   profile: { start: [0, 0, 0], end: [2, 0, 2], resolution: 4, pattern: 'sample-uniformly' }, roi: { iMin: 0, iMax: 2, jMin: 0, jMax: 0, kMin: 0, kMax: 1 }, histogram: { bins: 4, range: [0, 4] }, massThreshold: 1, display: {} });
 describe('range computation and file completeness', () => {
   it('uses physical Probe coordinates for every timestep, retaining sampled metadata', () => {

@@ -4,6 +4,7 @@ import { buildCustomFieldPointCloud } from '../vtkCustomField';
 import { analysisToolRegistry, createDefaultAnalysisConfig } from '../analysis/analysisRegistry';
 import { DOWNLOAD_MAX_BYTES, downloadSizeError } from '@/lib/api/downloadTransport';
 import { selectDownloadTimesteps, type DownloadSource } from './downloadTypes';
+import { getVtkExportUnavailableReason } from './vtkExportReadiness';
 import type { VtkDownloadSettings, VtkExportRequest, VtkDataExportKind } from './vtkDownloadTypes';
 import { VTK_RANGE_CSV_HEADER } from './vtkExportSerialize';
 import { ZipStore } from './zipStore';
@@ -49,6 +50,7 @@ export function createVtkDataSources(cache: VtkRequestCache, settings: VtkDownlo
   const sources: DownloadSource[] = entries.flatMap(entry => (entry.kind === 'display' ? ['json'] as const : ['csv', 'json'] as const).map(format => ({
     rangeKey: `vtk:${frozen.resultId}:${frozen.primaryField}`,
     id: `${entry.id}:${format}`, label: `${entry.label} · ${format.toUpperCase()}`,
+    unavailableReason: getVtkExportUnavailableReason({ settings: frozen, kind: entry.kind, instanceId: entry.instanceId }),
     description: format === 'csv'
       ? '선택 범위를 다시 계산합니다. 표와 형상 배열을 series·path·value 열로 보존하며, 표시용 샘플과 원본 개수를 함께 기록합니다.'
       : '선택 범위를 다시 계산하여 설정·값·좌표·형상·정확도 정보를 저장합니다. 화면의 timestep과 분석 설정은 유지됩니다.',
@@ -58,8 +60,10 @@ export function createVtkDataSources(cache: VtkRequestCache, settings: VtkDownlo
       return { timesteps: [...catalog.timesteps], label: 'VTK output label' };
     },
     async download(catalog, range, signal, progress) {
-      const timesteps = selectDownloadTimesteps(catalog.timesteps, range);
       const request: VtkExportRequest = { settings: frozen, kind: entry.kind, instanceId: entry.instanceId };
+      const unavailableReason = getVtkExportUnavailableReason(request);
+      if (unavailableReason) throw new Error(unavailableReason);
+      const timesteps = selectDownloadTimesteps(catalog.timesteps, range);
       const metadata = { resultId: frozen.resultId, jobId: frozen.jobId, kind: entry.kind, instanceId: entry.instanceId ?? null, field: frozen.field, timesteps, settings: frozen };
       const prefix = format === 'json' ? `${JSON.stringify(metadata).slice(0, -1)},"frames":[` : VTK_RANGE_CSV_HEADER;
       const parts: Blob[] = [new Blob([prefix])];

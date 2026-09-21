@@ -18,8 +18,10 @@ const cache = new VtkRequestCache(undefined, undefined, {
     return { field, timestep, physical_time: timestep / 1000, filename: 'TEMP.vtr', content, content_encoding: 'utf-8', media_type: 'application/xml', size_bytes: content.length, piece_files: [], total_piece_files: 0 };
   },
 });
-const settings: VtkDownloadSettings = { jobId: 'job-1', resultId: 'result', field: 'TEMP', primaryField: 'TEMP', customField: null, supplementalFields: [], maxPoints: 200000,
-  instances: [{ id: 'probe-1', type: 'probe', field: 'TEMP', enabled: true, visible: true, collapsed: false, source: { kind: 'original' }, config: { ...createDefaultAnalysisConfig(null, 'TEMP'), coordinate: [1, 0, 1] } }], probeCoordinate: null,
+const settings: VtkDownloadSettings = { jobId: 'job-1', resultId: 'result', field: 'TEMP', primaryField: 'TEMP', availableFields: ['TEMP'], customField: null, supplementalFields: [], maxPoints: 200000,
+  instances: [{ id: 'probe-1', type: 'probe', field: 'TEMP', enabled: true, visible: true, collapsed: false, source: { kind: 'original' }, config: { ...createDefaultAnalysisConfig(null, 'TEMP'), coordinate: [1, 0, 1] } },
+    ...['', 'TEMP'].map((field, index) => ({ id: index ? 'statistics-ready' : 'statistics-unready', type: 'statistics' as const, field, enabled: false, visible: false, collapsed: true, source: { kind: 'original' as const }, config: createDefaultAnalysisConfig(null, field) })),
+  ], probeCoordinate: null,
   profile: { start: null, end: null, resolution: 10, pattern: 'sample-uniformly' }, roi: null, histogram: { bins: 4, range: null }, massThreshold: 1, display: {},
   capture: { width: 320, height: 240, camera: { position: [1, -10, 1], focalPoint: [1, 0, 1], viewUp: [0, 0, 1], parallelProjection: true, parallelScale: 2, viewAngle: 30 }, colorMap: getColorMapTemplate(DEFAULT_VTK_COLOR_MAP_ID), scalarRange: null, renderMode: 'points' },
 };
