@@ -41,7 +41,7 @@
 .paper { display: grid; flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 14px; }
 .thumbnailFrame { display: grid; place-items: center; min-height: 0; container-type: size; }
 /* Reduce the former 96% width by 20%; fit the remaining height without distorting the portrait. */
-.thumbnail { display: block; width: min(76.8cqw, 62.5cqh); height: auto; aspect-ratio: 1 / 1.6; overflow: hidden; border: 1px solid #e0e5ed; border-radius: 5px; background: #f8f9fb; transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease; }
+.thumbnail { display: block; width: min(76.8cqw, 62.5cqh); height: auto; aspect-ratio: 1 / 1.6; overflow: hidden; border: 1px solid #e0e5ed; border-radius: 5px; background: #f8f9fb; }
 .thumbnailImage { width: 100%; height: 100%; object-fit: contain; }
 .thumbnailHint { margin: 8px 0 0; color: #526178; font-size: 12px; line-height: 1.5; }
 .paperDetails { min-width: 0; }
@@ -55,18 +55,6 @@
 .indicators span { width: 5px; height: 5px; border-radius: 50%; background: #c6d0de; }
 .indicators span[data-active='true'] { width: 7px; height: 7px; background: #255796; }
 .thumbnail:focus-visible { outline: 2px solid #24538a; outline-offset: 2px; }
-
-@media (hover: hover) and (pointer: fine) {
-  .thumbnail:hover {
-    transform: translateY(-2px) scale(1.025);
-    border-color: #c9d4e2;
-    box-shadow: 0 10px 24px rgb(15 35 65 / 16%), 0 2px 6px rgb(15 35 65 / 8%);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .thumbnail { transition: none; }
-}
 
 .desktop .header { padding: 8px 18px 8px 24px; gap: 12px; }
 .desktop .heading h2 { font-size: 18px; }
