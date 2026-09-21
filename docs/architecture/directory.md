@@ -414,3 +414,10 @@ PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CS
 - `lib/downloads/chunks.ts`: 최대 64 KiB UTF-8 인코딩과 취소 가능한 청크 쓰기.
 - `components/simulation/viewer/downloads/streamingZip.ts`: ZIP32 STORE data descriptor를 사용한 순차 ZIP writer. 파일 본문 대신 중앙 디렉터리 metadata만 보관한다.
 - `tests/StreamingDownload.test.tsx`, `tests/browser/streaming-download.cjs`: 스트림 바이트·취소·역압·ZIP 무결성 및 실제 Worker/브라우저 파일 쓰기 fixture 검증.
+
+## 선택 출력 조기 로딩 관련 파일 (2026-09-21)
+
+- `components/pages/simulation/simulation2/useDirectVisualizationPreparation.ts`: 준비 lifecycle, 조기 field 게시와 재조회 오류 시 활성 pane 보존.
+- `tests/DirectVisualizationPreparation.test.tsx`, `tests/VisualizationRefreshRetention.test.tsx`: fields/detail 및 jobs/results 실패, 탭 진입·selection 격리 검증.
+- `tests/fixtures/VisualizationEarlyLoadSurface.tsx`, `tests/browser/visualization-early-load.cjs`: 실제 VTK/WebGL와 production API adapter를 사용하는 로컬 지연/실패 fixture.
+- `docs/architecture/visualization-early-load.md`, `docs/architecture/visualization-early-load-measurements.json`: 구현 경계, 요청/렌더 시점·횟수, 백엔드 미해결 의존성.

@@ -630,3 +630,7 @@ PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CS
 시간 store는 인증 epoch·Result·field로 분리하며 비활성 store 8개를 보존한다. field generation과 pending 재검증 pass로 늦은 응답을 제어한다. 자동 content 시도 이력은 XML 캐시 eviction과 분리한다. 권한 오류는 새 인증 epoch까지 모든 자동 field를 중지한다.
 
 기존 전체 catalog 자동 캐싱·24개 선행 로딩 설명은 현재 기준 최대 4개 이웃 정책으로 대체한다. 24개 window는 보존 범위다. 상세 계약 한계와 검증은 [구현 결과](visualization-incremental-update-plan.md#구현-결과-2026-09-20)를 따른다.
+
+## 부분 timestep 발견과 준비 오류 (2026-09-21)
+
+`catalogReady=false`에서도 확인된 초기 timestep 또는 files page에서 발견된 실제 label의 current content는 `loading→ready`로 전이할 수 있다. Count만으로 label을 합성하지 않는다. 부분 발견은 완성 catalog 삭제 판정이나 시간축/background pass를 활성화하지 않는다. 후속 page 실패는 metadataError를 표시하고 선택·ready content를 유지한다. Fields/detail 준비가 failed여도 이미 확인된 field가 있으면 visualizationStatus는 active로 남는다. 같은 Result의 재확인은 pane별 timestep·field·파생 선택을 초기화하지 않는다. Jobs/results 실패도 기존 성공 snapshot과 결과 가용성을 보존하며 다른 Simulation에는 전달하지 않는다. [상세와 검증](visualization-early-load.md).

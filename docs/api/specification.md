@@ -813,8 +813,10 @@ Result HTTP API와 browser vtk.js를 사용한다. 전체 upstream field/status/
   존재한다는 뜻일 수 있으므로 실행 종료 판단에는 canonical Job status 또는
   `summary.jobStatus`를 사용한다.
 - 선택 field의 `GET .../timesteps`는 `{ total_timesteps }` 개수만 반환한다. 실제 불연속
-  timestep label은 `GET .../files`의 `items[].timestep`을 page 끝까지 읽어 수집하며
-  `0..total_timesteps-1`로 합성하지 않는다.
+  timestep label은 `GET .../files`의 `items[].timestep`에서 수집하며 `0..total_timesteps-1`로 합성하지 않는다.
+  확인된 초기 timestep이나 첫 page의 실제 label로 전체 catalog 완료 전에 content를 요청한다.
+  전체 목록 확정과 삭제 판정은 별도로 완료한다. 현재 files API의 첫 page도 서버 내부 Lab 전체 순회 후
+  반환되므로 서버 비용이 제거된 것은 아니다. [측정과 잔여 계약](../architecture/visualization-early-load.md).
 - 선택 label의 `GET .../timesteps/{timestep}/content` manifest를 읽고, 정확히 64자
   lowercase SHA-256인 `content_version`, 64 KiB 이상 `chunk_size_bytes`, 최대 16,384개
   `files`를 검증한 뒤 같은 version으로 1-based chunk를 요청한다. Chunk의 content type, byte range,

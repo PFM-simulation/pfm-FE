@@ -53,7 +53,11 @@ export function useResultTabResultSync({
   }, [identityKey, refreshResults, simulationId]);
 
   return !!identityKey
-    && requirement?.identityKey === identityKey
     && resultsSnapshot?.simulationId === simulationId
-    && resultsSnapshot.requestSeq >= requirement.minimumRequestSeq;
+    // A known Result is usable while the entry refresh is pending or failed.
+    // Discovery without a snapshot still waits for an authoritative response.
+    && (resultsSnapshot.items.length > 0 || (
+      requirement?.identityKey === identityKey
+      && resultsSnapshot.requestSeq >= requirement.minimumRequestSeq
+    ));
 }

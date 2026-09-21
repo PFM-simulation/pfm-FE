@@ -1,8 +1,13 @@
 import { listResultFields, type ResultDetail, type ResultSummary } from '@/lib/api/results';
 
 /** Failed runs may have a stale summary; use the live catalog without changing their status. */
-export async function resolveResultVisualizationFields(result: ResultDetail): Promise<string[]> {
+export async function resolveResultVisualizationFields(
+  result: ResultDetail,
+  onAvailable?: (fields: string[]) => void,
+): Promise<string[]> {
   const summaryFields = getResultVisualizationFields(result);
+  // Confirmed summary fields remain usable during live reconciliation, including failed runs.
+  if (summaryFields.length > 0) onAvailable?.(summaryFields);
   if (result.status !== 'failed' && summaryFields.length > 0) return summaryFields;
 
   const catalog = await listResultFields(result.resultId);
