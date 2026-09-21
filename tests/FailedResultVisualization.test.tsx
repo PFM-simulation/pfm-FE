@@ -47,6 +47,16 @@ function renderAdmin(fields: string[]): void {
 }
 
 describe('failed result visualization', () => {
+  it('publishes known fields before live fields finish, and leaves them usable after failure', async () => {
+    let fail!: (error: Error) => void;
+    vi.mocked(listResultFields).mockImplementation(() => new Promise((_resolve, reject) => { fail = reject; }));
+    const publish = vi.fn();
+    const pending = resolveResultVisualizationFields(detail(['SI']), publish);
+    expect(publish).toHaveBeenCalledWith(['SI']);
+    fail(new Error('fields unavailable'));
+    await expect(pending).rejects.toThrow('fields unavailable');
+    expect(publish).toHaveBeenCalledTimes(1);
+  });
   it('loads the authoritative catalog when failed result detail has no field summary', async () => {
     vi.mocked(listResultFields).mockResolvedValue({
       resultId: failed.resultId, fields: ['phase'], items: [], totalFiles: 1,

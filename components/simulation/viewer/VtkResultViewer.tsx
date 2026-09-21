@@ -3015,7 +3015,6 @@ export function VtkResultViewer({
   useEffect(() => {
     if (
       requestedTimestep === null
-      || cache.metadataPending
       || requestedTimestep === cache.currentTimestep
       || !timesteps.includes(requestedTimestep)
     ) return;
@@ -3023,7 +3022,6 @@ export function VtkResultViewer({
     setCurrentTimestep(requestedTimestep);
   }, [
     cache.currentTimestep,
-    cache.metadataPending,
     requestedTimestep,
     setCurrentTimestep,
     timesteps,

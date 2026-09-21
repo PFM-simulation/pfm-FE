@@ -496,7 +496,6 @@ export function useVtkTimestepCache({
     }
     const applyMetadataCatalog = (
       response: ResultFieldTimestepCatalog,
-      isComplete: boolean,
     ) => {
       if (!canApplyRequest()) return;
 
@@ -524,20 +523,9 @@ export function useVtkTimestepCache({
 
       const nextTotalTimesteps = normalizeTotalTimesteps(response.total_timesteps);
       const receivedTimesteps = uniqueSortedTimesteps(response.timesteps);
-      const preferredTimestep = preferredTimestepAfterFieldChangeRef.current
-        ?? currentTimestepRef.current;
-      // A files page is only a partial view of the real timestep catalog. Do
-      // not promote its first label to the active frame: page ordering may put
-      // timestep 1 (or a much later label) ahead of timestep 0. Keeping the
-      // selection null leaves the Ground Plane in a pre-timestep state until
-      // the complete, sorted catalog can select its actual first label.
-      const nextCurrentTimestep = preferredTimestep !== null
-        ? isComplete
-          ? pickAvailableTimestep(receivedTimesteps, preferredTimestep)
-          : preferredTimestep
-        : isComplete
-          ? pickAvailableTimestep(receivedTimesteps, null)
-          : null;
+      const preferredTimestep = currentTimestepRef.current
+        ?? preferredTimestepAfterFieldChangeRef.current;
+      const nextCurrentTimestep = pickAvailableTimestep(receivedTimesteps, preferredTimestep);
       const nextTimesteps = (
         nextCurrentTimestep !== null && !receivedTimesteps.includes(nextCurrentTimestep)
       )
@@ -552,7 +540,7 @@ export function useVtkTimestepCache({
       setTotalTimesteps(nextTotalTimesteps);
       setFirstTimestep(nextTimesteps.length > 0 ? nextTimesteps[0] : null);
       setLastTimestep(nextTimesteps.length > 0 ? nextTimesteps[nextTimesteps.length - 1] : null);
-      if (isComplete) preferredTimestepAfterFieldChangeRef.current = null;
+      preferredTimestepAfterFieldChangeRef.current = null;
       currentTimestepRef.current = nextCurrentTimestep;
       setBufferPrefetchTimestep(null);
       setCurrentTimestepState(nextCurrentTimestep);
@@ -566,10 +554,23 @@ export function useVtkTimestepCache({
         shouldRefreshAfterInFlight: options.refreshAfterInFlight === true
           ? isCurrentResource
           : undefined,
-        // Partial pages cannot replace the last committed catalog.
+        onProgress: partial => {
+          if (!canApplyRequest()) return;
+          const scope = JSON.stringify([authEpoch, resultId, fieldName]);
+          // Discovery can start the first frame, but cannot commit a catalog,
+          // prune old entries, or infer deletion from a refresh page.
+          if (committedCatalogRef.current?.scope === scope) return;
+          const labels = uniqueSortedTimesteps(partial.timesteps);
+          if (labels.length === 0) return;
+          const selected = currentTimestepRef.current ?? labels[0];
+          currentTimestepRef.current = selected;
+          setCurrentTimestepState(selected);
+          setTimesteps(previous => uniqueSortedTimesteps([...previous, ...labels, selected]));
+          setTotalTimesteps(normalizeTotalTimesteps(partial.total_timesteps));
+        },
       });
       if (!canApplyRequest()) return;
-      applyMetadataCatalog(response, true);
+      applyMetadataCatalog(response);
     } catch (error) {
       if (!canApplyRequest()) return;
       if (error instanceof Error && error.name === 'AbortError') return;

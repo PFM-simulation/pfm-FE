@@ -320,3 +320,7 @@ PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CS
 시간 metadata와 이벤트 병합, 자동 다운로드 정책은 각각 `physicalTimeCatalogStore.ts`, `resultOutputUpdateCoordinator.ts`, `vtkBackgroundLoadPolicy.ts`가 소유한다. UI에는 transport/재시도 규칙을 두지 않는다.
 
 기존 전체 catalog 자동 캐싱·24개 선행 로딩 설명은 현재 기준 최대 4개 이웃 정책으로 대체한다. 24개 window는 보존 범위다. 상세 계약 한계와 검증은 [구현 결과](visualization-incremental-update-plan.md#구현-결과-2026-09-20)를 따른다.
+
+## 선택 출력의 catalog 독립 로딩 (2026-09-21)
+
+PC·모바일 공통 `useDirectVisualizationPreparation`이 확인된 field를 조기에 게시하고, `useVtkTimestepCache`가 확인된 초기 선택 또는 첫 files page의 실제 label로 전체 catalog 완료 전에 demand를 시작한다. 부분 discovery와 committed catalog를 구별하며 jobs/results/fields 갱신 실패는 기존 선택과 화면을 지우지 않는다. [동작·측정·백엔드 의존성](visualization-early-load.md).

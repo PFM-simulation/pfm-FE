@@ -90,7 +90,6 @@ import {
 } from '@/components/simulation/viewer/visualizationSplitLayout';
 import {
   getLatestVisualizationResultsByJobId,
-  resolveResultVisualizationFields,
   pickLatestVisualizationCandidateResult,
 } from '@/components/simulation/viewer/visualizationFields';
 import { readVtkGridConfiguration } from '@/components/simulation/viewer/vtkGridPlaceholder';
@@ -249,6 +248,8 @@ import {
   toWorkflowErrorDetails,
 } from './simulation2/workflowHelpers';
 
+import { useDirectVisualizationPreparation, type OpenVisualizationOptions } from './simulation2/useDirectVisualizationPreparation';
+
 const AMBIGUOUS_CREATE_HTTP_STATUSES = new Set([408, 502, 504]);
 const UNCERTAIN_JOB_RECONCILIATION_MAX_ATTEMPTS = 8;
 const UNCERTAIN_JOB_RECONCILIATION_MAX_DELAY_MS = 30000;
@@ -282,11 +283,6 @@ interface VisualizationPaneDerivedSource {
   field: string;
   resultId: string;
   timestep: number;
-}
-
-interface OpenVisualizationOptions {
-  activateVisualizationView?: boolean;
-  selectOwningJob?: boolean;
 }
 
 interface VisualizationPaneDohyenOperation {
@@ -415,11 +411,6 @@ function markChatRequestPending(
     errorDetails: null,
     ...(shouldResetEvents ? { events: [] } : {}),
   };
-}
-
-function pickDefaultVisualizationField(fields: string[], preferredField?: string | null): string | null {
-  if (preferredField && fields.includes(preferredField)) return preferredField;
-  return fields.find(field => field === 'phase') ?? fields[0] ?? null;
 }
 
 function getStopJobButtonTitle(status: JobStatus | null, translate: (key: string) => string) {
@@ -1572,8 +1563,7 @@ export function Simulation2Page({
           && (!expectedJobId || prev.jobId === expectedJobId)
           ? {
               ...prev,
-              visualizableResultId: null,
-              visualizationAvailability: 'checking',
+              visualizationAvailability: prev.visualizableResultId ? 'available' : 'checking',
             }
           : prev);
       }
@@ -1588,8 +1578,7 @@ export function Simulation2Page({
           && (!expectedJobId || prev.jobId === expectedJobId)
           ? {
               ...prev,
-              visualizableResultId: null,
-              visualizationAvailability: 'error',
+              visualizationAvailability: prev.visualizableResultId ? 'available' : 'error',
             }
           : prev);
         return {
@@ -1707,8 +1696,7 @@ export function Simulation2Page({
       )
       ? {
           ...prev,
-          visualizableResultId: null,
-          visualizationAvailability: 'error',
+          visualizationAvailability: prev.visualizableResultId ? 'available' : 'error',
         }
       : prev);
   }, [jobResults.resultsError, workflow.simulationId]);
@@ -2974,7 +2962,8 @@ export function Simulation2Page({
         visualizationResultId: result.resultId,
         visualizableResultId: result.resultId,
         visualizationAvailability: 'available',
-        visualizationStatus: null,
+        visualizationStatus: prev.visualizationResultId === result.resultId
+          ? prev.visualizationStatus : null,
         error: null,
         errorDetails: null,
       }));
@@ -3480,121 +3469,13 @@ export function Simulation2Page({
   }, [cancelJobById]);
 
   // ---------- Load Result metadata and open the direct VTK renderer ----------
-  const openDirectVisualization = useCallback(async (
-    resultId: string,
-    preferredField: string | null = null,
-    knownDetail: ResultDetail | null = null,
-    options: OpenVisualizationOptions = {},
-  ): Promise<ResultDetail | null> => {
-    const requestGeneration = visualizationDetailRequestGenerationRef.current + 1;
-    visualizationDetailRequestGenerationRef.current = requestGeneration;
-    const requestIdentity = {
-      chatSessionId: sidebarWorkflowIdentityRef.current.chatSessionId,
-      simulationId: sidebarWorkflowIdentityRef.current.simulationId,
-    };
-    const isCurrentRequest = () => (
-      visualizationDetailRequestGenerationRef.current === requestGeneration
-      && sidebarWorkflowIdentityRef.current.chatSessionId === requestIdentity.chatSessionId
-      && sidebarWorkflowIdentityRef.current.simulationId === requestIdentity.simulationId
-    );
-    const startedAt = Date.now();
-    setVisualizationPreparationState({
-      phase: 'loading',
-      resultId,
-      startedAt,
-      lastCheckedAt: null,
-      lastError: null,
-    });
-    setWorkflow(prev => ({ ...prev, stage: 'visualizing', currentStep: statusLabels.visualizing }));
-    const emptyTimesteps = [null, null, null, null];
-    visualizationPaneTimestepsRef.current = emptyTimesteps;
-    setVisualizationPaneTimesteps(emptyTimesteps);
-    clearVisualizationPaneDerivedState();
-    try {
-      const resultDetail = knownDetail?.resultId === resultId
-        ? knownDetail
-        : await loadResultDetail(resultId);
-      if (!isCurrentRequest()) return null;
-
-      const fieldCandidates = await resolveResultVisualizationFields(resultDetail);
-      if (!isCurrentRequest()) return null;
-      const field = pickDefaultVisualizationField(fieldCandidates, preferredField);
-      if (!field) {
-        setVisualizationPreparationState({
-          phase: 'failed',
-          resultId,
-          startedAt,
-          lastCheckedAt: Date.now(),
-          lastError: t('simulation2.status.noVisualizableFields'),
-        });
-        setSelectedResultField(null);
-        setVisualizationPaneFields([null, null, null, null]);
-        setWorkflow(prev => ({
-          ...prev,
-          stage: 'completed',
-          visualizationResultId: null,
-          visualizationAvailability: 'unavailable',
-          visualizationStatus: null,
-          fieldsAvailable: [],
-          error: t('simulation2.status.noVisualizableFields'),
-          errorDetails: null,
-          currentStep: t('simulation2.status.noVisualizableFields'),
-        }));
-        return null;
-      }
-
-      setSelectedResultField(field);
-      setVisualizationPaneFields([field, field, field, field]);
-      setWorkflow(prev => ({
-        ...prev,
-        visualizationResultId: resultId,
-        visualizableResultId: resultId,
-        visualizationAvailability: 'available',
-        visualizationStatus: 'active',
-        fieldsAvailable: fieldCandidates,
-        stage: 'ready',
-        currentStep: statusLabels.ready,
-        error: null,
-        errorDetails: null,
-      }));
-      setVisualizationPreparationState({
-        phase: 'ready',
-        resultId,
-        startedAt,
-        lastCheckedAt: Date.now(),
-        lastError: null,
-      });
-      if (options.activateVisualizationView !== false) {
-        setWorkbenchTab('results');
-      }
-      return resultDetail;
-    } catch (err: unknown) {
-      if (!isCurrentRequest()) return null;
-      const normalized = normalizeApiError(err);
-      setVisualizationPreparationState({
-        phase: 'failed',
-        resultId,
-        startedAt,
-        lastCheckedAt: Date.now(),
-        lastError: normalized.userMessage,
-      });
-      setWorkflow(prev => ({
-        ...prev,
-        stage: 'completed',
-        visualizationResultId: null,
-        visualizationStatus: null,
-        error: `시각화 준비 실패: ${normalized.message}`,
-        errorDetails: toWorkflowErrorDetails(err),
-        currentStep: normalized.userTitle,
-      }));
-      return null;
-    }
-  }, [
-    clearVisualizationPaneDerivedState,
-    loadResultDetail,
-    statusLabels,
-    t,
-  ]);
+  const openDirectVisualization = useDirectVisualizationPreparation({
+    workflow, selectedResultField, visualizationDetailRequestGenerationRef,
+    sidebarWorkflowIdentityRef, visualizationPaneTimestepsRef, setWorkflow,
+    setVisualizationPreparationState, setVisualizationPaneTimesteps, setSelectedResultField,
+    setVisualizationPaneFields, clearVisualizationPaneDerivedState, loadResultDetail,
+    setWorkbenchTab, statusLabels: { visualizing: statusLabels.visualizing, ready: statusLabels.ready }, t,
+  });
 
 
   // ---------- Mirror startJobMonitoring / direct visualization into refs ----------

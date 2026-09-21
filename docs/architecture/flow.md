@@ -762,3 +762,7 @@ PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CS
 ## 실패 실험의 부분 출력 (2026-09-20)
 
 Desktop/Mobile 공통으로 실패 Result도 선택 후보에 유지한다. `resolveResultVisualizationFields`는 실패 Result의 summary.fields가 비어 있지 않더라도 실제 API fields를 조회한다. 실패 직전에 기록된 출력이 DB 요약에 없거나 삭제된 field가 남은 경우에도 live catalog가 우선한다. 다른 Job이나 이전 성공 결과로 대체하지 않으며 Job/Result status와 error는 그대로 유지한다. field/files/manifest 오류는 빈 출력으로 숨기지 않는다. 계획 timestep이 아닌 실제 files label만 탐색하고 실패·불완전 프레임의 오류와 앞선 정상 프레임 접근을 분리한다.
+
+## 전체 catalog 완료 전 선택 출력 로딩 (2026-09-21)
+
+확인된 Result snapshot → field 조기 게시 → 알려진 timestep demand 또는 첫 files 응답의 실제 label 선택 → manifest/chunk → VTK render 순으로 진행한다. 전체 files 순회는 별도로 완료하고, 더 이른 label 발견만으로 현재 선택을 바꾸지 않는다. Jobs/results/fields 갱신 오류와 후속 files page 오류는 기존 선택·화면을 보존한다. Failed Result도 접근하며 삭제/빈 결과는 성공 응답으로 확인한다. PC·모바일 공통 적용이며 [첫 요청·첫 렌더 측정 및 백엔드 잔여 작업](visualization-early-load.md)을 따른다. 이 절은 초기 선택을 전체 catalog 완료까지 미루던 이전 흐름을 대체한다.

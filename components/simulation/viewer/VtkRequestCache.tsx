@@ -277,6 +277,8 @@ export class VtkRequestCache {
 
     const existingRequest = this.metadataRequests.get(key);
     if (existingRequest) {
+      const discovered = this.partialMetadataCache.get(key);
+      if (discovered) options.onProgress?.(discovered);
       if (options.refreshAfterInFlight === true || (options.forceLabelRefresh === true && !this.forcedMetadataRequests.has(key))) {
         return existingRequest
           .then(

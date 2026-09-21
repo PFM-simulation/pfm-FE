@@ -1,0 +1,63 @@
+{
+  "measuredAt": "2026-09-21T14:54:53.930Z",
+  "environment": "Headless Chrome, local HTTP fixtures, actual VTK/WebGL render; no live Lab measurement",
+  "clock": "ms from fixture mount before createRoot; 250 ms artificial files-page-1 delay; count released after render in known case; page 2 fails after render",
+  "scenarios": [
+    {
+      "viewport": "1366x768",
+      "knownTimestep": true,
+      "firstFilesMs": 678,
+      "firstManifestMs": 309,
+      "firstRenderMs": 636,
+      "filesRequests": 2,
+      "manifestRequests": 1,
+      "chunkRequests": 1,
+      "renderCallbacks": 1,
+      "filesRequestsAtFirstRender": 0,
+      "catalogCompleteAtFirstRender": false,
+      "retainedAfterPageFailure": true
+    },
+    {
+      "viewport": "1366x768",
+      "knownTimestep": false,
+      "firstFilesMs": 217,
+      "firstManifestMs": 495,
+      "firstRenderMs": 546,
+      "filesRequests": 2,
+      "manifestRequests": 1,
+      "chunkRequests": 1,
+      "renderCallbacks": 1,
+      "filesRequestsAtFirstRender": 2,
+      "catalogCompleteAtFirstRender": false,
+      "retainedAfterPageFailure": true
+    },
+    {
+      "viewport": "390x844",
+      "knownTimestep": true,
+      "firstFilesMs": 271,
+      "firstManifestMs": 184,
+      "firstRenderMs": 230,
+      "filesRequests": 2,
+      "manifestRequests": 1,
+      "chunkRequests": 1,
+      "renderCallbacks": 1,
+      "filesRequestsAtFirstRender": 0,
+      "catalogCompleteAtFirstRender": false,
+      "retainedAfterPageFailure": true
+    },
+    {
+      "viewport": "390x844",
+      "knownTimestep": false,
+      "firstFilesMs": 187,
+      "firstManifestMs": 467,
+      "firstRenderMs": 523,
+      "filesRequests": 2,
+      "manifestRequests": 1,
+      "chunkRequests": 1,
+      "renderCallbacks": 1,
+      "filesRequestsAtFirstRender": 2,
+      "catalogCompleteAtFirstRender": false,
+      "retainedAfterPageFailure": true
+    }
+  ]
+}
