@@ -23,6 +23,88 @@ function fixture(labels: number[]) {
   return { source, wrapper };
 }
 
+it('loads a confirmed selection while count and files discovery are unresolved', async () => {
+  const { source, wrapper } = fixture([160, 320]);
+  let finish!: (value: { total_timesteps: number }) => void;
+  vi.mocked(source.listTimesteps).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  const hook = renderHook(() => useVtkTimestepCache({ resultId: 'r', fieldName: 'SI', initialTimestep: 320, currentOnly: true }), { wrapper });
+  await waitFor(() => expect(hook.result.current.currentContent?.timestep).toBe(320));
+  expect(hook.result.current.catalogReady).toBe(false);
+  expect(source.listTimestepLabels).not.toHaveBeenCalled();
+  expect(source.getContent).toHaveBeenCalledTimes(1);
+  await act(async () => finish({ total_timesteps: 2 }));
+  await waitFor(() => expect(hook.result.current.catalogReady).toBe(true));
+  expect(source.getContent).toHaveBeenCalledTimes(1);
+});
+
+it('starts at a returned sparse label before completion and keeps it when an earlier label arrives', async () => {
+  const { source, wrapper } = fixture([0, 160, 320]);
+  let page!: (labels: number[]) => void;
+  let finish!: (labels: number[]) => void;
+  vi.mocked(source.listTimestepLabels).mockImplementation((_r, _f, _count, options) => {
+    page = options!.onPage!;
+    return new Promise(resolve => { finish = resolve; });
+  });
+  const hook = renderHook(() => useVtkTimestepCache({ resultId: 'r', fieldName: 'SI', currentOnly: true }), { wrapper });
+  await waitFor(() => expect(page).toBeTypeOf('function'));
+  expect(source.getContent).not.toHaveBeenCalled(); // count alone never invents labels
+  act(() => page([320, 160]));
+  await waitFor(() => expect(hook.result.current.currentContent?.timestep).toBe(160));
+  expect(hook.result.current.catalogReady).toBe(false);
+  await act(async () => finish([0, 160, 320]));
+  await waitFor(() => expect(hook.result.current.catalogReady).toBe(true));
+  expect(hook.result.current.currentTimestep).toBe(160);
+  expect(source.getContent).toHaveBeenCalledTimes(1);
+});
+
+it('retains a discovered frame when a later files page fails', async () => {
+  const { source, wrapper } = fixture([160, 320]);
+  let fail!: (error: Error) => void;
+  vi.mocked(source.listTimestepLabels).mockImplementation((_r, _f, _count, options) => {
+    options!.onPage!([160]);
+    return new Promise((_resolve, reject) => { fail = reject; });
+  });
+  const hook = renderHook(() => useVtkTimestepCache({ resultId: 'r', fieldName: 'SI', currentOnly: true }), { wrapper });
+  await waitFor(() => expect(hook.result.current.currentContent?.timestep).toBe(160));
+  await act(async () => fail(new Error('page 2 failed')));
+  expect(hook.result.current.metadataError).toBeInstanceOf(Error);
+  expect(hook.result.current.catalogReady).toBe(false);
+  expect(hook.result.current.currentContent?.timestep).toBe(160);
+  expect(source.getContent).toHaveBeenCalledTimes(1);
+});
+
+it('keeps a user selection made during discovery instead of reverting to the restored timestep', async () => {
+  const { source, wrapper } = fixture([0, 160, 320]);
+  let finish!: (labels: number[]) => void;
+  vi.mocked(source.listTimestepLabels).mockImplementation((_r, _f, _count, options) => {
+    options!.onPage!([160, 320]);
+    return new Promise(resolve => { finish = resolve; });
+  });
+  const hook = renderHook(() => useVtkTimestepCache({ resultId: 'r', fieldName: 'SI', initialTimestep: 160, currentOnly: true }), { wrapper });
+  await waitFor(() => expect(hook.result.current.timesteps).toEqual([160, 320]));
+  act(() => hook.result.current.setCurrentTimestep(320));
+  await waitFor(() => expect(hook.result.current.currentContent?.timestep).toBe(320));
+  await act(async () => finish([0, 160, 320]));
+  expect(hook.result.current.currentTimestep).toBe(320);
+});
+
+it('does not apply an old discovery page after result selection changes', async () => {
+  const { source, wrapper } = fixture([160]);
+  let oldPage!: (labels: number[]) => void;
+  let finish!: (labels: number[]) => void;
+  vi.mocked(source.listTimestepLabels).mockImplementationOnce((_r, _f, _count, options) => {
+    oldPage = options!.onPage!;
+    return new Promise(resolve => { finish = resolve; });
+  });
+  const hook = renderHook(({ id }) => useVtkTimestepCache({ resultId: id, fieldName: 'SI', currentOnly: true }), { wrapper, initialProps: { id: 'old' } });
+  await waitFor(() => expect(oldPage).toBeTypeOf('function'));
+  hook.rerender({ id: 'new' });
+  await waitFor(() => expect(hook.result.current.currentContent?.timestep).toBe(160));
+  await act(async () => { oldPage([999]); finish([999]); });
+  expect(hook.result.current.timesteps).toEqual([160]);
+  expect(vi.mocked(source.getContent).mock.calls.every(call => call[0] === 'new')).toBe(true);
+});
+
 it('loads at most four automatic neighbors from a 1000-step catalog and does not repeat failures on render', async () => {
   vi.spyOn(VtkRequestCache.prototype, 'canPersistMoreContent').mockReturnValue(true);
   const { source, wrapper } = fixture(Array.from({ length: 1000 }, (_, index) => index * 160));

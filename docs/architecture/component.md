@@ -541,3 +541,7 @@ PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CS
 `useVtkTimestepCache`는 완성 목록만 적용한다. `useVtkPhysicalTimeCatalog`는 공유 store를 구독하며 `VtkTimestepTimeline`은 갱신 중 기존 축을 유지한다. `VtkResultViewer`의 현재 시간은 갱신 metadata를 반영한다. Supplemental field는 현재 frame demand만 조회한다.
 
 기존 전체 catalog 자동 캐싱·24개 선행 로딩 설명은 현재 기준 최대 4개 이웃 정책으로 대체한다. 24개 window는 보존 범위다. 상세 계약 한계와 검증은 [구현 결과](visualization-incremental-update-plan.md#구현-결과-2026-09-20)를 따른다.
+
+## 선택 출력 준비 경계 (2026-09-21)
+
+`useDirectVisualizationPreparation.ts`가 Result 상세/fields 준비, 조기 field 게시, 동일 Result pane 보존, generation 검사와 준비 오류 전이를 담당한다. `Simulation2Page`는 workflow setter와 UI callback을 연결한다. `visualizationFields.ts`는 상세 field를 먼저 전달하고 필요한 live fields를 adapter로 대조한다. [실제 catalog와 첫 렌더 흐름](visualization-early-load.md).
