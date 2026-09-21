@@ -3,7 +3,7 @@ import { buildRectilinearPointCloud, type VtkRectilinearPointCloud } from '../vt
 import { buildCustomFieldPointCloud } from '../vtkCustomField';
 import { analysisToolRegistry, createDefaultAnalysisConfig } from '../analysis/analysisRegistry';
 import { DOWNLOAD_MAX_BYTES, downloadSizeError } from '@/lib/api/downloadTransport';
-import { selectDownloadTimesteps, type DownloadSource } from './downloadTypes';
+import { csvIntervalSuffix, selectDownloadTimesteps, type DownloadRange, type DownloadSource } from './downloadTypes';
 import { getVtkExportUnavailableReason } from './vtkExportReadiness';
 import type { VtkDownloadSettings, VtkExportRequest, VtkDataExportKind } from './vtkDownloadTypes';
 import { VTK_RANGE_CSV_HEADER } from './vtkExportSerialize';
@@ -36,9 +36,9 @@ function createExportWorker(signal: AbortSignal): VtkExportWorkerClient {
   return new VtkExportWorkerClient(new Worker(new URL('./vtkExport.worker.ts', import.meta.url), { type: 'module' }), signal);
 }
 
-function exportFilename(id: string, settings: VtkDownloadSettings, range: { from: number; to: number }, format: string): string {
+function exportFilename(id: string, settings: VtkDownloadSettings, range: DownloadRange, format: string): string {
   const safe = (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, '_');
-  return `${safe(id)}_${safe(settings.field)}_${safe(settings.resultId)}_${range.from}_${range.to}.${format}`;
+  return `${safe(id)}_${safe(settings.field)}_${safe(settings.resultId)}_${range.from}_${range.to}${format === 'csv' ? csvIntervalSuffix(range) : ''}.${format}`;
 }
 
 export function createVtkDataSources(cache: VtkRequestCache, settings: VtkDownloadSettings): DownloadSource[] {
@@ -59,6 +59,7 @@ export function createVtkDataSources(cache: VtkRequestCache, settings: VtkDownlo
   const sources: DownloadSource[] = entries.flatMap(entry => (entry.kind === 'display' ? ['json'] as const : ['csv', 'json'] as const).map(format => ({
     rangeKey: `vtk:${frozen.resultId}:${frozen.primaryField}`,
     id: `${entry.id}:${format}`, label: `${entry.label} · ${format.toUpperCase()}`,
+    supportsCsvInterval: format === 'csv',
     unavailableReason: getVtkExportUnavailableReason({ settings: frozen, kind: entry.kind, instanceId: entry.instanceId }),
     description: format === 'csv'
       ? '선택 범위를 다시 계산합니다. 표와 형상 배열을 series·path·value 열로 보존하며, 표시용 샘플과 원본 개수를 함께 기록합니다.'
@@ -99,7 +100,7 @@ export function createVtkDataSources(cache: VtkRequestCache, settings: VtkDownlo
       const request: VtkExportRequest = { settings: frozen, kind: entry.kind, instanceId: entry.instanceId };
       const unavailableReason = getVtkExportUnavailableReason(request);
       if (unavailableReason) throw new Error(unavailableReason);
-      const timesteps = selectDownloadTimesteps(catalog.timesteps, range);
+      const timesteps = selectDownloadTimesteps(catalog.timesteps, format === 'csv' ? range : { from: range.from, to: range.to });
       const metadata = { resultId: frozen.resultId, jobId: frozen.jobId, kind: entry.kind, instanceId: entry.instanceId ?? null, field: frozen.field, timesteps, settings: frozen };
       const prefix = format === 'json' ? `${JSON.stringify(metadata).slice(0, -1)},"frames":[` : VTK_RANGE_CSV_HEADER;
       const parts: Blob[] = [new Blob([prefix])];
@@ -132,7 +133,7 @@ export function createVtkDataSources(cache: VtkRequestCache, settings: VtkDownlo
     id: 'field:png', label: `${frozen.field} · PNG / ZIP`, description: '선택한 field를 같은 카메라·컬러맵으로 렌더링합니다. 여러 timestep은 PNG ZIP으로 저장합니다. 분석 오버레이는 각 분석 데이터 파일에 포함됩니다.',
     loadCatalog: sources[0].loadCatalog,
     async download(catalog, range, signal, progress) {
-      const timesteps = selectDownloadTimesteps(catalog.timesteps, range), zip = new ZipStore();
+      const timesteps = selectDownloadTimesteps(catalog.timesteps, { from: range.from, to: range.to }), zip = new ZipStore();
       const name = `${frozen.field.replace(/[^a-zA-Z0-9_-]/g, '_')}_${frozen.resultId}`;
       for (const [index, timestep] of timesteps.entries()) {
         signal.throwIfAborted(); progress(`${index + 1} / ${timesteps.length} timestep · PNG 생성 중`);

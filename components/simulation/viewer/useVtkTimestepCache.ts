@@ -322,6 +322,7 @@ export function useVtkTimestepCache({
     () => typeof document === 'undefined' || document.visibilityState !== 'hidden',
   );
   const latestWindowRef = useRef<Set<number>>(new Set());
+  const lastRetriedEntryRef = useRef<VtkTimestepCacheEntry | null>(null);
   const latestCacheWindowRef = useRef<number[]>([]);
   const inFlightTimestepsRef = useRef<Map<number, InFlightTimestepRequest>>(new Map());
   const currentTimestepRef = useRef<number | null>(restoredTimestep);
@@ -672,6 +673,10 @@ export function useVtkTimestepCache({
       || !isMatchingIdentity(entry, resultId, fieldName, timestep)
     ) return;
 
+    // React may not have committed the loading state before a second click arrives.
+    if (lastRetriedEntryRef.current === entry) return;
+    lastRetriedEntryRef.current = entry;
+
     currentSelectionGenerationRef.current += 1;
     const inFlightRequest = inFlightTimestepsRef.current.get(timestep);
     if (inFlightRequest) {
@@ -680,7 +685,7 @@ export function useVtkTimestepCache({
     }
     prepareRequestsForCurrentFetch(timestep);
     getPhysicalTimeCatalogStore(resultId, fieldName).invalidate([timestep]);
-    requestCache.invalidateContent(resultId, fieldName, timestep, true);
+    // Failed content is already evicted. Keep another consumer's recovery request alive.
     setBufferPrefetchTimestep(null);
     setCache(previous => {
       const current = previous[timestep];
@@ -693,7 +698,7 @@ export function useVtkTimestepCache({
       delete next[timestep];
       return next;
     });
-  }, [cache, fieldName, prepareRequestsForCurrentFetch, requestCache, resultId]);
+  }, [cache, fieldName, prepareRequestsForCurrentFetch, resultId]);
 
   const prefetchBufferedTimesteps = useCallback(() => {
     if (currentOnly) return;

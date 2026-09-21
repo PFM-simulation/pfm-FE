@@ -42,7 +42,7 @@ export function createOriginalVtkSource(cache: VtkRequestCache, resultId: string
       signal.throwIfAborted(); return { timesteps: [...catalog.timesteps], label: 'VTK output label' };
     },
     async download(catalog, range, signal, progress) {
-      const steps = selectDownloadTimesteps(catalog.timesteps, range);
+      const steps = selectDownloadTimesteps(catalog.timesteps, { from: range.from, to: range.to });
       const zip = new ZipStore();
       for (const [index, step] of steps.entries()) {
         progress(`${index + 1} / ${steps.length} timestep · 원본 VTK 읽는 중`);

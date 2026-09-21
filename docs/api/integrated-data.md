@@ -1,5 +1,24 @@
 # Integrated CSV 프론트 연동 계약
 
+## CSV-INTERVAL-v1 (2026-09-21 복구)
+
+사용자가 서버 지원을 확인했으며 FE는 범위 GET에 optional `timestepInterval`을 전달한다.
+명시적 값은 null·bool·문자열·소수가 아닌 1..2147483647 정수이며 snapshotId와 양 경계가
+필수다(명시적 1도 동일). 생략 시 기존 전체/범위 요청을 유지한다. 목록 API는 변경하지 않는다.
+선택은 `from <= t <= to && (t - from) % interval === 0`이며 양 경계는 실제 목록에 있어야 한다.
+종료값이 간격에 맞지 않으면 제외하고 누락 label은 보간하지 않는다. 동일 경계는 하나를 선택한다.
+예: `[1,3,11,21,31,36]`의 1..36/10은 `[1,11,21,31]`, 3..31/10은 `[3]`이다.
+
+간격 >1의 기대 파일명은 `integrated_data_{from}_{to}_interval_{interval}.csv`, 생략/1은
+기존 파일명이다. Blob과 순차 writer 모두 `consumeIntegratedData`의 정수·조합·파일명·snapshot
+검증을 공유한다. 원본 CSV를 FE에서 파싱하거나 다시 직렬화하지 않으며 실패 시 전체 다운로드로
+대체하지 않는다. 프록시는 원래 query를 보존하므로 별도 선택 로직을 추가하지 않는다.
+
+PC·모바일 UI는 빌드 환경변수 `NEXT_PUBLIC_CSV_TIMESTEP_INTERVAL_ENABLED=true`일 때 표시한다.
+미설정/다른 값은 숨기고 query도 생략한다. 활성 상태는 기본 1을 명시적으로 전송한다.
+Vercel 설정은 이전 작업에서 true로 저장했으나 이 복구 코드의 배포 완료를 의미하지 않는다.
+서버 지원 확인은 사용자 제공 정보이며 이번 복구에서 API→Lab 통합 QA를 실행하지 않았다.
+
 2026-09-17 서버 dev 문서 대조에서도 두 공개 endpoint와 snapshot/범위 계약을 확인했다.
 [서버 재구현 기록](https://github.com/PFM-simulation/pfm-api-server/blob/fa659e5979f9de922838f0ebbc0204cb7e67aac0/docs/architecture/integrated_data_range_implementation.md)의
 `http.client`/AnyIO, 최대 64 KiB 청크와 연결 자원 정리는 서버 구현이다. FE의 브라우저 수신

@@ -21,7 +21,34 @@
 
 chunk 409는 기존과 같이 manifest를 최대 한 번 새로 받아 전체 표시 작업을 재조립하며 버전·범위·전체 byte 검증을 유지한다. 416/422는 즉시 종료한다. 재조회 후에도 같은 재시도 예산을 사용한다. 선택 변경과 unmount는 기존 hook의 AbortController와 resource/selection generation으로 처리한다. 오류 entry는 수동 재시도 전까지 유지되므로 같은 선택에서 새로운 자동 retry cycle을 시작하지 않는다.
 
-기존 renderer의 유효 화면 유지 구조와 PC·모바일 공통 오류 영역을 사용한다. 오류 영역에는 이전 표시가 남아 있을 수 있다는 안내와 최소 높이 44px의 `다시 시도` 버튼을 제공한다. 버튼은 현재 content와 supplemental field만 다시 시도하며 timestep 전체 metadata를 새로 조회하지 않는다.
+PC·모바일 공통 오류 영역과 최소 높이 44px의 `다시 시도` 버튼을 사용한다. Result/field/timestep 선택이 바뀌면 이전 actor를 분리해 새 선택의 결과로 보이지 않게 한다. 같은 선택의 metadata 갱신 실패는 기존 유효 화면을 유지하지만, content 실패로 버전의 유효성을 확인할 수 없으면 기존대로 표시를 비운다. Content 재시도 버튼은 현재 content와 supplemental field만 다시 시도한다. 목록 오류에는 별도 `목록 다시 확인` 버튼을 제공한다.
+
+## Lab 일시 장애 보완 (2026-09-21)
+
+일반/파생 VTK content는 FE 기본 전체 deadline 180초를 사용한다. 기존 transport에 전체 deadline이
+없어 초기 UX 정책으로 추가했으며 서버 timeout은 변경하지 않았다. Cache 소비자는 대기열 진입부터
+180초에 해제되고 다른 소비자는 유지된다. API logical load의 manifest·모든 chunk·409 재조립·retry
+대기는 같은 deadlineAt을 공유한다. 각 단계가 제한 시간을 새로 시작하지 않는다. 만료는 TimeoutError로
+종료하고 자동으로 새 logical load를 만들지 않는다. 인증 변경·취소는 대기 timer와 해당 소비자를 정리한다.
+
+Retry-After는 초 또는 HTTP-date를 재개 시각으로 정규화한다. 과거 날짜는 0, 잘못된 값은 미제공이다.
+대기는 `max(2초/4초 backoff, 서버 대기 잔여시간) + 0~500ms jitter`다. 같은 content path의 수동
+재시도도 서버 대기를 준수하며 대기가 deadline 안에 끝나지 않으면 추가 요청 없이 종료한다.
+상태/CSV에는 이 시각화 대기를 전파하지 않는다. prefetch 재시도 0회와 capacity 제한은 유지하며
+자동 warming 복구 probe는 추가하지 않는다. 서버의 실제 전송 억제 범위를 FE가 추정하지 않는다.
+
+중복 클릭은 같은 오류 entry의 재시도를 한 번만 수락한다. 실패한 content 재시도는 다른 소비자의
+공유 요청을 invalidate/abort하지 않는다. 새 실패 entry에서는 다시 수동 요청할 수 있다.
+
+Job 상태 갱신은 실행 상태와 분리된 피드백을 제공한다. 상태 조회 성공 시각을 보관하고 일시 오류 시
+마지막 성공 상태를 유지한다. 기존 진행 중 1개·후행 1개 병합에 실패 후 최소 5초 및 Retry-After
+cooldown을 추가했다. 대기 중 신호는 후행 recovery timer 하나로 합친다. 연속 실패 뒤 자동 회복은
+최대 한 번이며 다시 실패하거나 영구 오류이면 수동 재시도 전까지 HTTP 자동 갱신을 중지한다.
+수동 요청도 유효한 서버 대기를 준수한다. 정상 WS는 HTTP 실패로 끊지 않는다. terminal 수렴 자체의
+기존 bounded budget과 sync:false detail / sync:true events 의미는 유지한다.
+
+위 변경의 브라우저·회귀 QA는 개발자가 수행한다. 이번 작업의 정적 검사는 런타임 수용 시험이나
+API PR #208의 전체 replica 배포 확인을 대신하지 않는다.
 
 ## CSV 목록과 저장
 

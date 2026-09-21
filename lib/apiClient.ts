@@ -53,6 +53,7 @@ export interface ApiRetryDecision {
 
 export class ApiError extends Error {
   retryAfterMs?: number;
+  retryAfterAt?: number;
   code: string;
   status: number;
   details?: Record<string, unknown>;
@@ -107,6 +108,9 @@ function isNamedError(error: unknown, name: string): boolean {
 }
 
 export function getApiRetryDecision(error: unknown): ApiRetryDecision {
+  if (isNamedError(error, 'AbortError')) {
+    return { retryable: false, reason: 'abort' };
+  }
   const retryableFlag = readRetryableFlag(error);
   if (retryableFlag !== null) {
     return {
@@ -115,10 +119,6 @@ export function getApiRetryDecision(error: unknown): ApiRetryDecision {
       status: readErrorStatus(error),
       code: readErrorCode(error),
     };
-  }
-
-  if (isNamedError(error, 'AbortError')) {
-    return { retryable: false, reason: 'abort' };
   }
 
   if (isNamedError(error, 'TimeoutError')) {
@@ -642,9 +642,13 @@ export async function createApiErrorFromResponse(res: Response): Promise<ApiErro
   const error = new ApiError(res.status, await readErrorBody(res));
   const retryAfter = res.headers.get('Retry-After');
   if (retryAfter) {
-    const delay = /^\d+$/.test(retryAfter.trim())
-      ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now();
-    if (Number.isFinite(delay) && delay >= 0) error.retryAfterMs = delay;
+    const value = retryAfter.trim();
+    const delay = /^\d+$/.test(value) ? Number(value) * 1000
+      : /^[A-Za-z]{3,9}(?:,|\s)/.test(value) ? Date.parse(value) - Date.now() : NaN;
+    if (Number.isFinite(delay)) {
+      error.retryAfterMs = Math.max(0, delay);
+      error.retryAfterAt = Date.now() + error.retryAfterMs;
+    }
   }
   return error;
 }

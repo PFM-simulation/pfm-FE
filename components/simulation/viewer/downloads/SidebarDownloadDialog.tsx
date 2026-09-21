@@ -58,7 +58,20 @@ export function SidebarDownloadDialog({ controller, contextLabel }: { controller
               </select>
             </label>
           </div>
-          <p>{group.catalog.timesteps.length ? `${group.selectedCount.toLocaleString()}개 timestep · 양 끝 포함` : '기록된 timestep이 없습니다. 나중에 목록을 새로고침해 주세요.'}</p>
+          {group.supportsCsvInterval && <>
+            <label>타임스탭 간격 (CSV)
+              <input type="text" inputMode="numeric" value={group.intervalInput} disabled={controller.busy}
+                aria-invalid={!!group.intervalError} aria-describedby={`interval-help-${group.key}`}
+                onChange={event => controller.setInterval(group.key, event.target.value)} />
+            </label>
+            <p id={`interval-help-${group.key}`}>시작값을 기준으로 범위 내 간격에 맞는 실제 timestep을 선택합니다. 종료값은 간격에 맞지 않으면 제외됩니다. 목록 순번이나 물리시간 간격이 아닙니다.</p>
+            {group.intervalError && <p className={styles.error} role="alert">{group.intervalError}</p>}
+          </>}
+          <p>{group.catalog.timesteps.length
+            ? group.supportsCsvInterval
+              ? `CSV: ${group.selectedCount.toLocaleString()}개${group.otherCount !== undefined ? ` / 기타 형식: ${group.otherCount.toLocaleString()}개` : ''} timestep`
+              : `${group.selectedCount.toLocaleString()}개 timestep · 양 끝 포함`
+            : '기록된 timestep이 없습니다. 나중에 목록을 새로고침해 주세요.'}</p>
         </fieldset>)}
         {controller.message && <p role="status">{controller.message}</p>}
         {controller.error && <p className={styles.error} role="alert">{controller.error}</p>}

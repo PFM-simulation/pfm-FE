@@ -6,7 +6,7 @@ import {
   type VisualizationContentManifest,
 } from './visualizationContentChunks';
 import { requestVisualizationManifest } from './visualizationManifestRequests';
-import { withVisualizationContentRetry } from './visualizationContentRetry';
+import { withVisualizationContentRetry, type VisualizationRetryBudget } from './visualizationContentRetry';
 import type {
   GetResultFieldTimestepContentParams,
   ResultFieldTimestepContentResponse,
@@ -160,13 +160,15 @@ async function getDohyenDerivedOutputContentManifest(
   outputTimestep: number,
   params: Pick<GetResultFieldTimestepContentParams, 'priority' | 'signal' | 'retryBudget'>,
 ): Promise<DohyenDerivedOutputContentManifest> {
+  const retryBudget: VisualizationRetryBudget = params.retryBudget ?? { used: params.priority === 'low' ? 2 : 0 };
+  retryBudget.resourceKey ??= `${buildDohyenPath(resultId, outputTimestep)}/content`;
   const payload = await withVisualizationContentRetry(
-    () => requestVisualizationManifest(`${buildDohyenPath(resultId, outputTimestep)}/content`, {
+    requestSignal => requestVisualizationManifest(`${buildDohyenPath(resultId, outputTimestep)}/content`, {
       priority: params.priority,
-      signal: params.signal,
+      signal: requestSignal,
     }),
     params.signal,
-    params.retryBudget,
+    retryBudget,
   );
 
   return normalizeDohyenContentManifest(payload, outputTimestep);
@@ -180,10 +182,10 @@ export async function getDohyenDerivedOutputContent(
   params = { ...params, retryBudget: params.retryBudget ?? { used: params.priority === 'low' ? 2 : 0 } };
   const contentPath = `${buildDohyenPath(resultId, outputTimestep)}/content`;
   const loaded = await loadChunkedVisualizationContent({
-    loadManifest: () => getDohyenDerivedOutputContentManifest(
+    loadManifest: signal => getDohyenDerivedOutputContentManifest(
       resultId,
       outputTimestep,
-      params,
+      { ...params, signal },
     ),
     buildChunkPath: (manifest, chunkNumber) => withQuery(
       `${contentPath}/${chunkNumber}`,

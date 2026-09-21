@@ -1,5 +1,18 @@
 # pfm-FE 디렉토리와 Route
 
+`components/pages/simulation/simulation2/useJobRefreshFeedback.ts`는 Job HTTP 갱신의 마지막 성공
+시각·오류·cooldown·자동 복구 예산·취소를 소유한다. `useJobMonitorSession.ts`가 기존 WS/token/
+terminal 수렴에 이를 연결하고 `components/simulation/workbench/JobRefreshNotice.tsx`는 PC·모바일
+공통 상태 안내와 재시도 의도를 표현한다. 시각화 deadline과 resource별 Retry-After 대기는 기존
+`lib/api/visualizationContentRetry.ts`가 담당하며 manifest/chunk와 cache 소비자에 연결한다.
+
+CSV 간격은 `downloads/downloadTypes.ts`가 범위·capability·label 선택·파일명 suffix·빌드
+플래그를 소유한다. `useSidebarDownload.ts`는 입력 수명과 검증·형식별 선택 수를,
+`SidebarDownloadDialog.tsx`와 CSS module은 PC·모바일 표현을 담당한다. `downloadSelection.ts`는
+Blob/stream의 source별 범위를 구성한다. Integrated와 VTK source가 간격을 실제 요청·계산에
+적용하며 비CSV source는 이를 제외한다. 공개 camelCase query와 Blob/stream 공통 계약 검증은
+`lib/api/integratedData.ts`에 둔다.
+
 `components/simulation/workbench/FloatingChatPopup.module.css`는 플로팅 휴지통의 하단 배경, 원형 표면, 드롭 활성 피드백과 reduced-motion 처리를 소유한다.
 
 `components/simulation/workbench/useFloatingChatDrag.ts`는 PC·모바일 플로팅 버튼 드래그, 휴지통 충돌 판정, 취소 처리와 페이지 수명의 숨김 상태를 소유한다. `FloatingChatPopup.tsx`는 휴지통과 버튼을 표시한다. `tests/FloatingChatDismiss.test.tsx`와 `tests/WorkbenchRunVisibility.test.tsx`는 드롭/취소 및 실행 상태별 버튼 노출을 검증한다.

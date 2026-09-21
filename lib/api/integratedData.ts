@@ -19,8 +19,8 @@ export interface IntegratedDataTimestepPage {
 }
 export interface IntegratedDataPageQuery { limit?: number; snapshotId?: string; cursor?: string }
 export type IntegratedDataDownloadQuery =
-  | { snapshotId?: string; fromTimestep?: never; toTimestep?: never }
-  | { snapshotId: string; fromTimestep: number; toTimestep: number };
+  | { snapshotId?: string; fromTimestep?: never; toTimestep?: never; timestepInterval?: never }
+  | { snapshotId: string; fromTimestep: number; toTimestep: number; timestepInterval?: number };
 export interface IntegratedDataDownload extends BinaryDownload { snapshotId: string }
 
 const tokenPattern = /^[!-~]{1,1024}$/;
@@ -71,9 +71,13 @@ async function consumeIntegratedData<T>(
   consume: (response: Response, signal: AbortSignal, expectedBytes?: number) => Promise<T>,
 ): Promise<{ data: T; filename: string; contentType: string; snapshotId: string }> {
   const range = query.fromTimestep !== undefined || query.toTimestep !== undefined;
+  const interval = query.timestepInterval;
+  if (interval !== undefined && (typeof interval !== 'number' || !Number.isSafeInteger(interval)
+    || interval < 1 || interval > 2147483647 || !range || !query.snapshotId)) throw invalidQuery();
   if (!jobId || !Number.isSafeInteger(maxBytes) || maxBytes <= 0 || maxBytes > DOWNLOAD_MAX_BYTES || (query.snapshotId !== undefined && !isToken(query.snapshotId))
     || (range && (!isStep(query.fromTimestep) || !isStep(query.toTimestep) || query.fromTimestep > query.toTimestep || !query.snapshotId))) throw invalidQuery();
-  const filename = range ? `integrated_data_${query.fromTimestep}_${query.toTimestep}.csv` : 'integrated_data.csv';
+  const suffix = interval !== undefined && interval > 1 ? `_interval_${interval}` : '';
+  const filename = range ? `integrated_data_${query.fromTimestep}_${query.toTimestep}${suffix}.csv` : 'integrated_data.csv';
   return withDownloadResponse(withQuery(`/api/v1/jobs/${encodePathSegment(jobId)}/integrated-data/download`, query), signal, async (response, bodySignal) => {
     const snapshotId = response.headers.get('X-Integrated-Data-Snapshot');
     const length = response.headers.get('content-length');
