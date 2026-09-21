@@ -11,6 +11,8 @@ export interface VtkDownloadSettings {
   jobId: string | null;
   field: string;
   primaryField: string;
+  /** Loaded input arrays when the dialog opens; never infer these from a field label. */
+  availableFields: string[];
   customField: VtkCustomFieldSpec | null;
   supplementalFields: string[];
   maxPoints: number;

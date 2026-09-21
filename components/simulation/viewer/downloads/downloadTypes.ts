@@ -1,3 +1,4 @@
+import type { DownloadChunkWriter } from '@/lib/downloads/chunks';
 import type { BinaryDownload } from '@/lib/api/http';
 import type { IntegratedDataTimestepPage } from '@/lib/api/integratedData';
 
@@ -13,6 +14,13 @@ export interface DownloadSource {
   rangeKey?: string;
   label: string;
   description: string;
+  /** Frozen input readiness; omitted means selectable, not a guarantee that remote I/O succeeds. */
+  unavailableReason?: string;
+  /** Incremental CSV writer. Other formats retain their bounded legacy preparation. */
+  stream?: {
+    filename: (range: DownloadRange) => string;
+    write: (catalog: DownloadCatalog, range: DownloadRange, signal: AbortSignal, progress: (message: string) => void, write: DownloadChunkWriter) => Promise<void>;
+  };
   loadCatalog: (signal: AbortSignal) => Promise<DownloadCatalog>;
   download: (catalog: DownloadCatalog, range: DownloadRange, signal: AbortSignal, progress: (message: string) => void) => Promise<BinaryDownload>;
 }

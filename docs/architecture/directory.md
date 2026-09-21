@@ -347,7 +347,7 @@ UI Preferences 관련 추가 모듈:
 | 경로 | 책임 |
 | --- | --- |
 | `components/simulation/viewer/downloads/` | 공통 범위 dialog/hook, source 계약, integrated·VTK adapter 조합, 계산 Worker, JSON/CSV·ZIP 직렬화, 별도 PNG renderer |
-| `components/simulation/viewer/downloads/downloadSelection.ts` | 복수 선택 파일의 순차 준비·완성 ZIP 생성과 실패 source 전달 |
+| `components/simulation/viewer/downloads/downloadSelection.ts` | 복수 선택의 사전 검증, Blob/순차 파일 저장 선택, ZIP 생성·취소·commit과 실패 source 전달 |
 | `components/simulation/viewer/integrated/` | Integrated CSV 그래프 진입점·범위/축 선택 hook·CSV 파서·전용 Worker·그래프 view model·반응형 표시 |
 | `components/simulation/viewer/integrated/IntegratedChartCache.ts` | 완료 범위의 Worker·통계·그래프 모델 메모리 캐시, snapshot/양 경계 키와 LRU·용량 제한·해제 |
 | `components/simulation/viewer/integrated/integratedChartViewport.ts`, `useIntegratedChartViewport.ts` | 축별 배율·이동 계산, 표시점 재투영, 원본/확대창의 viewport 공유 |
@@ -394,3 +394,10 @@ PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CS
 - `components/simulation/viewer/downloads/vtkExportWorkerClient.ts`: Worker 초기화/계산 오류, 취소와 종료의 수명 관리. `vtkDataSources.ts`가 파일별 인스턴스를 소유한다.
 - `tests/VtkExportWorkerClient.test.tsx`: 초기화 실패와 계산 오류·취소·메시지 복제 실패 회귀.
 - `tests/browser/sidebar-download.cjs`: 실제 Worker의 CSV/JSON 및 묶음 ZIP 검증. `NEXT_EXPORT_WORKER`에 `.next/static/chunks/`의 export Worker 파일명을 주면 Next production 번들로도 같은 시험을 수행한다.
+
+- `components/simulation/viewer/downloads/vtkExportReadiness.ts`: 다운로드 설정 snapshot의 분석 입력·좌표/범위 준비 상태를 I/O 없이 검증하고 선택 불가 이유를 제공한다.
+
+- `lib/downloads/browserFile.ts`: 사용자 동작에서 저장 picker 호출, 파일 writer 획득과 늦은 취소 정리.
+- `lib/downloads/chunks.ts`: 최대 64 KiB UTF-8 인코딩과 취소 가능한 청크 쓰기.
+- `components/simulation/viewer/downloads/streamingZip.ts`: ZIP32 STORE data descriptor를 사용한 순차 ZIP writer. 파일 본문 대신 중앙 디렉터리 metadata만 보관한다.
+- `tests/StreamingDownload.test.tsx`, `tests/browser/streaming-download.cjs`: 스트림 바이트·취소·역압·ZIP 무결성 및 실제 Worker/브라우저 파일 쓰기 fixture 검증.

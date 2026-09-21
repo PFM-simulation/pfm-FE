@@ -68,6 +68,7 @@ function readStoredZip(zip) {
   try {
     for (const [width, height] of [[1366,768], [360,640], [390,844], [430,932], [844,390]]) {
       const page = await browser.newPage({ viewport: { width, height }, hasTouch: width < 640 });
+      await page.addInitScript(() => { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }); });
       const errors = []; page.on('pageerror', error => errors.push(error.message));
       page.setDefaultTimeout(15000);
       await page.goto(`http://127.0.0.1:${server.address().port}`);
@@ -101,7 +102,7 @@ function readStoredZip(zip) {
       assert.deepEqual(data.timesteps, [30, 70]);
       assert.deepEqual(data.frames.map(frame => frame.results['probe-1'].rows[0].value), [34, 74]);
       assert.ok((await page.locator('main').innerText()).includes('현재 화면 timestep: 30'));
-      for (const name of [/Scalar \/ point data.*CSV/, /probe-1.*CSV/]) {
+      for (const name of [/Scalar \/ point data.*CSV/, /probe-1.*CSV/, /statistics-ready.*CSV/]) {
         await selectFiles(page, [name]);
         const csvEvent = page.waitForEvent('download');
         await page.getByRole('button', { name: '다운로드', exact: true }).click();
@@ -137,12 +138,15 @@ function readStoredZip(zip) {
       assert.equal(await integratedRange.getByRole('combobox', { name: '시작 timestep' }).inputValue(), '100');
       await vtkRange.getByRole('combobox', { name: '시작 timestep' }).selectOption('30');
       await page.getByRole('button', { name: '다운로드할 파일', exact: true }).click();
-      assert.equal(await page.getByRole('menuitemcheckbox', { checked: true }).count(), 8);
+      assert.equal(await page.getByRole('menuitemcheckbox', { checked: true }).count(), 10);
+      const blocked = page.getByRole('menuitemcheckbox', { name: /statistics-unready.*CSV/ });
+      assert.equal(await blocked.getAttribute('aria-disabled'), 'true');
+      assert.ok((await blocked.innerText()).includes('입력 field'));
       // Space toggles a checkbox without closing the dropdown; Escape returns to the dialog.
       await page.keyboard.press('Home'); await page.keyboard.press('Space');
-      assert.equal(await page.getByRole('menuitemcheckbox', { checked: true }).count(), 7);
+      assert.equal(await page.getByRole('menuitemcheckbox', { checked: true }).count(), 9);
       await page.keyboard.press('Space');
-      assert.equal(await page.getByRole('menuitemcheckbox', { checked: true }).count(), 8);
+      assert.equal(await page.getByRole('menuitemcheckbox', { checked: true }).count(), 10);
       const menu = page.getByRole('menu'), menuBounds = await menu.boundingBox();
       if (width === 1366) assert.equal(await menu.evaluate(element => document.fullscreenElement?.contains(element)), true);
       assert.ok(menuBounds.x >= 0 && menuBounds.y >= 0 && menuBounds.x + menuBounds.width <= width + 1 && menuBounds.y + menuBounds.height <= height + 1, JSON.stringify(menuBounds));
@@ -156,7 +160,7 @@ function readStoredZip(zip) {
         const batch = await batchEvent;
         assert.equal(batch.suggestedFilename(), 'visualization_data.zip');
         const files = readStoredZip(readFileSync(await batch.path()));
-        assert.equal(files.size, 8);
+        assert.equal(files.size, 10);
         for (const source of ['scalar', 'probe-1']) {
           const entry = [...files.entries()].find(([name]) => name.includes(source) && name.endsWith('.csv'));
           assert.ok(entry, `${source} CSV included in the complete archive`);

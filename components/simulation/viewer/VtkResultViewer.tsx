@@ -3591,6 +3591,7 @@ export function VtkResultViewer({
     ...(jobId ? [createIntegratedDataSource(jobId)] : []),
     ...createVtkDataSources(downloadCache, {
       resultId, jobId, field: activeScalarName, primaryField: cacheFieldName, customField: customFieldSpec,
+      availableFields: renderedModel?.scalarArrays.map(array => array.name) ?? [],
       supplementalFields: supplementalFieldNames, maxPoints: getVtkGeometryPointBudget(geometryDetail), instances: analysis.instances, probeCoordinate: pointProbe?.coordinate ?? null,
       profile: { start: lineStartCoordinate, end: lineEndCoordinate, resolution: lineResolution, pattern: lineSamplingPattern },
       roi: roiRange, histogram: { bins: histogramBinCount, range: appliedScalarRange }, massThreshold,

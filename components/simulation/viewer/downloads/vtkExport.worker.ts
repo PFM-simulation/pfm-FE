@@ -2,13 +2,29 @@ import { computeVtkExportFrame } from './vtkExportCompute';
 import type { VtkRectilinearPointCloud } from '../vtkRectilinearPointCloud';
 import type { VtkExportRequest } from './vtkDownloadTypes';
 import { vtkExportTextChunks } from './vtkExportSerialize';
+import { encodeDownloadChunks } from '@/lib/downloads/chunks';
 import { DOWNLOAD_MAX_BYTES, downloadSizeMessage } from '@/lib/downloadLimits';
 
-self.onmessage = (event: MessageEvent<{ model: VtkRectilinearPointCloud; request: VtkExportRequest; timestep: number; baseline: Record<string, number | null> | null; format: 'csv' | 'json' }>) => {
+let acknowledge: (() => void) | null = null;
+
+self.onmessage = async (event: MessageEvent<{ model: VtkRectilinearPointCloud; request: VtkExportRequest; timestep: number; baseline: Record<string, number | null> | null; format: 'csv' | 'json'; stream?: boolean; ack?: boolean }>) => {
+  if (event.data.ack) { acknowledge?.(); acknowledge = null; return; }
   try {
     const { model, request, timestep, baseline } = event.data;
     const result = computeVtkExportFrame(model, request, timestep, baseline);
     if (baseline === null && event.data.format === 'csv') result.frame.results.configuration = request.settings;
+    if (event.data.stream) {
+      let size = 0;
+      for (const chunk of encodeDownloadChunks(vtkExportTextChunks(result.frame, event.data.format))) {
+        size += chunk.byteLength;
+        if (size > DOWNLOAD_MAX_BYTES) throw new Error(downloadSizeMessage());
+        const consumed = new Promise<void>(resolve => { acknowledge = resolve; });
+        self.postMessage({ chunk }, { transfer: [chunk.buffer] });
+        await consumed;
+      }
+      self.postMessage({ done: true, baseline: result.baseline });
+      return;
+    }
     const chunks: Blob[] = [];
     let size = 0;
     for (const text of vtkExportTextChunks(result.frame, event.data.format)) {

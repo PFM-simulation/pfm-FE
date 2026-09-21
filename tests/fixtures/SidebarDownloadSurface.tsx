@@ -11,15 +11,20 @@ import type { VtkDownloadSettings } from '@/components/simulation/viewer/downloa
 import { getColorMapTemplate, DEFAULT_VTK_COLOR_MAP_ID } from '@/components/simulation/viewer/vtkColorMaps';
 
 const steps = [10, 30, 70];
+// Larger local fixture exercises multiple transferable Worker chunks; production APIs are unused.
+const gridSize = new URLSearchParams(location.search).get("gridSize") === "32" ? 32 : 3;
+const coordinates = Array.from({ length: gridSize }, (_, index) => index).join(" ");
 const cache = new VtkRequestCache(undefined, undefined, {
   listTimesteps: async () => ({ total_timesteps: steps.length }), listTimestepLabels: async () => steps,
   getContent: async (_id, field, timestep) => {
-    const content = `<?xml version="1.0"?><VTKFile type="RectilinearGrid" version="0.1" byte_order="LittleEndian"><RectilinearGrid WholeExtent="0 2 0 0 0 2"><Piece Extent="0 2 0 0 0 2"><PointData Scalars="TEMP"><DataArray type="Float32" Name="TEMP" format="ascii">${Array.from({ length: 9 }, (_, index) => timestep + index).join(' ')}</DataArray></PointData><Coordinates><DataArray type="Float32" format="ascii">0 1 2</DataArray><DataArray type="Float32" format="ascii">0</DataArray><DataArray type="Float32" format="ascii">0 1 2</DataArray></Coordinates></Piece></RectilinearGrid></VTKFile>`;
+    const content = `<?xml version="1.0"?><VTKFile type="RectilinearGrid" version="0.1" byte_order="LittleEndian"><RectilinearGrid WholeExtent="0 ${gridSize - 1} 0 0 0 ${gridSize - 1}"><Piece Extent="0 ${gridSize - 1} 0 0 0 ${gridSize - 1}"><PointData Scalars="TEMP"><DataArray type="Float32" Name="TEMP" format="ascii">${Array.from({ length: gridSize * gridSize }, (_, index) => timestep + index).join(' ')}</DataArray></PointData><Coordinates><DataArray type="Float32" format="ascii">${coordinates}</DataArray><DataArray type="Float32" format="ascii">0</DataArray><DataArray type="Float32" format="ascii">${coordinates}</DataArray></Coordinates></Piece></RectilinearGrid></VTKFile>`;
     return { field, timestep, physical_time: timestep / 1000, filename: 'TEMP.vtr', content, content_encoding: 'utf-8', media_type: 'application/xml', size_bytes: content.length, piece_files: [], total_piece_files: 0 };
   },
 });
-const settings: VtkDownloadSettings = { jobId: 'job-1', resultId: 'result', field: 'TEMP', primaryField: 'TEMP', customField: null, supplementalFields: [], maxPoints: 200000,
-  instances: [{ id: 'probe-1', type: 'probe', field: 'TEMP', enabled: true, visible: true, collapsed: false, source: { kind: 'original' }, config: { ...createDefaultAnalysisConfig(null, 'TEMP'), coordinate: [1, 0, 1] } }], probeCoordinate: null,
+const settings: VtkDownloadSettings = { jobId: 'job-1', resultId: 'result', field: 'TEMP', primaryField: 'TEMP', availableFields: ['TEMP'], customField: null, supplementalFields: [], maxPoints: 200000,
+  instances: [{ id: 'probe-1', type: 'probe', field: 'TEMP', enabled: true, visible: true, collapsed: false, source: { kind: 'original' }, config: { ...createDefaultAnalysisConfig(null, 'TEMP'), coordinate: [1, 0, 1] } },
+    ...['', 'TEMP'].map((field, index) => ({ id: index ? 'statistics-ready' : 'statistics-unready', type: 'statistics' as const, field, enabled: false, visible: false, collapsed: true, source: { kind: 'original' as const }, config: createDefaultAnalysisConfig(null, field) })),
+  ], probeCoordinate: null,
   profile: { start: null, end: null, resolution: 10, pattern: 'sample-uniformly' }, roi: null, histogram: { bins: 4, range: null }, massThreshold: 1, display: {},
   capture: { width: 320, height: 240, camera: { position: [1, -10, 1], focalPoint: [1, 0, 1], viewUp: [0, 0, 1], parallelProjection: true, parallelScale: 2, viewAngle: 30 }, colorMap: getColorMapTemplate(DEFAULT_VTK_COLOR_MAP_ID), scalarRange: null, renderMode: 'points' },
 };
