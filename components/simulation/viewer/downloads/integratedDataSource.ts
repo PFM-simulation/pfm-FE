@@ -1,7 +1,7 @@
 import { ApiError } from '@/lib/apiClient';
 import { downloadIntegratedData, streamIntegratedData, getIntegratedDataTimesteps, type IntegratedDataTimestepPage } from '@/lib/api/integratedData';
 import { downloadContractError } from '@/lib/api/downloadTransport';
-import { selectDownloadTimesteps, type DownloadSource } from './downloadTypes';
+import { csvIntervalSuffix, selectDownloadTimesteps, type DownloadSource } from './downloadTypes';
 
 /** Traverse one immutable catalog. A rejected cursor restarts that snapshot once, never changes it. */
 export async function loadIntegratedCatalog(jobId: string, signal: AbortSignal): Promise<IntegratedDataTimestepPage> {
@@ -45,20 +45,22 @@ export async function loadIntegratedCatalog(jobId: string, signal: AbortSignal):
 export function createIntegratedDataSource(jobId: string): DownloadSource {
   return {
     id: 'integrated', rangeKey: `integrated:${jobId}`, label: 'Integrated data · CSV',
+    supportsCsvInterval: true,
     description: 'integrated_data.csv의 NNNN(solver step) 범위입니다. VTK 출력 번호와 다를 수 있습니다.',
     async loadCatalog(signal) {
       const integrated = await loadIntegratedCatalog(jobId, signal);
       return { timesteps: integrated.timesteps, label: 'solver step (NNNN)', integrated };
     },
     stream: {
-      filename: range => `integrated_data_${range.from}_${range.to}.csv`,
+      filename: range => `integrated_data_${range.from}_${range.to}${csvIntervalSuffix(range)}.csv`,
       async write(catalog, range, signal, progress, write) {
         selectDownloadTimesteps(catalog.timesteps, range);
         if (!catalog.integrated) throw downloadContractError();
         if (Date.parse(catalog.integrated.snapshotExpiresAt) <= Date.now()) {
           throw new ApiError(409, { error: { code: 'INTEGRATED_DATA_SNAPSHOT_EXPIRED', message: '목록이 만료되었습니다. 새 목록에서 범위를 다시 확인해 주세요.' } });
         }
-        await streamIntegratedData(jobId, { snapshotId: catalog.integrated.snapshotId, fromTimestep: range.from, toTimestep: range.to }, signal, write,
+        await streamIntegratedData(jobId, { snapshotId: catalog.integrated.snapshotId, fromTimestep: range.from, toTimestep: range.to,
+          ...(range.interval !== undefined ? { timestepInterval: range.interval } : {}) }, signal, write,
           bytes => progress(`${(bytes / 1024 / 1024).toFixed(1)} MiB 저장 중`));
       },
     },
@@ -68,7 +70,8 @@ export function createIntegratedDataSource(jobId: string): DownloadSource {
       if (Date.parse(catalog.integrated.snapshotExpiresAt) <= Date.now()) {
         throw new ApiError(409, { error: { code: 'INTEGRATED_DATA_SNAPSHOT_EXPIRED', message: '목록이 만료되었습니다. 새 목록에서 범위를 다시 확인해 주세요.' } });
       }
-      return downloadIntegratedData(jobId, { snapshotId: catalog.integrated.snapshotId, fromTimestep: range.from, toTimestep: range.to }, signal,
+      return downloadIntegratedData(jobId, { snapshotId: catalog.integrated.snapshotId, fromTimestep: range.from, toTimestep: range.to,
+        ...(range.interval !== undefined ? { timestepInterval: range.interval } : {}) }, signal,
         bytes => progress(`${(bytes / 1024 / 1024).toFixed(1)} MiB 수신 중`));
     },
   };

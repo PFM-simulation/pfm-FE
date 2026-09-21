@@ -1,5 +1,13 @@
 # pfm-FE 주요 기능 흐름
 
+## CSV timestep 간격 (2026-09-21)
+
+활성 빌드 플래그가 있는 PC·모바일 창에서 hook이 그룹별 간격 문자열·검증·선택 수를 관리한다.
+요청 시 설정을 고정하고 picker 전에 전체 파일을 검증한다. CSV만 실제 label 조건으로 선택하며
+Integrated는 단일 범위 GET, 분석 CSV는 선택 frame 조회·Worker 계산으로 이어진다. Blob·순차
+writer·ZIP의 선택과 파일명은 동일하다. 비CSV는 원래 범위를 사용한다. 실패 시 간격 1이나
+전체 범위로 재시도하지 않는다. [상세 흐름](sidebar-download-plan.md)을 따른다.
+
 ## PC Job 호버 시각화 미리보기
 
 워크스페이스 Job 행에 마우스를 300ms 올리면 해당 Job의 DB 저장 PNG 한 장을 조회한다.
