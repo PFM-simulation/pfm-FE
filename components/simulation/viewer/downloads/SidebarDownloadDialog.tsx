@@ -17,7 +17,7 @@ export function SidebarDownloadDialog({ controller, contextLabel }: { controller
         <div className={styles.filePicker}>
           <div className={styles.fileHeading}>
             <span>다운로드할 파일</span>
-            <button type="button" className={styles.selectAll} onClick={controller.toggleAll} disabled={controller.status === 'downloading' || !controller.sources.length}>
+            <button type="button" className={styles.selectAll} onClick={controller.toggleAll} disabled={controller.status === 'downloading' || !controller.sources.some(source => !source.unavailableReason)}>
               {controller.allSelected ? '전체 해제' : '전체 선택'}
             </button>
           </div>
@@ -30,14 +30,16 @@ export function SidebarDownloadDialog({ controller, contextLabel }: { controller
             <DropdownMenuContent align="start" collisionPadding={8} className={styles.fileMenu}
               container={typeof document !== 'undefined' && document.fullscreenElement instanceof HTMLElement ? document.fullscreenElement : undefined}>
               {controller.sources.map(source => <DropdownMenuCheckboxItem key={source.id} className={styles.fileOption}
+                disabled={!!source.unavailableReason}
                 checked={controller.selectedIds.includes(source.id)} onCheckedChange={() => controller.toggleSource(source.id)} onSelect={event => event.preventDefault()}>
-                {source.label}
+                <span>{source.label}{source.unavailableReason && <small className="block">선택 불가: {source.unavailableReason}</small>}</span>
               </DropdownMenuCheckboxItem>)}
               <DropdownMenuSeparator />
               <DropdownMenuItem className={styles.fileDone}>선택 완료</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
+        {controller.sources.some(source => source.unavailableReason) && <p>전체 선택에는 준비된 파일만 포함됩니다. 분석 설정을 완료한 뒤 이 창을 다시 열어 주세요.</p>}
         {controller.description && <p>{controller.description}</p>}
         {controller.rangeGroups.map(group => <fieldset key={group.key} className={styles.rangeGroup}>
           <legend>{group.catalog.label}</legend>

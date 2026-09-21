@@ -21,7 +21,11 @@ export async function downloadSelection(
   selection: SelectedDownload[], signal: AbortSignal, progress: (message: string) => void,
 ): Promise<BinaryDownload> {
   if (!selection.length) throw new Error('다운로드할 파일을 선택해 주세요.');
-  for (const item of selection) selectDownloadTimesteps(item.catalog.timesteps, item.range);
+  // Validate the entire batch before the first remote read or Worker allocation.
+  for (const item of selection) {
+    if (item.source.unavailableReason) throw new DownloadSelectionError(item.source, new Error(item.source.unavailableReason));
+    selectDownloadTimesteps(item.catalog.timesteps, item.range);
+  }
   const zip = new ZipStore();
   for (const [index, { source, catalog, range }] of selection.entries()) {
     signal.throwIfAborted();
