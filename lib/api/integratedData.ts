@@ -1,6 +1,7 @@
+import type { DownloadChunkWriter } from '../downloads/chunks';
 import { ApiError } from '../apiClient';
 import { encodePathSegment, getFilenameFromContentDisposition, withQuery, type BinaryDownload } from './http';
-import { DOWNLOAD_MAX_BYTES, downloadContractError, downloadSizeError, readDownloadBytes, withDownloadResponse } from './downloadTransport';
+import { DOWNLOAD_MAX_BYTES, downloadContractError, downloadSizeError, readDownloadBytes, copyDownloadBytes, withDownloadResponse } from './downloadTransport';
 
 /** PFM public DTO. Solver steps are independent of VTK output labels. */
 export interface IntegratedDataTimestepPage {
@@ -65,7 +66,10 @@ export async function getIntegratedDataTimesteps(jobId: string, query: Integrate
 }
 
 /** Full and range requests share authentication; range failures never fall back to full downloads. */
-export async function downloadIntegratedData(jobId: string, query: IntegratedDataDownloadQuery, signal: AbortSignal, onProgress?: (bytes: number) => void, maxBytes = DOWNLOAD_MAX_BYTES): Promise<IntegratedDataDownload> {
+async function consumeIntegratedData<T>(
+  jobId: string, query: IntegratedDataDownloadQuery, signal: AbortSignal, maxBytes: number,
+  consume: (response: Response, signal: AbortSignal, expectedBytes?: number) => Promise<T>,
+): Promise<{ data: T; filename: string; contentType: string; snapshotId: string }> {
   const range = query.fromTimestep !== undefined || query.toTimestep !== undefined;
   if (!jobId || !Number.isSafeInteger(maxBytes) || maxBytes <= 0 || maxBytes > DOWNLOAD_MAX_BYTES || (query.snapshotId !== undefined && !isToken(query.snapshotId))
     || (range && (!isStep(query.fromTimestep) || !isStep(query.toTimestep) || query.fromTimestep > query.toTimestep || !query.snapshotId))) throw invalidQuery();
@@ -85,8 +89,24 @@ export async function downloadIntegratedData(jobId: string, query: IntegratedDat
       if (!/^[0-9]+$/.test(length) || !Number.isSafeInteger(Number(length)) || Number(length) <= 0) throw downloadContractError();
       expectedBytes = Number(length);
     }
+    const data = await consume(response, bodySignal, expectedBytes);
+    return { data, filename, contentType, snapshotId };
+  });
+}
+
+export async function downloadIntegratedData(jobId: string, query: IntegratedDataDownloadQuery, signal: AbortSignal, onProgress?: (bytes: number) => void, maxBytes = DOWNLOAD_MAX_BYTES): Promise<IntegratedDataDownload> {
+  const { data, ...metadata } = await consumeIntegratedData(jobId, query, signal, maxBytes, async (response, bodySignal, expectedBytes) => {
     const bytes = await readDownloadBytes(response, bodySignal, maxBytes, expectedBytes, onProgress, () => downloadSizeError(maxBytes));
-    if (bytes.byteLength === 0) throw downloadContractError();
-    return { blob: new Blob([bytes], { type: contentType }), filename, contentType, snapshotId };
+    if (!bytes.byteLength) throw downloadContractError();
+    return bytes;
+  });
+  return { ...metadata, blob: new Blob([data], { type: metadata.contentType }) };
+}
+
+/** Preserve snapshot/header/length/auth checks while copying directly to the selected file. */
+export async function streamIntegratedData(jobId: string, query: IntegratedDataDownloadQuery, signal: AbortSignal, write: DownloadChunkWriter, onProgress?: (bytes: number) => void): Promise<void> {
+  await consumeIntegratedData(jobId, query, signal, DOWNLOAD_MAX_BYTES, async (response, bodySignal, expectedBytes) => {
+    const size = await copyDownloadBytes(response, bodySignal, DOWNLOAD_MAX_BYTES, write, expectedBytes, onProgress);
+    if (!size) throw downloadContractError();
   });
 }

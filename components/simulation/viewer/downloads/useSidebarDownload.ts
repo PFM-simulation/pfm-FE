@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '@/lib/apiClient';
 import { subscribeAuthSessionChanged } from '@/lib/authSessionEvents';
 import { saveDownload, type DownloadCatalog, type DownloadSource } from './downloadTypes';
-import { downloadSelection, DownloadSelectionError } from './downloadSelection';
+import { openDownloadFile, supportsDirectFileSave } from '@/lib/downloads/browserFile';
+import { downloadSelection, streamDownloadSelection, validateDownloadSelection, DownloadSelectionError } from './downloadSelection';
 
 type DownloadStatus = 'idle' | 'loading' | 'ready' | 'downloading' | 'saved' | 'error' | 'cancelled';
 
@@ -29,6 +30,7 @@ export interface SidebarDownloadController {
   error: string;
   busy: boolean;
   canDownload: boolean;
+  saveDescription: string;
   show: (preferred?: string) => void;
   setFrom: (key: string, value: number) => void;
   setTo: (key: string, value: number) => void;
@@ -133,6 +135,20 @@ export function useSidebarDownload(ownerKey: string, getSources: () => DownloadS
         if (!group || group.from === null || group.to === null) throw new Error('파일의 timestep 범위를 확인해 주세요.');
         return { source, catalog: group.catalog, range: { from: group.from, to: group.to } };
       });
+      validateDownloadSelection(planned);
+      const canStream = planned.length > 1 || !!planned[0]?.source.stream;
+      if (supportsDirectFileSave() && canStream) {
+        // Invoke before any data await: the OS picker requires this click's activation.
+        const filename = planned.length > 1 ? 'visualization_data.zip' : planned[0].source.stream!.filename(planned[0].range);
+        const sink = await openDownloadFile(filename, controller.signal);
+        await streamDownloadSelection(planned, sink, controller.signal, progress => {
+          if (active.current === controller && !controller.signal.aborted) setMessage(progress);
+        });
+        if (active.current === controller && !controller.signal.aborted) {
+          setStatus('saved'); setMessage('파일 저장을 완료했습니다.');
+        }
+        return;
+      }
       const result = await downloadSelection(planned, controller.signal, progress => {
         if (active.current === controller && !controller.signal.aborted) setMessage(progress);
       });
@@ -141,6 +157,9 @@ export function useSidebarDownload(ownerKey: string, getSources: () => DownloadS
     } catch (failure) {
       if (controller.signal.aborted || active.current !== controller) return;
       const cause = failure instanceof DownloadSelectionError ? failure.failure : failure;
+      if (cause !== null && typeof cause === 'object' && 'name' in cause && cause.name === 'AbortError') {
+        setStatus('cancelled'); setMessage('다운로드를 취소했습니다.'); return;
+      }
       if (failure instanceof DownloadSelectionError && cause instanceof ApiError && cause.status === 409
         && ['INTEGRATED_DATA_SNAPSHOT_EXPIRED', 'INTEGRATED_DATA_SNAPSHOT_CHANGED'].includes(cause.code)) {
         await load(selection.current, [rangeKey(failure.source)], true);
@@ -165,6 +184,9 @@ export function useSidebarDownload(ownerKey: string, getSources: () => DownloadS
   const allSelected = availableSources.length > 0 && availableSources.every(source => selectedIds.includes(source.id));
   const selectedSources = sources.filter(source => selectedIds.includes(source.id));
   return { open, show, sources, selectedIds, allSelected, rangeGroups: groups, status, message, error, busy, canDownload,
+    saveDescription: supportsDirectFileSave() && (selectedSources.length > 1 || !!selectedSources[0]?.stream)
+      ? '저장 위치를 먼저 선택합니다. CSV는 순차 저장하며 최대 256 MiB까지 가능합니다. 모든 처리가 성공해야 저장이 완료됩니다.'
+      : '이 브라우저 또는 파일 형식은 메모리에서 파일을 준비한 뒤 저장합니다. 최대 256 MiB까지 가능하며 큰 범위는 나누어 선택해 주세요.',
     selectionLabel: selectedSources.length === 1 ? selectedSources[0].label : selectedSources.length ? `${selectedSources.length}개 파일 선택됨` : '파일을 선택해 주세요',
     description: selectedSources.length === 1 ? selectedSources[0].description : selectedSources.length ? '선택한 파일을 하나의 ZIP으로 저장합니다. 같은 timestep 기준을 사용하는 파일에는 같은 범위가 적용됩니다.' : '',
     setFrom: (key, value) => setBoundary(key, 'from', value), setTo: (key, value) => setBoundary(key, 'to', value), download, cancel,

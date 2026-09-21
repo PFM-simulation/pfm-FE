@@ -712,7 +712,9 @@ Integrated CSV 그래프 진입점도 같은 목록/범위 계약을 사용한�
 
 다운로드 창은 현재 로드된 field 이름과 분석 설정을 함께 고정한다. 입력 field 미선택·미로딩, 준비되지 않은 파생 field 입력, 프로브 위치·프로파일 양 끝·ROI 미설정, 빈 계산식은 `vtkExportReadiness.ts`에서 I/O 없이 검사한다. 준비되지 않은 항목도 선택 불가 이유와 함께 표시하며, 체크박스와 직접 toggle을 막고 전체 선택에는 준비된 파일만 포함한다. 입력을 준비한 뒤 창을 다시 열면 최신 설정으로 재검사한다. 열린 창의 설정을 뒤늦은 모델 응답으로 바꾸지는 않는다. `downloadSelection`은 모든 선택의 준비 상태를 첫 파일 읽기 전에 검사하고 개별 VTK adapter도 Worker 생성 전에 검사한다. 실제 timestep의 데이터 누락·계산 실패는 기존 실행 중 오류로 처리하며 부분 ZIP을 게시하지 않는다. 분석의 enabled/visible 상태만으로 유효한 명시적 내보내기를 막지는 않는다.
 
-CSV/JSON export Worker는 인증·HTTP transport를 import하지 않는다. `lib/downloadLimits.ts`의 순수 용량 제한만 공유한다. Desktop/Mobile 공통 `VtkExportWorkerClient`는 생성 직후 error/messageerror를 구독해 모델 조회 도중 발생한 초기화 실패도 기억하고 계산 시 거절한다. 계산 도중 오류·취소·postMessage 실패는 pending 작업을 종료하고, 다운로드 종료 시 Worker와 이벤트 구독을 해제한다. 따라서 Worker 초기화 실패가 계속 “계산 중”으로 남거나 부분 ZIP을 저장하지 않는다.
+CSV/JSON export Worker는 인증·HTTP transport를 import하지 않는다. `lib/downloadLimits.ts`의 순수 용량 제한과 `lib/downloads/chunks.ts`의 UTF-8 청크 인코더를 공유한다. Desktop/Mobile 공통 `VtkExportWorkerClient`는 생성 직후 error/messageerror를 구독해 모델 조회 도중 발생한 초기화 실패도 기억하고 계산 시 거절한다. 계산 도중 오류·취소·postMessage 실패는 pending 작업을 종료하고, 다운로드 종료 시 Worker와 이벤트 구독을 해제한다. 따라서 Worker 초기화 실패가 계속 “계산 중”으로 남거나 부분 ZIP을 저장하지 않는다.
+
+지원 브라우저는 다운로드 클릭에서 저장 위치를 먼저 선택하고 CSV를 최대 64 KiB UTF-8 bytes씩 기록한다. Worker는 현재 청크의 쓰기가 끝나야 다음 청크를 보내며, 여러 파일은 본문을 모으지 않는 ZIP으로 순차 기록한다. 미지원 브라우저와 단일 비CSV는 기존 Blob 저장을 유지한다. 전체 출력 256 MiB 한도와 기존 API 계약은 유지한다. 취소·쓰기 실패 시 임시 쓰기를 abort하고 완료된 결과만 close한다. [순차 저장·호환성·검증](csv-sequential-save.md).
 
 [파일/정확도/반응형/검증](sidebar-download-plan.md), [API 계약](../api/integrated-data.md).
 

@@ -13,6 +13,13 @@ export function* vtkExportTextChunks(frame: VtkExportFrame, format: 'csv' | 'jso
   const prefix = [frame.timestep, frame.physicalTime?.value, frame.physicalTime?.unit, frame.sampled, frame.pointCount, frame.sourcePointCount, frame.dataMode];
   function* visit(series: string, path: string, value: unknown): Generator<string> {
     if (value !== null && typeof value === 'object') {
+      // Avoid allocating an entry tuple for every scalar/geometry element.
+      if (Array.isArray(value)) {
+        if (value.length) {
+          for (let index = 0; index < value.length; index++) yield* visit(series, path ? `${path}.${index}` : String(index), value[index]);
+          return;
+        }
+      }
       const entries = Object.entries(value);
       if (entries.length) { for (const [key, child] of entries) yield* visit(series, path ? `${path}.${key}` : key, child); return; }
     }
