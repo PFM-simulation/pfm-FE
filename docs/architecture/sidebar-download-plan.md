@@ -1,5 +1,25 @@
 # 시각화 우측 사이드바 범위 다운로드
 
+## CSV timestep 간격 복구 (2026-09-21)
+
+PC·모바일 모두 빌드 플래그 `NEXT_PUBLIC_CSV_TIMESTEP_INTERVAL_ENABLED=true`에서 CSV 간격
+입력을 제공한다. 실제 label 차이가 시작값 기준 간격의 배수인 항목만 선택하며 목록 순번이나
+물리시간으로 변환하지 않는다. Integrated의 solver step과 VTK output label은 별개 그룹이다.
+입력은 ASCII 숫자의 1..2147483647 정수이고 빈 값·소수·범위 밖 값은 다운로드를 비활성화한다.
+같은 VTK 그룹의 CSV와 JSON/PNG/원본 ZIP은 범위를 공유하지만 간격은 CSV만 적용한다.
+UI는 실제 unique timestep 개수를 CSV/기타 형식별로 표시한다.
+
+창 재열기·owner 변경은 기본값 1로 초기화한다. 같은 창의 파일 선택·목록 재조회에는 입력을
+유지하고 경계를 바꾸면 새 시작값으로 개수를 계산한다. 시작 시 설정을 고정하고 입력을 잠근다.
+Snapshot 만료는 기존 재조회·사용자 재확인 흐름을 유지한다. 입력은 44px 높이·숫자 키보드와
+기존 모바일 1열 배치를 사용한다. 그래프·viewer 재생·solver 출력 주기는 바꾸지 않는다.
+
+복구 기준 dev `c0537446`의 분석 준비 검사와 순차 writer를 유지한다. 파일 picker 전에 전체 선택을
+검증하고, Blob·직접 writer·ZIP 모두 동일한 CSV 간격과 `_interval_N` 파일명 suffix를 사용한다.
+간격 1은 기존 이름을 유지한다. 분석 baseline은 첫 선택 frame부터 이어지고 제외 frame은
+조회·Worker 계산하지 않는다. JSON/PNG/원본 VTK는 직접 source 호출에서도 간격을 제외한다.
+이번 복구에서 브라우저·회귀 QA는 실행하지 않았다.
+
 2026-09-12: 수정된 backend `specification.md`의 Git diff를 반영하여 통합 CSV API 연동과 사이드바 데이터 파일의 범위 다운로드를 구현했다. 이전 전체 CSV 수신 후 클라이언트 필터링 계획은 서버 범위 API로 대체했다. [API 계약](../api/integrated-data.md)과 [최초 제안서](../api/integrated-data-range-download-proposal.md)를 함께 참고한다.
 
 ## 사용자 흐름

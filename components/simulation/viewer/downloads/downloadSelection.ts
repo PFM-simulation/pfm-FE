@@ -1,5 +1,5 @@
 import type { BinaryDownload } from '@/lib/api/http';
-import { selectDownloadTimesteps, type DownloadCatalog, type DownloadRange, type DownloadSource } from './downloadTypes';
+import { rangeForSource, selectDownloadTimesteps, type DownloadCatalog, type DownloadRange, type DownloadSource } from './downloadTypes';
 import type { DownloadFileSink } from '@/lib/downloads/browserFile';
 import { DOWNLOAD_CHUNK_BYTES, writeDownloadChunk } from '@/lib/downloads/chunks';
 import { DOWNLOAD_MAX_BYTES, downloadSizeError } from '@/lib/api/downloadTransport';
@@ -24,6 +24,7 @@ export class DownloadSelectionError extends Error {
 export async function downloadSelection(
   selection: SelectedDownload[], signal: AbortSignal, progress: (message: string) => void,
 ): Promise<BinaryDownload> {
+  selection = selection.map(item => ({ ...item, range: rangeForSource(item.source, item.range) }));
   validateDownloadSelection(selection);
   const zip = new ZipStore();
   for (const [index, { source, catalog, range }] of selection.entries()) {
@@ -52,7 +53,7 @@ export function validateDownloadSelection(selection: SelectedDownload[]): void {
   // Validate the entire batch before the first remote read or Worker allocation.
   for (const item of selection) {
     if (item.source.unavailableReason) throw new DownloadSelectionError(item.source, new Error(item.source.unavailableReason));
-    selectDownloadTimesteps(item.catalog.timesteps, item.range);
+    selectDownloadTimesteps(item.catalog.timesteps, rangeForSource(item.source, item.range));
   }
 }
 
@@ -60,6 +61,7 @@ export function validateDownloadSelection(selection: SelectedDownload[]): void {
 export async function streamDownloadSelection(
   selection: SelectedDownload[], sink: DownloadFileSink, signal: AbortSignal, progress: (message: string) => void,
 ): Promise<void> {
+  selection = selection.map(item => ({ ...item, range: rangeForSource(item.source, item.range) }));
   let bytesWritten = 0;
   const abort = () => { void sink.abort(signal.reason).catch(() => {}); };
   signal.addEventListener('abort', abort, { once: true });

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '@/lib/apiClient';
 import { subscribeAuthSessionChanged } from '@/lib/authSessionEvents';
-import { saveDownload, type DownloadCatalog, type DownloadSource } from './downloadTypes';
+import { CSV_INTERVAL_ENABLED, isDownloadInterval, selectDownloadTimesteps, saveDownload, type DownloadCatalog, type DownloadSource } from './downloadTypes';
 import { openDownloadFile, supportsDirectFileSave } from '@/lib/downloads/browserFile';
 import { downloadSelection, streamDownloadSelection, validateDownloadSelection, DownloadSelectionError } from './downloadSelection';
 
@@ -15,6 +15,11 @@ export interface DownloadRangeGroup {
   from: number | null;
   to: number | null;
   selectedCount: number;
+  intervalInput: string;
+  interval?: number;
+  intervalError?: string;
+  supportsCsvInterval?: boolean;
+  otherCount?: number;
 }
 
 export interface SidebarDownloadController {
@@ -34,6 +39,7 @@ export interface SidebarDownloadController {
   show: (preferred?: string) => void;
   setFrom: (key: string, value: number) => void;
   setTo: (key: string, value: number) => void;
+  setInterval: (key: string, value: string) => void;
   download: () => Promise<void>;
   cancel: () => void;
   close: () => void;
@@ -99,7 +105,8 @@ export function useSidebarDownload(ownerKey: string, getSources: () => DownloadS
         const retains = cached && cached.from !== null && cached.to !== null
           && catalog.timesteps.includes(cached.from) && catalog.timesteps.includes(cached.to);
         const group = { key, catalog, from: retains ? cached.from : catalog.timesteps[0] ?? null,
-          to: retains ? cached.to : catalog.timesteps.at(-1) ?? null, selectedCount: 0 };
+          to: retains ? cached.to : catalog.timesteps.at(-1) ?? null, selectedCount: 0,
+          intervalInput: cached?.intervalInput ?? '1' };
         ranges.current.set(key, group); nextGroups.push(group);
       }
       if (controller.signal.aborted || active.current !== controller) return;
@@ -119,8 +126,24 @@ export function useSidebarDownload(ownerKey: string, getSources: () => DownloadS
     if (first?.unavailableReason) setError(`${first.label}: ${first.unavailableReason}`);
   }, [load]);
 
-  const groups = rangeGroups.map(group => ({ ...group, selectedCount: group.from !== null && group.to !== null
-    ? group.catalog.timesteps.filter(step => step >= group.from! && step <= group.to!).length : 0 }));
+  const groups = rangeGroups.map(group => {
+    const selected = sources.filter(source => selectedIds.includes(source.id) && rangeKey(source) === group.key);
+    const supportsCsvInterval = CSV_INTERVAL_ENABLED && selected.some(source => source.supportsCsvInterval);
+    const interval = supportsCsvInterval ? Number(group.intervalInput) : 1;
+    const intervalError = supportsCsvInterval && (!/^[0-9]+$/.test(group.intervalInput) || !isDownloadInterval(interval))
+      ? '1~2147483647 사이의 정수를 입력해 주세요.' : '';
+    let selectedCount = 0;
+    let fullCount = 0;
+    if (group.from !== null && group.to !== null) {
+      try {
+        const range = { from: group.from, to: group.to };
+        fullCount = selectDownloadTimesteps(group.catalog.timesteps, range).length;
+        if (!intervalError) selectedCount = selectDownloadTimesteps(group.catalog.timesteps, { ...range, interval }).length;
+      } catch { /* Invalid boundaries keep downloads disabled until a valid selection is made. */ }
+    }
+    return { ...group, supportsCsvInterval, interval, intervalError, selectedCount,
+      otherCount: selected.some(source => !source.supportsCsvInterval) ? fullCount : undefined };
+  });
   const busy = status === 'loading' || status === 'downloading';
   const canDownload = !busy && selectedIds.length > 0 && groups.length > 0
     && selection.current.every(source => !source.unavailableReason) && groups.every(group => group.selectedCount > 0);
@@ -133,7 +156,8 @@ export function useSidebarDownload(ownerKey: string, getSources: () => DownloadS
       const planned = selection.current.map(source => {
         const group = groups.find(item => item.key === rangeKey(source));
         if (!group || group.from === null || group.to === null) throw new Error('파일의 timestep 범위를 확인해 주세요.');
-        return { source, catalog: group.catalog, range: { from: group.from, to: group.to } };
+        return { source, catalog: group.catalog, range: { from: group.from, to: group.to,
+          ...(group.supportsCsvInterval && source.supportsCsvInterval ? { interval: group.interval } : {}) } };
       });
       validateDownloadSelection(planned);
       const canStream = planned.length > 1 || !!planned[0]?.source.stream;
@@ -190,6 +214,15 @@ export function useSidebarDownload(ownerKey: string, getSources: () => DownloadS
     selectionLabel: selectedSources.length === 1 ? selectedSources[0].label : selectedSources.length ? `${selectedSources.length}개 파일 선택됨` : '파일을 선택해 주세요',
     description: selectedSources.length === 1 ? selectedSources[0].description : selectedSources.length ? '선택한 파일을 하나의 ZIP으로 저장합니다. 같은 timestep 기준을 사용하는 파일에는 같은 범위가 적용됩니다.' : '',
     setFrom: (key, value) => setBoundary(key, 'from', value), setTo: (key, value) => setBoundary(key, 'to', value), download, cancel,
+    setInterval: (key, value) => {
+      if (busy || !CSV_INTERVAL_ENABLED) return;
+      const current = ranges.current.get(key);
+      if (!current) return;
+      const next = { ...current, intervalInput: value };
+      ranges.current.set(key, next);
+      setRangeGroups(previous => previous.map(group => group.key === key ? next : group));
+      setError(''); setMessage(''); setStatus('ready');
+    },
     close: () => { cancel(); setOpen(false); setRangeGroups([]); },
     toggleSource: id => {
       if (status === 'downloading') return;

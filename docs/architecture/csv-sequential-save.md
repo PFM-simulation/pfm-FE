@@ -1,5 +1,15 @@
 # CSV 순차 파일 저장
 
+## CSV 간격 연동 (2026-09-21)
+
+CSV-INTERVAL-v1 복구는 기존 순차 writer와 Blob fallback 양쪽에 적용한다. Picker 실행 전
+`validateDownloadSelection`이 CSV의 interval·실제 양 경계를 검증한다. `streamDownloadSelection`과
+`downloadSelection`은 source capability에 따라 비CSV의 interval을 제거한다. 파일 picker 제안명,
+ZIP entry 이름, Blob 파일명 모두 간격 >1에서 `_interval_N` suffix를 사용한다.
+Integrated writer는 동일 snapshot/from/to/timestepInterval의 단일 GET을 사용하고, 분석 writer는
+선택 frame만 계산한다. 64 KiB 청크·ACK 역압·256 MiB 제한·취소와 원자적 close는 유지한다.
+UI 수명과 활성화 설정은 [사이드바 다운로드](sidebar-download-plan.md)를 따른다.
+
 작성일: 2026-09-21. 이 문서는 구현 계약이며 운영 배포 완료를 뜻하지 않는다.
 
 ## 동작과 경계
