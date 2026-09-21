@@ -68,6 +68,7 @@ function readStoredZip(zip) {
   try {
     for (const [width, height] of [[1366,768], [360,640], [390,844], [430,932], [844,390]]) {
       const page = await browser.newPage({ viewport: { width, height }, hasTouch: width < 640 });
+      await page.addInitScript(() => { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }); });
       const errors = []; page.on('pageerror', error => errors.push(error.message));
       page.setDefaultTimeout(15000);
       await page.goto(`http://127.0.0.1:${server.address().port}`);

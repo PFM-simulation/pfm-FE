@@ -1,3 +1,4 @@
+import { DOWNLOAD_CHUNK_BYTES, type DownloadChunkWriter } from '@/lib/downloads/chunks';
 import type { VtkRectilinearPointCloud } from '../vtkRectilinearPointCloud';
 import type { VtkExportRequest } from './vtkDownloadTypes';
 
@@ -53,6 +54,35 @@ export class VtkExportWorkerClient {
       };
       try { this.worker.postMessage(input); }
       catch (error) { finish(); reject(error); }
+    });
+  }
+
+  /** Acknowledge each chunk only after its sink write completes; at most one is in flight. */
+  stream(input: ExportWorkerInput, write: DownloadChunkWriter): Promise<Pick<ExportWorkerResult, 'baseline'>> {
+    this.signal.throwIfAborted();
+    if (this.failure) return Promise.reject(this.failure);
+    if (this.rejectPending) return Promise.reject(new Error('다운로드 계산이 이미 진행 중입니다.'));
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const finish = (): void => { settled = true; this.worker.onmessage = null; this.rejectPending = null; };
+      const fail = (error: unknown): void => { finish(); this.worker.terminate(); reject(error); };
+      this.rejectPending = fail;
+      this.worker.onmessage = async (event: MessageEvent<{ chunk?: Uint8Array<ArrayBuffer>; done?: boolean; baseline?: Record<string, number | null>; error?: string }>) => {
+        try {
+          if (event.data.error) throw new Error(event.data.error);
+          if (event.data.chunk) {
+            if (event.data.chunk.byteLength > DOWNLOAD_CHUNK_BYTES) throw new Error('다운로드 청크 크기가 올바르지 않습니다.');
+            await write(event.data.chunk);
+            if (settled) return;
+            this.signal.throwIfAborted();
+            this.worker.postMessage({ ack: true });
+          } else if (event.data.done && event.data.baseline) {
+            finish(); resolve({ baseline: event.data.baseline });
+          } else throw new Error('다운로드 분석 응답이 올바르지 않습니다.');
+        } catch (error) { if (!settled) fail(error); }
+      };
+      try { this.worker.postMessage({ ...input, stream: true }); }
+      catch (error) { fail(error); }
     });
   }
 

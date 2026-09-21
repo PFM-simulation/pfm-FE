@@ -1,3 +1,4 @@
+import { writeDownloadChunk, type DownloadChunkWriter } from '../downloads/chunks';
 import { ApiError, authFetch, createApiErrorFromResponse } from '../apiClient';
 import { subscribeAuthSessionChanged } from '../authSessionEvents';
 import { DOWNLOAD_MAX_BYTES, downloadSizeMessage } from '../downloadLimits';
@@ -50,12 +51,24 @@ export async function readDownloadBytes(
   onProgress?: (bytes: number) => void,
   createLimitError?: () => ApiError,
 ): Promise<Uint8Array<ArrayBuffer>> {
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  const size = await copyDownloadBytes(response, signal, maxBytes, async chunk => { chunks.push(chunk); }, expectedBytes, onProgress, createLimitError);
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return bytes;
+}
+
+/** Stream the same validated response with bounded writes and downstream backpressure. */
+export async function copyDownloadBytes(
+  response: Response, signal: AbortSignal, maxBytes: number, write: DownloadChunkWriter,
+  expectedBytes?: number, onProgress?: (bytes: number) => void, createLimitError?: () => ApiError,
+): Promise<number> {
   if (!response.body) throw downloadContractError();
   if (expectedBytes !== undefined && expectedBytes > maxBytes) throw createLimitError?.() ?? downloadSizeError();
   const reader = response.body.getReader();
   const abort = () => { void reader.cancel(signal.reason).catch(() => {}); };
   signal.addEventListener('abort', abort, { once: true });
-  const chunks: Uint8Array[] = [];
   let size = 0;
   try {
     for (;;) {
@@ -74,14 +87,11 @@ export async function readDownloadBytes(
       // CSV 소비자의 메모리 초과 오류와 작은 JSON 응답의 계약 오류를 구분한다.
       if (size > maxBytes) throw createLimitError?.() ?? (maxBytes < DOWNLOAD_MAX_BYTES ? downloadContractError() : downloadSizeError());
       if (expectedBytes !== undefined && size > expectedBytes) throw downloadContractError();
-      chunks.push(next.value);
+      await writeDownloadChunk(write, next.value, signal);
       onProgress?.(size);
     }
     if (expectedBytes !== undefined && size !== expectedBytes) throw downloadContractError();
-    const bytes = new Uint8Array(size);
-    let offset = 0;
-    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-    return bytes;
+    return size;
   } finally {
     signal.removeEventListener('abort', abort);
     await reader.cancel().catch(() => {});

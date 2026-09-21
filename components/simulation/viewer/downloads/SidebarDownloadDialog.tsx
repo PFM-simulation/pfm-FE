@@ -40,6 +40,7 @@ export function SidebarDownloadDialog({ controller, contextLabel }: { controller
           </DropdownMenu>
         </div>
         {controller.sources.some(source => source.unavailableReason) && <p>전체 선택에는 준비된 파일만 포함됩니다. 분석 설정을 완료한 뒤 이 창을 다시 열어 주세요.</p>}
+        <p>{controller.saveDescription}</p>
         {controller.description && <p>{controller.description}</p>}
         {controller.rangeGroups.map(group => <fieldset key={group.key} className={styles.rangeGroup}>
           <legend>{group.catalog.label}</legend>
