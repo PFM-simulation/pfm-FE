@@ -426,7 +426,10 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
   최대 30초의 exponential backoff와 ±20% jitter로 최대 8회 다시 연결한다. 서버의
   `UNAUTHORIZED` error signal 뒤 `1008`로 닫힌 경우에만 공통 HTTP refresh를 한 번 수행하고,
   새 access token으로 한 번만 다시 연결한다. `FORBIDDEN`, `NOT_FOUND`, query/contract 오류와
-  `1002|1003|1007|1009|1010|4000`은 즉시 terminal이며 token refresh 대상이 아니다.
+  원격 `1002|1003|1007|1009|1010|4000`은 즉시 terminal이며 token refresh 대상이 아니다.
+  수신한 표준 protocol close code `1002`는 상태 기록에만 사용한다. 로컬 message/contract 처리
+  실패는 별도 code 없이 browser `close()`를 호출하며, 종료 호출 자체가 실패해도 원래 오류와
+  `failed` 상태를 먼저 전달한다.
   재연결 budget은 정상 message를 받은 연결이 5초 이상 안정적으로 유지된 뒤에만 초기화한다.
   `1000|1001`은 다시 연결하지 않으며 logout/auth-loss와 component cleanup은 즉시 socket과
   대기 timer를 정리한다.
