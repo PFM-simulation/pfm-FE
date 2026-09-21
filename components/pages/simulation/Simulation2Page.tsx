@@ -238,6 +238,7 @@ import {
   hasDeferredFeedbackPromptForJob,
 } from './simulation2/feedbackPromptDeferralStorage';
 import { useJobMonitorSession } from './simulation2/useJobMonitorSession';
+import { JobRefreshNotice } from '@/components/simulation/workbench/JobRefreshNotice';
 import { useResultTabResultSync } from './simulation2/useResultTabResultSync';
 import {
   extractWarnings,
@@ -1751,6 +1752,8 @@ export function Simulation2Page({
     refreshTerminalJob,
     stopJobMonitoring,
     cleanupJobMonitorSession,
+    refreshFeedback,
+    retryJobRefresh,
   } = useJobMonitorSession({
     jobId: workflow.jobId,
     jobStatus: workflow.jobStatus,
@@ -7261,6 +7264,9 @@ export function Simulation2Page({
           </VisualizationWorkbenchView>
         )}
         resultFooter={(
+          <>
+          {refreshFeedback.jobId === workflow.jobId && <JobRefreshNotice
+            {...refreshFeedback} onRetry={retryJobRefresh} />}
           <WorkbenchRunControls
             canRun={canStartSimulation}
             runReason={canStartSimulation
@@ -7282,6 +7288,7 @@ export function Simulation2Page({
               <JobLogConsolePanel {...jobLogConsolePanelProps} presentation="mobile-sheet" />
             ) : null}
           />
+          </>
         )}
         showNodeMonitoringTab={canViewNodeMonitoring}
         nodeMonitoringView={(

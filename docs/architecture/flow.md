@@ -1,5 +1,15 @@
 # pfm-FE 주요 기능 흐름
 
+## Lab 일시 장애의 갱신 흐름 (2026-09-21)
+
+상태 WS 신호 → 기존 single-flight 병합 → Job 전용 cooldown 확인 → events(sync:true) →
+detail(sync:false) 순서로 읽는다. 실패 후 5초/Retry-After 대기 중 신호는 한 번으로 모으며,
+복구도 실패하면 자동 HTTP 갱신을 멈추고 상태 다시 확인 버튼을 제공한다. 정상 WS와 CSV 등
+다른 기능은 유지한다. 조회 성공 시각·갱신 오류는 실행 상태와 분리된다.
+시각화 content는 소비자 대기와 manifest/chunk의 전체 180초 제한을 적용한다. 재시도/409 재조립은
+제한 시간을 초기화하지 않는다. 결과·field·timestep 변경 시 이전 actor를 분리한다.
+상세 정책은 [시각화 복원력](visualization-resilience.md)을 따른다.
+
 ## CSV timestep 간격 (2026-09-21)
 
 활성 빌드 플래그가 있는 PC·모바일 창에서 hook이 그룹별 간격 문자열·검증·선택 수를 관리한다.

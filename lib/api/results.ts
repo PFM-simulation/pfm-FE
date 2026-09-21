@@ -269,13 +269,15 @@ export async function getResultFieldTimestepContentManifest(
   params: Pick<GetResultFieldTimestepContentParams, 'priority' | 'signal' | 'retryBudget'> = {},
 ): Promise<ResultFieldTimestepContentManifest> {
   const path = buildResultFieldTimestepContentPath(resultId, fieldName, timestep);
+  const retryBudget: VisualizationRetryBudget = params.retryBudget ?? { used: params.priority === 'low' ? 2 : 0 };
+  retryBudget.resourceKey ??= path;
   const payload = await withVisualizationContentRetry(
-    () => requestVisualizationManifest(path, {
+    requestSignal => requestVisualizationManifest(path, {
       priority: params.priority,
-      signal: params.signal,
+      signal: requestSignal,
     }),
     params.signal,
-    params.retryBudget ?? { used: params.priority === 'low' ? 2 : 0 },
+    retryBudget,
   );
 
   return normalizeResultFieldTimestepContentManifest(payload, fieldName, timestep);
@@ -290,11 +292,11 @@ export async function getResultFieldTimestepContent(
   params = { ...params, retryBudget: params.retryBudget ?? { used: params.priority === 'low' ? 2 : 0 } };
   const contentPath = buildResultFieldTimestepContentPath(resultId, fieldName, timestep);
   const loaded = await loadChunkedVisualizationContent({
-    loadManifest: () => getResultFieldTimestepContentManifest(
+    loadManifest: signal => getResultFieldTimestepContentManifest(
       resultId,
       fieldName,
       timestep,
-      params,
+      { ...params, signal },
     ),
     buildChunkPath: (manifest, chunkNumber) => withQuery(
       `${contentPath}/${chunkNumber}`,

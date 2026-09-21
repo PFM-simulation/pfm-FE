@@ -3,7 +3,7 @@ import {
   authFetch,
   createApiErrorFromResponse,
 } from '../apiClient';
-import { withVisualizationContentRetry, type VisualizationRetryBudget } from './visualizationContentRetry';
+import { withVisualizationContentRetry, withVisualizationLoadDeadline, type VisualizationRetryBudget } from './visualizationContentRetry';
 
 export type VisualizationContentManifestFormat = 'snake_case' | 'camelCase';
 export type VisualizationContentFileRole = 'pvtr' | 'vtr_piece';
@@ -46,7 +46,7 @@ interface LoadedVisualizationContentChunk {
 interface LoadChunkedVisualizationContentOptions<
   TManifest extends VisualizationContentManifest,
 > {
-  loadManifest: () => Promise<TManifest>;
+  loadManifest: (signal: AbortSignal) => Promise<TManifest>;
   buildChunkPath: (
     manifest: TManifest,
     chunkNumber: number,
@@ -209,8 +209,8 @@ async function loadVisualizationChunk(
   signal?: AbortSignal,
   retryBudget?: VisualizationRetryBudget,
 ): Promise<LoadedVisualizationContentChunk> {
-  return withVisualizationContentRetry(async () => {
-    const response = await authFetch(path, { priority, signal });
+  return withVisualizationContentRetry(async requestSignal => {
+    const response = await authFetch(path, { priority, signal: requestSignal });
     if (!response.ok) throw await createApiErrorFromResponse(response);
 
     const contentType = response.headers.get('Content-Type')
@@ -372,29 +372,31 @@ export async function loadChunkedVisualizationContent<
   signal,
   retryBudget = { used: 0 },
 }: LoadChunkedVisualizationContentOptions<TManifest>): Promise<LoadedVisualizationContent<TManifest>> {
-  let snapshotRestarts = 0;
+  return withVisualizationLoadDeadline(async loadSignal => {
+    let snapshotRestarts = 0;
 
-  while (true) {
-    const manifest = await loadManifest();
+    while (true) {
+      const manifest = await loadManifest(loadSignal);
 
-    try {
-      const stream = await loadVisualizationChunksInParallel(
-        manifest,
-        buildChunkPath,
-        priority,
-        signal,
-        retryBudget,
-      );
+      try {
+        const stream = await loadVisualizationChunksInParallel(
+          manifest,
+          buildChunkPath,
+          priority,
+          loadSignal,
+          retryBudget,
+        );
 
-      return decodeVisualizationFiles(manifest, stream);
-    } catch (error) {
-      if (
-        !isSnapshotConflict(error)
-        || snapshotRestarts >= VISUALIZATION_CONTENT_SNAPSHOT_RESTART_LIMIT
-      ) {
-        throw error;
+        return decodeVisualizationFiles(manifest, stream);
+      } catch (error) {
+        if (
+          !isSnapshotConflict(error)
+          || snapshotRestarts >= VISUALIZATION_CONTENT_SNAPSHOT_RESTART_LIMIT
+        ) {
+          throw error;
+        }
+        snapshotRestarts += 1;
       }
-      snapshotRestarts += 1;
     }
-  }
+  }, signal, retryBudget);
 }

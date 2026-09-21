@@ -3689,7 +3689,7 @@ export function VtkResultViewer({
 
   useLayoutEffect(() => {
     markRenderedFieldStale();
-  }, [fieldName, geometryDetail, markRenderedFieldStale, renderingBackend, resultId]);
+  }, [fieldName, geometryDetail, markRenderedFieldStale, renderingBackend, resultId, cache.currentTimestep]);
 
   useEffect(() => {
     hasNotifiedFirstTimestepLoadedRef.current = false;
@@ -6166,7 +6166,12 @@ export function VtkResultViewer({
           {customFieldError ? (
             <p role="alert" className="text-xs text-destructive">{customFieldError}</p>
           ) : cache.metadataError ? (
-            <ApiErrorNotice error={cache.metadataError} showDetails compact />
+            <div className="flex flex-wrap items-center gap-2" role="alert">
+              <ApiErrorNotice error={cache.metadataError} showDetails compact />
+              <Button type="button" variant="outline" size="sm" className="min-h-11"
+                disabled={cache.metadataPending}
+                onClick={() => void cache.refreshMetadata({ refresh: true })}>목록 다시 확인</Button>
+            </div>
           ) : cache.pieceResponseError ? (
             <p role="alert" className="text-xs text-destructive">
               {cache.pieceResponseError.message}
@@ -6174,7 +6179,7 @@ export function VtkResultViewer({
           ) : cache.currentEntry?.status === 'error' ? (
             <div className="flex flex-wrap items-center gap-2" role="alert">
               <ApiErrorNotice error={cache.currentEntry.error} showDetails compact />
-              <p className="text-xs text-muted-foreground">새 데이터를 불러오지 못했습니다. 이전 표시가 남아 있을 수 있습니다.</p>
+              <p className="text-xs text-muted-foreground">선택한 timestep 데이터를 불러오지 못했습니다. 다시 시도해 주세요.</p>
               <Button type="button" variant="outline" size="sm" className="min-h-11"
                 onClick={() => { cache.retryCurrentTimestep(); supplementalFieldCache.retryCurrentTimestep(); }}>
                 다시 시도

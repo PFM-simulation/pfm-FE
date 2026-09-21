@@ -1,5 +1,11 @@
 # pfm-FE 디렉토리와 Route
 
+`components/pages/simulation/simulation2/useJobRefreshFeedback.ts`는 Job HTTP 갱신의 마지막 성공
+시각·오류·cooldown·자동 복구 예산·취소를 소유한다. `useJobMonitorSession.ts`가 기존 WS/token/
+terminal 수렴에 이를 연결하고 `components/simulation/workbench/JobRefreshNotice.tsx`는 PC·모바일
+공통 상태 안내와 재시도 의도를 표현한다. 시각화 deadline과 resource별 Retry-After 대기는 기존
+`lib/api/visualizationContentRetry.ts`가 담당하며 manifest/chunk와 cache 소비자에 연결한다.
+
 CSV 간격은 `downloads/downloadTypes.ts`가 범위·capability·label 선택·파일명 suffix·빌드
 플래그를 소유한다. `useSidebarDownload.ts`는 입력 수명과 검증·형식별 선택 수를,
 `SidebarDownloadDialog.tsx`와 CSS module은 PC·모바일 표현을 담당한다. `downloadSelection.ts`는

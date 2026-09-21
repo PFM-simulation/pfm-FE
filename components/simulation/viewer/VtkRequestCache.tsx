@@ -13,6 +13,7 @@ import {
 import { getPhysicalTimeCatalogStore } from './physicalTimeCatalogStore';
 import { vtkBackgroundLoadPolicy, runAutomaticContent, reserveAutomaticContent, backgroundSuppressedError } from './vtkBackgroundLoadPolicy';
 import { getAuthSessionEpoch, subscribeAuthSessionChanged } from '@/lib/authSessionEvents';
+import { withVisualizationLoadDeadline } from '@/lib/api/visualizationContentRetry';
 
 import {
   type GetResultFieldTimestepContentParams,
@@ -389,6 +390,7 @@ export class VtkRequestCache {
     timestep: number,
     params: VtkContentRequestParams = {},
   ) {
+    if (params.signal?.aborted) return Promise.reject(params.signal.reason ?? createAbortError());
     if (this.sessionEpoch !== getAuthSessionEpoch()) {
       this.clear({ clearPersistentContent: true });
       this.sessionEpoch = getAuthSessionEpoch();
@@ -479,7 +481,10 @@ export class VtkRequestCache {
       this.emitStats();
     }
 
-    return this.subscribe(requestKey, request, params.signal);
+    const sharedRequest = request;
+    return withVisualizationLoadDeadline(
+      signal => this.subscribe(requestKey, sharedRequest, signal), params.signal, { used: 0 },
+    );
   }
 
   hasContent(

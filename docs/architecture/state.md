@@ -1,5 +1,16 @@
 # pfm-FE 상태 모델과 전이
 
+## 상태 갱신 피드백 (2026-09-21)
+
+`useJobRefreshFeedback`의 JobRefreshFeedback은 Job 실행 상태와 독립된 UI 모델이다.
+jobId(string|null), lastSuccessAt(number|null, 마지막 detail 성공 epoch ms), isRefreshing(boolean),
+error(string|null), retryAt(number, 재개 가능 epoch ms), retryReady(boolean)를 제공한다.
+조회 실패는 JobStatus/Workflow stage를 변경하지 않는다. 이벤트 조회 실패 후 detail 성공이면
+상태 시각은 갱신하되 부분 실패 안내는 유지한다. 갱신 전체 성공은 오류·실패 횟수를 지운다.
+취소는 알림이나 자동 retry를 만들지 않고 loading을 종료한다. Job 교체·세션 정리는 기존 요청과
+후행 timer를 취소한다. 2회 연속 갱신 실패 또는 영구 오류는 자동 회복을 중지하며 수동 재시도는
+cooldown 이후 실패 예산을 새로 시작한다. PC·모바일 실행 영역에 같은 모델을 표시한다.
+
 ## 실행 제어와 플로팅 숨김 (2026-09-18)
 
 실행 시작 버튼·실행 메뉴는 요청/검토 중과 `isWorkflowJobActive(jobStatus, stage)` 또는 제출 불확실 상태에서 숨긴다. 동일 활성 상태는 `canStartSimulation`도 차단한다. 알려진 terminal Job 상태는 이전 queued/running stage보다 우선하며, 제출 시작 stage는 이전 terminal snapshot보다 우선한다.

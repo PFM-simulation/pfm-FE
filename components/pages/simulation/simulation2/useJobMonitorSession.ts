@@ -44,6 +44,7 @@ import type {
   ResultAvailabilityRefresh,
   WorkflowState,
 } from './workflowTypes';
+import { useJobRefreshFeedback, type JobRefreshFeedback } from './useJobRefreshFeedback';
 
 interface UseJobMonitorSessionOptions {
   jobId: string | null;
@@ -71,6 +72,8 @@ interface UseJobMonitorSessionOptions {
 }
 
 interface UseJobMonitorSessionResult {
+  refreshFeedback: JobRefreshFeedback;
+  retryJobRefresh: () => void;
   startJobMonitoring: (jobId: string, simulationId: string) => void;
   refreshTerminalJob: (jobId: string, simulationId: string) => void;
   stopJobMonitoring: () => void;
@@ -97,6 +100,8 @@ export function useJobMonitorSession({
   refreshSimulationStatus,
   refreshSimulationListForTerminalJob,
 }: UseJobMonitorSessionOptions): UseJobMonitorSessionResult {
+  const { state: refreshFeedback, begin: beginRefresh, fail: failRefresh, success: recordStatusSuccess,
+    finish: finishRefresh, cancel: cancelRefresh, reset: resetRefresh, allowManual, defer: deferRefresh } = useJobRefreshFeedback();
   const jobMonitorSubscriptionRef = useRef<WebSocketSubscription | null>(null);
   const terminalAvailabilityAttemptRef = useRef(0);
   const terminalAvailabilityStartedAtRef = useRef<number | null>(null);
@@ -132,11 +137,12 @@ export function useJobMonitorSession({
   }, [jobMonitorTokenRefs]);
 
   const stopJobMonitorConnection = useCallback(() => {
+    cancelRefresh();
     jobMonitorSubscriptionRef.current?.cleanup();
     jobMonitorSubscriptionRef.current = null;
     jobRefreshInFlightGenerationRef.current = null;
     jobRefreshPendingGenerationRef.current = null;
-  }, []);
+  }, [cancelRefresh]);
 
   const stopTerminalAvailabilityReconciliation = useCallback(() => {
     if (terminalAvailabilityTimeoutRef.current) {
@@ -159,18 +165,22 @@ export function useJobMonitorSession({
 
   const cleanupJobMonitorSession = useCallback(() => {
     stopJobMonitoring();
-  }, [stopJobMonitoring]);
+    resetRefresh();
+  }, [stopJobMonitoring, resetRefresh]);
 
   const refreshJobStatusSnapshot = useCallback(async (
     nextJobId: string,
     token?: JobMonitorToken | null,
+    signal?: AbortSignal,
   ) => {
     if (!isCurrentJobMonitorToken(token)) return null;
 
     try {
       const data = await getJob(nextJobId, JOB_DETAIL_CACHE_ONLY_SYNC, {
         timeoutMs: JOB_MONITOR_RECOVERY_REQUEST_TIMEOUT_MS,
+        signal,
       });
+      signal?.throwIfAborted();
       if (!isCurrentJobMonitorToken(token)) return null;
 
       const previousObservedStatus = workflowJobSnapshotRef.current.jobId === nextJobId
@@ -234,14 +244,16 @@ export function useJobMonitorSession({
       });
 
       return observedStatus;
-    } catch {
+    } catch (error) {
+      if (signal && isCurrentJobMonitorToken(token)) failRefresh(error, signal);
       return null;
     }
-  }, [isCurrentJobMonitorToken, setWorkflow, statusLabels]);
+  }, [isCurrentJobMonitorToken, setWorkflow, statusLabels, failRefresh]);
 
   const fetchJobEvents = useCallback(async (
     nextJobId: string,
     token?: JobMonitorToken | null,
+    signal?: AbortSignal,
   ) => {
     if (!isCurrentJobMonitorToken(token)) return false;
 
@@ -251,8 +263,10 @@ export function useJobMonitorSession({
         JOB_EVENTS_EVENT_SYNC,
         {
           timeoutMs: JOB_MONITOR_RECOVERY_REQUEST_TIMEOUT_MS,
+          signal,
         },
       );
+      signal?.throwIfAborted();
       if (!isCurrentJobMonitorToken(token)) return false;
       setWorkflow(prev => {
         if (!isCurrentJobMonitorToken(token)) return prev;
@@ -260,11 +274,12 @@ export function useJobMonitorSession({
         return { ...prev, events: data.items || [] };
       });
       return true;
-    } catch {
+    } catch (error) {
+      if (signal && isCurrentJobMonitorToken(token)) failRefresh(error, signal);
       // Job detail remains the status source when event synchronization is temporarily unavailable.
       return false;
     }
-  }, [isCurrentJobMonitorToken, setWorkflow]);
+  }, [isCurrentJobMonitorToken, setWorkflow, failRefresh]);
 
   const refreshJobMonitorSnapshot = useCallback(async (
     nextJobId: string,
@@ -272,75 +287,84 @@ export function useJobMonitorSession({
     token?: JobMonitorToken | null,
   ) => {
     if (!isCurrentJobMonitorToken(token)) return null;
+    const signal = beginRefresh(nextJobId);
+    if (!signal) return null;
+    try {
 
-    // WebSocket events are change signals. The ordered HTTP sync converts raw
-    // Lab states into canonical Job/Event DTOs without a recurring browser timer.
-    const eventsSynced = await fetchJobEvents(nextJobId, token);
-    if (!isCurrentJobMonitorToken(token)) return null;
-    const status = await refreshJobStatusSnapshot(nextJobId, token);
-    if (!isCurrentJobMonitorToken(token) || status === null) return null;
+      // WebSocket events are change signals. The ordered HTTP sync converts raw
+      // Lab states into canonical Job/Event DTOs without a recurring browser timer.
+      const eventsSynced = await fetchJobEvents(nextJobId, token, signal);
+      if (!isCurrentJobMonitorToken(token)) return null;
+      const status = await refreshJobStatusSnapshot(nextJobId, token, signal);
+      if (!isCurrentJobMonitorToken(token) || status === null) return null;
+      recordStatusSuccess(signal);
 
-    if (!isTerminalJobStatus(status)) {
+      if (!isTerminalJobStatus(status)) {
+        return {
+          status,
+          resultId: null,
+          resultMaterialized: false,
+          simulationRefreshed: false,
+          statusConfirmedAfterResult: true,
+          eventsSynced,
+          resultDomainSynced: false,
+          converged: false,
+        };
+      }
+
+      const resultAvailability = await refreshVisualizationAvailability(simulationId, {
+        markChecking: false,
+        expectedJobId: nextJobId,
+        afterMutation: true,
+        keepCheckingIfMissing: status === 'completed',
+      });
+      if (!isCurrentJobMonitorToken(token)) return null;
+      // Result-domain synchronization can correct the Job and parent Simulation.
+      // Re-read both only after that synchronization has completed so monitor
+      // shutdown cannot freeze a pre-materialization terminal snapshot.
+      const statusAfterResult = await refreshJobStatusSnapshot(nextJobId, token, signal);
+      if (!isCurrentJobMonitorToken(token)) return null;
+      const statusConfirmedAfterResult = statusAfterResult !== null
+        && isTerminalJobStatus(statusAfterResult);
+      const canonicalStatus = statusConfirmedAfterResult ? statusAfterResult : status;
+      if (canonicalStatus !== 'completed' && !resultAvailability.visualizableResultId) {
+        setWorkflow(prev => prev.simulationId === simulationId
+          && prev.jobId === nextJobId
+          && prev.visualizationAvailability === 'checking'
+          ? { ...prev, visualizationAvailability: 'unavailable' }
+          : prev);
+      }
+      const simulationRefreshed = await refreshSimulationStatus(simulationId, nextJobId);
+      if (!isCurrentJobMonitorToken(token)) return null;
+      const terminalListsRefreshed = await refreshSimulationListForTerminalJob(
+        simulationId,
+        nextJobId,
+        canonicalStatus,
+      );
+      if (!isCurrentJobMonitorToken(token)) return null;
+      const converged = eventsSynced
+        && resultAvailability.succeeded
+        && statusConfirmedAfterResult
+        && simulationRefreshed
+        && terminalListsRefreshed
+        && (canonicalStatus !== 'completed' || resultAvailability.materialized);
+
       return {
-        status,
-        resultId: null,
-        resultMaterialized: false,
-        simulationRefreshed: false,
-        statusConfirmedAfterResult: true,
+        status: canonicalStatus,
+        resultId: resultAvailability.visualizableResultId,
+        resultMaterialized: resultAvailability.materialized,
+        simulationRefreshed,
+        statusConfirmedAfterResult,
         eventsSynced,
-        resultDomainSynced: false,
-        converged: false,
+        resultDomainSynced: resultAvailability.succeeded,
+        converged,
       };
-    }
-
-    const resultAvailability = await refreshVisualizationAvailability(simulationId, {
-      markChecking: false,
-      expectedJobId: nextJobId,
-      afterMutation: true,
-      keepCheckingIfMissing: status === 'completed',
-    });
-    if (!isCurrentJobMonitorToken(token)) return null;
-    // Result-domain synchronization can correct the Job and parent Simulation.
-    // Re-read both only after that synchronization has completed so monitor
-    // shutdown cannot freeze a pre-materialization terminal snapshot.
-    const statusAfterResult = await refreshJobStatusSnapshot(nextJobId, token);
-    if (!isCurrentJobMonitorToken(token)) return null;
-    const statusConfirmedAfterResult = statusAfterResult !== null
-      && isTerminalJobStatus(statusAfterResult);
-    const canonicalStatus = statusConfirmedAfterResult ? statusAfterResult : status;
-    if (canonicalStatus !== 'completed' && !resultAvailability.visualizableResultId) {
-      setWorkflow(prev => prev.simulationId === simulationId
-        && prev.jobId === nextJobId
-        && prev.visualizationAvailability === 'checking'
-        ? { ...prev, visualizationAvailability: 'unavailable' }
-        : prev);
-    }
-    const simulationRefreshed = await refreshSimulationStatus(simulationId, nextJobId);
-    if (!isCurrentJobMonitorToken(token)) return null;
-    const terminalListsRefreshed = await refreshSimulationListForTerminalJob(
-      simulationId,
-      nextJobId,
-      canonicalStatus,
-    );
-    if (!isCurrentJobMonitorToken(token)) return null;
-    const converged = eventsSynced
-      && resultAvailability.succeeded
-      && statusConfirmedAfterResult
-      && simulationRefreshed
-      && terminalListsRefreshed
-      && (canonicalStatus !== 'completed' || resultAvailability.materialized);
-
-    return {
-      status: canonicalStatus,
-      resultId: resultAvailability.visualizableResultId,
-      resultMaterialized: resultAvailability.materialized,
-      simulationRefreshed,
-      statusConfirmedAfterResult,
-      eventsSynced,
-      resultDomainSynced: resultAvailability.succeeded,
-      converged,
-    };
+    } catch (error) {
+      if (isCurrentJobMonitorToken(token)) failRefresh(error, signal);
+      return null;
+    } finally { finishRefresh(signal); }
   }, [
+    beginRefresh, failRefresh, finishRefresh, recordStatusSuccess,
     refreshVisualizationAvailability,
     fetchJobEvents,
     isCurrentJobMonitorToken,
@@ -456,6 +480,7 @@ export function useJobMonitorSession({
   ): Promise<void> => {
     const refreshGeneration = token?.generation ?? jobMonitorTokenGenerationRef.current;
     if (!isCurrentJobMonitorToken(token)) return;
+    if (deferRefresh(nextJobId, () => void refreshMonitoredJobRef.current(nextJobId, simulationId, token))) return;
     if (jobRefreshInFlightGenerationRef.current !== null) {
       if (jobRefreshInFlightGenerationRef.current === refreshGeneration) {
         jobRefreshPendingGenerationRef.current = refreshGeneration;
@@ -495,6 +520,7 @@ export function useJobMonitorSession({
       }
     }
   }, [
+    deferRefresh,
     invalidateJobMonitorToken,
     isCurrentJobMonitorToken,
     refreshJobMonitorSnapshot,
@@ -654,7 +680,15 @@ export function useJobMonitorSession({
 
   useEffect(() => cleanupJobMonitorSession, [cleanupJobMonitorSession]);
 
+  const retryJobRefresh = useCallback(() => {
+    const token = jobMonitorTokenRef.current;
+    if (!token || !isCurrentJobMonitorToken(token) || !allowManual()) return;
+    void refreshMonitoredJobRef.current(token.jobId, token.simulationId, token);
+  }, [allowManual, isCurrentJobMonitorToken]);
+
   return {
+    refreshFeedback,
+    retryJobRefresh,
     startJobMonitoring,
     refreshTerminalJob,
     stopJobMonitoring,
