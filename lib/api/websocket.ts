@@ -63,7 +63,7 @@ const DEFAULT_RECONNECT_INITIAL_DELAY_MS = 1_000;
 const DEFAULT_RECONNECT_MAX_DELAY_MS = 30_000;
 const STABLE_CONNECTION_RESET_DELAY_MS = 5_000;
 const NORMAL_CLOSE_CODES: ReadonlySet<number> = new Set([1000, 1001]);
-const PROTOCOL_CLOSE_CODES: ReadonlySet<number> = new Set([
+const TERMINAL_REMOTE_CLOSE_CODES: ReadonlySet<number> = new Set([
   1002,
   1003,
   1007,
@@ -240,6 +240,35 @@ function getReconnectDelay(
   return Math.min(Math.round(exponentialDelay * jitterMultiplier), maximumDelayMs);
 }
 
+/** A close failure must never prevent the transport lifecycle from settling. */
+function closeSocketSafely(
+  socket: WebSocket | null,
+  code?: number,
+  reason?: string,
+): void {
+  if (!socket || socket.readyState >= 2) return;
+
+  try {
+    if (code === undefined) {
+      socket.close();
+    } else {
+      socket.close(code, reason);
+    }
+  } catch {
+    if (code === undefined) return;
+
+    // Invalid caller input or an implementation-specific close failure must
+    // not leave the public connection state stale. Retry without arguments,
+    // which is always valid for browser WebSocket clients.
+    try {
+      socket.close();
+    } catch {
+      // The lifecycle owner has already detached this socket and invalidated
+      // its generation. There is no stronger browser-side close primitive.
+    }
+  }
+}
+
 /**
  * Owns one authenticated browser WebSocket lifecycle. Abnormal closes use a
  * bounded exponential reconnect budget. Only a server UNAUTHORIZED error
@@ -330,11 +359,20 @@ export function createReconnectingWebSocket<TMessage>(
   };
 
   const detachAuthSessionListener = (): void => {
-    unsubscribeAuthSessionLost?.();
+    const unsubscribe = unsubscribeAuthSessionLost;
     unsubscribeAuthSessionLost = null;
+
+    try {
+      unsubscribe?.();
+    } catch {
+      // Cleanup callbacks cannot take ownership of the transport lifecycle.
+    }
   };
 
-  const fail = (error: WebSocketClientError, closeCode: number | null = null): void => {
+  const fail = (
+    error: WebSocketClientError,
+    observedCloseCode: number | null = null,
+  ): void => {
     if (isTerminalFailure || isDisposed) return;
 
     isTerminalFailure = true;
@@ -345,12 +383,21 @@ export function createReconnectingWebSocket<TMessage>(
 
     const socket = activeSocket;
     activeSocket = null;
-    if (socket && socket.readyState < 2) {
-      socket.close(closeCode ?? 1002, 'Connection failed');
-    }
 
+    // Commit the terminal snapshot before invoking any consumer callback so
+    // onError observers never see the preceding "open" state.
+    connectionSnapshot = {
+      state: 'failed',
+      reconnectAttempt,
+      closeCode: observedCloseCode,
+    };
     publishError(error);
-    publishConnectionState('failed', closeCode);
+    publishConnectionState('failed', observedCloseCode);
+
+    // Do not send a received protocol code such as 1002 back through the
+    // browser API. An argument-free close starts a valid closing handshake
+    // without introducing an unconfirmed application close-code contract.
+    closeSocketSafely(socket);
   };
 
   const sendText = (message: string): boolean => {
@@ -382,11 +429,8 @@ export function createReconnectingWebSocket<TMessage>(
       const socket = activeSocket;
       activeSocket = null;
 
-      if (socket && socket.readyState < 2) {
-        socket.close(code, reason);
-      }
-
       publishConnectionState('closed', code);
+      closeSocketSafely(socket, code, reason);
     },
     cleanup: () => {
       subscription.close();
@@ -493,7 +537,7 @@ export function createReconnectingWebSocket<TMessage>(
 
     if (
       event.code === 1008
-      || PROTOCOL_CLOSE_CODES.has(event.code)
+      || TERMINAL_REMOTE_CLOSE_CODES.has(event.code)
       || (
         lastServerErrorSignal !== null
         && NON_RETRYABLE_SERVER_ERROR_CODES.has(lastServerErrorSignal.code)
@@ -562,7 +606,7 @@ export function createReconnectingWebSocket<TMessage>(
 
     socket.onopen = () => {
       if (isDisposed || generation !== connectionGeneration || activeSocket !== socket) {
-        socket.close(1000, 'Stale connection');
+        closeSocketSafely(socket, 1000, 'Stale connection');
         return;
       }
 
