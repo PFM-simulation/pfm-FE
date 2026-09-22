@@ -1,5 +1,12 @@
 # pfm-FE 컴포넌트와 모듈 경계
 
+실행 탭의 `RunProgressSection` 정보 카드에는 Desktop/Mobile 공통으로 클러스터 디렉토리를 표시한다.
+`useJobMonitorSession`이 기존 Job 상세 조회의 `labJobId`와 보호 route가 전달한 인증 사용자 UUID로
+`/home1/intelligent4/server/DB/jobs/{user_uuid}/{lab_job_id}`를 구성하고 UI에는 표시 문자열만 전달한다.
+본인 세션을 다루는 workbench 범위에 적용하며 다른 사용자의 작업을 열람하는 관리자 화면에는 적용하지 않는다.
+현재 사용자·Job과 조회 snapshot이 일치하고 Lab Job ID가 있을 때만 표시하며 그 외에는 `-`다.
+추가 API 조회나 디렉토리 존재 검사는 하지 않는다. 기존 호버/포커스·터치 정보 카드를 사용하고 긴 경로는 줄바꿈한다.
+
 2026-09-18: `WorkbenchRunControls`는 coordinator가 전달하는 `isStarting`과 `isExecutionActive`에 따라 시작 버튼/메뉴를 숨기며 Job 상태를 직접 해석하지 않는다. `FloatingChatPopup`은 PC·모바일 공통 표현을 담당하고 `useFloatingChatDrag`가 pointer capture, 이동 임계값, 휴지통 판정, 취소와 페이지 수명의 숨김 상태를 담당한다.
 
 ## 목적

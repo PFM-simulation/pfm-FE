@@ -16,6 +16,7 @@ import type { JobEvent } from '@/lib/api/sharedTypes';
 export interface RunProgressSectionProps {
   simulationId: string | null;
   jobId: string | null;
+  clusterDirectory?: string | null;
   statusLabel: string;
   events: JobEvent[];
   isWorkflowPending: boolean;
@@ -117,6 +118,7 @@ function RunProgressContent({
 /** Existing workflow status and events, displayed only in the Run sidebar. */
 export function RunProgressSection({
   simulationId, jobId, statusLabel, events, isWorkflowPending, showRunProgress, workflowError,
+  clusterDirectory = null,
 }: RunProgressSectionProps) {
   const { t } = useOptionalLanguage();
 
@@ -139,6 +141,10 @@ export function RunProgressSection({
             <div>
               <dt>{t('simulation2.context.job')} UUID</dt>
               <dd className="mt-0.5 break-all font-mono">{jobId ?? '-'}</dd>
+            </div>
+            <div>
+              <dt>{t('simulation2.context.clusterDirectory')}</dt>
+              <dd className="mt-0.5 break-all font-mono">{clusterDirectory ?? '-'}</dd>
             </div>
           </dl>
         </ContextInformationDisclosure>
