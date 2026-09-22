@@ -18,6 +18,7 @@ function Simulation2Inner() {
             initialSessionId={sessionId}
             nickname={user.name || user.loginId || null}
             userRole={user.role}
+            userId={user.userId}
           />
         ) : (
           <ChatSessionEntryGate />

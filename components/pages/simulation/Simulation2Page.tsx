@@ -424,6 +424,7 @@ function getStopJobButtonTitle(status: JobStatus | null, translate: (key: string
 // ---------- Component ----------
 
 interface Simulation2PageProps {
+  userId?: string | null;
   initialSessionId?: string | null;
   nickname?: string | null;
   userRole?: string | null;
@@ -456,6 +457,7 @@ interface WorkbenchSessionRefreshOptions {
 }
 
 export function Simulation2Page({
+  userId = null,
   initialSessionId = null,
   nickname = null,
   userRole = null,
@@ -1741,8 +1743,10 @@ export function Simulation2Page({
     stopJobMonitoring,
     cleanupJobMonitorSession,
     refreshFeedback,
+    clusterDirectory,
     retryJobRefresh,
   } = useJobMonitorSession({
+    userId,
     jobId: workflow.jobId,
     jobStatus: workflow.jobStatus,
     statusLabels,
@@ -6998,6 +7002,7 @@ export function Simulation2Page({
                 <RunProgressSection
                   simulationId={workflow.simulationId}
                   jobId={workflow.jobId}
+                  clusterDirectory={clusterDirectory}
                   statusLabel={statusLabels[workflow.stage] || statusLabels.idle}
                   events={workflow.events}
                   isWorkflowPending={isSessionRestoring
