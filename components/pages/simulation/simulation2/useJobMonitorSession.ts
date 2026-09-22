@@ -5,6 +5,7 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
   type Dispatch,
   type SetStateAction,
 } from 'react';
@@ -47,6 +48,7 @@ import type {
 import { useJobRefreshFeedback, type JobRefreshFeedback } from './useJobRefreshFeedback';
 
 interface UseJobMonitorSessionOptions {
+  userId?: string | null;
   jobId: string | null;
   jobStatus: JobStatus | null;
   statusLabels: Record<string, string>;
@@ -72,6 +74,7 @@ interface UseJobMonitorSessionOptions {
 }
 
 interface UseJobMonitorSessionResult {
+  clusterDirectory: string | null;
   refreshFeedback: JobRefreshFeedback;
   retryJobRefresh: () => void;
   startJobMonitoring: (jobId: string, simulationId: string) => void;
@@ -92,6 +95,7 @@ function isJobSnapshotRefreshEvent(event: JobMonitorEvent): boolean {
 }
 
 export function useJobMonitorSession({
+  userId = null,
   jobId,
   jobStatus,
   statusLabels,
@@ -100,6 +104,11 @@ export function useJobMonitorSession({
   refreshSimulationStatus,
   refreshSimulationListForTerminalJob,
 }: UseJobMonitorSessionOptions): UseJobMonitorSessionResult {
+  const [clusterJob, setClusterJob] = useState<{
+    userId: string | null;
+    jobId: string;
+    labJobId: string | null;
+  } | null>(null);
   const { state: refreshFeedback, begin: beginRefresh, fail: failRefresh, success: recordStatusSuccess,
     finish: finishRefresh, cancel: cancelRefresh, reset: resetRefresh, allowManual, defer: deferRefresh } = useJobRefreshFeedback();
   const jobMonitorSubscriptionRef = useRef<WebSocketSubscription | null>(null);
@@ -183,6 +192,8 @@ export function useJobMonitorSession({
       signal?.throwIfAborted();
       if (!isCurrentJobMonitorToken(token)) return null;
 
+      setClusterJob({ userId, jobId: nextJobId, labJobId: data.labJobId });
+
       const previousObservedStatus = workflowJobSnapshotRef.current.jobId === nextJobId
         ? workflowJobSnapshotRef.current.status
         : null;
@@ -248,7 +259,7 @@ export function useJobMonitorSession({
       if (signal && isCurrentJobMonitorToken(token)) failRefresh(error, signal);
       return null;
     }
-  }, [isCurrentJobMonitorToken, setWorkflow, statusLabels, failRefresh]);
+  }, [isCurrentJobMonitorToken, setWorkflow, statusLabels, failRefresh, userId]);
 
   const fetchJobEvents = useCallback(async (
     nextJobId: string,
@@ -687,6 +698,11 @@ export function useJobMonitorSession({
   }, [allowManual, isCurrentJobMonitorToken]);
 
   return {
+    // This workbench owns the authenticated user's sessions; never reuse another Job's Lab identity.
+    clusterDirectory: userId && clusterJob?.userId === userId
+      && clusterJob.jobId === jobId && clusterJob.labJobId
+      ? `/home1/intelligent4/server/DB/jobs/${userId}/${clusterJob.labJobId}`
+      : null,
     refreshFeedback,
     retryJobRefresh,
     startJobMonitoring,
