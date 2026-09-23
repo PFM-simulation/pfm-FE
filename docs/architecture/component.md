@@ -471,8 +471,10 @@ Profile 분석 도구는 별도의 line mode toggle을 두지 않고 Profile tab
 
 ## 오류, Empty state, Loading 계약
 
+- `components/ui/alert.tsx`의 destructive Alert와 `ApiErrorNotice`는 page/panel 안에 서버 오류 카드처럼 남지 않고 `components/common/ErrorModal.tsx`의 전역 `ErrorModalProvider` 우측 하단 viewport로 이동한다. 같은 정규화 오류 key를 여러 기능 경계가 보고하면 한 건만 표시하고, 닫기는 현재 오류 수명에만 적용한다. 여러 서로 다른 오류는 겹치지 않게 세로로 쌓는다.
+- 오류 모달은 현재 작업을 막지 않는 비차단 표현이다. Desktop은 우측 하단 고정 폭, Mobile은 좌우 12px와 하단 safe-area를 지킨 가변 폭을 사용하며 44px 닫기 control을 제공한다. 입력 필드 검증, 권한 설명, warning/info처럼 수정 위치나 상태 문맥이 필요한 안내는 기존 인라인 표현을 유지한다.
 - Job/Simulation의 terminal `failed`는 HTTP 또는 UI action 오류와 구분한 실행 결과다. `RunProgressSection`은 이 상태에서 upstream 실패 로그를 표시하지 않고 `simulation failed`라는 요약 상태만 표시하며, `WorkbenchActionErrorPopup`을 렌더링하지 않는다.
-- Job 제출, WebSocket/refresh 요청 자체가 실패한 경우는 terminal `failed` 결과와 다르므로 기존 `ApiErrorNotice`/action popup 처리를 유지한다.
+- Job 제출, WebSocket/refresh 요청 자체가 실패한 경우는 terminal `failed` 결과와 다르므로 공통 오류 모달로 표시한다.
 
 - Query 기반 panel은 `loading`, `error`, `empty`, `data`를 구분한다.
 - 보호 route는 권한 확인 전 protected child를 렌더하지 않는다.

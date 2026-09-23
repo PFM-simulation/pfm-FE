@@ -690,6 +690,8 @@ Desktop popup이 열린 상태에서 Mobile로 전환하면 기존 popup의 visi
 
 ## 공통 실패 처리 원칙
 
+- destructive Error Alert는 page/panel 레이아웃에 인라인으로 삽입하지 않고 `ErrorModalProvider`의 우측 하단 비차단 모달로 표시한다. 동일 오류는 정규화 key로 합치며 사용자가 닫을 수 있다. Mobile에서도 하단 safe-area와 navigation을 침범하지 않는 가변 폭을 사용한다.
+- 필드별 validation 문구, permission 안내, warning/info와 terminal domain status는 오류 모달로 승격하지 않고 해당 입력·화면 문맥에 유지한다.
 - validation, auth, permission, conflict, upstream, unknown 오류를 동일 메시지로 뭉개지 않는다.
 - TanStack Query의 공통 기본값은 `shouldRetryApiRequest`가 retryable로 분류한 오류만 최대 2회 재시도하며, 기능별 query는 필요할 때 자신의 `retry`로 공통 기본값을 대체한다.
 - create timeout은 중복 resource 위험 때문에 read/update와 같은 자동 retry 정책을 쓰지 않는다.

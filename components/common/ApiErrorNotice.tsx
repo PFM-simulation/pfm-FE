@@ -23,9 +23,20 @@ export function ApiErrorNotice({
   compact = false,
 }: ApiErrorNoticeProps) {
   const normalized = normalizeApiError(error);
+  const errorKey = JSON.stringify({
+    code: normalized.code,
+    status: normalized.status ?? null,
+    message: normalized.userMessage,
+    invalidFields: normalized.invalidFields,
+    validationErrors: normalized.validationErrors,
+  });
 
   return (
-    <Alert variant="destructive" className={compact ? 'py-2' : undefined}>
+    <Alert
+      variant="destructive"
+      errorKey={errorKey}
+      className={compact ? 'py-2' : undefined}
+    >
       <AlertCircle className="h-4 w-4" />
       <AlertTitle>{title || normalized.userTitle}</AlertTitle>
       <AlertDescription className="space-y-2">
