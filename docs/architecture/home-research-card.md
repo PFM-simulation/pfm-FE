@@ -3,7 +3,7 @@
 ## 범위와 데이터
 
 Home의 활성 논문 팝업을 하나의 carousel로 표시한다. Desktop(1024px 이상)은
-드래그 가능한 non-modal floating card, Mobile/Tablet(1024px 미만)은 화면 전체를 덮는 modal이다.
+드래그 가능한 non-modal floating card, Mobile/Tablet(1024px 미만)은 헤더 아래 좌측 상단의 작은 non-modal floating card다.
 관리자 논문 팝업 편집기와 240px PDF 첫 페이지 미리보기는 기존 동작을 유지한다.
 
 `useHomePublicationPopup`은 기존 `useAllCmsRecordsQuery('popups', { active: true })`와
@@ -20,7 +20,7 @@ CMS adapter의 전체 snapshot 조회를 사용한다. `is_active=true|1`, 제�
 
 ## 화면과 조작
 
-- 공통: 흰 배경과 네이비 제목을 사용한다. PC에만 16px radius, 얇은 border와 낮은 shadow를 적용한다.
+- 공통: 흰 배경과 네이비 제목을 사용한다. PC와 Mobile/Tablet 모두 16px radius, 얇은 border와 낮은 shadow를 적용한다.
   지역화된 제목, X 닫기, 썸네일과 최대 3줄 논문 제목을 제공한다.
   PC 팝업과 공통 썸네일은 가로:세로 1:1.6이다. 썸네일 아래에 `Unified - {논문 제목}`,
   지역화된 클릭 안내, 저널·연도와 초록을 배치한다.
@@ -35,15 +35,15 @@ CMS adapter의 전체 snapshot 조회를 사용한다. `is_active=true|1`, 제�
   낮은 화면에서는 폭도 함께 줄여 높이가 `100dvh - 104px` 안에 들어오도록 비율을 유지한다.
   기본 위치 x=20/y=80px로 60px 사이트 헤더 아래에 놓는다.
   초록은 최대 2줄이다.
-- Mobile/Tablet: Radix Dialog portal을 통해 사이트 헤더를 포함한 화면 전체를 흰색 modal로 덮는다.
-  `inset: 0`, 폭 100%, 높이 `100dvh`를 사용하고 외부 여백·둥근 모서리·테두리·그림자는 제거한다.
-  팝업 자체의 1:1.6 비율 제한은 해제하며 화면 회전과 브라우저 주소창 변화에 맞춰 높이를 조절한다.
-  safe area는 내부 padding으로 확보해 상단 X와 하단 캐러셀이 노치·홈 표시 영역에 가리지 않게 한다.
-  배경 스크롤과 배경 요소 접근을 막고, 상단 X·Escape로 닫는다. 바깥 터치 영역은 노출하지 않으며 드래그하지 않는다.
-  PC와 같은 썸네일 위·제목 아래 배치이며 저널·연도와 초록은 각각 최대 1줄이다.
-  썸네일은 본문 가용 폭의 100%까지 확대하며, 남는 높이를 넘지 않는 최대 크기로 1:1.6 비율을 유지한다.
+- Mobile/Tablet: 헤더 아래 좌측 상단에 폭 `min(280px, 72vw)`, 높이 `min(430px, 60dvh)`의 작은 팝업을 표시한다.
+  상단 위치는 60px 헤더 아래 여백을 둔 72px이며, 왼쪽 여백은 12px와 해당 safe area 중 큰 값이다.
+  배경 overlay, focus trap, 자동 focus 이동, 배경 스크롤 잠금과 배경 요소 접근 차단을 사용하지 않는다.
+  홍보 페이지를 계속 탐색할 수 있으며 상단 X와 카드 내부 Escape로 닫는다. 드래그하지 않는다.
+  썸네일 위·제목 아래 배치이며 제목은 최대 2줄, 저널·연도와 초록은 각각 최대 1줄이다.
+  썸네일은 남는 높이와 폭 안에서 1:1.6 비율로 축소하며 원본을 자르지 않는다.
   360px 미만에서는 점 indicator를 생략하되 `현재 / 전체` 숫자와 이전/다음은 유지한다.
-  높이 500px 이하에서는 초록과 점 indicator를 생략하고 논문 제목을 최대 2줄로 제한하며 세로 여백을 줄인다.
+  높이 500px 이하에서는 헤더 공간과 하단 safe area를 제외한 높이를 사용하고 이미지·제목을 2열로 배치한다.
+  이때 초록·metadata·점 indicator를 생략하고 조작 버튼의 44px 높이를 유지한다.
 - 이전/다음은 끝에서 반대편으로 순환한다. 자동 전환은 없다. 단일 논문이면 캐러셀 조작부를 생략한다.
   논문 전환은 ID를 기준으로 유지하고 현재 ID가 사라지면 첫 유효 항목을 선택한다.
 - 이미지는 기존 검증된 링크를 `target=_blank`, `rel=noopener noreferrer`로 연다.
@@ -73,13 +73,18 @@ localStorage에 저장한다. 작은 화면에서 Desktop으로 돌아와도 좌
 
 ## 접근성과 검증
 
+2026-09-23: 모바일 전체 화면 모달을 작은 비모달 팝업으로 변경했다. 변경 TSX ESLint,
+전체 TypeScript, 관련 단위 테스트 5개를 통과했다. 실제 컴포넌트와 로컬 CMS fixture를 사용하는
+일회성 Playwright 검사에서 320×568, 360×640, 390×844, 430×932, 768×1024, 844×390,
+1024×600, 1440×900의 화면 내 배치와 Escape 닫기를 확인했다. 모바일에서는 이미지 크기,
+44px 조작 버튼, 배경 언어 버튼 클릭과 배경 스크롤도 확인했다. 물리 기기 검증은 포함하지 않는다.
+
 2026-09-17 크기·본문 배치 변경은 PC와 Mobile/Tablet, 한/영 클릭 안내, 본 문서에 적용했다.
 브라우저 및 자동 회귀 QA는 실행하지 않았으며 실제 화면 배치는 개발자의 시각 확인이 필요하다.
 
-공통 Button의 focus ring과 icon aria-label을 사용한다. PC는 non-modal dialog이며 자동 focus
-이동·focus trap·backdrop을 사용하지 않는다. 모바일은 Radix의 modal dialog로 focus trap,
-배경 스크롤 잠금과 접근 차단을 적용한다. 열 때 첫 조작 요소인 상단 X로 focus를 이동하고,
-닫을 때 이전 focus 요소가 남아 있으면 복원한다. 카드 내부 Escape는 닫기다.
+공통 Button의 focus ring과 icon aria-label을 사용한다. PC와 Mobile/Tablet 모두
+`aria-modal=false`인 non-modal dialog이며 자동 focus 이동·focus trap·backdrop을 사용하지 않는다.
+카드 내부 Escape는 닫기다. 배경의 링크·버튼과 스크롤은 팝업이 열린 상태에서도 사용할 수 있다.
 현재 위치는 `aria-live=polite`; 전체 논문 제목은 DOM과 title 속성에 유지한다.
 모바일 button은 높이 44px 이상이다.
 

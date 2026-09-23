@@ -63,32 +63,21 @@
 .desktop .summary { flex: none; font-size: 14px; margin-top: 20px; }
 .desktop .iconButton { width: 44px; height: 44px; }
 
-/* Cover the entire mobile viewport while keeping controls inside the safe area. */
-.mobileOverlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  background: rgb(15 23 42 / 55%);
-}
-
+/* Leave the public page visible and interactive around the floating card. */
 .mobile {
-  z-index: 1001;
-  inset: 0;
-  width: 100%;
-  height: 100vh;
-  height: 100dvh;
+  top: 72px;
+  left: max(12px, env(safe-area-inset-left));
+  width: min(280px, 72vw);
+  height: min(430px, 60vh);
+  height: min(430px, 60dvh);
   aspect-ratio: auto;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
 }
 .mobile .header { padding: 8px 8px 8px 14px; gap: 8px; }
 .mobile .heading h2 { font-size: 14px; }
 .mobile .body { padding: 10px 14px 12px; }
 .mobile .paper { gap: 10px; }
 .mobile .thumbnail { width: min(100cqw, 62.5cqh); }
-.mobile .paperTitle { font-size: 15px; line-height: 1.4; }
+.mobile .paperTitle { font-size: 13px; line-height: 1.4; -webkit-line-clamp: 2; }
 .mobile .thumbnailHint { font-size: 11px; margin-top: 6px; }
 .mobile .metadata { margin-top: 6px; font-size: 11px; -webkit-line-clamp: 1; }
 .mobile .summary { margin-top: 8px; -webkit-line-clamp: 1; }
@@ -102,6 +91,10 @@
 }
 
 @media (max-height: 500px) {
+  .mobile { height: calc(100vh - 90px - env(safe-area-inset-bottom)); height: calc(100dvh - 90px - env(safe-area-inset-bottom)); }
+  .mobile .paper { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); grid-template-rows: minmax(0, 1fr); align-items: center; }
+  .mobile .thumbnailFrame { height: 100%; }
+  .mobile .metadata { display: none; }
   .mobile .header { padding-block: 2px; }
   .mobile .heading h2 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; }
   .mobile .body { padding-block: 6px; }
