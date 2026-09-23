@@ -1,7 +1,6 @@
 'use client';
 
-import { useId, useRef, type JSX } from 'react';
-import * as Dialog from '@radix-ui/react-dialog';
+import { useId, type JSX } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { CmsImage } from '@/components/cms/CmsImage';
 import { useLanguage } from '@/components/providers/LanguageProvider';
@@ -10,14 +9,13 @@ import { useHomePublicationPopup } from './useHomePublicationPopup';
 import { useResearchPopupDrag } from './useResearchPopupDrag';
 import styles from './HomePublicationPopup.module.css';
 
-/** Share research content between the desktop floating card and the mobile modal. */
+/** Share research content between the desktop and mobile non-modal floating cards. */
 export function HomePublicationPopup(): JSX.Element | null {
   const { t } = useLanguage();
   const controller = useHomePublicationPopup();
   const { popups, activeIndex, isDesktop } = controller;
   const drag = useResearchPopupDrag(isDesktop, popups.length > 0);
   const headingId = useId();
-  const previousFocusRef = useRef<HTMLElement | null>(null);
   const paper = popups[activeIndex];
   if (!paper) return null;
 
@@ -25,9 +23,7 @@ export function HomePublicationPopup(): JSX.Element | null {
     <>
       <header className={styles.header} data-dragging={drag.isDragging} {...drag.headerEvents}>
         <div className={styles.heading}>
-          {isDesktop
-            ? <h2 id={headingId}>{t('home.publicationPopup.heading')}</h2>
-            : <Dialog.Title asChild><h2>{t('home.publicationPopup.heading')}</h2></Dialog.Title>}
+          <h2 id={headingId}>{t('home.publicationPopup.heading')}</h2>
         </div>
         <Button variant="ghost" size="icon" className={styles.iconButton} aria-label={t('home.publicationPopup.close')} onClick={controller.close}>
           <X aria-hidden="true" />
@@ -67,38 +63,18 @@ export function HomePublicationPopup(): JSX.Element | null {
     </>
   );
 
-  if (isDesktop) {
-    return (
-      <article ref={drag.cardRef} role="dialog" aria-modal="false" aria-labelledby={headingId}
-        data-research-layout="desktop" className={`${styles.card} ${styles.desktop}`}
-        style={drag.position ? { left: drag.position.x, top: drag.position.y } : undefined}
-        onKeyDown={event => {
-          if (event.key === 'Escape') {
-            event.stopPropagation();
-            controller.close();
-          }
-        }}>
-        {content}
-      </article>
-    );
-  }
-
   return (
-    <Dialog.Root open modal onOpenChange={open => { if (!open) controller.close(); }}>
-      <Dialog.Portal>
-        <Dialog.Overlay className={styles.mobileOverlay} />
-        <Dialog.Content className={`${styles.card} ${styles.mobile}`} data-research-layout="mobile"
-          aria-describedby={undefined}
-          onOpenAutoFocus={() => {
-            previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-          }}
-          onCloseAutoFocus={event => {
-            event.preventDefault();
-            if (previousFocusRef.current?.isConnected) previousFocusRef.current.focus({ preventScroll: true });
-          }}>
-          {content}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <article ref={drag.cardRef} role="dialog" aria-modal="false" aria-labelledby={headingId}
+      data-research-layout={isDesktop ? 'desktop' : 'mobile'}
+      className={`${styles.card} ${isDesktop ? styles.desktop : styles.mobile}`}
+      style={isDesktop && drag.position ? { left: drag.position.x, top: drag.position.y } : undefined}
+      onKeyDown={event => {
+        if (event.key === 'Escape') {
+          event.stopPropagation();
+          controller.close();
+        }
+      }}>
+      {content}
+    </article>
   );
 }
