@@ -76,7 +76,7 @@ Blob/stream의 source별 범위를 구성한다. Integrated와 VTK source가 간
 | Path | 책임 |
 | --- | --- |
 | `app/layout.tsx` | metadata, font, route-aware Header/Footer, PublicPageTransition main, provider shell, Vercel Analytics; 로그인과 정확한 `/simulation2`에서는 site chrome 제외 |
-| `app/providers.tsx` | TanStack Query, language, toast provider 조립 |
+| `app/providers.tsx` | TanStack Query, language, toast와 전역 우측 하단 오류 모달 provider 조립 |
 | `app/globals.css` | global token과 base style |
 | `app/loading.tsx` | 전역 loading UI |
 | `app/error.tsx` | 전역 client error boundary UI |
@@ -133,7 +133,9 @@ Blob/stream의 source별 범위를 구성한다. Integrated와 VTK source가 간
 | --- | --- | --- |
 | `components/ui/` | 도메인 독립 UI primitive | `button.tsx`, `dialog.tsx`, `table.tsx`, `tiptap-editor.tsx` |
 | `components/layout/` | 사이트 shell/navigation | `Header.tsx`, `Navigation.tsx`, `Footer.tsx` |
-| `components/common/` | 횡단 오류 표시와 도메인 독립 mobile disclosure 표현 | `ApiErrorNotice.tsx`, `ApiErrorDetailsPanel.tsx`, `MobileExpandableListItem.tsx` |
+| `components/common/` | 횡단 오류 표시와 도메인 독립 mobile disclosure 표현 | `ApiErrorNotice.tsx`, `ApiErrorDetailsPanel.tsx`, `ErrorModal.tsx`, `MobileExpandableListItem.tsx` |
+| `components/common/ErrorModal.tsx` | destructive 오류의 전역 우측 하단 modal viewport·중복 제거·닫기 수명 |
+| `components/ui/alert.tsx` | 인라인 info/warning Alert와 destructive 오류를 공통 `ErrorModal` 경계로 전달하는 UI primitive |
 | `components/providers/` | 전역 provider | `LanguageProvider.tsx` |
 | `components/public-site/` | 공개 페이지 재사용 표현과 People category mapping | carousel, slider, `MemberDetailModal.tsx`, `peopleCategories.ts`, animation |
 | `components/cms/` | CMS asset 표현 | `CmsImage.tsx` |
