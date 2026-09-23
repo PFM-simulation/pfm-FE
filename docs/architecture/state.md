@@ -43,6 +43,7 @@ Introduction demo는 native video의 자동 반복 재생·일시정지 상태�
 | Query cache | TanStack Query | 마지막 성공 API response | 아니오 | admin, experiments, node monitoring |
 | Feature read snapshot | `/simulation2` page/feature hook | 마지막 성공 HTTP 또는 WebSocket resource snapshot | 아니오 | session/simulation 목록, message history, Job/Result 목록, 선택 Result detail, Job UUID별 cached Job log section |
 | Workflow view state | `Simulation2Page`/feature hook | 현재 UI orchestration | 일부 draft만 | selection, progress, stage, error |
+| Destructive error modal stack | `ErrorModalProvider` | browser memory | 아니오 | 현재 mount된 오류 key별 owner, 중복 제거와 사용자 닫기 상태; 마지막 owner가 해제되면 닫기 상태도 폐기 |
 | Workbench disclosure preference | `workbenchPreferencesStorage`/표현 hook | component state + browser `localStorage` | 예 | desktop 우측 context, 우측 context section, Desktop Job log panel/Mobile Job log sheet open 여부 |
 | Workbench user settings | `workbenchSettingsStorage`/`useWorkbenchSettings` | component state + browser `localStorage` | 예 | 탭·창·분석 도구 shortcut, GPU renderer, geometry point budget, render resolution, IndexedDB cache 상한, `off|conservative|balanced|maximum` 무손실 압축, background strategy와 Result 간 retention policy |
 | Tutorial first-visit prompt | `workbenchTutorialPromptStorage`/`WorkbenchHelpMenu` | browser `localStorage` + prompt UI state | 예 | Desktop 최초 안내의 `pending|handled`; tutorial 진행 상태와 사용자/resource 식별자는 저장하지 않음 |
