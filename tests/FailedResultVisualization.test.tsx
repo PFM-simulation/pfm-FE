@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AdminSimulationResultsPanel } from '@/components/pages/admin/adminSimulationResultsPanel';
 import {
@@ -10,11 +10,25 @@ import {
 import type { ResultDetail, ResultSummary } from '@/lib/api/results';
 import { listResultFields } from '@/lib/api/results';
 
-vi.mock('@/lib/api/results', () => ({ listResultFields: vi.fn() }));
+vi.mock('@/lib/api/results', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/api/results')>();
+  return { ...actual, listResultFields: vi.fn() };
+});
 
 vi.mock('@/components/simulation/viewer/VtkResultViewer', () => ({
-  VtkResultViewer: ({ resultId, jobStatus }: { resultId: string; jobStatus: string }) => (
-    <div data-testid="vtk-viewer">{resultId}:{jobStatus}</div>
+  VtkResultViewer: ({ resultId, jobId, jobStatus, fieldsAvailable, fillContainer }: {
+    resultId: string;
+    jobId?: string | null;
+    jobStatus: string;
+    fieldsAvailable: string[];
+    fillContainer?: boolean;
+  }) => (
+    <div
+      data-testid="vtk-viewer"
+      data-job-id={jobId}
+      data-fields={fieldsAvailable.join(',')}
+      data-fill-container={String(fillContainer)}
+    >{resultId}:{jobStatus}</div>
   ),
 }));
 
@@ -34,16 +48,36 @@ function detail(fields: string[]): ResultDetail {
   };
 }
 
-function renderAdmin(fields: string[]): void {
+function renderAdmin(fields: string[], confirmedFields?: string[]): void {
   const idle = { error: null, isError: false, isFetching: false, isLoading: false };
+  const resultFields = confirmedFields
+    ? {
+        ...idle,
+        data: {
+          resultId: failed.resultId,
+          fields: confirmedFields,
+          items: [],
+          totalFiles: confirmedFields.length,
+          totalSizeBytes: null,
+          catalogStatus: 'ready',
+        },
+      }
+    : idle;
   render(<AdminSimulationResultsPanel
     fallbackFieldNames={fields} resultFieldItems={[]} selectedFieldName=""
     fieldFileFilters={{ page: '1', size: '20', timestep: '', fromTimestep: '', toTimestep: '' }}
-    fieldFiles={idle} resultFields={idle} results={{ ...idle, data: { items: [failed] } }}
+    fieldFiles={idle} resultFields={resultFields} results={{ ...idle, data: { items: [failed] } }}
     selectedResult={{ ...idle, data: detail(fields) }} selectedResultId={failed.resultId}
     onFieldFileFiltersChange={vi.fn()} onLoadFieldFiles={vi.fn()} onLoadFields={vi.fn()}
     onRefreshResults={vi.fn()} onSelectResult={vi.fn()}
   />);
+}
+
+function openVisualization(): void {
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Visualization' }), {
+    button: 0,
+    ctrlKey: false,
+  });
 }
 
 describe('failed result visualization', () => {
@@ -113,11 +147,24 @@ describe('failed result visualization', () => {
 
   it('mounts the admin viewer with the actual failed Job status', () => {
     renderAdmin(['phase']);
-    expect(screen.getByTestId('vtk-viewer').textContent).toBe('failed-result:failed');
+    openVisualization();
+    expect(screen.getByTestId('admin-result-visualization-workspace')).toBeTruthy();
+    expect(screen.getByTestId('visualization-status-portal')).toBeTruthy();
+    const viewer = screen.getByTestId('vtk-viewer');
+    expect(viewer.textContent).toBe('failed-result:failed');
+    expect(viewer.dataset.jobId).toBe('job');
+    expect(viewer.dataset.fillContainer).toBe('true');
+  });
+
+  it('uses the confirmed field catalog instead of stale summary fields', () => {
+    renderAdmin(['obsolete'], ['phase']);
+    openVisualization();
+    expect(screen.getByTestId('vtk-viewer').dataset.fields).toBe('phase');
   });
 
   it('keeps the no-field state for a failed result with no output', () => {
     renderAdmin([]);
+    openVisualization();
     expect(screen.queryByTestId('vtk-viewer')).toBeNull();
     expect(screen.getByText('No visualization field available')).toBeTruthy();
   });

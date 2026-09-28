@@ -20,6 +20,8 @@ import {
   formatNullableNumber,
 } from '@/components/pages/admin/adminFormatters';
 import { AdminMobileListItem } from '@/components/pages/admin/AdminMobileListItem';
+import { AdminParameterProfile } from './AdminParameterProfile';
+import { JobInputPreview } from '@/components/simulation/workbench/JobInputPreview';
 import {
   AdminErrorDescription,
   CopyableText,
@@ -88,15 +90,6 @@ function DetailItem({
   );
 }
 
-function formatSnapshotJson(snapshot: Record<string, unknown> | null | undefined): string | null {
-  if (!snapshot) return null;
-  try {
-    return JSON.stringify(snapshot, null, 2);
-  } catch {
-    return null;
-  }
-}
-
 function getLiveUpdateLabel(
   connectionState: WebSocketConnectionState | 'idle',
 ): string | null {
@@ -116,31 +109,21 @@ function getLiveUpdateLabel(
 }
 
 /**
- * 제출 시점 snapshot 을 접이식으로 표시한다. 내용이 길어 기본은 닫아두고, 가로로 긴 줄은
- * 이 영역 안에서만 스크롤해 페이지 전체가 가로로 넘치지 않게 한다.
+ * 제출/최종 설정을 읽기 전용 Markdown 프로필로 표시한다. 현재 Simulation 설정과 섞지 않는다.
  */
 function JobSnapshotSection({
   label,
-  description,
-  content,
+  snapshot,
 }: {
   label: string;
-  description?: string | null;
-  content: string | null;
+  snapshot: Record<string, unknown> | null;
 }) {
-  if (!content) return null;
-
   return (
     <details className="rounded-md border bg-background">
       <summary className="cursor-pointer px-3 py-2 text-sm font-medium">
         {label}
-        {description && (
-          <span className="ml-2 font-normal text-muted-foreground">{description}</span>
-        )}
       </summary>
-      <pre className="max-h-72 overflow-auto border-t px-3 py-2 text-xs leading-relaxed">
-        {content}
-      </pre>
+      <div className="min-w-0 border-t px-3 py-2"><AdminParameterProfile value={snapshot} /></div>
     </details>
   );
 }
@@ -407,23 +390,14 @@ export function AdminSimulationJobsPanel({
                 </Alert>
               )}
 
-              {/* 제출 시점에 Lab 으로 보낸 요청 snapshot. 재현·감사에 필요한 원본이라 그대로 보여준다. */}
+              <JobInputPreview key={selectedJobId} jobId={selectedJobId} />
               <JobSnapshotSection
-                label="Submitted input file"
-                description={selectedJob.data.inputFile
-                  ? [selectedJob.data.inputFile.filename, selectedJob.data.inputFile.summary]
-                    .filter(Boolean)
-                    .join(' · ')
-                  : null}
-                content={selectedJob.data.inputFile?.content ?? null}
+                label="Submitted parameter profile"
+                snapshot={selectedJob.data.parameterSnapshot}
               />
               <JobSnapshotSection
-                label="Parameter snapshot (at submit)"
-                content={formatSnapshotJson(selectedJob.data.parameterSnapshot)}
-              />
-              <JobSnapshotSection
-                label="Final parameter snapshot"
-                content={formatSnapshotJson(selectedJob.data.finalParameterSnapshot)}
+                label="Final parameter profile"
+                snapshot={selectedJob.data.finalParameterSnapshot}
               />
             </>
           ) : null}

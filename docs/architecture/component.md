@@ -169,8 +169,10 @@ People profile 표현 컴포넌트는 조회나 저장을 소유하지 않고 �
 - `components/pages/cms/EditEmeritusProfessorPage.tsx`: 명예교수 한 명의 등록·수정 form. 경력을 제외하는 `EmeritusFacultyProfileEditor`와 asset picker를 조립하고, 기존 page/profile의 알 수 없는 JSON field를 보존한 채 전체 ordered `profiles[]`를 저장한다.
 - `components/pages/admin/AdminPage3.tsx`: admin query/mutation 조립과 `publication-popups`를 포함한 최상위 tab URL state. Simulations tab은 기본적으로 전체 폭 목록만 렌더링하고, URL `simulationId` 선택이 있을 때 Simulation/Job/Result 상세 모달과 Result metadata/field/file catalog를 연결
 - `components/pages/admin/adminSimulationsPanel.tsx`: Simulation filter·페이지네이션·요약 목록을 표현하고 명시적인 상세 보기 intent만 page 경계로 전달
-- `components/pages/admin/adminSimulationDetailPanel.tsx`: 선택 Simulation의 읽기 전용 metadata와 Job/Result panel을 상세 모달 body 안에서 조립
-- `components/pages/admin/useAdminInputPreview.ts`: 선택 Simulation에 귀속된 input preview mutation과 stale callback 차단
+- `components/pages/admin/adminSimulationDetailPanel.tsx`: 선택 Simulation의 읽기 전용 metadata와 Job/Result panel을 상세 모달의 `Overview | Jobs | Results & Visualization` tab으로 조립한다. Mobile/Tablet은 같은 tab을 가로 스크롤로 제공하고 조성/파라미터는 독립 disclosure 안의 Markdown 프로필로 표시한다. 제출 요청 JSON 미리보기는 표시하거나 조회하지 않는다.
+- `components/pages/admin/AdminParameterProfile.tsx`와 `adminParameterProfileDocument.ts`: 현재 Simulation과 Job 제출/최종 snapshot을 읽기 전용 Markdown 문서로 변환·표현한다. 기존 parameter label 사전을 재사용하고 배열 순서와 숫자/boolean/문자열 값, 미지정/빈 값 구분을 유지한다. 확인되지 않은 단위·기본값·실행 입력은 생성하지 않는다.
+- `components/pages/admin/adminSimulationJobsPanel.tsx`: 실제 실행 입력은 공용 `JobInputPreview`와 `/jobs/{jobId}/input` adapter로 읽는다. `JobDetail.inputFile`의 제출 요청 JSON은 표시하지 않으며 제출/최종 프로필은 각각 해당 snapshot만 사용한다.
+- `components/pages/admin/useAdminInputPreview.ts`: 기존 제출 요청 snapshot mutation 호환 모듈. 현재 관리자 화면에서는 사용하지 않는다.
 - `components/pages/admin/useAdminSimulationEvents.ts`: 선택 Simulation WebSocket의 전체 snapshot을 Admin Query cache에 투영하고 선택 Job event/Result readiness의 one-shot HTTP 보강과 수동·visible/focus refresh를 소유
 - `components/pages/admin/useAdminResultMaterializationRecovery.ts`: terminal Job별 Result 생성 확인과 ordered convergence를 취소 가능한 bounded async promise로 실행하는 recovery owner
 - `components/pages/simulation/experiments/useExperimentSimulationEvents.ts`: 현재 Experiment page의 Job 미확인·active Simulation 구독 집합, 연결 오류와 terminal/page cleanup을 소유
@@ -178,7 +180,8 @@ People profile 표현 컴포넌트는 조회나 저장을 소유하지 않고 �
 - `components/pages/admin/useCmsRecordDelete.ts`: CMS resource별 삭제 lock, pending/error와 query invalidation
 - `components/pages/admin/admin*Panel.tsx`: resource별 표현과 interaction
 - `components/pages/admin/adminSimulationResultsPanel.tsx`: Result 목록·상세·field/file 탐색과
-  선택 Result의 browser vtk.js 진입점. 파일 목록은 읽기 전용 metadata이며 다운로드 action은 제공하지 않음
+  선택 Result의 browser vtk.js 진입점. Result detail은 `Summary | Fields & Files | Visualization` tab으로 분리한다. 선택 Result의 authoritative field catalog를 우선하고 catalog 확인 전에는 detail summary field만 임시 후보로 사용한다. 파일 목록은 읽기 전용 metadata이며 다운로드 action은 제공하지 않음
+- `components/pages/admin/AdminResultVisualization.tsx`: Admin Result를 실행 탭의 공용 `VisualizationWorkbenchView → ResultWorkspace` 조립에 연결하는 UI adapter. Result/Job/field, fullscreen 상태와 tools/status portal을 전달한다. `preferExternalVisualizationTools`와 별도 tools portal을 함께 연결하여 분석 도구가 canvas의 flex 높이를 차지하지 않게 한다. `AdminResultVisualization.module.css`는 Desktop의 canvas/독립 스크롤 sidebar, 1024px 미만의 도구 열기·닫기 overlay와 fullscreen 크기를 소유한다. Explorer를 렌더하지 않는 viewer mode에는 summary를 만들지 않고 `null`을 전달한다.
 - `components/pages/admin/adminUrlState.ts`: query string ↔ admin view state의 pure mapping
 
 Admin panel은 TanStack Query result와 callback을 props로 받는다. endpoint와 mutation body는 `lib/api/admin.ts`, `lib/api/results.ts`, `lib/api/cms.ts`, `lib/api/feedbackForms.ts`가 소유한다. Admin의 타 사용자 active Job은 `useAdminSimulationEvents`가 선택 Simulation의 WebSocket lifecycle과 HTTP 보강을 소유하고, terminal Result materialization은 `useAdminResultMaterializationRecovery`가 presentation과 분리된 async lifecycle로 수렴시킨다. Experiment query 조립과 page-scoped 구독 집합은 `useExperimentDashboardData`와 `useExperimentSimulationEvents`로 분리한다. 두 event owner는 `simulationEventQueryCache.ts`의 exact cache projection을 공유하며 status filter가 적용된 Simulation 목록은 직접 변형하지 않고 실제 summary 전이에 한 번 invalidate한다. Server animation/composite/export는 확인된 대체 계약이 없어 노출하지 않는다.

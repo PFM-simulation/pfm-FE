@@ -246,7 +246,7 @@ Learn More와 접근 가능한 연구 목록에 같은 결과를 전달한다. P
 13. `409`는 canonical/snapshot precondition 실패로만 처리한다. 현재 Simulation detail과 canonical parameter를 다시 읽어 사용자 draft와 조정할 기회를 제공하며 기존 active Job의 존재나 status에 원인을 귀속하지 않는다.
 14. 모든 Job status와 과거 Job 이력은 parameter 변경을 막지 않는다. 저장은 Simulation의 canonical parameter만 교체하므로 기존·실행 중 Job의 immutable parameter snapshot은 유지되고, 이후 Job은 저장된 새 canonical snapshot으로 생성된다. Chat session과 Simulation의 1:1 연결은 유지하며 후속 실행은 같은 Simulation 아래에 Job만 추가한다.
 15. 저장 성공 후 canonical parameter, 선택 template와 현재 TDB를 `POST /simulation-input-previews`에 보내 실제 `AA_PFM_input.TXT`를 렌더링한다. Profile의 AA_Input 형식에서만 원문과 전체보기·복사·download action을 표시한다. 미저장 변경이 있으면 이전 파일을 숨기고 저장 안내를 표시하며, 로딩·오류·미리보기 없음은 각각 별도 상태로 표시한다. 이때 오래된 파일의 전체보기·복사·download는 비활성화한다. Markdown은 현재 editable 값을 즉시 반영한다. 전체보기는 같은 원문을 별도 API 호출 없이 viewport 크기의 읽기 전용 modal로 확대하고, focus trap·Escape/overlay 닫기·trigger focus 복귀를 제공한다. Profile과 modal은 accessibility tree와 복사 action에 포함되지 않는 줄 번호 gutter 및 구문 강조를 공유한다. 원본 개행과 공백은 두 영역에서 유지하고 긴 한 줄은 각 표시 영역 폭 안에서 자동 개행해 가로 스크롤 없이 읽을 수 있게 한다. 복사와 다운로드는 server renderer가 반환한 원문만 사용하며 줄 번호나 구문 표시 metadata를 포함하지 않는다. Endpoint·staging 같은 구현 안내는 노출하지 않는다. Canonical parameter, simulation title, TDB 또는 executable 조건이 바뀔 때만 다시 렌더링하며, 전역 loading이나 Simulation 실행 status 변화만으로 같은 요청을 반복하지 않는다.
-16. 미리보기는 Job, staging directory 또는 server file을 만들지 않는다. 편집이나 TDB 변경 즉시 이전 원문을 무효화한다. `useHistoricalJobInputSelection`은 대화상자의 한 open generation에 Job 목록·선택·미리보기·import를 함께 귀속해 닫힌·재조회 후 도착한 stale completion을 폐기한다. 선택한 Job의 `/jobs/{jobId}/input` payload도 현재 import operation과 open generation이 모두 일치할 때만 반영하며 Import 중에는 선택 Job과 control을 잠근다. Historical `/jobs/{jobId}/input`은 Result Overview의 실행 파라미터 미리보기에도 사용하고, 기존 `/simulations/{id}/input-preview` JSON snapshot은 관리자 화면에만 남긴다.
+16. 미리보기는 Job, staging directory 또는 server file을 만들지 않는다. 편집이나 TDB 변경 즉시 이전 원문을 무효화한다. `useHistoricalJobInputSelection`은 대화상자의 한 open generation에 Job 목록·선택·미리보기·import를 함께 귀속해 닫힌·재조회 후 도착한 stale completion을 폐기한다. 선택한 Job의 `/jobs/{jobId}/input` payload도 현재 import operation과 open generation이 모두 일치할 때만 반영하며 Import 중에는 선택 Job과 control을 잠근다. Historical `/jobs/{jobId}/input`은 Result Overview와 관리자 Job 상세의 실행 입력 미리보기에도 사용한다. 기존 `/simulations/{id}/input-preview` JSON snapshot은 관리자 화면에서도 조회·표시하지 않는다.
 
 - Validation: UTF-8 content, parameter identity/version, numeric literal, template version, backend validation. 업로드 파일명·확장자는 검증 조건이 아니다.
 - 파라미터 편집기는 Desktop·Mobile 모두 `저장 전 확인이 필요한 항목` 제목 아래 `parameters.N.value` 같은 내부 누락 필드 경로를 나열하는 요약 상자를 표시하지 않는다. 개별 입력의 validation 오류·category 검토 표시와 고정 하단 action bar의 저장/실행 제한 안내는 유지하며 실제 검증이나 누락 필드 상태를 제거하지 않는다.
@@ -466,12 +466,14 @@ Probe 확정 결과는 기존 좌표·field 값 아래에 상별 분율 영역�
 ### Steps
 
 1. 선택한 Simulation의 Result 목록을 읽고 Result detail metadata를 표시한다.
-2. 선택 Result의 fields/files/timesteps를 읽어 field/timestep catalog와 파일 목록을 구성한다.
+2. Result를 선택하면 `GET /results/{resultId}/fields`를 자동 조회해 authoritative field catalog를 구성한다. 조회 전에는 Result detail의 `summary.fields`만 임시 후보로 유지하고, 성공한 catalog가 도착하면 stale summary field를 교체한다. 파일 page는 사용자가 field를 선택할 때만 읽는다.
 3. 파일 목록은 읽기 전용 metadata로만 표시하며 Result artifact 다운로드 action은 제공하지 않는다.
-4. 사용자가 Visualization을 열면 `/simulation2`와 같은 Result adapter 및 browser VTK.js viewer를 사용해 선택 timestep content를 직접 렌더링한다.
+4. 사용자가 `Results & Visualization`의 선택 Result에서 `Visualization` 하위 tab을 열면 `/simulation2` 실행 탭과 동일한 `VisualizationWorkbenchView → ResultWorkspace → VtkResultViewer` 조립, Result adapter와 Result별 `VtkRequestCacheProvider` scope를 사용해 선택 timestep content를 직접 렌더링한다. `Summary`와 `Fields & Files`는 별도 하위 tab이다. Admin adapter는 Result/Job/field와 fullscreen 상태만 전달하며, Viewer의 toolbar·상태 bar·canvas 높이 계약은 실행 탭과 공유한다.
 5. Field/timestep/colormap/camera/representation/background color는 browser viewer state로만 갱신하며 server viewer session을 만들지 않는다. VTK renderer 배경은 불투명 흰색이 기본이며 사용자가 변경할 수 있다. Desktop viewer는 공용 `rotate|pan|spin` 마우스 mode와 Shift/Control modifier 우선 규칙을 사용하고 Mobile에서는 mode 토글을 표시하지 않는다.
 6. PNG와 CSV는 browser viewer 기능으로 생성한다.
 7. Admin에서 다른 Result를 선택하면 generation과 Result ID를 확인해 늦은 metadata/content 응답이 새 선택을 덮지 못하게 한다.
+
+Admin의 분석 도구는 실행 탭처럼 `visualizationToolsPortalElement`로 canvas 외부에 렌더한다. Desktop은 오른쪽 sidebar만 독립적으로 스크롤하며, 1024px 미만에서는 toolbar의 도구 버튼으로 같은 panel을 열고 닫는다. Panel을 닫아도 portal과 viewer를 unmount하지 않아 현재 field/timestep과 분석 상태를 유지한다. Canvas 높이를 도구 콘텐츠와 공유하는 inline 배치는 사용하지 않는다.
 
 - Validation: Result/field/timestep identity, file path와 content manifest/chunk shape.
 - Empty state: Result, field, timestep 또는 file이 없으면 해당 단계의 empty UI를 표시한다.
@@ -514,13 +516,13 @@ row의 최상위 `jobId`와 Job 목록 필터를 제거했다. 따라서 Steps 3
 2. active tab에 필요한 TanStack Query만 enable한다. 특히 계정 요청 목록과 사용자 목록은 각각 해당 tab이 활성화될 때만 조회한다.
 3. Overview는 system 상태를 HTTP로 조회하고 node count/CPU는 최초 HTTP snapshot 뒤 node monitor WebSocket으로 Query cache를 갱신한다. Requests/users/simulations 탭은 각 resource를 조회한다.
 4. Simulations tab은 `simulationId`가 없을 때 filter·페이지네이션과 Simulation 요약 목록만 전체 폭으로 표시한다.
-5. 목록의 상세 보기 action은 `simulationId`를 URL에 기록하면서 이전 `jobId`/`resultId`를 지우고, 선택 Simulation의 metadata·Jobs·Results를 읽기 전용 모달에서 표시한다. `simulationId`가 포함된 직접 URL 진입도 같은 모달을 연다.
+5. 목록의 상세 보기 action은 `simulationId`를 URL에 기록하면서 이전 `jobId`/`resultId`를 지우고, 선택 Simulation의 metadata·Jobs·Results를 읽기 전용 모달에서 표시한다. 모달은 `Overview | Jobs | Results & Visualization` tab으로 영역을 분리하고 조성/파라미터는 접이식 Markdown 프로필로 제공한다. Mobile/Tablet도 동일 기능과 가로 스크롤 tab navigation을 사용한다. `simulationId`가 포함된 직접 URL 진입도 같은 모달을 연다.
 6. 상세 모달을 닫거나 선택 Simulation이 404이면 `simulationId`/`jobId`/`resultId`를 한 번에 지워 selection-scoped query와 WebSocket 구독을 중단한다. 별도의 modal-open boolean은 두지 않는다.
 7. mutation 성공 시 canonical parent ID로 관련 query key를 invalidate/refetch한다. URL의 Job/Result가 선택된 상위 Simulation과 실제로 연결되지 않으면 선택을 지우고 read/write를 차단한다.
 8. 선택 Simulation의 초기 Job 목록 `sync=true`, 선택 Job detail/events `sync=false` snapshot을 읽은 뒤, Admin은 `pollIntervalSeconds=10`인 Simulation event WebSocket의 전체 Simulation/Job snapshot을 Query cache에 적용한다. 선택 Job 상태가 바뀌면 persisted events를 HTTP로 한 번 재조회하고 새 `resultReadyJobIds`는 Result 목록을 한 번 갱신한다. 수동 refresh와 visible/focus 복귀는 single-flight HTTP snapshot을 한 번 읽는다. Simulation/Job 선택 변경, terminal snapshot과 unmount는 구독을 정리한다. Terminal Job은 전용 async recovery가 events → pre-Result Job detail → Result domain → post-Result Job detail → parent Simulation → exact Job 목록을 await 순서로 수렴시킨다. Result가 아직 생성되지 않았으면 abort 가능한 3~30초 delay를 사이에 두되 요청을 겹치지 않고 최대 8회 또는 180초에서 종료한다.
 9. CMS/feedback tab은 기존 feature page를 embedded mode로 재사용한다.
 10. CMS members/alumni/pages/popups 목록은 초기 조회 실패와 기존 snapshot을 유지한 재조회 실패를 구분하고 수동 재시도를 제공한다. `useCmsRecordDelete`는 resource별 exact row의 pending ID와 ref lock을 소유해 반복 삭제와 편집·추가를 잠그고, 실패는 목록을 비우지 않고 별도 오류로 표시한다.
-11. `useAdminInputPreview`는 request ID와 현재 simulation ID를 함께 소유한다. A의 preview 요청 중 B로 선택이 바뀌거나 page가 unmount되면 A의 success/error ownership을 무효화하며, owner가 다른 mutation state와 preview snapshot도 새 선택에 노출하지 않는다.
+11. 현재 설정 프로필은 실행 가능 여부와 무관하게 저장된 값을 표시한다. Job 상세의 제출/최종 프로필은 각 Job snapshot을 사용하며 현재 Simulation 값으로 대체하지 않는다. 실제 실행 입력은 `JobInputPreview`의 기존 공유 요청·취소·재시도 흐름으로 `GET /jobs/{jobId}/input`에서 읽는다. 파일이 없거나 준비 중이면 해당 상태를 표시하고 JSON이나 현재 설정으로 대체하지 않는다. 관리자 UI에서 `GET /simulations/{id}/input-preview`와 `JobDetail.inputFile`의 내부 제출 요청 JSON 표시는 제거했다.
 12. `useCmsAssetDelete`는 CMS asset hard delete의 고정 target과 ref lock을 소유한다. 화면은 파일명, 전체 경로와 Asset ID 확인 dialog를 표시하고 confirm에서만 dispatch한다. 실패 시 target과 선택을 유지해 취소 또는 명시적 재시도를 허용하며 `409 CONFLICT`는 참조 중인 자산 안내로 표시한다.
 13. CMS content 화면의 명예교수 하위 탭은 `GET /api/v1/cms/pages/emeritus`로 page document를 불러와 `profiles[]`를 공개 순서대로 목록에 표시한다. startup bootstrap 직전의 `404 NOT_FOUND`만 optional CMS adapter가 빈 page state로 좁혀 최초 등록 진입을 허용하며, 그 밖의 조회 오류는 오류·재시도 상태로 보존한다.
 14. 명예교수 등록·수정 form은 교수 profile 항목 중 `experience` 경력만 제외하는 전용 editor를 사용한다. 신규 등록은 `profiles[]` 끝에 추가하고, 수정은 선택한 배열 항목만 교체하며, 삭제·순서 변경을 포함한 모든 mutation은 `PATCH /api/v1/admin/cms/pages/emeritus`로 ordered array 전체를 저장한다.
