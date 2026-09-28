@@ -78,6 +78,7 @@ const assert = require('node:assert/strict');
     await page.getByRole('button', { name: 'Integrated CSV 다운로드', exact: true }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByText('3개 timestep', { exact: false }).waitFor();
+    assert.equal(await dialog.getByText('CSV timestep 간격', { exact: false }).count(), 0);
     await dialog.getByRole('button', { name: '다운로드할 파일', exact: true }).click();
     const options = page.getByRole('menuitemcheckbox');
     assert.equal(await options.count(), 1);
@@ -92,6 +93,8 @@ const assert = require('node:assert/strict');
     assert.equal(requests[0].pathname, '/api/v1/jobs/job-1/integrated-data/timesteps');
     assert.equal(requests[1].pathname, '/api/v1/jobs/job-1/integrated-data/download');
     assert.equal(requests[1].searchParams.get('snapshotId'), 'fixed-snapshot');
+    assert.deepEqual([...requests[1].searchParams.keys()].sort(), ['fromTimestep', 'snapshotId', 'toTimestep']);
+    assert.equal(requests[1].searchParams.has('timestepInterval'), false);
     assert.deepEqual(errors, []);
     console.log('PASS 1366x768: desktop Integrated CSV entry, catalog, and byte-preserving download');
   } finally {
