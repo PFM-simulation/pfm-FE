@@ -1,16 +1,16 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { getJobVisualizationPreview, type VisualizationPreview } from '@/lib/api/visualizationPreview';
+import { getJobVisualizationPreview, type JobVisualizationPreview } from '@/lib/api/visualizationPreview';
 import { normalizeApiError } from '@/lib/api/errors';
 import { subscribeAuthSessionChanged } from '@/lib/authSessionEvents';
 
 interface PreviewState {
-  frame: VisualizationPreview | null;
+  frame: JobVisualizationPreview | null;
   message: string | null;
 }
 
-/** A hover performs one DB image request without selecting or rendering a VTK frame. */
+/** A hover reads the DB image and parameter template without selecting or rendering a VTK frame. */
 export function useJobVisualizationPreview(simulationId: string, jobId: string): PreviewState {
   const [state, setState] = useState<PreviewState>({ frame: null, message: null });
   useEffect(() => {

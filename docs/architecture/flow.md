@@ -20,9 +20,11 @@ writer·ZIP의 선택과 파일명은 동일하다. 비CSV는 원래 범위를 �
 
 ## PC Job 호버 시각화 미리보기
 
-워크스페이스 Job 행에 마우스를 300ms 올리면 해당 Job의 DB 저장 PNG 한 장을 조회한다.
+워크스페이스 Job 행에 마우스를 300ms 올리면 해당 Job의 DB 저장 PNG 한 장과
+`simulation-conditions-v1` 입력 파라미터 템플릿을 단일 응답으로 조회한다.
 가장 최근에 사용자가 본 프레임을 표시하며 최대 timestep 탐색이나 VTK 원본 다운로드는 하지 않는다.
-저장 이미지가 없으면 빈 상태를 표시한다. 미리보기는 body 또는 fullscreen element에 portal로 렌더링한다.
+파라미터의 `temporary_static` 출처를 실제 Job snapshot과 구분해 표시하고 별도 Job input API를 호출하지 않는다.
+저장 이미지가 없으면 템플릿도 없는 빈 상태를 표시한다. 미리보기는 body 또는 fullscreen element에 portal로 렌더링한다.
 호버 해제·클릭·Escape·전체 화면 전환·인증 변경 시 닫고 늦은 응답은 폐기한다. 모바일에서는 호버를 열지 않는다.
 실제 뷰어의 표시 이미지 저장은 모바일·데스크톱에 모두 적용한다. 자세한 흐름은 아래 마지막 표시 PNG 절을 따른다.
 
@@ -740,14 +742,16 @@ CSV/JSON export Worker는 인증·HTTP transport를 import하지 않는다. `lib
 
 [파일/정확도/반응형/검증](sidebar-download-plan.md), [API 계약](../api/integrated-data.md).
 
-## Job 호버: 마지막으로 본 PNG와 AA Input
+## Job 호버: 마지막으로 본 PNG와 입력 파라미터 템플릿
 
-데스크톱 300ms hover/focus 이후 `GET /jobs/{jobId}/visualization-preview`로 DB PNG를 읽는 동시에,
-Run 탭과 같은 `useJobInputPreview` 경계로 `GET /jobs/{jobId}/input`의 실제 저장
-`AA_PFM_input.TXT`를 읽는다. 두 결과는 같은 portal에서 독립적인 loading·empty·error 상태로 표시하므로
-한쪽 실패가 다른 쪽의 정상 결과를 숨기지 않는다. 기존 결과/필드/timestep 목록 조회와 별도 VTK viewer는
-생성하지 않으며 PNG 미저장은 빈 상태이고 Lab fallback은 없다. 입력 원문은 browser storage나 공유 cache에
-저장하지 않는다. 호버 종료·선택·전체화면 변경·로그인 변경 시 두 요청을 취소하고 portal을 닫는다.
+데스크톱 300ms hover/focus 이후 `GET /jobs/{jobId}/visualization-preview` 한 번으로 DB PNG와
+`inputParameters { templateId, valueSource, content }`를 읽는다. `content` Markdown은 template ID와
+함께 표시하고 `valueSource=temporary_static`을 실제 Job parameter snapshot이 아닌 임시 템플릿 값으로
+명시한다. 데스크톱 portal은 viewport 안에서 최대 960×640px로 제한하고 시각화를 왼쪽, 전체
+파라미터 Markdown을 오른쪽에 두 열로 배치한다. 템플릿 ID도 말줄임하지 않는다.
+기존 결과/필드/timestep 목록, `GET /jobs/{jobId}/input`, 별도 VTK viewer는 생성하지 않는다.
+PNG 미저장은 템플릿도 없는 빈 상태이고 Lab fallback은 없다. 응답은 browser storage나 공유 cache에
+저장하지 않는다. 호버 종료·선택·전체화면 변경·로그인 변경 시 요청을 취소하고 portal을 닫는다.
 모바일에는 호버나 별도 진입점을 만들지 않는다.
 
 실제 VtkResultViewer의 성공 렌더 이후 두 animation frame으로 paint 기회를 준 뒤 화면 이미지를 캡처한다.
