@@ -265,12 +265,9 @@ const assert = require('node:assert/strict');
           requests.push(path);
           if (path === '/api/v1/jobs/job-hover/visualization-preview') {
             return route.fulfill({ json: { resultId: 'result-hover', fieldName: 'phase', timestep: 100,
-              viewedAt: '2026-09-17T01:00:00.000Z', imageDataUrl: previewImageDataUrl } });
-          }
-          if (path === '/api/v1/jobs/job-hover/input') {
-            const content = '! Stored immutable solver input\r\nCOOLRATE=-20.0D0\r\nIMORI=100\r\nJMORI=100';
-            return route.fulfill({ json: { jobId: 'job-hover', title: 'Al-1Mn PC hover preview', description: null,
-              filename: 'AA_PFM_input.TXT', content, contentEncoding: 'utf-8', mediaType: 'text/plain', sizeBytes: Buffer.byteLength(content) } });
+              viewedAt: '2026-09-17T01:00:00.000Z', imageDataUrl: previewImageDataUrl,
+              inputParameters: { templateId: 'simulation-conditions-v1', valueSource: 'temporary_static',
+                content: '# SIMULATION CONDITIONS\n\n## Alloy System\n\nElements (5): NI, CR, FE, NB, MO\n\n## Process Conditions\n\nCooling rate: -1000.0 K/s' } } });
           }
           return route.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND', message: 'Unexpected test request' } } });
         });
@@ -283,15 +280,21 @@ const assert = require('node:assert/strict');
         const popup = page.locator('[data-job-hover-preview="true"]');
         await popup.waitFor();
         await popup.getByRole('img').waitFor();
-        await popup.getByLabel('AA_PFM_input.TXT 내용').waitFor();
-        assert.ok((await popup.getByLabel('AA_PFM_input.TXT 내용').textContent()).includes('COOLRATE=-20.0D0'));
-        assert.equal(await popup.getByLabel('AA_PFM_input.TXT 내용').getAttribute('tabindex'), null, 'noninteractive tooltip content is not focusable');
+        await popup.getByLabel('입력 파라미터 템플릿 내용').waitFor();
+        assert.ok((await popup.getByLabel('입력 파라미터 템플릿 내용').textContent()).includes('Cooling rate: -1000.0 K/s'));
+        assert.equal(await popup.getByText('simulation-conditions-v1', { exact: true }).textContent(), 'simulation-conditions-v1');
+        assert.equal(await popup.getByLabel('입력 파라미터 템플릿 내용').getAttribute('tabindex'), null, 'noninteractive tooltip content is not focusable');
         assert.equal(requests.filter(path => path.endsWith('/visualization-preview')).length, 1);
-        assert.equal(requests.filter(path => path.endsWith('/input')).length, 1);
+        assert.equal(requests.filter(path => path.endsWith('/input')).length, 0, 'hover uses the combined response instead of the Job input endpoint');
+        const visualizationBounds = await popup.getByLabel('마지막으로 확인한 시각화').boundingBox();
+        const parameterBounds = await popup.getByLabel('입력 파라미터 템플릿').boundingBox();
+        assert.ok(parameterBounds.x >= visualizationBounds.x + visualizationBounds.width - 1,
+          'input parameters render to the right of the visualization');
         const bounds = await popup.boundingBox();
         assert.ok(bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= width + 1 && bounds.y + bounds.height <= height + 1,
           'hover popup fits the desktop viewport');
         assert.ok(await popup.evaluate(element => element.scrollWidth <= element.clientWidth + 1), 'hover popup has no horizontal overflow');
+        assert.ok(await popup.evaluate(element => element.scrollHeight <= element.clientHeight + 1), 'full hover content is visible without clipping');
         await capture('job-hover');
         await page.mouse.move(width - 5, height - 5);
         await popup.waitFor({ state: 'hidden' });
