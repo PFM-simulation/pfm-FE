@@ -622,7 +622,7 @@ UTF-8 `AA_PFM_input.TXT` 원문을 읽는다. 전체 upstream field/status/error
 - 응답은 `jobId`, Job `title`, nullable `description`, `filename`, `content`,
   `contentEncoding="utf-8"`, `mediaType="text/plain"`, `sizeBytes`를 가진다.
 - 이 원문은 Job detail의 `inputFile`과 의미가 다르다. Job detail의 필드는 제출 당시
-  `lab-simulation-request.json` outbound snapshot이므로 Result 실행 파라미터 UI에 사용하지 않는다.
+  `lab-simulation-request.json` outbound snapshot이므로 Result 및 관리자 실행 파라미터 UI에 사용하지 않는다. 관리자 Job 상세도 공용 `JobInputPreview`를 통해 실제 저장 TXT를 읽는다.
 - 실행 탭의 독립 `AA_PFM_Input Preview` section은 Job selector의 `selectedJobId`만 adapter에 전달한다. Result가 없어도 조회한다. Lab 사용자 ID나 Lab Job ID,
   내부 경로를 browser에서 조립하거나 전송하지 않는다.
 - 현재 화면의 신규 제출은 해당 시도의 201과 동일 Job의 비어 있지 않은 `labJobId`를 확인한 뒤 입력 조회를 시작한다. 기존 Job은 현재 WS 또는 최신 `GET /jobs/{jobId}?sync=false`를 사용한다. `labJobId`는 시작 조건이며 URL에는 공개 Job ID만 사용한다. `failed`·`cancelled`·`completed`라도 식별자가 있으면 조회한다.
@@ -798,8 +798,8 @@ Desktop·Mobile 입력 파일 업로드는 임의 파일명·확장자를 허용
   file로 저장할 수 있다. request/response 원문을 로그에 남기지 않는다.
 - `401`, `422`, `502`, `503`과 upstream error envelope는 공통 `ApiError`로 정규화한다.
 - 기존 `GET /simulations/{simulationId}/input-preview`의
-  `lab-simulation-request.json`은 관리자용 outbound snapshot 계약이며 이 화면에
-  혼용하지 않는다.
+  `lab-simulation-request.json`은 내부 outbound snapshot 계약이며 Parameters 및 관리자
+  미리보기에 표시하지 않는다. 관리자 현재 설정은 Markdown 프로필, 기존 Job 입력은 저장 TXT로 표시한다.
 
 ### Result direct VTK adapter
 

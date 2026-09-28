@@ -36,7 +36,7 @@ function PostBody({ form, row }: { form: FeedbackForm; row: FeedbackFormRow }) {
   // Native disclosures retain mounted attachments and their URLs while independently collapsed.
   return <div className="space-y-3 md:space-y-4">
     {orderedBoardColumns(form).map(column => (
-      <details key={column.columnId} open data-post-column={column.columnId} className="group min-w-0 overflow-hidden rounded-lg border border-slate-200">
+      <details key={column.columnId} data-post-column={column.columnId} className="group min-w-0 overflow-hidden rounded-lg border border-slate-200">
         <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 bg-slate-50 px-3 py-3 text-slate-900 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 md:gap-3 md:px-4 [&::-webkit-details-marker]:hidden">
           <ChevronRight className="h-4 w-4 shrink-0 text-blue-700 transition-transform group-open:rotate-90 motion-reduce:transition-none md:h-5 md:w-5" aria-hidden="true" />
           <h4 className="min-w-0 text-base font-semibold leading-6 [overflow-wrap:anywhere] md:text-lg md:leading-7">{column.name}</h4>

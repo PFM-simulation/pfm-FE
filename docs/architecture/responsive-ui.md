@@ -17,9 +17,25 @@ PC·모바일 모두 그림자를 사용하지 않는다. Material FAB의 hover/
 2026-09-07 작업은 컨트롤러/라우트/UI 경계 작업, 레이아웃 리팩터링과 문서화다. 전역·아키텍처·코드 스타일·문서화 규칙을 적용한다. 공통 primitive → 레이아웃 → 기능별 표현 순서로 변경하며 API/인증/파라미터 검증, VTK 데이터 처리·렌더러 lifecycle은 변경하지 않는다. `/simulation2` 설정은 홍보 페이지에 전파하지 않는다. 최초 구현은 배포 없이 진행했으며, 후속 사용자 요청에 따라 회귀 점검 후 새 브랜치 → dev PR → main PR 순으로 배포한다.
 
 홈 논문 팝업은 Desktop과 Mobile/Tablet 모두 [Latest Research 카드](home-research-card.md)로 제공한다. `/cmsl20043` 관리자는 768px 미만에서 Desktop 탭을 축소하지 않고, header의 독립된 icon navigation button과 modal tab chooser로 별도 조립한다. 현재 작업명과 관리자 이름만 header에 표시하고 새로고침은 icon-only control로 제공한다. 모달의 3×3 button grid는 icon과 짧은 이름, pressed/focus state를 유지하며 선택하면 닫힌다. 이 grid는 header의 독립 UI이므로 `TabsList` context를 사용하지 않고, 선택만 부모의 URL-backed tab state로 전달한다. 768px 이상에서는 기존 텍스트 탭과 header를 유지한다. 논문 팝업 관리도 Mobile에서 목록·PDF 첫 페이지 변환·미리보기·저장·수정·삭제를 모두 제공한다. 목록 action은 mobile icon-only, 640px 이상 text button으로 전환한다. 모바일 노드 모니터링의 실시간 노드·CPU 사용량 노드·노드별 필수 여유 코어는 하나의 3열 summary card에 표시하고 확인 시각도 그 아래 한 번만 표시한다. 관리자 overview의 모바일은 상단 header icon-only 새로고침만 제공하고 본문 요약 카드의 텍스트 새로고침은 렌더하지 않는다. Desktop의 세 metric card와 node table은 유지한다. 관리자와 관리자에서 여는 CMS 자산·피드백 목록은 mobile에서 제목·상태 같은 최소 요약과 36px icon-only 더보기 control만 먼저 보인다. 닫힌 항목은 배경·모서리·개별 카드 테두리 없이 항목 아래의 수평선으로 구분한다. CMS 자산을 제외한 더보기는 원본 항목 바로 아래에 붙는 detail/action 카드로 열며, CMS 자산은 기존 inline detail을 유지한다. Desktop table/card는 유지하며 항목의 조회·선택·승인·수정·삭제·파일 선택 동작은 펼친 영역의 기존 intent로 그대로 연결한다.
-홈 Desktop 카드는 폭 460px·높이 540px(낮은 화면은 가용 높이로 제한), 기본 위치 (20,80), header drag와 viewport clamp를 사용한다. Mobile/Tablet은 좌우 12px·상단 72px와 safe area 여백의 상단 카드로 별도 grid·작은 썸네일·44px controls를 사용하고 drag를 제거한다. 관리자 PDF 미리보기의 240px 표현은 유지한다.
+홈 Desktop 카드는 폭 460px·높이 540px(낮은 화면은 가용 높이로 제한), 기본 위치 (20,80), header drag와 viewport clamp를 사용한다. Mobile/Tablet은 좌우 12px·상단 72px와 safe area 여백의 상단 카드로 별도 grid·작은 썸네일·44px controls를 사용하고 drag를 제거한다. 관리자 PDF 미리보기의 240px 표현은 유지한다. 관리자 Simulation 상세은 콘텐츠 양과 무관하게 Mobile에서 `calc(100dvh - 1rem)`, 640px 이상에서 `92dvh` 높이를 유지하고 내부 body만 세로 스크롤한다. 모든 viewport에서 `Overview | Jobs | Results & Visualization` tab을 공유하고, 선택 Result는 `Summary | Fields & Files | Visualization` 하위 tab을 사용한다. 좁은 화면에서는 각 tab list만 내부 가로 스크롤한다. VTK 영역은 실행 탭의 `VisualizationWorkbenchView`와 `ResultWorkspace`를 그대로 사용하며 dialog 가용 높이에 맞춘 최소 높이, container를 채우는 canvas, 같은 toolbar/status bar를 Desktop/Tablet/Mobile에서 유지한다.
 
 ## 1. 기존 구조 조사와 핵심 문제
+
+### 관리자 Result Visualization Chrome 검증 (2026-09-28)
+
+관리자 현재 조성·설정 및 Job 제출/최종 설정은 Desktop/Mobile 공통 Markdown 프로필이다. 미리보기에서 JSON 요청 body는 표시하지 않는다. Job 실행 입력은 `JobInputPreview`로 실제 `AA_PFM_input.TXT`를 표시하며, 기존 원문 전체보기·다운로드와 준비/오류 상태를 재사용한다. 같은 Chrome runner가 5개 viewport에서 프로필의 literal 표시, 제출/최종 값 분리, TXT 로딩 및 내부 JSON 미노출을 확인한다.
+
+기존 공용 workspace 연결에는 tools portal이 빠져 있어 분석 도구가 canvas 앞의 flex 공간을 차지했다. 설치된 Chrome 153.0.8010.54에서 1366×768 canvas 높이가 **0px**임을 재현했다. Canvas와 tools를 grid의 별도 영역으로 분리하고 `preferExternalVisualizationTools`/tools portal을 연결했다. 1024px 미만은 도구 버튼으로 여는 overlay를 사용하며 viewer는 그대로 유지한다. Mobile의 중첩 카드 padding도 줄였다.
+
+`node tests/browser/admin-visualization.cjs`는 실제 Admin 상세 dialog, Result panel, production VTK renderer와 adapter를 사용한다. HTTP는 결정적인 로컬 VTR fixture로 대체하며 운영 서버나 실제 사용자 결과에 대한 검증은 아니다. 설치된 Google Chrome headless/SwiftShader 환경에서 아래 canvas 크기와 실제 색상 픽셀, timestep 0→1 전환, panel 열기·닫기 및 독립 스크롤, 가로 overflow 부재, tab 재진입을 검사한다. Desktop fullscreen도 확인한다. 스크린샷은 실행 시 출력되는 임시 디렉터리에 저장한다.
+
+| Viewport | 렌더된 canvas 크기 (CSS px, 반올림) |
+| --- | --- |
+| 1366×768 | 909×387 |
+| 320×844 | 259×501 |
+| 390×844 | 329×501 |
+| 768×1024 | 631×561 |
+| 844×390 | 707×287 |
 
 Home의 Recent Achievements 제목과 `View All Publications` 버튼은 768px 미만에서 세로로
 배치하고 버튼을 제목 아래 좌측에 정렬한다. 간격은 16px이며, 768px 이상은 기존 가로 배치를 유지한다.
