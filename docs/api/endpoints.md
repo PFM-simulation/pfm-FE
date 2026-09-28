@@ -217,4 +217,4 @@
 ## 저장된 시각화 미리보기
 
 - PUT `/api/v1/results/{resultId}/visualization-preview` — 인증 필요, 실제 표시한 프레임 PNG 저장.
-- GET `/api/v1/jobs/{jobId}/visualization-preview` — 인증 필요, 작업의 마지막 표시 이미지 조회.
+- GET `/api/v1/jobs/{jobId}/visualization-preview` — 인증 필요, 작업의 마지막 표시 이미지와 입력 파라미터 템플릿 조회.

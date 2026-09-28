@@ -2,22 +2,28 @@
 
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
-import { InputFileCodeViewer } from '@/components/simulation/InputFileCodeViewer';
 import { useAnchoredPanelPosition } from '@/hooks/useAnchoredPanelPosition';
-import { normalizeApiError } from '@/lib/api/errors';
+import type { JobVisualizationPreview as JobVisualizationPreviewDto, VisualizationPreviewInputParameters } from '@/lib/api/visualizationPreview';
 import { subscribeAuthSessionChanged } from '@/lib/authSessionEvents';
-import { useJobInputPreview } from './useJobInputPreview';
 import { useMobileWorkbenchPresentation } from './useMobileWorkbenchPresentation';
 import { useJobVisualizationPreview } from './useJobVisualizationPreview';
 import type { JobNode } from './types';
 
-function VisualizationPreviewContent({ simulationId, jobId }: { simulationId: string; jobId: string }): ReactElement {
-  const { frame, message } = useJobVisualizationPreview(simulationId, jobId);
-  return <section aria-label="마지막으로 확인한 시각화">
-    <h4 className="px-3 pt-2 text-[11px] font-semibold text-[var(--pfm-text-muted,#64748b)]">마지막으로 확인한 시각화</h4>
-    <p className="px-3 pb-2 text-xs" role="status">{message ?? (frame ? `${frame.fieldName} · timestep ${frame.timestep}` : '저장된 시각화를 불러오는 중…')}</p>
-    <div className="relative h-40 min-h-0 pointer-events-none">
+function VisualizationPreviewContent({ frame, message }: { frame: JobVisualizationPreviewDto | null; message: string | null }): ReactElement {
+  const { t } = useOptionalLanguage();
+
+  return <section className={`flex min-h-0 flex-col${frame ? '' : ' col-span-2'}`}
+    aria-label={t('simulation2.jobHover.lastVisualization')}>
+    <h4 className="px-3 pt-2 text-[11px] font-semibold text-[var(--pfm-text-muted,#64748b)]">
+      {t('simulation2.jobHover.lastVisualization')}
+    </h4>
+    <p className="px-3 pb-2 text-xs" role="status">
+      {message ?? (frame ? `${frame.fieldName} · timestep ${frame.timestep}` : t('simulation2.jobHover.loading'))}
+    </p>
+    <div className="relative min-h-64 flex-1 pointer-events-none">
       {/* A bounded authenticated PNG data URL needs no image optimizer or Lab request. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {frame && <img src={frame.imageDataUrl} alt={`${frame.fieldName} · timestep ${frame.timestep} 마지막으로 본 시각화`}
@@ -26,34 +32,54 @@ function VisualizationPreviewContent({ simulationId, jobId }: { simulationId: st
   </section>;
 }
 
-function JobInputPreviewContent({ jobId }: { jobId: string }): ReactElement {
+function InputParameterTemplateContent({ parameters }: { parameters: VisualizationPreviewInputParameters }): ReactElement {
   const { t } = useOptionalLanguage();
-  const preview = useJobInputPreview(jobId);
-  const content = preview.file?.content ?? null;
 
-  return <section className="border-t border-[var(--pfm-border,#d9e2ec)]" aria-label="AA_PFM_Input Preview">
+  return <section className="min-w-0 border-l border-[var(--pfm-border,#d9e2ec)]"
+    aria-label={t('simulation2.jobHover.inputParameters')}>
     <div className="flex min-w-0 items-center justify-between gap-2 px-3 py-2">
-      <h4 className="shrink-0 text-[11px] font-semibold text-[var(--pfm-text-muted,#64748b)]">AA_PFM_Input Preview</h4>
-      {preview.file && <span className="min-w-0 truncate text-[11px] text-[var(--pfm-text-muted,#64748b)]">{preview.file.filename}</span>}
+      <h4 className="shrink-0 text-[11px] font-semibold text-[var(--pfm-text-muted,#64748b)]">
+        {t('simulation2.jobHover.inputParameters')}
+      </h4>
+      <span className="min-w-0 break-all text-right font-mono text-[10px] text-[var(--pfm-text-muted,#64748b)]">
+        {parameters.templateId}
+      </span>
     </div>
-    {preview.status === 'loading' ? (
-      <p className="px-3 pb-3 text-xs" role="status">{t('simulation2.jobInputPreview.loading')}</p>
-    ) : preview.status === 'error' ? (
-      <p className="px-3 pb-3 text-xs text-[var(--pfm-status-danger,#b23b47)]" role="alert">
-        {normalizeApiError(preview.error).userMessage}
-      </p>
-    ) : preview.file && content !== null ? (
-      <>
-        <InputFileCodeViewer content={content} ariaLabel={t('simulation2.inputPreview.contentLabel')}
-          isFocusable={false} className="max-h-32 py-2 text-[11px] leading-4" />
-        {content.length === 0 && <p className="px-3 py-2 text-xs" role="status">{t('simulation2.jobInputPreview.empty')}</p>}
-      </>
-    ) : null}
+    <p className="mx-3 mb-2 rounded bg-[var(--pfm-surface-inset,#eef3f8)] px-2 py-1 text-[10px] text-[var(--pfm-text-muted,#64748b)]">
+      {t('simulation2.jobHover.temporaryStatic')}
+    </p>
+    <div aria-label={t('simulation2.jobHover.inputParametersContent')}
+      className="columns-2 gap-5 px-3 pb-3 text-[11px] leading-4 text-[var(--pfm-text,#132238)] [overflow-wrap:anywhere]">
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
+        h1: ({ node, ...props }) => {
+          void node;
+          return <h1 {...props} className="mb-2 text-xs font-semibold [break-after:avoid-column]" />;
+        },
+        h2: ({ node, ...props }) => {
+          void node;
+          return <h2 {...props} className="mb-1 mt-2 border-b border-[var(--pfm-border,#d9e2ec)] pb-0.5 text-[11px] font-semibold first:mt-0 [break-after:avoid-column]" />;
+        },
+        p: ({ node, ...props }) => {
+          void node;
+          return <p {...props} className="mb-1 break-inside-avoid-column" />;
+        },
+      }}>{parameters.content}</ReactMarkdown>
+    </div>
   </section>;
+}
+
+function JobHoverPreviewContent({ simulationId, jobId }: { simulationId: string; jobId: string }): ReactElement {
+  const { frame, message } = useJobVisualizationPreview(simulationId, jobId);
+
+  return <div className="grid min-w-0 grid-cols-[minmax(18rem,5fr)_minmax(0,7fr)] items-stretch">
+    <VisualizationPreviewContent frame={frame} message={message} />
+    {frame && <InputParameterTemplateContent parameters={frame.inputParameters} />}
+  </div>;
 }
 
 /** Desktop-only image/input hover preview escapes the tree's overflow and drawer backdrop via a portal. */
 export function JobVisualizationPreview({ job, simulationId, children }: { job: JobNode; simulationId: string; children: ReactNode }): ReactElement {
+  const { t } = useOptionalLanguage();
   const isMobile = useMobileWorkbenchPresentation();
   const anchor = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -61,7 +87,7 @@ export function JobVisualizationPreview({ job, simulationId, children }: { job: 
   const [open, setOpen] = useState(false);
   const [host, setHost] = useState<Element | null>(null);
   const visible = open && isMobile === false;
-  const position = useAnchoredPanelPosition(visible, anchor, panel, 'right', 'top');
+  const position = useAnchoredPanelPosition(visible, anchor, panel, 'right', 'top', 960, 640);
 
   const close = (): void => {
     if (timer.current !== null) clearTimeout(timer.current);
@@ -91,13 +117,12 @@ export function JobVisualizationPreview({ job, simulationId, children }: { job: 
     onFocus={show} onBlur={close} onClickCapture={close}
     onKeyDown={event => { if (event.key === 'Escape') close(); }}>
     {children}
-    {visible && host && createPortal(<section ref={panel} role="tooltip" aria-label={`${job.title} 시각화 및 입력 미리보기`}
+    {visible && host && createPortal(<section ref={panel} role="tooltip" aria-label={`${job.title} ${t('simulation2.jobHover.previewLabel')}`}
       data-job-hover-preview="true"
-      className="pointer-events-none fixed z-[90] overflow-hidden rounded-lg border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#132238)] shadow-xl"
+      className="pointer-events-none fixed z-[90] w-[60rem] max-w-[calc(100vw-1rem)] overflow-auto rounded-lg border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#132238)] shadow-xl"
       style={position}>
       <h3 className="truncate border-b px-3 py-2 text-sm font-semibold">{job.title}</h3>
-      <VisualizationPreviewContent key={`visualization:${simulationId}:${job.id}`} simulationId={simulationId} jobId={job.id} />
-      <JobInputPreviewContent key={`input:${job.id}`} jobId={job.id} />
+      <JobHoverPreviewContent key={`preview:${simulationId}:${job.id}`} simulationId={simulationId} jobId={job.id} />
     </section>, host)}
   </div>;
 }

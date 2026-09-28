@@ -1155,13 +1155,37 @@ JSON body의 모든 필드는 필수이고 null 불가다:
 ### GET /api/v1/jobs/{jobId}/visualization-preview
 
 Path `jobId`: 필수 string 공개 작업 UUID. Query/Body 없음. 작업 소유자/관리자 인증 필요.
-200 JSON은 위 네 필드와 `resultId`(필수 string)를 반환한다. null 필드는 없다.
-응답 이미지를 img data URL로 직접 표시한다. Cache-Control은 private, no-store다.
+200 JSON은 위 네 필드, `resultId`와 `inputParameters`를 반환한다. 모든 필드는 필수이고 null 불가다.
+
+```json
+{
+  "resultId": "결과 UUID",
+  "fieldName": "phase",
+  "timestep": 10000,
+  "viewedAt": "2026-09-15T01:00:00.123Z",
+  "imageDataUrl": "data:image/png;base64,<PNG>",
+  "inputParameters": {
+    "templateId": "simulation-conditions-v1",
+    "valueSource": "temporary_static",
+    "content": "# SIMULATION CONDITIONS\n\nGenerated: 2026-09-04 14:22:32\n\n..."
+  }
+}
+```
+
+- `inputParameters.templateId`: 표시 구조의 버전 식별자. 현재 `simulation-conditions-v1`이다.
+- `inputParameters.valueSource`: 값의 출처. 현재 `temporary_static`이며 실제 Job parameter snapshot이
+  아니라 API 서버의 임시 고정 템플릿 값이라는 의미다.
+- `inputParameters.content`: 중요 입력 파라미터를 템플릿에 적용한 UTF-8 Markdown 문자열이다.
+
+응답 이미지를 img data URL로 직접 표시하고 Markdown은 raw HTML 없이 렌더링한다. 데스크톱 Job
+호버는 이 단일 응답에서 이미지와 파라미터를 함께 읽으며 `/jobs/{jobId}/input`을 추가 호출하지 않는다.
+Cache-Control은 private, no-store다.
 401 인증 실패, 403 소유권 오류, 404 NOT_FOUND 작업/부모 없음·삭제,
 404 PREVIEW_NOT_FOUND 저장 이미지 없음, 503 PREVIEW_UNAVAILABLE 저장소 준비/조회 실패.
 서비스 오류는 `{"error":{"code":"PREVIEW_NOT_FOUND","message":"아직 직접 확인한 시각화 이미지가 없습니다.","details":{}}}`다.
 PREVIEW_NOT_FOUND만 정상 빈 상태로 변환하고 다른 오류는 공통 오류 메시지로 보여준다.
-어떤 실패에서도 Lab 카탈로그·manifest·chunk로 fallback하지 않는다.
+어떤 실패에서도 Job input, Lab 카탈로그·manifest·chunk로 fallback하지 않는다. 응답에서 필수
+`inputParameters`가 누락되거나 enum/field 형식이 다르면 FE adapter는 계약 오류로 처리한다.
 
 이미지는 결과별 한 장이며 권한 있는 사용자 사이에 공유한다. 표시 시각으로 갱신하므로 timestep을
 뒤로 이동해도 마지막으로 본 이미지가 저장된다. 기기 시계가 동기화되어 있어야 한다.

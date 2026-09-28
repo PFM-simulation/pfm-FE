@@ -9,6 +9,8 @@ export function useAnchoredPanelPosition(
   panel: RefObject<HTMLElement>,
   side: 'left' | 'right',
   align: 'top' | 'bottom',
+  maximumWidth = 320,
+  maximumHeight = 420,
 ): CSSProperties {
   const [position, setPosition] = useState<CSSProperties>({ visibility: 'hidden' });
   useLayoutEffect(() => {
@@ -18,8 +20,8 @@ export function useAnchoredPanelPosition(
       const viewport = window.visualViewport;
       const leftEdge = (viewport?.offsetLeft ?? 0) + 10;
       const topEdge = (viewport?.offsetTop ?? 0) + 10;
-      const width = Math.min(320, (viewport?.width ?? innerWidth) - 20);
-      const maxHeight = Math.min(420, (viewport?.height ?? innerHeight) - 20);
+      const width = Math.min(maximumWidth, (viewport?.width ?? innerWidth) - 20);
+      const maxHeight = Math.min(maximumHeight, (viewport?.height ?? innerHeight) - 20);
       const rightEdge = leftEdge + (viewport?.width ?? innerWidth) - 20;
       const bottomEdge = topEdge + (viewport?.height ?? innerHeight) - 20;
       const bounds = anchor.current.getBoundingClientRect();
@@ -60,6 +62,6 @@ export function useAnchoredPanelPosition(
       window.visualViewport?.removeEventListener('resize', update);
       window.visualViewport?.removeEventListener('scroll', update);
     };
-  }, [open, anchor, panel, side, align]);
+  }, [open, anchor, panel, side, align, maximumWidth, maximumHeight]);
   return position;
 }
