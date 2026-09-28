@@ -366,6 +366,7 @@ UI Preferences 관련 추가 모듈:
 | 경로 | 책임 |
 | --- | --- |
 | `components/simulation/viewer/downloads/` | 공통 범위 dialog/hook, source 계약, integrated·VTK adapter 조합, 계산 Worker, JSON/CSV·ZIP 직렬화, 별도 PNG renderer |
+| `components/simulation/viewer/downloads/VisualizationDownloadAvailability.tsx` | 데스크톱 Integrated CSV 단독 제공과 모바일 기존 내보내기를 구분하는 presentation context |
 | `components/simulation/viewer/downloads/downloadSelection.ts` | 복수 선택의 사전 검증, Blob/순차 파일 저장 선택, ZIP 생성·취소·commit과 실패 source 전달 |
 | `components/simulation/viewer/integrated/` | Integrated CSV 그래프 진입점·범위/축 선택 hook·CSV 파서·전용 Worker·그래프 view model·반응형 표시 |
 | `components/simulation/viewer/integrated/IntegratedChartCache.ts` | 완료 범위의 Worker·통계·그래프 모델 메모리 캐시, snapshot/양 경계 키와 LRU·용량 제한·해제 |

@@ -10,15 +10,20 @@ import { AnalysisControls } from './AnalysisControls';
 import { AnalysisResults } from './AnalysisResults';
 import { VtkToolHelpPreview } from '../VtkToolHelpPreview';
 import { ANALYSIS_HELP_STEPS } from './analysisHelp';
+import { useVisualizationDownloadAvailability } from '../downloads/VisualizationDownloadAvailability';
 import styles from './AnalysisWorkspace.module.css';
 
 /** Slot boundary retaining existing controls without duplicating their renderer or state. */
 export function AnalysisLegacyContent({ children }: { type: LegacyAnalysisType; children: ReactNode }) { return <>{children}</>; }
 
 export function AnalysisWorkspace({ controller, model, children, onLegacyReset, onDownload }: { controller: AnalysisWorkspaceController; model: VtkRectilinearPointCloud | null; children: ReactNode; onLegacyReset: (type: LegacyAnalysisType) => void; onDownload?: (id: string, format: 'csv' | 'json') => void }) {
+  const downloadsEnabled = useVisualizationDownloadAvailability();
   const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const existingTypes = new Set(controller.instances.map(instance => instance.type));
+  const availableTools = downloadsEnabled ? analysisTools : analysisTools.filter(tool => tool.type !== 'export');
+  const visibleInstances = downloadsEnabled ? controller.instances : controller.instances.filter(instance => instance.type !== 'export');
+  const visibleRecent = downloadsEnabled ? controller.recent : controller.recent.filter(type => type !== 'export');
+  const existingTypes = new Set(visibleInstances.map(instance => instance.type));
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => { root.current?.querySelector(`[data-analysis-id="${controller.focusedId}"]`)?.scrollIntoView?.({ block: 'nearest' }); }, [controller.focusedId]);
   const slots = new Map<LegacyAnalysisType, ReactNode>();
@@ -32,16 +37,16 @@ export function AnalysisWorkspace({ controller, model, children, onLegacyReset, 
     {menuOpen && <div className={styles.menu} onKeyDown={event => { if (event.key === 'Escape') { setMenuOpen(false); event.stopPropagation(); } }}>
       <input aria-label="분석 도구 검색" placeholder="분석 도구 검색..." value={query} onChange={event => setQuery(event.target.value)} autoFocus />
       <div className={styles.menuList}>
-        {!query && controller.recent.length > 0 && <section><h4>최근 사용</h4>{controller.recent.map(type => <button type="button" key={type} disabled={existingTypes.has(type)} title={existingTypes.has(type) ? '이미 추가된 분석항목입니다.' : analysisToolRegistry[type].description} onClick={() => add(type)}>{analysisToolRegistry[type].name}{existingTypes.has(type) && <small>추가됨</small>}</button>)}</section>}
+        {!query && visibleRecent.length > 0 && <section><h4>최근 사용</h4>{visibleRecent.map(type => <button type="button" key={type} disabled={existingTypes.has(type)} title={existingTypes.has(type) ? '이미 추가된 분석항목입니다.' : analysisToolRegistry[type].description} onClick={() => add(type)}>{analysisToolRegistry[type].name}{existingTypes.has(type) && <small>추가됨</small>}</button>)}</section>}
         {Object.entries(ANALYSIS_CATEGORIES).map(([category, name]) => {
-          const matches = analysisTools.filter(tool => tool.category === category && `${tool.name} ${tool.description}`.toLowerCase().includes(query.toLowerCase()));
+          const matches = availableTools.filter(tool => tool.category === category && `${tool.name} ${tool.description}`.toLowerCase().includes(query.toLowerCase()));
           return matches.length > 0 && <section key={category}><h4>{name}</h4>{matches.map(tool => <button type="button" key={tool.type} disabled={existingTypes.has(tool.type)} title={existingTypes.has(tool.type) ? '이미 추가된 분석항목입니다.' : tool.description} onClick={() => add(tool.type)}><tool.icon size={14} /><span>{tool.name}{existingTypes.has(tool.type) && ' · 추가됨'}<small>{tool.description}</small></span></button>)}</section>;
         })}
-        {analysisTools.every(tool => !`${tool.name} ${tool.description}`.toLowerCase().includes(query.toLowerCase())) && <p>검색 결과가 없습니다.</p>}
+        {availableTools.every(tool => !`${tool.name} ${tool.description}`.toLowerCase().includes(query.toLowerCase())) && <p>검색 결과가 없습니다.</p>}
       </div>
     </div>}
-    {!controller.instances.length && <p className={styles.empty}>분석을 추가하세요. 여러 결과를 함께 유지할 수 있습니다.</p>}
-    {controller.instances.length > 0 && <>
+    {!visibleInstances.length && <p className={styles.empty}>분석을 추가하세요. 여러 결과를 함께 유지할 수 있습니다.</p>}
+    {visibleInstances.length > 0 && <>
       <div className={styles.displayActions} role="group" aria-label="분석 도구 표시 관리">
         <button type="button" onClick={() => controller.updateDisplay({ collapsed: false })}><ChevronDown size={16} /> 모두 펼치기</button>
         <button type="button" onClick={() => controller.updateDisplay({ collapsed: true })}><ChevronRight size={16} /> 모두 접기</button>
@@ -53,7 +58,7 @@ export function AnalysisWorkspace({ controller, model, children, onLegacyReset, 
     </>}
     {Children.toArray(children).filter(child => !isValidElement(child) || child.type !== AnalysisLegacyContent)}
     {Object.entries(ANALYSIS_CATEGORIES).map(([category, name]) => {
-      const instances = controller.instances.filter(instance => analysisToolRegistry[instance.type].category === category);
+      const instances = visibleInstances.filter(instance => analysisToolRegistry[instance.type].category === category);
       if (!instances.length) return null;
       return <section key={category} className={styles.category} aria-label={name} data-analysis-category={category}>
         <h3 className={styles.categoryTitle}>{name}<span aria-label={`${instances.length}개 도구`}>{instances.length}</span></h3>

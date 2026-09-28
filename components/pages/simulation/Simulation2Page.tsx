@@ -7017,7 +7017,7 @@ export function Simulation2Page({
               )}
               resultSelectorProps={visualizationResultSelectorProps}
               resultId={workflow.visualizationResultId}
-              downloadContent={!showVisualization && visualizationJobTargetId ? (
+              downloadContent={!isMobilePresentation && !showVisualization && visualizationJobTargetId ? (
                 <IntegratedDataDownloadButton jobId={visualizationJobTargetId} jobLabel={selectedVisualizationJobOption?.jobTitle ?? visualizationJobTargetId} />
               ) : null}
               resultSummaryContent={(

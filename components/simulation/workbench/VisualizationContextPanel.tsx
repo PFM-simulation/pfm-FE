@@ -18,6 +18,7 @@ import {
 } from './VisualizationResultSelector';
 import { WORKBENCH_DISCLOSURE_KEYS } from './workbenchPreferencesStorage';
 import { useMobileWorkbenchPresentation } from './useMobileWorkbenchPresentation';
+import { VisualizationDownloadAvailabilityProvider } from '@/components/simulation/viewer/downloads/VisualizationDownloadAvailability';
 
 interface VisualizationContextPanelProps {
   resultSelectorProps: Omit<
@@ -94,6 +95,7 @@ export function VisualizationContextPanel({
           title={t('simulation2.context.viewerTools')}
           persistenceKey={WORKBENCH_DISCLOSURE_KEYS.visualizationTools}
         >
+          <VisualizationDownloadAvailabilityProvider enabled={isMobilePresentation}>
           <div className="space-y-6">
             {downloadContent}
             {/* CSV belongs to the Job: keep its request/Worker alive when the VTK Result or pane changes. */}
@@ -143,6 +145,7 @@ export function VisualizationContextPanel({
               />
             </div>
           </div>
+          </VisualizationDownloadAvailabilityProvider>
         </ContextPanelSection>
 
       </div>

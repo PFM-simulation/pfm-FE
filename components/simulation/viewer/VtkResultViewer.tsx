@@ -44,6 +44,8 @@ import { useSidebarDownload } from './downloads/useSidebarDownload';
 import { createIntegratedDataSource } from './downloads/integratedDataSource';
 import { createVtkDataSources } from './downloads/vtkDataSources';
 import { SidebarDownloadDialog } from './downloads/SidebarDownloadDialog';
+import { IntegratedDataDownloadButton } from './downloads/IntegratedDataDownloadButton';
+import { VisualizationDownloadAvailabilityProvider } from './downloads/VisualizationDownloadAvailability';
 import { IntegratedChartsButton } from './integrated/IntegratedChartsButton';
 import { createOriginalVtkSource } from './downloads/vtkOriginalSource';
 import { useAnalysisActors } from './analysis/useAnalysisActors';
@@ -5138,13 +5140,13 @@ export function VtkResultViewer({
                 ariaPressed={lock2dView}
                 onClick={() => handleLock2dViewChange(!lock2dView)}
               />
-              <LabeledToolbarButton
+              {isMobilePresentation === true && <LabeledToolbarButton
                 icon={<Download className="h-4 w-4" />}
                 label="PNG"
                 title={t('simulation2.vtk.savePng')}
                 disabled={!renderedModel}
                 onClick={handleDownloadPng}
-              />
+              />}
             </div>
             </>)}
             </div>
@@ -5427,7 +5429,7 @@ export function VtkResultViewer({
         );
 
         const toolPanel = (
-          <>
+          <VisualizationDownloadAvailabilityProvider enabled={isMobilePresentation === true}>
       <div className={analysisSectionClass}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--pfm-border-strong,#cbd5e1)] pb-2.5">
           <div className="flex items-center gap-2 text-sm font-semibold text-[var(--pfm-text,#0f172a)]">
@@ -5441,7 +5443,13 @@ export function VtkResultViewer({
           </span>
         </div>
 
-        <Button type="button" variant="outline" className="mb-3 min-h-11 w-full text-xs" onClick={() => sidebarDownload.show()}><Download size={16} className="mr-2" />데이터 다운로드</Button>
+        {isMobilePresentation === false && jobId ? (
+          <div className="mb-3">
+            <IntegratedDataDownloadButton jobId={jobId} jobLabel={`Job ${jobId}`} />
+          </div>
+        ) : isMobilePresentation === true ? (
+          <Button type="button" variant="outline" className="mb-3 min-h-11 w-full text-xs" onClick={() => sidebarDownload.show()}><Download size={16} className="mr-2" />데이터 다운로드</Button>
+        ) : null}
         <SidebarDownloadDialog controller={sidebarDownload} contextLabel={`Job ${jobId ?? '—'} · ${fieldName}`} />
         {jobId && !shouldUseExternalToolLayout && <IntegratedChartsButton jobId={jobId} jobLabel={`Job ${jobId}`} />}
         <AnalysisWorkspace controller={analysis} model={renderedModel} onLegacyReset={handleLegacyAnalysisReset} onDownload={(id, format) => sidebarDownload.show(`${id}:${format}`)}>
@@ -5704,7 +5712,7 @@ export function VtkResultViewer({
               <AnalysisPanelSection
                 title={t('simulation2.vtk.resultsSection')}
                 description={t('simulation2.vtk.profileResultsDescription')}
-                actions={(
+                actions={isMobilePresentation === true ? (
                   <Button
                     type="button"
                     variant="outline"
@@ -5716,7 +5724,7 @@ export function VtkResultViewer({
                     <LineChart className="mr-1 h-3.5 w-3.5" />
                     CSV
                   </Button>
-                )}
+                ) : undefined}
                 bodyClassName="space-y-2"
               >
                 {hasCustomMultiSeriesAnalysis ? (
@@ -5746,7 +5754,7 @@ export function VtkResultViewer({
               <AnalysisPanelSection
                 title={t('simulation2.vtk.distributionSection')}
                 description={t('simulation2.vtk.distributionSectionDescription')}
-                actions={(
+                actions={isMobilePresentation === true ? (
                   <Button
                     type="button"
                     variant="outline"
@@ -5758,7 +5766,7 @@ export function VtkResultViewer({
                     <Download className="mr-1 h-3.5 w-3.5" />
                     CSV
                   </Button>
-                )}
+                ) : undefined}
                 bodyClassName="space-y-2.5"
               >
                 <div className="flex items-center justify-between gap-2">
@@ -5796,7 +5804,7 @@ export function VtkResultViewer({
               <AnalysisPanelSection
                 title={t('simulation2.vtk.roiSection')}
                 description={t('simulation2.vtk.roiSectionDescription')}
-                actions={(
+                actions={isMobilePresentation === true ? (
                   <Button
                     type="button"
                     variant="outline"
@@ -5808,7 +5816,7 @@ export function VtkResultViewer({
                     <Download className="mr-1 h-3.5 w-3.5" />
                     CSV
                   </Button>
-                )}
+                ) : undefined}
                 bodyClassName="space-y-2.5"
               >
                 <div className="grid grid-cols-[28px_minmax(0,1fr)_minmax(0,1fr)_38px] items-center gap-1.5">
@@ -5982,7 +5990,7 @@ export function VtkResultViewer({
               <AnalysisPanelSection
                 title={t('simulation2.vtk.phaseFractionTitle')}
                 description={t('simulation2.vtk.phaseFractionSectionDescription')}
-                actions={(
+                actions={isMobilePresentation === true ? (
                   <Button
                     type="button"
                     variant="outline"
@@ -5994,7 +6002,7 @@ export function VtkResultViewer({
                     <Download className="mr-1 h-3.5 w-3.5" />
                     CSV
                   </Button>
-                )}
+                ) : undefined}
                 bodyClassName="space-y-2"
               >
                 {hasCustomMultiSeriesAnalysis ? (
@@ -6079,7 +6087,7 @@ export function VtkResultViewer({
                     </span>
                   </div>
                 </div>
-                <Button
+                {isMobilePresentation === true && <Button
                   type="button"
                   variant="outline"
                   size="sm"
@@ -6089,7 +6097,7 @@ export function VtkResultViewer({
                 >
                   <Download className="mr-1 h-3.5 w-3.5" />
                   Mass CSV
-                </Button>
+                </Button>}
               </AnalysisPanelSection>
             </div>
           </AnalysisLegacyContent>
@@ -6149,7 +6157,7 @@ export function VtkResultViewer({
           </AnalysisLegacyContent>
         </AnalysisWorkspace>
       </div>
-          </>
+          </VisualizationDownloadAvailabilityProvider>
         );
 
         if (toolsPortalElement) {
