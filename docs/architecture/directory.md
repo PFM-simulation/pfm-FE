@@ -23,6 +23,10 @@ Blob/stream의 source별 범위를 구성한다. Integrated와 VTK source가 간
 
 ## 루트 구조
 
+`components/pages/admin/AdminParameterProfile.tsx`는 관리자 조성·현재 설정·제출/최종 snapshot의 Markdown 표현을 담당한다. `adminParameterProfileDocument.ts`는 값을 변경하지 않는 문서 변환과 label 사전 재사용을 담당한다. `tests/AdminParameterProfile.test.tsx`는 literal/빈 값/중첩 legacy 값과 Markdown 특수문자를 검증한다. 관리자 Job TXT는 기존 `JobInputPreview`를 재사용한다.
+
+`components/pages/admin/AdminResultVisualization.tsx`와 `AdminResultVisualization.module.css`는 관리자 Result의 공용 실행 탭 viewer 연결 및 외부 도구 panel 배치를 담당한다. `tests/fixtures/AdminVisualizationSurface.tsx`와 `tests/browser/admin-visualization.cjs`는 실제 상세 dialog·Result panel·VTK/WebGL을 설치된 Google Chrome에서 구동하여 canvas 크기, 렌더 픽셀, timestep 전환, 도구 panel 스크롤, fullscreen 및 tab 재진입을 검증한다. 원격 API는 로컬 fixture로 대체한다.
+
 `components/simulation/viewer/visualizationFields.ts`는 Result 상태와 무관한 최신 시각화 후보·Job별 Result 선택, 상세 필드 추출 및 빈 요약의 `/fields` 보완 조회를 담당한다. `tests/FailedResultVisualization.test.tsx`는 실패 결과 선택, Job 격리, 필드 카탈로그 보완 조회·실패 전파, 관리자 viewer 진입과 출력 없는 상태를 검증한다.
 
 `docs/api/upstream-sync-20260917.md`는 서버 dev 문서의 고정 revision, 계약 대조와 FE 미반영 항목을 기록한다.

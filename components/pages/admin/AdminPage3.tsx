@@ -61,10 +61,12 @@ import { AdminOverviewPanel } from '@/components/pages/admin/adminOverviewPanel'
 import { AdminAccountRequestsPanel } from '@/components/pages/admin/adminAccountRequestsPanel';
 import { AdminUsersPanel } from '@/components/pages/admin/adminUsersPanel';
 import { AdminSimulationsPanel } from '@/components/pages/admin/adminSimulationsPanel';
-import { AdminSimulationDetailPanel } from '@/components/pages/admin/adminSimulationDetailPanel';
+import {
+  ADMIN_SIMULATION_DETAIL_DIALOG_CLASS_NAME,
+  AdminSimulationDetailPanel,
+} from '@/components/pages/admin/adminSimulationDetailPanel';
 import { AdminSimulationJobsPanel } from '@/components/pages/admin/adminSimulationJobsPanel';
 import { AdminSimulationResultsPanel } from '@/components/pages/admin/adminSimulationResultsPanel';
-import { useAdminInputPreview } from '@/components/pages/admin/useAdminInputPreview';
 import {
   AdminGuardLoading,
   AdminGuardMessage,
@@ -83,6 +85,7 @@ import { AdminPage2 } from '@/components/pages/admin/AdminPage2';
 import { AdminCmsAssetsPanel } from '@/components/pages/admin/AdminCmsAssetsPanel';
 import { AdminPublicationPopupsPanel } from '@/components/pages/admin/AdminPublicationPopupsPanel';
 import { FeedbackBoardPage } from '@/components/pages/simulation/feedback/FeedbackBoardPage';
+import { VtkRequestCacheProvider } from '@/components/simulation/viewer/VtkRequestCache';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { useAuthSession } from '@/components/providers/AuthSessionProvider';
 import {
@@ -178,7 +181,6 @@ export function AdminPage3() {
   const [reviewRole, setReviewRole] = useState<UserRole>('user');
   const [rejectReason, setRejectReason] = useState('');
   const [userDialog, setUserDialog] = useState<UserUpdateDialogState | null>(null);
-  const inputPreview = useAdminInputPreview(selectedSimulationId);
   const [cancelJobId, setCancelJobId] = useState<string | null>(null);
   const [selectedFieldName, setSelectedFieldName] = useState('');
   const [fieldFileFilters, setFieldFileFilters] = useState<FieldFileFilterState>(DEFAULT_FIELD_FILE_FILTERS);
@@ -356,7 +358,8 @@ export function AdminPage3() {
   const resultFieldsQuery = useQuery({
     queryKey: buildAdminQueryKeys.resultFields(selectedResultId),
     queryFn: () => listResultFields(selectedResultId),
-    enabled: false,
+    ...ADMIN_MUTABLE_QUERY_OPTIONS,
+    enabled: canUseAdmin && activeTab === 'simulations' && !!selectedSimulationId && !!selectedResultId,
   });
 
   const syncJobMutation = useSyncAdminJobMutation({ selectedSimulationId });
@@ -918,7 +921,7 @@ export function AdminPage3() {
             }}
           >
             <DialogContent
-              className="flex max-h-[calc(100dvh-1rem)] min-h-0 w-[calc(100vw-1rem)] max-w-[96vw] flex-col gap-0 overflow-hidden p-0 sm:max-h-[92dvh] sm:max-w-[1440px]"
+              className={ADMIN_SIMULATION_DETAIL_DIALOG_CLASS_NAME}
               onCloseAutoFocus={(event) => {
                 const opener = simulationDetailOpenerRef.current;
                 simulationDetailOpenerRef.current = null;
@@ -944,11 +947,6 @@ export function AdminPage3() {
                   ownerName={selectedSimulationSummary?.owner.name ?? null}
                   ownerUserId={selectedSimulationSummary?.owner.userId ?? null}
                   lastExecutedAt={selectedSimulationSummary?.lastExecutedAt ?? null}
-                  inputPreview={inputPreview.data}
-                  inputPreviewError={inputPreview.error}
-                  isInputPreviewError={inputPreview.isError}
-                  isInputPreviewPending={inputPreview.isPending}
-                  onLoadInputPreview={inputPreview.load}
                 >
                   <AdminSimulationJobsPanel
                     jobs={{
@@ -1000,51 +998,53 @@ export function AdminPage3() {
                     onSelectJob={(jobId) => replaceQuery({ jobId })}
                   />
 
-                  <AdminSimulationResultsPanel
-                    results={{
-                      data: resultsQuery.data,
-                      error: resultsQuery.error,
-                      isError: resultsQuery.isError,
-                      isFetching: resultsQuery.isFetching,
-                      isLoading: resultsQuery.isLoading,
-                    }}
-                    selectedResult={{
-                      data: selectedResultQuery.data,
-                      error: selectedResultQuery.error,
-                      isError: selectedResultQuery.isError,
-                      isLoading: selectedResultQuery.isLoading,
-                    }}
-                    resultFields={{
-                      data: resultFieldsQuery.data,
-                      error: resultFieldsQuery.error,
-                      isError: resultFieldsQuery.isError,
-                      isFetching: resultFieldsQuery.isFetching,
-                    }}
-                    fieldFiles={{
-                      data: fieldFilesQuery.data ?? null,
-                      error: fieldFilesQuery.error,
-                      isError: fieldFilesQuery.isError,
-                      isFetching: fieldFilesQuery.isFetching,
-                    }}
-                    resultFieldItems={resultFields}
-                    fallbackFieldNames={fallbackFieldNames}
-                    selectedResultId={selectedResultId}
-                    selectedResultStatus={selectedResultFromList?.status}
-                    selectedResultSummary={selectedResultSummary}
-                    selectedFieldName={selectedFieldName}
-                    fieldFileFilters={fieldFileFilters}
-                    onRefreshResults={handleRefreshResults}
-                    onSelectResult={(resultId) => {
-                      pendingSelectedResultIdRef.current = resultId;
-                      selectedResultIdRef.current = resultId;
-                      replaceQuery({ resultId });
-                    }}
-                    onLoadFields={() => {
-                      void resultFieldsQuery.refetch();
-                    }}
-                    onFieldFileFiltersChange={setFieldFileFilters}
-                    onLoadFieldFiles={loadFieldFiles}
-                  />
+                  <VtkRequestCacheProvider cacheScopeKey={selectedResultId || null}>
+                    <AdminSimulationResultsPanel
+                      results={{
+                        data: resultsQuery.data,
+                        error: resultsQuery.error,
+                        isError: resultsQuery.isError,
+                        isFetching: resultsQuery.isFetching,
+                        isLoading: resultsQuery.isLoading,
+                      }}
+                      selectedResult={{
+                        data: selectedResultQuery.data,
+                        error: selectedResultQuery.error,
+                        isError: selectedResultQuery.isError,
+                        isLoading: selectedResultQuery.isLoading,
+                      }}
+                      resultFields={{
+                        data: resultFieldsQuery.data,
+                        error: resultFieldsQuery.error,
+                        isError: resultFieldsQuery.isError,
+                        isFetching: resultFieldsQuery.isFetching,
+                      }}
+                      fieldFiles={{
+                        data: fieldFilesQuery.data ?? null,
+                        error: fieldFilesQuery.error,
+                        isError: fieldFilesQuery.isError,
+                        isFetching: fieldFilesQuery.isFetching,
+                      }}
+                      resultFieldItems={resultFields}
+                      fallbackFieldNames={fallbackFieldNames}
+                      selectedResultId={selectedResultId}
+                      selectedResultStatus={selectedResultFromList?.status}
+                      selectedResultSummary={selectedResultSummary}
+                      selectedFieldName={selectedFieldName}
+                      fieldFileFilters={fieldFileFilters}
+                      onRefreshResults={handleRefreshResults}
+                      onSelectResult={(resultId) => {
+                        pendingSelectedResultIdRef.current = resultId;
+                        selectedResultIdRef.current = resultId;
+                        replaceQuery({ resultId });
+                      }}
+                      onLoadFields={() => {
+                        void resultFieldsQuery.refetch();
+                      }}
+                      onFieldFileFiltersChange={setFieldFileFilters}
+                      onLoadFieldFiles={loadFieldFiles}
+                    />
+                  </VtkRequestCacheProvider>
                 </AdminSimulationDetailPanel>
               </div>
             </DialogContent>

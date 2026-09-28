@@ -1,30 +1,26 @@
 'use client';
 
-import type { ReactNode } from 'react';
-import { AlertCircle, FileText, Loader2 } from 'lucide-react';
+import { Children, type ReactNode } from 'react';
+import { AlertCircle, Loader2 } from 'lucide-react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { formatDate } from '@/components/pages/admin/adminFormatters';
 import {
   AdminErrorDescription,
   CopyableText,
   StatusBadge,
 } from '@/components/pages/admin/adminSharedPresenters';
-import type {
-  InputPreview,
-  SimulationDetail,
-} from '@/lib/api/admin';
-import { LAB_SIMULATION_PREVIEW_FILENAME } from '@/lib/api/simulations';
+import type { SimulationDetail } from '@/lib/api/admin';
+import { AdminParameterProfile } from './AdminParameterProfile';
+
+export const ADMIN_SIMULATION_DETAIL_DIALOG_CLASS_NAME =
+  'flex h-[calc(100dvh-1rem)] min-h-0 w-[calc(100vw-1rem)] max-w-[96vw] flex-col gap-0 overflow-hidden p-0 sm:h-[92dvh] sm:max-w-[1440px]';
 
 interface AdminSimulationDetailPanelProps {
   children?: ReactNode;
-  inputPreview: InputPreview | null;
-  inputPreviewError: unknown;
-  isInputPreviewError: boolean;
-  isInputPreviewPending: boolean;
   isSimulationError: boolean;
   isSimulationLoading: boolean;
   selectedSimulationId: string;
@@ -34,25 +30,6 @@ interface AdminSimulationDetailPanelProps {
   ownerName?: string | null;
   ownerUserId?: string | null;
   lastExecutedAt?: string | null;
-  onLoadInputPreview: (simulationId: string) => void;
-}
-
-function JsonBlock({
-  value,
-  emptyLabel = 'null',
-}: {
-  value: unknown;
-  emptyLabel?: string;
-}) {
-  const text = value === null || value === undefined
-    ? emptyLabel
-    : JSON.stringify(value, null, 2);
-
-  return (
-    <pre className="max-h-72 overflow-auto rounded-md bg-muted p-3 text-xs leading-relaxed">
-      {text}
-    </pre>
-  );
 }
 
 function DetailItem({
@@ -72,10 +49,6 @@ function DetailItem({
 
 export function AdminSimulationDetailPanel({
   children,
-  inputPreview,
-  inputPreviewError,
-  isInputPreviewError,
-  isInputPreviewPending,
   isSimulationError,
   isSimulationLoading,
   selectedSimulationId,
@@ -84,8 +57,9 @@ export function AdminSimulationDetailPanel({
   ownerName,
   ownerUserId,
   lastExecutedAt,
-  onLoadInputPreview,
 }: AdminSimulationDetailPanelProps) {
+  const [jobsContent, resultsContent] = Children.toArray(children);
+
   return (
     <Card className="min-w-0 rounded-none border-0 shadow-none">
       <CardHeader className="pr-12">
@@ -94,7 +68,7 @@ export function AdminSimulationDetailPanel({
           Read-only operational detail for the selected simulation.
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="px-3 sm:px-6">
         {!selectedSimulationId ? (
           <Alert>
             <AlertCircle className="h-4 w-4" />
@@ -115,7 +89,16 @@ export function AdminSimulationDetailPanel({
             <AdminErrorDescription error={simulationError} />
           </Alert>
         ) : simulation ? (
-          <>
+          <Tabs defaultValue="overview" className="min-w-0">
+            <div className="overflow-x-auto pb-1">
+              <TabsList className="grid h-auto min-w-[30rem] grid-cols-3 sm:min-w-0">
+                <TabsTrigger value="overview" className="min-h-10">Overview</TabsTrigger>
+                <TabsTrigger value="jobs" className="min-h-10">Jobs</TabsTrigger>
+                <TabsTrigger value="results" className="min-h-10">Results &amp; Visualization</TabsTrigger>
+              </TabsList>
+            </div>
+
+            <TabsContent value="overview" className="space-y-5 pt-2">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="text-base font-semibold leading-tight md:text-lg">
@@ -165,69 +148,28 @@ export function AdminSimulationDetailPanel({
               )}
             </div>
 
-            <div className="space-y-2">
-              <p className="text-xs font-medium uppercase text-muted-foreground">Composition</p>
-              <JsonBlock value={simulation.composition} />
+            <div className="space-y-3">
+              <details className="rounded-md border bg-background p-3">
+                <summary className="min-h-10 cursor-pointer font-medium">Composition</summary>
+                <div className="mt-3"><AdminParameterProfile value={simulation.composition} /></div>
+              </details>
+              <details className="rounded-md border bg-background p-3">
+                <summary className="min-h-10 cursor-pointer font-medium">Parameter profile</summary>
+                <p className="mt-3 text-sm text-muted-foreground">Current saved settings. Select a Job in the Jobs tab to view its AA_PFM_input.TXT execution input.</p>
+                <div className="mt-3"><AdminParameterProfile value={simulation.parameters} /></div>
+              </details>
             </div>
 
-            <div className="space-y-2">
-              <p className="text-xs font-medium uppercase text-muted-foreground">Parameters</p>
-              <JsonBlock value={simulation.parameters} emptyLabel="{}" />
-            </div>
+            </TabsContent>
 
-            <div className="rounded-md border p-3">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="font-medium">Lab submission request preview</p>
-                  <p className="text-sm text-muted-foreground">
-                    Available after the simulation becomes executable.
-                  </p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    This is a read-only JSON request snapshot, not the actual runtime input.
-                    The Lab Server owns AA_PFM_input.TXT, TDB selection, and runtime package materialization.
-                  </p>
-                </div>
-                <Button
-                  variant="outline"
-                  disabled={!simulation.isExecutable || isInputPreviewPending}
-                  onClick={() => onLoadInputPreview(simulation.simulationId)}
-                >
-                  {isInputPreviewPending ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <FileText className="mr-2 h-4 w-4" />
-                  )}
-                  Load Preview
-                </Button>
-              </div>
-              {!simulation.isExecutable && (
-                <p className="mt-3 text-sm text-muted-foreground">
-                  The simulation is not executable yet.
-                </p>
-              )}
-              {isInputPreviewError && (
-                <Alert variant="destructive" className="mt-3">
-                  <AlertCircle className="h-4 w-4" />
-                  <AlertTitle>Lab submission request preview failed</AlertTitle>
-                  <AdminErrorDescription error={inputPreviewError} />
-                </Alert>
-              )}
-              {inputPreview && inputPreview.simulationId === simulation.simulationId && (
-                <div className="mt-4 space-y-3">
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <DetailItem label="Filename" value={LAB_SIMULATION_PREVIEW_FILENAME} />
-                    <DetailItem label="Generated" value={formatDate(inputPreview.generatedAt)} />
-                  </div>
-                  <DetailItem label="Summary" value={inputPreview.summary} />
-                  <pre className="max-h-80 overflow-auto rounded-md bg-muted p-3 text-xs leading-relaxed">
-                    {inputPreview.content}
-                  </pre>
-                </div>
-              )}
-            </div>
+            <TabsContent value="jobs" className="pt-2">
+              {jobsContent}
+            </TabsContent>
 
-            {children}
-          </>
+            <TabsContent value="results" className="pt-2">
+              {resultsContent}
+            </TabsContent>
+          </Tabs>
         ) : null}
       </CardContent>
     </Card>

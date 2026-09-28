@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Table,
   TableBody,
@@ -32,6 +33,7 @@ import {
   CopyableText,
   StatusBadge,
 } from '@/components/pages/admin/adminSharedPresenters';
+import { AdminResultVisualization } from '@/components/pages/admin/AdminResultVisualization';
 import type {
   ResultDetail,
   ResultFieldFile,
@@ -41,7 +43,6 @@ import type {
   ResultFileSummary,
   ResultSummary,
 } from '@/lib/api/admin';
-import { VtkResultViewer } from '@/components/simulation/viewer/VtkResultViewer';
 
 interface ListState<T> {
   data?: { items: T[] };
@@ -129,10 +130,16 @@ export function AdminSimulationResultsPanel({
   onSelectResult,
 }: AdminSimulationResultsPanelProps) {
   const fieldFilesData = fieldFiles.data ?? null;
-  const viewerFields = useMemo(() => Array.from(new Set([
-    ...fallbackFieldNames,
-    ...resultFieldItems.map(field => field.fieldName),
-  ].map(field => field.trim()).filter(Boolean))), [fallbackFieldNames, resultFieldItems]);
+  const viewerFields = useMemo(() => {
+    const confirmedFields = resultFields.data
+      ? [
+          ...resultFields.data.fields,
+          ...resultFieldItems.map(field => field.fieldName),
+        ]
+      : fallbackFieldNames;
+
+    return Array.from(new Set(confirmedFields.map(field => field.trim()).filter(Boolean)));
+  }, [fallbackFieldNames, resultFieldItems, resultFields.data]);
   const [viewerField, setViewerField] = useState('');
 
   useEffect(() => {
@@ -142,12 +149,12 @@ export function AdminSimulationResultsPanel({
   }, [selectedResultId, viewerFields]);
 
   return (
-    <div className="space-y-4 rounded-md border p-3">
+    <div className="min-w-0 space-y-4 sm:rounded-md sm:border sm:p-3">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <p className="font-medium">Results</p>
           <p className="text-sm text-muted-foreground">
-            Result list and detail use backend result metadata. Field catalogs are manual.
+            Select a Result to inspect its summary, field catalog, files, and browser visualization.
           </p>
         </div>
         <Button
@@ -264,7 +271,7 @@ export function AdminSimulationResultsPanel({
       </div>
 
       {selectedResultId ? (
-        <div className="space-y-4 rounded-md border bg-muted/20 p-3">
+        <div className="min-w-0 space-y-4 sm:rounded-md sm:border sm:bg-muted/20 sm:p-3">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <p className="font-medium">Result Detail</p>
@@ -291,7 +298,16 @@ export function AdminSimulationResultsPanel({
               <AdminErrorDescription error={selectedResult.error} />
             </Alert>
           ) : selectedResult.data ? (
-            <>
+            <Tabs key={selectedResultId} defaultValue="summary" className="min-w-0">
+              <div className="overflow-x-auto pb-1">
+                <TabsList className="grid h-auto min-w-[28rem] grid-cols-3 sm:min-w-0">
+                  <TabsTrigger value="summary" className="min-h-10">Summary</TabsTrigger>
+                  <TabsTrigger value="fields" className="min-h-10">Fields &amp; Files</TabsTrigger>
+                  <TabsTrigger value="visualization" className="min-h-10">Visualization</TabsTrigger>
+                </TabsList>
+              </div>
+
+              <TabsContent value="summary" className="space-y-4 pt-2">
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <DetailItem label="Completed At" value={formatDate(selectedResult.data.completedAt)} />
                 <DetailItem label="Upstream State" value={formatUnknown(selectedResultSummary?.upstreamState)} />
@@ -373,12 +389,15 @@ export function AdminSimulationResultsPanel({
                 </details>
               </div>
 
+              </TabsContent>
+
+              <TabsContent value="fields" className="pt-2">
               <div className="space-y-3 rounded-md border bg-background p-3">
                 <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                   <div>
                     <p className="font-medium">Fields and Files</p>
                     <p className="text-sm text-muted-foreground">
-                      Field catalog and file pages are only loaded by explicit actions.
+                      The field catalog is refreshed for the selected Result. File pages are loaded on demand.
                     </p>
                   </div>
                   <Button
@@ -683,38 +702,41 @@ export function AdminSimulationResultsPanel({
                 )}
               </div>
 
-              <div className="space-y-3 rounded-md border bg-background p-3">
+              </TabsContent>
+
+              <TabsContent value="visualization" className="pt-2">
+              <div className="min-w-0 space-y-3">
                 <div>
                   <p className="font-medium">Result Visualization</p>
                   <p className="text-sm text-muted-foreground">
-                    Available result field content is rendered directly in the browser with VTK.js, including failed runs.
+                    Select a field and timestep to inspect the result. Analysis tools are available in the tools panel.
                   </p>
                 </div>
 
-                {viewerFields.length === 0 || !viewerField ? (
+                {resultFields.isFetching && viewerFields.length === 0 ? (
+                  <div className="flex min-h-56 items-center justify-center gap-2 text-sm text-muted-foreground">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Loading visualization fields...
+                  </div>
+                ) : viewerFields.length === 0 || !viewerField ? (
                   <Alert>
                     <AlertCircle className="h-4 w-4" />
                     <AlertTitle>No visualization field available</AlertTitle>
                     <AlertDescription>
-                      Load the result field catalog to select content for the VTK viewer.
+                      The selected Result does not expose a renderable field catalog.
                     </AlertDescription>
                   </Alert>
                 ) : (
-                  <div
-                    className="h-[80vh] min-h-[720px] max-h-[960px] overflow-hidden rounded-md border"
-                    aria-label="Direct result visualization"
-                  >
-                    <VtkResultViewer
-                      resultId={selectedResultId}
-                      jobStatus={selectedResult.data.summary.jobStatus ?? selectedResult.data.status}
-                      fieldName={viewerField}
-                      fieldsAvailable={viewerFields}
-                      onFieldChange={setViewerField}
-                    />
-                  </div>
+                  <AdminResultVisualization
+                    result={selectedResult.data}
+                    selectedField={viewerField}
+                    fieldsAvailable={viewerFields}
+                    onSelectedFieldChange={setViewerField}
+                  />
                 )}
               </div>
-            </>
+              </TabsContent>
+            </Tabs>
           ) : null}
         </div>
       ) : (

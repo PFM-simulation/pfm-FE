@@ -6,7 +6,7 @@
 
 Desktop은 게시판 navigation과 게시글 table/detail을 나란히 표시한다. Mobile은 최소 정보의 수평선 목록, 게시판 선택 modal, 아이콘 action을 사용한다. 글·댓글 편집은 별도 modal이며 사진은 읽기 화면 안에 표시한다.
 
-게시글 상세의 컬럼 제목은 Mobile 16px, Desktop 18px의 진한 semibold로 표시한다. 각 컬럼은 처음에 펼쳐진 독립 native disclosure이며 제목 전체를 클릭하거나 keyboard로 접기/펴기 한다. Mobile은 44px 이상 터치 영역과 간결한 여백을 유지한다. 긴 본문은 원문 줄바꿈을 보존하고 긴 단어도 폭 안에서 줄바꿈한다. 접은 본문과 첨부 component는 mount를 유지해 다시 펼칠 때 파일을 재조회하지 않는다. 접힘 상태는 현재 상세 화면에만 유지하며 목록에서 다시 열면 모두 펼쳐진다.
+게시글 상세의 컬럼 제목은 Mobile 16px, Desktop 18px의 진한 semibold로 표시한다. 각 컬럼은 처음에 접힌 독립 native disclosure이며 제목 전체를 클릭하거나 keyboard로 접기/펴기 한다. Mobile은 44px 이상 터치 영역과 간결한 여백을 유지한다. 긴 본문은 원문 줄바꿈을 보존하고 긴 단어도 폭 안에서 줄바꿈한다. 접힌 본문과 첨부 component는 mount를 유지해 다시 펼칠 때 파일을 재조회하지 않는다. 접힘 상태는 현재 상세 화면에만 유지하며 목록에서 다시 열면 모두 접힌 초기 상태로 돌아간다.
 
 사용자의 최종 요구에 따라 frontend 기능 전체를 `kmu_cmsl|admin`으로 제한한다. 일반 `user`는 직접 route·관리자 embed 진입에서도 데이터 query를 mount하지 않는다. 게시판 설정의 역할 선택은 `KMU_CMSL|ADMIN`만 제공하고 본인 역할을 제외할 수 없다.
 
