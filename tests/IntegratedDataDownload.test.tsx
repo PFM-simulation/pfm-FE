@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, authFetch } from '@/lib/apiClient';
 import { downloadIntegratedData, getIntegratedDataTimesteps, validateIntegratedDataPage } from '@/lib/api/integratedData';
-import { loadIntegratedCatalog } from '@/components/simulation/viewer/downloads/integratedDataSource';
+import { createIntegratedDataSource, loadIntegratedCatalog } from '@/components/simulation/viewer/downloads/integratedDataSource';
 import { notifyAuthSessionChanged } from '@/lib/authSessionEvents';
 
 vi.mock('@/lib/apiClient', async importOriginal => ({ ...await importOriginal<typeof import('@/lib/apiClient')>(), authFetch: vi.fn() }));
@@ -79,6 +79,20 @@ describe('Integrated CSV contract and bytes', () => {
     const result = await downloadIntegratedData('job-1', { fromTimestep: 100, toTimestep: 500, snapshotId: 'snap+/?=&' }, signal());
     expect(new Uint8Array(await result.blob.arrayBuffer())).toEqual(bytes);
     expect(result.filename).toBe('integrated_data_100_500.csv');
+  });
+  it('sends only the supported range query and never forwards a legacy interval value', async () => {
+    const bytes = new TextEncoder().encode('NNNN\n100\n');
+    fetchMock.mockResolvedValue(csv(bytes));
+    const legacyQuery = { fromTimestep: 100, toTimestep: 500, snapshotId: 'snap+/?=&', timestepInterval: 1 };
+    await downloadIntegratedData('job-1', legacyQuery, signal());
+    const url = new URL(fetchMock.mock.calls[0][0], 'https://local.test');
+    expect([...url.searchParams.keys()].sort()).toEqual(['fromTimestep', 'snapshotId', 'toTimestep']);
+    expect(url.searchParams.has('timestepInterval')).toBe(false);
+  });
+  it('does not expose interval selection or interval filenames for Integrated CSV', () => {
+    const source = createIntegratedDataSource('job-1');
+    expect(source.supportsCsvInterval).toBeUndefined();
+    expect(source.stream?.filename({ from: 100, to: 500, interval: 10 })).toBe('integrated_data_100_500.csv');
   });
   it.each([{ 'Content-Length': '999' }, { 'Content-Length': '1' }, { 'X-Integrated-Data-Snapshot': 'wrong' }, { 'Content-Type': 'application/json' }, { 'Content-Disposition': 'attachment; filename="integrated_data.csv"' }])('rejects incomplete or wrong attachment %j', headers => {
     fetchMock.mockResolvedValue(csv(new TextEncoder().encode('NNNN\n100\n'), headers));
