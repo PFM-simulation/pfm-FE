@@ -1,5 +1,21 @@
 # 시각화 우측 사이드바 범위 다운로드
 
+## 데스크톱 Integrated CSV 임시 제공 범위 (2026-09-29)
+
+Lab의 `integrated_data.csv` 다운로드 재개에 맞춰 데스크톱 우측 도구 영역의 대표 다운로드
+진입점은 **Integrated CSV 다운로드**만 노출한다. Result/VTK가 아직 준비되지 않았어도 선택된 Job이
+있으면 같은 Job 기반 버튼을 표시하며, 브라우저는 Lab 내부 URL을 직접 호출하지 않고 기존
+`GET /api/v1/jobs/{jobId}/integrated-data/timesteps`와
+`GET /api/v1/jobs/{jobId}/integrated-data/download` adapter를 사용한다.
+
+범용 파일 선택 진입점과 분석 카드의 CSV/JSON, 화면·그래프 PNG, 원본 VTK 내보내기는
+데스크톱에서 임시로 노출하지 않는다. 이 가용성은 presentation context가 소유하며 계산·표시
+기능 자체는 유지한다. 모바일 다운로드 UI는 이번 복구 범위가 아니므로 기존 동작을 유지한다.
+서버 원본 CSV의 snapshot/range, byte 보존, 취소 및 오류 계약도 유지한다.
+
+데스크톱 회귀는 `node tests/browser/desktop-integrated-download.cjs`로 1366×768 화면에서 버튼
+라벨, 단일 Integrated CSV 선택지, timestep 목록, 공개 Job API 요청과 원본 byte 저장을 확인한다.
+
 ## CSV timestep 간격 복구 (2026-09-21)
 
 PC·모바일 모두 빌드 플래그 `NEXT_PUBLIC_CSV_TIMESTEP_INTERVAL_ENABLED=true`에서 CSV 간격

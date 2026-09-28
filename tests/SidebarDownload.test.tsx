@@ -1,4 +1,4 @@
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useSidebarDownload } from '@/components/simulation/viewer/downloads/useSidebarDownload';
 import * as downloadFiles from '@/components/simulation/viewer/downloads/downloadTypes';
@@ -12,6 +12,9 @@ import type { VtkDownloadSettings } from '@/components/simulation/viewer/downloa
 import { analysisModel } from './fixtures/analysisModel';
 import { appendOriginalVtk } from '@/components/simulation/viewer/downloads/vtkOriginalSource';
 import { ZipStore } from '@/components/simulation/viewer/downloads/zipStore';
+import { IntegratedDataDownloadButton } from '@/components/simulation/viewer/downloads/IntegratedDataDownloadButton';
+import { AnalysisChartFrame } from '@/components/simulation/viewer/AnalysisChartFrame';
+import { VisualizationDownloadAvailabilityProvider } from '@/components/simulation/viewer/downloads/VisualizationDownloadAvailability';
 import { Blob as NodeBlob } from 'node:buffer';
 import { captureResultRenderedFrame } from '@/components/simulation/viewer/resultRenderedFrame';
 
@@ -34,6 +37,22 @@ it('binds chat context to exact original render and refuses legacy or derived me
 const source = (): DownloadSource => ({ id: 'integrated', label: 'CSV', description: '', loadCatalog: vi.fn(async () => ({ timesteps: [100, 200, 500], label: 'NNNN' })), download: vi.fn(async () => ({ blob: new Blob(['complete']), filename: 'data.csv', contentType: 'text/csv' })) });
 
 describe('download workflow', () => {
+  it('labels the Job-only desktop entry as the integrated CSV download', () => {
+    render(<IntegratedDataDownloadButton jobId="job-1" jobLabel="Job 1" />);
+    expect(screen.getByRole('button', { name: 'Integrated CSV 다운로드' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '데이터 다운로드' })).toBeNull();
+  });
+
+  it('hides optional chart exports when desktop download availability is disabled', () => {
+    render(
+      <VisualizationDownloadAvailabilityProvider enabled={false}>
+        <AnalysisChartFrame xAxisLabel="x" yAxisLabel="y"><svg role="img" aria-label="chart" /></AnalysisChartFrame>
+      </VisualizationDownloadAvailabilityProvider>,
+    );
+    expect(screen.getByRole('img', { name: 'chart' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /PNG/ })).toBeNull();
+  });
+
   it('selects both endpoints inclusively using labels', () => {
     expect(downloadFiles.selectDownloadTimesteps([100, 200, 500], { from: 200, to: 500 })).toEqual([200, 500]);
     expect(downloadFiles.selectDownloadTimesteps([100, 200, 500], { from: 200, to: 200 })).toEqual([200]);
