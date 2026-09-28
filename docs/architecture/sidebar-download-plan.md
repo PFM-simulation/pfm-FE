@@ -1,10 +1,28 @@
 # 시각화 우측 사이드바 범위 다운로드
 
-## CSV timestep 간격 복구 (2026-09-21)
+## 데스크톱 Integrated CSV 임시 제공 범위 (2026-09-29)
 
-PC·모바일 모두 빌드 플래그 `NEXT_PUBLIC_CSV_TIMESTEP_INTERVAL_ENABLED=true`에서 CSV 간격
-입력을 제공한다. 실제 label 차이가 시작값 기준 간격의 배수인 항목만 선택하며 목록 순번이나
-물리시간으로 변환하지 않는다. Integrated의 solver step과 VTK output label은 별개 그룹이다.
+Lab의 `integrated_data.csv` 다운로드 재개에 맞춰 데스크톱 우측 도구 영역의 대표 다운로드
+진입점은 **Integrated CSV 다운로드**만 노출한다. Result/VTK가 아직 준비되지 않았어도 선택된 Job이
+있으면 같은 Job 기반 버튼을 표시하며, 브라우저는 Lab 내부 URL을 직접 호출하지 않고 기존
+`GET /api/v1/jobs/{jobId}/integrated-data/timesteps`와
+`GET /api/v1/jobs/{jobId}/integrated-data/download` adapter를 사용한다.
+
+범용 파일 선택 진입점과 분석 카드의 CSV/JSON, 화면·그래프 PNG, 원본 VTK 내보내기는
+데스크톱에서 임시로 노출하지 않는다. 이 가용성은 presentation context가 소유하며 계산·표시
+기능 자체는 유지한다. 모바일 다운로드 UI는 이번 복구 범위가 아니므로 기존 동작을 유지한다.
+서버 원본 CSV의 snapshot/range, byte 보존, 취소 및 오류 계약도 유지한다.
+
+데스크톱 회귀는 `node tests/browser/desktop-integrated-download.cjs`로 1366×768 화면에서 버튼
+라벨, 단일 Integrated CSV 선택지, timestep 목록, 공개 Job API 요청과 원본 byte 저장을 확인한다.
+
+## CSV timestep 간격 경계 (2026-09-29)
+
+PC·모바일 모두 빌드 플래그 `NEXT_PUBLIC_CSV_TIMESTEP_INTERVAL_ENABLED=true`에서 capability가
+있는 분석 CSV에만 간격 입력을 제공한다. 실제 label 차이가 시작값 기준 간격의 배수인 항목만
+선택하며 목록 순번이나 물리시간으로 변환하지 않는다. Integrated CSV는 Lab 범위 계약에 간격
+query가 없으므로 capability를 노출하지 않고 `snapshotId`, `fromTimestep`, `toTimestep`만 보낸다.
+기본 간격 `1`도 wire query에 포함하지 않는다.
 입력은 ASCII 숫자의 1..2147483647 정수이고 빈 값·소수·범위 밖 값은 다운로드를 비활성화한다.
 같은 VTK 그룹의 CSV와 JSON/PNG/원본 ZIP은 범위를 공유하지만 간격은 CSV만 적용한다.
 UI는 실제 unique timestep 개수를 CSV/기타 형식별로 표시한다.
@@ -15,8 +33,8 @@ Snapshot 만료는 기존 재조회·사용자 재확인 흐름을 유지한다.
 기존 모바일 1열 배치를 사용한다. 그래프·viewer 재생·solver 출력 주기는 바꾸지 않는다.
 
 복구 기준 dev `c0537446`의 분석 준비 검사와 순차 writer를 유지한다. 파일 picker 전에 전체 선택을
-검증하고, Blob·직접 writer·ZIP 모두 동일한 CSV 간격과 `_interval_N` 파일명 suffix를 사용한다.
-간격 1은 기존 이름을 유지한다. 분석 baseline은 첫 선택 frame부터 이어지고 제외 frame은
+검증하고, 분석 CSV의 Blob·직접 writer·ZIP에만 동일한 간격과 `_interval_N` 파일명 suffix를 사용한다.
+Integrated 파일명은 간격 suffix 없이 기존 이름을 유지한다. 분석 baseline은 첫 선택 frame부터 이어지고 제외 frame은
 조회·Worker 계산하지 않는다. JSON/PNG/원본 VTK는 직접 source 호출에서도 간격을 제외한다.
 이번 복구에서 브라우저·회귀 QA는 실행하지 않았다.
 
