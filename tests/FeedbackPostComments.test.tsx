@@ -11,13 +11,25 @@ import type { FeedbackForm } from '@/lib/api/feedbackForms';
 vi.mock('@/lib/apiClient', async original => ({ ...await original<typeof import('@/lib/apiClient')>(), apiRequest: vi.fn() }));
 const user = { userId: 'owner', role: 'kmu_cmsl' };
 const form: FeedbackForm = { formId: 'board', name: '게시판', description: null, allowedRoles: ['KMU_CMSL'], createdBy: 'owner', updatedBy: 'owner', columns: [], createdAt: '', updatedAt: '' };
-const comment = (rowId: string | null, content = '의견', authorUserId = 'owner'): FeedbackComment => ({ commentId: 'comment', formId: 'board', rowId, authorUserId, content, attachmentIds: [], createdAt: '2026-09-20T00:00:00Z', updatedAt: '2026-09-20T00:00:00Z' });
+const comment = (rowId: string | null, content = '의견', authorUserId = 'owner'): FeedbackComment => ({ commentId: 'comment', formId: 'board', rowId, authorUserId, authorUserName: '홍길동', content, attachmentIds: [], createdAt: '2026-09-20T00:00:00Z', updatedAt: '2026-09-20T00:00:00Z' });
 const pageOf = (items: FeedbackComment[], page = 1, total = items.length) => ({ items, page, size: 20, total });
 const makeClient = () => new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
 beforeEach(() => { vi.clearAllMocks(); vi.mocked(apiRequest).mockResolvedValue(pageOf([])); });
 afterEach(() => cleanup());
 
 describe('post-scoped feedback comments', () => {
+  it.each([null, 'row-one'])('shows server names in scope %s while ownership still uses IDs', async rowId => {
+    const own = comment(rowId, '본인 댓글');
+    const other = { ...comment(rowId, '동명이인 댓글', 'other'), commentId: 'other-comment' };
+    vi.mocked(apiRequest).mockResolvedValue(pageOf([own, other]));
+    render(<QueryClientProvider client={makeClient()}><FeedbackComments user={user} form={form} rowId={rowId} /></QueryClientProvider>);
+    await screen.findByText('동명이인 댓글');
+    expect(screen.getAllByText(/홍길동/)).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: '댓글 수정' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: '댓글 삭제' })).toHaveLength(1);
+    expect(screen.queryByText(/연구자 other|내 글/)).toBeNull();
+  });
+
   it('uses encoded row paths for all operations, with no row identity added to the body', async () => {
     const body = { content: '댓글', attachmentIds: ['file-id'] };
     await listFeedbackComments('board/name', 2, 'row/id');

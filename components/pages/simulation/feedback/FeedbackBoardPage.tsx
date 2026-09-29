@@ -12,7 +12,7 @@ import { FeedbackComments } from './FeedbackComments';
 import { FeedbackEditor } from './FeedbackEditor';
 import type { FeedbackEditorTarget } from './useFeedbackEditor';
 import { FeedbackAttachments } from './FeedbackAttachments';
-import { boardPostTitle, orderedBoardColumns, parseFeedbackFileIds, type FeedbackBoardUser } from './feedbackBoardModel';
+import { boardPostTitle, feedbackAuthorName, orderedBoardColumns, parseFeedbackFileIds, type FeedbackBoardUser } from './feedbackBoardModel';
 import { useFeedbackBoard } from './useFeedbackBoard';
 
 function Action({ label, children, onClick, disabled }: { label: string; children: ReactNode; onClick: () => void; disabled?: boolean }) {
@@ -67,7 +67,6 @@ function FeedbackBoardContent({ user, embedded }: { user: FeedbackBoardUser; emb
   const visibleRow = model.posts.data?.items.find(row => row.rowId === selectedRow?.rowId) ?? null;
   const select = (id: string) => { model.selectBoard(id); setSelectedRow(null); setPickerOpen(false); };
   const date = (value: string) => new Date(value).toLocaleDateString('ko-KR');
-  const author = (id: string) => id === user.userId ? '내 글' : `연구자 ${id.slice(0, 8)}`;
   const boardList = <div className="min-w-0">
     <div className="flex items-center justify-between border-b pb-3"><h2 className="text-sm font-semibold">게시판</h2><Action label="게시판 만들기" onClick={() => { setPickerOpen(false); setManager({ form: null }); }}><Plus className="h-4 w-4" /></Action></div>
     {model.boards.isError ? <ApiErrorNotice error={model.boards.error} /> : model.boards.isPending ? <p role="status" className="p-4 text-sm">게시판을 불러오는 중…</p> : <>
@@ -103,11 +102,11 @@ function FeedbackBoardContent({ user, embedded }: { user: FeedbackBoardUser; emb
               {!form.columns.length && <p className="mb-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-800">게시판 설정에서 사진·설명 등 필요한 입력 항목을 먼저 추가하세요.</p>}
               {model.posts.isError ? <ApiErrorNotice error={model.posts.error} /> : visibleRow ? <article className="space-y-5 rounded-xl border p-3 md:p-6">
                 <div className="flex justify-between gap-2"><Action label="목록으로" onClick={() => setSelectedRow(null)}><ArrowLeft className="h-4 w-4" /></Action>{visibleRow.authorUserId === user.userId && <div className="flex gap-2"><Action label="게시글 수정" onClick={() => setEditor({ kind: 'post', row: visibleRow })}><Pencil className="h-4 w-4" /></Action><Action label="게시글 삭제" disabled={model.pending} onClick={() => { if (window.confirm('게시글을 삭제할까요?')) void model.deletePost(visibleRow.rowId, () => setSelectedRow(null)); }}><Trash2 className="h-4 w-4" /></Action></div>}</div>
-                <div className="border-b pb-4"><h3 className="break-words text-lg font-semibold">{boardPostTitle(form, visibleRow)}</h3><p className="mt-2 text-xs text-slate-500">{author(visibleRow.authorUserId)} · {date(visibleRow.createdAt)}</p></div><PostBody form={form} row={visibleRow} />
+                <div className="border-b pb-4"><h3 className="break-words text-lg font-semibold">{boardPostTitle(form, visibleRow)}</h3><p className="mt-2 text-xs text-slate-500 [overflow-wrap:anywhere]">{feedbackAuthorName(visibleRow)} · {date(visibleRow.createdAt)}</p></div><PostBody form={form} row={visibleRow} />
                 <FeedbackComments user={user} form={form} rowId={visibleRow.rowId} />
               </article> : model.posts.isPending ? <p role="status" className="py-6 text-sm">게시글을 불러오는 중…</p> : <>
-                <div className="hidden md:block"><table className="w-full table-fixed text-sm"><thead className="border-y bg-slate-50 text-left text-xs text-slate-500"><tr><th className="p-3">제목</th><th className="w-32 p-3">작성자</th><th className="w-28 p-3">작성일</th></tr></thead><tbody className="divide-y">{model.posts.data?.items.map(row => <tr key={row.rowId} className="hover:bg-slate-50"><td className="p-3"><button className="w-full truncate text-left font-medium text-blue-800 underline-offset-4 hover:underline focus-visible:ring-2" onClick={() => setSelectedRow(row)}>{boardPostTitle(form, row)}</button></td><td className="p-3 text-xs text-slate-500">{author(row.authorUserId)}</td><td className="p-3 text-xs text-slate-500">{date(row.createdAt)}</td></tr>)}</tbody></table></div>
-                <ul className="divide-y border-y md:hidden">{model.posts.data?.items.map(row => <li key={row.rowId}><button className="w-full py-3 text-left focus-visible:ring-2" onClick={() => setSelectedRow(row)}><span className="line-clamp-2 break-words text-sm font-medium">{boardPostTitle(form, row)}</span><span className="mt-1 block text-xs text-slate-500">{author(row.authorUserId)} · {date(row.createdAt)}</span></button></li>)}</ul>
+                <div className="hidden md:block"><table className="w-full table-fixed text-sm"><thead className="border-y bg-slate-50 text-left text-xs text-slate-500"><tr><th className="p-3">제목</th><th className="w-32 p-3">작성자</th><th className="w-28 p-3">작성일</th></tr></thead><tbody className="divide-y">{model.posts.data?.items.map(row => <tr key={row.rowId} className="hover:bg-slate-50"><td className="p-3"><button className="w-full truncate text-left font-medium text-blue-800 underline-offset-4 hover:underline focus-visible:ring-2" onClick={() => setSelectedRow(row)}>{boardPostTitle(form, row)}</button></td><td className="p-3 text-xs text-slate-500 [overflow-wrap:anywhere]">{feedbackAuthorName(row)}</td><td className="p-3 text-xs text-slate-500 [overflow-wrap:anywhere]">{date(row.createdAt)}</td></tr>)}</tbody></table></div>
+                <ul className="divide-y border-y md:hidden">{model.posts.data?.items.map(row => <li key={row.rowId}><button className="w-full py-3 text-left focus-visible:ring-2" onClick={() => setSelectedRow(row)}><span className="line-clamp-2 break-words text-sm font-medium">{boardPostTitle(form, row)}</span><span className="mt-1 block text-xs text-slate-500 [overflow-wrap:anywhere]">{feedbackAuthorName(row)} · {date(row.createdAt)}</span></button></li>)}</ul>
                 {!model.posts.data?.items.length && <p className="py-8 text-center text-sm text-slate-500">첫 연구 기록을 남겨보세요.</p>}
                 <Pagination label="게시글" page={model.postPage} total={model.posts.data?.total ?? 0} onChange={model.setPostPage} disabled={model.posts.isFetching} />
               </>}
