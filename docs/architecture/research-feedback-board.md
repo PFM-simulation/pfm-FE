@@ -26,6 +26,11 @@ Desktop은 게시판 navigation과 게시글 table/detail을 나란히 표시한
 
 ## 주요 흐름
 
+게시글 목록·상세와 공용·게시글별 댓글은 서버의 `authorUserName` 스냅샷을 표시한다.
+본인 글도 이름을 표시하며 `내 글`이나 UUID 축약으로 대체하지 않는다. 이름 누락은
+`이름 미제공`으로 표시한다. 권한은 이름이 아니라 `authorUserId`로 판단하므로 동명이인도
+타인의 글을 수정할 수 없다. 모바일·데스크톱 모두 긴 이름을 줄바꿈한다.
+
 1. 계정 역할을 검사하고 허용 게시판을 20개씩 조회한다. 목록·게시글·공용 댓글은 각자 페이지를 가진다. 폼 생성·필드 생성은 명시적 저장 action에서만 수행한다.
 2. 관리자는 게시판 기본 정보와 각 입력 항목을 개별 저장한다. `text|number|boolean|datetime|json|file`을 지원하며 일반 타입은 표시용 metadata이므로 원문 문자열을 강제 숫자·날짜로 변환하지 않는다. 필수 필드와 file 배열은 저장 전에 검증한다.
 3. 게시글 요청은 `{values: {columnId: string}}`만 보낸다. Job은 필수도 top-level 속성도 아니다. 기존 Job ID의 일반 text column 이관은 backend가 담당한다. 실험 dashboard의 과거 annotation도 이관된 `jobId`/`jobId (legacy n)` 컬럼 값에서만 읽는다.

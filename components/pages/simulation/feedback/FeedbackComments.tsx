@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import type { FeedbackForm } from '@/lib/api/feedbackForms';
 import type { FeedbackComment } from '@/lib/api/feedbackDiscussion';
-import type { FeedbackBoardUser } from './feedbackBoardModel';
+import { feedbackAuthorName, type FeedbackBoardUser } from './feedbackBoardModel';
 import { FeedbackAttachments } from './FeedbackAttachments';
 import { FeedbackEditor } from './FeedbackEditor';
 import { useFeedbackComments } from './useFeedbackComments';
@@ -24,7 +24,7 @@ function CommentScope({ user, form, rowId }: { user: FeedbackBoardUser; form: Fe
   return <section aria-label={title} className="mt-8 min-w-0 border-t pt-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="text-base font-semibold">{title} {!model.query.isError && model.query.data && <span className="text-blue-700">{model.query.data.total}</span>}</h3>
-      <div className="flex gap-2"><Button type="button" variant="ghost" size="icon" aria-label={`${title} 새로고침`} className="h-9 w-9" disabled={model.pending || model.query.isFetching} onClick={() => void model.refresh()}><RefreshCw className="h-4 w-4" /></Button>
+      <div className="flex shrink-0 gap-2"><Button type="button" variant="ghost" size="icon" aria-label={`${title} 새로고침`} className="h-9 w-9" disabled={model.pending || model.query.isFetching} onClick={() => void model.refresh()}><RefreshCw className="h-4 w-4" /></Button>
         <Button type="button" variant="outline" size="sm" aria-label="댓글 작성" className="h-9 gap-2 px-2.5" disabled={model.query.isError || model.pending} onClick={() => setEditor({})}><MessageSquare className="h-4 w-4" /><span className="hidden md:inline">댓글 작성</span></Button>
       </div>
     </div>
@@ -32,8 +32,8 @@ function CommentScope({ user, form, rowId }: { user: FeedbackBoardUser; form: Fe
     {!!model.error && <ApiErrorNotice error={model.error} compact />}
     {model.query.isError ? <ApiErrorNotice error={model.query.error} /> : model.query.isPending ? <p role="status" className="py-4 text-sm">댓글을 불러오는 중…</p> : <>
       <ul className="mt-3 divide-y">{model.query.data.items.map(comment => <li key={comment.commentId} className="min-w-0 space-y-3 py-4">
-        <div className="flex items-center justify-between gap-2"><span className="text-xs text-slate-500">{comment.authorUserId === user.userId ? '내 글' : `연구자 ${comment.authorUserId.slice(0, 8)}`} · {new Date(comment.createdAt).toLocaleDateString('ko-KR')}</span>
-          {comment.authorUserId === user.userId && <div className="flex gap-2">
+        <div className="flex items-center justify-between gap-2"><span className="min-w-0 text-xs text-slate-500 [overflow-wrap:anywhere]">{feedbackAuthorName(comment)} · {new Date(comment.createdAt).toLocaleDateString('ko-KR')}</span>
+          {comment.authorUserId === user.userId && <div className="flex shrink-0 gap-2">
             <Button type="button" variant="outline" size="icon" className="h-9 w-9" aria-label="댓글 수정" disabled={model.pending} onClick={() => setEditor({ comment })}><Pencil className="h-4 w-4" /></Button>
             <Button type="button" variant="outline" size="icon" className="h-9 w-9" aria-label="댓글 삭제" disabled={model.pending} onClick={() => { if (window.confirm('댓글을 삭제할까요?')) void model.remove(comment); }}><Trash2 className="h-4 w-4" /></Button>
           </div>}

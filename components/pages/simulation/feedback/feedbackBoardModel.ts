@@ -2,6 +2,12 @@ import type { FeedbackForm, FeedbackFormRow, FeedbackFormColumn } from '@/lib/ap
 
 export interface FeedbackBoardUser { userId: string; role: string }
 
+/** Older cached responses may lack a name; never expose an ID as a display name. */
+export function feedbackAuthorName(author: { authorUserName?: string | null }): string {
+  return typeof author.authorUserName === 'string' && author.authorUserName.trim()
+    ? author.authorUserName : '이름 미제공';
+}
+
 export function orderedBoardColumns(form: FeedbackForm): FeedbackFormColumn[] {
   return [...form.columns].sort((a, b) => a.displayOrder - b.displayOrder || a.columnId.localeCompare(b.columnId));
 }

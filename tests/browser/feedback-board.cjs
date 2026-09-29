@@ -22,7 +22,7 @@ const tailwindcss = require('tailwindcss');
     else response.end(`<html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><div id="root"></div><script src="/app.js"></script></html>`);
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless: true, ...(process.env.PFM_BROWSER_CHANNEL ? { channel: process.env.PFM_BROWSER_CHANNEL } : {}) });
   const errors = [];
   try {
     for (const width of [320, 390, 768, 1440, 1920]) {
@@ -34,8 +34,8 @@ const tailwindcss = require('tailwindcss');
       const stamp = '2026-09-18T00:00:00Z';
       const field = (columnId, name, dataType, displayOrder) => ({ columnId, name, dataType, displayOrder, description: null, isRequired: dataType === 'text', createdAt: stamp, updatedAt: stamp });
       const boards = [{ formId: 'board', name: '실험 결과와 서비스 버그 리포트', description: '연구 결과 사진 및 재현 절차를 자유롭게 공유합니다.', allowedRoles: ['ADMIN','KMU_CMSL'], createdBy: 'researcher-one', updatedBy: 'researcher-one', columns: [field('title','제목','text',0), field('description','설명','text',1), field('photo','실험 사진','file',2)], createdAt: stamp, updatedAt: stamp }];
-      let rows = [{ rowId: 'post-other', formId: 'board', authorUserId: 'researcher-two', values: { title: '다른 연구자의 실험 결과', description: '관찰된 결과를 논의합니다.', photo: '[]' }, createdAt: stamp, updatedAt: stamp }];
-      let comments = [{ commentId: 'comment-other', formId: 'board', rowId: null, authorUserId: 'researcher-two', content: '다른 연구자의 공용 댓글', attachmentIds: [], createdAt: stamp, updatedAt: stamp }];
+      let rows = [{ rowId: 'post-other', formId: 'board', authorUserId: 'researcher-two', authorUserName: '김연구', values: { title: '다른 연구자의 실험 결과', description: '관찰된 결과를 논의합니다.', photo: '[]' }, createdAt: stamp, updatedAt: stamp }];
+      let comments = [{ commentId: 'comment-other', formId: 'board', rowId: null, authorUserId: 'researcher-two', authorUserName: '김연구', content: '다른 연구자의 공용 댓글', attachmentIds: [], createdAt: stamp, updatedAt: stamp }];
       const files = new Map(); let nextId = 1; const requests = [];
       const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==', 'base64');
       await page.route('**/api/v1/**', async route => {
@@ -63,7 +63,7 @@ const tailwindcss = require('tailwindcss');
           const scoped = comments.filter(comment => comment.formId === board.formId && comment.rowId === rowId);
           if (rowId !== null && !rows.some(row => row.rowId === rowId)) return route.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND', message: '게시글 없음' } } });
           if (method === 'GET') return list(scoped);
-          if (method === 'POST') { assert.ok(!('rowId' in body)); const comment = { commentId: `comment-${nextId++}`, formId: board.formId, rowId, authorUserId: 'researcher-one', ...body, createdAt: stamp, updatedAt: stamp }; comments.push(comment); return json(comment); }
+          if (method === 'POST') { assert.ok(!('rowId' in body)); const comment = { commentId: `comment-${nextId++}`, formId: board.formId, rowId, authorUserId: 'researcher-one', authorUserName: '홍길동', ...body, createdAt: stamp, updatedAt: stamp }; comments.push(comment); return json(comment); }
           const comment = scoped.find(item => item.commentId === commentId);
           if (!comment) return route.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND', message: '다른 범위의 댓글' } } });
           if (method === 'PATCH') { Object.assign(comment, body); return json(comment); }
@@ -71,7 +71,7 @@ const tailwindcss = require('tailwindcss');
         }
         if (parts[1] === 'rows') {
           if (method === 'GET') { assert.ok(!url.searchParams.has('jobId')); return list(rows.filter(row => row.formId === board.formId)); }
-          if (method === 'POST') { assert.deepEqual(Object.keys(body), ['values']); const row = { rowId: `post-${nextId++}`, formId: board.formId, authorUserId: 'researcher-one', ...body, createdAt: stamp, updatedAt: stamp }; rows.unshift(row); return json(row); }
+          if (method === 'POST') { assert.deepEqual(Object.keys(body), ['values']); const row = { rowId: `post-${nextId++}`, formId: board.formId, authorUserId: 'researcher-one', authorUserName: '홍길동', ...body, createdAt: stamp, updatedAt: stamp }; rows.unshift(row); return json(row); }
           if (method === 'PATCH') { const row = rows.find(item => item.rowId === parts[2]); Object.assign(row, body); return json(row); }
           rows = rows.filter(row => row.rowId !== parts[2]); return json({ deleted: true });
         }
@@ -88,6 +88,10 @@ const tailwindcss = require('tailwindcss');
       await page.getByRole('button', { name: /실험 결과와 서비스 버그 리포트/ }).first().click();
       await page.getByText('다른 연구자의 공용 댓글').waitFor();
       const commonDiscussion = page.getByRole('region', { name: '게시판 공용 댓글', exact: true });
+      assert.equal(await commonDiscussion.getByText(/김연구/).count(), 1, 'shared comment author name');
+      const visibleList = width < 768 ? page.locator('ul.md\\:hidden') : page.locator('table');
+      assert.ok(await visibleList.getByText(/김연구/).count() > 0, 'post list author name');
+      assert.equal(await page.getByText(/연구자 researcher/).count(), 0, 'no truncated IDs');
       assert.equal(await page.getByRole('button', { name: '댓글 수정', exact: true }).count(), 0, 'no editing others comments');
       await page.getByRole('button', { name: '글쓰기', exact: true }).click();
       let dialog = page.getByRole('dialog', { name: '새 게시글', exact: true });
@@ -100,6 +104,7 @@ const tailwindcss = require('tailwindcss');
       await dialog.waitFor({ state: 'hidden' });
       const post = page.getByRole('button', { name: /^한글 실험 결과/ }).filter({ visible: true });
       await post.click();
+      assert.ok(await page.getByText(/홍길동/).filter({ visible: true }).count() > 0, 'own post author name');
       const descriptionColumn = page.locator('[data-post-column="description"]');
       const photoColumn = page.locator('[data-post-column="photo"]');
       const titleColumn = page.locator('[data-post-column="title"]');
@@ -154,6 +159,7 @@ const tailwindcss = require('tailwindcss');
       await dialog.getByRole('img', { name: '연구결과.png' }).waitFor();
       await dialog.getByRole('button', { name: '등록', exact: true }).click();
       await postDiscussion.getByText('이 게시글에만 남기는 의견', { exact: true }).waitFor();
+      assert.equal(await postDiscussion.getByText(/홍길동/).count(), 1, 'row comment author name');
       await postDiscussion.getByRole('img', { name: '연구결과.png' }).waitFor();
       assert.equal(await commonDiscussion.getByText('이 게시글에만 남기는 의견').count(), 0);
       const ownRow = rows.find(row => row.authorUserId === 'researcher-one');
