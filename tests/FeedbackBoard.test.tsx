@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/apiClient';
 import { FeedbackBoardPage } from '@/components/pages/simulation/feedback/FeedbackBoardPage';
-import { parseFeedbackFileIds, validateBoardValues } from '@/components/pages/simulation/feedback/feedbackBoardModel';
+import { feedbackAuthorName, parseFeedbackFileIds, validateBoardValues } from '@/components/pages/simulation/feedback/feedbackBoardModel';
 import { useFeedbackEditor } from '@/components/pages/simulation/feedback/useFeedbackEditor';
 import { useFeedbackBoardManager } from '@/components/pages/simulation/feedback/useFeedbackBoardManager';
 import { useFeedbackAttachmentDraft } from '@/components/pages/simulation/feedback/useFeedbackAttachmentDraft';
@@ -25,6 +25,14 @@ beforeEach(() => { vi.clearAllMocks(); vi.mocked(apiRequest).mockResolvedValue(f
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('research feedback board', () => {
+  it('displays the server name snapshot without substituting an ID', () => {
+    expect(feedbackAuthorName({ authorUserName: '홍길동' })).toBe('홍길동');
+    expect(feedbackAuthorName({ authorUserName: '<b>연구자</b>' })).toBe('<b>연구자</b>');
+    for (const authorUserName of [undefined, null, '', '   ']) {
+      expect(feedbackAuthorName({ authorUserName })).toBe('이름 미제공');
+    }
+  });
+
   it.each(['user', '', 'unknown'])('denies role %s before any API call', role => {
     render(<QueryClientProvider client={new QueryClient()}><FeedbackBoardPage user={{ userId: 'owner', role }} /></QueryClientProvider>);
     expect(screen.getByRole('alert').textContent).toContain('연구자 전용 게시판');
@@ -75,7 +83,7 @@ describe('research feedback board', () => {
   });
 
   it('blocks overwriting a concurrently changed post', async () => {
-    const row = { rowId: 'row', formId: 'board', authorUserId: 'owner', values: { description: '원본' }, createdAt: stamp, updatedAt: stamp };
+    const row = { rowId: 'row', formId: 'board', authorUserId: 'owner', authorUserName: '홍길동', values: { description: '원본' }, createdAt: stamp, updatedAt: stamp };
     vi.mocked(apiRequest).mockResolvedValueOnce(form).mockResolvedValueOnce({ items: [{ ...row, values: { description: '다른 창에서 수정' } }], page: 1, size: 100, total: 1 });
     const { result } = renderHook(() => useFeedbackEditor(form, { kind: 'post', row }, vi.fn(), vi.fn()));
     act(() => result.current.setValues({ description: '새 초안' }));

@@ -7,6 +7,8 @@ export interface FeedbackComment {
   formId: string;
   rowId: string | null;
   authorUserId: string;
+  /** Server-owned display name snapshot, not an ownership identifier. */
+  authorUserName: string;
   content: string;
   attachmentIds: string[];
   createdAt: string;

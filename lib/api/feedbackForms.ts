@@ -33,6 +33,8 @@ export interface FeedbackFormRow {
   rowId: string;
   formId: string;
   authorUserId: string;
+  /** Server-owned display name snapshot, not an ownership identifier. */
+  authorUserName: string;
   values: Record<string, string>;
   createdAt: string;
   updatedAt: string;

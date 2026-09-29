@@ -5,8 +5,16 @@
 계약 owner는 PFM API 서버다. 2026-09-17 dev `fa659e5979f9de922838f0ebbc0204cb7e67aac0`의
 [상세 명세](https://github.com/PFM-simulation/pfm-api-server/blob/fa659e5979f9de922838f0ebbc0204cb7e67aac0/docs/api/specification.md)와
 [OpenAPI](https://github.com/PFM-simulation/pfm-api-server/blob/fa659e5979f9de922838f0ebbc0204cb7e67aac0/docs/api/openapi.json)를 대조했다.
-아래는 서버 계약이다. 현재 FE `lib/api/feedbackForms.ts`의 Job 연결 방식은 아직 이관되지 않았다.
-코멘트·첨부·접근 역할 설정도 FE 지원 완료를 의미하지 않는다.
+이후 FE는 Job 독립 게시글과 공용·게시글별 댓글을 지원하도록 이관했다.
+2026-09-29에는 인접 백엔드 저장소 `pfm-api-server/docs/api/specification.md`의
+작성자 이름 계약을 추가 대조했다. FE의 사용자 관리 `.codex/ref_docs` 사본은 변경하지 않았다.
+
+게시글과 공용·게시글별 댓글의 `authorUserName`은 필수 non-null 문자열이다.
+서버가 작성 시점의 사용자 표시 이름을 저장하며, 이후 계정 이름 변경에 따라 바뀌지 않는다.
+기존 데이터는 최초 지연 이관 시 사용자 이름으로 채워진다. FE는 응답의 이름을 표시하고
+생성·수정 body에 이름을 보내거나 별도 사용자 조회로 대체하지 않는다.
+수정·삭제 소유권은 계속 `authorUserId`로 판단한다. 오래된 응답에 이름이 없으면
+UUID 대신 `이름 미제공`을 표시한다.
 
 ## 인증과 form 접근
 
@@ -42,6 +50,7 @@ POST 성공은 201, PATCH 성공은 200이며 둘 다 아래 row를 반환한다
 | Response field | Type / 필수 / null | 의미 |
 | --- | --- | --- |
 | `rowId`, `formId`, `authorUserId` | string / 필수 / 불가 | row·form·작성자 공개 UUID |
+| `authorUserName` | string / 필수 / 불가 | 서버에 저장된 작성자 표시 이름 |
 | `values` | object<string,string> / 필수 / 불가 | 컬럼별 문자열 값 |
 | `createdAt`, `updatedAt` | datetime string / 필수 / 불가 | KST offset을 포함하는 생성·수정 시각 |
 
@@ -74,7 +83,7 @@ Path의 `formId`, `commentId`는 필수 non-null UUID 문자열이다.
 POST 생략은 `[]`, PATCH 생략은 기존 첨부 유지, PATCH `[]`는 전부 해제다.
 정의되지 않은 body 필드와 공백 본문·null·필수 본문 누락은 422다.
 
-코멘트 응답은 `commentId`, `formId`, `authorUserId`, `content`, `createdAt`, `updatedAt`
+코멘트 응답은 `commentId`, `formId`, `authorUserId`, `authorUserName`, `content`, `createdAt`, `updatedAt`
 문자열과 `attachmentIds: string[]`다. 상세 명세에서는 모두 required/non-null이며
 첨부가 없으면 `[]`다. OpenAPI의 required 표기 차이는 [대조 기록](upstream-sync-20260917.md)에 남겼다.
 목록은 생성 시각 오름차순, 같은 시각이면 내부 ID순이며 삭제된 코멘트는 제외한다.
