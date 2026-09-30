@@ -360,7 +360,7 @@ Workspace의 `PfmWorkbenchLayout/PfmWorkbenchLayout.tsx`는 화면 배치용 com
 | `ElectricPotentialPanel.tsx` | 전환 버튼, spinner, 오류 toast와 focus 복귀를 표시하며 캐시 조회·분석·취소 lifecycle은 전용 hook에 위임한다. 기존 ElectricPotentialConversionEvent 타입 export는 유지한다 |
 | `useElectricPotentialConversion.ts` | 메모리/IndexedDB 조회 전에 동기 ref 잠금을 확보하고 isRunning을 표시한다. 캐시 실패는 서버 재사용/생성 경로로 전환하며, pane·Result·timestep별 작업 소유권을 모든 비동기 경계에서 확인한다. 선택 변경/unmount는 분석을 abort하고 늦은 cache 결과를 무시한다. 실제 API 호출은 기존 electricPotentialSource adapter에 위임한다 |
 | `vtkResultDataSource.ts` | viewer가 소비하는 result API facade |
-| `lib/api/visualizationContentChunks.ts` | 일반/파생 result content manifest의 64자 lowercase SHA-256 snapshot identity·최소 64 KiB chunk·최대 16,384 file 검증, 동시 최대 2개의 bounded chunk 조회, chunk 번호별 byte range 순서 검증과 PVTR/VTR 복원 |
+| `lib/api/visualizationContentChunks.ts` | 일반/파생 result content manifest의 64자 lowercase SHA-256 snapshot identity·최소 64 KiB chunk·최대 16,384 file 검증, 동시 최대 8개의 bounded chunk 조회, chunk 번호별 byte range 순서 검증과 PVTR/VTR 복원 |
 | `useVtkTimestepCache.ts` | timestep 선택 복원, Result output event 기반 metadata refresh, current 이후 playback forward buffer와 설정된 `next-first|previous-first|alternating` 순서의 전체 catalog background prefetch, 현재 Result/field의 완료 timestep 기반 캐싱 진행률, failure retention |
 | `useVtkPhysicalTimeCatalog.ts` | Desktop에서만 기존 content manifest를 payload chunk 없이 병렬 조회하고, 전체 catalog의 확인된 `timestep -> physical_time` view data와 진행 상태를 제공한다. 물리시간 범위 확정 전에는 잘못된 축 비율을 공개하지 않는다 |
 | `VtkTimestepTimeline.tsx` | 위쪽은 authoritative catalog 최대 timestep을 `max`로 유지하면서 catalog index를 동일 간격으로 정규화하고, 아래쪽은 `physical_time` 최솟값~최댓값의 실제 비율로 배치한 동일 폭 slider 두 개를 표시한다. 두 slider는 하나의 current timestep을 변경하며 눈금은 대량 DOM node 대신 canvas에 그린다 |
