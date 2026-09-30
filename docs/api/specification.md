@@ -11,6 +11,11 @@
 FE는 사용자 설정에 따라 항상 `gzip=true|false`를 보내며 기본 true다. 잘못된 boolean은 422다. 요청 body는 없다.
 200 `application/octet-stream` body는 true이면 청크별 독립 gzip stream, false이면 원본 bytes다.
 `Content-Encoding: gzip`은 gzip 응답에만 존재하고 `Content-Length`는 전송 byte 길이다.
+백엔드 응답은 `Cache-Control: private, no-store, no-transform`을 포함하며 FE 프록시도 동일 정책을 유지한다.
+Next raw 청크 adapter는 PFM API 요청 시 `gzip=true`에 `Accept-Encoding: gzip`, `gzip=false` 또는
+query 생략에 `Accept-Encoding: identity`를 지정한다. 브라우저의 기존 헤더보다 query 선택을 우선하며
+일반 결과와 Dohyen 모두 적용한다. 추가 명세는 백엔드 → Lab Cloudflare 경로도 같은 협상을 사용하고
+origin의 `no-transform`만으로는 identity 요청의 압축 해제를 막지 못한다고 명시한다.
 `Content-Range`, manifest offset/size는 압축 해제된 논리 bytes 기준이다. `X-Content-Version`,
 `X-Chunk-Number`, `X-Total-Chunks`는 필수 snapshot metadata이며 `X-New-Access-Token`은 선택이다.
 Fetch 자동 해제 후 논리 byte 범위를 검증하며 이중 해제하지 않는다. 409는 기존 snapshot 재조회,

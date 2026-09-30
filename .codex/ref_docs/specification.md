@@ -5274,6 +5274,7 @@ Response Headers:
 - `Content-Range`: 전체 논리 스트림에서 현재 청크의 바이트 범위
 - `Content-Encoding`: `gzip=true`인 경우 `gzip`; 원본 응답에는 없음
 - `Content-Length`: 실제 전송 body의 byte 길이. gzip 응답에서는 압축된 길이
+- `Cache-Control: private, no-store, no-transform`: 사용자별 청크의 저장과 중간 프록시 변환을 억제한다.
 - `X-Content-Version`: 요청한 snapshot 식별자
 - `X-Chunk-Number`: 현재 1-based 청크 번호
 - `X-Total-Chunks`: 전체 청크 개수
@@ -5281,7 +5282,7 @@ Response Headers:
 
 현재 구현 규칙:
 - API 서버는 각 프론트 요청마다 대응하는 Lab 청크 하나만 조회하고 반환한다.
-- Lab 청크 조회에는 `content_version`과 선택된 `gzip=true|false`를 전달한다. gzip 청크는 압축 형식·전송 길이·압축 해제된 논리 범위를 검증한 뒤 압축 body를 그대로 전달한다. 원본 청크는 논리 범위와 원본 body를 검증한다.
+- Lab 청크 조회에는 `content_version`과 선택된 `gzip=true|false`를 전달한다. 공개 Cloudflare 경로의 압축 해제를 피하도록 `gzip=true`에는 `Accept-Encoding: gzip`, `gzip=false`에는 `Accept-Encoding: identity`를 보낸다. Lab origin의 `Cache-Control: no-transform`만으로는 Cloudflare의 `identity` 요청 변환을 막을 수 없다. gzip 청크는 압축 형식·전송 길이·압축 해제된 논리 범위를 검증한 뒤 압축 body를 그대로 전달한다. 원본 청크는 논리 범위와 원본 body를 검증한다.
 - 같은 사용자·Lab job·일반 output field·timestep의 Lab 청크 요청은 API 프로세스당 최대 2개, 모든 일반/Dohyen 청크 합계는 프로세스당 최대 8개만 동시에 실행한다. 대기 중인 API 요청은 아직 Lab/Cloudflare 요청을 만들지 않는다.
 - permit은 한 청크의 내부 HTTP 재시도와 backoff가 모두 끝날 때까지 유지된다. 제한은 process-local이므로 여러 worker/pod에서는 `설정값 × worker 수 × pod 수`로 실제 상한이 증가한다.
 - 청크 본문을 UTF-8로 decode하거나 PVTR/VTR 파일로 분리하지 않으며, 다른 청크와 합치지 않는다.
@@ -5521,12 +5522,13 @@ Response Headers:
 - `Content-Range`: 전체 Dohyen 논리 스트림에서 현재 청크의 바이트 범위
 - `Content-Encoding`: `gzip=true`인 경우 `gzip`; 원본 응답에는 없음
 - `Content-Length`: 실제 전송 body의 byte 길이. gzip 응답에서는 압축된 길이
+- `Cache-Control: private, no-store, no-transform`: 사용자별 청크의 저장과 중간 프록시 변환을 억제한다.
 - `X-Content-Version`: 요청한 snapshot version
 - `X-Chunk-Number`: 현재 1-based 청크 번호
 - `X-Total-Chunks`: 전체 청크 개수
 
 현재 구현 규칙:
-- API 서버는 Lab Gateway `GET /api/v1/pfm/users/{user_uuid}/simulations/{lab_job_id}/derived-outputs/dohyen/{output_timestep}/content/{chunk_number}?content_version={content_version}&gzip={gzip}`를 호출한다. gzip 청크는 압축 형식·전송 길이·해제된 논리 범위를 검증하고 압축 body를 전달한다. 형식이 틀리면 `502 UPSTREAM_LAB_ERROR`다.
+- API 서버는 Lab Gateway `GET /api/v1/pfm/users/{user_uuid}/simulations/{lab_job_id}/derived-outputs/dohyen/{output_timestep}/content/{chunk_number}?content_version={content_version}&gzip={gzip}`를 호출한다. 공개 Cloudflare 경로에서 `gzip=true`일 때 `Accept-Encoding: gzip`, `gzip=false`일 때 `Accept-Encoding: identity`를 보내며, Lab origin의 `no-transform`만으로 `identity` 요청의 압축 해제를 막을 수 없다. gzip 청크는 압축 형식·전송 길이·해제된 논리 범위를 검증하고 압축 body를 전달한다. 형식이 틀리면 `502 UPSTREAM_LAB_ERROR`다.
 - 각 프론트 요청마다 대응하는 Lab 청크 하나만 조회하고 원본 bytes와 필수 네 응답 헤더를 전달한다.
 - 같은 사용자·Lab job·Dohyen output timestep의 Lab 청크 요청은 API 프로세스당 최대 2개다. 일반 output 청크와 함께 프로세스 전체 최대 8개 제한을 공유하며, permit 대기 중에는 Lab/Cloudflare 요청을 만들지 않는다.
 - permit은 해당 청크의 내부 HTTP 재시도와 backoff까지 포함한다. 제한은 process-local이므로 다중 worker/pod의 전역 상한을 보장하지 않는다.
