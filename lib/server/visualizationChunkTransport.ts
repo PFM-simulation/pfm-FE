@@ -22,10 +22,15 @@ export function requestVisualizationChunk(
       reject(new Error('Unsupported visualization transport protocol'));
       return;
     }
+    const requestHeaders = new Headers(options.headers);
+    // no-transform alone cannot prevent an intermediary decoding gzip for identity
+    // requests. Negotiate the exact representation selected by the content query.
+    requestHeaders.set('accept-encoding', target.searchParams.get('gzip') === 'true' ? 'gzip' : 'identity');
+
     const request = target.protocol === 'https:' ? requestHttps : requestHttp;
     const upstream = request(target, {
       method: options.method,
-      headers: Object.fromEntries(options.headers.entries()),
+      headers: Object.fromEntries(requestHeaders.entries()),
       signal: options.signal,
     }, response => {
       const headers = new Headers();
