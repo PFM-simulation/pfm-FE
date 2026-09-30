@@ -43,8 +43,10 @@ describe('bounded CSV file streaming', () => {
   it('produces a standard ZIP readable by an independent CRC-validating reader', async () => {
     const target = sink();
     await streamDownloadSelection([item(), item('통계.csv')], target, signal(), vi.fn());
-    const result = spawnSync('python3', ['-c', 'import sys,io,zipfile,json; z=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())); assert z.testzip() is None; print(json.dumps({n:z.read(n).decode() for n in z.namelist()},ensure_ascii=False))'], { input: collected(target), timeout: 10000 });
-    expect(result.status, result.stderr.toString()).toBe(0);
+    const pythonCommand = process.platform === 'win32' ? 'python' : 'python3';
+    const result = spawnSync(pythonCommand, ['-X', 'utf8', '-c', 'import sys,io,zipfile,json; z=zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())); assert z.testzip() is None; print(json.dumps({n:z.read(n).decode() for n in z.namelist()},ensure_ascii=False))'], { input: collected(target), timeout: 10000 });
+    expect(result.error).toBeUndefined();
+    expect(result.status, result.stderr?.toString()).toBe(0);
     expect(JSON.parse(result.stdout.toString())).toEqual({ '01/통계.csv': '열,값\r\n한글,"quoted\nline"\r\n', '02/통계.csv': '열,값\r\n한글,"quoted\nline"\r\n' });
     expect(target.chunks.every(chunk => chunk.byteLength <= DOWNLOAD_CHUNK_BYTES)).toBe(true);
   });

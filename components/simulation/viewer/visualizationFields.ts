@@ -4,11 +4,12 @@ import { listResultFields, type ResultDetail, type ResultSummary } from '@/lib/a
 export async function resolveResultVisualizationFields(
   result: ResultDetail,
   onAvailable?: (fields: string[]) => void,
+  forceRefresh = false,
 ): Promise<string[]> {
   const summaryFields = getResultVisualizationFields(result);
   // Confirmed summary fields remain usable during live reconciliation, including failed runs.
   if (summaryFields.length > 0) onAvailable?.(summaryFields);
-  if (result.status !== 'failed' && summaryFields.length > 0) return summaryFields;
+  if (!forceRefresh && result.status !== 'failed' && summaryFields.length > 0) return summaryFields;
 
   const catalog = await listResultFields(result.resultId);
   return getResultVisualizationFields({

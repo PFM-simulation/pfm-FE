@@ -1,5 +1,7 @@
 'use client';
 
+import { refreshVisualization } from '@/components/simulation/viewer/visualizationRefresh';
+
 import { trackJobInputSubmission } from '@/components/simulation/workbench/jobInputPreviewRequest';
 
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
@@ -6338,7 +6340,8 @@ export function Simulation2Page({
   ]);
   const refreshWorkbench = useCallback(() => {
     runWorkbenchRefresh(true);
-  }, [runWorkbenchRefresh]);
+    if (workflow.visualizationResultId) void refreshVisualization(workflow.visualizationResultId);
+  }, [runWorkbenchRefresh, workflow.visualizationResultId]);
 
   useEffect(() => {
     const refreshVisibleWorkbench = () => {
@@ -6762,7 +6765,7 @@ export function Simulation2Page({
     <VtkOptimizationSettingsPanel
       renderingCapabilities={vtkRenderingCapabilities}
       settings={{
-        cacheCompressionMode: workbenchSettingsController.settings.vtkCacheCompressionMode,
+        transferGzip: workbenchSettingsController.settings.vtkTransferGzip,
         cacheRetentionPolicy: workbenchSettingsController.settings.vtkCacheRetentionPolicy,
         cacheStrategy: workbenchSettingsController.settings.vtkCacheStrategy,
         geometryDetail: workbenchSettingsController.settings.vtkGeometryDetail,
@@ -6770,7 +6773,7 @@ export function Simulation2Page({
         renderingBackend: workbenchSettingsController.settings.vtkRenderingBackend,
         renderResolutionScale: workbenchSettingsController.settings.vtkRenderResolutionScale,
       }}
-      onCacheCompressionModeChange={workbenchSettingsController.setVtkCacheCompressionMode}
+      onTransferGzipChange={workbenchSettingsController.setVtkTransferGzip}
       onCacheRetentionPolicyChange={workbenchSettingsController.setVtkCacheRetentionPolicy}
       onCacheStrategyChange={workbenchSettingsController.setVtkCacheStrategy}
       onGeometryDetailChange={workbenchSettingsController.setVtkGeometryDetail}
@@ -6929,7 +6932,6 @@ export function Simulation2Page({
     />
     <VtkRequestCacheProvider
       persistentMaxContentBytes={vtkIndexedDbCacheMaxBytes}
-      persistentCompressionMode={workbenchSettingsController.settings.vtkCacheCompressionMode}
       cacheScopeKey={workflow.visualizationResultId}
       cacheRetentionPolicy={workbenchSettingsController.settings.vtkCacheRetentionPolicy}
     >

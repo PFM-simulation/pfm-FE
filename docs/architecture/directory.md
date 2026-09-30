@@ -1,5 +1,8 @@
 # pfm-FE 디렉토리와 Route
 
+- `components/simulation/viewer/visualizationRefresh.ts`: Result별 수동 갱신 알림과 중복 클릭 병합.
+  기존 준비 hook은 필드 목록을 갱신하고, pane별 timestep hook은 완전한 목록을 재조회한다.
+
 `components/pages/simulation/simulation2/useJobRefreshFeedback.ts`는 Job HTTP 갱신의 마지막 성공
 시각·오류·cooldown·자동 복구 예산·취소를 소유한다. `useJobMonitorSession.ts`가 기존 WS/token/
 terminal 수렴에 이를 연결하고 `components/simulation/workbench/JobRefreshNotice.tsx`는 PC·모바일
@@ -241,8 +244,8 @@ Blob/stream의 source별 범위를 구성한다. Integrated와 VTK source가 간
 | `components/simulation/viewer/analysisChartPng.ts` | SVG computed style·축 설명·범례를 독립 이미지로 변환하는 브라우저 PNG export adapter |
 | `components/simulation/viewer/analysis/` | 독립 분석 모델/registry, 검색·카드 UI, Worker 계산, 격자/등치면 분석, actor lifecycle과 CSV/JSON; [상세](analysis-workspace.md) |
 | `components/simulation/viewer/useVtkAnalysisTimestepContent.ts` | 시간 분석 범위의 선택 sample을 shared cache의 demand 우선순위로 순차 읽는 lifecycle |
-| `components/simulation/viewer/VtkRequestCache.tsx` | current 요청 우선, 최대 동시 2개·대기 4개 shared content priority queue, 고정 memory byte-LRU, IndexedDB 상한·압축 설정 전달과 Result scope 변경 시 선택적 memory/persistent clear 조정 |
-| `components/simulation/viewer/VtkIndexedDbCache.ts` | 사용자 상한과 browser 가용 quota 중 작은 범위에 persistent VTK payload를 raw 또는 무손실 gzip으로 저장하고 access-ordered byte-LRU eviction과 직렬 상한 축소/전체 clear 수행 |
+| `components/simulation/viewer/VtkRequestCache.tsx` | current 요청 우선, 최대 동시 2개·대기 4개 shared content priority queue, 고정 memory byte-LRU, IndexedDB 상한 전달과 Result scope 변경 시 선택적 memory/persistent clear 조정 |
+| `components/simulation/viewer/VtkIndexedDbCache.ts` | 사용자 상한과 browser 가용 quota 중 작은 범위에 persistent VTK payload를 identity로 저장하고 기존 gzip-json 읽기, access-ordered byte-LRU eviction과 직렬 상한 축소/전체 clear 수행 |
 | `components/simulation/viewer/vtkRenderingPreferences.ts` | renderer preference, 구조 보존 geometry point budget, framebuffer 해상도 enum과 backend fallback 결정 |
 | `components/simulation/viewer/vtkWebGpuUnlitMapper.ts` | vtk.js WebGPU가 `lighting=false` actor에 생성하는 surface normal을 pipeline 생성 전에 제거해 광원 비의존 scalar 색상을 보장하는 전용 rendering adapter |
 | `components/simulation/viewer/vtkLookupTable.ts` | scene의 color transfer function identity를 유지하며 Range·컬러맵 변경을 적용해 컬러바 mapper의 삭제된 객체 참조를 방지하는 전용 rendering adapter |
@@ -428,3 +431,9 @@ PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CS
 - `tests/DirectVisualizationPreparation.test.tsx`, `tests/VisualizationRefreshRetention.test.tsx`: fields/detail 및 jobs/results 실패, 탭 진입·selection 격리 검증.
 - `tests/fixtures/VisualizationEarlyLoadSurface.tsx`, `tests/browser/visualization-early-load.cjs`: 실제 VTK/WebGL와 production API adapter를 사용하는 로컬 지연/실패 fixture.
 - `docs/architecture/visualization-early-load.md`, `docs/architecture/visualization-early-load-measurements.json`: 구현 경계, 요청/렌더 시점·횟수, 백엔드 미해결 의존성.
+
+## 시각화 전송 경계
+
+- `lib/api/visualizationTransferSettings.ts`: version 9 저장값의 초기 읽기 및 runtime gzip 선택.
+- `lib/server/visualizationChunkTransport.ts`: 일반·Dohyen 청크의 raw HTTP(S) body 전달 및 취소.
+- `docs/architecture/visualization-transfer.md`: gzip 선택, 프록시, 설정 이관과 cache 호환 명세.

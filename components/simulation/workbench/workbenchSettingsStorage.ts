@@ -1,18 +1,18 @@
 'use client';
 
+import { WORKBENCH_SETTINGS_STORAGE_KEY, setVisualizationTransferGzip } from '@/lib/api/visualizationTransferSettings';
+export { WORKBENCH_SETTINGS_STORAGE_KEY } from '@/lib/api/visualizationTransferSettings';
+
 import { DEFAULT_SHORTCUT_BINDINGS, normalizeShortcutBindings, type WorkbenchShortcutBindings } from './workbenchShortcuts';
 export { WORKBENCH_SHORTCUT_KEYS, type WorkbenchShortcutKey, type WorkbenchShortcutBindings } from './workbenchShortcuts';
 import { DEFAULT_UI_PREFERENCES, normalizeUIPreferences, type UIPreferences } from './preferences/uiPreferences';
 import {
-  DEFAULT_VTK_CACHE_COMPRESSION_MODE,
   DEFAULT_VTK_CACHE_RETENTION_POLICY,
   DEFAULT_VTK_CACHE_STRATEGY,
   DEFAULT_VTK_INDEXED_DB_CACHE_SIZE_GIB,
   VTK_INDEXED_DB_CACHE_SIZE_OPTIONS_GIB,
-  normalizeVtkCacheCompressionMode,
   normalizeVtkCacheRetentionPolicy,
   normalizeVtkCacheStrategy,
-  type VtkCacheCompressionMode,
   type VtkCacheRetentionPolicy,
   type VtkCacheStrategy,
   type VtkIndexedDbCacheSizeGiB,
@@ -33,7 +33,7 @@ export interface WorkbenchSettings {
   uiPreferences: UIPreferences;
   keyboardShortcutsEnabled: boolean;
   shortcutBindings: WorkbenchShortcutBindings;
-  vtkCacheCompressionMode: VtkCacheCompressionMode;
+  vtkTransferGzip: boolean;
   vtkCacheRetentionPolicy: VtkCacheRetentionPolicy;
   vtkCacheStrategy: VtkCacheStrategy;
   vtkGeometryDetail: VtkGeometryDetail;
@@ -43,16 +43,14 @@ export interface WorkbenchSettings {
 }
 
 interface WorkbenchSettingsPayload extends WorkbenchSettings {
-  version: 8;
+  version: 9;
 }
-
-export const WORKBENCH_SETTINGS_STORAGE_KEY = 'pfm-workbench-settings-v1';
 
 export const DEFAULT_WORKBENCH_SETTINGS: Readonly<WorkbenchSettings> = {
   uiPreferences: { ...DEFAULT_UI_PREFERENCES },
   keyboardShortcutsEnabled: true,
   shortcutBindings: DEFAULT_SHORTCUT_BINDINGS,
-  vtkCacheCompressionMode: DEFAULT_VTK_CACHE_COMPRESSION_MODE,
+  vtkTransferGzip: true,
   vtkCacheRetentionPolicy: DEFAULT_VTK_CACHE_RETENTION_POLICY,
   vtkCacheStrategy: DEFAULT_VTK_CACHE_STRATEGY,
   vtkGeometryDetail: DEFAULT_VTK_GEOMETRY_DETAIL,
@@ -96,6 +94,7 @@ export function readWorkbenchSettings(): WorkbenchSettings {
       && candidate.version !== 6
       && candidate.version !== 7
       && candidate.version !== 8
+      && candidate.version !== 9
     ) {
       return fallback;
     }
@@ -106,9 +105,10 @@ export function readWorkbenchSettings(): WorkbenchSettings {
         ? candidate.keyboardShortcutsEnabled
         : fallback.keyboardShortcutsEnabled,
       shortcutBindings: normalizeShortcutBindings(candidate.shortcutBindings),
-      vtkCacheCompressionMode: candidate.version >= 6
-        ? normalizeVtkCacheCompressionMode(candidate.vtkCacheCompressionMode)
-        : DEFAULT_VTK_CACHE_COMPRESSION_MODE,
+      // Older compression levels controlled disk storage, not the server wire format.
+      vtkTransferGzip: candidate.version === 9 && typeof candidate.vtkTransferGzip === 'boolean'
+        ? candidate.vtkTransferGzip
+        : true,
       vtkCacheRetentionPolicy: candidate.version === 3
         || candidate.version === 4
         || candidate.version === 5
@@ -143,10 +143,11 @@ export function readWorkbenchSettings(): WorkbenchSettings {
 
 /** Writes settings only to the current browser profile. */
 export function writeWorkbenchSettings(settings: WorkbenchSettings): void {
+  setVisualizationTransferGzip(settings.vtkTransferGzip);
   if (typeof window === 'undefined') return;
 
   const payload: WorkbenchSettingsPayload = {
-    version: 8,
+    version: 9,
     ...settings,
     shortcutBindings: { ...settings.shortcutBindings },
   };

@@ -225,6 +225,8 @@ async function loadVisualizationChunk(
       response.headers.get('X-Total-Chunks'),
     );
     const contentRange = parseContentRange(response.headers.get('Content-Range'));
+    // Fetch already decodes gzip. Ranges describe logical bytes, while Content-Length
+    // may still describe the compressed wire payload; never decompress a second time.
     const bytes = new Uint8Array(await response.arrayBuffer());
 
     if (

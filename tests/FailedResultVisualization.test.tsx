@@ -81,6 +81,13 @@ function openVisualization(): void {
 }
 
 describe('failed result visualization', () => {
+  it('manual refresh reads newly generated fields despite an old nonfailed summary', async () => {
+    const previous = { ...detail(['SI']), status: 'completed' as const };
+    vi.mocked(listResultFields).mockResolvedValue({ resultId: previous.resultId,
+      fields: ['SI', 'temperature'], items: [], totalFiles: 2, totalSizeBytes: null, catalogStatus: 'ready' });
+    expect(await resolveResultVisualizationFields(previous)).toEqual(['SI']);
+    expect(await resolveResultVisualizationFields(previous, undefined, true)).toEqual(['SI', 'temperature']);
+  });
   it('publishes known fields before live fields finish, and leaves them usable after failure', async () => {
     let fail!: (error: Error) => void;
     vi.mocked(listResultFields).mockImplementation(() => new Promise((_resolve, reject) => { fail = reject; }));

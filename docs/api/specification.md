@@ -1,5 +1,31 @@
 # pfm-FE API 명세
 
+## 시각화 청크 gzip 전송 (2026-09-30)
+
+기존 인증·path parameter·오류 계약을 유지하며 아래 두 GET에 전송 선택 query를 추가한다.
+
+- `/api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content/{chunkNumber}`
+- `/api/v1/results/{resultId}/derived-outputs/dohyen/{outputTimestep}/content/{chunkNumber}`
+
+`content_version`은 직전 manifest의 필수 string이며 `gzip`은 선택 boolean, null 불가, 서버 기본 false다.
+FE는 사용자 설정에 따라 항상 `gzip=true|false`를 보내며 기본 true다. 잘못된 boolean은 422다. 요청 body는 없다.
+200 `application/octet-stream` body는 true이면 청크별 독립 gzip stream, false이면 원본 bytes다.
+`Content-Encoding: gzip`은 gzip 응답에만 존재하고 `Content-Length`는 전송 byte 길이다.
+`Content-Range`, manifest offset/size는 압축 해제된 논리 bytes 기준이다. `X-Content-Version`,
+`X-Chunk-Number`, `X-Total-Chunks`는 필수 snapshot metadata이며 `X-New-Access-Token`은 선택이다.
+Fetch 자동 해제 후 논리 byte 범위를 검증하며 이중 해제하지 않는다. 409는 기존 snapshot 재조회,
+502는 기존 실패·재시도 정책으로 처리하고 원본 자동 fallback은 하지 않는다.
+PC·모바일 설정·프록시·저장 호환은 [gzip 전송 명세](../architecture/visualization-transfer.md)를 따른다.
+
+## 시각화 수동 갱신 소비 정책 (2026-09-30)
+
+사이트/뷰어 새로고침은 기존 Result detail·`/fields`·field `/timesteps`·`/files` adapter를 사용한다.
+새 endpoint나 query는 추가하지 않는다. 명시적 갱신에서 이전 summary 필드와 동일한 timestep
+개수를 이유로 live catalog 조회를 생략하지 않는다. count가 0이어도 complete files traversal을
+요청한 경우 실제 label을 읽고, 완주한 목록의 label 수를 FE catalog 개수로 사용한다.
+서버가 실제로 반환하지 않은 field/label은 생성하지 않는다. 상세 흐름은
+[수동 갱신](../architecture/flow.md#시각화-수동-갱신-2026-09-30)을 따른다.
+
 ## 범위와 source of truth
 
 2026-09-17 서버 dev 문서 대조 기준과 미반영 계약은 [대조 기록](upstream-sync-20260917.md)에 있다.
@@ -384,7 +410,7 @@ Upstream header를 복사하되 다음은 제거한다.
 - `content-length`
 - `transfer-encoding`
 
-이는 Next response streaming/재압축 후 잘못된 byte metadata가 전달되는 것을 막는다. `Content-Range`, `X-Content-Version`, `X-Chunk-Number`, `X-Total-Chunks`, `X-New-Access-Token`, `Content-Disposition` 등은 보존된다.
+이는 Fetch가 자동 해제한 일반 응답에서 잘못된 byte metadata가 전달되는 것을 막는다. 시각화 일반/Dohyen 청크 GET/HEAD는 raw HTTP adapter로 전달하므로 `Content-Encoding`과 실제 전송 `Content-Length`를 보존하고 `private, no-store, no-transform`을 지정한다. Integrated CSV 성공 응답은 identity `Content-Length`를 보존한다. `Content-Range`, `X-Content-Version`, `X-Chunk-Number`, `X-Total-Chunks`, `X-New-Access-Token`, `Content-Disposition` 등은 보존된다. Hop-by-hop 응답 헤더는 제거한다.
 
 ### Redirect
 

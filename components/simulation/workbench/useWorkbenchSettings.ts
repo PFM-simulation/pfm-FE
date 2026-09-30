@@ -1,5 +1,7 @@
 'use client';
 
+import { setVisualizationTransferGzip } from '@/lib/api/visualizationTransferSettings';
+
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { DEFAULT_UI_PREFERENCES, isUIPreferenceValue, type UIPreferences } from './preferences/uiPreferences';
 import type { UIPreferenceExport } from './preferences/uiPreferenceTransfer';
@@ -7,7 +9,6 @@ import { resetWorkbenchPanelWidths, writeWorkbenchSize, WORKBENCH_PANEL_WIDTHS_C
 
 import type { WorkbenchShortcutAction } from './workbenchShortcuts';
 import type {
-  VtkCacheCompressionMode,
   VtkCacheRetentionPolicy,
   VtkCacheStrategy,
   VtkIndexedDbCacheSizeGiB,
@@ -42,7 +43,7 @@ export interface WorkbenchSettingsController {
   resetShortcuts: () => void;
   setKeyboardShortcutsEnabled: (enabled: boolean) => void;
   setShortcutBinding: (action: WorkbenchShortcutAction, shortcutKey: WorkbenchShortcutKey | null) => void;
-  setVtkCacheCompressionMode: (mode: VtkCacheCompressionMode) => void;
+  setVtkTransferGzip: (enabled: boolean) => void;
   setVtkCacheRetentionPolicy: (policy: VtkCacheRetentionPolicy) => void;
   setVtkCacheStrategy: (strategy: VtkCacheStrategy) => void;
   setVtkGeometryDetail: (detail: VtkGeometryDetail) => void;
@@ -59,12 +60,14 @@ export function useWorkbenchSettingsState(): WorkbenchSettingsController {
 
   useEffect(() => {
     const storedSettings = readWorkbenchSettings();
+    setVisualizationTransferGzip(storedSettings.vtkTransferGzip);
     settingsRef.current = storedSettings;
     setSettings(storedSettings);
     setIsReady(true);
     const syncStorage = (event: StorageEvent) => {
-      if (event.key !== WORKBENCH_SETTINGS_STORAGE_KEY) return;
+      if (event.key !== null && event.key !== WORKBENCH_SETTINGS_STORAGE_KEY) return;
       const next = readWorkbenchSettings();
+      setVisualizationTransferGzip(next.vtkTransferGzip);
       settingsRef.current = next;
       setSettings(next);
     };
@@ -140,10 +143,10 @@ export function useWorkbenchSettingsState(): WorkbenchSettingsController {
     }));
   }, [updateSettings]);
 
-  const setVtkCacheCompressionMode = useCallback((mode: VtkCacheCompressionMode) => {
+  const setVtkTransferGzip = useCallback((enabled: boolean) => {
     updateSettings(current => ({
       ...current,
-      vtkCacheCompressionMode: mode,
+      vtkTransferGzip: enabled,
     }));
   }, [updateSettings]);
 
@@ -191,7 +194,7 @@ export function useWorkbenchSettingsState(): WorkbenchSettingsController {
     settings,
     setKeyboardShortcutsEnabled,
     setShortcutBinding,
-    setVtkCacheCompressionMode,
+    setVtkTransferGzip,
     setVtkCacheRetentionPolicy,
     setVtkCacheStrategy,
     setVtkGeometryDetail,
