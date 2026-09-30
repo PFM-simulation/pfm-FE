@@ -1001,6 +1001,7 @@ export function useVtkTimestepCache({
     if (
       currentOnly
       || !canLoad
+      || !catalogReady
       || !resultId
       || !fieldName
       || currentTimestep === null
@@ -1019,11 +1020,12 @@ export function useVtkTimestepCache({
       timesteps,
       currentTimestep,
       cacheStrategy,
-    ).slice(0, VTK_AUTOMATIC_NEIGHBOR_LIMIT);
+    );
 
     const warmCatalogTimesteps = async () => {
       for (const timestep of candidates) {
-        if (cancelled || !requestCache.canPersistMoreContent()) {
+        if (cancelled || !requestCache.canPersistMoreContent()
+          || !vtkBackgroundLoadPolicy.canContinue(resultId, fieldName)) {
           break;
         }
 
@@ -1071,6 +1073,7 @@ export function useVtkTimestepCache({
     canLoad,
     cacheStrategy,
     currentOnly,
+    catalogReady,
     currentEntry?.status,
     currentTimestep,
     fieldName,

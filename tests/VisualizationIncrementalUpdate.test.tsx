@@ -151,7 +151,7 @@ it('revalidates equal-size events but ignores other fields and never deletes fro
   expect(invalidate).toHaveBeenCalledTimes(4); coordinator.close();
 });
 
-it('blocks repeated failed/cancelled automatic work while allowing demand recovery', () => {
+it('blocks failed automatic retries but permits cancelled work in a later pass', () => {
   expect(policy.start('r', 'SI', 160)).toBe(true); policy.finish('r', 'SI', 160, new Error('503'));
   for (let i = 0; i < 100; i++) expect(policy.canStart('r', 'SI', 160)).toBe(false);
   policy.changed('r', 'SI', [320]);
@@ -160,7 +160,7 @@ it('blocks repeated failed/cancelled automatic work while allowing demand recove
   expect(policy.canStart('r', 'SI', 160)).toBe(false);
   expect(policy.start('r', 'SI', 320)).toBe(true);
   policy.finish('r', 'SI', 320, new DOMException('cancelled', 'AbortError'));
-  expect(policy.canStart('r', 'SI', 320)).toBe(false);
+  expect(policy.canStart('r', 'SI', 320)).toBe(true);
   policy.changed('r', 'SI', [160]); expect(policy.canStart('r', 'SI', 160)).toBe(true);
 });
 
