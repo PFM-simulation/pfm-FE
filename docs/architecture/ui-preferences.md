@@ -10,7 +10,7 @@ TDB, 연구 데이터, VTK scalar/colormap, geometry sampling, framebuffer 및 c
 
 - `UIPreferencesProvider`: 기존 `useWorkbenchSettingsState`를 한 번 mount하여 저장된 snapshot을 유지하되 `/simulation2`에서만 Context와 DOM 설정을 노출한다. 그 외 경로의 optional 소비자는 기본값을 사용한다.
 - `useWorkbenchSettings`: provider snapshot과 action을 소비하며 별도 storage/state를 만들지 않는다.
-- `workbenchSettingsStorage.ts`: 기존 `pfm-workbench-settings-v1` key의 version 8 저장·복구 경계다.
+- `workbenchSettingsStorage.ts`: 기존 `pfm-workbench-settings-v1` key의 version 9 저장·복구 경계다.
 - `preferences/uiPreferences.ts`: UI 모델, 기본값과 범위 검증이다.
 - `preferences/uiScale.ts`: viewport → Auto 배율과 디자인 토큰의 순수 계산이다.
 - `preferences/uiPreferenceTransfer.ts`: UI만 포함하는 JSON의 allowlist와 원자적 검증이다.
@@ -81,8 +81,8 @@ Fonts는 지정된 fallback stack만 사용한다. 설정 변경은 외부 font 
 `role=tooltip` preview에 적용하며 VTK tool help와 context hover preview도 같은 지연 설정을 따른다.
 버튼으로 명시적으로 여는 dialog help content나 브라우저 native title 전체를 대신하지 않는다.
 
-Version 1~7은 기존 shortcut 배정·해제와 해당 버전에서 지원하던 VTK/UI 값을 보존하고 누락된 기본값을 채운다.
-Version 6의 cache compression도 보존한다. 새 action 기본키가 이미 사용 중이면 미지정으로 추가하며 다음 저장은 version 8이다. 지원하지 않는 version,
+Version 1~8은 기존 shortcut 배정·해제와 해당 버전에서 지원하던 VTK/UI 값을 보존하고 누락된 기본값을 채운다.
+기존 로컬 cache compression은 서버 전송 설정으로 해석하지 않고 `vtkTransferGzip=true`를 기본값으로 추가한다. 새 action 기본키가 이미 사용 중이면 미지정으로 추가하며 다음 저장은 version 9다. [gzip 전송 설정](visualization-transfer.md)을 따른다. 지원하지 않는 version,
 JSON 손상, storage 접근 거부는 안전한 기본값을 사용하고 이후 in-memory 편집을 허용한다.
 같은 origin의 다른 탭에서 이 key가 바뀌면 storage event로 snapshot을 다시 읽는다.
 

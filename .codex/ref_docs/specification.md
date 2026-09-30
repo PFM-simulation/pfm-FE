@@ -4517,7 +4517,9 @@ API 서버는 오류 발생 시 최신 snapshot이나 전체 CSV로 요청을 �
 ### 연동·스트리밍 경계
 
 - 목록은 Lab `GET /api/v1/users/{user_uuid}/simulations/{lab_job_id}/integrated-data/timesteps`, 다운로드는 동일 prefix의 `/download`에 연결한다.
+- 다운로드는 simulation.log 프록시와 같은 `IntegratedDataDownloadController → IntegratedDataDownloadProxyService → LabServerIntegratedDataDownloadClient` 경계를 사용한다. Proxy Service가 `WorkbenchAccessService`로 소유권을 확인하고 public Job UUID를 저장된 `(ownerAccountId, labJobId)`에 매핑한다. Client는 CSV를 파싱하거나 저장하지 않고 열린 upstream stream을 반환한다.
 - PFM 공개 camelCase query를 Lab snake_case로 URL 인코딩한다. 서버 인증은 기존 공통 헤더 팩토리에서 구성한다.
+- query 없는 최신 전체 다운로드는 Lab `/integrated-data/download`에 물음표나 query parameter 없이 요청해 직접 스트리밍 경로를 사용한다.
 - 동기 DB 권한 검사는 worker thread에서 실행한다. 일반 Lab 상태 조회의 host cooldown과 분리된 CSV 전용 가용성 상태를 목록·다운로드에 사용한다. 검증된 `503 INTEGRATED_DATA_UNAVAILABLE`는 CSV 자원 부족으로 처리해 현재 요청에만 반환하고 호스트 장애 대기를 설정하거나 같은 요청 안에서 즉시 재시도하지 않는다. 기존 snapshot이나 다른 Job의 요청은 정상적으로 Lab에 전달할 수 있다.
 - connect timeout 최대 10초, read 대기 60초. 기존 재시도 정책은 본문 전송 전까지만 적용한다. 본문 중 이어 붙이기 재시도는 없다.
 - CSV 성공 상태·media type·미압축 본문·양수 Content-Length와 snapshot 헤더를 전송 전에 검증한다. 지정한 snapshot과 다른 ID나 헤더 누락은 502이며 파일 응답을 시작하지 않는다.
@@ -5249,7 +5251,7 @@ Error:
 ## GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content/{chunkNumber}
 
 설명:
-직전 manifest가 가리키는 논리 바이트 스트림의 1-based 바이너리 청크 하나를 조회한다. API 서버는 Lab Gateway `GET /api/v1/pfm/users/{user_uuid}/simulations/{simulation_id}/outputs/{field}/{timestep}/content/{chunk_number}`에 같은 `content_version`을 전달하고, 청크를 조합하거나 변환하지 않은 채 프론트에 반환한다.
+직전 manifest가 가리키는 논리 바이트 스트림의 1-based 바이너리 청크 하나를 조회한다. 프론트는 `gzip` 쿼리로 원본 또는 gzip 전송을 선택한다. API 서버는 같은 `content_version`과 압축 선택을 Lab Gateway에 전달하고 청크를 조합하지 않는다.
 
 Request Path:
 - `resultId` (`string`, required): 결과 UUID
@@ -5259,16 +5261,19 @@ Request Path:
 
 Request Query:
 - `content_version` (`string`, required): 직전 manifest의 `content_version`
+- `gzip` (`boolean`, optional, default `false`): `false`는 원본 바이트, `true`는 gzip으로 압축한 청크를 전송한다. 잘못된 boolean 값은 `422`다.
 
 Request Body:
 - 없음
 
 Response `200 OK`:
 - `Content-Type: application/octet-stream`
-- Body: 랩서버가 반환한 청크 원본 bytes
+- Body: `gzip=false`이면 원본 논리 bytes, `gzip=true`이면 독립 gzip stream의 압축 bytes
 
 Response Headers:
 - `Content-Range`: 전체 논리 스트림에서 현재 청크의 바이트 범위
+- `Content-Encoding`: `gzip=true`인 경우 `gzip`; 원본 응답에는 없음
+- `Content-Length`: 실제 전송 body의 byte 길이. gzip 응답에서는 압축된 길이
 - `X-Content-Version`: 요청한 snapshot 식별자
 - `X-Chunk-Number`: 현재 1-based 청크 번호
 - `X-Total-Chunks`: 전체 청크 개수
@@ -5276,12 +5281,14 @@ Response Headers:
 
 현재 구현 규칙:
 - API 서버는 각 프론트 요청마다 대응하는 Lab 청크 하나만 조회하고 반환한다.
+- Lab 청크 조회에는 `content_version`과 선택된 `gzip=true|false`를 전달한다. gzip 청크는 압축 형식·전송 길이·압축 해제된 논리 범위를 검증한 뒤 압축 body를 그대로 전달한다. 원본 청크는 논리 범위와 원본 body를 검증한다.
 - 같은 사용자·Lab job·일반 output field·timestep의 Lab 청크 요청은 API 프로세스당 최대 2개, 모든 일반/Dohyen 청크 합계는 프로세스당 최대 8개만 동시에 실행한다. 대기 중인 API 요청은 아직 Lab/Cloudflare 요청을 만들지 않는다.
 - permit은 한 청크의 내부 HTTP 재시도와 backoff가 모두 끝날 때까지 유지된다. 제한은 process-local이므로 여러 worker/pod에서는 `설정값 × worker 수 × pod 수`로 실제 상한이 증가한다.
 - 청크 본문을 UTF-8로 decode하거나 PVTR/VTR 파일로 분리하지 않으며, 다른 청크와 합치지 않는다.
-- `application/octet-stream`, non-empty body, `X-Content-Version`, `X-Chunk-Number`, `X-Total-Chunks`, `Content-Range`를 검증한 뒤 원본 상태와 메타데이터를 전달한다.
+- `Content-Range`와 manifest의 offset/size는 두 모드 모두 압축 해제된 논리 bytes 기준이다. 브라우저 Fetch처럼 `Content-Encoding`을 자동 해제하는 클라이언트는 반환 body를 다시 해제하지 않는다. Raw HTTP body를 받는 클라이언트만 gzip 청크마다 한 번 해제한 뒤 재조립한다.
+- `application/octet-stream`, non-empty 논리 body, `X-Content-Version`, `X-Chunk-Number`, `X-Total-Chunks`, `Content-Range`를 검증한 뒤 원본 상태와 메타데이터를 전달한다. 압축 형식·전송 길이·논리 범위가 틀리면 `502 UPSTREAM_REQUEST_ERROR`다.
 - manifest 이후 파일이 변경되어 Lab이 `409`를 반환하면 프론트는 기존 청크를 폐기하고 manifest부터 다시 조회한다.
-- CORS 응답에서 위 네 청크 헤더를 모두 expose하므로 브라우저가 직접 읽을 수 있다.
+- CORS 응답에서 청크 메타데이터와 `Content-Encoding`, `Content-Length`를 expose한다.
 
 Status Code:
 - `200`: 청크 조회 성공
@@ -5492,7 +5499,7 @@ Error:
 ## GET /api/v1/results/{resultId}/derived-outputs/dohyen/{outputTimestep}/content/{chunkNumber}
 
 설명:
-직전 Dohyen manifest가 가리키는 논리 바이트 스트림의 1-based 바이너리 청크 하나를 조회한다. API 서버는 같은 `content_version`으로 Lab 청크 endpoint를 호출하고, 본문을 다른 청크와 결합하거나 변환하지 않은 채 프론트에 반환한다.
+직전 Dohyen manifest가 가리키는 논리 바이트 스트림의 1-based 바이너리 청크 하나를 조회한다. 프론트는 `gzip` 쿼리로 원본 또는 gzip 전송을 선택한다. API 서버는 같은 `content_version`과 압축 선택으로 Lab 청크 endpoint를 호출하고 다른 청크와 결합하지 않는다.
 
 Request Path:
 - `resultId` (`string`, required): 결과 UUID
@@ -5501,28 +5508,32 @@ Request Path:
 
 Request Query:
 - `content_version` (`string`, required, minimum length `1`): 직전 Dohyen manifest의 `contentVersion`
+- `gzip` (`boolean`, optional, default `false`): `false`는 원본 바이트, `true`는 gzip 압축 청크를 전송한다. 잘못된 boolean 값은 `422`다.
 
 Request Body:
 - 없음
 
 Response `200 OK`:
 - `Content-Type: application/octet-stream`
-- Body: Lab Server가 반환한 현재 청크 원본 bytes
+- Body: `gzip=false`이면 원본 논리 bytes, `gzip=true`이면 독립 gzip stream의 압축 bytes
 
 Response Headers:
 - `Content-Range`: 전체 Dohyen 논리 스트림에서 현재 청크의 바이트 범위
+- `Content-Encoding`: `gzip=true`인 경우 `gzip`; 원본 응답에는 없음
+- `Content-Length`: 실제 전송 body의 byte 길이. gzip 응답에서는 압축된 길이
 - `X-Content-Version`: 요청한 snapshot version
 - `X-Chunk-Number`: 현재 1-based 청크 번호
 - `X-Total-Chunks`: 전체 청크 개수
 
 현재 구현 규칙:
-- API 서버는 Lab Gateway `GET /api/v1/pfm/users/{user_uuid}/simulations/{lab_job_id}/derived-outputs/dohyen/{output_timestep}/content/{chunk_number}?content_version={content_version}`를 호출한다.
+- API 서버는 Lab Gateway `GET /api/v1/pfm/users/{user_uuid}/simulations/{lab_job_id}/derived-outputs/dohyen/{output_timestep}/content/{chunk_number}?content_version={content_version}&gzip={gzip}`를 호출한다. gzip 청크는 압축 형식·전송 길이·해제된 논리 범위를 검증하고 압축 body를 전달한다. 형식이 틀리면 `502 UPSTREAM_LAB_ERROR`다.
 - 각 프론트 요청마다 대응하는 Lab 청크 하나만 조회하고 원본 bytes와 필수 네 응답 헤더를 전달한다.
 - 같은 사용자·Lab job·Dohyen output timestep의 Lab 청크 요청은 API 프로세스당 최대 2개다. 일반 output 청크와 함께 프로세스 전체 최대 8개 제한을 공유하며, permit 대기 중에는 Lab/Cloudflare 요청을 만들지 않는다.
 - permit은 해당 청크의 내부 HTTP 재시도와 backoff까지 포함한다. 제한은 process-local이므로 다중 worker/pod의 전역 상한을 보장하지 않는다.
 - 프론트가 같은 version의 청크를 순서대로 연결하고 manifest의 `files[].offsetBytes/sizeBytes` 범위로 PVTR/VTR을 복원한다.
+- `Content-Range`와 manifest offset/size는 두 모드 모두 압축 해제된 논리 bytes 기준이다. Fetch 등의 자동 해제 클라이언트는 이중 해제하지 않으며 raw 클라이언트는 각 gzip 청크를 한 번 해제하고 재조립한다.
 - Lab이 snapshot 변경 `409`를 반환하면 프론트는 기존 청크를 폐기하고 Dohyen manifest부터 다시 조회한다.
-- 네 청크 헤더는 CORS 응답에 expose된다.
+- 청크 메타데이터와 `Content-Encoding`, `Content-Length`는 CORS 응답에 expose된다.
 
 Status Code:
 - `200`: 청크 조회 성공

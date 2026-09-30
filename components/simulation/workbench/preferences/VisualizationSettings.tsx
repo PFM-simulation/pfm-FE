@@ -10,7 +10,7 @@ export function VisualizationSettings() {
   const capabilities = useVtkRenderingCapabilities();
   const { settings } = controller;
   return <VtkOptimizationSettingsFields renderingCapabilities={capabilities} settings={{
-    cacheCompressionMode: settings.vtkCacheCompressionMode,
+    transferGzip: settings.vtkTransferGzip,
     cacheRetentionPolicy: settings.vtkCacheRetentionPolicy,
     cacheStrategy: settings.vtkCacheStrategy,
     geometryDetail: settings.vtkGeometryDetail,
@@ -18,7 +18,7 @@ export function VisualizationSettings() {
     renderingBackend: settings.vtkRenderingBackend,
     renderResolutionScale: settings.vtkRenderResolutionScale,
   }}
-    onCacheCompressionModeChange={controller.setVtkCacheCompressionMode}
+    onTransferGzipChange={controller.setVtkTransferGzip}
     onCacheRetentionPolicyChange={controller.setVtkCacheRetentionPolicy}
     onCacheStrategyChange={controller.setVtkCacheStrategy}
     onGeometryDetailChange={controller.setVtkGeometryDetail}

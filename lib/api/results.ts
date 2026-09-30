@@ -1,4 +1,5 @@
 import { apiRequest, type ApiRequestOptions } from '../apiClient';
+import { getVisualizationTransferGzip } from './visualizationTransferSettings';
 import {
   encodePathSegment,
   withQuery,
@@ -178,7 +179,8 @@ export async function listResultFieldTimestepLabels(
   )
     ? Math.max(0, Math.trunc(expectedTotal))
     : null;
-  if (normalizedExpectedTotal === 0) { options.onCompleteFiles?.([]); return []; }
+  // A stale zero count must not suppress explicit complete-catalog discovery.
+  if (normalizedExpectedTotal === 0 && !options.onCompleteFiles) return [];
 
   const existingLabels = Array.isArray(options.existingLabels)
     ? options.existingLabels.filter(label => Number.isFinite(label))
@@ -291,6 +293,7 @@ export async function getResultFieldTimestepContent(
 ): Promise<ResultFieldTimestepContentResponse> {
   params = { ...params, retryBudget: params.retryBudget ?? { used: params.priority === 'low' ? 2 : 0 } };
   const contentPath = buildResultFieldTimestepContentPath(resultId, fieldName, timestep);
+  const gzip = getVisualizationTransferGzip();
   const loaded = await loadChunkedVisualizationContent({
     loadManifest: signal => getResultFieldTimestepContentManifest(
       resultId,
@@ -300,7 +303,7 @@ export async function getResultFieldTimestepContent(
     ),
     buildChunkPath: (manifest, chunkNumber) => withQuery(
       `${contentPath}/${chunkNumber}`,
-      { content_version: manifest.contentVersion },
+      { content_version: manifest.contentVersion, gzip },
     ),
     priority: params.priority,
     signal: params.signal,

@@ -267,7 +267,7 @@ Simulation2Page
 | `useJobLog.ts` | `jobLogSnapshotService`와 exact recent-lines/section/count/cursor REST adapter를 bootstrap/recovery에 사용하고 active Job은 `log_section|log_updates` WebSocket으로 follow한다. 완결 section이 없으면 recent-lines를 변환하고, backlog를 즉시 drain하며 reset·completion·non-append·cursor 이상은 strict snapshot으로 복구한다 |
 | `jobLogMemoryCache.ts` | Job UUID별 탭 memory cache. Stable `section_id`별 본문/cursor/revision과 `0`에서 최신 방향으로 증가하는 stable section index, API가 확인한 전체 section 수, UI에 연속적으로 게시한 최신 index와 snapshot ready 상태를 분리한다. Target 최신 index까지 도달하기 전에는 cursor를 노출하지 않는다. Append batch는 표시된 최신 index의 원문 끝에 선행 newline을 유지해 원자적으로 이어붙이고 낮은 revision은 무시한다 |
 | `workbenchPreferencesStorage.ts` | 구조적 disclosure의 stable key와 version 1 `localStorage` schema를 소유한다. UI component에는 boolean read/write 계약만 제공하며 malformed payload·storage 제한은 기본값으로 안전하게 낮춤 |
-| `workbenchSettingsStorage.ts` | version 8 UI/shortcut/기존 VTK 저장 schema, version 1~7 migration, 검증·fallback을 소유한다. UI만 import/export/reset한다 |
+| `workbenchSettingsStorage.ts` | version 9 UI/shortcut/VTK 저장 schema, version 1~8 migration, 검증·fallback을 소유한다. 서버 전송 `vtkTransferGzip` 기본 true, 이전 로컬 압축 설정 제거. UI만 import/export/reset한다 |
 | `useWorkbenchSettings.ts` | `UIPreferencesProvider`가 단일 state hook을 mount하며 IDE 소비자는 공유 snapshot과 action을 사용하며 공개 페이지의 optional 소비자는 기본값을 사용한다. UI, shortcut, 기존 VTK 설정을 같은 저장 경계로 갱신한다 |
 | `workbenchShortcuts.ts` | 탭·창·분석 도구 action과 기본키를 한 catalog에서 정의한다. 저장값 보완, 중복 검증과 physical key 해석을 UI에서 분리한다 |
 | `useWorkbenchKeyboardShortcuts.ts` | 공유 catalog의 탭·창·분석 도구 단축키를 활성 owner의 handler로 연결한다. 입력 control·contenteditable·조합·반복·메뉴·modal에서는 실행하지 않고 권한이 없는 Node Monitoring 전환은 무시한다 |
@@ -365,13 +365,13 @@ Workspace의 `PfmWorkbenchLayout/PfmWorkbenchLayout.tsx`는 화면 배치용 com
 | `useVtkPhysicalTimeCatalog.ts` | Desktop에서만 기존 content manifest를 payload chunk 없이 병렬 조회하고, 전체 catalog의 확인된 `timestep -> physical_time` view data와 진행 상태를 제공한다. 물리시간 범위 확정 전에는 잘못된 축 비율을 공개하지 않는다 |
 | `VtkTimestepTimeline.tsx` | 위쪽은 authoritative catalog 최대 timestep을 `max`로 유지하면서 catalog index를 동일 간격으로 정규화하고, 아래쪽은 `physical_time` 최솟값~최댓값의 실제 비율로 배치한 동일 폭 slider 두 개를 표시한다. 두 slider는 하나의 current timestep을 변경하며 눈금은 대량 DOM node 대신 canvas에 그린다 |
 | `useVtkAnalysisTimestepContent.ts` | 시간 분석이 선택한 범위 sample을 오름차순 demand 요청하는 lifecycle. 현재 frame 선점 뒤 재개하고 content를 즉시 경량 분석 sample로 변환하며 shared request cache 밖에 raw payload/model cache를 소유하지 않음 |
-| `VtkRequestCache.tsx` | current 요청 우선과 전체 파일 request memory byte-LRU를 제공하는 최대 2개 병렬·대기 4개 shared priority queue provider. 실행 중 요청을 우선순위 때문에 강제 취소하지 않는다. Memory budget은 250/200 MiB로 고정하고 설정된 persistent byte ceiling과 압축 mode를 IndexedDB adapter에 전달한다. Clear-on-result-change policy와 인증 세션 변경에서 memory 요청/cache를 비우고 persistent clear를 요청한다 |
+| `VtkRequestCache.tsx` | current 요청 우선과 전체 파일 request memory byte-LRU를 제공하는 최대 2개 병렬·대기 4개 shared priority queue provider. 실행 중 요청을 우선순위 때문에 강제 취소하지 않는다. Memory budget은 250/200 MiB로 고정하고 설정된 persistent byte ceiling을 IndexedDB adapter에 전달한다. Clear-on-result-change policy와 인증 세션 변경에서 memory 요청/cache를 비우고 persistent clear를 요청한다 |
 | `vtkCachePreferences.ts` | 고정 memory hot-set budget, IndexedDB `1|2|4|8 GiB` 사용자 상한과 cache window 기본값을 정규화 |
 | `vtkRenderingPreferences.ts` | `auto|webgl|webgpu` preference를 확인된 capability에 맞춰 `WebGL|WebGPU`로 좁히고, geometry detail을 7.5만/20만/50만/원본 point budget으로 변환하며 framebuffer scale `0.5|0.75|1`을 검증한다 |
 | `vtkWebGpuUnlitMapper.ts` | vtk.js WebGPU의 `lighting=false` 미반영을 격리하는 rendering adapter. 명시적으로 lighting을 끈 `vtkMapper` actor의 triangle normal input을 pipeline hash 계산 전에 제거해 WebGPU가 기존 flat scalar-color shader를 선택하게 하며, lighting을 사용하는 다른 actor의 stock 경로는 유지한다 |
 | `vtkRenderingCapabilities.ts` | detached canvas의 WebGL context와 secure context의 `navigator.gpu` adapter/device 생성을 검사한다. WebGPU API 이름만 존재하는 경우를 지원으로 간주하지 않으며 감지 결과 외의 renderer workflow는 소유하지 않는다 |
 | `useVtkRenderingCapabilities.ts` | capability 검사 Promise를 page에서 한 번 공유하고 `checking|ready` view state로 settings와 viewer backend 선택에 제공한다 |
-| `VtkIndexedDbCache.ts` | 사용자 설정 상한과 browser origin 가용 quota 중 작은 persistent byte budget, access-ordered LRU eviction을 소유하는 IndexedDB adapter. 새 entry는 설정한 threshold에 따라 native Compression Streams의 무손실 gzip JSON 또는 raw structured clone으로 저장하고 읽을 때 encoding별로 복원한다. 상한 축소와 `clear`는 직렬 write queue에서 실행하며 content store와 실제 저장 byte 통계를 함께 갱신한다 |
+| `VtkIndexedDbCache.ts` | 사용자 설정 상한과 browser origin 가용 quota 중 작은 persistent byte budget, access-ordered LRU eviction을 소유하는 IndexedDB adapter. 새 entry는 identity structured clone으로 저장하며 기존 gzip-json entry만 해제해 읽는다. 상한 축소와 `clear`는 직렬 write queue에서 실행하며 content store와 저장 byte 통계를 함께 갱신한다 |
 | `VtkOptimizationSettingsPanel.tsx` | toolbar 1열의 톱니바퀴 `뷰어 설정` 버튼에서 공통 환경설정의 시각화 설정을 바로 연다. GPU renderer, geometry detail, framebuffer scale, background cache 순서, Result retention, 압축, IndexedDB 상한은 `VtkOptimizationSettingsFields`로 재사용한다. 지원되지 않는 backend 비활성화와 기존 저장 callback을 유지한다. Desktop은 icon·label, Mobile은 icon-only trigger와 설정 상세 화면을 사용한다 |
 | `VtkPlaybackDialog.tsx` | Desktop 전용 재생 설정 modal과 시각화 player modal. 시작/종료 0은 문자열로 명시해 표시한다. inclusive range/pivot을 유지하고 실제 frame 렌더 완료 뒤 다음 frame을 예약한다. 속도는 초당 N개 타임스텝의 양수·소수 직접 입력(기본 2)이며 잘못된 입력은 마지막 유효값으로 복원한다. 로딩/렌더링에 따라 실제 속도는 느려질 수 있다. 재생 viewer는 showAnalysisShortcuts=false로 분석 바로가기를 숨기고 원본 viewer에는 영향을 주지 않는다. 일시정지·반복·탐색·재시도 유지 |
 | `useVtkPlaybackBuffer.ts` | 선택한 playback frame을 최대 8개 worker로 shared VTK request cache에 순서대로 선행 로딩한다. 현재 player frame 요청은 기존 cache priority에서 같은 요청을 선점하며, 실패 frame은 나머지 prefetch를 막지 않는다 |
@@ -557,3 +557,7 @@ PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CS
 ## 선택 출력 준비 경계 (2026-09-21)
 
 `useDirectVisualizationPreparation.ts`가 Result 상세/fields 준비, 조기 field 게시, 동일 Result pane 보존, generation 검사와 준비 오류 전이를 담당한다. `Simulation2Page`는 workflow setter와 UI callback을 연결한다. `visualizationFields.ts`는 상세 field를 먼저 전달하고 필요한 live fields를 adapter로 대조한다. [실제 catalog와 첫 렌더 흐름](visualization-early-load.md).
+
+## 시각화 전송 설정 소유권
+
+`VtkOptimizationSettingsFields`는 공통 gzip/원본 선택 및 원본 경고를 표시하고 `useWorkbenchSettings`는 version 9 boolean `vtkTransferGzip`을 저장·동기화한다. `visualizationTransferSettings`를 통해 API adapter가 값을 읽으며 `visualizationChunkTransport`가 프록시의 raw byte 전송을 담당한다. UI는 URL이나 HTTP 요청을 구성하지 않는다. [상세 계약](visualization-transfer.md).

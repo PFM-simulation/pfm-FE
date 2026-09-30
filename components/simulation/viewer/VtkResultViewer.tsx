@@ -1,5 +1,7 @@
 'use client';
 
+import { refreshVisualization } from './visualizationRefresh';
+
 import { createScalarBarAutoLayout, type VtkScalarBarLayoutHelper } from './vtkScalarBarLayout';
 
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -4979,7 +4981,7 @@ export function VtkResultViewer({
   const handleRefreshViewerMetadata = () => {
     cache.retryCurrentTimestep();
     supplementalFieldCache.retryCurrentTimestep();
-    void cache.refreshMetadata({ revalidateTimes: true });
+    void refreshVisualization(resultId);
   };
 
   const viewerChromeNode = showViewerChrome ? (
@@ -6176,7 +6178,7 @@ export function VtkResultViewer({
               <ApiErrorNotice error={cache.metadataError} showDetails compact />
               <Button type="button" variant="outline" size="sm" className="min-h-11"
                 disabled={cache.metadataPending}
-                onClick={() => void cache.refreshMetadata({ refresh: true })}>목록 다시 확인</Button>
+                onClick={() => void refreshVisualization(resultId)}>목록 다시 확인</Button>
             </div>
           ) : cache.pieceResponseError ? (
             <p role="alert" className="text-xs text-destructive">

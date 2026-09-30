@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import { useCallback, useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import { subscribeVisualizationRefresh } from '@/components/simulation/viewer/visualizationRefresh';
 import type { ResultDetail } from '@/lib/api/results';
 import { normalizeApiError } from '@/lib/api/errors';
 import { resolveResultVisualizationFields } from '@/components/simulation/viewer/visualizationFields';
@@ -10,6 +11,7 @@ import type { WorkflowState, VisualizationPreparationState } from './workflowTyp
 export interface OpenVisualizationOptions {
   activateVisualizationView?: boolean;
   selectOwningJob?: boolean;
+  forceRefresh?: boolean;
 }
 
 type OpenDirectVisualization = (
@@ -52,7 +54,7 @@ export function useDirectVisualizationPreparation({
   setVisualizationPaneFields, clearVisualizationPaneDerivedState, loadResultDetail,
   setWorkbenchTab, statusLabels, t,
 }: PreparationOptions): OpenDirectVisualization {
-  return useCallback(async (
+  const openVisualization = useCallback(async (
     resultId: string,
     preferredField: string | null = null,
     knownDetail: ResultDetail | null = null,
@@ -114,12 +116,12 @@ export function useDirectVisualizationPreparation({
     if (desiredField) publishFields(isSameResult && workflow.fieldsAvailable.length > 0
       ? workflow.fieldsAvailable : [desiredField]);
     try {
-      const resultDetail = knownDetail?.resultId === resultId
+      const resultDetail = !options.forceRefresh && knownDetail?.resultId === resultId
         ? knownDetail
         : await loadResultDetail(resultId);
       if (!isCurrentRequest()) return null;
 
-      const fieldCandidates = await resolveResultVisualizationFields(resultDetail, publishFields);
+      const fieldCandidates = await resolveResultVisualizationFields(resultDetail, publishFields, options.forceRefresh);
       if (!isCurrentRequest()) return null;
       const field = pickDefaultVisualizationField(fieldCandidates, desiredField);
       if (!field) {
@@ -199,4 +201,11 @@ export function useDirectVisualizationPreparation({
     workflow.visualizationResultId,
     workflow.visualizationStatus,
   ]);
+  useEffect(() => {
+    const resultId = workflow.visualizationResultId;
+    if (!resultId) return;
+    return subscribeVisualizationRefresh(resultId, () => openVisualization(resultId, null, null,
+      { forceRefresh: true, activateVisualizationView: false }));
+  }, [openVisualization, workflow.visualizationResultId]);
+  return openVisualization;
 }

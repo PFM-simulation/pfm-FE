@@ -16,7 +16,7 @@ describe('VtkOptimizationSettingsPanel trigger', () => {
           webGpuUnavailableReason: 'api-unavailable',
         }}
         settings={{
-          cacheCompressionMode: 'balanced',
+          transferGzip: true,
           cacheRetentionPolicy: 'retain-across-results',
           cacheStrategy: 'next-first',
           geometryDetail: 'balanced',
@@ -24,7 +24,7 @@ describe('VtkOptimizationSettingsPanel trigger', () => {
           renderingBackend: 'auto',
           renderResolutionScale: 1,
         }}
-        onCacheCompressionModeChange={vi.fn()}
+        onTransferGzipChange={vi.fn()}
         onCacheRetentionPolicyChange={vi.fn()}
         onCacheStrategyChange={vi.fn()}
         onGeometryDetailChange={vi.fn()}

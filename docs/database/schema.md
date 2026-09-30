@@ -270,7 +270,7 @@ Owner: `workbenchLayoutStorage.ts`. Payload는 `{ version: 1, sizes: { ... } }`�
 
 | Field | Type | Required | Default | Enum/설명 |
 | --- | --- | --- | --- | --- |
-| `version` | integer enum `8` | 예 | `8` | version 1~7의 지원하던 값과 단축키 해제를 보존하고 UI·단축키 기본값을 충돌 없이 추가한다. version 4 memory cache 값은 IndexedDB 상한으로 이관하지 않음 |
+| `version` | integer enum `9` | 예 | `9` | version 1~8의 기존 UI·단축키·렌더러·용량 설정 보존. 로컬 압축 설정은 제거하고 서버 전송 gzip을 기본 활성화. version 4 memory cache 값은 IndexedDB 상한으로 이관하지 않음 |
 | `keyboardShortcutsEnabled` | boolean | 예 | `true` | Workbench 탭·창·분석 도구 shortcut 전체 사용 여부 |
 | `uiPreferences` | object | 예 | UI 기본값 | 모든 field의 타입·기본값·enum·허용 범위는 [UI Preferences 저장 모델](../architecture/ui-preferences.md)에 명시. null 불가 |
 | `shortcutBindings.chat` | string/null | 예 | `1` | `Alt`를 제외한 키: `1..9`, `Shift+1..9`, `A`, `C`, `L`, `U`; 모든 action 간 중복 불가, `null`은 미지정 |
@@ -292,7 +292,7 @@ Owner: `workbenchLayoutStorage.ts`. Payload는 `{ version: 1, sizes: { ... } }`�
 | `vtkGeometryDetail` | string enum | 예 | `balanced` | `performance`, `balanced`, `quality`, `original`; 렌더 point budget 75K, 200K, 500K, 원본 |
 | `vtkRenderResolutionScale` | number enum | 예 | `1` | `0.5`, `0.75`, `1`; CSS viewport와 별개인 device-pixel framebuffer 배율 |
 | `vtkCacheStrategy` | string enum | 예 | `next-first` | `next-first`, `previous-first`, `alternating`; current demand 이후 window/background caching 순서 |
-| `vtkCacheCompressionMode` | string enum | 예 | `balanced` | `off`, `conservative`, `balanced`, `maximum`; version 6부터 저장하는 기존 무손실 cache 압축 설정 |
+| `vtkTransferGzip` | boolean | 예 | `true` | null 불가. true는 서버 gzip 전송, false는 원본. 기존 `vtkCacheCompressionMode`는 전송 설정으로 해석하지 않고 제거. [전송·캐시 호환](../architecture/visualization-transfer.md) |
 | `vtkCacheRetentionPolicy` | string enum | 예 | `retain-across-results` | `retain-across-results`, `clear-on-result-change`; 후자는 다른 Result를 열 때 memory와 IndexedDB content cache를 초기화 |
 | `vtkIndexedDbCacheSizeGiB` | integer enum | 예 | `4` | `1`, `2`, `4`, `8`; persistent timestep IndexedDB의 사용자 상한. 실제 한도는 browser origin 가용 quota보다 클 수 없음 |
 

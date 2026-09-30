@@ -1,5 +1,7 @@
 'use client';
 
+import { subscribeVisualizationRefresh } from './visualizationRefresh';
+
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { getAuthSessionEpoch, subscribeAuthSessionChanged } from '@/lib/authSessionEvents';
 
@@ -586,6 +588,14 @@ export function useVtkTimestepCache({
   }, [canLoad, fieldName, metadataFieldName, requestCache, resultId, authEpoch]);
 
   useEffect(() => {
+    if (!resultId) return;
+    return subscribeVisualizationRefresh(resultId, () => refreshMetadata({
+      refresh: true, forceLabelRefresh: true, refreshAfterInFlight: true,
+      revalidateTimes: true, authoritativeForResource: true,
+    }));
+  }, [resultId, refreshMetadata]);
+
+  useEffect(() => {
     if (!canLoad) return;
 
     void refreshMetadata({
@@ -615,7 +625,7 @@ export function useVtkTimestepCache({
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        void refreshMetadata({ silent: true });
+        void refreshMetadata({ silent: true, forceLabelRefresh: true, refreshAfterInFlight: true });
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);

@@ -325,3 +325,7 @@ PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CS
 ## 선택 출력의 catalog 독립 로딩 (2026-09-21)
 
 PC·모바일 공통 `useDirectVisualizationPreparation`이 확인된 field를 조기에 게시하고, `useVtkTimestepCache`가 확인된 초기 선택 또는 첫 files page의 실제 label로 전체 catalog 완료 전에 demand를 시작한다. 부분 discovery와 committed catalog를 구별하며 jobs/results/fields 갱신 실패는 기존 선택과 화면을 지우지 않는다. [동작·측정·백엔드 의존성](visualization-early-load.md).
+
+## 시각화 서버 gzip 전송
+
+설정 owner → 전송 preference → 일반/Dohyen adapter → Next proxy → raw Node HTTP(S) adapter → PFM API 경계를 사용한다. 서버 gzip body를 재압축 없이 브라우저에 전달하고 Fetch가 자동 해제한다. PC·모바일 기본 gzip이며 원본 선택 시 속도 경고를 표시한다. [설정·전송·캐시 호환](visualization-transfer.md)을 따른다.

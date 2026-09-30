@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { proxyResponseStream } from '@/lib/server/proxyResponseStream';
+import { isVisualizationChunkPath, requestVisualizationChunk } from '@/lib/server/visualizationChunkTransport';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,15 +44,19 @@ function createProxyRequestHeaders(request: NextRequest): Headers {
   return headers;
 }
 
-function createProxyResponseHeaders(response: Response, preserveLength: boolean): Headers {
+function createProxyResponseHeaders(response: Response, preserveLength: boolean, preserveEncoding: boolean): Headers {
   const headers = new Headers(response.headers);
 
   RESPONSE_HEADERS_TO_DROP.forEach((headerName) => headers.delete(headerName));
+  HOP_BY_HOP_HEADERS.forEach((headerName) => headers.delete(headerName));
+  if (preserveEncoding && response.headers.has('content-encoding')) {
+    headers.set('content-encoding', response.headers.get('content-encoding')!);
+  }
   if (preserveLength && response.headers.has('content-length')) {
     headers.set('content-length', response.headers.get('content-length')!);
   }
   if (preserveLength) {
-    // Keep Next.js compression and intermediaries from changing the CSV bytes/length.
+    // Preserve CSV bytes and the API server's visualization transfer representation.
     headers.set('cache-control', 'private, no-store, no-transform');
   }
   return headers;
@@ -79,6 +84,8 @@ async function proxy(request: NextRequest): Promise<NextResponse> {
   const upstreamController = new AbortController();
   const abortFromClient = () => upstreamController.abort(request.signal.reason);
   const isIntegratedDownload = /^\/api\/v1\/jobs\/[^/]+\/integrated-data\/download$/.test(request.nextUrl.pathname);
+  const isRawVisualizationChunk = (request.method === 'GET' || request.method === 'HEAD')
+    && isVisualizationChunkPath(request.nextUrl.pathname);
   const headers = createProxyRequestHeaders(request);
   if (isIntegratedDownload) headers.set('accept-encoding', 'identity');
   let ownsBody = false;
@@ -94,7 +101,11 @@ async function proxy(request: NextRequest): Promise<NextResponse> {
   }
 
   try {
-    const response = await fetch(targetUrl, {
+    const response = isRawVisualizationChunk ? await requestVisualizationChunk(targetUrl, {
+      method: request.method as 'GET' | 'HEAD',
+      headers,
+      signal: upstreamController.signal,
+    }) : await fetch(targetUrl, {
       method: request.method,
       headers,
       body,
@@ -111,7 +122,11 @@ async function proxy(request: NextRequest): Promise<NextResponse> {
     const result = new NextResponse(responseBody, {
       status: response.status,
       statusText: response.statusText,
-      headers: createProxyResponseHeaders(response, isIntegratedDownload && response.ok),
+      headers: createProxyResponseHeaders(
+        response,
+        isRawVisualizationChunk || (isIntegratedDownload && response.ok),
+        isRawVisualizationChunk,
+      ),
     });
     ownsBody = responseBody !== null;
     return result;

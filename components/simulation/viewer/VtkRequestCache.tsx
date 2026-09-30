@@ -30,12 +30,10 @@ import {
   type VtkResultDataSource,
 } from './vtkResultDataSource';
 import {
-  DEFAULT_VTK_CACHE_COMPRESSION_MODE,
   DEFAULT_VTK_CACHE_RETENTION_POLICY,
   VTK_CACHE_BROWSER_BYTE_BUDGET,
   VTK_CACHE_BROWSER_CLEANUP_TARGET_BYTES,
   type VtkCacheRetentionPolicy,
-  type VtkCacheCompressionMode,
 } from './vtkCachePreferences';
 import {
   VtkIndexedDbCache,
@@ -214,7 +212,6 @@ export class VtkRequestCache {
     cleanupTargetBytes = VTK_SHARED_CONTENT_CACHE_CLEANUP_TARGET_BYTES,
     dataSource: VtkResultDataSource = apiVtkResultDataSource,
     persistentMaxContentBytes = VTK_INDEXED_DB_DEFAULT_BUDGET_BYTES,
-    persistentCompressionMode: VtkCacheCompressionMode = DEFAULT_VTK_CACHE_COMPRESSION_MODE,
   ) {
     this.maxContentBytes = Math.max(1, Math.trunc(maxContentBytes));
     this.cleanupTargetBytes = Math.min(
@@ -223,7 +220,7 @@ export class VtkRequestCache {
     );
     this.dataSource = dataSource;
     this.persistentContentCache = dataSource === apiVtkResultDataSource
-      ? new VtkIndexedDbCache(persistentMaxContentBytes, persistentCompressionMode)
+      ? new VtkIndexedDbCache(persistentMaxContentBytes)
       : null;
     this.statsSnapshot = this.createStatsSnapshot();
     this.persistentContentCache?.subscribe(() => this.emitStats());
@@ -366,6 +363,8 @@ export class VtkRequestCache {
         );
         const catalog: ResultFieldTimestepCatalog = {
           ...metadata,
+          // A forced files traversal is authoritative even if the count snapshot lags.
+          total_timesteps: options.forceLabelRefresh === true ? timesteps.length : metadata.total_timesteps,
           timesteps,
           fileFingerprints: fileFingerprints ?? previousCatalog?.fileFingerprints,
         };
@@ -581,10 +580,6 @@ export class VtkRequestCache {
 
   setPersistentMaxContentBytes(maxContentBytes: number) {
     this.persistentContentCache?.setMaxByteSize(maxContentBytes);
-  }
-
-  setPersistentCompressionMode(compressionMode: VtkCacheCompressionMode) {
-    this.persistentContentCache?.setCompressionMode(compressionMode);
   }
 
   promoteContent(
@@ -933,7 +928,6 @@ export function VtkRequestCacheProvider({
   maxContentBytes = VTK_SHARED_CONTENT_CACHE_MAX_BYTES,
   cleanupTargetBytes = VTK_SHARED_CONTENT_CACHE_CLEANUP_TARGET_BYTES,
   persistentMaxContentBytes = VTK_INDEXED_DB_DEFAULT_BUDGET_BYTES,
-  persistentCompressionMode = DEFAULT_VTK_CACHE_COMPRESSION_MODE,
   cacheScopeKey = null,
   cacheRetentionPolicy = DEFAULT_VTK_CACHE_RETENTION_POLICY,
   dataSource = apiVtkResultDataSource,
@@ -942,7 +936,6 @@ export function VtkRequestCacheProvider({
   maxContentBytes?: number;
   cleanupTargetBytes?: number;
   persistentMaxContentBytes?: number;
-  persistentCompressionMode?: VtkCacheCompressionMode;
   cacheScopeKey?: string | null;
   cacheRetentionPolicy?: VtkCacheRetentionPolicy;
   dataSource?: VtkResultDataSource;
@@ -960,7 +953,6 @@ export function VtkRequestCacheProvider({
         cleanupTargetBytes,
         dataSource,
         persistentMaxContentBytes,
-        persistentCompressionMode,
       ),
       dataSource,
     };
@@ -977,10 +969,6 @@ export function VtkRequestCacheProvider({
   useEffect(() => {
     cacheRef.current?.cache.setPersistentMaxContentBytes(persistentMaxContentBytes);
   }, [persistentMaxContentBytes]);
-
-  useEffect(() => {
-    cacheRef.current?.cache.setPersistentCompressionMode(persistentCompressionMode);
-  }, [persistentCompressionMode]);
 
   useLayoutEffect(() => {
     if (cacheScopeKey === null) return;
