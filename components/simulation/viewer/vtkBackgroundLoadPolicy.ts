@@ -34,7 +34,9 @@ export const vtkBackgroundLoadPolicy = {
   },
   canStart(resultId: string, field: string, timestep: number): boolean {
     const state = fieldState(resultId, field);
-    return !authorizationBlocked && !state.paused && !state.entries.has(timestep);
+    const attempt = state.entries.get(timestep);
+    return !authorizationBlocked && !state.paused
+      && (attempt === undefined || attempt === 'cancelled');
   },
   start(resultId: string, field: string, timestep: number): boolean {
     if (!this.canStart(resultId, field, timestep)) return false;

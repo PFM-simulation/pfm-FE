@@ -820,7 +820,7 @@ Result HTTP API와 browser vtk.js를 사용한다. 전체 upstream field/status/
 - 선택 label의 `GET .../timesteps/{timestep}/content` manifest를 읽고, 정확히 64자
   lowercase SHA-256인 `content_version`, 64 KiB 이상 `chunk_size_bytes`, 최대 16,384개
   `files`를 검증한 뒤 같은 version으로 1-based chunk를 요청한다. Chunk의 content type, byte range,
-  content version, 번호와 총 개수를 검증한 뒤 root PVTR과 VTR piece를 browser에서 복원한다. Chunk worker는 한 snapshot당 동시 HTTP 요청을 최대 2개로 제한하고 번호 순서의 byte range로만 stream을 확정한다.
+  content version, 번호와 총 개수를 검증한 뒤 root PVTR과 VTR piece를 browser에서 복원한다. Chunk worker는 한 snapshot당 동시 HTTP 요청을 최대 8개로 제한하고 번호 순서의 byte range로만 stream을 확정한다.
 - owning Job이 `submitted|pending|running`이면
   `/results/{resultId}/events/ws?channels=outputs&fields={fieldName}`를 구독한다. 최초 HTTP metadata
   hydration 뒤 `snapshot|updated` 신호가 올 때만 field/file/timestep HTTP adapter를 fresh read한다.

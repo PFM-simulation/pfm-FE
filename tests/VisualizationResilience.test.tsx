@@ -9,6 +9,41 @@ import { withVisualizationContentRetry } from '@/lib/api/visualizationContentRet
 vi.mock('@/lib/apiClient', async original => ({ ...await original<typeof import('@/lib/apiClient')>(), apiRequest: vi.fn(), authFetch: vi.fn() }));
 const request = vi.mocked(apiRequest);
 const flush = async () => { for (let index = 0; index < 12; index++) await Promise.resolve(); };
+it.each([1, 3, 100])('loads %s chunks with at most eight concurrent requests and ordered assembly', async totalChunks => {
+  const fetch = vi.mocked(authFetch);
+  fetch.mockReset();
+  const pendingChunks = new Map<number, () => void>();
+  let peak = 0;
+  const version = 'a'.repeat(64);
+  fetch.mockImplementation(path => new Promise<Response>(resolve => {
+    const number = Number(String(path).split('/').pop());
+    pendingChunks.set(number, () => {
+      pendingChunks.delete(number);
+      resolve(new Response(String.fromCharCode(65 + (number - 1) % 26), { headers: {
+        'Content-Type': 'application/octet-stream', 'X-Content-Version': version,
+        'X-Chunk-Number': String(number), 'X-Total-Chunks': String(totalChunks),
+        'Content-Range': `bytes ${number - 1}-${number - 1}/${totalChunks}`,
+      } }));
+    });
+    peak = Math.max(peak, pendingChunks.size);
+  }));
+  const pending = loadChunkedVisualizationContent({
+    loadManifest: async () => ({ contentVersion: version, totalSizeBytes: totalChunks,
+      totalChunks, chunkSizeBytes: 65536, files: [{ fileRole: 'pvtr' as const,
+        filename: 'root.pvtr', offsetBytes: 0, sizeBytes: totalChunks,
+        contentEncoding: 'utf-8' as const, mediaType: 'application/xml' as const }] }),
+    buildChunkPath: (_, number) => `/chunk/${number}`,
+  });
+  await vi.waitFor(() => expect(pendingChunks.size).toBe(Math.min(8, totalChunks)));
+  for (let completed = 0; completed < totalChunks; completed++) {
+    await vi.waitFor(() => expect(pendingChunks.size).toBeGreaterThan(0));
+    // Complete newest first: reconstruction must not depend on response order.
+    pendingChunks.get(Math.max(...pendingChunks.keys()))!();
+  }
+  expect((await pending).rootFile.content).toBe(Array.from({ length: totalChunks }, (_, i) => String.fromCharCode(65 + i % 26)).join(''));
+  expect(peak).toBe(Math.min(8, totalChunks));
+  expect(fetch).toHaveBeenCalledTimes(totalChunks);
+});
 beforeEach(() => { notifyAuthSessionChanged(); request.mockReset(); });
 afterEach(() => { notifyAuthSessionChanged(); vi.useRealTimers(); vi.restoreAllMocks(); });
 

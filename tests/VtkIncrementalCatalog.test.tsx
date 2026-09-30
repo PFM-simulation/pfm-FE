@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { VtkRequestCache, VtkRequestCacheProvider } from '@/components/simulation/viewer/VtkRequestCache';
+import * as cacheModule from '@/components/simulation/viewer/VtkRequestCache';
 import { useVtkTimestepCache } from '@/components/simulation/viewer/useVtkTimestepCache';
 import { notifyAuthSessionChanged } from '@/lib/authSessionEvents';
 import type { VtkResultDataSource } from '@/components/simulation/viewer/vtkResultDataSource';
@@ -105,14 +106,47 @@ it('does not apply an old discovery page after result selection changes', async 
   expect(vi.mocked(source.getContent).mock.calls.every(call => call[0] === 'new')).toBe(true);
 });
 
-it('loads at most four automatic neighbors from a 1000-step catalog and does not repeat failures on render', async () => {
+it('warms the entire 1000-step catalog without repeating cached work on render', async () => {
   vi.spyOn(VtkRequestCache.prototype, 'canPersistMoreContent').mockReturnValue(true);
+  const useStats = cacheModule.useVtkRequestCacheStats;
+  vi.spyOn(cacheModule, 'useVtkRequestCacheStats').mockImplementation(cache => ({
+    ...useStats(cache), persistentReady: true, persistentAvailable: true,
+  }));
   const { source, wrapper } = fixture(Array.from({ length: 1000 }, (_, index) => index * 160));
   const hook = renderHook(() => useVtkTimestepCache({ resultId: 'r', fieldName: 'SI' }), { wrapper });
-  await waitFor(() => expect(source.getContent).toHaveBeenCalledTimes(5));
+  await waitFor(() => expect(source.getContent).toHaveBeenCalledTimes(1000));
   await waitFor(() => expect(hook.result.current.loadingTimesteps).toEqual([]));
   for (let i = 0; i < 100; i++) hook.rerender();
-  expect(vi.mocked(source.getContent).mock.calls.map(call => call[2]).sort((a, b) => a - b)).toEqual([0, 160, 320, 480, 640]);
+  expect(vi.mocked(source.getContent).mock.calls.map(call => call[2])).toEqual(Array.from({ length: 1000 }, (_, i) => i * 160));
+});
+
+it.each([
+  ['previous-first', [480, 320, 160, 0, 640, 800, 960]],
+  ['next-first', [480, 640, 800, 960, 320, 160, 0]],
+  ['alternating', [480, 320, 640, 160, 800, 0, 960]],
+] as const)('warms every step in %s order', async (cacheStrategy, expected) => {
+  vi.spyOn(VtkRequestCache.prototype, 'canPersistMoreContent').mockReturnValue(true);
+  const useStats = cacheModule.useVtkRequestCacheStats;
+  vi.spyOn(cacheModule, 'useVtkRequestCacheStats').mockImplementation(cache => ({
+    ...useStats(cache), persistentReady: true, persistentAvailable: true,
+  }));
+  const { source, wrapper } = fixture([0, 160, 320, 480, 640, 800, 960]);
+  renderHook(() => useVtkTimestepCache({ resultId: 'r', fieldName: 'SI', initialTimestep: 480, cacheStrategy }), { wrapper });
+  await waitFor(() => expect(source.getContent).toHaveBeenCalledTimes(7));
+  expect(vi.mocked(source.getContent).mock.calls.map(call => call[2])).toEqual(expected);
+});
+
+it('stops whole-catalog warming when persistent capacity is exhausted', async () => {
+  const { source, wrapper } = fixture(Array.from({ length: 20 }, (_, i) => i * 160));
+  vi.spyOn(VtkRequestCache.prototype, 'canPersistMoreContent').mockImplementation(() => vi.mocked(source.getContent).mock.calls.length < 6);
+  const useStats = cacheModule.useVtkRequestCacheStats;
+  vi.spyOn(cacheModule, 'useVtkRequestCacheStats').mockImplementation(cache => ({
+    ...useStats(cache), persistentReady: true, persistentAvailable: true,
+  }));
+  const hook = renderHook(() => useVtkTimestepCache({ resultId: 'r', fieldName: 'SI' }), { wrapper });
+  await waitFor(() => expect(source.getContent).toHaveBeenCalledTimes(6));
+  for (let i = 0; i < 10; i++) hook.rerender();
+  expect(source.getContent).toHaveBeenCalledTimes(6);
 });
 
 it('keeps the complete catalog during partial refresh, then invalidates changed content only', async () => {
