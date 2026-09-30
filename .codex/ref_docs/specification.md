@@ -6,14 +6,14 @@ form 공통 댓글은 기존 `/feedback-forms/{formId}/comments`에 유지한다
 
 모든 요청은 Bearer 인증과 form의 allowedRoles 접근 검증을 거친다. 접근 가능한 일반 USER도 타인의 응답에 댓글을 작성할 수 있다. 수정·삭제는 댓글 작성자만 가능하며 관리자·응답 작성자에게 타인 댓글 변경 권한을 주지 않는다. form/응답이 삭제되거나 해당 응답에 활성 컬럼의 활성 셀이 없으면 404다. 댓글 원문은 보존하며, 해당 댓글의 첨부는 공유 참조에서 제외한다. 파일 업로더의 기존 미참조 파일 접근 정책은 유지한다.
 
-댓글 응답은 기존 필드에 `rowId` (`string|null`)를 추가한다. 응답별 댓글은 대상 row UUID이며 공통 댓글은 null이다. 파일 첨부 규칙은 공통 댓글과 동일하다.
+댓글 응답은 대상 `rowId` (`string|null`)와 작성자 표시 이름 `authorUserName`을 제공한다. 응답별 댓글은 대상 row UUID이며 공통 댓글은 null이다. 파일 첨부 규칙은 공통 댓글과 동일하다.
 
 단일 응답 모델 전체 예:
 ```json
-{"commentId":"comment-uuid","formId":"form-uuid","rowId":"row-uuid","authorUserId":"user-uuid","content":"응답에 대한 의견","attachmentIds":[],"createdAt":"2026-09-20T12:00:00+09:00","updatedAt":"2026-09-20T12:00:00+09:00"}
+{"commentId":"comment-uuid","formId":"form-uuid","rowId":"row-uuid","authorUserId":"user-uuid","authorUserName":"홍길동","content":"응답에 대한 의견","attachmentIds":[],"createdAt":"2026-09-20T12:00:00+09:00","updatedAt":"2026-09-20T12:00:00+09:00"}
 ```
 
-`commentId`는 댓글 UUID, `formId`와 `rowId`는 대상, `authorUserId`는 인증된 작성자 UUID, `content`는 본문, `attachmentIds`는 파일 UUID 배열, `createdAt`과 `updatedAt`은 생성·수정 시각이다.
+`commentId`는 댓글 UUID, `formId`와 `rowId`는 대상, `authorUserId`와 `authorUserName`은 인증된 작성자의 UUID와 표시 이름, `content`는 본문, `attachmentIds`는 파일 UUID 배열, `createdAt`과 `updatedAt`은 생성·수정 시각이다.
 
 공통 오류: 401 `UNAUTHORIZED`(인증 실패), 403 `FORBIDDEN`(타인 댓글 변경), 404 `NOT_FOUND`(접근 권한 없음, 없는/삭제된/다른 범위의 form·응답·댓글), 400 `INVALID_ATTACHMENT_IDS` 또는 `INVALID_ATTACHMENT`(첨부 형식·소유권·소속 오류), 422(본문·쿼리 제약 오류), 503 `FEEDBACK_MIGRATION_UNAVAILABLE`(구 스키마 보강 실패, 다음 요청에서 재시도).
 
@@ -25,7 +25,7 @@ Request Path: `formId`, `rowId` (string, 필수). Query: `page` (integer, 선택
 
 Response 200:
 ```json
-{"items":[{"commentId":"comment-uuid","formId":"form-uuid","rowId":"row-uuid","authorUserId":"user-uuid","content":"응답에 대한 의견","attachmentIds":[],"createdAt":"2026-09-20T12:00:00+09:00","updatedAt":"2026-09-20T12:00:00+09:00"}],"page":1,"size":20,"total":1}
+{"items":[{"commentId":"comment-uuid","formId":"form-uuid","rowId":"row-uuid","authorUserId":"user-uuid","authorUserName":"홍길동","content":"응답에 대한 의견","attachmentIds":[],"createdAt":"2026-09-20T12:00:00+09:00","updatedAt":"2026-09-20T12:00:00+09:00"}],"page":1,"size":20,"total":1}
 ```
 
 `items`는 단일 댓글 모델 배열, `page`와 `size`는 요청 페이지, `total`은 해당 응답의 활성 댓글 수다. 상태: 200 성공, 401·404·422·503은 공통 오류 조건을 따른다.
@@ -3385,7 +3385,7 @@ Response Fields:
 - 제출 timeout은 60초이며 원격 resource 중복을 막기 위해 자동 재시도하지 않는다. 업스트림 성공 응답은 `status="accepted"`, 8자리 영숫자 `simulation_id`, 요청과 같은 `user_uuid`/`simulation_name`, non-empty `message`, nullable `app_directory` 계약을 모두 검증한다.
 - Lab 공통 헤더는 API key 인증을 포함하고 현재 API 요청 ID가 `[A-Za-z0-9._:-]{1,128}`이면 `X-Request-ID`로 전달한다. 부적합한 요청 ID는 전달하지 않으며 credential과 runtime literal은 로그에 기록하지 않는다.
 - 실행 취소는 Gateway 모드에서 `lab_server_api_docs.md` 기준 경로인 `POST /api/v1/users/{userUuid}/simulations/{labJobId}/stop` 을 사용한다.
-- 상태 상세 GET은 30초, 중지 POST는 60초 timeout을 사용한다. 상태 응답의 identity/lifecycle/progress/MPI shape와 중지 응답의 exact root, non-empty `message`, terminal `stopped_at`, `stop_result`의 app/runtime 식별자·노드 PID 배열·오류 배열·status 조합이 맞는 경우에만 로컬 상태를 변경한다.
+- 상태 상세 GET은 30초, 중지 POST는 60초 timeout을 사용한다. 상태 응답의 identity/lifecycle/progress/MPI shape와 중지 응답의 exact root, non-empty root `message`, terminal `stopped_at`, `stop_result`의 app/runtime 식별자·노드 PID 배열·오류 배열·status 조합이 맞는 경우에만 로컬 상태를 변경한다. `stop_result.nodes[].message`는 필수 문자열이지만 Lab의 정상 응답에서 빈 문자열일 수 있다.
 - API 서버는 외부 호출 전에 새 UUID를 생성하고, 그 값을 public `jobId`와 Lab 제출 이름 suffix에 함께 사용한다. Lab `simulation_name`은 정규화한 시뮬레이션 제목과 UUID 앞 8자리로 결정되며, 동일 로컬 attempt의 제출 snapshot 안에서 바뀌지 않는다.
 - `MysqlSimulationJobRepository.save_if_parameter_snapshot_matches()`는 부모 `simulations` 행을 `FOR UPDATE`로 잠근 트랜잭션에서 현재 내부 `parameters_json`과 제출 준비 시 읽은 내부 기대 snapshot의 exact 일치, `SUBMITTED` attempt INSERT를 함께 수행한다. 자동 모드에서는 같은 부모의 동일 제목 존재 여부도 잠금 안에서 확인하며 기존 Job 상태는 제출 제한에 사용하지 않는다. 내부 parameter precondition에는 optional migration fingerprint와 generation status map이 유지되지만, job의 공개 `parameterSnapshot`/`finalParameterSnapshot`을 만들 때는 둘 다 제거한다. 따라서 동시에 들어온 제출 요청은 부모 잠금으로 직렬화된 뒤 snapshot이 같으면 각각 외부 호출 단계로 진행하며, 동시 수동 PUT이 먼저 저장됐으면 과거 snapshot 제출은 `409`로 중단한다.
 - 외부 호출 전 attempt에는 `labJobId=null`, 제출할 정확한 payload와 입력 snapshot, `latestProgressData.submissionState="awaiting_upstream_response"`를 저장한다. 이 `submitted` 행은 해당 요청 재조정 상태를 보존하지만 별도 Job 제출을 막지 않는다.
@@ -4272,6 +4272,7 @@ Response Fields:
 - 종료 완료 취소가 성공하면 lab 결과 메타데이터를 1회 동기화한다. 취소는 사용자 적극 행동이라 폴링 경로가 아니므로 호출당 1회 sync 비용은 허용한다. 부분 결과(부분 timestep 출력, 로그, BASIC.DAT 등)가 lab 에 이미 존재하는 경우를 정확히 감지하기 위함이다.
 - 취소 완료 뒤 부분 결과는 best-effort로 동기화한다. 부모 시뮬레이션 상태는 결과 레코드가 아니라 전체 자식 Job 중 `running` 존재 여부와 `isExecutable`로 재계산한다. 결과 동기화가 실패해도 부모 aggregate 상태 동기화는 수행한다.
 - Lab Server 가 `202 stop_pending` 또는 `state=stopping` 계열 응답을 반환하면 로컬 실행 작업은 `RUNNING` 으로 유지하고 `latestProgressData` 에 upstream 응답을 저장하며 `JOB_CANCEL_REQUESTED` 이벤트를 기록한다. 이 응답도 같은 wrapper/raw 사용자·작업 identity와 `status=stop_pending`, `state=stopping`, `stop_result.status=stop_pending` 조합을 모두 만족해야 한다. 이 경우 `cancelledAt` 은 `null` 이고 결과 동기화와 부모 시뮬레이션 terminal 상태 후처리는 실행하지 않는다.
+- `stop_result.nodes[].message`는 필수 문자열이지만 빈 문자열도 유효하다. 빈 노드 메시지만으로 정상 `cancelled` 또는 `stop_pending` 응답을 `502 UPSTREAM_LAB_ERROR`로 변환하지 않는다.
 - 식별자나 상태 조합이 맞지 않는 성공 응답은 다른 작업의 결과로 간주할 수 있으므로 로컬 상태를 바꾸지 않고 `502 UPSTREAM_LAB_ERROR`로 처리한다.
 - 업스트림 취소가 실패하면 `502 UPSTREAM_LAB_ERROR` 와 함께 운영용 진단 정보가 `details` 에 포함된다. 랩서버 `409` 등 오류 본문의 root 또는 `detail` 객체에 terminal `current_status`/`state`/`status`가 있어도, 같은 객체의 `user_uuid`/`userUuid`와 `simulation_id`/`simulationId`가 현재 작업 소유자와 `labJobId`에 모두 정확히 일치할 때만 예외 반환 전에 로컬 terminal 상태로 재조정한다. 식별자가 없거나 하나라도 다르면 generic terminal 문구를 신뢰하지 않고 로컬 상태를 그대로 둔다.
 
@@ -4490,13 +4491,13 @@ snapshotId만 지정하면 해당 목록과 같은 시점의 전체 파일을 �
 | 502 | INTEGRATED_DATA_UPSTREAM_ERROR | 랩서버 CSV 조회에 실패했습니다. Lab 인증·응답 계약 오류, details.retryable=false |
 | 503 | INTEGRATED_DATA_UPSTREAM_UNAVAILABLE | 랩서버 CSV 조회에 실패했습니다. timeout·일시 장애·준비/저장 예산 부족, details.retryable=true |
 
-Lab 도메인 오류의 `details`에서 제공된 `limit_kind`, `max_bytes`, `max_count`만 검증 후 공개 `limitKind` string, `maxBytes` integer, `maxCount` integer로 옮긴다. 없는 값은 생략하며 내부 경로·원문 메시지·token은 전달하지 않는다. 잘못된 status/code·retryable 조합과 미정의 machine code는 upstream 계약 오류로 처리한다. 오류 본문은 최대 16 KiB만 읽는다.
+Lab 도메인 오류의 `details`에서 제공된 `limit_kind`, `max_bytes`, `max_count`만 검증 후 공개 `limitKind` string, `maxBytes` integer, `maxCount` integer로 옮긴다. 없는 값은 생략하며 내부 경로·원문 메시지·token은 전달하지 않는다. Lab `403`의 `code=FORBIDDEN`은 접두사가 없으며 required `detail`, `retryable=false`, `details`를 검증한 뒤 공개 `403 FORBIDDEN`으로 보존한다. 잘못된 status/code·retryable 조합과 미정의 machine code는 upstream 계약 오류로 처리한다. 오류 본문은 최대 16 KiB만 읽는다.
 
 ### 최신 조회의 snapshot 개수 제한
 
-snapshotId 없는 요청은 매번 최신 완성 CSV를 요청한다. PFM은 기존 snapshot을 최신으로 간주해 자동 재사용하지 않는다. 2026-09-12 기록의 Lab 정책에서는 완료된 저장본의 재사용을 보장하지 않고 Job당 2개·사용자당 4개·전체 16개 snapshot을 제한했다. 이런 정책에서는 반복 최신 조회가 `503 INTEGRATED_DATA_UPSTREAM_UNAVAILABLE`와 `details.limitKind=job_snapshots`, `maxCount=2`로 거절될 수 있다. `limit=1000`의 페이지 크기 검증 오류와 구분한다. 실제 서버의 현재 보관 정책은 별도 확인 대상이다.
+snapshotId 없는 요청은 매번 최신 완성 CSV를 요청한다. PFM은 기존 snapshot을 최신으로 간주해 자동 재사용하지 않는다. 2026-09-22 확인한 개정 Lab 명세에서는 원본 FD·경로 identity와 source version을 확인한 뒤 같은 Job·같은 버전의 유효 snapshot 및 진행 중 생성을 Lab이 공유한다. Raw snapshot의 index를 나중에 추가해도 bytes·token·고정 600초 TTL은 바뀌지 않는다. 원본 변경 시 새 snapshot을 발행하며 기존 유효 token을 quota 확보 목적으로 무효화하지 않는다.
 
-같은 시점의 데이터를 계속 조회할 때는 받은 snapshotId를 명시할 수 있다. 매번 최신 데이터를 받아야 하는 사용처는 이전 ID 재사용으로 대신하지 않으며 Lab의 생성·보관 정책 수정이 필요하다. 현재 장애 원인·최신성 유지 조건·Lab 수용 검증은 [최신 snapshot 정책 수정 요구서](../architecture/integrated_data_range_implementation.md)에 정리했다.
+같은 시점의 데이터를 계속 조회할 때는 받은 snapshotId를 명시한다. 개정 명세의 초기 보관 상한은 Job당 128개·사용자당 512개·전체 2048개, 저장 예산 4 GiB다. 이 값은 Lab 환경 설정이며 API 서버가 보장하거나 강제하는 값은 아니다. 포화 시 `503 INTEGRATED_DATA_UPSTREAM_UNAVAILABLE`와 허용된 제한 상세를 전달한다. 과거 2/4/16개 정책의 관측 기록과 수정 요구는 [재구현 기록](../architecture/integrated_data_range_implementation.md)에 남긴다. 현재 배포 서버의 적용값은 별도 운영 확인 대상이다.
 
 ### 클라이언트 오류 처리와 재조회
 
@@ -4797,7 +4798,7 @@ Request Path:
 - `simulationId` (`string`, required): 시뮬레이션 UUID
 
 Request Query:
-- 없음
+- `sync` (boolean, optional, 기본 true): false이면 DB에 저장된 결과만 조회한다. Lab 호출·DB 쓰기·background 동기화를 수행하지 않는다.
 
 Request Body:
 - 없음
@@ -4824,13 +4825,14 @@ Response Fields:
 - `items[].createdAt`: 결과 생성 시각
 
 현재 구현 규칙:
-- 응답 전에 시뮬레이션에 연결된 모든 `labJobId` 기준으로 랩서버 상태, 출력 요약, 출력 필드만 읽어 `simulation_results` 를 갱신한다. Lab Gateway의 `502`, `503`, `504`, `530`, 그 밖의 재시도 가능한 HTTP 5xx 또는 HTTP 응답 없는 재시도 가능한 `timeout`, `dns_resolution_failed`, `connection_refused`, `connection_reset`은 기존 `simulation_results` 캐시를 유지하고 현재 동기화만 건너뛴다. 연결 억제 중 같은 오류가 재발생해도 동일하다.
-- 기존 결과가 없으면 새 결과 row를 만들지 않고 저장된 목록(없으면 `items: []`)을 반환한다. 통신 실패로 Job 종료·실패 상태를 새로 기록하지 않는다. 명시적 재조정의 오류 전달은 유지하며, 취소 Job의 주기적 결과 확인은 같은 일시 오류를 보류한다. 인증·검증·응답 계약 오류를 이 정책으로 일괄 흡수하지 않는다.
+- `sync=false`의 빈 목록/상세 404는 저장 Result 부재이며 Lab 출력 부재·삭제 증거가 아니다. 최신 상태는 선택 Job의 `POST /api/v1/jobs/{jobId}/result-synchronizations`로 갱신한다. 기존 성공 snapshot을 저장 조회만으로 삭제하지 않는다.
+- `sync=true`이면 응답 전에 시뮬레이션에 연결된 모든 `labJobId` 기준으로 랩서버 상태, 출력 요약, 출력 필드만 읽어 `simulation_results` 를 갱신한다. Lab Gateway 가 `502`, `503`, `504`, `530` 같은 일시 장애를 반환하면 기존 `simulation_results` 캐시를 유지하고 현재 동기화만 건너뛸 수 있다.
 - 랩서버 작업이 아직 종료되지 않았더라도 출력 파일이나 로그/BASIC 아티팩트가 발견되면 결과 레코드를 먼저 생성할 수 있다.
 - 전체 출력 파일 카탈로그는 결과 목록 조회에서 동기화하지 않는다.
 - 응답 정렬은 `createdAt DESC` 이다.
 
 Status Code:
+- `422`: sync query 형식 오류
 - `200`: 조회 성공
 - `401`: 인증 실패
 - `403`: 접근 권한 없음
@@ -4852,7 +4854,7 @@ Request Path:
 - `resultId` (`string`, required): 결과 UUID
 
 Request Query:
-- 없음
+- `sync` (boolean, optional, 기본 true): false이면 DB에 저장된 결과만 조회한다. Lab 호출·DB 쓰기·background 동기화를 수행하지 않는다.
 
 Request Body:
 - 없음
@@ -4920,7 +4922,7 @@ Response Fields:
 - `summary.currentTemperature`: 실행 중 현재 온도, 없으면 `null`.
 - `summary.solidFraction`: 실행 중 고상 비율, 없으면 `null`.
 - `summary.walltime`: 실행이 사용한 누적 wallclock 초, 없으면 `null`.
-- `summary.logExcerpt`: 조회 시점의 현재 `simulation.log` section snapshot(최대 512 KiB 원본 분할), 없으면 `null`.
+- `summary.logExcerpt`: 조회 시점의 현재 `simulation.log` section snapshot(최대 512 KiB 원본 분할), 없으면 `null`. `/log/sections`의 `total_sections=0`이면 section GET을 생략하고 미생성 상태로 처리한다.
 - `summary.logTotalLines`: 위 현재 section의 라인 수, 없으면 `null`.
 - `summary.basicExcerpt`: BASIC.DAT tail 텍스트, 없으면 `null`.
 - `summary.basicTotalLines`: Lab이 bounded tail window 안에서 확인한 BASIC.DAT 전체 라인 수. 파일이 Lab tail window보다 크거나 값이 없으면 `null`이며, 기존 nullable 프론트 필드 계약은 유지한다.
@@ -4935,7 +4937,8 @@ Response Fields:
 - `summary.fieldSummaries[].catalogStatus`: 필드별 카탈로그 상태. 결과 상세 응답에서는 항상 `not_loaded` 이며, 사용자가 필드 목록 또는 필드 파일 목록 엔드포인트를 호출하면 `live` 로 갱신된 응답을 받는다.
 
 현재 구현 규칙:
-- 응답 전에 대상 결과에 연결된 `labJobId` 기준으로 랩서버 상태, 출력 요약, 출력 필드, 로그/BASIC 요약만 다시 읽어 `simulation_results` 를 갱신한다. Lab Gateway의 일시 HTTP 장애 또는 HTTP 응답 없는 재시도 가능한 timeout·DNS 실패·연결 거부·연결 초기화에서는 기존 결과 캐시를 보존하고 캐시 기준 상세를 반환할 수 있다. 로컬 결과가 없는 요청의 기존 NOT_FOUND 계약은 유지한다.
+- `sync=false`의 빈 목록/상세 404는 저장 Result 부재이며 Lab 출력 부재·삭제 증거가 아니다. 최신 상태는 선택 Job의 `POST /api/v1/jobs/{jobId}/result-synchronizations`로 갱신한다. 기존 성공 snapshot을 저장 조회만으로 삭제하지 않는다.
+- `sync=true`이면 응답 전에 대상 결과에 연결된 `labJobId` 기준으로 랩서버 상태, 출력 요약, 출력 필드, 로그/BASIC 요약만 다시 읽어 `simulation_results` 를 갱신한다. Lab Gateway 가 일시 장애를 반환하면 기존 결과 캐시를 보존하고 캐시 기준 상세를 반환할 수 있다.
 - 최신 랩서버 outputs 요약은 `field_offset/field_limit` page마다 top-level `fields` object, 전체 `total_fields`, deprecated 고정값 `total_size_bytes=0`을 가져야 한다. API 서버는 모든 page의 정렬·중복·일관성을 검증해 합치고 field별 `size_bytes` 합으로 기존 내부 전체 크기를 복원한다. 각 `fields.{fieldName}`은 `timesteps`, `first_timestep`, `last_timestep`, `vtr_files`, `pvtr_files`, `size_bytes`의 non-negative integer 통계를 가진다.
 - 기본 상세 조회는 `/outputs/{field}` 를 호출하지 않으며 전체 output 파일 카탈로그를 동기화하지 않는다.
 - `files` 배열에는 전체 output 파일 목록을 포함하지 않는다. output 파일 목록은 `GET /api/v1/results/{resultId}/fields/{fieldName}/files` 에서 lazy 조회한다.
@@ -4943,6 +4946,7 @@ Response Fields:
 - 로컬 DB에 이미 캐시된 output 파일이 있으면 `summary.fieldSummaries` 에 캐시된 개수와 first/last timestep 만 집계해서 포함한다.
 
 Status Code:
+- `422`: sync query 형식 오류
 - `200`: 조회 성공
 - `401`: 인증 실패
 - `403`: 접근 권한 없음
@@ -5000,13 +5004,13 @@ Response Fields:
 - `items[].lastTimestep`: 해당 필드의 마지막 타임스텝, 파일이 없으면 `null`
 - `items[].totalSizeBytes`: 해당 필드 파일 크기 합계, 정보가 없으면 `null`
 - `items[].catalogStatus`: 필드별 카탈로그 상태. 파일이 있으면 `live`, lab 응답이 비면 `not_loaded`.
-- `totalFiles`: 최신 랩서버 출력 요약의 각 `fields.*.vtr_files + fields.*.pvtr_files` 합계
-- `totalSizeBytes`: 랩서버 출력 요약의 전체 파일 크기
+- `totalFiles`: 마지막 동기화된 랩서버 출력 요약의 각 `fields.*.vtr_files + fields.*.pvtr_files` 합계. 캐시 metadata이며 field 접근 허용 근거가 아니다.
+- `totalSizeBytes`: 마지막 동기화된 랩서버 출력 요약의 전체 파일 크기. 필드별 live 집계보다 오래될 수 있다.
 - `catalogStatus`: 응답 전체의 카탈로그 노출 모드. 현재 항상 `live` 이며, 본 엔드포인트는 출력 필드별 파일 목록을 lab 서버에서 라이브로 가져와 집계한다는 의미다. 결과 파일 메타데이터는 DB 에 보관되지 않는다.
 
 현재 구현 규칙:
-- 출력 필드별 집계(파일 수, 첫/마지막 타임스텝, 총 크기) 는 매 호출마다 lab 서버에서 라이브로 합산한다. 비용이 큰 작업이므로 호출자는 결과 화면 진입 시 1 회만 호출하는 것을 권장한다. Lab Gateway 일시 장애 시 필드별 라이브 파일 목록은 빈 목록으로 대체될 수 있다.
-- 결과 상태/요약/필드 목록 동기화는 simulation_results 테이블에 저장한다(완료/실패 분류 목적).
+- 출력 필드별 집계(파일 수, 첫/마지막 타임스텝, 총 크기) 는 매 호출마다 lab 서버에서 라이브로 합산한다. 비용이 큰 작업이므로 호출자는 결과 화면 진입 시 1 회만 호출하는 것을 권장한다. Lab Gateway 일시 장애는 기존 오류 계약으로 전달하며 빈 목록으로 대체하지 않는다.
+- 이 조회는 결과 상태/로그 동기화를 선행하지 않는다. 소유권·Job 연결 확인 후 Lab fields/files를 조회하며 FAILED 상태와 빈/오래된 summary.fields로 차단하지 않는다. Job/Result 실패 상태와 오류 메시지는 변경하지 않는다.
 - output 파일 메타데이터는 DB 에 저장하지 않는다.
 
 Status Code:
@@ -5014,7 +5018,7 @@ Status Code:
 - `401`: 인증 실패
 - `403`: 접근 권한 없음
 - `404`: 결과 없음
-- `502`: 랩서버 결과 동기화 실패. 단, 일시 업스트림 장애는 기존 결과 캐시가 있으면 캐시 응답으로 흡수될 수 있다.
+- `502`: 랩서버 출력 조회 실패. 일시 장애를 200 빈 catalog로 바꾸지 않는다.
 
 Error:
 - `UNAUTHORIZED`: 인증 실패
@@ -5087,6 +5091,7 @@ Response Fields:
 - Lab에서 제거된 `filename`과 `filepath`를 요구하지 않고, 공개 `name` 및 `fileId`에 넣을 이름은 `(field,timestep)`으로 결정적으로 합성한다. 결과 파일 메타데이터는 DB에 저장하지 않는다.
 - 호환성을 위해 `refresh` 쿼리 파라미터는 유지되지만, 캐시가 없으므로 `true`/`false` 어떤 값이든 동작 차이는 없다.
 - `size` 는 최대 `100` 으로 제한한다.
+- 상태/로그 재동기화와 DB summary.fields 검증을 선행하지 않는다. 실제 Lab 파일 목록의 label만 노출하며 중간 공백을 연속 timestep으로 채우지 않는다. 빈 파일 응답은 live fields로 field 부재(404)와 일치 항목 없음(200)을 구분한다.
 
 Status Code:
 - `200`: 조회 성공
@@ -5094,7 +5099,7 @@ Status Code:
 - `401`: 인증 실패
 - `403`: 접근 권한 없음
 - `404`: 결과 없음 또는 출력 필드 없음
-- `502`: 랩서버 결과 동기화 실패. 단, 일시 업스트림 장애는 기존 결과 캐시가 있으면 캐시 응답으로 흡수될 수 있다.
+- `502`: 랩서버 출력 조회 실패. 일시 장애를 200 빈 catalog로 바꾸지 않는다.
 
 Error:
 - `VALIDATION_ERROR`: `from_timestep` 이 `to_timestep` 보다 큰 경우
@@ -5174,7 +5179,6 @@ Response `200 OK`:
   "field": "FE",
   "timestep": 10000,
   "physical_time": 0.444458924107473,
-  "physical_time_unit": null,
   "content_version": "9c4b2f0000000000000000000000000000000000000000000000000000000000",
   "chunk_size_bytes": 4194304,
   "total_size_bytes": 12288,
@@ -5204,8 +5208,7 @@ Response `200 OK`:
 Response Fields:
 - `field`: 조회한 출력 field 이름
 - `timestep`: 조회한 timestep
-- `physical_time`: `outputs/{field}.pvd` 의 `DataSet timestep` attribute 에서 읽은 실제 물리 경과 시간. PVD 파일 또는 해당 항목이 없으면 `null`
-- `physical_time_unit`: 실행 snapshot의 `VTK_TIME_UNIT`, 없으면 `null`.
+- `physical_time`: `outputs/{field}.pvd` 의 `DataSet timestep` attribute 원본 값. PVD 파일 또는 해당 항목이 없으면 `null`. Lab reader는 초로 환산하지 않으므로 실행의 `VTK_TIME_UNIT=s`일 때만 CSV `Time(s)`와 단위가 같다. 파일명 timestep label과도 구분한다.
 - `content_version`: 정확히 64자리 lowercase SHA-256 파일 snapshot 식별자. 모든 chunk 요청의 `content_version` query에 그대로 사용한다.
 - `chunk_size_bytes`: 랩서버가 정한 청크 최대 크기
 - `total_size_bytes`: root PVTR과 VTR piece를 연결한 논리 바이트 스트림의 전체 크기
@@ -5225,9 +5228,6 @@ Response Fields:
 - Lab 응답을 public DTO로 변환하며 `user_uuid`, `simulation_id`와 미정의 필드는 반환하지 않는다. Lab manifest의 익명 범위에는 root `{field}_{timestep:08d}.pvtr`, piece `{field}_{timestep:08d}_{pieceIndex:04d}.vtr` 이름을 붙여 기존 공개 필드명과 shape를 유지한다.
 - 공개 변환 전에 upstream root의 exact field set과 `user_uuid`, `simulation_id`, `field`, `timestep`이 요청 경로와 정확히 일치하는지 확인한다. finite `physical_time`, 64자리 lowercase SHA-256 `content_version`, 최소 64 KiB chunk, 최대 16,384개 파일, 양수 count, 연속된 파일 offset/size와 `total_files == files.length`도 검증하며 하나라도 다르면 `502 UPSTREAM_REQUEST_ERROR`로 처리한다.
 - 결과 상태/출력 파일 카탈로그 동기화를 수행하지 않고, 접근 권한 검증과 랩서버 요청만 수행한다.
-- 인증·권한 검증 이후 동일 upstream/소유자/Job/결과/field/timestep의 진행 중 manifest 호출만 공유한다. 완료 응답 TTL cache는 없다. 기본 프로세스별 외부 실행 4개, 전체 대기 caller 8개이며 신규 admission 대기는 0초다.
-- manifest 추가 retry는 0회, JSON 응답 상한은 8 MiB다. HTTP 진입 시계 기준 기본 30초 잔여 예산으로 결과를 기다리고 DTO 변환 뒤에도 확인한다. 선행 thread pool·인증·DB 실행을 강제 중단하지 않으므로 endpoint 전체 wall-clock 30초 보장은 아니다.
-- caller 만료 뒤에도 살아 있는 HTTP 작업은 전용 실행 슬롯과 key를 물리 종료까지 유지한다. 원래 Lab 오류가 먼저 도착하면 기존 오류 변환을 유지한다. 524는 호스트 장애 대기 대상으로 추가하며 공개 502 계약은 유지한다.
 
 Status Code:
 - `200`: 조회 성공
@@ -5238,7 +5238,6 @@ Status Code:
 - `409`: manifest 구성 중 Lab 파일 snapshot이 변경됨
 - `422`: path/query 파라미터 형식 오류
 - `502`: 랩서버 연동 실패
-- `503`: 로컬 manifest 실행/caller 용량 초과 또는 대기 예산 만료
 
 Error:
 - `VALIDATION_ERROR`: 랩서버가 요청 형식 오류를 반환한 경우
@@ -5246,17 +5245,6 @@ Error:
 - `FORBIDDEN`: 접근 권한 없음
 - `NOT_FOUND`: 결과, 연결된 랩서버 작업, field, timestep 또는 시각화 파일 없음
 - `UPSTREAM_REQUEST_ERROR`: 처리되지 않은 랩서버 연동 실패
-
-- `MANIFEST_CAPACITY_EXCEEDED` (`503`): 실행 슬롯/전체 caller 한도 초과 또는 서버 종료 중 신규 admission.
-- `MANIFEST_DEADLINE_EXCEEDED` (`503`): 요청의 manifest 대기 예산 만료.
-
-위 두 로컬 오류의 envelope는 다음과 같으며 `details`에 가짜 upstream status를 넣지 않는다.
-
-```json
-{"error":{"code":"MANIFEST_CAPACITY_EXCEEDED","message":"시각화 메타데이터 조회가 혼잡하거나 대기 시간이 초과되었습니다.","details":{}}}
-```
-
-대기 만료는 같은 구조와 메시지에서 `code`만 `MANIFEST_DEADLINE_EXCEEDED`다.
 
 ## GET /api/v1/results/{resultId}/fields/{fieldName}/timesteps/{timestep}/content/{chunkNumber}
 
@@ -5728,7 +5716,7 @@ Response `200 OK`:
 - `fileId` 를 디코딩해 (`INPUT`/`OUTPUT`/`LOG`/`METADATA`, 필드명, 타임스텝, 파일명) 을 복원한다. 디코딩에 실패하면 404 를 반환한다.
 - INPUT 타입은 연결된 `simulation_jobs`의 제출 시점 Lab request snapshot(`input_content` 또는 `input_path`)을 우선 응답한다. 마이그레이션 이전 job처럼 snapshot이 없으면 시뮬레이션 엔터티의 `input_preview_content` 또는 `latest_input_path`를 legacy fallback으로 응답한다. 신규 응답은 `lab-simulation-request.json`이며 실제 solver input 원문이 아니다.
 - OUTPUT 파일은 lab 서버의 download 엔드포인트를 프록시해 응답한다.
-- LOG 파일은 Lab `/log/sections`에서 전체 개수를 조회한 뒤 `/log?section={total_sections-1}`의 최신 section snapshot을 `simulation.log` attachment로 프록시한다. section이 아직 없으면 기존과 같이 Lab의 section not found 응답을 따른다. 과거 전체 section을 재조립한 파일이 아니다.
+- LOG 파일은 Lab `/log/sections`에서 전체 개수를 조회한 뒤 양수일 때만 `/log?section={total_sections-1}`의 최신 section snapshot을 `simulation.log` attachment로 프록시한다. `total_sections=0`이면 section GET 없이 빈 attachment(200)를 반환하며 section ID·cursor를 생성하지 않는다. 개수가 양수인 뒤 실제 조회 사이에 발생한 section 404는 기존 오류 처리 경로를 유지한다. 과거 전체 section을 재조립한 파일이 아니다.
 - BASIC.DAT 는 lab 서버 텍스트 엔드포인트(`/basic`) 를 프록시한다. 정상 응답의 `data`, nullable `total_lines`, boolean `has_more`를 검증하되 다운로드 body와 공개 DTO에는 기존 필드만 유지한다.
 - 결과 파일 메타데이터를 DB 에 보관하지 않으므로 본 엔드포인트는 lab 서버 sync 를 수행하지 않는다.
 
@@ -7308,7 +7296,7 @@ Request:
 Response `200 OK`:
 ```json
 {
-  "items": [{"commentId":"comment-uuid","formId":"form-uuid","authorUserId":"user-uuid","attachmentIds":[],"content":"확인 부탁드립니다.","createdAt":"2026-09-17T12:00:00+09:00","updatedAt":"2026-09-17T12:00:00+09:00"}],
+  "items": [{"commentId":"comment-uuid","formId":"form-uuid","authorUserId":"user-uuid","authorUserName":"홍길동","attachmentIds":[],"content":"확인 부탁드립니다.","createdAt":"2026-09-17T12:00:00+09:00","updatedAt":"2026-09-17T12:00:00+09:00"}],
   "page":1,
   "size":20,
   "total":1
@@ -7341,7 +7329,7 @@ Request:
 
 Response `201 Created`:
 ```json
-{"commentId":"comment-uuid","formId":"form-uuid","authorUserId":"user-uuid","attachmentIds":[],"content":"확인 부탁드립니다.","createdAt":"2026-09-17T12:00:00+09:00","updatedAt":"2026-09-17T12:00:00+09:00"}
+{"commentId":"comment-uuid","formId":"form-uuid","authorUserId":"user-uuid","authorUserName":"홍길동","attachmentIds":[],"content":"확인 부탁드립니다.","createdAt":"2026-09-17T12:00:00+09:00","updatedAt":"2026-09-17T12:00:00+09:00"}
 ```
 응답 필드는 아래 `FeedbackFormComment` 공통 모델을 따른다.
 
@@ -7367,7 +7355,7 @@ Request:
 
 Response `200 OK`:
 ```json
-{"commentId":"comment-uuid","formId":"form-uuid","authorUserId":"user-uuid","attachmentIds":[],"content":"수정한 의견입니다.","createdAt":"2026-09-17T12:00:00+09:00","updatedAt":"2026-09-17T12:05:00+09:00"}
+{"commentId":"comment-uuid","formId":"form-uuid","authorUserId":"user-uuid","authorUserName":"홍길동","attachmentIds":[],"content":"수정한 의견입니다.","createdAt":"2026-09-17T12:00:00+09:00","updatedAt":"2026-09-17T12:05:00+09:00"}
 ```
 응답 필드는 아래 `FeedbackFormComment` 공통 모델을 따른다.
 
@@ -7422,6 +7410,7 @@ Status / Error:
 - `commentId` (`string`, required): 코멘트 공개 UUID
 - `formId` (`string`, required): 연결된 form 공개 UUID
 - `authorUserId` (`string`, required): 인증 계정에서 결정한 코멘트 작성자 공개 UUID
+- `authorUserName` (`string`, required): 코멘트 작성 시 저장한 표시 이름. 과거 코멘트는 최초 접근 lazy migration 시점의 사용자 이름
 - `content` (`string`, required): 앞뒤 공백을 제거한 1~5000자 일반 텍스트. 클라이언트는 HTML로 실행하지 않고 텍스트로 표시한다.
 - `attachmentIds` (`string[]`, required): 연결된 파일 UUID 목록. 첨부가 없으면 `[]`. 파일명·크기·다운로드 경로는 파일 메타데이터 API로 조회
 - `createdAt` (`datetime`, required): 최초 작성 시각
@@ -7457,6 +7446,7 @@ Status / Error:
 - `rowId` (`string`, required): sheet row UUID
 - `formId` (`string`, required): 피드백 form UUID
 - `authorUserId` (`string`, required): row 작성자 사용자 UUID
+- `authorUserName` (`string`, required): row와 그 안의 컬럼 값을 처음 작성할 때 저장한 표시 이름. 과거 값은 최초 접근 lazy migration 시점의 사용자 이름
 - `values` (`object`, required): `columnId -> string value` 맵. 모든 값은 내부적으로 문자열로 저장된다.
 - `createdAt` (`datetime`, required): row 최초 생성 시각
 - `updatedAt` (`datetime`, required): row 마지막 수정 시각
@@ -7815,6 +7805,7 @@ Response `200 OK`:
       "rowId": "row-uuid",
       "formId": "form-uuid",
       "authorUserId": "user-uuid",
+      "authorUserName": "홍길동",
       "values": {
         "column-uuid": "-10.0"
       },
@@ -7997,9 +7988,9 @@ Status/Error:
 
 ## GET /api/v1/jobs/{job_id}/visualization-preview
 
-인증된 작업 소유자 또는 관리자가 DB에 저장된 이미지만 읽는다. Path `job_id`는 필수 string
-공개 작업 UUID다. Query와 Request Body는 없다. 작업과 부모 시뮬레이션 권한을 검사한다.
-Lab, 결과 동기화, 출력 카탈로그, manifest, chunk를 호출하지 않는다.
+인증된 작업 소유자 또는 관리자가 DB에 저장된 이미지와 중요 입력 파라미터 템플릿을 함께 읽는다.
+Path `job_id`는 필수 string 공개 작업 UUID다. Query와 Request Body는 없다. 작업과 부모
+시뮬레이션 권한을 검사한다. Lab, 결과 동기화, 출력 카탈로그, manifest, chunk를 호출하지 않는다.
 
 Response `200` (모든 필드 필수, null 불가):
 
@@ -8009,11 +8000,95 @@ Response `200` (모든 필드 필수, null 불가):
   "fieldName": "phase",
   "timestep": 10000,
   "viewedAt": "2026-09-15T01:00:00.123Z",
-  "imageDataUrl": "data:image/png;base64,<PNG base64>"
+  "imageDataUrl": "data:image/png;base64,<PNG base64>",
+  "inputParameters": {
+    "templateId": "simulation-conditions-v1",
+    "valueSource": "temporary_static",
+    "content": "# SIMULATION CONDITIONS\n\nGenerated: 2026-09-04 14:22:32\n\n..."
+  }
 }
 ```
 
-필드 의미는 PUT과 같고 `resultId`는 이 이미지가 속한 공개 결과 UUID다.
+이미지 필드 의미는 PUT과 같고 `resultId`는 이 이미지가 속한 공개 결과 UUID다.
+
+- `inputParameters.templateId`: 중요 파라미터 표시 구조의 버전 식별자. 현재
+  `simulation-conditions-v1`이다.
+- `inputParameters.valueSource`: 표시 값의 출처. 현재 실제 Job snapshot을 읽지 않는 임시 고정값임을
+  나타내는 `temporary_static`이다.
+- `inputParameters.content`: 아래 템플릿에 중요 파라미터 임시값을 적용한 UTF-8 Markdown 문자열이다.
+  전체 parameter dictionary나 Job parameter snapshot은 포함하지 않는다.
+
+현재 `content` 템플릿 결과는 다음과 같다.
+
+```text
+# SIMULATION CONDITIONS
+
+Generated: 2026-09-04 14:22:32
+
+## Alloy System
+
+Elements (5): NI, CR, FE, NB, MO
+Composition (balance NI: 54 wt%):
+CR: 19 wt%
+FE: 19 wt%
+NB: 5 wt%
+MO: 3 wt%
+
+## Phases
+
+Phases considered (2): LIQUID:L, FCC_A1
+Initial matrix phase: LIQUID:L
+Non-default grain/cycle counts:
+FCC_A1: 1000 grains
+
+## Simulation Domain
+
+Grid: 500 x 1 x 500 points (2D: X-Z)
+Grid spacing: 0.5 µm
+Physical domain size: 250 µm x 0.5 µm x 250 µm
+MPI partitioning: 1 x 1 x 50 (50 processes)
+Boundary condition: ADIABATIC_X
+
+## Process Conditions
+
+Initial undercooling: 0.0D0 K
+Cooling rate: -1000.0 K/s
+Temperature gradient: 1.0D6 K/m (X)
+Isotherm pulling velocity (X): 1e+3 µm/s (2000 grid points/s)
+Time to cool from ITMAX (2000 K) to ITMIN (800 K): 1.2 s
+
+## Interfacial Energy
+
+Solid-liquid (default, all phases): 0.2485 J/m²
+Solid-solid / grain boundary: 0.2485 J/m²
+
+## Nucleation
+
+Nucleus radius: 1 grid unit(s) (0.5 µm); minimum spacing between nuclei: 5 grid unit(s) (2.5 µm)
+Nucleation check period: every 50 step(s) (default, all phases)
+Critical driving force for nucleation: 6.5D6 J/m³ (default, all phases)
+Nucleation-candidate site rate: 0.008889 sites/(µm²·step) (default, all phases)
+
+## Diffusion
+
+Cross-diffusivity terms: ignored (diagonal only)
+Diffusion slowdown: ON, triggered when LIQUID fraction is below 0.01 (factor 0.1)
+
+## Interfacial Anisotropy
+
+LIQUID:L: 0 (isotropic)
+FCC_A1: 4 (cubic)
+
+Output & Diagnostics
+——————————
+Saved output: VTK fields (ALL_I, ASCII), PPM images (PHASEFIELD)
+Save interval: every 1000 steps; log interval: every 100 steps
+```
+
+`valueSource=temporary_static`은 이 값들이 해당 Job에서 관측되거나 계산된 값이 아니라는 명시적
+표시다. 후속 실제 snapshot 연결에서는 `templateId`를 유지하거나 새 버전으로 올리고 값 출처를 함께
+변경해야 하며, 이름 유사도나 표시 label로 Lab parameter를 추정하지 않는다.
+
 `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`를 반환한다.
 결과의 권한 있는 사용자들이 공유하는 한 장이며 계정별 이미지 이력은 만들지 않는다.
 
@@ -8026,96 +8101,115 @@ Status/Error:
 호버는 데스크톱에서만 제공하고 실제 화면 이미지 저장은 데스크톱·모바일에 모두 적용한다.
 
 
-## CSV 비동기 준비·상태·이어받기 (0.2.0 추가)
+## GET /api/v1/results/{resultId}/output-fields
 
-기존 `/api/v1/jobs/{jobId}/integrated-data/download`와 `/timesteps`는 유지한다. 아래 `B`는 `/api/v1/jobs/{jobId}/integrated-data/downloads`다. 모든 경로는 JWT·이메일 인증과 매 요청 Job 소유권/관리자 권한을 확인한다. `jobId`, `downloadId`는 필수 non-null UUID다. 관리자도 저장된 Job owner의 Lab namespace를 사용한다. URL·Lab 식별자·인증정보를 클라이언트에서 지정할 수 없다. 모든 query(중복 포함)를 422로 거절한다. 인증/Job 오류는 기존 401/403/404 및 409 `LAB_JOB_NOT_READY`를 따른다.
+설명: 출력 field 이름 한 page를 Lab에서 조회한다. 기존 `/fields`의 전체 파일 집계를 수행하지 않는다.
 
-### POST B
+Request Path:
+- `resultId` (string, required): 접근 가능한 Result 식별자.
 
-필수 JSON body `{}`는 전체 CSV 준비다. 알 수 없는 필드와 snake_case 공개 필드는 422다.
+Request Query:
+- `offset` (integer, optional, 기본 0, 0 이상): Lab 목록 시작 위치.
+- `limit` (integer, optional, 기본 100, 1~100): 한 요청의 최대 항목 수.
 
-| 필드 | 타입·선택·기본값 | 검증 |
-| --- | --- | --- |
-| snapshotId | string 또는 null, 선택, 기본 null | non-null이면 printable ASCII `!`~`~`, 1~1024자 |
-| fromTimestep | integer 또는 null, 선택, 기본 null | strict 정수 0..2147483647, boolean/실수/문자열 거절 |
-| toTimestep | integer 또는 null, 선택, 기본 null | 같은 정수 범위 |
+Request Body: 없음.
 
-경계 하나라도 non-null이면 snapshot과 양쪽 경계가 모두 필요하며 from≤to다. snapshot 생략 시 Lab worker가 원본을 여는 시점의 파일을 사용한다. 실제 solver-step 존재 등은 준비 후 FAILED로 나타날 수 있다.
-
-202 응답의 모든 필드는 필수 non-null이다: `downloadId` UUID, `state` 고정 `QUEUED`, `statusUrl` 공개 상대 URL. `Location=statusUrl`, `Cache-Control: private, no-store`.
-
+Response `200 OK`:
 ```json
-{"downloadId":"c61f839d-1c92-41f6-a931-a2e2ed9e4101","state":"QUEUED","statusUrl":"/api/v1/jobs/502e4376-6c98-4098-8876-f489ad2bedf3/integrated-data/downloads/c61f839d-1c92-41f6-a931-a2e2ed9e4101"}
+{"resultId":"result-uuid","items":["iP1"],"offset":0,"limit":100,"nextOffset":null}
 ```
 
-202는 준비 성공이 아니다. API는 Lab POST를 자동 재시도하지 않는다. API가 intent를 DB에 쓰지 못하면 Lab에 전송하지 않는다. Lab 접수 후 ID 저장 실패는 같은 DB bind만 최대 3회 시도한다. 최종 저장 실패·접수 응답 유실은 성공으로 반환하지 않는다. audit 로그의 공개 ID와 알려진 Lab ID로 운영자가 확인해야 하며 자동 재접수는 금지한다. 202 응답 유실 시 이미 준비됐을 수 있다. Idempotency-Key·Lab 검색/취소 계약은 없다.
+Response Fields:
+- `resultId` (string, required): 요청 Result ID.
+- `items` (string[], required): 실제 Lab field 이름. 빈 page는 빈 배열.
+- `offset` (integer, required): 요청 offset.
+- `limit` (integer, required): 요청 limit.
+- `nextOffset` (integer/null, required): 수신 항목 수가 limit이면 offset + 수신 수, 적으면 null. 다음 page 존재 보장이 아니라 추가 조회 위치다. 마지막 full page 다음 빈 page 한 번을 허용한다.
 
-### GET B/{downloadId}
+Result와 연결 Job의 소유권 검사 후 Lab `/outputs/fields?offset=...&limit=...` 한 page를 조회한다. count·파일 집계·결과 동기화는 하지 않는다. 기존 Lab 인증 헤더·read timeout·오류 처리를 사용한다. malformed/초과/비정렬/중복 응답은 502로 실패한다. 부분 discovery는 전체 catalog 확정이나 삭제 증거가 아니다.
 
-body 없음. 정상 상태 조회는 FAILED/EXPIRED도 200, `Cache-Control: private, no-store`다.
+Status Code / Error:
+- `200`: 한 page 조회 성공.
+- `401 / UNAUTHORIZED`: 인증 실패.
+- `403 / FORBIDDEN`: Result 또는 Job 접근 권한 없음.
+- `404 / NOT_FOUND`: Result/Job 부재 또는 Lab 부재. Lab 부재 메시지는 `Lab 출력 정보를 찾을 수 없습니다.`.
+- `409 / LAB_JOB_NOT_READY`: Lab 실행 ID 미연결. 메시지 `Lab 실행 식별자가 아직 없습니다.`.
+- `422`: offset/limit 형식·범위 오류. FastAPI validation detail 배열.
+- `502 / UPSTREAM_REQUEST_ERROR`: Lab HTTP/timeout/network/응답 검증 실패. 메시지 `외부 연동 응답 처리에 실패했습니다.`.
 
-| 필드 | 타입·nullable | 의미 |
-| --- | --- | --- |
-| downloadId | UUID string, non-null | 공개 준비 ID |
-| state | string enum, non-null | QUEUED/PREPARING/READY/FAILED/EXPIRED |
-| createdAt, updatedAt | date-time string, non-null | Lab 시각을 같은 instant의 KST +09:00으로 표현 |
-| expiresAt | date-time string 또는 null | Lab 결과 만료 시각, 실제 값을 사용 |
-| snapshotId | opaque string 또는 null | 준비 결과 snapshot |
-| sizeBytes | integer≥0 또는 null | READY에서만 크기 노출 |
-| contentUrl | 공개 상대 URL 또는 null | READY에서만 제공 |
-| error | object 또는 null | FAILED이면 code/message/details, 그 외 null |
-
-모든 필드는 nullable이어도 응답에 포함한다. error의 code/message는 고정 공개 CSV 오류이며 details.retryable(boolean)는 필수다. 선택 allowlist는 limitKind(string), maxBytes/maxCount(nonnegative integer)다. Lab 원문·파일 경로는 노출하지 않는다.
-
+애플리케이션 오류 envelope 예:
 ```json
-{"downloadId":"c61f839d-1c92-41f6-a931-a2e2ed9e4101","state":"READY","createdAt":"2026-09-20T00:00:00+09:00","updatedAt":"2026-09-20T00:00:02+09:00","expiresAt":"2026-09-20T00:10:02+09:00","snapshotId":"opaque-token","sizeBytes":314572800,"contentUrl":"/api/v1/jobs/502e4376-6c98-4098-8876-f489ad2bedf3/integrated-data/downloads/c61f839d-1c92-41f6-a931-a2e2ed9e4101/content","error":null}
+{"error":{"code":"UPSTREAM_REQUEST_ERROR","message":"외부 연동 응답 처리에 실패했습니다.","details":{"upstreamStatus":503,"upstreamErrorType":"http_error","retryable":true}}}
+```
+`error.code`, `message`는 문자열, `details`는 object다. upstreamStatus는 integer/null, upstreamErrorType은 string, retryable은 boolean이다. 로컬 오류와 Lab 404의 details는 빈 object다. 실제 type/retryable은 transport 분류를 따른다. raw Lab 본문·내부 경로는 전달하지 않는다. 로컬 인증·소유권·부재 메시지는 기존 공통 인증/접근 정책을 따른다.
+
+## GET /api/v1/results/{resultId}/fields/{fieldName}/timestep-labels
+
+설명: root PVTR의 실제 label 한 page를 발견한다. 기존 `/files`의 total·범위 필터 계약은 유지한다.
+
+Request Path:
+- `resultId` (string, required): 접근 가능한 Result ID.
+- `fieldName` (string, required): 실제 출력 field 이름.
+
+Request Query:
+- `offset` (integer, optional, 기본 0, 0 이상).
+- `limit` (integer, optional, 기본 100, 1~100).
+- timestep/from/to/refresh 필터는 제공하지 않는다. 확인된 label은 기존 content 경로로 직접 조회한다.
+
+Request Body: 없음.
+
+Response `200 OK`:
+```json
+{"resultId":"result-uuid","fieldName":"iP1","items":[{"timestep":160,"sizeBytes":4096}],"offset":0,"limit":100,"nextOffset":null}
 ```
 
-같은 ID의 겹친 상태 GET은 API 프로세스 안에서 합친다. 각 요청의 권한은 먼저 검증한다. API가 서버 측 무한 polling을 만들지는 않는다. 프론트 관찰의 초기 제안은 1초→2초→4초(최대 5초+jitter), 한 ID당 진행 중 1개, 총 관찰 10분이며 FAILED/EXPIRED 또는 화면 종료 시 중단한다. 이는 FE 합의 전 제안값이며 자동 POST 재실행을 허가하지 않는다. 중단 후 기존 ID를 수동 조회할 수 있다.
+Response Fields:
+- `resultId` (string, required): 요청 Result ID.
+- `fieldName` (string, required): 요청 field.
+- `items` (object[], required): Lab에서 관측한 root PVTR 항목. 뒤 page가 비면 빈 배열.
+- `items[].timestep` (integer, required, non-null): 실제 비음수 label. count나 배열 순번이 아니다.
+- `items[].sizeBytes` (integer, required, non-null): root PVTR 크기(bytes, 0 이상).
+- `offset`, `limit` (integer, required): 요청한 조회 위치·크기.
+- `nextOffset` (integer/null, required): output-fields와 동일한 추가 조회 위치 규칙.
 
-### GET B/{downloadId}/content
+Lab `/outputs/{field}?offset=...&limit=...` 한 page만 요청한다. field 일치, 숫자 타입, 비음수 값, 항목 수, 정렬·중복을 검증한다. 전체 page 간 snapshot 일관성을 보장하지 않는다. 별도 total/count 요청도 하지 않는다. 첫 page Lab 404는 404, 뒤 page의 `200 []`는 nextOffset=null이다. 오류를 빈 성공으로 바꾸거나 오류 뒤 전체 catalog를 조회하지 않는다.
 
-body 없음. optional `Range`, `If-Range` 헤더를 Lab에 전달한다. 중복 헤더·제어문자·2048자 초과는 422다. CSV bytes는 변환·전체 적재하지 않는다.
+Status Code / Error:
+- `200`: 실제 label page 조회 성공.
+- `401 / UNAUTHORIZED`, `403 / FORBIDDEN`: 인증/접근 실패.
+- `404 / NOT_FOUND`: Result/Job/Lab 출력 부재.
+- `409 / LAB_JOB_NOT_READY`: Lab 실행 식별자 없음.
+- `422`: offset/limit 형식·범위 오류.
+- `502 / UPSTREAM_REQUEST_ERROR`: Lab 장애·timeout·network·유효하지 않은 응답.
 
-| 조건 | 응답 |
-| --- | --- |
-| Range 없음 | 200 전체 CSV |
-| 유효한 단일 bytes=start-end/start-/-length | 206, Content-Range 및 부분 Content-Length |
-| If-Range strong ETag 일치 또는 생략 | Range 적용 |
-| If-Range 불일치·weak·date | Lab 계약대로 200 전체 파일; 이전 부분 파일 교체 |
-| 다중 Range·다른 unit | Lab 계약대로 200 전체 파일 |
-| 잘못된 bytes 문법 | 400 `{"detail":"Invalid byte range"}` |
-| 만족 불가능한 범위 | 416 `{"detail":"Unsatisfiable byte range"}`, `Content-Range: bytes */총크기` |
+오류 JSON, 필드, 메시지는 output-fields 계약과 동일하다. nextOffset=null만으로 기존 committed catalog를 지우거나 snapshot을 완성으로 판정하지 않는다.
 
-200/206의 Content-Type(text/csv), Content-Length, Content-Disposition(attachment), strong ETag, Accept-Ranges(bytes), X-Integrated-Data-Snapshot을 검증·보존한다. 206은 요청 범위·길이·ETag와 응답이 일치해야 한다. Cache-Control은 `private, no-store, no-transform`이다. 압축·Transfer-Encoding 또는 모호한 중복 헤더는 계약 오류다. 전송 중 실패는 연결을 종료하고 JSON을 본문 뒤에 붙이지 않는다. 같은 stream에서 처음부터 자동 retry하지 않는다. 브라우저는 206 범위/ETag 확인 후에만 이어붙인다. 매번 API 권한/Job 연결과 Lab의 원본 존재 확인을 거친다.
+## POST /api/v1/jobs/{jobId}/result-synchronizations
 
-### 신규 CSV 오류
+설명: 선택 Job 한 개의 결과 metadata를 동기 실행으로 갱신한다. 비동기 접수/queue API가 아니다.
 
-공개 오류 envelope는 `{"error":{"code":"...","message":"고정 메시지","details":{}}}`다. 검증은 기존 422 detail, byte Range는 위 400/416 detail을 사용한다.
+Request Path:
+- `jobId` (string, required): 접근 가능한 실행 Job ID.
 
-| Lab code/상황 | 공개 status / code |
-| --- | --- |
-| 매핑 없음·Job/owner/실행 세대 불일치 | 404 NOT_FOUND |
-| INTEGRATED_DATA_NOT_FOUND | 404 INTEGRATED_DATA_NOT_FOUND |
-| INTEGRATED_DATA_FORBIDDEN | 403 FORBIDDEN |
-| NOT_READY / SOURCE_CHANGED | 409 INTEGRATED_DATA_NOT_READY |
-| SNAPSHOT_CHANGED | 409 INTEGRATED_DATA_SNAPSHOT_CHANGED |
-| SNAPSHOT_EXPIRED (Lab 410) | 409 INTEGRATED_DATA_SNAPSHOT_EXPIRED |
-| TOO_LARGE | 413 INTEGRATED_DATA_TOO_LARGE |
-| INVALID_RANGE / INVALID_CURSOR | 422 INTEGRATED_DATA_RANGE_INVALID / INTEGRATED_DATA_CURSOR_INVALID |
-| INVALID_SCHEMA | 502 INTEGRATED_DATA_SCHEMA_INVALID, retryable=false |
-| UNAVAILABLE (검증된 Lab 503) | 503 INTEGRATED_DATA_UPSTREAM_UNAVAILABLE, retryable=true |
-| transport 일시 장애 | 503 INTEGRATED_DATA_UPSTREAM_UNAVAILABLE |
-| Lab 인증 실패·schema/알 수 없는 code | 502 INTEGRATED_DATA_UPSTREAM_ERROR |
+Request Query / Body: 없음.
 
-축약 Lab code에는 INTEGRATED_DATA_ 접두사가 붙는다. 공개 메시지는 기존 `IntegratedDataExceptionMapper`의 고정 메시지를 사용한다. 오류 본문은 최대 16KiB, 제어 JSON은 256KiB다. 유효한 Retry-After(초 또는 HTTP 날짜)는 503에서 보존한다. 확인된 CSV capacity는 CSV 호스트 cooldown을 만들지 않는다. 로컬 준비/상태/전송 포화도 503으로 반환하지만 실제 Lab 실패로 기록하지 않는다. 매핑의 Lab ID가 아직 없으면 503·retryable=false로 접수 불확실성을 알린다.
+Response `200 OK`:
+```json
+{"jobId":"job-uuid","resultId":"result-uuid"}
+```
 
-CORS에는 Range/If-Range 요청 헤더와 ETag/Accept-Ranges/Content-Range/Content-Length/Location/Retry-After/Content-Disposition/X-Integrated-Data-Snapshot 응답 헤더가 포함된다. 기존 origin 허용 정책은 유지한다. 운영 기본 same-origin이므로 cross-origin 허용은 별도 정책 확인이 필요하다.
+Response Fields:
+- `jobId` (string, required): 대상 Job ID.
+- `resultId` (string/null, required): 기존 또는 생성한 Result 공개 ID. 성공적으로 조회했어도 생성 조건이 충족되지 않으면 null.
 
-### 일반 VTK 일시 불가 보완
+소유권·Lab 연결 검사 후 해당 Job에만 기존 결과 동기화를 실행한다. log/BASIC tail은 조회하지 않으며 status/summary와 필요한 field 조회는 수행한다. Lab summary 자체의 pagination/backfill 비용은 남는다. 반복 요청 시 기존 공개 Result ID를 유지하며 기존 DB Job lock/unique 제약을 사용한다. 실패/취소 상태만으로 이미 있는 출력 접근을 차단하지 않는다. 일시 장애는 기존 Result를 보존하되 POST를 실패로 반환한다. 기존 sync=true GET의 일시 장애 흡수 동작은 유지한다.
 
-일반 manifest/chunk에서 Lab이 정확히 `503 {"detail":"Output content is temporarily unavailable"}`를 반환하면 공개 503 `VISUALIZATION_TEMPORARILY_UNAVAILABLE`, 메시지 `시각화 데이터를 일시적으로 사용할 수 없습니다.`, details.retryable=true로 반환한다. 해당 고정 응답은 호스트 cooldown과 API 내부 retry를 유발하지 않는다. Cloudflare HTML·기타 503은 기존 장애 분류를 유지한다. 성공 payload/content_version/Dohyen 계약은 변경하지 않는다.
+Status Code / Error:
+- `200`: 동기화 완료. resultId=null도 가능.
+- `401 / UNAUTHORIZED`: 인증 실패.
+- `403 / FORBIDDEN`: Job 접근 권한 없음.
+- `404 / NOT_FOUND`: 로컬 Job 없음.
+- `409 / LAB_JOB_NOT_READY`: Lab 실행 ID 없음. 메시지 `Lab 실행 식별자가 아직 없습니다.`.
+- `502 / UPSTREAM_REQUEST_ERROR`: Lab HTTP/timeout/network/응답 처리 실패. 메시지 `외부 연동 응답 처리에 실패했습니다.`.
 
-### 관리자 Lab 상태 보완
-
-`/api/v1/system/health`의 services.lab은 실제 `/healthz` status=ok 관측으로 up/down을 계산한다. `/api/v1/system/ready`의 services.lab은 `/ready` status=ready 관측 boolean이다. 전체 ai 상태·ready 계산의 기존 제한은 유지하며 Lab 성공만으로 시스템 전체 ready를 true로 만들지 않는다. 5초 공유 관측, connect 1초/read 2초, 작은 JSON 4KiB 제한 및 3초 elapsed 체크를 적용한다. 동기 DNS/소켓 블록을 강제로 끊는 절대 3초 보장은 아니다. 관측 시각은 구조화 로그에 기록하고 기존 timestamp는 응답 생성 시각이다. 실패·오래된 결과는 down/false이며 API 공개 `/health`는 자체 liveness로 유지한다.
+오류 envelope와 upstream details 타입은 output-fields 계약과 동일하다. 기존 동기화 fetcher의 Lab 404는 해당 status/summary 부재로 처리하며 생성 여부는 기존 artifact 규칙을 따른다. 202나 작업 조회 URL은 반환하지 않는다. FE는 저장 Result가 없을 때 이 명령 후 반환된 resultId로 `GET /results/{resultId}?sync=false`를 조회한다.
