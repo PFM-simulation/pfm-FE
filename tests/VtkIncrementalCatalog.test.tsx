@@ -8,8 +8,23 @@ import { notifyAuthSessionChanged } from '@/lib/authSessionEvents';
 import type { VtkResultDataSource } from '@/components/simulation/viewer/vtkResultDataSource';
 import type { ResultFieldTimestepContentResponse } from '@/lib/api/results';
 import { vtkBackgroundLoadPolicy } from '@/components/simulation/viewer/vtkBackgroundLoadPolicy';
+import { refreshVisualization } from '@/components/simulation/viewer/visualizationRefresh';
 
 afterEach(() => { cleanup(); notifyAuthSessionChanged(); vi.restoreAllMocks(); });
+
+it('manual site refresh discovers added labels even when the count endpoint is stale', async () => {
+  const { source, wrapper } = fixture([0]);
+  const hook = renderHook(() => useVtkTimestepCache({ resultId: 'r', fieldName: 'SI', currentOnly: true }), { wrapper });
+  await waitFor(() => expect(hook.result.current.timesteps).toEqual([0]));
+  vi.mocked(source.listTimestepLabels).mockResolvedValue([0, 160, 320]);
+  // Old button path: count remains 1, so the new files are never queried.
+  await act(async () => { await hook.result.current.refreshMetadata({ revalidateTimes: true }); });
+  expect(hook.result.current.timesteps).toEqual([0]);
+  await act(async () => { await refreshVisualization('r'); });
+  expect(hook.result.current.timesteps).toEqual([0, 160, 320]);
+  expect(hook.result.current.totalTimesteps).toBe(3);
+  expect(hook.result.current.currentTimestep).toBe(0);
+});
 function content(timestep: number): ResultFieldTimestepContentResponse {
   return { field: 'SI', timestep, physical_time: timestep, physical_time_unit: 's', filename: 'frame.vtr',
     content: '<VTKFile/>', content_encoding: 'utf-8', media_type: 'application/xml', size_bytes: 10, piece_files: [], total_piece_files: 0 };

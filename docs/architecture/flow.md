@@ -1,5 +1,21 @@
 # pfm-FE 주요 기능 흐름
 
+## 시각화 수동 갱신 (2026-09-30)
+
+사이트 상단 새로고침과 viewer의 메타데이터 새로고침은 `visualizationRefresh.ts`를 통해
+현재 Result의 필드 discovery와 모든 mounted pane의 timestep catalog를 함께 갱신한다.
+중복 클릭은 진행 중 작업을 공유하며 다른 Result에는 전달하지 않는다. HTTP는 기존 adapter를 사용한다.
+필드는 기존 summary가 있어도 live `/fields`를 읽고, timestep은 기존 개수와 같거나 0이어도
+파일 목록을 끝까지 재조회한다. 명시적 갱신은 이전 진행 중 조회가 끝난 뒤 fresh read를 수행한다.
+완전한 파일 목록을 얻은 후에만 label 목록·개수를 확정하며, 실패하면 기존 화면을 유지하고
+각 owner의 오류 상태를 표시한다. 유효한 선택 field·timestep은 보존한다.
+탭 복귀도 실제 label을 재확인한다. 모바일·데스크톱 공통이며 브라우저 페이지 reload는 필요 없다.
+이 변경은 모든 정상 content를 무조건 다시 다운로드하는 기능은 아니다.
+
+검증: `VisualizationRefresh`, `VisualizationCatalogRefresh`, `VtkIncrementalCatalog`,
+`DirectVisualizationPreparation`, `FailedResultVisualization` 회귀 테스트와
+`node tests/browser/visualization-refresh.cjs` 로컬 HTTP/실제 viewer 버튼 검증.
+
 ## Lab 일시 장애의 갱신 흐름 (2026-09-21)
 
 상태 WS 신호 → 기존 single-flight 병합 → Job 전용 cooldown 확인 → events(sync:true) →
@@ -598,18 +614,18 @@ EmailJS 설정·SDK 호출·provider 실패 매핑은 전용 client 경계에 �
 
 ### Steps
 
-1. Client hydration 뒤 `pfm-workbench-settings-v1`의 version, shortcut binding, GPU renderer, geometry detail, render resolution, IndexedDB cache 상한, 무손실 압축 mode, background strategy와 Result retention enum을 검증한다. Version 1~7은 누락된 UI·단축키 기본값을 충돌 없이 채우고 기존 값과 단축키 해제를 보존하며 다음 저장은 version 8이다. Version 4의 memory cache 값은 의미가 다른 IndexedDB 상한으로 이관하지 않고 기본 4 GiB를 사용한다.
+1. Client hydration 뒤 `pfm-workbench-settings-v1`의 version, shortcut binding, GPU renderer, geometry detail, render resolution, IndexedDB cache 상한, 서버 전송 `vtkTransferGzip` boolean, background strategy와 Result retention enum을 검증한다. Version 1~8은 기존 UI·단축키·렌더러·용량 설정을 보존하고 로컬 압축 설정을 제거하며 서버 gzip을 기본 활성화한다. 다음 저장은 version 9다. Version 4의 memory cache 값은 의미가 다른 IndexedDB 상한으로 이관하지 않고 기본 4 GiB를 사용한다.
 2. Page mount에서 detached canvas의 WebGL context와 secure context의 `navigator.gpu` high-performance adapter/device 생성을 비동기로 확인한다. 검사 중에는 명시 backend option을, 검사 뒤 지원되지 않는 WebGL/WebGPU option을 시각화 toolbar의 뷰어 설정 panel에서 비활성화한다.
-3. Desktop 환경설정은 viewport 높이를 제한한 2-pane Settings Modal, Mobile 설정은 기존 전체 작업영역 page로 표시한다. 두 presentation은 언어, UI 개인화, 탭·창·분석 도구 shortcut과 UI import/export/reset을 공유한다. 상세 흐름은 [UI Preferences](ui-preferences.md)를 따른다. 실제 시각화가 열리면 toolbar 1열의 톱니바퀴 `뷰어 설정` button이 viewport portal의 비모달 panel을 열고 `자동(WebGPU 우선)|WebGL|WebGPU`, 구조 보존 point budget `7.5만|20만|50만|원본`, framebuffer scale `50|75|100%`, IndexedDB 상한 `1|2|4|8 GiB`, 영구 캐시 압축 `끔|큰 파일만|균형|최대`, `다음 스탭 우선|이전 스탭 우선|앞뒤 교차 우선` strategy와 `결과 간 캐시 유지|이전 캐시 초기화` policy를 모두 표시한다. Desktop trigger는 icon과 이름, Mobile은 같은 첫 행의 icon-only trigger를 사용한다.
+3. Desktop 환경설정은 viewport 높이를 제한한 2-pane Settings Modal, Mobile 설정은 기존 전체 작업영역 page로 표시한다. 두 presentation은 언어, UI 개인화, 탭·창·분석 도구 shortcut과 UI import/export/reset을 공유한다. 상세 흐름은 [UI Preferences](ui-preferences.md)를 따른다. 실제 시각화가 열리면 toolbar 1열의 톱니바퀴 `뷰어 설정` button이 viewport portal의 비모달 panel을 열고 `자동(WebGPU 우선)|WebGL|WebGPU`, 구조 보존 point budget `7.5만|20만|50만|원본`, framebuffer scale `50|75|100%`, IndexedDB 상한 `1|2|4|8 GiB`, 전송 `gzip 다운로드 (기본)|원본 다운로드 (느림)`과 원본 선택 경고, `다음 스탭 우선|이전 스탭 우선|앞뒤 교차 우선` strategy와 `결과 간 캐시 유지|이전 캐시 초기화` policy를 모두 표시한다. Desktop trigger는 icon과 이름, Mobile은 같은 첫 행의 icon-only trigger를 사용한다.
 4. `auto`는 확인된 WebGPU를 우선하고 지원되지 않는 명시 선택은 사용 가능한 backend로 fallback한다. Renderer 변경은 모든 pane의 vtk scene을 정리한 뒤 선택 backend로 재생성한다. WebGPU는 device initialized event 뒤에만 scene을 ready로 게시한다.
 5. Geometry detail 변경은 현재 content를 선택한 point budget으로 다시 구조적 샘플링한다. Resolution 변경은 CSS viewport를 유지한 채 `devicePixelRatio × scale`로 framebuffer를 즉시 resize해 GPU pixel fill 비용을 조절한다.
 6. 사용자가 shortcut 키를 변경할 때 기존 action과 충돌하면 form에서 오류를 표시하고 변경을 거절한다. 사용 가능한 키는 기존 binding action에 전달한다. 입력 control, contenteditable, dialog/alertdialog 안에서는 global shortcut을 처리하지 않으며 Node Monitoring 권한이 없으면 해당 binding을 실행하지 않는다.
 7. VTK cache strategy를 변경하면 모든 viewer pane이 새 값을 받아 현재 timestep 기준 background 순회를 취소하고 다시 계산한다. `next-first`는 가까운 다음부터 먼 다음, 가까운 이전부터 먼 이전 순서이고, `previous-first`는 그 반대이며, `alternating`은 가까운 이전과 다음을 한 개씩 교차한다. 현재 timestep demand는 항상 이 background 순서보다 우선한다.
-8. IndexedDB cache 상한을 변경하면 `VtkRequestCacheProvider`가 새 byte ceiling을 persistent adapter에 전달한다. Adapter는 browser가 허용한 origin quota에서 다른 app storage 사용량을 제외한 가용 용량과 사용자 상한 중 작은 값을 실제 한도로 정한다. 한도가 감소해 현재 영속 사용량을 초과하면 직렬 write queue에서 기존 access LRU 순서대로 과거 entry를 제거한다. 압축 mode는 새 entry에 적용하며 `끔`은 raw, `큰 파일만`은 16 MiB 이상, `균형`은 4 MiB 이상, `최대`는 모든 entry를 native Compression Streams의 무손실 gzip으로 시도한다. 압축 결과가 더 작을 때만 compressed payload를 저장하고 기존 entry는 encoding별로 계속 읽는다. Memory hot set은 설정과 무관하게 250/200 MiB로 유지한다.
+8. IndexedDB cache 상한을 변경하면 `VtkRequestCacheProvider`가 새 byte ceiling을 persistent adapter에 전달한다. Adapter는 browser가 허용한 origin quota에서 다른 app storage 사용량을 제외한 가용 용량과 사용자 상한 중 작은 값을 실제 한도로 정한다. 한도가 감소해 현재 영속 사용량을 초과하면 직렬 write queue에서 기존 access LRU 순서대로 과거 entry를 제거한다. 새 entry는 identity로 저장하고 기존 gzip-json entry는 해제해 읽는다. 서버 전송 gzip 설정은 다음 다운로드부터 적용하며 기존 cache를 삭제하지 않는다. Memory hot set은 설정과 무관하게 250/200 MiB로 유지한다.
 9. Retention이 `retain-across-results`이면 Result를 바꿔도 shared memory와 IndexedDB content cache를 유지한다. `clear-on-result-change`이면 마지막으로 열었던 non-null Result ID와 새 Result ID가 다를 때 진행 중 요청과 memory cache를 비우고 IndexedDB 직렬 queue에서 content와 통계를 초기화한다. Viewer를 닫아 scope가 null이 된 구간은 마지막 Result ID를 유지한다.
 10. 각 변경은 현재 탭에 즉시 반영하고 전체 settings payload를 `localStorage`에 저장한다. 저장 실패 시 in-memory 설정은 유지한다.
 
-- Validation: schema version 8의 uiPreferences는 [UI 모델](ui-preferences.md)을 따르며, shortcut은 중복 없는 `1..9|Shift+1..9|A|C|L|U|null`, renderer는 `auto|webgl|webgpu`, geometry는 `performance|balanced|quality|original`, resolution은 `0.5|0.75|1`, IndexedDB cache size는 `1|2|4|8 GiB`, compression은 `off|conservative|balanced|maximum`, strategy는 `next-first|previous-first|alternating`, retention은 `retain-across-results|clear-on-result-change`.
+- Validation: schema version 9의 uiPreferences는 [UI 모델](ui-preferences.md)을 따르며, shortcut은 중복 없는 `1..9|Shift+1..9|A|C|L|U|null`, renderer는 `auto|webgl|webgpu`, geometry는 `performance|balanced|quality|original`, resolution은 `0.5|0.75|1`, IndexedDB cache size는 `1|2|4|8 GiB`, `vtkTransferGzip`은 boolean(기본 true), strategy는 `next-first|previous-first|alternating`, retention은 `retain-across-results|clear-on-result-change`.
 - Side effects: browser `localStorage`, IndexedDB byte ceiling·새 entry storage encoding, cache request 순서와 Result 전환 시 선택적 memory/IndexedDB clear만 갱신하며 설정 변경 자체의 API 호출과 workflow/server state 전이는 없음.
 - Persistence: 현재 머신의 browser profile 범위이며 사용자 계정이나 다른 browser로 동기화하지 않음.
 
@@ -792,3 +808,7 @@ Desktop/Mobile 공통으로 실패 Result도 선택 후보에 유지한다. `res
 ## 전체 catalog 완료 전 선택 출력 로딩 (2026-09-21)
 
 확인된 Result snapshot → field 조기 게시 → 알려진 timestep demand 또는 첫 files 응답의 실제 label 선택 → manifest/chunk → VTK render 순으로 진행한다. 전체 files 순회는 별도로 완료하고, 더 이른 label 발견만으로 현재 선택을 바꾸지 않는다. Jobs/results/fields 갱신 오류와 후속 files page 오류는 기존 선택·화면을 보존한다. Failed Result도 접근하며 삭제/빈 결과는 성공 응답으로 확인한다. PC·모바일 공통 적용이며 [첫 요청·첫 렌더 측정 및 백엔드 잔여 작업](visualization-early-load.md)을 따른다. 이 절은 초기 선택을 전체 catalog 완료까지 미루던 이전 흐름을 대체한다.
+
+## 서버 gzip 선택과 다운로드
+
+PC·모바일 설정에서 gzip(기본)/원본 선택 → 원본 경고 표시 → browser profile 저장 및 runtime 반영 → 다음 content 작업 시작 시 선택 고정 → 모든 청크에 같은 gzip query 전송 → 프록시가 서버 압축 body 보존 → Fetch 자동 해제 → 논리 byte 검증·조립 → identity cache 저장. 기존 다운로드와 cache는 유지한다. [전송 계약과 실패 흐름](visualization-transfer.md).

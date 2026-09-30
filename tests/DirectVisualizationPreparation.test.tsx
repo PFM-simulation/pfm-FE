@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { useDirectVisualizationPreparation } from '@/components/pages/simulation/simulation2/useDirectVisualizationPreparation';
 import type { WorkflowState, VisualizationPreparationState } from '@/components/pages/simulation/simulation2/workflowTypes';
 import { listResultFields, type ResultDetail } from '@/lib/api/results';
+import { refreshVisualization } from '@/components/simulation/viewer/visualizationRefresh';
 
 vi.mock('@/lib/api/results', () => ({ listResultFields: vi.fn() }));
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
@@ -49,6 +50,19 @@ it('preserves selected field, split panes and timesteps while fields refresh fai
   expect(hook.result.current.timesteps).toEqual([320, 160, 320, 160]);
   expect(hook.result.current.preparation.lastError).toBeTruthy();
   expect(hook.result.current.clearDerived).not.toHaveBeenCalled();
+});
+
+it('site refresh republishes live fields while retaining pane selections and timesteps', async () => {
+  vi.mocked(listResultFields).mockResolvedValue({ resultId: 'r', fields: ['phase', 'SI', 'temperature'],
+    items: [], totalFiles: 3, totalSizeBytes: null, catalogStatus: 'ready' });
+  const load = vi.fn(async () => ({ ...detail, status: 'completed' as const }));
+  const hook = fixture(workflow, load);
+  await act(async () => { await refreshVisualization('r'); });
+  expect(load).toHaveBeenCalledTimes(1);
+  expect(listResultFields).toHaveBeenCalledWith('r');
+  expect(hook.result.current.state.fieldsAvailable).toEqual(['phase', 'SI', 'temperature']);
+  expect(hook.result.current.field).toBe('SI');
+  expect(hook.result.current.timesteps).toEqual([320, 160, 320, 160]);
 });
 
 it('mounts a failed Result from known fields before the live fields request finishes', async () => {

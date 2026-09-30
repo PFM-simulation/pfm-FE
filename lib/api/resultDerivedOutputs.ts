@@ -1,5 +1,6 @@
 import { apiRequest } from '../apiClient';
 import { encodePathSegment, withQuery } from './http';
+import { getVisualizationTransferGzip } from './visualizationTransferSettings';
 import {
   loadChunkedVisualizationContent,
   normalizeVisualizationContentManifest,
@@ -181,6 +182,7 @@ export async function getDohyenDerivedOutputContent(
 ): Promise<ResultFieldTimestepContentResponse> {
   params = { ...params, retryBudget: params.retryBudget ?? { used: params.priority === 'low' ? 2 : 0 } };
   const contentPath = `${buildDohyenPath(resultId, outputTimestep)}/content`;
+  const gzip = getVisualizationTransferGzip();
   const loaded = await loadChunkedVisualizationContent({
     loadManifest: signal => getDohyenDerivedOutputContentManifest(
       resultId,
@@ -189,7 +191,7 @@ export async function getDohyenDerivedOutputContent(
     ),
     buildChunkPath: (manifest, chunkNumber) => withQuery(
       `${contentPath}/${chunkNumber}`,
-      { content_version: manifest.contentVersion },
+      { content_version: manifest.contentVersion, gzip },
     ),
     priority: params.priority,
     signal: params.signal,

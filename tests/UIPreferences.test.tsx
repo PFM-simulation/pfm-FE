@@ -85,7 +85,7 @@ describe('UI preference migration and transfer boundary', () => {
     act(() => result.current.importUIPreferences(parseUIPreferences(serializeUIPreferences(exportData()))));
     expect(result.current.settings.vtkIndexedDbCacheSizeGiB).toBe(8);
     expect(window.localStorage.getItem('unrelated-test-data')).toBe('keep');
-    expect(JSON.parse(window.localStorage.getItem(WORKBENCH_SETTINGS_STORAGE_KEY)!).version).toBe(8);
+    expect(JSON.parse(window.localStorage.getItem(WORKBENCH_SETTINGS_STORAGE_KEY)!).version).toBe(9);
   });
 
   it('keeps in-memory controls usable if localStorage rejects writes', async () => {

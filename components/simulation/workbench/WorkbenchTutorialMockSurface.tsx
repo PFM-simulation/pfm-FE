@@ -311,7 +311,7 @@ function TutorialViewer({
   const { t } = useOptionalLanguage();
   const timestep = timelineMoved ? 60 : 0;
   const [optimizationSettings, setOptimizationSettings] = useState<VtkOptimizationSettings>({
-    cacheCompressionMode: 'balanced',
+    transferGzip: true,
     cacheRetentionPolicy: 'retain-across-results',
     cacheStrategy: 'next-first',
     geometryDetail: 'balanced',
@@ -342,8 +342,8 @@ function TutorialViewer({
                   webGpuUnavailableReason: 'api-unavailable',
                 }}
                 settings={optimizationSettings}
-                onCacheCompressionModeChange={cacheCompressionMode => setOptimizationSettings(
-                  current => ({ ...current, cacheCompressionMode }),
+                onTransferGzipChange={transferGzip => setOptimizationSettings(
+                  current => ({ ...current, transferGzip }),
                 )}
                 onCacheRetentionPolicyChange={cacheRetentionPolicy => setOptimizationSettings(
                   current => ({ ...current, cacheRetentionPolicy }),

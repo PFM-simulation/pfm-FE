@@ -8,9 +8,7 @@ import { SettingsRow } from '../workbench/preferences/SettingsRow';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 
 import {
-  VTK_CACHE_COMPRESSION_MODES,
   VTK_INDEXED_DB_CACHE_SIZE_OPTIONS_GIB,
-  type VtkCacheCompressionMode,
   type VtkCacheRetentionPolicy,
   type VtkCacheStrategy,
   type VtkIndexedDbCacheSizeGiB,
@@ -42,12 +40,6 @@ const VTK_CACHE_RETENTION_OPTIONS: Array<{
   { value: 'clear-on-result-change', labelKey: 'simulation2.settings.cacheRetentionClear' },
 ];
 
-const VTK_CACHE_COMPRESSION_LABEL_KEYS: Record<VtkCacheCompressionMode, string> = {
-  off: 'simulation2.settings.cacheCompressionOff',
-  conservative: 'simulation2.settings.cacheCompressionConservative',
-  balanced: 'simulation2.settings.cacheCompressionBalanced',
-  maximum: 'simulation2.settings.cacheCompressionMaximum',
-};
 
 const VTK_RENDERING_BACKEND_LABEL_KEYS: Record<VtkRenderingBackendPreference, string> = {
   auto: 'simulation2.settings.renderBackendAuto',
@@ -63,7 +55,7 @@ const VTK_GEOMETRY_DETAIL_LABEL_KEYS: Record<VtkGeometryDetail, string> = {
 };
 
 export interface VtkOptimizationSettings {
-  cacheCompressionMode: VtkCacheCompressionMode;
+  transferGzip: boolean;
   cacheRetentionPolicy: VtkCacheRetentionPolicy;
   cacheStrategy: VtkCacheStrategy;
   geometryDetail: VtkGeometryDetail;
@@ -75,7 +67,7 @@ export interface VtkOptimizationSettings {
 interface VtkOptimizationSettingsPanelProps {
   renderingCapabilities: VtkRenderingCapabilities;
   settings: VtkOptimizationSettings;
-  onCacheCompressionModeChange: (mode: VtkCacheCompressionMode) => void;
+  onTransferGzipChange: (enabled: boolean) => void;
   onCacheRetentionPolicyChange: (policy: VtkCacheRetentionPolicy) => void;
   onCacheStrategyChange: (strategy: VtkCacheStrategy) => void;
   onGeometryDetailChange: (detail: VtkGeometryDetail) => void;
@@ -119,7 +111,7 @@ function OptimizationSelectField({
 export function VtkOptimizationSettingsFields({
   renderingCapabilities,
   settings,
-  onCacheCompressionModeChange,
+  onTransferGzipChange,
   onCacheRetentionPolicyChange,
   onCacheStrategyChange,
   onGeometryDetailChange,
@@ -214,18 +206,22 @@ export function VtkOptimizationSettingsFields({
                   )}
                 />
                 <OptimizationSelectField
-                  id={`${idPrefix}-cache-compression`}
-                  label={t('simulation2.settings.cacheCompressionLabel')}
-                  hint={t('simulation2.settings.cacheCompressionHint')}
-                  value={settings.cacheCompressionMode}
-                  options={VTK_CACHE_COMPRESSION_MODES.map(mode => ({
-                    value: mode,
-                    label: t(VTK_CACHE_COMPRESSION_LABEL_KEYS[mode]),
-                  }))}
-                  onChange={value => onCacheCompressionModeChange(
-                    value as VtkCacheCompressionMode,
+                  id={`${idPrefix}-transfer-gzip`}
+                  label={t('simulation2.settings.transferGzipLabel')}
+                  hint={t('simulation2.settings.transferGzipHint')}
+                  value={settings.transferGzip ? 'gzip' : 'original'}
+                  options={[
+                    { value: 'gzip', label: t('simulation2.settings.transferGzipOn') },
+                    { value: 'original', label: t('simulation2.settings.transferGzipOff') },
+                  ]}
+                  onChange={value => onTransferGzipChange(
+                    value === 'gzip',
                   )}
                 />
+                {!settings.transferGzip && <p role="alert"
+                  className="rounded-md border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">
+                  {t('simulation2.settings.transferGzipWarning')}
+                </p>}
                 <OptimizationSelectField
                   id={`${idPrefix}-indexed-db-cache-size`}
                   label={t('simulation2.settings.cacheSizeLabel')}
