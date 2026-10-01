@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@t
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JobInputPreview } from '@/components/simulation/workbench/JobInputPreview';
 import { useJobInputPreview } from '@/components/simulation/workbench/useJobInputPreview';
-import { getHistoricalJobInputFile } from '@/lib/api/jobs';
+import { getHistoricalJobInputFile, getHistoricalJobInputPayload } from '@/lib/api/jobs';
 import { ApiError, apiRequest } from '@/lib/apiClient';
 import { notifyAuthSessionChanged } from '@/lib/authSessionEvents';
 import { observeJobInputReadiness } from '@/components/simulation/workbench/jobInputPreviewRequest';
@@ -17,6 +17,33 @@ vi.mock('@/lib/apiClient', async importOriginal => ({
 function file(jobId = 'job-one', content = '! 원본 주석\r\n  COOLRATE=-20.0D0\r\n\r\n') {
   return { jobId, title: `Job ${jobId}`, description: null, filename: 'AA_PFM_input.TXT', content,
     contentEncoding: 'utf-8', mediaType: 'text/plain', sizeBytes: new TextEncoder().encode(content).length };
+}
+
+function inputPayload(jobId = 'job-one') {
+  return {
+    jobId,
+    title: `Job ${jobId}`,
+    description: null,
+    inputTemplate: 'alsi_dendritic',
+    alloyType: 'aluminum',
+    dictionaryVersion: 'a'.repeat(64),
+    inputTemplateVersion: null,
+    tdbFile: 'Al2022_GIGA_pycalphad.TXT',
+    parameterCount: 1,
+    requestPayload: {
+      simulationName: null,
+      alloyType: 'aluminum',
+      inputTemplate: 'alsi_dendritic',
+      inputTemplateVersion: null,
+      tdbFile: 'Al2022_GIGA_pycalphad.TXT',
+      parameterDictionaryVersion: 'a'.repeat(64),
+      parameters: [
+        { inputName: 'COOLRATE', actualInputName: 'COOLRATE', parameterLabel: 'Cooling rate', value: '-20.0D0' },
+      ],
+      mpiNodes: [],
+    },
+    unmappedInputNames: [],
+  };
 }
 
 beforeEach(() => {
@@ -92,6 +119,41 @@ describe('selected Job solver input preview', () => {
     for (const invalid of [file('job-other'), { inputFile: '{"parameters":[]}' }, { ...file(), mediaType: 'application/json' }]) {
       vi.mocked(apiRequest).mockResolvedValueOnce(invalid);
       await expect(getHistoricalJobInputFile('job-one')).rejects.toMatchObject({ code: 'INVALID_HISTORICAL_INPUT_RESPONSE' });
+    }
+  });
+
+  it('validates the selected Job input-payload and forwards cancellation options', async () => {
+    const controller = new AbortController();
+    vi.mocked(apiRequest).mockResolvedValueOnce(inputPayload());
+
+    const payload = await getHistoricalJobInputPayload('job-one', { signal: controller.signal });
+
+    expect(payload.requestPayload.parameters[0].value).toBe('-20.0D0');
+    expect(apiRequest).toHaveBeenCalledExactlyOnceWith('/api/v1/jobs/job-one/input-payload', {
+      cache: 'no-store', signal: controller.signal,
+    });
+  });
+
+  it('rejects mismatched or malformed historical input-payload responses', async () => {
+    const invalidResponses = [
+      inputPayload('job-other'),
+      { ...inputPayload(), dictionaryVersion: 'not-a-sha' },
+      {
+        ...inputPayload(),
+        requestPayload: {
+          ...inputPayload().requestPayload,
+          parameters: [
+            { inputName: 'COOLRATE', actualInputName: 'OTHER', parameterLabel: null, value: '-20.0D0' },
+          ],
+        },
+      },
+    ];
+
+    for (const invalidResponse of invalidResponses) {
+      vi.mocked(apiRequest).mockResolvedValueOnce(invalidResponse);
+      await expect(getHistoricalJobInputPayload('job-one')).rejects.toMatchObject({
+        code: 'INVALID_HISTORICAL_INPUT_RESPONSE',
+      });
     }
   });
 

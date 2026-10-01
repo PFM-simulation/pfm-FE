@@ -23,7 +23,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-/** Rejects rollout-skewed responses before the UI reads the required parameter template. */
+/** Validates the complete upstream response even though hover renders only its saved image fields. */
 function parseJobVisualizationPreview(value: unknown): JobVisualizationPreview {
   if (!isRecord(value) || !isRecord(value.inputParameters)) {
     throw new Error('시각화 미리보기 응답 형식이 올바르지 않습니다.');
@@ -50,7 +50,7 @@ function parseJobVisualizationPreview(value: unknown): JobVisualizationPreview {
   return value as unknown as JobVisualizationPreview;
 }
 
-/** Reads the DB image and its parameter template; a missing image never triggers Lab fallback. */
+/** Reads the DB image response; actual Job parameters come from the historical input-payload adapter. */
 export async function getJobVisualizationPreview(jobId: string, options?: ApiRequestOptions): Promise<JobVisualizationPreview | null> {
   try {
     const response = await apiRequest<unknown>(`/api/v1/jobs/${encodePathSegment(jobId)}/visualization-preview`, options);

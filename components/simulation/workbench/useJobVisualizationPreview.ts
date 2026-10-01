@@ -10,7 +10,7 @@ interface PreviewState {
   message: string | null;
 }
 
-/** A hover reads the DB image and parameter template without selecting or rendering a VTK frame. */
+/** A hover reads only the DB image state without selecting or rendering a VTK frame. */
 export function useJobVisualizationPreview(simulationId: string, jobId: string): PreviewState {
   const [state, setState] = useState<PreviewState>({ frame: null, message: null });
   useEffect(() => {

@@ -96,7 +96,7 @@
 | GET | `/api/v1/jobs/{jobId}` | PFM auth | Job 상세 조회. Monitor는 events `sync=true` 뒤 detail `sync=false` 사용 |
 | PATCH | `/api/v1/jobs/{jobId}` | PFM auth | Job title 수정 |
 | GET | `/api/v1/jobs/{jobId}/input` | PFM auth | Historical input file |
-| GET | `/api/v1/jobs/{jobId}/input-payload` | PFM auth | Historical `inputName`과 current exact runtime 철자 payload |
+| GET | `/api/v1/jobs/{jobId}/input-payload` | PFM auth | Historical `inputName`과 current exact runtime 철자 payload; 데스크톱 Job hover의 실제 파라미터 source |
 | GET | `/api/v1/jobs/{jobId}/log` | PFM auth | 최근 줄 또는 오래된 순서로 증가하는 section snapshot과 cursor 증분 기반 Job 로그 조회 |
 | GET | `/api/v1/jobs/{jobId}/log/sections` | PFM auth | 완료된 Job 로그 section 수 조회 |
 | POST | `/api/v1/jobs/{jobId}/cancel` | PFM auth | Job 취소/stop 요청 |
@@ -217,4 +217,4 @@
 ## 저장된 시각화 미리보기
 
 - PUT `/api/v1/results/{resultId}/visualization-preview` — 인증 필요, 실제 표시한 프레임 PNG 저장.
-- GET `/api/v1/jobs/{jobId}/visualization-preview` — 인증 필요, 작업의 마지막 표시 이미지와 입력 파라미터 템플릿 조회.
+- GET `/api/v1/jobs/{jobId}/visualization-preview` — 인증 필요, 작업의 마지막 표시 이미지 조회. 응답의 임시 파라미터 템플릿은 FE hover에서 사용하지 않음.

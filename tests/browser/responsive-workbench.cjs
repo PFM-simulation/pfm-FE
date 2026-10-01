@@ -269,6 +269,17 @@ const assert = require('node:assert/strict');
               inputParameters: { templateId: 'simulation-conditions-v1', valueSource: 'temporary_static',
                 content: '# SIMULATION CONDITIONS\n\n## Alloy System\n\nElements (5): NI, CR, FE, NB, MO\n\n## Process Conditions\n\nCooling rate: -1000.0 K/s' } } });
           }
+          if (path === '/api/v1/jobs/job-hover/input-payload') {
+            return route.fulfill({ json: { jobId: 'job-hover', title: 'Al-1Mn PC hover preview', description: null,
+              inputTemplate: 'alsi_dendritic', alloyType: 'aluminum', dictionaryVersion: 'a'.repeat(64),
+              inputTemplateVersion: null, tdbFile: 'Al2022_GIGA_pycalphad.TXT', parameterCount: 2,
+              requestPayload: { simulationName: null, alloyType: 'aluminum', inputTemplate: 'alsi_dendritic',
+                inputTemplateVersion: null, tdbFile: 'Al2022_GIGA_pycalphad.TXT', parameterDictionaryVersion: 'a'.repeat(64),
+                parameters: [
+                  { inputName: 'COOLRATE', actualInputName: 'COOLRATE', parameterLabel: 'Cooling rate', value: '-20.0D0' },
+                  { inputName: 'AB2', actualInputName: 'AB2', parameterLabel: 'Alloy element', value: null },
+                ], mpiNodes: [] }, unmappedInputNames: [] } });
+          }
           return route.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND', message: 'Unexpected test request' } } });
         });
         await page.goto(`${base}?job-hover`);
@@ -280,14 +291,15 @@ const assert = require('node:assert/strict');
         const popup = page.locator('[data-job-hover-preview="true"]');
         await popup.waitFor();
         await popup.getByRole('img').waitFor();
-        await popup.getByLabel('입력 파라미터 템플릿 내용').waitFor();
-        assert.ok((await popup.getByLabel('입력 파라미터 템플릿 내용').textContent()).includes('Cooling rate: -1000.0 K/s'));
-        assert.equal(await popup.getByText('simulation-conditions-v1', { exact: true }).textContent(), 'simulation-conditions-v1');
-        assert.equal(await popup.getByLabel('입력 파라미터 템플릿 내용').getAttribute('tabindex'), null, 'noninteractive tooltip content is not focusable');
+        await popup.getByLabel('Job 입력 파라미터 값').waitFor();
+        assert.ok((await popup.getByLabel('Job 입력 파라미터 값').textContent()).includes('-20.0D0'));
+        assert.ok(!(await popup.textContent()).includes('-1000.0 K/s'), 'temporary static response values are not rendered');
+        assert.equal(await popup.getByText('alsi_dendritic', { exact: true }).textContent(), 'alsi_dendritic');
         assert.equal(requests.filter(path => path.endsWith('/visualization-preview')).length, 1);
-        assert.equal(requests.filter(path => path.endsWith('/input')).length, 0, 'hover uses the combined response instead of the Job input endpoint');
+        assert.equal(requests.filter(path => path.endsWith('/input-payload')).length, 1, 'hover reads actual structured Job parameters');
+        assert.equal(requests.filter(path => path.endsWith('/input')).length, 0, 'hover does not substitute the raw solver input endpoint');
         const visualizationBounds = await popup.getByLabel('마지막으로 확인한 시각화').boundingBox();
-        const parameterBounds = await popup.getByLabel('입력 파라미터 템플릿').boundingBox();
+        const parameterBounds = await popup.getByLabel('Job 입력 파라미터').boundingBox();
         assert.ok(parameterBounds.x >= visualizationBounds.x + visualizationBounds.width - 1,
           'input parameters render to the right of the visualization');
         const bounds = await popup.boundingBox();

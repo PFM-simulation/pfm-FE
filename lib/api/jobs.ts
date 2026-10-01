@@ -115,6 +115,42 @@ export interface HistoricalJobInputPayload {
   unmappedInputNames: string[];
 }
 
+const HISTORICAL_INPUT_PAYLOAD_FIELDS: ReadonlySet<string> = new Set([
+  'jobId',
+  'title',
+  'description',
+  'inputTemplate',
+  'alloyType',
+  'dictionaryVersion',
+  'inputTemplateVersion',
+  'tdbFile',
+  'parameterCount',
+  'requestPayload',
+  'unmappedInputNames',
+]);
+
+const HISTORICAL_INPUT_REQUEST_FIELDS: ReadonlySet<string> = new Set([
+  'simulationName',
+  'alloyType',
+  'inputTemplate',
+  'inputTemplateVersion',
+  'tdbFile',
+  'parameterDictionaryVersion',
+  'parameters',
+  'mpiNodes',
+]);
+
+const HISTORICAL_INPUT_PARAMETER_FIELDS: ReadonlySet<string> = new Set([
+  'inputName',
+  'actualInputName',
+  'parameterLabel',
+  'value',
+]);
+
+const SHA256_HEX_PATTERN = /^[a-f0-9]{64}$/;
+const CANONICAL_INPUT_NAME_PATTERN = /^[A-Z_][A-Z0-9_]*$/;
+const ACTUAL_INPUT_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
 export interface CancelledJobResponse {
   jobId: string;
   status: 'cancelled';
@@ -264,6 +300,78 @@ function hasExactFields(
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
+}
+
+function invalidHistoricalInputPayloadResponse(): ApiError {
+  return new ApiError(502, { error: {
+    code: 'INVALID_HISTORICAL_INPUT_RESPONSE',
+    message: 'The historical Job input payload does not match the requested Job or parameter contract.',
+  } });
+}
+
+/** Validates the current-dictionary projection of one historical Job input. */
+function parseHistoricalJobInputPayload(
+  payload: unknown,
+  expectedJobId: string,
+): HistoricalJobInputPayload {
+  if (
+    !isRecord(payload)
+    || !hasExactFields(payload, HISTORICAL_INPUT_PAYLOAD_FIELDS)
+    || payload.jobId !== expectedJobId
+    || !isNonEmptyString(payload.title)
+    || !(payload.description === null || typeof payload.description === 'string')
+    || !isNonEmptyString(payload.inputTemplate)
+    || !isNonEmptyString(payload.alloyType)
+    || typeof payload.dictionaryVersion !== 'string'
+    || !SHA256_HEX_PATTERN.test(payload.dictionaryVersion)
+    || payload.inputTemplateVersion !== null
+    || !isNonEmptyString(payload.tdbFile)
+    || !isNonNegativeSafeInteger(payload.parameterCount)
+    || !isRecord(payload.requestPayload)
+    || !hasExactFields(payload.requestPayload, HISTORICAL_INPUT_REQUEST_FIELDS)
+    || !Array.isArray(payload.unmappedInputNames)
+    || payload.unmappedInputNames.some(inputName => !isNonEmptyString(inputName))
+  ) {
+    throw invalidHistoricalInputPayloadResponse();
+  }
+
+  const requestPayload = payload.requestPayload;
+  if (
+    requestPayload.simulationName !== null
+    || requestPayload.alloyType !== payload.alloyType
+    || requestPayload.inputTemplate !== payload.inputTemplate
+    || requestPayload.inputTemplateVersion !== null
+    || requestPayload.tdbFile !== payload.tdbFile
+    || requestPayload.parameterDictionaryVersion !== payload.dictionaryVersion
+    || !Array.isArray(requestPayload.parameters)
+    || requestPayload.parameters.length !== payload.parameterCount
+    || !Array.isArray(requestPayload.mpiNodes)
+    || requestPayload.mpiNodes.length !== 0
+  ) {
+    throw invalidHistoricalInputPayloadResponse();
+  }
+
+  const seenInputNames = new Set<string>();
+  for (const parameter of requestPayload.parameters) {
+    if (
+      !isRecord(parameter)
+      || !hasExactFields(parameter, HISTORICAL_INPUT_PARAMETER_FIELDS)
+      || typeof parameter.inputName !== 'string'
+      || !CANONICAL_INPUT_NAME_PATTERN.test(parameter.inputName)
+      || seenInputNames.has(parameter.inputName)
+      || typeof parameter.actualInputName !== 'string'
+      || !ACTUAL_INPUT_NAME_PATTERN.test(parameter.actualInputName)
+      || parameter.actualInputName.toUpperCase() !== parameter.inputName
+      || !(parameter.parameterLabel === null || typeof parameter.parameterLabel === 'string')
+      || !(parameter.value === null || typeof parameter.value === 'string')
+    ) {
+      throw invalidHistoricalInputPayloadResponse();
+    }
+
+    seenInputNames.add(parameter.inputName);
+  }
+
+  return payload as unknown as HistoricalJobInputPayload;
 }
 
 function parseJobLogRecentLinesResponse(
@@ -449,12 +557,16 @@ export function listHistoricalJobInputs(
   );
 }
 
-export function getHistoricalJobInputPayload(
+export async function getHistoricalJobInputPayload(
   jobId: string,
+  requestOptions?: JobReadRequestOptions,
 ): Promise<HistoricalJobInputPayload> {
-  return apiRequest<HistoricalJobInputPayload>(
+  const payload = await apiRequest<unknown>(
     `/api/v1/jobs/${encodePathSegment(jobId)}/input-payload`,
+    { cache: 'no-store', ...requestOptions },
   );
+
+  return parseHistoricalJobInputPayload(payload, jobId);
 }
 
 export async function getHistoricalJobInputFile(

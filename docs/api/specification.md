@@ -664,6 +664,27 @@ UTF-8 `AA_PFM_input.TXT` 원문을 읽는다. 전체 upstream field/status/error
 - 원문은 inline/전체 화면 modal과 명시적 TXT 다운로드에만 사용한다. 활성 소비자가 있는 동안 메모리에 유지하고 로그·Zustand·browser storage에 저장하지 않는다. 현재 파라미터 API의 `preview`와 저장 파일 API의 `content`를 섞지 않는다.
 - 구현 근거와 검증은 [입력 미리보기 경합 수정 기록](../architecture/job-input-preview-race.md)을 참조한다.
 
+### Historical Job parameter payload adapter
+
+`lib/api/jobs.ts`의 `getHistoricalJobInputPayload`는 보호된
+`GET /api/v1/jobs/{jobId}/input-payload`를 `cache: no-store`로 호출해 해당 Job의 저장 solver input을
+current parameter dictionary identity로 변환한 payload를 읽는다. 전체 upstream field/status/error 계약은
+[외부 API 서버 명세](../../.codex/ref_docs/specification.md)의 해당 절을 따른다.
+
+- 응답은 `jobId`, `title`, nullable `description`, `inputTemplate`, `alloyType`, `dictionaryVersion`,
+  nullable `inputTemplateVersion`, `tdbFile`, `parameterCount`, `requestPayload`, `unmappedInputNames`를 가진다.
+- `requestPayload`는 nullable `simulationName`, case/alloy/version/TDB, `parameterDictionaryVersion`, ordered
+  `parameters[]`, 빈 `mpiNodes`를 가진다. 각 parameter는 canonical `inputName`, required exact
+  `actualInputName`, nullable `parameterLabel`, exact `string|null` value다.
+- Adapter는 요청 Job ID, exact root/nested field, 64자리 dictionary version, 최상위와 request payload의
+  case/alloy/TDB/version 일치, 배열 길이, 중복 없는 canonical identity, runtime spelling과 nullable 값을
+  검증한다. 불일치는 `502 INVALID_HISTORICAL_INPUT_RESPONSE`로 거부한다.
+- 데스크톱 Job hover는 이 DTO를 읽기 전용 view model로 변환해 non-null 실제 값만 표시한다. null은
+  current dictionary에 존재하지만 해당 historical input에서 활성 값이 아닌 identity이므로 목록에서 제외하고
+  전체 `parameterCount`와 설정 값 개수를 함께 표시한다. `unmappedInputNames`는 별도 경고 정보로 보존한다.
+- Hover 종료·선택·fullscreen·인증 변경은 요청을 취소하고 late completion을 폐기한다. 응답을
+  browser storage나 공유 cache에 저장하지 않는다. 모바일은 hover 요청을 시작하지 않는다.
+
 ### Lab parameter dictionary와 수동 parameter adapter
 
 `lib/api/simulations.ts`의 수동 parameter 연동은 API 서버의
@@ -1208,15 +1229,17 @@ Path `jobId`: 필수 string 공개 작업 UUID. Query/Body 없음. 작업 소유
   아니라 API 서버의 임시 고정 템플릿 값이라는 의미다.
 - `inputParameters.content`: 중요 입력 파라미터를 템플릿에 적용한 UTF-8 Markdown 문자열이다.
 
-응답 이미지를 img data URL로 직접 표시하고 Markdown은 raw HTML 없이 렌더링한다. 데스크톱 Job
-호버는 이 단일 응답에서 이미지와 파라미터를 함께 읽으며 `/jobs/{jobId}/input`을 추가 호출하지 않는다.
+FE는 응답 이미지를 img data URL로 직접 표시한다. `inputParameters`는 upstream의 임시 고정 템플릿이므로
+데스크톱 Job hover의 파라미터 source로 사용하거나 렌더링하지 않는다. 실제 값은 같은 공개 Job ID로
+`GET /jobs/{jobId}/input-payload`를 별도 조회한다. raw `/jobs/{jobId}/input`은 hover에서 호출하지 않는다.
 Cache-Control은 private, no-store다.
 401 인증 실패, 403 소유권 오류, 404 NOT_FOUND 작업/부모 없음·삭제,
 404 PREVIEW_NOT_FOUND 저장 이미지 없음, 503 PREVIEW_UNAVAILABLE 저장소 준비/조회 실패.
 서비스 오류는 `{"error":{"code":"PREVIEW_NOT_FOUND","message":"아직 직접 확인한 시각화 이미지가 없습니다.","details":{}}}`다.
 PREVIEW_NOT_FOUND만 정상 빈 상태로 변환하고 다른 오류는 공통 오류 메시지로 보여준다.
-어떤 실패에서도 Job input, Lab 카탈로그·manifest·chunk로 fallback하지 않는다. 응답에서 필수
-`inputParameters`가 누락되거나 enum/field 형식이 다르면 FE adapter는 계약 오류로 처리한다.
+어떤 실패에서도 Lab 카탈로그·manifest·chunk로 fallback하지 않는다. 응답에서 필수 `inputParameters`가
+누락되거나 enum/field 형식이 다르면 FE adapter는 계약 오류로 처리하지만 정상 값도 hover parameter UI에는
+전달하지 않는다. 이미지 실패와 `/input-payload` 실패는 독립적으로 표시한다.
 
 이미지는 결과별 한 장이며 권한 있는 사용자 사이에 공유한다. 표시 시각으로 갱신하므로 timestep을
 뒤로 이동해도 마지막으로 본 이미지가 저장된다. 기기 시계가 동기화되어 있어야 한다.
