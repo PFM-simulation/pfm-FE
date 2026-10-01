@@ -42,7 +42,7 @@ Blob/stream의 source별 범위를 구성한다. Integrated와 VTK source가 간
 `docs/architecture/responsive-ui.md`는 UI 구조 조사, viewport/density 정책과 검증 한계를 기록한다.
 `components/simulation/workbench/preferences/responsiveLayout.ts`는 기존 mobile query와 compact 분류를 통합한다.
 `hooks/useAnchoredPanelPosition.ts`는 가시 viewport와 anchor에 맞춘 경량 popup 위치를 계산한다.
-`components/simulation/workbench/JobVisualizationPreview.tsx`는 PC Job 행의 hover와 sidebar 밖 preview portal을 소유하고, 저장된 마지막 시각화 PNG와 API가 같은 응답에 제공한 입력 파라미터 Markdown 템플릿을 함께 표시한다. `useJobVisualizationPreview.ts`가 단일 조회·취소·stale completion 차단을 담당하며 Job input API를 별도로 호출하지 않는다.
+`components/simulation/workbench/JobVisualizationPreview.tsx`는 PC Job 행의 hover와 sidebar 밖 preview portal을 소유하고, 저장된 마지막 시각화 PNG와 historical input의 실제 구조화 파라미터를 함께 표시한다. `useJobVisualizationPreview.ts`는 이미지 조회를, `useJobParameterPreview.ts`는 `/input-payload` 조회·DTO→view model 변환·취소·stale completion 차단을 담당한다.
 `components/simulation/viewer/VtkPlaybackDialog.module.css`는 재생 모달의 가변 controls/canvas 레이아웃을 소유한다.
 `tests/ResponsiveLayout.test.tsx`는 density/클릭 영역/legend 공간을 검증한다.
 `tests/fixtures/ResponsiveWorkbenchSurface.tsx`와 `tests/browser/responsive-workbench.cjs`는 실제 VTK·분석 Worker·작업면을 11개 viewport에서 검증한다. 인증/원격 데이터는 로컬 fixture로 대체하며 production route를 추가하지 않는다.
@@ -389,8 +389,9 @@ UI Preferences 관련 추가 모듈:
 ## 마지막 표시 이미지
 
 - `lib/api/visualizationPreview.ts`: DB 미리보기 GET/PUT DTO와 API adapter.
-- `components/simulation/workbench/useJobVisualizationPreview.ts`: 호버 시 저장 이미지와 입력 파라미터 템플릿의 단일 조회·취소·빈 상태.
-- `components/simulation/workbench/JobVisualizationPreview.tsx`: 데스크톱 전용 Job 호버 portal에서 PNG를 왼쪽, 응답의 전체 `simulation-conditions-v1` Markdown을 오른쪽에 표시하고 `temporary_static` 출처를 명시.
+- `components/simulation/workbench/useJobVisualizationPreview.ts`: 호버 시 저장 이미지 조회·취소·빈 상태.
+- `components/simulation/workbench/useJobParameterPreview.ts`: 선택 Job의 `/input-payload` 조회, non-null 실제 파라미터 view model 변환, 인증/hover 수명 취소와 stale completion 차단.
+- `components/simulation/workbench/JobVisualizationPreview.tsx`: 데스크톱 전용 Job 호버 portal에서 PNG를 왼쪽, 실제 Job input의 case/alloy/TDB/dictionary와 설정된 파라미터를 오른쪽에 표시.
 - `components/simulation/viewer/useViewedVisualizationPreview.ts`: 실제 표시 이미지 저장, 연속 프레임 업로드 병합·인증 격리.
 - `components/simulation/viewer/viewedPreviewCapture.ts`: 표시 여부 검사와 캡처 PNG 축소.
 
