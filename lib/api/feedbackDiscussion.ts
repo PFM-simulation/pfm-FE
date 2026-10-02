@@ -26,7 +26,7 @@ export interface FeedbackAttachment {
   contentPath: string;
 }
 
-export const FEEDBACK_FILE_MAX_BYTES = 10 * 1024 * 1024;
+export const FEEDBACK_FILE_MAX_BYTES = 50 * 1024 * 1024;
 export const FEEDBACK_ATTACHMENT_LIMIT = 10;
 const formPath = (formId: string) => `/api/v1/feedback-forms/${encodePathSegment(formId)}`;
 
@@ -53,7 +53,7 @@ export function deleteFeedbackComment(formId: string, commentId: string, rowId: 
 
 /** Upload first, then link the returned UUID through a file cell or comment. */
 export function uploadFeedbackAttachment(formId: string, file: File) {
-  if (file.size === 0 || file.size > FEEDBACK_FILE_MAX_BYTES) throw new Error('파일은 1바이트 이상, 10MiB 이하여야 합니다.');
+  if (file.size === 0 || file.size > FEEDBACK_FILE_MAX_BYTES) throw new Error('파일은 1바이트 이상, 50MiB 이하여야 합니다.');
   const body = new FormData();
   body.append('file', file);
   return apiRequest<FeedbackAttachment>(`${formPath(formId)}/files`, { method: 'POST', body });
