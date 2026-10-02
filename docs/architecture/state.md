@@ -436,7 +436,7 @@ Job monitor는 Job detail의 `resultId`를 viewer identity에 직접 쓰지 않�
 
 ### Research feedback board state
 
-`useFeedbackBoard`는 계정 ID/role별 query key와 게시판·게시글 페이지, 선택과 pending/error를 소유한다. 댓글 페이지와 읽기/변경 상태는 계정·form·row별 `useFeedbackComments`가 소유한다. Query refetch는 GET만 수행한다. draft는 편집 modal에 머물고 새 질문을 자동 생성하지 않는다. `useFeedbackEditor`는 schema/row 변경을 저장 직전 확인하여 초안을 덮어쓰지 않고 오류를 표시한다. 수정·삭제 후 관련 query를 invalidate한다. 미연결 upload UUID는 `useFeedbackAttachmentDraft`가 소유하고 등록 성공 시 정리 대상에서 제외하며 명시적 취소 시 DELETE한다. Blob URL은 비영속이고 인증 변경·unmount에서 제거한다. 상세 범위와 서버 권한 한계는 [게시판 명세](research-feedback-board.md)를 따른다.
+`useFeedbackBoard`는 계정 ID/role별 query key와 게시판·게시글 페이지, 선택과 pending/error를 소유한다. 댓글 페이지와 읽기/변경 상태는 계정·form·row별 `useFeedbackComments`가 소유한다. Query refetch는 GET만 수행한다. 글쓰기·수정 click은 별도 명시적 mutation 경계로 현재 form을 조회하고 누락된 제목·내용 컬럼만 생성한 뒤 편집기를 연다. draft는 편집 modal에 머물며 자동 refetch로 덮어쓰지 않는다. `useFeedbackEditor`는 schema/row 변경을 저장 직전 확인하여 초안을 덮어쓰지 않고 오류를 표시한다. 수정·삭제 후 관련 query를 invalidate한다. 미연결 upload UUID는 `useFeedbackAttachmentDraft`가 소유하고 등록 성공 시 정리 대상에서 제외하며 명시적 취소 시 DELETE한다. Blob URL은 비영속이고 인증 변경·unmount에서 제거한다. 상세 범위와 서버 권한 한계는 [게시판 명세](research-feedback-board.md)를 따른다.
 
 ### Query-backed Admin/Experiment state
 

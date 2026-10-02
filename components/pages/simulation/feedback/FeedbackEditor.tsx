@@ -3,12 +3,13 @@
 import { Paperclip, Save } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import type { FeedbackForm } from '@/lib/api/feedbackForms';
 import { FeedbackAttachments } from './FeedbackAttachments';
-import { orderedBoardColumns, parseFeedbackFileIds } from './feedbackBoardModel';
+import { boardPostFields, orderedBoardColumns, parseFeedbackFileIds } from './feedbackBoardModel';
 import { useFeedbackEditor, type FeedbackEditorTarget } from './useFeedbackEditor';
 
 function FileField({ formId, value, onChange, editor, label }: { formId: string; value: string; onChange: (value: string) => void; editor: ReturnType<typeof useFeedbackEditor>; label: string }) {
@@ -29,25 +30,31 @@ function FileField({ formId, value, onChange, editor, label }: { formId: string;
 export function FeedbackEditor({ form, target, onSaved, onClose }: { form: FeedbackForm; target: FeedbackEditorTarget; onSaved: () => void; onClose: () => void }) {
   const editor = useFeedbackEditor(form, target, onSaved, onClose);
   const isPost = target.kind === 'post';
+  const isEditing = target.kind === 'post' ? Boolean(target.row) : Boolean(target.comment);
+  const { title, content } = boardPostFields(form);
   const commentTitle = target.kind === 'comment' && target.rowId ? '게시글 댓글 작성' : '게시판 댓글 작성';
   return <Dialog open onOpenChange={open => { if (!open) void editor.close(); }}>
     <DialogContent className="max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-2xl overflow-y-auto" onInteractOutside={event => event.preventDefault()} onEscapeKeyDown={event => { if (editor.pending) event.preventDefault(); }}>
       <DialogHeader><DialogTitle>{isPost ? (target.row ? '게시글 수정' : '새 게시글') : (target.comment ? '댓글 수정' : commentTitle)}</DialogTitle><DialogDescription>{form.name}{!isPost && (target.rowId ? ' · 이 게시글에 남기는 댓글입니다.' : ' · 게시판 전체에 공유하는 댓글입니다.')}</DialogDescription></DialogHeader>
       <form className="min-w-0 space-y-5" onSubmit={event => { event.preventDefault(); void editor.save(); }}>
         <fieldset disabled={editor.pending} className="min-w-0 space-y-4">
-          {isPost ? orderedBoardColumns(form).map(column => <div key={column.columnId} className="min-w-0 space-y-2">
+          {isPost && title && content ? <>
+            <div className="min-w-0 space-y-2"><Label htmlFor="board-post-title">제목 <span className="text-red-600">*</span></Label><Input id="board-post-title" required value={editor.values[title.columnId] ?? ''} onChange={event => editor.setValues(current => ({ ...current, [title.columnId]: event.target.value }))} /></div>
+            <div className="min-w-0 space-y-2"><Label htmlFor="board-post-content">내용 <span className="text-red-600">*</span></Label><Textarea id="board-post-content" required className="min-h-40 text-sm" value={editor.values[content.columnId] ?? ''} onChange={event => editor.setValues(current => ({ ...current, [content.columnId]: event.target.value }))} /></div>
+            {orderedBoardColumns(form).filter(column => column.columnId !== title.columnId && column.columnId !== content.columnId).map(column => <div key={column.columnId} className="min-w-0 space-y-2">
             <Label htmlFor={`field-${column.columnId}`} className="text-sm">{column.name}{column.isRequired && <span className="ml-1 text-red-600">*</span>}</Label>
             {column.description && <p className="text-xs text-slate-500">{column.description}</p>}
             {column.dataType === 'file'
               ? <FileField formId={form.formId} label={column.name} value={editor.values[column.columnId] ?? ''} editor={editor} onChange={value => editor.setValues(current => ({ ...current, [column.columnId]: value }))} />
               : <Textarea id={`field-${column.columnId}`} required={column.isRequired} className="min-h-20 text-sm" value={editor.values[column.columnId] ?? ''} onChange={event => editor.setValues(current => ({ ...current, [column.columnId]: event.target.value }))} />}
-          </div>) : <>
+            </div>)}
+          </> : isPost ? <p role="alert" className="text-sm text-red-700">제목과 내용 항목을 준비하지 못했습니다. 다시 시도해 주세요.</p> : <>
             <Label htmlFor="board-comment">댓글</Label><Textarea id="board-comment" required maxLength={5000} className="min-h-32 text-sm" value={editor.content} onChange={event => editor.setContent(event.target.value)} />
             <FileField formId={form.formId} label="댓글" value={JSON.stringify(editor.attachmentIds)} editor={editor} onChange={value => editor.setAttachmentIds(parseFeedbackFileIds(value))} />
           </>}
         </fieldset>
         {!!editor.error && <ApiErrorNotice error={editor.error} compact />}
-        <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={editor.pending} onClick={() => void editor.close()}>취소</Button><Button type="submit" disabled={editor.pending} className="gap-2 bg-blue-700 hover:bg-blue-800"><Save className="h-4 w-4" />{editor.pending ? '저장 중…' : '등록'}</Button></div>
+        <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={editor.pending} onClick={() => void editor.close()}>취소</Button><Button type="submit" disabled={editor.pending || (isPost && (!title || !content))} className="gap-2 bg-blue-700 hover:bg-blue-800"><Save className="h-4 w-4" />{editor.pending ? '저장 중…' : isEditing ? '수정' : '등록'}</Button></div>
       </form>
     </DialogContent>
   </Dialog>;

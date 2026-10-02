@@ -12,6 +12,15 @@ export function orderedBoardColumns(form: FeedbackForm): FeedbackFormColumn[] {
   return [...form.columns].sort((a, b) => a.displayOrder - b.displayOrder || a.columnId.localeCompare(b.columnId));
 }
 
+/** The upstream row contract stores post fields by column ID, so resolve the two standard fields from the board schema. */
+export function boardPostFields(form: FeedbackForm): { title?: FeedbackFormColumn; content?: FeedbackFormColumn } {
+  const columns = orderedBoardColumns(form).filter(column => column.dataType === 'text');
+  return {
+    title: columns.find(column => /^(제목|title)$/i.test(column.name.trim())),
+    content: columns.find(column => /^(내용|content)$/i.test(column.name.trim())),
+  };
+}
+
 /** File cells retain the server's columnId -> string contract. Never coerce malformed references. */
 export function parseFeedbackFileIds(value: string | undefined): string[] {
   if (!value?.trim()) return [];
@@ -23,16 +32,16 @@ export function parseFeedbackFileIds(value: string | undefined): string[] {
 }
 
 export function boardPostTitle(form: FeedbackForm, row: FeedbackFormRow): string {
-  const columns = orderedBoardColumns(form).filter(column => column.dataType !== 'file');
-  const titleColumn = columns.find(column => /^(제목|title)$/i.test(column.name.trim()));
-  return (titleColumn && row.values[titleColumn.columnId]?.trim())
-    || columns.map(column => row.values[column.columnId]?.trim()).find(Boolean)
-    || '첨부된 연구 기록';
+  const { title } = boardPostFields(form);
+  return (title && row.values[title.columnId]?.trim()) || '제목 없음';
 }
 
 /** Non-file types are display metadata; keep free-form string values exactly as entered. */
 export function validateBoardValues(form: FeedbackForm, values: Record<string, string>): Record<string, string> {
-  if (!form.columns.length) throw new Error('관리자가 먼저 게시글 입력 항목을 추가해야 합니다.');
+  const { title, content } = boardPostFields(form);
+  if (!title || !content) throw new Error('게시글의 제목과 내용 항목을 준비해 주세요.');
+  if (!values[title.columnId]?.trim()) throw new Error('제목을 입력해 주세요.');
+  if (!values[content.columnId]?.trim()) throw new Error('내용을 입력해 주세요.');
   const result: Record<string, string> = {};
   for (const column of form.columns) {
     const value = values[column.columnId] ?? '';
