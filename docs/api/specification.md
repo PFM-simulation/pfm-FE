@@ -1137,7 +1137,7 @@ FE는 공용/게시글별 query key와 mutation path를 분리하고 다른 범�
 | GET `/api/v1/feedback-forms/{formId}/files/{attachmentId}/content` | 없음 | 200 원본 bytes |
 | DELETE `/api/v1/feedback-forms/{formId}/files/{attachmentId}` | 없음 | 200 `{formId:string,attachmentId:string,deleted:true}` |
 
-`FeedbackAttachment` 필수/non-null 필드는 `attachmentId`, `formId`, `uploaderUserId`, `fileName`, `contentType`, `createdAt`, `contentPath` (string) 및 `sizeBytes:integer`다. 파일은 1바이트~10MiB이며 타입 제한은 없다. 파일명은 서버가 경로·제어 문자를 제거한 1~255자다. MIME은 파일명에서 추론한 표시용 값이다. 업로드만으로 row/comment에 연결되지 않는다. 연결된 파일은 form 열람자가, 미연결 파일은 업로더만 읽는다. 삭제는 업로더만 가능하고 활성 참조가 없어야 한다.
+`FeedbackAttachment` 필수/non-null 필드는 `attachmentId`, `formId`, `uploaderUserId`, `fileName`, `contentType`, `createdAt`, `contentPath` (string) 및 `sizeBytes:integer`다. 파일은 1바이트~50MiB(52,428,800 bytes)이며 타입 제한은 없다. 파일명은 서버가 경로·제어 문자를 제거한 1~255자다. MIME은 파일명에서 추론한 표시용 값이다. 업로드만으로 row/comment에 연결되지 않는다. 연결된 파일은 form 열람자가, 미연결 파일은 업로더만 읽는다. 삭제는 업로더만 가능하고 활성 참조가 없어야 한다.
 
 원본은 `Content-Disposition: attachment`, `nosniff`, `Cache-Control: private, no-store`, CSP `sandbox`를 사용한다. FE는 metadata의 임의 URL을 따르지 않고 UUID로 인증 경로를 조립한다. 안전한 raster 이미지의 미리보기와 다운로드 모두 같은 인증 binary adapter를 통과한다.
 

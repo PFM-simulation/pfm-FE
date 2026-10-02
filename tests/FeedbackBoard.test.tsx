@@ -8,7 +8,7 @@ import { useFeedbackEditor } from '@/components/pages/simulation/feedback/useFee
 import { useFeedbackBoardManager } from '@/components/pages/simulation/feedback/useFeedbackBoardManager';
 import { prepareFeedbackPostForm } from '@/components/pages/simulation/feedback/feedbackPostService';
 import { useFeedbackAttachmentDraft } from '@/components/pages/simulation/feedback/useFeedbackAttachmentDraft';
-import { uploadFeedbackAttachment } from '@/lib/api/feedbackDiscussion';
+import { FEEDBACK_FILE_MAX_BYTES, uploadFeedbackAttachment } from '@/lib/api/feedbackDiscussion';
 import { listFeedbackFormRows, type FeedbackForm } from '@/lib/api/feedbackForms';
 import { useFeedbackAttachment } from '@/components/pages/simulation/feedback/useFeedbackAttachment';
 import { notifyAuthSessionChanged } from '@/lib/authSessionEvents';
@@ -127,10 +127,23 @@ describe('research feedback board', () => {
     expect(apiRequest).toHaveBeenCalledWith('/api/v1/feedback-forms/board/rows?page=2&size=20&authorUserId=owner');
   });
 
-  it('validates empty/oversized uploads without issuing requests', () => {
+  it('accepts files through 50MiB and rejects empty or larger uploads', () => {
+    const sizedFile = (size: number) => {
+      const file = new File(['x'], 'research.png');
+      Object.defineProperty(file, 'size', { value: size });
+      return file;
+    };
+
     expect(() => uploadFeedbackAttachment('board', new File([], 'empty.png'))).toThrow();
-    expect(() => uploadFeedbackAttachment('board', new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'large.png'))).toThrow();
+    expect(() => uploadFeedbackAttachment('board', sizedFile(FEEDBACK_FILE_MAX_BYTES + 1))).toThrow('50MiB');
     expect(apiRequest).not.toHaveBeenCalled();
+
+    uploadFeedbackAttachment('board', sizedFile(10 * 1024 * 1024 + 1));
+    uploadFeedbackAttachment('board', sizedFile(FEEDBACK_FILE_MAX_BYTES));
+    expect(apiRequest).toHaveBeenCalledTimes(2);
+    expect(apiRequest).toHaveBeenLastCalledWith('/api/v1/feedback-forms/board/files', {
+      method: 'POST', body: expect.any(FormData),
+    });
   });
 
   it('cleans up a late upload after leaving the editor', async () => {

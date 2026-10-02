@@ -277,6 +277,10 @@ WebSocket도 시작할 수 없다. Browser WebSocket은 access token query를 �
 로그나 문서에 기록하지 않는다. LLM worker URL은 PFM API origin으로 사용하지 않는다. 자세한 계약은
 [아키텍처 문서의 환경 변수 절](docs/architecture/architecture.md#환경-변수)에 정리했다.
 
+피드백 첨부 업로드는 50MiB까지 허용한다. Vercel Function의 요청 본문 제한을 피하기 위해
+`next.config.ts`가 빌드 시 위 PFM API URL로 업로드 경로의 external rewrite를 만든다.
+Vercel 환경마다 URL을 설정한 뒤 재배포하고, 배포된 환경에서 50MiB 업로드를 확인한다.
+
 ---
 
 ## License

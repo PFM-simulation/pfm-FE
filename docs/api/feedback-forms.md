@@ -104,7 +104,7 @@ POST 생략은 `[]`, PATCH 생략은 기존 첨부 유지, PATCH `[]`는 전부 
 | GET `/api/v1/feedback-forms/{formId}/files/{attachmentId}/content` | 없음 | 200 원본 bytes |
 | DELETE `/api/v1/feedback-forms/{formId}/files/{attachmentId}` | 없음 | 200 `{attachmentId, formId, deleted:true}`, 모두 필수/non-null |
 
-파일은 비어 있지 않아야 하며 확장자 제한 없이 최대 10 MiB(10,485,760 bytes)다.
+파일은 비어 있지 않아야 하며 확장자 제한 없이 최대 50 MiB(52,428,800 bytes)다.
 업로드는 자동 연결을 하지 않는다. 원본 MIME은 파일명에서 추론하는 표시 정보다.
 
 | FeedbackAttachment field | Type / 필수 / null | 의미 |
@@ -149,7 +149,7 @@ POST 생략은 `[]`, PATCH 생략은 기존 첨부 유지, PATCH `[]`는 전부 
 | 404 `NOT_FOUND` | form·파일 없음/삭제/접근 차단, 다른 form 파일, 타인의 미연결 파일 |
 | 409 `ATTACHMENT_IN_USE` | 활성 참조가 남음 또는 동시 요청에서 이미 삭제됨 |
 | 409 `COLUMN_TYPE_CONFLICT` | 삭제 셀 포함 비어 있지 않은 저장 값이 있는 컬럼을 file로/다른 타입으로 전환 |
-| 413 `FILE_TOO_LARGE` | 10 MiB 초과 |
+| 413 `FILE_TOO_LARGE` | 50 MiB 초과 |
 | 422 | multipart 필드 누락 또는 요청 형식 오류 |
 | 503 `FEEDBACK_MIGRATION_UNAVAILABLE` | 스키마 보강·Job 이관의 잠금/DB/기존 데이터 충돌 |
 
