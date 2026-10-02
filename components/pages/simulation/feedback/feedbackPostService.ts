@@ -6,11 +6,11 @@ export async function prepareFeedbackPostForm(formId: string): Promise<FeedbackF
   let form = await getFeedbackForm(formId);
 
   if (!boardPostFields(form).title) {
-    form = await createFeedbackFormColumn(formId, { name: '제목', dataType: 'text', isRequired: true, displayOrder: -2 });
+    form = await createFeedbackFormColumn(formId, { name: '제목', dataType: 'text', isRequired: true, displayOrder: 0 });
   }
 
   if (!boardPostFields(form).content) {
-    form = await createFeedbackFormColumn(formId, { name: '내용', dataType: 'text', isRequired: true, displayOrder: -1 });
+    form = await createFeedbackFormColumn(formId, { name: '내용', dataType: 'text', isRequired: true, displayOrder: 1 });
   }
 
   return form;
