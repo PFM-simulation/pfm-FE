@@ -36,7 +36,7 @@ Desktop은 게시판 navigation과 게시글 table/detail을 나란히 표시한
 1. 계정 역할을 검사하고 허용 게시판을 20개씩 조회한다. 목록·게시글·공용 댓글은 각자 페이지를 가진다. 폼 생성·필드 생성은 명시적 저장 action에서만 수행한다.
 2. 관리자는 게시판 기본 정보와 추가 입력 항목을 개별 저장한다. 첫 글쓰기·수정에서 제목·내용 컬럼을 준비한다. `text|number|boolean|datetime|json|file`을 지원하며 일반 타입은 표시용 metadata이므로 원문 문자열을 강제 숫자·날짜로 변환하지 않는다. 제목·내용과 다른 필수 필드, file 배열은 저장 전에 검증한다.
 3. 게시글 요청은 `{values: {columnId: string}}`만 보낸다. Job은 필수도 top-level 속성도 아니다. 기존 Job ID의 일반 text column 이관은 backend가 담당한다. 실험 dashboard의 과거 annotation도 이관된 `jobId`/`jobId (legacy n)` 컬럼 값에서만 읽는다.
-4. 사진·파일을 form의 multipart endpoint에 업로드하고 반환된 UUID를 file cell에는 JSON 배열 문자열, 댓글에는 `attachmentIds` 배열로 연결한다. 파일당 1바이트~10MiB, 항목당 최대 10개다. 미연결 새 업로드 취소/제거는 DELETE하며, 실패 시 modal을 유지하고 오류를 표시한다. 예상하지 못한 unmount의 정리는 best effort이고 실패한 자동 정리는 서버에서 별도 관리해야 한다.
+4. 사진·파일을 form의 multipart endpoint에 업로드하고 반환된 UUID를 file cell에는 JSON 배열 문자열, 댓글에는 `attachmentIds` 배열로 연결한다. 파일당 1바이트~50MiB, 항목당 최대 10개다. 미연결 새 업로드 취소/제거는 DELETE하며, 실패 시 modal을 유지하고 오류를 표시한다. 예상하지 못한 unmount의 정리는 best effort이고 실패한 자동 정리는 서버에서 별도 관리해야 한다.
 5. 연결된 PNG/JPEG/GIF/WebP는 인증된 binary adapter로 읽어 browser object URL로 표시한다. SVG/HTML/PDF 등은 inline 실행하지 않고 파일 다운로드만 제공한다. URL은 unmount·첨부 전환·인증 변경 시 해제하고 늦은 응답은 버린다. 원문·Blob을 localStorage에 저장하거나 로그에 출력하지 않는다.
 6. 게시글·댓글 수정/삭제는 작성자에게만 표시한다. 관리자도 다른 작성자의 게시글·댓글을 수정하지 못한다. 서버가 소유권과 게시판 접근 권한을 다시 검증한다.
 7. 게시글 draft는 query refetch로 덮지 않는다. 저장 직전 fresh form schema와 수정 대상 row의 `updatedAt/values`를 비교하고 변경/삭제되었으면 초안을 보존하며 저장을 차단한다. 원자적 CAS는 backend 계약에 없으므로 preflight 이후의 경쟁까지 보장하지 않는다.

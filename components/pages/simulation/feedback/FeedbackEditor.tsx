@@ -22,7 +22,7 @@ function FileField({ formId, value, onChange, editor, label }: { formId: string;
       <input type="file" multiple className="sr-only" aria-label={`${label} 파일 첨부`} disabled={editor.pending || ids.length >= 10}
         onChange={async event => { const files = Array.from(event.target.files ?? []); event.target.value = ''; const added = await editor.attachments.upload(files, ids.length); onChange(JSON.stringify([...ids, ...added])); }} />
     </label>
-    <span className="ml-2 text-xs text-slate-500">{ids.length}/10 · 파일당 10MiB</span>
+    <span className="ml-2 text-xs text-slate-500">{ids.length}/10 · 파일당 50MiB</span>
     <FeedbackAttachments formId={formId} ids={ids} disabled={editor.pending} onRemove={async id => { if (await editor.attachments.remove(id)) onChange(JSON.stringify(ids.filter(item => item !== id))); }} />
   </div>;
 }
