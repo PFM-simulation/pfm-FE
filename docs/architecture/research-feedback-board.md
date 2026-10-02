@@ -6,7 +6,7 @@
 
 Desktop은 게시판 navigation과 게시글 table/detail을 나란히 표시한다. Mobile은 최소 정보의 수평선 목록, 게시판 선택 modal, 아이콘 action을 사용한다. 글·댓글 편집은 별도 modal이며 사진은 읽기 화면 안에 표시한다.
 
-게시글 상세의 컬럼 제목은 Mobile 16px, Desktop 18px의 진한 semibold로 표시한다. 각 컬럼은 처음에 접힌 독립 native disclosure이며 제목 전체를 클릭하거나 keyboard로 접기/펴기 한다. Mobile은 44px 이상 터치 영역과 간결한 여백을 유지한다. 긴 본문은 원문 줄바꿈을 보존하고 긴 단어도 폭 안에서 줄바꿈한다. 접힌 본문과 첨부 component는 mount를 유지해 다시 펼칠 때 파일을 재조회하지 않는다. 접힘 상태는 현재 상세 화면에만 유지하며 목록에서 다시 열면 모두 접힌 초기 상태로 돌아간다.
+게시글 상세는 Desktop·Mobile 모두 제목을 header에, 내용을 그 아래에 펼친 상태로 표시한다. 나머지 추가 컬럼의 제목은 Mobile 16px, Desktop 18px의 진한 semibold로 표시한다. 추가 컬럼은 처음에 접힌 독립 native disclosure이며 제목 전체를 클릭하거나 keyboard로 접기/펴기 한다. Mobile은 44px 이상 터치 영역과 간결한 여백을 유지한다. 긴 본문은 원문 줄바꿈을 보존하고 긴 단어도 폭 안에서 줄바꿈한다. 접힌 추가 항목과 첨부 component는 mount를 유지해 다시 펼칠 때 파일을 재조회하지 않는다. 접힘 상태는 현재 상세 화면에만 유지하며 목록에서 다시 열면 모두 접힌 초기 상태로 돌아간다.
 
 사용자의 최종 요구에 따라 frontend 기능 전체를 `kmu_cmsl|admin`으로 제한한다. 일반 `user`는 직접 route·관리자 embed 진입에서도 데이터 query를 mount하지 않는다. 게시판 설정의 역할 선택은 `KMU_CMSL|ADMIN`만 제공하고 본인 역할을 제외할 수 없다.
 
@@ -17,12 +17,14 @@ Desktop은 게시판 navigation과 게시글 table/detail을 나란히 표시한
 | 서버 모델 | 게시판 표현 |
 | --- | --- |
 | `FeedbackForm` | 관리자가 이름·설명·접근 역할을 지정한 게시판 |
-| `FeedbackFormColumn` | 관리자가 자유롭게 구성한 게시글 입력 항목 |
+| `FeedbackFormColumn` | 제목·내용 표준 항목과 관리자가 구성한 추가 입력 항목 |
 | `FeedbackFormRow` | 연구 결과·버그 리포트 등의 게시글 |
 | `FeedbackFormComment` | `rowId=null` 공용 댓글 또는 특정 `rowId`의 게시글 댓글 |
 | `FeedbackAttachment` | 인증이 필요한 첨부파일 |
 
-2026-09-20 추가 명세에 따라 게시글 상세 하단에 “게시글 댓글”을 제공한다. 기존 “게시판 공용 댓글”도 별도 영역으로 유지한다. 대상 `rowId`는 댓글 URL로 결정하고 body에 추가하지 않는다. 작성 이후 다른 게시글이나 공용 범위로 이동할 수 없다. 게시글 제목은 관리자 지정 `제목/title` 필드, 그 외 첫 비어 있지 않은 일반 필드 순으로 파생한다. 파생 제목을 서버에 별도 저장하지 않는다.
+2026-09-20 추가 명세에 따라 게시글 상세 하단에 “게시글 댓글”을 제공한다. 기존 “게시판 공용 댓글”도 별도 영역으로 유지한다. 대상 `rowId`는 댓글 URL로 결정하고 body에 추가하지 않는다. 작성 이후 다른 게시글이나 공용 범위로 이동할 수 없다. 게시글 제목은 `제목/title` text 컬럼 값에서만 읽고 내용은 `내용/content` text 컬럼 값에서만 읽는다. 예전 글에 제목 값이 없으면 `제목 없음`을 표시하고 본문이나 다른 첫 필드를 제목으로 복사하지 않는다.
+
+새 글쓰기 또는 기존 글 수정 진입 시 `useFeedbackBoard`가 현재 form을 다시 조회한다. 두 표준 text 컬럼 중 빠진 항목만 기존 column 생성 API로 순서대로 추가한 뒤 편집기를 연다. 서버는 여전히 `columnId -> string` 형태의 `values`만 저장하며 전용 row 필드나 endpoint는 추가하지 않는다. 두 컬럼을 생성할 때 필수로 설정하고 FE도 공백 제목·내용 저장을 거부한다. 기존 게시글의 누락 값은 자동으로 추측하거나 이관하지 않으며, 작성자가 수정 화면에서 채울 수 있다. 컬럼 생성 실패 시 편집기를 열지 않고 오류를 표시한다. 제목·내용 외의 관리자가 추가한 컬럼, 사진·첨부 계약은 유지한다.
 
 ## 주요 흐름
 
@@ -32,7 +34,7 @@ Desktop은 게시판 navigation과 게시글 table/detail을 나란히 표시한
 타인의 글을 수정할 수 없다. 모바일·데스크톱 모두 긴 이름을 줄바꿈한다.
 
 1. 계정 역할을 검사하고 허용 게시판을 20개씩 조회한다. 목록·게시글·공용 댓글은 각자 페이지를 가진다. 폼 생성·필드 생성은 명시적 저장 action에서만 수행한다.
-2. 관리자는 게시판 기본 정보와 각 입력 항목을 개별 저장한다. `text|number|boolean|datetime|json|file`을 지원하며 일반 타입은 표시용 metadata이므로 원문 문자열을 강제 숫자·날짜로 변환하지 않는다. 필수 필드와 file 배열은 저장 전에 검증한다.
+2. 관리자는 게시판 기본 정보와 추가 입력 항목을 개별 저장한다. 첫 글쓰기·수정에서 제목·내용 컬럼을 준비한다. `text|number|boolean|datetime|json|file`을 지원하며 일반 타입은 표시용 metadata이므로 원문 문자열을 강제 숫자·날짜로 변환하지 않는다. 제목·내용과 다른 필수 필드, file 배열은 저장 전에 검증한다.
 3. 게시글 요청은 `{values: {columnId: string}}`만 보낸다. Job은 필수도 top-level 속성도 아니다. 기존 Job ID의 일반 text column 이관은 backend가 담당한다. 실험 dashboard의 과거 annotation도 이관된 `jobId`/`jobId (legacy n)` 컬럼 값에서만 읽는다.
 4. 사진·파일을 form의 multipart endpoint에 업로드하고 반환된 UUID를 file cell에는 JSON 배열 문자열, 댓글에는 `attachmentIds` 배열로 연결한다. 파일당 1바이트~10MiB, 항목당 최대 10개다. 미연결 새 업로드 취소/제거는 DELETE하며, 실패 시 modal을 유지하고 오류를 표시한다. 예상하지 못한 unmount의 정리는 best effort이고 실패한 자동 정리는 서버에서 별도 관리해야 한다.
 5. 연결된 PNG/JPEG/GIF/WebP는 인증된 binary adapter로 읽어 browser object URL로 표시한다. SVG/HTML/PDF 등은 inline 실행하지 않고 파일 다운로드만 제공한다. URL은 unmount·첨부 전환·인증 변경 시 해제하고 늦은 응답은 버린다. 원문·Blob을 localStorage에 저장하거나 로그에 출력하지 않는다.
@@ -44,7 +46,8 @@ Desktop은 게시판 navigation과 게시글 table/detail을 나란히 표시한
 
 - `lib/api/feedbackForms.ts`: 기존 form/column/row 계약과 전체 목록 collector.
 - `lib/api/feedbackDiscussion.ts`: 게시판 댓글·첨부 metadata/upload/download/delete adapter.
-- `useFeedbackBoard`: 게시판/게시글 query scope, 페이지/선택과 mutation.
+- `feedbackPostService.ts`: 글쓰기·수정 의도에서 기존 서버 컬럼 API로 제목·내용 누락 컬럼을 준비한다.
+- `useFeedbackBoard`: 게시판/게시글 query scope, 페이지/선택과 mutation. 서비스 호출 중 pending/error와 최신 form snapshot을 관리한다.
 - `FeedbackComments`, `useFeedbackComments`: 계정·역할·게시판·게시글별 댓글 목록/개수/페이지와 편집 intent. 댓글 scope를 바꾸면 페이지·modal 상태를 초기화하고 응답의 formId/rowId를 검사한다. 늦은 다른 게시글 응답과 공용 댓글을 현재 목록에 표시하지 않는다.
 - `useFeedbackBoardManager`, `useFeedbackEditor`: 구조 편집·게시글/댓글 draft와 저장 검증.
 - `useFeedbackAttachmentDraft`, `useFeedbackAttachment`: 업로드 정리·인증 이미지/다운로드 lifecycle.

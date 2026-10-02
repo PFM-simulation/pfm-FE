@@ -5,7 +5,7 @@ import { createFeedbackForm, updateFeedbackForm, createFeedbackFormColumn, updat
   type FeedbackForm, type FeedbackAllowedRole, type CreateFeedbackFormColumnBody } from '@/lib/api/feedbackForms';
 import type { FeedbackBoardUser } from './feedbackBoardModel';
 
-/** Board structure is explicitly authored. No fixed question names or seeded templates are created. */
+/** Board settings only save requested fields; the first post write prepares standard title/content columns. */
 export function useFeedbackBoardManager(initial: FeedbackForm | null, user: FeedbackBoardUser, onSaved: (id: string) => void) {
   const [form, setForm] = useState(initial);
   const [name, setName] = useState(initial?.name ?? '');

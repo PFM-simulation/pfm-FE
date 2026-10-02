@@ -2,8 +2,9 @@
 
 import { useCallback, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { buildFeedbackFormQueryKeys, getFeedbackForm, listFeedbackForms, listFeedbackFormRows, deleteFeedbackForm, deleteFeedbackFormRow } from '@/lib/api/feedbackForms';
+import { buildFeedbackFormQueryKeys, getFeedbackForm, listFeedbackForms, listFeedbackFormRows, deleteFeedbackForm, deleteFeedbackFormRow, type FeedbackForm } from '@/lib/api/feedbackForms';
 import type { FeedbackBoardUser } from './feedbackBoardModel';
+import { prepareFeedbackPostForm } from './feedbackPostService';
 
 /** Owns board-scoped reads and serialized mutations. No page treats stale denied data as readable. */
 export function useFeedbackBoard(user: FeedbackBoardUser) {
@@ -43,8 +44,23 @@ export function useFeedbackBoard(user: FeedbackBoardUser) {
       return false;
     } finally { busy.current = false; setPending(false); }
   };
+
+  /** A write intent prepares missing standard columns using the existing upstream column contract. */
+  const preparePostForm = async (): Promise<FeedbackForm | null> => {
+    if (busy.current || !formId) return null;
+    busy.current = true; setPending(true); setError(null);
+    try {
+      const current = await prepareFeedbackPostForm(formId);
+      queryClient.setQueryData([...scope, formId, 'detail'], current);
+      return current;
+    } catch (failure) {
+      setError(failure);
+      await refresh();
+      return null;
+    } finally { busy.current = false; setPending(false); }
+  };
   return { formId, form, boards, detail, posts, boardPage, setBoardPage, postPage, setPostPage,
-    selectBoard, pending, error, run, refresh,
+    selectBoard, pending, error, run, refresh, preparePostForm,
     deleteBoard: () => run(() => deleteFeedbackForm(formId!), () => { setFormId(null); setBoardPage(1); }),
     deletePost: (id: string, done: () => void) => run(() => deleteFeedbackFormRow(formId!, id), () => { setPostPage(1); done(); }),
   };

@@ -3,9 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/apiClient';
 import { FeedbackBoardPage } from '@/components/pages/simulation/feedback/FeedbackBoardPage';
-import { feedbackAuthorName, parseFeedbackFileIds, validateBoardValues } from '@/components/pages/simulation/feedback/feedbackBoardModel';
+import { boardPostTitle, feedbackAuthorName, parseFeedbackFileIds, validateBoardValues } from '@/components/pages/simulation/feedback/feedbackBoardModel';
 import { useFeedbackEditor } from '@/components/pages/simulation/feedback/useFeedbackEditor';
 import { useFeedbackBoardManager } from '@/components/pages/simulation/feedback/useFeedbackBoardManager';
+import { prepareFeedbackPostForm } from '@/components/pages/simulation/feedback/feedbackPostService';
 import { useFeedbackAttachmentDraft } from '@/components/pages/simulation/feedback/useFeedbackAttachmentDraft';
 import { uploadFeedbackAttachment } from '@/lib/api/feedbackDiscussion';
 import { listFeedbackFormRows, type FeedbackForm } from '@/lib/api/feedbackForms';
@@ -19,7 +20,7 @@ vi.mock('next/link', () => ({ default: ({ children, ...props }: React.ComponentP
 const user = { userId: 'owner', role: 'kmu_cmsl' };
 const stamp = '2026-09-18T00:00:00Z';
 const form: FeedbackForm = { formId: 'board', name: '임의 연구 게시판', description: null, allowedRoles: ['ADMIN','KMU_CMSL'], createdBy: 'owner', updatedBy: 'owner', createdAt: stamp, updatedAt: stamp,
-  columns: [{ columnId: 'description', name: '자유 설명', dataType: 'text', description: null, displayOrder: 0, isRequired: true, createdAt: stamp, updatedAt: stamp }, { columnId: 'files', name: '관찰 이미지', dataType: 'file', description: null, displayOrder: 1, isRequired: false, createdAt: stamp, updatedAt: stamp }] };
+  columns: [{ columnId: 'title', name: '제목', dataType: 'text', description: null, displayOrder: -2, isRequired: true, createdAt: stamp, updatedAt: stamp }, { columnId: 'content', name: '내용', dataType: 'text', description: null, displayOrder: -1, isRequired: true, createdAt: stamp, updatedAt: stamp }, { columnId: 'description', name: '자유 설명', dataType: 'text', description: null, displayOrder: 0, isRequired: true, createdAt: stamp, updatedAt: stamp }, { columnId: 'files', name: '관찰 이미지', dataType: 'file', description: null, displayOrder: 1, isRequired: false, createdAt: stamp, updatedAt: stamp }] };
 const attachment = { attachmentId: 'file-one', formId: 'board', uploaderUserId: 'owner', fileName: '연구.png', contentType: 'image/png', sizeBytes: 1, createdAt: stamp, contentPath: '/content' };
 beforeEach(() => { vi.clearAllMocks(); vi.mocked(apiRequest).mockResolvedValue(form); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -40,9 +41,31 @@ describe('research feedback board', () => {
   });
 
   it('preserves string metadata and serializes file references without adding a Job', () => {
-    expect(validateBoardValues(form, { description: '  한글\r\n설명  ', files: '["file-one"]' })).toEqual({ description: '  한글\r\n설명  ', files: '["file-one"]' });
-    expect(() => validateBoardValues(form, { description: ' ' })).toThrow('자유 설명');
-    expect(() => validateBoardValues({ ...form, columns: [{ ...form.columns[1], isRequired: true }] }, { files: '[]' })).toThrow('관찰 이미지');
+    const values = { title: '연구 제목', content: '  한글\r\n내용  ', description: '  한글\r\n설명  ', files: '["file-one"]' };
+    expect(validateBoardValues(form, values)).toEqual(values);
+    expect(() => validateBoardValues(form, { ...values, title: ' ' })).toThrow('제목');
+    expect(() => validateBoardValues(form, { ...values, content: ' ' })).toThrow('내용');
+    expect(() => validateBoardValues(form, { ...values, description: ' ' })).toThrow('자유 설명');
+    expect(() => validateBoardValues({ ...form, columns: form.columns.map(column => column.columnId === 'files' ? { ...column, isRequired: true } : column) }, { ...values, files: '[]' })).toThrow('관찰 이미지');
+  });
+
+  it('never substitutes a legacy body for a missing post title', () => {
+    const legacy = { ...form, columns: form.columns.filter(column => column.columnId !== 'title') };
+    const row = { rowId: 'row', formId: 'board', authorUserId: 'owner', authorUserName: '홍길동', values: { content: '본문' }, createdAt: stamp, updatedAt: stamp };
+    expect(boardPostTitle(legacy, row)).toBe('제목 없음');
+    expect(boardPostTitle(form, { ...row, values: { ...row.values, title: '직접 입력한 제목' } })).toBe('직접 입력한 제목');
+  });
+
+  it('adds missing title and content columns on an explicit post action', async () => {
+    const blank = { ...form, columns: [] };
+    const withTitle = { ...form, columns: [form.columns[0]] };
+    const ready = { ...form, columns: form.columns.slice(0, 2) };
+    vi.mocked(apiRequest).mockResolvedValueOnce(blank).mockResolvedValueOnce(withTitle).mockResolvedValueOnce(ready);
+
+    expect(await prepareFeedbackPostForm(form.formId)).toEqual(ready);
+    expect(apiRequest).toHaveBeenNthCalledWith(1, '/api/v1/feedback-forms/board');
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/api/v1/feedback-forms/board/columns', { method: 'POST', body: JSON.stringify({ name: '제목', dataType: 'text', isRequired: true, displayOrder: -2 }) });
+    expect(apiRequest).toHaveBeenNthCalledWith(3, '/api/v1/feedback-forms/board/columns', { method: 'POST', body: JSON.stringify({ name: '내용', dataType: 'text', isRequired: true, displayOrder: -1 }) });
   });
 
   it.each(['{}', '[1]', '["a","a"]', 'not-json', JSON.stringify(Array.from({ length: 11 }, (_, i) => String(i)))])('rejects malformed file references %s', value => {
@@ -64,9 +87,9 @@ describe('research feedback board', () => {
   it('posts values only and keeps text exact after checking the current schema', async () => {
     const saved = vi.fn();
     const { result } = renderHook(() => useFeedbackEditor(form, { kind: 'post' }, saved, vi.fn()));
-    act(() => result.current.setValues({ description: '한글\r\n  원본', files: '["file-one"]' }));
+    act(() => result.current.setValues({ title: '제목', content: '한글\r\n  본문', description: '한글\r\n  원본', files: '["file-one"]' }));
     await act(async () => { await result.current.save(); });
-    expect(apiRequest).toHaveBeenLastCalledWith('/api/v1/feedback-forms/board/rows', { method: 'POST', body: JSON.stringify({ values: { description: '한글\r\n  원본', files: '["file-one"]' } }) });
+    expect(apiRequest).toHaveBeenLastCalledWith('/api/v1/feedback-forms/board/rows', { method: 'POST', body: JSON.stringify({ values: { title: '제목', content: '한글\r\n  본문', description: '한글\r\n  원본', files: '["file-one"]' } }) });
     expect(saved).toHaveBeenCalledOnce();
   });
 

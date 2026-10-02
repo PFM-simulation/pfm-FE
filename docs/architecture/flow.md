@@ -514,7 +514,7 @@ row의 최상위 `jobId`와 Job 목록 필터를 제거했다. 따라서 Steps 3
 - Entry point: `/simulation2/feedback-sheet` 또는 admin tab
 - Preconditions: protected route, mutation은 권한 role
 
-기존 시트 화면은 게시판·게시글·공용 댓글 UI로 교체한다. 기능 전체는 `kmu_cmsl|admin`으로 제한하고 게시판별 역할도 두 역할 안에서 설정한다. 관리자가 게시판과 입력 항목을 명시적으로 만들며 기본 질문이나 Job 연결을 자동 생성하지 않는다. 상세한 흐름, 파일 정리, 권한 경계와 검증은 [연구자 피드백 게시판](research-feedback-board.md)을 따른다.
+기존 시트 화면은 게시판·게시글·공용 댓글 UI로 교체한다. 기능 전체는 `kmu_cmsl|admin`으로 제한하고 게시판별 역할도 두 역할 안에서 설정한다. 관리자가 게시판과 추가 입력 항목을 명시적으로 만들며 Job 연결을 자동 생성하지 않는다. 글쓰기·수정 의도에서는 기존 서버 컬럼 계약으로 제목·내용 필수 항목을 준비하고 두 값을 분리해 저장한다. 예전 글에 제목이 없으면 내용을 제목으로 대체하지 않는다. 상세한 흐름, 파일 정리, 권한 경계와 검증은 [연구자 피드백 게시판](research-feedback-board.md)을 따른다.
 
 ### Experiment dashboard enrichment
 
