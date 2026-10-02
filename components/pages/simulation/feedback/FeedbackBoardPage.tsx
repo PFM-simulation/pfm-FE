@@ -12,7 +12,7 @@ import { FeedbackComments } from './FeedbackComments';
 import { FeedbackEditor } from './FeedbackEditor';
 import type { FeedbackEditorTarget } from './useFeedbackEditor';
 import { FeedbackAttachments } from './FeedbackAttachments';
-import { boardPostTitle, feedbackAuthorName, orderedBoardColumns, parseFeedbackFileIds, type FeedbackBoardUser } from './feedbackBoardModel';
+import { boardPostFields, boardPostTitle, feedbackAuthorName, orderedBoardColumns, parseFeedbackFileIds, type FeedbackBoardUser } from './feedbackBoardModel';
 import { useFeedbackBoard } from './useFeedbackBoard';
 
 function Action({ label, children, onClick, disabled }: { label: string; children: ReactNode; onClick: () => void; disabled?: boolean }) {
@@ -33,9 +33,11 @@ function StoredFileCell({ formId, value }: { formId: string; value?: string }) {
 }
 
 function PostBody({ form, row }: { form: FeedbackForm; row: FeedbackFormRow }) {
+  const { title, content } = boardPostFields(form);
   // Native disclosures retain mounted attachments and their URLs while independently collapsed.
   return <div className="space-y-3 md:space-y-4">
-    {orderedBoardColumns(form).map(column => (
+    {content && <section aria-label="게시글 내용" className="min-w-0"><h4 className="mb-2 text-base font-semibold md:text-lg">내용</h4><div className="whitespace-pre-wrap text-sm leading-6 [overflow-wrap:anywhere]">{row.values[content.columnId] || '내용 없음'}</div></section>}
+    {orderedBoardColumns(form).filter(column => column.columnId !== title?.columnId && column.columnId !== content?.columnId).map(column => (
       <details key={column.columnId} data-post-column={column.columnId} className="group min-w-0 overflow-hidden rounded-lg border border-slate-200">
         <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 bg-slate-50 px-3 py-3 text-slate-900 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 md:gap-3 md:px-4 [&::-webkit-details-marker]:hidden">
           <ChevronRight className="h-4 w-4 shrink-0 text-blue-700 transition-transform group-open:rotate-90 motion-reduce:transition-none md:h-5 md:w-5" aria-hidden="true" />
@@ -60,11 +62,15 @@ export function FeedbackBoardPage({ user, embedded = false }: { user: FeedbackBo
 function FeedbackBoardContent({ user, embedded }: { user: FeedbackBoardUser; embedded: boolean }) {
   const model = useFeedbackBoard(user);
   const [manager, setManager] = useState<{ form: FeedbackForm | null } | null>(null);
-  const [editor, setEditor] = useState<FeedbackEditorTarget | null>(null);
+  const [editor, setEditor] = useState<{ form: FeedbackForm; target: FeedbackEditorTarget } | null>(null);
   const [selectedRow, setSelectedRow] = useState<FeedbackFormRow | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const form = model.form;
   const visibleRow = model.posts.data?.items.find(row => row.rowId === selectedRow?.rowId) ?? null;
+  const openPostEditor = async (target: FeedbackEditorTarget) => {
+    const preparedForm = await model.preparePostForm();
+    if (preparedForm) setEditor({ form: preparedForm, target });
+  };
   const select = (id: string) => { model.selectBoard(id); setSelectedRow(null); setPickerOpen(false); };
   const date = (value: string) => new Date(value).toLocaleDateString('ko-KR');
   const boardList = <div className="min-w-0">
@@ -98,10 +104,9 @@ function FeedbackBoardContent({ user, embedded }: { user: FeedbackBoardUser; emb
               {form.description && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-600">{form.description}</p>}
             </section>
             <section aria-label="게시글" className="min-w-0">
-              <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-semibold">연구 기록 <span className="text-blue-700">{model.posts.isError ? '' : model.posts.data?.total ?? ''}</span></h3><Action label="글쓰기" disabled={model.pending || !form.columns.length} onClick={() => setEditor({ kind: 'post' })}><Plus className="h-4 w-4" /></Action></div>
-              {!form.columns.length && <p className="mb-3 rounded-lg bg-blue-50 p-3 text-sm text-blue-800">게시판 설정에서 사진·설명 등 필요한 입력 항목을 먼저 추가하세요.</p>}
+              <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-semibold">연구 기록 <span className="text-blue-700">{model.posts.isError ? '' : model.posts.data?.total ?? ''}</span></h3><Action label="글쓰기" disabled={model.pending} onClick={() => void openPostEditor({ kind: 'post' })}><Plus className="h-4 w-4" /></Action></div>
               {model.posts.isError ? <ApiErrorNotice error={model.posts.error} /> : visibleRow ? <article className="space-y-5 rounded-xl border p-3 md:p-6">
-                <div className="flex justify-between gap-2"><Action label="목록으로" onClick={() => setSelectedRow(null)}><ArrowLeft className="h-4 w-4" /></Action>{visibleRow.authorUserId === user.userId && <div className="flex gap-2"><Action label="게시글 수정" onClick={() => setEditor({ kind: 'post', row: visibleRow })}><Pencil className="h-4 w-4" /></Action><Action label="게시글 삭제" disabled={model.pending} onClick={() => { if (window.confirm('게시글을 삭제할까요?')) void model.deletePost(visibleRow.rowId, () => setSelectedRow(null)); }}><Trash2 className="h-4 w-4" /></Action></div>}</div>
+                <div className="flex justify-between gap-2"><Action label="목록으로" onClick={() => setSelectedRow(null)}><ArrowLeft className="h-4 w-4" /></Action>{visibleRow.authorUserId === user.userId && <div className="flex gap-2"><Action label="게시글 수정" disabled={model.pending} onClick={() => void openPostEditor({ kind: 'post', row: visibleRow })}><Pencil className="h-4 w-4" /></Action><Action label="게시글 삭제" disabled={model.pending} onClick={() => { if (window.confirm('게시글을 삭제할까요?')) void model.deletePost(visibleRow.rowId, () => setSelectedRow(null)); }}><Trash2 className="h-4 w-4" /></Action></div>}</div>
                 <div className="border-b pb-4"><h3 className="break-words text-lg font-semibold">{boardPostTitle(form, visibleRow)}</h3><p className="mt-2 text-xs text-slate-500 [overflow-wrap:anywhere]">{feedbackAuthorName(visibleRow)} · {date(visibleRow.createdAt)}</p></div><PostBody form={form} row={visibleRow} />
                 <FeedbackComments user={user} form={form} rowId={visibleRow.rowId} />
               </article> : model.posts.isPending ? <p role="status" className="py-6 text-sm">게시글을 불러오는 중…</p> : <>
@@ -117,6 +122,6 @@ function FeedbackBoardContent({ user, embedded }: { user: FeedbackBoardUser; emb
     </div>
     <Dialog open={pickerOpen} onOpenChange={setPickerOpen}><DialogContent className="max-h-[85dvh] w-[calc(100%-1.5rem)] overflow-y-auto"><DialogHeader><DialogTitle>게시판 선택</DialogTitle><DialogDescription>접근 가능한 연구 게시판을 선택하세요.</DialogDescription></DialogHeader>{boardList}</DialogContent></Dialog>
     {manager && <FeedbackBoardManager initial={manager.form} user={user} onSaved={id => { model.selectBoard(id); setSelectedRow(null); void model.refresh(); }} onClose={() => { setManager(null); void model.refresh(); }} />}
-    {editor && form && <FeedbackEditor key={`${form.formId}:${editor.kind}`} form={form} target={editor} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); setSelectedRow(null); void model.refresh(); }} />}
+    {editor && <FeedbackEditor key={`${editor.form.formId}:${editor.target.kind}`} form={editor.form} target={editor.target} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); setSelectedRow(null); void model.refresh(); }} />}
   </div>;
 }

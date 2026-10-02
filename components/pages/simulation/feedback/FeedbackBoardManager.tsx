@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import type { FeedbackForm, FeedbackFormColumn, FeedbackColumnDataType, CreateFeedbackFormColumnBody } from '@/lib/api/feedbackForms';
-import { type FeedbackBoardUser, orderedBoardColumns } from './feedbackBoardModel';
+import { boardPostFields, type FeedbackBoardUser, orderedBoardColumns } from './feedbackBoardModel';
 import { useFeedbackBoardManager } from './useFeedbackBoardManager';
 
 function ColumnEditor({ column, pending, save, remove }: { column?: FeedbackFormColumn; pending: boolean; save: (body: CreateFeedbackFormColumnBody) => Promise<boolean>; remove?: () => void }) {
@@ -37,9 +37,10 @@ function ColumnEditor({ column, pending, save, remove }: { column?: FeedbackForm
 
 export function FeedbackBoardManager({ initial, user, onSaved, onClose }: { initial: FeedbackForm | null; user: FeedbackBoardUser; onSaved: (id: string) => void; onClose: () => void }) {
   const model = useFeedbackBoardManager(initial, user, onSaved);
+  const postFields = model.form ? boardPostFields(model.form) : null;
   return <Dialog open onOpenChange={open => { if (!open && !model.pending) onClose(); }}>
     <DialogContent className="max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-2xl overflow-y-auto" onInteractOutside={event => event.preventDefault()}>
-      <DialogHeader><DialogTitle>{initial ? '게시판 설정' : '게시판 만들기'}</DialogTitle><DialogDescription>이름, 접근 역할과 게시글 입력 항목을 직접 구성합니다.</DialogDescription></DialogHeader>
+      <DialogHeader><DialogTitle>{initial ? '게시판 설정' : '게시판 만들기'}</DialogTitle><DialogDescription>게시판 이름과 접근 역할을 설정하고 추가 입력 항목을 구성합니다.</DialogDescription></DialogHeader>
       {!!model.error && <ApiErrorNotice error={model.error} compact />}
       <form className="space-y-3" onSubmit={event => { event.preventDefault(); void model.save(); }}>
         <fieldset disabled={model.pending} className="space-y-3">
@@ -49,8 +50,8 @@ export function FeedbackBoardManager({ initial, user, onSaved, onClose }: { init
           <Button type="submit" aria-label="게시판 저장" className="gap-2"><Save className="h-4 w-4" /><span className="hidden md:inline">게시판 저장</span></Button>
         </fieldset>
       </form>
-      {model.form && <section className="min-w-0 space-y-1"><h3 className="font-semibold">게시글 입력 항목</h3><p className="pb-2 text-xs text-slate-500">항목은 개별 저장됩니다. 사진 첨부에는 파일·사진 타입을 추가하세요.</p>
-        {orderedBoardColumns(model.form).map(column => <ColumnEditor key={`${column.columnId}:${column.updatedAt}`} column={column} pending={model.pending} save={body => model.saveColumn(column.columnId, body)} remove={() => { if (window.confirm(`“${column.name}” 항목을 삭제할까요? 기존 값은 화면에서 숨겨집니다.`)) void model.deleteColumn(column.columnId); }} />)}
+      {model.form && <section className="min-w-0 space-y-1"><h3 className="font-semibold">게시글 입력 항목</h3><p className="pb-2 text-xs text-slate-500">제목과 내용은 글쓰기·수정 진입 시 필수 항목으로 준비됩니다. 사진 등 추가 항목은 개별 저장하세요.</p>
+        {orderedBoardColumns(model.form).filter(column => column.columnId !== postFields?.title?.columnId && column.columnId !== postFields?.content?.columnId).map(column => <ColumnEditor key={`${column.columnId}:${column.updatedAt}`} column={column} pending={model.pending} save={body => model.saveColumn(column.columnId, body)} remove={() => { if (window.confirm(`“${column.name}” 항목을 삭제할까요? 기존 값은 화면에서 숨겨집니다.`)) void model.deleteColumn(column.columnId); }} />)}
         <ColumnEditor pending={model.pending} save={body => model.saveColumn(null, body)} />
       </section>}
       <Button type="button" variant="outline" disabled={model.pending} onClick={onClose}>닫기</Button>

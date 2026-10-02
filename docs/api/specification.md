@@ -1065,6 +1065,8 @@ Introduction의 연구 링크는 `lib/introductionResearchLinks.ts`가 legacy `/
 
 `lib/api/feedbackForms.ts`와 `lib/api/feedbackDiscussion.ts`가 [외부 명세의 피드백 form·댓글·파일 계약](../../.codex/ref_docs/specification.md#피드백-파일-사용-흐름)을 소비한다. Next.js에 새 backend endpoint를 만들지 않는다. 모든 요청은 공통 인증·refresh·오류 처리를 사용한다. frontend 화면 전체의 `kmu_cmsl|admin` 제한과 upstream의 더 넓은 허용 범위는 [게시판 권한 경계](../architecture/research-feedback-board.md#범위와-접근)에서 구분한다.
 
+게시글 전용 `title`·`content` API 필드는 아직 없다. 글쓰기·수정 진입 시 기존 `GET /api/v1/feedback-forms/{formId}`와 필요한 경우 `POST /api/v1/feedback-forms/{formId}/columns`로 `제목`·`내용` text 컬럼을 준비한다. 게시글 생성·수정은 기존 `values: Record<columnId,string>` 계약을 사용하며 두 값을 각 컬럼 ID에 분리해 보낸다. 조회 시 제목은 `제목/title` 컬럼에서만 읽고 없으면 `제목 없음`을 표시한다. 내용을 제목으로 사용하는 fallback은 없다.
+
 #### 기존 form/column/row 변경
 
 - Form 응답의 `allowedRoles: ('USER'|'ADMIN'|'KMU_CMSL')[]`는 필수다. 생성/수정 body에서는 선택이며 생략 시 생성은 세 역할 전체, 수정은 유지다. null·빈 목록·중복·본인 역할 제외는 허용하지 않는다. 새 FE는 `ADMIN|KMU_CMSL`만 선택한다.
