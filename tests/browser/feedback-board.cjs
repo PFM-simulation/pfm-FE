@@ -33,7 +33,7 @@ const tailwindcss = require('tailwindcss');
       page.on('dialog', dialog => dialog.accept());
       const stamp = '2026-09-18T00:00:00Z';
       const field = (columnId, name, dataType, displayOrder) => ({ columnId, name, dataType, displayOrder, description: null, isRequired: dataType === 'text', createdAt: stamp, updatedAt: stamp });
-      const boards = [{ formId: 'board', name: '실험 결과와 서비스 버그 리포트', description: '연구 결과 사진 및 재현 절차를 자유롭게 공유합니다.', allowedRoles: ['ADMIN','KMU_CMSL'], createdBy: 'researcher-one', updatedBy: 'researcher-one', columns: [field('title','제목','text',-2), field('content','내용','text',-1), field('description','설명','text',1), field('photo','실험 사진','file',2)], createdAt: stamp, updatedAt: stamp }];
+      const boards = [{ formId: 'board', name: '실험 결과와 서비스 버그 리포트', description: '연구 결과 사진 및 재현 절차를 자유롭게 공유합니다.', allowedRoles: ['ADMIN','KMU_CMSL'], createdBy: 'researcher-one', updatedBy: 'researcher-one', columns: [field('title','제목','text',0), field('content','내용','text',1), field('description','설명','text',2), field('photo','실험 사진','file',3)], createdAt: stamp, updatedAt: stamp }];
       let rows = [{ rowId: 'post-other', formId: 'board', authorUserId: 'researcher-two', authorUserName: '김연구', values: { title: '다른 연구자의 실험 결과', content: '관찰된 결과를 논의합니다.', description: '', photo: '[]' }, createdAt: stamp, updatedAt: stamp }];
       let comments = [{ commentId: 'comment-other', formId: 'board', rowId: null, authorUserId: 'researcher-two', authorUserName: '김연구', content: '다른 연구자의 공용 댓글', attachmentIds: [], createdAt: stamp, updatedAt: stamp }];
       const files = new Map(); let nextId = 1; const requests = [];
@@ -54,7 +54,10 @@ const tailwindcss = require('tailwindcss');
         const body = method === 'POST' || method === 'PATCH' ? (parts[1] !== 'files' ? request.postDataJSON() : null) : null;
         if (parts.length === 1) { if (method === 'PATCH') Object.assign(board, body); return json(board); }
         if (parts[1] === 'columns') {
-          if (method === 'POST') board.columns.push({ ...field(`column-${nextId++}`, '', 'text', 0), ...body });
+          if (method === 'POST') {
+            if (body.displayOrder < 0) return route.fulfill({ status: 422, json: { detail: [{ loc: ['body', 'displayOrder'], msg: 'Input should be greater than or equal to 0' }] } });
+            board.columns.push({ ...field(`column-${nextId++}`, '', 'text', 0), ...body });
+          }
           return json(board);
         }
         if (parts[1] === 'comments' || (parts[1] === 'rows' && parts[3] === 'comments')) {

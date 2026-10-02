@@ -20,7 +20,7 @@ vi.mock('next/link', () => ({ default: ({ children, ...props }: React.ComponentP
 const user = { userId: 'owner', role: 'kmu_cmsl' };
 const stamp = '2026-09-18T00:00:00Z';
 const form: FeedbackForm = { formId: 'board', name: '임의 연구 게시판', description: null, allowedRoles: ['ADMIN','KMU_CMSL'], createdBy: 'owner', updatedBy: 'owner', createdAt: stamp, updatedAt: stamp,
-  columns: [{ columnId: 'title', name: '제목', dataType: 'text', description: null, displayOrder: -2, isRequired: true, createdAt: stamp, updatedAt: stamp }, { columnId: 'content', name: '내용', dataType: 'text', description: null, displayOrder: -1, isRequired: true, createdAt: stamp, updatedAt: stamp }, { columnId: 'description', name: '자유 설명', dataType: 'text', description: null, displayOrder: 0, isRequired: true, createdAt: stamp, updatedAt: stamp }, { columnId: 'files', name: '관찰 이미지', dataType: 'file', description: null, displayOrder: 1, isRequired: false, createdAt: stamp, updatedAt: stamp }] };
+  columns: [{ columnId: 'title', name: '제목', dataType: 'text', description: null, displayOrder: 0, isRequired: true, createdAt: stamp, updatedAt: stamp }, { columnId: 'content', name: '내용', dataType: 'text', description: null, displayOrder: 1, isRequired: true, createdAt: stamp, updatedAt: stamp }, { columnId: 'description', name: '자유 설명', dataType: 'text', description: null, displayOrder: 2, isRequired: true, createdAt: stamp, updatedAt: stamp }, { columnId: 'files', name: '관찰 이미지', dataType: 'file', description: null, displayOrder: 3, isRequired: false, createdAt: stamp, updatedAt: stamp }] };
 const attachment = { attachmentId: 'file-one', formId: 'board', uploaderUserId: 'owner', fileName: '연구.png', contentType: 'image/png', sizeBytes: 1, createdAt: stamp, contentPath: '/content' };
 beforeEach(() => { vi.clearAllMocks(); vi.mocked(apiRequest).mockResolvedValue(form); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -64,8 +64,8 @@ describe('research feedback board', () => {
 
     expect(await prepareFeedbackPostForm(form.formId)).toEqual(ready);
     expect(apiRequest).toHaveBeenNthCalledWith(1, '/api/v1/feedback-forms/board');
-    expect(apiRequest).toHaveBeenNthCalledWith(2, '/api/v1/feedback-forms/board/columns', { method: 'POST', body: JSON.stringify({ name: '제목', dataType: 'text', isRequired: true, displayOrder: -2 }) });
-    expect(apiRequest).toHaveBeenNthCalledWith(3, '/api/v1/feedback-forms/board/columns', { method: 'POST', body: JSON.stringify({ name: '내용', dataType: 'text', isRequired: true, displayOrder: -1 }) });
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/api/v1/feedback-forms/board/columns', { method: 'POST', body: JSON.stringify({ name: '제목', dataType: 'text', isRequired: true, displayOrder: 0 }) });
+    expect(apiRequest).toHaveBeenNthCalledWith(3, '/api/v1/feedback-forms/board/columns', { method: 'POST', body: JSON.stringify({ name: '내용', dataType: 'text', isRequired: true, displayOrder: 1 }) });
   });
 
   it.each(['{}', '[1]', '["a","a"]', 'not-json', JSON.stringify(Array.from({ length: 11 }, (_, i) => String(i)))])('rejects malformed file references %s', value => {
