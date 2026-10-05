@@ -5714,7 +5714,7 @@ export function VtkResultViewer({
               <AnalysisPanelSection
                 title={t('simulation2.vtk.resultsSection')}
                 description={t('simulation2.vtk.profileResultsDescription')}
-                actions={isMobilePresentation === true ? (
+                actions={(
                   <Button
                     type="button"
                     variant="outline"
@@ -5726,7 +5726,7 @@ export function VtkResultViewer({
                     <LineChart className="mr-1 h-3.5 w-3.5" />
                     CSV
                   </Button>
-                ) : undefined}
+                )}
                 bodyClassName="space-y-2"
               >
                 {hasCustomMultiSeriesAnalysis ? (
