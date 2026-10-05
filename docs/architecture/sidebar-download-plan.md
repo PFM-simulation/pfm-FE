@@ -10,12 +10,16 @@ Lab의 `integrated_data.csv` 다운로드 재개에 맞춰 데스크톱 우측 �
 
 1D 프로파일 결과 카드의 CSV 버튼은 데스크톱에서도 표시한다. 시작·종료 점을 지정해
 샘플이 있을 때만 활성화되며 기존 `profile:csv` 다운로드 source와 범위 선택 창을 사용한다.
+데스크톱에서 이 창의 파일 선택지는 `profile:csv` 하나로 제한한다. Integrated CSV는 별도
+Job 버튼의 창에서 선택한다. 모바일은 기존 전체 파일 선택지를 유지한다.
 범용 파일 선택 진입점, 다른 분석 카드의 CSV/JSON, 화면·그래프 PNG, 원본 VTK 내보내기는
 데스크톱에서 계속 숨긴다. 모바일 다운로드 UI와 서버 원본 CSV의 snapshot/range, byte 보존,
 취소 및 오류 계약은 유지한다.
 
 데스크톱 회귀는 `node tests/browser/desktop-integrated-download.cjs`로 1366×768 화면에서 버튼
 라벨, 단일 Integrated CSV 선택지, timestep 목록, 공개 Job API 요청과 원본 byte 저장을 확인한다.
+`node tests/browser/sidebar-download.cjs`는 데스크톱과 모바일 화면 크기에서 1D 프로파일
+CSV의 범위 다운로드도 확인한다.
 
 ## CSV timestep 간격 경계 (2026-09-29)
 
