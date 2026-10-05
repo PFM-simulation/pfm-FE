@@ -10,19 +10,17 @@ import { AnalysisControls } from './AnalysisControls';
 import { AnalysisResults } from './AnalysisResults';
 import { VtkToolHelpPreview } from '../VtkToolHelpPreview';
 import { ANALYSIS_HELP_STEPS } from './analysisHelp';
-import { useVisualizationDownloadAvailability } from '../downloads/VisualizationDownloadAvailability';
 import styles from './AnalysisWorkspace.module.css';
 
 /** Slot boundary retaining existing controls without duplicating their renderer or state. */
 export function AnalysisLegacyContent({ children }: { type: LegacyAnalysisType; children: ReactNode }) { return <>{children}</>; }
 
 export function AnalysisWorkspace({ controller, model, children, onLegacyReset, onDownload }: { controller: AnalysisWorkspaceController; model: VtkRectilinearPointCloud | null; children: ReactNode; onLegacyReset: (type: LegacyAnalysisType) => void; onDownload?: (id: string, format: 'csv' | 'json') => void }) {
-  const downloadsEnabled = useVisualizationDownloadAvailability();
   const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const availableTools = downloadsEnabled ? analysisTools : analysisTools.filter(tool => tool.type !== 'export');
-  const visibleInstances = downloadsEnabled ? controller.instances : controller.instances.filter(instance => instance.type !== 'export');
-  const visibleRecent = downloadsEnabled ? controller.recent : controller.recent.filter(type => type !== 'export');
+  const availableTools = analysisTools;
+  const visibleInstances = controller.instances;
+  const visibleRecent = controller.recent;
   const existingTypes = new Set(visibleInstances.map(instance => instance.type));
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => { root.current?.querySelector(`[data-analysis-id="${controller.focusedId}"]`)?.scrollIntoView?.({ block: 'nearest' }); }, [controller.focusedId]);

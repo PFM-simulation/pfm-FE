@@ -17,7 +17,6 @@ import {
 } from '@/components/ui/dialog';
 
 import { downloadAnalysisChartPng, type AnalysisChartLegendEntry } from './analysisChartPng';
-import { useVisualizationDownloadAvailability } from './downloads/VisualizationDownloadAvailability';
 
 interface AnalysisChartFrameProps {
   children: ReactNode | ((showDots: boolean) => ReactNode);
@@ -30,7 +29,6 @@ interface AnalysisChartFrameProps {
 /** Shares the current chart between inline and modal views without recreating the VTK scene. */
 export function AnalysisChartFrame({ children, xAxisLabel, yAxisLabel, series, showDotToggle = false }: AnalysisChartFrameProps): ReactElement {
   const { t } = useOptionalLanguage();
-  const downloadsEnabled = useVisualizationDownloadAvailability();
   const inlineRef = useRef<HTMLDivElement>(null);
   const expandedRef = useRef<HTMLDivElement>(null);
   const downloadPendingRef = useRef(false);
@@ -125,9 +123,9 @@ export function AnalysisChartFrame({ children, xAxisLabel, yAxisLabel, series, s
               {t('simulation2.vtk.chart.expand')}
             </Button>
           </DialogTrigger>
-          {downloadsEnabled ? downloadButton(false) : null}
+          {downloadButton(false)}
         </div>
-        {downloadsEnabled && !isOpen ? errorNotice : null}
+        {!isOpen ? errorNotice : null}
         <div ref={inlineRef}>{chartContent}</div>
       </div>
       <DialogPortal container={portalContainer}>
@@ -138,7 +136,7 @@ export function AnalysisChartFrame({ children, xAxisLabel, yAxisLabel, series, s
               {title}
             </DialogTitle>
             {dotToggle}
-            {downloadsEnabled ? downloadButton(true) : null}
+            {downloadButton(true)}
             <DialogClose asChild>
               <Button
                 type="button"

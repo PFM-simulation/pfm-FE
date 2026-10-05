@@ -9,7 +9,6 @@ import { useAnalysisWorkspace } from '@/components/simulation/viewer/analysis/us
 import { parseCustomFieldExpression } from '@/components/simulation/viewer/vtkCustomField';
 import { serializeAnalysis } from '@/components/simulation/viewer/analysis/analysisExport';
 import { ANALYSIS_HELP_STEPS } from '@/components/simulation/viewer/analysis/analysisHelp';
-import { VisualizationDownloadAvailabilityProvider } from '@/components/simulation/viewer/downloads/VisualizationDownloadAvailability';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 const model = analysisModel();
@@ -179,17 +178,15 @@ describe('analysis instances and registry UI', () => {
     expect(view.container.querySelectorAll('[data-analysis-id]')).toHaveLength(analysisTools.length);
   });
 
-  it('keeps analysis available while hiding the desktop export tool', () => {
+  it('restores the desktop export tool alongside the analysis cards', () => {
     function Surface() {
       const controller = useAnalysisWorkspace(model, 'desktop', 0);
-      return <VisualizationDownloadAvailabilityProvider enabled={false}>
-        <AnalysisWorkspace controller={controller} model={model} onLegacyReset={() => undefined}>{null}</AnalysisWorkspace>
-      </VisualizationDownloadAvailabilityProvider>;
+      return <AnalysisWorkspace controller={controller} model={model} onLegacyReset={() => undefined}>{null}</AnalysisWorkspace>;
     }
     const view = render(<Surface />);
     expect(view.container.querySelector('[data-analysis-id="analysis-default-threshold"]')).toBeTruthy();
-    expect(view.container.querySelector('[data-analysis-id="analysis-default-export"]')).toBeNull();
+    expect(view.container.querySelector('[data-analysis-id="analysis-default-export"]')).toBeTruthy();
     fireEvent.click(view.getByRole('button', { name: '분석 추가' }));
-    expect(view.queryByRole('button', { name: /^Export/ })).toBeNull();
+    expect(view.getAllByRole('button', { name: /^Export/ }).some(button => button.textContent?.includes('추가됨'))).toBe(true);
   });
 });
