@@ -19,7 +19,7 @@ vi.mock('@/lib/apiClient', async original => ({ ...await original<typeof import(
 vi.mock('next/link', () => ({ default: ({ children, ...props }: React.ComponentProps<'a'>) => <a {...props}>{children}</a> }));
 const user = { userId: 'owner', role: 'kmu_cmsl' };
 const stamp = '2026-09-18T00:00:00Z';
-const form: FeedbackForm = { formId: 'board', name: '임의 연구 게시판', description: null, allowedRoles: ['ADMIN','KMU_CMSL'], createdBy: 'owner', updatedBy: 'owner', createdAt: stamp, updatedAt: stamp,
+const form: FeedbackForm = { formId: 'board', folderId: 'folder', name: '임의 연구 게시판', description: null, allowedRoles: ['ADMIN','KMU_CMSL'], createdBy: 'owner', updatedBy: 'owner', createdAt: stamp, updatedAt: stamp,
   columns: [{ columnId: 'title', name: '제목', dataType: 'text', description: null, displayOrder: 0, isRequired: true, createdAt: stamp, updatedAt: stamp }, { columnId: 'content', name: '내용', dataType: 'text', description: null, displayOrder: 1, isRequired: true, createdAt: stamp, updatedAt: stamp }, { columnId: 'description', name: '자유 설명', dataType: 'text', description: null, displayOrder: 2, isRequired: true, createdAt: stamp, updatedAt: stamp }, { columnId: 'files', name: '관찰 이미지', dataType: 'file', description: null, displayOrder: 3, isRequired: false, createdAt: stamp, updatedAt: stamp }] };
 const attachment = { attachmentId: 'file-one', formId: 'board', uploaderUserId: 'owner', fileName: '연구.png', contentType: 'image/png', sizeBytes: 1, createdAt: stamp, contentPath: '/content' };
 beforeEach(() => { vi.clearAllMocks(); vi.mocked(apiRequest).mockResolvedValue(form); });
@@ -74,12 +74,12 @@ describe('research feedback board', () => {
 
   it('creates an arbitrary board with research roles and never seeds fixed columns', async () => {
     const done = vi.fn();
-    const { result } = renderHook(() => useFeedbackBoardManager(null, user, done));
+    const { result } = renderHook(() => useFeedbackBoardManager(null, user, done, 'folder'));
     act(() => result.current.setName('서비스 개선 토론'));
     await act(async () => { await result.current.save(); });
     expect(apiRequest).toHaveBeenCalledTimes(1);
     const [path, request] = vi.mocked(apiRequest).mock.calls[0];
-    expect(path).toBe('/api/v1/feedback-forms');
+    expect(path).toBe('/api/v1/feedback-folders/folder/forms');
     expect(JSON.parse(request!.body as string)).toEqual({ name: '서비스 개선 토론', description: null, allowedRoles: ['ADMIN','KMU_CMSL'] });
     expect(done).toHaveBeenCalledWith('board');
   });

@@ -1,5 +1,10 @@
 # pfm-FE 아키텍처
 
+피드백 게시판의 폴더 계층은 `lib/api/feedbackFolders.ts`의 PFM adapter가 소비하고,
+`useFeedbackBoard`가 폴더·하위 form·게시글 조회와 선택을 조정한다. UI는 PC·모바일에서
+동일한 탐색·관리 기능을 제공한다. 폴더 저장과 기존 form 이관은 PFM API 서버가 소유하며
+FE에는 폴더 persistence entity나 DB migration이 없다.
+
 결과 화면의 채팅 원본 연결과 시간 단위 처리는 [결과 필드 채팅 연결](result-field-chat.md)을 따른다.
 
 ## 문서 목적과 기준

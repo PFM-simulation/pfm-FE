@@ -33,7 +33,8 @@ const tailwindcss = require('tailwindcss');
       page.on('dialog', dialog => dialog.accept());
       const stamp = '2026-09-18T00:00:00Z';
       const field = (columnId, name, dataType, displayOrder) => ({ columnId, name, dataType, displayOrder, description: null, isRequired: dataType === 'text', createdAt: stamp, updatedAt: stamp });
-      const boards = [{ formId: 'board', name: '실험 결과와 서비스 버그 리포트', description: '연구 결과 사진 및 재현 절차를 자유롭게 공유합니다.', allowedRoles: ['ADMIN','KMU_CMSL'], createdBy: 'researcher-one', updatedBy: 'researcher-one', columns: [field('title','제목','text',0), field('content','내용','text',1), field('description','설명','text',2), field('photo','실험 사진','file',3)], createdAt: stamp, updatedAt: stamp }];
+      const folders = [{ folderId: 'folder', name: '기존 연구 폴더', createdBy: 'researcher-one', updatedBy: 'researcher-one', createdAt: stamp, updatedAt: stamp }];
+      const boards = [{ formId: 'board', folderId: 'folder', name: '실험 결과와 서비스 버그 리포트', description: '연구 결과 사진 및 재현 절차를 자유롭게 공유합니다.', allowedRoles: ['ADMIN','KMU_CMSL'], createdBy: 'researcher-one', updatedBy: 'researcher-one', columns: [field('title','제목','text',0), field('content','내용','text',1), field('description','설명','text',2), field('photo','실험 사진','file',3)], createdAt: stamp, updatedAt: stamp }];
       let rows = [{ rowId: 'post-other', formId: 'board', authorUserId: 'researcher-two', authorUserName: '김연구', values: { title: '다른 연구자의 실험 결과', content: '관찰된 결과를 논의합니다.', description: '', photo: '[]' }, createdAt: stamp, updatedAt: stamp }];
       let comments = [{ commentId: 'comment-other', formId: 'board', rowId: null, authorUserId: 'researcher-two', authorUserName: '김연구', content: '다른 연구자의 공용 댓글', attachmentIds: [], createdAt: stamp, updatedAt: stamp }];
       const files = new Map(); let nextId = 1; const requests = [];
@@ -44,6 +45,25 @@ const tailwindcss = require('tailwindcss');
         requests.push({ method, path });
         const json = value => route.fulfill({ json: value });
         const list = items => { const pageNumber = Number(url.searchParams.get('page') || 1), size = Number(url.searchParams.get('size') || 20); return json({ items: items.slice((pageNumber-1)*size, pageNumber*size), page: pageNumber, size, total: items.length }); };
+        if (url.pathname.startsWith('/api/v1/feedback-folders')) {
+          const folderParts = url.pathname.slice('/api/v1/feedback-folders'.length).split('/').filter(Boolean);
+          if (!folderParts.length) {
+            if (method === 'GET') return list(folders);
+            const folder = { folderId: `folder-${nextId++}`, name: request.postDataJSON().name, createdBy: 'researcher-one', updatedBy: 'researcher-one', createdAt: stamp, updatedAt: stamp }; folders.push(folder); return json(folder);
+          }
+          const folder = folders.find(item => item.folderId === folderParts[0]);
+          if (!folder) return route.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND', message: '폴더 없음' } } });
+          if (folderParts.length === 1) {
+            if (method === 'PATCH') folder.name = request.postDataJSON().name;
+            if (method === 'DELETE') { if (boards.some(board => board.folderId === folder.folderId)) return route.fulfill({ status: 409, json: { error: { code: 'FOLDER_NOT_EMPTY', message: '폴더에 게시판이 있습니다.' } } }); folders.splice(folders.indexOf(folder), 1); return json({ folderId: folder.folderId, deleted: true }); }
+            return json(folder);
+          }
+          if (folderParts[1] === 'forms') {
+            if (method === 'GET') return list(boards.filter(board => board.folderId === folder.folderId));
+            const body = request.postDataJSON(); assert.ok(!body.allowedRoles.includes('USER'));
+            const board = { ...boards[0], ...body, formId: `new-${nextId++}`, folderId: folder.folderId, columns: [] }; boards.push(board); return json(board);
+          }
+        }
         if (!path) {
           if (method === 'GET') return list(boards);
           const body = request.postDataJSON(); assert.ok(!body.allowedRoles.includes('USER'));
@@ -88,6 +108,7 @@ const tailwindcss = require('tailwindcss');
       });
       const base = `http://127.0.0.1:${server.address().port}`;
       await page.goto(base);
+      await page.getByRole('button', { name: '기존 연구 폴더', exact: true }).first().click();
       await page.getByRole('button', { name: /실험 결과와 서비스 버그 리포트/ }).first().click();
       await page.getByText('다른 연구자의 공용 댓글').waitFor();
       const commonDiscussion = page.getByRole('region', { name: '게시판 공용 댓글', exact: true });
@@ -244,6 +265,23 @@ const tailwindcss = require('tailwindcss');
       await dialog.getByRole('button', { name: '등록', exact: true }).click();
       await dialog.waitFor({ state: 'hidden' });
       assert.equal(rows.find(row => row.formId === boards.at(-1).formId).values[boards.at(-1).columns.find(column => column.name === '제목').columnId], '새 게시판 제목');
+      if (width < 768) await page.getByRole('button', { name: '게시판 선택', exact: true }).click();
+      await page.getByRole('button', { name: '폴더 목록', exact: true }).filter({ visible: true }).click();
+      await page.getByRole('button', { name: '폴더 만들기', exact: true }).filter({ visible: true }).click();
+      dialog = page.getByRole('dialog', { name: '폴더 만들기', exact: true });
+      await dialog.getByLabel('폴더 이름', { exact: true }).fill('새 연구 폴더');
+      await dialog.getByRole('button', { name: '저장', exact: true }).click();
+      await dialog.waitFor({ state: 'hidden' });
+      await page.getByText('이 폴더에 게시판이 없습니다.', { exact: true }).waitFor();
+      await page.getByRole('button', { name: '폴더 이름 변경', exact: true }).filter({ visible: true }).click();
+      dialog = page.getByRole('dialog', { name: '폴더 이름 변경', exact: true });
+      await dialog.getByLabel('폴더 이름', { exact: true }).fill('이름을 바꾼 폴더');
+      await dialog.getByRole('button', { name: '저장', exact: true }).click();
+      await dialog.waitFor({ state: 'hidden' });
+      await page.getByRole('heading', { name: '이름을 바꾼 폴더', exact: true }).filter({ visible: true }).waitFor();
+      await page.getByRole('button', { name: '폴더 삭제', exact: true }).filter({ visible: true }).click();
+      await page.getByRole('button', { name: '이름을 바꾼 폴더', exact: true }).waitFor({ state: 'hidden' });
+      assert.equal(folders.some(folder => folder.name === '이름을 바꾼 폴더'), false, 'empty folder removed');
       const count = requests.length;
       await page.goto(`${base}?role=user`);
       await page.getByRole('heading', { name: '연구자 전용 게시판' }).waitFor();

@@ -1,5 +1,36 @@
 # 피드백 서버 계약과 FE 이관 상태
 
+## 폴더 계약과 FE 적용 (2026-10-05)
+
+인접 `pfm-api-server`의 `feat/feedback-folders-20261005` 브랜치 문서·구현을 기준으로
+피드백 게시판 탐색을 폴더 → 하위 form → 게시글로 변경했다. 기존 form은 서버의 최초 스키마
+보강에서 동일명 폴더 아래로 연결되며 `formId`, 설명, 질문, 응답, 댓글, 첨부, 접근 역할을 유지한다.
+FE는 이관을 실행하거나 form UUID를 새로 만들지 않는다. 서버의 `feedback_form_folders` 테이블과
+`feedback_forms.folder_id`는 백엔드 소유다.
+
+`FeedbackFolder` 응답의 `folderId`, `name`, `createdBy`, `updatedBy`, `createdAt`, `updatedAt`은
+모두 필수·null 불가다. `FeedbackForm.folderId`도 필수·null 불가다. 폴더 목록과 폴더별 form 목록은
+`{items, page, size, total}`로 페이지를 반환하며 기본 page=1, size=20, 최대 size=100이다.
+FE는 목록 화면에서 각각 20개씩 탐색하고 폴더 상세를 다시 조회한다. 한 폴더에 여러 form을
+추가할 때만 `POST /feedback-folders/{folderId}/forms`를 사용한다. 기존 `POST /feedback-forms`는
+호환용으로 유지되지만 현재 게시판 UI는 호출하지 않는다.
+
+| Method/path | 요청 | 성공 | 실패 |
+| --- | --- | --- | --- |
+| `GET /api/v1/feedback-folders` | page, size 선택 | 200 폴더 목록 | 401, 422 |
+| `POST /api/v1/feedback-folders` | `{name}` 필수, 1~200자 | 201 폴더 | 401, 403, 422 |
+| `GET /api/v1/feedback-folders/{folderId}` | 폴더 UUID | 200 폴더 | 401, 404 |
+| `PATCH /api/v1/feedback-folders/{folderId}` | `{name}` 필수, 1~200자 | 200 변경된 폴더 | 401, 403, 404, 422 |
+| `DELETE /api/v1/feedback-folders/{folderId}` | 본문 없음 | 200 `{folderId,deleted:true}` | 401, 403, 404, 409 `FOLDER_NOT_EMPTY` |
+| `GET /api/v1/feedback-folders/{folderId}/forms` | page, size 선택 | 200 `FeedbackForm` 목록 | 401, 404, 422 |
+| `POST /api/v1/feedback-folders/{folderId}/forms` | `{name,description?,allowedRoles?}` | 201 `FeedbackForm` | 400 `INVALID_ALLOWED_ROLES`, 401, 403, 404, 422 |
+
+모든 경로는 기존 PFM bearer 인증과 `lib/apiClient.ts`를 사용한다. 폴더는 이름만 수정할 수 있고
+활성 하위 form이 있으면 삭제할 수 없다. 서버의 form별 `allowedRoles` 제한은 폴더 조회에도
+적용된다. PC·모바일 모두 빈 폴더 삭제 버튼을 표시하며, 409 등 실패 시 선택과 오류를 유지한다.
+상세 서버 계약은 인접 서버의 `docs/api/specification.md`를 따른다. 사용자 관리
+`.codex/ref_docs/specification.md`는 FE 작업에서 수정하지 않았다.
+
 ## 기준과 현재 상태
 
 계약 owner는 PFM API 서버다. 2026-09-17 dev `fa659e5979f9de922838f0ebbc0204cb7e67aac0`의
