@@ -20,6 +20,7 @@ export interface FeedbackFormColumn {
 export interface FeedbackForm {
   allowedRoles: FeedbackAllowedRole[];
   formId: string;
+  folderId: string;
   name: string;
   description: string | null;
   createdBy: string;

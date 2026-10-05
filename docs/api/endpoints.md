@@ -157,12 +157,19 @@
 
 ### Feedback form
 
-아래는 기존 FE가 호출하는 경로다. 최신 서버 계약 및 FE 미반영 항목은 [피드백 명세](feedback-forms.md)에 있다.
+아래는 FE가 호출하는 경로다. 피드백 폴더 계약과 서버 소유의 상세 응답은 [피드백 명세](feedback-forms.md)에 있다.
 
 | Method | URL | Auth | 설명 |
 | --- | --- | --- | --- |
+| GET | `/api/v1/feedback-folders` | PFM auth | 접근 가능한 폴더 목록 |
+| POST | `/api/v1/feedback-folders` | admin\|kmu_cmsl | 빈 폴더 생성 |
+| GET | `/api/v1/feedback-folders/{folderId}` | PFM auth + 폴더 접근 | 폴더 상세 |
+| PATCH | `/api/v1/feedback-folders/{folderId}` | admin\|kmu_cmsl | 폴더 이름 변경 |
+| DELETE | `/api/v1/feedback-folders/{folderId}` | admin\|kmu_cmsl | 빈 폴더 soft delete |
+| GET | `/api/v1/feedback-folders/{folderId}/forms` | PFM auth + 폴더 접근 | 폴더의 게시판 목록 |
+| POST | `/api/v1/feedback-folders/{folderId}/forms` | admin\|kmu_cmsl | 폴더에 게시판 추가 |
 | GET | `/api/v1/feedback-forms` | PFM auth | Form 목록 |
-| POST | `/api/v1/feedback-forms` | admin\|kmu_cmsl | Form 생성 |
+| POST | `/api/v1/feedback-forms` | admin\|kmu_cmsl | 호환용 Form·동일명 폴더 생성; 현재 게시판 UI는 호출하지 않음 |
 | GET | `/api/v1/feedback-forms/{formId}` | PFM auth | Form/column 상세 |
 | PATCH | `/api/v1/feedback-forms/{formId}` | admin\|kmu_cmsl | Form 수정 |
 | DELETE | `/api/v1/feedback-forms/{formId}` | admin\|kmu_cmsl | Form soft delete |

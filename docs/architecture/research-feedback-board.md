@@ -1,5 +1,20 @@
 # 연구자 피드백 게시판
 
+## 폴더 탐색 (2026-10-05)
+
+PC와 모바일에서 먼저 접근 가능한 폴더를 20개씩 조회한다. 폴더 선택 후 상세 조회와
+`GET /api/v1/feedback-folders/{folderId}/forms`로 하위 게시판을 20개씩 조회한다.
+게시판을 선택하면 기존 게시글·공용 댓글·게시글별 댓글 화면을 연다. 모바일에서 게시판을
+열면 목록은 숨기고 `게시판 선택` 대화상자에서 같은 폴더 목록·게시판 목록을 탐색한다.
+폴더 목록으로 돌아가면 선택한 게시판·게시글과 페이지 상태를 해제한다.
+
+연구자/관리자는 빈 폴더를 만들고 이름을 변경하며, 선택한 폴더에 여러 게시판을 추가한다.
+게시판 생성은 `POST /feedback-folders/{folderId}/forms`만 사용한다. 빈 폴더만 삭제 버튼을
+활성화하며 서버의 409 `FOLDER_NOT_EMPTY` 실패는 화면 오류로 표시한다. 폴더 이름 변경은
+하위 게시판 제목·본문을 변경하지 않는다. 기존 게시판의 최초 동일명 폴더 연결과 원본
+`formId`·글·첨부 보존은 백엔드가 처리한다. 폴더 목록/상세·하위 게시판 조회가 실패하면
+이전 캐시를 성공 목록처럼 표시하지 않는다.
+
 ## 범위와 접근
 
 기존 Google Form 형태의 `FeedbackSheetPage`를 제거하고 `/simulation2/feedback-sheet`와 관리자 `feedback-sheets` 탭에 `FeedbackBoardPage`를 조립한다. 기존 URL은 북마크 호환용으로 유지하지만 `jobId` query를 사용하지 않는다. 새 게시판·필드는 자동 생성하지 않는다.
@@ -45,9 +60,10 @@ Desktop은 게시판 navigation과 게시글 table/detail을 나란히 표시한
 ## 소유 경계
 
 - `lib/api/feedbackForms.ts`: 기존 form/column/row 계약과 전체 목록 collector.
+- `lib/api/feedbackFolders.ts`: 폴더 DTO와 7개 폴더·하위 게시판 API adapter.
 - `lib/api/feedbackDiscussion.ts`: 게시판 댓글·첨부 metadata/upload/download/delete adapter.
 - `feedbackPostService.ts`: 글쓰기·수정 의도에서 기존 서버 컬럼 API로 제목·내용 누락 컬럼을 준비한다.
-- `useFeedbackBoard`: 게시판/게시글 query scope, 페이지/선택과 mutation. 서비스 호출 중 pending/error와 최신 form snapshot을 관리한다.
+- `useFeedbackBoard`: 폴더/게시판/게시글 query scope, 페이지/선택과 mutation. 서비스 호출 중 pending/error와 최신 form snapshot을 관리한다.
 - `FeedbackComments`, `useFeedbackComments`: 계정·역할·게시판·게시글별 댓글 목록/개수/페이지와 편집 intent. 댓글 scope를 바꾸면 페이지·modal 상태를 초기화하고 응답의 formId/rowId를 검사한다. 늦은 다른 게시글 응답과 공용 댓글을 현재 목록에 표시하지 않는다.
 - `useFeedbackBoardManager`, `useFeedbackEditor`: 구조 편집·게시글/댓글 draft와 저장 검증.
 - `useFeedbackAttachmentDraft`, `useFeedbackAttachment`: 업로드 정리·인증 이미지/다운로드 lifecycle.

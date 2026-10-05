@@ -10,7 +10,7 @@ import type { FeedbackForm } from '@/lib/api/feedbackForms';
 
 vi.mock('@/lib/apiClient', async original => ({ ...await original<typeof import('@/lib/apiClient')>(), apiRequest: vi.fn() }));
 const user = { userId: 'owner', role: 'kmu_cmsl' };
-const form: FeedbackForm = { formId: 'board', name: '게시판', description: null, allowedRoles: ['KMU_CMSL'], createdBy: 'owner', updatedBy: 'owner', columns: [], createdAt: '', updatedAt: '' };
+const form: FeedbackForm = { formId: 'board', folderId: 'folder', name: '게시판', description: null, allowedRoles: ['KMU_CMSL'], createdBy: 'owner', updatedBy: 'owner', columns: [], createdAt: '', updatedAt: '' };
 const comment = (rowId: string | null, content = '의견', authorUserId = 'owner'): FeedbackComment => ({ commentId: 'comment', formId: 'board', rowId, authorUserId, authorUserName: '홍길동', content, attachmentIds: [], createdAt: '2026-09-20T00:00:00Z', updatedAt: '2026-09-20T00:00:00Z' });
 const pageOf = (items: FeedbackComment[], page = 1, total = items.length) => ({ items, page, size: 20, total });
 const makeClient = () => new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });

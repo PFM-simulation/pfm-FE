@@ -1,5 +1,14 @@
 # pfm-FE API 명세
 
+## 피드백 폴더 client adapter (2026-10-05)
+
+FE 소유의 새 HTTP endpoint는 없다. `lib/api/feedbackFolders.ts`는 기존 same-origin
+`/api/v1/{path}` proxy와 `lib/apiClient.ts`를 통해 PFM API 서버의 7개 폴더 경로를
+소비한다. 각 메서드·입출력·오류는 [피드백 폴더 계약](feedback-forms.md#폴더-계약과-fe-적용-2026-10-05)을
+따른다. `FeedbackForm.folderId`는 필수 string이며, FE의 하위 form 생성은
+`POST /api/v1/feedback-folders/{folderId}/forms`를 사용한다. 기존 게시판 상세·글·댓글·첨부
+경로는 form UUID를 그대로 사용한다.
+
 ## 시각화 청크 gzip 전송 (2026-09-30)
 
 기존 인증·path parameter·오류 계약을 유지하며 아래 두 GET에 전송 선택 query를 추가한다.

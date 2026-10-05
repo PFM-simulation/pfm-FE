@@ -35,8 +35,8 @@ function ColumnEditor({ column, pending, save, remove }: { column?: FeedbackForm
   </form>;
 }
 
-export function FeedbackBoardManager({ initial, user, onSaved, onClose }: { initial: FeedbackForm | null; user: FeedbackBoardUser; onSaved: (id: string) => void; onClose: () => void }) {
-  const model = useFeedbackBoardManager(initial, user, onSaved);
+export function FeedbackBoardManager({ initial, folderId, user, onSaved, onClose }: { initial: FeedbackForm | null; folderId: string; user: FeedbackBoardUser; onSaved: (id: string) => void; onClose: () => void }) {
+  const model = useFeedbackBoardManager(initial, user, onSaved, folderId);
   const postFields = model.form ? boardPostFields(model.form) : null;
   return <Dialog open onOpenChange={open => { if (!open && !model.pending) onClose(); }}>
     <DialogContent className="max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-2xl overflow-y-auto" onInteractOutside={event => event.preventDefault()}>
