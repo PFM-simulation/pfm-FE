@@ -3589,9 +3589,7 @@ export function VtkResultViewer({
       camera: { position: [...camera.getPosition()], focalPoint: [...camera.getFocalPoint()], viewUp: [...camera.getViewUp()], parallelProjection: camera.getParallelProjection(), parallelScale: camera.getParallelScale(), viewAngle: camera.getViewAngle() },
       colorMap: activeColorMap, scalarRange: scalarRangeMode === 'auto-current' ? null : appliedScalarRange, renderMode: selectedRenderMode,
     } : undefined;
-    return [
-    ...(jobId ? [createIntegratedDataSource(jobId)] : []),
-    ...createVtkDataSources(downloadCache, {
+    const vtkSources = createVtkDataSources(downloadCache, {
       resultId, jobId, field: activeScalarName, primaryField: cacheFieldName, customField: customFieldSpec,
       availableFields: renderedModel?.scalarArrays.map(array => array.name) ?? [],
       supplementalFields: supplementalFieldNames, maxPoints: getVtkGeometryPointBudget(geometryDetail), instances: analysis.instances, probeCoordinate: pointProbe?.coordinate ?? null,
@@ -3599,8 +3597,15 @@ export function VtkResultViewer({
       roi: roiRange, histogram: { bins: histogramBinCount, range: appliedScalarRange }, massThreshold,
       display: { colorMap: activeColorMap, scalarRangeMode, appliedScalarRange, renderMode: selectedRenderMode },
       capture,
-    }),
-    createOriginalVtkSource(downloadCache, resultId, cacheFieldName),
+    });
+
+    // Desktop exposes only the profile CSV from this dialog; Integrated CSV has its own entry.
+    if (isMobilePresentation !== true) return vtkSources.filter(source => source.id === 'profile:csv');
+
+    return [
+      ...(jobId ? [createIntegratedDataSource(jobId)] : []),
+      ...vtkSources,
+      createOriginalVtkSource(downloadCache, resultId, cacheFieldName),
     ];
   });
   const analysisScopeLabel = renderedModel?.sampled
