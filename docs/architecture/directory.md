@@ -1,5 +1,13 @@
 # pfm-FE 디렉토리와 Route
 
+- `app/lab-meeting/page.tsx`: 인증 경계와 Lab Meeting 화면 조립.
+- `components/pages/lab-meeting/LabMeetingPage.tsx`: PC·모바일 폴더 탐색, 파일 목록, PDF 업로드·미리보기와 관리자 삭제 확인.
+- `components/pages/lab-meeting/useLabMeetingWorkspace.ts`: 폴더·파일 조회, 생성·업로드·다운로드·삭제, Blob URL 수명.
+- `lib/api/labMeetings.ts`: PFM API의 폴더·파일 DTO와 인증된 HTTP/multipart/바이너리 adapter.
+- `components/layout/Navigation.tsx`, `MobileNavigation.tsx`: 인증 여부와 관계없는 Lab 메뉴 표시.
+- `tests/LabMeetingNavigation.test.tsx`: PC·모바일의 Lab 메뉴 진입 검증.
+- `tests/LabMeetingDeletion.test.tsx`: 관리자 삭제 확인과 비관리자 UI 경계 검증.
+
 `lib/api/feedbackFolders.ts`는 서버의 폴더 DTO 및 목록·생성·상세·이름 변경·삭제와
 폴더별 게시판 목록·추가 API를 소유한다. `components/pages/simulation/feedback/useFeedbackBoard.ts`는
 PC·모바일의 폴더 → 게시판 → 게시글 선택과 페이지·오류 상태를 소유하고,
@@ -375,7 +383,7 @@ UI Preferences 관련 추가 모듈:
 | 경로 | 책임 |
 | --- | --- |
 | `components/simulation/viewer/downloads/` | 공통 범위 dialog/hook, source 계약, integrated·VTK adapter 조합, 계산 Worker, JSON/CSV·ZIP 직렬화, 별도 PNG renderer |
-| `components/simulation/viewer/downloads/VisualizationDownloadAvailability.tsx` | 데스크톱 Integrated CSV 단독 제공과 모바일 기존 내보내기를 구분하는 presentation context |
+| `components/simulation/viewer/downloads/VisualizationDownloadAvailability.tsx` | 데스크톱에서 Integrated CSV·1D 프로파일 CSV만 제공하고 모바일 기존 내보내기를 유지하는 presentation context |
 | `components/simulation/viewer/downloads/downloadSelection.ts` | 복수 선택의 사전 검증, Blob/순차 파일 저장 선택, ZIP 생성·취소·commit과 실패 source 전달 |
 | `components/simulation/viewer/integrated/` | Integrated CSV 그래프 진입점·범위/축 선택 hook·CSV 파서·전용 Worker·그래프 view model·반응형 표시 |
 | `components/simulation/viewer/integrated/IntegratedChartCache.ts` | 완료 범위의 Worker·통계·그래프 모델 메모리 캐시, snapshot/양 경계 키와 LRU·용량 제한·해제 |

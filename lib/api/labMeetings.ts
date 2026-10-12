@@ -1,0 +1,94 @@
+import { apiRequest } from '@/lib/apiClient';
+import { downloadBinary, encodePathSegment, withQuery, type BinaryDownload } from './http';
+
+/** Metadata returned by the PFM API; binary content is fetched separately. */
+export interface LabMeetingFile {
+  fileId: string;
+  folderId: string;
+  meetingDate: string | null;
+  uploaderAccountId: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  createdAt: string;
+  downloadPath: string;
+  previewPath: string;
+}
+
+export interface LabMeetingFilePage {
+  items: LabMeetingFile[];
+  page: number;
+  size: number;
+  total: number;
+}
+
+export interface LabMeetingFolder {
+  folderId: string;
+  name: string;
+  meetingDate: string | null;
+  createdAt: string;
+}
+
+export interface LabMeetingFolderPage {
+  items: LabMeetingFolder[];
+  page: number;
+  size: number;
+  total: number;
+}
+
+export const LAB_MEETING_MAX_FILE_BYTES = 10 * 1024 * 1024;
+
+const filesPath = '/api/v1/lab-meetings/files';
+const foldersPath = '/api/v1/lab-meetings/folders';
+const filePath = (fileId: string) => `${filesPath}/${encodePathSegment(fileId)}`;
+const folderPath = (folderId: string) => `${foldersPath}/${encodePathSegment(folderId)}`;
+
+/** Empty folders persist on the PFM API server, independently of their file contents. */
+export function listLabMeetingFolders(page = 1): Promise<LabMeetingFolderPage> {
+  return apiRequest<LabMeetingFolderPage>(withQuery(foldersPath, { page, size: 100 }));
+}
+
+export function createLabMeetingFolder(name: string): Promise<LabMeetingFolder> {
+  return apiRequest<LabMeetingFolder>(foldersPath, {
+    method: 'POST',
+    body: JSON.stringify({ name }),
+  });
+}
+
+export function deleteLabMeetingFolder(folderId: string): Promise<void> {
+  return apiRequest<void>(folderPath(folderId), { method: 'DELETE' });
+}
+
+/** The API filters by folder ID and returns 1-based pages of at most 100 files. */
+export function listLabMeetingFiles(page = 1, folderId?: string): Promise<LabMeetingFilePage> {
+  return apiRequest<LabMeetingFilePage>(withQuery(filesPath, { folder_id: folderId, page, size: 100 }));
+}
+
+/** Upload a PDF to a selected folder through the authenticated API client. */
+export function uploadLabMeetingFile(folderId: string, file: File): Promise<LabMeetingFile> {
+  if (file.size === 0 || file.size > LAB_MEETING_MAX_FILE_BYTES) {
+    throw new Error('파일은 1바이트 이상, 10MiB 이하여야 합니다.');
+  }
+  if (!/\.pdf$/i.test(file.name)) {
+    throw new Error('PDF 파일만 업로드할 수 있습니다.');
+  }
+
+  const body = new FormData();
+  body.append('folder_id', folderId);
+  body.append('file', file);
+  return apiRequest<LabMeetingFile>(filesPath, { method: 'POST', body, timeoutMs: 120_000 });
+}
+
+/** Only a constructed API path is used; upstream metadata paths are never followed directly. */
+export function downloadLabMeetingFile(file: LabMeetingFile): Promise<BinaryDownload> {
+  return downloadBinary(`${filePath(file.fileId)}/content`, file.fileName);
+}
+
+/** Both PDF and PPTX originals have a server-produced PDF preview. */
+export function previewLabMeetingFile(file: LabMeetingFile): Promise<BinaryDownload> {
+  return downloadBinary(`${filePath(file.fileId)}/preview`, `${file.fileName.replace(/\.[^.]+$/, '')}.pdf`);
+}
+
+export function deleteLabMeetingFile(fileId: string): Promise<void> {
+  return apiRequest<void>(filePath(fileId), { method: 'DELETE' });
+}
