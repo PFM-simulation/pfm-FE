@@ -37,6 +37,7 @@ export interface FeedbackFormRow {
   /** Server-owned display name snapshot, not an ownership identifier. */
   authorUserName: string;
   values: Record<string, string>;
+  status: 'open' | 'closed';
   createdAt: string;
   updatedAt: string;
 }
@@ -487,6 +488,17 @@ export function updateFeedbackFormRow(
       method: 'PATCH',
       body: JSON.stringify(body),
     },
+  );
+}
+
+export function updateFeedbackFormRowStatus(
+  formId: string,
+  rowId: string,
+  status: 'open' | 'closed',
+): Promise<FeedbackFormRow> {
+  return apiRequest<FeedbackFormRow>(
+    `/api/v1/feedback-forms/${encodePathSegment(formId)}/rows/${encodePathSegment(rowId)}/status`,
+    { method: 'PATCH', body: JSON.stringify({ status }) },
   );
 }
 

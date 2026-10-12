@@ -11,15 +11,14 @@
 5. `/api/v1/auth/me`의 `role`이 `admin`인 관리자는 PC·모바일에서 파일 또는 폴더 삭제를 선택하고 영구 삭제 경고를 확인한다. 파일 삭제 성공 후 파일 목록을 다시 읽는다. 폴더 삭제 성공 후 선택을 해제하고 폴더 목록에서 제거한다. 실패 시 대화상자를 유지하고 서버 오류를 표시한다. 폴더 삭제는 내부 파일 전체를 포함한다. API 서버는 별도로 관리자 권한을 검증한다.
 - Persistence: 폴더와 파일은 PFM API 서버 MySQL이 소유한다. FE는 현재 화면 선택과 PDF Blob만 메모리에 둔다. 모바일에서는 폴더 카드를 한 열로 배치하고 파일 작업 버튼을 줄바꿈하여 동일 기능을 제공한다.
 
-## 피드백 게시판 폴더 (2026-10-05)
+## 피드백 이슈 탐색 (2026-10-12)
 
-연구자/관리자는 폴더 목록 → 선택 폴더의 게시판 목록 → 게시글 목록 순으로 이동한다.
-폴더 목록·게시판 목록은 각각 20개씩 페이지를 조회한다. PC는 좌측 탐색을 유지하고 모바일은
-게시판을 열면 목록을 숨긴 뒤 선택 대화상자에서 되돌아갈 수 있다. 폴더를 바꾸면 하위 게시판과
-게시글 선택을 초기화한다. 빈 폴더 생성·이름 변경·빈 폴더 삭제, 선택 폴더에 게시판 추가는
-관리자 또는 KMU_CMSL에게 제공한다. 삭제 시 서버가 하위 활성 게시판을 발견해 409를
-반환하면 폴더와 입력 상태를 유지하고 오류를 표시한다. 기존 form URL·UUID·글·댓글·첨부는
-서버 이관 이후에도 그대로 사용한다. [상세 계약](../api/feedback-forms.md#폴더-계약과-fe-적용-2026-10-05).
+연구자/관리자는 Workbench의 피드백 action이나 기존 route에서 안내 modal 없이 이슈 화면에
+진입한다. PC·모바일 모두 접근 가능한 form과 row의 전체 페이지를 읽어 한 이슈 목록을 연다.
+Open/Closed 버튼은 서버 row의 `status`에 따라 목록을 전환한다. 작성자의 종료·재개 동작은
+`PATCH /feedback-forms/{formId}/rows/{rowId}/status`에 저장하고 목록을 다시 조회한다. 새 이슈 동작에서 공통 `연구 피드백` form이
+없으면 기존 `POST /feedback-forms`로 만든다. 기존 글의 수정·삭제·댓글·첨부에는 원래
+form ID와 서버 권한을 사용한다. 폴더·게시판 관리 UI와 자동 Job 종료 안내는 제거한다. [상세 계약](../api/feedback-forms.md).
 
 ## 시각화 수동 갱신 (2026-09-30)
 
@@ -389,7 +388,7 @@ Learn More와 접근 가능한 연구 목록에 같은 결과를 전달한다. P
 9. Canonical snapshot의 현재 status와 최근 event는 chat message stream이 아니라 실행 탭 우측 `RunProgressSection`의 진행 disclosure에 표시한다. 각 event의 canonical `createdAt`은 현재 표시 언어와 browser 시간대의 날짜·초 단위 시각으로 message 아래에 함께 표시한다. Job/Simulation이 terminal `failed`면 upstream 실패 로그 상세를 노출하지 않고 요약만 표시한다. Disclosure가 접혀도 monitor와 workflow 상태는 유지한다.
 10. Workbench가 visible focus를 되찾으면 1.5초 중복 방지 구간 안에서 session/Simulation 목록, 현재 session detail/messages와 연결 Job/Result를 HTTP로 한 번 재검증한다. Session page를 유지하고 닫힌 Job log panel을 자동으로 열지 않는다.
 11. Sidebar에서 펼친 비현재 소유 Simulation은 각 `/simulations/{simulationId}/events/ws`를 구독해 전체 Job/parent snapshot을 적용한다. Collapse/unmount는 socket을 닫고 re-expand/visible focus는 fresh HTTP read와 새 subscription generation을 연다.
-12. 피드백 기능을 사용할 수 있는 사용자가 terminal Job을 선택하거나 terminal 전이를 확인하면 피드백 팝업을 열기 전에 현재 로그인 세션의 `localStorage` 억제 목록에서 exact `jobId`를 확인한다. 사용자가 `나중에`를 누르면 해당 Job ID를 기록해 같은 로그인 세션에서 다시 선택해도 자동 팝업을 열지 않는다. Toolbar와 Mobile 더보기 메뉴는 중복 `시트` action 없이 `피드백` 진입 하나만 제공하며 자동 팝업 억제 여부와 Job terminal 여부에 관계없이 사용자가 같은 피드백 안내를 직접 열 수 있다. 수동으로 연 안내의 닫기는 억제 목록을 변경하지 않는다. 안내창의 `Sheet 열기`는 기존 시트로 이동하며 억제 기록을 만들지 않고 새 로그인 세션은 새 session marker를 사용한다.
+12. Toolbar와 Mobile 더보기 메뉴의 `피드백` action은 Job 상태와 관계없이 연구자 게시판 route로 바로 이동한다. terminal Job의 자동 피드백 안내는 열지 않는다.
 
 실행 종료의 권위 값은 canonical Job status 또는 Result `summary.jobStatus`다. `Result.status=completed`는
 부분 artifact가 있다는 뜻일 수 있다. Parent Simulation status는 모든 자식 중 `running` 존재 여부와
@@ -400,7 +399,7 @@ Learn More와 접근 가능한 연구 목록에 같은 결과를 전달한다. P
 - Error state: Stream/application/HTTP 오류는 terminal `failed` 실행 결과와 분리하고 마지막 snapshot을 유지한다. 비정상 close는 transport의 bounded reconnect를 사용하며 contract 오류는 명시적 HTTP recovery로 수렴한다.
 - Permission: HTTP는 same-origin bearer proxy, WebSocket은 direct PFM URL의 access-token query를 사용한다. Credential URL은 로그나 오류 UI에 남기지 않는다.
 - Retry/recovery: Active 상태는 WebSocket reconnect와 event-driven fresh read를 사용한다. Terminal materialization과 불확실 create만 bounded HTTP backoff를 유지한다.
-- Side effects: workflow progress/status/events/result, list refresh와 사용자가 선택한 Job별 feedback prompt deferral.
+- Side effects: workflow progress/status/events/result와 list refresh.
 - Related API: Job events/detail, simulation results/detail
 
 ## 9. Job 취소
@@ -419,7 +418,7 @@ Learn More와 접근 가능한 연구 목록에 같은 결과를 전달한다. P
 
 - Error state: API error를 표시하되 기존 Job monitor를 유지한다.
 - Retry/recovery: 사용자가 server 상태를 새로고침; terminal Job에 취소를 반복하지 않는다.
-- Side effects: Lab stop 요청, feedback prompt 조건 갱신.
+- Side effects: Lab stop 요청.
 
 ## 10. Result 탐색과 VTK 렌더링
 
@@ -538,7 +537,7 @@ row의 최상위 `jobId`와 Job 목록 필터를 제거했다. 따라서 Steps 3
 - Entry point: `/simulation2/feedback-sheet` 또는 admin tab
 - Preconditions: protected route, mutation은 권한 role
 
-기존 시트 화면은 게시판·게시글·공용 댓글 UI로 교체한다. 기능 전체는 `kmu_cmsl|admin`으로 제한하고 게시판별 역할도 두 역할 안에서 설정한다. 관리자가 게시판과 추가 입력 항목을 명시적으로 만들며 Job 연결을 자동 생성하지 않는다. 글쓰기·수정 의도에서는 기존 서버 컬럼 계약으로 제목·내용 필수 항목을 준비하고 두 값을 분리해 저장한다. 예전 글에 제목이 없으면 내용을 제목으로 대체하지 않는다. 상세한 흐름, 파일 정리, 권한 경계와 검증은 [연구자 피드백 게시판](research-feedback-board.md)을 따른다.
+기존 시트 화면은 모든 접근 가능 form의 이슈를 모은 목록과 이슈별 댓글 화면으로 교체한다. 기능 전체는 `kmu_cmsl|admin`으로 제한한다. 새 이슈 동작에서만 공통 `연구 피드백` form이 없으면 생성하며 Job 연결은 자동 생성하지 않는다. 이슈 작성·수정 의도에서는 기존 서버 컬럼 계약으로 제목·내용 필수 항목과 누락된 선택적 첨부파일 항목을 준비한다. 사진·파일 UUID는 file 컬럼의 JSON 배열 문자열로 연결하며 예전 글에 제목이 없으면 내용을 제목으로 대체하지 않는다. 상세한 흐름, 파일 정리, 권한 경계와 검증은 [연구자 피드백 게시판](research-feedback-board.md)을 따른다.
 
 ### Experiment dashboard enrichment
 

@@ -2,13 +2,12 @@
 
 Lab Meeting의 폴더·파일 목록은 API 서버 상태를 조회한 메모리 snapshot이다. `selectedFolderId`와 `selectedFileId`는 화면 상태이며 저장하지 않는다. PDF 미리보기의 Blob URL은 선택 파일이 바뀌거나 화면이 닫히면 폐기한다. 빈 폴더는 API 서버가 영속하며 브라우저 storage에 저장하지 않는다. 삭제 대상은 확인 대화상자가 열린 동안만 보관하고 성공 시 목록과 선택 상태를 정리한다.
 
-## 피드백 폴더 선택 상태 (2026-10-05)
+## 통합 피드백 이슈 상태 (2026-10-12)
 
-`useFeedbackBoard`가 폴더 ID·폴더 페이지, 하위 게시판 ID·페이지, 게시글 페이지를
-인증 사용자/역할 범위의 비영속 UI 상태로 소유한다. 폴더를 바꾸거나 목록으로 돌아가면
-하위 게시판·게시글 선택을 해제하고 페이지를 1로 되돌린다. 폴더 상세·하위 게시판 목록은
-서로 다른 query이며 오류가 난 상세/목록의 이전 캐시는 성공 데이터로 표시하지 않는다.
-서버가 보존하는 폴더와 form 관계가 source of truth다.
+`useFeedbackBoard`가 인증 사용자/역할별 전체 form query와 모든 form의 row query, 통합
+목록 페이지를 소유한다. `FeedbackBoardPage`는 선택한 이슈 ID와 상세 열림을 메모리에 둔다.
+`FeedbackBoardPage`의 Open/Closed 보기 선택은 메모리에만 있다. 이슈의 실제 `status`는
+API 서버의 row 상태 테이블에 영속 저장된다. 종료·재개 후 서버 목록을 다시 조회한다. form 또는 row 전체 조회 실패는 이전 캐시나 부분 목록을 성공 화면에 표시하지 않는다.
 
 ## 전체 타임스텝 자동 캐싱 복구 (2026-09-30)
 
@@ -91,7 +90,6 @@ Introduction demo는 native video의 자동 반복 재생·일시정지 상태�
 | Form state | 각 form/component | 사용자 입력 | 기능별 | login, CMS edit, manual MPI node/slot selection |
 | Auth token state | `authTokenStorage` | `sessionStorage` | 탭 session | access/refresh token |
 | Recoverable draft | Zustand stores | browser storage | 예 | chat/parameter draft, uncertain create marker |
-| Feedback prompt deferral | `feedbackPromptDeferralStorage` | `localStorage` + auth-session marker | 로그인 세션 동안 | `나중에`를 선택한 terminal Job ID |
 | In-flight chat operation | `useChatMessageOperations` session-keyed registry | browser memory | 아니오 | client message identity, pending/uncertain phase, known server IDs, authoritative pending session IDs, optional not_submitted failure kind |
 | Viewer timeline metadata | `useVtkPhysicalTimeCatalog` | component memory | 아니오 | Desktop의 authoritative timestep별 content manifest `physical_time`, 조회 진행 상태 |
 | AI parameter review metadata | Simulation detail `diagnostic`, `generationStatus` | API server | 예 | 값이 있는 diagnostic.REVIEW_REQUIRED가 우선; diagnostic 없는 legacy 항목만 값이 있는 AI_GENERATED/REVIEW_REQUIRED로 판단 |
@@ -446,7 +444,7 @@ Job monitor는 Job detail의 `resultId`를 viewer identity에 직접 쓰지 않�
 
 ### Research feedback board state
 
-`useFeedbackBoard`는 계정 ID/role별 query key와 게시판·게시글 페이지, 선택과 pending/error를 소유한다. 댓글 페이지와 읽기/변경 상태는 계정·form·row별 `useFeedbackComments`가 소유한다. Query refetch는 GET만 수행한다. 글쓰기·수정 click은 별도 명시적 mutation 경계로 현재 form을 조회하고 누락된 제목·내용 컬럼만 생성한 뒤 편집기를 연다. draft는 편집 modal에 머물며 자동 refetch로 덮어쓰지 않는다. `useFeedbackEditor`는 schema/row 변경을 저장 직전 확인하여 초안을 덮어쓰지 않고 오류를 표시한다. 수정·삭제 후 관련 query를 invalidate한다. 미연결 upload UUID는 `useFeedbackAttachmentDraft`가 소유하고 등록 성공 시 정리 대상에서 제외하며 명시적 취소 시 DELETE한다. Blob URL은 비영속이고 인증 변경·unmount에서 제거한다. 상세 범위와 서버 권한 한계는 [게시판 명세](research-feedback-board.md)를 따른다.
+`useFeedbackBoard`는 계정 ID/role별 query key와 통합 이슈 페이지, pending/error를 소유한다. 댓글 페이지와 읽기/변경 상태는 계정·form·row별 `useFeedbackComments`가 소유한다. Query refetch는 GET만 수행한다. 새 이슈 click은 별도 명시적 mutation 경계에서 공통 form의 존재를 확인하고 필요한 경우 생성한다. 글쓰기·수정 의도에서 대상 form을 조회하고 누락된 제목·내용·선택적 첨부파일 컬럼을 준비한 뒤 편집기를 연다. draft는 편집 modal에 머물며 자동 refetch로 덮어쓰지 않는다. `useFeedbackEditor`는 schema/row 변경을 저장 직전 확인하여 초안을 덮어쓰지 않고 오류를 표시한다. 수정·삭제 후 관련 query를 invalidate한다. 미연결 upload UUID는 `useFeedbackAttachmentDraft`가 소유하고 등록 성공 시 정리 대상에서 제외하며 명시적 취소 시 DELETE한다. Blob URL은 비영속이고 인증 변경·unmount에서 제거한다. 상세 범위와 서버 권한 한계는 [게시판 명세](research-feedback-board.md)를 따른다.
 
 ### Query-backed Admin/Experiment state
 
@@ -535,17 +533,6 @@ NG/CYCLE의 표시 행 수는 `NPHAT`에서 파생하므로 별도로
   직접 보존한다. Selected template 또는 live dictionary는 version·순서·canonical/runtime
   identity 대조에만 사용하고 runtime 철자를 재생성하지 않는다.
 - 파일명, 미매핑 입력명과 import 성공/오류 상태는 현재 화면의 transient view state이며 저장하지 않음
-
-### Feedback prompt `나중에` (`localStorage`, version 1)
-
-- `나중에`를 누른 terminal Job ID만 현재 로그인 세션별 목록에 기록한다.
-- 팝업을 열기 전에 현재 로그인 세션 목록에서 exact `jobId`를 확인하며, 있으면 다시 열지 않는다.
-- Toolbar의 `피드백`으로 사용자가 직접 연 안내는 이 억제 목록을 확인하거나 변경하지 않는다.
-- `Sheet 열기`와 팝업의 다른 닫힘 경로는 억제 기록을 만들지 않는다.
-- 로그인 세션 식별자는 `pfm_auth_session:` prefix의 `sessionStorage` marker이므로
-  새 로그인 시작, logout 또는 auth-loss에서 token과 함께 제거된다. 이전 로그인 세션의
-  `localStorage` bucket은 새 marker와 일치하지 않아 적용되지 않는다.
-- 최근 로그인 세션 bucket은 최대 8개만 유지하며 token, 사용자 정보 또는 Job 응답은 저장하지 않는다.
 
 ### VTK cache
 
