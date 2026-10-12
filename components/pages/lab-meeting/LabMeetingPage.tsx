@@ -158,7 +158,7 @@ export function LabMeetingPage() {
                     <div className="min-w-0">
                       <h2 className="truncate text-lg font-semibold">{workspace.selectedFolder.name}</h2>
                     </div>
-                    <input ref={fileInputRef} type="file" accept=".pdf,application/pdf"
+                    <input ref={fileInputRef} type="file" accept=".pdf,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation"
                       className="sr-only" aria-label={t('labMeeting.upload')}
                       onChange={(event) => {
                         const file = event.target.files?.[0];
@@ -281,17 +281,19 @@ export function LabMeetingPage() {
       </Dialog>
 
       <Dialog open={!!workspace.selectedFile} onOpenChange={(open) => { if (!open) workspace.selectFile(null); }}>
-        <DialogContent className="flex h-[min(90dvh,65rem)] w-[calc(100vw-1rem)] max-w-6xl flex-col gap-2 p-3 sm:p-5 [&>button:last-child]:hidden">
-          <DialogHeader className="flex min-w-0 flex-row items-center justify-between gap-2 pr-0">
-            <DialogTitle className="truncate text-base sm:text-lg">{workspace.selectedFile?.fileName}</DialogTitle>
-            <Button type="button" variant="ghost" size="icon" className="shrink-0" aria-label={t('labMeeting.closePreview')}
+        <DialogContent className="left-0 top-0 flex h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 bg-slate-950 p-0 shadow-none data-[state=open]:!animate-none data-[state=closed]:!animate-none sm:rounded-none [&>button:last-child]:hidden">
+          <DialogHeader className="flex min-h-14 min-w-0 flex-row items-center justify-between gap-2 space-y-0 border-b border-white/10 bg-slate-950 py-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-[max(0.5rem,env(safe-area-inset-top))] text-left sm:pl-[max(1.25rem,env(safe-area-inset-left))] sm:pr-[max(1.25rem,env(safe-area-inset-right))]">
+            <DialogTitle className="min-w-0 flex-1 truncate text-base font-medium text-white sm:text-lg">{workspace.selectedFile?.fileName}</DialogTitle>
+            <Button type="button" variant="ghost" size="icon" className="h-11 w-11 shrink-0 text-white hover:bg-white/15 hover:text-white focus-visible:ring-white" aria-label={t('labMeeting.closePreview')}
               onClick={() => workspace.selectFile(null)}><X className="h-4 w-4" /></Button>
           </DialogHeader>
-          {workspace.loadingPreview ? <LoadingLabel label={t('labMeeting.loadingPreview')} /> : workspace.previewError ? (
-            <div role="alert" className="p-4 text-sm text-red-700">{workspace.previewError}</div>
-          ) : workspace.previewUrl ? (
-            <iframe src={workspace.previewUrl} title={workspace.selectedFile?.fileName ?? 'PDF'} className="min-h-0 w-full flex-1 rounded border border-slate-200" />
-          ) : null}
+          <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-slate-900 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] sm:p-5 sm:pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pl-[max(1.25rem,env(safe-area-inset-left))] sm:pr-[max(1.25rem,env(safe-area-inset-right))]">
+            {workspace.loadingPreview ? <LoadingLabel label={t('labMeeting.loadingPreview')} /> : workspace.previewError ? (
+              <div role="alert" className="p-4 text-sm text-red-200">{workspace.previewError}</div>
+            ) : workspace.previewUrl ? (
+              <iframe src={workspace.previewUrl} title={workspace.selectedFile?.fileName ?? 'PDF'} className="h-full w-full max-w-[90rem] rounded-sm border-0 bg-white shadow-2xl" />
+            ) : null}
+          </div>
         </DialogContent>
       </Dialog>
     </main>
