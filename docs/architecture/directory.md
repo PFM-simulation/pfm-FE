@@ -11,7 +11,8 @@
 `components/pages/simulation/feedback/useFeedbackBoard.ts`는 접근 가능한 전체 form과
 각 form의 글 조회·통합 이슈 페이지·오류 상태를 소유한다. `feedbackIssueService.ts`는
 원래 form ID와 글을 묶어 정렬한다. `FeedbackBoardPage.tsx`는 PC·모바일의 공통
-Open/Closed 이슈 목록과 상세를 표현한다. `useFeedbackBoardManager.ts`와
+Open/Closed 이슈 목록과 상세를 표현한다. `useFeedbackIssueNavigation.ts`는 상세 진입의
+브라우저 방문 기록과 뒤로가기·목록 복귀 시 선택 상태를 소유한다. `useFeedbackBoardManager.ts`와
 `FeedbackBoardManager.tsx`는 남아 있으나 통합 화면에서는 사용하지 않는다. 이전
 폴더 계약의 adapter `lib/api/feedbackFolders.ts`도 이 화면에서는 사용하지 않는다.
 

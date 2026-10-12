@@ -5,7 +5,9 @@ Lab Meeting의 폴더·파일 목록은 API 서버 상태를 조회한 메모리
 ## 통합 피드백 이슈 상태 (2026-10-12)
 
 `useFeedbackBoard`가 인증 사용자/역할별 전체 form query와 모든 form의 row query, 통합
-목록 페이지를 소유한다. `FeedbackBoardPage`는 선택한 이슈 ID와 상세 열림을 메모리에 둔다.
+목록 페이지를 소유한다. `useFeedbackIssueNavigation`은 선택한 이슈 ID를 메모리와 현재 탭의
+브라우저 방문 기록 상태에 둔다. 상세 진입은 같은 URL의 방문 기록을 추가하며 뒤로가기는
+목록 선택으로 복원한다. 화면의 `목록으로`도 이 상세 기록을 소비한다. 서버 저장 상태는 아니다.
 `FeedbackBoardPage`의 Open/Closed 보기 선택은 메모리에만 있다. 이슈의 실제 `status`는
 API 서버의 row 상태 테이블에 영속 저장된다. 종료·재개 후 서버 목록을 다시 조회한다. form 또는 row 전체 조회 실패는 이전 캐시나 부분 목록을 성공 화면에 표시하지 않는다.
 
