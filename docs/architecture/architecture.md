@@ -1,6 +1,6 @@
 # pfm-FE 아키텍처
 
-PFM Tools의 Lab 메뉴는 `Navigation`·`MobileNavigation`에서 인증 여부와 관계없이 표시된다. `/lab-meeting`은 `ProtectedPfmRoute`를 통과한 뒤 `LabMeetingPage`를 렌더한다. `useLabMeetingWorkspace`가 폴더·파일 페이지 조회와 Blob 수명을 소유하고 `lib/api/labMeetings.ts`가 확인된 PFM API 계약을 `lib/apiClient.ts`로 호출한다. 빈 폴더와 PDF/PPTX 원본·미리보기는 PFM API 서버가 저장하며 FE에는 파일 DB 또는 영속 폴더 상태가 없다. PC와 모바일은 같은 API와 권한을 사용한다.
+PFM Tools의 Lab 메뉴는 `Navigation`·`MobileNavigation`에서 인증 여부와 관계없이 표시된다. `/lab-meeting`은 `ProtectedPfmRoute`를 통과한 뒤 `LabMeetingPage`를 렌더한다. `useLabMeetingWorkspace`가 폴더 ID별 파일 페이지 조회와 Blob 수명을 소유하고 `lib/api/labMeetings.ts`가 확인된 PFM API 계약을 `lib/apiClient.ts`로 호출한다. 빈 폴더와 PDF/PPTX 원본·미리보기는 PFM API 서버가 저장하며 FE에는 파일 DB 또는 영속 폴더 상태가 없다. PC와 모바일은 같은 API와 권한을 사용한다.
 
 피드백 게시판의 폴더 계층은 `lib/api/feedbackFolders.ts`의 PFM adapter가 소비하고,
 `useFeedbackBoard`가 폴더·하위 form·게시글 조회와 선택을 조정한다. UI는 PC·모바일에서

@@ -35,13 +35,13 @@ async function loadAllFolders(): Promise<LabMeetingFolder[]> {
   return folders;
 }
 
-async function loadAllFiles(meetingDate: string): Promise<LabMeetingFile[]> {
+async function loadAllFiles(folderId: string): Promise<LabMeetingFile[]> {
   const files: LabMeetingFile[] = [];
   let page = 1;
   let total = 0;
 
   do {
-    const result = await listLabMeetingFiles(page, meetingDate);
+    const result = await listLabMeetingFiles(page, folderId);
     files.push(...result.items);
     total = result.total;
     page += 1;
@@ -84,12 +84,12 @@ export function useLabMeetingWorkspace() {
     void refreshFolders();
   }, [refreshFolders]);
 
-  const refreshFiles = useCallback(async (meetingDate: string) => {
+  const refreshFiles = useCallback(async (folderId: string) => {
     const generation = folderSelectionGeneration.current;
     setLoadingFiles(true);
     setError(null);
     try {
-      const result = await loadAllFiles(meetingDate);
+      const result = await loadAllFiles(folderId);
       if (folderSelectionGeneration.current === generation) setFiles(result);
     } catch (cause) {
       if (folderSelectionGeneration.current === generation) setError(errorMessage(cause));
@@ -107,7 +107,7 @@ export function useLabMeetingWorkspace() {
     setLoadingFiles(true);
     setFiles([]);
     setError(null);
-    void loadAllFiles(selectedFolder.meetingDate).then((result) => {
+    void loadAllFiles(selectedFolder.folderId).then((result) => {
       if (current) setFiles(result);
     }).catch((cause: unknown) => {
       if (current) setError(errorMessage(cause));
@@ -153,12 +153,12 @@ export function useLabMeetingWorkspace() {
     setError(null);
   }, []);
 
-  const createFolder = useCallback(async (name: string, meetingDate: string) => {
+  const createFolder = useCallback(async (name: string) => {
     setPendingAction(true);
     setError(null);
     try {
-      const folder = await createLabMeetingFolder(name, meetingDate);
-      setFolders((current) => [folder, ...current].sort((left, right) => right.meetingDate.localeCompare(left.meetingDate)));
+      const folder = await createLabMeetingFolder(name);
+      setFolders((current) => [folder, ...current]);
       selectFolder(folder.folderId);
     } catch (cause) {
       setError(errorMessage(cause));
@@ -173,8 +173,8 @@ export function useLabMeetingWorkspace() {
     setPendingAction(true);
     setError(null);
     try {
-      await uploadLabMeetingFile(selectedFolder.meetingDate, file);
-      await refreshFiles(selectedFolder.meetingDate);
+      await uploadLabMeetingFile(selectedFolder.folderId, file);
+      await refreshFiles(selectedFolder.folderId);
     } catch (cause) {
       setError(errorMessage(cause));
       throw cause;
@@ -205,7 +205,7 @@ export function useLabMeetingWorkspace() {
     try {
       await deleteLabMeetingFile(file.fileId);
       if (selectedFileId === file.fileId) setSelectedFileId(null);
-      await refreshFiles(selectedFolder.meetingDate);
+      await refreshFiles(selectedFolder.folderId);
     } catch (cause) {
       setError(errorMessage(cause));
       throw cause;
@@ -235,7 +235,7 @@ export function useLabMeetingWorkspace() {
   return {
     folders, files, selectedFolder, selectedFile, previewUrl, previewError,
     loadingFolders, loadingFiles, loadingPreview, pendingAction, error,
-    refreshFolders, refreshFiles: () => selectedFolder && refreshFiles(selectedFolder.meetingDate),
+    refreshFolders, refreshFiles: () => selectedFolder && refreshFiles(selectedFolder.folderId),
     selectFolder, selectFile: setSelectedFileId, createFolder, uploadFile, downloadFile,
     deleteFolder, deleteFile,
   };

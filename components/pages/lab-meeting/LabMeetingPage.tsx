@@ -20,24 +20,18 @@ export function LabMeetingPage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [folderName, setFolderName] = useState('');
-  const [meetingDate, setMeetingDate] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<
     { kind: 'folder'; item: LabMeetingFolder } | { kind: 'file'; item: LabMeetingFile } | null
   >(null);
   const canDelete = user?.role === 'ADMIN';
   const locale = language === 'ko' ? 'ko-KR' : 'en-US';
 
-  const formatDate = (value: string) => new Intl.DateTimeFormat(locale, {
-    year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC',
-  }).format(new Date(`${value}T00:00:00Z`));
-
   const handleCreateFolder = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     try {
-      await workspace.createFolder(folderName, meetingDate);
+      await workspace.createFolder(folderName);
       setCreateOpen(false);
       setFolderName('');
-      setMeetingDate('');
     } catch {
       // The feature hook exposes the server's error in the explorer.
     }
@@ -135,7 +129,6 @@ export function LabMeetingPage() {
                             <Folder className="h-10 w-10 shrink-0 fill-amber-300 text-amber-500" aria-hidden="true" />
                             <span className="min-w-0">
                               <span className="block truncate font-semibold">{folder.name}</span>
-                              <span className="block text-xs text-slate-500">{formatDate(folder.meetingDate)}</span>
                             </span>
                           </button>
                           {canDelete && <Button type="button" variant="ghost" size="icon" className="mr-2 shrink-0 text-red-700"
@@ -153,7 +146,6 @@ export function LabMeetingPage() {
                   <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
                     <div className="min-w-0">
                       <h2 className="truncate text-lg font-semibold">{workspace.selectedFolder.name}</h2>
-                      <p className="text-sm text-slate-500">{formatDate(workspace.selectedFolder.meetingDate)}</p>
                     </div>
                     <input ref={fileInputRef} type="file" accept=".pdf,application/pdf"
                       className="sr-only" aria-label={t('labMeeting.upload')}
@@ -226,11 +218,6 @@ export function LabMeetingPage() {
               <span>{t('labMeeting.folderName')}</span>
               <Input value={folderName} onChange={(event) => setFolderName(event.target.value)} maxLength={100} required autoFocus />
             </label>
-            <label className="block space-y-2 text-sm font-medium">
-              <span>{t('labMeeting.meetingDate')}</span>
-              <Input type="date" value={meetingDate} onChange={(event) => setMeetingDate(event.target.value)} required />
-            </label>
-            <p className="text-xs text-slate-500">{t('labMeeting.tuesdayOnly')}</p>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>{t('labMeeting.cancel')}</Button>
               <Button type="submit" disabled={workspace.pendingAction}>{t('labMeeting.create')}</Button>

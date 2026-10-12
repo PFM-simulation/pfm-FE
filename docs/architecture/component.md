@@ -1,6 +1,6 @@
 # pfm-FE 컴포넌트와 모듈 경계
 
-Lab Meeting은 `LabMeetingPage`가 폴더 탐색·파일 목록·업로드/미리보기와 관리자 삭제 확인 대화상자를 표현한다. `useLabMeetingWorkspace`가 목록 페이지 합치기, 선택, 업로드·다운로드·삭제 후 상태 갱신, PDF Blob URL 폐기를 담당한다. `lib/api/labMeetings.ts`는 DTO와 경로·multipart 변환을 소유하고 `lib/apiClient.ts`의 인증/refresh를 사용한다. 화면은 PFM URL과 토큰을 직접 다루지 않는다. 폴더별 파일 소유 관계는 API 서버의 화요일 `meetingDate`가 결정한다.
+Lab Meeting은 `LabMeetingPage`가 폴더 탐색·파일 목록·업로드/미리보기와 관리자 삭제 확인 대화상자를 표현한다. `useLabMeetingWorkspace`가 목록 페이지 합치기, 선택, 업로드·다운로드·삭제 후 상태 갱신, PDF Blob URL 폐기를 담당한다. `lib/api/labMeetings.ts`는 DTO와 경로·multipart 변환을 소유하고 `lib/apiClient.ts`의 인증/refresh를 사용한다. 화면은 PFM URL과 토큰을 직접 다루지 않는다. 폴더별 파일 소유 관계는 API 서버의 `folderId`가 결정한다.
 
 실행 탭의 `RunProgressSection` 정보 카드에는 Desktop/Mobile 공통으로 클러스터 디렉토리를 표시한다.
 `useJobMonitorSession`이 기존 Job 상세 조회의 `labJobId`와 보호 route가 전달한 인증 사용자 UUID로

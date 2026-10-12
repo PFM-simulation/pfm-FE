@@ -1,6 +1,6 @@
 # pfm-FE 데이터베이스와 브라우저 저장소
 
-Lab Meeting의 날짜별 폴더와 PDF/PPTX 원본·PDF 미리보기는 PFM API 서버의 `lab_meeting_folders`, `lab_meeting_files`가 소유한다. FE는 폴더나 파일을 브라우저 영속 저장소에 복제하지 않고, PDF 미리보기 Blob URL을 화면 수명 동안만 유지한다.
+Lab Meeting의 이름 기반 폴더와 PDF/PPTX 원본·PDF 미리보기는 PFM API 서버의 `lab_meeting_folders`, `lab_meeting_files`가 소유한다. 파일은 폴더 ID로 연결되며 기존 날짜별 자료도 마이그레이션 때 연결한다. FE는 폴더나 파일을 브라우저 영속 저장소에 복제하지 않고, PDF 미리보기 Blob URL을 화면 수명 동안만 유지한다.
 
 ## 결론
 

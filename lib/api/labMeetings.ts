@@ -4,7 +4,8 @@ import { downloadBinary, encodePathSegment, withQuery, type BinaryDownload } fro
 /** Metadata returned by the PFM API; binary content is fetched separately. */
 export interface LabMeetingFile {
   fileId: string;
-  meetingDate: string;
+  folderId: string;
+  meetingDate: string | null;
   uploaderAccountId: string;
   fileName: string;
   contentType: string;
@@ -24,7 +25,7 @@ export interface LabMeetingFilePage {
 export interface LabMeetingFolder {
   folderId: string;
   name: string;
-  meetingDate: string;
+  meetingDate: string | null;
   createdAt: string;
 }
 
@@ -47,10 +48,10 @@ export function listLabMeetingFolders(page = 1): Promise<LabMeetingFolderPage> {
   return apiRequest<LabMeetingFolderPage>(withQuery(foldersPath, { page, size: 100 }));
 }
 
-export function createLabMeetingFolder(name: string, meetingDate: string): Promise<LabMeetingFolder> {
+export function createLabMeetingFolder(name: string): Promise<LabMeetingFolder> {
   return apiRequest<LabMeetingFolder>(foldersPath, {
     method: 'POST',
-    body: JSON.stringify({ name, meetingDate }),
+    body: JSON.stringify({ name }),
   });
 }
 
@@ -58,13 +59,13 @@ export function deleteLabMeetingFolder(folderId: string): Promise<void> {
   return apiRequest<void>(folderPath(folderId), { method: 'DELETE' });
 }
 
-/** The API supports an optional Tuesday date filter and 1-based pages of at most 100 files. */
-export function listLabMeetingFiles(page = 1, meetingDate?: string): Promise<LabMeetingFilePage> {
-  return apiRequest<LabMeetingFilePage>(withQuery(filesPath, { meeting_date: meetingDate, page, size: 100 }));
+/** The API filters by folder ID and returns 1-based pages of at most 100 files. */
+export function listLabMeetingFiles(page = 1, folderId?: string): Promise<LabMeetingFilePage> {
+  return apiRequest<LabMeetingFilePage>(withQuery(filesPath, { folder_id: folderId, page, size: 100 }));
 }
 
-/** Upload a PDF to a Tuesday meeting date through the authenticated API client. */
-export function uploadLabMeetingFile(meetingDate: string, file: File): Promise<LabMeetingFile> {
+/** Upload a PDF to a selected folder through the authenticated API client. */
+export function uploadLabMeetingFile(folderId: string, file: File): Promise<LabMeetingFile> {
   if (file.size === 0 || file.size > LAB_MEETING_MAX_FILE_BYTES) {
     throw new Error('파일은 1바이트 이상, 10MiB 이하여야 합니다.');
   }
@@ -73,7 +74,7 @@ export function uploadLabMeetingFile(meetingDate: string, file: File): Promise<L
   }
 
   const body = new FormData();
-  body.append('meeting_date', meetingDate);
+  body.append('folder_id', folderId);
   body.append('file', file);
   return apiRequest<LabMeetingFile>(filesPath, { method: 'POST', body, timeoutMs: 120_000 });
 }
