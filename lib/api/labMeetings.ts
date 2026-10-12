@@ -65,13 +65,13 @@ export function listLabMeetingFiles(page = 1, folderId?: string): Promise<LabMee
   return apiRequest<LabMeetingFilePage>(withQuery(filesPath, { folder_id: folderId, page, size: 100 }));
 }
 
-/** Upload a PDF to a selected folder through the authenticated API client. */
+/** Upload a PDF or PPTX to a selected folder through the authenticated API client. */
 export function uploadLabMeetingFile(folderId: string, file: File): Promise<LabMeetingFile> {
   if (file.size === 0 || file.size > LAB_MEETING_MAX_FILE_BYTES) {
     throw new Error('파일은 1바이트 이상, 10MiB 이하여야 합니다.');
   }
-  if (!/\.pdf$/i.test(file.name)) {
-    throw new Error('PDF 파일만 업로드할 수 있습니다.');
+  if (!/\.(pdf|pptx)$/i.test(file.name)) {
+    throw new Error('PDF 또는 PPTX 파일만 업로드할 수 있습니다.');
   }
 
   const body = new FormData();

@@ -31,4 +31,21 @@ describe('Lab Meeting folder ID transport', () => {
     await listLabMeetingFiles(1, 'folder-1');
     expect(apiRequest.mock.calls[1][0]).toContain('folder_id=folder-1');
   });
+
+  it('uploads PPTX originals and rejects unsupported file types', async () => {
+    apiRequest.mockClear();
+    const slides = new File(['pptx bytes'], 'slides.PPTX', {
+      type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    });
+
+    await uploadLabMeetingFile('folder-1', slides);
+    const [path, options] = apiRequest.mock.calls[0];
+    expect(path).toBe('/api/v1/lab-meetings/files');
+    expect(options.body.get('file')).toBe(slides);
+    expect(options.body.get('folder_id')).toBe('folder-1');
+
+    const unsupported = new File(['text'], 'notes.docx');
+    expect(() => uploadLabMeetingFile('folder-1', unsupported)).toThrow('PDF 또는 PPTX 파일만 업로드할 수 있습니다.');
+    expect(apiRequest).toHaveBeenCalledTimes(1);
+  });
 });
