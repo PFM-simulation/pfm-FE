@@ -36,9 +36,9 @@
 
 | Method | URL | Auth | 설명 |
 | --- | --- | --- | --- |
-| POST | `/api/v1/lab-meetings/folders` | PFM auth | 이름만 입력해 빈 폴더 생성 |
+| POST | `/api/v1/lab-meetings/folders` | PFM auth | 최상위 또는 선택한 부모 안에 빈 폴더 생성 |
 | GET | `/api/v1/lab-meetings/folders` | PFM auth | 폴더 목록 조회 |
-| DELETE | `/api/v1/lab-meetings/folders/{folderId}` | admin | 폴더와 내부 파일 전체 영구 삭제 |
+| DELETE | `/api/v1/lab-meetings/folders/{folderId}` | admin | 하위 폴더가 없을 때 폴더와 직접 포함된 파일 삭제 |
 | GET | `/api/v1/lab-meetings/files` | PFM auth | 폴더 ID의 파일 목록 조회 |
 | POST | `/api/v1/lab-meetings/files` | PFM auth | PDF 업로드 |
 | GET | `/api/v1/lab-meetings/files/{fileId}/preview` | PFM auth | PDF 미리보기 바이너리 조회 |

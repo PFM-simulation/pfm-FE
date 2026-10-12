@@ -26,6 +26,7 @@ export interface LabMeetingFolder {
   folderId: string;
   name: string;
   meetingDate: string | null;
+  parentFolderId: string | null;
   createdAt: string;
 }
 
@@ -48,10 +49,10 @@ export function listLabMeetingFolders(page = 1): Promise<LabMeetingFolderPage> {
   return apiRequest<LabMeetingFolderPage>(withQuery(foldersPath, { page, size: 100 }));
 }
 
-export function createLabMeetingFolder(name: string): Promise<LabMeetingFolder> {
+export function createLabMeetingFolder(name: string, parentFolderId: string | null = null): Promise<LabMeetingFolder> {
   return apiRequest<LabMeetingFolder>(foldersPath, {
     method: 'POST',
-    body: JSON.stringify({ name }),
+    body: JSON.stringify(parentFolderId ? { name, parentFolderId } : { name }),
   });
 }
 

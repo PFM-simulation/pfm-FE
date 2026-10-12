@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { LabMeetingPage } from '@/components/pages/lab-meeting/LabMeetingPage';
 
 const state = vi.hoisted(() => {
-  const folder = { folderId: 'folder-id', name: 'October meeting', meetingDate: '2026-10-13', createdAt: '2026-10-13T00:00:00Z' };
+  const folder = { folderId: 'folder-id', name: 'October meeting', meetingDate: '2026-10-13', parentFolderId: null, createdAt: '2026-10-13T00:00:00Z' };
   const file = { fileId: 'file-id', meetingDate: folder.meetingDate, uploaderAccountId: 'owner-id',
     fileName: 'slides.pdf', contentType: 'application/pdf', sizeBytes: 1024, createdAt: '2026-10-13T00:00:00Z',
     downloadPath: '/content', previewPath: '/preview' };
@@ -37,6 +37,7 @@ vi.mock('@/components/pages/lab-meeting/useLabMeetingWorkspace', () => ({
 beforeEach(() => {
   state.role = 'admin';
   state.workspace.selectedFolder = null;
+  state.workspace.folders = [state.folder];
   state.workspace.deleteFolder.mockClear();
   state.workspace.deleteFile.mockClear();
 });
@@ -50,6 +51,15 @@ describe('Lab Meeting deletion', () => {
     expect(state.workspace.deleteFolder).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Delete permanently' }));
     await waitFor(() => expect(state.workspace.deleteFolder).toHaveBeenCalledWith(state.folder));
+  });
+
+  it('shows child folders inside the selected folder', () => {
+    const child = { ...state.folder, folderId: 'child-id', name: '10/13', parentFolderId: state.folder.folderId };
+    state.workspace.folders = [state.folder, child];
+    state.workspace.selectedFolder = state.folder;
+    render(<LabMeetingPage />);
+    fireEvent.click(screen.getByRole('button', { name: '10/13' }));
+    expect(state.workspace.selectFolder).toHaveBeenCalledWith('child-id');
   });
 
   it('asks an administrator before deleting a file', async () => {
