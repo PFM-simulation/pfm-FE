@@ -76,8 +76,8 @@ export function useFeedbackBoard(user: FeedbackBoardUser, issueStatus: 'open' | 
   return {
     boards, issues, total, openCount, closedCount, visibleIssues, postPage, setPostPage,
     pending, error, run, refresh, preparePostForm,
-    setStatus: (formId: string, rowId: string, status: 'open' | 'closed', done: () => void) =>
-      run(() => updateFeedbackFormRowStatus(formId, rowId, status), () => { setPostPage(1); done(); }),
+    setStatus: (formId: string, rowId: string, status: 'open' | 'closed', done?: () => void) =>
+      run(() => updateFeedbackFormRowStatus(formId, rowId, status), () => { setPostPage(1); done?.(); }),
     deletePost: (formId: string, rowId: string, done: () => void) =>
       run(() => deleteFeedbackFormRow(formId, rowId), () => { setPostPage(1); done(); }),
   };

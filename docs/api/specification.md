@@ -31,12 +31,12 @@ FE 소유의 통합 이슈 HTTP endpoint는 없다. `lib/api/feedbackForms.ts`�
 `lib/api/feedbackFolders.ts`의 기존 폴더 adapter도 유지한다.
 
 서버 `FeedbackFormRow.status`는 필수 `"open" | "closed"`이며 새 글과 기존 상태 미기록 글은
-`open`이다. FE는 이 값으로 두 목록과 개수를 계산한다. 작성자 본인인 `admin|kmu_cmsl`만
+`open`이다. FE는 이 값으로 두 목록과 개수를 계산한다. 게시판에 접근 가능한 `admin|kmu_cmsl` 사용자는 작성자와 관계없이
 `PATCH /api/v1/feedback-forms/{formId}/rows/{rowId}/status`에
 `{"status":"closed"}` 또는 `{"status":"open"}`을 보내 이슈를 종료·재개한다.
 `formId`, `rowId`는 필수 string UUID이고 요청 상태 외 query는 없다. 성공 `200`은 변경된
 `FeedbackFormRow` 전체를 반환하며 `status`와 `updatedAt`이 갱신된다. 인증 실패는 401,
-form 접근·작성 권한 없음 또는 타인 글은 403, 없는 form·삭제된 글은 404, 잘못된 상태는 422다.
+form 접근·작성 권한 없음은 403, 없는 form·삭제된 글은 404, 잘못된 상태는 422다.
 FE는 성공 후 전체 목록을 다시 조회하고 상태를 브라우저 저장소에 복제하지 않는다.
 
 ## 시각화 청크 gzip 전송 (2026-09-30)

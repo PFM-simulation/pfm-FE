@@ -40,7 +40,7 @@ FE는 이관을 실행하거나 form UUID를 새로 만들지 않는다. 서버�
 `.codex/ref_docs/specification.md`는 FE 작업에서 수정하지 않았다.
 
 서버 row의 `status`는 `open` 또는 `closed`다. 새 row와 기존 상태 미기록 row는 `open`이다.
-작성자는 `PATCH /api/v1/feedback-forms/{formId}/rows/{rowId}/status`에
+게시판에 접근 가능한 `admin|kmu_cmsl` 사용자는 작성자와 관계없이 `PATCH /api/v1/feedback-forms/{formId}/rows/{rowId}/status`에
 `{"status":"closed"}` 또는 `{"status":"open"}`을 보내 종료·재개한다. FE는 상태를 브라우저에
 저장하지 않고 서버 응답과 재조회 목록을 사용한다. 이전 form별 공용 댓글은 API에 남지만 통합 이슈 화면에는 표시하지 않는다.
 FE 진입은 `kmu_cmsl|admin` 역할로 제한하되 서버는 기존 form별 `allowedRoles`를 검사한다.
