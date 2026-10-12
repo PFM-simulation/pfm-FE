@@ -8,7 +8,7 @@ const state = vi.hoisted(() => {
     fileName: 'slides.pdf', contentType: 'application/pdf', sizeBytes: 1024, createdAt: '2026-10-13T00:00:00Z',
     downloadPath: '/content', previewPath: '/preview' };
   return {
-    role: 'ADMIN', folder, file,
+    role: 'admin', folder, file,
     workspace: {
       folders: [folder], files: [file], selectedFolder: null as typeof folder | null,
       selectedFile: null, previewUrl: null, previewError: null,
@@ -35,7 +35,7 @@ vi.mock('@/components/pages/lab-meeting/useLabMeetingWorkspace', () => ({
 }));
 
 beforeEach(() => {
-  state.role = 'ADMIN';
+  state.role = 'admin';
   state.workspace.selectedFolder = null;
   state.workspace.deleteFolder.mockClear();
   state.workspace.deleteFile.mockClear();
@@ -62,7 +62,7 @@ describe('Lab Meeting deletion', () => {
   });
 
   it('does not offer deletion to a non-admin user', () => {
-    state.role = 'USER';
+    state.role = 'user';
     state.workspace.selectedFolder = state.folder;
     render(<LabMeetingPage />);
     expect(screen.queryByRole('button', { name: 'Delete folder' })).toBeNull();

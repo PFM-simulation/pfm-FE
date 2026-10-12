@@ -23,7 +23,7 @@ export function LabMeetingPage() {
   const [deleteTarget, setDeleteTarget] = useState<
     { kind: 'folder'; item: LabMeetingFolder } | { kind: 'file'; item: LabMeetingFile } | null
   >(null);
-  const canDelete = user?.role === 'ADMIN';
+  const canDelete = user?.role === 'admin';
   const locale = language === 'ko' ? 'ko-KR' : 'en-US';
 
   const handleCreateFolder = async (event: FormEvent<HTMLFormElement>) => {
