@@ -81,7 +81,7 @@ function FeedbackBoardContent({ user, embedded }: { user: FeedbackBoardUser; emb
       {!embedded && (visibleIssue
         ? <button type="button" onClick={closeIssue} aria-label="목록으로 돌아가기" className="rounded-lg border p-2.5 focus-visible:ring-2"><ArrowLeft className="h-4 w-4" /></button>
         : <Link href="/simulation2" aria-label="워크스페이스로 돌아가기" className="rounded-lg border p-2.5 focus-visible:ring-2"><ArrowLeft className="h-4 w-4" /></Link>)}
-      <div className="min-w-0 flex-1"><h1 className="text-lg font-semibold tracking-tight md:text-2xl">연구자 피드백 게시판</h1><p className="mt-1 text-sm text-slate-500">연구 중 발견한 문제와 개선 의견을 이슈로 공유하세요.</p></div>
+      <div className="min-w-0 flex-1"><h1 className="text-lg font-semibold tracking-tight md:text-2xl">연구자 피드백 게시판</h1></div>
       <Action label="새로고침" iconOnly disabled={model.pending} onClick={() => void model.refresh()}><RefreshCw className="h-4 w-4" /></Action>
     </header>
     {!!model.error && <ApiErrorNotice error={model.error} />}
