@@ -589,6 +589,8 @@ materialization을 확인하는 제한된 후속 HTTP 수렴은 WebSocket 전환
 ### Chat message adapter
 
 - `lib/api/chatSessions.ts`는 `GET /api/v1/chat-sessions/{sessionId}/messages`의 각 message를 `messageId`, `role`, `content`, `status`, `createdAt`과 `images` DTO로 소비한다.
+- GET/POST와 messages WebSocket의 완료된 assistant에는 선택적 `simulationDraft` 적용 영수증이 올 수 있다. `simulationId`(string), `status`(기존 Simulation status), `backendAction="UPDATE_DRAFT"`, `draftUpdateAllowed=true`, `requiresUserConfirmation=false`는 API가 실제 canonical 저장 후 기록한 결과이며 LLM 본문에서 추론하지 않는다. 그 밖의 기존 duplicate/existingExperiment/failure 필드는 기존 nullable 계약을 따른다. 누락/null/사용 불가능한 영수증은 채팅 본문을 그대로 표시하되 적용 신호로 소비하지 않는다. 새 API 계약은 기존 message의 필수 필드나 endpoint/status code를 바꾸지 않는다.
+- 영수증은 현재 session·Simulation에 맞는 assistant `messageId`로 중복 반영을 막는다. 동일한 값의 재적용도 새 성공 영수증이면 이전 editor draft를 교체한다. 조회 응답과 과거 영수증 재생은 이후의 수동 편집을 지우지 않는다. 재접속/새로고침 보존 기준은 [파라미터 상태](../architecture/llm-parameter-reconciliation.md)를 따른다.
 - Canonical `status`는 필수 문자열 enum `pending|completed|failed`다. `pending`은 LLM assistant 응답 처리 중이며, `completed`와 `failed`는 terminal 상태다.
 - `POST /api/v1/chat-sessions/{sessionId}/messages`는 message를 `pending`으로 저장한 뒤 `202 Accepted`로 수락하고, Worker 완료는 같은 session의 message event WebSocket으로 관찰한다. 프런트는 POST를 장기 LLM 요청으로 기다리지 않고 30초 수락 timeout만 적용한다.
 - Canonical GET/POST message DTO는 위 `status`를 필수로 노출한다. Adapter는 누락, `null`, 빈 문자열과 미지원 enum을 계약 오류로 처리하며 주변 message 배열로 상태를 추론하지 않는다.

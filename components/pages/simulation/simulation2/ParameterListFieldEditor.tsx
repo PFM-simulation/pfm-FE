@@ -59,7 +59,7 @@ interface ParameterListFieldEditorProps {
 
 function getRequiredVisibleCount(items: ParameterListFieldItem[]): number {
   const lastPopulatedIndex = items.reduce((lastIndex, item, index) => (
-    item.value?.trim() ? index : lastIndex
+    item.value?.trim() || item.isInvalid || item.isReviewRequired ? index : lastIndex
   ), -1);
   return Math.min(items.length, Math.max(1, lastPopulatedIndex + 1));
 }
@@ -115,7 +115,7 @@ export function ParameterListFieldEditor({
     nextValues.splice(itemIndex, 1);
     while (nextValues.length < items.length) nextValues.push(null);
     onValuesChange(nextValues.slice(0, items.length));
-    setVisibleCount(currentCount => Math.max(1, currentCount - 1));
+    setVisibleCount(Math.max(1, visibleItems.length - 1));
   };
 
   return (
@@ -138,7 +138,7 @@ export function ParameterListFieldEditor({
           size="sm"
           className="h-8 px-2.5 text-xs"
           disabled={disabled || visibleItems.length >= items.length}
-          onClick={() => setVisibleCount(currentCount => Math.min(items.length, currentCount + 1))}
+          onClick={() => setVisibleCount(Math.min(items.length, visibleItems.length + 1))}
         >
           <Plus className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
           {language === 'ko' ? '추가' : 'Add'}

@@ -81,6 +81,40 @@ describe('dev chat Markdown renderer', () => {
     expect(view.querySelector('a')?.getAttribute('href') ?? '').not.toMatch(/^javascript:/);
   });
 
+  it('hides machine-only goal markers while retaining the displayed proposal', () => {
+    const content = `${summary}\n<!-- pfm-goal-candidates:v2:${'a'.repeat(64)} -->\n<!-- pfm-goal-context:v1:eyJnb2FsIjp7fX0= -->`;
+    const view = render(content);
+    expect(view.querySelectorAll('tbody tr')).toHaveLength(2);
+    expect(view.textContent).not.toContain('pfm-goal-');
+    expect(content).toContain('pfm-goal-context:v1:');
+  });
+
+  it('keeps escaped intervals in their table cells without joining unrelated delimiters', () => {
+    const view = render(String.raw`| 항목 | 조건 |
+| --- | --- |
+| 상분율 | \[0,1\] 범위 |
+| 핵생성 | \[0,1) 범위 |
+| 결정립 | (0,1\] 범위 |`);
+    expect(view.querySelectorAll('tbody tr')).toHaveLength(3);
+    expect(view.querySelectorAll('td')[1].textContent).toBe('[0,1] 범위');
+    expect(view.querySelectorAll('td')[3].textContent).toBe('[0,1) 범위');
+    expect(view.querySelectorAll('td')[5].textContent).toBe('(0,1] 범위');
+    expect(view.querySelector('.katex')).toBeNull();
+  });
+
+  it('preserves code delimiters and renders inline and display LaTeX outside code', () => {
+    const view = render('문자열: `\\[IWALL\\]`.\n\n' + String.raw`
+
+\(G = 10^5\)
+
+\[
+T(x)=T_0+Gx
+\]`);
+    expect(view.querySelector('code')?.textContent).toBe(String.raw`\[IWALL\]`);
+    expect(view.querySelectorAll('.katex')).toHaveLength(2);
+    expect(view.querySelectorAll('.katex-display')).toHaveLength(1);
+  });
+
   it('leaves empty messages empty', () => {
     expect(render(' ').querySelector('table')).toBeNull();
     expect(container.textContent).toBe('');

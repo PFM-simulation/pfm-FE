@@ -16,6 +16,8 @@ const NEW_MANUAL_SIMULATION_DRAFT_KEY = '__new-manual-simulation__';
 export interface PfmParameterDraft {
   params: EditableSimulationParameters;
   updatedAt: number;
+  /** undefined: legacy/unknown baseline; null: observed history without an apply. */
+  appliedChatMessageId?: string | null;
 }
 
 interface PfmParameterDraftStoreState {
@@ -24,6 +26,7 @@ interface PfmParameterDraftStoreState {
   setParameterDraft: (
     simulationId: string | null,
     params: EditableSimulationParameters,
+    appliedChatMessageId?: string | null,
   ) => void;
   getParameterDraft: (simulationId: string | null) => PfmParameterDraft | null;
   clearParameterDraft: (simulationId: string | null) => void;
@@ -142,6 +145,8 @@ function migrateParameterDrafts(
       migrated[draftKey] = {
         params,
         updatedAt,
+        ...(isNullableString(draftValue.appliedChatMessageId)
+          ? { appliedChatMessageId: draftValue.appliedChatMessageId as string | null } : {}),
       };
       return migrated;
     }, {});
@@ -162,7 +167,7 @@ export const usePfmParameterDraftStore = create<PfmParameterDraftStoreState>()(
     (set, get) => ({
       ownerUserId: null,
       parameterDrafts: {},
-      setParameterDraft: (simulationId, params) => {
+      setParameterDraft: (simulationId, params, appliedChatMessageId) => {
         const key = getPfmParameterDraftKey(simulationId);
 
         set((state) => ({
@@ -171,6 +176,9 @@ export const usePfmParameterDraftStore = create<PfmParameterDraftStoreState>()(
             [key]: {
               params,
               updatedAt: Date.now(),
+              ...(appliedChatMessageId !== undefined ? { appliedChatMessageId }
+                : state.parameterDrafts[key]?.appliedChatMessageId !== undefined
+                  ? { appliedChatMessageId: state.parameterDrafts[key].appliedChatMessageId } : {}),
             },
           },
         }));
