@@ -28,6 +28,9 @@ vi.mock('@/components/providers/LanguageProvider', () => ({
     'labMeeting.deleteFolder': 'Delete folder',
     'labMeeting.deleteFile': 'Delete file',
     'labMeeting.delete': 'Delete permanently',
+    'labMeeting.addFolderHere': 'Add folder to this directory',
+    'labMeeting.folderName': 'Folder name',
+    'labMeeting.create': 'Create',
   }[key] ?? key) }),
 }));
 vi.mock('@/components/pages/lab-meeting/useLabMeetingWorkspace', () => ({
@@ -40,6 +43,7 @@ beforeEach(() => {
   state.workspace.folders = [state.folder];
   state.workspace.deleteFolder.mockClear();
   state.workspace.deleteFile.mockClear();
+  state.workspace.createFolder.mockReset().mockResolvedValue(undefined);
 });
 
 afterEach(() => cleanup());
@@ -60,6 +64,19 @@ describe('Lab Meeting deletion', () => {
     render(<LabMeetingPage />);
     fireEvent.click(screen.getByRole('button', { name: '10/13' }));
     expect(state.workspace.selectFolder).toHaveBeenCalledWith('child-id');
+  });
+
+  it('places the selected-directory folder action between delete and upload and opens its dialog', async () => {
+    state.workspace.selectedFolder = state.folder;
+    const { container } = render(<LabMeetingPage />);
+    const actionLabels = Array.from(container.querySelectorAll('button')).map((button) => button.textContent?.trim());
+    expect(actionLabels.indexOf('Delete folder')).toBeLessThan(actionLabels.indexOf('Add folder to this directory'));
+    expect(actionLabels.indexOf('Add folder to this directory')).toBeLessThan(actionLabels.indexOf('labMeeting.upload'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add folder to this directory' }));
+    fireEvent.change(screen.getByLabelText('Folder name'), { target: { value: 'Nested notes' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(state.workspace.createFolder).toHaveBeenCalledWith('Nested notes'));
   });
 
   it('asks an administrator before deleting a file', async () => {
