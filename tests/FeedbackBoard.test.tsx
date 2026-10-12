@@ -51,21 +51,30 @@ describe('research feedback board', () => {
 
   it('never substitutes a legacy body for a missing post title', () => {
     const legacy = { ...form, columns: form.columns.filter(column => column.columnId !== 'title') };
-    const row = { rowId: 'row', formId: 'board', authorUserId: 'owner', authorUserName: '홍길동', values: { content: '본문' }, createdAt: stamp, updatedAt: stamp };
+    const row = { rowId: 'row', formId: 'board', authorUserId: 'owner', authorUserName: '홍길동', values: { content: '본문' }, status: 'open' as const, createdAt: stamp, updatedAt: stamp };
     expect(boardPostTitle(legacy, row)).toBe('제목 없음');
     expect(boardPostTitle(form, { ...row, values: { ...row.values, title: '직접 입력한 제목' } })).toBe('직접 입력한 제목');
   });
 
-  it('adds missing title and content columns on an explicit post action', async () => {
+  it('adds missing title, content and optional attachment columns on an explicit post action', async () => {
     const blank = { ...form, columns: [] };
     const withTitle = { ...form, columns: [form.columns[0]] };
-    const ready = { ...form, columns: form.columns.slice(0, 2) };
-    vi.mocked(apiRequest).mockResolvedValueOnce(blank).mockResolvedValueOnce(withTitle).mockResolvedValueOnce(ready);
+    const withContent = { ...form, columns: form.columns.slice(0, 2) };
+    const attachmentColumn = { ...form.columns[3], columnId: 'attachment', name: '첨부파일', displayOrder: 2 };
+    const ready = { ...form, columns: [form.columns[0], form.columns[1], attachmentColumn] };
+    vi.mocked(apiRequest).mockResolvedValueOnce(blank).mockResolvedValueOnce(withTitle).mockResolvedValueOnce(withContent).mockResolvedValueOnce(ready);
 
     expect(await prepareFeedbackPostForm(form.formId)).toEqual(ready);
     expect(apiRequest).toHaveBeenNthCalledWith(1, '/api/v1/feedback-forms/board');
     expect(apiRequest).toHaveBeenNthCalledWith(2, '/api/v1/feedback-forms/board/columns', { method: 'POST', body: JSON.stringify({ name: '제목', dataType: 'text', isRequired: true, displayOrder: 0 }) });
     expect(apiRequest).toHaveBeenNthCalledWith(3, '/api/v1/feedback-forms/board/columns', { method: 'POST', body: JSON.stringify({ name: '내용', dataType: 'text', isRequired: true, displayOrder: 1 }) });
+    expect(apiRequest).toHaveBeenNthCalledWith(4, '/api/v1/feedback-forms/board/columns', { method: 'POST', body: JSON.stringify({ name: '첨부파일', dataType: 'file', isRequired: false, displayOrder: 2 }) });
+  });
+
+  it('reuses an existing photo or file field when opening a new issue', async () => {
+    vi.mocked(apiRequest).mockResolvedValueOnce(form);
+    expect(await prepareFeedbackPostForm(form.formId)).toEqual(form);
+    expect(apiRequest).toHaveBeenCalledOnce();
   });
 
   it.each(['{}', '[1]', '["a","a"]', 'not-json', JSON.stringify(Array.from({ length: 11 }, (_, i) => String(i)))])('rejects malformed file references %s', value => {
@@ -74,12 +83,12 @@ describe('research feedback board', () => {
 
   it('creates an arbitrary board with research roles and never seeds fixed columns', async () => {
     const done = vi.fn();
-    const { result } = renderHook(() => useFeedbackBoardManager(null, user, done, 'folder'));
+    const { result } = renderHook(() => useFeedbackBoardManager(null, user, done));
     act(() => result.current.setName('서비스 개선 토론'));
     await act(async () => { await result.current.save(); });
     expect(apiRequest).toHaveBeenCalledTimes(1);
     const [path, request] = vi.mocked(apiRequest).mock.calls[0];
-    expect(path).toBe('/api/v1/feedback-folders/folder/forms');
+    expect(path).toBe('/api/v1/feedback-forms');
     expect(JSON.parse(request!.body as string)).toEqual({ name: '서비스 개선 토론', description: null, allowedRoles: ['ADMIN','KMU_CMSL'] });
     expect(done).toHaveBeenCalledWith('board');
   });
@@ -106,7 +115,7 @@ describe('research feedback board', () => {
   });
 
   it('blocks overwriting a concurrently changed post', async () => {
-    const row = { rowId: 'row', formId: 'board', authorUserId: 'owner', authorUserName: '홍길동', values: { description: '원본' }, createdAt: stamp, updatedAt: stamp };
+    const row = { rowId: 'row', formId: 'board', authorUserId: 'owner', authorUserName: '홍길동', values: { description: '원본' }, status: 'open' as const, createdAt: stamp, updatedAt: stamp };
     vi.mocked(apiRequest).mockResolvedValueOnce(form).mockResolvedValueOnce({ items: [{ ...row, values: { description: '다른 창에서 수정' } }], page: 1, size: 100, total: 1 });
     const { result } = renderHook(() => useFeedbackEditor(form, { kind: 'post', row }, vi.fn(), vi.fn()));
     act(() => result.current.setValues({ description: '새 초안' }));

@@ -11,15 +11,15 @@ import { FeedbackAttachments } from './FeedbackAttachments';
 import { FeedbackEditor } from './FeedbackEditor';
 import { useFeedbackComments } from './useFeedbackComments';
 
-export function FeedbackComments({ user, form, rowId = null }: { user: FeedbackBoardUser; form: FeedbackForm; rowId?: string | null }) {
+export function FeedbackComments({ user, form, rowId }: { user: FeedbackBoardUser; form: FeedbackForm; rowId: string }) {
   // Remount local page/draft state on a scope change; cached responses still have separate keys.
   return <CommentScope key={JSON.stringify([user.userId, user.role, form.formId, rowId])} user={user} form={form} rowId={rowId} />;
 }
 
-function CommentScope({ user, form, rowId }: { user: FeedbackBoardUser; form: FeedbackForm; rowId: string | null }) {
+function CommentScope({ user, form, rowId }: { user: FeedbackBoardUser; form: FeedbackForm; rowId: string }) {
   const model = useFeedbackComments(user, form.formId, rowId);
   const [editor, setEditor] = useState<{ comment?: FeedbackComment } | null>(null);
-  const title = rowId === null ? '게시판 공용 댓글' : '게시글 댓글';
+  const title = '게시글 댓글';
   const lastPage = Math.max(1, Math.ceil((model.query.data?.total ?? 0) / 20));
   return <section aria-label={title} className="mt-8 min-w-0 border-t pt-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -28,7 +28,7 @@ function CommentScope({ user, form, rowId }: { user: FeedbackBoardUser; form: Fe
         <Button type="button" variant="outline" size="sm" aria-label="댓글 작성" className="h-9 gap-2 px-2.5" disabled={model.query.isError || model.pending} onClick={() => setEditor({})}><MessageSquare className="h-4 w-4" /><span className="hidden md:inline">댓글 작성</span></Button>
       </div>
     </div>
-    <p className="mt-2 text-xs text-slate-500">{rowId === null ? '특정 게시글에 한정되지 않는 게시판 전체의 논의입니다.' : '이 게시글에 대한 의견과 첨부자료를 남겨주세요.'}</p>
+    <p className="mt-2 text-xs text-slate-500">이 게시글에 대한 의견과 첨부자료를 남겨주세요.</p>
     {!!model.error && <ApiErrorNotice error={model.error} compact />}
     {model.query.isError ? <ApiErrorNotice error={model.query.error} /> : model.query.isPending ? <p role="status" className="py-4 text-sm">댓글을 불러오는 중…</p> : <>
       <ul className="mt-3 divide-y">{model.query.data.items.map(comment => <li key={comment.commentId} className="min-w-0 space-y-3 py-4">

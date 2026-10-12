@@ -1,13 +1,12 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { updateFeedbackForm, createFeedbackFormColumn, updateFeedbackFormColumn, deleteFeedbackFormColumn,
+import { createFeedbackForm, updateFeedbackForm, createFeedbackFormColumn, updateFeedbackFormColumn, deleteFeedbackFormColumn,
   type FeedbackForm, type FeedbackAllowedRole, type CreateFeedbackFormColumnBody } from '@/lib/api/feedbackForms';
-import { createFeedbackFolderForm } from '@/lib/api/feedbackFolders';
 import type { FeedbackBoardUser } from './feedbackBoardModel';
 
 /** Board settings only save requested fields; the first post write prepares standard title/content columns. */
-export function useFeedbackBoardManager(initial: FeedbackForm | null, user: FeedbackBoardUser, onSaved: (id: string) => void, folderId: string) {
+export function useFeedbackBoardManager(initial: FeedbackForm | null, user: FeedbackBoardUser, onSaved: (id: string) => void) {
   const [form, setForm] = useState(initial);
   const [name, setName] = useState(initial?.name ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
@@ -25,8 +24,7 @@ export function useFeedbackBoardManager(initial: FeedbackForm | null, user: Feed
   const save = () => run(async () => {
     if (!name.trim() || !roles.includes(user.role.toUpperCase() as FeedbackAllowedRole)) throw new Error('게시판 이름과 본인 역할을 포함한 접근 권한을 선택해 주세요.');
     const body = { name: name.trim(), description: description.trim() || null, allowedRoles: roles };
-    if (!form && !folderId) throw new Error('게시판을 추가할 폴더를 선택해 주세요.');
-    const saved = form ? await updateFeedbackForm(form.formId, body) : await createFeedbackFolderForm(folderId, body);
+    const saved = form ? await updateFeedbackForm(form.formId, body) : await createFeedbackForm(body);
     setForm(saved); onSaved(saved.formId);
   });
   const saveColumn = (id: string | null, body: CreateFeedbackFormColumnBody) => run(async () => {

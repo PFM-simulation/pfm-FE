@@ -15,14 +15,29 @@ FE 소유 HTTP route는 추가하지 않는다. `lib/api/labMeetings.ts`가 `lib
 
 모든 경로는 이메일 인증을 마친 활성 PFM 계정이 필요하다. 토큰 갱신·timeout·공통 오류는 `lib/apiClient.ts`가 처리한다. 빈 폴더와 기존 파일 날짜의 기본 폴더는 API 서버가 저장한다. 새 폴더와 파일에는 날짜 입력이 없다.
 
-## 피드백 폴더 client adapter (2026-10-05)
+## 통합 피드백 이슈 client adapter (2026-10-12)
 
-FE 소유의 새 HTTP endpoint는 없다. `lib/api/feedbackFolders.ts`는 기존 same-origin
-`/api/v1/{path}` proxy와 `lib/apiClient.ts`를 통해 PFM API 서버의 7개 폴더 경로를
-소비한다. 각 메서드·입출력·오류는 [피드백 폴더 계약](feedback-forms.md#폴더-계약과-fe-적용-2026-10-05)을
-따른다. `FeedbackForm.folderId`는 필수 string이며, FE의 하위 form 생성은
-`POST /api/v1/feedback-folders/{folderId}/forms`를 사용한다. 기존 게시판 상세·글·댓글·첨부
-경로는 form UUID를 그대로 사용한다.
+FE 소유의 통합 이슈 HTTP endpoint는 없다. `lib/api/feedbackForms.ts`가 same-origin
+`/api/v1/{path}` proxy와 `lib/apiClient.ts`로 접근 가능한 form 전체 페이지를 수집하고,
+각 form의 row 전체 페이지를 조회한다. `feedbackIssueService.ts`는 응답의 원래 form ID를
+유지하면서 글을 작성 시각 역순으로 정렬한다. 화면은 이를 20개씩 한 목록에 표시하며
+조성별 게시판 선택란과 폴더 요청은 사용하지 않는다. 일부 form/row 수집이 실패하면
+부분 목록을 정상 데이터로 표시하지 않는다. 상세 계약은 [피드백 연동 명세](feedback-forms.md)를 따른다.
+
+새 이슈 동작에서 접근 가능한 `연구 피드백` form이 없으면 `POST /api/v1/feedback-forms`에
+`{"name":"연구 피드백","description":"연구 이슈와 개선 의견","allowedRoles":["ADMIN","KMU_CMSL"]}`를
+보낸다. 조회 시에는 생성하지 않는다. 기존 글의 상세·수정·삭제·댓글·첨부에는 원래
+`formId`를 사용한다. `FeedbackForm.folderId`는 서버 응답의 필수 string으로 남고
+`lib/api/feedbackFolders.ts`의 기존 폴더 adapter도 유지한다.
+
+서버 `FeedbackFormRow.status`는 필수 `"open" | "closed"`이며 새 글과 기존 상태 미기록 글은
+`open`이다. FE는 이 값으로 두 목록과 개수를 계산한다. 작성자 본인인 `admin|kmu_cmsl`만
+`PATCH /api/v1/feedback-forms/{formId}/rows/{rowId}/status`에
+`{"status":"closed"}` 또는 `{"status":"open"}`을 보내 이슈를 종료·재개한다.
+`formId`, `rowId`는 필수 string UUID이고 요청 상태 외 query는 없다. 성공 `200`은 변경된
+`FeedbackFormRow` 전체를 반환하며 `status`와 `updatedAt`이 갱신된다. 인증 실패는 401,
+form 접근·작성 권한 없음 또는 타인 글은 403, 없는 form·삭제된 글은 404, 잘못된 상태는 422다.
+FE는 성공 후 전체 목록을 다시 조회하고 상태를 브라우저 저장소에 복제하지 않는다.
 
 ## 시각화 청크 gzip 전송 (2026-09-30)
 
@@ -59,7 +74,7 @@ PC·모바일 설정·프록시·저장 호환은 [gzip 전송 명세](../archit
 
 2026-09-17 서버 dev 문서 대조 기준과 미반영 계약은 [대조 기록](upstream-sync-20260917.md)에 있다.
 피드백의 Job 독립 row·접근 역할·코멘트·파일 계약은 [피드백 연동 명세](feedback-forms.md)를 따른다.
-해당 서버 변경은 현재 FE adapter/UI에 아직 반영되지 않았으며 FE 지원 완료로 간주하지 않는다.
+현재 FE의 통합 이슈 화면은 form별 Job 독립 row·게시글 댓글·첨부 계약을 사용한다. 서버의 form별 공용 댓글 API는 유지되지만 이 화면에서는 표시하지 않는다.
 
 이 문서는 `pfm-FE`가 직접 구현하는 Next.js/Vercel HTTP endpoint의 계약서다. `/api/v1/{path}`가 전달하는 PFM backend endpoint별 body/status/error는 이 저장소의 소유 계약이 아니며 [외부 API 서버 명세](../../.codex/ref_docs/specification.md)를 따른다.
 
@@ -1094,10 +1109,9 @@ Introduction의 연구 링크는 `lib/introductionResearchLinks.ts`가 legacy `/
 
 ### Feedback 전체 목록 수집 adapter
 
-현재 adapter의 row `jobId` 계약은 최신 서버와 불일치한다. 최신 서버는 POST의 `jobId`를
-422로 거부하며 목록의 Job 필터와 응답 최상위 `jobId`도 제거했다. `allowedRoles`, 코멘트와
-파일 셀도 미반영이다. 아래는 기존 순회 구현 설명이며 [서버 계약과 이관 범위](feedback-forms.md)를
-함께 읽어야 한다. 순회 성공만으로 최신 DTO 전체의 호환성이 검증되지는 않는다.
+현재 FE는 게시글을 `values` 계약으로 저장하고 Job 필터나 최상위 `jobId`를 보내지 않는다.
+`allowedRoles`와 게시글별 댓글·파일 셀도 기존 서버 계약으로 처리한다. 다음 전체 페이지
+수집 검증은 [서버 계약과 이관 범위](feedback-forms.md)에 명시된 form·row 응답에 적용된다.
 
 `lib/api/feedbackForms.ts`의 전체 form/row collector는 각 응답을 런타임에서 검증한 완전한 snapshot만 게시한다.
 
@@ -1110,13 +1124,13 @@ Introduction의 연구 링크는 `lib/introductionResearchLinks.ts`가 legacy `/
 
 `lib/api/feedbackForms.ts`와 `lib/api/feedbackDiscussion.ts`가 [외부 명세의 피드백 form·댓글·파일 계약](../../.codex/ref_docs/specification.md#피드백-파일-사용-흐름)을 소비한다. Next.js에 새 backend endpoint를 만들지 않는다. 모든 요청은 공통 인증·refresh·오류 처리를 사용한다. frontend 화면 전체의 `kmu_cmsl|admin` 제한과 upstream의 더 넓은 허용 범위는 [게시판 권한 경계](../architecture/research-feedback-board.md#범위와-접근)에서 구분한다.
 
-게시글 전용 `title`·`content` API 필드는 아직 없다. 글쓰기·수정 진입 시 기존 `GET /api/v1/feedback-forms/{formId}`와 필요한 경우 `POST /api/v1/feedback-forms/{formId}/columns`로 `제목`·`내용` text 컬럼을 준비한다. 컬럼 생성 DTO의 `displayOrder`는 0 이상이어야 하므로 제목에는 `0`, 내용에는 `1`을 보낸다. 음수는 FastAPI 422를 반환한다. 게시글 생성·수정은 기존 `values: Record<columnId,string>` 계약을 사용하며 두 값을 각 컬럼 ID에 분리해 보낸다. 조회 시 제목은 `제목/title` 컬럼에서만 읽고 없으면 `제목 없음`을 표시한다. 내용을 제목으로 사용하는 fallback은 없다.
+게시글 전용 `title`·`content` API 필드는 아직 없다. 글쓰기·수정 진입 시 기존 `GET /api/v1/feedback-forms/{formId}`와 필요한 경우 `POST /api/v1/feedback-forms/{formId}/columns`로 `제목`·`내용` text 컬럼을 준비한다. 파일 타입 컬럼이 없으면 같은 기존 컬럼 API로 선택적 `첨부파일` 컬럼을 추가한다. 컬럼 생성 DTO의 `displayOrder`는 0 이상이어야 하므로 제목에는 `0`, 내용에는 `1`, 첨부에는 기존 최대 순서 다음 값을 보낸다. 음수는 FastAPI 422를 반환한다. 게시글 생성·수정은 기존 `values: Record<columnId,string>` 계약을 사용하며 파일 참조는 해당 file 컬럼의 JSON 배열 문자열에 저장한다. 조회 시 제목은 `제목/title` 컬럼에서만 읽고 없으면 `제목 없음`을 표시한다. 내용을 제목으로 사용하는 fallback은 없다.
 
 #### 기존 form/column/row 변경
 
 - Form 응답의 `allowedRoles: ('USER'|'ADMIN'|'KMU_CMSL')[]`는 필수다. 생성/수정 body에서는 선택이며 생략 시 생성은 세 역할 전체, 수정은 유지다. null·빈 목록·중복·본인 역할 제외는 허용하지 않는다. 새 FE는 `ADMIN|KMU_CMSL`만 선택한다.
 - Column `dataType`에 `file`을 추가한다. Row body는 `{values: Record<string,string>}`만 사용하며 최소 한 항목이 필요하다. `jobId` body는 422이고 query 필터로도 사용하지 않는다. 일반 값은 원문 문자열이고 파일 값은 같은 form에 본인이 업로드한 UUID 배열의 JSON 문자열이다. 선택 파일은 `[]`/빈 문자열로 해제하며 필수 파일은 최소 한 개다.
-- 게시판에 접근할 수 없으면 form/row/column/comment/file API가 공통으로 404를 반환한다. Row 수정/삭제는 작성자만 가능하다. API 명세의 version/ETag 조건부 write는 없으며 FE의 preflight GET은 원자적 CAS가 아니다.
+- 게시판에 접근할 수 없으면 form/row/column/comment/file API가 공통으로 404를 반환한다. Row 수정은 작성자만, 삭제는 작성자 또는 관리자가 가능하다. API 명세의 version/ETag 조건부 write는 없으며 FE의 preflight GET은 원자적 CAS가 아니다.
 
 #### 공용 댓글
 
@@ -1131,7 +1145,7 @@ Introduction의 연구 링크는 `lib/introductionResearchLinks.ts`가 legacy `/
 
 `FeedbackComment`의 필수 필드는 `commentId`, `formId`, `authorUserId`, `content`, `createdAt`, `updatedAt` (모두 string)와 `attachmentIds:string[]`, `rowId:string|null`다. 시각은 backend datetime 문자열이다. `content`는 trim 후 1~5000자 일반 텍스트이며 HTML로 실행하지 않는다. 첨부는 최대 10개, 중복 UUID 불가. PATCH 첨부 생략은 유지, `[]`는 해제다. 목록은 생성 시각 오름차순이며 pagination으로 후속 댓글을 읽는다.
 
-인증 실패 401, 작성자 아닌 수정/삭제와 이메일 정책 위반 403, form/comment 없음·다른 form·권한 없음 404, body/page/size 검증 422, 이관 실패 503 `FEEDBACK_MIGRATION_UNAVAILABLE`를 표시한다. 공통 오류 `{error:{code:string,message:string,details:object}}`와 FastAPI `detail` 검증 오류는 공통 adapter가 처리한다.
+인증 실패 401, 작성자가 아닌 수정, 관리자가 아닌 사용자의 타인 row 삭제와 이메일 정책 위반 403, form/comment 없음·다른 form·권한 없음 404, body/page/size 검증 422, 이관 실패 503 `FEEDBACK_MIGRATION_UNAVAILABLE`를 표시한다. 공통 오류 `{error:{code:string,message:string,details:object}}`와 FastAPI `detail` 검증 오류는 공통 adapter가 처리한다.
 
 #### 게시글별 댓글 (2026-09-20)
 
@@ -1148,7 +1162,7 @@ Introduction의 연구 링크는 `lib/introductionResearchLinks.ts`가 legacy `/
 
 공통 오류: 401 `UNAUTHORIZED`, 타인 수정/삭제 403 `FORBIDDEN`, 접근 불가/다른 범위/삭제 또는 활성 셀 없는 게시글 404 `NOT_FOUND`, 첨부 형식·소유권·소속 400 `INVALID_ATTACHMENT_IDS|INVALID_ATTACHMENT`, 본문·쿼리 422, 이관 실패 503 `FEEDBACK_MIGRATION_UNAVAILABLE`. GET은 200/401/404/422/503, POST는 201/400/401/404/422/503, PATCH는 200/400/401/403/404/422/503, DELETE는 200/401/403/404/503이다. 부모 삭제 시 댓글 원문은 서버에 보존되고 그 첨부는 활성 공유 참조에서 제외된다.
 
-FE는 공용/게시글별 query key와 mutation path를 분리하고 다른 범위 댓글을 변경하지 않는다. 조회 오류는 캐시 본문을 숨기며 404를 공용 댓글로 fallback하지 않는다. 파일 업로드·취소·download 계약은 기존 form 파일 API를 그대로 사용한다.
+FE adapter는 공용/게시글별 mutation path를 구분하고 다른 범위 댓글을 변경하지 않는다. 통합 이슈 화면은 게시글별 댓글만 표시한다. 조회 오류는 캐시 본문을 숨기며 404를 공용 댓글로 fallback하지 않는다. 파일 업로드·취소·download 계약은 기존 form 파일 API를 그대로 사용한다.
 
 #### 첨부파일
 
