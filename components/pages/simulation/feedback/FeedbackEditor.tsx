@@ -35,7 +35,7 @@ export function FeedbackEditor({ form, target, onSaved, onClose }: { form: Feedb
   const commentTitle = target.kind === 'comment' && target.rowId ? '게시글 댓글 작성' : '게시판 댓글 작성';
   return <Dialog open onOpenChange={open => { if (!open) void editor.close(); }}>
     <DialogContent className="max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-2xl overflow-y-auto" onInteractOutside={event => event.preventDefault()} onEscapeKeyDown={event => { if (editor.pending) event.preventDefault(); }}>
-      <DialogHeader><DialogTitle>{isPost ? (target.row ? '게시글 수정' : '새 게시글') : (target.comment ? '댓글 수정' : commentTitle)}</DialogTitle><DialogDescription>{form.name}{!isPost && (target.rowId ? ' · 이 게시글에 남기는 댓글입니다.' : ' · 게시판 전체에 공유하는 댓글입니다.')}</DialogDescription></DialogHeader>
+      <DialogHeader><DialogTitle>{isPost ? (target.row ? '이슈 수정' : '새 이슈') : (target.comment ? '댓글 수정' : commentTitle)}</DialogTitle><DialogDescription>{form.name}{!isPost && (target.rowId ? ' · 이 게시글에 남기는 댓글입니다.' : ' · 게시판 전체에 공유하는 댓글입니다.')}</DialogDescription></DialogHeader>
       <form className="min-w-0 space-y-5" onSubmit={event => { event.preventDefault(); void editor.save(); }}>
         <fieldset disabled={editor.pending} className="min-w-0 space-y-4">
           {isPost && title && content ? <>

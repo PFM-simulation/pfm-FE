@@ -8,11 +8,12 @@
 - `tests/LabMeetingNavigation.test.tsx`: PC·모바일의 Lab 메뉴 진입 검증.
 - `tests/LabMeetingDeletion.test.tsx`: 관리자 삭제 확인과 비관리자 UI 경계 검증.
 
-`lib/api/feedbackFolders.ts`는 서버의 폴더 DTO 및 목록·생성·상세·이름 변경·삭제와
-폴더별 게시판 목록·추가 API를 소유한다. `components/pages/simulation/feedback/useFeedbackBoard.ts`는
-PC·모바일의 폴더 → 게시판 → 게시글 선택과 페이지·오류 상태를 소유하고,
-`FeedbackBoardPage.tsx`는 목록·이름 변경 대화상자를 표시한다. 하위 게시판 설정은
-`useFeedbackBoardManager.ts`와 `FeedbackBoardManager.tsx`가 소유한다.
+`components/pages/simulation/feedback/useFeedbackBoard.ts`는 접근 가능한 전체 form과
+각 form의 글 조회·통합 이슈 페이지·오류 상태를 소유한다. `feedbackIssueService.ts`는
+원래 form ID와 글을 묶어 정렬한다. `FeedbackBoardPage.tsx`는 PC·모바일의 공통
+Open/Closed 이슈 목록과 상세를 표현한다. `useFeedbackBoardManager.ts`와
+`FeedbackBoardManager.tsx`는 남아 있으나 통합 화면에서는 사용하지 않는다. 이전
+폴더 계약의 adapter `lib/api/feedbackFolders.ts`도 이 화면에서는 사용하지 않는다.
 
 - `components/simulation/viewer/visualizationRefresh.ts`: Result별 수동 갱신 알림과 중복 클릭 병합.
   기존 준비 hook은 필드 목록을 갱신하고, pane별 timestep hook은 완전한 목록을 재조회한다.
@@ -411,7 +412,7 @@ UI Preferences 관련 추가 모듈:
 
 ## 연구자 게시판 모듈
 
-`components/pages/simulation/feedback/`는 기존 단일 `FeedbackSheetPage` 대신 `FeedbackBoardPage`, `FeedbackBoardManager`, `FeedbackEditor`, `FeedbackAttachments`와 기능별 hook을 소유한다. `feedbackBoardModel.ts`는 column 정렬·제목/내용 view model·file/필수 입력 검증 경계다. `feedbackPostService.ts`는 글쓰기·수정 의도에서 기존 컬럼 API로 제목·내용 누락 항목을 준비한다. `lib/api/feedbackFolders.ts`는 폴더와 하위 게시판 adapter, `lib/api/feedbackDiscussion.ts`는 댓글/첨부 adapter이며 기존 form/row adapter와 함께 사용한다. 자세한 파일 책임은 [게시판 명세](research-feedback-board.md#소유-경계)를 따른다.
+`components/pages/simulation/feedback/`는 `FeedbackBoardPage`, `FeedbackEditor`, `FeedbackAttachments`, `feedbackIssueService`와 기능별 hook을 소유한다. `FeedbackBoardManager`는 호환 코드로 남지만 통합 화면에는 조립하지 않는다. `feedbackBoardModel.ts`는 column 정렬·제목/내용 view model·file/필수 입력 검증 경계다. `feedbackPostService.ts`는 글쓰기·수정 의도에서 기존 컬럼 API로 제목·내용과 선택적 첨부파일 누락 항목을 준비한다. `lib/api/feedbackForms.ts`는 전체 게시판 목록과 form/row adapter, `lib/api/feedbackDiscussion.ts`는 댓글/첨부 adapter다. 자세한 파일 책임은 [게시판 명세](research-feedback-board.md#소유-경계)를 따른다.
 
 게시글별 댓글은 `FeedbackComments.tsx` / `useFeedbackComments.ts`가 공용 댓글과 분리된 계정·form·row query 및 페이지/편집 상태를 소유한다. 게시글 전환 시 local 상태를 초기화하고 scope가 다른 응답·변경을 거부한다. 자세한 경로와 오류 동작은 [게시글별 댓글](research-feedback-board.md#게시글별-댓글)을 따른다.
 

@@ -170,7 +170,7 @@
 
 ### Feedback form
 
-아래는 FE가 호출하는 경로다. 피드백 폴더 계약과 서버 소유의 상세 응답은 [피드백 명세](feedback-forms.md)에 있다.
+아래는 FE adapter에서 지원하는 서버 경로다. 통합 이슈 화면은 form 목록·각 form의 row·상세·댓글·첨부 경로를 사용하며 폴더 관리·form 수정/삭제 경로는 호출하지 않으며 공통 form이 없을 때만 form 생성 경로를 사용한다. 상세 계약은 [피드백 명세](feedback-forms.md)에 있다.
 
 | Method | URL | Auth | 설명 |
 | --- | --- | --- | --- |
@@ -182,7 +182,7 @@
 | GET | `/api/v1/feedback-folders/{folderId}/forms` | PFM auth + 폴더 접근 | 폴더의 게시판 목록 |
 | POST | `/api/v1/feedback-folders/{folderId}/forms` | admin\|kmu_cmsl | 폴더에 게시판 추가 |
 | GET | `/api/v1/feedback-forms` | PFM auth | Form 목록 |
-| POST | `/api/v1/feedback-forms` | admin\|kmu_cmsl | 호환용 Form·동일명 폴더 생성; 현재 게시판 UI는 호출하지 않음 |
+| POST | `/api/v1/feedback-forms` | admin\|kmu_cmsl | Form·동일명 폴더 생성; 새 이슈 동작에서 공통 form이 없을 때 사용 |
 | GET | `/api/v1/feedback-forms/{formId}` | PFM auth | Form/column 상세 |
 | PATCH | `/api/v1/feedback-forms/{formId}` | admin\|kmu_cmsl | Form 수정 |
 | DELETE | `/api/v1/feedback-forms/{formId}` | admin\|kmu_cmsl | Form soft delete |
@@ -190,8 +190,9 @@
 | PATCH | `/api/v1/feedback-forms/{formId}/columns/{columnId}` | admin\|kmu_cmsl | Column 수정 |
 | DELETE | `/api/v1/feedback-forms/{formId}/columns/{columnId}` | admin\|kmu_cmsl | Column soft delete |
 | GET | `/api/v1/feedback-forms/{formId}/rows` | PFM auth | Row 목록 |
-| POST | `/api/v1/feedback-forms/{formId}/rows` | admin\|kmu_cmsl + form 접근 | 범용 row 생성; 기존 FE Job 연결 요청은 이관 필요 |
+| POST | `/api/v1/feedback-forms/{formId}/rows` | admin\|kmu_cmsl + form 접근 | 선택한 form에 이슈 row 생성 |
 | PATCH | `/api/v1/feedback-forms/{formId}/rows/{rowId}` | 작성자 + 허용 role | Row 수정 |
+| PATCH | `/api/v1/feedback-forms/{formId}/rows/{rowId}/status` | 작성자 + 허용 role | `open`·`closed` 상태 변경 |
 | DELETE | `/api/v1/feedback-forms/{formId}/rows/{rowId}` | 작성자 + 허용 role | Row soft delete |
 
 | GET | `/api/v1/feedback-forms/{formId}/comments` | PFM auth + form role | 게시판 공용 댓글 목록 |

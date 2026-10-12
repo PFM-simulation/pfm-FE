@@ -3,7 +3,7 @@
 ## 폴더 계약과 FE 적용 (2026-10-05)
 
 인접 `pfm-api-server`의 `feat/feedback-folders-20261005` 브랜치 문서·구현을 기준으로
-피드백 게시판 탐색을 폴더 → 하위 form → 게시글로 변경했다. 기존 form은 서버의 최초 스키마
+서버의 피드백 모델을 폴더 → 하위 form → 게시글로 변경했다. 기존 form은 서버의 최초 스키마
 보강에서 동일명 폴더 아래로 연결되며 `formId`, 설명, 질문, 응답, 댓글, 첨부, 접근 역할을 유지한다.
 FE는 이관을 실행하거나 form UUID를 새로 만들지 않는다. 서버의 `feedback_form_folders` 테이블과
 `feedback_forms.folder_id`는 백엔드 소유다.
@@ -11,9 +11,17 @@ FE는 이관을 실행하거나 form UUID를 새로 만들지 않는다. 서버�
 `FeedbackFolder` 응답의 `folderId`, `name`, `createdBy`, `updatedBy`, `createdAt`, `updatedAt`은
 모두 필수·null 불가다. `FeedbackForm.folderId`도 필수·null 불가다. 폴더 목록과 폴더별 form 목록은
 `{items, page, size, total}`로 페이지를 반환하며 기본 page=1, size=20, 최대 size=100이다.
-FE는 목록 화면에서 각각 20개씩 탐색하고 폴더 상세를 다시 조회한다. 한 폴더에 여러 form을
-추가할 때만 `POST /feedback-folders/{folderId}/forms`를 사용한다. 기존 `POST /feedback-forms`는
-호환용으로 유지되지만 현재 게시판 UI는 호출하지 않는다.
+현재 FE 이슈 화면은 폴더 경로를 호출하지 않고 `GET /api/v1/feedback-forms`의 모든 페이지와
+각 `GET /api/v1/feedback-forms/{formId}/rows`의 모든 페이지를 수집한다. 접근 가능한
+기존 form의 글을 작성 시각 역순으로 한 이슈 목록에 표시하고 화면에서 20개씩 나눈다.
+일부 페이지 수집에 실패하면 불완전한 목록을 성공으로 표시하지 않는다.
+
+새 이슈 동작에서 접근 가능한 `연구 피드백` form이 없을 때만 기존 호환 경로
+`POST /api/v1/feedback-forms`로 `name=연구 피드백`,
+`description=연구 이슈와 개선 의견`, `allowedRoles=[ADMIN,KMU_CMSL]`을 전송한다.
+서버가 동일명 폴더와 첫 form을 함께 만든다. 조회만으로 form을 만들지 않는다.
+기존 글은 원래 form의 UUID와 컬럼·댓글·첨부를 유지하며 폴더 및 여러 form API는
+이전 클라이언트용으로 계속 제공된다. 같은 이름의 form이 여러 개여도 FE 목록은 통합된다.
 
 | Method/path | 요청 | 성공 | 실패 |
 | --- | --- | --- | --- |
@@ -27,9 +35,15 @@ FE는 목록 화면에서 각각 20개씩 탐색하고 폴더 상세를 다시 �
 
 모든 경로는 기존 PFM bearer 인증과 `lib/apiClient.ts`를 사용한다. 폴더는 이름만 수정할 수 있고
 활성 하위 form이 있으면 삭제할 수 없다. 서버의 form별 `allowedRoles` 제한은 폴더 조회에도
-적용된다. PC·모바일 모두 빈 폴더 삭제 버튼을 표시하며, 409 등 실패 시 선택과 오류를 유지한다.
+적용된다. 현재 PC·모바일 이슈 화면은 폴더·게시판 선택이나 관리 UI를 표시하지 않는다.
 상세 서버 계약은 인접 서버의 `docs/api/specification.md`를 따른다. 사용자 관리
 `.codex/ref_docs/specification.md`는 FE 작업에서 수정하지 않았다.
+
+서버 row의 `status`는 `open` 또는 `closed`다. 새 row와 기존 상태 미기록 row는 `open`이다.
+작성자는 `PATCH /api/v1/feedback-forms/{formId}/rows/{rowId}/status`에
+`{"status":"closed"}` 또는 `{"status":"open"}`을 보내 종료·재개한다. FE는 상태를 브라우저에
+저장하지 않고 서버 응답과 재조회 목록을 사용한다. 이전 form별 공용 댓글은 API에 남지만 통합 이슈 화면에는 표시하지 않는다.
+FE 진입은 `kmu_cmsl|admin` 역할로 제한하되 서버는 기존 form별 `allowedRoles`를 검사한다.
 
 ## 기준과 현재 상태
 
@@ -87,7 +101,7 @@ POST 성공은 201, PATCH 성공은 200이며 둘 다 아래 row를 반환한다
 
 GET 성공은 `200 {items: FeedbackFormRow[], page: integer, size: integer, total: integer}`이며
 네 필드 모두 required/non-null이다. 목록 조회는 form 접근이 가능한 인증 역할에 허용하고,
-row 생성은 `admin|kmu_cmsl`, 수정·삭제는 기존 허용 역할 및 작성자 본인 규칙을 따른다.
+row 생성은 `admin|kmu_cmsl`, 수정은 작성자 본인만, 삭제는 작성자 본인 또는 `admin`만 가능하다. form 접근 권한도 필요하다.
 필수 컬럼 누락/알 수 없는 컬럼 등은 `400 VALIDATION_ERROR`, 권한 부족은 403,
 리소스 없음/접근 차단은 404, body/query 형식·빈 values는 422다.
 DELETE는 body/query 없이 `200 {formId:string,rowId:string,deleted:true}`를 반환한다.

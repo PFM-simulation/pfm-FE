@@ -234,10 +234,6 @@ import {
   useChatMessageOperations,
   type PendingChatMessageOperation,
 } from './simulation2/useChatMessageOperations';
-import {
-  deferFeedbackPromptForJob,
-  hasDeferredFeedbackPromptForJob,
-} from './simulation2/feedbackPromptDeferralStorage';
 import { useJobMonitorSession } from './simulation2/useJobMonitorSession';
 import { JobRefreshNotice } from '@/components/simulation/workbench/JobRefreshNotice';
 import { useResultTabResultSync } from './simulation2/useResultTabResultSync';
@@ -441,12 +437,6 @@ interface RunJobMetadata {
 }
 
 type SimulationRunMode = 'automatic' | 'manual-mpi';
-
-interface FeedbackPromptJob {
-  jobId: string | null;
-  status: JobStatus | null;
-  deferOnDismiss: boolean;
-}
 
 interface CancelConfirmationRequest {
   jobId: string;
@@ -1146,13 +1136,6 @@ export function Simulation2Page({
   const [cancelConfirmation, setCancelConfirmation] = useState<CancelConfirmationRequest | null>(null);
   const cancelConfirmationRef = useRef<CancelConfirmationRequest | null>(null);
   const cancelConfirmationReturnFocusRef = useRef<HTMLElement | null>(null);
-  const [feedbackPromptJob, setFeedbackPromptJob] = useState<FeedbackPromptJob | null>(null);
-  const promptedFeedbackJobIdsRef = useRef<Set<string>>(new Set());
-  const feedbackPromptReturnFocusRef = useRef<HTMLElement | null>(null);
-  const previousJobStatusRef = useRef<{ jobId: string | null; status: JobStatus | null }>({
-    jobId: null,
-    status: null,
-  });
   const previousJobResultRefreshStateRef = useRef({
     simulationId: workflow.simulationId,
     jobId: workflow.jobId,
@@ -1296,65 +1279,9 @@ export function Simulation2Page({
     }
   }, [canViewNodeMonitoring, workbenchTab]);
 
-  const requestFeedbackForTerminalJob = useCallback((jobId: string | null, status: JobStatus | null) => {
-    if (!canUseFeedback || !jobId || !status || !isTerminalJobStatus(status)) return;
-    if (promptedFeedbackJobIdsRef.current.has(jobId)) return;
-    if (hasDeferredFeedbackPromptForJob(jobId)) return;
-
-    promptedFeedbackJobIdsRef.current.add(jobId);
-    feedbackPromptReturnFocusRef.current = document.activeElement instanceof HTMLElement
-      && document.activeElement !== document.body
-      ? document.activeElement
-      : null;
-    setFeedbackPromptJob({ jobId, status, deferOnDismiss: true });
-  }, [canUseFeedback]);
-
   const openFeedbackSheet = useCallback(() => {
-    setFeedbackPromptJob(null);
     router.push('/simulation2/feedback-sheet');
   }, [router]);
-
-  const openFeedbackPrompt = useCallback(() => {
-    const jobId = selectedJobId ?? workflow.jobId;
-    const selectedJob = jobId
-      ? currentSimulationJobs.find(job => job.jobId === jobId)
-      : null;
-    const status = jobId === workflow.jobId
-      ? workflow.jobStatus ?? selectedJob?.status ?? null
-      : selectedJob?.status ?? null;
-
-    feedbackPromptReturnFocusRef.current = document.activeElement instanceof HTMLElement
-      && document.activeElement !== document.body
-      ? document.activeElement
-      : null;
-    setFeedbackPromptJob({ jobId, status, deferOnDismiss: false });
-  }, [currentSimulationJobs, selectedJobId, workflow.jobId, workflow.jobStatus]);
-
-  useEffect(() => {
-    const previous = previousJobStatusRef.current;
-    const currentJobId = workflow.jobId;
-    const currentStatus = workflow.jobStatus;
-    const reachedTerminalStatus = !!currentJobId
-      && !!currentStatus
-      && isTerminalJobStatus(currentStatus)
-      && (
-        previous.jobId !== currentJobId
-        || !isTerminalJobStatus(previous.status)
-      );
-
-    if (reachedTerminalStatus) {
-      requestFeedbackForTerminalJob(currentJobId, currentStatus);
-    }
-
-    previousJobStatusRef.current = {
-      jobId: currentJobId,
-      status: currentStatus,
-    };
-  }, [
-    requestFeedbackForTerminalJob,
-    workflow.jobId,
-    workflow.jobStatus,
-  ]);
 
   const setInput = useCallback((value: string) => {
     setChatInputDraft(workflow.chatSessionId, value);
@@ -1807,7 +1734,6 @@ export function Simulation2Page({
     resultTabVisualizationLoadAttemptRef.current = null;
     skipNextJobListTransitionRefreshRef.current = false;
     skipNextSessionListTransitionRefreshRef.current = false;
-    previousJobStatusRef.current = { jobId: null, status: null };
     previousJobResultRefreshStateRef.current = {
       simulationId: null,
       jobId: null,
@@ -1821,9 +1747,7 @@ export function Simulation2Page({
     cancelConfirmationRef.current?.resolve(false);
     cancelConfirmationRef.current = null;
     cancelConfirmationReturnFocusRef.current = null;
-    feedbackPromptReturnFocusRef.current = null;
     setCancelConfirmation(null);
-    setFeedbackPromptJob(null);
     setMessages([]);
     setChatMessageHistoryReadySessionId(null);
     setCurrentChatSession(null);
@@ -2286,10 +2210,6 @@ export function Simulation2Page({
         startJobMonitoringRef.current?.(reconciledAttempt.jobId, pending.simulationId);
         toast({ title: t('simulation2.job.monitorRestored') });
       } else {
-        previousJobStatusRef.current = {
-          jobId: reconciledAttempt.jobId,
-          status: reconciledAttempt.status,
-        };
         refreshTerminalJob(reconciledAttempt.jobId, pending.simulationId);
       }
       return;
@@ -2356,10 +2276,6 @@ export function Simulation2Page({
       startJobMonitoringRef.current?.(restoredJob.jobId, pending.simulationId);
       toast({ title: t('simulation2.job.monitorRestored') });
     } else {
-      previousJobStatusRef.current = {
-        jobId: restoredJob.jobId,
-        status: restoredJob.status,
-      };
       refreshTerminalJob(restoredJob.jobId, pending.simulationId);
     }
   }, [
@@ -6943,7 +6859,7 @@ export function Simulation2Page({
         <>
           <WorkbenchSecondaryActions
             onRefresh={refreshWorkbench}
-            onOpenFeedback={canUseFeedback ? openFeedbackPrompt : undefined}
+            onOpenFeedback={canUseFeedback ? openFeedbackSheet : undefined}
           />
           <WorkbenchHelpMenu
             onTutorialDisplayStateChange={handleTutorialDisplayStateChange}
@@ -7275,61 +7191,6 @@ export function Simulation2Page({
             onClick={() => resolveCancelConfirmation(true)}
           >
             {t('simulation2.cancelReview.confirm')}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-    <AlertDialog
-      open={!!feedbackPromptJob}
-      onOpenChange={(open) => {
-        if (!open) setFeedbackPromptJob(null);
-      }}
-    >
-      <AlertDialogContent
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          const returnTarget = feedbackPromptReturnFocusRef.current;
-          feedbackPromptReturnFocusRef.current = null;
-          if (returnTarget?.isConnected && !returnTarget.matches(':disabled')) {
-            returnTarget.focus();
-            return;
-          }
-          document.querySelector<HTMLElement>('[role="tab"][data-state="active"]')?.focus();
-        }}
-      >
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t('simulation2.feedbackPrompt.title')}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {feedbackPromptJob?.deferOnDismiss
-              && feedbackPromptJob.jobId
-              && feedbackPromptJob.status
-              ? t('simulation2.feedbackPrompt.description')
-                .replace('{jobId}', feedbackPromptJob.jobId)
-                .replace('{status}', statusLabels[feedbackPromptJob.status])
-              : feedbackPromptJob?.jobId
-                ? t('simulation2.feedbackPrompt.manualJobDescription')
-                  .replace('{jobId}', feedbackPromptJob.jobId)
-                : t('simulation2.feedbackPrompt.manualDescription')}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel
-            className="[@media(pointer:coarse)]:min-h-11"
-            onClick={() => {
-              if (feedbackPromptJob?.deferOnDismiss && feedbackPromptJob.jobId) {
-                deferFeedbackPromptForJob(feedbackPromptJob.jobId);
-              }
-            }}
-          >
-            {t('simulation2.feedbackPrompt.later')}
-          </AlertDialogCancel>
-          <AlertDialogAction
-            className="[@media(pointer:coarse)]:min-h-11"
-            onClick={() => {
-              if (feedbackPromptJob) openFeedbackSheet();
-            }}
-          >
-            {t('simulation2.feedbackPrompt.openSheet')}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

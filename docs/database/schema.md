@@ -9,6 +9,8 @@ Lab Meeting의 이름 기반 폴더와 PDF/PPTX 원본·PDF 미리보기는 PFM 
 2026-10-05 피드백 폴더 추가도 같은 경계를 따른다. 서버의 `feedback_form_folders`와
 `feedback_forms.folder_id` 이관은 PFM API 서버가 소유한다. FE는 `folderId`를 form DTO로
 받아 탐색에 사용하며 테이블·마이그레이션을 추가하지 않는다.
+이슈의 `open|closed` 상태도 API 서버의 `feedback_form_row_states`가 소유한다. FE는
+`FeedbackFormRow.status`를 조회하고 상태 변경 API를 호출하며, 브라우저 DB에 상태를 저장하지 않는다.
 
 따라서 이 문서에 frontend가 소유하지 않는 `users`, `simulations`, `jobs`, `results` 등의 table/column을 복제하지 않는다. Backend의 공개 계약은 [외부 API 서버 명세](../../.codex/ref_docs/specification.md)를 참고하며 DB schema 자체는 backend 저장소의 migration/schema 문서가 source of truth다.
 
@@ -76,8 +78,6 @@ Browser storage는 관계형 DB가 아니며 FK, index, unique constraint 또는
 | value | string enum | 예 | 없음 | 아니오 | 아니오 | 현재 `true`만 기록 |
 
 `beginSession()`과 `clearTokens()`는 token뿐 아니라 기존 `pfm_auth_session:*` flag를 함께 정리한다.
-`pfm_auth_session:feedback-prompt-session-id`는 boolean flag가 아니라 현재 로그인 탭의
-피드백 팝업 억제 bucket을 식별하는 임의 문자열이며 같은 정리 경계를 사용한다.
 
 ### `sessionStorage`: `pfm-new-empty-chat-session-v1`
 
@@ -377,23 +377,6 @@ Owner: `workbenchLayoutStorage.ts`. Payload는 `{ version: 1, sizes: { ... } }`�
 | `version` | integer enum `1` | 예 | `1` | 아니오 | schema version |
 | `x` | finite number | 예 | `20` | 아니오 | viewport 기준 좌측 CSS px |
 | `y` | finite number | 예 | `80` | 아니오 | viewport 기준 상단 CSS px |
-
-### `localStorage`: `pfm-feedback-prompt-deferrals-v1`
-
-- Owner: `components/pages/simulation/simulation2/feedbackPromptDeferralStorage.ts`
-- 목적: terminal Job 피드백 팝업에서 `나중에`를 선택한 Job을 현재 로그인 세션 동안 다시 묻지 않음
-- 로그인 세션 경계: `sessionStorage`의 `pfm_auth_session:feedback-prompt-session-id`
-- Cleanup: write 시 최근 로그인 세션 bucket 8개만 유지. 새 로그인/logout/auth-loss 뒤에는
-  session marker가 바뀌거나 제거되므로 이전 bucket을 읽지 않음
-
-| Field | Type | Required | 설명 |
-| --- | --- | --- | --- |
-| `version` | integer enum `1` | 예 | storage schema version |
-| `sessions` | object<string, FeedbackPromptSessionDeferrals> | 예 | session marker별 억제 목록 |
-| `sessions.*.jobIds` | string[] | 예 | `나중에`를 누른 exact public Job UUID 목록 |
-| `sessions.*.updatedAt` | number | 예 | bucket 정리 순서를 위한 epoch milliseconds |
-
-Token, 사용자 정보, Job 응답과 피드백 내용은 이 storage에 저장하지 않는다.
 
 ## VTK browser cache schema
 
