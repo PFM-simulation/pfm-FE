@@ -32,6 +32,17 @@
 
 채팅 원본 이미지는 configured API origin에 직접 GET한다. 나머지 아래 HTTP URL은 browser에서 same-origin `/api/v1/*`로 보이지만 계약 owner는 PFM API 서버다. WebSocket URL은 Next.js proxy를 통과하지 않고 configured PFM API origin에 직접 연결한다. 전체 upstream 계약은 [외부 API 서버 명세](../../.codex/ref_docs/specification.md)를 참고한다.
 
+### Lab Meeting
+
+| Method | URL | Auth | 설명 |
+| --- | --- | --- | --- |
+| POST | `/api/v1/lab-meetings/folders` | PFM auth | 화요일 날짜의 빈 폴더 생성 |
+| GET | `/api/v1/lab-meetings/folders` | PFM auth | 폴더 목록 조회 |
+| GET | `/api/v1/lab-meetings/files` | PFM auth | 폴더 날짜의 파일 목록 조회 |
+| POST | `/api/v1/lab-meetings/files` | PFM auth | PDF 업로드 |
+| GET | `/api/v1/lab-meetings/files/{fileId}/preview` | PFM auth | PDF 미리보기 바이너리 조회 |
+| GET | `/api/v1/lab-meetings/files/{fileId}/content` | PFM auth | 원본 바이너리 다운로드 |
+
 ### 계정과 인증
 
 | Method | URL | Auth | 설명 |

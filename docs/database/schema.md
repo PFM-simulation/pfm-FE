@@ -1,5 +1,7 @@
 # pfm-FE 데이터베이스와 브라우저 저장소
 
+Lab Meeting의 날짜별 폴더와 PDF/PPTX 원본·PDF 미리보기는 PFM API 서버의 `lab_meeting_folders`, `lab_meeting_files`가 소유한다. FE는 폴더나 파일을 브라우저 영속 저장소에 복제하지 않고, PDF 미리보기 Blob URL을 화면 수명 동안만 유지한다.
+
 ## 결론
 
 `pfm-FE` 저장소에는 애플리케이션 데이터베이스, ORM, migration 또는 persistence entity가 없다. MySQL을 포함한 PFM 도메인 영속성은 별도 PFM API 서버가 소유하며 이 저장소는 HTTP DTO만 소비한다.

@@ -76,6 +76,7 @@ export function MobileNavigation() {
       label: t('nav.simulation.tools'),
       subItems: [
         { key: 'simulation2', path: '/simulation2', label: t('nav.simulation.chat') },
+        { key: 'lab-meeting', path: '/lab-meeting', label: t('nav.labMeeting') },
       ],
     },
   ];

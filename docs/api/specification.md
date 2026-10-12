@@ -1,5 +1,18 @@
 # pfm-FE API 명세
 
+## Lab Meeting client adapter (2026-10-12)
+
+FE 소유 HTTP route는 추가하지 않는다. `lib/api/labMeetings.ts`가 `lib/apiClient.ts`와 same-origin `/api/v1/{path}` proxy를 통해 PFM API 서버의 폴더·파일 API를 소비한다. 백엔드 1.8.0 파일 계약에 영속 폴더 API를 추가한 로컬 서버 계약을 기준으로 한다. `.codex/ref_docs/specification.md`는 사용자 관리의 이전 1.8 스냅샷이므로 새 폴더 계약의 구현 근거로 쓰지 않는다.
+
+- `POST /api/v1/lab-meetings/folders`: JSON body `name` (string, 필수, trim 후 1~100자), `meetingDate` (YYYY-MM-DD 화요일, 필수). 201 응답은 `folderId` (UUID string), `name` (string), `meetingDate` (date string), `createdAt` (timezone 포함 datetime string) 모두 필수·null 불가다. 400 `INVALID_FOLDER_NAME|INVALID_MEETING_DATE`, 409 `FOLDER_DATE_CONFLICT`, 401 인증 실패, 403 이메일 미인증, 422 요청 형식 오류가 가능하다.
+- `GET /api/v1/lab-meetings/folders`: query `page` (integer, 선택, 기본 1), `size` (integer, 선택, 기본 20, 1~100). 200 응답 `items` (폴더 DTO 배열), `page`, `size`, `total` (integer) 모두 필수·null 불가다. FE는 `size=100`으로 전체 페이지를 읽어 빈 폴더도 표시한다.
+- `GET /api/v1/lab-meetings/files`: query `meeting_date` (화요일 YYYY-MM-DD, 선택), `page` (integer), `size` (integer). 200 응답 `items` (파일 DTO 배열), `page`, `size`, `total`. FE는 선택 폴더의 `meetingDate`로 필터링한다.
+- `POST /api/v1/lab-meetings/files`: multipart `meeting_date` (화요일 YYYY-MM-DD, 필수), `file` (원본, 필수, 1 byte~10 MiB). 서버는 PDF/PPTX를 지원하지만 이 FE의 새 업로드 UI는 요청 범위에 따라 PDF만 선택한다. 201 파일 DTO를 반환한다. 400 잘못된 날짜·파일, 413 크기 초과, 422 입력 오류, 503 미리보기 변환기 오류가 가능하다.
+- 파일 DTO의 필수·null 불가 필드: `fileId` (UUID string), `meetingDate` (date string), `uploaderAccountId` (UUID string), `fileName` (string), `contentType` (PDF/PPTX MIME string), `sizeBytes` (integer), `createdAt` (datetime string), `downloadPath`와 `previewPath` (인증 필요 상대 경로 string). FE는 반환 경로를 직접 따라가지 않고 `fileId`로 경로를 구성한다.
+- `GET /api/v1/lab-meetings/files/{fileId}/preview`: 200 `application/pdf` 바이너리. 원본 PDF 또는 서버가 PPTX에서 변환한 PDF다. `GET /api/v1/lab-meetings/files/{fileId}/content`: 200 원본 PDF/PPTX 바이너리와 attachment 파일명. 두 경로 모두 401·403·404가 가능하고 미리보기에는 503 `PREVIEW_UNAVAILABLE`가 추가된다. FE는 Bearer 헤더를 가진 `authFetch`로 Blob을 받은 후 미리보기 URL을 열고 닫을 때 폐기한다.
+
+모든 경로는 이메일 인증을 마친 활성 PFM 계정이 필요하다. 토큰 갱신·timeout·공통 오류는 `lib/apiClient.ts`가 처리한다. 폴더 생성은 동일 날짜 중복을 409로 반환하며, 빈 폴더와 기존 파일 날짜의 기본 폴더는 API 서버가 저장한다.
+
 ## 피드백 폴더 client adapter (2026-10-05)
 
 FE 소유의 새 HTTP endpoint는 없다. `lib/api/feedbackFolders.ts`는 기존 same-origin
