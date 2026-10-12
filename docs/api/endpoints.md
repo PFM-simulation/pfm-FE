@@ -40,7 +40,7 @@
 | GET | `/api/v1/lab-meetings/folders` | PFM auth | 폴더 목록 조회 |
 | DELETE | `/api/v1/lab-meetings/folders/{folderId}` | admin | 하위 폴더가 없을 때 폴더와 직접 포함된 파일 삭제 |
 | GET | `/api/v1/lab-meetings/files` | PFM auth | 폴더 ID의 파일 목록 조회 |
-| POST | `/api/v1/lab-meetings/files` | PFM auth | PDF 업로드 |
+| POST | `/api/v1/lab-meetings/files` | PFM auth | PDF/PPTX 업로드 |
 | GET | `/api/v1/lab-meetings/files/{fileId}/preview` | PFM auth | PDF 미리보기 바이너리 조회 |
 | GET | `/api/v1/lab-meetings/files/{fileId}/content` | PFM auth | 원본 바이너리 다운로드 |
 | DELETE | `/api/v1/lab-meetings/files/{fileId}` | admin | 파일 원본과 미리보기 영구 삭제 |
