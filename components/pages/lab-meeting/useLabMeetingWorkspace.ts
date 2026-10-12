@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   createLabMeetingFolder,
+  deleteLabMeetingFile,
+  deleteLabMeetingFolder,
   downloadLabMeetingFile,
   listLabMeetingFiles,
   listLabMeetingFolders,
@@ -181,6 +183,37 @@ export function useLabMeetingWorkspace() {
     }
   }, [refreshFiles, selectedFolder]);
 
+  const deleteFolder = useCallback(async (folder: LabMeetingFolder) => {
+    setPendingAction(true);
+    setError(null);
+    try {
+      await deleteLabMeetingFolder(folder.folderId);
+      if (selectedFolderId === folder.folderId) selectFolder(null);
+      setFolders((current) => current.filter((item) => item.folderId !== folder.folderId));
+    } catch (cause) {
+      setError(errorMessage(cause));
+      throw cause;
+    } finally {
+      setPendingAction(false);
+    }
+  }, [selectFolder, selectedFolderId]);
+
+  const deleteFile = useCallback(async (file: LabMeetingFile) => {
+    if (!selectedFolder) return;
+    setPendingAction(true);
+    setError(null);
+    try {
+      await deleteLabMeetingFile(file.fileId);
+      if (selectedFileId === file.fileId) setSelectedFileId(null);
+      await refreshFiles(selectedFolder.meetingDate);
+    } catch (cause) {
+      setError(errorMessage(cause));
+      throw cause;
+    } finally {
+      setPendingAction(false);
+    }
+  }, [refreshFiles, selectedFileId, selectedFolder]);
+
   const downloadFile = useCallback(async (file: LabMeetingFile) => {
     setPendingAction(true);
     setError(null);
@@ -204,5 +237,6 @@ export function useLabMeetingWorkspace() {
     loadingFolders, loadingFiles, loadingPreview, pendingAction, error,
     refreshFolders, refreshFiles: () => selectedFolder && refreshFiles(selectedFolder.meetingDate),
     selectFolder, selectFile: setSelectedFileId, createFolder, uploadFile, downloadFile,
+    deleteFolder, deleteFile,
   };
 }

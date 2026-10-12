@@ -10,6 +10,8 @@ FE 소유 HTTP route는 추가하지 않는다. `lib/api/labMeetings.ts`가 `lib
 - `POST /api/v1/lab-meetings/files`: multipart `meeting_date` (화요일 YYYY-MM-DD, 필수), `file` (원본, 필수, 1 byte~10 MiB). 서버는 PDF/PPTX를 지원하지만 이 FE의 새 업로드 UI는 요청 범위에 따라 PDF만 선택한다. 201 파일 DTO를 반환한다. 400 잘못된 날짜·파일, 413 크기 초과, 422 입력 오류, 503 미리보기 변환기 오류가 가능하다.
 - 파일 DTO의 필수·null 불가 필드: `fileId` (UUID string), `meetingDate` (date string), `uploaderAccountId` (UUID string), `fileName` (string), `contentType` (PDF/PPTX MIME string), `sizeBytes` (integer), `createdAt` (datetime string), `downloadPath`와 `previewPath` (인증 필요 상대 경로 string). FE는 반환 경로를 직접 따라가지 않고 `fileId`로 경로를 구성한다.
 - `GET /api/v1/lab-meetings/files/{fileId}/preview`: 200 `application/pdf` 바이너리. 원본 PDF 또는 서버가 PPTX에서 변환한 PDF다. `GET /api/v1/lab-meetings/files/{fileId}/content`: 200 원본 PDF/PPTX 바이너리와 attachment 파일명. 두 경로 모두 401·403·404가 가능하고 미리보기에는 503 `PREVIEW_UNAVAILABLE`가 추가된다. FE는 Bearer 헤더를 가진 `authFetch`로 Blob을 받은 후 미리보기 URL을 열고 닫을 때 폐기한다.
+- `DELETE /api/v1/lab-meetings/files/{fileId}`: `ADMIN`만 파일 원본과 미리보기를 영구 삭제한다. Path `fileId` (UUID string, 필수), Query·Body 없음. 204 본문 없음, 401 인증 실패, 403 `FORBIDDEN`, 404 `NOT_FOUND`. FE는 성공 후 선택 폴더의 파일 목록을 다시 조회한다.
+- `DELETE /api/v1/lab-meetings/folders/{folderId}`: `ADMIN`만 폴더와 같은 날짜의 파일 전체를 영구 삭제한다. Path `folderId` (UUID string, 필수), Query·Body 없음. 204 본문 없음, 401 인증 실패, 403 `FORBIDDEN` 또는 이메일 미인증, 404 `NOT_FOUND`. 서버는 파일과 폴더를 한 트랜잭션에서 지우며 실패 시 롤백한다. FE는 확인 대화상자에서 경고하고 성공 후 폴더 목록과 선택을 갱신한다.
 
 모든 경로는 이메일 인증을 마친 활성 PFM 계정이 필요하다. 토큰 갱신·timeout·공통 오류는 `lib/apiClient.ts`가 처리한다. 폴더 생성은 동일 날짜 중복을 409로 반환하며, 빈 폴더와 기존 파일 날짜의 기본 폴더는 API 서버가 저장한다.
 

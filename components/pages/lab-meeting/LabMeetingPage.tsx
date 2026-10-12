@@ -2,22 +2,29 @@
 
 import { useRef, useState, type FormEvent } from 'react';
 import {
-  ArrowLeft, Download, FileText, Folder, FolderPlus, Home, Loader2, Upload, X,
+  ArrowLeft, Download, FileText, Folder, FolderPlus, Home, Loader2, Trash2, Upload, X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useLanguage } from '@/components/providers/LanguageProvider';
+import { useAuthSession } from '@/components/providers/AuthSessionProvider';
+import type { LabMeetingFile, LabMeetingFolder } from '@/lib/api/labMeetings';
 import { useLabMeetingWorkspace } from './useLabMeetingWorkspace';
 
 /** Folder explorer presentation; API calls and binary object lifetimes stay in the feature hook. */
 export function LabMeetingPage() {
   const { language, t } = useLanguage();
+  const { user } = useAuthSession();
   const workspace = useLabMeetingWorkspace();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [folderName, setFolderName] = useState('');
   const [meetingDate, setMeetingDate] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<
+    { kind: 'folder'; item: LabMeetingFolder } | { kind: 'file'; item: LabMeetingFile } | null
+  >(null);
+  const canDelete = user?.role === 'ADMIN';
   const locale = language === 'ko' ? 'ko-KR' : 'en-US';
 
   const formatDate = (value: string) => new Intl.DateTimeFormat(locale, {
@@ -33,6 +40,17 @@ export function LabMeetingPage() {
       setMeetingDate('');
     } catch {
       // The feature hook exposes the server's error in the explorer.
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      if (deleteTarget.kind === 'folder') await workspace.deleteFolder(deleteTarget.item);
+      else await workspace.deleteFile(deleteTarget.item);
+      setDeleteTarget(null);
+    } catch {
+      // The feature hook exposes the server's error in the dialog and explorer.
     }
   };
 
@@ -111,14 +129,21 @@ export function LabMeetingPage() {
                   ) : (
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                       {workspace.folders.map((folder) => (
-                        <button key={folder.folderId} type="button" onClick={() => workspace.selectFolder(folder.folderId)}
-                          className="flex min-h-20 items-center gap-3 rounded-lg border border-slate-200 p-4 text-left transition-colors hover:border-blue-300 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
-                          <Folder className="h-10 w-10 shrink-0 fill-amber-300 text-amber-500" aria-hidden="true" />
-                          <span className="min-w-0">
-                            <span className="block truncate font-semibold">{folder.name}</span>
-                            <span className="block text-xs text-slate-500">{formatDate(folder.meetingDate)}</span>
-                          </span>
-                        </button>
+                        <div key={folder.folderId} className="flex min-w-0 items-center rounded-lg border border-slate-200 hover:border-blue-300 hover:bg-blue-50">
+                          <button type="button" onClick={() => workspace.selectFolder(folder.folderId)}
+                            className="flex min-h-20 min-w-0 flex-1 items-center gap-3 p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                            <Folder className="h-10 w-10 shrink-0 fill-amber-300 text-amber-500" aria-hidden="true" />
+                            <span className="min-w-0">
+                              <span className="block truncate font-semibold">{folder.name}</span>
+                              <span className="block text-xs text-slate-500">{formatDate(folder.meetingDate)}</span>
+                            </span>
+                          </button>
+                          {canDelete && <Button type="button" variant="ghost" size="icon" className="mr-2 shrink-0 text-red-700"
+                            disabled={workspace.pendingAction} aria-label={`${t('labMeeting.deleteFolder')}: ${folder.name}`}
+                            onClick={() => setDeleteTarget({ kind: 'folder', item: folder })}>
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          </Button>}
+                        </div>
                       ))}
                     </div>
                   )}
@@ -137,10 +162,19 @@ export function LabMeetingPage() {
                         if (file) void workspace.uploadFile(file).catch(() => undefined);
                         event.target.value = '';
                       }} />
-                    <Button type="button" className="min-h-11 gap-2" disabled={workspace.pendingAction}
-                      onClick={() => fileInputRef.current?.click()}>
-                      <Upload className="h-4 w-4" aria-hidden="true" /> {t('labMeeting.upload')}
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                      {canDelete && <Button type="button" variant="outline" className="min-h-11 gap-2 text-red-700"
+                        disabled={workspace.pendingAction}
+                        onClick={() => {
+                          if (workspace.selectedFolder) setDeleteTarget({ kind: 'folder', item: workspace.selectedFolder });
+                        }}>
+                        <Trash2 className="h-4 w-4" aria-hidden="true" /> {t('labMeeting.deleteFolder')}
+                      </Button>}
+                      <Button type="button" className="min-h-11 gap-2" disabled={workspace.pendingAction}
+                        onClick={() => fileInputRef.current?.click()}>
+                        <Upload className="h-4 w-4" aria-hidden="true" /> {t('labMeeting.upload')}
+                      </Button>
+                    </div>
                   </div>
                   {workspace.loadingFiles ? <LoadingLabel label={t('common.loading')} /> : workspace.files.length === 0 ? (
                     <EmptyLabel label={t('labMeeting.noFiles')} />
@@ -153,7 +187,7 @@ export function LabMeetingPage() {
                             <p className="truncate text-sm font-semibold" title={file.fileName}>{file.fileName}</p>
                             <p className="text-xs text-slate-500">{(file.sizeBytes / 1024 / 1024).toFixed(2)} MiB · {new Date(file.createdAt).toLocaleString(locale)}</p>
                           </div>
-                          <div className="flex w-full gap-2 pl-12 sm:w-auto sm:pl-0">
+                          <div className="flex w-full flex-wrap gap-2 pl-12 sm:w-auto sm:pl-0">
                             <Button type="button" variant="outline" size="sm" onClick={() => workspace.selectFile(file.fileId)}>
                               {t('labMeeting.preview')}
                             </Button>
@@ -161,6 +195,10 @@ export function LabMeetingPage() {
                               onClick={() => void workspace.downloadFile(file)}>
                               <Download className="mr-1 h-4 w-4" aria-hidden="true" /> {t('labMeeting.download')}
                             </Button>
+                            {canDelete && <Button type="button" variant="outline" size="sm" className="text-red-700"
+                              disabled={workspace.pendingAction} onClick={() => setDeleteTarget({ kind: 'file', item: file })}>
+                              <Trash2 className="mr-1 h-4 w-4" aria-hidden="true" /> {t('labMeeting.deleteFile')}
+                            </Button>}
                           </div>
                         </li>
                       ))}
@@ -198,6 +236,27 @@ export function LabMeetingPage() {
               <Button type="submit" disabled={workspace.pendingAction}>{t('labMeeting.create')}</Button>
             </div>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!deleteTarget} onOpenChange={(open) => { if (!open && !workspace.pendingAction) setDeleteTarget(null); }}>
+        <DialogContent className="w-[calc(100vw-2rem)] max-w-md">
+          <DialogHeader>
+            <DialogTitle>{deleteTarget?.kind === 'folder' ? t('labMeeting.deleteFolder') : t('labMeeting.deleteFile')}</DialogTitle>
+            <DialogDescription>
+              <strong>{deleteTarget?.kind === 'folder' ? deleteTarget.item.name : deleteTarget?.item.fileName ?? ''}</strong>{' '}
+              {deleteTarget?.kind === 'folder' ? t('labMeeting.deleteFolderWarning') : t('labMeeting.deleteFileWarning')}
+            </DialogDescription>
+          </DialogHeader>
+          {workspace.error && <p role="alert" className="text-sm text-red-700">{workspace.error}</p>}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" disabled={workspace.pendingAction} onClick={() => setDeleteTarget(null)}>
+              {t('labMeeting.cancel')}
+            </Button>
+            <Button type="button" variant="destructive" disabled={workspace.pendingAction} onClick={() => void handleDelete()}>
+              {t('labMeeting.delete')}
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
 
