@@ -40,6 +40,7 @@ export const LAB_MEETING_MAX_FILE_BYTES = 10 * 1024 * 1024;
 const filesPath = '/api/v1/lab-meetings/files';
 const foldersPath = '/api/v1/lab-meetings/folders';
 const filePath = (fileId: string) => `${filesPath}/${encodePathSegment(fileId)}`;
+const folderPath = (folderId: string) => `${foldersPath}/${encodePathSegment(folderId)}`;
 
 /** Empty folders persist on the PFM API server, independently of their file contents. */
 export function listLabMeetingFolders(page = 1): Promise<LabMeetingFolderPage> {
@@ -51,6 +52,10 @@ export function createLabMeetingFolder(name: string, meetingDate: string): Promi
     method: 'POST',
     body: JSON.stringify({ name, meetingDate }),
   });
+}
+
+export function deleteLabMeetingFolder(folderId: string): Promise<void> {
+  return apiRequest<void>(folderPath(folderId), { method: 'DELETE' });
 }
 
 /** The API supports an optional Tuesday date filter and 1-based pages of at most 100 files. */
@@ -81,4 +86,8 @@ export function downloadLabMeetingFile(file: LabMeetingFile): Promise<BinaryDown
 /** Both PDF and PPTX originals have a server-produced PDF preview. */
 export function previewLabMeetingFile(file: LabMeetingFile): Promise<BinaryDownload> {
   return downloadBinary(`${filePath(file.fileId)}/preview`, `${file.fileName.replace(/\.[^.]+$/, '')}.pdf`);
+}
+
+export function deleteLabMeetingFile(fileId: string): Promise<void> {
+  return apiRequest<void>(filePath(fileId), { method: 'DELETE' });
 }

@@ -1,11 +1,12 @@
 # pfm-FE 디렉토리와 Route
 
 - `app/lab-meeting/page.tsx`: 인증 경계와 Lab Meeting 화면 조립.
-- `components/pages/lab-meeting/LabMeetingPage.tsx`: PC·모바일 폴더 탐색, 파일 목록, PDF 업로드와 미리보기 표현.
-- `components/pages/lab-meeting/useLabMeetingWorkspace.ts`: 폴더·파일 조회, 생성·업로드·다운로드, Blob URL 수명.
+- `components/pages/lab-meeting/LabMeetingPage.tsx`: PC·모바일 폴더 탐색, 파일 목록, PDF 업로드·미리보기와 관리자 삭제 확인.
+- `components/pages/lab-meeting/useLabMeetingWorkspace.ts`: 폴더·파일 조회, 생성·업로드·다운로드·삭제, Blob URL 수명.
 - `lib/api/labMeetings.ts`: PFM API의 폴더·파일 DTO와 인증된 HTTP/multipart/바이너리 adapter.
 - `components/layout/Navigation.tsx`, `MobileNavigation.tsx`: 인증 여부와 관계없는 Lab 메뉴 표시.
 - `tests/LabMeetingNavigation.test.tsx`: PC·모바일의 Lab 메뉴 진입 검증.
+- `tests/LabMeetingDeletion.test.tsx`: 관리자 삭제 확인과 비관리자 UI 경계 검증.
 
 `lib/api/feedbackFolders.ts`는 서버의 폴더 DTO 및 목록·생성·상세·이름 변경·삭제와
 폴더별 게시판 목록·추가 API를 소유한다. `components/pages/simulation/feedback/useFeedbackBoard.ts`는

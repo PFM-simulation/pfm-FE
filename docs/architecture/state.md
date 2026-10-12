@@ -1,6 +1,6 @@
 # pfm-FE 상태 모델과 전이
 
-Lab Meeting의 폴더·파일 목록은 API 서버 상태를 조회한 메모리 snapshot이다. `selectedFolderId`와 `selectedFileId`는 화면 상태이며 저장하지 않는다. PDF 미리보기의 Blob URL은 선택 파일이 바뀌거나 화면이 닫히면 폐기한다. 빈 폴더는 API 서버가 영속하며 브라우저 storage에 저장하지 않는다.
+Lab Meeting의 폴더·파일 목록은 API 서버 상태를 조회한 메모리 snapshot이다. `selectedFolderId`와 `selectedFileId`는 화면 상태이며 저장하지 않는다. PDF 미리보기의 Blob URL은 선택 파일이 바뀌거나 화면이 닫히면 폐기한다. 빈 폴더는 API 서버가 영속하며 브라우저 storage에 저장하지 않는다. 삭제 대상은 확인 대화상자가 열린 동안만 보관하고 성공 시 목록과 선택 상태를 정리한다.
 
 ## 피드백 폴더 선택 상태 (2026-10-05)
 
