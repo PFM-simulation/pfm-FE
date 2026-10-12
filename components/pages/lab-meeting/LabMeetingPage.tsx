@@ -173,6 +173,10 @@ export function LabMeetingPage() {
                         }}>
                         <Trash2 className="h-4 w-4" aria-hidden="true" /> {t('labMeeting.deleteFolder')}
                       </Button>}
+                      <Button type="button" variant="outline" className="min-h-11 gap-2"
+                        disabled={workspace.pendingAction} onClick={() => setCreateOpen(true)}>
+                        <FolderPlus className="h-4 w-4" aria-hidden="true" /> {t('labMeeting.addFolderHere')}
+                      </Button>
                       <Button type="button" className="min-h-11 gap-2" disabled={workspace.pendingAction}
                         onClick={() => fileInputRef.current?.click()}>
                         <Upload className="h-4 w-4" aria-hidden="true" /> {t('labMeeting.upload')}
