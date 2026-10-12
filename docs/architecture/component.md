@@ -533,7 +533,7 @@ Workbench에서는 `VisualizationContextPanel`이 선택 Job ID로 그래프 진
 
 파일 선택은 `SidebarDownloadDialog`의 Radix checkbox dropdown과 전체 선택/해제로 표현한다. `useSidebarDownload`가 복수 선택과 rangeKey별 범위 view model을 만들고 `downloadSelection.ts`가 순차 준비와 단일 ZIP 게시를 담당한다. 공통 `DropdownMenuContent`의 optional `container` prop으로 fullscreen viewer 안에서도 메뉴를 표시한다. 생략하면 기존 body portal을 사용한다.
 
-`SidebarDownloadDialog`는 파일·범위·진행/오류 표현만 담당한다. `useSidebarDownload`는 owner별 작업 수명과 선택을, `integratedDataSource`는 PFM snapshot 목록/다운로드를, `vtkDataSources`는 cache/분석 Worker를 조합한다. `VtkResultViewer`는 현재 field·카드·프로파일·ROI·표시 설정을 전달하고 `ResultWorkspace`는 공개 Job ID를 전달한다. Result가 아직 없으면 `VisualizationContextPanel`의 `IntegratedDataDownloadButton`이 같은 흐름에 Job만 연결한다. 데스크톱은 Job 기반 `IntegratedDataDownloadButton`과 Result/VTK 기반 `데이터 다운로드`를 함께 표시한다. 분석 CSV/JSON, 화면·그래프 PNG와 원본 VTK 내보내기도 데스크톱에서 사용할 수 있으며 모바일 동작은 유지한다. [파일 형식과 책임](sidebar-download-plan.md).
+`SidebarDownloadDialog`는 파일·범위·진행/오류 표현만 담당한다. `useSidebarDownload`는 owner별 작업 수명과 선택을, `integratedDataSource`는 PFM snapshot 목록/다운로드를, `vtkDataSources`는 cache/분석 Worker를 조합한다. `VtkResultViewer`는 현재 field·카드·프로파일·ROI·표시 설정을 전달하고 `ResultWorkspace`는 공개 Job ID를 전달한다. Result가 아직 없으면 `VisualizationContextPanel`의 `IntegratedDataDownloadButton`이 같은 흐름에 Job만 연결한다. 데스크톱은 Job 기반 `IntegratedDataDownloadButton`과 샘플이 준비된 1D 프로파일 결과 카드의 CSV 버튼을 제공한다. `VisualizationDownloadAvailabilityProvider`는 데스크톱의 범용 선택, 다른 분석 CSV/JSON, 화면·그래프 PNG와 원본 VTK 내보내기 표현을 숨기고 모바일의 기존 동작은 유지한다. [파일 형식과 책임](sidebar-download-plan.md).
 
 `MobileViewerChoice`는 모바일 실행 도구의 선택 모달과 포커스/열림 상태만 소유한다. 필드 검증·렌더링 모드·분할 가능 여부는 기존 호출부가 소유한다. Desktop Select 계약은 유지한다.
 

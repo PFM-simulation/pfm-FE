@@ -1,20 +1,25 @@
 # 시각화 우측 사이드바 범위 다운로드
 
-## 데스크톱 다운로드 진입점 (2026-10-05)
+## 데스크톱 Integrated CSV와 1D 프로파일 CSV 제공 범위 (2026-10-05)
 
-데스크톱 우측 도구 영역은 Job 기반 **Integrated CSV 다운로드**와 Result/VTK 기반
-**데이터 다운로드**를 함께 제공한다. Result/VTK가 아직 준비되지 않아도 선택된 Job이 있으면
-Integrated CSV 버튼을 표시한다. 이 버튼은 기존
+Lab의 `integrated_data.csv` 다운로드 재개에 맞춰 데스크톱 우측 도구 영역의 Job 기반 다운로드
+진입점은 **Integrated CSV 다운로드**를 노출한다. Result/VTK가 아직 준비되지 않았어도 선택된 Job이
+있으면 이 버튼을 표시하며, 브라우저는 Lab 내부 URL을 직접 호출하지 않고 기존
 `GET /api/v1/jobs/{jobId}/integrated-data/timesteps`와
 `GET /api/v1/jobs/{jobId}/integrated-data/download` adapter를 사용한다.
 
-데이터 다운로드 창에서는 기존 범위 선택으로 Integrated CSV, 분석 CSV/JSON, 화면·그래프 PNG,
-원본 VTK를 저장할 수 있다. 프로파일·분포·ROI·상분율·질량 분석 카드의 CSV 버튼과
-분석 결과 CSV/JSON, 그래프 PNG 및 화면 PNG 버튼도 데스크톱에 표시한다.
-모바일 UI, 서버 원본 CSV의 snapshot/range·byte 보존·취소·오류 계약은 그대로 유지한다.
+1D 프로파일 결과 카드의 CSV 버튼은 데스크톱에서도 표시한다. 시작·종료 점을 지정해
+샘플이 있을 때만 활성화되며 기존 `profile:csv` 다운로드 source와 범위 선택 창을 사용한다.
+데스크톱에서 이 창의 파일 선택지는 `profile:csv` 하나로 제한한다. Integrated CSV는 별도
+Job 버튼의 창에서 선택한다. 모바일은 기존 전체 파일 선택지를 유지한다.
+범용 파일 선택 진입점, 다른 분석 카드의 CSV/JSON, 화면·그래프 PNG, 원본 VTK 내보내기는
+데스크톱에서 계속 숨긴다. 모바일 다운로드 UI와 서버 원본 CSV의 snapshot/range, byte 보존,
+취소 및 오류 계약은 유지한다.
 
-`node tests/browser/desktop-integrated-download.cjs`는 Job 기반 Integrated CSV 버튼과 공개 API
-요청·원본 byte 저장을 검증하고, 범용 선택 창은 `node tests/browser/sidebar-download.cjs`에서 검증한다.
+데스크톱 회귀는 `node tests/browser/desktop-integrated-download.cjs`로 1366×768 화면에서 버튼
+라벨, 단일 Integrated CSV 선택지, timestep 목록, 공개 Job API 요청과 원본 byte 저장을 확인한다.
+`node tests/browser/sidebar-download.cjs`는 데스크톱과 모바일 화면 크기에서 1D 프로파일
+CSV의 범위 다운로드도 확인한다.
 
 ## CSV timestep 간격 경계 (2026-09-29)
 
