@@ -1,0 +1,228 @@
+'use client';
+
+import { useRef, useState, type FormEvent } from 'react';
+import {
+  ArrowLeft, Download, FileText, Folder, FolderPlus, Home, Loader2, Upload, X,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { useLanguage } from '@/components/providers/LanguageProvider';
+import { useLabMeetingWorkspace } from './useLabMeetingWorkspace';
+
+/** Folder explorer presentation; API calls and binary object lifetimes stay in the feature hook. */
+export function LabMeetingPage() {
+  const { language, t } = useLanguage();
+  const workspace = useLabMeetingWorkspace();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [folderName, setFolderName] = useState('');
+  const [meetingDate, setMeetingDate] = useState('');
+  const locale = language === 'ko' ? 'ko-KR' : 'en-US';
+
+  const formatDate = (value: string) => new Intl.DateTimeFormat(locale, {
+    year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC',
+  }).format(new Date(`${value}T00:00:00Z`));
+
+  const handleCreateFolder = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    try {
+      await workspace.createFolder(folderName, meetingDate);
+      setCreateOpen(false);
+      setFolderName('');
+      setMeetingDate('');
+    } catch {
+      // The feature hook exposes the server's error in the explorer.
+    }
+  };
+
+  return (
+    <main className="min-h-[calc(100vh-60px)] bg-slate-50 px-3 py-6 text-slate-900 sm:px-6 sm:py-10">
+      <div className="mx-auto max-w-7xl">
+        <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-sm font-semibold uppercase tracking-widest text-blue-700">PFM Tools</p>
+            <h1 className="mt-1 text-3xl font-bold tracking-tight sm:text-4xl">Lab Meeting</h1>
+            <p className="mt-2 text-sm text-slate-600">{t('labMeeting.description')}</p>
+          </div>
+          <Button type="button" onClick={() => setCreateOpen(true)} className="min-h-11 gap-2">
+            <FolderPlus className="h-4 w-4" aria-hidden="true" />
+            {t('labMeeting.newFolder')}
+          </Button>
+        </div>
+
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex min-h-14 flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 sm:px-5">
+            <Button type="button" variant="ghost" size="sm" onClick={() => workspace.selectFolder(null)}
+              disabled={!workspace.selectedFolder} aria-label={t('labMeeting.backToFolders')}>
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            </Button>
+            <button type="button" onClick={() => workspace.selectFolder(null)}
+              className="flex min-h-11 items-center gap-2 rounded-md px-2 text-sm font-medium text-slate-700 hover:bg-slate-100">
+              <Home className="h-4 w-4 text-blue-700" aria-hidden="true" />
+              {t('labMeeting.allFolders')}
+            </button>
+            {workspace.selectedFolder && (
+              <>
+                <span className="text-slate-400" aria-hidden="true">/</span>
+                <span className="min-w-0 truncate px-1 text-sm font-semibold" aria-current="page">
+                  {workspace.selectedFolder.name}
+                </span>
+              </>
+            )}
+          </div>
+
+          <div className="flex min-h-[32rem]">
+            <aside className="hidden w-56 shrink-0 border-r border-slate-200 bg-slate-50/50 p-3 md:block" aria-label={t('labMeeting.allFolders')}>
+              <button type="button" onClick={() => workspace.selectFolder(null)}
+                className={`flex min-h-11 w-full items-center gap-2 rounded-md px-3 text-left text-sm ${!workspace.selectedFolder ? 'bg-blue-100 font-semibold text-blue-900' : 'hover:bg-slate-100'}`}>
+                <Folder className="h-4 w-4" aria-hidden="true" /> {t('labMeeting.allFolders')}
+              </button>
+              <div className="mt-2 space-y-1">
+                {workspace.folders.map((folder) => (
+                  <button key={folder.folderId} type="button" onClick={() => workspace.selectFolder(folder.folderId)}
+                    className={`flex min-h-11 w-full items-center gap-2 rounded-md px-3 text-left text-sm ${workspace.selectedFolder?.folderId === folder.folderId ? 'bg-blue-100 font-semibold text-blue-900' : 'hover:bg-slate-100'}`}>
+                    <Folder className="h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
+                    <span className="truncate">{folder.name}</span>
+                  </button>
+                ))}
+              </div>
+            </aside>
+
+            <section className="min-w-0 flex-1 p-4 sm:p-6" aria-label={workspace.selectedFolder?.name ?? t('labMeeting.allFolders')}>
+              {workspace.error && (
+                <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                  <span>{workspace.error}</span>
+                  <Button type="button" variant="outline" size="sm"
+                    onClick={() => void (workspace.selectedFolder ? workspace.refreshFiles() : workspace.refreshFolders())}>
+                    {t('labMeeting.retry')}
+                  </Button>
+                </div>
+              )}
+
+              {!workspace.selectedFolder ? (
+                <>
+                  <div className="mb-5 flex items-center justify-between border-b border-slate-100 pb-4">
+                    <h2 className="text-lg font-semibold">{t('labMeeting.allFolders')}</h2>
+                    <span className="text-sm text-slate-500">{workspace.folders.length}</span>
+                  </div>
+                  {workspace.loadingFolders ? <LoadingLabel label={t('common.loading')} /> : workspace.folders.length === 0 ? (
+                    <EmptyLabel label={t('labMeeting.noFolders')} />
+                  ) : (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      {workspace.folders.map((folder) => (
+                        <button key={folder.folderId} type="button" onClick={() => workspace.selectFolder(folder.folderId)}
+                          className="flex min-h-20 items-center gap-3 rounded-lg border border-slate-200 p-4 text-left transition-colors hover:border-blue-300 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                          <Folder className="h-10 w-10 shrink-0 fill-amber-300 text-amber-500" aria-hidden="true" />
+                          <span className="min-w-0">
+                            <span className="block truncate font-semibold">{folder.name}</span>
+                            <span className="block text-xs text-slate-500">{formatDate(folder.meetingDate)}</span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                    <div className="min-w-0">
+                      <h2 className="truncate text-lg font-semibold">{workspace.selectedFolder.name}</h2>
+                      <p className="text-sm text-slate-500">{formatDate(workspace.selectedFolder.meetingDate)}</p>
+                    </div>
+                    <input ref={fileInputRef} type="file" accept=".pdf,application/pdf"
+                      className="sr-only" aria-label={t('labMeeting.upload')}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        if (file) void workspace.uploadFile(file).catch(() => undefined);
+                        event.target.value = '';
+                      }} />
+                    <Button type="button" className="min-h-11 gap-2" disabled={workspace.pendingAction}
+                      onClick={() => fileInputRef.current?.click()}>
+                      <Upload className="h-4 w-4" aria-hidden="true" /> {t('labMeeting.upload')}
+                    </Button>
+                  </div>
+                  {workspace.loadingFiles ? <LoadingLabel label={t('common.loading')} /> : workspace.files.length === 0 ? (
+                    <EmptyLabel label={t('labMeeting.noFiles')} />
+                  ) : (
+                    <ul className="divide-y divide-slate-100">
+                      {workspace.files.map((file) => (
+                        <li key={file.fileId} className="flex flex-wrap items-center gap-3 py-3 sm:flex-nowrap">
+                          <FileText className="h-9 w-9 shrink-0 text-red-600" aria-hidden="true" />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-semibold" title={file.fileName}>{file.fileName}</p>
+                            <p className="text-xs text-slate-500">{(file.sizeBytes / 1024 / 1024).toFixed(2)} MiB · {new Date(file.createdAt).toLocaleString(locale)}</p>
+                          </div>
+                          <div className="flex w-full gap-2 pl-12 sm:w-auto sm:pl-0">
+                            <Button type="button" variant="outline" size="sm" onClick={() => workspace.selectFile(file.fileId)}>
+                              {t('labMeeting.preview')}
+                            </Button>
+                            <Button type="button" variant="outline" size="sm" disabled={workspace.pendingAction}
+                              onClick={() => void workspace.downloadFile(file)}>
+                              <Download className="mr-1 h-4 w-4" aria-hidden="true" /> {t('labMeeting.download')}
+                            </Button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              )}
+            </section>
+          </div>
+          <div className="border-t border-slate-200 bg-slate-50 px-5 py-2 text-xs text-slate-500">
+            {workspace.selectedFolder ? `${workspace.files.length} ${t('labMeeting.files')}` : `${workspace.folders.length} ${t('labMeeting.folders')}`}
+          </div>
+        </div>
+      </div>
+
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="w-[calc(100vw-2rem)] max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t('labMeeting.newFolder')}</DialogTitle>
+            <DialogDescription>{t('labMeeting.folderDescription')}</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={(event) => void handleCreateFolder(event)} className="space-y-4">
+            {workspace.error && <p role="alert" className="text-sm text-red-700">{workspace.error}</p>}
+            <label className="block space-y-2 text-sm font-medium">
+              <span>{t('labMeeting.folderName')}</span>
+              <Input value={folderName} onChange={(event) => setFolderName(event.target.value)} maxLength={100} required autoFocus />
+            </label>
+            <label className="block space-y-2 text-sm font-medium">
+              <span>{t('labMeeting.meetingDate')}</span>
+              <Input type="date" value={meetingDate} onChange={(event) => setMeetingDate(event.target.value)} required />
+            </label>
+            <p className="text-xs text-slate-500">{t('labMeeting.tuesdayOnly')}</p>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>{t('labMeeting.cancel')}</Button>
+              <Button type="submit" disabled={workspace.pendingAction}>{t('labMeeting.create')}</Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!workspace.selectedFile} onOpenChange={(open) => { if (!open) workspace.selectFile(null); }}>
+        <DialogContent className="flex h-[min(90dvh,65rem)] w-[calc(100vw-1rem)] max-w-6xl flex-col gap-2 p-3 sm:p-5 [&>button:last-child]:hidden">
+          <DialogHeader className="flex min-w-0 flex-row items-center justify-between gap-2 pr-0">
+            <DialogTitle className="truncate text-base sm:text-lg">{workspace.selectedFile?.fileName}</DialogTitle>
+            <Button type="button" variant="ghost" size="icon" className="shrink-0" aria-label={t('labMeeting.closePreview')}
+              onClick={() => workspace.selectFile(null)}><X className="h-4 w-4" /></Button>
+          </DialogHeader>
+          {workspace.loadingPreview ? <LoadingLabel label={t('labMeeting.loadingPreview')} /> : workspace.previewError ? (
+            <div role="alert" className="p-4 text-sm text-red-700">{workspace.previewError}</div>
+          ) : workspace.previewUrl ? (
+            <iframe src={workspace.previewUrl} title={workspace.selectedFile?.fileName ?? 'PDF'} className="min-h-0 w-full flex-1 rounded border border-slate-200" />
+          ) : null}
+        </DialogContent>
+      </Dialog>
+    </main>
+  );
+}
+
+function LoadingLabel({ label }: { label: string }) {
+  return <div className="flex min-h-44 items-center justify-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" />{label}</div>;
+}
+
+function EmptyLabel({ label }: { label: string }) {
+  return <p className="flex min-h-44 items-center justify-center rounded-lg border border-dashed border-slate-200 px-4 text-center text-sm text-slate-500">{label}</p>;
+}
