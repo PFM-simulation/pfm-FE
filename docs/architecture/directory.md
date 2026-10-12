@@ -1,5 +1,8 @@
 # pfm-FE 디렉토리와 Route
 
+- `components/pages/simulation/simulation2/chatParameterReceipts.ts`: 완료된 채팅의 Simulation별 적용 영수증 선택과 영수증 이후 편집 draft의 보존 기준.
+- `tests/browser/llm-parameter-reconciliation.cjs`: 로컬 빌드의 실제 Simulation2Page에서 HTTP/WS 경계만 대체하여 이벤트 순서·동일값 재적용·재접속·조회 응답의 editor 동기화를 검증.
+
 - `app/lab-meeting/page.tsx`: 인증 경계와 Lab Meeting 화면 조립.
 - `components/pages/lab-meeting/LabMeetingPage.tsx`: PC·모바일 폴더 탐색, 파일 목록, PDF 업로드·미리보기와 관리자 삭제 확인.
 - `components/pages/lab-meeting/useLabMeetingWorkspace.ts`: 폴더·파일 조회, 생성·업로드·다운로드·삭제, Blob URL 수명.

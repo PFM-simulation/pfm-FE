@@ -23,3 +23,20 @@ it('does not invent example values when inputs are missing', () => {
   expect(result.markdown).not.toContain('54 wt%');
   expect(result.sectionCount).toBe(0);
 });
+
+it.each(['ko', 'en'] as const)('shows saved spatial controls and orientation semantics in %s', language => {
+  const result = createParameterProfileDocument({ language, alloyType: 'aluminum', inputTemplate: 'test', thermodynamicDatabase: null,
+    parameters: [parameter('PH1', 'LIQUID:L'), parameter('PH2', 'FCC_A1'), parameter('PRIMARY', 'PH2'),
+      parameter('NG2', '20'), parameter('CYCLE2', '1'), parameter('IWALL', '0'),
+      parameter('INUCL1', '0'), parameter('JNUCL1', '1'), parameter('KNUCL1', '2')],
+  });
+  expect(result.markdown).toContain(language === 'ko' ? 'PRIMARY 상' : 'Primary phase');
+  expect(result.markdown).toContain(language === 'ko' ? '결정방향 수' : 'Grain orientation counts');
+  expect(result.markdown).toContain(language === 'ko' ? '배향 반복 수' : 'Orientation repetitions');
+  expect(result.markdown).toContain(language === 'ko' ? '핵생성 위치 제약 \\(X\\)' : 'Nucleation position constraint \\(X\\)');
+  expect(result.markdown).toContain('INUCL1');
+  expect(result.markdown).toContain('JNUCL1');
+  expect(result.markdown).toContain('KNUCL1');
+  expect(result.markdown).not.toMatch(/\*\*결정립 수|\*\*Grain counts|핵생성 주기 수/);
+  expect(result.configuredParameterCount).toBe(9);
+});
