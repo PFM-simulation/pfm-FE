@@ -25,6 +25,14 @@ export function LabMeetingPage() {
   >(null);
   const canDelete = user?.role === 'admin';
   const locale = language === 'ko' ? 'ko-KR' : 'en-US';
+  const rootFolders = workspace.folders.filter((folder) => !folder.parentFolderId);
+  const childFolders = workspace.folders.filter((folder) => folder.parentFolderId === workspace.selectedFolder?.folderId);
+  const folderPath: LabMeetingFolder[] = [];
+  let ancestor = workspace.selectedFolder;
+  while (ancestor && folderPath.length < workspace.folders.length) {
+    folderPath.unshift(ancestor);
+    ancestor = workspace.folders.find((folder) => folder.folderId === ancestor?.parentFolderId) ?? null;
+  }
 
   const handleCreateFolder = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -65,7 +73,7 @@ export function LabMeetingPage() {
 
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
           <div className="flex min-h-14 flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 sm:px-5">
-            <Button type="button" variant="ghost" size="sm" onClick={() => workspace.selectFolder(null)}
+            <Button type="button" variant="ghost" size="sm" onClick={() => workspace.selectFolder(workspace.selectedFolder?.parentFolderId ?? null)}
               disabled={!workspace.selectedFolder} aria-label={t('labMeeting.backToFolders')}>
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             </Button>
@@ -74,14 +82,17 @@ export function LabMeetingPage() {
               <Home className="h-4 w-4 text-blue-700" aria-hidden="true" />
               {t('labMeeting.allFolders')}
             </button>
-            {workspace.selectedFolder && (
-              <>
+            {folderPath.map((folder, index) => (
+              <span key={folder.folderId} className="flex min-w-0 items-center gap-2">
                 <span className="text-slate-400" aria-hidden="true">/</span>
-                <span className="min-w-0 truncate px-1 text-sm font-semibold" aria-current="page">
-                  {workspace.selectedFolder.name}
-                </span>
-              </>
-            )}
+                {index === folderPath.length - 1 ? (
+                  <span className="min-w-0 truncate px-1 text-sm font-semibold" aria-current="page">{folder.name}</span>
+                ) : (
+                  <button type="button" onClick={() => workspace.selectFolder(folder.folderId)}
+                    className="min-w-0 truncate rounded-md px-1 text-sm hover:bg-slate-100">{folder.name}</button>
+                )}
+              </span>
+            ))}
           </div>
 
           <div className="flex min-h-[32rem]">
@@ -91,9 +102,9 @@ export function LabMeetingPage() {
                 <Folder className="h-4 w-4" aria-hidden="true" /> {t('labMeeting.allFolders')}
               </button>
               <div className="mt-2 space-y-1">
-                {workspace.folders.map((folder) => (
+                {rootFolders.map((folder) => (
                   <button key={folder.folderId} type="button" onClick={() => workspace.selectFolder(folder.folderId)}
-                    className={`flex min-h-11 w-full items-center gap-2 rounded-md px-3 text-left text-sm ${workspace.selectedFolder?.folderId === folder.folderId ? 'bg-blue-100 font-semibold text-blue-900' : 'hover:bg-slate-100'}`}>
+                    className={`flex min-h-11 w-full items-center gap-2 rounded-md px-3 text-left text-sm ${folderPath[0]?.folderId === folder.folderId ? 'bg-blue-100 font-semibold text-blue-900' : 'hover:bg-slate-100'}`}>
                     <Folder className="h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
                     <span className="truncate">{folder.name}</span>
                   </button>
@@ -116,13 +127,13 @@ export function LabMeetingPage() {
                 <>
                   <div className="mb-5 flex items-center justify-between border-b border-slate-100 pb-4">
                     <h2 className="text-lg font-semibold">{t('labMeeting.allFolders')}</h2>
-                    <span className="text-sm text-slate-500">{workspace.folders.length}</span>
+                    <span className="text-sm text-slate-500">{rootFolders.length}</span>
                   </div>
-                  {workspace.loadingFolders ? <LoadingLabel label={t('common.loading')} /> : workspace.folders.length === 0 ? (
+                  {workspace.loadingFolders ? <LoadingLabel label={t('common.loading')} /> : rootFolders.length === 0 ? (
                     <EmptyLabel label={t('labMeeting.noFolders')} />
                   ) : (
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                      {workspace.folders.map((folder) => (
+                      {rootFolders.map((folder) => (
                         <div key={folder.folderId} className="flex min-w-0 items-center rounded-lg border border-slate-200 hover:border-blue-300 hover:bg-blue-50">
                           <button type="button" onClick={() => workspace.selectFolder(folder.folderId)}
                             className="flex min-h-20 min-w-0 flex-1 items-center gap-3 p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
@@ -168,6 +179,24 @@ export function LabMeetingPage() {
                       </Button>
                     </div>
                   </div>
+                  {childFolders.length > 0 && (
+                    <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      {childFolders.map((folder) => (
+                        <div key={folder.folderId} className="flex min-w-0 items-center rounded-lg border border-slate-200 hover:border-blue-300 hover:bg-blue-50">
+                          <button type="button" onClick={() => workspace.selectFolder(folder.folderId)}
+                            className="flex min-h-20 min-w-0 flex-1 items-center gap-3 p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                            <Folder className="h-10 w-10 shrink-0 fill-amber-300 text-amber-500" aria-hidden="true" />
+                            <span className="min-w-0 truncate font-semibold">{folder.name}</span>
+                          </button>
+                          {canDelete && <Button type="button" variant="ghost" size="icon" className="mr-2 shrink-0 text-red-700"
+                            disabled={workspace.pendingAction} aria-label={`${t('labMeeting.deleteFolder')}: ${folder.name}`}
+                            onClick={() => setDeleteTarget({ kind: 'folder', item: folder })}>
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          </Button>}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   {workspace.loadingFiles ? <LoadingLabel label={t('common.loading')} /> : workspace.files.length === 0 ? (
                     <EmptyLabel label={t('labMeeting.noFiles')} />
                   ) : (
@@ -201,7 +230,7 @@ export function LabMeetingPage() {
             </section>
           </div>
           <div className="border-t border-slate-200 bg-slate-50 px-5 py-2 text-xs text-slate-500">
-            {workspace.selectedFolder ? `${workspace.files.length} ${t('labMeeting.files')}` : `${workspace.folders.length} ${t('labMeeting.folders')}`}
+            {workspace.selectedFolder ? `${childFolders.length} ${t('labMeeting.folders')} · ${workspace.files.length} ${t('labMeeting.files')}` : `${rootFolders.length} ${t('labMeeting.folders')}`}
           </div>
         </div>
       </div>
