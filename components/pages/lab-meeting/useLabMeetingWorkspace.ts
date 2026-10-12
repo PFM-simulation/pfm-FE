@@ -157,7 +157,7 @@ export function useLabMeetingWorkspace() {
     setPendingAction(true);
     setError(null);
     try {
-      const folder = await createLabMeetingFolder(name);
+      const folder = await createLabMeetingFolder(name, selectedFolderId);
       setFolders((current) => [folder, ...current]);
       selectFolder(folder.folderId);
     } catch (cause) {
@@ -166,7 +166,7 @@ export function useLabMeetingWorkspace() {
     } finally {
       setPendingAction(false);
     }
-  }, [selectFolder]);
+  }, [selectFolder, selectedFolderId]);
 
   const uploadFile = useCallback(async (file: File) => {
     if (!selectedFolder) return;
@@ -188,7 +188,7 @@ export function useLabMeetingWorkspace() {
     setError(null);
     try {
       await deleteLabMeetingFolder(folder.folderId);
-      if (selectedFolderId === folder.folderId) selectFolder(null);
+      if (selectedFolderId === folder.folderId) selectFolder(folder.parentFolderId ?? null);
       setFolders((current) => current.filter((item) => item.folderId !== folder.folderId));
     } catch (cause) {
       setError(errorMessage(cause));

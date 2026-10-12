@@ -2,16 +2,16 @@
 
 ## Lab Meeting client adapter (2026-10-12)
 
-FE 소유 HTTP route는 추가하지 않는다. `lib/api/labMeetings.ts`가 `lib/apiClient.ts`와 same-origin `/api/v1/{path}` proxy를 통해 PFM API 서버의 폴더·파일 API를 소비한다. 백엔드 2.0.0의 폴더 ID 기반 계약을 기준으로 한다. `.codex/ref_docs/specification.md`는 사용자 관리의 이전 1.8 스냅샷이므로 새 폴더 계약의 구현 근거로 쓰지 않는다.
+FE 소유 HTTP route는 추가하지 않는다. `lib/api/labMeetings.ts`가 `lib/apiClient.ts`와 same-origin `/api/v1/{path}` proxy를 통해 PFM API 서버의 폴더·파일 API를 소비한다. 백엔드의 폴더 ID 기반 계약을 기준으로 한다. `.codex/ref_docs/specification.md`는 사용자 관리의 이전 1.8 스냅샷이므로 새 폴더 계약의 구현 근거로 쓰지 않는다.
 
-- `POST /api/v1/lab-meetings/folders`: JSON body `name` (string, 필수, trim 후 1~100자). 201 응답은 `folderId` (UUID string), `name` (string), `meetingDate` (date string 또는 null, 새 폴더는 null), `createdAt` (timezone 포함 datetime string)이다. 400 `INVALID_FOLDER_NAME`, 401 인증 실패, 403 이메일 미인증, 422 요청 형식 오류가 가능하다. 기존 클라이언트의 화요일 `meetingDate` 선택 입력도 서버에서 허용한다.
-- `GET /api/v1/lab-meetings/folders`: query `page` (integer, 선택, 기본 1), `size` (integer, 선택, 기본 20, 1~100). 200 응답 `items` (폴더 DTO 배열), `page`, `size`, `total` (integer) 모두 필수·null 불가다. FE는 `size=100`으로 전체 페이지를 읽어 빈 폴더도 표시한다.
+- `POST /api/v1/lab-meetings/folders`: JSON body `name` (string, 필수, trim 후 1~100자), `parentFolderId` (UUID string 또는 null, 선택). 선택한 부모 폴더 안에 하위 폴더를 만든다. 예: `Developer-Team / 10/13`. 201 응답은 `folderId` (UUID string), `parentFolderId` (UUID string 또는 null), `name` (string), `meetingDate` (date string 또는 null), `createdAt` (timezone 포함 datetime string)이다. 400 `INVALID_FOLDER_NAME` 또는 `INVALID_FOLDER_LOCATION`, 404 없는 부모, 401 인증 실패, 403 이메일 미인증, 422 요청 형식 오류가 가능하다. 기존 클라이언트의 화요일 `meetingDate` 선택 입력은 최상위 폴더에만 허용한다.
+- `GET /api/v1/lab-meetings/folders`: query `page` (integer, 선택, 기본 1), `size` (integer, 선택, 기본 20, 1~100). 200 응답 `items` (폴더 DTO 배열), `page`, `size`, `total` (integer) 모두 필수·null 불가다. FE는 `size=100`으로 전체 페이지를 읽어 `parentFolderId`에 따라 폴더를 분류하고 빈 폴더도 표시한다.
 - `GET /api/v1/lab-meetings/files`: query `folder_id` (UUID, 선택), `meeting_date` (기존 날짜 필터, 선택), `page` (integer), `size` (integer). `folder_id`와 `meeting_date`는 함께 보낼 수 없다. 200 응답 `items` (파일 DTO 배열), `page`, `size`, `total`. FE는 선택 폴더의 `folderId`로 필터링한다.
 - `POST /api/v1/lab-meetings/files`: multipart `folder_id` (선택 폴더 UUID, FE 필수), `file` (원본, 필수, 1 byte~10 MiB). 서버는 이전 `meeting_date` 입력도 허용하되 위치 정보는 정확히 하나만 받는다. 서버는 PDF/PPTX를 지원하지만 이 FE의 업로드 UI는 PDF만 선택한다. 201 파일 DTO를 반환한다. 400 잘못된 위치·파일, 404 없는 폴더, 413 크기 초과, 422 입력 오류, 503 미리보기 변환기 오류가 가능하다.
 - 파일 DTO 필드: `fileId`와 `folderId` (UUID string), `meetingDate` (date string 또는 null), `uploaderAccountId` (UUID string), `fileName` (string), `contentType` (PDF/PPTX MIME string), `sizeBytes` (integer), `createdAt` (datetime string), `downloadPath`와 `previewPath` (인증 필요 상대 경로 string). `meetingDate` 외 필드는 필수·null 불가다. FE는 반환 경로를 직접 따라가지 않고 `fileId`로 경로를 구성한다.
 - `GET /api/v1/lab-meetings/files/{fileId}/preview`: 200 `application/pdf` 바이너리. 원본 PDF 또는 서버가 PPTX에서 변환한 PDF다. `GET /api/v1/lab-meetings/files/{fileId}/content`: 200 원본 PDF/PPTX 바이너리와 attachment 파일명. 두 경로 모두 401·403·404가 가능하고 미리보기에는 503 `PREVIEW_UNAVAILABLE`가 추가된다. FE는 Bearer 헤더를 가진 `authFetch`로 Blob을 받은 후 미리보기 URL을 열고 닫을 때 폐기한다.
 - `DELETE /api/v1/lab-meetings/files/{fileId}`: `ADMIN`만 파일 원본과 미리보기를 영구 삭제한다. Path `fileId` (UUID string, 필수), Query·Body 없음. 204 본문 없음, 401 인증 실패, 403 `FORBIDDEN`, 404 `NOT_FOUND`. FE는 성공 후 선택 폴더의 파일 목록을 다시 조회한다.
-- `DELETE /api/v1/lab-meetings/folders/{folderId}`: `ADMIN`만 해당 폴더에 연결된 파일 전체와 폴더를 영구 삭제한다. Path `folderId` (UUID string, 필수), Query·Body 없음. 204 본문 없음, 401 인증 실패, 403 `FORBIDDEN` 또는 이메일 미인증, 404 `NOT_FOUND`. 서버는 파일과 폴더를 한 트랜잭션에서 지우며 실패 시 롤백한다. FE는 확인 대화상자에서 경고하고 성공 후 폴더 목록과 선택을 갱신한다.
+- `DELETE /api/v1/lab-meetings/folders/{folderId}`: `ADMIN`만 해당 폴더에 직접 연결된 파일 전체와 폴더를 영구 삭제한다. 하위 폴더가 있으면 409 `FOLDER_NOT_EMPTY`로 거절하며 하위 폴더를 먼저 삭제해야 한다. Path `folderId` (UUID string, 필수), Query·Body 없음. 204 본문 없음, 401 인증 실패, 403 `FORBIDDEN` 또는 이메일 미인증, 404 `NOT_FOUND`. 서버는 파일과 폴더를 한 트랜잭션에서 지우며 실패 시 롤백한다. FE는 확인 대화상자에서 경고하고 성공 후 폴더 목록과 선택을 갱신한다.
 
 모든 경로는 이메일 인증을 마친 활성 PFM 계정이 필요하다. 토큰 갱신·timeout·공통 오류는 `lib/apiClient.ts`가 처리한다. 빈 폴더와 기존 파일 날짜의 기본 폴더는 API 서버가 저장한다. 새 폴더와 파일에는 날짜 입력이 없다.
 
