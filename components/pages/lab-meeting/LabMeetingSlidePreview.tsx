@@ -1,9 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
-import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 
 type StageSize = { width: number; height: number };
@@ -13,6 +12,7 @@ export function LabMeetingSlidePreview({ pdfUrl }: { pdfUrl: string }) {
   const { t } = useLanguage();
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const [stageSize, setStageSize] = useState<StageSize>({ width: 0, height: 0 });
   const [pdfDocument, setPdfDocument] = useState<PDFDocumentProxy | null>(null);
   const [pageNumber, setPageNumber] = useState(1);
@@ -130,10 +130,10 @@ export function LabMeetingSlidePreview({ pdfUrl }: { pdfUrl: string }) {
     if (!pdfDocument) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
-      if (event.key === 'ArrowRight' || event.key === 'PageDown') {
+      if (event.key === 'ArrowRight' || event.key === 'ArrowDown' || event.key === 'PageDown') {
         event.preventDefault();
         setPageNumber((current) => Math.min(pdfDocument.numPages, current + 1));
-      } else if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
+      } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp' || event.key === 'PageUp') {
         event.preventDefault();
         setPageNumber((current) => Math.max(1, current - 1));
       } else if (event.key === 'Home') {
@@ -149,8 +149,26 @@ export function LabMeetingSlidePreview({ pdfUrl }: { pdfUrl: string }) {
   }, [pdfDocument]);
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-slate-900 text-white">
-      <div ref={stageRef} className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
+    <div className="flex min-h-0 min-w-0 flex-1 bg-slate-900 text-white">
+      <div ref={stageRef} data-testid="lab-meeting-slide-stage" className="relative min-h-0 min-w-0 flex-1 overflow-hidden"
+        onTouchStart={(event) => {
+          const touch = event.touches.length === 1 ? event.touches[0] : null;
+          touchStartRef.current = touch ? { x: touch.clientX, y: touch.clientY } : null;
+        }}
+        onTouchEnd={(event) => {
+          const start = touchStartRef.current;
+          const touch = event.touches.length === 0 && event.changedTouches.length === 1
+            ? event.changedTouches[0] : null;
+          touchStartRef.current = null;
+          if (!start || !touch || !pdfDocument) return;
+          const horizontalDistance = touch.clientX - start.x;
+          const verticalDistance = touch.clientY - start.y;
+          if (Math.abs(horizontalDistance) < 60 || Math.abs(horizontalDistance) <= Math.abs(verticalDistance)) return;
+          setPageNumber((current) => horizontalDistance < 0
+            ? Math.min(pdfDocument.numPages, current + 1)
+            : Math.max(1, current - 1));
+        }}
+        onTouchCancel={() => { touchStartRef.current = null; }}>
         <div ref={canvasHostRef} className="absolute inset-0 flex items-center justify-center" />
         {(loadingDocument || renderingPage) && !error && (
           <div className="absolute inset-0 flex items-center justify-center bg-slate-900/50 text-sm" role="status">
@@ -160,19 +178,7 @@ export function LabMeetingSlidePreview({ pdfUrl }: { pdfUrl: string }) {
         )}
         {error && <div role="alert" className="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-red-200">{error}</div>}
       </div>
-      <div className="flex min-h-14 shrink-0 items-center justify-center gap-4 border-t border-white/10 bg-slate-950 px-3 pb-[env(safe-area-inset-bottom)] text-sm">
-        <Button type="button" variant="ghost" size="icon" className="h-11 w-11 text-white hover:bg-white/15 hover:text-white"
-          disabled={!pdfDocument || pageNumber <= 1} aria-label={t('labMeeting.previousPage')}
-          onClick={() => setPageNumber((current) => Math.max(1, current - 1))}>
-          <ChevronLeft className="h-6 w-6" aria-hidden="true" />
-        </Button>
-        <span aria-live="polite" className="min-w-16 text-center tabular-nums">{pdfDocument ? `${pageNumber} / ${pdfDocument.numPages}` : '— / —'}</span>
-        <Button type="button" variant="ghost" size="icon" className="h-11 w-11 text-white hover:bg-white/15 hover:text-white"
-          disabled={!pdfDocument || pageNumber >= pdfDocument.numPages} aria-label={t('labMeeting.nextPage')}
-          onClick={() => setPageNumber((current) => Math.min(pdfDocument.numPages, current + 1))}>
-          <ChevronRight className="h-6 w-6" aria-hidden="true" />
-        </Button>
-      </div>
+      <span className="sr-only" role="status">{pageNumber} / {pdfDocument?.numPages ?? 0}</span>
     </div>
   );
 }
