@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { TextCopyButton } from '@/components/common/TextCopyButton';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { useAnchoredPanelPosition } from '@/hooks/useAnchoredPanelPosition';
 import type { JobVisualizationPreview as JobVisualizationPreviewDto } from '@/lib/api/visualizationPreview';
@@ -41,6 +42,7 @@ function InputParameterPreviewContent({
   isLoading: boolean;
 }): ReactElement {
   const { t } = useOptionalLanguage();
+  const parameterText = preview?.parameters.map(parameter => `${parameter.inputName} = ${parameter.value}`).join('\n') ?? null;
 
   return <section className="min-w-0 border-l border-[var(--pfm-border,#d9e2ec)]"
     aria-label={t('simulation2.jobHover.inputParameters')}>
@@ -48,11 +50,21 @@ function InputParameterPreviewContent({
       <h4 className="shrink-0 text-[11px] font-semibold text-[var(--pfm-text-muted,#64748b)]">
         {t('simulation2.jobHover.inputParameters')}
       </h4>
-      {preview && (
-        <span className="min-w-0 break-all text-right font-mono text-[10px] text-[var(--pfm-text-muted,#64748b)]">
-          {preview.inputTemplate}
-        </span>
-      )}
+      <div className="flex min-w-0 items-center gap-2">
+        {preview && (
+          <span className="min-w-0 truncate text-right font-mono text-[10px] text-[var(--pfm-text-muted,#64748b)]"
+            title={preview.inputTemplate}>
+            {preview.inputTemplate}
+          </span>
+        )}
+        <TextCopyButton
+          content={parameterText}
+          idleLabel={t('simulation2.jobHover.copyParameters')}
+          copiedLabel={t('simulation2.jobHover.copyParametersSuccess')}
+          failedLabel={t('simulation2.jobHover.copyParametersFailed')}
+          showLabel
+        />
+      </div>
     </div>
     <p className="mx-3 mb-2 rounded bg-[var(--pfm-surface-inset,#eef3f8)] px-2 py-1 text-[10px] text-[var(--pfm-text-muted,#64748b)]">
       {t('simulation2.jobHover.parameterSource')}
@@ -121,6 +133,7 @@ export function JobVisualizationPreview({ job, simulationId, children }: { job: 
   const anchor = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [open, setOpen] = useState(false);
   const [host, setHost] = useState<Element | null>(null);
   const visible = open && isMobile === false;
@@ -128,11 +141,29 @@ export function JobVisualizationPreview({ job, simulationId, children }: { job: 
 
   const close = (): void => {
     if (timer.current !== null) clearTimeout(timer.current);
+    if (closeTimer.current !== null) clearTimeout(closeTimer.current);
     timer.current = null;
+    closeTimer.current = null;
     setOpen(false);
+  };
+  const cancelClose = (): void => {
+    if (closeTimer.current !== null) clearTimeout(closeTimer.current);
+    closeTimer.current = null;
+  };
+  const scheduleClose = (): void => {
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = null;
+    if (!open) return;
+    cancelClose();
+    closeTimer.current = setTimeout(() => {
+      closeTimer.current = null;
+      setOpen(false);
+    }, 250);
   };
   const show = (): void => {
     if (isMobile !== false || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    cancelClose();
+    if (open) return;
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       timer.current = null;
@@ -145,18 +176,23 @@ export function JobVisualizationPreview({ job, simulationId, children }: { job: 
     document.addEventListener('fullscreenchange', close);
     return () => {
       if (timer.current !== null) clearTimeout(timer.current);
+      if (closeTimer.current !== null) clearTimeout(closeTimer.current);
       unsubscribe();
       document.removeEventListener('fullscreenchange', close);
     };
   }, []);
 
-  return <div ref={anchor} className="min-w-0" onMouseEnter={show} onMouseLeave={close}
-    onFocus={show} onBlur={close} onClickCapture={close}
+  return <div ref={anchor} className="min-w-0"
+    onMouseEnter={show} onMouseLeave={scheduleClose}
+    onFocus={show} onBlur={scheduleClose}
+    onClickCapture={event => { if (!panel.current?.contains(event.target as Node)) close(); }}
     onKeyDown={event => { if (event.key === 'Escape') close(); }}>
     {children}
-    {visible && host && createPortal(<section ref={panel} role="tooltip" aria-label={`${job.title} ${t('simulation2.jobHover.previewLabel')}`}
+    {visible && host && createPortal(<section ref={panel} role="dialog" aria-label={`${job.title} ${t('simulation2.jobHover.previewLabel')}`}
       data-job-hover-preview="true"
-      className="pointer-events-none fixed z-[90] w-[60rem] max-w-[calc(100vw-1rem)] overflow-auto rounded-lg border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#132238)] shadow-xl"
+      className="pointer-events-auto fixed z-[90] w-[60rem] max-w-[calc(100vw-1rem)] select-text overflow-auto rounded-lg border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#132238)] shadow-xl"
+      onMouseEnter={cancelClose} onMouseLeave={scheduleClose}
+      onFocus={cancelClose} onBlur={scheduleClose}
       style={position}>
       <h3 className="truncate border-b px-3 py-2 text-sm font-semibold">{job.title}</h3>
       <JobHoverPreviewContent key={`preview:${simulationId}:${job.id}`} simulationId={simulationId} jobId={job.id} />
