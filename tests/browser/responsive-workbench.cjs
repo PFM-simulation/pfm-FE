@@ -258,6 +258,7 @@ const assert = require('node:assert/strict');
       });
       await check('job-hover', async () => {
         if (width < 1024) return;
+        await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(base).origin });
         const requests = [];
         const previewImageDataUrl = `data:image/png;base64,${readFileSync('public/images/bga8.png').toString('base64')}`;
         await page.route('**/api/v1/**', route => {
@@ -299,7 +300,7 @@ const assert = require('node:assert/strict');
         assert.equal(requests.filter(path => path.endsWith('/input-payload')).length, 1, 'hover reads actual structured Job parameters');
         assert.equal(requests.filter(path => path.endsWith('/input')).length, 0, 'hover does not substitute the raw solver input endpoint');
         const visualizationBounds = await popup.getByLabel('마지막으로 확인한 시각화').boundingBox();
-        const parameterBounds = await popup.getByLabel('Job 입력 파라미터').boundingBox();
+        const parameterBounds = await popup.getByRole('region', { name: 'Job 입력 파라미터' }).boundingBox();
         assert.ok(parameterBounds.x >= visualizationBounds.x + visualizationBounds.width - 1,
           'input parameters render to the right of the visualization');
         const bounds = await popup.boundingBox();
@@ -307,6 +308,13 @@ const assert = require('node:assert/strict');
           'hover popup fits the desktop viewport');
         assert.ok(await popup.evaluate(element => element.scrollWidth <= element.clientWidth + 1), 'hover popup has no horizontal overflow');
         assert.ok(await popup.evaluate(element => element.scrollHeight <= element.clientHeight + 1), 'full hover content is visible without clipping');
+        const copyParameters = popup.getByRole('button', { name: '입력 파라미터 복사' });
+        await copyParameters.hover();
+        await page.waitForTimeout(300);
+        assert.ok(await popup.isVisible(), 'popup stays open while hovering over input parameters');
+        await copyParameters.click();
+        assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'COOLRATE = -20.0D0');
+        assert.ok(await popup.isVisible(), 'copying does not close the popup');
         await capture('job-hover');
         await page.mouse.move(width - 5, height - 5);
         await popup.waitFor({ state: 'hidden' });
