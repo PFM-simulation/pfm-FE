@@ -15,19 +15,19 @@ import type { JobNode } from './types';
 function VisualizationPreviewContent({ frame, message }: { frame: JobVisualizationPreviewDto | null; message: string | null }): ReactElement {
   const { t } = useOptionalLanguage();
 
-  return <section className="flex min-h-0 flex-col"
+  return <section className="flex min-h-0 min-w-0 flex-col"
     aria-label={t('simulation2.jobHover.lastVisualization')}>
-    <h4 className="px-3 pt-2 text-[11px] font-semibold text-[var(--pfm-text-muted,#64748b)]">
+    <h4 className="shrink-0 px-3 pt-2 text-[11px] font-semibold text-[var(--pfm-text-muted,#64748b)]">
       {t('simulation2.jobHover.lastVisualization')}
     </h4>
-    <p className="px-3 pb-2 text-xs" role="status">
+    <p className="shrink-0 px-3 pb-2 text-xs" role="status">
       {message ?? (frame ? `${frame.fieldName} · timestep ${frame.timestep}` : t('simulation2.jobHover.loading'))}
     </p>
-    <div className="relative min-h-64 flex-1 pointer-events-none">
+    <div className="relative min-h-0 flex-1 pointer-events-none">
       {/* A bounded authenticated PNG data URL needs no image optimizer or Lab request. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {frame && <img src={frame.imageDataUrl} alt={`${frame.fieldName} · timestep ${frame.timestep} 마지막으로 본 시각화`}
-        className="h-full w-full object-contain" />}
+        className="absolute inset-0 h-full w-full object-contain" />}
     </div>
   </section>;
 }
@@ -44,9 +44,9 @@ function InputParameterPreviewContent({
   const { t } = useOptionalLanguage();
   const parameterText = preview?.parameters.map(parameter => `${parameter.inputName} = ${parameter.value}`).join('\n') ?? null;
 
-  return <section className="min-w-0 border-l border-[var(--pfm-border,#d9e2ec)]"
+  return <section className="flex min-h-0 min-w-0 flex-col overflow-hidden border-l border-[var(--pfm-border,#d9e2ec)]"
     aria-label={t('simulation2.jobHover.inputParameters')}>
-    <div className="flex min-w-0 items-center justify-between gap-2 px-3 py-2">
+    <div className="flex min-w-0 shrink-0 items-center justify-between gap-2 px-3 py-2">
       <h4 className="shrink-0 text-[11px] font-semibold text-[var(--pfm-text-muted,#64748b)]">
         {t('simulation2.jobHover.inputParameters')}
       </h4>
@@ -66,53 +66,55 @@ function InputParameterPreviewContent({
         />
       </div>
     </div>
-    <p className="mx-3 mb-2 rounded bg-[var(--pfm-surface-inset,#eef3f8)] px-2 py-1 text-[10px] text-[var(--pfm-text-muted,#64748b)]">
+    <p className="mx-3 mb-2 shrink-0 rounded bg-[var(--pfm-surface-inset,#eef3f8)] px-2 py-1 text-[10px] text-[var(--pfm-text-muted,#64748b)]">
       {t('simulation2.jobHover.parameterSource')}
     </p>
-    {isLoading ? (
-      <p className="px-3 pb-3 text-xs" role="status">{t('simulation2.jobHover.parameterLoading')}</p>
-    ) : message ? (
-      <p className="px-3 pb-3 text-xs text-[var(--pfm-status-danger,#b23b47)]" role="alert">{message}</p>
-    ) : preview ? (
-      <div aria-label={t('simulation2.jobHover.inputParametersContent')}
-        className="px-3 pb-3 text-[11px] leading-4 text-[var(--pfm-text,#132238)] [overflow-wrap:anywhere]">
-        <dl className="mb-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 rounded border border-[var(--pfm-border,#d9e2ec)] p-2">
-          <dt className="font-semibold">{t('simulation2.jobHover.alloyType')}</dt>
-          <dd className="min-w-0 break-all font-mono">{preview.alloyType}</dd>
-          <dt className="font-semibold">{t('simulation2.jobHover.tdbFile')}</dt>
-          <dd className="min-w-0 break-all font-mono">{preview.tdbFile}</dd>
-          <dt className="font-semibold">{t('simulation2.jobHover.dictionaryVersion')}</dt>
-          <dd className="min-w-0 break-all font-mono text-[10px]">{preview.dictionaryVersion}</dd>
-        </dl>
-        <h5 className="mb-1 font-semibold">
-          {t('simulation2.jobHover.parameterValues')} · {preview.parameters.length}/{preview.parameterCount}
-        </h5>
-        {preview.parameters.length === 0 ? (
-          <p role="status">{t('simulation2.jobHover.parameterEmpty')}</p>
-        ) : (
-          <dl className="columns-2 gap-5">
-            {preview.parameters.map(parameter => (
-              <div key={parameter.inputName} className="mb-1 break-inside-avoid-column rounded bg-[var(--pfm-surface-inset,#eef3f8)] px-2 py-1">
-                <dt className="font-semibold">
-                  {parameter.parameterLabel ?? parameter.inputName}
-                  {parameter.parameterLabel && (
-                    <span className="ml-1 font-mono text-[10px] text-[var(--pfm-text-muted,#64748b)]">
-                      {parameter.inputName}
-                    </span>
-                  )}
-                </dt>
-                <dd className="break-all font-mono">{parameter.value}</dd>
-              </div>
-            ))}
+    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-job-parameter-scroll="true">
+      {isLoading ? (
+        <p className="px-3 pb-3 text-xs" role="status">{t('simulation2.jobHover.parameterLoading')}</p>
+      ) : message ? (
+        <p className="px-3 pb-3 text-xs text-[var(--pfm-status-danger,#b23b47)]" role="alert">{message}</p>
+      ) : preview ? (
+        <div aria-label={t('simulation2.jobHover.inputParametersContent')}
+          className="px-3 pb-3 text-[11px] leading-4 text-[var(--pfm-text,#132238)] [overflow-wrap:anywhere]">
+          <dl className="mb-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 rounded border border-[var(--pfm-border,#d9e2ec)] p-2">
+            <dt className="font-semibold">{t('simulation2.jobHover.alloyType')}</dt>
+            <dd className="min-w-0 break-all font-mono">{preview.alloyType}</dd>
+            <dt className="font-semibold">{t('simulation2.jobHover.tdbFile')}</dt>
+            <dd className="min-w-0 break-all font-mono">{preview.tdbFile}</dd>
+            <dt className="font-semibold">{t('simulation2.jobHover.dictionaryVersion')}</dt>
+            <dd className="min-w-0 break-all font-mono text-[10px]">{preview.dictionaryVersion}</dd>
           </dl>
-        )}
-        {preview.unmappedInputNames.length > 0 && (
-          <p className="mt-2 text-[var(--pfm-status-warning,#a15c07)]">
-            {t('simulation2.jobHover.unmappedInputNames')}: {preview.unmappedInputNames.join(', ')}
-          </p>
-        )}
-      </div>
-    ) : null}
+          <h5 className="mb-1 font-semibold">
+            {t('simulation2.jobHover.parameterValues')} · {preview.parameters.length}/{preview.parameterCount}
+          </h5>
+          {preview.parameters.length === 0 ? (
+            <p role="status">{t('simulation2.jobHover.parameterEmpty')}</p>
+          ) : (
+            <dl className="columns-2 gap-5">
+              {preview.parameters.map(parameter => (
+                <div key={parameter.inputName} className="mb-1 break-inside-avoid-column rounded bg-[var(--pfm-surface-inset,#eef3f8)] px-2 py-1">
+                  <dt className="font-semibold">
+                    {parameter.parameterLabel ?? parameter.inputName}
+                    {parameter.parameterLabel && (
+                      <span className="ml-1 font-mono text-[10px] text-[var(--pfm-text-muted,#64748b)]">
+                        {parameter.inputName}
+                      </span>
+                    )}
+                  </dt>
+                  <dd className="break-all font-mono">{parameter.value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {preview.unmappedInputNames.length > 0 && (
+            <p className="mt-2 text-[var(--pfm-status-warning,#a15c07)]">
+              {t('simulation2.jobHover.unmappedInputNames')}: {preview.unmappedInputNames.join(', ')}
+            </p>
+          )}
+        </div>
+      ) : null}
+    </div>
   </section>;
 }
 
@@ -120,7 +122,7 @@ function JobHoverPreviewContent({ simulationId, jobId }: { simulationId: string;
   const { frame, message } = useJobVisualizationPreview(simulationId, jobId);
   const parameterPreview = useJobParameterPreview(simulationId, jobId);
 
-  return <div className="grid min-w-0 grid-cols-[minmax(18rem,5fr)_minmax(0,7fr)] items-stretch">
+  return <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-stretch">
     <VisualizationPreviewContent frame={frame} message={message} />
     <InputParameterPreviewContent {...parameterPreview} />
   </div>;
@@ -190,11 +192,11 @@ export function JobVisualizationPreview({ job, simulationId, children }: { job: 
     {children}
     {visible && host && createPortal(<section ref={panel} role="dialog" aria-label={`${job.title} ${t('simulation2.jobHover.previewLabel')}`}
       data-job-hover-preview="true"
-      className="pointer-events-auto fixed z-[90] w-[60rem] max-w-[calc(100vw-1rem)] select-text overflow-auto rounded-lg border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#132238)] shadow-xl"
+      className="pointer-events-auto fixed z-[90] flex h-[40rem] w-[60rem] max-w-[calc(100vw-1rem)] flex-col select-text overflow-hidden rounded-lg border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#132238)] shadow-xl"
       onMouseEnter={cancelClose} onMouseLeave={scheduleClose}
       onFocus={cancelClose} onBlur={scheduleClose}
       style={position}>
-      <h3 className="truncate border-b px-3 py-2 text-sm font-semibold">{job.title}</h3>
+      <h3 className="shrink-0 truncate border-b px-3 py-2 text-sm font-semibold">{job.title}</h3>
       <JobHoverPreviewContent key={`preview:${simulationId}:${job.id}`} simulationId={simulationId} jobId={job.id} />
     </section>, host)}
   </div>;
