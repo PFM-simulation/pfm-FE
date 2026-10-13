@@ -140,6 +140,19 @@ export function getVtkGridViewAxes(viewPlane: VtkGridViewPlane): VtkGridViewAxes
   return VIEW_PLANE_AXES[viewPlane];
 }
 
+/** Keeps each plane's positive horizontal and vertical grid axes right and up on screen. */
+export function getVtkGridCameraPosition(
+  center: [number, number, number],
+  distance: number,
+  viewPlane: VtkGridViewPlane,
+): [number, number, number] {
+  const cameraPosition: [number, number, number] = [...center];
+  const { normalAxis } = getVtkGridViewAxes(viewPlane);
+  // Looking from +Y at an XZ grid puts +X on the left in vtk.js's camera basis.
+  cameraPosition[normalAxis] += distance * (viewPlane === 'xz' ? -1 : 1);
+  return cameraPosition;
+}
+
 /**
  * Describes the stable XZ ground plane shown before timestep data is available.
  * Its square display geometry is intentionally independent from simulation

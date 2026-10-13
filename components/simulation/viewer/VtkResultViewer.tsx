@@ -174,6 +174,7 @@ import {
 } from './vtkMobileGestureController';
 import {
   buildVtkGroundPlaneDefinition,
+  getVtkGridCameraPosition,
   getVtkGridViewAxes,
   resolveVtkGridViewPlane,
   type VtkGridConfiguration,
@@ -1203,11 +1204,10 @@ function setCameraToViewPlane(
     Math.max(bounds[3] - bounds[2], 1),
     Math.max(bounds[5] - bounds[4], 1),
   ];
-  const { normalAxis, verticalAxis } = getVtkGridViewAxes(viewPlane);
+  const { verticalAxis } = getVtkGridViewAxes(viewPlane);
   const cameraDistance = Math.max(...spans) * 2;
-  const cameraPosition: [number, number, number] = [...center];
+  const cameraPosition = getVtkGridCameraPosition(center, cameraDistance, viewPlane);
   const viewUp: [number, number, number] = [0, 0, 0];
-  cameraPosition[normalAxis] += cameraDistance;
   viewUp[verticalAxis] = 1;
 
   camera.setFocalPoint(...center);
@@ -1308,10 +1308,8 @@ function constrainCameraToViewPlaneAxis(
   const cameraDistance = Number.isFinite(distance) && distance > Number.EPSILON
     ? distance
     : fallbackDistance;
-  const { normalAxis } = getVtkGridViewAxes(viewPlane);
   const viewUp = normalizeViewUpForPlane(camera.getViewUp(), viewPlane);
-  const cameraPosition: [number, number, number] = [...focalPoint];
-  cameraPosition[normalAxis] += cameraDistance;
+  const cameraPosition = getVtkGridCameraPosition(focalPoint, cameraDistance, viewPlane);
 
   camera.setFocalPoint(focalPoint[0], focalPoint[1], focalPoint[2]);
   camera.setPosition(...cameraPosition);
