@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { LabMeetingPage } from '@/components/pages/lab-meeting/LabMeetingPage';
 
 const state = vi.hoisted(() => {
@@ -11,7 +11,7 @@ const state = vi.hoisted(() => {
     role: 'admin', folder, file,
     workspace: {
       folders: [folder], files: [file], selectedFolder: null as typeof folder | null,
-      selectedFile: null, previewUrl: null, previewError: null,
+      selectedFile: null as typeof file | null, previewUrl: null, previewError: null,
       loadingFolders: false, loadingFiles: false, loadingPreview: false, pendingAction: false, error: null,
       selectFolder: vi.fn(), selectFile: vi.fn(), createFolder: vi.fn(), uploadFile: vi.fn(),
       downloadFile: vi.fn(), refreshFolders: vi.fn(), refreshFiles: vi.fn(),
@@ -40,13 +40,17 @@ vi.mock('@/components/pages/lab-meeting/useLabMeetingWorkspace', () => ({
 beforeEach(() => {
   state.role = 'admin';
   state.workspace.selectedFolder = null;
+  state.workspace.selectedFile = null;
   state.workspace.folders = [state.folder];
   state.workspace.deleteFolder.mockClear();
   state.workspace.deleteFile.mockClear();
   state.workspace.createFolder.mockReset().mockResolvedValue(undefined);
 });
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe('Lab Meeting deletion', () => {
   it('asks an administrator before deleting a folder and its files', async () => {
@@ -94,5 +98,19 @@ describe('Lab Meeting deletion', () => {
     render(<LabMeetingPage />);
     expect(screen.queryByRole('button', { name: 'Delete folder' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Delete file' })).toBeNull();
+  });
+
+  it('automatically hides the presentation header and shows it again on pointer movement', () => {
+    vi.useFakeTimers();
+    state.workspace.selectedFile = state.file;
+    render(<LabMeetingPage />);
+    const header = document.querySelector('[data-lab-preview-header]');
+    expect(header?.className).toContain('translate-y-0');
+
+    act(() => { vi.advanceTimersByTime(2600); });
+    expect(header?.className).toContain('-translate-y-full');
+
+    fireEvent.pointerMove(screen.getByRole('dialog'), { pointerType: 'mouse' });
+    expect(header?.className).toContain('translate-y-0');
   });
 });

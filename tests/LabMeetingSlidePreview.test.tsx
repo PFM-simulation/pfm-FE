@@ -42,7 +42,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('fills the presentation stage with one PDF page and advances pages without scrolling', async () => {
+it('fills the presentation stage with one PDF page and advances with direction keys and mobile swipes', async () => {
   const { container } = render(<LabMeetingSlidePreview pdfUrl="blob:meeting-preview" />);
 
   await waitFor(() => expect(container.querySelector('canvas')).not.toBeNull());
@@ -50,13 +50,18 @@ it('fills the presentation stage with one PDF page and advances pages without sc
   expect(container.querySelector('canvas')?.style.width).toBe('1200px');
   expect(container.querySelector('canvas')?.style.height).toBe('675px');
   expect(screen.getByText('1 / 3')).toBeTruthy();
+  expect(screen.queryByRole('button')).toBeNull();
 
-  fireEvent.click(screen.getByRole('button', { name: 'labMeeting.nextPage' }));
-  await waitFor(() => expect(screen.getByText('2 / 3')).toBeTruthy());
+  fireEvent.keyDown(window, { key: 'ArrowRight' });
   await waitFor(() => expect(pdf.getPage).toHaveBeenCalledWith(2));
   expect(container.querySelectorAll('canvas')).toHaveLength(1);
 
-  fireEvent.keyDown(window, { key: 'ArrowRight' });
-  await waitFor(() => expect(screen.getByText('3 / 3')).toBeTruthy());
-  expect(screen.getByRole('button', { name: 'labMeeting.nextPage' }).hasAttribute('disabled')).toBe(true);
+  fireEvent.keyDown(window, { key: 'ArrowDown' });
+  await waitFor(() => expect(pdf.getPage).toHaveBeenCalledWith(3));
+
+  const stage = screen.getByTestId('lab-meeting-slide-stage');
+  fireEvent.touchStart(stage, { touches: [{ clientX: 250, clientY: 300 }] });
+  fireEvent.touchEnd(stage, { touches: [], changedTouches: [{ clientX: 350, clientY: 305 }] });
+  await waitFor(() => expect(screen.getByText('2 / 3')).toBeTruthy());
+  expect(container.querySelectorAll('canvas')).toHaveLength(1);
 });
