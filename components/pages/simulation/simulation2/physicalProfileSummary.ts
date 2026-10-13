@@ -37,8 +37,10 @@ export function summarizePhysicalConditions(parameters: readonly ProfileConditio
   row(phases, ['고려하는 상', 'Phases considered'], phaseKeys.length ? `(${phaseKeys.length}) ${phaseKeys.map(name => read(name)).join(', ')}` : undefined);
   const matrix = read('MATRIX');
   row(phases, ['초기 모상', 'Initial matrix phase'], matrix ? values.get(matrix) ?? matrix : undefined);
-  phaseRows(phases, /^NG\d+$/, ['결정립 수', 'Grain counts']);
-  phaseRows(phases, /^CYCLE\d*$/, ['핵생성 주기 수', 'Nucleation cycle counts']);
+  const primary = read('PRIMARY');
+  row(phases, ['PRIMARY 상', 'Primary phase'], primary ? values.get(primary) ?? primary : undefined);
+  phaseRows(phases, /^NG\d+$/, ['결정방향 수', 'Grain orientation counts']);
+  phaseRows(phases, /^CYCLE\d*$/, ['배향 반복 수', 'Orientation repetitions']);
 
   const domain = section(['시뮬레이션 영역', 'Simulation Domain']);
   const grid = ['I', 'J', 'K'].map(axis => read(`${axis}MORI`) ?? read(`${axis}M`));
@@ -67,6 +69,14 @@ export function summarizePhysicalConditions(parameters: readonly ProfileConditio
   phaseRows(nucleation, /^NUCL_BAN_RADIUS(?:_PH\d+)?$/, ['핵 사이 최소 간격 (격자 단위)', 'Minimum nucleus spacing (grid units)']);
   phaseRows(nucleation, /^NPERIOD(?:_PH\d+)?$/, ['핵생성 확인 간격 (스텝)', 'Nucleation check interval (steps)']);
   phaseRows(nucleation, /^CRITDF(?:_PH\d+)?$/, ['핵생성 임계 구동력', 'Critical driving force for nucleation']);
+  // Display the stored constraints; their activation/index convention belongs
+  // to the solver contract and is not inferred from the numeric value here.
+  for (const [index, axis] of ['X', 'Y', 'Z'].entries()) {
+    field(nucleation, [`핵생성 위치 제약 (${axis})`, `Nucleation position constraint (${axis})`], `${['I', 'J', 'K'][index]}WALL`);
+  }
+  for (const name of family(/^[IJK]NUCL\d+$/)) {
+    field(nucleation, [`핵생성 위치 입력 (${name})`, `Nucleation position input (${name})`], name);
+  }
 
   const diffusion = section(['확산', 'Diffusion']);
   field(diffusion, ['대각 확산계수 옵션', 'Diagonal diffusivity option'], 'IDIAG');

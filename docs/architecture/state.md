@@ -497,6 +497,10 @@ Direct VTK viewer는 server visualization ID, session, readiness 또는 export J
 renderer 요청은 Job, staging directory 또는 server file lifecycle을 만들지 않는다.
 AI chat 응답이 canonical draft를 갱신한 경우 `Simulation2Page`의 transient preview
 refresh key를 증가시켜 최신 Simulation 상세 반영과 함께 renderer를 다시 호출한다.
+Simulation WebSocket이 chat 완료보다 먼저 도착해 workflow snapshot이 이미 갱신되었어도,
+완료 시점에는 editor에 마지막으로 반영한 canonical 값과도 비교한다. 실제 저장값이 바뀌면
+이전 편집 draft를 정리하고 최신 값을 표시하며, 조회 전용 채팅과 runtime 이름/label 보강만으로는
+미저장 편집을 지우지 않는다. 검증 범위는 [LLM 파라미터 표시](llm-parameter-reconciliation.md)를 따른다.
 `InputFilePreviewDialog`의 open 여부는 browser storage나 workflow state에 저장하지 않는
 local UI state다. Dialog는 Profile과 동일한 `inputFileContent`를 읽으며 별도 preview
 요청을 만들지 않고, 편집·재렌더링으로 원문이 `null`이 되면 open 상태도 즉시 닫는다.
@@ -526,6 +530,7 @@ NG/CYCLE의 표시 행 수는 `NPHAT`에서 파생하므로 별도로
 저장하지 않는다. 상 감소로 숨긴 행도 canonical 값은 유지하고 상 증가 시 다시 표시한다.
 
 - simulation ID별 `EditableSimulationParameters`
+- 선택적 `appliedChatMessageId`는 편집 시작 시 관측한 마지막 성공 적용 assistant ID다. `null`은 적용 이력이 없는 것을 확인한 상태, 누락은 이전 버전/알 수 없는 baseline이다. 같은 ID로 재접속하면 후속 수동 편집을 유지하고, 새 성공 영수증이면 offline 동안 남은 편집 draft를 정리한다. 이전 marker 없는 draft는 임의로 삭제하지 않는다. 기존 version 7/owner/sessionStorage 경계를 유지한다.
 - 새 manual simulation key: `__new-manual-simulation__`
 - TTL: 12시간
 - temporary key의 draft를 생성된 simulation ID로 이동 가능

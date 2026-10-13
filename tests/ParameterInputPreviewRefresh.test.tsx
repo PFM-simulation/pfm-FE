@@ -4,41 +4,19 @@ import {
   applyAcceptedActualInputNames,
   buildSimulationInputPreviewBody,
   getEditableCanonicalSimulationParameters,
+  hasUnappliedCanonicalParameterValues,
 } from '@/components/pages/simulation/simulation2/simulationParameterMappers';
 import type { EditableSimulationParameters } from '@/components/pages/simulation/simulation2/workflowTypes';
 
+import { parameterSnapshot } from './fixtures/parameterContract';
+
 function createParams(value: string, actualInputName: string | null): EditableSimulationParameters {
-  return {
-    alloyType: 'aluminum',
-    inputTemplate: 'aluminum-default',
-    inputTemplateVersion: 'template-v1',
-    parameterDictionaryVersion: 'dictionary-v1',
-    parameters: [{
-      inputName: 'COOLRATE',
-      actualInputName,
-      parameterLabel: 'Cooling rate',
-      parameterName: 'Cooling rate',
-      occurrence: 1,
-      value,
-    }],
-  };
+  const params = getEditableCanonicalSimulationParameters(parameterSnapshot([['COOLRATE', value]]))!;
+  params.parameters[0].actualInputName = actualInputName;
+  return params;
 }
 
-function createStoredSnapshot(value: string): Record<string, unknown> {
-  return {
-    contract: 'lab_parameter_dictionary_v2',
-    alloyType: 'aluminum',
-    inputTemplate: 'aluminum-default',
-    inputTemplateVersion: 'template-v1',
-    parameterDictionaryVersion: 'dictionary-v1',
-    parameters: [{
-      inputName: 'COOLRATE',
-      parameterLabel: 'Cooling rate',
-      value,
-      generationStatus: 'USER_CREATED',
-    }],
-  };
-}
+const createStoredSnapshot = (value: string) => parameterSnapshot([['COOLRATE', value]], false);
 
 describe('saved parameter input preview refresh', () => {
   it('renders the latest saved value when the PUT response omits runtime names', () => {
@@ -88,5 +66,38 @@ describe('saved parameter input preview refresh', () => {
     expect(buildSimulationInputPreviewBody(savedSnapshot, {
       simulationTitle: 'Cooling test',
     })).toBeNull();
+  });
+});
+
+
+describe('completed chat editor reconciliation', () => {
+  const original = parameterSnapshot([['IWALL', '-1'], ['TEMGRADX', '0'], ['PRIMARY', 'PH2']]);
+  const applied = getEditableCanonicalSimulationParameters(original)!;
+
+  it.each(['chat-before-simulation', 'simulation-before-chat'])('shows persisted spatial values with %s event ordering', ordering => {
+    const updated = parameterSnapshot([['IWALL', '1'], ['TEMGRADX', '100000'], ['PRIMARY', 'PH2']]);
+    const workflowSnapshot = ordering === 'simulation-before-chat' ? updated : original;
+    // A dirty editor retains its applied baseline even when the WS updates workflow state.
+    const canonicalChanged = JSON.stringify(updated) !== JSON.stringify(workflowSnapshot);
+    expect(canonicalChanged).toBe(ordering === 'chat-before-simulation');
+    expect(canonicalChanged || hasUnappliedCanonicalParameterValues(updated, applied)).toBe(true);
+    expect(getEditableCanonicalSimulationParameters(updated)?.parameters.map(row => row.value))
+      .toEqual(['1', '100000', 'PH2']);
+  });
+
+  it('keeps local edits for a read-only response and ignores runtime-name enrichment', () => {
+    const storedWithoutNames = parameterSnapshot([['IWALL', '-1'], ['TEMGRADX', '0'], ['PRIMARY', 'PH2']], false);
+    expect(hasUnappliedCanonicalParameterValues(storedWithoutNames, applied)).toBe(false);
+    expect(hasUnappliedCanonicalParameterValues(original, applied)).toBe(false);
+    expect(hasUnappliedCanonicalParameterValues({}, applied)).toBe(false);
+    expect(hasUnappliedCanonicalParameterValues(original, null)).toBe(false);
+  });
+
+  it.each([
+    { inputTemplate: 'new-template' },
+    { parameterDictionaryVersion: 'dictionary-v2' },
+    { parameters: [] },
+  ])('recognizes changed authoritative contract %j', changes => {
+    expect(hasUnappliedCanonicalParameterValues({ ...original, ...changes }, applied)).toBe(true);
   });
 });

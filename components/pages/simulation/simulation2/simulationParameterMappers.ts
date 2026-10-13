@@ -789,3 +789,29 @@ export function getEditableCanonicalSimulationParameters(
 
 /** @deprecated Use getEditableCanonicalSimulationParameters. */
 export const getEditableManualSimulationParameters = getEditableCanonicalSimulationParameters;
+
+/**
+ * Compare a completed chat's persisted values with the editor's last applied
+ * snapshot. A Simulation event can update workflow state before chat finishes
+ * while unsaved edits deliberately keep the editor on its previous baseline.
+ * Resolved display labels/runtime names do not constitute a new server write.
+ */
+export function hasUnappliedCanonicalParameterValues(
+  parameters: SimulationParametersDto,
+  lastAppliedParameters: EditableSimulationParameters | null,
+): boolean {
+  const next = getEditableCanonicalSimulationParameters(parameters);
+  if (!next || !lastAppliedParameters) return false;
+
+  if (next.alloyType !== lastAppliedParameters.alloyType
+    || next.inputTemplate !== lastAppliedParameters.inputTemplate
+    || next.inputTemplateVersion !== lastAppliedParameters.inputTemplateVersion
+    || next.parameterDictionaryVersion !== lastAppliedParameters.parameterDictionaryVersion
+    || next.parameters.length !== lastAppliedParameters.parameters.length) return true;
+
+  const appliedValues = new Map(lastAppliedParameters.parameters.map(parameter => [parameter.inputName, parameter.value]));
+  return next.parameters.some(parameter => (
+    !appliedValues.has(parameter.inputName)
+    || appliedValues.get(parameter.inputName) !== parameter.value
+  ));
+}

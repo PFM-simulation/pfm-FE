@@ -116,6 +116,7 @@ import {
   getChatSessionMessages,
   sendChatSessionMessage,
   type ChatSessionSummary,
+  type ChatMessage as ApiChatMessage,
   type DeleteChatSessionResponse,
 } from '@/lib/api/chatSessions';
 import {
@@ -217,6 +218,7 @@ import {
   getReviewRequiredParameterInputNames,
   getReplaceManualSimulationParametersBlocker,
   haveSameManualParameterIdentities,
+  hasUnappliedCanonicalParameterValues,
   matchesManualInputTemplate,
 } from './simulation2/simulationParameterMappers';
 import { ResultWorkspace } from './simulation2/ResultWorkspace';
@@ -226,6 +228,7 @@ import {
   mergeRefreshedChatMessages,
   reconcilePostedChatMessages,
 } from './simulation2/chatMessageState';
+import { getLatestAppliedChatMessage, isParameterDraftSupersededByChat } from './simulation2/chatParameterReceipts';
 import {
   expandLegacyWeightFractionValues,
   validateWeightFractionLiterals,
@@ -583,8 +586,10 @@ export function Simulation2Page({
     updateOperationPhase: updateChatMessageOperationPhase,
     clearOperationForSession: clearChatMessageOperationForSession,
     forgetSession: forgetChatMessageSession,
-    reconcileSessionMessages: reconcileChatSessionMessages,
+    reconcileSessionMessages: reconcileChatSessionMessagesBase,
   } = useChatMessageOperations();
+  const chatParameterHistoryRef = useRef<{ sessionId: string; items: ApiChatMessage[] } | null>(null);
+  const pendingAppliedChatReceiptRef = useRef<{ sessionId: string; simulationId: string; messageId: string } | null>(null);
   const sessionMutationLockCountsRef = useRef(new Map<string, number>());
   const [sessionMutationLockIds, setSessionMutationLockIds] =
     useState<ReadonlySet<string>>(() => new Set());
@@ -1201,6 +1206,24 @@ export function Simulation2Page({
     cancelRequested: workflow.cancelRequested,
   };
 
+  const reconcileChatSessionMessages = useCallback((sessionId: string, items: ApiChatMessage[]) => {
+    const identity = sidebarWorkflowIdentityRef.current;
+    if (identity.chatSessionId === sessionId || requestedChatSessionIdRef.current === sessionId) {
+      const previous = chatParameterHistoryRef.current;
+      const nextReceipt = getLatestAppliedChatMessage(items, identity.simulationId);
+      const previousReceipt = previous?.sessionId === sessionId
+        ? getLatestAppliedChatMessage(previous.items, identity.simulationId) : null;
+      if (previous?.sessionId === sessionId && nextReceipt
+        && nextReceipt.messageId !== previousReceipt?.messageId) {
+        pendingAppliedChatReceiptRef.current = {
+          sessionId, simulationId: identity.simulationId!, messageId: nextReceipt.messageId,
+        };
+      }
+      chatParameterHistoryRef.current = { sessionId, items };
+    }
+    return reconcileChatSessionMessagesBase(sessionId, items);
+  }, [reconcileChatSessionMessagesBase]);
+
   const loadSimulationInputTemplate = useCallback((inputTemplate: string) => {
     const inFlight = inputTemplateDetailRequestsRef.current.get(inputTemplate);
     if (inFlight) return inFlight;
@@ -1749,6 +1772,8 @@ export function Simulation2Page({
     cancelConfirmationReturnFocusRef.current = null;
     setCancelConfirmation(null);
     setMessages([]);
+    chatParameterHistoryRef.current = null;
+    pendingAppliedChatReceiptRef.current = null;
     setChatMessageHistoryReadySessionId(null);
     setCurrentChatSession(null);
     setWorkflow(INITIAL_WORKFLOW);
@@ -2954,7 +2979,11 @@ export function Simulation2Page({
 
     appliedEditableParamsRef.current = cloneEditableParams(nextEditableParams);
     const persistedDraft = getParameterDraft(workflow.simulationId);
+    const history = chatParameterHistoryRef.current;
+    const latestReceipt = history?.sessionId === workflow.chatSessionId
+      ? getLatestAppliedChatMessage(history.items, workflow.simulationId) : null;
     const canRestoreDraft = !!persistedDraft
+      && !isParameterDraftSupersededByChat(persistedDraft, latestReceipt)
       && persistedDraft.params.parameterDictionaryVersion
         === nextEditableParams.parameterDictionaryVersion
       && persistedDraft.params.inputTemplate === nextEditableParams.inputTemplate
@@ -3025,6 +3054,7 @@ export function Simulation2Page({
     catalogRefreshRevision,
     loadSimulationInputTemplate,
     workflow.simulationId,
+    workflow.chatSessionId,
     workflow.parameters,
     isEditing,
   ]);
@@ -3035,12 +3065,16 @@ export function Simulation2Page({
     setParameterDraft(
       workflow.simulationId,
       cloneEditableParams(editableParams),
+      chatParameterHistoryRef.current?.sessionId === workflow.chatSessionId
+        ? getLatestAppliedChatMessage(chatParameterHistoryRef.current.items, workflow.simulationId)?.messageId ?? null
+        : undefined,
     );
   }, [
     editableParams,
     isEditing,
     setParameterDraft,
     workflow.simulationId,
+    workflow.chatSessionId,
   ]);
 
   useEffect(() => {
@@ -3913,6 +3947,19 @@ export function Simulation2Page({
       const assistantMessage = msgData.assistantMessage
         ? { ...msgData.assistantMessage, content: normalizedAssistantContent }
         : null;
+      if (msgData.assistantMessage?.simulationDraft?.draftUpdateAllowed) {
+        const history = chatParameterHistoryRef.current;
+        if (history?.sessionId === sessionId) {
+          const incomingIds = new Set([msgData.userMessage.messageId, msgData.assistantMessage.messageId]);
+          chatParameterHistoryRef.current = { sessionId, items: [
+            ...history.items.filter(message => !incomingIds.has(message.messageId)),
+            msgData.userMessage, msgData.assistantMessage,
+          ] };
+        }
+        if (pendingAppliedChatReceiptRef.current?.messageId === msgData.assistantMessage.messageId) {
+          pendingAppliedChatReceiptRef.current = null;
+        }
+      }
       setMessages(previous => reconcilePostedChatMessages(
         previous,
         clientMessageId,
@@ -6010,15 +6057,21 @@ export function Simulation2Page({
       const simulationStage = mapSimulationStageToWorkflowStage(simulation.status);
       const hasRefreshedCanonicalParameters =
         getEditableCanonicalSimulationParameters(simulation.parameters) !== null;
-      const didReconcileCompletedChatSnapshot = reconcileCompletedChat
+      const pendingReceipt = pendingAppliedChatReceiptRef.current;
+      const hasNewAppliedReceipt = pendingReceipt?.sessionId === expectedSessionId
+        && pendingReceipt.simulationId === simulation.simulationId;
+      const didReconcileCompletedChatSnapshot = (reconcileCompletedChat || hasNewAppliedReceipt)
         && hasRefreshedCanonicalParameters
         && (
           relationshipChanged
+          || hasNewAppliedReceipt
           || serializeSnapshot(simulation.parameters) !== expectedParametersSnapshot
+          || hasUnappliedCanonicalParameterValues(simulation.parameters, appliedEditableParamsRef.current)
           || simulation.isExecutable !== expectedIsExecutable
           || serializeSnapshot(simulation.missingFields || []) !== expectedMissingFieldsSnapshot
         );
       if (didReconcileCompletedChatSnapshot) {
+        if (hasNewAppliedReceipt) pendingAppliedChatReceiptRef.current = null;
         clearParameterDraft(simulation.simulationId);
         clearParameterDraft(null);
         clearRecentSimulationFile(simulation.simulationId);
@@ -6153,9 +6206,12 @@ export function Simulation2Page({
         ));
         const completionWasObserved = (observedPending || shouldObserveChatCompletionRef.current)
           && !hasPending;
+        const pendingReceipt = pendingAppliedChatReceiptRef.current;
+        const hasNewAppliedReceipt = pendingReceipt?.sessionId === sessionId
+          && pendingReceipt.simulationId === sidebarWorkflowIdentityRef.current.simulationId;
         observedPending = hasPending;
         if (hasPending) didReconcileCompletion = false;
-        if (!completionWasObserved || didReconcileCompletion) return;
+        if (!hasNewAppliedReceipt && (!completionWasObserved || didReconcileCompletion)) return;
 
         didReconcileCompletion = true;
         if (isSessionRestoringRef.current) {

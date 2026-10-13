@@ -27,13 +27,25 @@ const PROSE_CLASSES =
   'prose-code:before:content-none prose-code:after:content-none prose-a:text-primary ' +
   '[&_.katex-display]:overflow-x-auto [&_.katex-display]:overflow-y-hidden';
 
-// LLM이 LaTeX 표준 구분자(\( \) 인라인, \[ \] 블록)로 수식을 출력하는 경우가 많은데,
-// remark-math는 $...$ / $$...$$ 만 인식하므로 ReactMarkdown 파싱 전에 변환한다.
-// 블록 수식은 $$를 자체 줄에 둬야 display(중앙 정렬)로 렌더되므로 줄바꿈을 추가한다.
+/**
+ * Convert LaTeX delimiters only outside code. Display delimiters must occupy
+ * their own paragraph: escaped interval brackets inside a table are data and
+ * must never consume the following cells or rows as one display equation.
+ */
 function normalizeMathDelimiters(text: string): string {
-  return text
-    .replace(/\\\[([\s\S]*?)\\\]/g, (_, expr: string) => `\n\n$$\n${expr.trim()}\n$$\n\n`)
-    .replace(/\\\(([\s\S]*?)\\\)/g, (_, expr: string) => `$${expr.trim()}$`);
+  const normalizeProse = (prose: string) => prose
+    .replace(/(^|\n)[ \t]*\\\[([\s\S]*?)\\\][ \t]*(?=\n|$)/g,
+      (_, prefix: string, expr: string) => `${prefix}\n$$\n${expr.trim()}\n$$\n`)
+    .replace(/\\\(([^\n]*?)\\\)/g, (_, expr: string) => `$${expr.trim()}$`);
+  const codeRegions = /(`+|~{3,})[\s\S]*?\1/g;
+  let result = '';
+  let position = 0;
+  for (const match of text.matchAll(codeRegions)) {
+    const start = match.index!;
+    result += normalizeProse(text.slice(position, start)) + match[0];
+    position = start + match[0].length;
+  }
+  return result + normalizeProse(text.slice(position));
 }
 
 function ChatMarkdownTable({ children, className, ...props }: React.ComponentPropsWithoutRef<'table'>) {
@@ -120,6 +132,7 @@ export function MarkdownMessage({ content, className }: MarkdownMessageProps) {
   return (
     <div className={cn(PROSE_CLASSES, className)}>
       <ReactMarkdown
+        skipHtml
         remarkPlugins={[remarkGfm, remarkMath, remarkBreaks]}
         rehypePlugins={[[rehypeKatex, { throwOnError: false }]]}
         components={markdownComponents}

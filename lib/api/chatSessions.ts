@@ -43,6 +43,8 @@ export interface ChatMessage {
   status: ChatMessageProcessingStatus;
   createdAt: string;
   images?: ChatImage[];
+  /** API-authored receipt, present only after a completed assistant applied input. */
+  simulationDraft?: SimulationDraftSummary | null;
 }
 
 export type ChatMessageFeedbackType = 'LIKE' | 'DISLIKE';
@@ -82,8 +84,8 @@ export type SimulationDraftUpdateFailureReason =
 export interface SimulationDraftSummary {
   simulationId: string;
   status: ChatSimulationDraftStatus;
-  requiresUserConfirmation: null;
-  backendAction: null;
+  requiresUserConfirmation: boolean | null;
+  backendAction: 'UPDATE_DRAFT' | null;
   duplicateDecision: null;
   duplicateSignature: null;
   duplicateCandidateCount?: number | null;
@@ -140,6 +142,22 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
+/** Ignore unusable optional receipts without hiding the original chat text. */
+export function parseAppliedSimulationDraftReceipt(value: unknown): SimulationDraftSummary | null {
+  if (!isRecord(value)
+    || typeof value.simulationId !== 'string' || !value.simulationId.trim()
+    || !['draft', 'ready', 'queued', 'running', 'completed', 'failed'].includes(String(value.status))
+    || value.backendAction !== 'UPDATE_DRAFT'
+    || value.draftUpdateAllowed !== true
+    || value.requiresUserConfirmation !== false) return null;
+  return {
+    simulationId: value.simulationId, status: value.status as ChatSimulationDraftStatus,
+    backendAction: 'UPDATE_DRAFT', draftUpdateAllowed: true, requiresUserConfirmation: false,
+    duplicateDecision: null, duplicateSignature: null, existingExperiment: null,
+    draftUpdateFailureReason: null,
+  };
+}
+
 function parseChatMessage(
   message: unknown,
   responseField: string,
@@ -183,6 +201,8 @@ function parseChatMessage(
     status: status as ChatMessageProcessingStatus,
     createdAt,
     images: parseChatImages(message.images, `${responseField}.images`),
+    ...(message.simulationDraft === undefined ? {} : { simulationDraft: role === 'assistant' && status === 'completed'
+      ? parseAppliedSimulationDraftReceipt(message.simulationDraft) : null }),
   };
 }
 

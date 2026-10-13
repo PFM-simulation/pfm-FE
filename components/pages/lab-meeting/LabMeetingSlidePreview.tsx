@@ -1,0 +1,178 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
+import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
+import { Button } from '@/components/ui/button';
+import { useLanguage } from '@/components/providers/LanguageProvider';
+
+type StageSize = { width: number; height: number };
+
+/** Shows one authenticated PDF preview page at a time, fitted to the available presentation stage. */
+export function LabMeetingSlidePreview({ pdfUrl }: { pdfUrl: string }) {
+  const { t } = useLanguage();
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const canvasHostRef = useRef<HTMLDivElement | null>(null);
+  const [stageSize, setStageSize] = useState<StageSize>({ width: 0, height: 0 });
+  const [pdfDocument, setPdfDocument] = useState<PDFDocumentProxy | null>(null);
+  const [pageNumber, setPageNumber] = useState(1);
+  const [loadingDocument, setLoadingDocument] = useState(true);
+  const [renderingPage, setRenderingPage] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+
+    const observer = new ResizeObserver(([entry]) => {
+      setStageSize({
+        width: Math.floor(entry.contentRect.width),
+        height: Math.floor(entry.contentRect.height),
+      });
+    });
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    let loadingTask: PDFDocumentLoadingTask | null = null;
+    setPdfDocument(null);
+    setPageNumber(1);
+    setLoadingDocument(true);
+    setError(null);
+    canvasHostRef.current?.replaceChildren();
+
+    void (async () => {
+      const pdfjs = await import('pdfjs-dist');
+      if (!active) return;
+      pdfjs.GlobalWorkerOptions.workerSrc = new URL(
+        'pdfjs-dist/build/pdf.worker.min.mjs',
+        import.meta.url,
+      ).toString();
+
+      loadingTask = pdfjs.getDocument({ url: pdfUrl });
+      const document = await loadingTask.promise;
+      if (!active) return;
+      setPdfDocument(document);
+      setLoadingDocument(false);
+    })().catch(() => {
+      if (active) {
+        setError(t('labMeeting.previewRenderError'));
+        setLoadingDocument(false);
+      }
+    });
+
+    return () => {
+      active = false;
+      if (loadingTask) void loadingTask.destroy();
+    };
+  }, [pdfUrl, t]);
+
+  useEffect(() => {
+    if (!pdfDocument || stageSize.width < 1 || stageSize.height < 1) return;
+
+    let active = true;
+    let renderTask: RenderTask | null = null;
+    let canvas: HTMLCanvasElement | null = null;
+    setRenderingPage(true);
+    setError(null);
+
+    void (async () => {
+      const page = await pdfDocument.getPage(pageNumber);
+      if (!active) return;
+      const naturalSize = page.getViewport({ scale: 1 });
+      const fitScale = Math.min(stageSize.width / naturalSize.width, stageSize.height / naturalSize.height);
+      const viewport = page.getViewport({ scale: fitScale });
+      const pixelScale = Math.min(
+        window.devicePixelRatio || 1,
+        2,
+        Math.sqrt(16_000_000 / (viewport.width * viewport.height)),
+      );
+
+      canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(viewport.width * pixelScale);
+      canvas.height = Math.ceil(viewport.height * pixelScale);
+      canvas.style.width = `${viewport.width}px`;
+      canvas.style.height = `${viewport.height}px`;
+      canvas.style.maxWidth = '100%';
+      canvas.style.maxHeight = '100%';
+      canvas.style.boxShadow = '0 12px 40px rgba(0, 0, 0, 0.45)';
+
+      renderTask = page.render({
+        canvas,
+        viewport,
+        transform: [pixelScale, 0, 0, pixelScale, 0, 0],
+        background: '#ffffff',
+      });
+      await renderTask.promise;
+      if (!active) return;
+      canvasHostRef.current?.replaceChildren(canvas);
+      setRenderingPage(false);
+    })().catch(() => {
+      if (active) {
+        setError(t('labMeeting.previewRenderError'));
+        setRenderingPage(false);
+      }
+    });
+
+    return () => {
+      active = false;
+      renderTask?.cancel();
+      if (canvas && !canvas.isConnected) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+    };
+  }, [pdfDocument, pageNumber, stageSize.height, stageSize.width, t]);
+
+  useEffect(() => {
+    if (!pdfDocument) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key === 'ArrowRight' || event.key === 'PageDown') {
+        event.preventDefault();
+        setPageNumber((current) => Math.min(pdfDocument.numPages, current + 1));
+      } else if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
+        event.preventDefault();
+        setPageNumber((current) => Math.max(1, current - 1));
+      } else if (event.key === 'Home') {
+        event.preventDefault();
+        setPageNumber(1);
+      } else if (event.key === 'End') {
+        event.preventDefault();
+        setPageNumber(pdfDocument.numPages);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [pdfDocument]);
+
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-slate-900 text-white">
+      <div ref={stageRef} className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
+        <div ref={canvasHostRef} className="absolute inset-0 flex items-center justify-center" />
+        {(loadingDocument || renderingPage) && !error && (
+          <div className="absolute inset-0 flex items-center justify-center bg-slate-900/50 text-sm" role="status">
+            <Loader2 className="mr-2 h-5 w-5 animate-spin" aria-hidden="true" />
+            {t('labMeeting.loadingPreview')}
+          </div>
+        )}
+        {error && <div role="alert" className="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-red-200">{error}</div>}
+      </div>
+      <div className="flex min-h-14 shrink-0 items-center justify-center gap-4 border-t border-white/10 bg-slate-950 px-3 pb-[env(safe-area-inset-bottom)] text-sm">
+        <Button type="button" variant="ghost" size="icon" className="h-11 w-11 text-white hover:bg-white/15 hover:text-white"
+          disabled={!pdfDocument || pageNumber <= 1} aria-label={t('labMeeting.previousPage')}
+          onClick={() => setPageNumber((current) => Math.max(1, current - 1))}>
+          <ChevronLeft className="h-6 w-6" aria-hidden="true" />
+        </Button>
+        <span aria-live="polite" className="min-w-16 text-center tabular-nums">{pdfDocument ? `${pageNumber} / ${pdfDocument.numPages}` : '— / —'}</span>
+        <Button type="button" variant="ghost" size="icon" className="h-11 w-11 text-white hover:bg-white/15 hover:text-white"
+          disabled={!pdfDocument || pageNumber >= pdfDocument.numPages} aria-label={t('labMeeting.nextPage')}
+          onClick={() => setPageNumber((current) => Math.min(pdfDocument.numPages, current + 1))}>
+          <ChevronRight className="h-6 w-6" aria-hidden="true" />
+        </Button>
+      </div>
+    </div>
+  );
+}
