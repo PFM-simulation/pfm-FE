@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   ArrowLeft, Download, FileText, Folder, FolderPlus, Home, Loader2, Trash2, Upload, X,
 } from 'lucide-react';
@@ -21,8 +21,11 @@ export function LabMeetingPage() {
   const selectFile = workspace.selectFile;
   const selectedPreviewFileId = workspace.selectedFile?.fileId ?? null;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const previewStageRef = useRef<HTMLDivElement | null>(null);
+  const previewHeaderTimerRef = useRef<number | null>(null);
   const fullscreenRequestRef = useRef(0);
   const fullscreenOwnedRef = useRef(false);
+  const [previewHeaderVisible, setPreviewHeaderVisible] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [folderName, setFolderName] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<
@@ -81,6 +84,17 @@ export function LabMeetingPage() {
     fullscreenOwnedRef.current = false;
   };
 
+  const revealPreviewHeader = useCallback(() => {
+    setPreviewHeaderVisible(true);
+    if (previewHeaderTimerRef.current) window.clearTimeout(previewHeaderTimerRef.current);
+    previewHeaderTimerRef.current = window.setTimeout(() => {
+      if (!(document.activeElement instanceof HTMLElement)
+        || !document.activeElement.closest('[data-lab-preview-header]')) {
+        setPreviewHeaderVisible(false);
+      }
+    }, 2500);
+  }, []);
+
   useEffect(() => {
     const onFullscreenChange = () => {
       if (fullscreenOwnedRef.current && !document.fullscreenElement) {
@@ -105,6 +119,15 @@ export function LabMeetingPage() {
     document.documentElement.style.overflow = 'hidden';
     return () => { document.documentElement.style.overflow = previousOverflow; };
   }, [selectedPreviewFileId]);
+
+  useEffect(() => {
+    if (!selectedPreviewFileId) return;
+    revealPreviewHeader();
+    return () => {
+      if (previewHeaderTimerRef.current) window.clearTimeout(previewHeaderTimerRef.current);
+      previewHeaderTimerRef.current = null;
+    };
+  }, [revealPreviewHeader, selectedPreviewFileId]);
 
   return (
     <main className="min-h-[calc(100vh-60px)] bg-slate-50 px-3 py-6 text-slate-900 sm:px-6 sm:py-10">
@@ -331,13 +354,17 @@ export function LabMeetingPage() {
       </Dialog>
 
       <Dialog open={!!workspace.selectedFile} onOpenChange={(open) => { if (!open) closePreview(); }}>
-        <DialogContent className="left-0 top-0 flex h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 bg-slate-950 p-0 shadow-none data-[state=open]:!animate-none data-[state=closed]:!animate-none sm:rounded-none [&>button:last-child]:hidden">
-          <DialogHeader className="flex min-h-14 min-w-0 flex-row items-center justify-between gap-2 space-y-0 border-b border-white/10 bg-slate-950 py-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-[max(0.5rem,env(safe-area-inset-top))] text-left sm:pl-[max(1.25rem,env(safe-area-inset-left))] sm:pr-[max(1.25rem,env(safe-area-inset-right))]">
+        <DialogContent className="left-0 top-0 flex h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 bg-slate-950 p-0 shadow-none data-[state=open]:!animate-none data-[state=closed]:!animate-none sm:rounded-none [&>button:last-child]:hidden"
+          onOpenAutoFocus={(event) => { event.preventDefault(); previewStageRef.current?.focus({ preventScroll: true }); }}
+          onPointerMove={(event) => { if (event.pointerType === 'mouse') revealPreviewHeader(); }}
+          onPointerDown={(event) => { if (event.pointerType !== 'mouse') revealPreviewHeader(); }}
+          onFocusCapture={revealPreviewHeader}>
+          <DialogHeader data-lab-preview-header className={`absolute inset-x-0 top-0 z-10 flex min-h-14 min-w-0 flex-row items-center justify-between gap-2 space-y-0 border-b border-white/10 bg-slate-950/95 py-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-[max(0.5rem,env(safe-area-inset-top))] text-left transition-transform duration-200 sm:pl-[max(1.25rem,env(safe-area-inset-left))] sm:pr-[max(1.25rem,env(safe-area-inset-right))] ${previewHeaderVisible ? 'translate-y-0' : '-translate-y-full pointer-events-none'}`}>
             <DialogTitle className="min-w-0 flex-1 truncate text-base font-medium text-white sm:text-lg">{workspace.selectedFile?.fileName}</DialogTitle>
             <Button type="button" variant="ghost" size="icon" className="h-11 w-11 shrink-0 text-white hover:bg-white/15 hover:text-white focus-visible:ring-white" aria-label={t('labMeeting.closePreview')}
               onClick={closePreview}><X className="h-4 w-4" /></Button>
           </DialogHeader>
-          <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-slate-900">
+          <div ref={previewStageRef} tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-slate-900 outline-none">
             {workspace.loadingPreview ? (
               <div role="status" className="flex flex-1 items-center justify-center gap-2 text-sm text-white">
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />{t('labMeeting.loadingPreview')}

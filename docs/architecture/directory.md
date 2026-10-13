@@ -10,7 +10,7 @@
 - `lib/api/labMeetings.ts`: PFM API의 폴더·파일 DTO와 인증된 HTTP/multipart/바이너리 adapter.
 - `components/layout/Navigation.tsx`, `MobileNavigation.tsx`: 인증 여부와 관계없는 Lab 메뉴 표시.
 - `tests/LabMeetingNavigation.test.tsx`: PC·모바일의 Lab 메뉴 진입 검증.
-- `tests/LabMeetingDeletion.test.tsx`: 관리자 삭제 확인과 비관리자 UI 경계 검증.
+- `tests/LabMeetingDeletion.test.tsx`: 관리자 삭제 확인·비관리자 UI 경계와 미리보기 헤더 자동 숨김 검증.
 - `tests/LabMeetingSlidePreview.test.tsx`: 슬라이드 크기 맞춤, 단일 페이지 표시와 페이지 이동 검증.
 
 `components/pages/simulation/feedback/useFeedbackBoard.ts`는 접근 가능한 전체 form과
