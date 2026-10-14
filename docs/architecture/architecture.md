@@ -179,7 +179,7 @@ UI guard는 가시성과 이동을 제어할 뿐 authorization의 보안 경계�
 
 `app/api/v1/[...path]/route.ts`는 `GET`, `HEAD`, `POST`, `PATCH`, `PUT`, `DELETE`를 지원한다.
 
-피드백 첨부 업로드 `POST /api/v1/feedback-forms/{formId}/files`는 `next.config.ts`의 external `beforeFiles` rewrite로 동일한 API origin에 전달한다. 브라우저에서는 같은 출처 URL을 유지하며, 배포 시 설정된 PFM API origin으로 직접 프록시하여 Vercel Function의 4.5MB 요청 본문 제한을 거치지 않는다. 다른 PFM REST 경로는 아래 Route Handler를 사용한다. rewrite에는 기존 `NEXT_PUBLIC_PFM_API_URL`(fallback `NEXT_PUBLIC_PFM_API_BASE_URL`) 설정을 사용하며, 값이 없으면 해당 rewrite를 등록하지 않는다. 외부 프록시 요청은 Vercel의 120초 제한을 받으므로 배포 환경에서 50MiB 업로드를 검증해야 한다.
+피드백 첨부 업로드 `POST /api/v1/feedback-forms/{formId}/files`와 Lab Meeting `POST /api/v1/lab-meetings/files`의 multipart 요청은 `next.config.ts`의 external `beforeFiles` rewrite로 동일한 API origin에 전달한다. 브라우저에서는 같은 출처 URL을 유지하며, 배포 시 설정된 PFM API origin으로 직접 프록시하여 Vercel Function의 4.5MB 요청 본문 제한을 거치지 않는다. Lab Meeting 파일 목록 GET 등 multipart가 아닌 PFM REST 경로는 아래 Route Handler를 사용한다. rewrite에는 기존 `NEXT_PUBLIC_PFM_API_URL`(fallback `NEXT_PUBLIC_PFM_API_BASE_URL`) 설정을 사용하며, 값이 없으면 해당 rewrite를 등록하지 않는다. 외부 프록시 요청은 Vercel의 120초 제한을 받으므로 배포 환경에서 50MiB 피드백 첨부와 100MiB Lab Meeting 업로드를 검증해야 한다.
 
 - upstream origin 우선순위: `NEXT_PUBLIC_PFM_API_URL` → `NEXT_PUBLIC_PFM_API_BASE_URL`
 - 설정 값 끝의 `/`와 `/api/v1`은 제거한 뒤 원래 path/query를 붙인다.
