@@ -49,6 +49,20 @@ describe('Lab Meeting folder ID transport', () => {
     expect(apiRequest).toHaveBeenCalledTimes(1);
   });
 
+  it('accepts PDF files above the old 10 MiB limit and rejects empty files', async () => {
+    apiRequest.mockClear();
+    const largePdf = new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'large.pdf', { type: 'application/pdf' });
+    await uploadLabMeetingFile('folder-1', largePdf);
+    expect(apiRequest).toHaveBeenCalledExactlyOnceWith('/api/v1/lab-meetings/files', {
+      method: 'POST',
+      body: expect.any(FormData),
+    });
+    expect(apiRequest.mock.calls[0][1].body.get('file')).toBe(largePdf);
+
+    expect(() => uploadLabMeetingFile('folder-1', new File([], 'empty.pdf'))).toThrow('빈 파일은 업로드할 수 없습니다.');
+    expect(apiRequest).toHaveBeenCalledTimes(1);
+  });
+
   it('moves an existing file by ID without downloading or uploading bytes', async () => {
     apiRequest.mockClear();
     await moveLabMeetingFile('file-1', 'folder-2');
