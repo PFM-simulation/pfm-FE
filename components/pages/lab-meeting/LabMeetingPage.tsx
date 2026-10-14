@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
-  ArrowLeft, Download, FileText, Folder, FolderPlus, Home, Loader2, Trash2, Upload, X,
+  ArrowLeft, Download, FileText, Folder, FolderPlus, GripVertical, Home, Loader2, Trash2, Upload, X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -12,6 +12,7 @@ import { useAuthSession } from '@/components/providers/AuthSessionProvider';
 import type { LabMeetingFile, LabMeetingFolder } from '@/lib/api/labMeetings';
 import { LabMeetingSlidePreview } from './LabMeetingSlidePreview';
 import { useLabMeetingWorkspace } from './useLabMeetingWorkspace';
+import { useLabMeetingFileDrag } from './useLabMeetingFileDrag';
 
 /** Folder explorer presentation; API calls and binary object lifetimes stay in the feature hook. */
 export function LabMeetingPage() {
@@ -28,6 +29,7 @@ export function LabMeetingPage() {
   const [previewHeaderVisible, setPreviewHeaderVisible] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [folderName, setFolderName] = useState('');
+  const [movePickerFile, setMovePickerFile] = useState<LabMeetingFile | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<
     { kind: 'folder'; item: LabMeetingFolder } | { kind: 'file'; item: LabMeetingFile } | null
   >(null);
@@ -41,6 +43,20 @@ export function LabMeetingPage() {
     folderPath.unshift(ancestor);
     ancestor = workspace.folders.find((folder) => folder.folderId === ancestor?.parentFolderId) ?? null;
   }
+  const { drag, beginDrag, cancelDrag } = useLabMeetingFileDrag(
+    workspace.folders.map((folder) => folder.folderId), workspace.pendingAction, workspace.moveFile,
+  );
+  const movingFile = drag?.file ?? movePickerFile;
+  const moveTargets = workspace.folders.filter((folder) => folder.folderId !== movingFile?.folderId);
+  const folderLabel = (folder: LabMeetingFolder) => {
+    const names = [folder.name];
+    let parent = workspace.folders.find((item) => item.folderId === folder.parentFolderId);
+    while (parent && names.length < workspace.folders.length) {
+      names.unshift(parent.name);
+      parent = workspace.folders.find((item) => item.folderId === parent?.parentFolderId);
+    }
+    return names.join(' / ');
+  };
 
   const handleCreateFolder = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -161,7 +177,7 @@ export function LabMeetingPage() {
                 {index === folderPath.length - 1 ? (
                   <span className="min-w-0 truncate px-1 text-sm font-semibold" aria-current="page">{folder.name}</span>
                 ) : (
-                  <button type="button" onClick={() => workspace.selectFolder(folder.folderId)}
+                  <button type="button" data-lab-drop-folder-id={folder.folderId} onClick={() => workspace.selectFolder(folder.folderId)}
                     className="min-w-0 truncate rounded-md px-1 text-sm hover:bg-slate-100">{folder.name}</button>
                 )}
               </span>
@@ -208,7 +224,7 @@ export function LabMeetingPage() {
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                       {rootFolders.map((folder) => (
                         <div key={folder.folderId} className="flex min-w-0 items-center rounded-lg border border-slate-200 hover:border-blue-300 hover:bg-blue-50">
-                          <button type="button" onClick={() => workspace.selectFolder(folder.folderId)}
+                          <button type="button" data-lab-drop-folder-id={folder.folderId} onClick={() => workspace.selectFolder(folder.folderId)}
                             className="flex min-h-20 min-w-0 flex-1 items-center gap-3 p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
                             <Folder className="h-10 w-10 shrink-0 fill-amber-300 text-amber-500" aria-hidden="true" />
                             <span className="min-w-0">
@@ -260,7 +276,7 @@ export function LabMeetingPage() {
                     <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                       {childFolders.map((folder) => (
                         <div key={folder.folderId} className="flex min-w-0 items-center rounded-lg border border-slate-200 hover:border-blue-300 hover:bg-blue-50">
-                          <button type="button" onClick={() => workspace.selectFolder(folder.folderId)}
+                          <button type="button" data-lab-drop-folder-id={folder.folderId} onClick={() => workspace.selectFolder(folder.folderId)}
                             className="flex min-h-20 min-w-0 flex-1 items-center gap-3 p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
                             <Folder className="h-10 w-10 shrink-0 fill-amber-300 text-amber-500" aria-hidden="true" />
                             <span className="min-w-0 truncate font-semibold">{folder.name}</span>
@@ -280,12 +296,19 @@ export function LabMeetingPage() {
                     <ul className="divide-y divide-slate-100">
                       {workspace.files.map((file) => (
                         <li key={file.fileId} className="flex flex-wrap items-center gap-3 py-3 sm:flex-nowrap">
+                          <button type="button" className="flex h-11 w-9 shrink-0 touch-none items-center justify-center rounded-md text-slate-500 hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40"
+                            disabled={workspace.pendingAction || workspace.folders.length < 2}
+                            aria-label={`${t('labMeeting.moveFile')}: ${file.fileName}`}
+                            onPointerDown={(event) => { setMovePickerFile(null); beginDrag(event, file); }}
+                            onClick={(event) => { if (event.detail === 0) setMovePickerFile(file); }}>
+                            <GripVertical className="h-5 w-5" aria-hidden="true" />
+                          </button>
                           <FileText className="h-9 w-9 shrink-0 text-red-600" aria-hidden="true" />
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-semibold" title={file.fileName}>{file.fileName}</p>
                             <p className="text-xs text-slate-500">{(file.sizeBytes / 1024 / 1024).toFixed(2)} MiB · {new Date(file.createdAt).toLocaleString(locale)}</p>
                           </div>
-                          <div className="flex w-full flex-wrap gap-2 pl-12 sm:w-auto sm:pl-0">
+                          <div className="flex w-full flex-wrap gap-2 pl-20 sm:w-auto sm:pl-0">
                             <Button type="button" variant="outline" size="sm" onClick={() => openPreview(file.fileId)}>
                               {t('labMeeting.preview')}
                             </Button>
@@ -311,6 +334,35 @@ export function LabMeetingPage() {
           </div>
         </div>
       </div>
+
+      {movingFile && (
+        <div className="fixed inset-x-0 bottom-0 z-50 max-h-[55dvh] overflow-y-auto rounded-t-2xl border border-blue-200 bg-white p-4 shadow-2xl sm:inset-x-auto sm:right-4 sm:w-96 sm:rounded-2xl" role="region" aria-label={t('labMeeting.moveTargets')}>
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold">{t('labMeeting.moveTargets')}: {movingFile.fileName}</p>
+              <p className="text-xs text-slate-500">{t('labMeeting.dragFileHint')}</p>
+            </div>
+            <Button type="button" variant="ghost" size="icon" aria-label={t('labMeeting.cancel')}
+              onClick={() => { cancelDrag(); setMovePickerFile(null); }}><X className="h-4 w-4" /></Button>
+          </div>
+          <div className="space-y-1">
+            {moveTargets.map((folder) => (
+              <button key={folder.folderId} type="button" data-lab-drop-folder-id={folder.folderId}
+                className={`flex min-h-12 w-full items-center gap-2 rounded-md border px-3 text-left text-sm ${drag?.targetFolderId === folder.folderId ? 'border-blue-500 bg-blue-100 text-blue-900' : 'border-transparent hover:bg-slate-100'}`}
+                onClick={() => {
+                  if (!movePickerFile) return;
+                  setMovePickerFile(null);
+                  void workspace.moveFile(movePickerFile, folder.folderId).catch(() => undefined);
+                }}>
+                <Folder className="h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
+                <span className="min-w-0 truncate">{folderLabel(folder)}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {drag && <div className="pointer-events-none fixed z-[60] max-w-[70vw] truncate rounded-md bg-blue-700 px-3 py-2 text-sm font-medium text-white shadow-lg"
+        style={{ left: drag.x + 12, top: drag.y + 12 }} aria-hidden="true">{drag.file.fileName}</div>}
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="w-[calc(100vw-2rem)] max-w-md">
