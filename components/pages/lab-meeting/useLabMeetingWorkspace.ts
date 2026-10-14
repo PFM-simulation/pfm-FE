@@ -8,6 +8,7 @@ import {
   downloadLabMeetingFile,
   listLabMeetingFiles,
   listLabMeetingFolders,
+  moveLabMeetingFile,
   previewLabMeetingFile,
   uploadLabMeetingFile,
   type LabMeetingFile,
@@ -65,6 +66,7 @@ export function useLabMeetingWorkspace() {
   const [pendingAction, setPendingAction] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const folderSelectionGeneration = useRef(0);
+  const selectedFolderIdRef = useRef<string | null>(null);
   const selectedFolder = folders.find((folder) => folder.folderId === selectedFolderId) ?? null;
   const selectedFile = files.find((file) => file.fileId === selectedFileId) ?? null;
 
@@ -148,6 +150,7 @@ export function useLabMeetingWorkspace() {
 
   const selectFolder = useCallback((folderId: string | null) => {
     folderSelectionGeneration.current += 1;
+    selectedFolderIdRef.current = folderId;
     setSelectedFileId(null);
     setSelectedFolderId(folderId);
     setError(null);
@@ -214,6 +217,24 @@ export function useLabMeetingWorkspace() {
     }
   }, [refreshFiles, selectedFileId, selectedFolder]);
 
+  const moveFile = useCallback(async (file: LabMeetingFile, folderId: string) => {
+    if (file.folderId === folderId || pendingAction) return;
+    setPendingAction(true);
+    setError(null);
+    try {
+      await moveLabMeetingFile(file.fileId, folderId);
+      const visibleFolderId = selectedFolderIdRef.current;
+      if (visibleFolderId === file.folderId || visibleFolderId === folderId) {
+        await refreshFiles(visibleFolderId);
+      }
+    } catch (cause) {
+      setError(errorMessage(cause));
+      throw cause;
+    } finally {
+      setPendingAction(false);
+    }
+  }, [pendingAction, refreshFiles]);
+
   const downloadFile = useCallback(async (file: LabMeetingFile) => {
     setPendingAction(true);
     setError(null);
@@ -237,6 +258,6 @@ export function useLabMeetingWorkspace() {
     loadingFolders, loadingFiles, loadingPreview, pendingAction, error,
     refreshFolders, refreshFiles: () => selectedFolder && refreshFiles(selectedFolder.folderId),
     selectFolder, selectFile: setSelectedFileId, createFolder, uploadFile, downloadFile,
-    deleteFolder, deleteFile,
+    deleteFolder, deleteFile, moveFile,
   };
 }

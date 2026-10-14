@@ -1,6 +1,6 @@
 # pfm-FE 컴포넌트와 모듈 경계
 
-Lab Meeting은 `LabMeetingPage`가 폴더 탐색·파일 목록·업로드/미리보기와 관리자 삭제 확인 대화상자를 표현하고, 미리보기 헤더의 자동 숨김과 브라우저 전체 화면을 제어한다. `LabMeetingSlidePreview`는 PDF.js로 선택한 한 페이지를 화면 크기에 맞춰 렌더링하고 방향키·모바일 스와이프 이동과 렌더링 취소를 관리한다. `useLabMeetingWorkspace`가 목록 페이지 합치기, 선택, 업로드·다운로드·삭제 후 상태 갱신, PDF Blob URL 폐기를 담당한다. `lib/api/labMeetings.ts`는 DTO와 경로·multipart 변환을 소유하고 `lib/apiClient.ts`의 인증/refresh를 사용한다. 화면은 PFM URL과 토큰을 직접 다루지 않는다. 폴더별 파일 소유 관계는 API 서버의 `folderId`가 결정한다. `parentFolderId`로 최상위·하위 폴더를 구분하고 선택한 폴더의 하위 폴더 및 파일을 함께 표시한다.
+Lab Meeting은 `LabMeetingPage`가 폴더 탐색·파일 목록·업로드/미리보기·파일 이동 대상과 관리자 삭제 확인 대화상자를 표현하고, 미리보기 헤더의 자동 숨김과 브라우저 전체 화면을 제어한다. `useLabMeetingFileDrag`는 마우스·터치 포인터 추적, 드롭 대상 판정, 취소를 소유한다. `LabMeetingSlidePreview`는 PDF.js로 선택한 한 페이지를 화면 크기에 맞춰 렌더링하고 방향키·모바일 스와이프 이동과 렌더링 취소를 관리한다. `useLabMeetingWorkspace`가 목록 페이지 합치기, 선택, 업로드·다운로드·이동·삭제 후 상태 갱신, PDF Blob URL 폐기를 담당한다. `lib/api/labMeetings.ts`는 DTO와 경로·multipart/JSON 변환을 소유하고 `lib/apiClient.ts`의 인증/refresh를 사용한다. 화면은 PFM URL과 토큰을 직접 다루지 않는다. 폴더별 파일 소유 관계는 API 서버의 `folderId`가 결정한다. `parentFolderId`로 최상위·하위 폴더를 구분하고 선택한 폴더의 하위 폴더 및 파일을 함께 표시한다.
 
 실행 탭의 `RunProgressSection` 정보 카드에는 Desktop/Mobile 공통으로 클러스터 디렉토리를 표시한다.
 `useJobMonitorSession`이 기존 Job 상세 조회의 `labJobId`와 보호 route가 전달한 인증 사용자 UUID로
