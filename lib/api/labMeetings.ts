@@ -76,7 +76,7 @@ export function uploadLabMeetingFile(folderId: string, file: File): Promise<LabM
   const body = new FormData();
   body.append('folder_id', folderId);
   body.append('file', file);
-  return apiRequest<LabMeetingFile>(filesPath, { method: 'POST', body, timeoutMs: 120_000 });
+  return apiRequest<LabMeetingFile>(filesPath, { method: 'POST', body });
 }
 
 /** Only a constructed API path is used; upstream metadata paths are never followed directly. */

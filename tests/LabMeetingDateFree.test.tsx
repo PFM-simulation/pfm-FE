@@ -54,7 +54,10 @@ describe('Lab Meeting folder ID transport', () => {
     const allowed = new File(['pdf'], 'allowed.pdf', { type: 'application/pdf' });
     Object.defineProperty(allowed, 'size', { value: LAB_MEETING_MAX_FILE_BYTES });
     await uploadLabMeetingFile('folder-1', allowed);
-    expect(apiRequest).toHaveBeenCalledTimes(1);
+    expect(apiRequest).toHaveBeenCalledExactlyOnceWith('/api/v1/lab-meetings/files', {
+      method: 'POST',
+      body: expect.any(FormData),
+    });
 
     const oversized = new File(['pdf'], 'oversized.pdf', { type: 'application/pdf' });
     Object.defineProperty(oversized, 'size', { value: LAB_MEETING_MAX_FILE_BYTES + 1 });
