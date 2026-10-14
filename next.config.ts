@@ -21,6 +21,7 @@ const nextConfig: NextConfig = {
         },
         {
           source: '/api/v1/lab-meetings/files',
+          has: [{ type: 'header', key: 'content-type', value: 'multipart/form-data.*' }],
           destination: `${apiBaseUrl}/api/v1/lab-meetings/files`,
         },
       ] : [],
