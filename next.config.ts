@@ -14,10 +14,16 @@ const nextConfig: NextConfig = {
 
     return {
       // Keep large multipart uploads outside the Vercel Function request-body limit.
-      beforeFiles: apiBaseUrl ? [{
-        source: '/api/v1/feedback-forms/:formId/files',
-        destination: `${apiBaseUrl}/api/v1/feedback-forms/:formId/files`,
-      }] : [],
+      beforeFiles: apiBaseUrl ? [
+        {
+          source: '/api/v1/feedback-forms/:formId/files',
+          destination: `${apiBaseUrl}/api/v1/feedback-forms/:formId/files`,
+        },
+        {
+          source: '/api/v1/lab-meetings/files',
+          destination: `${apiBaseUrl}/api/v1/lab-meetings/files`,
+        },
+      ] : [],
       afterFiles: [],
       fallback: [],
     };

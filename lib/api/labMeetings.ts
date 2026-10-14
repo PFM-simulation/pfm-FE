@@ -37,8 +37,6 @@ export interface LabMeetingFolderPage {
   total: number;
 }
 
-export const LAB_MEETING_MAX_FILE_BYTES = 10 * 1024 * 1024;
-
 const filesPath = '/api/v1/lab-meetings/files';
 const foldersPath = '/api/v1/lab-meetings/folders';
 const filePath = (fileId: string) => `${filesPath}/${encodePathSegment(fileId)}`;
@@ -67,8 +65,8 @@ export function listLabMeetingFiles(page = 1, folderId?: string): Promise<LabMee
 
 /** Upload a PDF or PPTX to a selected folder through the authenticated API client. */
 export function uploadLabMeetingFile(folderId: string, file: File): Promise<LabMeetingFile> {
-  if (file.size === 0 || file.size > LAB_MEETING_MAX_FILE_BYTES) {
-    throw new Error('파일은 1바이트 이상, 10MiB 이하여야 합니다.');
+  if (file.size === 0) {
+    throw new Error('빈 파일은 업로드할 수 없습니다.');
   }
   if (!/\.(pdf|pptx)$/i.test(file.name)) {
     throw new Error('PDF 또는 PPTX 파일만 업로드할 수 있습니다.');
@@ -77,7 +75,7 @@ export function uploadLabMeetingFile(folderId: string, file: File): Promise<LabM
   const body = new FormData();
   body.append('folder_id', folderId);
   body.append('file', file);
-  return apiRequest<LabMeetingFile>(filesPath, { method: 'POST', body, timeoutMs: 120_000 });
+  return apiRequest<LabMeetingFile>(filesPath, { method: 'POST', body });
 }
 
 /** Only a constructed API path is used; upstream metadata paths are never followed directly. */
