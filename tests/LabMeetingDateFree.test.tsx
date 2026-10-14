@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createLabMeetingFolder, listLabMeetingFiles, moveLabMeetingFile, uploadLabMeetingFile } from '@/lib/api/labMeetings';
+import { createLabMeetingFolder, LAB_MEETING_MAX_FILE_BYTES, listLabMeetingFiles, moveLabMeetingFile, uploadLabMeetingFile } from '@/lib/api/labMeetings';
 
 const apiRequest = vi.hoisted(() => vi.fn());
 
@@ -49,16 +49,20 @@ describe('Lab Meeting folder ID transport', () => {
     expect(apiRequest).toHaveBeenCalledTimes(1);
   });
 
-  it('accepts PDF files above the old 10 MiB limit and rejects empty files', async () => {
+  it('accepts a 100MiB file and blocks larger or empty files before calling the API', async () => {
     apiRequest.mockClear();
-    const largePdf = new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'large.pdf', { type: 'application/pdf' });
-    await uploadLabMeetingFile('folder-1', largePdf);
+    const allowed = new File(['pdf'], 'allowed.pdf', { type: 'application/pdf' });
+    Object.defineProperty(allowed, 'size', { value: LAB_MEETING_MAX_FILE_BYTES });
+    await uploadLabMeetingFile('folder-1', allowed);
     expect(apiRequest).toHaveBeenCalledExactlyOnceWith('/api/v1/lab-meetings/files', {
       method: 'POST',
       body: expect.any(FormData),
     });
-    expect(apiRequest.mock.calls[0][1].body.get('file')).toBe(largePdf);
+    expect(apiRequest.mock.calls[0][1].body.get('file')).toBe(allowed);
 
+    const oversized = new File(['pdf'], 'oversized.pdf', { type: 'application/pdf' });
+    Object.defineProperty(oversized, 'size', { value: LAB_MEETING_MAX_FILE_BYTES + 1 });
+    expect(() => uploadLabMeetingFile('folder-1', oversized)).toThrow('100MiB를 초과하는 파일은 업로드할 수 없습니다.');
     expect(() => uploadLabMeetingFile('folder-1', new File([], 'empty.pdf'))).toThrow('빈 파일은 업로드할 수 없습니다.');
     expect(apiRequest).toHaveBeenCalledTimes(1);
   });
