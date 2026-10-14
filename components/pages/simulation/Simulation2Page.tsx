@@ -72,6 +72,7 @@ import { MobileVisualizationResultSelector } from '@/components/simulation/workb
 import { VisualizationContextPanel } from '@/components/simulation/workbench/VisualizationContextPanel';
 import type { VisualizationJobOption } from '@/components/simulation/workbench/VisualizationResultSelector';
 import { VisualizationWorkbenchView } from '@/components/simulation/workbench/VisualizationWorkbenchView';
+import { LocalVtkUploadView } from '@/components/simulation/workbench/LocalVtkUploadView';
 import { WorkbenchActionErrorPopup } from '@/components/simulation/workbench/WorkbenchActionErrorPopup';
 import { WorkbenchTabs } from '@/components/simulation/workbench/WorkbenchTabs';
 import { WorkbenchRunControls } from '@/components/simulation/workbench/WorkbenchRunControls';
@@ -812,13 +813,18 @@ export function Simulation2Page({
   }, []);
   const isMobilePresentation = useMobileWorkbenchPresentation() === true;
   const handleWorkbenchTabChange = useCallback((tab: WorkbenchTab) => {
-    setWorkbenchTab(!isMobilePresentation && tab === 'parameters' ? 'chat' : tab);
+    setWorkbenchTab(isMobilePresentation && tab === 'vtkUpload'
+      ? 'chat'
+      : !isMobilePresentation && tab === 'parameters' ? 'chat' : tab);
   }, [isMobilePresentation]);
   const workbenchSettingsController = useWorkbenchSettings();
   const vtkRenderingCapabilities = useVtkRenderingCapabilities();
 
   useEffect(() => {
     if (!isMobilePresentation && workbenchTab === 'parameters') {
+      setWorkbenchTab('chat');
+    }
+    if (isMobilePresentation && workbenchTab === 'vtkUpload') {
       setWorkbenchTab('chat');
     }
   }, [isMobilePresentation, workbenchTab]);
@@ -7154,6 +7160,7 @@ export function Simulation2Page({
         nodeMonitoringView={(
           <NodeCpuUsagePanel cpuUsage={nodeMonitoringQueries.cpuUsage} />
         )}
+        vtkUploadView={<LocalVtkUploadView active={workbenchTab === 'vtkUpload' && !isMobilePresentation} />}
         settingsView={<WorkbenchSettingsPage />}
           />
         </div>
