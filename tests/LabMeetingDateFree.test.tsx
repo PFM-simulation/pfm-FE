@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createLabMeetingFolder, listLabMeetingFiles, uploadLabMeetingFile } from '@/lib/api/labMeetings';
+import { createLabMeetingFolder, listLabMeetingFiles, moveLabMeetingFile, uploadLabMeetingFile } from '@/lib/api/labMeetings';
 
 const apiRequest = vi.hoisted(() => vi.fn());
 
@@ -47,5 +47,13 @@ describe('Lab Meeting folder ID transport', () => {
     const unsupported = new File(['text'], 'notes.docx');
     expect(() => uploadLabMeetingFile('folder-1', unsupported)).toThrow('PDF 또는 PPTX 파일만 업로드할 수 있습니다.');
     expect(apiRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves an existing file by ID without downloading or uploading bytes', async () => {
+    apiRequest.mockClear();
+    await moveLabMeetingFile('file-1', 'folder-2');
+    expect(apiRequest).toHaveBeenCalledExactlyOnceWith('/api/v1/lab-meetings/files/file-1', {
+      method: 'PATCH', body: JSON.stringify({ folderId: 'folder-2' }),
+    });
   });
 });

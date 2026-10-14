@@ -93,3 +93,11 @@ export function previewLabMeetingFile(file: LabMeetingFile): Promise<BinaryDownl
 export function deleteLabMeetingFile(fileId: string): Promise<void> {
   return apiRequest<void>(filePath(fileId), { method: 'DELETE' });
 }
+
+/** Move an existing file without reuploading or changing its public identity. */
+export function moveLabMeetingFile(fileId: string, folderId: string): Promise<LabMeetingFile> {
+  return apiRequest<LabMeetingFile>(filePath(fileId), {
+    method: 'PATCH',
+    body: JSON.stringify({ folderId }),
+  });
+}
