@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createLabMeetingFolder, listLabMeetingFiles, moveLabMeetingFile, uploadLabMeetingFile } from '@/lib/api/labMeetings';
+import { createLabMeetingFolder, LAB_MEETING_MAX_FILE_BYTES, listLabMeetingFiles, moveLabMeetingFile, uploadLabMeetingFile } from '@/lib/api/labMeetings';
 
 const apiRequest = vi.hoisted(() => vi.fn());
 
@@ -46,6 +46,20 @@ describe('Lab Meeting folder ID transport', () => {
 
     const unsupported = new File(['text'], 'notes.docx');
     expect(() => uploadLabMeetingFile('folder-1', unsupported)).toThrow('PDF 또는 PPTX 파일만 업로드할 수 있습니다.');
+    expect(apiRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('accepts a 100MiB file and blocks larger or empty files before calling the API', async () => {
+    apiRequest.mockClear();
+    const allowed = new File(['pdf'], 'allowed.pdf', { type: 'application/pdf' });
+    Object.defineProperty(allowed, 'size', { value: LAB_MEETING_MAX_FILE_BYTES });
+    await uploadLabMeetingFile('folder-1', allowed);
+    expect(apiRequest).toHaveBeenCalledTimes(1);
+
+    const oversized = new File(['pdf'], 'oversized.pdf', { type: 'application/pdf' });
+    Object.defineProperty(oversized, 'size', { value: LAB_MEETING_MAX_FILE_BYTES + 1 });
+    expect(() => uploadLabMeetingFile('folder-1', oversized)).toThrow('100MiB를 초과하는 파일은 업로드할 수 없습니다.');
+    expect(() => uploadLabMeetingFile('folder-1', new File([], 'empty.pdf'))).toThrow('빈 파일은 업로드할 수 없습니다.');
     expect(apiRequest).toHaveBeenCalledTimes(1);
   });
 
