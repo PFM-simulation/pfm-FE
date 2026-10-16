@@ -1,8 +1,11 @@
+import { ColorSpace } from '@kitware/vtk.js/Rendering/Core/ColorTransferFunction/Constants';
+
 import type { VtkColorMapDefinition } from './vtkColorMaps';
 
 export interface VtkColorTransferFunctionInstance {
   addRGBPoint: (x: number, red: number, green: number, blue: number) => number;
   removeAllPoints: () => void;
+  setColorSpace: (colorSpace: ColorSpace) => void;
   delete?: () => void;
   isDeleted?: () => boolean;
 }
@@ -20,6 +23,7 @@ export function updateVtkLookupTable<T extends VtkColorTransferFunctionInstance>
 ): T {
   const lookupTable = currentLookupTable ?? factory.newInstance();
   lookupTable.removeAllPoints();
+  lookupTable.setColorSpace(colorMap.colorSpace === 'lab' ? ColorSpace.LAB : ColorSpace.RGB);
   const [min, max] = scalarRange;
   const scalarSpan = max - min;
 
