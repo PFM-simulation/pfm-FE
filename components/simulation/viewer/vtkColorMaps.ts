@@ -1,5 +1,5 @@
 export const CUSTOM_VTK_COLOR_MAP_ID = 'custom';
-export const DEFAULT_VTK_COLOR_MAP_ID = 'dark-linear';
+export const DEFAULT_VTK_COLOR_MAP_ID = 'fast';
 export const ELECTRIC_POTENTIAL_VTK_COLOR_MAP_ID = 'cool-warm';
 
 export interface ElectricPotentialColorMapTransition {
@@ -45,6 +45,7 @@ export interface VtkColorMapDefinition {
   name: string;
   description: string;
   stops: VtkColorStop[];
+  colorSpace?: 'rgb' | 'lab';
 }
 
 export interface VtkColorLegendTick {
@@ -325,9 +326,33 @@ function createStop(
   };
 }
 
+function createRgbStop(position: number, rgb: [number, number, number]): VtkColorStop {
+  const color = `#${rgb.map(channel => Math.round(channel * 255).toString(16).padStart(2, '0')).join('')}`;
+  return { position, color, rgb };
+}
+
 export const VTK_COLOR_MAP_TEMPLATES: VtkColorMapDefinition[] = [
   {
     id: DEFAULT_VTK_COLOR_MAP_ID,
+    name: 'Fast (ParaView)',
+    description: 'ParaView 6.2 기본 Fast 컬러맵입니다.',
+    colorSpace: 'lab',
+    // ParaView v6.2.0 Remoting/Views/ColorMaps.json, "Fast" RGBPoints.
+    // Keep the original floating-point channels for the VTK transfer function.
+    stops: [
+      createRgbStop(0, [0.05639999999999999, 0.05639999999999999, 0.47]),
+      createRgbStop(0.17159223942480895, [0.24300000000000013, 0.4603500000000004, 0.81]),
+      createRgbStop(0.2984914818394138, [0.3568143826543521, 0.7450246485363142, 0.954367702893722]),
+      createRgbStop(0.4321287371255907, [0.6882, 0.93, 0.9179099999999999]),
+      createRgbStop(0.5, [0.8994959551205902, 0.944646394975174, 0.7686567142818399]),
+      createRgbStop(0.5882260353170073, [0.957107977357604, 0.8338185108985666, 0.5089156299842102]),
+      createRgbStop(0.7061412605695164, [0.9275207599610714, 0.6214389091739178, 0.31535705838676426]),
+      createRgbStop(0.8476395308725272, [0.8, 0.3520000000000001, 0.15999999999999998]),
+      createRgbStop(1, [0.59, 0.07670000000000013, 0.11947499999999994]),
+    ],
+  },
+  {
+    id: 'dark-linear',
     name: 'Dark to bright',
     description: '낮은 값은 어둡게, 높은 값은 밝게 표시합니다.',
     stops: [

@@ -1,10 +1,11 @@
 import vtkDataArray from '@kitware/vtk.js/Common/Core/DataArray';
 import vtkPolyData from '@kitware/vtk.js/Common/DataModel/PolyData';
 import vtkColorTransferFunction from '@kitware/vtk.js/Rendering/Core/ColorTransferFunction';
+import { ColorSpace } from '@kitware/vtk.js/Rendering/Core/ColorTransferFunction/Constants';
 import vtkMapper from '@kitware/vtk.js/Rendering/Core/Mapper';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { getColorMapTemplate } from '@/components/simulation/viewer/vtkColorMaps';
+import { DEFAULT_VTK_COLOR_MAP_ID, getColorMapTemplate } from '@/components/simulation/viewer/vtkColorMaps';
 import { updateVtkLookupTable } from '@/components/simulation/viewer/vtkLookupTable';
 
 const resources: Array<{ delete: () => void }> = [];
@@ -15,6 +16,31 @@ afterEach(() => {
 });
 
 describe('VTK lookup table lifetime', () => {
+  it('uses ParaView 6.2 Fast points and Lab interpolation as the default', () => {
+    const fast = getColorMapTemplate(DEFAULT_VTK_COLOR_MAP_ID);
+    expect(fast.id).toBe('fast');
+    expect(fast.stops.map(stop => stop.position)).toEqual([
+      0, 0.17159223942480895, 0.2984914818394138, 0.4321287371255907,
+      0.5, 0.5882260353170073, 0.7061412605695164, 0.8476395308725272, 1,
+    ]);
+    expect(fast.stops[0].rgb).toEqual([0.05639999999999999, 0.05639999999999999, 0.47]);
+    expect(fast.stops[4].rgb).toEqual([0.8994959551205902, 0.944646394975174, 0.7686567142818399]);
+    expect(fast.stops[8].rgb).toEqual([0.59, 0.07670000000000013, 0.11947499999999994]);
+
+    const lookupTable = updateVtkLookupTable(vtkColorTransferFunction, null, fast, [10, 40]);
+    resources.push(lookupTable);
+    expect(lookupTable.getColorSpace()).toBe(ColorSpace.LAB);
+    expect(lookupTable.getRange()).toEqual([10, 40]);
+    expect(lookupTable.getSize()).toBe(9);
+
+    const color: number[] = [];
+    lookupTable.getColor(25, color);
+    fast.stops[4].rgb.forEach((channel, index) => expect(color[index]).toBeCloseTo(channel));
+
+    updateVtkLookupTable(vtkColorTransferFunction, lookupTable, getColorMapTemplate('dark-linear'), [0, 1]);
+    expect(lookupTable.getColorSpace()).toBe(ColorSpace.RGB);
+  });
+
   it('keeps scalar texture mapping usable across manual and automatic range changes', () => {
     const colorMap = getColorMapTemplate('dark-linear');
     const factory = {
