@@ -175,6 +175,7 @@ import {
 import {
   buildVtkGroundPlaneDefinition,
   getVtkGridViewAxes,
+  getVtkGridViewCameraSide,
   resolveVtkGridViewPlane,
   type VtkGridConfiguration,
   type VtkGridViewPlane,
@@ -1207,7 +1208,7 @@ function setCameraToViewPlane(
   const cameraDistance = Math.max(...spans) * 2;
   const cameraPosition: [number, number, number] = [...center];
   const viewUp: [number, number, number] = [0, 0, 0];
-  cameraPosition[normalAxis] += cameraDistance;
+  cameraPosition[normalAxis] += getVtkGridViewCameraSide(viewPlane) * cameraDistance;
   viewUp[verticalAxis] = 1;
 
   camera.setFocalPoint(...center);
@@ -1311,7 +1312,7 @@ function constrainCameraToViewPlaneAxis(
   const { normalAxis } = getVtkGridViewAxes(viewPlane);
   const viewUp = normalizeViewUpForPlane(camera.getViewUp(), viewPlane);
   const cameraPosition: [number, number, number] = [...focalPoint];
-  cameraPosition[normalAxis] += cameraDistance;
+  cameraPosition[normalAxis] += getVtkGridViewCameraSide(viewPlane) * cameraDistance;
 
   camera.setFocalPoint(focalPoint[0], focalPoint[1], focalPoint[2]);
   camera.setPosition(...cameraPosition);

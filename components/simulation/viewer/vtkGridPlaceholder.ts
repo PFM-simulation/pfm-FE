@@ -140,6 +140,11 @@ export function getVtkGridViewAxes(viewPlane: VtkGridViewPlane): VtkGridViewAxes
   return VIEW_PLANE_AXES[viewPlane];
 }
 
+/** Keeps the positive horizontal grid axis pointing right in each canonical view. */
+export function getVtkGridViewCameraSide(viewPlane: VtkGridViewPlane): -1 | 1 {
+  return viewPlane === 'xz' ? -1 : 1;
+}
+
 /**
  * Describes the stable XZ ground plane shown before timestep data is available.
  * Its square display geometry is intentionally independent from simulation
