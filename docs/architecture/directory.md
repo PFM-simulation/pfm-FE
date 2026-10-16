@@ -1,5 +1,8 @@
 # pfm-FE 디렉토리와 Route
 
+- `components/pages/simulation/simulation2/mpiSlotCapacity.ts`, `manualMpiAllocationService.ts`: 수동 MPI에서 노드별 최소 2개 슬롯을 남기는 순수 용량 계산과 Job 제출 직전 CPU 사용량 adapter 재조회·검증.
+- `components/pages/simulation/simulation2/PreRunReviewDialog.tsx`, `tests/PreRunMpiSlotCapacity.test.tsx`: Desktop/Mobile 수동 노드 배정 UI와 용량 계산·재조회 검증.
+
 - `components/pages/simulation/simulation2/chatParameterReceipts.ts`: 완료된 채팅의 Simulation별 적용 영수증 선택과 영수증 이후 편집 draft의 보존 기준.
 - `tests/browser/llm-parameter-reconciliation.cjs`: 로컬 빌드의 실제 Simulation2Page에서 HTTP/WS 경계만 대체하여 이벤트 순서·동일값 재적용·재접속·조회 응답의 editor 동기화를 검증.
 

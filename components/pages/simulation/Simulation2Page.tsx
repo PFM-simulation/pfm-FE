@@ -198,6 +198,7 @@ import {
   useParameterSectionNavigation,
 } from './simulation2/ParameterSectionTabs';
 import { PreRunReviewDialog } from './simulation2/PreRunReviewDialog';
+import { isManualMpiAllocationAvailable } from './simulation2/manualMpiAllocationService';
 import {
   applyAcceptedActualInputNames,
   applyInitialManualParameterValues,
@@ -4859,6 +4860,15 @@ export function Simulation2Page({
         setIsEditing(false);
         setRunReviewError(t('simulation2.runReview.changed'));
         return;
+      }
+
+      if (!metadata.autoSubmit) {
+        const isAllocationAvailable = await isManualMpiAllocationAvailable(metadata.mpiNodes);
+        if (!isCurrentRunRequest()) return;
+        if (!isAllocationAvailable) {
+          setRunReviewError(t('simulation2.runReview.mpiCapacityCheckFailed'));
+          return;
+        }
       }
 
       setIsRunReviewOpen(false);

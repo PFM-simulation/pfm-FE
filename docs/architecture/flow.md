@@ -345,7 +345,7 @@ Learn More와 접근 가능한 연구 목록에 같은 결과를 전달한다. P
 1. Run 본문을 누르면 `실행(자동)`을 즉시 시작한다. 별개의 위쪽 화살표를 누르면 `실행(자동)`과 `실행(MPI 노드 수동 설정)` dropdown을 제공한다. 사용자가 실행 방식을 선택하면 활성 조건을 다시 확인하고 같은 event loop에서 공용 Run request lock을 획득해 모든 Run 진입점을 즉시 비활성화한다.
 2. `실행(자동)`은 dialog를 열지 않고 `autoSubmit=true`를 선택해 Job `title`을 전송하지 않는다. 서버가 canonical parameter로 현재 Job의 제목을 생성하며 description과 MPI node는 생략해 Lab 자동 node 배정을 사용한다. Parameters 화면에서 선택한 TDB가 있으면 두 방식 모두 같은 제출 옵션으로 유지한다.
 3. `실행(MPI 노드 수동 설정)`은 MPI node dropdown과 slot 입력만 있는 dialog를 연다. 첫 node/slot 행은 즉시 표시하며 필요하면 중복되지 않는 node 행을 추가할 수 있다. 기존 title, description, TDB, parameter count, input preview와 warning 설정은 이 dialog에 표시하지 않는다.
-   Desktop/Mobile 모두 선택된 node와 dropdown의 각 선택지에 CPU 사용률과 잔여 슬롯 수를 두 줄로 표시한다. 잔여 슬롯은 Computational Resource 탭과 같은 HTTP bootstrap/WebSocket 갱신 데이터의 `availableCpuSlots`를 그대로 표시하며, 0은 `0`, 로딩 중 값이 없으면 `…`, 응답에 해당 node나 값이 없으면 `—`로 표시한다. 갱신 실패 시 마지막 수신값이 남을 수 있음을 안내하고 node 선택은 유지한다. 유효한 `availableCpuSlots`가 있으면 이를 slot 입력의 상한으로 사용한다. 사용자의 입력이나 실시간 용량 갱신으로 배치값이 상한을 초과하면 해당 입력과 실행 불가 alert를 빨간색으로 표시하고 제출 action을 비활성화한다. 응답에 해당 node 또는 유효한 잔여 슬롯 값이 없을 때는 이를 0으로 추정하지 않고 정수·최솟값 검증만 적용한다.
+   Desktop/Mobile 모두 선택된 node와 dropdown의 각 선택지에 CPU 사용률과 수동 배정 가능 슬롯 수를 두 줄로 표시한다. 수동 배정 가능 수는 모니터링의 `availableCpuSlots`에서 `max(2 - reservedCpus, 0)`을 더 빼서 노드마다 최소 2개를 남긴다. 0은 `0`, 로딩 중은 `…`, 해당 node나 유효한 용량이 없으면 `—`로 표시한다. 유효한 수동 배정 가능 수를 slot 입력 상한으로 사용한다. 입력이나 갱신으로 상한을 초과하면 입력과 실행 불가 alert를 빨간색으로 표시한다. 모니터링이 실패하거나 해당 node·용량 값이 없으면 수동 실행을 막는다. 확인을 누른 뒤 Job 생성 직전에 CPU 사용량 API를 다시 조회해 모든 선택 노드를 검증하며, 실패·용량 감소 시 Job을 제출하지 않고 선택창을 유지한다. 이 값은 조회 시점 추정치이므로 서버의 원자적 자원 예약을 대신하지 않는다.
 4. 현재 Simulation Job snapshot을 확인해 known Job identity를 보존한다. 기존
    `submitted|pending|running` Job은 새 독립 Job 제출을 차단하지 않는다.
 5. server의 최신 simulation detail과 canonical parameter snapshot을 조회하고 canonical parameter contract와 `isExecutable`을 다시 확인한다.
@@ -356,7 +356,7 @@ Learn More와 접근 가능한 연구 목록에 같은 결과를 전달한다. P
 10. 자동은 `POST /simulations/{id}/jobs?autoSubmit=true`를 title 없이 호출하고, 수동 MPI는 기존 `POST /simulations/{id}/jobs`에 Simulation title과 확정한 MPI nodes를 전송한다. 두 모드의 description은 생략하고 optional TDB override는 유지하며, 새 chat session이나 simulation은 생성하지 않는다.
 11. 성공 시 새 Job ID/status를 해당 Job workflow에 반영하고 monitor를 시작한다. 부모 Simulation에 `queued`를 합성하지 않으며, 부모 상태는 authoritative Simulation event/detail의 전체 자식 aggregate에서만 갱신한다. 제출 직후에는 결과 목록을 조회하지 않고 Simulation event의 `resultReadyJobIds`가 새 ID를 알릴 때 결과 owner가 한 번 조회한다. 현재 create request lock은 해제하며 기존 active Job lifecycle과 후속 독립 제출을 분리한다.
 
-- Validation: 수동 Job title 1~200자, canonical contract, 선택/submit snapshot CAS 일치, 수동 MPI slot은 1 이상의 정수다. 자동 모드의 title은 서버 생성 계약이며 클라이언트가 Simulation title을 fallback으로 전송하지 않는다. 선택 TDB/MPI는 제출 시점 옵션이며 동시성 경계는 현재 request single-flight와 이 snapshot CAS뿐이다. active Job 존재 여부는 validation이 아니다.
+- Validation: 수동 Job title 1~200자, canonical contract, 선택/submit snapshot CAS 일치, 수동 MPI slot은 1 이상의 정수이며 해당 노드의 최소 2개 예약분을 뺀 추정 용량 이하여야 한다. 용량을 확인할 수 없으면 수동 제출을 차단한다. 자동 모드의 title은 서버 생성 계약이며 클라이언트가 Simulation title을 fallback으로 전송하지 않는다. 선택 TDB/MPI는 제출 시점 옵션이며 동시성 경계는 현재 request single-flight와 이 snapshot CAS뿐이다. active Job 존재 여부는 validation이 아니다.
 - Empty state: input preview나 simulation ID가 없으면 review/submit을 차단한다.
 - Error state: `409`는 canonical/prepared snapshot precondition 실패로 처리해 Simulation detail, canonical parameter와 전체 Job snapshot을 다시 읽는다. 기존 active Job이 원인이라고 귀속하거나 POST를 blind retry하지 않는다. 422의 원본 위치가 `body.parameters` 하위인 경우에만 parameter 편집 상태로 돌아가며, 그 밖의 Job body 형식 오류는 실행 요청 실패로 표시한다.
 - Permission: owner/admin backend 규칙.
