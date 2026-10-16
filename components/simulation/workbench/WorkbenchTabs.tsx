@@ -13,6 +13,7 @@ import {
   ServerCog,
   Settings,
   SlidersHorizontal,
+  Upload,
 } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
@@ -68,6 +69,7 @@ interface WorkbenchTabsProps {
   visualizationView: ReactNode;
   resultFooter: ReactNode;
   nodeMonitoringView?: ReactNode;
+  vtkUploadView?: ReactNode;
   settingsView?: ReactNode;
   showNodeMonitoringTab?: boolean;
   isMobilePresentation?: boolean;
@@ -87,6 +89,7 @@ export function WorkbenchTabs({
   visualizationView,
   resultFooter,
   nodeMonitoringView = null,
+  vtkUploadView = null,
   settingsView = null,
   showNodeMonitoringTab = false,
   isMobilePresentation = false,
@@ -102,6 +105,7 @@ export function WorkbenchTabs({
   const parametersTriggerRef = useRef<HTMLButtonElement | null>(null);
   const resultsTriggerRef = useRef<HTMLButtonElement | null>(null);
   const nodesTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const vtkUploadTriggerRef = useRef<HTMLButtonElement | null>(null);
   const chatParametersSplitRef = useRef<HTMLDivElement | null>(null);
   const stopChatParametersResizeRef = useRef<(() => void) | null>(null);
   const [isMobileSettingsOpen, setIsMobileSettingsOpen] = useState(false);
@@ -121,6 +125,8 @@ export function WorkbenchTabs({
         ? t('simulation2.tabs.parameters')
         : selectedPrimaryTab === 'nodeMonitoring'
           ? t('simulation2.tabs.nodes')
+          : selectedPrimaryTab === 'vtkUpload'
+            ? t('simulation2.tabs.vtkUpload')
           : resultsTabLabel;
   const selectedSimulationStatusLabel = simulationStatus
     ? t(`simulation2.status.${simulationStatus}`)
@@ -139,7 +145,8 @@ export function WorkbenchTabs({
     const primaryTabTriggerHadFocus = activeElement === chatTriggerRef.current
       || activeElement === parametersTriggerRef.current
       || activeElement === resultsTriggerRef.current
-      || activeElement === nodesTriggerRef.current;
+      || activeElement === nodesTriggerRef.current
+      || activeElement === vtkUploadTriggerRef.current;
 
     if (
       primaryTabChanged
@@ -156,7 +163,9 @@ export function WorkbenchTabs({
           ? parametersTriggerRef.current
           : selectedPrimaryTab === 'results'
             ? resultsTriggerRef.current
-            : nodesTriggerRef.current;
+            : selectedPrimaryTab === 'nodeMonitoring'
+              ? nodesTriggerRef.current
+              : vtkUploadTriggerRef.current;
       trigger?.focus({ preventScroll: true });
     }
 
@@ -385,6 +394,19 @@ export function WorkbenchTabs({
                 <span className={styles.tabLabel}>{t('simulation2.tabs.nodes')}</span>
               </TabsTrigger>
             )}
+            {vtkUploadView && !isMobilePresentation && (
+              <TabsTrigger
+                ref={vtkUploadTriggerRef}
+                value="vtkUpload"
+                data-workbench-tab="vtkUpload"
+                className={`${styles.tabTrigger} ${styles.desktopOnlyTab}`}
+                aria-label={t('simulation2.tabs.vtkUpload')}
+                title={t('simulation2.tabs.vtkUpload')}
+              >
+                <Upload className={styles.tabIcon} />
+                <span className={styles.tabLabel}>{t('simulation2.tabs.vtkUpload')}</span>
+              </TabsTrigger>
+            )}
             <TabsTrigger
               value={MOBILE_SETTINGS_TAB_VALUE}
               className={`${styles.tabTrigger} ${styles.mobileOnlyTab}`}
@@ -490,6 +512,15 @@ export function WorkbenchTabs({
             data-workbench-node-scroll="true"
           >
             {visitedTabsRef.current.has('nodeMonitoring') ? nodeMonitoringView : null}
+          </TabsContent>
+        )}
+        {vtkUploadView && !isMobilePresentation && (
+          <TabsContent
+            value="vtkUpload"
+            forceMount={visitedTabsRef.current.has('vtkUpload') ? true : undefined}
+            className={styles.tabContent}
+          >
+            {visitedTabsRef.current.has('vtkUpload') ? vtkUploadView : null}
           </TabsContent>
         )}
         <TabsContent
