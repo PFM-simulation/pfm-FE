@@ -1,5 +1,12 @@
 # pfm-FE 주요 기능 흐름
 
+## Desktop 로컬 VTK 업로드 (2026-10-14)
+
+1. 사용자가 Desktop `컴퓨팅 자원` 옆의 `VTK 업로드` 탭을 열고 `.vtk` 파일 여러 개 또는 `.pvtk`와 참조된 `.vtk` 조각을 파일·폴더 선택이나 파일 드롭으로 지정한다. 모바일 메뉴와 모바일 작업 화면에는 탭을 제공하지 않는다.
+2. 브라우저는 파일을 로컬에서 읽는다. `.pvtk`에는 데이터 본문이 없으므로 `Piece fileName`에 있는 모든 `.vtk`가 필요하다. 조각이 없거나 중복 이름으로 특정할 수 없으면 오류를 표시하고 이전 장면을 보존한다.
+3. 레거시 ASCII/BINARY `.vtk`의 `POLYDATA`, `UNSTRUCTURED_GRID`, `STRUCTURED_POINTS`, `STRUCTURED_GRID`, `RECTILINEAR_GRID` geometry를 vtk.js 장면에 표시한다. 첫 point `SCALARS`가 있으면 값으로 색을 지정한다. 지원되지 않는 셀 타입·속성과 바이너리 `FIELD`·`CELL_DATA`는 오류 또는 geometry만 표시하는 한계가 있다. 사용자는 마우스로 회전·이동·확대한다.
+4. 탭을 떠나면 GPU 장면을 해제하고 로컬 geometry는 탭 방문 동안 보존한다. 다시 들어오면 장면을 재생성한다. 파일은 API 서버로 전송하거나 저장하지 않는다.
+
 ## Lab Meeting 폴더와 파일 (2026-10-12)
 
 - Actor: 이메일 인증을 마친 PFM 사용자. Entry point: PC·모바일 PFM Tools 메뉴의 Lab 또는 `/lab-meeting` 직접 진입.
