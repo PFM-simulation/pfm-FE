@@ -387,6 +387,8 @@ Workspace의 `PfmWorkbenchLayout/PfmWorkbenchLayout.tsx`는 화면 배치용 com
 
 컬러맵 도구의 전달 함수 편집 section은 `사용자 정의` 컬러맵에서만 렌더링한다. 기본 preset은 자체 transfer function을 즉시 적용하므로 비어 있는 편집 section을 표시하지 않으며, 사용자 정의 선택 시에만 color stop 추가·수정·삭제·초기화 UI를 노출한다. 이 조건은 Desktop inline panel과 좁은 외부 도구 panel에 동일하게 적용한다.
 
+VTK 결과 뷰어의 기본 컬러맵은 ParaView 6.2의 `Fast`다. `vtkColorMaps.ts`가 [ParaView 6.2 공식 프리셋](https://github.com/Kitware/ParaView/blob/v6.2.0/Remoting/Views/ColorMaps.json)의 `Fast` RGBPoints 9개를 원본 정밀도로 보관하고, `vtkLookupTable.ts`가 Lab 색 공간으로 보간한다. 다른 기존 프리셋이나 사용자 정의 컬러맵을 선택하면 해당 색상점과 RGB 보간을 적용한다. 전위 필드의 기존 `Cool warm` 자동 선택 동작은 유지하며, 다른 필드로 돌아오면 이전 선택을 복원한다. Desktop과 Mobile은 같은 컬러맵 정의·적용 범위를 사용한다.
+
 VTK 분석 도구의 표현 계층은 [분석 workspace](analysis-workspace.md)의 카드 구조를 사용한다. 카드 헤더는 도구명·field와 공통 action을 제공하고, 기존 도구 content는 legacy slot으로 재사용한다. 기존 `VtkToolHelpPreview`의 viewport portal, hover/focus 도움말과 `AnalysisChartFrame`의 확대/PNG 동작은 유지한다.
 
 Probe 카드를 포커스하면 Desktop canvas의 crosshair와 hover 미리보기가 활성화된다. 클릭은 포커스한 Probe 인스턴스의 물리 좌표를 기록하고 각 카드가 선택한 field 값을 독립적으로 표시한다. 다른 카드의 좌표는 바꾸지 않으며 timestep 전환 시 저장 좌표에서 최근접 값을 다시 구한다. Mobile은 hover 없이 tap으로 지정한다.
