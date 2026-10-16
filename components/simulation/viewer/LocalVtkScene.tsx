@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { LocalVtkGeometry } from './localVtkFiles';
+import { DEFAULT_VTK_COLOR_MAP_ID, getColorMapTemplate } from './vtkColorMaps';
+import { updateVtkLookupTable } from './vtkLookupTable';
 
 interface LocalVtkSceneProps {
   geometry: LocalVtkGeometry[];
@@ -75,19 +77,22 @@ export function LocalVtkScene({ geometry, active, onError }: LocalVtkSceneProps)
           actor.getProperty().setDiffuse(0.75);
 
           if (item.scalars && item.scalarName) {
+            actor.getProperty().setLighting(false);
             const array = arrayModule.default.newInstance({ name: item.scalarName, values: item.scalars, numberOfComponents: 1 });
             data.getPointData().setScalars(array);
             const { minimum, maximum } = scalarRanges.get(item.scalarName)!;
-            const colorMap = transferModule.default.newInstance();
+            const scalarMax = minimum === maximum ? minimum + 1 : maximum;
+            const colorMap = updateVtkLookupTable(
+              transferModule.default,
+              null,
+              getColorMapTemplate(DEFAULT_VTK_COLOR_MAP_ID),
+              [minimum, scalarMax],
+            );
             resources.push(colorMap);
-            const middle = minimum === maximum ? minimum + 0.5 : (minimum + maximum) / 2;
-            colorMap.addRGBPoint(minimum, 0.07, 0.26, 0.71);
-            colorMap.addRGBPoint(middle, 0.35, 0.84, 0.89);
-            colorMap.addRGBPoint(minimum === maximum ? minimum + 1 : maximum, 0.97, 0.71, 0.19);
             mapper.setLookupTable(colorMap);
             mapper.setScalarModeToUsePointFieldData();
             mapper.setColorByArrayName(item.scalarName);
-            mapper.setScalarRange(minimum, minimum === maximum ? minimum + 1 : maximum);
+            mapper.setScalarRange(minimum, scalarMax);
             mapper.setScalarVisibility(true);
           } else {
             mapper.setScalarVisibility(false);
