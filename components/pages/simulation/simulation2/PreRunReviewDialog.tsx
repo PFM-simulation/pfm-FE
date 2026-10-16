@@ -30,7 +30,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import type { NodeCpuUsageItem } from '@/lib/api/nodeMonitoring';
-import { getMpiSlotValidationError } from './mpiSlotCapacity';
+import { getManualMpiAvailableSlots, getMpiSlotValidationError } from './mpiSlotCapacity';
 
 const MPI_NODE_OPTIONS = Array.from(
   { length: 30 },
@@ -153,15 +153,23 @@ export function PreRunReviewDialog({
   const nextMpiRowIdRef = useRef(2);
   const wasOpenRef = useRef(open);
   const nodeCpuUsageByName = useMemo(
-    () => new Map(nodeCpuUsageItems.map(node => [node.node, node])),
-    [nodeCpuUsageItems],
+    () => new Map(
+      canViewNodeCpuUsage && !isLoadingNodeCpuUsage && !isNodeCpuUsageError
+        ? nodeCpuUsageItems.map(node => [node.node, node])
+        : [],
+    ),
+    [canViewNodeCpuUsage, isLoadingNodeCpuUsage, isNodeCpuUsageError, nodeCpuUsageItems],
   );
-  const hasUnavailableMpiAllocation = mpiNodeRows.some(row => (
-    getMpiSlotValidationError(
-      row.slot,
-      nodeCpuUsageByName.get(row.node)?.availableCpuSlots,
-    ) === 'exceeds-available-slots'
+  const capacityErrors = mpiNodeRows.map(row => getMpiSlotValidationError(
+    row.slot,
+    getManualMpiAvailableSlots(nodeCpuUsageByName.get(row.node)),
   ));
+  const hasUnknownMpiCapacity = mpiNodeRows.some(row => (
+    getManualMpiAvailableSlots(nodeCpuUsageByName.get(row.node)) === null
+  ));
+  const hasUnavailableMpiAllocation = hasUnknownMpiCapacity
+    || capacityErrors.includes('exceeds-available-slots');
+  const isRetryableCapacityError = error === t('simulation2.runReview.mpiCapacityCheckFailed');
 
   useEffect(() => {
     if (open && !wasOpenRef.current) {
@@ -174,12 +182,12 @@ export function PreRunReviewDialog({
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (isVerifying || error || hasUnavailableMpiAllocation) return;
+    if (isVerifying || (error && !isRetryableCapacityError) || hasUnavailableMpiAllocation) return;
 
     if (mpiNodeRows.some(row => (
       getMpiSlotValidationError(
         row.slot,
-        nodeCpuUsageByName.get(row.node)?.availableCpuSlots,
+        getManualMpiAvailableSlots(nodeCpuUsageByName.get(row.node)),
       ) !== null
     ))) {
       setShowMpiValidationErrors(true);
@@ -252,7 +260,7 @@ export function PreRunReviewDialog({
 
             <div className="space-y-3">
               {mpiNodeRows.map((row, index) => {
-                const availableCpuSlots = nodeCpuUsageByName.get(row.node)?.availableCpuSlots;
+                const availableCpuSlots = getManualMpiAvailableSlots(nodeCpuUsageByName.get(row.node));
                 const slotValidationError = getMpiSlotValidationError(
                   row.slot,
                   availableCpuSlots,
@@ -260,7 +268,8 @@ export function PreRunReviewDialog({
                 const slotExceedsAvailableSlots = (
                   slotValidationError === 'exceeds-available-slots'
                 );
-                const shouldShowSlotError = slotExceedsAvailableSlots
+                const slotCapacityUnavailable = slotValidationError === 'capacity-unavailable';
+                const shouldShowSlotError = slotExceedsAvailableSlots || slotCapacityUnavailable
                   || (showMpiValidationErrors && slotValidationError === 'invalid');
                 const slotErrorId = `run-job-mpi-slot-error-${row.id}`;
 
@@ -289,7 +298,7 @@ export function PreRunReviewDialog({
                             <NodeOptionLabel
                               node={row.node}
                               cpuUsagePercent={nodeCpuUsageByName.get(row.node)?.cpuUsagePercent}
-                              availableCpuSlots={nodeCpuUsageByName.get(row.node)?.availableCpuSlots}
+                              availableCpuSlots={getManualMpiAvailableSlots(nodeCpuUsageByName.get(row.node)) ?? undefined}
                               availableSlotsLabel={t('simulation2.runReview.mpiNodeAvailableSlots')}
                               locale={locale}
                               showCpuUsage={canViewNodeCpuUsage}
@@ -314,7 +323,7 @@ export function PreRunReviewDialog({
                               <NodeOptionLabel
                                 node={node}
                                 cpuUsagePercent={nodeCpuUsageByName.get(node)?.cpuUsagePercent}
-                                availableCpuSlots={nodeCpuUsageByName.get(node)?.availableCpuSlots}
+                                availableCpuSlots={getManualMpiAvailableSlots(nodeCpuUsageByName.get(node)) ?? undefined}
                                 availableSlotsLabel={t('simulation2.runReview.mpiNodeAvailableSlots')}
                                 locale={locale}
                                 showCpuUsage={canViewNodeCpuUsage}
@@ -337,7 +346,7 @@ export function PreRunReviewDialog({
                         id={`run-job-mpi-slot-${row.id}`}
                         type="number"
                         min={1}
-                        max={availableCpuSlots}
+                        max={availableCpuSlots ?? undefined}
                         step={1}
                         inputMode="numeric"
                         value={row.slot}
@@ -358,12 +367,14 @@ export function PreRunReviewDialog({
                           role="alert"
                           className="text-xs text-[var(--pfm-status-danger,#b23b47)]"
                         >
-                          {slotExceedsAvailableSlots
-                            ? t('simulation2.runReview.mpiSlotCapacityError').replace(
-                              '{available}',
-                              availableCpuSlots?.toLocaleString(locale) ?? '0',
-                            )
-                            : t('simulation2.runReview.mpiSlotError')}
+                          {slotCapacityUnavailable
+                            ? t('simulation2.runReview.mpiSlotCapacityUnknown')
+                            : slotExceedsAvailableSlots
+                              ? t('simulation2.runReview.mpiSlotCapacityError').replace(
+                                '{available}',
+                                availableCpuSlots?.toLocaleString(locale) ?? '0',
+                              )
+                              : t('simulation2.runReview.mpiSlotError')}
                         </p>
                       )}
                     </div>
@@ -400,7 +411,9 @@ export function PreRunReviewDialog({
                 role="alert"
                 className="rounded-[var(--pfm-radius-control,0.5rem)] border border-[color:color-mix(in_srgb,var(--pfm-status-danger,#b23b47)_30%,transparent)] bg-[var(--pfm-status-danger-soft,#fff0f1)] px-3 py-2 text-sm font-medium text-[var(--pfm-status-danger,#b23b47)]"
               >
-                {t('simulation2.runReview.mpiCapacityUnavailable')}
+                {t(hasUnknownMpiCapacity
+                  ? 'simulation2.runReview.mpiCapacityUnknown'
+                  : 'simulation2.runReview.mpiCapacityUnavailable')}
               </p>
             )}
 
@@ -424,7 +437,7 @@ export function PreRunReviewDialog({
             <Button
               type="submit"
               className="min-h-11 bg-[var(--pfm-primary,#07539a)] px-5 text-white hover:brightness-95"
-              disabled={isVerifying || !!error || hasUnavailableMpiAllocation}
+              disabled={isVerifying || (!!error && !isRetryableCapacityError) || hasUnavailableMpiAllocation}
               aria-describedby={hasUnavailableMpiAllocation
                 ? 'run-job-mpi-capacity-error'
                 : undefined}
