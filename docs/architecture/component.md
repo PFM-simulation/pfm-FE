@@ -1,6 +1,6 @@
 # pfm-FE 컴포넌트와 모듈 경계
 
-`WorkbenchTabs`는 Desktop에서 컴퓨팅 자원 옆에 `VTK 업로드` 탭을 조립한다. `LocalVtkUploadView`는 파일·폴더 선택, 드롭, 오류와 빈 화면만 표현한다. `useLocalVtkUpload`은 파일 읽기와 오래된 선택 결과 무효화를 담당하고, `localVtkFiles.ts`는 `.pvtk` 조각 참조 및 레거시 ASCII/BINARY `.vtk`의 내부 geometry 변환을 담당한다. `LocalVtkScene`은 vtk.js 렌더러의 생성·크기 갱신·GPU 자원 해제를 담당하며 point scalar에는 결과 뷰어와 동일한 ParaView `Fast` 컬러맵과 Lab 보간을 적용한다. 이 파일의 업로드는 브라우저 로컬 열기를 뜻하며 PFM API에 파일을 전송하지 않는다.
+`WorkbenchTabs`는 PC·모바일 모두 `VTK 업로드` 탭을 제공한다. `LocalVtkUploadView`는 파일·폴더·필드·성분·프레임 선택과 상태를 표현한다. `useLocalVtkUpload`은 catalog/선택 프레임, 취소, 오류, 재생 상태를 소유한다. `localVtkSeries.ts`는 프레임 구성·필드 교집합·표시 범위를 계산하고 Worker lifecycle을 관리한다. `localVtkFiles.ts`와 `localVtkDecode.worker.ts`가 원본 geometry/array 검증·변환을 담당한다. `LocalVtkScene`은 point/cell association을 유지한 색상 지정, XZ/YZ/XY 초기 시점, 동일 series의 카메라 보존과 GPU 자원 해제를 담당한다. 파일은 브라우저 안에서만 처리한다.
 
 Lab Meeting은 `LabMeetingPage`가 폴더 탐색·파일 목록·업로드/미리보기·파일 이동 대상과 관리자 삭제 확인 대화상자를 표현하고, 미리보기 헤더의 자동 숨김과 브라우저 전체 화면을 제어한다. `useLabMeetingFileDrag`는 마우스·터치 포인터 추적, 드롭 대상 판정, 취소를 소유한다. `LabMeetingSlidePreview`는 PDF.js로 선택한 한 페이지를 화면 크기에 맞춰 렌더링하고 방향키·모바일 스와이프 이동과 렌더링 취소를 관리한다. `useLabMeetingWorkspace`가 목록 페이지 합치기, 선택, 업로드·다운로드·이동·삭제 후 상태 갱신, PDF Blob URL 폐기를 담당한다. `lib/api/labMeetings.ts`는 DTO와 경로·multipart/JSON 변환을 소유하고 `lib/apiClient.ts`의 인증/refresh를 사용한다. 화면은 PFM URL과 토큰을 직접 다루지 않는다. 폴더별 파일 소유 관계는 API 서버의 `folderId`가 결정한다. `parentFolderId`로 최상위·하위 폴더를 구분하고 선택한 폴더의 하위 폴더 및 파일을 함께 표시한다.
 

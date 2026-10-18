@@ -1,8 +1,8 @@
 # pfm-FE 디렉토리와 Route
 
-- `components/simulation/workbench/LocalVtkUploadView.tsx`, `useLocalVtkUpload.ts`: Desktop 전용 로컬 VTK 탭의 파일/폴더 선택 UI와 비동기 파일 상태.
-- `components/simulation/viewer/localVtkFiles.ts`, `LocalVtkScene.tsx`: 레거시 ASCII/BINARY VTK/PVTK 조각을 내부 geometry로 읽고 vtk.js로 표시·해제.
-- `tests/LocalVtkFiles.test.tsx`, `tests/WorkbenchVtkUploadTab.test.tsx`: geometry 파싱·PVTK 참조·실패 및 Desktop/Mobile 탭 노출 검증.
+- `components/simulation/workbench/LocalVtkUploadView.tsx`, `useLocalVtkUpload.ts`: PC·모바일 로컬 VTK 탭의 파일/폴더·필드·프레임 UI와 취소·재생 상태.
+- `components/simulation/viewer/localVtkFiles.ts`, `localVtkSeries.ts`, `localVtkDecode.worker.ts`, `LocalVtkScene.tsx`: catalog, Worker 해석, geometry/point/cell 배열 검증, vtk.js 표시·해제.
+- `tests/LocalVtkFiles.test.tsx`, `tests/LocalVtkSeries.test.tsx`, `tests/LocalVtkUploadState.test.tsx`, `tests/WorkbenchVtkUploadTab.test.tsx`: geometry/배열/프레임/참조 및 취소·재생·PC/모바일 탭 검증.
 - `components/pages/simulation/simulation2/mpiSlotCapacity.ts`, `manualMpiAllocationService.ts`: 수동 MPI에서 노드별 최소 2개 슬롯을 남기는 순수 용량 계산과 Job 제출 직전 CPU 사용량 adapter 재조회·검증.
 - `components/pages/simulation/simulation2/PreRunReviewDialog.tsx`, `tests/PreRunMpiSlotCapacity.test.tsx`: Desktop/Mobile 수동 노드 배정 UI와 용량 계산·재조회 검증.
 
