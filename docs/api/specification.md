@@ -906,6 +906,12 @@ Result HTTP API와 browser vtk.js를 사용한다. 전체 upstream field/status/
   `summary.fieldSummaries`를 field 후보로 사용한다. Result `status=completed`는 일부 artifact가
   존재한다는 뜻일 수 있으므로 실행 종료 판단에는 canonical Job status 또는
   `summary.jobStatus`를 사용한다.
+- `/simulation2`의 최초/일반 Result 목록 조회와 탭 진입은 `?sync=false`로 저장 snapshot을 읽는다.
+  목록이 비어 있으면 기존 `sync=true` 발견 조회를 한 번 수행한다. 빈 저장 목록만으로 출력 없음으로 판정하지 않는다.
+  선택 Job의 저장 Result가 있으면 재사용한다. 저장 Result가 없는 Job 선택·변경 후 갱신과 output-ready 이벤트는 기존 최신 동기화 경로를 유지한다. 저장 조회가 이 경로의 응답을 대신하지 않는다.
+  상세도 `?sync=false`로 읽어 Lab 상태·로그 동기화를 첫 렌더의 선행 조건에서 제외한다.
+  Adapter 옵션 생략은 기존 default sync 동작이며 Admin 등 다른 호출자는 유지한다.
+  오류 시 기존 snapshot을 보존하고 선택 generation이 바뀐 뒤 도착한 응답은 게시하지 않는다.
 - 선택 field의 `GET .../timesteps`는 `{ total_timesteps }` 개수만 반환한다. 실제 불연속
   timestep label은 `GET .../files`의 `items[].timestep`에서 수집하며 `0..total_timesteps-1`로 합성하지 않는다.
   확인된 초기 timestep이나 첫 page의 실제 label로 전체 catalog 완료 전에 content를 요청한다.

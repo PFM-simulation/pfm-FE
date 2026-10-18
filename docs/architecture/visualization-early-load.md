@@ -75,3 +75,37 @@ fields/detail 실패 시 split pane·timestep 보존과 selection generation 차
 
 따라서 이번 결과는 **FE의 전체 catalog 완료 대기 제거와 오류 시 화면 보존**이다.
 첫 files가 여전히 전체 조회를 수행하므로 **대량 출력 문제 전체가 해결된 것은 아니다.**
+
+## 저장 Result 우선 조회 연결 (2026-10-18)
+
+API에 이미 배포된 `sync=false` 목록/상세 계약을 `/simulation2`에 연결했다.
+`useSimulationJobResults`의 일반 조회는 권한 검사를 거친 저장 목록을 읽고, 빈 경우에만 기존
+Lab 동기화 발견 경로를 사용한다. Result 탭 진입도 일반 조회를 사용한다. 기존 실패 Result 역시
+저장 목록에서 표시하며 오류를 삭제로 취급하지 않는다. 상세의 저장 fields로 viewer 준비를 시작한다.
+
+선택 Job의 저장 Result identity를 먼저 재사용한다. 저장 Result가 없는 Job 확인·변경 후 갱신·output-ready 이벤트는 `sync=true`를 유지한다. 진행 중인 저장 읽기를
+마친 뒤 새 동기화 요청을 보내며 조회 종류별 request key로 저장 응답을 최신 응답으로 재사용하지 않는다.
+선택 Simulation/generation이 바뀌면 늦은 빈 응답에서 Lab 발견을 시작하지 않는다.
+초기 목록이 비어 있고 Lab도 실패하면 빈 성공을 게시하지 않고 오류를 유지한다.
+
+PC와 모바일은 같은 hook을 사용한다. Job 상태 동기화, 전체 field/files 목록, manifest/chunk의
+Lab 조회 비용은 이번 변경만으로 없어지지 않는다. 위의 과거 'sync=false 미연결' 설명은 이 절에서
+갱신되며, output-fields/timestep-labels 부분 발견 API 전환은 아직 별도 작업이다.
+FE 배포는 담당자 승인 대상 PR로 제출한다. 로컬 빌드 검증과 공개 개발 URL 배포 검증을 구분한다.
+
+검증: 전체 Vitest 82개 파일·603개 테스트 통과(신규 12개), TypeScript·변경 파일 ESLint·production build 통과.
+새 테스트는 저장 조회와 Lab 동기화 분리, 빈 저장 목록의 실제 발견, 일시 실패 보존, 선택 변경 경합,
+새 Job 발견, 저장 Job 재사용, 변경 후 최신 읽기를 검증한다. 공개 API sync 기본값은 유지한다.
+실제 개발 API를 연결한 로컬 빌드 1440×1000·390×844에서 원본 frame과 새 분석 답변을 확인했다.
+선택 Job 저장 조회 보완 이후 최종 빌드에서는 두 화면의 cold-start frame 표시를 다시 확인했다.
+공개 개발 URL은 API 2.6.1만 반영된 기존 FE이며, 모바일 새 분석까지 확인했다. FE 수정의 공개 배포는 PR 승인 후다.
+
+초기 저장 조회와 output 이벤트의 새 동기화가 겹치면, 새 동기화 완료 전에 최초 저장 snapshot을
+게시한다. 현재 generation의 snapshot이 이미 있으면 이전 응답으로 덮어쓰지 않는다.
+후속 최신 동기화의 실제 빈 결과는 그대로 반영하므로 삭제된 결과를 캐시로 다시 살리지 않는다.
+
+최종 장애 주입 브라우저 검증: 실제 개발 API를 연결한 production build에서 Result `sync=true`
+응답을 브라우저 route로 60초 지연시켰다. PC 1440×1000·모바일 390×844 모두 해당 응답을 받기 전에
+`sync=false` 저장 Result와 실제 원본 manifest/chunk로 timestep 0을 렌더했다. 이 검사는
+Lab 장애 전체나 처리 속도 개선율을 보장하지 않으며, 최초 viewer가 전체 결과 동기화에 묶이지 않는지 검증한다.
+두 화면 가로 넘침 없음. 분석은 원본 version/array 선택을 그대로 사용하며 새 솔버 실행은 만들지 않았다.
