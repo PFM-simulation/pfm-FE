@@ -340,3 +340,8 @@ PC·모바일 공통 `useDirectVisualizationPreparation`이 확인된 field를 �
 ## 시각화 서버 gzip 전송
 
 설정 owner → 전송 preference → 일반/Dohyen adapter → Next proxy → raw Node HTTP(S) adapter → PFM API 경계를 사용한다. 서버 gzip body를 재압축 없이 브라우저에 전달하고 Fetch가 자동 해제한다. PC·모바일 기본 gzip이며 원본 선택 시 속도 경고를 표시한다. [설정·전송·캐시 호환](visualization-transfer.md)을 따른다.
+
+
+## 실험 간 비교 (2026-10-18)
+
+실험 간 비교는 UI → 선택/요청 hook → 전용 adapter → dev API → 원본 계산 Agent 흐름이다. 수치 계산과 권한은 서버에서 검증한다. [상세 명세](experiment-comparison.md).

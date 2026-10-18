@@ -852,3 +852,8 @@ Desktop/Mobile 공통으로 실패 Result도 선택 후보에 유지한다. `res
 ## 서버 gzip 선택과 다운로드
 
 PC·모바일 설정에서 gzip(기본)/원본 선택 → 원본 경고 표시 → browser profile 저장 및 runtime 반영 → 다음 content 작업 시작 시 선택 고정 → 모든 청크에 같은 gzip query 전송 → 프록시가 서버 압축 body 보존 → Fetch 자동 해제 → 논리 byte 검증·조립 → identity cache 저장. 기존 다운로드와 cache는 유지한다. [전송 계약과 실패 흐름](visualization-transfer.md).
+
+
+## 실험 간 비교 (2026-10-18)
+
+결과 뷰어의 실험 비교 → A/B 실행·필드·실제 출력 선택 → 읽기 전용 계산 → 원본 통계·비교 조건·실행 입력 차이 표시. PC·모바일 모두 지원한다. [상세 명세](experiment-comparison.md).

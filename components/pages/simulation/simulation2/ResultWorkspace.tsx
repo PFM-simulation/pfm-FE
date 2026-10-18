@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { usePersistentWorkbenchSize } from '@/components/simulation/workbench/usePersistentWorkbenchSize';
 import { Columns2, Grid2X2, Square } from 'lucide-react';
 
+import { ExperimentComparisonDialog } from '@/components/simulation/comparison/ExperimentComparisonDialog';
 import { ResultExplorerPanel } from '@/components/simulation/results/ResultExplorerPanel';
 import { VtkPlaybackDialog } from '@/components/simulation/viewer/VtkPlaybackDialog';
 import { MobileViewerChoice } from '@/components/simulation/viewer/MobileViewerChoice';
@@ -624,6 +625,12 @@ export function ResultWorkspace({
           toolbarStartContent={isSelected ? (
             <>
               {visualizationToolbarStartContent}
+              <ExperimentComparisonDialog seed={selectedResultDetail?.simulationId && visualizationResultId ? {
+                simulationId: selectedResultDetail.simulationId,
+                resultId: visualizationResultId,
+                fieldName: paneFieldName,
+                outputTimestep: visualizationPaneTimesteps[paneIndex] ?? null,
+              } : undefined} />
               {playbackToolbarControl}
               {splitModeToolbarControl}
             </>

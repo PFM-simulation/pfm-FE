@@ -1302,3 +1302,17 @@ PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CS
 ## 시각화 목록 대조 (2026-09-20)
 
 새 wire 필드는 추가하지 않는다. 초기/강제 field files 대조는 마지막 page까지 성공한 뒤 FE 내부 fingerprint를 생성한다. ID·이름·크기는 변경 근거이지만 시간 불변의 증거가 아니다. Result outputs의 시간/revision 부재 때문에 불명확한 갱신은 field 시간 재검증을 유지한다. 정책과 제한은 [구현 결과](../architecture/visualization-incremental-update-plan.md#구현-결과-2026-09-20)를 따른다.
+
+## 실험 간 비교
+
+`lib/api/resultComparison.ts`는 `POST /api/v1/result-comparisons`를 사용한다. 인증·refresh는 기존 apiClient를 사용하고 비교 timeout은 240초이며 자동 실행·적용 요청은 없다.
+
+요청: `before`/`after` 각각 `{resultId,fieldName,arrayAssociation:point|cell,component:scalar|magnitude|0..8,outputTimestep,expectedContentVersion?,expectedPhysicalTime?}`, `timePolicy:selected_frames|same_physical_time`, `region:{scope:whole_domain}`. 서버는 ROI bounds도 허용하나 현재 UI는 전체 영역을 보낸다. client 단위 지정은 허용하지 않는다.
+
+응답: `{schemaVersion:pfm.result_comparison.v1,readOnly:true,before,after,inputDifferences,report}`. 각 실행은 `{resultId,jobId,simulationId,title,submittedAt,inputSnapshot:{source,metadata,parameters,ambiguousInputNames}}`. 입력 차이는 `{group:metadata|parameters,name,before,after,beforePresent,afterPresent}[]`. source는 final_parameter_snapshot/parameter_snapshot/unavailable이다.
+
+report는 snake_case Agent 원본 계약을 유지한다. schema_version=pfm.experiment_field_comparison.v1, status=completed, auto_apply=false, before/after의 원본 증거, comparison의 mode/time_policy/checks/restrictions, delta를 포함한다. FE가 사용하는 target/통계/영역/coverage/source hash의 모든 필드는 adapter의 ComparisonEvidence에 선언되어 있다. 수치의 독립 계산은 Agent에서 완료되며 FE는 표시와 선택 상태만 담당한다. delta는 모든 조건이 일치할 때만 B−A `{minimum,maximum,mean}`이고 나머지는 null이다.
+
+필드 및 시점 목록은 `offset`/`limit` query와 `{items,offset,limit,nextOffset}` 응답을 사용한다. 필드 items는 문자열이고 시점 items는 `{timestep,sizeBytes}`다. 다음 페이지는 nextOffset으로만 이동한다. Result/Job 선택은 기존 Simulation 목록 및 `GET /simulations/{id}/results?sync=false`를 사용한다.
+
+오류: 401/403 권한 변경, 404 원본 없음, 409 원본·연결 변경, 413 원본 예산 초과, 422 같은 Job/잘못된 선택, 429/503 일시 가용성, 502 외부 연결·증거 불일치. 실제 서버 메시지를 표시하고 재선택/재요청을 허용한다. 오류나 부분 완료를 성공 통계로 만들지 않는다. 자세한 조건은 [비교 기능 명세](../architecture/experiment-comparison.md)를 따른다.
