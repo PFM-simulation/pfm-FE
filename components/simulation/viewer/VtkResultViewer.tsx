@@ -1,5 +1,9 @@
 'use client';
 
+import { EvidenceFrameNotice } from '@/components/simulation/evidence/EvidenceFrameNotice';
+import { useAnalysisEvidenceContext } from '@/components/simulation/evidence/AnalysisEvidenceContext';
+import { useEvidenceFrameSelection } from '@/components/simulation/evidence/useEvidenceFrameSelection';
+
 import { useViewerWorkspaceContext } from '../workbench/state/ViewerWorkspaceContext';
 import { matchesSavedViewerFrame, restoreAnalysisTools } from '../workbench/state/viewerWorkspaceRestoration';
 
@@ -2739,6 +2743,7 @@ export function VtkResultViewer({
 }: VtkResultViewerProps) {
   const { language, t } = useOptionalLanguage();
   const savedWorkspace = useViewerWorkspaceContext();
+  const analysisEvidence = useAnalysisEvidenceContext();
   const restoredWorkspace = savedWorkspace?.restored;
   const restorationApplied = useRef<string | null>(null);
   const restorationTimeApplied = useRef<string | null>(null);
@@ -3000,6 +3005,7 @@ export function VtkResultViewer({
     metadataStreamingEnabled: isActiveJobStatus(jobStatus),
   });
   const { prefetchBufferedTimesteps, setCurrentTimestep, timesteps } = cache;
+  useEvidenceFrameSelection(analysisEvidence?.navigationTarget, resultId, fieldName, timesteps, setCurrentTimestep);
   const physicalTimeCatalog = useVtkPhysicalTimeCatalog({
     resultId,
     fieldName: electricPotentialMetadataField,
@@ -5304,6 +5310,7 @@ export function VtkResultViewer({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#132238)]">
+      <EvidenceFrameNotice frame={completedWorkspaceFrame} />
       {viewerChromeNode
         ? viewerChromePortalElement
           ? createPortal(viewerChromeNode, viewerChromePortalElement)

@@ -97,7 +97,7 @@ export function useDirectVisualizationPreparation({
       if (!field) return;
       hasUsableFields = true;
       setSelectedResultField(field);
-      setVisualizationPaneFields(previous => isSameResult
+      setVisualizationPaneFields(previous => isSameResult && options.initialOutputTimestep === undefined
         ? previous.map(value => value && fieldCandidates.includes(value) ? value : field)
         : [field, field, field, field]);
       setWorkflow(prev => ({

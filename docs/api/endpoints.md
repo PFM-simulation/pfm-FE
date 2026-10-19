@@ -250,3 +250,7 @@ GET `/api/v1/results/{result_id}/fields/{field_name}/timestep-labels` — 실제
 - `PUT /api/v1/workbench-states/viewer` — 인증. 렌더 완료된 화면·분석 설정 저장.
 - `GET /api/v1/workbench-states/comparison` — 인증. 재검증된 비교 선택·보고서 조회.
 - `PUT /api/v1/workbench-states/comparison` — 인증. 한 번의 원본 계산 및 서버 보고서 저장.
+
+### 분석 근거 조회
+
+`GET /api/v1/chat-sessions/{session_id}/messages/{message_id}/evidence`, 인증 필수. `pfm.analysis_evidence.v1`, readOnly=true, messageId/evidenceId/recordedAt/status/message/sources. current/stale만 source를 포함하며 unavailable/legacy는 원본 내용을 반환하지 않는다. 원본 파일 metadata는 기존 snake_case, 근거 DTO는 camelCase. 채팅 DTO의 optional analysisEvidence `{status: recorded|legacy}`를 통해서만 진입 버튼을 표시한다. [화면·권한·이동 계약](../architecture/analysis-evidence.md).

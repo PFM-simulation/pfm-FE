@@ -147,3 +147,13 @@ it('keeps the saved ROI explicit when restoring and recalculating a comparison',
   fireEvent.click(screen.getByRole('button', { name: '원본 비교' }));
   await waitFor(() => expect(saveComparisonWorkspace).toHaveBeenCalledWith(7, saved.selection, expect.any(AbortSignal)));
 });
+
+it('explicit evidence navigation dismisses pending restoration without overwriting the saved work', async () => {
+  const opts = options();
+  const hook = renderHook(({ ready }) => useViewerWorkspace({ ...opts, ready }), { initialProps: { ready: false } });
+  await waitFor(() => expect(hook.result.current.workspace?.revision).toBe(4));
+  act(() => hook.result.current.dismissRestoration());
+  hook.rerender({ ready: true });
+  expect(opts.open).not.toHaveBeenCalled(); expect(hook.result.current.controller.restored).toBeNull();
+  expect(saveViewerWorkspace).not.toHaveBeenCalled();
+});

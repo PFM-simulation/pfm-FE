@@ -668,3 +668,5 @@ PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CS
 ## 작업 상태 저장·복원
 
 서버 저장 상태: empty/current/stale/unavailable. UI pending restore는 현재 세션·실험의 기존 복원이 끝난 뒤 한 번 적용한다. current 보고서도 선택 변경 시 숨긴다. revision conflict는 명시 재조회하며 자동 덮어쓰기하지 않는다.
+
+분석 근거 패널은 `useAnalysisEvidence`의 세션·인증 epoch 범위 읽기 상태다. localStorage에 저장하지 않으며 파라미터 편집기와 독립적으로 닫고 복원한다. 명시 근거 이동은 saved workspace 자동 선택을 해제하고 렌더 완료 원본을 검증한다. [상세](analysis-evidence.md).
