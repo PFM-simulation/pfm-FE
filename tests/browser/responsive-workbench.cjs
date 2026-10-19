@@ -310,6 +310,15 @@ const assert = require('node:assert/strict');
         const bounds = await popup.boundingBox();
         assert.ok(bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= width + 1 && bounds.y + bounds.height <= height + 1,
           'hover popup fits the desktop viewport');
+        const triggerBounds = await trigger.boundingBox();
+        if (bounds.x > triggerBounds.x + triggerBounds.width) {
+          const crossingY = Math.max(bounds.y + 12, Math.min(triggerBounds.y + triggerBounds.height / 2, bounds.y + bounds.height - 12));
+          await page.mouse.move(triggerBounds.x + triggerBounds.width - 2, crossingY);
+          await page.mouse.move(bounds.x - 4, crossingY);
+          await page.waitForTimeout(600);
+          assert.ok(await popup.isVisible(), 'popup stays open while crossing the bridge from the Job row');
+          await page.mouse.move(bounds.x + 12, crossingY);
+        }
         assert.ok(await popup.evaluate(element => element.scrollWidth <= element.clientWidth + 1), 'hover popup has no horizontal overflow');
         assert.ok(await popup.evaluate(element => element.scrollHeight <= element.clientHeight + 1), 'hover popup does not scroll as parameters grow');
         const parameterScroll = popup.locator('[data-job-parameter-scroll="true"]');
@@ -323,6 +332,8 @@ const assert = require('node:assert/strict');
         const imageAfterScroll = await image.boundingBox();
         assert.deepEqual(imageAfterScroll, imageBeforeScroll, 'parameter scrolling keeps the visualization image in place');
         const copyParameters = popup.getByRole('button', { name: '입력 파라미터 복사' });
+        assert.ok(await copyParameters.evaluate(button => Boolean(button.parentElement?.querySelector('h3'))),
+          'copy button remains in the preview header');
         await copyParameters.hover();
         await page.waitForTimeout(300);
         assert.ok(await popup.isVisible(), 'popup stays open while hovering over input parameters');

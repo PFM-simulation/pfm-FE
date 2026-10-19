@@ -419,7 +419,7 @@ UI Preferences 관련 추가 모듈:
 - `lib/api/visualizationPreview.ts`: DB 미리보기 GET/PUT DTO와 API adapter.
 - `components/simulation/workbench/useJobVisualizationPreview.ts`: 호버 시 저장 이미지 조회·취소·빈 상태.
 - `components/simulation/workbench/useJobParameterPreview.ts`: 선택 Job의 `/input-payload` 조회, non-null 실제 파라미터 view model 변환, 인증/hover 수명 취소와 stale completion 차단.
-- `components/simulation/workbench/JobVisualizationPreview.tsx`: 데스크톱 전용 Job 호버 portal에서 PNG를 왼쪽, 실제 Job input의 alloy/TDB/dictionary와 설정된 파라미터를 오른쪽에 표시한다. 팝업 높이를 화면 안에 고정하고 이미지 전체를 맞춰 표시하며 긴 파라미터 목록만 오른쪽에서 스크롤한다. Job 행과 portal 사이의 hover 이동을 유지하고 실제 입력값 복사를 제공한다.
+- `components/simulation/workbench/JobVisualizationPreview.tsx`: 데스크톱 전용 Job 호버 portal에서 PNG를 왼쪽, 실제 Job input의 alloy/TDB/dictionary와 설정된 파라미터를 오른쪽에 표시한다. 팝업 높이를 화면 안에 고정하고 이미지 전체를 맞춰 표시하며 긴 파라미터 목록만 오른쪽에서 스크롤한다. Job 행과 portal 사이의 좁은 이동 영역을 유지하고 팝업 우측 상단에서 실제 입력값을 복사한다.
 - `components/simulation/viewer/useViewedVisualizationPreview.ts`: 실제 표시 이미지 저장, 연속 프레임 업로드 병합·인증 격리.
 - `components/simulation/viewer/viewedPreviewCapture.ts`: 표시 여부 검사와 캡처 PNG 축소.
 

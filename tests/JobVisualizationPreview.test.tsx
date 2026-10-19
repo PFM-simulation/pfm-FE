@@ -96,6 +96,9 @@ describe('PC Job hover visualization and actual input parameters', () => {
     fireEvent.mouseEnter(trigger);
     const popup = await screen.findByRole('dialog');
     await screen.findByText('-20.0D0');
+    const copyButton = screen.getByRole('button', { name: '입력 파라미터 복사' });
+    expect(screen.getByRole('heading', { name: job.title }).parentElement?.contains(copyButton)).toBe(true);
+    expect(screen.getByRole('region', { name: 'Job 입력 파라미터' }).contains(copyButton)).toBe(false);
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });
 
@@ -106,7 +109,7 @@ describe('PC Job hover visualization and actual input parameters', () => {
     expect(screen.getByRole('dialog')).toBe(popup);
     vi.useRealTimers();
 
-    fireEvent.click(screen.getByRole('button', { name: '입력 파라미터 복사' }));
+    fireEvent.click(copyButton);
     await waitFor(() => expect(writeText).toHaveBeenCalledExactlyOnceWith('COOLRATE = -20.0D0'));
     expect(select).not.toHaveBeenCalled();
     expect(screen.getByRole('dialog')).toBe(popup);

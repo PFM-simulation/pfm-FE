@@ -42,7 +42,6 @@ function InputParameterPreviewContent({
   isLoading: boolean;
 }): ReactElement {
   const { t } = useOptionalLanguage();
-  const parameterText = preview?.parameters.map(parameter => `${parameter.inputName} = ${parameter.value}`).join('\n') ?? null;
 
   return <section className="flex min-h-0 min-w-0 flex-col overflow-hidden border-l border-[var(--pfm-border,#d9e2ec)]"
     aria-label={t('simulation2.jobHover.inputParameters')}>
@@ -50,21 +49,12 @@ function InputParameterPreviewContent({
       <h4 className="shrink-0 text-[11px] font-semibold text-[var(--pfm-text-muted,#64748b)]">
         {t('simulation2.jobHover.inputParameters')}
       </h4>
-      <div className="flex min-w-0 items-center gap-2">
-        {preview && (
-          <span className="min-w-0 truncate text-right font-mono text-[10px] text-[var(--pfm-text-muted,#64748b)]"
-            title={preview.inputTemplate}>
-            {preview.inputTemplate}
-          </span>
-        )}
-        <TextCopyButton
-          content={parameterText}
-          idleLabel={t('simulation2.jobHover.copyParameters')}
-          copiedLabel={t('simulation2.jobHover.copyParametersSuccess')}
-          failedLabel={t('simulation2.jobHover.copyParametersFailed')}
-          showLabel
-        />
-      </div>
+      {preview && (
+        <span className="min-w-0 truncate text-right font-mono text-[10px] text-[var(--pfm-text-muted,#64748b)]"
+          title={preview.inputTemplate}>
+          {preview.inputTemplate}
+        </span>
+      )}
     </div>
     <p className="mx-3 mb-2 shrink-0 rounded bg-[var(--pfm-surface-inset,#eef3f8)] px-2 py-1 text-[10px] text-[var(--pfm-text-muted,#64748b)]">
       {t('simulation2.jobHover.parameterSource')}
@@ -118,14 +108,28 @@ function InputParameterPreviewContent({
   </section>;
 }
 
-function JobHoverPreviewContent({ simulationId, jobId }: { simulationId: string; jobId: string }): ReactElement {
+function JobHoverPreviewContent({ simulationId, jobId, jobTitle }: { simulationId: string; jobId: string; jobTitle: string }): ReactElement {
+  const { t } = useOptionalLanguage();
   const { frame, message } = useJobVisualizationPreview(simulationId, jobId);
   const parameterPreview = useJobParameterPreview(simulationId, jobId);
+  const parameterText = parameterPreview.preview?.parameters.map(parameter => `${parameter.inputName} = ${parameter.value}`).join('\n') ?? null;
 
-  return <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-stretch">
-    <VisualizationPreviewContent frame={frame} message={message} />
-    <InputParameterPreviewContent {...parameterPreview} />
-  </div>;
+  return <>
+    <div className="flex min-w-0 shrink-0 items-center justify-between gap-3 border-b px-3 py-2">
+      <h3 className="min-w-0 truncate text-sm font-semibold">{jobTitle}</h3>
+      <TextCopyButton
+        content={parameterText}
+        idleLabel={t('simulation2.jobHover.copyParameters')}
+        copiedLabel={t('simulation2.jobHover.copyParametersSuccess')}
+        failedLabel={t('simulation2.jobHover.copyParametersFailed')}
+        showLabel
+      />
+    </div>
+    <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-stretch">
+      <VisualizationPreviewContent frame={frame} message={message} />
+      <InputParameterPreviewContent {...parameterPreview} />
+    </div>
+  </>;
 }
 
 /** Desktop-only image/input hover preview escapes the tree's overflow and drawer backdrop via a portal. */
@@ -133,7 +137,7 @@ export function JobVisualizationPreview({ job, simulationId, children }: { job: 
   const { t } = useOptionalLanguage();
   const isMobile = useMobileWorkbenchPresentation();
   const anchor = useRef<HTMLDivElement>(null);
-  const panel = useRef<HTMLElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [open, setOpen] = useState(false);
@@ -160,7 +164,7 @@ export function JobVisualizationPreview({ job, simulationId, children }: { job: 
     closeTimer.current = setTimeout(() => {
       closeTimer.current = null;
       setOpen(false);
-    }, 250);
+    }, 450);
   };
   const show = (): void => {
     if (isMobile !== false || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
@@ -185,19 +189,30 @@ export function JobVisualizationPreview({ job, simulationId, children }: { job: 
   }, []);
 
   return <div ref={anchor} className="min-w-0"
-    onMouseEnter={show} onMouseLeave={scheduleClose}
-    onFocus={show} onBlur={scheduleClose}
+    onMouseEnter={show} onMouseLeave={event => {
+      if (!(event.relatedTarget instanceof Node && panel.current?.contains(event.relatedTarget))) scheduleClose();
+    }}
+    onFocus={show} onBlur={event => {
+      if (!(event.relatedTarget instanceof Node && panel.current?.contains(event.relatedTarget))) scheduleClose();
+    }}
     onClickCapture={event => { if (!panel.current?.contains(event.target as Node)) close(); }}
     onKeyDown={event => { if (event.key === 'Escape') close(); }}>
     {children}
-    {visible && host && createPortal(<section ref={panel} role="dialog" aria-label={`${job.title} ${t('simulation2.jobHover.previewLabel')}`}
-      data-job-hover-preview="true"
-      className="pointer-events-auto fixed z-[90] flex h-[40rem] w-[60rem] max-w-[calc(100vw-1rem)] flex-col select-text overflow-hidden rounded-lg border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#132238)] shadow-xl"
-      onMouseEnter={cancelClose} onMouseLeave={scheduleClose}
-      onFocus={cancelClose} onBlur={scheduleClose}
+    {visible && host && createPortal(<div ref={panel}
+      className="pointer-events-none fixed z-[90] h-[40rem] w-[60rem] max-w-[calc(100vw-1rem)]"
+      onMouseEnter={cancelClose} onMouseLeave={event => {
+        if (!(event.relatedTarget instanceof Node && anchor.current?.contains(event.relatedTarget))) scheduleClose();
+      }}
+      onFocus={cancelClose} onBlur={event => {
+        if (!(event.relatedTarget instanceof Node && anchor.current?.contains(event.relatedTarget))) scheduleClose();
+      }}
       style={position}>
-      <h3 className="shrink-0 truncate border-b px-3 py-2 text-sm font-semibold">{job.title}</h3>
-      <JobHoverPreviewContent key={`preview:${simulationId}:${job.id}`} simulationId={simulationId} jobId={job.id} />
-    </section>, host)}
+      <div aria-hidden="true" className="pointer-events-auto absolute -left-3 inset-y-0 w-3" />
+      <section role="dialog" aria-label={`${job.title} ${t('simulation2.jobHover.previewLabel')}`}
+        data-job-hover-preview="true"
+        className="pointer-events-auto relative flex h-full w-full min-h-0 flex-col select-text overflow-hidden rounded-lg border border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#132238)] shadow-xl">
+        <JobHoverPreviewContent key={`preview:${simulationId}:${job.id}`} simulationId={simulationId} jobId={job.id} jobTitle={job.title} />
+      </section>
+    </div>, host)}
   </div>;
 }

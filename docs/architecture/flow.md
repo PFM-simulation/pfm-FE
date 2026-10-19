@@ -76,9 +76,9 @@ writer·ZIP의 선택과 파일명은 동일하다. 비CSV는 원래 범위를 �
 파라미터 panel은 historical input을 current dictionary identity로 변환한 non-null 실제 값과 alloy,
 TDB, dictionary version, 미매핑 이름을 표시하고 시각화 응답의 `temporary_static` 템플릿은 사용하지 않는다.
 PC 팝업은 화면 안에서 높이를 고정하고 왼쪽 PNG 전체를 가용 영역에 맞춘다. 파라미터가 많으면 오른쪽 목록만
-독립적으로 스크롤하며 이미지와 복사 버튼은 제자리에 둔다.
+독립적으로 스크롤하며 이미지와 팝업 우측 상단의 복사 버튼은 제자리에 둔다.
 이미지와 파라미터의 loading·empty·error는 독립적이므로 한쪽 실패가 다른 쪽 성공 결과를 숨기지 않는다.
-미리보기는 body 또는 fullscreen element에 portal로 렌더링한다. Job 행에서 portal로 이동하거나 portal 안에서 값을 선택·복사할 때 유지한다. 두 영역을 모두 벗어난 뒤 250ms, Job 행 선택·Escape·전체 화면 전환·인증 변경 시
+미리보기는 body 또는 fullscreen element에 portal로 렌더링한다. Job 행과 portal 사이의 좁은 이동 영역 및 portal 안에서 값을 선택·복사할 때 유지한다. 두 영역을 모두 벗어난 뒤 450ms, Job 행 선택·Escape·전체 화면 전환·인증 변경 시
 두 요청을 취소하고 늦은 응답을 폐기한다. 모바일에서는 호버를 열지 않는다.
 실제 뷰어의 표시 이미지 저장은 모바일·데스크톱에 모두 적용한다. 자세한 흐름은 아래 마지막 표시 PNG 절을 따른다.
 
@@ -805,7 +805,7 @@ case/alloy/TDB 일치, parameter count, identity·runtime spelling·nullable val
 UI는 non-null 값만 alloy, TDB, 전체/설정 개수, 미매핑 이름과 함께 표시한다. 시각화 응답에 남아 있는
 `inputParameters.valueSource=temporary_static` 템플릿은 실제 Job 값이 아니므로 표시하지 않는다.
 데스크톱 portal은 viewport 안에서 최대 960×640px로 제한하고 시각화를 왼쪽, 실제 파라미터를 오른쪽에
-두 열로 배치한다. PC fine-pointer는 Job 행에서 portal로 이동하거나 portal 내부에서 파라미터를 선택·복사하는 동안 미리보기를 유지한다. 두 영역을 모두 벗어나면 250ms 뒤 닫는다. 복사 버튼은 표시된 비-null 입력 파라미터를 `inputName = value` 줄 단위로 복사하며 Job 선택을 일으키지 않는다. 이미지와 파라미터 요청은 독립적으로 성공·실패하며 한쪽 실패를 다른 쪽 값으로 대체하지 않는다.
+두 열로 배치한다. PC fine-pointer는 Job 행에서 portal로 이어지는 좁은 이동 영역과 portal 내부에서 파라미터를 선택·복사하는 동안 미리보기를 유지한다. 두 영역을 모두 벗어나면 450ms 뒤 닫는다. 팝업 우측 상단의 복사 버튼은 표시된 비-null 입력 파라미터를 `inputName = value` 줄 단위로 복사하며 Job 선택을 일으키지 않는다. 이미지와 파라미터 요청은 독립적으로 성공·실패하며 한쪽 실패를 다른 쪽 값으로 대체하지 않는다.
 기존 결과/필드/timestep 목록, raw `GET /jobs/{jobId}/input`, 별도 VTK viewer는 생성하지 않는다.
 응답은 browser storage나 공유 cache에 저장하지 않는다. 두 호버 영역을 벗어나거나 선택·전체화면 변경·로그인 변경 시
 두 요청을 취소하고 portal을 닫는다.
