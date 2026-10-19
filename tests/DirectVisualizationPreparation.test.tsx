@@ -98,3 +98,12 @@ it('ignores a late failed fields response after the selection generation changes
   expect(hook.result.current.preparation).toBe(previous);
   expect(hook.result.current.state.error).toBeNull();
 });
+
+it('opens an explicit evidence field and output even if the same result previously displayed another field', async () => {
+  vi.mocked(listResultFields).mockResolvedValue({ resultId: 'r', fields: ['phase', 'SI'], items: [], totalFiles: 2, totalSizeBytes: null, catalogStatus: 'ready' });
+  const hook = fixture();
+  await act(async () => { await hook.result.current.open('r', 'phase', null, { initialOutputTimestep: 0 }); });
+  expect(hook.result.current.field).toBe('phase');
+  expect(hook.result.current.fields).toEqual(['phase', 'phase', 'phase', 'phase']);
+  expect(hook.result.current.timesteps).toEqual([0, 0, 0, 0]);
+});

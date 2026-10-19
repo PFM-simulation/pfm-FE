@@ -1,5 +1,7 @@
 'use client';
 
+import { AnalysisEvidenceEntry, AnalysisEvidenceReferences } from '@/components/simulation/evidence/AnalysisEvidenceEntry';
+
 import React, { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
@@ -552,7 +554,9 @@ function ChatMessages({
             }`}>
               {message.role === 'assistant' ? (
                 <>
+                  {message.id && message.analysisEvidence?.status === 'recorded' && <AnalysisEvidenceReferences messageId={message.id} />}
                   {messageText && <MarkdownMessage content={messageText} className="max-md:text-[0.8125rem] [overflow-wrap:anywhere]" />}
+                  {message.id && message.analysisEvidence && <AnalysisEvidenceEntry messageId={message.id} receipt={message.analysisEvidence} />}
                   {sessionId && message.images?.map(image => (
                     <ChatOriginalImage key={`${sessionId}:${image.assetId}`} sessionId={sessionId} image={image} />
                   ))}

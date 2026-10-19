@@ -144,3 +144,16 @@ it('does not revive old evidence when selections change away and back', async ()
   hook.rerender({ body: request });
   expect(hook.result.current.result).toBeNull();
 });
+
+it('links comparison values to saved calculation details without issuing another calculation', () => {
+  const saved = result();
+  saved.report.before = { ...saved.report.before, statistics: { ...saved.report.before.statistics, mean: 0.067436519416 }, scientific_context: {
+    guide_version: '2026-10-18.1', admitted_claims: ['stored_value_range'], claim_evidence: { stored_value_range: ['/statistics/minimum'] }, restricted_claims: [{ id: 'signed_front_advance', reason: 'FRONT_DISPLACEMENT_NOT_COMPUTED' }],
+  } };
+  render(<ExperimentComparisonReport result={saved} />);
+  expect(screen.getAllByText('E1 · 원본 수치와 식별 정보')).toHaveLength(2);
+  fireEvent.click(screen.getAllByText('E2 · 계산·해석 근거')[0]);
+  expect(screen.getAllByText(/여러 시점의 계면 정의와 전선 위치/).length).toBeGreaterThan(0);
+  expect(screen.getByText(/0.067436519416/)).toBeTruthy();
+  expect(compareExperimentResults).not.toHaveBeenCalled();
+});

@@ -26,6 +26,7 @@ export interface ComparisonExecution {
   };
 }
 export interface ComparisonEvidence {
+  scientific_context?: { guide_version: string; admitted_claims: string[]; claim_evidence: Record<string, string[]>; restricted_claims: { id: string; reason: string }[] };
   target: {
     result_id: string; job_id: string; content_version: string; output_timestep: number;
     field_name: string; association: 'point' | 'cell'; component: string | number;

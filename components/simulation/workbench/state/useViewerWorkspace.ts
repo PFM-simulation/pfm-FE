@@ -96,6 +96,10 @@ export function useViewerWorkspace(options: Options) {
     } catch (error) { if (!controller.signal.aborted) setMessage(error instanceof Error ? error.message : '작업 저장을 다시 시도해 주세요.'); }
     finally { if (!controller.signal.aborted) { savingRef.current = false; setSaving(false); } }
   }, [workspace, epoch]);
-  return { workspace, loading, load, restore, controller: { ready: !!workspace && !loading, saving, message,
+  const dismissRestoration = useCallback(() => {
+    autoAttempted.current = true;
+    active.current?.abort(); setLoading(false); setPending(null); setRestored(null);
+  }, []);
+  return { workspace, loading, load, restore, dismissRestoration, controller: { ready: !!workspace && !loading, saving, message,
     restored: state.epoch === epoch ? restored : null, save } satisfies ViewerWorkspaceController };
 }

@@ -7,6 +7,7 @@ import {
 } from './websocket';
 import { parseAppliedSimulationDraftReceipt, type ChatMessage } from './chatSessions';
 import { parseChatImages } from './chatImages';
+import { parseAnalysisEvidenceReceipt } from './analysisEvidence';
 import type { NodeCountResponse, NodeCpuUsageResponse } from './nodeMonitoring';
 import type { DohyenDerivedOutputState } from './resultDerivedOutputs';
 import type {
@@ -399,6 +400,8 @@ function parseChatMessagesData(value: unknown): ChatMessagesEventData {
       ),
       createdAt: requireTimestamp(message.createdAt, `data.items[${index}].createdAt`),
       images: parseChatImages(message.images, `data.items[${index}].images`),
+      ...(message.role === 'assistant' && message.status === 'completed' && parseAnalysisEvidenceReceipt(message.analysisEvidence)
+        ? { analysisEvidence: parseAnalysisEvidenceReceipt(message.analysisEvidence) } : {}),
       ...(message.simulationDraft === undefined ? {} : { simulationDraft: message.role === 'assistant' && message.status === 'completed'
         ? parseAppliedSimulationDraftReceipt(message.simulationDraft) : null }),
     };

@@ -1,5 +1,10 @@
 'use client';
 
+import { AnalysisEvidenceContext } from '@/components/simulation/evidence/AnalysisEvidenceContext';
+import { useAnalysisEvidence } from '@/components/simulation/evidence/useAnalysisEvidence';
+import { AnalysisEvidenceDesktopHost, AnalysisEvidenceMobileHost } from '@/components/simulation/evidence/AnalysisEvidencePanel';
+import type { AnalysisEvidenceSource } from '@/lib/api/analysisEvidence';
+
 import { useViewerWorkspace } from '@/components/simulation/workbench/state/useViewerWorkspace';
 import { ViewerWorkspaceContext } from '@/components/simulation/workbench/state/ViewerWorkspaceContext';
 import type { ViewerWorkspaceSelection } from '@/lib/api/workbenchState';
@@ -6880,9 +6885,25 @@ export function Simulation2Page({
     ready: !isSessionRestoring && !isWorkflowSnapshotUnresolved && !isBackendActionPending,
     navigate: handleSelectSession, open: openSavedViewer });
 
+  const dismissSavedViewerRestoration = savedViewer.dismissRestoration;
+  const openEvidenceFrame = useCallback(async (source: AnalysisEvidenceSource, isCurrent: () => boolean) => {
+    const generation = sessionOperationGenerationRef.current;
+    const detail = await getResult(source.resultId, { sync: false });
+    if (!isCurrent() || generation !== sessionOperationGenerationRef.current) return;
+    if (detail.jobId !== source.jobId || detail.simulationId !== source.simulationId) throw new Error('근거의 실행과 결과 연결을 다시 확인해 주세요.');
+    dismissSavedViewerRestoration();
+    setRequestedVisualizationSplitMode('single'); setSelectedVisualizationPane(0); setSelectedJobId(source.jobId);
+    await openResultVisualization({ resultId: detail.resultId, jobId: detail.jobId, status: detail.status, createdAt: detail.completedAt ?? '' },
+      source.fieldName, { initialOutputTimestep: source.outputTimestep });
+  }, [openResultVisualization, dismissSavedViewerRestoration]);
+  const revealEvidence = useCallback(() => { setIsFloatingChatOpen(false); setWorkbenchTab('chat'); }, []);
+  const analysisEvidence = useAnalysisEvidence(workflow.chatSessionId, openEvidenceFrame, revealEvidence);
+
   // ---------- Render ----------
   return (
     <ViewerWorkspaceContext.Provider value={savedViewer.controller}>
+    <AnalysisEvidenceContext.Provider value={analysisEvidence}>
+    <AnalysisEvidenceMobileHost mobile={isMobilePresentation} />
     <CreateChatSessionDialog
       open={isCreateSessionDialogOpen}
       creating={isCreatingChatSession}
@@ -7104,6 +7125,7 @@ export function Simulation2Page({
           </ChatWorkbenchView>
         )}
         parameterView={(
+          <AnalysisEvidenceDesktopHost mobile={isMobilePresentation}>
           <ParametersWorkbenchView
             parameterNavigation={({ collapsed, onCollapsedChange }) => (
               <ParameterSectionTabs
@@ -7136,6 +7158,7 @@ export function Simulation2Page({
             onImportInputPayloadFile={handleImportSimulationInputFile}
             onShowChat={() => setWorkbenchTab('chat')}
           />
+          </AnalysisEvidenceDesktopHost>
         )}
         visualizationView={(
           <VisualizationWorkbenchView
@@ -7286,6 +7309,7 @@ export function Simulation2Page({
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+    </AnalysisEvidenceContext.Provider>
     </ViewerWorkspaceContext.Provider>
   );
 }

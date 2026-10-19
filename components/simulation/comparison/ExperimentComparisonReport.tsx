@@ -1,5 +1,6 @@
 'use client';
 
+import { claimLabels, restrictionLabels } from '@/components/simulation/evidence/analysisEvidencePresentation';
 import type { ComparisonEvidence, ResultComparison } from '@/lib/api/resultComparison';
 
 const CHECK_LABELS: Record<string, string> = {
@@ -24,7 +25,8 @@ function EvidenceCard({ label, evidence }: { label: string; evidence: Comparison
     <p className="mt-2 text-xs text-muted-foreground">{target.association === 'point' ? '점 표본 평균은 부피·면적 평균과 구분됩니다.' : '공간 가중평균은 선택한 셀의 길이·면적·부피를 반영합니다.'}</p>
     <p className="mt-1 break-words text-xs">영역: {evidence.region.bounds.map(number).join(', ')}</p>
     {(coverage.nonfinite_count > 0 || coverage.hidden_count > 0) && <p className="mt-2 text-xs">비유한 값 {coverage.nonfinite_count}개와 숨긴 표본 {coverage.hidden_count}개를 제외한 유효 부분의 통계입니다.</p>}
-    <details className="mt-3 text-xs"><summary className="cursor-pointer">원본 식별 정보</summary><dl className="mt-2 space-y-1 break-all"><dt>Result</dt><dd>{target.result_id}</dd><dt>Job</dt><dd>{target.job_id}</dd><dt>내용 버전</dt><dd>{target.content_version}</dd><dt>계산 원본 SHA-256</dt><dd>{evidence.source_bytes_sha256}</dd></dl></details>
+    <details className="mt-3 text-xs"><summary className="cursor-pointer">E1 · 원본 수치와 식별 정보</summary><dl className="mt-2 space-y-1 break-all"><dt>원본 수치 (표시 자릿수 축약 전)</dt><dd>최소 {String(statistics.minimum)} · 최대 {String(statistics.maximum)} · 표본 평균 {statistics.mean === null ? '미계산' : String(statistics.mean)}</dd><dt>분석 범위</dt><dd>{evidence.region.scope} · {evidence.region.method}</dd><dt>Result</dt><dd>{target.result_id}</dd><dt>Job</dt><dd>{target.job_id}</dd><dt>내용 버전</dt><dd>{target.content_version}</dd><dt>계산 원본 SHA-256</dt><dd>{evidence.source_bytes_sha256}</dd></dl></details>
+    <details className="mt-3 text-xs"><summary className="cursor-pointer">E2 · 계산·해석 근거</summary><div className="mt-3 space-y-3 leading-5"><p>표본 평균: 선택 영역의 유효 표본 값 합 ÷ 유효 표본 수. 원본에 저장된 값 기준이며, 미확인 단위를 환산하지 않습니다.</p><p>비교 보고서에 저장된 계산 기록입니다. 현재 원본 확인은 비교 화면의 저장 상태 다시 확인을 사용해 주세요.</p>{evidence.scientific_context && <><p>가이드 {evidence.scientific_context.guide_version}</p><ul>{evidence.scientific_context.admitted_claims.map(id=><li key={id}>{claimLabels[id] ?? id}</li>)}</ul><h5 className="font-medium">추가 확인 조건</h5><ul>{evidence.scientific_context.restricted_claims.map(item=><li key={item.id} className="mb-2">{claimLabels[item.id] ?? item.id}: {restrictionLabels[item.reason] ?? item.reason}</li>)}</ul></>}<p>근거 포인터는 계산 보고서의 원본 항목을 가리킵니다.</p><pre className="overflow-auto whitespace-pre-wrap break-all">{JSON.stringify({ claimEvidence: evidence.scientific_context?.claim_evidence ?? {}, limitations: evidence.limitations }, null, 2)}</pre></div></details>
   </section>;
 }
 
