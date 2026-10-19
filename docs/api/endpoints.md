@@ -193,7 +193,7 @@
 | GET | `/api/v1/feedback-forms/{formId}/rows` | PFM auth | Row 목록 |
 | POST | `/api/v1/feedback-forms/{formId}/rows` | admin\|kmu_cmsl + form 접근 | 선택한 form에 이슈 row 생성 |
 | PATCH | `/api/v1/feedback-forms/{formId}/rows/{rowId}` | 작성자 + 허용 role | Row 수정 |
-| PATCH | `/api/v1/feedback-forms/{formId}/rows/{rowId}/status` | 게시판 접근이 허용된 관리자·연구자 | `open`·`closed` 상태 변경 |
+| PATCH | `/api/v1/feedback-forms/{formId}/rows/{rowId}/status` | 게시판 접근이 허용된 관리자·연구자 | `open`·`closed`·`emergency_error` 상태 변경 |
 | DELETE | `/api/v1/feedback-forms/{formId}/rows/{rowId}` | 작성자 + 허용 role | Row soft delete |
 
 | GET | `/api/v1/feedback-forms/{formId}/comments` | PFM auth + form role | 게시판 공용 댓글 목록 |

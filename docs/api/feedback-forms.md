@@ -13,7 +13,7 @@ FE는 이관을 실행하거나 form UUID를 새로 만들지 않는다. 서버�
 `{items, page, size, total}`로 페이지를 반환하며 기본 page=1, size=20, 최대 size=100이다.
 현재 FE 이슈 화면은 폴더 경로를 호출하지 않고 `GET /api/v1/feedback-forms`의 모든 페이지와
 각 `GET /api/v1/feedback-forms/{formId}/rows`의 모든 페이지를 수집한다. 접근 가능한
-기존 form의 글을 작성 시각 역순으로 한 이슈 목록에 표시하고 화면에서 20개씩 나눈다.
+기존 form의 글을 긴급 상태 우선, 그 안에서는 작성 시각 역순으로 한 이슈 목록에 표시하고 화면에서 20개씩 나눈다.
 일부 페이지 수집에 실패하면 불완전한 목록을 성공으로 표시하지 않는다.
 
 새 이슈 동작에서 접근 가능한 `연구 피드백` form이 없을 때만 기존 호환 경로
@@ -39,10 +39,11 @@ FE는 이관을 실행하거나 form UUID를 새로 만들지 않는다. 서버�
 상세 서버 계약은 인접 서버의 `docs/api/specification.md`를 따른다. 사용자 관리
 `.codex/ref_docs/specification.md`는 FE 작업에서 수정하지 않았다.
 
-서버 row의 `status`는 `open` 또는 `closed`다. 새 row와 기존 상태 미기록 row는 `open`이다.
+서버 row의 필수 `status`는 `open`, `closed`, `emergency_error`다. `emergency_error`는 긴급 오류이고 Open 목록에 속한다. 새 row와 기존 상태 미기록 row는 `open`이다.
 게시판에 접근 가능한 `admin|kmu_cmsl` 사용자는 작성자와 관계없이 `PATCH /api/v1/feedback-forms/{formId}/rows/{rowId}/status`에
-`{"status":"closed"}` 또는 `{"status":"open"}`을 보내 종료·재개한다. FE는 상태를 브라우저에
+`{"status":"closed"}`, `{"status":"open"}` 또는 `{"status":"emergency_error"}`를 보낸다. FE는 상태를 브라우저에
 저장하지 않고 서버 응답과 재조회 목록을 사용한다. 이전 form별 공용 댓글은 API에 남지만 통합 이슈 화면에는 표시하지 않는다.
+긴급 글 작성 시 row POST는 기존 계약대로 `values`만 보내며 `201 FeedbackFormRow.rowId`를 받은 뒤 같은 row의 상태 PATCH로 `emergency_error`를 저장한다. 상태 PATCH 실패 시 생성된 글은 `open`으로 남고 FE는 해당 ID의 PATCH만 재시도한다. `emergency_error`는 통합 Open 목록에서 작성 시각과 무관하게 먼저 배치하며 PC·모바일 목록과 상세에 붉은 배경·상태 표시를 사용한다.
 FE 진입은 `kmu_cmsl|admin` 역할로 제한하되 서버는 기존 form별 `allowedRoles`를 검사한다.
 
 ## 기준과 현재 상태

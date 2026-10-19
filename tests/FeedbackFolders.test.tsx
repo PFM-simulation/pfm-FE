@@ -55,6 +55,21 @@ describe('flat feedback board', () => {
     expect(result.current.visibleIssues.map(issue => issue.row.rowId)).toEqual(['row-two']);
   });
 
+  it('places emergency issues before newer open issues across forms and includes them in Open', async () => {
+    const urgentIssue = { ...firstIssue, rowId: 'row-urgent', formId: second.formId, status: 'emergency_error' as const, createdAt: '2026-09-01T00:00:00+09:00' };
+    vi.mocked(apiRequest).mockImplementation(async path => {
+      if (path === '/api/v1/feedback-forms?page=1&size=100') return page([form, second], 100);
+      if (path === '/api/v1/feedback-forms/form-one/rows?page=1&size=100') return page([firstIssue], 100);
+      if (path === '/api/v1/feedback-forms/form-two/rows?page=1&size=100') return page([secondIssue, urgentIssue], 100);
+      throw new Error(`Unexpected ${path}`);
+    });
+    const { result } = renderHook(() => useFeedbackBoard({ userId: 'owner', role: 'kmu_cmsl' }), { wrapper });
+    await waitFor(() => expect(result.current.total).toBe(2));
+    expect(result.current.visibleIssues.map(issue => issue.row.rowId)).toEqual(['row-urgent', 'row-one']);
+    expect(result.current.openCount).toBe(2);
+    expect(result.current.closedCount).toBe(1);
+  });
+
   it('does not show stale board content after the global list loses access', async () => {
     let denied = false;
     vi.mocked(apiRequest).mockImplementation(async path => {
