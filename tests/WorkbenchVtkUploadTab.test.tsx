@@ -27,9 +27,10 @@ describe('VTK upload workbench navigation', () => {
     expect(screen.getByText('local vtk canvas')).toBeTruthy();
   });
 
-  it('does not expose upload controls in mobile navigation', () => {
-    const { container } = render(<WorkbenchTabs {...content} activeTab="chat" isMobilePresentation />);
-    expect(container.querySelector('[data-workbench-tab="vtkUpload"]')).toBeNull();
-    expect(screen.queryByText('local vtk canvas')).toBeNull();
+  it('exposes upload navigation and its selected canvas on mobile', () => {
+    const { container } = render(<WorkbenchTabs {...content} isMobilePresentation />);
+    expect(container.querySelector('[data-workbench-tab="vtkUpload"]')).toBeTruthy();
+    expect(container.querySelector('[data-workbench-bottom-navigation]')?.getAttribute('data-tab-count')).toBe('6');
+    expect(screen.getByText('local vtk canvas')).toBeTruthy();
   });
 });

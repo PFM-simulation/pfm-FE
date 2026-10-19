@@ -1,5 +1,9 @@
 # pfm-FE 상태 모델과 전이
 
+## 로컬 VTK 프레임 상태 (2026-10-18)
+
+`useLocalVtkUpload`은 File catalog, 선택 프레임 geometry, field association/key, component, 표시 범위, 명시된 시간, loading/renderReady/playing/error를 화면 메모리에 둔다. 파일·프레임 선택은 generation과 AbortController로 이전 작업을 무효화한다. 읽기 성공 때만 geometry와 프레임 index를 함께 바꾸며 실패 때는 기존 값과 오류를 함께 보인다. 재생은 렌더링 완료를 기다리고 숨김·실패·마지막 프레임에서 멈춘다. 같은 series의 필드/프레임 전환과 탭 재진입에서 카메라를 복원하고 새 파일 선택 때 초기화한다. 서버·localStorage·IndexedDB에는 원본을 기록하지 않는다.
+
 ## Lab Meeting 파일 이동 상태 (2026-10-14)
 
 `useLabMeetingFileDrag`는 드래그 중 파일·포인터 좌표·대상 폴더 ID만 메모리에 둔다. 포인터 취소·창 포커스 상실·드롭 시 지우며 저장하지 않는다. `useLabMeetingWorkspace.pendingAction`은 이동 요청 동안 중복 조작을 막고 성공한 뒤 현재 보이는 폴더의 서버 목록을 갱신한다. API 실패 시 기존 목록을 성공 상태로 바꾸지 않고 오류를 보여 준다. PC 마우스와 모바일 터치가 동일한 이동 상태를 사용한다.

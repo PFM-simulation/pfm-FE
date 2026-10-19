@@ -328,7 +328,7 @@ export function WorkbenchTabs({
           </div>
           <TabsList
             className={styles.tabList}
-            data-tab-count={showNodeMonitoringTab ? '5' : '4'}
+            data-tab-count={4 + (showNodeMonitoringTab ? 1 : 0) + (vtkUploadView ? 1 : 0)}
             data-workbench-bottom-navigation="true"
             aria-label={t('simulation2.title')}
           >
@@ -394,12 +394,12 @@ export function WorkbenchTabs({
                 <span className={styles.tabLabel}>{t('simulation2.tabs.nodes')}</span>
               </TabsTrigger>
             )}
-            {vtkUploadView && !isMobilePresentation && (
+            {vtkUploadView && (
               <TabsTrigger
                 ref={vtkUploadTriggerRef}
                 value="vtkUpload"
                 data-workbench-tab="vtkUpload"
-                className={`${styles.tabTrigger} ${styles.desktopOnlyTab}`}
+                className={styles.tabTrigger}
                 aria-label={t('simulation2.tabs.vtkUpload')}
                 title={t('simulation2.tabs.vtkUpload')}
               >
@@ -514,7 +514,7 @@ export function WorkbenchTabs({
             {visitedTabsRef.current.has('nodeMonitoring') ? nodeMonitoringView : null}
           </TabsContent>
         )}
-        {vtkUploadView && !isMobilePresentation && (
+        {vtkUploadView && (
           <TabsContent
             value="vtkUpload"
             forceMount={visitedTabsRef.current.has('vtkUpload') ? true : undefined}

@@ -93,4 +93,33 @@ describe('local legacy VTK loading', () => {
     const geometry = parseLegacyVtkText('tetra.vtk', decodeLegacyVtk(bytes.buffer));
     expect(geometry.polys).toHaveLength(16);
   });
+
+  it('reads binary dataset time, every point array and cell scalars without losing later arrays', () => {
+    const chunks: Uint8Array[] = [];
+    const line = (text: string) => chunks.push(new TextEncoder().encode(text + '\n'));
+    const block = (values: number[], type: 'float' | 'double' | 'int') => {
+      const bytes = new Uint8Array(values.length * (type === 'double' ? 8 : 4));
+      const view = new DataView(bytes.buffer);
+      values.forEach((value, index) => {
+        if (type === 'double') view.setFloat64(index * 8, value, false);
+        else if (type === 'float') view.setFloat32(index * 4, value, false);
+        else view.setInt32(index * 4, value, false);
+      });
+      chunks.push(bytes); line('');
+    };
+    line('# vtk DataFile Version 3.0'); line('known binary arrays'); line('BINARY');
+    line('DATASET STRUCTURED_POINTS'); line('FIELD metadata 1'); line('TIME 1 1 double'); block([0.125], 'double');
+    line('DIMENSIONS 2 1 2'); line('POINT_DATA 4'); line('SCALARS phase float'); line('LOOKUP_TABLE default'); block([0, 0.25, 0.5, 1], 'float');
+    line('VECTORS velocity double'); block([1,2,3,4,5,6,7,8,9,10,11,12], 'double');
+    line('CELL_DATA 1'); line('SCALARS id int'); line('LOOKUP_TABLE default'); block([42], 'int');
+    const bytes = new Uint8Array(chunks.reduce((sum, chunk) => sum + chunk.length, 0));
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+    const geometry = parseLegacyVtkText('binary.vtk', decodeLegacyVtk(bytes.buffer));
+    expect(geometry.physicalTime).toBe(0.125);
+    expect(geometry.fields.map(field => [field.name, field.association, field.values.length])).toEqual([['phase', 'point', 4], ['velocity', 'point', 12], ['id', 'cell', 1]]);
+    expect(Array.from(geometry.fields[0].values)).toEqual([0, 0.25, 0.5, 1]);
+    expect(geometry.fields[2].values[0]).toBe(42);
+    expect(() => decodeLegacyVtk(bytes.buffer.slice(0, -3))).toThrow('중간에');
+  });
 });

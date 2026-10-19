@@ -814,18 +814,13 @@ export function Simulation2Page({
   }, []);
   const isMobilePresentation = useMobileWorkbenchPresentation() === true;
   const handleWorkbenchTabChange = useCallback((tab: WorkbenchTab) => {
-    setWorkbenchTab(isMobilePresentation && tab === 'vtkUpload'
-      ? 'chat'
-      : !isMobilePresentation && tab === 'parameters' ? 'chat' : tab);
+    setWorkbenchTab(!isMobilePresentation && tab === 'parameters' ? 'chat' : tab);
   }, [isMobilePresentation]);
   const workbenchSettingsController = useWorkbenchSettings();
   const vtkRenderingCapabilities = useVtkRenderingCapabilities();
 
   useEffect(() => {
     if (!isMobilePresentation && workbenchTab === 'parameters') {
-      setWorkbenchTab('chat');
-    }
-    if (isMobilePresentation && workbenchTab === 'vtkUpload') {
       setWorkbenchTab('chat');
     }
   }, [isMobilePresentation, workbenchTab]);
@@ -7170,7 +7165,7 @@ export function Simulation2Page({
         nodeMonitoringView={(
           <NodeCpuUsagePanel cpuUsage={nodeMonitoringQueries.cpuUsage} />
         )}
-        vtkUploadView={<LocalVtkUploadView active={workbenchTab === 'vtkUpload' && !isMobilePresentation} />}
+        vtkUploadView={<LocalVtkUploadView active={workbenchTab === 'vtkUpload'} />}
         settingsView={<WorkbenchSettingsPage />}
           />
         </div>
@@ -7183,6 +7178,7 @@ export function Simulation2Page({
     </VtkRequestCacheProvider>
     <FloatingChatPopup
       visible={workbenchTab !== 'chat'}
+      reserveBottomNavigation={isMobilePresentation}
       open={isFloatingChatOpen}
       onOpenChange={handleFloatingChatOpenChange}
       onTriggerElementChange={setFloatingChatTriggerElement}
