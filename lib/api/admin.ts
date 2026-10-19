@@ -172,6 +172,7 @@ export interface AdminSimulationSummary {
     name: string;
   };
   status: SimulationStatus;
+  runningNodes: string[];
   createdAt: string;
   lastExecutedAt: string | null;
 }
@@ -273,10 +274,30 @@ export function updateAdminUser(
 
 export function listAdminSimulations(
   params: ListAdminSimulationsParams = {},
+  requestOptions: AdminReadRequestOptions = {},
 ): Promise<{ items: AdminSimulationSummary[] }> {
   return apiRequest<{ items: AdminSimulationSummary[] }>(
     withQuery('/api/v1/admin/simulations', params),
+    requestOptions,
   );
+}
+
+/** Finds the selected running Simulation in the administrator's paginated owner list. */
+export async function getAdminSimulationRunningNodes(
+  simulationId: string,
+  ownerUserId: string,
+  requestOptions: AdminReadRequestOptions = {},
+): Promise<string[]> {
+  const size = 100;
+  for (let page = 1; ; page += 1) {
+    const { items } = await listAdminSimulations(
+      { status: 'running', userId: ownerUserId, page, size },
+      requestOptions,
+    );
+    const simulation = items.find(item => item.simulationId === simulationId);
+    if (simulation) return simulation.runningNodes;
+    if (items.length < size) return [];
+  }
 }
 
 export function getSimulation(

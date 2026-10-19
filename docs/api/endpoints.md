@@ -164,7 +164,7 @@
 | PATCH | `/api/v1/admin/account-requests/{requestId}` | admin | 계정 요청 승인/거절 |
 | GET | `/api/v1/admin/users` | admin | 사용자 목록 |
 | PATCH | `/api/v1/admin/users/{userId}` | admin | role/status 수정 |
-| GET | `/api/v1/admin/simulations` | admin | 전체 simulation 목록 |
+| GET | `/api/v1/admin/simulations` | admin | 전체 simulation 목록과 실행 중인 노드 이름 |
 | GET | `/api/v1/admin/nodes/count` | admin\|kmu_cmsl | Node 수/상태 조회 |
 | GET | `/api/v1/admin/nodes/cpu-usage` | admin\|kmu_cmsl | Node CPU/capacity 조회 |
 | WS | `/api/v1/admin/nodes/monitor/ws` | PFM WS auth | 모든 인증 role이 node count/CPU 통합 snapshot과 변경 이벤트 수신 |

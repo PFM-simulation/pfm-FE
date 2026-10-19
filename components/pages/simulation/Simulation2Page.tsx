@@ -7035,6 +7035,8 @@ export function Simulation2Page({
           activeTab={workbenchTab}
           visualizationPanel={(
             <VisualizationContextPanel
+              simulationId={workflow.simulationId}
+              adminOwnerUserId={userRole === 'admin' ? userId : null}
               isImported={visualizationOwnerJobStatus === 'imported'}
               runProgress={(
                 <RunProgressSection
