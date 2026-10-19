@@ -12,6 +12,7 @@ export interface OpenVisualizationOptions {
   activateVisualizationView?: boolean;
   selectOwningJob?: boolean;
   forceRefresh?: boolean;
+  initialOutputTimestep?: number;
 }
 
 type OpenDirectVisualization = (
@@ -84,8 +85,8 @@ export function useDirectVisualizationPreparation({
       lastError: null,
     });
     setWorkflow(prev => ({ ...prev, stage: 'visualizing', currentStep: statusLabels.visualizing }));
-    if (!isSameResult) {
-      const emptyTimesteps = [null, null, null, null];
+    if (!isSameResult || options.initialOutputTimestep !== undefined) {
+      const emptyTimesteps = options.initialOutputTimestep !== undefined ? Array(4).fill(options.initialOutputTimestep) : [null, null, null, null];
       visualizationPaneTimestepsRef.current = emptyTimesteps;
       setVisualizationPaneTimesteps(emptyTimesteps);
       clearVisualizationPaneDerivedState();
@@ -96,7 +97,7 @@ export function useDirectVisualizationPreparation({
       if (!field) return;
       hasUsableFields = true;
       setSelectedResultField(field);
-      setVisualizationPaneFields(previous => isSameResult
+      setVisualizationPaneFields(previous => isSameResult && options.initialOutputTimestep === undefined
         ? previous.map(value => value && fieldCandidates.includes(value) ? value : field)
         : [field, field, field, field]);
       setWorkflow(prev => ({

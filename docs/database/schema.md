@@ -441,3 +441,8 @@ Lazy Migration으로 결과당 1행의 result_id(PK/FK)·field_name·timestep·v
 기존 결과는 backfill하지 않는다. 표시 시각이 더 최근인 경우만 원자적으로 교체하며 결과 물리 삭제 시 cascade한다.
 
 연구자 게시판의 form/column/row/comment/attachment와 allowedRoles 영속성은 PFM backend가 소유한다. FE DB 변경은 없으며 Job 일반 컬럼 이관도 서버 계약에 따른다. 댓글은 form에 연결하고 파일은 comment/file cell UUID로 참조한다. [게시판 명세](../architecture/research-feedback-board.md).
+
+
+## 작업 상태 저장
+
+FE는 별도 DB를 소유하지 않는다. API 2.9.0의 workbench_states(owner_id,slot composite PK, revision,payload,updated_at UTC)를 사용한다. users.id FK ON DELETE CASCADE. viewer/comparison 각 마지막 상태 하나. source 권한/버전 재검증은 API, 렌더 이후 마지막 source 대조는 FE 책임. 인증 비밀 및 결과 배열을 브라우저 저장소에 넣지 않는다.

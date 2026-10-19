@@ -18,8 +18,8 @@ interface UseResultTabResultSyncOptions {
 }
 
 /**
- * Result 탭에 진입할 때마다 현재 Simulation의 Result 목록을 새로 동기화한다.
- * 동시에 더 최신 조회가 시작된 경우에도 request sequence를 기준으로 동기화 완료로 인정한다.
+ * Result 탭에 진입할 때 현재 Simulation의 저장 Result 목록을 새로 조회한다.
+ * 빈 저장 목록의 Lab 발견은 조회 hook이 담당하며, sequence로 조회 완료를 확인한다.
  */
 export function useResultTabResultSync({
   enabled,

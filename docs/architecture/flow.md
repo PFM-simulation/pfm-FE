@@ -1,11 +1,12 @@
 # pfm-FE 주요 기능 흐름
 
-## Desktop 로컬 VTK 업로드 (2026-10-14)
+## PC·모바일 로컬 VTK 열기 (2026-10-18)
 
-1. 사용자가 Desktop `컴퓨팅 자원` 옆의 `VTK 업로드` 탭을 열고 `.vtk` 파일 여러 개 또는 `.pvtk`와 참조된 `.vtk` 조각을 파일·폴더 선택이나 파일 드롭으로 지정한다. 모바일 메뉴와 모바일 작업 화면에는 탭을 제공하지 않는다.
-2. 브라우저는 파일을 로컬에서 읽는다. `.pvtk`에는 데이터 본문이 없으므로 `Piece fileName`에 있는 모든 `.vtk`가 필요하다. 조각이 없거나 중복 이름으로 특정할 수 없으면 오류를 표시하고 이전 장면을 보존한다.
-3. 레거시 ASCII/BINARY `.vtk`의 `POLYDATA`, `UNSTRUCTURED_GRID`, `STRUCTURED_POINTS`, `STRUCTURED_GRID`, `RECTILINEAR_GRID` geometry를 vtk.js 장면에 표시한다. 첫 point `SCALARS`가 있으면 값으로 색을 지정한다. 지원되지 않는 셀 타입·속성과 바이너리 `FIELD`·`CELL_DATA`는 오류 또는 geometry만 표시하는 한계가 있다. 사용자는 마우스로 회전·이동·확대한다.
-4. 탭을 떠나면 GPU 장면을 해제하고 로컬 geometry는 탭 방문 동안 보존한다. 다시 들어오면 장면을 재생성한다. 파일은 API 서버로 전송하거나 저장하지 않는다.
+1. `VTK 업로드` 탭에서 파일·폴더를 선택한다. PVTK가 있으면 메타 파일별로 프레임을 만들고 경로·조각 수·누락·중복을 검증한다. raw VTK는 기본적으로 파일별 프레임이며 사용자가 명시하면 한 프레임의 조각으로 결합한다.
+2. 선택한 프레임의 조각만 Worker에서 순서대로 읽는다. 새로운 선택은 이전 Worker를 종료한다. 읽기에 실패하면 이전 geometry와 프레임 정보가 유지된다.
+3. 모든 조각에 공통인 point/cell 필드와 성분을 선택한다. cell 값은 원래 셀 ID를 통해 표시 면에 대응시키며 point 값으로 변환하지 않는다. 빠진 필드는 안내한다. 시간은 dataset FIELD의 TIME/TimeValue가 모든 조각에서 일치할 때만 표시한다.
+4. 이전/다음·슬라이더·재생을 제공한다. 재생은 렌더링 완료 후 다음 프레임으로 이동하며 탭을 떠나면 멈춘다. 같은 series에서는 카메라와 가능한 벡터 성분을 유지한다.
+5. 탭을 떠나면 GPU 장면을 해제한다. 파일/geometry는 열린 화면 메모리에서만 보존하며 새로고침 후에는 다시 선택한다. 서버 파일 저장·결과 분석 연결은 이 단계에 포함되지 않는다. [상세 계약](local-vtk-import.md)을 참조한다.
 
 ## Lab Meeting 폴더와 파일 (2026-10-12)
 
@@ -72,10 +73,12 @@ writer·ZIP의 선택과 파일명은 동일하다. 비CSV는 원래 범위를 �
 `GET /jobs/{jobId}/visualization-preview`, 실제 구조화 입력 파라미터는
 `GET /jobs/{jobId}/input-payload`로 병렬 조회한다.
 가장 최근에 사용자가 본 프레임을 표시하며 최대 timestep 탐색이나 VTK 원본 다운로드는 하지 않는다.
-파라미터 panel은 historical input을 current dictionary identity로 변환한 non-null 실제 값과 case, alloy,
+파라미터 panel은 historical input을 current dictionary identity로 변환한 non-null 실제 값과 alloy,
 TDB, dictionary version, 미매핑 이름을 표시하고 시각화 응답의 `temporary_static` 템플릿은 사용하지 않는다.
+PC 팝업은 화면 안에서 높이를 고정하고 왼쪽 PNG 전체를 가용 영역에 맞춘다. 파라미터가 많으면 오른쪽 목록만
+독립적으로 스크롤하며 이미지와 복사 버튼은 제자리에 둔다.
 이미지와 파라미터의 loading·empty·error는 독립적이므로 한쪽 실패가 다른 쪽 성공 결과를 숨기지 않는다.
-미리보기는 body 또는 fullscreen element에 portal로 렌더링한다. 호버 해제·클릭·Escape·전체 화면 전환·인증 변경 시
+미리보기는 body 또는 fullscreen element에 portal로 렌더링한다. Job 행에서 portal로 이동하거나 portal 안에서 값을 선택·복사할 때 유지한다. 두 영역을 모두 벗어난 뒤 250ms, Job 행 선택·Escape·전체 화면 전환·인증 변경 시
 두 요청을 취소하고 늦은 응답을 폐기한다. 모바일에서는 호버를 열지 않는다.
 실제 뷰어의 표시 이미지 저장은 모바일·데스크톱에 모두 적용한다. 자세한 흐름은 아래 마지막 표시 PNG 절을 따른다.
 
@@ -451,7 +454,7 @@ Learn More와 접근 가능한 연구 목록에 같은 결과를 전달한다. P
 8. 모든 VTK content load는 shared request cache의 단일 우선순위 queue를 통과한다. 현재 화면 요청, 일반 demand, 현재 주변의 strategy-window prefetch, 이웃 background 순으로 처리하고 같은 priority는 등록 순서를 유지한다. 사용자가 timestep을 옮기면 새 current 요청을 최상위로 승격하고 실행 중인 낮은 우선순위 요청도 중단해 즉시 로드를 시작한다. 현재값과 strategy 순서의 이웃 5개를 높은 우선순위 window로 먼저 준비한다. `next-first`는 가까운 미래 전체 뒤 가까운 과거 순서, `previous-first`는 가까운 과거 전체 뒤 가까운 미래 순서, `alternating`은 가까운 과거와 미래를 한 개씩 교차하며, 같은 순서로 나머지 전체 catalog를 계속 자동 저장한다. 기본값은 `next-first`다. Current 또는 strategy 변경 시 이전 window 밖의 buffer 요청과 background 순회를 취소하고 새 기준으로 다시 시작하며, 개별 background 실패는 건너뛰고 다음 timestep을 시도한다.
    - 시간 분석은 사용자가 지정한 시작·종료 timestep을 실제 catalog label로 검증하고, graph interval `N`에 따라 catalog 순서의 매 N번째 timestep과 범위 종료점을 sample로 선택한다. 선택 sample은 분석 tab이 열린 동안 오름차순 `demand` 요청하며 custom field의 참조 field도 timestep별로 함께 읽는다. 현재 화면 frame 요청이 이를 선점하면 같은 분석 sample을 다시 queue에 넣는다. Content는 shared byte-LRU/IndexedDB cache에만 저장하고 playback forward window에는 삽입하지 않으며, 분석 hook state에는 계산을 마친 경량 통계 sample만 남긴다. Phase fraction과 Mass check는 로드된 sample을 점진적으로 표시하되 CSV는 전체 선택 sample 로드가 끝난 뒤 활성화한다. Mass check는 적용 범위의 첫 sample을 기준값으로 사용하고 마지막 sample의 오차를 상태로 판단한다. 이 interval은 그래프 sampling 전용이며 viewer의 이전·다음 이동 동작에는 영향을 주지 않는다.
 9. 명시적인 시각화 열기 전에는 vtk.js renderer나 Grid preview를 생성하지 않고 빈 안내 surface만 표시한다. 시각화를 연 뒤 Viewer가 field, timestep, colormap, camera, representation과 분석 도구를 vtk.js renderer 위에 렌더한다. Renderer 배경은 불투명 흰색이 기본이며 사용자가 toolbar의 색상 선택기로 변경하면 canvas, scalar bar 대비색과 PNG 캡처에 즉시 반영한다. Renderer shadow pass와 Main·Ground Plane·profile actor의 lighting은 비활성화하되 ambient/diffuse는 vtk.js 기본값을 유지한다. WebGPU에서는 전용 unlit mapper adapter가 lighting이 꺼진 actor의 normal input을 pipeline hash 전에 제거하여 카메라·표면 방향과 무관한 scalar 색상을 출력한다. 공용 render pass가 0-byte light buffer로 무효화되지 않도록 renderer automatic headlight는 유지하되 unlit actor 색상에는 관여하지 않으며, scalar 색상과 컬러바가 backend 양쪽에서 보존되어야 한다. 최초 WebGPU 데이터 pipeline은 즉시 render 뒤 다음 browser paint 직전에 활성 scene을 확인하고 한 번 더 render해 사용자 상호작용 없이 첫 scalar frame을 표시한다. Scalar bar는 CSS viewport 기준 72~112px 폭과 framebuffer pixel ratio를 반영한 font 크기를 사용한다. Job 실행 후 첫 실제 catalog timestep이 준비되기 전에는 활성 viewer 안에서 시뮬레이션 Grid의 물리 extent와 분리된 단일 quad의 반투명 정사각형 XZ Ground Plane을 vtk.js `PlaneSource`로 표시하며 polygon edge는 그리지 않는다. Files catalog의 중간 page는 실제 첫 label을 보장하지 않으므로 partial catalog만으로 current timestep을 자동 선택하지 않는다. 전체 label 수집이 완료된 뒤 정렬된 실제 최솟값을 첫 frame으로 선택해 timestep `0`이 존재하면 Ground Plane 다음에 반드시 `0`을 표시한다. 임시 Ground Plane은 timestep catalog에 포함되지 않는 pre-timestep 상태이며 자체 bounds와 canvas 종횡비로 표시하되 실제 Result의 초기 카메라 fit 완료 상태로 기록하지 않는다. 첫 실제 model을 actor에 연결하면 VTR model bounds의 각 축 중앙 좌표를 계산해 camera focal point와 position을 Grid 중앙에 맞추고, 해당 bounds와 실제 canvas 종횡비로 `parallelScale`을 다시 계산해 2% 여백 안에서 실험 Grid 전체가 화면을 채우게 하며, Result 전환 시 초기 fit 상태를 재설정한다. Timestep label 값과 무관하게 첫 실제 frame 렌더가 성공한 같은 scene update에서 임시 Ground Plane actor와 source를 제거하고 성공한 `resultId`를 viewer 수명 동안 보존한다. 같은 Result에서는 후속 effect가 실행되거나 Result가 재선택되거나 추가 frame이 렌더되어도 Ground Plane 제거 상태를 재확정하며, 아직 렌더 성공 이력이 없는 다른 Result를 열 때만 그 Result의 첫 frame 성공 전까지 Ground Plane을 허용한다. 기본 `surface`와 `wireframe`은 rectilinear polygon cell만 활성화하고, `points`는 vertex cell만 활성화해 선택 즉시 mapper topology와 actor representation을 함께 바꾼다. 대용량 격자는 축별 stride와 끝점을 보존한 구조적 샘플링으로 surface quad를 유지하며 실제 polygon을 만들 수 없는 데이터만 points로 폴백한다. PNG와 CSV 생성도 browser 기능을 사용한다. Desktop 시각화 상단 toolbar는 선택 pane의 재생 버튼과 `1|2|4분할` dropdown을 제공한다. 재생 설정 modal에서 실제 label 기준 시작·종료와 `pivot >= 1`을 선택하면 별도 player modal을 열고, 선택 frame을 shared VTK cache에 최대 8개씩 선행 로딩한다. Pivot 1은 모든 label, 2는 한 label씩 건너뛰며 종료 label은 항상 포함한다. Player는 실제 frame 렌더 완료와 다음 frame preload를 확인한 뒤에만 배속 timer로 진행하고, 준비되지 않은 경우 현재 정상 frame을 유지한 채 buffering한다. 일시정지·처음부터·이전/다음·timeline 이동·`0.25x|0.5x|1x|1.5x|2x|4x` 배속·반복·실패 frame 재시도를 제공하며 원래 pane의 selection은 바꾸지 않는다. Mobile presentation에서는 재생 버튼과 두 modal을 mount하지 않는다. Desktop 우측 Visualization sidebar는 자주 사용하는 핵심 workflow를 위에 두어 실험 진행과정·Job 선택·독립 AA_PFM_Input Preview·뷰어 도구 순으로 평면 disclosure를 배치한다. Mobile도 실행 탭의 우측 drawer에서 같은 진행과정을 표시하며 Job 선택은 기존 상단 toolbar를 사용한다. Mobile Job 선택은 시각화 상단 toolbar의 아이콘 버튼으로 진입하며 일반 dropdown 대신 하단 Sheet에서 Job을 선택하고 즉시 해당 Job의 최신 Result를 표시한다. 화면 분할은 우측 sidebar에 표시하지 않고 Desktop 시각화 상단 toolbar의 단일 dropdown에서 `1|2|4분할`을 선택하며, 현재 viewer 크기로 지원할 수 없는 mode는 기존 capability 판정에 따라 비활성화한다. 분할 viewer에서는 선택 pane의 공용 toolbar에 같은 dropdown을 유지한다. Mobile presentation에서는 화면 분할 control을 렌더링하지 않고 유효 mode를 `single`로 제한해 하나의 viewer만 표시한다. 뷰어 도구 disclosure는 필드 선택·기존 VTK 분석 도구·전기화학 전위 분석을 하나의 복합 영역으로 조립하되, 필드 선택과 전기화학 전위 분석을 기존 7개 분석 도구 navigation 항목으로 추가하지 않는다. 타임스텝 이동 간격 section은 제공하지 않으며 기본 이전·다음 이동, slider, 전체 timestep 레이블 개수와 직접 입력은 viewer toolbar가 소유한다. Slider의 전체 길이와 `max`는 캐시 완료 개수가 아니라 authoritative catalog의 마지막 실제 timestep을 사용하고, drag 중 가장 가까운 실제 label을 debounce 없이 즉시 current frame으로 선택한다. Catalog에 `0` 하나만 있으면 thumb를 표현 좌표 `1`의 최우측에 두며 다음 label이 발견되면 `0` thumb를 즉시 좌측으로 복귀시킨다. 현재 model의 물리 시간은 시각화 canvas 좌측 상단의 카메라 축 오버레이 오른쪽에 표시한다. Visualization 최하단의 24px 상태줄은 로딩·실패·취소, 선택 viewer의 현재 timestep과 짧은 Result 식별자, 현재 Result/field에서 완료된 timestep 수/전체 catalog 수의 `n/k` 숫자, IndexedDB의 현재 사용 byte 대비 browser 적용 한도 progress, 렌더/원본 point 수와 실제 렌더 방식을 가로 한 줄에 표시한다. IndexedDB 초기화 중과 사용할 수 없는 환경도 별도 문구로 표시하고, 좁은 폭에서는 상태줄 내부 가로 scroll로 보존한다. Job selector는 선택 변경 자체가 시각화 전환 action이며 별도의 열기·닫기·불러오기 취소 button을 제공하지 않는다. 전체 화면 action은 우측 sidebar가 아닌 열린 메인 시각화 영역 우측 상단에 둔다. 전체 화면 진입 시 main stage와 우측 Visualization sidebar를 함께 Fullscreen API 영역에 포함하고 우측 sidebar를 열며, 전체 화면 안에서도 기존 버튼으로 sidebar를 접고 펼치거나 폭을 조절할 수 있다. 열린 direct viewer는 다른 Job 선택 또는 session·Simulation 전환으로 교체·정리한다. Disclosure를 닫아도 custom field draft, 전기화학 전위 요청과 VTK tool portal target을 unmount하지 않는다.
-- 카메라 축 오버레이는 vtk.js view matrix와 같은 오른쪽 기저인 `cross(viewDirection, viewUp)`으로 실제 월드 좌표의 양의 X/Y/Z를 화면에 투영하고 시각화 좌측 상단에 `X+|Y+|Z+` 부호와 함께 표시한다. 화면 법선 축의 부호는 화면 안쪽을 향하는 view direction이 아니라 focal point에서 camera 쪽을 향하는 방향으로 판정한다. `3D 회전|화면 이동|오브젝트 회전` 토글은 Desktop 우측 상단에 독립 배치하고 modifier 없이 왼쪽 drag를 각각 기본 drag, Shift+drag, Control+drag로 전달한다. 실제 Shift 또는 Control 입력은 선택 토글보다 우선해 기존 조작을 유지한다. 2D lock을 켜면 기본 drag와 Shift+drag를 화면 이동으로 사용하고 3D 회전 토글을 비활성화하며, Control+drag와 오브젝트 회전 토글은 현재 화면 평면 안의 회전을 유지한다. 2D lock을 끄면 기본 mode를 3D 회전으로 복원한다. 3D 회전 뒤 2D lock을 다시 켜는 전이는 진행 중인 pointer interaction을 종료한 뒤 camera를 선택 평면의 유한 focal point와 normal 축으로 재고정하고 렌더링을 계속한다. Mobile에서는 이 토글을 렌더링하지 않는다. 기본 XY/XZ/YZ camera는 각각 `+Z/-Y/+X` normal 쪽에 둔다. XZ 시점에서는 `X+`가 오른쪽을 향하며, Desktop·Mobile의 초기 fit, Reset, 2D lock 재고정 모두 같은 camera side를 사용한다. SVG의 아래쪽 양수 Y 좌표만 표시 시 반전한다.
+- 카메라 축 오버레이는 vtk.js view matrix와 같은 오른쪽 기저인 `cross(viewDirection, viewUp)`으로 실제 월드 좌표의 양의 X/Y/Z를 화면에 투영하고 시각화 좌측 상단에 `X+|Y+|Z+` 부호와 함께 표시한다. 화면 법선 축의 부호는 화면 안쪽을 향하는 view direction이 아니라 focal point에서 camera 쪽을 향하는 방향으로 판정한다. `3D 회전|화면 이동|오브젝트 회전` 토글은 Desktop 우측 상단에 독립 배치하고 modifier 없이 왼쪽 drag를 각각 기본 drag, Shift+drag, Control+drag로 전달한다. 실제 Shift 또는 Control 입력은 선택 토글보다 우선해 기존 조작을 유지한다. 2D lock을 켜면 기본 drag와 Shift+drag를 화면 이동으로 사용하고 3D 회전 토글을 비활성화하며, Control+drag와 오브젝트 회전 토글은 현재 화면 평면 안의 회전을 유지한다. 2D lock을 끄면 기본 mode를 3D 회전으로 복원한다. 3D 회전 뒤 2D lock을 다시 켜는 전이는 진행 중인 pointer interaction을 종료한 뒤 camera를 선택 평면의 유한 focal point와 normal 축으로 재고정하고 렌더링을 계속한다. Mobile에서는 이 토글을 렌더링하지 않는다. 기본 XY/XZ/YZ camera는 각각 `+Z/-Y/+X` normal 쪽에 두어 양의 가로축이 화면 오른쪽, 양의 세로축이 위쪽에 오도록 한다. XZ의 `-Y` 방향은 PC·모바일의 초기 fit, Reset, 2D lock 재고정에 공통으로 적용한다. SVG의 아래쪽 양수 Y 좌표만 표시 시 반전한다.
 - 전체 화면 표시 경계: Workbench 상단 navigation과 그 안의 Workspace·page action·logout, Results 실행 footer, 하단 Job log는 숨긴다. 기존 VTK viewer instance, 시각화 toolbar·상태줄과 우측 Visualization context panel은 유지해 시각화와 분석 작업만 제공한다. 상단 navigation의 Context action을 대신하는 전용 경계 toggle로 분석 panel을 접고 다시 펼칠 수 있다.
 - 분석 도구 navigation: 단일 select/tab 대신 검색 가능한 카테고리별 `+ 분석 추가` 메뉴를 사용한다. 캔버스의 5개 바로가기는 카드 생성·펼침과 우측 패널 열기를 수행한다. 복수 카드의 설정·표시/활성·삭제는 독립적이며 [분석 workspace](analysis-workspace.md)를 따른다.
 - 시각화 상단 toolbar는 두 행으로 나눈다. 첫 행에는 시간 탐색을 제외한 기존 field·표현·배경·카메라·refresh·2D lock·PNG control을 유지하고, 바로 아래 둘째 행에는 timestep/물리시간 slider, timestep 개수, 직접 timestep 입력/이동과 이전/다음을 모은다. Desktop의 이중 slider는 둘째 행에서 보조 control을 제외한 나머지 가로 폭을 모두 사용한다. 위 slider는 authoritative catalog의 최대 timestep을 `max`로 유지하면서 배열 index를 전체 범위에 정규화해 timestep 눈금을 동일 간격으로 표시하고, 아래 slider는 모든 content manifest의 `physical_time` 최솟값~최댓값을 기준으로 눈금·핸들을 실제 시간 차이에 비례해 배치한다. 어느 slider를 움직여도 가장 가까운 entry의 timestep 하나를 current state로 갱신하므로 두 핸들이 동시에 이동한다. 물리시간 manifest는 payload chunk를 받지 않고 장치 logical processor 수를 반영한 최대 16개 worker로 수집하며, 범위 확정 전에는 하단 slider만 비활성화한다. `physical_time`이 없는 entry는 보간하지 않는다. Mobile에서는 두 slider를 mount하지 않고 이 manifest 수집도 시작하지 않으며, 둘째 행에는 현재 timestep과 직접 입력/이동·이전/다음만 표시한다.
@@ -799,12 +802,12 @@ CSV/JSON export Worker는 인증·HTTP transport를 import하지 않는다. `lib
 `GET /jobs/{jobId}/input-payload`로 같은 공개 Job ID의 historical input을 current dictionary 기반
 구조화 파라미터로 읽는다. 파라미터 adapter는 응답 Job ID, exact root/nested shape, dictionary version,
 case/alloy/TDB 일치, parameter count, identity·runtime spelling·nullable value와 빈 MPI 배열을 검증한다.
-UI는 non-null 값만 case, alloy, TDB, 전체/설정 개수, 미매핑 이름과 함께 표시한다. 시각화 응답에 남아 있는
+UI는 non-null 값만 alloy, TDB, 전체/설정 개수, 미매핑 이름과 함께 표시한다. 시각화 응답에 남아 있는
 `inputParameters.valueSource=temporary_static` 템플릿은 실제 Job 값이 아니므로 표시하지 않는다.
 데스크톱 portal은 viewport 안에서 최대 960×640px로 제한하고 시각화를 왼쪽, 실제 파라미터를 오른쪽에
-두 열로 배치한다. 이미지와 파라미터 요청은 독립적으로 성공·실패하며 한쪽 실패를 다른 쪽 값으로 대체하지 않는다.
+두 열로 배치한다. PC fine-pointer는 Job 행에서 portal로 이동하거나 portal 내부에서 파라미터를 선택·복사하는 동안 미리보기를 유지한다. 두 영역을 모두 벗어나면 250ms 뒤 닫는다. 복사 버튼은 표시된 비-null 입력 파라미터를 `inputName = value` 줄 단위로 복사하며 Job 선택을 일으키지 않는다. 이미지와 파라미터 요청은 독립적으로 성공·실패하며 한쪽 실패를 다른 쪽 값으로 대체하지 않는다.
 기존 결과/필드/timestep 목록, raw `GET /jobs/{jobId}/input`, 별도 VTK viewer는 생성하지 않는다.
-응답은 browser storage나 공유 cache에 저장하지 않는다. 호버 종료·선택·전체화면 변경·로그인 변경 시
+응답은 browser storage나 공유 cache에 저장하지 않는다. 두 호버 영역을 벗어나거나 선택·전체화면 변경·로그인 변경 시
 두 요청을 취소하고 portal을 닫는다.
 모바일에는 호버나 별도 진입점을 만들지 않는다.
 
@@ -850,3 +853,13 @@ Desktop/Mobile 공통으로 실패 Result도 선택 후보에 유지한다. `res
 ## 서버 gzip 선택과 다운로드
 
 PC·모바일 설정에서 gzip(기본)/원본 선택 → 원본 경고 표시 → browser profile 저장 및 runtime 반영 → 다음 content 작업 시작 시 선택 고정 → 모든 청크에 같은 gzip query 전송 → 프록시가 서버 압축 body 보존 → Fetch 자동 해제 → 논리 byte 검증·조립 → identity cache 저장. 기존 다운로드와 cache는 유지한다. [전송 계약과 실패 흐름](visualization-transfer.md).
+
+
+## 실험 간 비교 (2026-10-18)
+
+결과 뷰어의 실험 비교 → A/B 실행·필드·실제 출력 선택 → 읽기 전용 계산 → 원본 통계·비교 조건·실행 입력 차이 표시. PC·모바일 모두 지원한다. [상세 명세](experiment-comparison.md).
+
+
+## 작업 상태 저장·복원
+
+작업 저장 → 렌더 완료 frame 및 도구 입력/ROI → API 원본 검증/CAS. 재방문 → 저장 상태 GET → 기존 session 복원 → 선택 result/field/label → 실제 렌더 source 재확인 → 도구 복원. 비교 완료 → 서버 보고서 저장 → 재오픈 권한/원본 GET → 같은 보고서 표시. 권한·원본 오류는 재확인 안내 및 기존 저장 보존.

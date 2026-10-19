@@ -1,0 +1,2897 @@
+{
+  "aligned": {
+    "schema_version": "pfm.experiment_field_comparison.v1",
+    "status": "completed",
+    "auto_apply": false,
+    "before": {
+      "schema_version": "pfm.result_field_evidence.v1",
+      "status": "completed",
+      "target": {
+        "result_id": "result-a",
+        "job_id": "job-a",
+        "content_version": "fdb0faa7bb295205ed298bb478a217b6cb1dc5cba3154872f0962f2154ad93b9",
+        "output_timestep": 10,
+        "field_name": "ZN",
+        "association": "cell",
+        "physical_time_seconds": 0.25,
+        "component": "scalar",
+        "unit": "K",
+        "coordinate_unit": "m",
+        "semantic": "quantity",
+        "source_kind": "original"
+      },
+      "auto_apply": false,
+      "geometry": {
+        "dimension": 2,
+        "extent": [
+          0,
+          2,
+          0,
+          1,
+          0,
+          0
+        ],
+        "coordinate_unit": "m",
+        "measure_kind": "area",
+        "fingerprint": "f0bbc12e2016dcc14e3dfade265f511cfc34c1a0effaf0f055b2d0548e333f06"
+      },
+      "region": {
+        "scope": "whole_domain",
+        "bounds": [
+          0.0,
+          3.0,
+          0.0,
+          2.0,
+          0.0,
+          0.0
+        ],
+        "method": "piecewise_constant_cell_exact_overlap"
+      },
+      "coverage": {
+        "expected_count": 2,
+        "selected_count": 2,
+        "valid_count": 2,
+        "nonfinite_count": 0,
+        "hidden_count": 0,
+        "duplicate_count": 0,
+        "valid_measure": 6.0,
+        "selected_measure": 6.0,
+        "ghost_counts_scope": "whole_grid"
+      },
+      "statistics": {
+        "minimum": 1.0,
+        "maximum": 3.0,
+        "mean": 2.0,
+        "spatial_mean": 2.3333333333333335
+      },
+      "histogram": {
+        "edges": [
+          1.0,
+          1.1666666666666665,
+          1.3333333333333335,
+          1.5,
+          1.6666666666666667,
+          1.8333333333333333,
+          2.0,
+          2.1666666666666665,
+          2.3333333333333335,
+          2.5,
+          2.6666666666666665,
+          2.8333333333333335,
+          3.0
+        ],
+        "counts": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        "weighting": "sample_count",
+        "rightmost_inclusive": true,
+        "requested_bins": 12
+      },
+      "categories": [],
+      "limitations": [
+        "NO_PHASE_OR_MECHANISM_INFERENCE_FROM_SINGLE_FIELD",
+        "NO_MASS_CONSERVATION_CLAIM"
+      ],
+      "source_bytes_sha256": "fdb0faa7bb295205ed298bb478a217b6cb1dc5cba3154872f0962f2154ad93b9",
+      "scientific_context": {
+        "schema_version": "pfm.selected_frame_science.v1",
+        "guide_version": "2026-10-18.1",
+        "semantic_authority": "declared_only",
+        "admitted_claims": [
+          "stored_value_range",
+          "arithmetic_sample_mean",
+          "cell_spatial_mean",
+          "whole_domain_quantitative_summary"
+        ],
+        "claim_evidence": {
+          "stored_value_range": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/minimum",
+            "/statistics/maximum",
+            "/coverage",
+            "/region"
+          ],
+          "arithmetic_sample_mean": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/mean",
+            "/coverage",
+            "/region"
+          ],
+          "cell_spatial_mean": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/spatial_mean",
+            "/coverage/valid_measure",
+            "/geometry/measure_kind",
+            "/region"
+          ],
+          "whole_domain_quantitative_summary": [
+            "/source_bytes_sha256",
+            "/target",
+            "/region",
+            "/coverage",
+            "/geometry"
+          ]
+        },
+        "restricted_claims": [
+          {
+            "id": "phase_label_occupancy",
+            "reason": "PRODUCER_PHASE_SEMANTICS_UNVERIFIED"
+          },
+          {
+            "id": "named_phase_occupancy",
+            "reason": "PRODUCER_PHASE_MAPPING_UNVERIFIED"
+          },
+          {
+            "id": "average_declared_phase_fraction",
+            "reason": "PHASE_FRACTION_BASIS_UNVERIFIED"
+          },
+          {
+            "id": "transformed_or_thresholded_phase_fraction",
+            "reason": "PHASE_TRANSFORMATION_NOT_COMPUTED"
+          },
+          {
+            "id": "physical_grain_count_and_apparent_size",
+            "reason": "GRAIN_IDENTITY_BACKGROUND_CONNECTIVITY_UNVERIFIED"
+          },
+          {
+            "id": "signed_front_advance",
+            "reason": "FRONT_DISPLACEMENT_NOT_COMPUTED"
+          },
+          {
+            "id": "front_interval_average_speed",
+            "reason": "FRONT_SPEED_NOT_COMPUTED"
+          },
+          {
+            "id": "first_observed_appearance",
+            "reason": "APPEARANCE_DETECTION_NOT_COMPUTED"
+          },
+          {
+            "id": "process_mechanism_or_causal_attribution",
+            "reason": "PROCESS_CAUSAL_EVIDENCE_REQUIRED"
+          },
+          {
+            "id": "declared_label_occupancy",
+            "reason": "CELL_LABEL_OCCUPANCY_UNAVAILABLE"
+          },
+          {
+            "id": "observed_unique_label_count",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "declared_label_geometry",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "geometric_long_axis_alignment",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "aligned_numeric_change",
+            "reason": "ALIGNED_COMPARISON_REQUIRED"
+          }
+        ],
+        "qualifiers": [
+          "SEMANTIC_DECLARATION_NOT_PRODUCER_VERIFICATION",
+          "SELECTED_REGION_FINITE_SUPPORT",
+          "UNITS_AS_DECLARED",
+          "HISTOGRAM_SAMPLE_COUNTS",
+          "TIME_SECONDS_AS_DECLARED",
+          "CELL_MEASURE_WEIGHTED"
+        ]
+      }
+    },
+    "after": {
+      "schema_version": "pfm.result_field_evidence.v1",
+      "status": "completed",
+      "target": {
+        "result_id": "result-b",
+        "job_id": "job-b",
+        "content_version": "7bb98fd8c4ce7d5e9596a2830bc127d3dc9e75602a51a5f55693fa10eab08514",
+        "output_timestep": 10,
+        "field_name": "ZN",
+        "association": "cell",
+        "physical_time_seconds": 0.25,
+        "component": "scalar",
+        "unit": "K",
+        "coordinate_unit": "m",
+        "semantic": "quantity",
+        "source_kind": "original"
+      },
+      "auto_apply": false,
+      "geometry": {
+        "dimension": 2,
+        "extent": [
+          0,
+          2,
+          0,
+          1,
+          0,
+          0
+        ],
+        "coordinate_unit": "m",
+        "measure_kind": "area",
+        "fingerprint": "f0bbc12e2016dcc14e3dfade265f511cfc34c1a0effaf0f055b2d0548e333f06"
+      },
+      "region": {
+        "scope": "whole_domain",
+        "bounds": [
+          0.0,
+          3.0,
+          0.0,
+          2.0,
+          0.0,
+          0.0
+        ],
+        "method": "piecewise_constant_cell_exact_overlap"
+      },
+      "coverage": {
+        "expected_count": 2,
+        "selected_count": 2,
+        "valid_count": 2,
+        "nonfinite_count": 0,
+        "hidden_count": 0,
+        "duplicate_count": 0,
+        "valid_measure": 6.0,
+        "selected_measure": 6.0,
+        "ghost_counts_scope": "whole_grid"
+      },
+      "statistics": {
+        "minimum": 3.0,
+        "maximum": 9.0,
+        "mean": 6.0,
+        "spatial_mean": 7.0
+      },
+      "histogram": {
+        "edges": [
+          3.0,
+          3.5,
+          4.0,
+          4.5,
+          5.0,
+          5.5,
+          6.0,
+          6.5,
+          7.0,
+          7.5,
+          8.0,
+          8.5,
+          9.0
+        ],
+        "counts": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        "weighting": "sample_count",
+        "rightmost_inclusive": true,
+        "requested_bins": 12
+      },
+      "categories": [],
+      "limitations": [
+        "NO_PHASE_OR_MECHANISM_INFERENCE_FROM_SINGLE_FIELD",
+        "NO_MASS_CONSERVATION_CLAIM"
+      ],
+      "source_bytes_sha256": "7bb98fd8c4ce7d5e9596a2830bc127d3dc9e75602a51a5f55693fa10eab08514",
+      "scientific_context": {
+        "schema_version": "pfm.selected_frame_science.v1",
+        "guide_version": "2026-10-18.1",
+        "semantic_authority": "declared_only",
+        "admitted_claims": [
+          "stored_value_range",
+          "arithmetic_sample_mean",
+          "cell_spatial_mean",
+          "whole_domain_quantitative_summary"
+        ],
+        "claim_evidence": {
+          "stored_value_range": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/minimum",
+            "/statistics/maximum",
+            "/coverage",
+            "/region"
+          ],
+          "arithmetic_sample_mean": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/mean",
+            "/coverage",
+            "/region"
+          ],
+          "cell_spatial_mean": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/spatial_mean",
+            "/coverage/valid_measure",
+            "/geometry/measure_kind",
+            "/region"
+          ],
+          "whole_domain_quantitative_summary": [
+            "/source_bytes_sha256",
+            "/target",
+            "/region",
+            "/coverage",
+            "/geometry"
+          ]
+        },
+        "restricted_claims": [
+          {
+            "id": "phase_label_occupancy",
+            "reason": "PRODUCER_PHASE_SEMANTICS_UNVERIFIED"
+          },
+          {
+            "id": "named_phase_occupancy",
+            "reason": "PRODUCER_PHASE_MAPPING_UNVERIFIED"
+          },
+          {
+            "id": "average_declared_phase_fraction",
+            "reason": "PHASE_FRACTION_BASIS_UNVERIFIED"
+          },
+          {
+            "id": "transformed_or_thresholded_phase_fraction",
+            "reason": "PHASE_TRANSFORMATION_NOT_COMPUTED"
+          },
+          {
+            "id": "physical_grain_count_and_apparent_size",
+            "reason": "GRAIN_IDENTITY_BACKGROUND_CONNECTIVITY_UNVERIFIED"
+          },
+          {
+            "id": "signed_front_advance",
+            "reason": "FRONT_DISPLACEMENT_NOT_COMPUTED"
+          },
+          {
+            "id": "front_interval_average_speed",
+            "reason": "FRONT_SPEED_NOT_COMPUTED"
+          },
+          {
+            "id": "first_observed_appearance",
+            "reason": "APPEARANCE_DETECTION_NOT_COMPUTED"
+          },
+          {
+            "id": "process_mechanism_or_causal_attribution",
+            "reason": "PROCESS_CAUSAL_EVIDENCE_REQUIRED"
+          },
+          {
+            "id": "declared_label_occupancy",
+            "reason": "CELL_LABEL_OCCUPANCY_UNAVAILABLE"
+          },
+          {
+            "id": "observed_unique_label_count",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "declared_label_geometry",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "geometric_long_axis_alignment",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "aligned_numeric_change",
+            "reason": "ALIGNED_COMPARISON_REQUIRED"
+          }
+        ],
+        "qualifiers": [
+          "SEMANTIC_DECLARATION_NOT_PRODUCER_VERIFICATION",
+          "SELECTED_REGION_FINITE_SUPPORT",
+          "UNITS_AS_DECLARED",
+          "HISTOGRAM_SAMPLE_COUNTS",
+          "TIME_SECONDS_AS_DECLARED",
+          "CELL_MEASURE_WEIGHTED"
+        ]
+      }
+    },
+    "comparison": {
+      "mode": "aligned_scalar_delta",
+      "time_policy": "selected_frames",
+      "checks": [
+        {
+          "id": "field_name",
+          "status": "matched"
+        },
+        {
+          "id": "association",
+          "status": "matched"
+        },
+        {
+          "id": "component",
+          "status": "matched"
+        },
+        {
+          "id": "semantic",
+          "status": "matched"
+        },
+        {
+          "id": "value_unit",
+          "status": "matched"
+        },
+        {
+          "id": "coordinate_unit",
+          "status": "matched"
+        },
+        {
+          "id": "region",
+          "status": "matched"
+        },
+        {
+          "id": "geometry",
+          "status": "matched"
+        },
+        {
+          "id": "valid_sample_support",
+          "status": "matched"
+        },
+        {
+          "id": "physical_time",
+          "status": "matched"
+        },
+        {
+          "id": "numeric_semantic",
+          "status": "matched"
+        }
+      ],
+      "restrictions": [
+        "DECLARED_FIELD_SEMANTICS_ONLY",
+        "NO_CAUSAL_ATTRIBUTION",
+        "NO_TIME_RATE_OR_INTERPOLATION"
+      ]
+    },
+    "delta": {
+      "minimum": 2.0,
+      "maximum": 6.0,
+      "mean": 4.0
+    }
+  },
+  "unknown_units_and_time": {
+    "schema_version": "pfm.experiment_field_comparison.v1",
+    "status": "completed",
+    "auto_apply": false,
+    "before": {
+      "schema_version": "pfm.result_field_evidence.v1",
+      "status": "completed",
+      "target": {
+        "result_id": "result-a",
+        "job_id": "job-a",
+        "content_version": "fdb0faa7bb295205ed298bb478a217b6cb1dc5cba3154872f0962f2154ad93b9",
+        "output_timestep": 10,
+        "field_name": "ZN",
+        "association": "cell",
+        "physical_time_seconds": null,
+        "component": "scalar",
+        "unit": null,
+        "coordinate_unit": null,
+        "semantic": "quantity",
+        "source_kind": "original"
+      },
+      "auto_apply": false,
+      "geometry": {
+        "dimension": 2,
+        "extent": [
+          0,
+          2,
+          0,
+          1,
+          0,
+          0
+        ],
+        "coordinate_unit": null,
+        "measure_kind": "area",
+        "fingerprint": "f0bbc12e2016dcc14e3dfade265f511cfc34c1a0effaf0f055b2d0548e333f06"
+      },
+      "region": {
+        "scope": "whole_domain",
+        "bounds": [
+          0.0,
+          3.0,
+          0.0,
+          2.0,
+          0.0,
+          0.0
+        ],
+        "method": "piecewise_constant_cell_exact_overlap"
+      },
+      "coverage": {
+        "expected_count": 2,
+        "selected_count": 2,
+        "valid_count": 2,
+        "nonfinite_count": 0,
+        "hidden_count": 0,
+        "duplicate_count": 0,
+        "valid_measure": 6.0,
+        "selected_measure": 6.0,
+        "ghost_counts_scope": "whole_grid"
+      },
+      "statistics": {
+        "minimum": 1.0,
+        "maximum": 3.0,
+        "mean": 2.0,
+        "spatial_mean": 2.3333333333333335
+      },
+      "histogram": {
+        "edges": [
+          1.0,
+          1.1666666666666665,
+          1.3333333333333335,
+          1.5,
+          1.6666666666666667,
+          1.8333333333333333,
+          2.0,
+          2.1666666666666665,
+          2.3333333333333335,
+          2.5,
+          2.6666666666666665,
+          2.8333333333333335,
+          3.0
+        ],
+        "counts": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        "weighting": "sample_count",
+        "rightmost_inclusive": true,
+        "requested_bins": 12
+      },
+      "categories": [],
+      "limitations": [
+        "NO_PHASE_OR_MECHANISM_INFERENCE_FROM_SINGLE_FIELD",
+        "NO_MASS_CONSERVATION_CLAIM",
+        "FIELD_UNIT_UNKNOWN_NO_PERCENT_CONVERSION",
+        "COORDINATE_UNIT_UNKNOWN"
+      ],
+      "source_bytes_sha256": "fdb0faa7bb295205ed298bb478a217b6cb1dc5cba3154872f0962f2154ad93b9",
+      "scientific_context": {
+        "schema_version": "pfm.selected_frame_science.v1",
+        "guide_version": "2026-10-18.1",
+        "semantic_authority": "declared_only",
+        "admitted_claims": [
+          "stored_value_range",
+          "arithmetic_sample_mean",
+          "cell_spatial_mean",
+          "whole_domain_quantitative_summary"
+        ],
+        "claim_evidence": {
+          "stored_value_range": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/minimum",
+            "/statistics/maximum",
+            "/coverage",
+            "/region"
+          ],
+          "arithmetic_sample_mean": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/mean",
+            "/coverage",
+            "/region"
+          ],
+          "cell_spatial_mean": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/spatial_mean",
+            "/coverage/valid_measure",
+            "/geometry/measure_kind",
+            "/region"
+          ],
+          "whole_domain_quantitative_summary": [
+            "/source_bytes_sha256",
+            "/target",
+            "/region",
+            "/coverage",
+            "/geometry"
+          ]
+        },
+        "restricted_claims": [
+          {
+            "id": "phase_label_occupancy",
+            "reason": "PRODUCER_PHASE_SEMANTICS_UNVERIFIED"
+          },
+          {
+            "id": "named_phase_occupancy",
+            "reason": "PRODUCER_PHASE_MAPPING_UNVERIFIED"
+          },
+          {
+            "id": "average_declared_phase_fraction",
+            "reason": "PHASE_FRACTION_BASIS_UNVERIFIED"
+          },
+          {
+            "id": "transformed_or_thresholded_phase_fraction",
+            "reason": "PHASE_TRANSFORMATION_NOT_COMPUTED"
+          },
+          {
+            "id": "physical_grain_count_and_apparent_size",
+            "reason": "GRAIN_IDENTITY_BACKGROUND_CONNECTIVITY_UNVERIFIED"
+          },
+          {
+            "id": "signed_front_advance",
+            "reason": "FRONT_DISPLACEMENT_NOT_COMPUTED"
+          },
+          {
+            "id": "front_interval_average_speed",
+            "reason": "FRONT_SPEED_NOT_COMPUTED"
+          },
+          {
+            "id": "first_observed_appearance",
+            "reason": "APPEARANCE_DETECTION_NOT_COMPUTED"
+          },
+          {
+            "id": "process_mechanism_or_causal_attribution",
+            "reason": "PROCESS_CAUSAL_EVIDENCE_REQUIRED"
+          },
+          {
+            "id": "declared_label_occupancy",
+            "reason": "CELL_LABEL_OCCUPANCY_UNAVAILABLE"
+          },
+          {
+            "id": "observed_unique_label_count",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "declared_label_geometry",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "geometric_long_axis_alignment",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "aligned_numeric_change",
+            "reason": "ALIGNED_COMPARISON_REQUIRED"
+          }
+        ],
+        "qualifiers": [
+          "SEMANTIC_DECLARATION_NOT_PRODUCER_VERIFICATION",
+          "SELECTED_REGION_FINITE_SUPPORT",
+          "UNITS_AS_DECLARED",
+          "HISTOGRAM_SAMPLE_COUNTS",
+          "PHYSICAL_TIME_UNKNOWN",
+          "FIELD_UNIT_UNKNOWN",
+          "COORDINATE_UNIT_UNKNOWN",
+          "CELL_MEASURE_WEIGHTED"
+        ]
+      }
+    },
+    "after": {
+      "schema_version": "pfm.result_field_evidence.v1",
+      "status": "completed",
+      "target": {
+        "result_id": "result-b",
+        "job_id": "job-b",
+        "content_version": "fdb0faa7bb295205ed298bb478a217b6cb1dc5cba3154872f0962f2154ad93b9",
+        "output_timestep": 10,
+        "field_name": "ZN",
+        "association": "cell",
+        "physical_time_seconds": null,
+        "component": "scalar",
+        "unit": null,
+        "coordinate_unit": null,
+        "semantic": "quantity",
+        "source_kind": "original"
+      },
+      "auto_apply": false,
+      "geometry": {
+        "dimension": 2,
+        "extent": [
+          0,
+          2,
+          0,
+          1,
+          0,
+          0
+        ],
+        "coordinate_unit": null,
+        "measure_kind": "area",
+        "fingerprint": "f0bbc12e2016dcc14e3dfade265f511cfc34c1a0effaf0f055b2d0548e333f06"
+      },
+      "region": {
+        "scope": "whole_domain",
+        "bounds": [
+          0.0,
+          3.0,
+          0.0,
+          2.0,
+          0.0,
+          0.0
+        ],
+        "method": "piecewise_constant_cell_exact_overlap"
+      },
+      "coverage": {
+        "expected_count": 2,
+        "selected_count": 2,
+        "valid_count": 2,
+        "nonfinite_count": 0,
+        "hidden_count": 0,
+        "duplicate_count": 0,
+        "valid_measure": 6.0,
+        "selected_measure": 6.0,
+        "ghost_counts_scope": "whole_grid"
+      },
+      "statistics": {
+        "minimum": 1.0,
+        "maximum": 3.0,
+        "mean": 2.0,
+        "spatial_mean": 2.3333333333333335
+      },
+      "histogram": {
+        "edges": [
+          1.0,
+          1.1666666666666665,
+          1.3333333333333335,
+          1.5,
+          1.6666666666666667,
+          1.8333333333333333,
+          2.0,
+          2.1666666666666665,
+          2.3333333333333335,
+          2.5,
+          2.6666666666666665,
+          2.8333333333333335,
+          3.0
+        ],
+        "counts": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        "weighting": "sample_count",
+        "rightmost_inclusive": true,
+        "requested_bins": 12
+      },
+      "categories": [],
+      "limitations": [
+        "NO_PHASE_OR_MECHANISM_INFERENCE_FROM_SINGLE_FIELD",
+        "NO_MASS_CONSERVATION_CLAIM",
+        "FIELD_UNIT_UNKNOWN_NO_PERCENT_CONVERSION",
+        "COORDINATE_UNIT_UNKNOWN"
+      ],
+      "source_bytes_sha256": "fdb0faa7bb295205ed298bb478a217b6cb1dc5cba3154872f0962f2154ad93b9",
+      "scientific_context": {
+        "schema_version": "pfm.selected_frame_science.v1",
+        "guide_version": "2026-10-18.1",
+        "semantic_authority": "declared_only",
+        "admitted_claims": [
+          "stored_value_range",
+          "arithmetic_sample_mean",
+          "cell_spatial_mean",
+          "whole_domain_quantitative_summary"
+        ],
+        "claim_evidence": {
+          "stored_value_range": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/minimum",
+            "/statistics/maximum",
+            "/coverage",
+            "/region"
+          ],
+          "arithmetic_sample_mean": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/mean",
+            "/coverage",
+            "/region"
+          ],
+          "cell_spatial_mean": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/spatial_mean",
+            "/coverage/valid_measure",
+            "/geometry/measure_kind",
+            "/region"
+          ],
+          "whole_domain_quantitative_summary": [
+            "/source_bytes_sha256",
+            "/target",
+            "/region",
+            "/coverage",
+            "/geometry"
+          ]
+        },
+        "restricted_claims": [
+          {
+            "id": "phase_label_occupancy",
+            "reason": "PRODUCER_PHASE_SEMANTICS_UNVERIFIED"
+          },
+          {
+            "id": "named_phase_occupancy",
+            "reason": "PRODUCER_PHASE_MAPPING_UNVERIFIED"
+          },
+          {
+            "id": "average_declared_phase_fraction",
+            "reason": "PHASE_FRACTION_BASIS_UNVERIFIED"
+          },
+          {
+            "id": "transformed_or_thresholded_phase_fraction",
+            "reason": "PHASE_TRANSFORMATION_NOT_COMPUTED"
+          },
+          {
+            "id": "physical_grain_count_and_apparent_size",
+            "reason": "GRAIN_IDENTITY_BACKGROUND_CONNECTIVITY_UNVERIFIED"
+          },
+          {
+            "id": "signed_front_advance",
+            "reason": "FRONT_DISPLACEMENT_NOT_COMPUTED"
+          },
+          {
+            "id": "front_interval_average_speed",
+            "reason": "FRONT_SPEED_NOT_COMPUTED"
+          },
+          {
+            "id": "first_observed_appearance",
+            "reason": "APPEARANCE_DETECTION_NOT_COMPUTED"
+          },
+          {
+            "id": "process_mechanism_or_causal_attribution",
+            "reason": "PROCESS_CAUSAL_EVIDENCE_REQUIRED"
+          },
+          {
+            "id": "declared_label_occupancy",
+            "reason": "CELL_LABEL_OCCUPANCY_UNAVAILABLE"
+          },
+          {
+            "id": "observed_unique_label_count",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "declared_label_geometry",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "geometric_long_axis_alignment",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "aligned_numeric_change",
+            "reason": "ALIGNED_COMPARISON_REQUIRED"
+          }
+        ],
+        "qualifiers": [
+          "SEMANTIC_DECLARATION_NOT_PRODUCER_VERIFICATION",
+          "SELECTED_REGION_FINITE_SUPPORT",
+          "UNITS_AS_DECLARED",
+          "HISTOGRAM_SAMPLE_COUNTS",
+          "PHYSICAL_TIME_UNKNOWN",
+          "FIELD_UNIT_UNKNOWN",
+          "COORDINATE_UNIT_UNKNOWN",
+          "CELL_MEASURE_WEIGHTED"
+        ]
+      }
+    },
+    "comparison": {
+      "mode": "side_by_side",
+      "time_policy": "selected_frames",
+      "checks": [
+        {
+          "id": "field_name",
+          "status": "matched"
+        },
+        {
+          "id": "association",
+          "status": "matched"
+        },
+        {
+          "id": "component",
+          "status": "matched"
+        },
+        {
+          "id": "semantic",
+          "status": "matched"
+        },
+        {
+          "id": "value_unit",
+          "status": "unknown"
+        },
+        {
+          "id": "coordinate_unit",
+          "status": "unknown"
+        },
+        {
+          "id": "region",
+          "status": "matched"
+        },
+        {
+          "id": "geometry",
+          "status": "matched"
+        },
+        {
+          "id": "valid_sample_support",
+          "status": "matched"
+        },
+        {
+          "id": "physical_time",
+          "status": "unknown"
+        },
+        {
+          "id": "numeric_semantic",
+          "status": "matched"
+        }
+      ],
+      "restrictions": [
+        "DECLARED_FIELD_SEMANTICS_ONLY",
+        "NO_CAUSAL_ATTRIBUTION",
+        "NO_TIME_RATE_OR_INTERPOLATION",
+        "VALUE_UNIT_UNKNOWN",
+        "COORDINATE_UNIT_UNKNOWN",
+        "PHYSICAL_TIME_UNKNOWN"
+      ]
+    },
+    "delta": null
+  },
+  "time_mismatch": {
+    "schema_version": "pfm.experiment_field_comparison.v1",
+    "status": "completed",
+    "auto_apply": false,
+    "before": {
+      "schema_version": "pfm.result_field_evidence.v1",
+      "status": "completed",
+      "target": {
+        "result_id": "result-a",
+        "job_id": "job-a",
+        "content_version": "fdb0faa7bb295205ed298bb478a217b6cb1dc5cba3154872f0962f2154ad93b9",
+        "output_timestep": 10,
+        "field_name": "ZN",
+        "association": "cell",
+        "physical_time_seconds": 0.25,
+        "component": "scalar",
+        "unit": "K",
+        "coordinate_unit": "m",
+        "semantic": "quantity",
+        "source_kind": "original"
+      },
+      "auto_apply": false,
+      "geometry": {
+        "dimension": 2,
+        "extent": [
+          0,
+          2,
+          0,
+          1,
+          0,
+          0
+        ],
+        "coordinate_unit": "m",
+        "measure_kind": "area",
+        "fingerprint": "f0bbc12e2016dcc14e3dfade265f511cfc34c1a0effaf0f055b2d0548e333f06"
+      },
+      "region": {
+        "scope": "whole_domain",
+        "bounds": [
+          0.0,
+          3.0,
+          0.0,
+          2.0,
+          0.0,
+          0.0
+        ],
+        "method": "piecewise_constant_cell_exact_overlap"
+      },
+      "coverage": {
+        "expected_count": 2,
+        "selected_count": 2,
+        "valid_count": 2,
+        "nonfinite_count": 0,
+        "hidden_count": 0,
+        "duplicate_count": 0,
+        "valid_measure": 6.0,
+        "selected_measure": 6.0,
+        "ghost_counts_scope": "whole_grid"
+      },
+      "statistics": {
+        "minimum": 1.0,
+        "maximum": 3.0,
+        "mean": 2.0,
+        "spatial_mean": 2.3333333333333335
+      },
+      "histogram": {
+        "edges": [
+          1.0,
+          1.1666666666666665,
+          1.3333333333333335,
+          1.5,
+          1.6666666666666667,
+          1.8333333333333333,
+          2.0,
+          2.1666666666666665,
+          2.3333333333333335,
+          2.5,
+          2.6666666666666665,
+          2.8333333333333335,
+          3.0
+        ],
+        "counts": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        "weighting": "sample_count",
+        "rightmost_inclusive": true,
+        "requested_bins": 12
+      },
+      "categories": [],
+      "limitations": [
+        "NO_PHASE_OR_MECHANISM_INFERENCE_FROM_SINGLE_FIELD",
+        "NO_MASS_CONSERVATION_CLAIM"
+      ],
+      "source_bytes_sha256": "fdb0faa7bb295205ed298bb478a217b6cb1dc5cba3154872f0962f2154ad93b9",
+      "scientific_context": {
+        "schema_version": "pfm.selected_frame_science.v1",
+        "guide_version": "2026-10-18.1",
+        "semantic_authority": "declared_only",
+        "admitted_claims": [
+          "stored_value_range",
+          "arithmetic_sample_mean",
+          "cell_spatial_mean",
+          "whole_domain_quantitative_summary"
+        ],
+        "claim_evidence": {
+          "stored_value_range": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/minimum",
+            "/statistics/maximum",
+            "/coverage",
+            "/region"
+          ],
+          "arithmetic_sample_mean": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/mean",
+            "/coverage",
+            "/region"
+          ],
+          "cell_spatial_mean": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/spatial_mean",
+            "/coverage/valid_measure",
+            "/geometry/measure_kind",
+            "/region"
+          ],
+          "whole_domain_quantitative_summary": [
+            "/source_bytes_sha256",
+            "/target",
+            "/region",
+            "/coverage",
+            "/geometry"
+          ]
+        },
+        "restricted_claims": [
+          {
+            "id": "phase_label_occupancy",
+            "reason": "PRODUCER_PHASE_SEMANTICS_UNVERIFIED"
+          },
+          {
+            "id": "named_phase_occupancy",
+            "reason": "PRODUCER_PHASE_MAPPING_UNVERIFIED"
+          },
+          {
+            "id": "average_declared_phase_fraction",
+            "reason": "PHASE_FRACTION_BASIS_UNVERIFIED"
+          },
+          {
+            "id": "transformed_or_thresholded_phase_fraction",
+            "reason": "PHASE_TRANSFORMATION_NOT_COMPUTED"
+          },
+          {
+            "id": "physical_grain_count_and_apparent_size",
+            "reason": "GRAIN_IDENTITY_BACKGROUND_CONNECTIVITY_UNVERIFIED"
+          },
+          {
+            "id": "signed_front_advance",
+            "reason": "FRONT_DISPLACEMENT_NOT_COMPUTED"
+          },
+          {
+            "id": "front_interval_average_speed",
+            "reason": "FRONT_SPEED_NOT_COMPUTED"
+          },
+          {
+            "id": "first_observed_appearance",
+            "reason": "APPEARANCE_DETECTION_NOT_COMPUTED"
+          },
+          {
+            "id": "process_mechanism_or_causal_attribution",
+            "reason": "PROCESS_CAUSAL_EVIDENCE_REQUIRED"
+          },
+          {
+            "id": "declared_label_occupancy",
+            "reason": "CELL_LABEL_OCCUPANCY_UNAVAILABLE"
+          },
+          {
+            "id": "observed_unique_label_count",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "declared_label_geometry",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "geometric_long_axis_alignment",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "aligned_numeric_change",
+            "reason": "ALIGNED_COMPARISON_REQUIRED"
+          }
+        ],
+        "qualifiers": [
+          "SEMANTIC_DECLARATION_NOT_PRODUCER_VERIFICATION",
+          "SELECTED_REGION_FINITE_SUPPORT",
+          "UNITS_AS_DECLARED",
+          "HISTOGRAM_SAMPLE_COUNTS",
+          "TIME_SECONDS_AS_DECLARED",
+          "CELL_MEASURE_WEIGHTED"
+        ]
+      }
+    },
+    "after": {
+      "schema_version": "pfm.result_field_evidence.v1",
+      "status": "completed",
+      "target": {
+        "result_id": "result-b",
+        "job_id": "job-b",
+        "content_version": "fdb0faa7bb295205ed298bb478a217b6cb1dc5cba3154872f0962f2154ad93b9",
+        "output_timestep": 10,
+        "field_name": "ZN",
+        "association": "cell",
+        "physical_time_seconds": 0.5,
+        "component": "scalar",
+        "unit": "K",
+        "coordinate_unit": "m",
+        "semantic": "quantity",
+        "source_kind": "original"
+      },
+      "auto_apply": false,
+      "geometry": {
+        "dimension": 2,
+        "extent": [
+          0,
+          2,
+          0,
+          1,
+          0,
+          0
+        ],
+        "coordinate_unit": "m",
+        "measure_kind": "area",
+        "fingerprint": "f0bbc12e2016dcc14e3dfade265f511cfc34c1a0effaf0f055b2d0548e333f06"
+      },
+      "region": {
+        "scope": "whole_domain",
+        "bounds": [
+          0.0,
+          3.0,
+          0.0,
+          2.0,
+          0.0,
+          0.0
+        ],
+        "method": "piecewise_constant_cell_exact_overlap"
+      },
+      "coverage": {
+        "expected_count": 2,
+        "selected_count": 2,
+        "valid_count": 2,
+        "nonfinite_count": 0,
+        "hidden_count": 0,
+        "duplicate_count": 0,
+        "valid_measure": 6.0,
+        "selected_measure": 6.0,
+        "ghost_counts_scope": "whole_grid"
+      },
+      "statistics": {
+        "minimum": 1.0,
+        "maximum": 3.0,
+        "mean": 2.0,
+        "spatial_mean": 2.3333333333333335
+      },
+      "histogram": {
+        "edges": [
+          1.0,
+          1.1666666666666665,
+          1.3333333333333335,
+          1.5,
+          1.6666666666666667,
+          1.8333333333333333,
+          2.0,
+          2.1666666666666665,
+          2.3333333333333335,
+          2.5,
+          2.6666666666666665,
+          2.8333333333333335,
+          3.0
+        ],
+        "counts": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        "weighting": "sample_count",
+        "rightmost_inclusive": true,
+        "requested_bins": 12
+      },
+      "categories": [],
+      "limitations": [
+        "NO_PHASE_OR_MECHANISM_INFERENCE_FROM_SINGLE_FIELD",
+        "NO_MASS_CONSERVATION_CLAIM"
+      ],
+      "source_bytes_sha256": "fdb0faa7bb295205ed298bb478a217b6cb1dc5cba3154872f0962f2154ad93b9",
+      "scientific_context": {
+        "schema_version": "pfm.selected_frame_science.v1",
+        "guide_version": "2026-10-18.1",
+        "semantic_authority": "declared_only",
+        "admitted_claims": [
+          "stored_value_range",
+          "arithmetic_sample_mean",
+          "cell_spatial_mean",
+          "whole_domain_quantitative_summary"
+        ],
+        "claim_evidence": {
+          "stored_value_range": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/minimum",
+            "/statistics/maximum",
+            "/coverage",
+            "/region"
+          ],
+          "arithmetic_sample_mean": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/mean",
+            "/coverage",
+            "/region"
+          ],
+          "cell_spatial_mean": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/spatial_mean",
+            "/coverage/valid_measure",
+            "/geometry/measure_kind",
+            "/region"
+          ],
+          "whole_domain_quantitative_summary": [
+            "/source_bytes_sha256",
+            "/target",
+            "/region",
+            "/coverage",
+            "/geometry"
+          ]
+        },
+        "restricted_claims": [
+          {
+            "id": "phase_label_occupancy",
+            "reason": "PRODUCER_PHASE_SEMANTICS_UNVERIFIED"
+          },
+          {
+            "id": "named_phase_occupancy",
+            "reason": "PRODUCER_PHASE_MAPPING_UNVERIFIED"
+          },
+          {
+            "id": "average_declared_phase_fraction",
+            "reason": "PHASE_FRACTION_BASIS_UNVERIFIED"
+          },
+          {
+            "id": "transformed_or_thresholded_phase_fraction",
+            "reason": "PHASE_TRANSFORMATION_NOT_COMPUTED"
+          },
+          {
+            "id": "physical_grain_count_and_apparent_size",
+            "reason": "GRAIN_IDENTITY_BACKGROUND_CONNECTIVITY_UNVERIFIED"
+          },
+          {
+            "id": "signed_front_advance",
+            "reason": "FRONT_DISPLACEMENT_NOT_COMPUTED"
+          },
+          {
+            "id": "front_interval_average_speed",
+            "reason": "FRONT_SPEED_NOT_COMPUTED"
+          },
+          {
+            "id": "first_observed_appearance",
+            "reason": "APPEARANCE_DETECTION_NOT_COMPUTED"
+          },
+          {
+            "id": "process_mechanism_or_causal_attribution",
+            "reason": "PROCESS_CAUSAL_EVIDENCE_REQUIRED"
+          },
+          {
+            "id": "declared_label_occupancy",
+            "reason": "CELL_LABEL_OCCUPANCY_UNAVAILABLE"
+          },
+          {
+            "id": "observed_unique_label_count",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "declared_label_geometry",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "geometric_long_axis_alignment",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "aligned_numeric_change",
+            "reason": "ALIGNED_COMPARISON_REQUIRED"
+          }
+        ],
+        "qualifiers": [
+          "SEMANTIC_DECLARATION_NOT_PRODUCER_VERIFICATION",
+          "SELECTED_REGION_FINITE_SUPPORT",
+          "UNITS_AS_DECLARED",
+          "HISTOGRAM_SAMPLE_COUNTS",
+          "TIME_SECONDS_AS_DECLARED",
+          "CELL_MEASURE_WEIGHTED"
+        ]
+      }
+    },
+    "comparison": {
+      "mode": "side_by_side",
+      "time_policy": "same_physical_time",
+      "checks": [
+        {
+          "id": "field_name",
+          "status": "matched"
+        },
+        {
+          "id": "association",
+          "status": "matched"
+        },
+        {
+          "id": "component",
+          "status": "matched"
+        },
+        {
+          "id": "semantic",
+          "status": "matched"
+        },
+        {
+          "id": "value_unit",
+          "status": "matched"
+        },
+        {
+          "id": "coordinate_unit",
+          "status": "matched"
+        },
+        {
+          "id": "region",
+          "status": "matched"
+        },
+        {
+          "id": "geometry",
+          "status": "matched"
+        },
+        {
+          "id": "valid_sample_support",
+          "status": "matched"
+        },
+        {
+          "id": "physical_time",
+          "status": "different"
+        },
+        {
+          "id": "numeric_semantic",
+          "status": "matched"
+        }
+      ],
+      "restrictions": [
+        "DECLARED_FIELD_SEMANTICS_ONLY",
+        "NO_CAUSAL_ATTRIBUTION",
+        "NO_TIME_RATE_OR_INTERPOLATION",
+        "PHYSICAL_TIME_MISMATCH"
+      ]
+    },
+    "delta": null
+  },
+  "categorical": {
+    "schema_version": "pfm.experiment_field_comparison.v1",
+    "status": "completed",
+    "auto_apply": false,
+    "before": {
+      "schema_version": "pfm.result_field_evidence.v1",
+      "status": "completed",
+      "target": {
+        "result_id": "result-a",
+        "job_id": "job-a",
+        "content_version": "fdb0faa7bb295205ed298bb478a217b6cb1dc5cba3154872f0962f2154ad93b9",
+        "output_timestep": 10,
+        "field_name": "ZN",
+        "association": "cell",
+        "physical_time_seconds": 0.25,
+        "component": "scalar",
+        "unit": "K",
+        "coordinate_unit": "m",
+        "semantic": "phase_id",
+        "source_kind": "original"
+      },
+      "auto_apply": false,
+      "geometry": {
+        "dimension": 2,
+        "extent": [
+          0,
+          2,
+          0,
+          1,
+          0,
+          0
+        ],
+        "coordinate_unit": "m",
+        "measure_kind": "area",
+        "fingerprint": "f0bbc12e2016dcc14e3dfade265f511cfc34c1a0effaf0f055b2d0548e333f06"
+      },
+      "region": {
+        "scope": "whole_domain",
+        "bounds": [
+          0.0,
+          3.0,
+          0.0,
+          2.0,
+          0.0,
+          0.0
+        ],
+        "method": "piecewise_constant_cell_exact_overlap"
+      },
+      "coverage": {
+        "expected_count": 2,
+        "selected_count": 2,
+        "valid_count": 2,
+        "nonfinite_count": 0,
+        "hidden_count": 0,
+        "duplicate_count": 0,
+        "valid_measure": 6.0,
+        "selected_measure": 6.0,
+        "ghost_counts_scope": "whole_grid"
+      },
+      "statistics": {
+        "minimum": 1.0,
+        "maximum": 3.0,
+        "mean": null,
+        "spatial_mean": null
+      },
+      "histogram": {
+        "edges": [
+          1.0,
+          1.1666666666666665,
+          1.3333333333333335,
+          1.5,
+          1.6666666666666667,
+          1.8333333333333333,
+          2.0,
+          2.1666666666666665,
+          2.3333333333333335,
+          2.5,
+          2.6666666666666665,
+          2.8333333333333335,
+          3.0
+        ],
+        "counts": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        "weighting": "sample_count",
+        "rightmost_inclusive": true,
+        "requested_bins": 12
+      },
+      "categories": [
+        {
+          "id": 1,
+          "count": 1,
+          "spatial_measure": 2.0,
+          "spatial_fraction": 0.3333333333333333
+        },
+        {
+          "id": 3,
+          "count": 1,
+          "spatial_measure": 4.0,
+          "spatial_fraction": 0.6666666666666666
+        }
+      ],
+      "limitations": [
+        "NO_PHASE_OR_MECHANISM_INFERENCE_FROM_SINGLE_FIELD",
+        "NO_MASS_CONSERVATION_CLAIM",
+        "PHASE_ID_COUNTS_NOT_EQUILIBRIUM_FRACTIONS"
+      ],
+      "source_bytes_sha256": "fdb0faa7bb295205ed298bb478a217b6cb1dc5cba3154872f0962f2154ad93b9",
+      "scientific_context": {
+        "schema_version": "pfm.selected_frame_science.v1",
+        "guide_version": "2026-10-18.1",
+        "semantic_authority": "declared_only",
+        "admitted_claims": [
+          "stored_value_range",
+          "whole_domain_quantitative_summary",
+          "declared_label_occupancy"
+        ],
+        "claim_evidence": {
+          "stored_value_range": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/minimum",
+            "/statistics/maximum",
+            "/coverage",
+            "/region"
+          ],
+          "whole_domain_quantitative_summary": [
+            "/source_bytes_sha256",
+            "/target",
+            "/region",
+            "/coverage",
+            "/geometry"
+          ],
+          "declared_label_occupancy": [
+            "/source_bytes_sha256",
+            "/target",
+            "/categories",
+            "/coverage/valid_measure",
+            "/geometry/measure_kind",
+            "/region"
+          ]
+        },
+        "restricted_claims": [
+          {
+            "id": "phase_label_occupancy",
+            "reason": "PRODUCER_PHASE_SEMANTICS_UNVERIFIED"
+          },
+          {
+            "id": "named_phase_occupancy",
+            "reason": "PRODUCER_PHASE_MAPPING_UNVERIFIED"
+          },
+          {
+            "id": "average_declared_phase_fraction",
+            "reason": "PHASE_FRACTION_BASIS_UNVERIFIED"
+          },
+          {
+            "id": "transformed_or_thresholded_phase_fraction",
+            "reason": "PHASE_TRANSFORMATION_NOT_COMPUTED"
+          },
+          {
+            "id": "physical_grain_count_and_apparent_size",
+            "reason": "GRAIN_IDENTITY_BACKGROUND_CONNECTIVITY_UNVERIFIED"
+          },
+          {
+            "id": "signed_front_advance",
+            "reason": "FRONT_DISPLACEMENT_NOT_COMPUTED"
+          },
+          {
+            "id": "front_interval_average_speed",
+            "reason": "FRONT_SPEED_NOT_COMPUTED"
+          },
+          {
+            "id": "first_observed_appearance",
+            "reason": "APPEARANCE_DETECTION_NOT_COMPUTED"
+          },
+          {
+            "id": "process_mechanism_or_causal_attribution",
+            "reason": "PROCESS_CAUSAL_EVIDENCE_REQUIRED"
+          },
+          {
+            "id": "arithmetic_sample_mean",
+            "reason": "CATEGORICAL_LABELS_HAVE_NO_NUMERIC_MEAN"
+          },
+          {
+            "id": "cell_spatial_mean",
+            "reason": "CATEGORICAL_LABELS_HAVE_NO_NUMERIC_MEAN"
+          },
+          {
+            "id": "observed_unique_label_count",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "declared_label_geometry",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "geometric_long_axis_alignment",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "aligned_numeric_change",
+            "reason": "ALIGNED_COMPARISON_REQUIRED"
+          }
+        ],
+        "qualifiers": [
+          "SEMANTIC_DECLARATION_NOT_PRODUCER_VERIFICATION",
+          "SELECTED_REGION_FINITE_SUPPORT",
+          "UNITS_AS_DECLARED",
+          "HISTOGRAM_SAMPLE_COUNTS",
+          "TIME_SECONDS_AS_DECLARED",
+          "CELL_MEASURE_WEIGHTED",
+          "DECLARED_LABEL_OCCUPANCY_NOT_NAMED_OR_EQUILIBRIUM_PHASE"
+        ]
+      }
+    },
+    "after": {
+      "schema_version": "pfm.result_field_evidence.v1",
+      "status": "completed",
+      "target": {
+        "result_id": "result-b",
+        "job_id": "job-b",
+        "content_version": "fdb0faa7bb295205ed298bb478a217b6cb1dc5cba3154872f0962f2154ad93b9",
+        "output_timestep": 10,
+        "field_name": "ZN",
+        "association": "cell",
+        "physical_time_seconds": 0.25,
+        "component": "scalar",
+        "unit": "K",
+        "coordinate_unit": "m",
+        "semantic": "phase_id",
+        "source_kind": "original"
+      },
+      "auto_apply": false,
+      "geometry": {
+        "dimension": 2,
+        "extent": [
+          0,
+          2,
+          0,
+          1,
+          0,
+          0
+        ],
+        "coordinate_unit": "m",
+        "measure_kind": "area",
+        "fingerprint": "f0bbc12e2016dcc14e3dfade265f511cfc34c1a0effaf0f055b2d0548e333f06"
+      },
+      "region": {
+        "scope": "whole_domain",
+        "bounds": [
+          0.0,
+          3.0,
+          0.0,
+          2.0,
+          0.0,
+          0.0
+        ],
+        "method": "piecewise_constant_cell_exact_overlap"
+      },
+      "coverage": {
+        "expected_count": 2,
+        "selected_count": 2,
+        "valid_count": 2,
+        "nonfinite_count": 0,
+        "hidden_count": 0,
+        "duplicate_count": 0,
+        "valid_measure": 6.0,
+        "selected_measure": 6.0,
+        "ghost_counts_scope": "whole_grid"
+      },
+      "statistics": {
+        "minimum": 1.0,
+        "maximum": 3.0,
+        "mean": null,
+        "spatial_mean": null
+      },
+      "histogram": {
+        "edges": [
+          1.0,
+          1.1666666666666665,
+          1.3333333333333335,
+          1.5,
+          1.6666666666666667,
+          1.8333333333333333,
+          2.0,
+          2.1666666666666665,
+          2.3333333333333335,
+          2.5,
+          2.6666666666666665,
+          2.8333333333333335,
+          3.0
+        ],
+        "counts": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        "weighting": "sample_count",
+        "rightmost_inclusive": true,
+        "requested_bins": 12
+      },
+      "categories": [
+        {
+          "id": 1,
+          "count": 1,
+          "spatial_measure": 2.0,
+          "spatial_fraction": 0.3333333333333333
+        },
+        {
+          "id": 3,
+          "count": 1,
+          "spatial_measure": 4.0,
+          "spatial_fraction": 0.6666666666666666
+        }
+      ],
+      "limitations": [
+        "NO_PHASE_OR_MECHANISM_INFERENCE_FROM_SINGLE_FIELD",
+        "NO_MASS_CONSERVATION_CLAIM",
+        "PHASE_ID_COUNTS_NOT_EQUILIBRIUM_FRACTIONS"
+      ],
+      "source_bytes_sha256": "fdb0faa7bb295205ed298bb478a217b6cb1dc5cba3154872f0962f2154ad93b9",
+      "scientific_context": {
+        "schema_version": "pfm.selected_frame_science.v1",
+        "guide_version": "2026-10-18.1",
+        "semantic_authority": "declared_only",
+        "admitted_claims": [
+          "stored_value_range",
+          "whole_domain_quantitative_summary",
+          "declared_label_occupancy"
+        ],
+        "claim_evidence": {
+          "stored_value_range": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/minimum",
+            "/statistics/maximum",
+            "/coverage",
+            "/region"
+          ],
+          "whole_domain_quantitative_summary": [
+            "/source_bytes_sha256",
+            "/target",
+            "/region",
+            "/coverage",
+            "/geometry"
+          ],
+          "declared_label_occupancy": [
+            "/source_bytes_sha256",
+            "/target",
+            "/categories",
+            "/coverage/valid_measure",
+            "/geometry/measure_kind",
+            "/region"
+          ]
+        },
+        "restricted_claims": [
+          {
+            "id": "phase_label_occupancy",
+            "reason": "PRODUCER_PHASE_SEMANTICS_UNVERIFIED"
+          },
+          {
+            "id": "named_phase_occupancy",
+            "reason": "PRODUCER_PHASE_MAPPING_UNVERIFIED"
+          },
+          {
+            "id": "average_declared_phase_fraction",
+            "reason": "PHASE_FRACTION_BASIS_UNVERIFIED"
+          },
+          {
+            "id": "transformed_or_thresholded_phase_fraction",
+            "reason": "PHASE_TRANSFORMATION_NOT_COMPUTED"
+          },
+          {
+            "id": "physical_grain_count_and_apparent_size",
+            "reason": "GRAIN_IDENTITY_BACKGROUND_CONNECTIVITY_UNVERIFIED"
+          },
+          {
+            "id": "signed_front_advance",
+            "reason": "FRONT_DISPLACEMENT_NOT_COMPUTED"
+          },
+          {
+            "id": "front_interval_average_speed",
+            "reason": "FRONT_SPEED_NOT_COMPUTED"
+          },
+          {
+            "id": "first_observed_appearance",
+            "reason": "APPEARANCE_DETECTION_NOT_COMPUTED"
+          },
+          {
+            "id": "process_mechanism_or_causal_attribution",
+            "reason": "PROCESS_CAUSAL_EVIDENCE_REQUIRED"
+          },
+          {
+            "id": "arithmetic_sample_mean",
+            "reason": "CATEGORICAL_LABELS_HAVE_NO_NUMERIC_MEAN"
+          },
+          {
+            "id": "cell_spatial_mean",
+            "reason": "CATEGORICAL_LABELS_HAVE_NO_NUMERIC_MEAN"
+          },
+          {
+            "id": "observed_unique_label_count",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "declared_label_geometry",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "geometric_long_axis_alignment",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "aligned_numeric_change",
+            "reason": "ALIGNED_COMPARISON_REQUIRED"
+          }
+        ],
+        "qualifiers": [
+          "SEMANTIC_DECLARATION_NOT_PRODUCER_VERIFICATION",
+          "SELECTED_REGION_FINITE_SUPPORT",
+          "UNITS_AS_DECLARED",
+          "HISTOGRAM_SAMPLE_COUNTS",
+          "TIME_SECONDS_AS_DECLARED",
+          "CELL_MEASURE_WEIGHTED",
+          "DECLARED_LABEL_OCCUPANCY_NOT_NAMED_OR_EQUILIBRIUM_PHASE"
+        ]
+      }
+    },
+    "comparison": {
+      "mode": "side_by_side",
+      "time_policy": "selected_frames",
+      "checks": [
+        {
+          "id": "field_name",
+          "status": "matched"
+        },
+        {
+          "id": "association",
+          "status": "matched"
+        },
+        {
+          "id": "component",
+          "status": "matched"
+        },
+        {
+          "id": "semantic",
+          "status": "matched"
+        },
+        {
+          "id": "value_unit",
+          "status": "matched"
+        },
+        {
+          "id": "coordinate_unit",
+          "status": "matched"
+        },
+        {
+          "id": "region",
+          "status": "matched"
+        },
+        {
+          "id": "geometry",
+          "status": "matched"
+        },
+        {
+          "id": "valid_sample_support",
+          "status": "matched"
+        },
+        {
+          "id": "physical_time",
+          "status": "matched"
+        },
+        {
+          "id": "numeric_semantic",
+          "status": "different"
+        }
+      ],
+      "restrictions": [
+        "DECLARED_FIELD_SEMANTICS_ONLY",
+        "NO_CAUSAL_ATTRIBUTION",
+        "NO_TIME_RATE_OR_INTERPOLATION",
+        "NUMERIC_SEMANTIC_MISMATCH"
+      ]
+    },
+    "delta": null
+  },
+  "different_grid": {
+    "schema_version": "pfm.experiment_field_comparison.v1",
+    "status": "completed",
+    "auto_apply": false,
+    "before": {
+      "schema_version": "pfm.result_field_evidence.v1",
+      "status": "completed",
+      "target": {
+        "result_id": "result-a",
+        "job_id": "job-a",
+        "content_version": "fdb0faa7bb295205ed298bb478a217b6cb1dc5cba3154872f0962f2154ad93b9",
+        "output_timestep": 10,
+        "field_name": "ZN",
+        "association": "cell",
+        "physical_time_seconds": 0.25,
+        "component": "scalar",
+        "unit": "K",
+        "coordinate_unit": "m",
+        "semantic": "quantity",
+        "source_kind": "original"
+      },
+      "auto_apply": false,
+      "geometry": {
+        "dimension": 2,
+        "extent": [
+          0,
+          2,
+          0,
+          1,
+          0,
+          0
+        ],
+        "coordinate_unit": "m",
+        "measure_kind": "area",
+        "fingerprint": "f0bbc12e2016dcc14e3dfade265f511cfc34c1a0effaf0f055b2d0548e333f06"
+      },
+      "region": {
+        "scope": "whole_domain",
+        "bounds": [
+          0.0,
+          3.0,
+          0.0,
+          2.0,
+          0.0,
+          0.0
+        ],
+        "method": "piecewise_constant_cell_exact_overlap"
+      },
+      "coverage": {
+        "expected_count": 2,
+        "selected_count": 2,
+        "valid_count": 2,
+        "nonfinite_count": 0,
+        "hidden_count": 0,
+        "duplicate_count": 0,
+        "valid_measure": 6.0,
+        "selected_measure": 6.0,
+        "ghost_counts_scope": "whole_grid"
+      },
+      "statistics": {
+        "minimum": 1.0,
+        "maximum": 3.0,
+        "mean": 2.0,
+        "spatial_mean": 2.3333333333333335
+      },
+      "histogram": {
+        "edges": [
+          1.0,
+          1.1666666666666665,
+          1.3333333333333335,
+          1.5,
+          1.6666666666666667,
+          1.8333333333333333,
+          2.0,
+          2.1666666666666665,
+          2.3333333333333335,
+          2.5,
+          2.6666666666666665,
+          2.8333333333333335,
+          3.0
+        ],
+        "counts": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        "weighting": "sample_count",
+        "rightmost_inclusive": true,
+        "requested_bins": 12
+      },
+      "categories": [],
+      "limitations": [
+        "NO_PHASE_OR_MECHANISM_INFERENCE_FROM_SINGLE_FIELD",
+        "NO_MASS_CONSERVATION_CLAIM"
+      ],
+      "source_bytes_sha256": "fdb0faa7bb295205ed298bb478a217b6cb1dc5cba3154872f0962f2154ad93b9",
+      "scientific_context": {
+        "schema_version": "pfm.selected_frame_science.v1",
+        "guide_version": "2026-10-18.1",
+        "semantic_authority": "declared_only",
+        "admitted_claims": [
+          "stored_value_range",
+          "arithmetic_sample_mean",
+          "cell_spatial_mean",
+          "whole_domain_quantitative_summary"
+        ],
+        "claim_evidence": {
+          "stored_value_range": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/minimum",
+            "/statistics/maximum",
+            "/coverage",
+            "/region"
+          ],
+          "arithmetic_sample_mean": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/mean",
+            "/coverage",
+            "/region"
+          ],
+          "cell_spatial_mean": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/spatial_mean",
+            "/coverage/valid_measure",
+            "/geometry/measure_kind",
+            "/region"
+          ],
+          "whole_domain_quantitative_summary": [
+            "/source_bytes_sha256",
+            "/target",
+            "/region",
+            "/coverage",
+            "/geometry"
+          ]
+        },
+        "restricted_claims": [
+          {
+            "id": "phase_label_occupancy",
+            "reason": "PRODUCER_PHASE_SEMANTICS_UNVERIFIED"
+          },
+          {
+            "id": "named_phase_occupancy",
+            "reason": "PRODUCER_PHASE_MAPPING_UNVERIFIED"
+          },
+          {
+            "id": "average_declared_phase_fraction",
+            "reason": "PHASE_FRACTION_BASIS_UNVERIFIED"
+          },
+          {
+            "id": "transformed_or_thresholded_phase_fraction",
+            "reason": "PHASE_TRANSFORMATION_NOT_COMPUTED"
+          },
+          {
+            "id": "physical_grain_count_and_apparent_size",
+            "reason": "GRAIN_IDENTITY_BACKGROUND_CONNECTIVITY_UNVERIFIED"
+          },
+          {
+            "id": "signed_front_advance",
+            "reason": "FRONT_DISPLACEMENT_NOT_COMPUTED"
+          },
+          {
+            "id": "front_interval_average_speed",
+            "reason": "FRONT_SPEED_NOT_COMPUTED"
+          },
+          {
+            "id": "first_observed_appearance",
+            "reason": "APPEARANCE_DETECTION_NOT_COMPUTED"
+          },
+          {
+            "id": "process_mechanism_or_causal_attribution",
+            "reason": "PROCESS_CAUSAL_EVIDENCE_REQUIRED"
+          },
+          {
+            "id": "declared_label_occupancy",
+            "reason": "CELL_LABEL_OCCUPANCY_UNAVAILABLE"
+          },
+          {
+            "id": "observed_unique_label_count",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "declared_label_geometry",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "geometric_long_axis_alignment",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "aligned_numeric_change",
+            "reason": "ALIGNED_COMPARISON_REQUIRED"
+          }
+        ],
+        "qualifiers": [
+          "SEMANTIC_DECLARATION_NOT_PRODUCER_VERIFICATION",
+          "SELECTED_REGION_FINITE_SUPPORT",
+          "UNITS_AS_DECLARED",
+          "HISTOGRAM_SAMPLE_COUNTS",
+          "TIME_SECONDS_AS_DECLARED",
+          "CELL_MEASURE_WEIGHTED"
+        ]
+      }
+    },
+    "after": {
+      "schema_version": "pfm.result_field_evidence.v1",
+      "status": "completed",
+      "target": {
+        "result_id": "result-b",
+        "job_id": "job-b",
+        "content_version": "af287af5bad6a71b9d8b91010b84a4ef65acb2fe3f7f413244b438e239c23b2c",
+        "output_timestep": 10,
+        "field_name": "ZN",
+        "association": "cell",
+        "physical_time_seconds": 0.25,
+        "component": "scalar",
+        "unit": "K",
+        "coordinate_unit": "m",
+        "semantic": "quantity",
+        "source_kind": "original"
+      },
+      "auto_apply": false,
+      "geometry": {
+        "dimension": 2,
+        "extent": [
+          0,
+          2,
+          0,
+          1,
+          0,
+          0
+        ],
+        "coordinate_unit": "m",
+        "measure_kind": "area",
+        "fingerprint": "b3e9920a7b3df016e4cc2fc85ecf615c7674157f7c77cee00ae39763a59c2be0"
+      },
+      "region": {
+        "scope": "whole_domain",
+        "bounds": [
+          0.0,
+          3.0,
+          0.0,
+          2.0,
+          0.0,
+          0.0
+        ],
+        "method": "piecewise_constant_cell_exact_overlap"
+      },
+      "coverage": {
+        "expected_count": 2,
+        "selected_count": 2,
+        "valid_count": 2,
+        "nonfinite_count": 0,
+        "hidden_count": 0,
+        "duplicate_count": 0,
+        "valid_measure": 6.0,
+        "selected_measure": 6.0,
+        "ghost_counts_scope": "whole_grid"
+      },
+      "statistics": {
+        "minimum": 1.0,
+        "maximum": 3.0,
+        "mean": 2.0,
+        "spatial_mean": 1.6666666666666665
+      },
+      "histogram": {
+        "edges": [
+          1.0,
+          1.1666666666666665,
+          1.3333333333333335,
+          1.5,
+          1.6666666666666667,
+          1.8333333333333333,
+          2.0,
+          2.1666666666666665,
+          2.3333333333333335,
+          2.5,
+          2.6666666666666665,
+          2.8333333333333335,
+          3.0
+        ],
+        "counts": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        "weighting": "sample_count",
+        "rightmost_inclusive": true,
+        "requested_bins": 12
+      },
+      "categories": [],
+      "limitations": [
+        "NO_PHASE_OR_MECHANISM_INFERENCE_FROM_SINGLE_FIELD",
+        "NO_MASS_CONSERVATION_CLAIM"
+      ],
+      "source_bytes_sha256": "af287af5bad6a71b9d8b91010b84a4ef65acb2fe3f7f413244b438e239c23b2c",
+      "scientific_context": {
+        "schema_version": "pfm.selected_frame_science.v1",
+        "guide_version": "2026-10-18.1",
+        "semantic_authority": "declared_only",
+        "admitted_claims": [
+          "stored_value_range",
+          "arithmetic_sample_mean",
+          "cell_spatial_mean",
+          "whole_domain_quantitative_summary"
+        ],
+        "claim_evidence": {
+          "stored_value_range": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/minimum",
+            "/statistics/maximum",
+            "/coverage",
+            "/region"
+          ],
+          "arithmetic_sample_mean": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/mean",
+            "/coverage",
+            "/region"
+          ],
+          "cell_spatial_mean": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/spatial_mean",
+            "/coverage/valid_measure",
+            "/geometry/measure_kind",
+            "/region"
+          ],
+          "whole_domain_quantitative_summary": [
+            "/source_bytes_sha256",
+            "/target",
+            "/region",
+            "/coverage",
+            "/geometry"
+          ]
+        },
+        "restricted_claims": [
+          {
+            "id": "phase_label_occupancy",
+            "reason": "PRODUCER_PHASE_SEMANTICS_UNVERIFIED"
+          },
+          {
+            "id": "named_phase_occupancy",
+            "reason": "PRODUCER_PHASE_MAPPING_UNVERIFIED"
+          },
+          {
+            "id": "average_declared_phase_fraction",
+            "reason": "PHASE_FRACTION_BASIS_UNVERIFIED"
+          },
+          {
+            "id": "transformed_or_thresholded_phase_fraction",
+            "reason": "PHASE_TRANSFORMATION_NOT_COMPUTED"
+          },
+          {
+            "id": "physical_grain_count_and_apparent_size",
+            "reason": "GRAIN_IDENTITY_BACKGROUND_CONNECTIVITY_UNVERIFIED"
+          },
+          {
+            "id": "signed_front_advance",
+            "reason": "FRONT_DISPLACEMENT_NOT_COMPUTED"
+          },
+          {
+            "id": "front_interval_average_speed",
+            "reason": "FRONT_SPEED_NOT_COMPUTED"
+          },
+          {
+            "id": "first_observed_appearance",
+            "reason": "APPEARANCE_DETECTION_NOT_COMPUTED"
+          },
+          {
+            "id": "process_mechanism_or_causal_attribution",
+            "reason": "PROCESS_CAUSAL_EVIDENCE_REQUIRED"
+          },
+          {
+            "id": "declared_label_occupancy",
+            "reason": "CELL_LABEL_OCCUPANCY_UNAVAILABLE"
+          },
+          {
+            "id": "observed_unique_label_count",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "declared_label_geometry",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "geometric_long_axis_alignment",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "aligned_numeric_change",
+            "reason": "ALIGNED_COMPARISON_REQUIRED"
+          }
+        ],
+        "qualifiers": [
+          "SEMANTIC_DECLARATION_NOT_PRODUCER_VERIFICATION",
+          "SELECTED_REGION_FINITE_SUPPORT",
+          "UNITS_AS_DECLARED",
+          "HISTOGRAM_SAMPLE_COUNTS",
+          "TIME_SECONDS_AS_DECLARED",
+          "CELL_MEASURE_WEIGHTED"
+        ]
+      }
+    },
+    "comparison": {
+      "mode": "side_by_side",
+      "time_policy": "selected_frames",
+      "checks": [
+        {
+          "id": "field_name",
+          "status": "matched"
+        },
+        {
+          "id": "association",
+          "status": "matched"
+        },
+        {
+          "id": "component",
+          "status": "matched"
+        },
+        {
+          "id": "semantic",
+          "status": "matched"
+        },
+        {
+          "id": "value_unit",
+          "status": "matched"
+        },
+        {
+          "id": "coordinate_unit",
+          "status": "matched"
+        },
+        {
+          "id": "region",
+          "status": "matched"
+        },
+        {
+          "id": "geometry",
+          "status": "different"
+        },
+        {
+          "id": "valid_sample_support",
+          "status": "different"
+        },
+        {
+          "id": "physical_time",
+          "status": "matched"
+        },
+        {
+          "id": "numeric_semantic",
+          "status": "matched"
+        }
+      ],
+      "restrictions": [
+        "DECLARED_FIELD_SEMANTICS_ONLY",
+        "NO_CAUSAL_ATTRIBUTION",
+        "NO_TIME_RATE_OR_INTERPOLATION",
+        "GEOMETRY_MISMATCH",
+        "VALID_SAMPLE_SUPPORT_MISMATCH"
+      ]
+    },
+    "delta": null
+  },
+  "finite_subset": {
+    "schema_version": "pfm.experiment_field_comparison.v1",
+    "status": "completed",
+    "auto_apply": false,
+    "before": {
+      "schema_version": "pfm.result_field_evidence.v1",
+      "status": "completed",
+      "target": {
+        "result_id": "result-a",
+        "job_id": "job-a",
+        "content_version": "0f7b45ffca92c72c3c427cb7911305f4d6fc0830c05380befbf3f07e27dd63fd",
+        "output_timestep": 10,
+        "field_name": "ZN",
+        "association": "cell",
+        "physical_time_seconds": 0.25,
+        "component": "scalar",
+        "unit": "K",
+        "coordinate_unit": "m",
+        "semantic": "quantity",
+        "source_kind": "original"
+      },
+      "auto_apply": false,
+      "geometry": {
+        "dimension": 2,
+        "extent": [
+          0,
+          2,
+          0,
+          1,
+          0,
+          0
+        ],
+        "coordinate_unit": "m",
+        "measure_kind": "area",
+        "fingerprint": "f0bbc12e2016dcc14e3dfade265f511cfc34c1a0effaf0f055b2d0548e333f06"
+      },
+      "region": {
+        "scope": "whole_domain",
+        "bounds": [
+          0.0,
+          3.0,
+          0.0,
+          2.0,
+          0.0,
+          0.0
+        ],
+        "method": "piecewise_constant_cell_exact_overlap"
+      },
+      "coverage": {
+        "expected_count": 2,
+        "selected_count": 2,
+        "valid_count": 1,
+        "nonfinite_count": 1,
+        "hidden_count": 0,
+        "duplicate_count": 0,
+        "valid_measure": 2.0,
+        "selected_measure": 6.0,
+        "ghost_counts_scope": "whole_grid"
+      },
+      "statistics": {
+        "minimum": 1.0,
+        "maximum": 1.0,
+        "mean": 1.0,
+        "spatial_mean": 1.0
+      },
+      "histogram": {
+        "edges": [
+          1.0,
+          1.0
+        ],
+        "counts": [
+          1
+        ],
+        "weighting": "sample_count",
+        "rightmost_inclusive": true,
+        "requested_bins": 12
+      },
+      "categories": [],
+      "limitations": [
+        "NO_PHASE_OR_MECHANISM_INFERENCE_FROM_SINGLE_FIELD",
+        "NO_MASS_CONSERVATION_CLAIM",
+        "VALID_SUBSET_ONLY"
+      ],
+      "source_bytes_sha256": "0f7b45ffca92c72c3c427cb7911305f4d6fc0830c05380befbf3f07e27dd63fd",
+      "scientific_context": {
+        "schema_version": "pfm.selected_frame_science.v1",
+        "guide_version": "2026-10-18.1",
+        "semantic_authority": "declared_only",
+        "admitted_claims": [
+          "stored_value_range",
+          "arithmetic_sample_mean",
+          "cell_spatial_mean"
+        ],
+        "claim_evidence": {
+          "stored_value_range": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/minimum",
+            "/statistics/maximum",
+            "/coverage",
+            "/region"
+          ],
+          "arithmetic_sample_mean": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/mean",
+            "/coverage",
+            "/region"
+          ],
+          "cell_spatial_mean": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/spatial_mean",
+            "/coverage/valid_measure",
+            "/geometry/measure_kind",
+            "/region"
+          ]
+        },
+        "restricted_claims": [
+          {
+            "id": "phase_label_occupancy",
+            "reason": "PRODUCER_PHASE_SEMANTICS_UNVERIFIED"
+          },
+          {
+            "id": "named_phase_occupancy",
+            "reason": "PRODUCER_PHASE_MAPPING_UNVERIFIED"
+          },
+          {
+            "id": "average_declared_phase_fraction",
+            "reason": "PHASE_FRACTION_BASIS_UNVERIFIED"
+          },
+          {
+            "id": "transformed_or_thresholded_phase_fraction",
+            "reason": "PHASE_TRANSFORMATION_NOT_COMPUTED"
+          },
+          {
+            "id": "physical_grain_count_and_apparent_size",
+            "reason": "GRAIN_IDENTITY_BACKGROUND_CONNECTIVITY_UNVERIFIED"
+          },
+          {
+            "id": "signed_front_advance",
+            "reason": "FRONT_DISPLACEMENT_NOT_COMPUTED"
+          },
+          {
+            "id": "front_interval_average_speed",
+            "reason": "FRONT_SPEED_NOT_COMPUTED"
+          },
+          {
+            "id": "first_observed_appearance",
+            "reason": "APPEARANCE_DETECTION_NOT_COMPUTED"
+          },
+          {
+            "id": "process_mechanism_or_causal_attribution",
+            "reason": "PROCESS_CAUSAL_EVIDENCE_REQUIRED"
+          },
+          {
+            "id": "whole_domain_quantitative_summary",
+            "reason": "SELECTED_VALID_SUPPORT_ONLY"
+          },
+          {
+            "id": "declared_label_occupancy",
+            "reason": "CELL_LABEL_OCCUPANCY_UNAVAILABLE"
+          },
+          {
+            "id": "observed_unique_label_count",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "declared_label_geometry",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "geometric_long_axis_alignment",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "aligned_numeric_change",
+            "reason": "ALIGNED_COMPARISON_REQUIRED"
+          }
+        ],
+        "qualifiers": [
+          "SEMANTIC_DECLARATION_NOT_PRODUCER_VERIFICATION",
+          "SELECTED_REGION_FINITE_SUPPORT",
+          "UNITS_AS_DECLARED",
+          "HISTOGRAM_SAMPLE_COUNTS",
+          "TIME_SECONDS_AS_DECLARED",
+          "CELL_MEASURE_WEIGHTED",
+          "VALID_SUBSET_ONLY"
+        ]
+      }
+    },
+    "after": {
+      "schema_version": "pfm.result_field_evidence.v1",
+      "status": "completed",
+      "target": {
+        "result_id": "result-b",
+        "job_id": "job-b",
+        "content_version": "f11c67542063245ff5482e00ebe4dba8ece81ee3e4f0f1cc698a12a8a5b06003",
+        "output_timestep": 10,
+        "field_name": "ZN",
+        "association": "cell",
+        "physical_time_seconds": 0.25,
+        "component": "scalar",
+        "unit": "K",
+        "coordinate_unit": "m",
+        "semantic": "quantity",
+        "source_kind": "original"
+      },
+      "auto_apply": false,
+      "geometry": {
+        "dimension": 2,
+        "extent": [
+          0,
+          2,
+          0,
+          1,
+          0,
+          0
+        ],
+        "coordinate_unit": "m",
+        "measure_kind": "area",
+        "fingerprint": "f0bbc12e2016dcc14e3dfade265f511cfc34c1a0effaf0f055b2d0548e333f06"
+      },
+      "region": {
+        "scope": "whole_domain",
+        "bounds": [
+          0.0,
+          3.0,
+          0.0,
+          2.0,
+          0.0,
+          0.0
+        ],
+        "method": "piecewise_constant_cell_exact_overlap"
+      },
+      "coverage": {
+        "expected_count": 2,
+        "selected_count": 2,
+        "valid_count": 1,
+        "nonfinite_count": 1,
+        "hidden_count": 0,
+        "duplicate_count": 0,
+        "valid_measure": 2.0,
+        "selected_measure": 6.0,
+        "ghost_counts_scope": "whole_grid"
+      },
+      "statistics": {
+        "minimum": 3.0,
+        "maximum": 3.0,
+        "mean": 3.0,
+        "spatial_mean": 3.0
+      },
+      "histogram": {
+        "edges": [
+          3.0,
+          3.0
+        ],
+        "counts": [
+          1
+        ],
+        "weighting": "sample_count",
+        "rightmost_inclusive": true,
+        "requested_bins": 12
+      },
+      "categories": [],
+      "limitations": [
+        "NO_PHASE_OR_MECHANISM_INFERENCE_FROM_SINGLE_FIELD",
+        "NO_MASS_CONSERVATION_CLAIM",
+        "VALID_SUBSET_ONLY"
+      ],
+      "source_bytes_sha256": "f11c67542063245ff5482e00ebe4dba8ece81ee3e4f0f1cc698a12a8a5b06003",
+      "scientific_context": {
+        "schema_version": "pfm.selected_frame_science.v1",
+        "guide_version": "2026-10-18.1",
+        "semantic_authority": "declared_only",
+        "admitted_claims": [
+          "stored_value_range",
+          "arithmetic_sample_mean",
+          "cell_spatial_mean"
+        ],
+        "claim_evidence": {
+          "stored_value_range": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/minimum",
+            "/statistics/maximum",
+            "/coverage",
+            "/region"
+          ],
+          "arithmetic_sample_mean": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/mean",
+            "/coverage",
+            "/region"
+          ],
+          "cell_spatial_mean": [
+            "/source_bytes_sha256",
+            "/target",
+            "/statistics/spatial_mean",
+            "/coverage/valid_measure",
+            "/geometry/measure_kind",
+            "/region"
+          ]
+        },
+        "restricted_claims": [
+          {
+            "id": "phase_label_occupancy",
+            "reason": "PRODUCER_PHASE_SEMANTICS_UNVERIFIED"
+          },
+          {
+            "id": "named_phase_occupancy",
+            "reason": "PRODUCER_PHASE_MAPPING_UNVERIFIED"
+          },
+          {
+            "id": "average_declared_phase_fraction",
+            "reason": "PHASE_FRACTION_BASIS_UNVERIFIED"
+          },
+          {
+            "id": "transformed_or_thresholded_phase_fraction",
+            "reason": "PHASE_TRANSFORMATION_NOT_COMPUTED"
+          },
+          {
+            "id": "physical_grain_count_and_apparent_size",
+            "reason": "GRAIN_IDENTITY_BACKGROUND_CONNECTIVITY_UNVERIFIED"
+          },
+          {
+            "id": "signed_front_advance",
+            "reason": "FRONT_DISPLACEMENT_NOT_COMPUTED"
+          },
+          {
+            "id": "front_interval_average_speed",
+            "reason": "FRONT_SPEED_NOT_COMPUTED"
+          },
+          {
+            "id": "first_observed_appearance",
+            "reason": "APPEARANCE_DETECTION_NOT_COMPUTED"
+          },
+          {
+            "id": "process_mechanism_or_causal_attribution",
+            "reason": "PROCESS_CAUSAL_EVIDENCE_REQUIRED"
+          },
+          {
+            "id": "whole_domain_quantitative_summary",
+            "reason": "SELECTED_VALID_SUPPORT_ONLY"
+          },
+          {
+            "id": "declared_label_occupancy",
+            "reason": "CELL_LABEL_OCCUPANCY_UNAVAILABLE"
+          },
+          {
+            "id": "observed_unique_label_count",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "declared_label_geometry",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "geometric_long_axis_alignment",
+            "reason": "LABEL_GEOMETRY_UNAVAILABLE"
+          },
+          {
+            "id": "aligned_numeric_change",
+            "reason": "ALIGNED_COMPARISON_REQUIRED"
+          }
+        ],
+        "qualifiers": [
+          "SEMANTIC_DECLARATION_NOT_PRODUCER_VERIFICATION",
+          "SELECTED_REGION_FINITE_SUPPORT",
+          "UNITS_AS_DECLARED",
+          "HISTOGRAM_SAMPLE_COUNTS",
+          "TIME_SECONDS_AS_DECLARED",
+          "CELL_MEASURE_WEIGHTED",
+          "VALID_SUBSET_ONLY"
+        ]
+      }
+    },
+    "comparison": {
+      "mode": "aligned_scalar_delta",
+      "time_policy": "selected_frames",
+      "checks": [
+        {
+          "id": "field_name",
+          "status": "matched"
+        },
+        {
+          "id": "association",
+          "status": "matched"
+        },
+        {
+          "id": "component",
+          "status": "matched"
+        },
+        {
+          "id": "semantic",
+          "status": "matched"
+        },
+        {
+          "id": "value_unit",
+          "status": "matched"
+        },
+        {
+          "id": "coordinate_unit",
+          "status": "matched"
+        },
+        {
+          "id": "region",
+          "status": "matched"
+        },
+        {
+          "id": "geometry",
+          "status": "matched"
+        },
+        {
+          "id": "valid_sample_support",
+          "status": "matched"
+        },
+        {
+          "id": "physical_time",
+          "status": "matched"
+        },
+        {
+          "id": "numeric_semantic",
+          "status": "matched"
+        }
+      ],
+      "restrictions": [
+        "DECLARED_FIELD_SEMANTICS_ONLY",
+        "NO_CAUSAL_ATTRIBUTION",
+        "NO_TIME_RATE_OR_INTERPOLATION"
+      ]
+    },
+    "delta": {
+      "minimum": 2.0,
+      "maximum": 2.0,
+      "mean": 2.0
+    }
+  }
+}

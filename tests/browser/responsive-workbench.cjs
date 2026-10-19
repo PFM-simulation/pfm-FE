@@ -258,8 +258,13 @@ const assert = require('node:assert/strict');
       });
       await check('job-hover', async () => {
         if (width < 1024) return;
+        await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(base).origin });
         const requests = [];
         const previewImageDataUrl = `data:image/png;base64,${readFileSync('public/images/bga8.png').toString('base64')}`;
+        const extraParameters = Array.from({ length: 99 }, (_, index) => ({
+          inputName: `PARAM_${index + 1}`, actualInputName: `PARAM_${index + 1}`,
+          parameterLabel: null, value: String(index + 1),
+        }));
         await page.route('**/api/v1/**', route => {
           const path = new URL(route.request().url()).pathname;
           requests.push(path);
@@ -272,12 +277,12 @@ const assert = require('node:assert/strict');
           if (path === '/api/v1/jobs/job-hover/input-payload') {
             return route.fulfill({ json: { jobId: 'job-hover', title: 'Al-1Mn PC hover preview', description: null,
               inputTemplate: 'alsi_dendritic', alloyType: 'aluminum', dictionaryVersion: 'a'.repeat(64),
-              inputTemplateVersion: null, tdbFile: 'Al2022_GIGA_pycalphad.TXT', parameterCount: 2,
+              inputTemplateVersion: null, tdbFile: 'Al2022_GIGA_pycalphad.TXT', parameterCount: 100,
               requestPayload: { simulationName: null, alloyType: 'aluminum', inputTemplate: 'alsi_dendritic',
                 inputTemplateVersion: null, tdbFile: 'Al2022_GIGA_pycalphad.TXT', parameterDictionaryVersion: 'a'.repeat(64),
                 parameters: [
                   { inputName: 'COOLRATE', actualInputName: 'COOLRATE', parameterLabel: 'Cooling rate', value: '-20.0D0' },
-                  { inputName: 'AB2', actualInputName: 'AB2', parameterLabel: 'Alloy element', value: null },
+                  ...extraParameters,
                 ], mpiNodes: [] }, unmappedInputNames: [] } });
           }
           return route.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND', message: 'Unexpected test request' } } });
@@ -299,14 +304,32 @@ const assert = require('node:assert/strict');
         assert.equal(requests.filter(path => path.endsWith('/input-payload')).length, 1, 'hover reads actual structured Job parameters');
         assert.equal(requests.filter(path => path.endsWith('/input')).length, 0, 'hover does not substitute the raw solver input endpoint');
         const visualizationBounds = await popup.getByLabel('마지막으로 확인한 시각화').boundingBox();
-        const parameterBounds = await popup.getByLabel('Job 입력 파라미터').boundingBox();
+        const parameterBounds = await popup.getByRole('region', { name: 'Job 입력 파라미터' }).boundingBox();
         assert.ok(parameterBounds.x >= visualizationBounds.x + visualizationBounds.width - 1,
           'input parameters render to the right of the visualization');
         const bounds = await popup.boundingBox();
         assert.ok(bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= width + 1 && bounds.y + bounds.height <= height + 1,
           'hover popup fits the desktop viewport');
         assert.ok(await popup.evaluate(element => element.scrollWidth <= element.clientWidth + 1), 'hover popup has no horizontal overflow');
-        assert.ok(await popup.evaluate(element => element.scrollHeight <= element.clientHeight + 1), 'full hover content is visible without clipping');
+        assert.ok(await popup.evaluate(element => element.scrollHeight <= element.clientHeight + 1), 'hover popup does not scroll as parameters grow');
+        const parameterScroll = popup.locator('[data-job-parameter-scroll="true"]');
+        assert.ok(await parameterScroll.evaluate(element => element.scrollHeight > element.clientHeight), 'long parameter list scrolls independently');
+        const image = popup.getByRole('img');
+        const imageBeforeScroll = await image.boundingBox();
+        await parameterScroll.hover();
+        await page.mouse.wheel(0, 500);
+        await page.waitForTimeout(100);
+        assert.ok(await parameterScroll.evaluate(element => element.scrollTop > 0), 'wheel scrolls parameters');
+        const imageAfterScroll = await image.boundingBox();
+        assert.deepEqual(imageAfterScroll, imageBeforeScroll, 'parameter scrolling keeps the visualization image in place');
+        const copyParameters = popup.getByRole('button', { name: '입력 파라미터 복사' });
+        await copyParameters.hover();
+        await page.waitForTimeout(300);
+        assert.ok(await popup.isVisible(), 'popup stays open while hovering over input parameters');
+        await copyParameters.click();
+        await popup.getByRole('button', { name: '입력 파라미터를 복사했습니다' }).waitFor();
+        assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^COOLRATE = -20\.0D0\r?\nPARAM_1 = 1/);
+        assert.ok(await popup.isVisible(), 'copying does not close the popup');
         await capture('job-hover');
         await page.mouse.move(width - 5, height - 5);
         await popup.waitFor({ state: 'hidden' });

@@ -140,9 +140,17 @@ export function getVtkGridViewAxes(viewPlane: VtkGridViewPlane): VtkGridViewAxes
   return VIEW_PLANE_AXES[viewPlane];
 }
 
-/** Keeps the positive horizontal grid axis pointing right in each canonical view. */
-export function getVtkGridViewCameraSide(viewPlane: VtkGridViewPlane): -1 | 1 {
-  return viewPlane === 'xz' ? -1 : 1;
+/** Keeps each plane's positive horizontal and vertical grid axes right and up on screen. */
+export function getVtkGridCameraPosition(
+  center: [number, number, number],
+  distance: number,
+  viewPlane: VtkGridViewPlane,
+): [number, number, number] {
+  const cameraPosition: [number, number, number] = [...center];
+  const { normalAxis } = getVtkGridViewAxes(viewPlane);
+  // Looking from +Y at an XZ grid puts +X on the left in vtk.js's camera basis.
+  cameraPosition[normalAxis] += distance * (viewPlane === 'xz' ? -1 : 1);
+  return cameraPosition;
 }
 
 /**

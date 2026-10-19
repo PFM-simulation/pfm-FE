@@ -1,10 +1,10 @@
 # pfm-FE 디렉토리와 Route
 
+- `components/simulation/workbench/LocalVtkUploadView.tsx`, `useLocalVtkUpload.ts`: PC·모바일 로컬 VTK 탭의 파일/폴더·필드·프레임 UI와 취소·재생 상태.
+- `components/simulation/viewer/localVtkFiles.ts`, `localVtkSeries.ts`, `localVtkDecode.worker.ts`, `LocalVtkScene.tsx`: catalog, Worker 해석, geometry/point/cell 배열 검증, vtk.js 표시·해제.
+- `tests/LocalVtkFiles.test.tsx`, `tests/LocalVtkSeries.test.tsx`, `tests/LocalVtkUploadState.test.tsx`, `tests/WorkbenchVtkUploadTab.test.tsx`: geometry/배열/프레임/참조 및 취소·재생·PC/모바일 탭 검증.
 - `components/pages/simulation/simulation2/mpiSlotCapacity.ts`, `manualMpiAllocationService.ts`: 수동 MPI에서 노드별 최소 2개 슬롯을 남기는 순수 용량 계산과 Job 제출 직전 CPU 사용량 adapter 재조회·검증.
 - `components/pages/simulation/simulation2/PreRunReviewDialog.tsx`, `tests/PreRunMpiSlotCapacity.test.tsx`: Desktop/Mobile 수동 노드 배정 UI와 용량 계산·재조회 검증.
-- `components/simulation/workbench/LocalVtkUploadView.tsx`, `useLocalVtkUpload.ts`: Desktop 전용 로컬 VTK 탭의 파일/폴더 선택 UI와 비동기 파일 상태.
-- `components/simulation/viewer/localVtkFiles.ts`, `LocalVtkScene.tsx`: 레거시 ASCII/BINARY VTK/PVTK 조각을 내부 geometry로 읽고 vtk.js로 표시·해제.
-- `tests/LocalVtkFiles.test.tsx`, `tests/WorkbenchVtkUploadTab.test.tsx`: geometry 파싱·PVTK 참조·실패 및 Desktop/Mobile 탭 노출 검증.
 
 - `components/pages/simulation/simulation2/chatParameterReceipts.ts`: 완료된 채팅의 Simulation별 적용 영수증 선택과 영수증 이후 편집 draft의 보존 기준.
 - `tests/browser/llm-parameter-reconciliation.cjs`: 로컬 빌드의 실제 Simulation2Page에서 HTTP/WS 경계만 대체하여 이벤트 순서·동일값 재적용·재접속·조회 응답의 editor 동기화를 검증.
@@ -419,7 +419,7 @@ UI Preferences 관련 추가 모듈:
 - `lib/api/visualizationPreview.ts`: DB 미리보기 GET/PUT DTO와 API adapter.
 - `components/simulation/workbench/useJobVisualizationPreview.ts`: 호버 시 저장 이미지 조회·취소·빈 상태.
 - `components/simulation/workbench/useJobParameterPreview.ts`: 선택 Job의 `/input-payload` 조회, non-null 실제 파라미터 view model 변환, 인증/hover 수명 취소와 stale completion 차단.
-- `components/simulation/workbench/JobVisualizationPreview.tsx`: 데스크톱 전용 Job 호버 portal에서 PNG를 왼쪽, 실제 Job input의 case/alloy/TDB/dictionary와 설정된 파라미터를 오른쪽에 표시.
+- `components/simulation/workbench/JobVisualizationPreview.tsx`: 데스크톱 전용 Job 호버 portal에서 PNG를 왼쪽, 실제 Job input의 alloy/TDB/dictionary와 설정된 파라미터를 오른쪽에 표시한다. 팝업 높이를 화면 안에 고정하고 이미지 전체를 맞춰 표시하며 긴 파라미터 목록만 오른쪽에서 스크롤한다. Job 행과 portal 사이의 hover 이동을 유지하고 실제 입력값 복사를 제공한다.
 - `components/simulation/viewer/useViewedVisualizationPreview.ts`: 실제 표시 이미지 저장, 연속 프레임 업로드 병합·인증 격리.
 - `components/simulation/viewer/viewedPreviewCapture.ts`: 표시 여부 검사와 캡처 PNG 축소.
 
@@ -466,3 +466,13 @@ PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CS
 - `lib/api/visualizationTransferSettings.ts`: version 9 저장값의 초기 읽기 및 runtime gzip 선택.
 - `lib/server/visualizationChunkTransport.ts`: 일반·Dohyen 청크의 raw HTTP(S) body 전달 및 취소.
 - `docs/architecture/visualization-transfer.md`: gzip 선택, 프록시, 설정 이관과 cache 호환 명세.
+
+
+## 실험 간 비교 (2026-10-18)
+
+components/simulation/comparison의 dialog·선택 card·보고서·세 hook과 lib/api/resultComparison.ts가 실험 간 비교를 담당한다. [상세 명세](experiment-comparison.md).
+
+
+## 작업 상태 저장·복원
+
+`components/simulation/workbench/state/{ViewerWorkspaceContext.tsx,useViewerWorkspace.ts,viewerWorkspaceRestoration.ts}`는 결과 화면 persistence와 source 검증을 담당한다. `components/simulation/comparison/{SavedComparisonPanel,ComparisonPanel}.tsx`는 재검증 저장 상태와 선택 UI를 분리한다. 공개 adapter는 `lib/api/workbenchState.ts`다.

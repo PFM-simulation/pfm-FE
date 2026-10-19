@@ -2,6 +2,7 @@ import { apiRequest, type ApiRequestOptions } from '../apiClient';
 import { encodePathSegment, withQuery } from './http';
 import { parseChatImages, type ChatImage } from './chatImages';
 import { notifyChatImagesDeleted } from '../chatImageEvents';
+import { parseAnalysisEvidenceReceipt, type AnalysisEvidenceReceipt } from './analysisEvidence';
 
 export const CHAT_MESSAGE_PROCESSING_STALE_MS = 10 * 60 * 1000;
 const CHAT_MESSAGE_ACCEPT_TIMEOUT_MS = 30_000;
@@ -37,6 +38,7 @@ export interface ChatSessionSummary {
 export type ChatSessionDetail = ChatSessionSummary;
 
 export interface ChatMessage {
+  analysisEvidence?: AnalysisEvidenceReceipt;
   messageId: string;
   role: MessageRole;
   content: string;
@@ -201,6 +203,8 @@ function parseChatMessage(
     status: status as ChatMessageProcessingStatus,
     createdAt,
     images: parseChatImages(message.images, `${responseField}.images`),
+    ...(role === 'assistant' && status === 'completed' && parseAnalysisEvidenceReceipt(message.analysisEvidence)
+      ? { analysisEvidence: parseAnalysisEvidenceReceipt(message.analysisEvidence) } : {}),
     ...(message.simulationDraft === undefined ? {} : { simulationDraft: role === 'assistant' && status === 'completed'
       ? parseAppliedSimulationDraftReceipt(message.simulationDraft) : null }),
   };

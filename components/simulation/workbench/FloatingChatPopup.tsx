@@ -40,6 +40,7 @@ interface FloatingChatPopupProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onTriggerElementChange?: (element: HTMLButtonElement | null) => void;
+  reserveBottomNavigation?: boolean;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -68,6 +69,7 @@ export function FloatingChatPopup({
   open,
   onOpenChange,
   onTriggerElementChange,
+  reserveBottomNavigation = false,
 }: FloatingChatPopupProps) {
   const { t } = useOptionalLanguage();
   const [viewport, setViewport] = useState<FloatingChatViewport | null>(null);
@@ -92,6 +94,12 @@ export function FloatingChatPopup({
         left: window.visualViewport?.offsetLeft ?? 0,
         top: window.visualViewport?.offsetTop ?? 0,
       };
+      const navigation = reserveBottomNavigation
+        ? document.querySelector<HTMLElement>('[data-workbench-bottom-navigation="true"]')
+        : null;
+      if (navigation) {
+        nextViewport.height = Math.min(nextViewport.height, Math.max(0, navigation.getBoundingClientRect().top - nextViewport.top));
+      }
       setViewport(nextViewport);
       setPosition(current => clampPosition(current ?? getDefaultPosition(nextViewport), nextViewport));
     };
@@ -108,7 +116,7 @@ export function FloatingChatPopup({
       window.visualViewport?.removeEventListener('scroll', syncViewport);
       document.removeEventListener('fullscreenchange', syncViewport);
     };
-  }, []);
+  }, [reserveBottomNavigation]);
 
   useEffect(() => {
     if (!visible && open) onOpenChange(false);

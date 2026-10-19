@@ -174,10 +174,6 @@
   display: none;
 }
 
-.desktopOnlyTab {
-  display: flex;
-}
-
 .mobileSettingsContent {
   border-radius: 0;
 }
@@ -431,6 +427,10 @@
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 
+  .tabList[data-tab-count='6'] {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
   .tabTrigger {
     width: 100% !important;
     min-width: 0;
@@ -499,10 +499,6 @@
     border: 0;
     font-family: inherit;
     cursor: pointer;
-  }
-
-  .desktopOnlyTab {
-    display: none !important;
   }
 
   .tabContent,

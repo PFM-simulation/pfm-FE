@@ -43,6 +43,7 @@ export interface VisualizationPreparationState {
 export type DirectVisualizationStatus = 'active';
 
 export interface ChatMessage {
+  analysisEvidence?: import('@/lib/api/analysisEvidence').AnalysisEvidenceReceipt;
   id?: string;
   clientId?: string;
   role: 'user' | 'assistant' | 'system';

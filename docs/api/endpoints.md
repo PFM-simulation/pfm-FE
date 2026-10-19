@@ -121,8 +121,8 @@
 
 | Method | URL | Auth | 설명 |
 | --- | --- | --- | --- |
-| GET | `/api/v1/simulations/{simulationId}/results` | PFM auth | Simulation result 목록 |
-| GET | `/api/v1/results/{resultId}` | PFM auth | Result 상세 |
+| GET | `/api/v1/simulations/{simulationId}/results` | PFM auth | Simulation result 목록·저장 snapshot 조회 |
+| GET | `/api/v1/results/{resultId}` | PFM auth | Result 상세·저장 snapshot 조회 |
 | GET | `/api/v1/results/{resultId}/fields` | PFM auth | Field catalog |
 | GET | `/api/v1/results/{resultId}/fields/{fieldName}/files` | PFM auth | Field file 목록 |
 | GET | `/api/v1/results/{resultId}/fields/{fieldName}/timesteps` | PFM auth | Field timestep 개수(`total_timesteps`). 실제 label은 field file 목록의 `items[].timestep`에서 수집 |
@@ -240,3 +240,17 @@
 
 - PUT `/api/v1/results/{resultId}/visualization-preview` — 인증 필요, 실제 표시한 프레임 PNG 저장.
 - GET `/api/v1/jobs/{jobId}/visualization-preview` — 인증 필요, 작업의 마지막 표시 이미지 조회. 응답의 임시 파라미터 템플릿은 FE hover에서 사용하지 않음.
+
+POST `/api/v1/result-comparisons` — 두 실행의 원본 통계·저장 입력 비교.
+GET `/api/v1/results/{result_id}/output-fields` — 비교 선택을 위한 부분 필드 목록.
+GET `/api/v1/results/{result_id}/fields/{field_name}/timestep-labels` — 실제 저장 출력 번호 부분 목록.
+
+
+- `GET /api/v1/workbench-states/viewer` — 인증. 결과 화면 저장 상태 및 현재 원본 확인.
+- `PUT /api/v1/workbench-states/viewer` — 인증. 렌더 완료된 화면·분석 설정 저장.
+- `GET /api/v1/workbench-states/comparison` — 인증. 재검증된 비교 선택·보고서 조회.
+- `PUT /api/v1/workbench-states/comparison` — 인증. 한 번의 원본 계산 및 서버 보고서 저장.
+
+### 분석 근거 조회
+
+`GET /api/v1/chat-sessions/{session_id}/messages/{message_id}/evidence`, 인증 필수. `pfm.analysis_evidence.v1`, readOnly=true, messageId/evidenceId/recordedAt/status/message/sources. current/stale만 source를 포함하며 unavailable/legacy는 원본 내용을 반환하지 않는다. 원본 파일 metadata는 기존 snake_case, 근거 DTO는 camelCase. 채팅 DTO의 optional analysisEvidence `{status: recorded|legacy}`를 통해서만 진입 버튼을 표시한다. [화면·권한·이동 계약](../architecture/analysis-evidence.md).

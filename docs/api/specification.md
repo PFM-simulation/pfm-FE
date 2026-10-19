@@ -907,6 +907,12 @@ Result HTTP API와 browser vtk.js를 사용한다. 전체 upstream field/status/
   `summary.fieldSummaries`를 field 후보로 사용한다. Result `status=completed`는 일부 artifact가
   존재한다는 뜻일 수 있으므로 실행 종료 판단에는 canonical Job status 또는
   `summary.jobStatus`를 사용한다.
+- `/simulation2`의 최초/일반 Result 목록 조회와 탭 진입은 `?sync=false`로 저장 snapshot을 읽는다.
+  목록이 비어 있으면 기존 `sync=true` 발견 조회를 한 번 수행한다. 빈 저장 목록만으로 출력 없음으로 판정하지 않는다.
+  선택 Job의 저장 Result가 있으면 재사용한다. 저장 Result가 없는 Job 선택·변경 후 갱신과 output-ready 이벤트는 기존 최신 동기화 경로를 유지한다. 저장 조회가 이 경로의 응답을 대신하지 않는다.
+  상세도 `?sync=false`로 읽어 Lab 상태·로그 동기화를 첫 렌더의 선행 조건에서 제외한다.
+  Adapter 옵션 생략은 기존 default sync 동작이며 Admin 등 다른 호출자는 유지한다.
+  오류 시 기존 snapshot을 보존하고 선택 generation이 바뀐 뒤 도착한 응답은 게시하지 않는다.
 - 선택 field의 `GET .../timesteps`는 `{ total_timesteps }` 개수만 반환한다. 실제 불연속
   timestep label은 `GET .../files`의 `items[].timestep`에서 수집하며 `0..total_timesteps-1`로 합성하지 않는다.
   확인된 초기 timestep이나 첫 page의 실제 label로 전체 catalog 완료 전에 content를 요청한다.
@@ -1297,3 +1303,28 @@ PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CS
 ## 시각화 목록 대조 (2026-09-20)
 
 새 wire 필드는 추가하지 않는다. 초기/강제 field files 대조는 마지막 page까지 성공한 뒤 FE 내부 fingerprint를 생성한다. ID·이름·크기는 변경 근거이지만 시간 불변의 증거가 아니다. Result outputs의 시간/revision 부재 때문에 불명확한 갱신은 field 시간 재검증을 유지한다. 정책과 제한은 [구현 결과](../architecture/visualization-incremental-update-plan.md#구현-결과-2026-09-20)를 따른다.
+
+## 실험 간 비교
+
+`lib/api/resultComparison.ts`는 `POST /api/v1/result-comparisons`를 사용한다. 인증·refresh는 기존 apiClient를 사용하고 비교 timeout은 240초이며 자동 실행·적용 요청은 없다.
+
+요청: `before`/`after` 각각 `{resultId,fieldName,arrayAssociation:point|cell,component:scalar|magnitude|0..8,outputTimestep,expectedContentVersion?,expectedPhysicalTime?}`, `timePolicy:selected_frames|same_physical_time`, `region:{scope:whole_domain}`. 서버는 ROI bounds도 허용하나 현재 UI는 전체 영역을 보낸다. client 단위 지정은 허용하지 않는다.
+
+응답: `{schemaVersion:pfm.result_comparison.v1,readOnly:true,before,after,inputDifferences,report}`. 각 실행은 `{resultId,jobId,simulationId,title,submittedAt,inputSnapshot:{source,metadata,parameters,ambiguousInputNames}}`. 입력 차이는 `{group:metadata|parameters,name,before,after,beforePresent,afterPresent}[]`. source는 final_parameter_snapshot/parameter_snapshot/unavailable이다.
+
+report는 snake_case Agent 원본 계약을 유지한다. schema_version=pfm.experiment_field_comparison.v1, status=completed, auto_apply=false, before/after의 원본 증거, comparison의 mode/time_policy/checks/restrictions, delta를 포함한다. FE가 사용하는 target/통계/영역/coverage/source hash의 모든 필드는 adapter의 ComparisonEvidence에 선언되어 있다. 수치의 독립 계산은 Agent에서 완료되며 FE는 표시와 선택 상태만 담당한다. delta는 모든 조건이 일치할 때만 B−A `{minimum,maximum,mean}`이고 나머지는 null이다.
+
+필드 및 시점 목록은 `offset`/`limit` query와 `{items,offset,limit,nextOffset}` 응답을 사용한다. 필드 items는 문자열이고 시점 items는 `{timestep,sizeBytes}`다. 다음 페이지는 nextOffset으로만 이동한다. Result/Job 선택은 기존 Simulation 목록 및 `GET /simulations/{id}/results?sync=false`를 사용한다.
+
+오류: 401/403 권한 변경, 404 원본 없음, 409 원본·연결 변경, 413 원본 예산 초과, 422 같은 Job/잘못된 선택, 429/503 일시 가용성, 502 외부 연결·증거 불일치. 실제 서버 메시지를 표시하고 재선택/재요청을 허용한다. 오류나 부분 완료를 성공 통계로 만들지 않는다. 자세한 조건은 [비교 기능 명세](../architecture/experiment-comparison.md)를 따른다.
+
+
+## 작업 상태 저장 API
+
+`lib/api/workbenchState.ts`의 명시 DTO와 API 2.9.0 계약을 사용한다. 네 경로 인증 필수, path/query 없음, Cache-Control private,no-store. actor는 API 인증에서 결정한다.
+
+GET viewer 응답: schemaVersion "pfm.viewer_workspace.v1", revision(integer, 미저장 0), updatedAt(UTC ISO string|null), status(empty/current/stale/unavailable), selection(ViewerWorkspaceSelection|null), message(string|null). PUT viewer body: expectedRevision(integer >=0), selection 필수. selection은 sessionId/simulationId/jobId UUID, frame(기존 ComparisonFrame에 expectedContentVersion 필수 SHA256 및 expectedPhysicalTime 명시 number|null), tools(SavedAnalysisTool[], 최대17), indexRegion(integer[6]|null). frame resultId/fieldName/outputTimestep/arrayAssociation/component는 원본 렌더에서 온다. tools는 기존 AnalysisInstance의 source 대신 sourceInstanceId(string|null)를 쓰며 결과/배열 없이 config와 표시 상태만 보낸다. config min/max/position 유한 number, bins 1–512, axis 0/1/2, isoValues/expression ≤2000 string, outputName ≤200 string, coordinate number[3]|null, component magnitude/x/y/z, metric mean/min/max, regionId 비음수 integer. 종류 enum은 analysisTypes.ts의 17종과 동일하다. ID/종류 중복과 입력 참조 순환은 거절한다. current에만 viewer selection 제공.
+
+GET comparison 응답: schemaVersion "pfm.comparison_workspace.v1", revision/updatedAt/status/message는 viewer와 동일, selection(ResultComparisonRequest|null), result(ResultComparison|null), beforeSimulationId/afterSimulationId(string|null). PUT comparison body: expectedRevision, selection 필수. selection은 기존 before/after frame, timePolicy(selected_frames/same_physical_time), region(whole_domain/roi bounds) 계약. 서버가 원본을 한 번 계산한 result만 저장한다. 클라이언트 보고서는 입력하지 않는다. GET 재검증 성공에만 result를 반환한다. stale/upstream unavailable에도 권한이 유효하면 선택을 제공할 수 있으나 권한 실패에는 선택·실험 ID·결과 모두 null.
+
+200 정상/미저장/재검증 상태. 401/403 인증·권한, 404 삭제/미존재, 409 WORKSPACE_REVISION_CONFLICT(다른 창 저장), WORKSPACE_RESOURCE_MISMATCH(세션/실험/Job 연결 오류), OUTPUT_SNAPSHOT_CHANGED/OUTPUT_TIME_CHANGED(원본 변경), 422 입력 검증/WORKSPACE_TOO_LARGE/동일 Job, 502 기존 결과 계산 upstream 오류, 503 WORKSPACE_STORAGE_UNAVAILABLE/RESULT_COMPARISON_UNAVAILABLE. 오류 시 기존 저장은 유지한다. viewer HTTP timeout 60초(기본 진입 5초), comparison GET 60초, PUT 240초, 모두 AbortSignal 지원. 자동 재시도/계산/실험 실행은 없다.

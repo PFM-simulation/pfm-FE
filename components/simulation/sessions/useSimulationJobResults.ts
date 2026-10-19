@@ -176,14 +176,27 @@ export function useSimulationJobResults({
     return request;
   }, []);
 
-  const requestResultsTransport = useCallback((targetSimulationId: string) => {
-    let request = resultsRequestsBySimulationIdRef.current.get(targetSimulationId);
+  const requestResultsTransport = useCallback((targetSimulationId: string, synchronize = false) => {
+    // Stored reads must never satisfy a fresh post-mutation read.
+    const requestKey = `${targetSimulationId}:${synchronize ? 'fresh' : 'stored'}`;
+    let request = resultsRequestsBySimulationIdRef.current.get(requestKey);
     if (!request) {
-      request = listSimulationResults(targetSimulationId);
-      resultsRequestsBySimulationIdRef.current.set(targetSimulationId, request);
+      const selectionGeneration = selectionRef.current.generation;
+      request = listSimulationResults(targetSimulationId, { sync: synchronize }).then(response => {
+        // An empty stored list is not evidence that Lab has no outputs. Keep the
+        // existing discovery behavior, but do not refresh an abandoned selection.
+        if (!synchronize && response.items.length === 0
+          && mountedRef.current
+          && selectionRef.current.simulationId === targetSimulationId
+          && selectionRef.current.generation === selectionGeneration) {
+          return listSimulationResults(targetSimulationId, { sync: true });
+        }
+        return response;
+      });
+      resultsRequestsBySimulationIdRef.current.set(requestKey, request);
       const clearRequest = () => {
-        if (resultsRequestsBySimulationIdRef.current.get(targetSimulationId) === request) {
-          resultsRequestsBySimulationIdRef.current.delete(targetSimulationId);
+        if (resultsRequestsBySimulationIdRef.current.get(requestKey) === request) {
+          resultsRequestsBySimulationIdRef.current.delete(requestKey);
         }
       };
       void request.then(clearRequest, clearRequest);
@@ -246,7 +259,7 @@ export function useSimulationJobResults({
     }
     const selectionGeneration = selectionRef.current.generation;
     const requestBeforeMutation = existingFreshRequest?.request
-      ?? resultsRequestsBySimulationIdRef.current.get(targetSimulationId);
+      ?? resultsRequestsBySimulationIdRef.current.get(`${targetSimulationId}:stored`);
     const request = (async () => {
       if (requestBeforeMutation) {
         try {
@@ -262,7 +275,7 @@ export function useSimulationJobResults({
       ) {
         throw new Error('The selected simulation changed before the fresh Result read.');
       }
-      return requestResultsTransport(targetSimulationId);
+      return requestResultsTransport(targetSimulationId, true);
     })();
     freshResultsRequestsBySimulationIdRef.current.set(targetSimulationId, {
       eventKey,
@@ -402,6 +415,20 @@ export function useSimulationJobResults({
         && resultsRequestSeqRef.current === requestSeq
       ) {
         setResultsSnapshot(snapshot);
+      } else if (
+        mountedRef.current
+        && simulationIdRef.current === targetSimulationId
+        && selectionRef.current.generation === selectionGeneration
+        && response.items.length > 0
+      ) {
+        // A newer synchronization may still be waiting on Lab. Permit the first
+        // saved snapshot to open the viewer, but never replace a newer snapshot
+        // (including an authoritative empty list after deletion).
+        setResultsSnapshot(current => (
+          current?.simulationId === targetSimulationId
+          && current.selectionGeneration === selectionGeneration
+            ? current : snapshot
+        ));
       }
       return simulationIdRef.current === targetSimulationId
         && selectionRef.current.generation === selectionGeneration
@@ -588,6 +615,20 @@ export function useSimulationJobResults({
   ): Promise<SimulationJobResultSyncOutcome> => {
     const targetSimulationId = simulationIdRef.current;
     const selectionGeneration = selectionRef.current.generation;
+    // Job navigation can reuse an authorized persisted Result identity. Original
+    // frame bytes are still verified separately by the manifest/chunk contract.
+    const storedSnapshot = await refreshResults();
+    if (simulationIdRef.current !== targetSimulationId
+      || selectionRef.current.generation !== selectionGeneration) {
+      return { result: null, snapshot: null };
+    }
+    const storedResult = storedSnapshot?.items.find(result => result.jobId === jobId);
+    if (storedResult) return { result: storedResult, snapshot: storedSnapshot };
+    // Empty reads already attempted discovery; failures retain their error.
+    if (!storedSnapshot || storedSnapshot.items.length === 0) {
+      return { result: null, snapshot: storedSnapshot };
+    }
+
     const requestSeqBeforeSync = resultsRequestSeqRef.current;
     const nextEventKey = () => {
       jobResultSyncSeqRef.current += 1;
@@ -608,7 +649,7 @@ export function useSimulationJobResults({
       result: snapshot?.items.find(result => result.jobId === jobId) ?? null,
       snapshot,
     };
-  }, [refreshResultsAfterMutation]);
+  }, [refreshResults, refreshResultsAfterMutation]);
 
   const refresh = useCallback(async () => {
     await Promise.all([refreshJobs(), refreshResults()]);

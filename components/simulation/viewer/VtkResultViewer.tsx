@@ -1,5 +1,12 @@
 'use client';
 
+import { EvidenceFrameNotice } from '@/components/simulation/evidence/EvidenceFrameNotice';
+import { useAnalysisEvidenceContext } from '@/components/simulation/evidence/AnalysisEvidenceContext';
+import { useEvidenceFrameSelection } from '@/components/simulation/evidence/useEvidenceFrameSelection';
+
+import { useViewerWorkspaceContext } from '../workbench/state/ViewerWorkspaceContext';
+import { matchesSavedViewerFrame, restoreAnalysisTools } from '../workbench/state/viewerWorkspaceRestoration';
+
 import { refreshVisualization } from './visualizationRefresh';
 
 import { createScalarBarAutoLayout, type VtkScalarBarLayoutHelper } from './vtkScalarBarLayout';
@@ -18,6 +25,7 @@ import {
   Palette,
   Plus,
   RefreshCcw,
+  Save,
   RotateCcw,
   RotateCw,
   Sigma,
@@ -174,8 +182,8 @@ import {
 } from './vtkMobileGestureController';
 import {
   buildVtkGroundPlaneDefinition,
+  getVtkGridCameraPosition,
   getVtkGridViewAxes,
-  getVtkGridViewCameraSide,
   resolveVtkGridViewPlane,
   type VtkGridConfiguration,
   type VtkGridViewPlane,
@@ -1204,11 +1212,10 @@ function setCameraToViewPlane(
     Math.max(bounds[3] - bounds[2], 1),
     Math.max(bounds[5] - bounds[4], 1),
   ];
-  const { normalAxis, verticalAxis } = getVtkGridViewAxes(viewPlane);
+  const { verticalAxis } = getVtkGridViewAxes(viewPlane);
   const cameraDistance = Math.max(...spans) * 2;
-  const cameraPosition: [number, number, number] = [...center];
+  const cameraPosition = getVtkGridCameraPosition(center, cameraDistance, viewPlane);
   const viewUp: [number, number, number] = [0, 0, 0];
-  cameraPosition[normalAxis] += getVtkGridViewCameraSide(viewPlane) * cameraDistance;
   viewUp[verticalAxis] = 1;
 
   camera.setFocalPoint(...center);
@@ -1309,10 +1316,8 @@ function constrainCameraToViewPlaneAxis(
   const cameraDistance = Number.isFinite(distance) && distance > Number.EPSILON
     ? distance
     : fallbackDistance;
-  const { normalAxis } = getVtkGridViewAxes(viewPlane);
   const viewUp = normalizeViewUpForPlane(camera.getViewUp(), viewPlane);
-  const cameraPosition: [number, number, number] = [...focalPoint];
-  cameraPosition[normalAxis] += getVtkGridViewCameraSide(viewPlane) * cameraDistance;
+  const cameraPosition = getVtkGridCameraPosition(focalPoint, cameraDistance, viewPlane);
 
   camera.setFocalPoint(focalPoint[0], focalPoint[1], focalPoint[2]);
   camera.setPosition(...cameraPosition);
@@ -2737,6 +2742,12 @@ export function VtkResultViewer({
   fillContainer = false,
 }: VtkResultViewerProps) {
   const { language, t } = useOptionalLanguage();
+  const savedWorkspace = useViewerWorkspaceContext();
+  const analysisEvidence = useAnalysisEvidenceContext();
+  const restoredWorkspace = savedWorkspace?.restored;
+  const restorationApplied = useRef<string | null>(null);
+  const restorationTimeApplied = useRef<string | null>(null);
+  const [workspaceWarning, setWorkspaceWarning] = useState<string | null>(null);
   const formControlIdPrefix = useId();
   const scalarBarDescriptionId = `${formControlIdPrefix}-scalar-bar-description`;
   const scalarBarInteractionDescriptionId = `${formControlIdPrefix}-scalar-bar-interaction-description`;
@@ -2985,7 +2996,8 @@ export function VtkResultViewer({
   const cache = useVtkTimestepCache({
     resultId,
     fieldName: cacheFieldName,
-    initialTimestep,
+    initialTimestep: restoredWorkspace?.selection.frame.resultId === resultId && restoredWorkspace.selection.frame.fieldName === fieldName
+      ? restoredWorkspace.selection.frame.outputTimestep : initialTimestep,
     metadataFieldName: electricPotentialMetadataField,
     enabled: cacheFieldName !== null && electricPotentialMetadataField !== null,
     cacheStrategy,
@@ -2993,6 +3005,7 @@ export function VtkResultViewer({
     metadataStreamingEnabled: isActiveJobStatus(jobStatus),
   });
   const { prefetchBufferedTimesteps, setCurrentTimestep, timesteps } = cache;
+  useEvidenceFrameSelection(analysisEvidence?.navigationTarget, resultId, fieldName, timesteps, setCurrentTimestep);
   const physicalTimeCatalog = useVtkPhysicalTimeCatalog({
     resultId,
     fieldName: electricPotentialMetadataField,
@@ -3002,6 +3015,13 @@ export function VtkResultViewer({
     currentOnly: isMobilePresentation !== false,
     catalogReady: cache.catalogReady,
   });
+  useEffect(() => {
+    if (!restoredWorkspace || restorationTimeApplied.current === restoredWorkspace.key) return;
+    const frame = restoredWorkspace.selection.frame;
+    if (frame.resultId !== resultId || frame.fieldName !== fieldName || !timesteps.includes(frame.outputTimestep)) return;
+    restorationTimeApplied.current = restoredWorkspace.key;
+    setCurrentTimestep(frame.outputTimestep);
+  }, [restoredWorkspace, resultId, fieldName, timesteps, setCurrentTimestep]);
   const latestRenderedTime = physicalTimeCatalog.values.find(entry => entry.timestep === renderedTimestep)?.value;
   const displayedPhysicalTime: VtkPhysicalTimeMetadata | null = latestRenderedTime
     ? latestRenderedTime.physicalTime === null ? null : { value: latestRenderedTime.physicalTime,
@@ -3757,6 +3777,27 @@ export function VtkResultViewer({
     if (!gridIndexBounds) return;
     setRoiDraft(rangeToDraft(gridIndexBounds));
   }, [gridIndexBounds]);
+
+  const completedWorkspaceFrame = renderedModel && renderedTimestep === cache.currentTimestep
+    ? captureResultRenderedFrame(resultId, fieldName, cache.currentContent, renderedModel) : null;
+  const restoreAnalysis = analysis.restore;
+  useEffect(() => {
+    if (!restoredWorkspace || restorationApplied.current === restoredWorkspace.key || !completedWorkspaceFrame) return;
+    const saved = restoredWorkspace.selection;
+    if (saved.frame.resultId !== resultId || saved.frame.fieldName !== fieldName
+      || saved.frame.outputTimestep !== renderedTimestep) return;
+    restorationApplied.current = restoredWorkspace.key;
+    if (!matchesSavedViewerFrame(completedWorkspaceFrame, saved)) {
+      setWorkspaceWarning('표시된 원본이 저장 시점과 달라 분석 설정을 적용하지 않았습니다. 현재 화면을 확인하고 다시 저장해 주세요.');
+      return;
+    }
+    setWorkspaceWarning(null);
+    restoreAnalysis(restoreAnalysisTools(saved));
+    if (saved.indexRegion) {
+      const [iMin, iMax, jMin, jMax, kMin, kMax] = saved.indexRegion;
+      setRoiDraft(rangeToDraft({ iMin, iMax, jMin, jMax, kMin, kMax }));
+    }
+  }, [restoredWorkspace, completedWorkspaceFrame, resultId, fieldName, renderedTimestep, restoreAnalysis]);
 
   useEffect(() => {
     const range = activeScalarArray?.range;
@@ -5004,6 +5045,13 @@ export function VtkResultViewer({
               className="flex w-full min-w-0 flex-nowrap items-center gap-2 overflow-x-auto max-md:gap-1.5"
             >
               {toolbarStartContent}
+              {savedWorkspace && <Button aria-label="작업 저장" title={savedWorkspace.saving ? "작업 저장 중" : "작업 저장"} variant="outline" size="sm" className="shrink-0 gap-1.5" disabled={!savedWorkspace.ready || savedWorkspace.saving || !jobId || !completedWorkspaceFrame}
+                onClick={() => { if (jobId && completedWorkspaceFrame) void savedWorkspace.save(jobId, completedWorkspaceFrame, analysis.instances,
+                  roiRange ? [roiRange.iMin, roiRange.iMax, roiRange.jMin, roiRange.jMax, roiRange.kMin, roiRange.kMax] : null); }}>
+                {savedWorkspace.saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
+                {!isMobilePresentation && <span>{savedWorkspace.saving ? '저장 중…' : '작업 저장'}</span>}
+              </Button>}
+              {workspaceWarning && <span role="status" className="max-w-64 shrink-0 whitespace-normal text-xs">{workspaceWarning}</span>}
 
             {!shouldUseExternalToolLayout && (
               <CustomFieldSelector
@@ -5262,6 +5310,7 @@ export function VtkResultViewer({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#132238)]">
+      <EvidenceFrameNotice frame={completedWorkspaceFrame} />
       {viewerChromeNode
         ? viewerChromePortalElement
           ? createPortal(viewerChromeNode, viewerChromePortalElement)

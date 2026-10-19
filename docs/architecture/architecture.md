@@ -1,6 +1,6 @@
 # pfm-FE 아키텍처
 
-Desktop 전용 `VTK 업로드` 탭은 선택한 로컬 `.vtk` 파일 또는 `.pvtk`가 참조하는 `.vtk` 조각을 브라우저에서 읽는다. `localVtkFiles.ts`가 레거시 ASCII/BINARY 파일 형식·메타 참조·점/셀/첫 point scalar를 내부 geometry 모델로 변환하고, `LocalVtkScene`이 이를 vtk.js PolyData/Mapper/Actor로 렌더링한다. `useLocalVtkUpload`은 비동기 선택과 오류·이전 선택 무효화를 소유한다. API 요청이나 서버 저장은 없으며 기존 Result 시각화 API·캐시·DTO 경계와 독립적이다. 탭이 비활성화되면 WebGL 장면을 해제한다.
+PC·모바일의 `VTK 업로드` 탭은 선택한 로컬 레거시 `.vtk` 또는 `.pvtk` 조각을 읽고 프레임별로 표시한다. `localVtkSeries.ts`는 파일·프레임·공통 필드 계약을, `localVtkFiles.ts`는 ASCII/BINARY geometry와 point/cell 배열의 검증을 소유한다. 선택한 프레임만 Worker에서 해석하고 `LocalVtkScene`이 vtk.js로 렌더링한다. `useLocalVtkUpload`이 선택 취소·실패·재생을 관리한다. API 요청이나 서버 저장은 없으며 원본 Result 경계와 독립적이다. 세부 형식·제한·검증은 [로컬 결과 열기](local-vtk-import.md)를 따른다.
 
 PFM Tools의 Lab 메뉴는 `Navigation`·`MobileNavigation`에서 인증 여부와 관계없이 표시된다. `/lab-meeting`은 `ProtectedPfmRoute`를 통과한 뒤 `LabMeetingPage`를 렌더한다. `useLabMeetingFileDrag`는 PC·모바일 포인터 드래그와 드롭 대상 판정만 소유하고 `useLabMeetingWorkspace`가 선택한 부모 아래 폴더 생성, 폴더 ID별 파일 페이지 조회·파일 이동과 Blob 수명을 소유한다. `lib/api/labMeetings.ts`가 확인된 PFM API 계약을 `lib/apiClient.ts`로 호출한다. 빈 폴더와 PDF/PPTX 원본·미리보기 및 파일 소속 변경은 PFM API 서버가 저장하며 FE에는 파일 DB 또는 영속 폴더 상태가 없다. PC와 모바일은 같은 API와 권한을 사용한다.
 
@@ -340,3 +340,13 @@ PC·모바일 공통 `useDirectVisualizationPreparation`이 확인된 field를 �
 ## 시각화 서버 gzip 전송
 
 설정 owner → 전송 preference → 일반/Dohyen adapter → Next proxy → raw Node HTTP(S) adapter → PFM API 경계를 사용한다. 서버 gzip body를 재압축 없이 브라우저에 전달하고 Fetch가 자동 해제한다. PC·모바일 기본 gzip이며 원본 선택 시 속도 경고를 표시한다. [설정·전송·캐시 호환](visualization-transfer.md)을 따른다.
+
+
+## 실험 간 비교 (2026-10-18)
+
+실험 간 비교는 UI → 선택/요청 hook → 전용 adapter → dev API → 원본 계산 Agent 흐름이다. 수치 계산과 권한은 서버에서 검증한다. [상세 명세](experiment-comparison.md).
+
+
+## 작업 상태 저장·복원
+
+계정 작업 상태는 서버 API에 저장한다. UI → feature hook → workbenchState adapter → apiClient → API. auth epoch 변경 시 비동기 응답을 폐기하며 browser localStorage에 과학 보고서를 저장하지 않는다. 자세한 범위는 docs/workspace-restoration.md.
