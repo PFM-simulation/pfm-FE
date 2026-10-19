@@ -77,8 +77,17 @@ export function requestVisualizationManifest(
   for (const [cancelledKey, expires] of cancelledUntil) {
     if (expires <= Date.now()) cancelledUntil.delete(cancelledKey);
   }
-  if (cancelledUntil.has(key)) return Promise.reject(busyError());
+  // A cancelled prefetch must not make an explicit field selection look like server overload.
+  // Keep the short background cooldown; renewed demand still obeys queue/concurrency bounds.
+  if (cancelledUntil.has(key)) {
+    if (options.priority === 'low') return Promise.reject(busyError());
+    cancelledUntil.delete(key);
+  }
   let flight = flights.get(key);
+  if (flight?.controller.signal.aborted) {
+    flights.delete(key);
+    flight = undefined;
+  }
   if (!flight) {
     if (congested && options.priority === 'low') return Promise.reject(busyError());
     if (queue.length >= 4) {

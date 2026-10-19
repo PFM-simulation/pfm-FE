@@ -1,0 +1,77 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createViewerSnapshot, deleteViewerSnapshot, getViewerSnapshot, listViewerSnapshots, updateViewerSnapshot,
+  type ViewerSnapshotSummary, type ViewerWorkspaceSelection } from '@/lib/api/workbenchState';
+import { getAuthSessionEpoch, subscribeAuthSessionChanged } from '@/lib/authSessionEvents';
+import type { ViewerWorkspaceCapture } from './ViewerWorkspaceContext';
+
+interface Options {
+  selection: (capture: ViewerWorkspaceCapture) => ViewerWorkspaceSelection | null;
+  restore: (selection: ViewerWorkspaceSelection, key: string) => void;
+}
+export interface ViewerSnapshotsController {
+  accountEpoch: number;
+  items: ViewerSnapshotSummary[];
+  busy: boolean;
+  message: string | null;
+  load: () => Promise<boolean>;
+  create: (name: string, capture: ViewerWorkspaceCapture) => Promise<boolean>;
+  update: (item: ViewerSnapshotSummary, capture: ViewerWorkspaceCapture) => Promise<boolean>;
+  remove: (item: ViewerSnapshotSummary) => Promise<boolean>;
+  open: (item: ViewerSnapshotSummary) => Promise<boolean>;
+  dismiss: () => void;
+}
+
+/** Lazy metadata list; source validation is reserved for explicit saves/opens. */
+export function useViewerSnapshots(options: Options): ViewerSnapshotsController {
+  const epoch = useSyncExternalStore(subscribeAuthSessionChanged, getAuthSessionEpoch, getAuthSessionEpoch);
+  const latest = useRef(options); latest.current = options;
+  const active = useRef<AbortController | null>(null);
+  const [state, setState] = useState<{ epoch: number; items: ViewerSnapshotSummary[] }>({ epoch, items: [] });
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const dismiss = useCallback(() => { active.current?.abort(); active.current = null; setBusy(false); setMessage(null); setState({ epoch, items: [] }); }, [epoch]);
+  useEffect(() => { dismiss(); return () => active.current?.abort(); }, [dismiss]);
+  const run = useCallback(async (operation: (signal: AbortSignal, current: () => boolean) => Promise<void>): Promise<boolean> => {
+    if (active.current || getAuthSessionEpoch() !== epoch) return false;
+    const controller = new AbortController(); active.current = controller;
+    const current = () => !controller.signal.aborted && getAuthSessionEpoch() === epoch;
+    setBusy(true); setMessage(null);
+    try { await operation(controller.signal, current); return current(); }
+    catch (error) { if (current()) setMessage(error instanceof Error ? error.message : '저장한 보기를 다시 확인해 주세요.'); return false; }
+    finally { if (active.current === controller) { active.current = null; if (current()) setBusy(false); } }
+  }, [epoch]);
+  const selection = (capture: ViewerWorkspaceCapture) => {
+    const value = latest.current.selection(capture);
+    if (!value) throw new Error('결과 화면이 준비되면 다시 저장해 주세요.');
+    return value;
+  };
+  const upsert = (item: ViewerSnapshotSummary) => setState(previous => ({ epoch,
+    items: [{ snapshotId: item.snapshotId, name: item.name, revision: item.revision, updatedAt: item.updatedAt },
+      ...(previous.epoch === epoch ? previous.items.filter(old => old.snapshotId !== item.snapshotId) : [])]
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+  }));
+  return {
+    accountEpoch: epoch, items: state.epoch === epoch ? state.items : [], busy: state.epoch === epoch && busy, message: state.epoch === epoch ? message : null, dismiss,
+    load: () => run(async (signal, current) => { const response = await listViewerSnapshots(signal); if (current()) setState({ epoch, items: response.items }); }),
+    create: (name, capture) => run(async (signal, current) => {
+      const response = await createViewerSnapshot(name.trim(), selection(capture), signal);
+      if (current()) upsert(response);
+    }),
+    update: (item, capture) => run(async (signal, current) => {
+      const response = await updateViewerSnapshot(item.snapshotId, item.revision, item.name, selection(capture), signal);
+      if (current()) upsert(response);
+    }),
+    remove: item => run(async (signal, current) => {
+      await deleteViewerSnapshot(item.snapshotId, item.revision, signal);
+      if (current()) setState(previous => ({ epoch, items: previous.items.filter(old => old.snapshotId !== item.snapshotId) }));
+    }),
+    open: item => run(async (signal, current) => {
+      const response = await getViewerSnapshot(item.snapshotId, signal);
+      if (!current()) return;
+      if (response.status !== 'current' || !response.selection) throw new Error(response.message ?? '원본을 확인한 뒤 저장한 보기를 다시 열어 주세요.');
+      latest.current.restore(response.selection, `${epoch}:snapshot:${response.snapshotId}:${response.revision}:${Date.now()}`);
+    }),
+  };
+}

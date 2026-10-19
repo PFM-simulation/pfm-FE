@@ -37,7 +37,7 @@ it('waits for normal session restoration before opening the saved result once', 
   expect(opts.open).not.toHaveBeenCalled();
   hook.rerender({ ready: true });
   await waitFor(() => expect(opts.open).toHaveBeenCalledOnce());
-  expect(opts.open).toHaveBeenCalledWith(selection);
+  expect(opts.open).toHaveBeenCalledWith(selection, expect.any(Function));
   hook.rerender({ ready: true });
   expect(opts.open).toHaveBeenCalledOnce();
   expect(saveViewerWorkspace).not.toHaveBeenCalled();

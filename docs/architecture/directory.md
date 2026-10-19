@@ -1,5 +1,9 @@
 # pfm-FE 디렉토리와 Route
 
+- `components/simulation/viewer/localVtkXml.ts`, `localVtkImport.ts`: XML 격자·배열/참조 검증과 원본 multipart 경로 구성.
+- `components/simulation/workbench/useResultImport.ts`, `lib/api/resultImports.ts`: 명시적 저장·인증 세대·동일 importId 재시도와 API DTO/transport.
+- `tests/LocalVtkXml.test.tsx`, `ResultImport.test.tsx`, `StandaloneVtrContent.test.tsx`: 알려진 XML 수치·원본 경로·인증/재시도·독립 VTR와 업로드 terminal 상태 검증.
+
 - `components/simulation/workbench/LocalVtkUploadView.tsx`, `useLocalVtkUpload.ts`: PC·모바일 로컬 VTK 탭의 파일/폴더·필드·프레임 UI와 취소·재생 상태.
 - `components/simulation/viewer/localVtkFiles.ts`, `localVtkSeries.ts`, `localVtkDecode.worker.ts`, `LocalVtkScene.tsx`: catalog, Worker 해석, geometry/point/cell 배열 검증, vtk.js 표시·해제.
 - `tests/LocalVtkFiles.test.tsx`, `tests/LocalVtkSeries.test.tsx`, `tests/LocalVtkUploadState.test.tsx`, `tests/WorkbenchVtkUploadTab.test.tsx`: geometry/배열/프레임/참조 및 취소·재생·PC/모바일 탭 검증.
@@ -476,3 +480,5 @@ components/simulation/comparison의 dialog·선택 card·보고서·세 hook과 
 ## 작업 상태 저장·복원
 
 `components/simulation/workbench/state/{ViewerWorkspaceContext.tsx,useViewerWorkspace.ts,viewerWorkspaceRestoration.ts}`는 결과 화면 persistence와 source 검증을 담당한다. `components/simulation/comparison/{SavedComparisonPanel,ComparisonPanel}.tsx`는 재검증 저장 상태와 선택 UI를 분리한다. 공개 adapter는 `lib/api/workbenchState.ts`다.
+
+카메라·줌과 이름 있는 최대20개 결과 보기 저장은 [저장한 보기 계약](viewer-snapshots.md)을 따른다. 기존 마지막 작업 저장은 유지하고, 원본 hash·선택·소유권을 검증한 뒤 동일 source의 카메라를 복원한다. `state/useViewerSnapshots.ts`가 CAS·인증 세대·실패 보존을, `ViewerSnapshotsDialog.tsx`가 PC·모바일 UI를 소유한다.

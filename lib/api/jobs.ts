@@ -257,7 +257,7 @@ const MAX_JOB_LOG_CURSOR_LENGTH = 256;
 export type JobReadRequestOptions = Partial<Pick<ApiRequestOptions, 'signal' | 'timeoutMs' | 'cache'>>;
 
 export function isTerminalJobStatus(status: JobStatus | null | undefined): boolean {
-  return status === 'completed' || status === 'failed' || status === 'cancelled';
+  return status === 'completed' || status === 'failed' || status === 'cancelled' || status === 'imported';
 }
 
 export function isCancellableJobStatus(status: JobStatus | null | undefined): boolean {
