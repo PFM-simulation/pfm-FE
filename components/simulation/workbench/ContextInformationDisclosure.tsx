@@ -14,6 +14,7 @@ interface ContextInformationDisclosureProps {
   contentClassName?: string;
   contentRole?: 'dialog' | 'tooltip';
   previewLabel?: string;
+  onPreviewOpen?: () => void;
 }
 
 /** Keeps technical run identities in a compact hover/focus preview. */
@@ -25,6 +26,7 @@ export function ContextInformationDisclosure({
   contentClassName = '',
   contentRole = 'tooltip',
   previewLabel,
+  onPreviewOpen,
 }: ContextInformationDisclosureProps) {
   const { t } = useOptionalLanguage();
   const contentId = useId();
@@ -34,7 +36,7 @@ export function ContextInformationDisclosure({
     <div className={className}>
       <div className={`flex items-center gap-3 ${heading ? 'justify-between' : 'justify-end'}`}>
         {heading}
-        <div className="group relative shrink-0">
+        <div className="group relative shrink-0" onMouseEnter={onPreviewOpen}>
           <button
             type="button"
             className="inline-flex h-8 w-8 cursor-help items-center justify-center rounded-full text-[var(--pfm-text-muted,#64748b)] outline-none transition-colors hover:text-primary focus-visible:text-primary focus-visible:ring-2 focus-visible:ring-[var(--pfm-primary,#1d4ed8)] focus-visible:ring-offset-2 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
@@ -42,6 +44,7 @@ export function ContextInformationDisclosure({
             aria-describedby={contentRole === 'tooltip' ? contentId : undefined}
             aria-controls={contentRole === 'dialog' ? contentId : undefined}
             aria-haspopup={contentRole === 'dialog' ? 'dialog' : undefined}
+            onFocus={onPreviewOpen}
           >
             <Info className="h-4 w-4" aria-hidden="true" />
           </button>
