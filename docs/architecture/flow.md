@@ -441,6 +441,7 @@ Learn More와 접근 가능한 연구 목록에 같은 결과를 전달한다. P
 - Entry point: Result Explorer 또는 completed Job의 Visualization 하위 탭
 - Preconditions: completed result와 field catalog
 - Navigation: 개요/시각화 2차 tablist는 최상위 inset rail보다 한 단계 밝은 surface에 올라가며, 활성 1차 탭은 이 2차 rail로 이어지고 활성 2차 탭은 흰 하위 Result page와 같은 surface와 곡면으로 연결된다.
+- PC 관리자에게는 우측 시각화 제목 옆 정보 버튼의 hover/focus에서 현재 Simulation의 `runningNodes`를 조회해 보여준다. 소유자와 `status=running`으로 관리자 목록을 페이지별 검색하며 배정이 없거나 비실행이면 빈 상태를, 조회 실패면 오류를 표시한다. Simulation 변경·화면 이탈 시 요청을 취소한다. 모바일과 비관리자는 조회하지 않는다.
 
 ### Steps
 

@@ -248,6 +248,7 @@ Blob/stream의 source별 범위를 구성한다. Integrated와 VTK source가 간
 | `components/simulation/workbench/useFloatingChatResize.ts` | 플로팅 채팅창의 선호 크기, viewport/trigger 기반 배치, pointer capture와 keyboard resize를 담당하는 UI hook |
 | `components/simulation/workbench/MobileWorkbenchToolbarMenu.tsx` | Mobile top bar 보조 action을 기존 node 그대로 표시하는 More bottom sheet |
 | `components/simulation/workbench/useMobileWorkbenchPresentation.ts` | workbench phone portrait·낮은 landscape 공통 media query hook |
+| `components/simulation/workbench/useAdminRunningNodesPreview.ts` | PC 관리자 시각화 정보 hover/focus에서 현재 Simulation의 실행 노드 조회·취소·오류 상태를 소유하는 hook |
 | `components/common/TextCopyButton.tsx` | Clipboard API와 textarea fallback, 성공·실패 live feedback을 공통으로 제공하는 exact-text 복사 Presentation 컴포넌트 |
 | `components/pages/simulation/simulation2/ParameterSectionSelector.tsx` | Desktop parameter rail과 동일 section state를 사용하는 Mobile bottom sheet selector |
 | `components/pages/simulation/simulation2/ParameterProfilePanel.tsx` | 기본 Profile section에서 현재 Markdown 요약과 저장된 AA_Input 미리보기를 전환하며 동일 원문 복사 action을 제공하는 tab panel |

@@ -19,8 +19,11 @@ import {
 import { WORKBENCH_DISCLOSURE_KEYS } from './workbenchPreferencesStorage';
 import { useMobileWorkbenchPresentation } from './useMobileWorkbenchPresentation';
 import { VisualizationDownloadAvailabilityProvider } from '@/components/simulation/viewer/downloads/VisualizationDownloadAvailability';
+import { useAdminRunningNodesPreview } from './useAdminRunningNodesPreview';
 
 interface VisualizationContextPanelProps {
+  simulationId?: string | null;
+  adminOwnerUserId?: string | null;
   resultSelectorProps: Omit<
     VisualizationResultSelectorProps,
     'layout' | 'secondaryAction' | 'showLabel'
@@ -41,6 +44,8 @@ interface VisualizationContextPanelProps {
 }
 
 export function VisualizationContextPanel({
+  simulationId = null,
+  adminOwnerUserId = null,
   resultSelectorProps,
   resultId,
   isImported = false,
@@ -57,7 +62,15 @@ export function VisualizationContextPanel({
   onToolsPortalElementChange,
 }: VisualizationContextPanelProps) {
   const { t } = useOptionalLanguage();
-  const isMobilePresentation = useMobileWorkbenchPresentation() === true;
+  const mobilePresentation = useMobileWorkbenchPresentation();
+  const isMobilePresentation = mobilePresentation === true;
+  const canViewRunningNodes = mobilePresentation === false
+    && Boolean(simulationId && adminOwnerUserId);
+  const runningNodesPreview = useAdminRunningNodesPreview({
+    simulationId,
+    ownerUserId: adminOwnerUserId,
+    enabled: canViewRunningNodes,
+  });
   const graphJobId = resultSelectorProps.selectedJobId;
   const graphJobLabel = resultSelectorProps.options.find(option => option.jobId === graphJobId)?.jobTitle;
 
@@ -69,8 +82,23 @@ export function VisualizationContextPanel({
         contentClassName="max-h-[min(70vh,40rem)] overflow-y-auto"
         contentRole="dialog"
         previewLabel={t('simulation2.results.overview')}
+        onPreviewOpen={runningNodesPreview.load}
         heading={<h2 className="text-base font-semibold tracking-tight">{t('simulation2.tabs.visualization')}</h2>}
       >
+        {canViewRunningNodes && (
+          <div className="mb-3 border-b border-[var(--pfm-border,#e2e8f0)] pb-3 text-xs" aria-live="polite">
+            <p className="font-semibold">{t('simulation2.visualization.runningNodes')}</p>
+            <p className="mt-1 break-words font-mono">
+              {runningNodesPreview.status === 'loading'
+                ? t('simulation2.visualization.runningNodesLoading')
+                : runningNodesPreview.status === 'error'
+                  ? t('simulation2.visualization.runningNodesError')
+                  : runningNodesPreview.nodes.length
+                    ? runningNodesPreview.nodes.join(', ')
+                    : t('simulation2.visualization.runningNodesEmpty')}
+            </p>
+          </div>
+        )}
         {resultSummaryContent}
       </ContextInformationDisclosure>
 

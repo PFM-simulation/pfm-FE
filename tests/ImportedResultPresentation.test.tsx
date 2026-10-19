@@ -1,12 +1,23 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { VisualizationContextPanel } from '@/components/simulation/workbench/VisualizationContextPanel';
+import { useMobileWorkbenchPresentation } from '@/components/simulation/workbench/useMobileWorkbenchPresentation';
+import { getAdminSimulationRunningNodes } from '@/lib/api/admin';
 
 vi.mock('@/components/simulation/workbench/JobInputPreview', () => ({ JobInputPreview: () => <div>solver-input-request</div> }));
 vi.mock('@/components/simulation/viewer/integrated/IntegratedChartsButton', () => ({ IntegratedChartsButton: () => <div>solver-csv-request</div> }));
 vi.mock('@/components/simulation/viewer/ElectricPotentialPanel', () => ({ ElectricPotentialPanel: () => <div>solver-derived-request</div> }));
 vi.mock('@/components/simulation/workbench/VisualizationResultSelector', () => ({ VisualizationResultSelector: () => <div>result-selector</div> }));
-afterEach(cleanup);
+vi.mock('@/components/simulation/workbench/useMobileWorkbenchPresentation', () => ({ useMobileWorkbenchPresentation: vi.fn() }));
+vi.mock('@/lib/api/admin', async importOriginal => ({
+  ...await importOriginal<typeof import('@/lib/api/admin')>(),
+  getAdminSimulationRunningNodes: vi.fn(),
+}));
+afterEach(() => {
+  cleanup();
+  vi.mocked(useMobileWorkbenchPresentation).mockReset();
+  vi.mocked(getAdminSimulationRunningNodes).mockReset();
+});
 
 it.each([true, false])('shows the uploaded source without claiming solver execution (uploaded=%s)', isImported => {
   render(<VisualizationContextPanel isImported={isImported} resultId="result" resultSelectorProps={{
@@ -21,4 +32,33 @@ it.each([true, false])('shows the uploaded source without claiming solver execut
   }
   expect(!!document.querySelector('[data-imported-result-notice]')).toBe(isImported);
   expect(screen.getByText('result-selector')).toBeTruthy();
+});
+
+it('shows running nodes in the Visualization info preview on PC only', async () => {
+  vi.mocked(useMobileWorkbenchPresentation).mockReturnValue(false);
+  vi.mocked(getAdminSimulationRunningNodes).mockResolvedValue(['i003', 'i004']);
+  const props = {
+    simulationId: 'simulation', adminOwnerUserId: 'owner', resultId: 'result',
+    resultSelectorProps: {
+      options: [], selectedJobId: null, isLoadingJobs: false, hasJobsError: false,
+      onSelectedJobChange: vi.fn(),
+    },
+    resultSummaryContent: <div>source-summary</div>, runProgress: <div>run-progress</div>,
+    selectedField: null, fieldsAvailable: [], selectedPaneIndex: 0,
+    electricPotentialTimestep: 0, isElectricPotentialActive: false,
+    onElectricPotentialConversionStateChange: vi.fn(), onFieldChange: vi.fn(),
+    onToolsPortalElementChange: vi.fn(),
+  };
+  const view = render(<VisualizationContextPanel {...props} />);
+  expect(getAdminSimulationRunningNodes).not.toHaveBeenCalled();
+  const button = screen.getByRole('button', { name: /Overview|결과 요약/ });
+  fireEvent.mouseEnter(button.parentElement!);
+  await waitFor(() => expect(screen.getByText('i003, i004')).toBeTruthy());
+  expect(getAdminSimulationRunningNodes).toHaveBeenCalledWith('simulation', 'owner', { signal: expect.any(AbortSignal) });
+
+  vi.mocked(useMobileWorkbenchPresentation).mockReturnValue(true);
+  view.rerender(<VisualizationContextPanel {...props} />);
+  expect(screen.queryByText('i003, i004')).toBeNull();
+  fireEvent.mouseEnter(button.parentElement!);
+  expect(getAdminSimulationRunningNodes).toHaveBeenCalledTimes(1);
 });
