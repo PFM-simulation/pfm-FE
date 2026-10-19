@@ -2,15 +2,25 @@
 
 import { createContext, useContext } from 'react';
 import type { ResultRenderedFrame } from '@/lib/api/resultAnalysis';
-import type { ViewerWorkspaceSelection } from '@/lib/api/workbenchState';
+import type { ViewerCameraState, ViewerWorkspaceSelection } from '@/lib/api/workbenchState';
 import type { AnalysisInstance } from '../../viewer/analysis/analysisTypes';
+import type { ViewerSnapshotsController } from './useViewerSnapshots';
+
+export interface ViewerWorkspaceCapture {
+  jobId: string;
+  frame: ResultRenderedFrame;
+  tools: AnalysisInstance[];
+  indexRegion: ViewerWorkspaceSelection['indexRegion'];
+  camera?: ViewerCameraState | null;
+}
 
 export interface ViewerWorkspaceController {
   saving: boolean;
   ready: boolean;
   message: string | null;
   restored: { key: string; selection: ViewerWorkspaceSelection } | null;
-  save: (jobId: string, frame: ResultRenderedFrame, tools: AnalysisInstance[], region: ViewerWorkspaceSelection['indexRegion']) => Promise<void>;
+  save: (jobId: string, frame: ResultRenderedFrame, tools: AnalysisInstance[], region: ViewerWorkspaceSelection['indexRegion'], camera?: ViewerCameraState | null) => Promise<void>;
+  snapshots?: ViewerSnapshotsController;
 }
 export const ViewerWorkspaceContext = createContext<ViewerWorkspaceController | null>(null);
 export function useViewerWorkspaceContext(): ViewerWorkspaceController | null { return useContext(ViewerWorkspaceContext); }

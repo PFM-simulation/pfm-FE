@@ -16,6 +16,11 @@ const nextConfig: NextConfig = {
       // Keep large multipart uploads outside the Vercel Function request-body limit.
       beforeFiles: apiBaseUrl ? [
         {
+          source: '/api/v1/result-imports',
+          has: [{ type: 'header', key: 'content-type', value: 'multipart/form-data.*' }],
+          destination: `${apiBaseUrl}/api/v1/result-imports`,
+        },
+        {
           source: '/api/v1/feedback-forms/:formId/files',
           destination: `${apiBaseUrl}/api/v1/feedback-forms/:formId/files`,
         },

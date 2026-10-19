@@ -20,9 +20,10 @@ const jobStatusToWorkflowStage = {
   completed: 'completed',
   failed: 'failed',
   cancelled: 'cancelled',
+  imported: 'completed',
 } satisfies Record<JobStatus, WorkflowStage>;
 
-const terminalJobStatusSet = new Set<JobStatus>(['completed', 'failed', 'cancelled']);
+const terminalJobStatusSet = new Set<JobStatus>(['completed', 'failed', 'cancelled', 'imported']);
 
 type SubmittedJobSnapshot = {
   status: JobStatus;

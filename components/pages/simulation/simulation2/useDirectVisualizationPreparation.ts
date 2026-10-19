@@ -13,6 +13,8 @@ export interface OpenVisualizationOptions {
   selectOwningJob?: boolean;
   forceRefresh?: boolean;
   initialOutputTimestep?: number;
+  /** External restoration identity; returning false cancels late publications. */
+  isCurrent?: () => boolean;
 }
 
 type OpenDirectVisualization = (
@@ -61,6 +63,7 @@ export function useDirectVisualizationPreparation({
     knownDetail: ResultDetail | null = null,
     options: OpenVisualizationOptions = {},
   ): Promise<ResultDetail | null> => {
+    if (options.isCurrent?.() === false) return null;
     const requestGeneration = visualizationDetailRequestGenerationRef.current + 1;
     visualizationDetailRequestGenerationRef.current = requestGeneration;
     const requestIdentity = {
@@ -68,7 +71,8 @@ export function useDirectVisualizationPreparation({
       simulationId: sidebarWorkflowIdentityRef.current.simulationId,
     };
     const isCurrentRequest = () => (
-      visualizationDetailRequestGenerationRef.current === requestGeneration
+      options.isCurrent?.() !== false
+      && visualizationDetailRequestGenerationRef.current === requestGeneration
       && sidebarWorkflowIdentityRef.current.chatSessionId === requestIdentity.chatSessionId
       && sidebarWorkflowIdentityRef.current.simulationId === requestIdentity.simulationId
     );

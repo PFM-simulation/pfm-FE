@@ -62,6 +62,24 @@ it('shares identical requests and isolates subscriber cancellation', async () =>
   await flush();
 });
 
+it.each(['high', 'auto'] as const)('admits renewed %s demand after the last consumer cancels', async priority => {
+  const finishes: Array<(value: unknown) => void> = [];
+  request.mockImplementation(() => new Promise(resolve => { finishes.push(resolve); }));
+  const controller = new AbortController();
+  const previous = requestVisualizationManifest('/selected-field', { signal: controller.signal }).catch(error => error);
+  controller.abort();
+  expect(await previous).toMatchObject({ name: 'AbortError' });
+  await expect(requestVisualizationManifest('/selected-field', { priority: 'low' })).rejects.toMatchObject({ code: 'VISUALIZATION_QUEUE_FULL' });
+  // Changing field can reopen the same manifest before the aborted transport settles.
+  const renewed = requestVisualizationManifest('/selected-field', { priority }).catch(error => error);
+  const shared = requestVisualizationManifest('/selected-field', { priority }).catch(error => error);
+  finishes.forEach((finish, index) => finish(index === 0 ? 'obsolete' : 'current'));
+  const values = await Promise.all([renewed, shared]);
+  await flush();
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(values).toEqual(['current', 'current']);
+});
+
 it('bounds active manifests, prefetch and the pending queue with demand first', async () => {
   const finishes: Array<(value: unknown) => void> = [];
   request.mockImplementation(() => new Promise(resolve => { finishes.push(resolve); }));

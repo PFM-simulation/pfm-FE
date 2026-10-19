@@ -670,3 +670,9 @@ PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CS
 서버 저장 상태: empty/current/stale/unavailable. UI pending restore는 현재 세션·실험의 기존 복원이 끝난 뒤 한 번 적용한다. current 보고서도 선택 변경 시 숨긴다. revision conflict는 명시 재조회하며 자동 덮어쓰기하지 않는다.
 
 분석 근거 패널은 `useAnalysisEvidence`의 세션·인증 epoch 범위 읽기 상태다. localStorage에 저장하지 않으며 파라미터 편집기와 독립적으로 닫고 복원한다. 명시 근거 이동은 saved workspace 자동 선택을 해제하고 렌더 완료 원본을 검증한다. [상세](analysis-evidence.md).
+
+### 업로드 결과 상태 (2026-10-20)
+
+JobStatus에 `imported`를 추가한다. 외부 원본을 저장한 terminal 상태로, `completed` 솔버 실행과 구분한다. Job/Result DTO의 선택적 `sourceType`은 `simulation | uploaded`다. 시작·종료 실행 시각과 파라미터 snapshot은 업로드에서 null이다. LocalVtkUpload는 로컬 선택 상태를 유지하고 useResultImport가 saving/error/saved 및 동일 선택의 importId를 관리한다. 인증 세대·선택·세션이 변경되면 진행 응답을 폐기한다.
+
+카메라·줌과 이름 있는 최대20개 결과 보기 저장은 [저장한 보기 계약](viewer-snapshots.md)을 따른다. 기존 마지막 작업 저장은 유지하고, 원본 hash·선택·소유권을 검증한 뒤 동일 source의 카메라를 복원한다. `state/useViewerSnapshots.ts`가 CAS·인증 세대·실패 보존을, `ViewerSnapshotsDialog.tsx`가 PC·모바일 UI를 소유한다.

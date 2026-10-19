@@ -254,3 +254,13 @@ GET `/api/v1/results/{result_id}/fields/{field_name}/timestep-labels` — 실제
 ### 분석 근거 조회
 
 `GET /api/v1/chat-sessions/{session_id}/messages/{message_id}/evidence`, 인증 필수. `pfm.analysis_evidence.v1`, readOnly=true, messageId/evidenceId/recordedAt/status/message/sources. current/stale만 source를 포함하며 unavailable/legacy는 원본 내용을 반환하지 않는다. 원본 파일 metadata는 기존 snake_case, 근거 DTO는 camelCase. 채팅 DTO의 optional analysisEvidence `{status: recorded|legacy}`를 통해서만 진입 버튼을 표시한다. [화면·권한·이동 계약](../architecture/analysis-evidence.md).
+
+- POST `/api/v1/result-imports` — 인증, 기존 대화에 XML 원본 파일을 업로드 결과로 저장.
+- GET `/api/v1/result-imports/{resultId}` — 인증, 본인 업로드 결과 연결 정보 조회.
+- DELETE `/api/v1/result-imports/{resultId}` — 인증, 본인 업로드 원본 정리.
+
+- GET `/api/v1/workbench-states/viewer/snapshots` — 인증, 본인 저장한 보기 목록 메타데이터.
+- POST `/api/v1/workbench-states/viewer/snapshots` — 인증, 원본 검증 후 이름 있는 보기 생성.
+- GET `/api/v1/workbench-states/viewer/snapshots/{snapshotId}` — 인증, 원본을 재검증한 저장 보기 조회.
+- PUT `/api/v1/workbench-states/viewer/snapshots/{snapshotId}` — 인증, revision 일치 시 현재 보기로 갱신.
+- DELETE `/api/v1/workbench-states/viewer/snapshots/{snapshotId}` — 인증, revision 일치 시 보기 삭제.

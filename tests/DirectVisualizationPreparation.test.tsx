@@ -107,3 +107,26 @@ it('opens an explicit evidence field and output even if the same result previous
   expect(hook.result.current.fields).toEqual(['phase', 'phase', 'phase', 'phase']);
   expect(hook.result.current.timesteps).toEqual([0, 0, 0, 0]);
 });
+
+it('does not start a superseded saved-view navigation', async () => {
+  const load = vi.fn(async () => detail);
+  const hook = fixture(workflow, load);
+  const before = hook.result.current.state;
+  await act(async () => { expect(await hook.result.current.open('r', 'phase', null, { isCurrent: () => false })).toBeNull(); });
+  expect(load).not.toHaveBeenCalled();
+  expect(hook.result.current.state).toBe(before);
+});
+
+it('discards a saved-view result response superseded within the same session', async () => {
+  let finish!: (value: ResultDetail) => void;
+  let current = true;
+  const load = vi.fn(() => new Promise<ResultDetail>(resolve => { finish = resolve; }));
+  const hook = fixture(workflow, load);
+  let pending!: Promise<ResultDetail | null>;
+  await act(async () => { pending = hook.result.current.open('r', null, null, { isCurrent: () => current }); });
+  const before = hook.result.current.preparation;
+  await act(async () => { current = false; finish(detail); expect(await pending).toBeNull(); });
+  expect(listResultFields).not.toHaveBeenCalled();
+  expect(hook.result.current.preparation).toBe(before);
+  expect(hook.result.current.field).toBe('SI');
+});

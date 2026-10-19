@@ -16,6 +16,7 @@ export const JOB_STATUSES = [
   'completed',
   'failed',
   'cancelled',
+  'imported',
 ] as const;
 
 export type JobStatus = (typeof JOB_STATUSES)[number];
@@ -68,6 +69,7 @@ export interface SyncOption {
 }
 
 export interface JobSummary {
+  sourceType?: 'simulation' | 'uploaded';
   jobId: string;
   status: JobStatus;
   title: string;
@@ -108,6 +110,7 @@ export interface JobEvent {
 }
 
 export interface ResultSummary {
+  sourceType?: 'simulation' | 'uploaded';
   resultId: string;
   jobId: string;
   status: ResultStatus;
@@ -130,6 +133,7 @@ export interface ResultFieldSummary {
 }
 
 export interface ResultDetail {
+  sourceType?: 'simulation' | 'uploaded';
   resultId: string;
   simulationId: string;
   jobId: string;

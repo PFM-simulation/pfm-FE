@@ -1032,7 +1032,7 @@ export function Simulation2Page({
     workflow.simulationId,
   ]);
   const jobLogTargetOptions = useMemo<JobLogTargetOption[]>(() => {
-    const options = currentSimulationJobsForLog.map(job => ({
+    const options = currentSimulationJobsForLog.filter(job => job.status !== 'imported').map(job => ({
       jobId: job.jobId,
       title: job.title.trim() || t('simulation2.jobLog.untitledJob'),
       status: job.status,
@@ -1040,6 +1040,7 @@ export function Simulation2Page({
 
     if (
       workflow.jobId
+      && workflowJobStatusForLog !== 'imported'
       && !options.some(option => option.jobId === workflow.jobId)
     ) {
       options.unshift({
@@ -1108,10 +1109,8 @@ export function Simulation2Page({
     workflow.chatSessionId,
     workflow.simulationId,
   ]);
-  const automaticJobLogJobId = activeJobLogJobId
-    ?? selectedResultSummary?.jobId
-    ?? selectedJobId
-    ?? fallbackJobLogJobId;
+  const automaticJobLogJobId = [activeJobLogJobId, selectedResultSummary?.jobId, selectedJobId, fallbackJobLogJobId]
+    .find(candidate => !!candidate && jobLogTargetOptions.some(option => option.jobId === candidate)) ?? null;
   const resultJobLogJobId = selectedJobLogTargetId
     ?? automaticJobLogJobId;
   const resultJobLogStatus = jobLogTargetOptions.find(
@@ -2329,12 +2328,12 @@ export function Simulation2Page({
   ]);
 
   // ---------- Session selection ----------
-  const handleSelectSession = useCallback((sid: string) => {
+  const handleSelectSession = useCallback((sid: string, forceReload = false) => {
     jobSelectionGenerationRef.current += 1;
     setSidebarSelectionSignal(signal => signal + 1);
     setSidebarVisualizationRequest(null);
     if (
-      requestedChatSessionIdRef.current === sid
+      !forceReload && requestedChatSessionIdRef.current === sid
       && workflow.chatSessionId === sid
       && !isSessionRestoring
     ) return;
@@ -2351,8 +2350,9 @@ export function Simulation2Page({
     sessionId: string,
     simulationId: string,
     jobId: string | null,
+    forceReload = false,
   ) => {
-    handleSelectSession(sessionId);
+    handleSelectSession(sessionId, forceReload);
     setWorkbenchTab('results');
     sidebarVisualizationRequestIdRef.current += 1;
     setSidebarVisualizationRequest({
@@ -2362,6 +2362,14 @@ export function Simulation2Page({
       jobId,
     });
   }, [handleSelectSession]);
+
+  const handleImportedResult = useCallback((result: import('@/components/simulation/workbench/useResultImport').ImportedResultNavigation) => {
+    setSessionListRefreshKey(key => key + 1);
+    setSimulationListRefreshKey(key => key + 1);
+    setJobResultRefreshKey(key => key + 1);
+    // Reload linkage as an empty session may have acquired a draft container during import.
+    requestSidebarVisualization(result.sessionId, result.simulationId, result.jobId, true);
+  }, [requestSidebarVisualization]);
 
   const handleSelectSidebarSimulation = useCallback((
     sessionId: string,
@@ -2906,6 +2914,7 @@ export function Simulation2Page({
     preferredFieldOverride?: string | null,
     options: OpenVisualizationOptions = {},
   ) => {
+    if (options.isCurrent?.() === false) return;
     const actionGeneration = beginVisualizationAction();
     if (actionGeneration === null) return;
     const visualizationIdentity = sidebarWorkflowIdentityRef.current;
@@ -2942,7 +2951,7 @@ export function Simulation2Page({
         knownDetail,
         options,
       );
-      if (!detail) return;
+      if (!detail || options.isCurrent?.() === false) return;
       setSelectedResultSummary(result);
       setSelectedResultDetail(detail);
       if (options.activateVisualizationView !== false) {
@@ -6870,16 +6879,16 @@ export function Simulation2Page({
     onLoadOlder: jobLog.loadOlder,
   };
 
-  const openSavedViewer = useCallback(async (selection: ViewerWorkspaceSelection) => {
+  const openSavedViewer = useCallback(async (selection: ViewerWorkspaceSelection, isCurrent: () => boolean) => {
     const generation = sessionOperationGenerationRef.current;
     const detail = await getResult(selection.frame.resultId, { sync: false });
-    if (generation !== sessionOperationGenerationRef.current) return;
+    if (!isCurrent() || generation !== sessionOperationGenerationRef.current) return;
     if (detail.jobId !== selection.jobId || detail.simulationId !== selection.simulationId) throw new Error('저장한 실행과 결과 연결을 다시 확인해 주세요.');
     setRequestedVisualizationSplitMode('single');
     setSelectedVisualizationPane(0);
     setSelectedJobId(selection.jobId);
     await openResultVisualization({ resultId: detail.resultId, jobId: detail.jobId, status: detail.status, createdAt: detail.completedAt ?? '' },
-      selection.frame.fieldName, { initialOutputTimestep: selection.frame.outputTimestep });
+      selection.frame.fieldName, { initialOutputTimestep: selection.frame.outputTimestep, isCurrent });
   }, [openResultVisualization]);
   const savedViewer = useViewerWorkspace({ initialSessionId, sessionId: workflow.chatSessionId, simulationId: workflow.simulationId,
     ready: !isSessionRestoring && !isWorkflowSnapshotUnresolved && !isBackendActionPending,
@@ -6894,7 +6903,7 @@ export function Simulation2Page({
     dismissSavedViewerRestoration();
     setRequestedVisualizationSplitMode('single'); setSelectedVisualizationPane(0); setSelectedJobId(source.jobId);
     await openResultVisualization({ resultId: detail.resultId, jobId: detail.jobId, status: detail.status, createdAt: detail.completedAt ?? '' },
-      source.fieldName, { initialOutputTimestep: source.outputTimestep });
+      source.fieldName, { initialOutputTimestep: source.outputTimestep, isCurrent });
   }, [openResultVisualization, dismissSavedViewerRestoration]);
   const revealEvidence = useCallback(() => { setIsFloatingChatOpen(false); setWorkbenchTab('chat'); }, []);
   const analysisEvidence = useAnalysisEvidence(workflow.chatSessionId, openEvidenceFrame, revealEvidence);
@@ -7026,6 +7035,7 @@ export function Simulation2Page({
           activeTab={workbenchTab}
           visualizationPanel={(
             <VisualizationContextPanel
+              isImported={visualizationOwnerJobStatus === 'imported'}
               runProgress={(
                 <RunProgressSection
                   simulationId={workflow.simulationId}
@@ -7210,7 +7220,7 @@ export function Simulation2Page({
         nodeMonitoringView={(
           <NodeCpuUsagePanel cpuUsage={nodeMonitoringQueries.cpuUsage} />
         )}
-        vtkUploadView={<LocalVtkUploadView active={workbenchTab === 'vtkUpload'} />}
+        vtkUploadView={<LocalVtkUploadView active={workbenchTab === 'vtkUpload'} sessionId={actionScopedSessionId} onImported={handleImportedResult} />}
         settingsView={<WorkbenchSettingsPage />}
           />
         </div>

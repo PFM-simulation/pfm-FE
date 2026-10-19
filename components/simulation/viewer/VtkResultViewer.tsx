@@ -6,6 +6,8 @@ import { useEvidenceFrameSelection } from '@/components/simulation/evidence/useE
 
 import { useViewerWorkspaceContext } from '../workbench/state/ViewerWorkspaceContext';
 import { matchesSavedViewerFrame, restoreAnalysisTools } from '../workbench/state/viewerWorkspaceRestoration';
+import { applyViewerCamera, captureViewerCamera, restoredViewerPlane, resolveViewerPlane } from '../workbench/state/viewerCameraState';
+import { ViewerSnapshotsDialog } from '../workbench/state/ViewerSnapshotsDialog';
 
 import { refreshVisualization } from './visualizationRefresh';
 
@@ -532,6 +534,7 @@ interface VtkCameraInstance {
   getParallelProjection?: () => boolean;
   getParallelScale?: () => number;
   getViewAngle?: () => number;
+  getClippingRange?: () => number[];
   getFocalPoint: () => [number, number, number];
   getPosition: () => [number, number, number];
   getViewUp: () => [number, number, number];
@@ -539,6 +542,8 @@ interface VtkCameraInstance {
   setFocalPoint: (x: number, y: number, z: number) => boolean;
   setParallelProjection?: (parallelProjection: boolean) => boolean;
   setParallelScale?: (parallelScale: number) => boolean;
+  setViewAngle?: (angle: number) => boolean;
+  setClippingRange?: (near: number, far: number) => boolean;
   setPosition: (x: number, y: number, z: number) => boolean;
   setViewUp: (x: number, y: number, z: number) => boolean;
 }
@@ -2782,6 +2787,7 @@ export function VtkResultViewer({
   const viewPlaneRef = useRef<VtkGridViewPlane>(
     initialGrid ? resolveVtkGridViewPlane(initialGrid) : 'xz',
   );
+  const restoredViewPlaneRef = useRef<VtkGridViewPlane | null>(null);
   const lock2dViewRef = useRef(true);
   const mouseInteractionModeRef = useRef<VtkMouseInteractionMode>('pan');
   const hasNotifiedFirstTimestepLoadedRef = useRef(false);
@@ -2927,7 +2933,7 @@ export function VtkResultViewer({
   initialGridRef.current = initialGrid;
   resultIdRef.current = resultId;
   renderResolutionScaleRef.current = renderResolutionScale;
-  if (initialGrid) viewPlaneRef.current = resolveVtkGridViewPlane(initialGrid);
+  if (initialGrid) viewPlaneRef.current = resolveViewerPlane(restoredViewPlaneRef.current, resolveVtkGridViewPlane(initialGrid));
 
   useEffect(() => {
     selectedColorMapIdRef.current = selectedColorMapId;
@@ -3624,7 +3630,7 @@ export function VtkResultViewer({
     if (isMobilePresentation !== true) return vtkSources.filter(source => source.id === 'profile:csv');
 
     return [
-      ...(jobId ? [createIntegratedDataSource(jobId)] : []),
+      ...(jobId && jobStatus !== 'imported' ? [createIntegratedDataSource(jobId)] : []),
       ...vtkSources,
       createOriginalVtkSource(downloadCache, resultId, cacheFieldName),
     ];
@@ -3725,6 +3731,7 @@ export function VtkResultViewer({
 
   useEffect(() => {
     hasFittedCurrentResultCameraRef.current = false;
+    restoredViewPlaneRef.current = null;
     viewPlaneRef.current = initialGridRef.current
       ? resolveVtkGridViewPlane(initialGridRef.current)
       : 'xz';
@@ -3786,18 +3793,35 @@ export function VtkResultViewer({
     const saved = restoredWorkspace.selection;
     if (saved.frame.resultId !== resultId || saved.frame.fieldName !== fieldName
       || saved.frame.outputTimestep !== renderedTimestep) return;
+    const scene = sceneRef.current;
+    if (saved.camera && (!scene || !isVtkSceneActive(sceneRef, scene))) return;
     restorationApplied.current = restoredWorkspace.key;
     if (!matchesSavedViewerFrame(completedWorkspaceFrame, saved)) {
       setWorkspaceWarning('표시된 원본이 저장 시점과 달라 분석 설정을 적용하지 않았습니다. 현재 화면을 확인하고 다시 저장해 주세요.');
       return;
     }
     setWorkspaceWarning(null);
+    if (saved.camera && scene) {
+      const camera = scene.genericRenderWindow.getRenderer().getActiveCamera();
+      if (applyViewerCamera(camera, saved.camera)) {
+        restoredViewPlaneRef.current = restoredViewerPlane(saved.camera);
+        viewPlaneRef.current = resolveViewerPlane(restoredViewPlaneRef.current, viewPlaneRef.current);
+        if (saved.camera.lock2dView != null) {
+          lock2dViewRef.current = saved.camera.lock2dView;
+          setLock2dView(saved.camera.lock2dView);
+          mouseInteractionModeRef.current = saved.camera.lock2dView ? 'pan' : 'rotate';
+          setMouseInteractionMode(saved.camera.lock2dView ? 'pan' : 'rotate');
+        }
+        hasFittedCurrentResultCameraRef.current = true;
+        renderActiveVtkScene(sceneRef, scene); scheduleCameraAxesUpdate();
+      } else setWorkspaceWarning('카메라 설정을 확인해 주세요. 결과와 분석 설정은 복원했습니다.');
+    }
     restoreAnalysis(restoreAnalysisTools(saved));
     if (saved.indexRegion) {
       const [iMin, iMax, jMin, jMax, kMin, kMax] = saved.indexRegion;
       setRoiDraft(rangeToDraft({ iMin, iMax, jMin, jMax, kMin, kMax }));
-    }
-  }, [restoredWorkspace, completedWorkspaceFrame, resultId, fieldName, renderedTimestep, restoreAnalysis]);
+    } else setRoiDraft({ iMin: '', iMax: '', jMin: '', jMax: '', kMin: '', kMax: '' });
+  }, [restoredWorkspace, completedWorkspaceFrame, resultId, fieldName, renderedTimestep, restoreAnalysis, readyScene, scheduleCameraAxesUpdate]);
 
   useEffect(() => {
     const range = activeScalarArray?.range;
@@ -4377,6 +4401,7 @@ export function VtkResultViewer({
   ]);
 
   const handleResetCamera = useCallback(() => {
+    restoredViewPlaneRef.current = null;
     viewPlaneRef.current = initialGridRef.current
       ? resolveVtkGridViewPlane(initialGridRef.current)
       : 'xz';
@@ -5047,10 +5072,17 @@ export function VtkResultViewer({
               {toolbarStartContent}
               {savedWorkspace && <Button aria-label="작업 저장" title={savedWorkspace.saving ? "작업 저장 중" : "작업 저장"} variant="outline" size="sm" className="shrink-0 gap-1.5" disabled={!savedWorkspace.ready || savedWorkspace.saving || !jobId || !completedWorkspaceFrame}
                 onClick={() => { if (jobId && completedWorkspaceFrame) void savedWorkspace.save(jobId, completedWorkspaceFrame, analysis.instances,
-                  roiRange ? [roiRange.iMin, roiRange.iMax, roiRange.jMin, roiRange.jMax, roiRange.kMin, roiRange.kMax] : null); }}>
+                  roiRange ? [roiRange.iMin, roiRange.iMax, roiRange.jMin, roiRange.jMax, roiRange.kMin, roiRange.kMax] : null,
+                  captureViewerCamera(sceneRef.current?.genericRenderWindow.getRenderer().getActiveCamera(), lock2dViewRef.current, viewPlaneRef.current)); }}>
                 {savedWorkspace.saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
                 {!isMobilePresentation && <span>{savedWorkspace.saving ? '저장 중…' : '작업 저장'}</span>}
               </Button>}
+              {savedWorkspace?.snapshots && <ViewerSnapshotsDialog controller={savedWorkspace.snapshots} compact={isMobilePresentation}
+                canSave={!!jobId && !!completedWorkspaceFrame} capture={() => jobId && completedWorkspaceFrame ? {
+                  jobId, frame: completedWorkspaceFrame, tools: analysis.instances,
+                  indexRegion: roiRange ? [roiRange.iMin, roiRange.iMax, roiRange.jMin, roiRange.jMax, roiRange.kMin, roiRange.kMax] : null,
+                  camera: captureViewerCamera(sceneRef.current?.genericRenderWindow.getRenderer().getActiveCamera(), lock2dViewRef.current, viewPlaneRef.current),
+                } : null} />}
               {workspaceWarning && <span role="status" className="max-w-64 shrink-0 whitespace-normal text-xs">{workspaceWarning}</span>}
 
             {!shouldUseExternalToolLayout && (
@@ -5500,7 +5532,7 @@ export function VtkResultViewer({
           </span>
         </div>
 
-        {isMobilePresentation === false && jobId ? (
+        {isMobilePresentation === false && jobId && jobStatus !== 'imported' ? (
           <div className="mb-3">
             <IntegratedDataDownloadButton jobId={jobId} jobLabel={`Job ${jobId}`} />
           </div>
@@ -5508,7 +5540,7 @@ export function VtkResultViewer({
           <Button type="button" variant="outline" className="mb-3 min-h-11 w-full text-xs" onClick={() => sidebarDownload.show()}><Download size={16} className="mr-2" />데이터 다운로드</Button>
         ) : null}
         <SidebarDownloadDialog controller={sidebarDownload} contextLabel={`Job ${jobId ?? '—'} · ${fieldName}`} />
-        {jobId && !shouldUseExternalToolLayout && <IntegratedChartsButton jobId={jobId} jobLabel={`Job ${jobId}`} />}
+        {jobId && jobStatus !== 'imported' && !shouldUseExternalToolLayout && <IntegratedChartsButton jobId={jobId} jobLabel={`Job ${jobId}`} />}
         <AnalysisWorkspace controller={analysis} model={renderedModel} onLegacyReset={handleLegacyAnalysisReset} onDownload={(id, format) => sidebarDownload.show(`${id}:${format}`)}>
           {hasCustomMultiSeriesAnalysis ? (
             <div className="mb-3 overflow-hidden rounded-[4px] border border-[var(--pfm-border-strong,#cbd5e1)] bg-[var(--pfm-surface,#fff)]">

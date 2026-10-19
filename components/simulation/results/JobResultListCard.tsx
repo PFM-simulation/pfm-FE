@@ -86,6 +86,7 @@ const JOB_STATUS_META: Record<JobStatus, { labelKey: string; Icon: React.Compone
   running:   { labelKey: 'simulation2.jobResults.statusRunning', Icon: Loader },
   completed: { labelKey: 'simulation2.jobResults.statusCompleted', Icon: CheckCircle2 },
   failed:    { labelKey: 'simulation2.jobResults.statusFailed', Icon: XCircle },
+  imported: { labelKey: 'simulation2.jobResults.statusImported', Icon: CheckCircle2 },
   cancelled: { labelKey: 'simulation2.jobResults.statusCancelled', Icon: StopCircle },
 };
 

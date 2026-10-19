@@ -129,6 +129,7 @@ const JOB_STATUS_META: Record<
   submitted: { label: 'submitted', className: 'text-[var(--pfm-status-warning,#a15c07)]', Icon: Clock },
   pending: { label: 'pending', className: 'text-[var(--pfm-status-warning,#a15c07)]', Icon: Clock },
   running: { label: 'running', className: 'text-[var(--pfm-status-info,#1170bd)]', Icon: Loader },
+  imported: { label: 'imported', className: 'text-[var(--pfm-status-info,#1170bd)]', Icon: CheckCircle2 },
   completed: { label: 'done', className: 'text-[var(--pfm-status-success,#166a4f)]', Icon: CheckCircle2 },
   failed: { label: 'failed', className: 'text-[var(--pfm-status-danger,#b23b47)]', Icon: XCircle },
   cancelled: { label: 'cancelled', className: 'text-[var(--pfm-text-muted,#64748b)]', Icon: XCircle },
@@ -1777,7 +1778,7 @@ function SimulationTreeJob({
       >
         <StatusIcon className={`h-3.5 w-3.5 shrink-0 ${job.status === 'running' ? 'animate-spin text-primary motion-reduce:animate-none' : meta.className}`} />
         <span className="min-w-0 flex-1 truncate">{job.title}</span>
-        <StatusBadge label={meta.label} className={meta.className} />
+        <StatusBadge label={job.status === 'imported' ? t('simulation2.jobResults.statusImported') : meta.label} className={meta.className} />
       </button>
       {onRenameJob && (
         <Button
