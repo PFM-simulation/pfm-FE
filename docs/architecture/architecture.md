@@ -6,8 +6,8 @@ PFM Tools의 Lab 메뉴는 `Navigation`·`MobileNavigation`에서 인증 여부�
 
 피드백 게시판은 `useFeedbackBoard`가 PFM API의 전체 form과 각 form의 글 조회를 조정해 한 목록으로 만든다.
 `FeedbackBoardPage`는 PC·모바일에 공통 이슈 목록과 Open/Closed 전환을 표현한다. 폴더 관계는
-서버 DTO에 남지만 FE 화면에서 다루지 않는다. 이슈의 `open`·`closed` 상태는 API 서버가 저장하고,
-FE는 서버 상태에 따라 목록을 나눈다. FE에는 폴더나 이슈 상태 persistence entity가 없다.
+서버 DTO에 남지만 FE 화면에서 다루지 않는다. 이슈의 `open`·`closed`·`emergency_error` 상태는 API 서버가 저장하고,
+FE는 서버 상태에 따라 목록을 나누며 긴급 상태를 Open 최상단에 둔다. FE에는 폴더나 이슈 상태 persistence entity가 없다.
 
 결과 화면의 채팅 원본 연결과 시간 단위 처리는 [결과 필드 채팅 연결](result-field-chat.md)을 따른다.
 

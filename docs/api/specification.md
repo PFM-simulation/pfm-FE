@@ -21,7 +21,7 @@ FE 소유 HTTP route는 추가하지 않는다. `lib/api/labMeetings.ts`가 `lib
 FE 소유의 통합 이슈 HTTP endpoint는 없다. `lib/api/feedbackForms.ts`가 same-origin
 `/api/v1/{path}` proxy와 `lib/apiClient.ts`로 접근 가능한 form 전체 페이지를 수집하고,
 각 form의 row 전체 페이지를 조회한다. `feedbackIssueService.ts`는 응답의 원래 form ID를
-유지하면서 글을 작성 시각 역순으로 정렬한다. 화면은 이를 20개씩 한 목록에 표시하며
+유지하면서 `emergency_error`를 먼저, 그 안에서는 작성 시각 역순으로 정렬한다. 화면은 이를 20개씩 한 목록에 표시하며
 조성별 게시판 선택란과 폴더 요청은 사용하지 않는다. 일부 form/row 수집이 실패하면
 부분 목록을 정상 데이터로 표시하지 않는다. 상세 계약은 [피드백 연동 명세](feedback-forms.md)를 따른다.
 
@@ -31,14 +31,15 @@ FE 소유의 통합 이슈 HTTP endpoint는 없다. `lib/api/feedbackForms.ts`�
 `formId`를 사용한다. `FeedbackForm.folderId`는 서버 응답의 필수 string으로 남고
 `lib/api/feedbackFolders.ts`의 기존 폴더 adapter도 유지한다.
 
-서버 `FeedbackFormRow.status`는 필수 `"open" | "closed"`이며 새 글과 기존 상태 미기록 글은
-`open`이다. FE는 이 값으로 두 목록과 개수를 계산한다. 게시판에 접근 가능한 `admin|kmu_cmsl` 사용자는 작성자와 관계없이
+서버 `FeedbackFormRow.status`는 필수 `"open" | "closed" | "emergency_error"`이며 새 글과 기존 상태 미기록 글은
+`open`이다. `emergency_error`는 긴급 오류이며 Open 목록과 개수에 포함하고 최상단에 붉게 강조한다. FE는 이 값으로 두 목록과 개수를 계산한다. 게시판에 접근 가능한 `admin|kmu_cmsl` 사용자는 작성자와 관계없이
 `PATCH /api/v1/feedback-forms/{formId}/rows/{rowId}/status`에
-`{"status":"closed"}` 또는 `{"status":"open"}`을 보내 이슈를 종료·재개한다.
+`{"status":"closed"}`, `{"status":"open"}` 또는 `{"status":"emergency_error"}`를 보낸다.
 `formId`, `rowId`는 필수 string UUID이고 요청 상태 외 query는 없다. 성공 `200`은 변경된
 `FeedbackFormRow` 전체를 반환하며 `status`와 `updatedAt`이 갱신된다. 인증 실패는 401,
 form 접근·작성 권한 없음은 403, 없는 form·삭제된 글은 404, 잘못된 상태는 422다.
 FE는 성공 후 전체 목록을 다시 조회하고 상태를 브라우저 저장소에 복제하지 않는다.
+새 글 `POST /api/v1/feedback-forms/{formId}/rows`의 요청은 필수 `values` (columnId → string, 최소 1개)만 허용한다. 응답 `201 FeedbackFormRow`의 `rowId`로 긴급 버튼이 선택된 글에만 상태 PATCH를 이어서 보낸다. POST와 PATCH는 각각 `lib/apiClient.ts`를 사용하는 기존 adapter를 통과한다. POST 성공 후 PATCH가 실패하면 글은 서버에 `open`으로 남으며 편집기는 생성된 ID를 보존하고 상태 PATCH만 재시도해 중복 글을 만들지 않는다. 기존 POST 오류는 400/401/403/404/422, 상태 PATCH 오류는 401/403/404/422와 transport 오류를 따른다.
 
 ## 시각화 청크 gzip 전송 (2026-09-30)
 

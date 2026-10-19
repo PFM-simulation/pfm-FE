@@ -1,6 +1,6 @@
 'use client';
 
-import { Paperclip, Save } from 'lucide-react';
+import { AlertTriangle, Paperclip, Save } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -37,10 +37,11 @@ export function FeedbackEditor({ form, target, onSaved, onClose }: { form: Feedb
     <DialogContent className="max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-2xl overflow-y-auto" onInteractOutside={event => event.preventDefault()} onEscapeKeyDown={event => { if (editor.pending) event.preventDefault(); }}>
       <DialogHeader><DialogTitle>{isPost ? (target.row ? '이슈 수정' : '새 이슈') : (target.comment ? '댓글 수정' : commentTitle)}</DialogTitle><DialogDescription>{form.name}{!isPost && (target.rowId ? ' · 이 게시글에 남기는 댓글입니다.' : ' · 게시판 전체에 공유하는 댓글입니다.')}</DialogDescription></DialogHeader>
       <form className="min-w-0 space-y-5" onSubmit={event => { event.preventDefault(); void editor.save(); }}>
-        <fieldset disabled={editor.pending} className="min-w-0 space-y-4">
+        <fieldset disabled={editor.pending || editor.isPostCreated} className="min-w-0 space-y-4">
           {isPost && title && content ? <>
             <div className="min-w-0 space-y-2"><Label htmlFor="board-post-title">제목 <span className="text-red-600">*</span></Label><Input id="board-post-title" required value={editor.values[title.columnId] ?? ''} onChange={event => editor.setValues(current => ({ ...current, [title.columnId]: event.target.value }))} /></div>
             <div className="min-w-0 space-y-2"><Label htmlFor="board-post-content">내용 <span className="text-red-600">*</span></Label><Textarea id="board-post-content" required className="min-h-40 text-sm" value={editor.values[content.columnId] ?? ''} onChange={event => editor.setValues(current => ({ ...current, [content.columnId]: event.target.value }))} /></div>
+            {!isEditing && <button type="button" aria-pressed={editor.isUrgent} onClick={() => editor.setIsUrgent(value => !value)} className={`inline-flex min-h-10 items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 ${editor.isUrgent ? 'border-red-600 bg-red-50 text-red-800' : 'border-slate-300 bg-white text-slate-700 hover:border-red-400 hover:text-red-700'}`}><AlertTriangle className="h-4 w-4" aria-hidden="true" />긴급</button>}
             {orderedBoardColumns(form).filter(column => column.columnId !== title.columnId && column.columnId !== content.columnId).map(column => <div key={column.columnId} className="min-w-0 space-y-2">
             <Label htmlFor={`field-${column.columnId}`} className="text-sm">{column.name}{column.isRequired && <span className="ml-1 text-red-600">*</span>}</Label>
             {column.description && <p className="text-xs text-slate-500">{column.description}</p>}
@@ -54,7 +55,7 @@ export function FeedbackEditor({ form, target, onSaved, onClose }: { form: Feedb
           </>}
         </fieldset>
         {!!editor.error && <ApiErrorNotice error={editor.error} compact />}
-        <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={editor.pending} onClick={() => void editor.close()}>취소</Button><Button type="submit" disabled={editor.pending || (isPost && (!title || !content))} className="gap-2 bg-blue-700 hover:bg-blue-800"><Save className="h-4 w-4" />{editor.pending ? '저장 중…' : isEditing ? '수정' : '등록'}</Button></div>
+        <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={editor.pending} onClick={() => void editor.close()}>{editor.isPostCreated ? '닫기' : '취소'}</Button><Button type="submit" disabled={editor.pending || (isPost && (!title || !content))} className="gap-2 bg-blue-700 hover:bg-blue-800"><Save className="h-4 w-4" />{editor.pending ? '저장 중…' : editor.isPostCreated ? '긴급 표시 재시도' : isEditing ? '수정' : '등록'}</Button></div>
       </form>
     </DialogContent>
   </Dialog>;

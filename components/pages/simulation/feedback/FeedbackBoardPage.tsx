@@ -2,10 +2,10 @@
 
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, CircleDot, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, CircleDot, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
-import { canUseFeedbackFeature, type FeedbackForm, type FeedbackFormRow } from '@/lib/api/feedbackForms';
+import { canUseFeedbackFeature, type FeedbackForm, type FeedbackFormRow, type FeedbackIssueStatus } from '@/lib/api/feedbackForms';
 import { FeedbackComments } from './FeedbackComments';
 import { FeedbackEditor } from './FeedbackEditor';
 import type { FeedbackEditorTarget } from './useFeedbackEditor';
@@ -18,7 +18,7 @@ function Action({ label, children, onClick, disabled, iconOnly = false }: { labe
   return <Button type="button" variant="outline" size="sm" aria-label={label} disabled={disabled} onClick={onClick} className="h-10 shrink-0 gap-2 px-3">{children}{!iconOnly && <span className="hidden sm:inline">{label}</span>}</Button>;
 }
 
-function IssueStatusAction({ status, onClick, disabled }: { status: 'open' | 'closed'; onClick: () => void; disabled: boolean }) {
+function IssueStatusAction({ status, onClick, disabled }: { status: FeedbackIssueStatus; onClick: () => void; disabled: boolean }) {
   return <Button type="button" variant="outline" size="sm" className="ml-auto min-h-10 shrink-0 gap-2" disabled={disabled} onClick={onClick}>
     {status === 'closed' ? <CircleDot className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
     {status === 'closed' ? '이슈 다시 열기' : '이슈 해결'}
@@ -98,12 +98,37 @@ function FeedbackBoardContent({ user, embedded }: { user: FeedbackBoardUser; emb
         {model.issues.isError || model.issues.isRefetchError ? <div className="p-4"><ApiErrorNotice error={model.issues.error} /></div>
           : visibleIssue && form && visibleRow ? <article className="space-y-5 p-3 md:p-6">
             <div className="flex justify-between gap-2"><Action label="목록으로" onClick={closeIssue}><ArrowLeft className="h-4 w-4" /></Action>{(visibleRow.authorUserId === user.userId || user.role === 'admin') && <div className="flex gap-2">{visibleRow.authorUserId === user.userId && <Action label="이슈 수정" disabled={model.pending} onClick={() => void openPostEditor({ kind: 'post', row: visibleRow }, form.formId)}><Pencil className="h-4 w-4" /></Action>}<Action label="이슈 삭제" disabled={model.pending} onClick={() => { if (window.confirm('이슈를 삭제할까요?')) void model.deletePost(form.formId, visibleRow.rowId, closeIssue); }}><Trash2 className="h-4 w-4" /></Action></div>}</div>
-            <div className="border-b pb-4"><div className="flex flex-wrap items-start justify-between gap-3"><div className="flex min-w-0 flex-1 items-start gap-2">{visibleRow.status === 'closed' ? <CheckCircle2 className="mt-1 h-5 w-5 shrink-0 text-violet-600" /> : <CircleDot className="mt-1 h-5 w-5 shrink-0 text-emerald-600" />}<h3 className="min-w-0 break-words text-lg font-semibold">{boardPostTitle(form, visibleRow)}</h3></div><IssueStatusAction status={visibleRow.status} disabled={model.pending} onClick={() => void model.setStatus(form.formId, visibleRow.rowId, visibleRow.status === 'closed' ? 'open' : 'closed', closeIssue)} /></div><p className="mt-2 text-xs text-slate-500 [overflow-wrap:anywhere]">{feedbackAuthorName(visibleRow)} · {date(visibleRow.createdAt)}</p></div><PostBody form={form} row={visibleRow} />
+            <div className={`border-b pb-4 ${visibleRow.status === 'emergency_error' ? 'rounded-lg border border-red-300 bg-red-50 p-3 md:p-4' : ''}`}>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex w-full min-w-0 items-start gap-2 sm:w-auto sm:flex-1">
+                  {visibleRow.status === 'closed' ? <CheckCircle2 className="mt-1 h-5 w-5 shrink-0 text-violet-600" /> : visibleRow.status === 'emergency_error' ? <AlertTriangle className="mt-1 h-5 w-5 shrink-0 text-red-700" /> : <CircleDot className="mt-1 h-5 w-5 shrink-0 text-emerald-600" />}
+                  <h3 className={`min-w-0 flex-1 break-words text-lg font-semibold ${visibleRow.status === 'emergency_error' ? 'text-red-900' : ''}`}>{boardPostTitle(form, visibleRow)}</h3>
+                  {visibleRow.status === 'emergency_error' && <span className="shrink-0 rounded bg-red-700 px-2 py-1 text-xs font-semibold text-white">긴급</span>}
+                </div>
+                <div className="flex w-full justify-end sm:w-auto"><IssueStatusAction status={visibleRow.status} disabled={model.pending} onClick={() => void model.setStatus(form.formId, visibleRow.rowId, visibleRow.status === 'closed' ? 'open' : 'closed', closeIssue)} /></div>
+              </div>
+              <p className="mt-2 text-xs text-slate-500 [overflow-wrap:anywhere]">{feedbackAuthorName(visibleRow)} · {date(visibleRow.createdAt)}</p>
+            </div>
+            <PostBody form={form} row={visibleRow} />
             <FeedbackComments user={user} form={form} rowId={visibleRow.rowId} />
           </article> : model.issues.isPending ? <p role="status" className="p-6 text-sm">이슈를 불러오는 중…</p> : <>
             <ul className="divide-y divide-slate-200">{model.visibleIssues.map(issue => {
               const fields = boardPostFields(issue.form);
-              return <li key={issue.row.rowId} data-feedback-issue-row className="flex gap-3 px-3 py-4 hover:bg-slate-50 md:px-4">{issueTab === 'closed' ? <CheckCircle2 className="mt-1 h-5 w-5 shrink-0 text-violet-600" aria-hidden="true" /> : <CircleDot className="mt-1 h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" />}<div className="min-w-0 flex-1"><div className="flex flex-wrap items-start justify-between gap-2"><button type="button" className="min-w-0 max-w-full flex-1 break-words text-left text-sm font-semibold text-slate-900 hover:text-blue-700 hover:underline focus-visible:ring-2 md:text-base" onClick={() => openIssue(issue.row.rowId)}>{boardPostTitle(issue.form, issue.row)}</button><IssueStatusAction status={issue.row.status} disabled={model.pending} onClick={() => void model.setStatus(issue.form.formId, issue.row.rowId, issue.row.status === 'closed' ? 'open' : 'closed')} /></div>{fields.content && issue.row.values[fields.content.columnId] && <p className="mt-1 line-clamp-2 whitespace-pre-wrap break-words text-sm text-slate-600">{issue.row.values[fields.content.columnId]}</p>}<p className="mt-2 text-xs text-slate-500 [overflow-wrap:anywhere]">{feedbackAuthorName(issue.row)} · {date(issue.row.createdAt)}</p></div></li>;
+              const isUrgent = issue.row.status === 'emergency_error';
+              return <li key={issue.row.rowId} data-feedback-issue-row className={`flex gap-3 px-3 py-4 md:px-4 ${isUrgent ? 'border-l-4 border-red-600 bg-red-50 hover:bg-red-100' : 'hover:bg-slate-50'}`}>
+                {issue.row.status === 'closed' ? <CheckCircle2 className="mt-1 h-5 w-5 shrink-0 text-violet-600" aria-hidden="true" /> : isUrgent ? <AlertTriangle className="mt-1 h-5 w-5 shrink-0 text-red-700" aria-hidden="true" /> : <CircleDot className="mt-1 h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" />}
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="flex w-full min-w-0 items-start gap-2 sm:w-auto sm:flex-1">
+                      <button type="button" className={`min-w-0 flex-1 break-words text-left text-sm font-semibold hover:underline focus-visible:ring-2 md:text-base ${isUrgent ? 'text-red-900 hover:text-red-700' : 'text-slate-900 hover:text-blue-700'}`} onClick={() => openIssue(issue.row.rowId)}>{boardPostTitle(issue.form, issue.row)}</button>
+                      {isUrgent && <span className="shrink-0 rounded bg-red-700 px-2 py-1 text-xs font-semibold text-white">긴급</span>}
+                    </div>
+                    <div className="flex w-full justify-end sm:w-auto"><IssueStatusAction status={issue.row.status} disabled={model.pending} onClick={() => void model.setStatus(issue.form.formId, issue.row.rowId, issue.row.status === 'closed' ? 'open' : 'closed')} /></div>
+                  </div>
+                  {fields.content && issue.row.values[fields.content.columnId] && <p className="mt-1 line-clamp-2 whitespace-pre-wrap break-words text-sm text-slate-600">{issue.row.values[fields.content.columnId]}</p>}
+                  <p className="mt-2 text-xs text-slate-500 [overflow-wrap:anywhere]">{feedbackAuthorName(issue.row)} · {date(issue.row.createdAt)}</p>
+                </div>
+              </li>;
             })}</ul>
             {!model.visibleIssues.length && <div className="px-4 py-14 text-center"><p className="font-medium">{issueTab === 'closed' ? '종료된 이슈가 없습니다.' : '열린 이슈가 없습니다.'}</p></div>}
             <Pagination page={model.postPage} total={model.total} onChange={model.setPostPage} disabled={model.issues.isFetching} />

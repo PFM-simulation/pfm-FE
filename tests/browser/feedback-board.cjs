@@ -178,6 +178,27 @@ const tailwindcss = require('tailwindcss');
       await page.getByRole('button', { name: createdTitle }).waitFor();
       assert.equal(createdIssue.status, 'open');
 
+       await page.getByRole('button', { name: '새 이슈', exact: true }).click();
+       const urgentDialog = page.getByRole('dialog', { name: '새 이슈', exact: true });
+       await urgentDialog.getByLabel('제목', { exact: false }).fill('긴급 시뮬레이션 오류');
+       await urgentDialog.getByLabel('내용', { exact: false }).fill('즉시 확인이 필요한 오류');
+       await urgentDialog.getByRole('button', { name: '긴급', exact: true }).click();
+       assert.equal(await urgentDialog.getByRole('button', { name: '긴급', exact: true }).getAttribute('aria-pressed'), 'true');
+       await urgentDialog.getByRole('button', { name: '등록', exact: true }).click();
+       await urgentDialog.waitFor({ state: 'hidden' });
+       const urgentIssue = rows.find(row => row.values[commonBoard.columns.find(column => column.name === '제목').columnId] === '긴급 시뮬레이션 오류');
+       assert.equal(urgentIssue.status, 'emergency_error', 'new urgent issue receives the status PATCH');
+       const firstRow = page.locator('[data-feedback-issue-row]').first();
+       await firstRow.getByRole('button', { name: '긴급 시뮬레이션 오류' }).waitFor();
+       assert.equal(await firstRow.evaluate(element => getComputedStyle(element).backgroundColor), 'rgb(254, 242, 242)', 'urgent row is highlighted on every viewport');
+       assert.equal(await firstRow.getByText('긴급', { exact: true }).count(), 1);
+       await page.screenshot({ path: join(artifacts, `${width}-urgent-issues.png`), fullPage: true });
+       await firstRow.getByRole('button', { name: '긴급 시뮬레이션 오류' }).click();
+       await page.getByRole('heading', { name: '긴급 시뮬레이션 오류' }).waitFor();
+       assert.equal(await page.getByText('긴급', { exact: true }).count(), 1, 'urgent detail keeps its label');
+       await page.screenshot({ path: join(artifacts, `${width}-urgent-detail.png`), fullPage: true });
+       await page.getByRole('button', { name: '목록으로', exact: true }).click();
+
       const count = requests.length;
       await page.goto(`${base}?role=user`);
       await page.getByRole('heading', { name: '연구자 전용 게시판' }).waitFor();

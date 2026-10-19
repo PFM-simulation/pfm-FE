@@ -102,6 +102,55 @@ describe('research feedback board', () => {
     expect(saved).toHaveBeenCalledOnce();
   });
 
+  it('creates a selected emergency issue before applying its status through the status endpoint', async () => {
+    const saved = vi.fn();
+    const row = { rowId: 'new-row', formId: form.formId, authorUserId: 'owner', authorUserName: '홍길동', values: {}, status: 'open' as const, createdAt: stamp, updatedAt: stamp };
+    vi.mocked(apiRequest).mockResolvedValueOnce(form).mockResolvedValueOnce(row).mockResolvedValueOnce({ ...row, status: 'emergency_error' });
+    const { result } = renderHook(() => useFeedbackEditor(form, { kind: 'post' }, saved, vi.fn()));
+    act(() => { result.current.setValues({ title: '긴급 오류', content: '재현 내용', description: '설명', files: '[]' }); result.current.setIsUrgent(true); });
+    await act(async () => { await result.current.save(); });
+
+    expect(apiRequest).toHaveBeenNthCalledWith(2, '/api/v1/feedback-forms/board/rows', {
+      method: 'POST', body: JSON.stringify({ values: { title: '긴급 오류', content: '재현 내용', description: '설명', files: '[]' } }),
+    });
+    expect(apiRequest).toHaveBeenNthCalledWith(3, '/api/v1/feedback-forms/board/rows/new-row/status', {
+      method: 'PATCH', body: JSON.stringify({ status: 'emergency_error' }),
+    });
+    expect(saved).toHaveBeenCalledOnce();
+  });
+
+  it('retries a failed emergency status update without creating the post again', async () => {
+    const row = { rowId: 'new-row', formId: form.formId, authorUserId: 'owner', authorUserName: '홍길동', values: {}, status: 'open' as const, createdAt: stamp, updatedAt: stamp };
+    vi.mocked(apiRequest).mockResolvedValueOnce(form).mockResolvedValueOnce(row).mockRejectedValueOnce(new Error('status unavailable')).mockResolvedValueOnce({ ...row, status: 'emergency_error' });
+    const saved = vi.fn();
+    const { result } = renderHook(() => useFeedbackEditor(form, { kind: 'post' }, saved, vi.fn()));
+    act(() => { result.current.setValues({ title: '긴급 오류', content: '재현 내용', description: '설명', files: '[]' }); result.current.setIsUrgent(true); });
+    await act(async () => { await result.current.save(); });
+    expect(result.current.error).toBeInstanceOf(Error);
+    expect(result.current.isPostCreated).toBe(true);
+    expect(saved).not.toHaveBeenCalled();
+
+    await act(async () => { await result.current.save(); });
+    expect(apiRequest).toHaveBeenCalledTimes(4);
+    expect(vi.mocked(apiRequest).mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(1);
+    expect(saved).toHaveBeenCalledOnce();
+  });
+
+  it('refreshes the created open issue when the editor closes after an emergency status failure', async () => {
+    const row = { rowId: 'new-row', formId: form.formId, authorUserId: 'owner', authorUserName: '홍길동', values: {}, status: 'open' as const, createdAt: stamp, updatedAt: stamp };
+    vi.mocked(apiRequest).mockResolvedValueOnce(form).mockResolvedValueOnce(row).mockRejectedValueOnce(new Error('status unavailable'));
+    const saved = vi.fn();
+    const closed = vi.fn();
+    const { result } = renderHook(() => useFeedbackEditor(form, { kind: 'post' }, saved, closed));
+    act(() => { result.current.setValues({ title: '긴급 오류', content: '재현 내용', description: '설명', files: '[]' }); result.current.setIsUrgent(true); });
+    await act(async () => { await result.current.save(); });
+    await act(async () => { await result.current.close(); });
+
+    expect(saved).toHaveBeenCalledOnce();
+    expect(closed).not.toHaveBeenCalled();
+    expect(vi.mocked(apiRequest).mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(1);
+  });
+
   it('does not silently lose an edited draft when the board schema changed', async () => {
     vi.mocked(apiRequest).mockResolvedValue({ ...form, columns: [] });
     const saved = vi.fn();

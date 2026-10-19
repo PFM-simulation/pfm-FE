@@ -23,7 +23,7 @@
 
 연구자/관리자는 Workbench의 피드백 action이나 기존 route에서 안내 modal 없이 이슈 화면에
 진입한다. PC·모바일 모두 접근 가능한 form과 row의 전체 페이지를 읽어 한 이슈 목록을 연다.
-Open/Closed 버튼은 서버 row의 `status`에 따라 목록을 전환한다. 관리자·연구자의 종료·재개 동작은
+Open/Closed 버튼은 서버 row의 `status`에 따라 목록을 전환한다. `emergency_error`는 Open에 속하며 모든 일반 글보다 먼저 붉게 표시한다. 새 글에서 긴급 버튼을 선택하면 POST 성공 후 생성된 row의 상태를 PATCH하고, PATCH가 실패하면 같은 글의 상태만 다시 시도한다. 관리자·연구자의 종료·재개 동작은
 `PATCH /feedback-forms/{formId}/rows/{rowId}/status`에 저장하고 목록을 다시 조회한다. 새 이슈 동작에서 공통 `연구 피드백` form이
 없으면 기존 `POST /feedback-forms`로 만든다. 기존 글의 수정·삭제·댓글·첨부에는 원래
 form ID와 서버 권한을 사용한다. 폴더·게시판 관리 UI와 자동 Job 종료 안내는 제거한다. [상세 계약](../api/feedback-forms.md).

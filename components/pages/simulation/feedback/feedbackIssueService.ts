@@ -18,7 +18,8 @@ export async function listUnifiedFeedbackIssues(forms: FeedbackForm[]): Promise<
     })));
   }
   return groups.flat().sort((left, right) =>
-    Date.parse(right.row.createdAt) - Date.parse(left.row.createdAt)
+    Number(right.row.status === 'emergency_error') - Number(left.row.status === 'emergency_error')
+    || Date.parse(right.row.createdAt) - Date.parse(left.row.createdAt)
     || left.form.formId.localeCompare(right.form.formId)
     || left.row.rowId.localeCompare(right.row.rowId));
 }

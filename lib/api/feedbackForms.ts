@@ -5,6 +5,7 @@ import { encodePathSegment, withQuery } from './http';
 export type FeedbackRole = 'admin' | 'kmu_cmsl';
 export type FeedbackColumnDataType = 'text' | 'number' | 'boolean' | 'datetime' | 'json' | 'file';
 export type FeedbackAllowedRole = 'USER' | 'ADMIN' | 'KMU_CMSL';
+export type FeedbackIssueStatus = 'open' | 'closed' | 'emergency_error';
 
 export interface FeedbackFormColumn {
   columnId: string;
@@ -37,7 +38,7 @@ export interface FeedbackFormRow {
   /** Server-owned display name snapshot, not an ownership identifier. */
   authorUserName: string;
   values: Record<string, string>;
-  status: 'open' | 'closed';
+  status: FeedbackIssueStatus;
   createdAt: string;
   updatedAt: string;
 }
@@ -494,7 +495,7 @@ export function updateFeedbackFormRow(
 export function updateFeedbackFormRowStatus(
   formId: string,
   rowId: string,
-  status: 'open' | 'closed',
+  status: FeedbackIssueStatus,
 ): Promise<FeedbackFormRow> {
   return apiRequest<FeedbackFormRow>(
     `/api/v1/feedback-forms/${encodePathSegment(formId)}/rows/${encodePathSegment(rowId)}/status`,

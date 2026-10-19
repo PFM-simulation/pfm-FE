@@ -2,11 +2,11 @@
 
 ## 통합 피드백 이슈 목록 (2026-10-12)
 
-조성별 게시판 선택란을 제거하고 접근 가능한 모든 form의 글을 작성 시각 역순으로 한 목록에 표시한다.
+조성별 게시판 선택란을 제거하고 접근 가능한 모든 form의 글을 긴급 상태 우선, 그 안에서는 작성 시각 역순으로 한 목록에 표시한다.
 기존 form과 글의 ID, 댓글, 첨부파일, 접근 권한은 그대로 유지한다. 상세·수정·삭제·댓글·첨부 요청은
 각 글의 원래 form ID를 사용한다. 새 이슈 작성 시 공통 form `연구 피드백`이 없으면 명시적인
 새 이슈 동작에서 생성한다. 조회만으로 form을 생성하지 않는다. 기존 form별 글을 모두 읽지 못하면
-부분 목록을 성공 화면으로 표시하지 않는다. 서버 row의 `status`를 기준으로 Open과 Closed 목록을 나눈다.
+부분 목록을 성공 화면으로 표시하지 않는다. 서버 row의 `status`를 기준으로 Open과 Closed 목록을 나눈다. `emergency_error`는 Open에 포함하고 통합 목록의 맨 위에 둔다.
 
 ## 이슈 중심 탐색 (2026-10-12)
 
@@ -59,7 +59,7 @@ Frontend 통합 이슈 화면은 `kmu_cmsl|admin`으로 제한한다. 일반 `us
 
 1. 계정 역할을 검사하고 허용 게시판의 전체 페이지를 수집한다. 모든 form의 Open 이슈를 한 목록에 표시한다. 게시글은 통합 목록에서 페이지를 가진다. 공통 form과 필드 생성은 명시적 새 이슈 action에서만 수행한다.
 2. 통합 화면은 게시판 관리 UI를 표시하지 않는다. 기존 form의 추가 입력 항목은 유지한다. 첫 이슈 작성·수정에서 제목·내용과 파일 항목이 없으면 선택적 첨부파일 컬럼을 준비한다. `text|number|boolean|datetime|json|file`을 지원하며 일반 타입은 표시용 metadata이므로 원문 문자열을 강제 숫자·날짜로 변환하지 않는다. 제목·내용과 다른 필수 필드, file 배열은 저장 전에 검증한다.
-3. 게시글 요청은 `{values: {columnId: string}}`만 보낸다. Job은 필수도 top-level 속성도 아니다. 기존 Job ID의 일반 text column 이관은 backend가 담당한다. 실험 dashboard의 과거 annotation도 이관된 `jobId`/`jobId (legacy n)` 컬럼 값에서만 읽는다.
+3. 게시글 요청은 `{values: {columnId: string}}`만 보낸다. 새 글의 긴급 버튼을 누른 경우 생성된 `rowId`에 `emergency_error` 상태 PATCH를 이어 보낸다. PATCH 실패 시 생성된 글은 `open`으로 남으며 편집기의 재시도는 POST를 반복하지 않는다. Job은 필수도 top-level 속성도 아니다. 기존 Job ID의 일반 text column 이관은 backend가 담당한다. 실험 dashboard의 과거 annotation도 이관된 `jobId`/`jobId (legacy n)` 컬럼 값에서만 읽는다.
 4. 사진·파일을 form의 multipart endpoint에 업로드하고 반환된 UUID를 file cell에는 JSON 배열 문자열, 댓글에는 `attachmentIds` 배열로 연결한다. 파일당 1바이트~50MiB, 항목당 최대 10개다. 미연결 새 업로드 취소/제거는 DELETE하며, 실패 시 modal을 유지하고 오류를 표시한다. 예상하지 못한 unmount의 정리는 best effort이고 실패한 자동 정리는 서버에서 별도 관리해야 한다.
 5. 연결된 PNG/JPEG/GIF/WebP는 인증된 binary adapter로 읽어 browser object URL로 표시한다. SVG/HTML/PDF 등은 inline 실행하지 않고 파일 다운로드만 제공한다. URL은 unmount·첨부 전환·인증 변경 시 해제하고 늦은 응답은 버린다. 원문·Blob을 localStorage에 저장하거나 로그에 출력하지 않는다.
 6. 게시글 수정과 댓글 수정·삭제는 작성자에게만 표시한다. 게시글 삭제는 작성자 또는 관리자에게 표시한다. 상태 변경은 게시판에 접근 가능한 관리자·연구자 모두에게 표시한다. 관리자도 다른 작성자의 게시글·댓글을 수정하지 못한다. 서버가 권한과 게시판 접근을 다시 검증한다.
