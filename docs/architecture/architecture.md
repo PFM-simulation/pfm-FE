@@ -345,3 +345,8 @@ PC·모바일 공통 `useDirectVisualizationPreparation`이 확인된 field를 �
 ## 실험 간 비교 (2026-10-18)
 
 실험 간 비교는 UI → 선택/요청 hook → 전용 adapter → dev API → 원본 계산 Agent 흐름이다. 수치 계산과 권한은 서버에서 검증한다. [상세 명세](experiment-comparison.md).
+
+
+## 작업 상태 저장·복원
+
+계정 작업 상태는 서버 API에 저장한다. UI → feature hook → workbenchState adapter → apiClient → API. auth epoch 변경 시 비동기 응답을 폐기하며 browser localStorage에 과학 보고서를 저장하지 않는다. 자세한 범위는 docs/workspace-restoration.md.

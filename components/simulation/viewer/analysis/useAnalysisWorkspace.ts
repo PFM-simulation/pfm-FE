@@ -56,6 +56,12 @@ export function useAnalysisWorkspace(model: VtkRectilinearPointCloud | null, own
     setInstances(current => current.map(instance => instance.id === id ? { ...instance, config: { ...analysisToolRegistry[instance.type].createDefaultConfig(modelRef.current, instance.field), outputName: `derived_${instance.id.replace(/\W/g, '_')}` } } : instance));
     clearHistory(id);
   }, [clearHistory]);
+  /** Restore inputs only. Outcomes/history are recomputed from the newly authorized model. */
+  const restore = useCallback((saved: AnalysisInstance[]) => {
+    setInstances(saved);
+    serialRef.current = Math.max(0, ...saved.map(instance => Number(instance.id.match(/^analysis-(\d+)$/)?.[1] ?? 0)));
+    setFocusedId(null); setResponse(null); historyRef.current.clear();
+  }, []);
   useEffect(() => { setInstances(defaultInstances(modelRef.current)); setFocusedId(null); setResponse(null); historyRef.current.clear(); }, [owner]);
   useEffect(() => {
     if (focusedId && !instances.some(instance => instance.id === focusedId)) {
@@ -116,6 +122,6 @@ export function useAnalysisWorkspace(model: VtkRectilinearPointCloud | null, own
   const pick = useCallback((coordinate: [number, number, number]) => {
     setInstances(current => current.map(instance => instance.id === focusedId && instance.type === 'probe' ? { ...instance, config: { ...instance.config, coordinate } } : instance));
   }, [focusedId]);
-  return { instances, focused, focusedId, focus: setFocusedId, recent, add, update, updateDisplay, remove, reset, outcomes, pick };
+  return { instances, focused, focusedId, focus: setFocusedId, recent, add, update, updateDisplay, remove, reset, restore, outcomes, pick };
 }
 export type AnalysisWorkspaceController = ReturnType<typeof useAnalysisWorkspace>;

@@ -663,3 +663,8 @@ PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CS
 ## 실험 간 비교 (2026-10-18)
 
 비교 목록·선택·보고서는 창 수명 동안 메모리에만 존재한다. 선택/인증 변경·취소·닫기는 이전 요청을 취소하고 늦은 응답을 폐기한다. 기존 뷰어와 파라미터 상태를 변경하지 않는다. [상세 명세](experiment-comparison.md).
+
+
+## 작업 상태 저장·복원
+
+서버 저장 상태: empty/current/stale/unavailable. UI pending restore는 현재 세션·실험의 기존 복원이 끝난 뒤 한 번 적용한다. current 보고서도 선택 변경 시 숨긴다. revision conflict는 명시 재조회하며 자동 덮어쓰기하지 않는다.

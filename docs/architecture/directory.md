@@ -471,3 +471,8 @@ PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CS
 ## 실험 간 비교 (2026-10-18)
 
 components/simulation/comparison의 dialog·선택 card·보고서·세 hook과 lib/api/resultComparison.ts가 실험 간 비교를 담당한다. [상세 명세](experiment-comparison.md).
+
+
+## 작업 상태 저장·복원
+
+`components/simulation/workbench/state/{ViewerWorkspaceContext.tsx,useViewerWorkspace.ts,viewerWorkspaceRestoration.ts}`는 결과 화면 persistence와 source 검증을 담당한다. `components/simulation/comparison/{SavedComparisonPanel,ComparisonPanel}.tsx`는 재검증 저장 상태와 선택 UI를 분리한다. 공개 adapter는 `lib/api/workbenchState.ts`다.

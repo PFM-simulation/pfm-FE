@@ -1317,3 +1317,14 @@ report는 snake_case Agent 원본 계약을 유지한다. schema_version=pfm.exp
 필드 및 시점 목록은 `offset`/`limit` query와 `{items,offset,limit,nextOffset}` 응답을 사용한다. 필드 items는 문자열이고 시점 items는 `{timestep,sizeBytes}`다. 다음 페이지는 nextOffset으로만 이동한다. Result/Job 선택은 기존 Simulation 목록 및 `GET /simulations/{id}/results?sync=false`를 사용한다.
 
 오류: 401/403 권한 변경, 404 원본 없음, 409 원본·연결 변경, 413 원본 예산 초과, 422 같은 Job/잘못된 선택, 429/503 일시 가용성, 502 외부 연결·증거 불일치. 실제 서버 메시지를 표시하고 재선택/재요청을 허용한다. 오류나 부분 완료를 성공 통계로 만들지 않는다. 자세한 조건은 [비교 기능 명세](../architecture/experiment-comparison.md)를 따른다.
+
+
+## 작업 상태 저장 API
+
+`lib/api/workbenchState.ts`의 명시 DTO와 API 2.9.0 계약을 사용한다. 네 경로 인증 필수, path/query 없음, Cache-Control private,no-store. actor는 API 인증에서 결정한다.
+
+GET viewer 응답: schemaVersion "pfm.viewer_workspace.v1", revision(integer, 미저장 0), updatedAt(UTC ISO string|null), status(empty/current/stale/unavailable), selection(ViewerWorkspaceSelection|null), message(string|null). PUT viewer body: expectedRevision(integer >=0), selection 필수. selection은 sessionId/simulationId/jobId UUID, frame(기존 ComparisonFrame에 expectedContentVersion 필수 SHA256 및 expectedPhysicalTime 명시 number|null), tools(SavedAnalysisTool[], 최대17), indexRegion(integer[6]|null). frame resultId/fieldName/outputTimestep/arrayAssociation/component는 원본 렌더에서 온다. tools는 기존 AnalysisInstance의 source 대신 sourceInstanceId(string|null)를 쓰며 결과/배열 없이 config와 표시 상태만 보낸다. config min/max/position 유한 number, bins 1–512, axis 0/1/2, isoValues/expression ≤2000 string, outputName ≤200 string, coordinate number[3]|null, component magnitude/x/y/z, metric mean/min/max, regionId 비음수 integer. 종류 enum은 analysisTypes.ts의 17종과 동일하다. ID/종류 중복과 입력 참조 순환은 거절한다. current에만 viewer selection 제공.
+
+GET comparison 응답: schemaVersion "pfm.comparison_workspace.v1", revision/updatedAt/status/message는 viewer와 동일, selection(ResultComparisonRequest|null), result(ResultComparison|null), beforeSimulationId/afterSimulationId(string|null). PUT comparison body: expectedRevision, selection 필수. selection은 기존 before/after frame, timePolicy(selected_frames/same_physical_time), region(whole_domain/roi bounds) 계약. 서버가 원본을 한 번 계산한 result만 저장한다. 클라이언트 보고서는 입력하지 않는다. GET 재검증 성공에만 result를 반환한다. stale/upstream unavailable에도 권한이 유효하면 선택을 제공할 수 있으나 권한 실패에는 선택·실험 ID·결과 모두 null.
+
+200 정상/미저장/재검증 상태. 401/403 인증·권한, 404 삭제/미존재, 409 WORKSPACE_REVISION_CONFLICT(다른 창 저장), WORKSPACE_RESOURCE_MISMATCH(세션/실험/Job 연결 오류), OUTPUT_SNAPSHOT_CHANGED/OUTPUT_TIME_CHANGED(원본 변경), 422 입력 검증/WORKSPACE_TOO_LARGE/동일 Job, 502 기존 결과 계산 upstream 오류, 503 WORKSPACE_STORAGE_UNAVAILABLE/RESULT_COMPARISON_UNAVAILABLE. 오류 시 기존 저장은 유지한다. viewer HTTP timeout 60초(기본 진입 5초), comparison GET 60초, PUT 240초, 모두 AbortSignal 지원. 자동 재시도/계산/실험 실행은 없다.

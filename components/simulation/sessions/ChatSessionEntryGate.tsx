@@ -13,6 +13,7 @@ import {
   listChatSessions,
 } from '@/lib/api/chatSessions';
 import { normalizeApiError } from '@/lib/api/errors';
+import { getViewerWorkspace } from '@/lib/api/workbenchState';
 import { logout } from '@/lib/auth';
 import { markNewEmptyChatSession } from '@/lib/newEmptyChatSessionMarker';
 
@@ -49,7 +50,13 @@ export function ChatSessionEntryGate() {
         void request.then(clearRequest, clearRequest);
       }
 
-      const response = await request;
+      const [response, saved] = await Promise.all([request, getViewerWorkspace(undefined, 5_000).catch(() => null)]);
+      if (isCancelled()) return;
+      if (saved?.status === 'current' && saved.selection) {
+        setEntryState('redirecting');
+        replace(`/simulation2?session=${encodeURIComponent(saved.selection.sessionId)}`);
+        return;
+      }
       if (isCancelled()) return;
       const latestSession = response.items[0];
 

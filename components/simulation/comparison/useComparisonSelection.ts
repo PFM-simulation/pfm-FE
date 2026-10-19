@@ -5,11 +5,11 @@ import { listSimulationResults } from '@/lib/api/results';
 import { discoverComparisonFields, discoverComparisonTimesteps, type ComparisonFrame } from '@/lib/api/resultComparison';
 import { useComparisonCatalog } from './useComparisonCatalog';
 
-export interface ComparisonSeed { simulationId: string; resultId: string; fieldName?: string | null; outputTimestep?: number | null }
+export interface ComparisonSeed { simulationId: string; resultId: string; fieldName?: string | null; outputTimestep?: number | null; arrayAssociation?: 'point' | 'cell'; component?: ComparisonFrame['component'] }
 
 /** Owns one independent execution selector; changing a parent clears dependent choices. */
 export function useComparisonSelection(seed?: ComparisonSeed) {
-  const [selection, setSelection] = useState({ simulationId: seed?.simulationId ?? '', resultId: seed?.resultId ?? '', field: seed?.fieldName ?? '', timestep: seed?.outputTimestep ?? null as number | null, association: 'point' as 'point' | 'cell', component: 'scalar' as ComparisonFrame['component'] });
+  const [selection, setSelection] = useState({ simulationId: seed?.simulationId ?? '', resultId: seed?.resultId ?? '', field: seed?.fieldName ?? '', timestep: seed?.outputTimestep ?? null as number | null, association: seed?.arrayAssociation ?? 'point' as 'point' | 'cell', component: seed?.component ?? 'scalar' as ComparisonFrame['component'] });
   const resultsLoader = useCallback(async (_offset: number, signal: AbortSignal) => {
     const response = await listSimulationResults(selection.simulationId, { sync: false, signal, timeoutMs: 30_000 });
     return { ...response, offset: 0, limit: response.items.length, nextOffset: null };
