@@ -244,3 +244,9 @@
 POST `/api/v1/result-comparisons` — 두 실행의 원본 통계·저장 입력 비교.
 GET `/api/v1/results/{result_id}/output-fields` — 비교 선택을 위한 부분 필드 목록.
 GET `/api/v1/results/{result_id}/fields/{field_name}/timestep-labels` — 실제 저장 출력 번호 부분 목록.
+
+
+- `GET /api/v1/workbench-states/viewer` — 인증. 결과 화면 저장 상태 및 현재 원본 확인.
+- `PUT /api/v1/workbench-states/viewer` — 인증. 렌더 완료된 화면·분석 설정 저장.
+- `GET /api/v1/workbench-states/comparison` — 인증. 재검증된 비교 선택·보고서 조회.
+- `PUT /api/v1/workbench-states/comparison` — 인증. 한 번의 원본 계산 및 서버 보고서 저장.

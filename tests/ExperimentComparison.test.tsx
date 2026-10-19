@@ -8,9 +8,11 @@ import { ExperimentComparisonDialog } from '@/components/simulation/comparison/E
 import { compareExperimentResults, discoverComparisonFields, discoverComparisonTimesteps, type ResultComparison, type ResultComparisonRequest } from '@/lib/api/resultComparison';
 import { listSimulationResults } from '@/lib/api/results';
 import { listSimulations } from '@/lib/api/simulations';
+import { getComparisonWorkspace } from '@/lib/api/workbenchState';
 import { notifyAuthSessionChanged } from '@/lib/authSessionEvents';
 import reports from './fixtures/experiment-comparison.json';
 
+vi.mock('@/lib/api/workbenchState', () => ({ getComparisonWorkspace: vi.fn(), saveComparisonWorkspace: vi.fn() }));
 vi.mock('@/lib/api/resultComparison', () => ({ compareExperimentResults: vi.fn(), discoverComparisonFields: vi.fn(), discoverComparisonTimesteps: vi.fn() }));
 vi.mock('@/lib/api/results', () => ({ listSimulationResults: vi.fn() }));
 vi.mock('@/lib/api/simulations', () => ({ listSimulations: vi.fn() }));
@@ -22,6 +24,7 @@ const execution = { resultId: 'a', jobId: 'job-a', simulationId: 's', title: '�
 const result = (report = reports.unknown_units_and_time): ResultComparison => ({ schemaVersion: 'pfm.result_comparison.v1', readOnly: true, before: execution, after: { ...execution, jobId: 'job-b' }, inputDifferences: [], report: report as unknown as ResultComparison['report'] });
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done; }); return { promise, resolve }; }
 beforeEach(() => {
+  vi.mocked(getComparisonWorkspace).mockResolvedValue({ schemaVersion: 'pfm.comparison_workspace.v1', revision: 0, updatedAt: null, status: 'empty', selection: null, result: null, beforeSimulationId: null, afterSimulationId: null, message: null });
   vi.mocked(listSimulations).mockResolvedValue({ items: [], page: 1, size: 50, total: 0 });
   vi.mocked(listSimulationResults).mockResolvedValue({ items: [] });
   vi.mocked(discoverComparisonFields).mockResolvedValue(page(['SI']));
@@ -110,7 +113,7 @@ it('opens from the viewer and closes private state on authentication replacement
   render(<ExperimentComparisonDialog />);
   fireEvent.click(screen.getByRole('button', { name: '실험 비교' }));
   await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy());
-  expect((screen.getByRole('button', { name: '원본 비교' }) as HTMLButtonElement).disabled).toBe(true);
+  expect((await screen.findByRole('button', { name: '원본 비교' }) as HTMLButtonElement).disabled).toBe(true);
   act(() => notifyAuthSessionChanged());
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });
@@ -130,4 +133,14 @@ it('requires distinct executions before enabling comparison', async () => {
   fireEvent.change(screen.getByLabelText('실험 B 출력 번호'), { target: { value: '0' } });
   expect((screen.getByRole('button', { name: '원본 비교' }) as HTMLButtonElement).disabled).toBe(true);
   expect(compareExperimentResults).not.toHaveBeenCalled();
+});
+
+it('does not revive old evidence when selections change away and back', async () => {
+  vi.mocked(compareExperimentResults).mockResolvedValue(result());
+  const hook = renderHook(({ body }) => useExperimentComparison(body), { initialProps: { body: request } });
+  await act(async () => { await hook.result.current.run(); });
+  expect(hook.result.current.result).not.toBeNull();
+  hook.rerender({ body: { ...request, after: { ...frame, resultId: 'another' } } });
+  hook.rerender({ body: request });
+  expect(hook.result.current.result).toBeNull();
 });

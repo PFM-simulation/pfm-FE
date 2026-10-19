@@ -1,5 +1,8 @@
 'use client';
 
+import { useViewerWorkspaceContext } from '../workbench/state/ViewerWorkspaceContext';
+import { matchesSavedViewerFrame, restoreAnalysisTools } from '../workbench/state/viewerWorkspaceRestoration';
+
 import { refreshVisualization } from './visualizationRefresh';
 
 import { createScalarBarAutoLayout, type VtkScalarBarLayoutHelper } from './vtkScalarBarLayout';
@@ -2734,6 +2737,11 @@ export function VtkResultViewer({
   fillContainer = false,
 }: VtkResultViewerProps) {
   const { language, t } = useOptionalLanguage();
+  const savedWorkspace = useViewerWorkspaceContext();
+  const restoredWorkspace = savedWorkspace?.restored;
+  const restorationApplied = useRef<string | null>(null);
+  const restorationTimeApplied = useRef<string | null>(null);
+  const [workspaceWarning, setWorkspaceWarning] = useState<string | null>(null);
   const formControlIdPrefix = useId();
   const scalarBarDescriptionId = `${formControlIdPrefix}-scalar-bar-description`;
   const scalarBarInteractionDescriptionId = `${formControlIdPrefix}-scalar-bar-interaction-description`;
@@ -2982,7 +2990,8 @@ export function VtkResultViewer({
   const cache = useVtkTimestepCache({
     resultId,
     fieldName: cacheFieldName,
-    initialTimestep,
+    initialTimestep: restoredWorkspace?.selection.frame.resultId === resultId && restoredWorkspace.selection.frame.fieldName === fieldName
+      ? restoredWorkspace.selection.frame.outputTimestep : initialTimestep,
     metadataFieldName: electricPotentialMetadataField,
     enabled: cacheFieldName !== null && electricPotentialMetadataField !== null,
     cacheStrategy,
@@ -2999,6 +3008,13 @@ export function VtkResultViewer({
     currentOnly: isMobilePresentation !== false,
     catalogReady: cache.catalogReady,
   });
+  useEffect(() => {
+    if (!restoredWorkspace || restorationTimeApplied.current === restoredWorkspace.key) return;
+    const frame = restoredWorkspace.selection.frame;
+    if (frame.resultId !== resultId || frame.fieldName !== fieldName || !timesteps.includes(frame.outputTimestep)) return;
+    restorationTimeApplied.current = restoredWorkspace.key;
+    setCurrentTimestep(frame.outputTimestep);
+  }, [restoredWorkspace, resultId, fieldName, timesteps, setCurrentTimestep]);
   const latestRenderedTime = physicalTimeCatalog.values.find(entry => entry.timestep === renderedTimestep)?.value;
   const displayedPhysicalTime: VtkPhysicalTimeMetadata | null = latestRenderedTime
     ? latestRenderedTime.physicalTime === null ? null : { value: latestRenderedTime.physicalTime,
@@ -3754,6 +3770,27 @@ export function VtkResultViewer({
     if (!gridIndexBounds) return;
     setRoiDraft(rangeToDraft(gridIndexBounds));
   }, [gridIndexBounds]);
+
+  const completedWorkspaceFrame = renderedModel && renderedTimestep === cache.currentTimestep
+    ? captureResultRenderedFrame(resultId, fieldName, cache.currentContent, renderedModel) : null;
+  const restoreAnalysis = analysis.restore;
+  useEffect(() => {
+    if (!restoredWorkspace || restorationApplied.current === restoredWorkspace.key || !completedWorkspaceFrame) return;
+    const saved = restoredWorkspace.selection;
+    if (saved.frame.resultId !== resultId || saved.frame.fieldName !== fieldName
+      || saved.frame.outputTimestep !== renderedTimestep) return;
+    restorationApplied.current = restoredWorkspace.key;
+    if (!matchesSavedViewerFrame(completedWorkspaceFrame, saved)) {
+      setWorkspaceWarning('표시된 원본이 저장 시점과 달라 분석 설정을 적용하지 않았습니다. 현재 화면을 확인하고 다시 저장해 주세요.');
+      return;
+    }
+    setWorkspaceWarning(null);
+    restoreAnalysis(restoreAnalysisTools(saved));
+    if (saved.indexRegion) {
+      const [iMin, iMax, jMin, jMax, kMin, kMax] = saved.indexRegion;
+      setRoiDraft(rangeToDraft({ iMin, iMax, jMin, jMax, kMin, kMax }));
+    }
+  }, [restoredWorkspace, completedWorkspaceFrame, resultId, fieldName, renderedTimestep, restoreAnalysis]);
 
   useEffect(() => {
     const range = activeScalarArray?.range;
@@ -5001,6 +5038,12 @@ export function VtkResultViewer({
               className="flex w-full min-w-0 flex-nowrap items-center gap-2 overflow-x-auto max-md:gap-1.5"
             >
               {toolbarStartContent}
+              {savedWorkspace && <Button variant="outline" size="sm" className="shrink-0" disabled={!savedWorkspace.ready || savedWorkspace.saving || !jobId || !completedWorkspaceFrame}
+                onClick={() => { if (jobId && completedWorkspaceFrame) void savedWorkspace.save(jobId, completedWorkspaceFrame, analysis.instances,
+                  roiRange ? [roiRange.iMin, roiRange.iMax, roiRange.jMin, roiRange.jMax, roiRange.kMin, roiRange.kMax] : null); }}>
+                {savedWorkspace.saving ? '저장 중…' : '작업 저장'}
+              </Button>}
+              {workspaceWarning && <span role="status" className="max-w-64 shrink-0 whitespace-normal text-xs">{workspaceWarning}</span>}
 
             {!shouldUseExternalToolLayout && (
               <CustomFieldSelector

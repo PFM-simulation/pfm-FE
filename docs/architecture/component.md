@@ -571,3 +571,8 @@ PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CS
 ## 실험 간 비교 (2026-10-18)
 
 ExperimentComparisonDialog는 ResultWorkspace의 선택 pane toolbar에 연결된다. ComparisonSelectionCard는 한쪽 선택, ExperimentComparisonReport는 원본별 통계/제한/입력 차이만 표현한다. [상세 명세](experiment-comparison.md).
+
+
+## 작업 상태 저장·복원
+
+ViewerWorkspaceContext는 현재 한 viewer의 save/restore 계약만 제공한다. AnalysisWorkspace.restore는 도구 입력만 받으며 측정 결과와 방문 이력을 초기화한다. ComparisonPanel과 SavedComparisonPanel은 선택과 서버 persistence 책임을 분리한다.
