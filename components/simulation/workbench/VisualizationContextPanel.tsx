@@ -26,6 +26,7 @@ interface VisualizationContextPanelProps {
     'layout' | 'secondaryAction' | 'showLabel'
   >;
   resultId: string | null;
+  isImported?: boolean;
   resultSummaryContent: ReactNode;
   runProgress: ReactNode;
   downloadContent?: ReactNode;
@@ -42,6 +43,7 @@ interface VisualizationContextPanelProps {
 export function VisualizationContextPanel({
   resultSelectorProps,
   resultId,
+  isImported = false,
   resultSummaryContent,
   runProgress,
   downloadContent,
@@ -73,7 +75,9 @@ export function VisualizationContextPanel({
       </ContextInformationDisclosure>
 
       <div className="min-h-0 flex-1 overflow-auto">
-        {runProgress}
+        {isImported ? <ContextPanelSection title={t('simulation2.jobResults.statusImported')} persistenceKey={WORKBENCH_DISCLOSURE_KEYS.importedResult}>
+          <p className="text-xs leading-5" data-imported-result-notice>{t('simulation2.vtkUpload.importedNotice')}</p>
+        </ContextPanelSection> : runProgress}
         {!isMobilePresentation && (
           <ContextPanelSection
             key={WORKBENCH_DISCLOSURE_KEYS.visualizationResult}
@@ -88,7 +92,7 @@ export function VisualizationContextPanel({
           </ContextPanelSection>
         )}
 
-        <JobInputPreview jobId={resultSelectorProps.selectedJobId} />
+        {!isImported && <JobInputPreview jobId={resultSelectorProps.selectedJobId} />}
 
         <ContextPanelSection
           key={WORKBENCH_DISCLOSURE_KEYS.visualizationTools}
@@ -97,9 +101,9 @@ export function VisualizationContextPanel({
         >
           <VisualizationDownloadAvailabilityProvider enabled={isMobilePresentation}>
           <div className="space-y-6">
-            {downloadContent}
+            {!isImported && downloadContent}
             {/* CSV belongs to the Job: keep its request/Worker alive when the VTK Result or pane changes. */}
-            {graphJobId && <IntegratedChartsButton key={graphJobId} jobId={graphJobId} jobLabel={graphJobLabel ?? graphJobId} />}
+            {!isImported && graphJobId && <IntegratedChartsButton key={graphJobId} jobId={graphJobId} jobLabel={graphJobLabel ?? graphJobId} />}
             <div className="space-y-2">
               <h4 className="text-xs font-semibold text-[var(--pfm-text,#0f172a)]">
                 {t('simulation2.context.fieldSelection')}
@@ -131,7 +135,7 @@ export function VisualizationContextPanel({
               )}
             </div>
 
-            <div className="space-y-2 border-t border-[var(--pfm-border-strong,#cbd5e1)] pt-5">
+            {!isImported && <div className="space-y-2 border-t border-[var(--pfm-border-strong,#cbd5e1)] pt-5">
               <h4 className="text-xs font-semibold text-[var(--pfm-text,#0f172a)]">
                 {t('simulation2.electricPotential.title')}
               </h4>
@@ -143,7 +147,7 @@ export function VisualizationContextPanel({
                 isElectricPotentialActive={isElectricPotentialActive}
                 onConversionStateChange={onElectricPotentialConversionStateChange}
               />
-            </div>
+            </div>}
           </div>
           </VisualizationDownloadAvailabilityProvider>
         </ContextPanelSection>

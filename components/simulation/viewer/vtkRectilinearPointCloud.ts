@@ -386,9 +386,39 @@ function parseCoordinates(piece: Element): [number[], number[], number[]] {
   ];
 }
 
-function parsePieceDocument(doc: Document): ParsedPiece | null {
+/** A field name must identify one array association before any geometry is displayed. */
+function requestedAssociation(piece: Element, fieldName: string): 'point' | 'cell' {
+  const matches = (['PointData', 'CellData'] as const).flatMap(section =>
+    Array.from(piece.querySelectorAll(`${section} > DataArray`))
+      .filter(array => array.getAttribute('Name') === fieldName)
+      .map(() => section === 'PointData' ? 'point' as const : 'cell' as const));
+  if (matches.length !== 1) {
+    throw new Error(matches.length
+      ? '선택한 필드가 중복되었습니다. PointData·CellData에서 구분되는 필드 이름을 사용하세요.'
+      : '선택한 필드가 모든 VTR 조각에 포함되어 있는지 확인하세요.');
+  }
+  return matches[0];
+}
+
+/** This surface renderer has no ghost topology filter; fail before showing hidden/duplicate values. */
+function requireVisibleGhosts(piece: Element, pointTuples: number, cellTuples: number): void {
+  for (const [section, tuples] of [['PointData', pointTuples], ['CellData', cellTuples]] as const) {
+    const arrays = Array.from(piece.querySelectorAll(`${section} > DataArray`))
+      .filter(array => array.getAttribute('Name') === 'vtkGhostType');
+    if (arrays.length > 1) throw new Error('중복 없는 vtkGhostType 배열을 선택하세요.');
+    for (const array of arrays) {
+      const parsed = parseDataArrayNumbers(array);
+      if (array.getAttribute('type') !== 'UInt8' || Number(array.getAttribute('NumberOfComponents') ?? 1) !== 1
+        || parsed.values.length !== tuples || parsed.values.some(value => value !== 0)) {
+        throw new Error('이 뷰어에서는 모든 vtkGhostType 값이 0인 원본을 사용하세요. ghost 격자는 별도 표시 처리가 필요합니다.');
+      }
+    }
+  }
+}
+
+function parsePieceDocument(doc: Document, fieldName: string): ParsedPiece {
   const piece = doc.querySelector('RectilinearGrid > Piece');
-  if (!piece) return null;
+  if (!piece) throw new Error('각 VTR 원본에 렌더링할 격자 조각이 필요합니다.');
 
   const extent = parseExtent(piece.getAttribute('Extent'));
   const sizes = extentSize(extent);
@@ -403,29 +433,21 @@ function parsePieceDocument(doc: Document): ParsedPiece | null {
   ];
   const pointTupleCount = nx * ny * nz;
   const cellTupleCount = Math.max(1, nx - 1) * Math.max(1, ny - 1) * Math.max(1, nz - 1);
-  const pointScalarArrays = findScalarArrays(piece, 'PointData', pointTupleCount);
-
-  if (pointScalarArrays.length > 0) {
-    return {
-      x,
-      y,
-      z,
-      gridOffset,
-      scalarArrays: pointScalarArrays,
-      dataMode: 'point',
-      sourcePointCount: pointTupleCount,
-    };
+  requireVisibleGhosts(piece, pointTupleCount, cellTupleCount);
+  const dataMode = requestedAssociation(piece, fieldName);
+  const sourcePointCount = dataMode === 'point' ? pointTupleCount : cellTupleCount;
+  const scalarArrays = findScalarArrays(piece, dataMode === 'point' ? 'PointData' : 'CellData', sourcePointCount);
+  if (!scalarArrays.some(array => array.name === fieldName)) {
+    throw new Error('선택한 필드의 배열 값과 격자 개수를 확인하세요.');
   }
-
-  const cellScalarArrays = findScalarArrays(piece, 'CellData', cellTupleCount);
   return {
     x,
     y,
     z,
     gridOffset,
-    scalarArrays: cellScalarArrays,
-    dataMode: 'cell',
-    sourcePointCount: cellTupleCount,
+    scalarArrays,
+    dataMode,
+    sourcePointCount,
   };
 }
 
@@ -622,16 +644,17 @@ export function buildRectilinearPointCloud(
 ): VtkRectilinearPointCloud {
   const rootDocument = getRootDocument(response, (response.piece_files ?? []).length === 0);
   const pieceDocuments = getPieceDocuments(response, rootDocument);
-  const physicalTime = getBackendPhysicalTimeMetadata(response)
-    ?? findPhysicalTimeMetadata(
-      [rootDocument, ...pieceDocuments].filter((doc): doc is Document => doc !== null),
-    );
-  const pieces = pieceDocuments
-    .map(parsePieceDocument)
-    .filter((piece): piece is ParsedPiece => piece !== null);
+  // Explicit API null includes conflicting or unverified time metadata; XML cannot override it.
+  const physicalTime = response.physical_time === undefined
+    ? findPhysicalTimeMetadata([rootDocument, ...pieceDocuments].filter((doc): doc is Document => doc !== null))
+    : getBackendPhysicalTimeMetadata(response);
+  const pieces = pieceDocuments.map(doc => parsePieceDocument(doc, response.field));
 
   if (pieces.length === 0) {
     throw new Error('렌더링 가능한 VTR piece가 없습니다.');
+  }
+  if (pieces.some(piece => piece.dataMode !== pieces[0].dataMode)) {
+    throw new Error('선택한 필드의 PointData·CellData 위치가 모든 VTR 조각에서 같아야 합니다.');
   }
 
   const sourcePointCount = pieces.reduce((sum, piece) => sum + piece.sourcePointCount, 0);
@@ -645,13 +668,10 @@ export function buildRectilinearPointCloud(
     new Map<number, number>(),
     new Map<number, number>(),
   ] as const;
-  let firstScalarName: string | null = null;
   let bounds: [number, number, number, number, number, number] | null = null;
-  let dataMode: 'point' | 'cell' = pieces[0].dataMode;
+  const dataMode: 'point' | 'cell' = pieces[0].dataMode;
 
   pieces.forEach(piece => {
-    firstScalarName = firstScalarName ?? piece.scalarArrays[0]?.name ?? null;
-    dataMode = piece.dataMode;
     let scalarIndex = 0;
 
     [piece.x, piece.y, piece.z].forEach((coordinates, axis) => {
@@ -776,10 +796,8 @@ export function buildRectilinearPointCloud(
       values: Float32Array.from(values),
       range: scalarRanges.get(name) ?? null,
     }));
-  const preferredScalar = scalarArrays.find(array => array.name === response.field)
-    ?? scalarArrays.find(array => array.name === firstScalarName)
-    ?? scalarArrays[0]
-    ?? null;
+  const preferredScalar = scalarArrays.find(array => array.name === response.field);
+  if (!preferredScalar) throw new Error('선택한 필드가 모든 표시 격자에 대응해야 합니다.');
   const surfaceCells = createSurfaceCellsFromGridIndices(gridIndices);
   const coordinateAxes = coordinateByGridIndex.map(axis => (
     Array.from(axis.entries())

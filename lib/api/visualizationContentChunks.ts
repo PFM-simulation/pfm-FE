@@ -151,7 +151,9 @@ export function normalizeVisualizationContentManifest(
   });
 
   const filesByOffset = [...files].sort((left, right) => left.offsetBytes - right.offsetBytes);
-  const rootFiles = files.filter(file => file.fileRole === 'pvtr');
+  const parallelRoots = files.filter(file => file.fileRole === 'pvtr');
+  // A standalone immutable VTR keeps its original role and bytes. Multiple unrooted pieces remain ambiguous.
+  const rootFiles = parallelRoots.length ? parallelRoots : (files.length === 1 ? files : []);
   let expectedOffset = 0;
 
   filesByOffset.forEach(file => {
@@ -349,13 +351,13 @@ function decodeVisualizationFiles<TManifest extends VisualizationContentManifest
       file.offsetBytes + file.sizeBytes,
     )),
   }));
-  const rootFile = files.find(file => file.fileRole === 'pvtr');
+  const rootFile = files.find(file => file.fileRole === 'pvtr') ?? (files.length === 1 ? files[0] : undefined);
   if (!rootFile) throw contractError();
 
   return {
     manifest,
     rootFile,
-    pieceFiles: files.filter(file => file.fileRole === 'vtr_piece'),
+    pieceFiles: files.filter(file => file !== rootFile && file.fileRole === 'vtr_piece'),
   };
 }
 

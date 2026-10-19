@@ -5,19 +5,21 @@ import { ChevronLeft, ChevronRight, FileUp, FolderOpen, Pause, Play, Upload } fr
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { LocalVtkScene } from '@/components/simulation/viewer/LocalVtkScene';
 import { localVtkFieldKey } from '@/components/simulation/viewer/localVtkSeries';
+import { useResultImport, type ImportedResultNavigation } from './useResultImport';
 import { useLocalVtkUpload } from './useLocalVtkUpload';
 import styles from './LocalVtkUploadView.module.css';
 
-interface LocalVtkUploadViewProps { active: boolean; }
+interface LocalVtkUploadViewProps { active: boolean; sessionId?: string | null; onImported?: (result: ImportedResultNavigation) => void; }
 
 /** Desktop and touch-friendly controls; file/frame lifecycle belongs to the feature hook. */
-export function LocalVtkUploadView({ active }: LocalVtkUploadViewProps) {
+export function LocalVtkUploadView({ active, sessionId, onImported }: LocalVtkUploadViewProps) {
   const { t } = useOptionalLanguage();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
   const state = useLocalVtkUpload(active);
   const [isDragging, setIsDragging] = useState(false);
   const { geometry, series, frameIndex, fields, fieldKey, selectedField, component, isLoading, error, selectFiles } = state;
+  const persistence = useResultImport({ series, sessionId, onImported });
   const frame = series.frames[frameIndex];
   useEffect(() => { folderInputRef.current?.setAttribute('webkitdirectory', ''); }, []);
   const chooseFiles = (event: ChangeEvent<HTMLInputElement>) => {
@@ -36,10 +38,10 @@ export function LocalVtkUploadView({ active }: LocalVtkUploadViewProps) {
           <span title={frame?.name}>{frame?.name || t('simulation2.vtkUpload.description')}</span>
         </div>
         <div className={styles.actions}>
-          <button type="button" onClick={() => fileInputRef.current?.click()}><FileUp size={16} />{t('simulation2.vtkUpload.selectFiles')}</button>
-          <button type="button" onClick={() => folderInputRef.current?.click()}><FolderOpen size={16} />{t('simulation2.vtkUpload.selectFolder')}</button>
+          <button type="button" disabled={persistence.saving} onClick={() => fileInputRef.current?.click()}><FileUp size={16} />{t('simulation2.vtkUpload.selectFiles')}</button>
+          <button type="button" disabled={persistence.saving} onClick={() => folderInputRef.current?.click()}><FolderOpen size={16} />{t('simulation2.vtkUpload.selectFolder')}</button>
         </div>
-        <input ref={fileInputRef} type="file" accept=".vtk,.pvtk" multiple hidden onChange={chooseFiles} aria-label={t('simulation2.vtkUpload.selectFiles')} />
+        <input ref={fileInputRef} type="file" accept=".vtk,.pvtk,.vtr,.pvtr" multiple hidden onChange={chooseFiles} aria-label={t('simulation2.vtkUpload.selectFiles')} />
         <input ref={folderInputRef} type="file" multiple hidden onChange={chooseFiles} aria-label={t('simulation2.vtkUpload.selectFolder')} />
       </header>
       {frame && <div className={styles.controls}>
@@ -64,6 +66,13 @@ export function LocalVtkUploadView({ active }: LocalVtkUploadViewProps) {
           {t('simulation2.vtkUpload.range')}: {range.map(value => Number(value.toPrecision(6))).join(' – ')}
         </output>}
       </div>}
+      {frame && <div className={styles.controls}>
+        <button type="button" disabled={!persistence.supported || persistence.saving || isLoading} onClick={() => void persistence.save()}>
+          {t(persistence.saving ? 'simulation2.vtkUpload.saving' : persistence.saved ? 'simulation2.vtkUpload.openSaved' : 'simulation2.vtkUpload.saveAnalyze')}
+        </button>
+        <span>{t(persistence.supported ? 'simulation2.vtkUpload.saveHint' : 'simulation2.vtkUpload.xmlSaveHint')}</span>
+      </div>}
+      {persistence.error && <p className={styles.error} role="alert">{persistence.error}</p>}
       {state.omittedFields && <p className={styles.status}>{t('simulation2.vtkUpload.omittedFields')}</p>}
       {series.frames.length > 1 && <nav className={styles.timeline} aria-label={t('simulation2.vtkUpload.timeline')}>
         <button type="button" disabled={isLoading || frameIndex === 0} onClick={() => { void state.selectFrame(frameIndex - 1); }} aria-label={t('simulation2.vtkUpload.previous')}><ChevronLeft size={18} /></button>

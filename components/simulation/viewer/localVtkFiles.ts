@@ -1,4 +1,4 @@
-/** Browser-only file contract; no uploaded bytes leave this workbench tab. */
+/** Browser preview contract. Original files leave the tab only through explicit result persistence. */
 export interface LocalVtkGeometry {
   name: string;
   points: Float64Array;
@@ -10,12 +10,15 @@ export interface LocalVtkGeometry {
   fields: LocalVtkField[];
   cellSourceIds: Uint32Array;
   physicalTime: number | null;
+  /** Exact structured indices from XML; used only to verify parallel piece identity. */
+  gridExtent?: number[];
 }
 
 export interface LocalVtkField {
   name: string;
   association: 'point' | 'cell';
   components: number;
+  numericType?: string;
   values: Float64Array;
 }
 
@@ -396,7 +399,7 @@ export function parseLegacyVtkText(name: string, text: string): LocalVtkGeometry
   };
 }
 
-function normalizePath(path: string): string {
+export function normalizeLocalVtkPath(path: string): string {
   if (/^(\/|\\|[A-Za-z][A-Za-z0-9+.-]*:)/.test(path)) throw new Error('조각 경로는 선택한 폴더 안의 상대 경로여야 합니다.');
   const parts: string[] = [];
   for (const segment of path.replace(/\\/g, '/').split('/')) {
@@ -407,6 +410,44 @@ function normalizePath(path: string): string {
     } else parts.push(segment);
   }
   return parts.join('/');
+}
+
+/** Resolves exact local paths for both legacy and XML parallel manifests. */
+export function resolveLocalVtkReferences(manifestName: string, references: string[], files: File[], extension: 'vtk' | 'vtr'): File[] {
+  const directory = normalizeLocalVtkPath(manifestName).replace(/[^/]*$/, '');
+  const resolved = references.map(reference => {
+    if (!reference || !reference.toLowerCase().endsWith('.' + extension) || /^(\/|\\|[A-Za-z][A-Za-z0-9+.-]*:)/.test(reference)) {
+      throw new Error(manifestName + ': 로컬 조각의 상대 경로를 확인하세요.');
+    }
+    const path = normalizeLocalVtkPath(directory + reference);
+    const exact = files.filter(file => normalizeLocalVtkPath(file.webkitRelativePath || file.name) === path);
+    if (exact.length === 1) return exact[0];
+    if (exact.length > 1) throw new Error(reference + ': 같은 경로의 조각이 중복되었습니다.');
+    const candidates = files.filter(file => !file.webkitRelativePath && file.name === path.split('/').pop());
+    if (candidates.length === 1) return candidates[0];
+    throw new Error(reference + ' 조각을 찾을 수 없습니다. 메타 파일과 모든 조각을 함께 선택하세요.');
+  });
+  if (new Set(resolved).size !== resolved.length) throw new Error(manifestName + ': 같은 조각을 중복 참조하고 있습니다.');
+  return resolved;
+}
+
+/** Reuses the existing surface/cell mapping while keeping XML coordinates and values in Float64. */
+export function createRectilinearVtkGeometry(name: string, axes: number[][], fields: LocalVtkField[], physicalTime: number | null): LocalVtkGeometry {
+  const dimensions = axes.map(axis => axis.length);
+  const count = dimensions.reduce((total, length) => total * length, 1);
+  if (axes.length !== 3 || dimensions.some(length => length < 1) || count > MAX_POINTS) throw new Error(name + ': 격자 크기를 확인하세요.');
+  const points = new Float64Array(count * 3);
+  let offset = 0;
+  for (const z of axes[2]) for (const y of axes[1]) for (const x of axes[0]) {
+    points[offset++] = x; points[offset++] = y; points[offset++] = z;
+  }
+  const polys: number[] = [], lines: number[] = [], verts: number[] = [];
+  const sources = { polys: [] as number[], lines: [] as number[], verts: [] as number[] };
+  addStructuredSurface(polys, lines, verts, dimensions, sources);
+  const first = fields.find(field => field.association === 'point' && field.name !== 'vtkGhostType');
+  return { name, points, polys: new Uint32Array(polys), lines: new Uint32Array(lines), verts: new Uint32Array(verts), fields,
+    cellSourceIds: new Uint32Array([...sources.verts, ...sources.lines, ...sources.polys]), physicalTime,
+    scalarName: first?.name ?? null, scalars: first ? Float64Array.from({ length: count }, (_, index) => first.values[index * first.components]) : null };
 }
 
 /** Resolves only selected local pieces, with strict case/path identity and no network reads. */
@@ -421,22 +462,7 @@ export function resolvePvtkPieces(manifest: string, manifestName: string, files:
   if (pieces.length === 0) throw new Error(manifestName + ': 참조된 VTK 조각이 없습니다.');
   const declaredCount = root.getAttribute('numberOfPieces');
   if (declaredCount !== null && readCount(declaredCount, 'PVTK 조각', 2048) !== pieces.length) throw new Error(manifestName + ': 조각 개수가 일치하지 않습니다.');
-  const normalizedManifest = normalizePath(manifestName);
-  const directory = normalizedManifest.replace(/[^/]*$/, '');
-  const resolved = pieces.map(piece => {
-    const reference = piece.getAttribute('fileName');
-    if (!reference || !/\.vtk$/i.test(reference) || /^(\/|\\|[A-Za-z][A-Za-z0-9+.-]*:)/.test(reference)) throw new Error(manifestName + ': 로컬 VTK 조각의 상대 경로를 확인하세요.');
-    const path = normalizePath(directory + reference);
-    const exact = files.filter(file => normalizePath(file.webkitRelativePath || file.name) === path);
-    if (exact.length === 1) return exact[0];
-    if (exact.length > 1) throw new Error(reference + ': 같은 경로의 조각이 중복되었습니다.');
-    const basename = path.split('/').pop();
-    const candidates = files.filter(file => !file.webkitRelativePath && file.name === basename);
-    if (candidates.length === 1) return candidates[0];
-    throw new Error(reference + ' 조각을 찾을 수 없습니다. PVTK와 모든 VTK 조각을 함께 선택하세요.');
-  });
-  if (new Set(resolved).size !== resolved.length) throw new Error(manifestName + ': 같은 VTK 조각을 중복 참조하고 있습니다.');
-  return resolved;
+  return resolveLocalVtkReferences(manifestName, pieces.map(piece => piece.getAttribute('fileName') || ''), files, 'vtk');
 }
 
 /** Decodes one frame sequentially and bounds allocation before reading file contents. */
@@ -444,23 +470,31 @@ export async function readLocalVtkFiles(files: File[]): Promise<LocalVtkGeometry
   if (files.length > 2048 || files.reduce((sum, file) => sum + file.size, 0) > 128 * 1024 * 1024) {
     throw new Error('한 프레임은 2048개 파일, 128 MiB 이하로 선택하세요.');
   }
-  const manifests = files.filter(file => /\.pvtk$/i.test(file.name));
+  const manifests = files.filter(file => /\.(pvtk|pvtr)$/i.test(file.name));
   if (manifests.length > 1) throw new Error('한 프레임에는 하나의 PVTK 파일을 지정하세요.');
   if (manifests.some(file => file.size > 1024 * 1024)) throw new Error('PVTK 메타 파일은 1 MiB 이하로 선택하세요.');
+  const xml = files.some(file => /\.p?vtr$/i.test(file.name)) ? await import('./localVtkXml') : null;
   const vtkFiles = manifests.length
-    ? resolvePvtkPieces(await manifests[0].text(), manifests[0].webkitRelativePath || manifests[0].name, files)
-    : files.filter(file => /\.vtk$/i.test(file.name));
+    ? (/\.pvtr$/i.test(manifests[0].name) ? xml!.resolvePvtrPieces : resolvePvtkPieces)(await manifests[0].text(), manifests[0].webkitRelativePath || manifests[0].name, files)
+    : files.filter(file => /\.(vtk|vtr)$/i.test(file.name));
   if (vtkFiles.length === 0) throw new Error('VTK 또는 PVTK 파일을 선택하세요.');
   const geometry: LocalVtkGeometry[] = [];
   let pointCount = 0;
   let fieldValueCount = 0;
   for (const file of vtkFiles) {
-    const next = parseLegacyVtkText(file.name, decodeLegacyVtk(await file.arrayBuffer()));
-    pointCount += next.points.length / 3;
-    fieldValueCount += next.fields.reduce((sum, field) => sum + field.values.length, 0);
-    if (fieldValueCount > 16_000_000) throw new Error('한 프레임의 필드 값은 1600만 개 이하로 선택하세요.');
-    if (pointCount > MAX_POINTS) throw new Error('한 프레임의 전체 점은 200만 개 이하로 선택하세요.');
-    geometry.push(next);
+    const parsed = /\.vtr$/i.test(file.name)
+      ? xml!.parseLocalVtr(file.webkitRelativePath || file.name, new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()))
+      : [parseLegacyVtkText(file.name, decodeLegacyVtk(await file.arrayBuffer()))];
+    for (const next of parsed) {
+      pointCount += next.points.length / 3;
+      fieldValueCount += next.fields.reduce((sum, field) => sum + field.values.length, 0);
+      if (fieldValueCount > 16_000_000) throw new Error('한 프레임의 필드 값은 1600만 개 이하로 선택하세요.');
+      if (pointCount > MAX_POINTS) throw new Error('한 프레임의 전체 점은 200만 개 이하로 선택하세요.');
+      geometry.push(next);
+    }
+  }
+  if (manifests[0] && /\.pvtr$/i.test(manifests[0].name)) {
+    xml!.validatePvtrGeometry(await manifests[0].text(), vtkFiles, geometry);
   }
   return geometry;
 }

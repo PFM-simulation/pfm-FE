@@ -38,6 +38,7 @@ const JOB_STATUS_LABEL_KEYS = {
   pending: 'simulation2.jobResults.statusPending',
   running: 'simulation2.jobResults.statusRunning',
   completed: 'simulation2.jobResults.statusCompleted',
+  imported: 'simulation2.jobResults.statusImported',
   failed: 'simulation2.jobResults.statusFailed',
   cancelled: 'simulation2.jobResults.statusCancelled',
 } satisfies Record<JobStatus, string>;

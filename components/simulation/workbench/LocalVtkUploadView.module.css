@@ -38,3 +38,8 @@
   .status span { white-space: normal; overflow-wrap: anywhere; }
   .empty { padding: 16px; }
 }
+
+.controls button { min-height: 44px; padding: 6px 12px; border: 1px solid var(--pfm-border, #d9e2ec); border-radius: 8px; color: var(--pfm-primary, #07539a); font-size: 12px; font-weight: 600; }
+.controls button:disabled, .actions button:disabled { opacity: .5; }
+.controls button:focus-visible { outline: 2px solid var(--pfm-focus-ring-color, #07539a); outline-offset: 2px; }
+.controls > span { align-self: center; font-size: 12px; overflow-wrap: anywhere; color: var(--pfm-text-muted, #5d6b7c); }

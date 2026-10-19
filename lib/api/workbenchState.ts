@@ -18,6 +18,17 @@ export interface SavedAnalysisTool {
     component: 'magnitude' | 'x' | 'y' | 'z'; metric: 'mean' | 'min' | 'max'; regionId: number;
   };
 }
+export interface ViewerCameraState {
+  position: [number, number, number];
+  focalPoint: [number, number, number];
+  viewUp: [number, number, number];
+  parallelProjection: boolean;
+  parallelScale: number;
+  viewAngle: number;
+  clippingRange?: [number, number] | null;
+  lock2dView?: boolean | null;
+  viewPlane?: 'xy' | 'xz' | 'yz' | null;
+}
 export interface ViewerWorkspaceSelection {
   sessionId: string;
   simulationId: string;
@@ -25,6 +36,29 @@ export interface ViewerWorkspaceSelection {
   frame: ComparisonFrame & { expectedContentVersion: string; expectedPhysicalTime: number | null };
   tools: SavedAnalysisTool[];
   indexRegion: [number, number, number, number, number, number] | null;
+  camera?: ViewerCameraState | null;
+}
+export interface ViewerSnapshotSummary {
+  snapshotId: string;
+  name: string;
+  revision: number;
+  updatedAt: string;
+}
+export interface ViewerSnapshot extends Omit<ViewerWorkspace, 'updatedAt'>, ViewerSnapshotSummary {}
+export function listViewerSnapshots(signal?: AbortSignal): Promise<{ items: ViewerSnapshotSummary[] }> {
+  return apiRequest('/api/v1/workbench-states/viewer/snapshots', { signal, timeoutMs: 60_000 });
+}
+export function getViewerSnapshot(snapshotId: string, signal?: AbortSignal): Promise<ViewerSnapshot> {
+  return apiRequest(`/api/v1/workbench-states/viewer/snapshots/${encodeURIComponent(snapshotId)}`, { signal, timeoutMs: 60_000 });
+}
+export function createViewerSnapshot(name: string, selection: ViewerWorkspaceSelection, signal?: AbortSignal): Promise<ViewerSnapshot> {
+  return apiRequest('/api/v1/workbench-states/viewer/snapshots', { method: 'POST', body: JSON.stringify({ name, selection }), signal, timeoutMs: 60_000 });
+}
+export function updateViewerSnapshot(snapshotId: string, expectedRevision: number, name: string, selection: ViewerWorkspaceSelection, signal?: AbortSignal): Promise<ViewerSnapshot> {
+  return apiRequest(`/api/v1/workbench-states/viewer/snapshots/${encodeURIComponent(snapshotId)}`, { method: 'PUT', body: JSON.stringify({ expectedRevision, name, selection }), signal, timeoutMs: 60_000 });
+}
+export function deleteViewerSnapshot(snapshotId: string, expectedRevision: number, signal?: AbortSignal): Promise<void> {
+  return apiRequest(`/api/v1/workbench-states/viewer/snapshots/${encodeURIComponent(snapshotId)}?expectedRevision=${expectedRevision}`, { method: 'DELETE', signal, timeoutMs: 60_000 });
 }
 export interface ViewerWorkspace {
   schemaVersion: 'pfm.viewer_workspace.v1';

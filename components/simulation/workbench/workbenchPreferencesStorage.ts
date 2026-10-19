@@ -9,6 +9,7 @@ export const WORKBENCH_DISCLOSURE_KEYS = {
   rightSidebar: 'layout.right-sidebar',
   jobLogPanel: 'panel.job-log',
   chatProgress: 'context.chat.progress',
+  importedResult: 'context.result.imported-info',
   inputPreview: 'context.chat.input-preview',
   resultList: 'context.results.result-list',
   visualizationResult: 'context.visualization.result',

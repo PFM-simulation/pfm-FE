@@ -16,23 +16,24 @@ export const MAX_LOCAL_VTK_FRAME_BYTES = 128 * 1024 * 1024;
 /** Catalogs files without inventing physical times or mixing parallel pieces with frames. */
 export async function createLocalVtkSeries(files: File[], combineFiles = false): Promise<LocalVtkSeries> {
   if (files.length > MAX_SELECTED_FILES) throw new Error('한 번에 2048개 이하의 파일을 선택하세요.');
-  const supported = files.filter(file => /\.(p?vtk)$/i.test(file.name));
+  const supported = files.filter(file => /\.(p?vtk|p?vtr)$/i.test(file.name));
   const paths = supported.map(file => file.webkitRelativePath || file.name);
   if (new Set(paths).size !== paths.length) throw new Error('같은 경로의 파일이 중복되었습니다. 폴더 선택으로 경로를 구분하세요.');
   const ordered = [...supported].sort((a, b) => (a.webkitRelativePath || a.name).localeCompare(b.webkitRelativePath || b.name, 'en', { numeric: true }));
-  const manifests = ordered.filter(file => /\.pvtk$/i.test(file.name));
+  const manifests = ordered.filter(file => /\.(pvtk|pvtr)$/i.test(file.name));
   const frames: LocalVtkFrame[] = [];
   for (const manifest of manifests) {
     if (manifest.size > 1024 * 1024) throw new Error('PVTK 메타 파일은 1 MiB 이하로 선택하세요.');
     const name = manifest.webkitRelativePath || manifest.name;
-    const pieces = resolvePvtkPieces(await manifest.text(), name, supported);
+    const resolve = /\.pvtr$/i.test(manifest.name) ? (await import('./localVtkXml')).resolvePvtrPieces : resolvePvtkPieces;
+    const pieces = resolve(await manifest.text(), name, supported);
     frames.push({ name, files: [manifest, ...pieces] });
   }
   if (manifests.length === 0) {
     if (combineFiles && ordered.length) frames.push({ name: ordered.map(file => file.name).join(', '), files: ordered });
     else for (const file of ordered) frames.push({ name: file.webkitRelativePath || file.name, files: [file] });
   }
-  if (!frames.length) throw new Error('VTK 또는 PVTK와 참조된 VTK 조각을 선택하세요.');
+  if (!frames.length) throw new Error('VTK/PVTK 또는 VTR/PVTR와 참조된 조각을 선택하세요.');
   for (const frame of frames) {
     if (frame.files.reduce((total, file) => total + file.size, 0) > MAX_LOCAL_VTK_FRAME_BYTES) {
       throw new Error(frame.name + ': 한 프레임은 128 MiB 이하로 선택하세요.');
@@ -44,8 +45,8 @@ export async function createLocalVtkSeries(files: File[], combineFiles = false):
 /** Only the selected frame is decoded, so a series does not allocate every timestep at once. */
 export async function readLocalVtkFrame(frame: LocalVtkFrame, signal?: AbortSignal): Promise<LocalVtkGeometry[]> {
   signal?.throwIfAborted();
-  // PVTK references have already been resolved by the catalog. Workers need only the selected pieces.
-  const pieces = frame.files.filter(file => /\.vtk$/i.test(file.name));
+  // Legacy workers need only pieces. XML keeps its manifest to verify declared versus actual extents.
+  const pieces = frame.files.filter(file => /\.(vtk|vtr|pvtr)$/i.test(file.name));
   if (typeof Worker === 'undefined') return readLocalVtkFiles(pieces);
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('./localVtkDecode.worker.ts', import.meta.url), { type: 'module' });
