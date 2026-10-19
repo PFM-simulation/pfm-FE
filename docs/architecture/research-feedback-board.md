@@ -28,7 +28,7 @@ PC·모바일에서 `GET /api/v1/feedback-forms`의 모든 페이지를 수집�
 
 기존 Google Form 형태의 `FeedbackSheetPage`를 제거하고 `/simulation2/feedback-sheet`와 관리자 `feedback-sheets` 탭에 `FeedbackBoardPage`를 조립한다. 기존 URL은 북마크 호환용으로 유지하지만 `jobId` query를 사용하지 않는다. 조회만으로 form이나 필드를 생성하지 않는다.
 
-Desktop과 Mobile은 같은 통합 이슈 목록·상세를 사용한다. Mobile에서는 한 열 목록과 줄바꿈되는 action을 사용한다. 글·댓글 편집은 별도 modal이며 사진은 읽기 화면 안에 표시한다. Workbench의 피드백 action은 안내 modal 없이 게시판으로 바로 이동하고 terminal Job 자동 피드백 안내는 제공하지 않는다.
+Desktop과 Mobile은 같은 통합 이슈 목록·상세를 사용한다. Mobile에서는 한 열 목록과 줄바꿈되는 action을 사용한다. 글·댓글 편집은 별도 modal이며 사진은 읽기 화면 안에 표시한다. Workbench와 실험 대시보드의 피드백 action은 PC에서 `/simulation2/feedback-sheet`를 독립 팝업 창으로 열어 현재 화면을 유지한다. Mobile은 기존처럼 현재 창에서 게시판 route로 이동한다. 브라우저가 팝업을 차단하면 현재 창에서 route로 이동한다. Workbench의 안내 modal과 terminal Job 자동 피드백 안내는 제공하지 않는다.
 
 게시글 상세는 Desktop·Mobile 모두 제목을 header에, 내용을 그 아래에 펼친 상태로 표시한다. 나머지 추가 컬럼의 제목은 Mobile 16px, Desktop 18px의 진한 semibold로 표시한다. 추가 컬럼은 처음에 접힌 독립 native disclosure이며 제목 전체를 클릭하거나 keyboard로 접기/펴기 한다. Mobile은 44px 이상 터치 영역과 간결한 여백을 유지한다. 긴 본문은 원문 줄바꿈을 보존하고 긴 단어도 폭 안에서 줄바꿈한다. 접힌 추가 항목과 첨부 component는 mount를 유지해 다시 펼칠 때 파일을 재조회하지 않는다. 접힘 상태는 현재 상세 화면에만 유지하며 목록에서 다시 열면 모두 접힌 초기 상태로 돌아간다.
 

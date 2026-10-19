@@ -544,7 +544,7 @@ Workbench에서는 `VisualizationContextPanel`이 선택 Job ID로 그래프 진
 
 카메라 모드 버튼은 `VtkResultViewer`가 표시하고 `vtkMobileGestureController`가 선택 모드를 한 손가락/펜의 pan·spin modifier로 전달한다. 2D 잠금과 멀티터치 lifecycle은 기존 controller 경계에서 유지한다.
 
-연구자 게시판은 [게시판 명세](research-feedback-board.md)의 UI/hook/API 분리를 따른다. `useFeedbackBoard`가 전체 form의 글을 합친 이슈 목록과 페이지를 소유하고 `FeedbackBoardPage`가 PC·모바일 공통 이슈 목록과 Open/Closed 보기 상태를 표현한다. `useFeedbackIssueNavigation`은 상세 진입과 브라우저 뒤로가기의 목록·상세 선택을 담당한다. 기존 Google Form형 시트 component는 제거하고 관리자 embed와 연구자 route에서 같은 게시판 기능을 조립한다. Workbench 피드백 action은 안내 modal 없이 이 route로 이동한다.
+연구자 게시판은 [게시판 명세](research-feedback-board.md)의 UI/hook/API 분리를 따른다. `useFeedbackBoard`가 전체 form의 글을 합친 이슈 목록과 페이지를 소유하고 `FeedbackBoardPage`가 PC·모바일 공통 이슈 목록과 Open/Closed 보기 상태를 표현한다. `useFeedbackIssueNavigation`은 상세 진입과 브라우저 뒤로가기의 목록·상세 선택을 담당한다. 기존 Google Form형 시트 component는 제거하고 관리자 embed와 연구자 route에서 같은 게시판 기능을 조립한다. Workbench와 실험 대시보드의 피드백 action은 `openFeedbackBoard.ts`를 공유한다. 이 UI 진입 함수는 PC에서 독립 팝업을 열고 모바일 또는 팝업 차단 시 현재 창에서 route로 이동한다.
 
 게시글별 댓글은 `FeedbackComments.tsx` / `useFeedbackComments.ts`가 공용 댓글과 분리된 계정·form·row query 및 페이지/편집 상태를 소유한다. 게시글 전환 시 local 상태를 초기화하고 scope가 다른 응답·변경을 거부한다. 자세한 경로와 오류 동작은 [게시글별 댓글](research-feedback-board.md#게시글별-댓글)을 따른다.
 

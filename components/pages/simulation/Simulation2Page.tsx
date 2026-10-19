@@ -16,6 +16,7 @@ import {
   type JobResultSyncFeedback,
 } from '@/components/simulation/results/JobResultListCard';
 import { WorkbenchSecondaryActions } from '@/components/simulation/workbench/WorkbenchSecondaryActions';
+import { openFeedbackBoard } from '@/components/pages/simulation/feedback/openFeedbackBoard';
 import {
   WorkbenchHelpMenu,
   type WorkbenchTutorialDisplayState,
@@ -1310,7 +1311,7 @@ export function Simulation2Page({
   }, [canViewNodeMonitoring, workbenchTab]);
 
   const openFeedbackSheet = useCallback(() => {
-    router.push('/simulation2/feedback-sheet');
+    openFeedbackBoard(path => router.push(path));
   }, [router]);
 
   const setInput = useCallback((value: string) => {
