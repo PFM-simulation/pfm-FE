@@ -566,3 +566,8 @@ PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CS
 ## 시각화 전송 설정 소유권
 
 `VtkOptimizationSettingsFields`는 공통 gzip/원본 선택 및 원본 경고를 표시하고 `useWorkbenchSettings`는 version 9 boolean `vtkTransferGzip`을 저장·동기화한다. `visualizationTransferSettings`를 통해 API adapter가 값을 읽으며 `visualizationChunkTransport`가 프록시의 raw byte 전송을 담당한다. UI는 URL이나 HTTP 요청을 구성하지 않는다. [상세 계약](visualization-transfer.md).
+
+
+## 실험 간 비교 (2026-10-18)
+
+ExperimentComparisonDialog는 ResultWorkspace의 선택 pane toolbar에 연결된다. ComparisonSelectionCard는 한쪽 선택, ExperimentComparisonReport는 원본별 통계/제한/입력 차이만 표현한다. [상세 명세](experiment-comparison.md).

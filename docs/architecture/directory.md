@@ -466,3 +466,8 @@ PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CS
 - `lib/api/visualizationTransferSettings.ts`: version 9 저장값의 초기 읽기 및 runtime gzip 선택.
 - `lib/server/visualizationChunkTransport.ts`: 일반·Dohyen 청크의 raw HTTP(S) body 전달 및 취소.
 - `docs/architecture/visualization-transfer.md`: gzip 선택, 프록시, 설정 이관과 cache 호환 명세.
+
+
+## 실험 간 비교 (2026-10-18)
+
+components/simulation/comparison의 dialog·선택 card·보고서·세 hook과 lib/api/resultComparison.ts가 실험 간 비교를 담당한다. [상세 명세](experiment-comparison.md).

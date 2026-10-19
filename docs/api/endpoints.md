@@ -240,3 +240,7 @@
 
 - PUT `/api/v1/results/{resultId}/visualization-preview` — 인증 필요, 실제 표시한 프레임 PNG 저장.
 - GET `/api/v1/jobs/{jobId}/visualization-preview` — 인증 필요, 작업의 마지막 표시 이미지 조회. 응답의 임시 파라미터 템플릿은 FE hover에서 사용하지 않음.
+
+POST `/api/v1/result-comparisons` — 두 실행의 원본 통계·저장 입력 비교.
+GET `/api/v1/results/{result_id}/output-fields` — 비교 선택을 위한 부분 필드 목록.
+GET `/api/v1/results/{result_id}/fields/{field_name}/timestep-labels` — 실제 저장 출력 번호 부분 목록.
