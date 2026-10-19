@@ -121,8 +121,8 @@
 
 | Method | URL | Auth | 설명 |
 | --- | --- | --- | --- |
-| GET | `/api/v1/simulations/{simulationId}/results` | PFM auth | Simulation result 목록 |
-| GET | `/api/v1/results/{resultId}` | PFM auth | Result 상세 |
+| GET | `/api/v1/simulations/{simulationId}/results` | PFM auth | Simulation result 목록·저장 snapshot 조회 |
+| GET | `/api/v1/results/{resultId}` | PFM auth | Result 상세·저장 snapshot 조회 |
 | GET | `/api/v1/results/{resultId}/fields` | PFM auth | Field catalog |
 | GET | `/api/v1/results/{resultId}/fields/{fieldName}/files` | PFM auth | Field file 목록 |
 | GET | `/api/v1/results/{resultId}/fields/{fieldName}/timesteps` | PFM auth | Field timestep 개수(`total_timesteps`). 실제 label은 field file 목록의 `items[].timestep`에서 수집 |

@@ -40,7 +40,10 @@ export interface ListResultFieldFilesParams {
   refresh?: boolean;
 }
 
-export type ResultReadRequestOptions = Partial<Pick<ApiRequestOptions, 'signal' | 'timeoutMs'>>;
+export type ResultReadRequestOptions = Partial<Pick<ApiRequestOptions, 'signal' | 'timeoutMs'>> & {
+  /** false reads the authorized stored snapshot without a Lab synchronization. */
+  sync?: boolean;
+};
 
 /**
  * direct VTK timesteps metadata 응답.
@@ -116,14 +119,22 @@ export function listSimulationResults(
   simulationId: string,
   requestOptions: ResultReadRequestOptions = {},
 ): Promise<{ items: ResultSummary[] }> {
+  const { sync, ...transportOptions } = requestOptions;
   return apiRequest<{ items: ResultSummary[] }>(
-    `/api/v1/simulations/${encodePathSegment(simulationId)}/results`,
-    requestOptions,
+    withQuery(`/api/v1/simulations/${encodePathSegment(simulationId)}/results`, { sync }),
+    transportOptions,
   );
 }
 
-export function getResult(resultId: string): Promise<ResultDetail> {
-  return apiRequest<ResultDetail>(`/api/v1/results/${encodePathSegment(resultId)}`);
+export function getResult(
+  resultId: string,
+  requestOptions: ResultReadRequestOptions = {},
+): Promise<ResultDetail> {
+  const { sync, ...transportOptions } = requestOptions;
+  return apiRequest<ResultDetail>(
+    withQuery(`/api/v1/results/${encodePathSegment(resultId)}`, { sync }),
+    transportOptions,
+  );
 }
 
 export function listResultFields(

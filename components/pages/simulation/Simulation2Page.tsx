@@ -869,7 +869,7 @@ export function Simulation2Page({
     chatSessionId: workflow.chatSessionId,
     simulationId: workflow.simulationId,
     resultsSnapshot: jobResults.resultsSnapshot,
-    refreshResults: refreshSimulationResultsAfterMutation,
+    refreshResults: refreshSimulationResults,
   });
   const [isJobLogPanelOpen, setIsJobLogPanelOpen] = usePersistentWorkbenchDisclosure(
     WORKBENCH_DISCLOSURE_KEYS.jobLogPanel,
@@ -1287,7 +1287,7 @@ export function Simulation2Page({
     const inFlight = resultDetailRequestsRef.current.get(resultId);
     if (inFlight) return inFlight;
 
-    const request = getResult(resultId);
+    const request = getResult(resultId, { sync: false });
     resultDetailRequestsRef.current.set(resultId, request);
     const clearRequest = () => {
       if (resultDetailRequestsRef.current.get(resultId) === request) {
