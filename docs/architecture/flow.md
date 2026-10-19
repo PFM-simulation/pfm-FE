@@ -22,8 +22,8 @@
 
 ## 피드백 이슈 탐색 (2026-10-12)
 
-연구자/관리자는 Workbench의 피드백 action이나 기존 route에서 안내 modal 없이 이슈 화면에
-진입한다. PC·모바일 모두 접근 가능한 form과 row의 전체 페이지를 읽어 한 이슈 목록을 연다.
+연구자/관리자는 Workbench·실험 대시보드의 피드백 action이나 기존 route에서 안내 modal 없이 이슈 화면에
+진입한다. PC의 피드백 action은 독립 팝업 창을 열고, 모바일은 현재 창에서 route로 이동한다. 팝업이 차단되면 현재 창에서 route로 이동한다. PC·모바일 모두 접근 가능한 form과 row의 전체 페이지를 읽어 한 이슈 목록을 연다.
 Open/Closed 버튼은 서버 row의 `status`에 따라 목록을 전환한다. `emergency_error`는 Open에 속하며 모든 일반 글보다 먼저 붉게 표시한다. 새 글에서 긴급 버튼을 선택하면 POST 성공 후 생성된 row의 상태를 PATCH하고, PATCH가 실패하면 같은 글의 상태만 다시 시도한다. 관리자·연구자의 종료·재개 동작은
 `PATCH /feedback-forms/{formId}/rows/{rowId}/status`에 저장하고 목록을 다시 조회한다. 새 이슈 동작에서 공통 `연구 피드백` form이
 없으면 기존 `POST /feedback-forms`로 만든다. 기존 글의 수정·삭제·댓글·첨부에는 원래
@@ -403,7 +403,7 @@ Learn More와 접근 가능한 연구 목록에 같은 결과를 전달한다. P
 9. Canonical snapshot의 현재 status와 최근 event는 chat message stream이 아니라 실행 탭 우측 `RunProgressSection`의 진행 disclosure에 표시한다. 각 event의 canonical `createdAt`은 현재 표시 언어와 browser 시간대의 날짜·초 단위 시각으로 message 아래에 함께 표시한다. Job/Simulation이 terminal `failed`면 upstream 실패 로그 상세를 노출하지 않고 요약만 표시한다. Disclosure가 접혀도 monitor와 workflow 상태는 유지한다.
 10. Workbench가 visible focus를 되찾으면 1.5초 중복 방지 구간 안에서 session/Simulation 목록, 현재 session detail/messages와 연결 Job/Result를 HTTP로 한 번 재검증한다. Session page를 유지하고 닫힌 Job log panel을 자동으로 열지 않는다.
 11. Sidebar에서 펼친 비현재 소유 Simulation은 각 `/simulations/{simulationId}/events/ws`를 구독해 전체 Job/parent snapshot을 적용한다. Collapse/unmount는 socket을 닫고 re-expand/visible focus는 fresh HTTP read와 새 subscription generation을 연다.
-12. Toolbar와 Mobile 더보기 메뉴의 `피드백` action은 Job 상태와 관계없이 연구자 게시판 route로 바로 이동한다. terminal Job의 자동 피드백 안내는 열지 않는다.
+12. Toolbar의 `피드백` action은 Job 상태와 관계없이 PC에서 연구자 게시판 독립 팝업을 열고, Mobile 더보기 메뉴의 action은 현재 창에서 게시판 route로 이동한다. 팝업이 차단되면 현재 창에서 route로 이동한다. terminal Job의 자동 피드백 안내는 열지 않는다.
 
 실행 종료의 권위 값은 canonical Job status 또는 Result `summary.jobStatus`다. `Result.status=completed`는
 부분 artifact가 있다는 뜻일 수 있다. Parent Simulation status는 모든 자식 중 `running` 존재 여부와
