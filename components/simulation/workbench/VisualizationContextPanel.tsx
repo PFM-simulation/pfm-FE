@@ -24,6 +24,11 @@ import { useAdminRunningNodesPreview } from './useAdminRunningNodesPreview';
 interface VisualizationContextPanelProps {
   simulationId?: string | null;
   adminOwnerUserId?: string | null;
+  runningJobNodes?: string[];
+  hasJobSnapshot?: boolean;
+  hasJobNodesError?: boolean;
+  areJobNodesLoading?: boolean;
+  onRefreshRunningJobNodes?: () => void;
   resultSelectorProps: Omit<
     VisualizationResultSelectorProps,
     'layout' | 'secondaryAction' | 'showLabel'
@@ -46,6 +51,11 @@ interface VisualizationContextPanelProps {
 export function VisualizationContextPanel({
   simulationId = null,
   adminOwnerUserId = null,
+  runningJobNodes = [],
+  hasJobSnapshot = false,
+  hasJobNodesError = false,
+  areJobNodesLoading = false,
+  onRefreshRunningJobNodes,
   resultSelectorProps,
   resultId,
   isImported = false,
@@ -64,13 +74,16 @@ export function VisualizationContextPanel({
   const { t } = useOptionalLanguage();
   const mobilePresentation = useMobileWorkbenchPresentation();
   const isMobilePresentation = mobilePresentation === true;
-  const canViewRunningNodes = mobilePresentation === false
-    && Boolean(simulationId && adminOwnerUserId);
+  const canShowRunningNodes = mobilePresentation === false && Boolean(simulationId);
+  const canQueryAdminNodes = canShowRunningNodes && Boolean(adminOwnerUserId);
   const runningNodesPreview = useAdminRunningNodesPreview({
     simulationId,
     ownerUserId: adminOwnerUserId,
-    enabled: canViewRunningNodes,
+    enabled: canQueryAdminNodes,
   });
+  const runningNodes = runningJobNodes.length > 0
+    ? runningJobNodes
+    : runningNodesPreview.nodes;
   const graphJobId = resultSelectorProps.selectedJobId;
   const graphJobLabel = resultSelectorProps.options.find(option => option.jobId === graphJobId)?.jobTitle;
 
@@ -82,20 +95,24 @@ export function VisualizationContextPanel({
         contentClassName="max-h-[min(70vh,40rem)] overflow-y-auto"
         contentRole="dialog"
         previewLabel={t('simulation2.results.overview')}
-        onPreviewOpen={runningNodesPreview.load}
+        onPreviewOpen={() => {
+          if (!canShowRunningNodes) return;
+          runningNodesPreview.load();
+          onRefreshRunningJobNodes?.();
+        }}
         heading={<h2 className="text-base font-semibold tracking-tight">{t('simulation2.tabs.visualization')}</h2>}
       >
-        {canViewRunningNodes && (
+        {canShowRunningNodes && (
           <div className="mb-3 border-b border-[var(--pfm-border,#e2e8f0)] pb-3 text-xs" aria-live="polite">
             <p className="font-semibold">{t('simulation2.visualization.runningNodes')}</p>
             <p className="mt-1 break-words font-mono">
-              {runningNodesPreview.status === 'loading'
+              {runningNodes.length > 0
+                ? runningNodes.join(', ')
+                : runningNodesPreview.status === 'loading' || areJobNodesLoading || (!hasJobSnapshot && !hasJobNodesError && runningNodesPreview.status === 'idle')
                 ? t('simulation2.visualization.runningNodesLoading')
-                : runningNodesPreview.status === 'error'
+                : runningNodesPreview.status === 'error' || (hasJobNodesError && !hasJobSnapshot)
                   ? t('simulation2.visualization.runningNodesError')
-                  : runningNodesPreview.nodes.length
-                    ? runningNodesPreview.nodes.join(', ')
-                    : t('simulation2.visualization.runningNodesEmpty')}
+                  : t('simulation2.visualization.runningNodesEmpty')}
             </p>
           </div>
         )}
