@@ -480,6 +480,6 @@ components/simulation/comparison의 dialog·선택 card·보고서·세 hook과 
 
 ## 작업 상태 저장·복원
 
-`components/simulation/workbench/state/{ViewerWorkspaceContext.tsx,useViewerWorkspace.ts,viewerWorkspaceRestoration.ts}`는 결과 화면 persistence와 source 검증을 담당한다. `components/simulation/comparison/{SavedComparisonPanel,ComparisonPanel}.tsx`는 재검증 저장 상태와 선택 UI를 분리한다. 공개 adapter는 `lib/api/workbenchState.ts`다.
+`components/simulation/workbench/state/{ViewerWorkspaceContext.tsx,useViewerWorkspace.ts,viewerWorkspaceRestoration.ts}`는 결과 화면 persistence와 source 검증을 담당한다. 같은 디렉터리의 `ViewerWorkspaceRestoreAction.tsx`는 PC 복원 상태 모달과 모바일 툴바 문구를 표시한다. `components/simulation/comparison/{SavedComparisonPanel,ComparisonPanel}.tsx`는 재검증 저장 상태와 선택 UI를 분리한다. 공개 adapter는 `lib/api/workbenchState.ts`다.
 
 카메라·줌과 이름 있는 최대20개 결과 보기 저장은 [저장한 보기 계약](viewer-snapshots.md)을 따른다. 기존 마지막 작업 저장은 유지하고, 원본 hash·선택·소유권을 검증한 뒤 동일 source의 카메라를 복원한다. `state/useViewerSnapshots.ts`가 CAS·인증 세대·실패 보존을, `ViewerSnapshotsDialog.tsx`가 PC·모바일 UI를 소유한다.

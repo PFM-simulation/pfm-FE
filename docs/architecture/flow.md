@@ -864,6 +864,6 @@ PC·모바일 설정에서 gzip(기본)/원본 선택 → 원본 경고 표시 �
 
 ## 작업 상태 저장·복원
 
-작업 저장 → 렌더 완료 frame 및 도구 입력/ROI → API 원본 검증/CAS. 재방문 → 저장 상태 GET → 기존 session 복원 → 선택 result/field/label → 실제 렌더 source 재확인 → 도구 복원. 비교 완료 → 서버 보고서 저장 → 재오픈 권한/원본 GET → 같은 보고서 표시. 권한·원본 오류는 재확인 안내 및 기존 저장 보존.
+작업 저장 → 렌더 완료 frame 및 도구 입력/ROI → API 원본 검증/CAS. 재방문 → 저장 상태 GET → 기존 session 복원 → 선택 result/field/label → 실제 렌더 source 재확인 → 도구 복원. PC의 `저장한 작업 열기`는 클릭 즉시 기존 재조회·복원을 실행하고 진행/오류 문구를 별도 모달에 표시한다. 모바일은 기존 버튼과 문구를 사용한다. 비교 완료 → 서버 보고서 저장 → 재오픈 권한/원본 GET → 같은 보고서 표시. 권한·원본 오류는 재확인 안내 및 기존 저장 보존.
 
 카메라·줌과 이름 있는 최대20개 결과 보기 저장은 [저장한 보기 계약](viewer-snapshots.md)을 따른다. 기존 마지막 작업 저장은 유지하고, 원본 hash·선택·소유권을 검증한 뒤 동일 source의 카메라를 복원한다. `state/useViewerSnapshots.ts`가 CAS·인증 세대·실패 보존을, `ViewerSnapshotsDialog.tsx`가 PC·모바일 UI를 소유한다.
