@@ -90,7 +90,7 @@ export function useViewerWorkspace(options: Options) {
     // Every explicit reopen verifies current rights/source again, rather than using a stale GET response.
     active.current?.abort();
     const controller = new AbortController(); active.current = controller;
-    setLoading(true);
+    setLoading(true); setMessage(null);
     try {
       const response = await getViewerWorkspace(controller.signal);
       if (controller.signal.aborted || getAuthSessionEpoch() !== epoch) return;

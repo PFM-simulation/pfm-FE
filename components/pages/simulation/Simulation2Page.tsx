@@ -7,6 +7,7 @@ import type { AnalysisEvidenceSource } from '@/lib/api/analysisEvidence';
 
 import { useViewerWorkspace } from '@/components/simulation/workbench/state/useViewerWorkspace';
 import { ViewerWorkspaceContext } from '@/components/simulation/workbench/state/ViewerWorkspaceContext';
+import { ViewerWorkspaceRestoreAction } from '@/components/simulation/workbench/state/ViewerWorkspaceRestoreAction';
 import type { ViewerWorkspaceSelection } from '@/lib/api/workbenchState';
 import { refreshVisualization } from '@/components/simulation/viewer/visualizationRefresh';
 
@@ -6978,11 +6979,14 @@ export function Simulation2Page({
       contextPanelEnabled={workbenchTab === 'results' || workbenchTab === 'nodeMonitoring'}
       toolbarActions={(
         <>
-          {isMobilePresentation === true && (
-            <Button variant="outline" size="sm" className="shrink-0" disabled={savedViewer.loading || savedViewer.controller.saving}
-              onClick={() => void savedViewer.restore()}>저장한 작업 열기</Button>
-          )}
-          {savedViewer.controller.message && <span role="status" className="max-w-64 text-xs max-md:max-w-36">{savedViewer.controller.message}</span>}
+          <ViewerWorkspaceRestoreAction
+            isMobilePresentation={isMobilePresentation}
+            loading={savedViewer.loading}
+            saving={savedViewer.controller.saving}
+            message={savedViewer.controller.message}
+            workspaceStatus={savedViewer.workspace?.status ?? null}
+            onRestore={savedViewer.restore}
+          />
           <WorkbenchSecondaryActions
             onRefresh={refreshWorkbench}
             onOpenFeedback={canUseFeedback ? openFeedbackSheet : undefined}
