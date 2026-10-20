@@ -6899,6 +6899,14 @@ export function Simulation2Page({
   const savedViewer = useViewerWorkspace({ initialSessionId, sessionId: workflow.chatSessionId, simulationId: workflow.simulationId,
     ready: !isSessionRestoring && !isWorkflowSnapshotUnresolved && !isBackendActionPending,
     navigate: handleSelectSession, open: openSavedViewer });
+  const wasSavedViewerSavingRef = useRef(false);
+  useEffect(() => {
+    if (wasSavedViewerSavingRef.current && !savedViewer.controller.saving
+      && !isMobilePresentation && savedViewer.controller.message) {
+      toast({ title: '작업 저장', description: savedViewer.controller.message });
+    }
+    wasSavedViewerSavingRef.current = savedViewer.controller.saving;
+  }, [isMobilePresentation, savedViewer.controller.message, savedViewer.controller.saving, toast]);
 
   const dismissSavedViewerRestoration = savedViewer.dismissRestoration;
   const openEvidenceFrame = useCallback(async (source: AnalysisEvidenceSource, isCurrent: () => boolean) => {

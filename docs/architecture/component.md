@@ -575,7 +575,7 @@ ExperimentComparisonDialog는 ResultWorkspace의 선택 pane toolbar에 연결�
 
 ## 작업 상태 저장·복원
 
-ViewerWorkspaceContext는 현재 한 viewer의 save/restore 계약만 제공한다. `ViewerWorkspaceRestoreAction`은 복원 버튼과 PC 상태 모달을 소유하고, 모바일에서는 기존 상태 문구를 유지한다. `useViewerWorkspace`는 명시적 복원 시작 시 이전 상태 문구를 지운다. AnalysisWorkspace.restore는 도구 입력만 받으며 측정 결과와 방문 이력을 초기화한다. ComparisonPanel과 SavedComparisonPanel은 선택과 서버 persistence 책임을 분리한다.
+ViewerWorkspaceContext는 현재 한 viewer의 save/restore 계약만 제공한다. `ViewerWorkspaceRestoreAction`은 복원 버튼과 PC 상태 모달을 소유하고, 모바일에서는 기존 상태 문구를 유지한다. PC 저장 완료·오류 문구는 페이지에서 저장 전이 뒤 토스트로 안내한다. `useViewerWorkspace`는 명시적 복원 시작 시 이전 상태 문구를 지운다. AnalysisWorkspace.restore는 도구 입력만 받으며 측정 결과와 방문 이력을 초기화한다. ComparisonPanel과 SavedComparisonPanel은 선택과 서버 persistence 책임을 분리한다.
 
 `LocalVtkUploadView`는 저장 버튼과 진행/오류만 표시한다. `useResultImport`가 선택된 XML series의 검증·세션/빈 Simulation 연결·인증 경계·재시도를 소유한다. `localVtkImport`는 원본 File을 수정하지 않는 순수 경로/목록 구성을, `lib/api/resultImports`는 인증 multipart transport를 담당한다. 완료 callback은 기존 작업 화면 navigation만 전달한다.
 
