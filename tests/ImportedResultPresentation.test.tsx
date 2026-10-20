@@ -43,7 +43,9 @@ it('shows running nodes in the Visualization info preview on PC only', async () 
       options: [], selectedJobId: null, isLoadingJobs: false, hasJobsError: false,
       onSelectedJobChange: vi.fn(),
     },
-    resultSummaryContent: <div>source-summary</div>, runProgress: <div>run-progress</div>,
+    resultSummaryContent: (runningNodesValue: string | null) => (
+      <div>source-summary{runningNodesValue && <span>{runningNodesValue}</span>}</div>
+    ), runProgress: <div>run-progress</div>,
     selectedField: null, fieldsAvailable: [], selectedPaneIndex: 0,
     electricPotentialTimestep: 0, isElectricPotentialActive: false,
     onElectricPotentialConversionStateChange: vi.fn(), onFieldChange: vi.fn(),

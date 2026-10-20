@@ -6978,8 +6978,10 @@ export function Simulation2Page({
       contextPanelEnabled={workbenchTab === 'results' || workbenchTab === 'nodeMonitoring'}
       toolbarActions={(
         <>
-          <Button variant="outline" size="sm" className="shrink-0" disabled={savedViewer.loading || savedViewer.controller.saving}
-            onClick={() => void savedViewer.restore()}>저장한 작업 열기</Button>
+          {isMobilePresentation === true && (
+            <Button variant="outline" size="sm" className="shrink-0" disabled={savedViewer.loading || savedViewer.controller.saving}
+              onClick={() => void savedViewer.restore()}>저장한 작업 열기</Button>
+          )}
           {savedViewer.controller.message && <span role="status" className="max-w-64 text-xs max-md:max-w-36">{savedViewer.controller.message}</span>}
           <WorkbenchSecondaryActions
             onRefresh={refreshWorkbench}
@@ -7070,12 +7072,13 @@ export function Simulation2Page({
               downloadContent={!isMobilePresentation && !showVisualization && visualizationJobTargetId ? (
                 <IntegratedDataDownloadButton jobId={visualizationJobTargetId} jobLabel={selectedVisualizationJobOption?.jobTitle ?? visualizationJobTargetId} />
               ) : null}
-              resultSummaryContent={(
+              resultSummaryContent={runningNodesValue => (
                 <div className="space-y-3">
                   <ResultWorkspace
                     mode="explorer"
                     className="space-y-3"
                     {...resultWorkspaceProps}
+                    runningNodesValue={runningNodesValue}
                   />
                   <JobResultListCard
                     compact
