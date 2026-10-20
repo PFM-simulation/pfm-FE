@@ -192,6 +192,7 @@ import type {
 } from './simulation2/workflowTypes';
 import {
   getStableJobStatus,
+  getRunningJobNodeNames,
   isJobCancellationPending,
   mapJobStatusToWorkflowStage,
   mapSimulationStageToWorkflowStage,
@@ -519,6 +520,10 @@ export function Simulation2Page({
   const currentSimulationJobs = useMemo(
     () => jobResults.jobs ?? [],
     [jobResults.jobs],
+  );
+  const runningJobNodes = useMemo(
+    () => getRunningJobNodeNames(currentSimulationJobs),
+    [currentSimulationJobs],
   );
   const workflowJobListSnapshot = workflow.jobId
     ? currentSimulationJobs.find(job => job.jobId === workflow.jobId)
@@ -7037,6 +7042,11 @@ export function Simulation2Page({
             <VisualizationContextPanel
               simulationId={workflow.simulationId}
               adminOwnerUserId={userRole === 'admin' ? userId : null}
+              runningJobNodes={runningJobNodes}
+              hasJobSnapshot={jobResults.jobs !== null}
+              hasJobNodesError={Boolean(jobResults.jobsError)}
+              areJobNodesLoading={jobResults.jobsLoading}
+              onRefreshRunningJobNodes={() => { void jobResults.refreshJobs(); }}
               isImported={visualizationOwnerJobStatus === 'imported'}
               runProgress={(
                 <RunProgressSection

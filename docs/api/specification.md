@@ -1075,7 +1075,7 @@ Endpoint helper가 존재하는 것만으로 frontend 기능이 연결된 것으
 `/simulation2`와 `/cmsl20043`의 결과 표면은 모두 `resultId` 기반 metadata/file catalog와
 browser vtk.js만 사용한다.
 
-관리자 전용 `GET /api/v1/admin/simulations`는 선택적 `status`, `userId`, `page`, `size` query로 목록을 반환한다. 응답 `items[]`의 `runningNodes`는 필수 `string[]`이며 실행 중 Job에 배정된 중복 없는 노드 이름이다. 비실행 상태이거나 배정이 확정되지 않으면 `[]`다. `401`은 인증 실패, `403`은 관리자 권한 없음, `422`는 query 검증 실패다. PC 작업 화면의 시각화 정보 버튼은 관리자일 때만 현재 소유자와 `status=running`으로 페이지를 조회해 선택 Simulation의 배열을 표시한다. 버튼을 호버하거나 키보드로 초점을 둘 때 조회하며 실패하면 오류를 표시한다. 상세 필드 계약은 [API 서버 명세](../../.codex/ref_docs/specification.md)를 따른다.
+관리자 전용 `GET /api/v1/admin/simulations`는 선택적 `status`, `userId`, `page`, `size` query로 목록을 반환한다. 응답 `items[]`의 `runningNodes`는 필수 `string[]`이며 실행 중 Job에 배정된 중복 없는 노드 이름이다. 비실행 상태이거나 배정이 확정되지 않으면 `[]`다. `401`은 인증 실패, `403`은 관리자 권한 없음, `422`는 query 검증 실패다. PC 작업 화면의 시각화 정보 버튼은 모든 인증 사용자에게 기존 `GET /api/v1/simulations/{simulationId}/jobs?sync=true` 목록에서 실행 중 Job의 `mpiNodes` 노드 이름을 표시한다. hover/focus 시 해당 Job 목록을 갱신하고 관리자는 관리자 목록의 `runningNodes`도 조회해 Job 목록에 배정이 없을 때 보조로 사용한다. 모바일에서는 노드 영역을 표시하지 않는다. 상세 필드 계약은 [API 서버 명세](../../.codex/ref_docs/specification.md)를 따른다.
 
 | Endpoint/그룹 | 현재 frontend 상태 | 표시·정책 경계 |
 | --- | --- | --- |
@@ -1088,7 +1088,7 @@ browser vtk.js만 사용한다.
 | 제거된 `POST /api/v1/results/{resultId}/visualizations`와 `/api/v1/visualizations*` | 미지원; frontend helper/store 제거 | 서버 visualization/session/readiness/export resource를 만들지 않는다. |
 | Server animation/composite/export | 미지원 | 확인된 HTTP 대체 계약이 없다. Browser vtk.js의 현재 화면 PNG, 다중 pane과 CSV export 범위만 제공한다. |
 | Admin cross-user active Job refresh | Simulation event WebSocket | 초기·수동·visible/focus HTTP snapshot 뒤 `pollIntervalSeconds=10`의 전체 Simulation/Job snapshot을 적용한다. 선택 변경·terminal·unmount에서 구독을 정리하고 Job event/Result 준비는 신호당 HTTP로 한 번 재조회한다. |
-| Admin Simulation running nodes | `GET /api/v1/admin/simulations` | PC 시각화 정보 버튼의 관리자 전용 on-demand 조회. `runningNodes`만 표시하고 모바일·비관리자 화면에서는 호출하지 않는다. |
+| Visualization running nodes | Simulation Job 목록, 관리자에게만 `GET /api/v1/admin/simulations` | PC 시각화 정보 버튼에 실행 중 Job의 실제 배정 노드 이름을 표시한다. 관리자 목록은 Job 목록에 노드가 없을 때 보조로 쓰며 모바일·비관리자 화면에서는 관리자 endpoint를 호출하지 않는다. |
 | Experiment cross-user Simulation refresh | page-scoped Simulation event WebSocket | 현재 page의 Job 미확인 또는 active Simulation만 `pollIntervalSeconds=5`로 구독하고 전체 detail/Job snapshot을 Query cache에 적용한다. Terminal·page 변경·unmount에서 구독을 정리한다. |
 
 향후 독립 Simulation rename이나 server-side visualization/export를 도입하려면 먼저 title 동기화
