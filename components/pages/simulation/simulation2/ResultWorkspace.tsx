@@ -70,6 +70,7 @@ interface ResultWorkspaceProps {
   isViewerUiVisible?: boolean;
   keyboardShortcutsEnabled?: boolean;
   selectedResultSummary: ResultSummary | null;
+  runningNodesValue?: string | null;
   selectedResultDetail?: ResultDetail | null;
   requestResultDetail?: (resultId: string) => Promise<ResultDetail>;
   /** Task 표에 열람 가능한 결과가 하나라도 있는지 — Result Explorer 빈 상태 문구를 구분한다. */
@@ -309,6 +310,7 @@ export function ResultWorkspace({
   keyboardShortcutsEnabled = false,
   isViewerUiVisible = true,
   selectedResultSummary,
+  runningNodesValue = null,
   selectedResultDetail = null,
   requestResultDetail,
   hasSelectableResults = false,
@@ -788,6 +790,7 @@ export function ResultWorkspace({
       {shouldShowExplorer && (
         <ResultExplorerPanel
           resultId={selectedResultSummary?.resultId ?? null}
+          runningNodesValue={runningNodesValue}
           initialResult={selectedResultSummary}
           initialDetail={selectedResultDetail}
           requestResultDetail={requestResultDetail}

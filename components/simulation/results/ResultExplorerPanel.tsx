@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
+import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
@@ -28,6 +29,7 @@ import {
 
 interface ResultExplorerPanelProps {
   resultId: string | null;
+  runningNodesValue?: string | null;
   initialResult?: ResultSummary | null;
   initialDetail?: ResultDetail | null;
   requestResultDetail?: (resultId: string) => Promise<ResultDetail>;
@@ -84,6 +86,7 @@ function SummaryItem({
 
 export function ResultExplorerPanel({
   resultId,
+  runningNodesValue = null,
   initialResult = null,
   initialDetail = null,
   requestResultDetail,
@@ -92,6 +95,7 @@ export function ResultExplorerPanel({
   onSelectedFieldChange,
   onDetailChange,
 }: ResultExplorerPanelProps) {
+  const { t } = useOptionalLanguage();
   const setPreferredField = useCallback((field: string | null) => {
     onSelectedFieldChange?.(field);
   }, [onSelectedFieldChange]);
@@ -140,11 +144,6 @@ export function ResultExplorerPanel({
   }
 
   const summary = detail?.summary ?? {};
-  const technicalMetrics = [
-    { label: 'Job Status', value: summary.jobStatus },
-    { label: 'Temperature', value: summary.currentTemperature ?? summary.temperature },
-  ];
-
   return (
     <Card className="relative border-0 shadow-none" style={RESULT_SURFACE_STYLE}>
       <Button
@@ -187,9 +186,11 @@ export function ResultExplorerPanel({
           </dl>
 
           <dl className="grid gap-2">
-            {technicalMetrics.map(metric => (
-              <SummaryItem key={metric.label} label={metric.label} value={metric.value} />
-            ))}
+            <SummaryItem label="Job Status" value={summary.jobStatus} />
+            {runningNodesValue !== null && (
+              <SummaryItem label={t('simulation2.visualization.runningNodes')} value={runningNodesValue} wrapValue />
+            )}
+            <SummaryItem label="Temperature" value={summary.currentTemperature ?? summary.temperature} />
           </dl>
         </section>
       </CardContent>

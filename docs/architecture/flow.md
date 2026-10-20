@@ -442,7 +442,7 @@ Learn More와 접근 가능한 연구 목록에 같은 결과를 전달한다. P
 - Preconditions: completed result와 field catalog
 - Navigation: 개요/시각화 2차 tablist는 최상위 inset rail보다 한 단계 밝은 surface에 올라가며, 활성 1차 탭은 이 2차 rail로 이어지고 활성 2차 탭은 흰 하위 Result page와 같은 surface와 곡면으로 연결된다.
 - PC 관리자에게는 우측 시각화 제목 옆 정보 버튼의 hover/focus에서 현재 Simulation의 `runningNodes`를 조회해 보여준다. 소유자와 `status=running`으로 관리자 목록을 페이지별 검색하며 배정이 없거나 비실행이면 빈 상태를, 조회 실패면 오류를 표시한다. Simulation 변경·화면 이탈 시 요청을 취소한다. 모바일과 비관리자는 조회하지 않는다.
-- PC 일반 사용자도 같은 정보 버튼에서 기존 Simulation Job 목록의 `status=running` Job에 확정된 `mpiNodes`를 노드 이름으로 확인한다. hover/focus에서 `sync=true`로 Job 목록을 갱신한다. 중복 노드와 슬롯 수는 표시하지 않으며 Job 목록이 준비되지 않았으면 로딩·오류를 구분한다. 모바일에는 노드 영역을 추가하지 않는다.
+- PC 일반 사용자도 같은 정보 버튼에서 기존 Simulation Job 목록의 `status=running` Job에 확정된 `mpiNodes`를 노드 이름으로 확인한다. hover/focus에서 `sync=true`로 Job 목록을 갱신한다. 실행 노드는 팝업의 Result 요약 카드에서 Job Status와 함께 표시한다. 중복 노드와 슬롯 수는 표시하지 않으며 Job 목록이 준비되지 않았으면 로딩·오류를 구분한다. 모바일에는 노드 영역을 추가하지 않는다.
 
 ### Steps
 
