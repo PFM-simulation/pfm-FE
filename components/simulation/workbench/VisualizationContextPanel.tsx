@@ -35,7 +35,7 @@ interface VisualizationContextPanelProps {
   >;
   resultId: string | null;
   isImported?: boolean;
-  resultSummaryContent: ReactNode;
+  resultSummaryContent: ReactNode | ((runningNodesValue: string | null) => ReactNode);
   runProgress: ReactNode;
   downloadContent?: ReactNode;
   selectedField: string | null;
@@ -84,6 +84,15 @@ export function VisualizationContextPanel({
   const runningNodes = runningJobNodes.length > 0
     ? runningJobNodes
     : runningNodesPreview.nodes;
+  const runningNodesValue = !canShowRunningNodes
+    ? null
+    : runningNodes.length > 0
+      ? runningNodes.join(', ')
+      : runningNodesPreview.status === 'loading' || areJobNodesLoading || (!hasJobSnapshot && !hasJobNodesError && runningNodesPreview.status === 'idle')
+        ? t('simulation2.visualization.runningNodesLoading')
+        : runningNodesPreview.status === 'error' || (hasJobNodesError && !hasJobSnapshot)
+          ? t('simulation2.visualization.runningNodesError')
+          : t('simulation2.visualization.runningNodesEmpty');
   const graphJobId = resultSelectorProps.selectedJobId;
   const graphJobLabel = resultSelectorProps.options.find(option => option.jobId === graphJobId)?.jobTitle;
 
@@ -102,21 +111,9 @@ export function VisualizationContextPanel({
         }}
         heading={<h2 className="text-base font-semibold tracking-tight">{t('simulation2.tabs.visualization')}</h2>}
       >
-        {canShowRunningNodes && (
-          <div className="mb-3 border-b border-[var(--pfm-border,#e2e8f0)] pb-3 text-xs" aria-live="polite">
-            <p className="font-semibold">{t('simulation2.visualization.runningNodes')}</p>
-            <p className="mt-1 break-words font-mono">
-              {runningNodes.length > 0
-                ? runningNodes.join(', ')
-                : runningNodesPreview.status === 'loading' || areJobNodesLoading || (!hasJobSnapshot && !hasJobNodesError && runningNodesPreview.status === 'idle')
-                ? t('simulation2.visualization.runningNodesLoading')
-                : runningNodesPreview.status === 'error' || (hasJobNodesError && !hasJobSnapshot)
-                  ? t('simulation2.visualization.runningNodesError')
-                  : t('simulation2.visualization.runningNodesEmpty')}
-            </p>
-          </div>
-        )}
-        {resultSummaryContent}
+        {typeof resultSummaryContent === 'function'
+          ? resultSummaryContent(runningNodesValue)
+          : resultSummaryContent}
       </ContextInformationDisclosure>
 
       <div className="min-h-0 flex-1 overflow-auto">
