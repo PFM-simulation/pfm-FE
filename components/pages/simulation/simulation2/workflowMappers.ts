@@ -1,4 +1,4 @@
-import type { JobStatus } from '@/lib/api/sharedTypes';
+import type { JobStatus, JobSummary } from '@/lib/api/sharedTypes';
 import type {
   SimulationStatus,
   WorkflowStage,
@@ -45,6 +45,16 @@ export function pickLatestActiveJob<T extends SubmittedJobSnapshot>(jobs: T[]): 
 
 export function pickLatestJob<T extends { submittedAt: string }>(jobs: T[]): T | undefined {
   return sortJobsByNewestSubmission(jobs)[0];
+}
+
+/** Projects confirmed Lab node names from running Jobs without slot counts. */
+export function getRunningJobNodeNames(jobs: Pick<JobSummary, 'status' | 'mpiNodes'>[]): string[] {
+  const names = jobs
+    .filter(job => job.status === 'running')
+    .flatMap(job => job.mpiNodes)
+    .map(allocation => allocation.slice(0, allocation.lastIndexOf(':')))
+    .filter(Boolean);
+  return [...new Set(names)];
 }
 
 /** Prefer the newest in-progress Job, then fall back to the newest Job overall. */

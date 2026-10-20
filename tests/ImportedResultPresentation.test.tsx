@@ -48,6 +48,7 @@ it('shows running nodes in the Visualization info preview on PC only', async () 
     electricPotentialTimestep: 0, isElectricPotentialActive: false,
     onElectricPotentialConversionStateChange: vi.fn(), onFieldChange: vi.fn(),
     onToolsPortalElementChange: vi.fn(),
+    onRefreshRunningJobNodes: vi.fn(),
   };
   const view = render(<VisualizationContextPanel {...props} />);
   expect(getAdminSimulationRunningNodes).not.toHaveBeenCalled();
@@ -55,10 +56,23 @@ it('shows running nodes in the Visualization info preview on PC only', async () 
   fireEvent.mouseEnter(button.parentElement!);
   await waitFor(() => expect(screen.getByText('i003, i004')).toBeTruthy());
   expect(getAdminSimulationRunningNodes).toHaveBeenCalledWith('simulation', 'owner', { signal: expect.any(AbortSignal) });
+  expect(props.onRefreshRunningJobNodes).toHaveBeenCalledTimes(1);
+
+  view.rerender(<VisualizationContextPanel {...props} adminOwnerUserId={null}
+    hasJobSnapshot />);
+  fireEvent.mouseEnter(button.parentElement!);
+  expect(screen.queryByText('i005')).toBeNull();
+  view.rerender(<VisualizationContextPanel {...props} adminOwnerUserId={null}
+    runningJobNodes={['i005']} hasJobSnapshot />);
+  expect(screen.getByText('i005')).toBeTruthy();
+  expect(getAdminSimulationRunningNodes).toHaveBeenCalledTimes(1);
+  expect(props.onRefreshRunningJobNodes).toHaveBeenCalledTimes(2);
 
   vi.mocked(useMobileWorkbenchPresentation).mockReturnValue(true);
-  view.rerender(<VisualizationContextPanel {...props} />);
-  expect(screen.queryByText('i003, i004')).toBeNull();
+  view.rerender(<VisualizationContextPanel {...props} adminOwnerUserId={null}
+    runningJobNodes={['i005']} hasJobSnapshot />);
+  expect(screen.queryByText('i005')).toBeNull();
   fireEvent.mouseEnter(button.parentElement!);
   expect(getAdminSimulationRunningNodes).toHaveBeenCalledTimes(1);
+  expect(props.onRefreshRunningJobNodes).toHaveBeenCalledTimes(2);
 });

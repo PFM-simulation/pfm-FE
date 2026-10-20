@@ -5,6 +5,7 @@ import { ContextInformationDisclosure } from '@/components/simulation/workbench/
 import { useAdminRunningNodesPreview } from '@/components/simulation/workbench/useAdminRunningNodesPreview';
 import { getAdminSimulationRunningNodes } from '@/lib/api/admin';
 import { apiRequest } from '@/lib/apiClient';
+import { getRunningJobNodeNames } from '@/components/pages/simulation/simulation2/workflowMappers';
 
 vi.mock('@/lib/apiClient', async importOriginal => ({
   ...await importOriginal<typeof import('@/lib/apiClient')>(), apiRequest: vi.fn(),
@@ -25,6 +26,15 @@ beforeEach(() => vi.clearAllMocks());
 afterEach(cleanup);
 
 describe('admin Simulation running nodes preview', () => {
+  it('projects distinct confirmed nodes from running Jobs for the owner view', () => {
+    expect(getRunningJobNodeNames([
+      { status: 'running', mpiNodes: ['i003:5', 'i004:2'] },
+      { status: 'running', mpiNodes: ['i003:1'] },
+      { status: 'completed', mpiNodes: ['i005:4'] },
+      { status: 'pending', mpiNodes: [] },
+    ])).toEqual(['i003', 'i004']);
+  });
+
   it('reads a later filtered page and returns the selected Simulation nodes', async () => {
     vi.mocked(apiRequest)
       .mockResolvedValueOnce({ items: Array.from({ length: 100 }, (_, index) => ({ simulationId: `other-${index}`, runningNodes: [] })) })
