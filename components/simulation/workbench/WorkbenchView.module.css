@@ -155,13 +155,15 @@
   }
 }
 
-/* Only the controls row shares space with the floating fullscreen button. */
-.visualizationView:has(> .fullscreenAction) .visualizationCanvas :global([data-vtk-toolbar-row='controls']) {
+/* Reserve the floating fullscreen corner for both the toolbar and a leading evidence notice. */
+.visualizationView:has(> .fullscreenAction) .visualizationCanvas :global([data-vtk-toolbar-row='controls']),
+.visualizationView:has(> .fullscreenAction) .visualizationCanvas :global([data-evidence-frame-notice='true']) {
   padding-inline-end: calc(var(--toolbar-button-size, 40px) + 12px * var(--ui-scale, 1));
 }
 
 @media (pointer: coarse) {
-  .visualizationView:has(> .fullscreenAction) .visualizationCanvas :global([data-vtk-toolbar-row='controls']) {
+  .visualizationView:has(> .fullscreenAction) .visualizationCanvas :global([data-vtk-toolbar-row='controls']),
+  .visualizationView:has(> .fullscreenAction) .visualizationCanvas :global([data-evidence-frame-notice='true']) {
     padding-inline-end: 64px;
   }
 }
