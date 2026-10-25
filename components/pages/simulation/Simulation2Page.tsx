@@ -213,7 +213,6 @@ import { PreRunReviewDialog } from './simulation2/PreRunReviewDialog';
 import { isManualMpiAllocationAvailable } from './simulation2/manualMpiAllocationService';
 import {
   applyAcceptedActualInputNames,
-  applyInitialManualParameterValues,
   applyManualParameterValuesToTemplateDraft,
   applyManualParameterListValues,
   applySimulationInputPayloadToTemplateDraft,
@@ -5029,9 +5028,7 @@ export function Simulation2Page({
           )
         );
 
-      let nextEditableParams = applyInitialManualParameterValues(
-        createManualSimulationParameterDraft(dictionary),
-      );
+      let nextEditableParams = createManualSimulationParameterDraft(dictionary);
       let nextActiveTemplateDetail: SimulationInputTemplateDetail | null = null;
       if (persistedDraft && canRestoreDraft) {
         if (persistedDraft.params.inputTemplate === null) {
@@ -5045,7 +5042,7 @@ export function Simulation2Page({
             nextEditableParams = cloneEditableParams(persistedDraft.params);
           } else {
             clearParameterDraft(workflow.simulationId);
-            nextEditableParams = applyInitialManualParameterValues(templateParams);
+            nextEditableParams = templateParams;
           }
         }
       } else if (persistedDraft) {
@@ -5130,7 +5127,7 @@ export function Simulation2Page({
       if (!isCurrentOperation()) return;
       const templateDraft = inputPayloadImportResult
         ? createBlankManualSimulationParameterDraftFromTemplate(template)
-        : applyInitialManualParameterValues(createManualSimulationParameterDraftFromTemplate(template));
+        : createManualSimulationParameterDraftFromTemplate(template);
       const nextEditableParams = inputPayloadImportResult
         ? applyManualParameterValuesToTemplateDraft(templateDraft, editableParams)
         : templateDraft;
@@ -5433,11 +5430,9 @@ export function Simulation2Page({
 
       appliedEditableParamsRef.current = null;
       setManualInputTemplates(templateList.templates);
-      // Prefill a new editable baseline once; later edits and imports keep their values.
+      // Preserve the live template literals when starting a fresh draft.
       setActiveTemplateDetail(template);
-      setEditableParams(applyInitialManualParameterValues(
-        createManualSimulationParameterDraftFromTemplate(template),
-      ));
+      setEditableParams(createManualSimulationParameterDraftFromTemplate(template));
       setIsBlankTemplateSelected(false);
       setInputPayloadImportResult(null);
       setInputPayloadImportErrorDetails(null);

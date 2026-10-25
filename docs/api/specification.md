@@ -749,6 +749,10 @@ current parameter dictionary identity로 변환한 payload를 읽는다. 전체 
   저장 parameter item은 읽기 호환을 위해 `actualInputName`을 생략할 수 있으며 required
   `generationStatus`를 추가한 `{ inputName, actualInputName?, parameterLabel, value,
   generationStatus, diagnostic? }` 형태다.
+- 2026-10-26 제공된 로컬 `alsi_dendritic` preview/create 예시는 502개 canonical identity와
+  nullable `parameterLabel`을 포함한다. 이는 template 상세의 공식 기본값이나 운영 Lab 배포
+  확인이 아니며, 프런트엔드는 대상 API의 live dictionary/template 응답에서 항목 수·버전·값을
+  읽어 그대로 사용한다. `PH2`, `TEMGRADX`, 출력 주기 등의 값을 자체 기본값으로 덮어쓰지 않는다.
 - 신규 PUT의 `inputName`은 `^[A-Z_][A-Z0-9_]*$`, `actualInputName`은
   `^[A-Za-z_][A-Za-z0-9_]*$`이며 둘은 대소문자를 무시하면 같아야 한다. Exact runtime 철자는
   PUT 시점 current dictionary와도 일치해야 하고, `parameterLabel`은 identity가 아닌 표시
@@ -790,6 +794,10 @@ current parameter dictionary identity로 변환한 payload를 읽는다. 전체 
   `[IJK]M`은 Domain & Grid, `MSTEP_MAX`는 Process Conditions, EBSD/RAW/PPM
   output control은 Output Configuration에 둔다. 이 규칙은 API field inventory나 PUT
   identity를 복제하지 않으며, 여전히 알 수 없는 새 family만 미분류에 남긴다.
+- 확장된 identity의 `PHASE_TYPE_PH*`·`VAPOR_*`는 Phases,
+  `NUCL_*`는 Nucleation, `HEAT_*`·`THERMAL_*`는 Process Conditions,
+  `SIGMA_PH*_PH*`·`MOBILITY_PH*_PH*`는 Phase-Field Parameters에 분류한다.
+  Desktop·Mobile은 같은 응답 기반 category/view model을 사용한다.
 - 사용자 표시 이름은 API의 non-null `parameterLabel`을 우선하고, label이 없으면 별도의
   canonical `inputName -> friendly name` Map과 indexed family 규칙을 사용한다. 이 Map은
   표시 전용이며 API identity, field inventory, PUT payload에는 사용하지 않는다.

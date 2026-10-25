@@ -478,14 +478,14 @@ Admin Simulation input preview는 `{ requestId, simulationId }`를 exact operati
 
 ### 수동 파라미터 최초 입력값
 
-Desktop·Mobile은 새 수동 초안 생성과 template 선택에 따른 초기화 시 같은 편집 모델에
-`PH2=FCC_A1`, `TEMGRADX=0.0`, `M_BASIC=M_GRAPHIC=M_MEMORY=M_PERF=100`을 채운다.
-값은 문자열 literal이며 `applyInitialManualParameterValues`가 기존 canonical 행에만 적용한다.
-나머지 값과 서버의 identity·순서·버전은 유지하고 원본 dictionary/template 응답은 변경하지 않는다.
-이 값은 사용자 수정이 가능한 최초 입력값으로, 호환 draft와 저장된 서버값 복원,
-파일·과거 실험 가져오기, 명시적인 빈 파라미터 생성에는 재적용하지 않는다.
-사용자가 수정하거나 비운 값은 그대로 저장/미리보기 요청에 전달한다. 기존 `null`의
-case 기본값 사용 의미와 template 안내값은 유지한다. 별도 영속 설정이나 storage migration은 추가하지 않는다.
+Desktop·Mobile의 새 수동 초안은 현재 dictionary의 `requestPayload.parameters`를,
+template 선택 초안은 현재 template 상세의 `requestPayload.parameters`를 그대로 복사한다.
+프런트엔드는 `PH2`, `TEMGRADX`, 출력 주기 등의 값을 별도로 채우거나 서버의 literal을
+덮어쓰지 않는다. 2026-10-26 로컬 `alsi_dendritic` 예시는 502개 identity와 nullable
+`parameterLabel`을 가지지만 항목 수와 version은 고정하지 않고 대상 API의 live 응답을 따른다.
+호환 draft와 저장된 서버값 복원, 파일·과거 실험 가져오기, 명시적인 빈 파라미터 생성은
+각 source의 값을 보존한다. 사용자가 수정하거나 비운 값은 그대로 저장/미리보기 요청에
+전달하며 `null`의 case 기본값 사용 의미도 유지한다. storage migration은 추가하지 않는다.
 
 ### `pfm-draft-store-v1` (`sessionStorage`, version 9)
 
@@ -531,7 +531,7 @@ Backend validation 대상 field는 숨기지 않는다.
 
 ### `pfm-parameter-draft-store-v1` (`sessionStorage`, version 7)
 
-새 수동 dictionary/template draft는 위 최초 입력값 정책을 적용한 편집 모델을 저장한다.
+새 수동 dictionary/template draft는 위 서버 제공 최초 입력값을 복사한 편집 모델을 저장한다.
 호환되는 기존 draft는 `null`을 포함한 사용자 값을 그대로 복원하며 초기값으로 덮어쓰지 않는다.
 Phase 목록 변경은 입력값을 반영하고 `NPHAT`를 동기화한다.
 NG/CYCLE의 표시 행 수는 `NPHAT`에서 파생하므로 별도로

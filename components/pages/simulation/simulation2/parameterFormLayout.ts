@@ -46,6 +46,8 @@ const PARAMETER_FORM_SECTION_DICTIONARY: Readonly<Record<
   phases: [
     { id: 'phase-list', label: { en: 'Phase list', ko: '상 목록' }, inputNamePattern: /^PH\d+$/ },
     { id: 'phase-role', label: { en: 'Phase roles', ko: '상 역할' }, inputNamePattern: /^(?:MATRIX|PRIMARY)$/ },
+    { id: 'phase-behavior', label: { en: 'Phase behavior', ko: '상 동작' }, inputNamePattern: /^(?:LIQUID_PHASE|PHASE_TYPE_PH\d+|REFERENCE_PHASE|REGIME_)/ },
+    { id: 'vapor-phase', label: { en: 'Vapor phase', ko: '기상' }, inputNamePattern: /^VAPOR_/ },
   ],
   grains: [
     { id: 'grain-counts', label: { en: 'Grains and cycles', ko: '결정립 및 핵생성 주기' }, inputNamePattern: /^(?:NG\d+|CYCLE\d*)$/ },
@@ -56,6 +58,7 @@ const PARAMETER_FORM_SECTION_DICTIONARY: Readonly<Record<
     { id: 'nucleation-phase-overrides', label: { en: 'Per-phase overrides', ko: '상별 재정의' }, inputNamePattern: /^(?:NUCL_BAN_RADIUS_PH\d+|NPERIOD_PH\d+|CRITDF_PH\d+|MAX_DRVF_PH\d+)$/ },
     { id: 'nucleation-position', label: { en: 'Nucleation positions', ko: '핵생성 위치' }, inputNamePattern: /^(?:[IJK]WALL|[IJK]NUCL\d+|TERMINATION_MATRIX_FRACTION)$/ },
     { id: 'heterogeneous-nucleation', label: { en: 'Heterogeneous nucleation', ko: '이종 핵생성' }, inputNamePattern: /^HETERO_NUCL_/ },
+    { id: 'additional-nucleation', label: { en: 'Additional nucleation', ko: '추가 핵생성' }, inputNamePattern: /^(?:NUCL_|NUCLPOS_)/ },
   ],
   'process-conditions': [
     { id: 'temperature-conditions', label: { en: 'Temperature conditions', ko: '온도 조건' }, inputNamePattern: /^(?:COOLRATE|TEMGRAD[XYZ]?)$/ },
@@ -63,6 +66,7 @@ const PARAMETER_FORM_SECTION_DICTIONARY: Readonly<Record<
     { id: 'starting-temperature', label: { en: 'Starting temperature', ko: '시작 온도' }, inputNamePattern: /^TSTART$/ },
     { id: 'latent-heat', label: { en: 'Latent heat', ko: '잠열' }, inputNamePattern: /^LATENT_HEA[RT]_/ },
     { id: 'simulation-duration', label: { en: 'Simulation duration', ko: '시뮬레이션 길이' }, inputNamePattern: /^MSTEP_MAX$/ },
+    { id: 'thermal-controls', label: { en: 'Thermal controls', ko: '열 제어' }, inputNamePattern: /^(?:DTTIME_MAX|END_(?:TEMPERATURE|TIME)|HEAT_|THERMAL_)/ },
   ],
   'domain-grid': [
     { id: 'grid-dimensions', label: { en: 'Grid dimensions', ko: '격자 크기' }, inputNamePattern: /^(?:[IJK]M(?:ORI)?)$/ },
@@ -75,20 +79,23 @@ const PARAMETER_FORM_SECTION_DICTIONARY: Readonly<Record<
     { id: 'interface-energy', label: { en: 'Interface energy', ko: '계면 에너지' }, inputNamePattern: /^(?:SIGMASL(?:_PH\d+)?|SIGMASS)$/ },
     { id: 'anti-trapping', label: { en: 'Anti-trapping', ko: '안티 트래핑' }, inputNamePattern: /^ANTITRAPPING_PH\d+$/ },
     { id: 'grain-boundary-mobility', label: { en: 'Grain-boundary mobility', ko: '결정립계 이동도' }, inputNamePattern: /^GBMOB$/ },
+    { id: 'phase-pair-energy', label: { en: 'Phase-pair energy', ko: '상 쌍 계면 에너지' }, inputNamePattern: /^SIGMA_PH\d+_PH\d+$/ },
+    { id: 'phase-pair-mobility', label: { en: 'Phase-pair mobility', ko: '상 쌍 이동도' }, inputNamePattern: /^MOBILITY_PH\d+_PH\d+$/ },
   ],
   anisotropy: [
     { id: 'orientation-notation', label: { en: 'Orientation notation', ko: '방향 표기법' }, inputNamePattern: /^ROT_NOTATION$/ },
     { id: 'phase-symmetry', label: { en: 'Crystal symmetry per phase', ko: '상별 결정 대칭' }, inputNamePattern: /^NFOLD(?:_PH\d+)?$/ },
     { id: 'anisotropy-strength', label: { en: 'Anisotropy strength', ko: '이방성 강도' }, inputNamePattern: /^(?:EPS(?:2|4|6|100|111)|CUSP(?:100|111)|EEEPK|(?:PP|QQ)[GK])$/ },
+    { id: 'kinetic-anisotropy', label: { en: 'Kinetic anisotropy', ko: '동역학적 이방성' }, inputNamePattern: /^EPSK(?:2|4|6|100|111)$/ },
     { id: 'mobility-anisotropy', label: { en: 'Mobility anisotropy', ko: '이동도 이방성' }, inputNamePattern: /^BMMMU(?:2|4|6|100|111)$/ },
     { id: 'anisotropy-files', label: { en: 'Custom anisotropy files', ko: '사용자 이방성 파일' }, inputNamePattern: /^(?:ANISOTROPY_FNAME|MOB_ANISO_FNAME|ANISO_)/ },
   ],
   thermodynamics: [
     { id: 'thermodynamic-range', label: { en: 'Temperature range', ko: '온도 범위' }, inputNamePattern: /^(?:ITMIN|ITMAX)$/ },
-    { id: 'thermodynamic-evaluation', label: { en: 'Evaluation control', ko: '계산 제어' }, inputNamePattern: /^(?:NSPA|LSTAR)$/ },
+    { id: 'thermodynamic-evaluation', label: { en: 'Evaluation control', ko: '계산 제어' }, inputNamePattern: /^(?:NSPA|LSTAR|TDB_FILE|ZERO_VOLUME_SPECIES)$/ },
   ],
   diffusion: [
-    { id: 'diffusion-source', label: { en: 'Diffusivity source', ko: '확산도 입력' }, inputNamePattern: /^(?:IDIAG|DIFFUSIVITY_FNAME)$/ },
+    { id: 'diffusion-source', label: { en: 'Diffusivity source', ko: '확산도 입력' }, inputNamePattern: /^(?:IDIAG|DIFFUSIVITY_FNAME|BASE_DIFFUSIVITY_VERSION)$/ },
     { id: 'diffusion-slowdown', label: { en: 'Diffusion slowdown', ko: '확산 감속' }, inputNamePattern: /^DIFFUSION_SLOWDOWN_/ },
   ],
   'molar-volumes': [
@@ -96,6 +103,7 @@ const PARAMETER_FORM_SECTION_DICTIONARY: Readonly<Record<
   ],
   'output-configuration': [
     { id: 'output-intervals', label: { en: 'Output intervals', ko: '출력 주기' }, inputNamePattern: /^M_(?:BASIC|GRAPHIC|MEMORY|PERF)$/ },
+    { id: 'snapshot-restart', label: { en: 'Snapshots and restart', ko: '스냅샷 및 재시작' }, inputNamePattern: /^(?:M_SNAPSHOT|RESTART_)/ },
     { id: 'output-formats', label: { en: 'Output formats', ko: '출력 형식' }, inputNamePattern: /^(?:OUTPUT_VTK|OUTPUT_RAW|OUTPUT_PPM_IMAGE|OUTPUT_GA)$/ },
     { id: 'vtk-options', label: { en: 'VTK options', ko: 'VTK 설정' }, inputNamePattern: /^(?:VTK_|OUTPUT_VTK_DBG)/ },
     { id: 'raw-ppm-options', label: { en: 'RAW and PPM options', ko: 'RAW 및 PPM 설정' }, inputNamePattern: /^(?:RAW_DATA_LIST|PPM_IMAGE_DATA_LIST|EBSD_VIEW_DIRECTION|GB_MISORI_THRESHOLD)$/ },

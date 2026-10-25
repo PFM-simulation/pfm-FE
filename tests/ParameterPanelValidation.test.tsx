@@ -2,8 +2,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ParameterPanel } from '@/components/pages/simulation/simulation2/ParameterPanel';
+import { resolveParameterCategoryId } from '@/components/pages/simulation/simulation2/parameterCategories';
 import {
-  applyInitialManualParameterValues,
   applyManualParameterListValues,
   applyManualParameterValuesToTemplateDraft,
   applySimulationInputPayloadToTemplateDraft,
@@ -18,6 +18,23 @@ import type { EditableSimulationParameters } from '@/components/pages/simulation
 import type { SimulationInputTemplateDetail } from '@/lib/api/simulations';
 
 afterEach(cleanup);
+
+describe('expanded Lab input identities', () => {
+  it.each([
+    ['PHASE_TYPE_PH2', 'phases'],
+    ['VAPOR_CONDUCTIVITY', 'phases'],
+    ['NUCL_SITE_PH2', 'nucleation'],
+    ['THERMAL_SOLVER', 'process-conditions'],
+    ['SIGMA_PH2_PH3', 'phase-field-parameters'],
+    ['MOBILITY_PH2_PH3', 'phase-field-parameters'],
+    ['EPSK100', 'anisotropy'],
+    ['BASE_DIFFUSIVITY_VERSION', 'diffusion'],
+    ['TDB_FILE', 'thermodynamics'],
+    ['M_SNAPSHOT', 'output-configuration'],
+  ])('places %s in %s when the server label is null', (inputName, categoryId) => {
+    expect(resolveParameterCategoryId({ inputName, parameterLabel: null })).toBe(categoryId);
+  });
+});
 
 describe('backend manual parameter defaults', () => {
   const values: Array<[string, string | null]> = [
@@ -34,36 +51,27 @@ describe('backend manual parameter defaults', () => {
       inputTemplateVersion: 'version', tdbFile: 'test.tdb', parameterDictionaryVersion: 'dictionary',
       mpiNodes: [],
       parameters: values.map(([inputName, value]) => ({
-        inputName, actualInputName: inputName, parameterLabel: null, value,
+        inputName, actualInputName: inputName === 'MATRIX' ? 'Matrix' : inputName,
+        parameterLabel: null, value,
       })),
     },
   };
 
-  it('prefills only the six initial values without changing template metadata or source values', () => {
+  it('keeps every live template literal in the draft and outgoing requests', () => {
     const baseline = createManualSimulationParameterDraftFromTemplate(template);
-    const draft = applyInitialManualParameterValues(baseline);
+    const draft = createManualSimulationParameterDraftFromTemplate(template);
     const body = buildReplaceManualSimulationParametersBody(draft);
     const preview = buildSimulationInputPreviewBody(draft, { simulationTitle: null });
-    const expectedValues = values.map(([inputName, value]) => [inputName,
-      inputName === 'PH2' ? 'FCC_A1'
-        : inputName === 'TEMGRADX' ? '0.0'
-          : inputName.startsWith('M_') ? '100' : value,
-    ]);
 
-    expect(body?.parameters.map(({ inputName, value }) => [inputName, value])).toEqual(expectedValues);
+    expect(body?.parameters.map(({ inputName, value }) => [inputName, value])).toEqual(values);
     expect(preview?.parameters).toEqual(body?.parameters);
-    expect(draft).toEqual({
-      ...baseline,
-      parameters: baseline.parameters.map((parameter, index) => ({
-        ...parameter, value: expectedValues[index][1],
-      })),
-    });
+    expect(draft).toEqual(baseline);
     expect(baseline.parameters.map(({ inputName, value }) => [inputName, value])).toEqual(values);
     expect(template.requestPayload.parameters.map(({ inputName, value }) => [inputName, value])).toEqual(values);
   });
 
-  it('saves and restores user changes to all initial values, including an explicitly cleared value', () => {
-    const draft = applyInitialManualParameterValues(createManualSimulationParameterDraftFromTemplate(template));
+  it('saves and restores user changes to template values, including an explicitly cleared value', () => {
+    const draft = createManualSimulationParameterDraftFromTemplate(template);
     const edited = applyManualParameterListValues(draft, 'Phase', ['LIQUID:L', 'BCC_A2']);
     const changes = new Map<string, string | null>([
       ['TEMGRADX', '-2.5'], ['M_BASIC', '250'], ['M_GRAPHIC', '300'],
@@ -85,8 +93,7 @@ describe('backend manual parameter defaults', () => {
   it('keeps explicit blank templates empty and does not synthesize missing parameter rows', () => {
     const blank = createBlankManualSimulationParameterDraftFromTemplate(template);
     expect(blank.parameters.every(parameter => parameter.value === null)).toBe(true);
-    const partialDraft = { ...blank, parameters: blank.parameters.filter(parameter => parameter.inputName === 'COOLRATE') };
-    expect(applyInitialManualParameterValues(partialDraft)).toEqual(partialDraft);
+    expect(blank.parameters).toHaveLength(values.length);
   });
 
   it('preserves backend phase and temperature-gradient values in the draft and outgoing payload', () => {
@@ -101,8 +108,8 @@ describe('backend manual parameter defaults', () => {
     expect(edited.parameters.find(parameter => parameter.inputName === 'PH2')?.value).toBe('BCC_A2');
   });
 
-  it('preserves explicit imported values instead of applying new-draft defaults again', () => {
-    const draft = applyInitialManualParameterValues(createManualSimulationParameterDraftFromTemplate(template));
+  it('preserves explicit imported values and exact runtime spellings', () => {
+    const draft = createManualSimulationParameterDraftFromTemplate(template);
     const imported = applySimulationInputPayloadToTemplateDraft(draft, {
       dictionaryVersion: 'dictionary', parameterCount: values.length, unmappedInputNames: [],
       requestPayload: {
@@ -110,6 +117,7 @@ describe('backend manual parameter defaults', () => {
       },
     });
     expect(imported?.parameters.find(parameter => parameter.inputName === 'PH2')?.value).toBe("'BCC_A2'");
+    expect(imported?.parameters.find(parameter => parameter.inputName === 'MATRIX')?.actualInputName).toBe('Matrix');
     expect(imported?.parameters.find(parameter => parameter.inputName === 'TEMGRADX')?.value).toBe('12.0');
     expect(imported?.parameters.map(({ inputName, value }) => [inputName, value])).toEqual(values);
     expect(applyManualParameterValuesToTemplateDraft(draft, imported!)?.parameters).toEqual(imported?.parameters);
