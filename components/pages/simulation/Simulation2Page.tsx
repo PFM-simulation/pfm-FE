@@ -6992,6 +6992,7 @@ export function Simulation2Page({
     onVisualizationPaneTimestepChange: handleVisualizationPaneTimestepChange,
     onVisualizationPaneTimestepRendered: handleVisualizationPaneTimestepRendered,
     onVisualizationPaneRenderedFrameChange: handleVisualizationPaneRenderedFrameChange,
+    getVisualizationPaneRenderedFrame: paneIndex => renderedResultFramesRef.current.get(paneIndex) ?? null,
     onVisualizationPaneLoadingError: handleVisualizationPaneLoadingError,
     onVisualizationSplitModeChange: isMobilePresentation
       ? undefined

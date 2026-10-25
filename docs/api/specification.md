@@ -1398,3 +1398,13 @@ ViewerWorkspaceSelection.camera는 optional/null이며 기존 저장도 계속 �
 현재 ID를 포함하며, TDB/MPI가 다르면 명시적 재준비가 필요하다. 기존 수동 READY 및
 구버전 metadata 미제공 경로에서는 필드를 생략한다. 실제 Job 제출은 기존 시작 동작만
 수행한다. Build/노드 가용성은 실행 시 다시 확인하며, 준비 완료는 과학적 타당성 보증이 아니다.
+
+## 연구 지표 표시 계약 (2026-10-26)
+
+기존 비교 endpoint와 comparison workspace `result`에는 optional/null `researchMetrics`를 추가할 수 있다. `{before:ResearchMetrics,after:ResearchMetrics,comparison:{status:available|unavailable,reasons:string[],mode:independent_experiments|temporal_pair,elapsed_seconds:number|null,delta:{phase_name:string,before:number,after:number,change:number}[]}}`. 비교 및 chat evidence source의 기존 generic 통계 계약은 유지한다. chat evidence에는 optional/null `sources[].researchMetrics:ResearchMetrics`만 추가한다. 새 endpoint나 mutation 요청은 없다.
+
+ResearchMetrics는 snake_case를 유지하며 `schema_version:pfm.research_metrics.v1`, `status`, `reasons`, `basis:solver_lattice_phase_fraction`, `unit:1`, `scope:whole_domain`, `geometry_fingerprint:SHA256|null`, `target:{result_id,job_id,output_timestep,physical_time_seconds:number|null}`, nullable `source`/`denominator`/`closure`, `phase_fractions[]`, `observation_threshold`, `detection_metric:maximum_above_threshold`, `data_sources[]`, `limitations[]`를 갖는다. source는 `profile_id,runtime_release_id,source_revision,input_sha256,source_hashes:{path:SHA256},tdb_sha256`; denominator는 `kind:solver_lattice_sites,count,shape:[integer,integer,integer]`; phase 행은 `phase_index,phase_name,field_name,value,maximum,observed,above_threshold_count`; closure는 `minimum,maximum,max_abs_error,tolerance`; data source는 `field_name,content_version,source_bytes_sha256,association:point`이다. unavailable은 source/denominator/closure/fingerprint null, phase/data source 빈 목록이다.
+
+FE는 optional 형식과 source identity를 검증하고, 잘못된 연구 지표만 제외해 기존 원본 통계를 보존한다. 공개 server 결과를 받아 표시하며 클라이언트 입력으로 producer authority를 만들지 않는다. 이전 서버의 지표 누락/null도 지원한다. 독립 실행 delta와 temporal_pair 경과시간은 서버 값을 그대로 표시하고 별도 계산하지 않는다.
+
+기존 raw comparison report의 optional `histogram:{edges:number[],counts:number[],weighting:sample_count,rightmost_inclusive:boolean,requested_bins:number}`, `categories:{id:number,count:number,spatial_measure:number|null,spatial_fraction:number|null}[]`, `coverage.valid_measure/selected_measure`, `geometry.measure_kind`를 표시한다. 채팅 evidence에 새 raw distribution 필드를 요구하지 않는다.
