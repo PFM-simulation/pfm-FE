@@ -197,12 +197,10 @@ view model만 받고 WebSocket URL이나 token을 알지 않는다.
 ### Simulation workbench
 
 수동 파라미터의 dictionary/template 원본 변환은 서버 응답을 그대로 보존한다.
-Desktop·Mobile의 새 수동 draft와 template 선택에 따른 초기화에는
-`simulationParameterMappers.ts`의 `applyInitialManualParameterValues`를 명시적으로 호출하여
-`PH2=FCC_A1`, `TEMGRADX=0.0`, `M_BASIC=M_GRAPHIC=M_MEMORY=M_PERF=100`을
-실제 편집값으로 채운다. 이 함수는 기존 canonical 행의 값만 바꾸며 identity·순서·버전과 원본 응답을 보존한다.
-`Simulation2Page`는 초기화 시점의 호출만 연결하고 UI component와 API adapter는 이 정책을 소유하지 않는다.
-기존 서버값·호환 draft 복원·파일/과거 실험 가져오기·명시적 빈 입력에는 적용하지 않는다.
+Desktop·Mobile의 새 수동 draft와 template 선택에 따른 초기화는 현재 dictionary/template의
+ordered `requestPayload.parameters`를 복사하며 고정된 프런트엔드 기본값을 덮어쓰지 않는다.
+`Simulation2Page`는 서버 제공 baseline과 호환 draft 복원·파일/과거 실험 가져오기·명시적 빈 입력을
+구분하고, UI component와 API adapter는 별도 값 보정 정책을 소유하지 않는다.
 사용자가 변경하거나 비운 값은 저장/미리보기까지 유지하며 Phase 목록 편집에서도 두 번째 상을 강제하지 않는다.
 `parameterVisibility.ts`는 `NPHAT`(없으면 입력된 Phase 값)에서 활성 상 개수를 파생하며,
 `ParameterPanel`은 이를 `ParameterListFieldEditor.controlledVisibleCount`로 전달한다.
