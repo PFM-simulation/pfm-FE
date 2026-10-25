@@ -488,3 +488,7 @@ components/simulation/comparison의 dialog·선택 card·보고서·세 hook과 
 - `components/pages/simulation/simulation2/useExecutionPreparation.ts`: 준비 요청·취소·늦은 응답·저장 snapshot 검증.
 - `components/pages/simulation/simulation2/ExecutionPreparationDialog.tsx`: PC·모바일 공통 값/옵션 표시와 명시 승인.
 - `tests/browser/execution-preparation.cjs`: 실제 로컬 빌드에서 준비/실행 분리, 편집·stale·옵션·오류·legacy 회귀.
+
+- `lib/api/researchMetrics.ts`: optional 연구 지표 wire 타입, 형식 및 원본 identity 검증.
+- `components/simulation/evidence/ResearchMetricsDetails.tsx`, `researchMetricPresentation.ts`: 비교/채팅이 공유하는 격자 상분율·관측·분모·출처와 사유 표시.
+- `components/simulation/comparison/ResearchComparisonMetrics.tsx`, `FieldDistributionDetails.tsx`, `comparisonSeed.ts`: 서버 연구 지표 비교/원본 분포와 완료된 render에 연결하는 초기 선택.

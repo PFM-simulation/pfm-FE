@@ -19,3 +19,7 @@ FE 전체 697 tests / 90 files 통과, 프로덕션 build·수정 경로 lint �
 실제 dev API와 새 FE 빌드로 PC 1440×1000, 모바일 390×844에서 세 탭·파일 51개·원본 평균 0.067436519416 표시, 근거 재열기/새로고침 복원, 저장된 출력 1 → 근거 출력 0 이동, 렌더 후 원본 일치, 가로 overflow/JavaScript 오류 없음, 추가 분석·입력 변경 없음 확인. 공개 dev URL에서도 새 채팅 답변의 근거 API가 current로 저장됐다. 새 UI 공개 배포는 FE 담당자의 PR 승인 후 진행된다.
 
 기존 planner에서 복합 자연어 시점 지정이 현재 화면 선택과 다르게 처리된 사례가 있다. 이번 화면은 실제 계산된 필드/출력/버전을 표시한다. 원하는 출력을 먼저 화면에서 선택하고 ‘현재 화면의 SI 필드 최소값, 최대값, 평균값을 분석해줘.’로 테스트할 수 있다.
+
+## 상별 연구 지표 (2026-10-26)
+
+각 source의 optional/null `researchMetrics`가 제공되면 원본·수치 탭에서 공통 `ResearchMetricsDetails`를 표시한다. 기존 generic 통계의 단위·semantic authority를 승격하지 않고 별도의 solver lattice 분모/관측 기준/closure/producer·입력·TDB·원본 hash를 보여준다. source의 result/job/output identity와 일치한 typed 지표만 표시한다. 지표 없는 과거 기록과 unavailable 상태는 측정 0으로 변환하지 않는다. 시간 비교 답변의 각 source는 해당 출력의 지표이며 전체 시간곡선의 증거로 해석하지 않는다. 이번 단계에는 채팅 source에 histogram이나 categories를 새로 합성하지 않는다.

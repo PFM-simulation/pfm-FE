@@ -1,8 +1,10 @@
 import { apiRequest } from '../apiClient';
 import { encodePathSegment } from './http';
+import type { ResearchMetrics } from './researchMetrics';
 
 export interface AnalysisEvidenceReceipt { status: 'recorded' | 'legacy' }
 export interface AnalysisEvidenceSource {
+  researchMetrics?: ResearchMetrics | null;
   simulationId: string; jobId: string; resultId: string;
   fieldName: string; outputTimestep: number; arrayAssociation: 'point' | 'cell'; component: 'scalar' | 'magnitude' | number;
   contentVersion: string; sourceBytesSha256: string;

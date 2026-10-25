@@ -4,13 +4,17 @@ import { FileText, ExternalLink } from 'lucide-react';
 import type { AnalysisEvidenceSource } from '@/lib/api/analysisEvidence';
 import { claimLabels, restrictionLabels, evidenceCount, evidenceNumber, evidenceRegion } from './analysisEvidencePresentation';
 import type { EvidenceTab } from './useAnalysisEvidence';
+import { researchMetricsForTarget } from '@/lib/api/researchMetrics';
+import { ResearchMetricsDetails } from './ResearchMetricsDetails';
 
 /** Displays only API-authored facts and guide statements; no numerical inference in the view. */
 export function AnalysisEvidenceDetails({ source, tab, historical }: { source: AnalysisEvidenceSource; tab: EvidenceTab; historical: boolean }) {
   const mainFile = source.files.find(file => file.file_role.startsWith('p')) ?? source.files[0];
   const guide = source.guideVersion;
+  const researchMetrics = researchMetricsForTarget(source.researchMetrics, { result_id: source.resultId, job_id: source.jobId, output_timestep: source.outputTimestep });
   return <div className="space-y-4 text-sm" data-testid="analysis-evidence-details">
     {tab === 'source' && <>
+      {researchMetrics ? <ResearchMetricsDetails label="선택 출력" metrics={researchMetrics} /> : <p className="text-xs text-muted-foreground">이 기록에는 연구 지표가 연결되어 있지 않습니다. 원본 수치의 확인 범위를 참고해 주세요.</p>}
       <section className="overflow-hidden rounded-lg border"><div className="flex gap-2 border-b bg-muted/40 p-3"><FileText className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" /><div className="min-w-0"><strong className="block break-all text-sm">{mainFile?.filename ?? '원본 파일'}</strong><span className="text-xs text-muted-foreground">{historical ? '작성 당시 파일 목록' : '분석한 원본'} · 총 {source.files.length}개</span></div></div>
         <dl className="grid grid-cols-2 gap-4 p-3 text-xs"><div><dt className="text-muted-foreground">필드 / 배열</dt><dd className="mt-1 break-all">{source.fieldName} / {source.arrayAssociation === 'point' ? '격자점 값' : '셀 값'}</dd></div><div><dt className="text-muted-foreground">출력 번호</dt><dd className="mt-1">{source.outputTimestep}</dd></div><div><dt className="text-muted-foreground">선택 성분</dt><dd className="mt-1">{source.component === 'scalar' ? '단일 성분' : source.component === 'magnitude' ? '벡터 크기' : `${source.component} (0부터 시작)`}</dd></div><div><dt className="text-muted-foreground">분석 영역</dt><dd className="mt-1">{evidenceRegion(source)} · {source.dimension}차원</dd></div><div className="col-span-2"><dt className="text-muted-foreground">원본 시간값</dt><dd className="mt-1">{source.physicalTime === null ? '미확인' : evidenceNumber(source.physicalTime)} <span className="text-muted-foreground">· {source.physicalTimeUnit ?? '시간 단위 확인 필요'}</span></dd></div></dl>
       </section>

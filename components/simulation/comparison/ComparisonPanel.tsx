@@ -18,8 +18,10 @@ export function ComparisonPanel({ seed, saved, calculate }: { seed?: ComparisonS
     return { ...page, offset, limit: 50, nextOffset: offset + page.items.length < page.total ? offset + 50 : null };
   }, []);
   const catalog = useComparisonCatalog(loadSimulations);
-  const before = useComparisonSelection(saved?.selection && saved.beforeSimulationId ? { ...saved.selection.before, simulationId: saved.beforeSimulationId } : seed);
-  const after = useComparisonSelection(saved?.selection && saved.afterSimulationId ? { ...saved.selection.after, simulationId: saved.afterSimulationId } : undefined);
+  // A stale saved report may be explicitly recalculated against today's source; current pins stay intact.
+  const refreshPins = saved?.status === 'stale' ? { expectedContentVersion: undefined, expectedPhysicalTime: undefined } : {};
+  const before = useComparisonSelection(saved?.selection && saved.beforeSimulationId ? { ...saved.selection.before, ...refreshPins, simulationId: saved.beforeSimulationId } : seed);
+  const after = useComparisonSelection(saved?.selection && saved.afterSimulationId ? { ...saved.selection.after, ...refreshPins, simulationId: saved.afterSimulationId } : undefined);
   const [timePolicy, setTimePolicy] = useState<ResultComparisonRequest['timePolicy']>(saved?.selection?.timePolicy ?? 'selected_frames');
   const sameJob = before.frame && after.frame && (before.frame.resultId === after.frame.resultId || before.jobId && before.jobId === after.jobId);
   const region = saved?.selection?.region ?? { scope: 'whole_domain' as const };
