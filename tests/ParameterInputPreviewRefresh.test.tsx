@@ -5,8 +5,10 @@ import {
   buildSimulationInputPreviewBody,
   getEditableCanonicalSimulationParameters,
   hasUnappliedCanonicalParameterValues,
+  matchesCurrentPreviewTemplate,
 } from '@/components/pages/simulation/simulation2/simulationParameterMappers';
 import type { EditableSimulationParameters } from '@/components/pages/simulation/simulation2/workflowTypes';
+import type { SimulationInputTemplateDetail } from '@/lib/api/simulations';
 
 import { parameterSnapshot } from './fixtures/parameterContract';
 
@@ -19,6 +21,41 @@ function createParams(value: string, actualInputName: string | null): EditableSi
 const createStoredSnapshot = (value: string) => parameterSnapshot([['COOLRATE', value]], false);
 
 describe('saved parameter input preview refresh', () => {
+  it('rejects a saved 260-row contract when the live template has 502 identities', () => {
+    const saved = createParams('-20.0D0', 'COOLRATE');
+    const oldParameters = Array.from({ length: 260 }, (_, index) => ({
+      ...saved.parameters[0], inputName: `P${index + 1}`,
+    }));
+    const currentParameters = Array.from({ length: 502 }, (_, index) => ({
+      inputName: `P${index + 1}`, actualInputName: `P${index + 1}`,
+      parameterLabel: null, value: null,
+    }));
+    const template = {
+      inputTemplate: saved.inputTemplate,
+      dictionaryVersion: 'current-dictionary',
+      inputTemplateVersion: 'current-template',
+      requestPayload: {
+        alloyType: saved.alloyType,
+        inputTemplate: saved.inputTemplate,
+        parameters: currentParameters,
+      },
+    } as SimulationInputTemplateDetail;
+
+    expect(matchesCurrentPreviewTemplate({ ...saved, parameters: oldParameters }, template))
+      .toBe(false);
+    const currentSnapshot = {
+      ...saved,
+      parameterDictionaryVersion: 'current-dictionary',
+      parameters: currentParameters.map(parameter => ({
+        ...saved.parameters[0], inputName: parameter.inputName,
+      })),
+    };
+    expect(matchesCurrentPreviewTemplate({ ...currentSnapshot, inputTemplateVersion: null }, template))
+      .toBe(true);
+    expect(matchesCurrentPreviewTemplate({
+      ...currentSnapshot, inputTemplateVersion: 'old-template',
+    }, template)).toBe(false);
+  });
   it('renders the latest saved value when the PUT response omits runtime names', () => {
     const firstAcceptedDraft = createParams('-1000.0D0', 'COOLRATE');
     const firstSavedSnapshot = getEditableCanonicalSimulationParameters(

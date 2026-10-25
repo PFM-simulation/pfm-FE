@@ -466,6 +466,26 @@ export function matchesManualInputTemplate(
 }
 
 /**
+ * Checks every public identity against the live case before rendering or running.
+ * A null template version is permitted by the Lab request contract.
+ */
+export function matchesCurrentPreviewTemplate(
+  params: EditableSimulationParameters,
+  template: SimulationInputTemplateDetail,
+): boolean {
+  const payload = template.requestPayload;
+
+  return (
+    params.alloyType === payload.alloyType
+    && params.inputTemplate === payload.inputTemplate
+    && params.parameterDictionaryVersion === template.dictionaryVersion
+    && (params.inputTemplateVersion === null
+      || params.inputTemplateVersion === template.inputTemplateVersion)
+    && haveSameManualParameterIdentities(params.parameters, payload.parameters)
+  );
+}
+
+/**
  * Worker-derived canonical snapshots omit runtime spelling. Resolve it only
  * from the authoritative template detail before preview or persistence.
  */
