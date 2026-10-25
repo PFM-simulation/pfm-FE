@@ -85,7 +85,7 @@ export function HistoricalExperimentImportDialog({
         onCloseAutoFocus={onCloseAutoFocus}
       >
         <DialogHeader className="border-b border-[var(--pfm-border,#d9e2ec)] px-5 pb-4 pt-5 text-left">
-          <DialogTitle>{isKorean ? '과거 실험 데이터 불러오기' : 'Load past experiment'}</DialogTitle>
+          <DialogTitle>{isKorean ? '과거 시뮬레이션 데이터 불러오기' : 'Load past simulation'}</DialogTitle>
           <DialogDescription>
             {isKorean
               ? '왼쪽 Job 목록에서 실행을 선택하고, Lab이 보관한 실제 입력 파일을 확인하세요.'

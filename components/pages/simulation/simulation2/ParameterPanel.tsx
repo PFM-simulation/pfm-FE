@@ -508,9 +508,9 @@ export function ParameterPanel({
                     {language === 'ko' ? '모든 파라미터를 비우고 시작' : 'Start with blank parameters'}
                   </option>
                 </optgroup>
-                <optgroup label={language === 'ko' ? '과거 실험 기록' : 'Past experiment records'}>
+                <optgroup label={language === 'ko' ? '과거 시뮬레이션 기록' : 'Past simulation records'}>
                   <option value={IMPORT_HISTORICAL_TEMPLATE_VALUE}>
-                    {language === 'ko' ? '과거 실험 데이터 불러오기' : 'Load past experiment data'}
+                    {language === 'ko' ? '과거 시뮬레이션 데이터 불러오기' : 'Load past simulation data'}
                   </option>
                 </optgroup>
               </select>

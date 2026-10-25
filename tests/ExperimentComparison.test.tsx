@@ -111,7 +111,7 @@ it('shows a delta only for the strictly aligned original-byte calculation fixtur
 
 it('opens from the viewer and closes private state on authentication replacement', async () => {
   render(<ExperimentComparisonDialog />);
-  fireEvent.click(screen.getByRole('button', { name: '실험 비교' }));
+  fireEvent.click(screen.getByRole('button', { name: '시뮬레이션 비교' }));
   await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy());
   expect((await screen.findByRole('button', { name: '원본 비교' }) as HTMLButtonElement).disabled).toBe(true);
   act(() => notifyAuthSessionChanged());
@@ -122,15 +122,16 @@ it('requires distinct executions before enabling comparison', async () => {
   vi.mocked(listSimulations).mockResolvedValue({ items: [{ simulationId: 's', title: '실험', status: 'ready', createdAt: '', updatedAt: '', lastExecutedAt: null }], page: 1, size: 50, total: 1 });
   vi.mocked(listSimulationResults).mockResolvedValue({ items: [{ resultId: 'a', jobId: 'job-a', status: 'completed', createdAt: '2026-10-18T12:00:00' }] });
   render(<ExperimentComparisonDialog seed={{ simulationId: 's', resultId: 'a', fieldName: 'SI', outputTimestep: 0 }} />);
-  fireEvent.click(screen.getByRole('button', { name: '실험 비교' }));
-  await waitFor(() => expect((screen.getByLabelText('실험 B 선택') as HTMLSelectElement).options.length).toBe(2));
-  fireEvent.change(screen.getByLabelText('실험 B 선택'), { target: { value: 's' } });
-  await waitFor(() => expect((screen.getByLabelText('실험 B 실행 결과') as HTMLSelectElement).disabled).toBe(false));
-  fireEvent.change(screen.getByLabelText('실험 B 실행 결과'), { target: { value: 'a' } });
-  await waitFor(() => expect((screen.getByLabelText('실험 B 출력 필드') as HTMLSelectElement).disabled).toBe(false));
-  fireEvent.change(screen.getByLabelText('실험 B 출력 필드'), { target: { value: 'SI' } });
-  await waitFor(() => expect((screen.getByLabelText('실험 B 출력 번호') as HTMLSelectElement).disabled).toBe(false));
-  fireEvent.change(screen.getByLabelText('실험 B 출력 번호'), { target: { value: '0' } });
+  fireEvent.click(screen.getByRole('button', { name: '시뮬레이션 비교' }));
+  await waitFor(() => expect((screen.getByLabelText('시뮬레이션 B 선택') as HTMLSelectElement).options.length).toBe(2));
+  expect(Array.from((screen.getByLabelText('시뮬레이션 B 선택') as HTMLSelectElement).options).map(option => option.text)).toContain('실험');
+  fireEvent.change(screen.getByLabelText('시뮬레이션 B 선택'), { target: { value: 's' } });
+  await waitFor(() => expect((screen.getByLabelText('시뮬레이션 B 실행 결과') as HTMLSelectElement).disabled).toBe(false));
+  fireEvent.change(screen.getByLabelText('시뮬레이션 B 실행 결과'), { target: { value: 'a' } });
+  await waitFor(() => expect((screen.getByLabelText('시뮬레이션 B 출력 필드') as HTMLSelectElement).disabled).toBe(false));
+  fireEvent.change(screen.getByLabelText('시뮬레이션 B 출력 필드'), { target: { value: 'SI' } });
+  await waitFor(() => expect((screen.getByLabelText('시뮬레이션 B 출력 번호') as HTMLSelectElement).disabled).toBe(false));
+  fireEvent.change(screen.getByLabelText('시뮬레이션 B 출력 번호'), { target: { value: '0' } });
   expect((screen.getByRole('button', { name: '원본 비교' }) as HTMLButtonElement).disabled).toBe(true);
   expect(compareExperimentResults).not.toHaveBeenCalled();
 });
