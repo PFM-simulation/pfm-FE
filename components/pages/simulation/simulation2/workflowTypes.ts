@@ -6,6 +6,7 @@ import type {
 } from '@/lib/api/sharedTypes';
 import type {
   ManualSimulationAlloyType,
+  SimulationExecutionPreparation,
 } from '@/lib/api/simulations';
 
 export type {
@@ -121,6 +122,7 @@ export interface WorkflowErrorDetails {
 }
 
 export interface WorkflowState {
+  executionPreparation?: SimulationExecutionPreparation | null;
   chatSessionId: string | null;
   simulationId: string | null;
   simulationTitle: string | null;

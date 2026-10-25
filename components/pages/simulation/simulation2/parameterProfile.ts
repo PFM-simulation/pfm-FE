@@ -1,6 +1,5 @@
 import type { EditableManualParameterValue } from './workflowTypes';
 import { summarizePhysicalConditions } from './physicalProfileSummary';
-import { getManualParameterIdentityKey } from './simulationParameterMappers';
 
 export interface ParameterProfileSource {
   alloyType: string | null;
@@ -27,7 +26,7 @@ const PROFILE_TEXT = {
     alloyFamily: 'Alloy family',
     empty: 'No physical conditions are available to summarize yet.',
     inputTemplate: 'Input template',
-    introduction: 'Physical system and experiment conditions, not a full parameter inventory. Blank values use template defaults. Values retain input notation; unspecified units and derived conditions are not inferred.',
+    introduction: 'Physical system and simulation conditions from the current input. Blank values remain unspecified; template placeholders are not reported as actual values. Unspecified units and derived conditions are not inferred.',
     setup: 'Setup',
     thermodynamicDatabase: 'Thermodynamic database',
     title: 'Simulation Conditions',
@@ -37,7 +36,7 @@ const PROFILE_TEXT = {
     alloyFamily: '합금 계열',
     empty: '아직 요약할 물리 조건이 없습니다.',
     inputTemplate: '입력 템플릿',
-    introduction: '전체 파라미터 목록이 아닌 물리계와 실험 조건 요약입니다. 빈 값에는 템플릿 기본값을 사용합니다. 수치는 입력 표기를 보존하며 확인되지 않은 단위와 파생 조건은 추정하지 않습니다.',
+    introduction: '현재 입력의 물리계와 시뮬레이션 조건 요약입니다. 빈 값은 미지정 상태로 유지하며 템플릿 예시값을 실제 설정으로 표시하지 않습니다. 확인되지 않은 단위와 파생 조건은 추정하지 않습니다.',
     setup: '기본 설정',
     thermodynamicDatabase: '열역학 데이터베이스',
     title: '시뮬레이션 조건',
@@ -66,12 +65,9 @@ function getSetupValue(value: string | null, fallback: string): string {
 
 function getResolvedProfileParameters(
   parameters: readonly EditableManualParameterValue[],
-  parameterDefaults: ReadonlyMap<string, string | null> | null | undefined,
 ): ResolvedProfileParameter[] {
   return parameters.flatMap(parameter => {
-    const draftValue = parameter.value?.trim() ? parameter.value : null;
-    const defaultValue = parameterDefaults?.get(getManualParameterIdentityKey(parameter));
-    const resolvedValue = draftValue ?? (defaultValue?.trim() ? defaultValue : null);
+    const resolvedValue = parameter.value?.trim() ? parameter.value : null;
     if (resolvedValue === null || resolvedValue.trim().length === 0) return [];
 
     return [{ ...parameter, resolvedValue }];
@@ -85,7 +81,6 @@ export function createParameterProfileDocument(
   const text = PROFILE_TEXT[source.language];
   const resolvedParameters = getResolvedProfileParameters(
     source.parameters,
-    source.parameterDefaults,
   );
   const summary = summarizePhysicalConditions(resolvedParameters, source.language);
   const setupLines = [

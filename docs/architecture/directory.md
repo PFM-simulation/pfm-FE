@@ -483,3 +483,8 @@ components/simulation/comparison의 dialog·선택 card·보고서·세 hook과 
 `components/simulation/workbench/state/{ViewerWorkspaceContext.tsx,useViewerWorkspace.ts,viewerWorkspaceRestoration.ts}`는 결과 화면 persistence와 source 검증을 담당한다. 같은 디렉터리의 `ViewerWorkspaceRestoreAction.tsx`는 PC 복원 상태 모달과 모바일 툴바 문구를 표시한다. `components/simulation/comparison/{SavedComparisonPanel,ComparisonPanel}.tsx`는 재검증 저장 상태와 선택 UI를 분리한다. 공개 adapter는 `lib/api/workbenchState.ts`다.
 
 카메라·줌과 이름 있는 최대20개 결과 보기 저장은 [저장한 보기 계약](viewer-snapshots.md)을 따른다. 기존 마지막 작업 저장은 유지하고, 원본 hash·선택·소유권을 검증한 뒤 동일 source의 카메라를 복원한다. `state/useViewerSnapshots.ts`가 CAS·인증 세대·실패 보존을, `ViewerSnapshotsDialog.tsx`가 PC·모바일 UI를 소유한다.
+
+- `components/pages/simulation/simulation2/executionPreparation.ts`: 저장 입력·검토 항목과 준비 receipt의 옵션 동등성.
+- `components/pages/simulation/simulation2/useExecutionPreparation.ts`: 준비 요청·취소·늦은 응답·저장 snapshot 검증.
+- `components/pages/simulation/simulation2/ExecutionPreparationDialog.tsx`: PC·모바일 공통 값/옵션 표시와 명시 승인.
+- `tests/browser/execution-preparation.cjs`: 실제 로컬 빌드에서 준비/실행 분리, 편집·stale·옵션·오류·legacy 회귀.

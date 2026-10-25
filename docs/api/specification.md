@@ -1368,3 +1368,33 @@ Job/Result DTO의 추가 선택필드 `sourceType`은 `simulation | uploaded`; J
 인증된 계정의 `/api/v1/workbench-states/viewer/snapshots` GET은 `{items:[{snapshotId:UUID,name:string,revision:integer>=1,updatedAt:ISOdatetime}]}`을200으로 반환한다. POST는 필수 `{name:string(1–100, 공백만/제어문자 제외),selection:ViewerWorkspaceSelection}`이며201에 저장 상태와 항목 식별자를 반환한다. UUID경로 GET은200, PUT은 필수 `{name,selection,expectedRevision:integer>=1}`로200, DELETE는 필수 query `expectedRevision`로204이다. GET/생성/갱신 상세는 기존 `schemaVersion:'pfm.viewer_workspace.v1', revision, updatedAt, status:'current'|'stale'|'unavailable'|'empty', selection:ViewerWorkspaceSelection|null, message:string|null`에 `snapshotId:UUID,name:string`을 추가한다. 목록은 원본을 재계산하지 않으며 열기는 원본·권한을 재검증한다. 401인증,404본인 항목 없음,409revision/수량 충돌,413저장용량,422입력/카메라 오류를 기존 error envelope로 반환한다. 항목수20,전체1MiB 한도다.
 
 ViewerWorkspaceSelection.camera는 optional/null이며 기존 저장도 계속 읽는다. 객체일 때 `position/focalPoint/viewUp`은 필수 유한 숫자3개, `parallelProjection:boolean`, `parallelScale:number>0`, `viewAngle:number(0,180)` 필수다. 선택적 nullable `clippingRange:[near,far]`는0<near<far, `lock2dView:boolean`, `viewPlane:'xy'|'xz'|'yz'`를 지원한다. 시선0벡터·시선과 평행한 상향벡터를 거부한다. 좌표를 물리 단위로 해석하지 않는다. 저장 원본이 실제 렌더된 원본과 일치한 뒤 카메라/2D평면을 복원한다. CAS 충돌을 자동 덮어쓰지 않는다.
+
+## 저장된 입력의 실행 준비 (2026-10-26)
+
+`GET /api/v1/simulations/{simulationId}`의 `executionPreparation`은 optional/null이다.
+구버전 서버에는 없을 수 있다. 존재할 때 필드는 `snapshotFingerprint: string|null`
+(SHA-256), `state: not_required|unprepared|prepared|stale`,
+`requiredReviewInputNames: string[]`, `preparationId: string|null`,
+`tdbFile: string|null`, `mpiNodes: string[]`다. 준비된 TDB는 Lab에서 해석한 실제 파일명이다.
+`isExecutable`과 준비 상태를 혼용하지 않는다. 기존 수동 READY 입력은 receipt 없이도
+기존 Job 제출 경로를 유지한다.
+
+`POST /api/v1/simulations/{simulationId}/execution-preparations`는 Bearer 인증과 소유권을
+요구한다. body는 `expectedSnapshotFingerprint`(64자리 SHA-256, 필수),
+`reviewedInputNames`(화면에 표시하고 승인한 현재 필수 검토 항목의 정확한 목록),
+`tdbFile`(string|null), `mpiNodes`(string[])다. FE는 네 필드를 모두 보낸다.
+성공 응답은 `SimulationDetail`이며 Job을 생성하지 않는다. FE는 응답의 저장값,
+동일 fingerprint, prepared 상태와 TDB/MPI 옵션을 확인한 후 workflow를 갱신한다.
+
+409 `EXECUTION_PREPARATION_CONFLICT`는 저장 snapshot/필수 검토 목록/입력 조건 불일치,
+422 `EXECUTION_PREFLIGHT_REJECTED`는 Lab 준비 거부, 502 `EXECUTION_PREFLIGHT_INVALID`는
+잘못된 Lab 응답, 503 `EXECUTION_PREFLIGHT_UNAVAILABLE`는 Lab 이용 불가다.
+인증·소유권 실패는 기존 공통 401/404 정책을 따른다. 실패는 자동 재시도하거나 Job으로
+이어가지 않는다. 취소/세션 이동은 요청을 abort하고 늦은 응답을 화면에 적용하지 않으며,
+이미 서버에 도착한 준비 요청의 rollback을 의미하지 않는다.
+
+기존 `POST /api/v1/simulations/{simulationId}/jobs` body에 optional
+`executionPreparationId: string`를 소비한다. 새 prepared 경로는 최종 GET에서 확인한
+현재 ID를 포함하며, TDB/MPI가 다르면 명시적 재준비가 필요하다. 기존 수동 READY 및
+구버전 metadata 미제공 경로에서는 필드를 생략한다. 실제 Job 제출은 기존 시작 동작만
+수행한다. Build/노드 가용성은 실행 시 다시 확인하며, 준비 완료는 과학적 타당성 보증이 아니다.

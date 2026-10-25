@@ -25,6 +25,7 @@ interface WorkbenchRunControlsProps {
   onRun: (mode: 'automatic' | 'manual-mpi') => void;
   onStop: () => void;
   mobileLogControl?: ReactNode;
+  preparationControl?: ReactNode;
 }
 
 export function WorkbenchRunControls({
@@ -39,6 +40,7 @@ export function WorkbenchRunControls({
   onRun,
   onStop,
   mobileLogControl,
+  preparationControl,
 }: WorkbenchRunControlsProps) {
   const { t } = useOptionalLanguage();
   const reasonId = useId();
@@ -50,6 +52,7 @@ export function WorkbenchRunControls({
       </p>
       <div className={styles.actions}>
         {mobileLogControl}
+        {preparationControl}
         {canStop && (
           <Button
             type="button"
