@@ -35,7 +35,7 @@ function savedReport(scenario) {
 function evidence(scenario) {
   const metric = scenario === 'unavailable' ? metricFixture.unavailable : metricFixture.available;
   const source = { simulationId: 'simulation-a', resultId: 'result-a', jobId: 'job-a', fieldName: 'pfrac_LIQUID:L', outputTimestep: 10,
-    arrayAssociation: 'point', component: 'scalar', contentVersion: 'a'.repeat(64), sourceBytesSha256: 'b'.repeat(64),
+    arrayAssociation: 'point', component: 0, contentVersion: 'a'.repeat(64), sourceBytesSha256: 'b'.repeat(64),
     physicalTime: 0.25, physicalTimeUnit: 's', fieldUnit: null, coordinateUnit: 'um', semanticAuthority: 'declared_only',
     scope: 'whole_domain', bounds: [0, 6.2, 0, 0, 0, 6.2], dimension: 2,
     statistics: { minimum: 0, maximum: 1, mean: 0.75, spatialMean: null },
@@ -148,12 +148,27 @@ function evidence(scenario) {
         if (scenario === 'legacy') await evidencePanel.getByText(/이 기록에는 연구 지표가 연결되어 있지 않습니다/).waitFor();
         else {
           const section = evidencePanel.getByRole('region', { name: '선택 출력 연구 지표' });
-          if (scenario === 'available') await section.getByRole('row', { name: /AL13FE4/ }).scrollIntoViewIfNeeded();
+          if (scenario === 'available') {
+            await section.getByRole('row', { name: /AL13FE4/ }).scrollIntoViewIfNeeded();
+            await evidencePanel.getByRole('heading', { name: '일반 원본 배열 통계' }).waitFor();
+            assert.equal(await evidencePanel.getByText(/출력 변수의 물리 의미가 검증된 상태는 아닙니다/).count(), 0);
+            await section.getByText('축약 전 연구 지표 수치', { exact: true }).click();
+            assert.match(await section.locator('pre').innerText(), /"value": 0.75/);
+            await section.getByText('축약 전 연구 지표 수치', { exact: true }).click();
+          }
           else assert.equal(await section.getByRole('table').count(), 0);
         }
         await settle(page);
         await page.screenshot({ path: join(artifacts, `${width}-${scenario}-evidence.png`) });
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+        if (scenario === 'available') {
+          await evidencePanel.getByRole('heading', { name: '일반 원본 배열 통계' }).scrollIntoViewIfNeeded();
+          await settle(page);
+          await page.screenshot({ path: join(artifacts, `${width}-${scenario}-evidence-scope.png`) });
+        } else {
+          assert.equal(await evidencePanel.getByRole('heading', { name: '일반 원본 배열 통계' }).count(), 0);
+          assert.equal(await evidencePanel.getByText(/출력 변수의 물리 의미가 검증된 상태는 아닙니다/).count(), 1);
+        }
         await evidencePanel.getByRole('button', { name: '분석 근거 닫기' }).click();
         assert.equal(await page.getByLabel('편집 중 값').inputValue(), 'preserve-me');
         assert.deepEqual(errors, []);
