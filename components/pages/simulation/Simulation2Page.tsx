@@ -218,6 +218,7 @@ import {
   applySimulationInputPayloadToTemplateDraft,
   buildReplaceManualSimulationParametersBody,
   buildSimulationInputPreviewBody,
+  canPreviewSavedSimulationInput,
   applyTemplateActualInputNames,
   cloneEditableParams,
   createManualSimulationParameterDraft,
@@ -3297,15 +3298,21 @@ export function Simulation2Page({
     // the previous output and wait for the existing save flow to complete.
     // Global loading and Job/Simulation status are not renderer inputs, so they
     // must not restart an otherwise identical preview request.
+    const savedInputIsComplete = canPreviewSavedSimulationInput(workflow.parameters, workflow.missingFields);
     if (
       !simulationId
-      || workflow.isExecutable !== true
+      || !savedInputIsComplete
       || isEditing
       || isParameterWorkPending
       || isSavedTemplateSyncPending
     ) {
       setIsInputPreviewLoading(false);
       if (isEditing) setInputPreviewErrorDetails(null);
+      if (simulationId && !savedInputIsComplete) {
+        setWorkflow(prev => prev.simulationId === simulationId && prev.inputFileContent !== null
+          ? { ...prev, inputFileContent: null } : prev);
+        clearRecentSimulationFile(simulationId);
+      }
       return;
     }
     if (!templateIsCurrent) {
@@ -3386,6 +3393,7 @@ export function Simulation2Page({
     workflow.simulationId,
     workflow.simulationTitle,
     workflow.isExecutable,
+    workflow.missingFields,
     inputPreviewRefreshKey,
     isEditing,
     isParameterWorkPending,

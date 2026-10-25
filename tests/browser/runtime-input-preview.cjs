@@ -41,7 +41,7 @@ async function until(predicate, label) {
 
 async function runScenario(browser, width, scenario) {
   const nullable = scenario === 'nullable-draft';
-  const isDraftScenario = scenario !== 'version-race';
+  const isDraftScenario = ['legacy-draft', 'nullable-draft'].includes(scenario);
   const context = await browser.newContext({ viewport: { width, height: 900 }, hasTouch: width < 768 });
   await context.addInitScript(({ initialDraft }) => {
     sessionStorage.setItem('access_token', 'local-fixture-token');
@@ -61,13 +61,14 @@ async function runScenario(browser, width, scenario) {
   const sequences = new Map();
   let revision = 'r0';
   let savedValue = '-10';
+  let missingFields = isDraftScenario ? ['PH1'] : scenario === 'review-draft' ? ['llmValidation'] : [];
   let heldRequest = null;
   let messages = [];
   page.on('pageerror', error => errors.push(error.message));
   const simulation = () => ({ simulationId: 'sim', title: session.title, status: 'draft', chatSessionId: 'session',
     simulationType: null, alloySystem: 'Al-Fe', composition: null,
-    parameters: canonical(revision, savedValue, nullable), isExecutable: !isDraftScenario,
-    missingFields: isDraftScenario ? ['PH1'] : [], createdAt: stamp, updatedAt: stamp });
+    parameters: canonical(revision, savedValue, nullable), isExecutable: scenario === 'version-race',
+    missingFields, createdAt: stamp, updatedAt: stamp });
   const emit = (kind, type = 'updated') => {
     const socket = sockets.get(kind);
     assert.ok(socket, `${kind} subscription is ready`);
@@ -168,6 +169,17 @@ async function runScenario(browser, width, scenario) {
       assert.equal(previews.some(body => body.parameterDictionaryVersion === 'dictionary-r1'), false);
       await selectSection(/공정 조건/);
       assert.equal(await page.getByRole('textbox', { name: 'Cooling rate', exact: true }).inputValue(), '-20');
+    } else if (scenario === 'review-draft') {
+      await selectSection(/^(프로필|Profile)$/);
+      await page.getByRole('tab', { name: 'AA_Input', exact: true }).click();
+      await page.waitForFunction(() => document.querySelector('[data-parameter-input-preview] pre')?.textContent?.includes('AA_TEMPLATE_r0'));
+      assert.equal(simulation().isExecutable, false, 'viewing a draft does not approve execution');
+      assert.equal(previews.length, 1);
+      missingFields = ['parameters.0.value']; emit('simulation');
+      await page.waitForFunction(() => !document.querySelector('[data-parameter-input-preview] pre')?.textContent?.includes('AA_TEMPLATE_r0'));
+      await page.waitForTimeout(150);
+      assert.equal(previews.length, 1, 'an incomplete saved draft clears the old file without rendering defaults');
+      assert.equal(await page.locator('[data-parameter-input-preview] button[aria-label*="다운로드"]').isDisabled(), true);
     } else {
       await selectSection(/공정 조건/);
       const expected = nullable ? '-77' : '-10';
@@ -204,7 +216,7 @@ async function runScenario(browser, width, scenario) {
   const browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
   const report = [];
   try {
-    for (const width of [1366, 390]) for (const scenario of ['version-race', 'legacy-draft', 'nullable-draft']) {
+    for (const width of [1366, 390]) for (const scenario of ['version-race', 'legacy-draft', 'nullable-draft', 'review-draft']) {
       try {
         report.push(await runScenario(browser, width, scenario));
       } catch (error) {
