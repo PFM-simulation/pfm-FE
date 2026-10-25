@@ -352,3 +352,13 @@ PC·모바일 공통 `useDirectVisualizationPreparation`이 확인된 field를 �
 계정 작업 상태는 서버 API에 저장한다. UI → feature hook → workbenchState adapter → apiClient → API. auth epoch 변경 시 비동기 응답을 폐기하며 browser localStorage에 과학 보고서를 저장하지 않는다. 자세한 범위는 docs/workspace-restoration.md.
 
 카메라·줌과 이름 있는 최대20개 결과 보기 저장은 [저장한 보기 계약](viewer-snapshots.md)을 따른다. 기존 마지막 작업 저장은 유지하고, 원본 hash·선택·소유권을 검증한 뒤 동일 source의 카메라를 복원한다. `state/useViewerSnapshots.ts`가 CAS·인증 세대·실패 보존을, `ViewerSnapshotsDialog.tsx`가 PC·모바일 UI를 소유한다.
+
+
+## 실행 준비와 실제 제출의 분리 (2026-10-26)
+
+PC·모바일 공통 준비 UI → `useExecutionPreparation` → `lib/api/simulations.ts` → 기존
+`apiClient` → 소유권·snapshot 검증 API 경계를 따른다. 순수 snapshot/옵션 규칙은
+`executionPreparation.ts`가 담당한다. 준비 hook은 Job adapter를 사용하지 않는다.
+실제 제출은 기존 실행 유스케이스 → 최신 SimulationDetail 검증 → `lib/api/jobs.ts`이며,
+준비 metadata가 있는 새 경로에만 현재 receipt를 전달한다. 서버 readiness와 로컬 편집
+상태는 분리하고 준비/제출의 권한을 결합하지 않는다. 자세한 흐름은 [실행 준비](flow.md#저장된-입력의-실행-준비-2026-10-26)를 따른다.

@@ -578,3 +578,29 @@ ViewerWorkspaceContext는 현재 한 viewer의 save/restore 계약만 제공한�
 `LocalVtkUploadView`는 저장 버튼과 진행/오류만 표시한다. `useResultImport`가 선택된 XML series의 검증·세션/빈 Simulation 연결·인증 경계·재시도를 소유한다. `localVtkImport`는 원본 File을 수정하지 않는 순수 경로/목록 구성을, `lib/api/resultImports`는 인증 multipart transport를 담당한다. 완료 callback은 기존 작업 화면 navigation만 전달한다.
 
 카메라·줌과 이름 있는 최대20개 결과 보기 저장은 [저장한 보기 계약](viewer-snapshots.md)을 따른다. 기존 마지막 작업 저장은 유지하고, 원본 hash·선택·소유권을 검증한 뒤 동일 source의 카메라를 복원한다. `state/useViewerSnapshots.ts`가 CAS·인증 세대·실패 보존을, `ViewerSnapshotsDialog.tsx`가 PC·모바일 UI를 소유한다.
+
+## 실행 준비 경계 (2026-10-26)
+
+`ExecutionPreparationDialog`는 저장된 필수 검토값·개수와 TDB/MPI를 보여 주고 명시적인
+동의를 받는다. 옵션 변경은 동의 체크를 초기화한다. `WorkbenchRunControls`는 별도
+준비 control slot을 표시하며 인증/transport를 소유하지 않는다. 기존
+`PreRunReviewDialog`는 label override로 준비 옵션 선택에 재사용하지만 기본 실행 동작은
+유지한다. 파라미터의 기존 검토 확인은 값의 승인만 뜻한다.
+
+`useExecutionPreparation`이 GET→동일 저장값 확인→검토→재확인→POST→동일 결과 확인을
+관리한다. 편집·대기 채팅·활성 Job·세션 전환·준비 옵션 변경은 해당 비동기 문맥을
+무효화한다. 취소된 요청의 늦은 응답은 적용하지 않는다. `executionPreparation.ts`는
+값과 identity의 동등성, 표시할 검토 항목, receipt의 옵션 일치 판정을 소유한다.
+API DTO와 body/경로는 `lib/api/simulations.ts`, Job의 선택적 준비 ID는
+`lib/api/jobs.ts`에 있다. 실제 최종 시작은 최신 GET의 receipt를 확인한 기존 Job
+유스케이스가 담당한다. PC·모바일 모두 동일 hook과 dialog를 사용한다.
+
+TDB 선택은 `resolveExecutionTdbFile` 한 곳에서 해석한다. 아직 선택하지 않은 경우에만
+유효 prepared receipt 또는 저장된 TDB를 복원하며, 사용자가 명시한 템플릿 기본값은
+현재 exact 템플릿이 확인될 때까지 준비·실행·미리보기를 보류한다. capability,
+AA 미리보기, 준비 승인 화면, 실제 Run은 같은 해석값을 사용한다. TDB 변경은 열린
+실행 요청을 무효화한다.
+
+프로필 Markdown은 현재 입력값만 요약하며 null을 템플릿 예시값으로 대체하지 않는다.
+`NABT`/`NPHAT`가 지정되면 활성 원소·상 슬롯까지만 표시하고, `EPSK*`의 0도 원문대로
+표시한다. 입력창의 템플릿 placeholder와 실제 조건 요약은 구분된다.

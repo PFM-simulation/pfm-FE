@@ -49,6 +49,24 @@ export interface SimulationDetail {
   warnings?: SimulationWarning[];
   createdAt: string;
   updatedAt: string;
+  /** Absent/null on older API versions; preparation is independent of value review. */
+  executionPreparation?: SimulationExecutionPreparation | null;
+}
+
+export interface SimulationExecutionPreparation {
+  snapshotFingerprint: string | null;
+  state: 'not_required' | 'unprepared' | 'prepared' | 'stale';
+  requiredReviewInputNames: string[];
+  preparationId: string | null;
+  tdbFile: string | null;
+  mpiNodes: string[];
+}
+
+export interface PrepareSimulationExecutionBody {
+  expectedSnapshotFingerprint: string;
+  reviewedInputNames: string[];
+  tdbFile: string | null;
+  mpiNodes: string[];
 }
 
 export interface ListSimulationsParams {
@@ -391,6 +409,20 @@ function parseSimulationInputPayloadConversion(
 function normalizeSimulationDetail(
   response: SimulationDetailResponseDto,
 ): SimulationDetail {
+  const preparation = response.executionPreparation;
+  if (preparation != null && (
+    !isRecord(preparation)
+    || !['not_required', 'unprepared', 'prepared', 'stale'].includes(preparation.state)
+    || (preparation.snapshotFingerprint !== null && !SHA256_HEX_PATTERN.test(preparation.snapshotFingerprint))
+    || !Array.isArray(preparation.requiredReviewInputNames)
+    || preparation.requiredReviewInputNames.some(name => typeof name !== 'string' || !name)
+    || new Set(preparation.requiredReviewInputNames).size !== preparation.requiredReviewInputNames.length
+    || (preparation.preparationId !== null && typeof preparation.preparationId !== 'string')
+    || (preparation.tdbFile !== null && typeof preparation.tdbFile !== 'string')
+    || !Array.isArray(preparation.mpiNodes)
+    || preparation.mpiNodes.some(node => typeof node !== 'string' || !node)
+    || (preparation.state === 'prepared' && (!preparation.preparationId || !preparation.snapshotFingerprint || !preparation.tdbFile))
+  )) throw new Error('Invalid simulation execution preparation response.');
   return {
     ...response,
     parameters: isRecord(response.parameters) ? response.parameters : {},
@@ -420,12 +452,28 @@ export async function createSimulation(body: CreateSimulationBody): Promise<Simu
   return normalizeSimulationDetail(response);
 }
 
-export async function getSimulation(simulationId: string): Promise<SimulationDetail> {
+export async function getSimulation(simulationId: string, options: Pick<ApiRequestOptions, 'signal'> = {}): Promise<SimulationDetail> {
   const response = await apiRequest<SimulationDetailResponseDto>(
     `/api/v1/simulations/${encodePathSegment(simulationId)}`,
+    options,
   );
 
   return normalizeSimulationDetail(response);
+}
+
+/** Explicit technical preparation and displayed value approval; never submits a Job. */
+export async function prepareSimulationExecution(
+  simulationId: string,
+  body: PrepareSimulationExecutionBody,
+  options: Pick<ApiRequestOptions, 'signal'> = {},
+): Promise<SimulationDetail> {
+  if (!SHA256_HEX_PATTERN.test(body.expectedSnapshotFingerprint)) {
+    throw new Error('A current saved snapshot is required for execution preparation.');
+  }
+  return normalizeSimulationDetail(await apiRequest<SimulationDetailResponseDto>(
+    `/api/v1/simulations/${encodePathSegment(simulationId)}/execution-preparations`,
+    { ...options, method: 'POST', body: JSON.stringify(body) },
+  ));
 }
 
 export function getSimulationParameterDictionary(): Promise<SimulationParameterDictionary> {

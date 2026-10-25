@@ -264,3 +264,9 @@ GET `/api/v1/results/{result_id}/fields/{field_name}/timestep-labels` — 실제
 - GET `/api/v1/workbench-states/viewer/snapshots/{snapshotId}` — 인증, 원본을 재검증한 저장 보기 조회.
 - PUT `/api/v1/workbench-states/viewer/snapshots/{snapshotId}` — 인증, revision 일치 시 현재 보기로 갱신.
 - DELETE `/api/v1/workbench-states/viewer/snapshots/{snapshotId}` — 인증, revision 일치 시 보기 삭제.
+
+## 실행 준비
+
+| Method | Endpoint | Auth | Description |
+| --- | --- | --- | --- |
+| POST | `/api/v1/simulations/{simulationId}/execution-preparations` | Bearer, owner | 저장 입력 검토 및 실행 준비, Job 제출 없음 |

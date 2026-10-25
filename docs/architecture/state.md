@@ -679,3 +679,13 @@ PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CS
 JobStatus에 `imported`를 추가한다. 외부 원본을 저장한 terminal 상태로, `completed` 솔버 실행과 구분한다. Job/Result DTO의 선택적 `sourceType`은 `simulation | uploaded`다. 시작·종료 실행 시각과 파라미터 snapshot은 업로드에서 null이다. LocalVtkUpload는 로컬 선택 상태를 유지하고 useResultImport가 saving/error/saved 및 동일 선택의 importId를 관리한다. 인증 세대·선택·세션이 변경되면 진행 응답을 폐기한다.
 
 카메라·줌과 이름 있는 최대20개 결과 보기 저장은 [저장한 보기 계약](viewer-snapshots.md)을 따른다. 기존 마지막 작업 저장은 유지하고, 원본 hash·선택·소유권을 검증한 뒤 동일 source의 카메라를 복원한다. `state/useViewerSnapshots.ts`가 CAS·인증 세대·실패 보존을, `ViewerSnapshotsDialog.tsx`가 PC·모바일 UI를 소유한다.
+
+### 실행 준비
+
+Workflow에는 서버 `executionPreparation`을 optional로 보존하며 모든 authoritative
+SimulationDetail 갱신에서 함께 교체한다. `not_required`는 기존 경로,
+`unprepared`는 준비 기록 없음, `prepared`는 현재 입력에 결합된 준비 기록,
+`stale`은 입력 변경으로 무효화된 기록이다. `unprepared`와 `isExecutable=true`인
+기존 수동 READY는 종전 실행 경로를 유지한다. `prepared` receipt는 TDB·MPI에 결합된다.
+초안 표시, 사용자 값 승인, technical preparation, Job 제출은 서로 다른 상태다.
+준비 dialog·busy·오류·AbortController는 hook의 일시 UI 상태이며 영속 저장하지 않는다.
