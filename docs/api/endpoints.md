@@ -83,7 +83,7 @@
 | --- | --- | --- | --- |
 | GET | `/api/v1/simulation-parameter-dictionary` | PFM auth | `inputName` identity와 `actualInputName` runtime 철자를 포함한 Lab parameter dictionary |
 | POST | `/api/v1/simulation-input-payloads` | PFM auth | UTF-8 원문을 canonical identity와 required exact runtime 철자 payload로 변환 |
-| POST | `/api/v1/simulation-input-previews` | PFM auth | Canonical identity와 exact runtime 철자를 보존한 payload를 실제 UTF-8 `AA_PFM_input.TXT`로 읽기 전용 렌더링 |
+| POST | `/api/v1/simulation-input-previews` | PFM auth | 저장 시뮬레이션의 버전·입력값을 검증해 실제 UTF-8 `AA_PFM_input.TXT`로 읽기 전용 렌더링 |
 | GET | `/api/v1/simulation-input-templates` | PFM auth | 입력 template 목록 |
 | GET | `/api/v1/simulation-input-templates/{inputTemplate}` | PFM auth | 입력 template 상세 |
 | GET | `/api/v1/thermodynamic-databases` | PFM auth | TDB 목록 |

@@ -229,6 +229,7 @@ import {
   getParameterDiagnosticsSummary,
   getReviewRequiredParameterInputNames,
   getReplaceManualSimulationParametersBlocker,
+  getStoredTemplateSimulationId,
   haveSameManualParameterIdentities,
   hasUnappliedCanonicalParameterValues,
   matchesManualInputTemplate,
@@ -1240,21 +1241,28 @@ export function Simulation2Page({
     return reconcileChatSessionMessagesBase(sessionId, items);
   }, [reconcileChatSessionMessagesBase]);
 
-  const loadSimulationInputTemplate = useCallback((inputTemplate: string) => {
-    const inFlight = inputTemplateDetailRequestsRef.current.get(inputTemplate);
+  const loadSimulationInputTemplate = useCallback((
+    inputTemplate: string,
+    simulationId?: string | null,
+    expectedContract?: Pick<EditableSimulationParameters, 'parameterDictionaryVersion' | 'inputTemplateVersion'> | null,
+  ) => {
+    const requestKey = JSON.stringify([inputTemplate, simulationId ?? null,
+      expectedContract?.parameterDictionaryVersion ?? null,
+      expectedContract?.inputTemplateVersion ?? null]);
+    const inFlight = inputTemplateDetailRequestsRef.current.get(requestKey);
     if (inFlight) return inFlight;
 
     const requestRevision = catalogRequestRevisionRef.current;
-    const request = getSimulationInputTemplate(inputTemplate).then((response) => {
+    const request = getSimulationInputTemplate(inputTemplate, simulationId).then((response) => {
       if (catalogRequestRevisionRef.current !== requestRevision) {
         throw new CatalogSnapshotChangedError();
       }
       return response;
     });
-    inputTemplateDetailRequestsRef.current.set(inputTemplate, request);
+    inputTemplateDetailRequestsRef.current.set(requestKey, request);
     const clearRequest = () => {
-      if (inputTemplateDetailRequestsRef.current.get(inputTemplate) === request) {
-        inputTemplateDetailRequestsRef.current.delete(inputTemplate);
+      if (inputTemplateDetailRequestsRef.current.get(requestKey) === request) {
+        inputTemplateDetailRequestsRef.current.delete(requestKey);
       }
     };
     void request.then(clearRequest, clearRequest);
@@ -3037,25 +3045,22 @@ export function Simulation2Page({
 
     let cancelled = false;
     setIsParameterDraftHydrating(true);
-    void loadSimulationInputTemplate(persistedDraft.params.inputTemplate)
+    void loadSimulationInputTemplate(persistedDraft.params.inputTemplate, workflow.simulationId, nextEditableParams)
       .then((template) => {
         if (cancelled) return;
 
         setActiveTemplateDetail(template);
-        const templateParams = createManualSimulationParameterDraftFromTemplate(template);
-        const persistedMatchesCurrentTemplate = matchesManualInputTemplate(
-          persistedDraft.params,
-          template,
-        );
-        const serverParams = matchesManualInputTemplate(nextEditableParams, template)
-          ? nextEditableParams
-          : templateParams;
-        const restoredParams = persistedMatchesCurrentTemplate
-          ? cloneEditableParams(persistedDraft.params)
-          : serverParams;
+        if (!matchesCurrentPreviewTemplate(nextEditableParams, template)
+          || !matchesCurrentPreviewTemplate(persistedDraft.params, template)) {
+          // Keep both the saved values and the unverified local draft. A live
+          // template response is not authorization to replace either with defaults.
+          setEditableParams(nextEditableParams);
+          setIsEditing(false);
+          return;
+        }
+        const restoredParams = cloneEditableParams(persistedDraft.params);
         const restoredIsDirty = !areEditableParamsEqual(restoredParams, nextEditableParams);
 
-        if (!persistedMatchesCurrentTemplate) clearParameterDraft(workflow.simulationId);
         setEditableParams(restoredParams);
         setIsEditing(restoredIsDirty);
         if (!restoredIsDirty) clearParameterDraft(workflow.simulationId);
@@ -3161,14 +3166,21 @@ export function Simulation2Page({
     thermodynamicDatabases.length,
   ]);
 
+  const selectedTemplateSimulationId = getStoredTemplateSimulationId(
+    editableParams, workflow.parameters, workflow.simulationId,
+  );
+  const isSavedTemplateSyncPending = !!workflow.simulationId && !isEditing
+    && !!getEditableCanonicalSimulationParameters(workflow.parameters)
+    && selectedTemplateSimulationId === null;
+  const selectedTemplateIsCurrent = !isSavedTemplateSyncPending && !!activeTemplateDetail && !!editableParams
+    && matchesCurrentPreviewTemplate(editableParams, activeTemplateDetail);
+  const currentTemplateDetail = selectedTemplateIsCurrent ? activeTemplateDetail : null;
+
   const effectiveCapabilitiesTdbFile = (
     workbenchTab === 'chat' || workbenchTab === 'parameters'
   )
     ? selectedTdbFile ?? (
-      activeTemplateDetail
-        && activeTemplateDetail.inputTemplate === editableParams?.inputTemplate
-        ? activeTemplateDetail.tdbFile
-        : null
+      currentTemplateDetail?.tdbFile ?? null
     )
     : null;
 
@@ -3214,18 +3226,22 @@ export function Simulation2Page({
     }
   }, [workflow.simulationId]);
 
-  // Fetch the selected case's live contract for defaults and preview validation.
+  // Saved drafts use their server-verified template; new choices use the live catalog.
   useEffect(() => {
+    if (isSavedTemplateSyncPending) return;
     const inputTemplate = editableParams?.inputTemplate ?? null;
     if (!inputTemplate) {
       setActiveTemplateDetail(null);
       return;
     }
-    if (activeTemplateDetail?.inputTemplate === inputTemplate) return;
+    if (selectedTemplateIsCurrent) return;
 
     let cancelled = false;
     const requestRevision = catalogRequestRevisionRef.current;
-    void loadSimulationInputTemplate(inputTemplate)
+    void loadSimulationInputTemplate(inputTemplate, selectedTemplateSimulationId, {
+      parameterDictionaryVersion: editableParams?.parameterDictionaryVersion ?? null,
+      inputTemplateVersion: editableParams?.inputTemplateVersion ?? null,
+    })
       .then((template) => {
         if (cancelled || catalogRequestRevisionRef.current !== requestRevision) return;
         setActiveTemplateDetail(template);
@@ -3251,10 +3267,14 @@ export function Simulation2Page({
 
     return () => { cancelled = true; };
   }, [
-    activeTemplateDetail?.inputTemplate,
     catalogRefreshRevision,
     editableParams?.inputTemplate,
+    editableParams?.parameterDictionaryVersion,
+    editableParams?.inputTemplateVersion,
     loadSimulationInputTemplate,
+    isSavedTemplateSyncPending,
+    selectedTemplateSimulationId,
+    selectedTemplateIsCurrent,
   ]);
 
   // ---------- Render AA_PFM_input.TXT preview ----------
@@ -3268,7 +3288,7 @@ export function Simulation2Page({
     const requestBody = templateIsCurrent
       ? buildSimulationInputPreviewBody(
         applyTemplateActualInputNames(previewParams, currentTemplate),
-        { simulationTitle: workflow.simulationTitle, tdbFile: selectedTdbFile },
+        { simulationId, simulationTitle: workflow.simulationTitle, tdbFile: selectedTdbFile },
       )
       : null;
 
@@ -3281,6 +3301,7 @@ export function Simulation2Page({
       || workflow.isExecutable !== true
       || isEditing
       || isParameterWorkPending
+      || isSavedTemplateSyncPending
     ) {
       setIsInputPreviewLoading(false);
       if (isEditing) setInputPreviewErrorDetails(null);
@@ -3367,6 +3388,7 @@ export function Simulation2Page({
     inputPreviewRefreshKey,
     isEditing,
     isParameterWorkPending,
+    isSavedTemplateSyncPending,
   ]);
 
   // ---------- Auto-refresh sidebar lists on workflow transitions ----------
@@ -4407,7 +4429,8 @@ export function Simulation2Page({
       && params.parameters.some(parameter => !parameter.actualInputName)
     ) {
       try {
-        const template = await loadSimulationInputTemplate(params.inputTemplate);
+        const template = await loadSimulationInputTemplate(params.inputTemplate,
+          getStoredTemplateSimulationId(params, workflow.parameters, workflow.simulationId), params);
         if (!isCurrentParameterOperation()) {
           console.error('[ParameterSave] blocked', {
             code: 'PARAMETER_SAVE_OPERATION_STALE',
@@ -4701,6 +4724,7 @@ export function Simulation2Page({
     loadSimulationInputTemplate,
     showParameterSaveBlockedError,
     workflow.chatSessionId,
+    workflow.parameters,
     workflow.simulationId,
   ]);
 
@@ -4864,6 +4888,8 @@ export function Simulation2Page({
       // while the public renderer requires the template's exact runtime spelling.
       const inputTemplateDetail = await loadSimulationInputTemplate(
         serverEditableParams.inputTemplate,
+        simulationId,
+        serverEditableParams,
       );
       if (!matchesCurrentPreviewTemplate(serverEditableParams, inputTemplateDetail)) {
         setRunReviewError('저장된 파라미터가 최신 입력 템플릿과 다릅니다. 템플릿을 다시 선택해 입력값을 확인하세요.');
@@ -4878,6 +4904,7 @@ export function Simulation2Page({
         return;
       }
       const previewRequestBody = buildSimulationInputPreviewBody(previewParams, {
+        simulationId,
         simulationTitle: simulationDetail.title,
         tdbFile: metadata.tdbFile,
         mpiNodes: metadata.mpiNodes,
@@ -5152,9 +5179,14 @@ export function Simulation2Page({
     const nextIsDirty = !areEditableParamsEqual(editableParams, appliedEditableParamsRef.current);
     setIsEditing(nextIsDirty);
     if (!nextIsDirty && workflow.simulationId) {
-      clearParameterDraft(workflow.simulationId);
+      const persistedDraft = getParameterDraft(workflow.simulationId);
+      // A failed template verification may leave an unhydrated local draft.
+      // The unchanged server view does not mean those separate edits were saved.
+      if (!persistedDraft || areEditableParamsEqual(editableParams, persistedDraft.params)) {
+        clearParameterDraft(workflow.simulationId);
+      }
     }
-  }, [clearParameterDraft, editableParams, workflow.simulationId]);
+  }, [clearParameterDraft, editableParams, getParameterDraft, workflow.simulationId]);
 
   const handleInputTemplateChange = useCallback(async (inputTemplate: string) => {
     if (!editableParams || !inputTemplate || isParameterEditorBusy) return;
@@ -6444,12 +6476,6 @@ export function Simulation2Page({
         ?? parameterReviewErrorDetails
         ?? parameterSaveErrorDetails
         ?? workbenchFallbackError;
-
-  // 편집 중인 case 와 일치하는 template 상세만 기본값 출처로 쓴다.
-  const currentTemplateDetail: SimulationInputTemplateDetail | null =
-    activeTemplateDetail && activeTemplateDetail.inputTemplate === editableParams?.inputTemplate
-      ? activeTemplateDetail
-      : null;
 
   const parameterDefaults = useMemo(() => {
     if (!currentTemplateDetail) return null;

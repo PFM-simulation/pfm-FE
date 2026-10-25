@@ -1,0 +1,67 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { apiRequest } from '@/lib/apiClient';
+import { getSimulationInputTemplate, previewSimulationInput } from '@/lib/api/simulations';
+import {
+  buildSimulationInputPreviewBody,
+  getEditableCanonicalSimulationParameters,
+  getStoredTemplateSimulationId,
+} from '@/components/pages/simulation/simulation2/simulationParameterMappers';
+import { parameterSnapshot } from './fixtures/parameterContract';
+
+vi.mock('@/lib/apiClient', () => ({ apiRequest: vi.fn() }));
+beforeEach(() => vi.mocked(apiRequest).mockReset());
+
+describe('stored runtime input preview context', () => {
+  const stored = parameterSnapshot([['COOLRATE', '-20.0D0']]);
+  const editable = getEditableCanonicalSimulationParameters(stored)!;
+
+  it('passes the simulation identity without accepting client release provenance', async () => {
+    const body = buildSimulationInputPreviewBody(editable, {
+      simulationTitle: 'Al Fe', simulationId: 'owned-simulation',
+    })!;
+    await previewSimulationInput({ ...body, runtimeReleaseId: 'forged' } as typeof body);
+    const [, request] = vi.mocked(apiRequest).mock.calls[0];
+    const serialized = JSON.parse(request!.body as string);
+    expect(serialized.simulationId).toBe('owned-simulation');
+    expect(serialized.parameters[0].value).toBe('-20.0D0');
+    expect(serialized).not.toHaveProperty('runtimeReleaseId');
+    expect(serialized).not.toHaveProperty('_runtimeReleaseId');
+  });
+
+  it('keeps standalone previews on the existing request contract', async () => {
+    await previewSimulationInput(buildSimulationInputPreviewBody(editable, { simulationTitle: null })!);
+    expect(JSON.parse(vi.mocked(apiRequest).mock.calls[0][1]!.body as string))
+      .not.toHaveProperty('simulationId');
+  });
+
+  it('requests the owning simulation template separately from the live catalog', async () => {
+    await getSimulationInputTemplate('aluminum-default', 'simulation/one');
+    await getSimulationInputTemplate('aluminum-default');
+    expect(vi.mocked(apiRequest).mock.calls.map(([path]) => path)).toEqual([
+      '/api/v1/simulation-input-templates/aluminum-default?simulationId=simulation%2Fone',
+      '/api/v1/simulation-input-templates/aluminum-default',
+    ]);
+  });
+
+  it('uses the stored template while editing values in the same contract', () => {
+    const changedValues = { ...editable, parameters: [{ ...editable.parameters[0], value: '-50' }] };
+    expect(getStoredTemplateSimulationId(changedValues, stored, 'owned-simulation'))
+      .toBe('owned-simulation');
+  });
+
+  it.each([
+    { inputTemplate: 'another-case' },
+    { inputTemplateVersion: 'new-template' },
+    { parameterDictionaryVersion: 'new-dictionary' },
+    { alloyType: 'ndfeb' as const },
+    { parameters: [] },
+  ])('keeps a deliberate new template choice separate: %j', changes => {
+    expect(getStoredTemplateSimulationId({ ...editable, ...changes }, stored, 'owned-simulation'))
+      .toBeNull();
+  });
+
+  it('does not infer a saved context from a title or an absent snapshot', () => {
+    expect(getStoredTemplateSimulationId(editable, {}, 'owned-simulation')).toBeNull();
+    expect(getStoredTemplateSimulationId(editable, stored, null)).toBeNull();
+  });
+});

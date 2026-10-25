@@ -163,6 +163,8 @@ export interface SimulationInputPayloadConversion {
 }
 
 export interface SimulationInputPreviewBody {
+  /** The server resolves ownership and stored runtime provenance for this snapshot. */
+  simulationId?: string | null;
   simulationName: string;
   alloyType: ManualSimulationAlloyType;
   inputTemplate: string;
@@ -459,6 +461,7 @@ export function previewSimulationInput(
   return apiRequest<SimulationInputPreviewResponse>('/api/v1/simulation-input-previews', {
     method: 'POST',
     body: JSON.stringify({
+      ...(body.simulationId ? { simulationId: body.simulationId } : {}),
       simulationName: body.simulationName,
       alloyType: body.alloyType,
       inputTemplate: body.inputTemplate,
@@ -498,9 +501,11 @@ export function getThermodynamicDatabasePreview(
 
 export function getSimulationInputTemplate(
   inputTemplate: string,
+  simulationId?: string | null,
 ): Promise<SimulationInputTemplateDetail> {
+  const query = simulationId ? `?simulationId=${encodeURIComponent(simulationId)}` : '';
   return apiRequest<SimulationInputTemplateDetail>(
-    `/api/v1/simulation-input-templates/${encodePathSegment(inputTemplate)}`,
+    `/api/v1/simulation-input-templates/${encodePathSegment(inputTemplate)}${query}`,
   );
 }
 
