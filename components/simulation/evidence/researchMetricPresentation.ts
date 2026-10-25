@@ -21,3 +21,6 @@ export const researchMetricLimitations: Record<string, string> = {
   OBSERVED_PHASE_NOT_NUCLEATION_TIME: '관측 여부는 이 출력의 임계값 기준입니다. 핵생성 시점이나 최초 생성 시점을 뜻하지 않습니다.',
 };
 export const metricNumber = (value: number | null): string => value === null ? '미계산' : String(value);
+
+/** Display precision only; raw server numbers remain in the evidence details. */
+export const compactMetricNumber = (value: number): string => Number(value.toPrecision(6)).toString();

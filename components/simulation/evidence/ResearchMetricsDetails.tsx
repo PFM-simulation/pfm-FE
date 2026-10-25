@@ -1,5 +1,5 @@
 import type { ResearchMetrics } from '@/lib/api/researchMetrics';
-import { metricNumber, researchMetricLimitations, researchMetricReasons } from './researchMetricPresentation';
+import { compactMetricNumber, metricNumber, researchMetricLimitations, researchMetricReasons } from './researchMetricPresentation';
 
 /** Shared PC/mobile presentation for server-verified lattice measurements and their immutable sources. */
 export function ResearchMetricsDetails({ metrics, label }: { metrics: ResearchMetrics; label: string }) {
@@ -17,10 +17,11 @@ export function ResearchMetricsDetails({ metrics, label }: { metrics: ResearchMe
         <thead><tr className="border-b"><th className="w-2/5 py-2">상</th><th className="py-2">격자 평균</th><th className="py-2">관측</th></tr></thead>
         <tbody>{metrics.phase_fractions.map(phase => <tr key={phase.phase_index} className="border-b align-top">
           <th className="break-all py-2 pr-2 font-medium">{phase.phase_name}<span className="mt-1 block font-normal text-muted-foreground">{phase.field_name}</span></th>
-          <td className="break-all py-2 pr-2 tabular-nums">{metricNumber(phase.value)}</td>
+          <td className="break-all py-2 pr-2 tabular-nums">{compactMetricNumber(phase.value)}</td>
           <td className="break-words py-2">{phase.observed ? '관측됨' : '임계값 초과 없음'}</td>
         </tr>)}</tbody>
       </table></div>
+      <details className="text-xs"><summary className="cursor-pointer">축약 전 연구 지표 수치</summary><p className="mt-2">표의 격자 평균은 유효숫자 6자리로 표시합니다. 아래 값은 서버 응답의 원래 수치입니다.</p><pre className="mt-2 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify({ target: metrics.target, phase_fractions: metrics.phase_fractions, observation_threshold: metrics.observation_threshold, closure: metrics.closure }, null, 2)}</pre></details>
       <p className="text-xs">관측 기준: 최대 격자 값 &gt; {metricNumber(metrics.observation_threshold)}. 평균값으로 관측 여부를 판단하지 않습니다.</p>
       <details className="text-xs"><summary className="cursor-pointer">상별 최대값·임계값 초과 위치 수</summary>
         <ul className="mt-2 space-y-1">{metrics.phase_fractions.map(phase => <li key={phase.phase_index} className="break-words">{phase.phase_name}: 최대 {metricNumber(phase.maximum)} · {phase.above_threshold_count.toLocaleString('ko-KR')}개</li>)}</ul>

@@ -23,3 +23,5 @@ FE 전체 697 tests / 90 files 통과, 프로덕션 build·수정 경로 lint �
 ## 상별 연구 지표 (2026-10-26)
 
 각 source의 optional/null `researchMetrics`가 제공되면 원본·수치 탭에서 공통 `ResearchMetricsDetails`를 표시한다. 기존 generic 통계의 단위·semantic authority를 승격하지 않고 별도의 solver lattice 분모/관측 기준/closure/producer·입력·TDB·원본 hash를 보여준다. source의 result/job/output identity와 일치한 typed 지표만 표시한다. 지표 없는 과거 기록과 unavailable 상태는 측정 0으로 변환하지 않는다. 시간 비교 답변의 각 source는 해당 출력의 지표이며 전체 시간곡선의 증거로 해석하지 않는다. 이번 단계에는 채팅 source에 histogram이나 categories를 새로 합성하지 않는다.
+
+검증된 연구 지표와 선택한 원본의 전체 영역 field/point-scalar(성분 scalar 또는 0)/content version/SHA가 정확히 연결된 경우 하단을 `일반 원본 배열 통계`로 구분한다. 상단은 검토된 솔버 정의·전체 상 배열의 별도 검증이며 하단의 일반 metadata, 단위와 다른 과학적 해석을 승격하지 않는다. unrelated field, unavailable, legacy 또는 원본 불일치는 기존 일반 해석 안내를 유지한다. 상별 격자 평균은 유효숫자 6자리로 표시하며 `축약 전 연구 지표 수치`에서 서버 원본 값과 임계값·분율 합을 그대로 확인한다. 0과 작은 비영 값은 구분하고 응답 객체를 수정하지 않는다.
