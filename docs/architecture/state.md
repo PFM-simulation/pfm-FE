@@ -503,6 +503,9 @@ Direct VTK viewer는 server visualization ID, session, readiness 또는 export J
 렌더링한 transient `AA_PFM_input.TXT` 원문이다. 편집 또는 TDB 변경 시 즉시
 무효화하고 POST renderer 성공 후 교체한다. 이 값은 Simulation/Job entity가 아니며,
 renderer 요청은 Job, staging directory 또는 server file lifecycle을 만들지 않는다.
+저장된 parameter의 `LATENT_HEAR_FACTOR`가 non-null이면 현재 Lab reader가 무시하므로
+자동 미리보기와 실행 전 재검증은 renderer 호출을 중단하고 `LATENT_HEAT_FACTOR` 확인을 안내한다.
+두 identity의 literal을 자동으로 옮기지 않으며 `null`의 템플릿 기본값 유지 의미도 보존한다.
 AI chat 응답이 canonical draft를 갱신한 경우 `Simulation2Page`의 transient preview
 refresh key를 증가시켜 최신 Simulation 상세 반영과 함께 renderer를 다시 호출한다.
 Simulation WebSocket이 chat 완료보다 먼저 도착해 workflow snapshot이 이미 갱신되었어도,

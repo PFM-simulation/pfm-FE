@@ -162,7 +162,7 @@ const parameterFriendlyNameEntries = [
   ['JWALL', 'Nucleation position constraint in Y direction'],
   ['KMORI', 'Number of grid points in Z direction'],
   ['KWALL', 'Nucleation position constraint in Z direction'],
-  ['LATENT_HEAR_FACTOR', 'Latent heat scaling factor'],
+  ['LATENT_HEAR_FACTOR', 'Ignored legacy spelling (use LATENT_HEAT_FACTOR)'],
   ['LATENT_HEAT_FACTOR', 'Latent heat scaling factor'],
   ['LATENT_HEAT_MODE', 'Latent heat calculation mode'],
   ['LATENT_HEAT_SWITCH', 'Latent heat calculation switch'],
@@ -243,6 +243,10 @@ export function getParameterFriendlyName(parameter: {
   actualInputName?: string | null;
   parameterLabel?: string | null;
 }): string {
+  if (parameter.inputName.trim().toUpperCase() === 'LATENT_HEAR_FACTOR') {
+    return 'Ignored legacy spelling (use LATENT_HEAT_FACTOR)';
+  }
+
   const parameterLabel = parameter.parameterLabel?.trim();
   if (parameterLabel) return parameterLabel;
 

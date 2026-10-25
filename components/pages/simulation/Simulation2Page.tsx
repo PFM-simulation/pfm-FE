@@ -224,6 +224,7 @@ import {
   createManualSimulationParameterDraftFromInputPayload,
   createManualSimulationParameterDraftFromTemplate,
   createBlankManualSimulationParameterDraftFromTemplate,
+  findIgnoredLatentHeatParameterIndex,
   getEditableCanonicalSimulationParameters,
   getManualParameterIdentityKey,
   getParameterDiagnosticsSummary,
@@ -3300,6 +3301,19 @@ export function Simulation2Page({
       }
       return;
     }
+    const ignoredParameterIndex = findIgnoredLatentHeatParameterIndex(previewParams);
+    if (ignoredParameterIndex >= 0) {
+      setIsInputPreviewLoading(false);
+      setWorkflow(prev => prev.simulationId === simulationId && prev.inputFileContent !== null
+        ? { ...prev, inputFileContent: null } : prev);
+      clearRecentSimulationFile(simulationId);
+      setInputPreviewErrorDetails({
+        code: 'SIMULATION_INPUT_VALIDATION_ERROR',
+        message: 'LATENT_HEAR_FACTOR는 현재 런타임에서 무시됩니다. LATENT_HEAT_FACTOR 값을 확인해 입력하세요.',
+        details: { invalidFields: [`parameters.${ignoredParameterIndex}.value`] },
+      });
+      return;
+    }
     if (!requestBody) return;
 
     let cancelled = false;
@@ -4860,6 +4874,10 @@ export function Simulation2Page({
         serverEditableParams,
         inputTemplateDetail,
       );
+      if (findIgnoredLatentHeatParameterIndex(previewParams) >= 0) {
+        setRunReviewError('LATENT_HEAR_FACTOR는 현재 런타임에서 무시됩니다. LATENT_HEAT_FACTOR 값을 확인해 입력하세요.');
+        return;
+      }
       const previewRequestBody = buildSimulationInputPreviewBody(previewParams, {
         simulationTitle: simulationDetail.title,
         tdbFile: metadata.tdbFile,
