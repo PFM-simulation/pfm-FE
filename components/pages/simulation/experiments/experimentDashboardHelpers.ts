@@ -42,7 +42,7 @@ export const EMPTY_EXPERIMENT_ANNOTATION: ExperimentAnnotation = {
 };
 
 const ANNOTATION_PATTERNS = {
-  purpose: [/실험\s*(사유|목적)/i, /테스트\s*목적/i, /experiment\s*(reason|purpose)/i, /test\s*purpose/i],
+  purpose: [/시뮬레이션\s*(사유|목적)/i, /simulation\s*(reason|purpose)/i, /실험\s*(사유|목적)/i, /테스트\s*목적/i, /experiment\s*(reason|purpose)/i, /test\s*purpose/i],
   bugReport: [/버그\s*(리포트|보고)?/i, /bug\s*report/i],
   failureReason: [/실패\s*(예상\s*)?(원인|사유)/i, /failure\s*(reason|cause)/i],
 } satisfies Record<keyof ExperimentAnnotation, RegExp[]>;
@@ -237,7 +237,7 @@ export function escapeCsvCell(value: unknown): string {
 
 export function buildExperimentCsv(rows: ExperimentDashboardRow[]): string {
   const header = [
-    '실험 일시', '사용자', '합금', '조성', '실험 종류', '테스트 목적', '성공 여부',
+    '시뮬레이션 일시', '사용자', '합금', '조성', '시뮬레이션 종류', '테스트 목적', '성공 여부',
     '버그 리포트', '실패 예상 원인', '상태', 'Simulation ID', 'Job ID', '생성 파라미터',
   ];
   const body = rows.map(row => [

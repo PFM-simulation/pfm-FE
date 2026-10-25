@@ -15,8 +15,8 @@ const number = (value: number | null) => value === null ? '해당 없음' : valu
 
 function EvidenceCard({ label, evidence }: { label: string; evidence: ComparisonEvidence }) {
   const { target, statistics, coverage } = evidence;
-  return <section className="min-w-0 rounded-lg border p-3" aria-label={`실험 ${label} 원본 통계`}>
-    <h4 className="font-semibold">실험 {label} · {target.field_name} · 출력 {target.output_timestep}</h4>
+  return <section className="min-w-0 rounded-lg border p-3" aria-label={`시뮬레이션 ${label} 원본 통계`}>
+    <h4 className="font-semibold">시뮬레이션 {label} · {target.field_name} · 출력 {target.output_timestep}</h4>
     <p className="my-2 text-sm">시간: {target.physical_time_seconds === null ? '초 단위 시간 미확인' : `${number(target.physical_time_seconds)} s`}<br />값 단위: {target.unit ?? '미확인'} · 좌표 단위: {target.coordinate_unit ?? '미확인'}</p>
     <dl className="grid grid-cols-2 gap-1 text-sm">
       <dt>최솟값</dt><dd className="text-right tabular-nums">{number(statistics.minimum)}</dd>
