@@ -886,17 +886,32 @@ Desktop·Mobile 입력 파일 업로드는 임의 파일명·확장자를 허용
 원문을 받는다. 전체 upstream field/status/error 계약은
 [외부 API 서버 명세](../../.codex/ref_docs/specification.md)의 해당 절을 따른다.
 
+- 저장된 입력의 request에는 선택적 nullable `simulationId`(string, 1~64자)를 포함한다.
+  서버는 소유권과 저장된 canonical identity·값을 대조한 뒤 저장된 실행 버전으로 렌더링한다.
+  브라우저가 실행 버전 ID를 만들거나 전달하지 않는다. 이 필드가 없는 독립 미리보기는
+  기존 최신 카탈로그 계약을 사용한다.
 - request는 `simulationName`, `alloyType`, `inputTemplate`, nullable
   `inputTemplateVersion`, nullable `tdbFile`, `parameterDictionaryVersion`, ordered
   `parameters[]`, `mpiNodes[]`를 명시한다.
 - `parameters[].inputName`, required exact `actualInputName`, nullable `parameterLabel`,
   exact `string|null` value와 순서를 canonical snapshot 그대로 보존한다.
-- 수동 Parameters 화면은 저장된 parameter와 현재 TDB 선택으로 미리보기를 만든다. 선택된 case의 최신 상세와 family, dictionary/template version 및 ordered identity 전체를 먼저 대조한다. 템플릿 version이 `null`이면 optional precondition을 적용하지 않는다. 일치하지 않으면 이전 TXT를 숨기고 새 템플릿 선택·값 확인을 안내하며 요청을 전송하지 않는다. `LATENT_HEAR_FACTOR`가 non-null이면 현재 reader에서 무시되는 이름이므로 자동 미리보기와 실행 전 검증의 전송을 중단하고 `LATENT_HEAT_FACTOR` 확인을 안내한다. literal을 자동 교정하지 않는다.
+- 수동 Parameters 화면은 저장된 parameter와 현재 TDB 선택으로 미리보기를 만든다.
+  저장된 계약을 조회할 때는 `GET /api/v1/simulation-input-templates/{template}?simulationId=...`로
+  해당 입력에 연결된 상세를 받는다. query는 선택적 nullable string(1~64자)이며 서버가 소유권을
+  검사하고, 저장 pin이 있으면 같은 버전의 사전·템플릿을 반환한다. pin이나 query가 없으면
+  기존 최신 카탈로그 조회다. 다른 소유자의 ID나 저장된 case와 다른 slug는 오류이며 최신으로 대체하지 않는다.
+  family, dictionary/template version 및 ordered identity 전체를 먼저 대조한다. 템플릿 version이
+  `null`이면 optional precondition을 적용하지 않는다. 다른 계약이면 요청을 중단하며 버전을 덮어쓰지 않는다.
+  새 case 선택·파일 가져오기는 최신 카탈로그를 사용하고, 값만 편집하는 경우 저장된 계약을 유지한다.
+  `LATENT_HEAR_FACTOR`가 non-null이면 자동 미리보기와 실행 전 검증을 중단하고
+  `LATENT_HEAT_FACTOR` 확인을 안내한다. literal을 자동 교정하지 않는다.
   자동 실행은 MPI node를 빈 배열로 보내 Lab 자동 배정을 유지하고, 수동 MPI 실행은 전용
   dialog에서 사용자가 확정한 node/slot을 현재 TDB와 함께 포함해 다시 렌더링한다.
 - 성공 응답의 `preview`는 JSON으로 재해석하지 않고 text preview와
   `AA_PFM_input.TXT` 다운로드 원문으로 사용한다.
 - 이 요청은 읽기 전용이며 Job, staging directory 또는 server file을 생성하지 않는다.
+- 서버는 저장 snapshot과 요청이 다르거나 렌더링 도중 저장값이 바뀌면 결과를 반환하지 않는다.
+  `403` 소유권 오류와 `409` snapshot 충돌은 기존 `ApiError` 경계로 표시하고 재실행하지 않는다.
 - 편집 시작 또는 TDB 변경 시 이전 원문을 폐기하며, 렌더링 결과만 recent generated
   file로 저장할 수 있다. request/response 원문을 로그에 남기지 않는다.
 - `401`, `422`, `502`, `503`과 upstream error envelope는 공통 `ApiError`로 정규화한다.
