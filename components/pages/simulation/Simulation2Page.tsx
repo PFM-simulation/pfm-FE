@@ -232,6 +232,7 @@ import {
   haveSameManualParameterIdentities,
   hasUnappliedCanonicalParameterValues,
   matchesManualInputTemplate,
+  matchesCurrentPreviewTemplate,
 } from './simulation2/simulationParameterMappers';
 import { ResultWorkspace } from './simulation2/ResultWorkspace';
 import {
@@ -3213,9 +3214,7 @@ export function Simulation2Page({
     }
   }, [workflow.simulationId]);
 
-  // Fetches the selected case's template detail purely for display: null
-  // parameter values (case baseline / legacy-migrated rows) are shown as a
-  // grey "case default" placeholder using this detail's defaults.
+  // Fetch the selected case's live contract for defaults and preview validation.
   useEffect(() => {
     const inputTemplate = editableParams?.inputTemplate ?? null;
     if (!inputTemplate) {
@@ -3243,7 +3242,11 @@ export function Simulation2Page({
         });
       })
       .catch(() => {
-        // Case defaults are display-only; parameter editing stays available without them.
+        if (cancelled) return;
+        setInputPreviewErrorDetails({
+          code: 'INPUT_TEMPLATE_UNAVAILABLE',
+          message: '최신 입력 템플릿을 확인할 수 없습니다. 다시 시도해 주세요.',
+        });
       });
 
     return () => { cancelled = true; };
@@ -3258,11 +3261,15 @@ export function Simulation2Page({
   useEffect(() => {
     const simulationId = workflow.simulationId;
     const previewParams = editableParams;
-    const requestBody = previewParams
-      ? buildSimulationInputPreviewBody(previewParams, {
-        simulationTitle: workflow.simulationTitle,
-        tdbFile: selectedTdbFile,
-      })
+    const currentTemplate = activeTemplateDetail?.inputTemplate === previewParams?.inputTemplate
+      ? activeTemplateDetail : null;
+    const templateIsCurrent = !!previewParams && !!currentTemplate
+      && matchesCurrentPreviewTemplate(previewParams, currentTemplate);
+    const requestBody = templateIsCurrent
+      ? buildSimulationInputPreviewBody(
+        applyTemplateActualInputNames(previewParams, currentTemplate),
+        { simulationTitle: workflow.simulationTitle, tdbFile: selectedTdbFile },
+      )
       : null;
 
     // Preview only the saved canonical snapshot. Unsaved editor values clear
@@ -3272,7 +3279,6 @@ export function Simulation2Page({
     if (
       !simulationId
       || workflow.isExecutable !== true
-      || !requestBody
       || isEditing
       || isParameterWorkPending
     ) {
@@ -3280,6 +3286,21 @@ export function Simulation2Page({
       if (isEditing) setInputPreviewErrorDetails(null);
       return;
     }
+    if (!templateIsCurrent) {
+      setIsInputPreviewLoading(false);
+      setWorkflow(prev => prev.simulationId === simulationId && prev.inputFileContent !== null
+        ? { ...prev, inputFileContent: null } : prev);
+      clearRecentSimulationFile(simulationId);
+      if (currentTemplate && previewParams) {
+        setInputPreviewErrorDetails({
+          code: 'STALE_INPUT_TEMPLATE',
+          message: '저장된 파라미터가 최신 입력 템플릿과 다릅니다. 템플릿을 다시 선택해 입력값을 확인하세요.',
+          details: { currentParameterCount: currentTemplate.parameterCount },
+        });
+      }
+      return;
+    }
+    if (!requestBody) return;
 
     let cancelled = false;
     const fetchPreview = async () => {
@@ -3322,6 +3343,7 @@ export function Simulation2Page({
     return () => { cancelled = true; };
   }, [
     editableParams,
+    activeTemplateDetail,
     clearRecentSimulationFile,
     setRecentSimulationFile,
     selectedTdbFile,
@@ -4830,6 +4852,10 @@ export function Simulation2Page({
       const inputTemplateDetail = await loadSimulationInputTemplate(
         serverEditableParams.inputTemplate,
       );
+      if (!matchesCurrentPreviewTemplate(serverEditableParams, inputTemplateDetail)) {
+        setRunReviewError('저장된 파라미터가 최신 입력 템플릿과 다릅니다. 템플릿을 다시 선택해 입력값을 확인하세요.');
+        return;
+      }
       const previewParams = applyTemplateActualInputNames(
         serverEditableParams,
         inputTemplateDetail,
