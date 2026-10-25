@@ -3,6 +3,7 @@ import { apiRequest } from '@/lib/apiClient';
 import { getSimulationInputTemplate, previewSimulationInput } from '@/lib/api/simulations';
 import {
   buildSimulationInputPreviewBody,
+  canPreviewSavedSimulationInput,
   getEditableCanonicalSimulationParameters,
   getStoredTemplateSimulationId,
 } from '@/components/pages/simulation/simulation2/simulationParameterMappers';
@@ -63,5 +64,31 @@ describe('stored runtime input preview context', () => {
   it('does not infer a saved context from a title or an absent snapshot', () => {
     expect(getStoredTemplateSimulationId(editable, {}, 'owned-simulation')).toBeNull();
     expect(getStoredTemplateSimulationId(editable, stored, null)).toBeNull();
+  });
+});
+
+describe('saved input review before execution approval', () => {
+  const stored = parameterSnapshot([['COOLRATE', '-20']]);
+
+  it('allows a populated canonical draft awaiting only LLM execution validation', () => {
+    expect(canPreviewSavedSimulationInput(stored, ['llmValidation'])).toBe(true);
+    expect(canPreviewSavedSimulationInput(stored, [])).toBe(true);
+  });
+
+  it.each([['parameters.0.value'], ['PH1'], ['llmValidation', 'parameters.0.value']])(
+    'keeps actual missing input requirements blocking: %j', (...missing) => {
+      expect(canPreviewSavedSimulationInput(stored, missing)).toBe(false);
+    },
+  );
+
+  it('does not render an empty skeleton or noncanonical input', () => {
+    expect(canPreviewSavedSimulationInput(parameterSnapshot([['COOLRATE', null]]), [])).toBe(false);
+    expect(canPreviewSavedSimulationInput({}, [])).toBe(false);
+  });
+
+  it.each(['REQUIRED_MISSING', 'INVALID'])('honors server diagnostic %s even without a missing path', status => {
+    const parameters = [{ ...(stored.parameters as Array<Record<string, unknown>>)[0],
+      diagnostic: { status, source: 'USER', reasonCode: 'INPUT_INVALID', message: '검증 필요' } }];
+    expect(canPreviewSavedSimulationInput({ ...stored, parameters }, ['llmValidation'])).toBe(false);
   });
 });

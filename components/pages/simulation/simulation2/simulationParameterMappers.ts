@@ -168,6 +168,20 @@ export function getParameterDiagnosticsSummary(parameters: SimulationParametersD
   }));
 }
 
+/** Input review does not grant execution approval; server-side rendering still validates the snapshot. */
+export function canPreviewSavedSimulationInput(
+  parameters: SimulationParametersDto,
+  missingFields: readonly string[],
+): boolean {
+  if (missingFields.some(field => field !== 'llmValidation')) return false;
+  const editable = getEditableCanonicalSimulationParameters(parameters);
+  if (!editable?.parameters.some(parameter => parameter.value?.trim())) return false;
+  return !(parameters.parameters as StoredCanonicalParameterValue[]).some(parameter => {
+    const diagnostic = createParameterDiagnosticViewModel(parameter.diagnostic, parameter.value);
+    return diagnostic.status === 'REQUIRED_MISSING' || diagnostic.status === 'INVALID';
+  });
+}
+
 function toManualParameterValue(
   parameter: EditableManualParameterValue,
 ): ManualSimulationParameterValue | null {
