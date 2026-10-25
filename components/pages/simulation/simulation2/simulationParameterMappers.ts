@@ -410,6 +410,18 @@ export function buildSimulationInputPreviewBody(
 }
 
 /**
+ * Identifies the historical spelling rejected by the current Lab input reader.
+ * The literal is never copied to the supported identity automatically.
+ */
+export function findIgnoredLatentHeatParameterIndex(
+  params: EditableSimulationParameters,
+): number {
+  return params.parameters.findIndex(parameter => (
+    parameter.inputName === 'LATENT_HEAR_FACTOR' && parameter.value !== null
+  ));
+}
+
+/**
  * The template detail is the authority for the selected-case defaults. Its
  * runtime literals are copied exactly into the editable input state; the
  * frontend never parses or reconstructs them.

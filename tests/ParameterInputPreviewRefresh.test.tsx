@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applyAcceptedActualInputNames,
   buildSimulationInputPreviewBody,
+  findIgnoredLatentHeatParameterIndex,
   getEditableCanonicalSimulationParameters,
   hasUnappliedCanonicalParameterValues,
   matchesCurrentPreviewTemplate,
@@ -21,6 +22,21 @@ function createParams(value: string, actualInputName: string | null): EditableSi
 const createStoredSnapshot = (value: string) => parameterSnapshot([['COOLRATE', value]], false);
 
 describe('saved parameter input preview refresh', () => {
+  it('blocks only an active legacy latent heat spelling without rewriting literals', () => {
+    const saved = createParams('-20.0D0', 'COOLRATE');
+    const oldName = { ...saved.parameters[0], inputName: 'LATENT_HEAR_FACTOR',
+      actualInputName: 'LATENT_HEAR_FACTOR', value: '1.0' };
+    const readerName = { ...saved.parameters[0], inputName: 'LATENT_HEAT_FACTOR',
+      actualInputName: 'LATENT_HEAT_FACTOR', value: '0.75D0' };
+    const params = { ...saved, parameters: [oldName, readerName] };
+
+    expect(findIgnoredLatentHeatParameterIndex(params)).toBe(0);
+    expect(params.parameters.map(parameter => parameter.value)).toEqual(['1.0', '0.75D0']);
+    expect(findIgnoredLatentHeatParameterIndex({
+      ...params, parameters: [{ ...oldName, value: null }, readerName],
+    })).toBe(-1);
+  });
+
   it('rejects a saved 260-row contract when the live template has 502 identities', () => {
     const saved = createParams('-20.0D0', 'COOLRATE');
     const oldParameters = Array.from({ length: 260 }, (_, index) => ({
