@@ -1,5 +1,31 @@
 # LLM 적용 파라미터 표시 검증
 
+## 저장 버전으로 입력 미리보기 연결 (2026-10-26)
+
+동기화된 사전과 Lab의 live 사전은 동일한 항목을 가져도 수집 출처가 달라 hash가 다를 수 있다.
+이를 같은 버전으로 간주하지 않는다. 저장된 입력의 상세 조회에는 `simulationId`를 전달하고,
+API가 소유권을 확인한 뒤 저장 pin의 정확한 template/dictionary를 반환한다. 미리보기 POST도
+같은 ID와 저장값을 전달한다. 버전 ID는 브라우저에 복원하거나 사용자 입력으로 받지 않는다.
+
+템플릿 요청의 중복 제거 키에는 case·simulation ID와 기대 dictionary/template 버전을 함께 사용한다. 저장 입력의 값 편집은
+같은 계약을 사용하고 새 template 선택·파일 import는 live 계약을 사용한다. 현재 상세와 저장된
+dictionary/template hash·ordered identity의 엄격한 비교, 실제 reader 철자 보강, 저장 후 미리보기,
+stale 응답 폐기, 실행 직전 서버 snapshot 재확인은 유지한다. Desktop/Mobile 공용 흐름에 적용한다.
+
+회귀 테스트는 조회·미리보기 transport의 simulation ID, 위조 release 필드 제외, live/저장 계약
+분리와 수동 값 편집의 계약 유지를 검증한다. API는 별도로 소유권·값 불일치·렌더 중 변경을 검증한다.
+`tests/browser/runtime-input-preview.cjs`는 local production build에서 HTTP/WebSocket만 fixture로 대체해
+PC 1366px·모바일 390px의 버전 경합, legacy 초안 보존, nullable 버전 복원을 검증한다.
+동일 6개 시나리오는 수정 전 4개 실패, 수정 후 6개 통과했으며 실제 원격 Lab 검증과 구분한다.
+미검증 로컬 초안은 저장값과 별도로 보존하고, 서버값이 보인다는 이유로 삭제하거나 template 기본값으로 대체하지 않는다.
+
+실제 웹 검증에서 완성된 최신 초안은 `isExecutable=false`, `missingFields=["llmValidation"]`로 저장됨을 확인했다.
+입력 파일 검토와 실행 승인을 분리하여, canonical 저장값이 있고 실제 필수값 누락·INVALID 진단이 없는 초안은
+AA 미리보기를 요청한다. `llmValidation`은 실행 준비 표시이며 이 표시만으로 파일 검토를 차단하지 않는다.
+서버의 소유권·저장 snapshot·reader 검증은 그대로 적용된다. 빈 skeleton, 미저장 편집, 실제 누락/오류가 있는
+입력은 미리보기를 요청하지 않으며 이전 파일과 다운로드도 비운다. 이 동작은 `isExecutable`이나 Job 실행 권한을 변경하지 않는다.
+추가 PC/모바일 회귀는 실행 미승인 초안의 파일 표시와 이후 입력 누락 이벤트에 따른 파일 제거를 확인한다.
+
 ## 변경 전 검증·정리 계획 (2026-10-12)
 
 - 범위는 기존 Desktop/Mobile 공용 파라미터 editor와 chat 완료 후 canonical snapshot 반영이다. 새 파라미터나 솔버의 공간 조건 해석은 추가하지 않는다.

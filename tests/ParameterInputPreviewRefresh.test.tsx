@@ -22,6 +22,26 @@ function createParams(value: string, actualInputName: string | null): EditableSi
 const createStoredSnapshot = (value: string) => parameterSnapshot([['COOLRATE', value]], false);
 
 describe('saved parameter input preview refresh', () => {
+  it('quotes the TDB_FILE runtime path and matches the selected top-level TDB', () => {
+    const params = createParams('-20.0D0', 'COOLRATE');
+    params.parameters.push({
+      ...params.parameters[0], inputName: 'TDB_FILE', actualInputName: 'TDB_FILE',
+      value: './db/old.TXT',
+    });
+
+    const body = buildSimulationInputPreviewBody(params, {
+      simulationTitle: 'Cooling test', tdbFile: 'Al2022_GIGA_pycalphad.TXT',
+    });
+
+    expect(body?.tdbFile).toBe('Al2022_GIGA_pycalphad.TXT');
+    expect(body?.parameters.find(parameter => parameter.inputName === 'TDB_FILE')).toEqual({
+      inputName: 'TDB_FILE', actualInputName: 'TDB_FILE', parameterLabel: null,
+      value: '"./db/Al2022_GIGA_pycalphad.TXT"',
+    });
+    expect(body?.parameters[0].value).toBe('-20.0D0');
+    expect(params.parameters[1].value).toBe('./db/old.TXT');
+  });
+
   it('blocks only an active legacy latent heat spelling without rewriting literals', () => {
     const saved = createParams('-20.0D0', 'COOLRATE');
     const oldName = { ...saved.parameters[0], inputName: 'LATENT_HEAR_FACTOR',

@@ -1,5 +1,9 @@
 'use client';
 
+import { ExecutionPreparationDialog } from './simulation2/ExecutionPreparationDialog';
+import { useExecutionPreparation } from './simulation2/useExecutionPreparation';
+import { executionPreparationIdForRun, requiresExecutionPreparation, resolveExecutionTdbFile } from './simulation2/executionPreparation';
+
 import { AnalysisEvidenceContext } from '@/components/simulation/evidence/AnalysisEvidenceContext';
 import { useAnalysisEvidence } from '@/components/simulation/evidence/useAnalysisEvidence';
 import { AnalysisEvidenceDesktopHost, AnalysisEvidenceMobileHost } from '@/components/simulation/evidence/AnalysisEvidencePanel';
@@ -7,6 +11,7 @@ import type { AnalysisEvidenceSource } from '@/lib/api/analysisEvidence';
 
 import { useViewerWorkspace } from '@/components/simulation/workbench/state/useViewerWorkspace';
 import { ViewerWorkspaceContext } from '@/components/simulation/workbench/state/ViewerWorkspaceContext';
+import { ViewerWorkspaceRestoreAction } from '@/components/simulation/workbench/state/ViewerWorkspaceRestoreAction';
 import type { ViewerWorkspaceSelection } from '@/lib/api/workbenchState';
 import { refreshVisualization } from '@/components/simulation/viewer/visualizationRefresh';
 
@@ -217,6 +222,7 @@ import {
   applySimulationInputPayloadToTemplateDraft,
   buildReplaceManualSimulationParametersBody,
   buildSimulationInputPreviewBody,
+  canPreviewSavedSimulationInput,
   applyTemplateActualInputNames,
   cloneEditableParams,
   createManualSimulationParameterDraft,
@@ -229,6 +235,7 @@ import {
   getParameterDiagnosticsSummary,
   getReviewRequiredParameterInputNames,
   getReplaceManualSimulationParametersBlocker,
+  getStoredTemplateSimulationId,
   haveSameManualParameterIdentities,
   hasUnappliedCanonicalParameterValues,
   matchesManualInputTemplate,
@@ -445,6 +452,7 @@ interface Simulation2PageProps {
 }
 
 interface RunJobMetadata {
+  executionPreparationId?: string;
   autoSubmit: boolean;
   title: string;
   description: string | null;
@@ -765,7 +773,7 @@ export function Simulation2Page({
   }, [invalidateCatalogCaches]);
   // TDB 선택은 수동 파라미터 snapshot 이 아니라 Job 제출 시점의 실행 옵션이다. PUT
   // /parameters 계약에 없으므로 파라미터 draft/localStorage 에 저장하지 않는다.
-  const [selectedTdbFile, setSelectedTdbFile] = useState<string | null>(null);
+  const [selectedTdbFile, setSelectedTdbFile] = useState<string | null | undefined>(undefined);
   const tdbSelectionSimulationIdRef = useRef<string | null>(null);
   const [isBlankTemplateSelected, setIsBlankTemplateSelected] = useState(false);
   const [isHistoricalImportOpen, setIsHistoricalImportOpen] = useState(false);
@@ -1147,9 +1155,6 @@ export function Simulation2Page({
   const vtkIndexedDbCacheMaxBytes = getVtkIndexedDbCacheByteBudget(
     workbenchSettingsController.settings.vtkIndexedDbCacheSizeGiB,
   );
-  const { cpuUsage: preRunNodeCpuUsageQuery } = useNodeMonitoringQueries(
-    canViewNodeMonitoring && isRunReviewOpen,
-  );
   const nodeMonitoringQueries = useNodeMonitoringQueries(
     canViewNodeMonitoring && workbenchTab === 'nodeMonitoring',
   );
@@ -1240,21 +1245,28 @@ export function Simulation2Page({
     return reconcileChatSessionMessagesBase(sessionId, items);
   }, [reconcileChatSessionMessagesBase]);
 
-  const loadSimulationInputTemplate = useCallback((inputTemplate: string) => {
-    const inFlight = inputTemplateDetailRequestsRef.current.get(inputTemplate);
+  const loadSimulationInputTemplate = useCallback((
+    inputTemplate: string,
+    simulationId?: string | null,
+    expectedContract?: Pick<EditableSimulationParameters, 'parameterDictionaryVersion' | 'inputTemplateVersion'> | null,
+  ) => {
+    const requestKey = JSON.stringify([inputTemplate, simulationId ?? null,
+      expectedContract?.parameterDictionaryVersion ?? null,
+      expectedContract?.inputTemplateVersion ?? null]);
+    const inFlight = inputTemplateDetailRequestsRef.current.get(requestKey);
     if (inFlight) return inFlight;
 
     const requestRevision = catalogRequestRevisionRef.current;
-    const request = getSimulationInputTemplate(inputTemplate).then((response) => {
+    const request = getSimulationInputTemplate(inputTemplate, simulationId).then((response) => {
       if (catalogRequestRevisionRef.current !== requestRevision) {
         throw new CatalogSnapshotChangedError();
       }
       return response;
     });
-    inputTemplateDetailRequestsRef.current.set(inputTemplate, request);
+    inputTemplateDetailRequestsRef.current.set(requestKey, request);
     const clearRequest = () => {
-      if (inputTemplateDetailRequestsRef.current.get(inputTemplate) === request) {
-        inputTemplateDetailRequestsRef.current.delete(inputTemplate);
+      if (inputTemplateDetailRequestsRef.current.get(requestKey) === request) {
+        inputTemplateDetailRequestsRef.current.delete(requestKey);
       }
     };
     void request.then(clearRequest, clearRequest);
@@ -1693,6 +1705,7 @@ export function Simulation2Page({
           simulationTitle: simulation.title,
           simulationStatus: simulation.status,
           isExecutable: simulation.isExecutable,
+          executionPreparation: simulation.executionPreparation,
           missingFields: simulation.missingFields || [],
           warnings: extractWarnings(simulation),
         };
@@ -1814,7 +1827,7 @@ export function Simulation2Page({
     setIsInputPreviewLoading(false);
     setInputPreviewErrorDetails(null);
     setActiveTemplateDetail(null);
-    setSelectedTdbFile(null);
+    setSelectedTdbFile(undefined);
     setThermodynamicDatabaseError(null);
     setThermodynamicDatabaseCapabilities(null);
     setThermodynamicDatabaseCapabilitiesError(null);
@@ -2000,6 +2013,7 @@ export function Simulation2Page({
           visualizationStatus: null,
           parameters: sim.parameters,
           isExecutable: sim.isExecutable,
+          executionPreparation: sim.executionPreparation,
           missingFields: sim.missingFields || [],
           warnings: restoredWarnings,
           inputFileContent: null, // input-preview useEffect 가 다시 가져옴
@@ -3037,25 +3051,22 @@ export function Simulation2Page({
 
     let cancelled = false;
     setIsParameterDraftHydrating(true);
-    void loadSimulationInputTemplate(persistedDraft.params.inputTemplate)
+    void loadSimulationInputTemplate(persistedDraft.params.inputTemplate, workflow.simulationId, nextEditableParams)
       .then((template) => {
         if (cancelled) return;
 
         setActiveTemplateDetail(template);
-        const templateParams = createManualSimulationParameterDraftFromTemplate(template);
-        const persistedMatchesCurrentTemplate = matchesManualInputTemplate(
-          persistedDraft.params,
-          template,
-        );
-        const serverParams = matchesManualInputTemplate(nextEditableParams, template)
-          ? nextEditableParams
-          : templateParams;
-        const restoredParams = persistedMatchesCurrentTemplate
-          ? cloneEditableParams(persistedDraft.params)
-          : serverParams;
+        if (!matchesCurrentPreviewTemplate(nextEditableParams, template)
+          || !matchesCurrentPreviewTemplate(persistedDraft.params, template)) {
+          // Keep both the saved values and the unverified local draft. A live
+          // template response is not authorization to replace either with defaults.
+          setEditableParams(nextEditableParams);
+          setIsEditing(false);
+          return;
+        }
+        const restoredParams = cloneEditableParams(persistedDraft.params);
         const restoredIsDirty = !areEditableParamsEqual(restoredParams, nextEditableParams);
 
-        if (!persistedMatchesCurrentTemplate) clearParameterDraft(workflow.simulationId);
         setEditableParams(restoredParams);
         setIsEditing(restoredIsDirty);
         if (!restoredIsDirty) clearParameterDraft(workflow.simulationId);
@@ -3161,15 +3172,25 @@ export function Simulation2Page({
     thermodynamicDatabases.length,
   ]);
 
+  const selectedTemplateSimulationId = getStoredTemplateSimulationId(
+    editableParams, workflow.parameters, workflow.simulationId,
+  );
+  const isSavedTemplateSyncPending = !!workflow.simulationId && !isEditing
+    && !!getEditableCanonicalSimulationParameters(workflow.parameters)
+    && selectedTemplateSimulationId === null;
+  const selectedTemplateIsCurrent = !isSavedTemplateSyncPending && !!activeTemplateDetail && !!editableParams
+    && matchesCurrentPreviewTemplate(editableParams, activeTemplateDetail);
+  const currentTemplateDetail = selectedTemplateIsCurrent ? activeTemplateDetail : null;
+
+  const resolvedExecutionTdbFile = resolveExecutionTdbFile(
+    selectedTdbFile, workflow.executionPreparation, workflow.parameters.tdbFile, currentTemplateDetail?.tdbFile ?? null,
+  );
+  const isExecutionTdbUnresolved = resolvedExecutionTdbFile === undefined;
+  const effectiveExecutionTdbFile = resolvedExecutionTdbFile ?? null;
   const effectiveCapabilitiesTdbFile = (
     workbenchTab === 'chat' || workbenchTab === 'parameters'
   )
-    ? selectedTdbFile ?? (
-      activeTemplateDetail
-        && activeTemplateDetail.inputTemplate === editableParams?.inputTemplate
-        ? activeTemplateDetail.tdbFile
-        : null
-    )
+    ? effectiveExecutionTdbFile
     : null;
 
   useEffect(() => {
@@ -3210,22 +3231,26 @@ export function Simulation2Page({
     const previousSimulationId = tdbSelectionSimulationIdRef.current;
     tdbSelectionSimulationIdRef.current = workflow.simulationId;
     if (previousSimulationId && previousSimulationId !== workflow.simulationId) {
-      setSelectedTdbFile(null);
+      setSelectedTdbFile(undefined);
     }
   }, [workflow.simulationId]);
 
-  // Fetch the selected case's live contract for defaults and preview validation.
+  // Saved drafts use their server-verified template; new choices use the live catalog.
   useEffect(() => {
+    if (isSavedTemplateSyncPending) return;
     const inputTemplate = editableParams?.inputTemplate ?? null;
     if (!inputTemplate) {
       setActiveTemplateDetail(null);
       return;
     }
-    if (activeTemplateDetail?.inputTemplate === inputTemplate) return;
+    if (selectedTemplateIsCurrent) return;
 
     let cancelled = false;
     const requestRevision = catalogRequestRevisionRef.current;
-    void loadSimulationInputTemplate(inputTemplate)
+    void loadSimulationInputTemplate(inputTemplate, selectedTemplateSimulationId, {
+      parameterDictionaryVersion: editableParams?.parameterDictionaryVersion ?? null,
+      inputTemplateVersion: editableParams?.inputTemplateVersion ?? null,
+    })
       .then((template) => {
         if (cancelled || catalogRequestRevisionRef.current !== requestRevision) return;
         setActiveTemplateDetail(template);
@@ -3251,10 +3276,14 @@ export function Simulation2Page({
 
     return () => { cancelled = true; };
   }, [
-    activeTemplateDetail?.inputTemplate,
     catalogRefreshRevision,
     editableParams?.inputTemplate,
+    editableParams?.parameterDictionaryVersion,
+    editableParams?.inputTemplateVersion,
     loadSimulationInputTemplate,
+    isSavedTemplateSyncPending,
+    selectedTemplateSimulationId,
+    selectedTemplateIsCurrent,
   ]);
 
   // ---------- Render AA_PFM_input.TXT preview ----------
@@ -3265,10 +3294,10 @@ export function Simulation2Page({
       ? activeTemplateDetail : null;
     const templateIsCurrent = !!previewParams && !!currentTemplate
       && matchesCurrentPreviewTemplate(previewParams, currentTemplate);
-    const requestBody = templateIsCurrent
+    const requestBody = templateIsCurrent && !isExecutionTdbUnresolved
       ? buildSimulationInputPreviewBody(
         applyTemplateActualInputNames(previewParams, currentTemplate),
-        { simulationTitle: workflow.simulationTitle, tdbFile: selectedTdbFile },
+        { simulationId, simulationTitle: workflow.simulationTitle, tdbFile: effectiveExecutionTdbFile },
       )
       : null;
 
@@ -3276,17 +3305,24 @@ export function Simulation2Page({
     // the previous output and wait for the existing save flow to complete.
     // Global loading and Job/Simulation status are not renderer inputs, so they
     // must not restart an otherwise identical preview request.
+    const savedInputIsComplete = canPreviewSavedSimulationInput(workflow.parameters, workflow.missingFields);
     if (
       !simulationId
-      || workflow.isExecutable !== true
+      || !savedInputIsComplete
       || isEditing
       || isParameterWorkPending
+      || isSavedTemplateSyncPending
     ) {
       setIsInputPreviewLoading(false);
       if (isEditing) setInputPreviewErrorDetails(null);
+      if (simulationId && !savedInputIsComplete) {
+        setWorkflow(prev => prev.simulationId === simulationId && prev.inputFileContent !== null
+          ? { ...prev, inputFileContent: null } : prev);
+        clearRecentSimulationFile(simulationId);
+      }
       return;
     }
-    if (!templateIsCurrent) {
+    if (!templateIsCurrent || isExecutionTdbUnresolved) {
       setIsInputPreviewLoading(false);
       setWorkflow(prev => prev.simulationId === simulationId && prev.inputFileContent !== null
         ? { ...prev, inputFileContent: null } : prev);
@@ -3339,7 +3375,7 @@ export function Simulation2Page({
             metadata: {
               isExecutable: workflow.isExecutable,
               previewSource: 'simulation-input-previews',
-              tdbFile: selectedTdbFile,
+              tdbFile: effectiveExecutionTdbFile,
             },
           });
         }
@@ -3359,14 +3395,17 @@ export function Simulation2Page({
     activeTemplateDetail,
     clearRecentSimulationFile,
     setRecentSimulationFile,
-    selectedTdbFile,
+    effectiveExecutionTdbFile,
+    isExecutionTdbUnresolved,
     workflow.parameters,
     workflow.simulationId,
     workflow.simulationTitle,
     workflow.isExecutable,
+    workflow.missingFields,
     inputPreviewRefreshKey,
     isEditing,
     isParameterWorkPending,
+    isSavedTemplateSyncPending,
   ]);
 
   // ---------- Auto-refresh sidebar lists on workflow transitions ----------
@@ -3551,6 +3590,7 @@ export function Simulation2Page({
     try {
       const data = await trackJobInputSubmission(simulationId, knownJobIds, () => submitSimulationJob(simulationId, {
         ...(!metadata.autoSubmit ? { title: metadata.title } : {}),
+        ...(metadata.executionPreparationId ? { executionPreparationId: metadata.executionPreparationId } : {}),
         ...(metadata.description ? { description: metadata.description } : {}),
         ...(metadata.tdbFile ? { tdbFile: metadata.tdbFile } : {}),
         ...(metadata.mpiNodes.length > 0 ? { mpiNodes: metadata.mpiNodes } : {}),
@@ -3645,6 +3685,7 @@ export function Simulation2Page({
               simulationStatus: latestSimulation.status,
               parameters: latestSimulation.parameters,
               isExecutable: latestSimulation.isExecutable,
+              executionPreparation: latestSimulation.executionPreparation,
               missingFields: latestSimulation.missingFields || [],
               warnings: extractWarnings(latestSimulation),
               stage: reconciledStage,
@@ -3870,7 +3911,7 @@ export function Simulation2Page({
       : undefined;
     if (workbenchTab === 'results' && workflow.visualizationResultId && !resultContext) {
       toast({ title: '분석할 원본 필드를 선택해 주세요',
-        description: '원본 필드가 표시된 뒤 질문해 주세요. 이전 캐시나 파생 필드라면 새로고침하거나 원본 필드로 전환해 주세요. 일반 실험 질문은 채팅 탭에서 계속할 수 있습니다.' });
+        description: '원본 필드가 표시된 뒤 질문해 주세요. 이전 캐시나 파생 필드라면 새로고침하거나 원본 필드로 전환해 주세요. 일반 시뮬레이션 질문은 채팅 탭에서 계속할 수 있습니다.' });
       return;
     }
     const chatSendLockToken = Symbol('chat-send');
@@ -4116,6 +4157,7 @@ export function Simulation2Page({
               } : {}),
               parameters: simDetail.parameters,
               isExecutable: simDetail.isExecutable,
+              executionPreparation: simDetail.executionPreparation,
               missingFields: simDetail.missingFields || [],
               warnings: simWarnings,
               // A terminal idempotent 202 can return without writing the LLM candidate.
@@ -4386,6 +4428,7 @@ export function Simulation2Page({
       visualizationStatus: null,
       parameters: simDetail.parameters,
       isExecutable: simDetail.isExecutable,
+      executionPreparation: simDetail.executionPreparation,
       missingFields: simDetail.missingFields || [],
       warnings: createdWarnings,
       stage: 'draft',
@@ -4407,7 +4450,8 @@ export function Simulation2Page({
       && params.parameters.some(parameter => !parameter.actualInputName)
     ) {
       try {
-        const template = await loadSimulationInputTemplate(params.inputTemplate);
+        const template = await loadSimulationInputTemplate(params.inputTemplate,
+          getStoredTemplateSimulationId(params, workflow.parameters, workflow.simulationId), params);
         if (!isCurrentParameterOperation()) {
           console.error('[ParameterSave] blocked', {
             code: 'PARAMETER_SAVE_OPERATION_STALE',
@@ -4568,6 +4612,7 @@ export function Simulation2Page({
             simulationStatus: latestSimulation.status,
             parameters: latestSimulation.parameters,
             isExecutable: latestSimulation.isExecutable,
+            executionPreparation: latestSimulation.executionPreparation,
             missingFields: latestSimulation.missingFields || [],
             warnings: extractWarnings(latestSimulation),
             stage: latestStage,
@@ -4607,6 +4652,7 @@ export function Simulation2Page({
           simulationStatus: simDetail.status,
           parameters: simDetail.parameters,
           isExecutable: simDetail.isExecutable,
+          executionPreparation: simDetail.executionPreparation,
           missingFields: simDetail.missingFields || [],
           stage: prev.jobStatus && isActiveJobStatus(prev.jobStatus)
             ? mapJobStatusToWorkflowStage(prev.jobStatus, parentStage)
@@ -4701,6 +4747,7 @@ export function Simulation2Page({
     loadSimulationInputTemplate,
     showParameterSaveBlockedError,
     workflow.chatSessionId,
+    workflow.parameters,
     workflow.simulationId,
   ]);
 
@@ -4708,9 +4755,11 @@ export function Simulation2Page({
     simulationId: workflow.simulationId,
     parameters: workflow.parameters,
     isExecutable: workflow.isExecutable,
+    executionPreparation: workflow.executionPreparation,
     missingFields: workflow.missingFields,
   }), [
     workflow.isExecutable,
+    workflow.executionPreparation,
     workflow.missingFields,
     workflow.parameters,
     workflow.simulationId,
@@ -4721,7 +4770,29 @@ export function Simulation2Page({
     [workflow.parameters],
   );
 
-  const isParameterEditorBusy = isParameterWorkPending || isWorkflowSnapshotUnresolved;
+  const preparationBlocked = isExecutionTdbUnresolved || isEditing || isParameterWorkPending || isWorkflowSnapshotUnresolved
+    || isChatMessagePending || isSessionRestoring || isRunRequestPending || isRunReviewOpen
+    || isRunReviewVerifying || isBackendActionPending || hasExecutionOwnedChatState;
+  const executionPreparation = useExecutionPreparation({
+    simulationId: workflow.simulationId, chatSessionId: workflow.chatSessionId,
+    parameters: workflow.parameters, tdbFile: effectiveExecutionTdbFile, blocked: preparationBlocked,
+    acquireLock: () => acquireSessionMutationLock(workflow.chatSessionId),
+    onPrepared: detail => {
+      setWorkflow(prev => prev.simulationId === detail.simulationId && prev.chatSessionId === detail.chatSessionId ? {
+        ...prev, simulationTitle: detail.title, simulationStatus: detail.status,
+        parameters: detail.parameters, isExecutable: detail.isExecutable,
+        executionPreparation: detail.executionPreparation, missingFields: detail.missingFields,
+        warnings: extractWarnings(detail), stage: mapSimulationStageToWorkflowStage(detail.status),
+        currentStep: language === 'ko' ? '실행 준비를 확인했습니다. 시작 버튼으로 시뮬레이션을 제출할 수 있습니다.' : 'Preparation checked. Use Start to submit the simulation.',
+        error: null, errorDetails: null,
+      } : prev);
+    },
+  });
+  const { cpuUsage: preRunNodeCpuUsageQuery } = useNodeMonitoringQueries(
+    canViewNodeMonitoring && (isRunReviewOpen || executionPreparation.mpiSelectionOpen),
+  );
+  const reportPreparationError = executionPreparation.reportError;
+  const isParameterEditorBusy = isParameterWorkPending || isWorkflowSnapshotUnresolved || executionPreparation.busy;
   const beginRunRequest = useCallback(() => {
     if (runRequestLockRef.current) return null;
     const generation = runOperationGenerationRef.current + 1;
@@ -4739,6 +4810,9 @@ export function Simulation2Page({
     setIsRunRequestPending(false);
   }, []);
   const canStartSimulation = !!workflow.simulationId
+    && !isExecutionTdbUnresolved
+    && !executionPreparation.busy
+    && !executionPreparation.review
     && !isEditing
     && !isWorkflowSnapshotUnresolved
     && !isParameterWorkPending
@@ -4760,9 +4834,9 @@ export function Simulation2Page({
     autoSubmit,
     title: (workflow.simulationTitle || t('simulation2.title')).slice(0, 200),
     description: null,
-    tdbFile: selectedTdbFile,
+    tdbFile: effectiveExecutionTdbFile,
     mpiNodes,
-  }), [selectedTdbFile, t, workflow.simulationTitle]);
+  }), [effectiveExecutionTdbFile, t, workflow.simulationTitle]);
 
   const openRunReview = useCallback((snapshot: string) => {
     runReviewSnapshotRef.current = snapshot;
@@ -4831,6 +4905,18 @@ export function Simulation2Page({
         setRunReviewError(t('simulation2.runReview.sessionSimulationMismatch'));
         return;
       }
+      try {
+        metadata = { ...metadata, executionPreparationId: executionPreparationIdForRun(simulationDetail, metadata) };
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : '실행 준비를 다시 확인해 주세요.';
+        setRunReviewError(message);
+        reportPreparationError(message);
+        setWorkflow(prev => prev.simulationId === simulationId ? {
+          ...prev, executionPreparation: simulationDetail.executionPreparation,
+          currentStep: 'TDB·MPI 옵션이 준비한 조건과 다릅니다. 실행 준비에서 해당 옵션을 확인해 주세요.',
+        } : prev);
+        return;
+      }
       const serverEditableParams = getEditableCanonicalSimulationParameters(
         simulationDetail.parameters,
       );
@@ -4846,6 +4932,7 @@ export function Simulation2Page({
           simulationStatus: simulationDetail.status,
           parameters: simulationDetail.parameters,
           isExecutable: simulationDetail.isExecutable,
+          executionPreparation: simulationDetail.executionPreparation,
           missingFields: simulationDetail.missingFields || [],
           warnings: extractWarnings(simulationDetail),
           inputFileContent: null,
@@ -4864,6 +4951,8 @@ export function Simulation2Page({
       // while the public renderer requires the template's exact runtime spelling.
       const inputTemplateDetail = await loadSimulationInputTemplate(
         serverEditableParams.inputTemplate,
+        simulationId,
+        serverEditableParams,
       );
       if (!matchesCurrentPreviewTemplate(serverEditableParams, inputTemplateDetail)) {
         setRunReviewError('저장된 파라미터가 최신 입력 템플릿과 다릅니다. 템플릿을 다시 선택해 입력값을 확인하세요.');
@@ -4878,8 +4967,9 @@ export function Simulation2Page({
         return;
       }
       const previewRequestBody = buildSimulationInputPreviewBody(previewParams, {
+        simulationId,
         simulationTitle: simulationDetail.title,
-        tdbFile: metadata.tdbFile,
+        tdbFile: metadata.tdbFile ?? inputTemplateDetail.tdbFile,
         mpiNodes: metadata.mpiNodes,
       });
       if (!previewRequestBody) {
@@ -4909,6 +4999,7 @@ export function Simulation2Page({
         simulationId: simulationDetail.simulationId,
         parameters: simulationDetail.parameters,
         isExecutable: simulationDetail.isExecutable,
+        executionPreparation: simulationDetail.executionPreparation,
         missingFields: simulationDetail.missingFields,
       });
 
@@ -4919,6 +5010,7 @@ export function Simulation2Page({
           simulationStatus: simulationDetail.status,
           parameters: simulationDetail.parameters,
           isExecutable: simulationDetail.isExecutable,
+          executionPreparation: simulationDetail.executionPreparation,
           missingFields: simulationDetail.missingFields || [],
           warnings: extractWarnings(simulationDetail),
           inputFileContent: inputPreview.preview,
@@ -4959,6 +5051,7 @@ export function Simulation2Page({
     acquireSessionMutationLock,
     clearParameterDraft,
     endRunRequest,
+    reportPreparationError,
     getSimulationEventRevision,
     getCurrentRunReviewSnapshot,
     isJobSubmissionUncertain,
@@ -5152,9 +5245,14 @@ export function Simulation2Page({
     const nextIsDirty = !areEditableParamsEqual(editableParams, appliedEditableParamsRef.current);
     setIsEditing(nextIsDirty);
     if (!nextIsDirty && workflow.simulationId) {
-      clearParameterDraft(workflow.simulationId);
+      const persistedDraft = getParameterDraft(workflow.simulationId);
+      // A failed template verification may leave an unhydrated local draft.
+      // The unchanged server view does not mean those separate edits were saved.
+      if (!persistedDraft || areEditableParamsEqual(editableParams, persistedDraft.params)) {
+        clearParameterDraft(workflow.simulationId);
+      }
     }
-  }, [clearParameterDraft, editableParams, workflow.simulationId]);
+  }, [clearParameterDraft, editableParams, getParameterDraft, workflow.simulationId]);
 
   const handleInputTemplateChange = useCallback(async (inputTemplate: string) => {
     if (!editableParams || !inputTemplate || isParameterEditorBusy) return;
@@ -5407,7 +5505,7 @@ export function Simulation2Page({
       }
       const importedParams = getEditableCanonicalSimulationParameters(simDetail.parameters);
       if (!importedParams) {
-        throw new Error('불러온 실험의 파라미터 계약을 확인할 수 없습니다.');
+        throw new Error('불러온 시뮬레이션의 파라미터 계약을 확인할 수 없습니다.');
       }
 
       appliedEditableParamsRef.current = cloneEditableParams(importedParams);
@@ -5430,6 +5528,7 @@ export function Simulation2Page({
         simulationStatus: simDetail.status,
         parameters: simDetail.parameters,
         isExecutable: simDetail.isExecutable,
+        executionPreparation: simDetail.executionPreparation,
         missingFields: simDetail.missingFields || [],
         warnings: extractWarnings(simDetail),
         inputFileContent: null,
@@ -5438,7 +5537,7 @@ export function Simulation2Page({
         visualizationAvailability: 'unavailable',
         visualizationStatus: null,
         stage: 'draft',
-        currentStep: '과거 실험 파라미터를 불러왔습니다.',
+        currentStep: '과거 시뮬레이션 파라미터를 불러왔습니다.',
         error: null,
         errorDetails: null,
       }));
@@ -5597,6 +5696,7 @@ export function Simulation2Page({
           simulationStatus: simulation.status,
           parameters: simulation.parameters,
           isExecutable: simulation.isExecutable,
+          executionPreparation: simulation.executionPreparation,
           missingFields: simulation.missingFields || [],
           warnings: extractWarnings(simulation),
           stage: previous.jobStatus && isActiveJobStatus(previous.jobStatus)
@@ -5757,6 +5857,7 @@ export function Simulation2Page({
     || parameterCompositionValidationError !== null;
   const parameterRunBlockedReason = useMemo(() => {
     if (canStartSimulation) return '';
+    if (isExecutionTdbUnresolved) return language === 'ko' ? '선택한 템플릿의 기본 TDB를 확인 중입니다.' : 'Confirming the selected template default TDB.';
     if (
       isSessionRestoring
       || isWorkflowSnapshotUnresolved
@@ -5788,6 +5889,8 @@ export function Simulation2Page({
     return workflow.currentStep || t('simulation2.toolbar.startNeedsParametersTitle');
   }, [
     canStartSimulation,
+    isExecutionTdbUnresolved,
+    language,
     isBackendActionPending,
     hasCurrentCanonicalParameterContract,
     isChatMessagePending,
@@ -5998,6 +6101,7 @@ export function Simulation2Page({
         simulationStatus: simulation.status,
         parameters: simulation.parameters,
         isExecutable: simulation.isExecutable,
+        executionPreparation: simulation.executionPreparation,
         missingFields: nextMissingFields,
         warnings: nextWarnings,
       };
@@ -6173,6 +6277,7 @@ export function Simulation2Page({
             simulationStatus: simulation.status,
             parameters: simulation.parameters,
             isExecutable: simulation.isExecutable,
+            executionPreparation: simulation.executionPreparation,
             missingFields: simulation.missingFields || [],
             warnings: extractWarnings(simulation),
             visualizationAvailability: 'checking',
@@ -6188,6 +6293,7 @@ export function Simulation2Page({
           simulationStatus: simulation.status,
           parameters: simulation.parameters,
           isExecutable: simulation.isExecutable,
+          executionPreparation: simulation.executionPreparation,
           missingFields: simulation.missingFields || [],
           warnings: extractWarnings(simulation),
           ...(shouldRestoreChatWorkflow ? {
@@ -6445,12 +6551,6 @@ export function Simulation2Page({
         ?? parameterSaveErrorDetails
         ?? workbenchFallbackError;
 
-  // 편집 중인 case 와 일치하는 template 상세만 기본값 출처로 쓴다.
-  const currentTemplateDetail: SimulationInputTemplateDetail | null =
-    activeTemplateDetail && activeTemplateDetail.inputTemplate === editableParams?.inputTemplate
-      ? activeTemplateDetail
-      : null;
-
   const parameterDefaults = useMemo(() => {
     if (!currentTemplateDetail) return null;
     return new Map(
@@ -6480,7 +6580,7 @@ export function Simulation2Page({
       thermodynamicDatabaseCapabilities={thermodynamicDatabaseCapabilities}
       isLoadingThermodynamicDatabaseCapabilities={isLoadingThermodynamicDatabaseCapabilities}
       thermodynamicDatabaseCapabilitiesError={thermodynamicDatabaseCapabilitiesError}
-      selectedTdbFile={selectedTdbFile}
+      selectedTdbFile={selectedTdbFile === undefined ? effectiveExecutionTdbFile : selectedTdbFile}
       isBlankTemplateSelected={isBlankTemplateSelected}
       autoFocusFirstParameter={!workflow.simulationId}
       hasUnsavedChanges={isEditing}
@@ -6494,7 +6594,7 @@ export function Simulation2Page({
       isLoading={isParameterEditorBusy}
       warnings={workflow.warnings}
       onInputTemplateChange={handleInputTemplateChange}
-      onTdbFileChange={setSelectedTdbFile}
+      onTdbFileChange={value => { resetRunRequestState(); setSelectedTdbFile(value); }}
       onCreateBlankParameters={handleCreateBlankParameters}
       onImportHistoricalParameters={handleOpenHistoricalImport}
       onImportInputPayloadFile={handleImportSimulationInputFile}
@@ -6893,6 +6993,7 @@ export function Simulation2Page({
     onVisualizationPaneTimestepChange: handleVisualizationPaneTimestepChange,
     onVisualizationPaneTimestepRendered: handleVisualizationPaneTimestepRendered,
     onVisualizationPaneRenderedFrameChange: handleVisualizationPaneRenderedFrameChange,
+    getVisualizationPaneRenderedFrame: paneIndex => renderedResultFramesRef.current.get(paneIndex) ?? null,
     onVisualizationPaneLoadingError: handleVisualizationPaneLoadingError,
     onVisualizationSplitModeChange: isMobilePresentation
       ? undefined
@@ -6937,6 +7038,14 @@ export function Simulation2Page({
   const savedViewer = useViewerWorkspace({ initialSessionId, sessionId: workflow.chatSessionId, simulationId: workflow.simulationId,
     ready: !isSessionRestoring && !isWorkflowSnapshotUnresolved && !isBackendActionPending,
     navigate: handleSelectSession, open: openSavedViewer });
+  const wasSavedViewerSavingRef = useRef(false);
+  useEffect(() => {
+    if (wasSavedViewerSavingRef.current && !savedViewer.controller.saving
+      && !isMobilePresentation && savedViewer.controller.message) {
+      toast({ title: '작업 저장', description: savedViewer.controller.message });
+    }
+    wasSavedViewerSavingRef.current = savedViewer.controller.saving;
+  }, [isMobilePresentation, savedViewer.controller.message, savedViewer.controller.saving, toast]);
 
   const dismissSavedViewerRestoration = savedViewer.dismissRestoration;
   const openEvidenceFrame = useCallback(async (source: AnalysisEvidenceSource, isCurrent: () => boolean) => {
@@ -6989,6 +7098,25 @@ export function Simulation2Page({
         }
       }}
     />
+    <ExecutionPreparationDialog
+      open={!!executionPreparation.review && !executionPreparation.mpiSelectionOpen}
+      busy={executionPreparation.busy} error={executionPreparation.error}
+      fingerprint={executionPreparation.review?.detail.executionPreparation?.snapshotFingerprint ?? null}
+      values={executionPreparation.review?.values ?? []}
+      options={executionPreparation.review?.options ?? { tdbFile: effectiveExecutionTdbFile, mpiNodes: [] }}
+      onCancel={executionPreparation.cancel} onConfirm={() => void executionPreparation.prepare()}
+      onManualMpi={() => executionPreparation.setMpiSelectionOpen(true)}
+      onAutomaticMpi={() => executionPreparation.setMpiNodes([])}
+    />
+    <PreRunReviewDialog
+      open={executionPreparation.mpiSelectionOpen} isVerifying={false} error={null}
+      labels={{ title: language === 'ko' ? '실행 준비: MPI 노드 선택' : 'Preparation: select MPI nodes',
+        description: language === 'ko' ? '준비에 사용할 노드를 선택합니다. 시뮬레이션을 제출하지 않습니다.' : 'Select preparation options without submitting a simulation.',
+        confirm: language === 'ko' ? '선택하고 검토로 돌아가기' : 'Return to review' }}
+      canViewNodeCpuUsage={canViewNodeMonitoring} nodeCpuUsageItems={preRunNodeCpuUsageQuery.data?.nodes}
+      isLoadingNodeCpuUsage={preRunNodeCpuUsageQuery.isLoading} isNodeCpuUsageError={preRunNodeCpuUsageQuery.isError}
+      onOpenChange={executionPreparation.setMpiSelectionOpen} onConfirm={executionPreparation.setMpiNodes}
+    />
     <PreRunReviewDialog
       open={isRunReviewOpen}
       isVerifying={isRunReviewVerifying}
@@ -7017,11 +7145,14 @@ export function Simulation2Page({
       contextPanelEnabled={workbenchTab === 'results' || workbenchTab === 'nodeMonitoring'}
       toolbarActions={(
         <>
-          {isMobilePresentation === true && (
-            <Button variant="outline" size="sm" className="shrink-0" disabled={savedViewer.loading || savedViewer.controller.saving}
-              onClick={() => void savedViewer.restore()}>저장한 작업 열기</Button>
-          )}
-          {savedViewer.controller.message && <span role="status" className="max-w-64 text-xs max-md:max-w-36">{savedViewer.controller.message}</span>}
+          <ViewerWorkspaceRestoreAction
+            isMobilePresentation={isMobilePresentation}
+            loading={savedViewer.loading}
+            saving={savedViewer.controller.saving}
+            message={savedViewer.controller.message}
+            workspaceStatus={savedViewer.workspace?.status ?? null}
+            onRestore={savedViewer.restore}
+          />
           <WorkbenchSecondaryActions
             onRefresh={refreshWorkbench}
             onOpenFeedback={canUseFeedback ? openFeedbackSheet : undefined}
@@ -7264,6 +7395,16 @@ export function Simulation2Page({
             stopTitle={stopJobButtonTitle}
             onRun={(mode) => void requestSimulationRun(mode)}
             onStop={() => void stopWorkflow()}
+            preparationControl={requiresExecutionPreparation(workflow.executionPreparation) && !hasExecutionOwnedChatState ? (
+              <div className="flex min-w-0 flex-col items-end gap-1">
+                <Button type="button" variant="outline" className="min-h-11 px-3"
+                  disabled={preparationBlocked || executionPreparation.busy}
+                  onClick={() => void executionPreparation.open()}>
+                  {executionPreparation.busy ? (language === 'ko' ? '준비 확인 중…' : 'Preparing…') : (language === 'ko' ? '실행 준비' : 'Prepare')}
+                </Button>
+                {executionPreparation.error && !executionPreparation.review && <p role="alert" className="max-w-64 text-xs text-destructive">{executionPreparation.error}</p>}
+              </div>
+            ) : null}
             mobileLogControl={isMobilePresentation ? (
               <JobLogConsolePanel {...jobLogConsolePanelProps} presentation="mobile-sheet" />
             ) : null}

@@ -53,6 +53,22 @@ it('does not redirect an explicitly selected different session', async () => {
   expect(opts.open).not.toHaveBeenCalled();
 });
 
+it('clears the previous workspace message when a manual restore starts', async () => {
+  vi.mocked(getViewerWorkspace).mockResolvedValueOnce({ ...viewer(), message: '이전 저장 안내' });
+  const opts = { ...options(), initialSessionId: 'explicit', sessionId: 'explicit' };
+  const hook = renderHook(() => useViewerWorkspace(opts));
+  await waitFor(() => expect(hook.result.current.controller.message).toBe('이전 저장 안내'));
+
+  const pending = deferred<ViewerWorkspace>();
+  vi.mocked(getViewerWorkspace).mockReturnValueOnce(pending.promise);
+  act(() => { void hook.result.current.restore(); });
+  expect(hook.result.current.loading).toBe(true);
+  expect(hook.result.current.controller.message).toBeNull();
+
+  await act(async () => pending.resolve({ ...viewer(), status: 'empty', selection: null }));
+  expect(hook.result.current.controller.message).toContain('작업 저장');
+});
+
 it.each(['stale', 'unavailable'] as const)('keeps %s saved work from opening automatically', async status => {
   vi.mocked(getViewerWorkspace).mockResolvedValue({ ...viewer(), status, selection: null, message: '원본 확인 필요' });
   const opts = options(); const hook = renderHook(() => useViewerWorkspace(opts));
@@ -121,7 +137,7 @@ it('restores a validated comparison without rerunning calculation and hides it a
   render(<SavedComparisonPanel />);
   await screen.findAllByText(/원본 SHA-256/);
   expect(saveComparisonWorkspace).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText('실험 A 출력 번호'), { target: { value: '' } });
+  fireEvent.change(screen.getByLabelText('시뮬레이션 A 출력 번호'), { target: { value: '' } });
   expect(screen.queryAllByText(/원본 SHA-256/)).toHaveLength(0);
 });
 

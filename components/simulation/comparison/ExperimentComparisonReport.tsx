@@ -2,6 +2,9 @@
 
 import { claimLabels, restrictionLabels } from '@/components/simulation/evidence/analysisEvidencePresentation';
 import type { ComparisonEvidence, ResultComparison } from '@/lib/api/resultComparison';
+import { parseResearchMetricComparison, researchMetricsForTarget } from '@/lib/api/researchMetrics';
+import { ResearchComparisonMetrics } from './ResearchComparisonMetrics';
+import { FieldDistributionDetails } from './FieldDistributionDetails';
 
 const CHECK_LABELS: Record<string, string> = {
   field_name: '필드 이름', association: '점·셀 연결', component: '배열 성분', semantic: '필드 분류',
@@ -12,8 +15,8 @@ const number = (value: number | null) => value === null ? '해당 없음' : valu
 
 function EvidenceCard({ label, evidence }: { label: string; evidence: ComparisonEvidence }) {
   const { target, statistics, coverage } = evidence;
-  return <section className="min-w-0 rounded-lg border p-3" aria-label={`실험 ${label} 원본 통계`}>
-    <h4 className="font-semibold">실험 {label} · {target.field_name} · 출력 {target.output_timestep}</h4>
+  return <section className="min-w-0 rounded-lg border p-3" aria-label={`시뮬레이션 ${label} 원본 통계`}>
+    <h4 className="font-semibold">시뮬레이션 {label} · {target.field_name} · 출력 {target.output_timestep}</h4>
     <p className="my-2 text-sm">시간: {target.physical_time_seconds === null ? '초 단위 시간 미확인' : `${number(target.physical_time_seconds)} s`}<br />값 단위: {target.unit ?? '미확인'} · 좌표 단위: {target.coordinate_unit ?? '미확인'}</p>
     <dl className="grid grid-cols-2 gap-1 text-sm">
       <dt>최솟값</dt><dd className="text-right tabular-nums">{number(statistics.minimum)}</dd>
@@ -25,6 +28,7 @@ function EvidenceCard({ label, evidence }: { label: string; evidence: Comparison
     <p className="mt-2 text-xs text-muted-foreground">{target.association === 'point' ? '점 표본 평균은 부피·면적 평균과 구분됩니다.' : '공간 가중평균은 선택한 셀의 길이·면적·부피를 반영합니다.'}</p>
     <p className="mt-1 break-words text-xs">영역: {evidence.region.bounds.map(number).join(', ')}</p>
     {(coverage.nonfinite_count > 0 || coverage.hidden_count > 0) && <p className="mt-2 text-xs">비유한 값 {coverage.nonfinite_count}개와 숨긴 표본 {coverage.hidden_count}개를 제외한 유효 부분의 통계입니다.</p>}
+    <FieldDistributionDetails evidence={evidence} />
     <details className="mt-3 text-xs"><summary className="cursor-pointer">E1 · 원본 수치와 식별 정보</summary><dl className="mt-2 space-y-1 break-all"><dt>원본 수치 (표시 자릿수 축약 전)</dt><dd>최소 {String(statistics.minimum)} · 최대 {String(statistics.maximum)} · 표본 평균 {statistics.mean === null ? '미계산' : String(statistics.mean)}</dd><dt>분석 범위</dt><dd>{evidence.region.scope} · {evidence.region.method}</dd><dt>Result</dt><dd>{target.result_id}</dd><dt>Job</dt><dd>{target.job_id}</dd><dt>내용 버전</dt><dd>{target.content_version}</dd><dt>계산 원본 SHA-256</dt><dd>{evidence.source_bytes_sha256}</dd></dl></details>
     <details className="mt-3 text-xs"><summary className="cursor-pointer">E2 · 계산·해석 근거</summary><div className="mt-3 space-y-3 leading-5"><p>표본 평균: 선택 영역의 유효 표본 값 합 ÷ 유효 표본 수. 원본에 저장된 값 기준이며, 미확인 단위를 환산하지 않습니다.</p><p>비교 보고서에 저장된 계산 기록입니다. 현재 원본 확인은 비교 화면의 저장 상태 다시 확인을 사용해 주세요.</p>{evidence.scientific_context && <><p>가이드 {evidence.scientific_context.guide_version}</p><ul>{evidence.scientific_context.admitted_claims.map(id=><li key={id}>{claimLabels[id] ?? id}</li>)}</ul><h5 className="font-medium">추가 확인 조건</h5><ul>{evidence.scientific_context.restricted_claims.map(item=><li key={item.id} className="mb-2">{claimLabels[item.id] ?? item.id}: {restrictionLabels[item.reason] ?? item.reason}</li>)}</ul></>}<p>근거 포인터는 계산 보고서의 원본 항목을 가리킵니다.</p><pre className="overflow-auto whitespace-pre-wrap break-all">{JSON.stringify({ claimEvidence: evidence.scientific_context?.claim_evidence ?? {}, limitations: evidence.limitations }, null, 2)}</pre></div></details>
   </section>;
@@ -33,6 +37,9 @@ function EvidenceCard({ label, evidence }: { label: string; evidence: Comparison
 /** Presents measured values and alignment reasons without causal or phase-fraction inference. */
 export function ExperimentComparisonReport({ result }: { result: ResultComparison }) {
   const { report } = result;
+  const parsedMetrics = parseResearchMetricComparison(result.researchMetrics);
+  const researchMetrics = parsedMetrics && researchMetricsForTarget(parsedMetrics.before, report.before.target)
+    && researchMetricsForTarget(parsedMetrics.after, report.after.target) ? parsedMetrics : null;
   const unresolved = report.comparison.checks.filter(check => check.status !== 'matched');
   return <div className="space-y-4" data-testid="experiment-comparison-report">
     <div role="status" className="rounded-lg bg-muted p-3 text-sm">
@@ -40,6 +47,7 @@ export function ExperimentComparisonReport({ result }: { result: ResultCompariso
       <p className="mt-1">{unresolved.length ? '수치 차이를 계산하려면 아래 비교 기준을 확인해야 합니다.' : '차이는 동일 위치에서 B − A로 계산했습니다.'}</p>
       <p className="mt-1">입력의 차이만으로 결과 변화의 원인을 확정하지 않습니다. 출력 번호가 같아도 같은 물리 시간을 뜻하지 않습니다.</p>
     </div>
+    <ResearchComparisonMetrics metrics={researchMetrics} />
     <div className="grid min-w-0 gap-3 md:grid-cols-2"><EvidenceCard label="A" evidence={report.before} /><EvidenceCard label="B" evidence={report.after} /></div>
     {report.delta && <section className="rounded-lg border p-3" aria-label="동일 위치 수치 차이"><h4 className="font-semibold">동일 위치 차이 · B − A ({report.before.target.unit})</h4><p className="mt-2 text-sm">최소 {number(report.delta.minimum)} · 최대 {number(report.delta.maximum)} · 표본 산술평균 {number(report.delta.mean)}</p></section>}
     <section><h4 className="mb-2 font-semibold">비교 기준</h4><ul className="grid gap-1 text-sm sm:grid-cols-2">{report.comparison.checks.map(check => <li key={check.id}>{CHECK_LABELS[check.id] ?? check.id}: <span className={check.status === 'matched' ? 'text-muted-foreground' : 'font-medium'}>{check.status === 'matched' ? '일치' : check.status === 'unknown' ? '미확인' : '서로 다름'}</span></li>)}</ul></section>

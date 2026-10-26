@@ -20,6 +20,8 @@ export type {
 } from './sharedTypes';
 
 export interface SubmitSimulationJobBody {
+  /** Required only for the server-prepared runtime input path. */
+  executionPreparationId?: string;
   /** Required for manual submit and omitted for server-generated automatic titles. */
   title?: string | null;
   description?: string | null;
@@ -528,6 +530,7 @@ export function submitSimulationJob(
     method: 'POST',
     body: JSON.stringify({
       ...(!autoSubmit ? { title } : {}),
+      ...(body.executionPreparationId !== undefined ? { executionPreparationId: body.executionPreparationId } : {}),
       ...(body.description !== undefined
         ? { description: normalizedDescription === '' ? null : normalizedDescription }
         : {}),

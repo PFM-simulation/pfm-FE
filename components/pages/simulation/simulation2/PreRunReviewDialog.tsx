@@ -44,6 +44,8 @@ interface MpiNodeRow {
 }
 
 interface PreRunReviewDialogProps {
+  /** Optional presentation for selecting preparation options without submitting a Job. */
+  labels?: { title: string; description: string; confirm: string };
   open: boolean;
   isVerifying: boolean;
   error: string | null;
@@ -145,6 +147,7 @@ export function PreRunReviewDialog({
   onOpenChange,
   onConfirm,
   onCloseAutoFocus,
+  labels,
 }: PreRunReviewDialogProps) {
   const { language, t } = useOptionalLanguage();
   const locale = language === 'ko' ? 'ko-KR' : 'en-US';
@@ -231,11 +234,11 @@ export function PreRunReviewDialog({
               <ServerCog className="h-4 w-4" aria-hidden="true" />
             </span>
             <DialogTitle className="text-lg text-[var(--pfm-text,#132238)]">
-              {t('simulation2.runReview.manualMpiTitle')}
+              {labels?.title ?? t('simulation2.runReview.manualMpiTitle')}
             </DialogTitle>
           </div>
           <DialogDescription className="pt-1 text-sm leading-relaxed text-[var(--pfm-text-muted,#5d6b7c)]">
-            {t('simulation2.runReview.manualMpiDescription')}
+            {labels?.description ?? t('simulation2.runReview.manualMpiDescription')}
           </DialogDescription>
         </DialogHeader>
 
@@ -446,7 +449,7 @@ export function PreRunReviewDialog({
                 ? t('simulation2.runReview.verifying')
                 : hasUnavailableMpiAllocation
                   ? t('simulation2.runReview.manualMpiUnavailable')
-                : t('simulation2.runReview.manualMpiConfirm')}
+                : labels?.confirm ?? t('simulation2.runReview.manualMpiConfirm')}
             </Button>
           </DialogFooter>
         </form>

@@ -24,6 +24,31 @@ it('does not invent example values when inputs are missing', () => {
   expect(result.sectionCount).toBe(0);
 });
 
+it('keeps stored component/phase counts and zero values without promoting inactive template placeholders', () => {
+  const stored = [parameter('NABT', '2'), parameter('NPHAT', '3'), parameter('AB1', 'AL'), parameter('AB2', 'FE'),
+    { ...parameter('AB3', 'FE'), value: null }, { ...parameter('AB4', 'MN'), value: null }, parameter('WF2', '0.016'),
+    parameter('PH1', 'LIQUID:L'), parameter('PH2', 'FCC_A1'), parameter('PH3', 'AL13FE4'),
+    { ...parameter('PH4', 'ALMNSI_ALPHA'), value: null }, { ...parameter('PH5', 'ALFESI_T6'), value: null },
+    parameter('EPSK2', '0'), { ...parameter('EPS4', '0.03'), value: null }];
+  const defaults = new Map([['AB3', 'FE'], ['AB4', 'MN'], ['PH4', 'ALMNSI_ALPHA'], ['PH5', 'ALFESI_T6'], ['EPSK2', '0.2'], ['EPS4', '0.03']]);
+  const result = createParameterProfileDocument({ language: 'ko', parameters: stored, parameterDefaults: defaults,
+    alloyType: 'aluminum', inputTemplate: 'test', thermodynamicDatabase: null });
+  expect(result.markdown).toContain('(2) AL, FE');
+  expect(result.markdown).toContain('(3) LIQUID:L, FCC_A1, AL13FE4');
+  expect(result.markdown).toContain('EPSK2');
+  expect(result.markdown).toContain('`0`');
+  expect(result.markdown).not.toMatch(/ALMNSI_ALPHA|ALFESI_T6|0\.03|0\.2/);
+});
+
+it('does not report explicitly inactive non-null component/phase slots as active conditions', () => {
+  const result = createParameterProfileDocument({ language: 'en', alloyType: 'aluminum', inputTemplate: 'case', thermodynamicDatabase: null,
+    parameters: [parameter('NABT', '2'), parameter('NPHAT', '1'), parameter('AB1', 'AL'), parameter('AB2', 'FE'),
+      parameter('AB3', 'MN'), parameter('WF3', '0.3'), parameter('PH1', 'LIQUID:L'), parameter('PH2', 'FCC_A1'), parameter('NG2', '999')] });
+  expect(result.markdown).toContain('(2) AL, FE');
+  expect(result.markdown).toContain('(1) LIQUID:L');
+  expect(result.markdown).not.toMatch(/MN|0\.3|FCC_A1|999/);
+});
+
 it.each(['ko', 'en'] as const)('shows saved spatial controls and orientation semantics in %s', language => {
   const result = createParameterProfileDocument({ language, alloyType: 'aluminum', inputTemplate: 'test', thermodynamicDatabase: null,
     parameters: [parameter('PH1', 'LIQUID:L'), parameter('PH2', 'FCC_A1'), parameter('PRIMARY', 'PH2'),

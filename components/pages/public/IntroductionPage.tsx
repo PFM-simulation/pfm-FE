@@ -77,8 +77,8 @@ const STATIC_CONTENT = {
       {
         title: "Material Metaverse",
         description: {
-          ko: "가상 공간에서의 무한한 실험(Virtual Test)을 통해 물리적 시공간의 제약을 초월하는 'Material Metaverse'를 구현합니다.",
-          en: "Realizing a 'Material Metaverse' that transcends physical spatiotemporal limits through infinite virtual testing."
+          ko: "가상 공간에서의 무한한 시뮬레이션(Virtual Simulation)을 통해 물리적 시공간의 제약을 초월하는 'Material Metaverse'를 구현합니다.",
+          en: "Realizing a 'Material Metaverse' that transcends physical spatiotemporal limits through infinite virtual simulations."
         }
       },
       {

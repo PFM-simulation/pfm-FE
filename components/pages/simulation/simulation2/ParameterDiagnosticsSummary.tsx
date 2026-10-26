@@ -63,8 +63,8 @@ export function ParameterDiagnosticsSummary({ summary, hasUnsavedChanges, langua
                   </p>
                   <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-slate-600">
                     {row.reason || (locale === 'ko'
-                      ? '저장된 제안값이 원하는 실험 조건에 맞는지 검토해 주세요.'
-                      : 'Review whether this saved proposal matches your experiment.')}
+                      ? '저장된 제안값이 원하는 시뮬레이션 조건에 맞는지 검토해 주세요.'
+                      : 'Review whether this saved proposal matches your simulation.')}
                   </p>
                 </li>
               ))}

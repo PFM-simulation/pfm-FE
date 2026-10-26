@@ -19,3 +19,11 @@ FE 전체 697 tests / 90 files 통과, 프로덕션 build·수정 경로 lint �
 실제 dev API와 새 FE 빌드로 PC 1440×1000, 모바일 390×844에서 세 탭·파일 51개·원본 평균 0.067436519416 표시, 근거 재열기/새로고침 복원, 저장된 출력 1 → 근거 출력 0 이동, 렌더 후 원본 일치, 가로 overflow/JavaScript 오류 없음, 추가 분석·입력 변경 없음 확인. 공개 dev URL에서도 새 채팅 답변의 근거 API가 current로 저장됐다. 새 UI 공개 배포는 FE 담당자의 PR 승인 후 진행된다.
 
 기존 planner에서 복합 자연어 시점 지정이 현재 화면 선택과 다르게 처리된 사례가 있다. 이번 화면은 실제 계산된 필드/출력/버전을 표시한다. 원하는 출력을 먼저 화면에서 선택하고 ‘현재 화면의 SI 필드 최소값, 최대값, 평균값을 분석해줘.’로 테스트할 수 있다.
+
+## 상별 연구 지표 (2026-10-26)
+
+각 source의 optional/null `researchMetrics`가 제공되면 원본·수치 탭에서 공통 `ResearchMetricsDetails`를 표시한다. 기존 generic 통계의 단위·semantic authority를 승격하지 않고 별도의 solver lattice 분모/관측 기준/closure/producer·입력·TDB·원본 hash를 보여준다. source의 result/job/output identity와 일치한 typed 지표만 표시한다. 지표 없는 과거 기록과 unavailable 상태는 측정 0으로 변환하지 않는다. 시간 비교 답변의 각 source는 해당 출력의 지표이며 전체 시간곡선의 증거로 해석하지 않는다. 이번 단계에는 채팅 source에 histogram이나 categories를 새로 합성하지 않는다.
+
+검증된 연구 지표와 선택한 원본의 전체 영역 field/point-scalar(성분 scalar 또는 0)/content version/SHA가 정확히 연결된 경우 하단을 `일반 원본 배열 통계`로 구분한다. 상단은 검토된 솔버 정의·전체 상 배열의 별도 검증이며 하단의 일반 metadata, 단위와 다른 과학적 해석을 승격하지 않는다. unrelated field, unavailable, legacy 또는 원본 불일치는 기존 일반 해석 안내를 유지한다. 상별 격자 평균은 유효숫자 6자리로 표시하며 `축약 전 연구 지표 수치`에서 서버 원본 값과 임계값·분율 합을 그대로 확인한다. 0과 작은 비영 값은 구분하고 응답 객체를 수정하지 않는다.
+
+근거 프레임 안내는 떠 있는 전체 화면 버튼이 있는 Workbench에서만 우측 버튼 영역을 확보한다. `WorkbenchView.module.css`가 실제 fullscreen action 존재와 `data-evidence-frame-notice`를 연결하므로 안내 높이·줄바꿈과 무관하게 닫기 버튼을 누를 수 있다. 전체 화면 action이 없는 모바일·UI 숨김·독립 뷰어의 안내 폭과 버튼 정책은 유지한다. `tests/browser/evidence-notice-layout.cjs`가 production Workbench/notice/toolbar/CSS로 PC·좁은 패널·터치 태블릿·모바일·가로 모바일의 버튼 사각형, elementFromPoint, 일반 click, 툴바 및 UI 숨김을 검증한다.
