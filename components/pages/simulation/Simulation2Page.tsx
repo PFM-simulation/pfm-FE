@@ -4969,7 +4969,7 @@ export function Simulation2Page({
       const previewRequestBody = buildSimulationInputPreviewBody(previewParams, {
         simulationId,
         simulationTitle: simulationDetail.title,
-        tdbFile: metadata.tdbFile,
+        tdbFile: metadata.tdbFile ?? inputTemplateDetail.tdbFile,
         mpiNodes: metadata.mpiNodes,
       });
       if (!previewRequestBody) {

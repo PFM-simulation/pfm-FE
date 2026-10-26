@@ -894,8 +894,11 @@ Desktop·Mobile 입력 파일 업로드는 임의 파일명·확장자를 허용
   `inputTemplateVersion`, nullable `tdbFile`, `parameterDictionaryVersion`, ordered
   `parameters[]`, `mpiNodes[]`를 명시한다.
 - `parameters[].inputName`, required exact `actualInputName`, nullable `parameterLabel`,
-  exact `string|null` value와 순서를 canonical snapshot 그대로 보존한다.
+  값과 순서를 canonical snapshot 그대로 보존한다. 단, `TDB_FILE` 항목이 있으면
+  `value`를 최상위 `tdbFile`과 같은 파일명의 `"./db/<tdbFile>"` 런타임 문자열로 보낸다.
+  이 큰따옴표는 JSON 문자열 구분자와 별개로 `value` 안에 포함된다.
 - 수동 Parameters 화면은 저장된 parameter와 현재 TDB 선택으로 미리보기를 만든다.
+  최상위 `tdbFile`은 선택값, 저장된 실행 준비·parameter 값 또는 템플릿 기본값에서 결정한다.
   저장된 계약을 조회할 때는 `GET /api/v1/simulation-input-templates/{template}?simulationId=...`로
   해당 입력에 연결된 상세를 받는다. query는 선택적 nullable string(1~64자)이며 서버가 소유권을
   검사하고, 저장 pin이 있으면 같은 버전의 사전·템플릿을 반환한다. pin이나 query가 없으면
@@ -904,7 +907,7 @@ Desktop·Mobile 입력 파일 업로드는 임의 파일명·확장자를 허용
   `null`이면 optional precondition을 적용하지 않는다. 다른 계약이면 요청을 중단하며 버전을 덮어쓰지 않는다.
   새 case 선택·파일 가져오기는 최신 카탈로그를 사용하고, 값만 편집하는 경우 저장된 계약을 유지한다.
   `LATENT_HEAR_FACTOR`가 non-null이면 자동 미리보기와 실행 전 검증을 중단하고
-  `LATENT_HEAT_FACTOR` 확인을 안내한다. literal을 자동 교정하지 않는다.
+  `LATENT_HEAT_FACTOR` 확인을 안내한다. 해당 literal은 자동 교정하지 않는다.
   자동 실행은 MPI node를 빈 배열로 보내 Lab 자동 배정을 유지하고, 수동 MPI 실행은 전용
   dialog에서 사용자가 확정한 node/slot을 현재 TDB와 함께 포함해 다시 렌더링한다.
 - 성공 응답의 `preview`는 JSON으로 재해석하지 않고 text preview와
