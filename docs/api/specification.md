@@ -890,8 +890,10 @@ Desktop·Mobile 입력 파일 업로드는 임의 파일명·확장자를 허용
   `inputTemplateVersion`, nullable `tdbFile`, `parameterDictionaryVersion`, ordered
   `parameters[]`, `mpiNodes[]`를 명시한다.
 - `parameters[].inputName`, required exact `actualInputName`, nullable `parameterLabel`,
-  exact `string|null` value와 순서를 canonical snapshot 그대로 보존한다.
-- 수동 Parameters 화면은 저장된 parameter와 현재 TDB 선택으로 미리보기를 만든다. 선택된 case의 최신 상세와 family, dictionary/template version 및 ordered identity 전체를 먼저 대조한다. 템플릿 version이 `null`이면 optional precondition을 적용하지 않는다. 일치하지 않으면 이전 TXT를 숨기고 새 템플릿 선택·값 확인을 안내하며 요청을 전송하지 않는다. `LATENT_HEAR_FACTOR`가 non-null이면 현재 reader에서 무시되는 이름이므로 자동 미리보기와 실행 전 검증의 전송을 중단하고 `LATENT_HEAT_FACTOR` 확인을 안내한다. literal을 자동 교정하지 않는다.
+  값과 순서를 canonical snapshot 그대로 보존한다. 단, `TDB_FILE` 항목이 있으면
+  `value`를 최상위 `tdbFile`과 같은 파일명의 `"./db/<tdbFile>"` 런타임 문자열로 보낸다.
+  이 큰따옴표는 JSON 문자열 구분자와 별개로 `value` 안에 포함된다.
+- 수동 Parameters 화면은 저장된 parameter와 현재 TDB 선택으로 미리보기를 만든다. 별도 선택이 없으면 템플릿 기본 TDB 파일명을 최상위 `tdbFile`에 보낸다. 선택된 case의 최신 상세와 family, dictionary/template version 및 ordered identity 전체를 먼저 대조한다. 템플릿 version이 `null`이면 optional precondition을 적용하지 않는다. 일치하지 않으면 이전 TXT를 숨기고 새 템플릿 선택·값 확인을 안내하며 요청을 전송하지 않는다. `LATENT_HEAR_FACTOR`가 non-null이면 현재 reader에서 무시되는 이름이므로 자동 미리보기와 실행 전 검증의 전송을 중단하고 `LATENT_HEAT_FACTOR` 확인을 안내한다. 해당 literal은 자동 교정하지 않는다.
   자동 실행은 MPI node를 빈 배열로 보내 Lab 자동 배정을 유지하고, 수동 MPI 실행은 전용
   dialog에서 사용자가 확정한 node/slot을 현재 TDB와 함께 포함해 다시 렌더링한다.
 - 성공 응답의 `preview`는 JSON으로 재해석하지 않고 text preview와

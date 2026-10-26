@@ -3268,7 +3268,7 @@ export function Simulation2Page({
     const requestBody = templateIsCurrent
       ? buildSimulationInputPreviewBody(
         applyTemplateActualInputNames(previewParams, currentTemplate),
-        { simulationTitle: workflow.simulationTitle, tdbFile: selectedTdbFile },
+        { simulationTitle: workflow.simulationTitle, tdbFile: selectedTdbFile ?? currentTemplate.tdbFile },
       )
       : null;
 
@@ -4879,7 +4879,7 @@ export function Simulation2Page({
       }
       const previewRequestBody = buildSimulationInputPreviewBody(previewParams, {
         simulationTitle: simulationDetail.title,
-        tdbFile: metadata.tdbFile,
+        tdbFile: metadata.tdbFile ?? inputTemplateDetail.tdbFile,
         mpiNodes: metadata.mpiNodes,
       });
       if (!previewRequestBody) {

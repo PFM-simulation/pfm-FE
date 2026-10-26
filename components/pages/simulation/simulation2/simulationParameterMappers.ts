@@ -397,14 +397,21 @@ export function buildSimulationInputPreviewBody(
   const parameters = params.parameters.map(toManualParameterValue);
   if (parameters.some(parameter => parameter === null)) return null;
 
+  const tdbFile = options.tdbFile ?? null;
+  const previewParameters = (parameters as ManualSimulationParameterValue[]).map(parameter => (
+    parameter.inputName === 'TDB_FILE' && tdbFile
+      ? { ...parameter, value: JSON.stringify(`./db/${tdbFile}`) }
+      : parameter
+  ));
+
   return {
     simulationName: createSimulationInputPreviewName(options.simulationTitle),
     alloyType: params.alloyType,
     inputTemplate: params.inputTemplate,
     inputTemplateVersion: params.inputTemplateVersion,
-    tdbFile: options.tdbFile ?? null,
+    tdbFile,
     parameterDictionaryVersion: params.parameterDictionaryVersion,
-    parameters: parameters as ManualSimulationParameterValue[],
+    parameters: previewParameters,
     mpiNodes: options.mpiNodes ? [...options.mpiNodes] : [],
   };
 }
