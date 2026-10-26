@@ -79,9 +79,9 @@ const OUTCOME_OPTIONS: Array<{ value: ExperimentOutcomeFilter; label: string }> 
 ];
 
 const SORT_OPTIONS: Array<{ value: ExperimentSortKey; label: string }> = [
-  { value: 'date-desc', label: '최근 실험순' },
-  { value: 'date-asc', label: '오래된 실험순' },
-  { value: 'type-asc', label: '실험 종류순' },
+  { value: 'date-desc', label: '최근 시뮬레이션순' },
+  { value: 'date-asc', label: '오래된 시뮬레이션순' },
+  { value: 'type-asc', label: '시뮬레이션 종류순' },
   { value: 'alloy-asc', label: '합금순' },
   { value: 'owner-asc', label: '사용자순' },
   { value: 'status-asc', label: '결과순' },
@@ -252,7 +252,7 @@ export function ExperimentDashboardPage({ user }: { user: AuthUser }) {
           <Alert variant="destructive">
             <AlertCircle className="h-4 w-4" />
             <AlertTitle>관리자 권한이 필요합니다</AlertTitle>
-            <AlertDescription>전체 사용자 실험 대시보드는 ADMIN 계정만 접근할 수 있습니다.</AlertDescription>
+            <AlertDescription>전체 사용자 시뮬레이션 대시보드는 ADMIN 계정만 접근할 수 있습니다.</AlertDescription>
           </Alert>
           <Button className="mt-4" variant="outline" onClick={() => router.replace('/simulation2')}>
             <ArrowLeft className="h-4 w-4" /> 워크벤치로 돌아가기
@@ -273,13 +273,13 @@ export function ExperimentDashboardPage({ user }: { user: AuthUser }) {
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h1 className="text-xl font-semibold tracking-tight text-slate-950">PFM 실험 대시보드</h1>
+                  <h1 className="text-xl font-semibold tracking-tight text-slate-950">PFM 시뮬레이션 대시보드</h1>
                   <Badge variant="outline" className="gap-1 border-emerald-200 bg-emerald-50 text-emerald-700">
                     <ShieldCheck className="h-3 w-3" /> ADMIN
                   </Badge>
                 </div>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  모든 사용자의 실험 실행 이력, 결과, 자동 생성 파라미터와 수동 기록을 관리합니다.
+                  모든 사용자의 시뮬레이션 실행 이력, 결과, 자동 생성 파라미터와 수동 기록을 관리합니다.
                 </p>
               </div>
             </div>
@@ -307,7 +307,7 @@ export function ExperimentDashboardPage({ user }: { user: AuthUser }) {
           <CircleDashed className="h-4 w-4 text-primary" />
           <AlertTitle className="text-sm">자동 기록 활성화</AlertTitle>
           <AlertDescription className="text-xs text-blue-800">
-            사용자가 파라미터를 확정하고 시뮬레이션을 시작하면 사용자·합금·조성·실험 일시·생성 파라미터·Job 결과가 자동 기록됩니다. 테스트 목적·버그·실패 원인은 Job에 연결된 Feedback Sheet에서 작성합니다.
+            사용자가 파라미터를 확정하고 시뮬레이션을 시작하면 사용자·합금·조성·시뮬레이션 일시·생성 파라미터·Job 결과가 자동 기록됩니다. 테스트 목적·버그·실패 원인은 Job에 연결된 Feedback Sheet에서 작성합니다.
           </AlertDescription>
         </Alert>
 
@@ -315,7 +315,7 @@ export function ExperimentDashboardPage({ user }: { user: AuthUser }) {
           <Alert className={hasEnrichmentError ? 'border-red-200 bg-red-50 text-red-950' : 'border-amber-200 bg-amber-50 text-amber-950'}>
             {hasEnrichmentError ? <AlertCircle className="h-4 w-4" /> : <Loader2 className="h-4 w-4 animate-spin" />}
             <AlertTitle className="text-sm">
-              {hasEnrichmentError ? '일부 실험 정보를 불러오지 못했습니다' : '실험 정보를 확인하고 있습니다'}
+              {hasEnrichmentError ? '일부 시뮬레이션 정보를 불러오지 못했습니다' : '시뮬레이션 정보를 확인하고 있습니다'}
             </AlertTitle>
             <AlertDescription className="text-xs">
               실패하거나 아직 도착하지 않은 상세, Job, Feedback 데이터는 미실행·미작성으로 계산하지 않습니다. 모든 정보가 확인될 때까지 CSV 내보내기도 사용할 수 없습니다.
@@ -325,7 +325,7 @@ export function ExperimentDashboardPage({ user }: { user: AuthUser }) {
 
         {simulationsHaveSnapshot && (
           <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <MetricCard icon={<Beaker className="h-5 w-5" />} label="전체 실험" value={rows.length} detail="현재 페이지" className="bg-slate-100 text-slate-700" />
+            <MetricCard icon={<Beaker className="h-5 w-5" />} label="전체 시뮬레이션" value={rows.length} detail="현재 페이지" className="bg-slate-100 text-slate-700" />
             <MetricCard icon={<CheckCircle2 className="h-5 w-5" />} label="성공" value={outcomeCounts.success} detail={knownOutcomeCount ? `${Math.round((outcomeCounts.success / knownOutcomeCount) * 100)}% · 확인 ${knownOutcomeCount}건` : '확인된 결과 없음'} className="bg-emerald-50 text-emerald-700" />
             <MetricCard icon={<XCircle className="h-5 w-5" />} label="실패/취소" value={outcomeCounts.failed} detail={knownOutcomeCount ? `${Math.round((outcomeCounts.failed / knownOutcomeCount) * 100)}% · 확인 ${knownOutcomeCount}건` : '확인된 결과 없음'} className="bg-red-50 text-red-700" />
             <MetricCard icon={<Loader2 className={`h-5 w-5 text-primary ${outcomeCounts['in-progress'] ? 'animate-spin' : ''}`} />} label="진행 중" value={outcomeCounts['in-progress']} detail={outcomeCounts.unknown ? `${outcomeCounts.unknown}건 결과 확인 필요` : '실시간 갱신'} className="bg-blue-50 text-blue-700" />
@@ -343,7 +343,7 @@ export function ExperimentDashboardPage({ user }: { user: AuthUser }) {
               <SelectContent>{OUTCOME_OPTIONS.map(option => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
             </Select>
             <Select value={simulationType} onValueChange={setSimulationType}>
-              <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="실험 종류" /></SelectTrigger>
+              <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="시뮬레이션 종류" /></SelectTrigger>
               <SelectContent><SelectItem value="all">전체 종류</SelectItem>{simulationTypes.map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent>
             </Select>
             <Select value={alloySystem} onValueChange={setAlloySystem}>
@@ -363,8 +363,8 @@ export function ExperimentDashboardPage({ user }: { user: AuthUser }) {
               <ApiErrorNotice
                 error={simulationsQuery.error}
                 title={simulationsHaveSnapshot
-                  ? '실험 이력을 새로고침하지 못했습니다. 마지막으로 불러온 목록을 표시합니다.'
-                  : '실험 이력을 불러오지 못했습니다.'}
+                  ? '시뮬레이션 이력을 새로고침하지 못했습니다. 마지막으로 불러온 목록을 표시합니다.'
+                  : '시뮬레이션 이력을 불러오지 못했습니다.'}
                 showDetails
                 audience="admin"
               />
@@ -381,17 +381,17 @@ export function ExperimentDashboardPage({ user }: { user: AuthUser }) {
           )}
 
           {!simulationsHaveSnapshot && simulationsQuery.isLoading ? (
-            <div className="flex min-h-72 items-center justify-center gap-2 text-sm text-slate-500"><Loader2 className="h-5 w-5 animate-spin" /> 실험 이력을 불러오는 중...</div>
+            <div className="flex min-h-72 items-center justify-center gap-2 text-sm text-slate-500"><Loader2 className="h-5 w-5 animate-spin" /> 시뮬레이션 이력을 불러오는 중...</div>
           ) : simulationsHaveSnapshot ? (
             <div className="overflow-x-auto">
               <Table className="min-w-[1420px] text-xs">
                 <TableHeader>
                   <TableRow className="bg-slate-50 hover:bg-slate-50">
-                    <TableHead className="w-32">실험 일시</TableHead>
+                    <TableHead className="w-32">시뮬레이션 일시</TableHead>
                     <TableHead className="w-36">사용자</TableHead>
                     <TableHead className="w-28">합금</TableHead>
                     <TableHead className="w-44">조성</TableHead>
-                    <TableHead className="w-36">실험 종류</TableHead>
+                    <TableHead className="w-36">시뮬레이션 종류</TableHead>
                     <TableHead className="min-w-56">테스트 목적</TableHead>
                     <TableHead className="w-24">성공 여부</TableHead>
                     <TableHead className="min-w-56">버그 리포트 / 실패 원인</TableHead>
@@ -419,7 +419,7 @@ export function ExperimentDashboardPage({ user }: { user: AuthUser }) {
                       </TableRow>
                     );
                   }) : (
-                    <TableRow><TableCell colSpan={9} className="h-52 text-center text-sm text-slate-500">조건에 맞는 실험이 없습니다.</TableCell></TableRow>
+                    <TableRow><TableCell colSpan={9} className="h-52 text-center text-sm text-slate-500">조건에 맞는 시뮬레이션이 없습니다.</TableCell></TableRow>
                   )}
                 </TableBody>
               </Table>
@@ -451,7 +451,7 @@ export function ExperimentDashboardPage({ user }: { user: AuthUser }) {
               {getRowEnrichmentStatus(selectedRow) !== 'complete' && (
                 <Alert className={getRowEnrichmentStatus(selectedRow) === 'error' ? 'border-red-200 bg-red-50 text-red-950' : 'border-amber-200 bg-amber-50 text-amber-950'}>
                   {getRowEnrichmentStatus(selectedRow) === 'error' ? <AlertCircle className="h-4 w-4" /> : <Loader2 className="h-4 w-4 animate-spin" />}
-                  <AlertTitle className="text-sm">실험 정보가 완전하지 않습니다</AlertTitle>
+                  <AlertTitle className="text-sm">시뮬레이션 정보가 완전하지 않습니다</AlertTitle>
                   <AlertDescription className="text-xs">확인되지 않은 값은 빈 값이나 미실행 상태로 간주하지 않습니다. 새로고침 후 다시 확인해 주세요.</AlertDescription>
                 </Alert>
               )}
@@ -459,7 +459,7 @@ export function ExperimentDashboardPage({ user }: { user: AuthUser }) {
                 {[
                   ['합금', getEnrichmentDisplayValue(selectedRow.detail?.alloySystem, selectedRow.enrichment.detail)],
                   ['조성', getEnrichmentDisplayValue(selectedRow.enrichment.detail === 'complete' ? formatComposition(selectedRow.detail) : null, selectedRow.enrichment.detail)],
-                  ['실험 종류', getEnrichmentDisplayValue(selectedRow.detail?.simulationType, selectedRow.enrichment.detail)],
+                  ['시뮬레이션 종류', getEnrichmentDisplayValue(selectedRow.detail?.simulationType, selectedRow.enrichment.detail)],
                   ['Job 상태', getEnrichmentDisplayValue(selectedRow.latestJob?.status ?? selectedRow.summary.status, selectedRow.enrichment.jobs)],
                 ].map(([label, value]) => <div key={label} className="rounded-lg border bg-slate-50 p-3"><p className="text-[11px] font-medium text-slate-500">{label}</p><p className="mt-1 break-words text-sm font-medium text-slate-900">{value}</p></div>)}
               </div>

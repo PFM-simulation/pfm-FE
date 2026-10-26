@@ -168,6 +168,20 @@ export function getParameterDiagnosticsSummary(parameters: SimulationParametersD
   }));
 }
 
+/** Input review does not grant execution approval; server-side rendering still validates the snapshot. */
+export function canPreviewSavedSimulationInput(
+  parameters: SimulationParametersDto,
+  missingFields: readonly string[],
+): boolean {
+  if (missingFields.some(field => field !== 'llmValidation')) return false;
+  const editable = getEditableCanonicalSimulationParameters(parameters);
+  if (!editable?.parameters.some(parameter => parameter.value?.trim())) return false;
+  return !(parameters.parameters as StoredCanonicalParameterValue[]).some(parameter => {
+    const diagnostic = createParameterDiagnosticViewModel(parameter.diagnostic, parameter.value);
+    return diagnostic.status === 'REQUIRED_MISSING' || diagnostic.status === 'INVALID';
+  });
+}
+
 function toManualParameterValue(
   parameter: EditableManualParameterValue,
 ): ManualSimulationParameterValue | null {
@@ -386,6 +400,7 @@ export function buildSimulationInputPreviewBody(
   params: EditableSimulationParameters,
   options: {
     simulationTitle: string | null;
+    simulationId?: string | null;
     tdbFile?: string | null;
     mpiNodes?: string[];
   },
@@ -398,6 +413,7 @@ export function buildSimulationInputPreviewBody(
   if (parameters.some(parameter => parameter === null)) return null;
 
   return {
+    ...(options.simulationId ? { simulationId: options.simulationId } : {}),
     simulationName: createSimulationInputPreviewName(options.simulationTitle),
     alloyType: params.alloyType,
     inputTemplate: params.inputTemplate,
@@ -495,6 +511,27 @@ export function matchesCurrentPreviewTemplate(
       || params.inputTemplateVersion === template.inputTemplateVersion)
     && haveSameManualParameterIdentities(params.parameters, payload.parameters)
   );
+}
+
+/**
+ * Resolve a saved template only for the same canonical contract. Manual value
+ * edits keep that contract; choosing/importing a different template uses the
+ * live catalog. The API independently verifies ownership and stored provenance.
+ */
+export function getStoredTemplateSimulationId(
+  params: EditableSimulationParameters | null,
+  storedParameters: SimulationParametersDto | null,
+  simulationId: string | null,
+): string | null {
+  if (!simulationId || !params || !storedParameters) return null;
+  const stored = getEditableCanonicalSimulationParameters(storedParameters);
+  if (!stored) return null;
+  return params.alloyType === stored.alloyType
+    && params.inputTemplate === stored.inputTemplate
+    && params.inputTemplateVersion === stored.inputTemplateVersion
+    && params.parameterDictionaryVersion === stored.parameterDictionaryVersion
+    && haveSameManualParameterIdentities(params.parameters, stored.parameters)
+    ? simulationId : null;
 }
 
 /**

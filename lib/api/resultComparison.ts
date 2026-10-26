@@ -1,6 +1,7 @@
 import { apiRequest, type ApiRequestOptions } from '../apiClient';
 import { encodePathSegment, withQuery } from './http';
 import type { ResultAnalysisRegion, ResultRenderedFrame } from './resultAnalysis';
+import type { FieldDistribution, ResearchMetricComparison } from './researchMetrics';
 
 export type ComparisonFrame = Pick<ResultRenderedFrame, 'resultId' | 'fieldName' | 'arrayAssociation' | 'component' | 'outputTimestep'> & {
   expectedContentVersion?: string;
@@ -35,12 +36,16 @@ export interface ComparisonEvidence {
   source_bytes_sha256: string;
   statistics: { minimum: number; maximum: number; mean: number | null; spatial_mean: number | null };
   region: { scope: 'whole_domain' | 'roi'; bounds: number[]; method: string };
-  coverage: { expected_count: number; selected_count: number; valid_count: number; nonfinite_count: number; hidden_count: number };
+  coverage: { expected_count: number; selected_count: number; valid_count: number; nonfinite_count: number; hidden_count: number; valid_measure?: number | null; selected_measure?: number | null };
+  histogram?: FieldDistribution | null;
+  categories?: Array<{ id: number; count: number; spatial_measure: number | null; spatial_fraction: number | null }>;
+  geometry?: { dimension: number; measure_kind: string | null };
   limitations: string[];
 }
 export interface ResultComparison {
   schemaVersion: 'pfm.result_comparison.v1';
   readOnly: true;
+  researchMetrics?: ResearchMetricComparison | null;
   before: ComparisonExecution;
   after: ComparisonExecution;
   inputDifferences: Array<{ group: 'metadata' | 'parameters'; name: string; before: string | null; after: string | null; beforePresent: boolean; afterPresent: boolean }>;

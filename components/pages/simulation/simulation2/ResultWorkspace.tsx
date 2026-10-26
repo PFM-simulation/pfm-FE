@@ -5,6 +5,7 @@ import { usePersistentWorkbenchSize } from '@/components/simulation/workbench/us
 import { Columns2, Grid2X2, Square } from 'lucide-react';
 
 import { ExperimentComparisonDialog } from '@/components/simulation/comparison/ExperimentComparisonDialog';
+import { comparisonSeedFromRenderedFrame } from '@/components/simulation/comparison/comparisonSeed';
 import { ResultExplorerPanel } from '@/components/simulation/results/ResultExplorerPanel';
 import { VtkPlaybackDialog } from '@/components/simulation/viewer/VtkPlaybackDialog';
 import { MobileViewerChoice } from '@/components/simulation/viewer/MobileViewerChoice';
@@ -103,6 +104,7 @@ interface ResultWorkspaceProps {
     fieldName: string | null,
     timestep: number,
   ) => void;
+  getVisualizationPaneRenderedFrame?: (paneIndex: number) => ResultRenderedFrame | null;
   onVisualizationPaneRenderedFrameChange?: (paneIndex: number, frame: ResultRenderedFrame | null) => void;
   onVisualizationPaneLoadingError?: (
     paneIndex: number,
@@ -332,6 +334,7 @@ export function ResultWorkspace({
   visualizationSplitCapabilities = DEFAULT_VISUALIZATION_SPLIT_CAPABILITIES,
   visualizationPaneFields = [],
   onVisualizationPaneRenderedFrameChange,
+  getVisualizationPaneRenderedFrame,
   visualizationPaneTimesteps = [],
   visualizationPaneFieldOverrides = [],
   visualizationPaneLoadingLabels = [],
@@ -627,12 +630,12 @@ export function ResultWorkspace({
           toolbarStartContent={isSelected ? (
             <>
               {visualizationToolbarStartContent}
-              <ExperimentComparisonDialog seed={selectedResultDetail?.simulationId && visualizationResultId ? {
+              <ExperimentComparisonDialog getSeed={() => comparisonSeedFromRenderedFrame(selectedResultDetail?.simulationId && visualizationResultId ? {
                 simulationId: selectedResultDetail.simulationId,
                 resultId: visualizationResultId,
                 fieldName: paneFieldName,
                 outputTimestep: visualizationPaneTimesteps[paneIndex] ?? null,
-              } : undefined} />
+              } : undefined, getVisualizationPaneRenderedFrame?.(paneIndex) ?? null)} />
               {playbackToolbarControl}
               {splitModeToolbarControl}
             </>

@@ -1,0 +1,131 @@
+{
+  "note": "Synthetic UI contract examples only, never experimental evidence.",
+  "available": {
+    "schema_version": "pfm.research_metrics.v1",
+    "status": "available",
+    "reasons": [],
+    "basis": "solver_lattice_phase_fraction",
+    "unit": "1",
+    "scope": "whole_domain",
+    "target": {
+      "result_id": "result-a",
+      "job_id": "job-a",
+      "output_timestep": 10,
+      "physical_time_seconds": 0.25
+    },
+    "source": {
+      "profile_id": "synthetic-reviewed-profile",
+      "runtime_release_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "source_revision": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "input_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "source_hashes": {
+        "solver/aluminum2024/src/M100_input.for": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "solver/aluminum2024/src/M800_outputs.for": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "solver/aluminum2024/src/M801_pvoutputs_modern.for": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "solver/aluminum2024/src/M0_main.for": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      "tdb_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    },
+    "denominator": {
+      "kind": "solver_lattice_sites",
+      "count": 1024,
+      "shape": [
+        32,
+        1,
+        32
+      ]
+    },
+    "phase_fractions": [
+      {
+        "phase_index": 1,
+        "phase_name": "LIQUID:L",
+        "field_name": "pfrac_LIQUID:L",
+        "value": 0.75,
+        "maximum": 1.0,
+        "observed": true,
+        "above_threshold_count": 768
+      },
+      {
+        "phase_index": 2,
+        "phase_name": "FCC_A1",
+        "field_name": "pfrac_FCC_A1",
+        "value": 0.25,
+        "maximum": 1.0,
+        "observed": true,
+        "above_threshold_count": 256
+      },
+      {
+        "phase_index": 3,
+        "phase_name": "AL13FE4",
+        "field_name": "pfrac_AL13FE4",
+        "value": 0,
+        "maximum": 0.0,
+        "observed": false,
+        "above_threshold_count": 0
+      }
+    ],
+    "closure": {
+      "minimum": 1.0,
+      "maximum": 1.0,
+      "max_abs_error": 0.0,
+      "tolerance": 1e-05
+    },
+    "observation_threshold": 1e-06,
+    "data_sources": [
+      {
+        "field_name": "pfrac_LIQUID:L",
+        "content_version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "source_bytes_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "association": "point"
+      },
+      {
+        "field_name": "pfrac_FCC_A1",
+        "content_version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "source_bytes_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "association": "point"
+      },
+      {
+        "field_name": "pfrac_AL13FE4",
+        "content_version": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "source_bytes_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "association": "point"
+      }
+    ],
+    "limitations": [
+      "SOLVER_LATTICE_MEAN_NOT_EQUILIBRIUM_MOLE_OR_MASS_FRACTION",
+      "SINGLE_MPI_FULL_DOMAIN_ONLY",
+      "OBSERVED_PHASE_NOT_NUCLEATION_TIME"
+    ],
+    "detection_metric": "maximum_above_threshold",
+    "geometry_fingerprint": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  "unavailable": {
+    "schema_version": "pfm.research_metrics.v1",
+    "basis": "solver_lattice_phase_fraction",
+    "unit": "1",
+    "scope": "whole_domain",
+    "target": {
+      "result_id": "result-a",
+      "job_id": "job-a",
+      "output_timestep": 10,
+      "physical_time_seconds": 0.25
+    },
+    "limitations": [
+      "SOLVER_LATTICE_MEAN_NOT_EQUILIBRIUM_MOLE_OR_MASS_FRACTION",
+      "SINGLE_MPI_FULL_DOMAIN_ONLY",
+      "OBSERVED_PHASE_NOT_NUCLEATION_TIME"
+    ],
+    "status": "unavailable",
+    "reasons": [
+      "UNVERIFIED_PRODUCER"
+    ],
+    "source": null,
+    "denominator": null,
+    "phase_fractions": [],
+    "closure": null,
+    "observation_threshold": 1e-06,
+    "data_sources": [],
+    "detection_metric": "maximum_above_threshold",
+    "geometry_fingerprint": null
+  }
+}

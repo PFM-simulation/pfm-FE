@@ -6,10 +6,21 @@ interface SummarySection { title: string; lines: Array<{ label: string; value: s
 export function summarizePhysicalConditions(parameters: readonly ProfileCondition[], language: 'ko' | 'en') {
   const index = language === 'ko' ? 0 : 1;
   const values = new Map(parameters.map(parameter => [parameter.inputName, parameter.resolvedValue]));
+  // Counts define active slots. A present invalid count must not imply every slot is active.
+  const activeCount = (name: string) => {
+    const raw = values.get(name);
+    if (raw === undefined) return Infinity;
+    const count = Number(raw.replace(/[dD]/, 'e'));
+    return Number.isInteger(count) && count >= 0 ? count : 0;
+  };
+  const componentCount = activeCount('NABT');
+  const phaseCount = activeCount('NPHAT');
   const used = new Set<string>();
   const read = (name: string) => { const value = values.get(name); if (value !== undefined) used.add(name); return value; };
   const text = (labels: Labels) => labels[index];
-  const family = (pattern: RegExp) => [...values.keys()].filter(name => pattern.test(name)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+  const family = (pattern: RegExp, count = Infinity) => [...values.keys()]
+    .filter(name => pattern.test(name) && Number(name.match(/\d+$/)?.[0] ?? 0) <= count)
+    .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
   const sections: SummarySection[] = [];
   const section = (title: Labels) => {
     const result: SummarySection = { title: text(title), lines: [] }; sections.push(result); return result;
@@ -20,20 +31,20 @@ export function summarizePhysicalConditions(parameters: readonly ProfileConditio
   const field = (target: SummarySection, label: Labels, name: string) => row(target, label, read(name));
   const phaseName = (number: string) => values.get(`PH${number}`) ?? `${text(['상', 'Phase'])} ${number}`;
   const phaseRows = (target: SummarySection, pattern: RegExp, label: Labels) => {
-    for (const name of family(pattern)) {
+    for (const name of family(pattern, phaseCount)) {
       const number = name.match(/\d+$/)?.[0];
       row(target, label, `${number ? phaseName(number) : text(['공통', 'Default'])}: ${read(name)}`);
     }
   };
 
   const alloy = section(['합금계', 'Alloy System']);
-  const elements = family(/^AB\d+$/);
+  const elements = family(/^AB\d+$/, componentCount);
   row(alloy, ['원소', 'Elements'], elements.length ? `(${elements.length}) ${elements.map(name => read(name)).join(', ')}` : undefined);
-  const composition = family(/^WF\d+$/).map(name => `${values.get(`AB${name.slice(2)}`) ?? `${text(['원소', 'Element'])} ${name.slice(2)}`}: ${read(name)}`);
+  const composition = family(/^WF\d+$/, componentCount).map(name => `${values.get(`AB${name.slice(2)}`) ?? `${text(['원소', 'Element'])} ${name.slice(2)}`}: ${read(name)}`);
   row(alloy, ['중량 분율', 'Weight fractions'], composition.length ? composition.join('; ') : undefined);
 
   const phases = section(['상', 'Phases']);
-  const phaseKeys = family(/^PH\d+$/);
+  const phaseKeys = family(/^PH\d+$/, phaseCount);
   row(phases, ['고려하는 상', 'Phases considered'], phaseKeys.length ? `(${phaseKeys.length}) ${phaseKeys.map(name => read(name)).join(', ')}` : undefined);
   const matrix = read('MATRIX');
   row(phases, ['초기 모상', 'Initial matrix phase'], matrix ? values.get(matrix) ?? matrix : undefined);
@@ -90,5 +101,6 @@ export function summarizePhysicalConditions(parameters: readonly ProfileConditio
   const anisotropy = section(['계면 이방성', 'Interfacial Anisotropy']);
   phaseRows(anisotropy, /^NFOLD(?:_PH\d+)?$/, ['대칭 차수', 'Symmetry order']);
   for (const order of ['2', '4', '6', '100', '111']) field(anisotropy, [`이방성 강도 (${order})`, `Anisotropy strength (${order})`], `EPS${order}`);
+  for (const order of ['2', '4', '6', '100', '111']) field(anisotropy, [`이방성 입력 (EPSK${order})`, `Anisotropy input (EPSK${order})`], `EPSK${order}`);
   return { sections: sections.filter(item => item.lines.length > 0), summarizedParameterCount: used.size };
 }

@@ -886,17 +886,32 @@ Desktop·Mobile 입력 파일 업로드는 임의 파일명·확장자를 허용
 원문을 받는다. 전체 upstream field/status/error 계약은
 [외부 API 서버 명세](../../.codex/ref_docs/specification.md)의 해당 절을 따른다.
 
+- 저장된 입력의 request에는 선택적 nullable `simulationId`(string, 1~64자)를 포함한다.
+  서버는 소유권과 저장된 canonical identity·값을 대조한 뒤 저장된 실행 버전으로 렌더링한다.
+  브라우저가 실행 버전 ID를 만들거나 전달하지 않는다. 이 필드가 없는 독립 미리보기는
+  기존 최신 카탈로그 계약을 사용한다.
 - request는 `simulationName`, `alloyType`, `inputTemplate`, nullable
   `inputTemplateVersion`, nullable `tdbFile`, `parameterDictionaryVersion`, ordered
   `parameters[]`, `mpiNodes[]`를 명시한다.
 - `parameters[].inputName`, required exact `actualInputName`, nullable `parameterLabel`,
   exact `string|null` value와 순서를 canonical snapshot 그대로 보존한다.
-- 수동 Parameters 화면은 저장된 parameter와 현재 TDB 선택으로 미리보기를 만든다. 선택된 case의 최신 상세와 family, dictionary/template version 및 ordered identity 전체를 먼저 대조한다. 템플릿 version이 `null`이면 optional precondition을 적용하지 않는다. 일치하지 않으면 이전 TXT를 숨기고 새 템플릿 선택·값 확인을 안내하며 요청을 전송하지 않는다. `LATENT_HEAR_FACTOR`가 non-null이면 현재 reader에서 무시되는 이름이므로 자동 미리보기와 실행 전 검증의 전송을 중단하고 `LATENT_HEAT_FACTOR` 확인을 안내한다. literal을 자동 교정하지 않는다.
+- 수동 Parameters 화면은 저장된 parameter와 현재 TDB 선택으로 미리보기를 만든다.
+  저장된 계약을 조회할 때는 `GET /api/v1/simulation-input-templates/{template}?simulationId=...`로
+  해당 입력에 연결된 상세를 받는다. query는 선택적 nullable string(1~64자)이며 서버가 소유권을
+  검사하고, 저장 pin이 있으면 같은 버전의 사전·템플릿을 반환한다. pin이나 query가 없으면
+  기존 최신 카탈로그 조회다. 다른 소유자의 ID나 저장된 case와 다른 slug는 오류이며 최신으로 대체하지 않는다.
+  family, dictionary/template version 및 ordered identity 전체를 먼저 대조한다. 템플릿 version이
+  `null`이면 optional precondition을 적용하지 않는다. 다른 계약이면 요청을 중단하며 버전을 덮어쓰지 않는다.
+  새 case 선택·파일 가져오기는 최신 카탈로그를 사용하고, 값만 편집하는 경우 저장된 계약을 유지한다.
+  `LATENT_HEAR_FACTOR`가 non-null이면 자동 미리보기와 실행 전 검증을 중단하고
+  `LATENT_HEAT_FACTOR` 확인을 안내한다. literal을 자동 교정하지 않는다.
   자동 실행은 MPI node를 빈 배열로 보내 Lab 자동 배정을 유지하고, 수동 MPI 실행은 전용
   dialog에서 사용자가 확정한 node/slot을 현재 TDB와 함께 포함해 다시 렌더링한다.
 - 성공 응답의 `preview`는 JSON으로 재해석하지 않고 text preview와
   `AA_PFM_input.TXT` 다운로드 원문으로 사용한다.
 - 이 요청은 읽기 전용이며 Job, staging directory 또는 server file을 생성하지 않는다.
+- 서버는 저장 snapshot과 요청이 다르거나 렌더링 도중 저장값이 바뀌면 결과를 반환하지 않는다.
+  `403` 소유권 오류와 `409` snapshot 충돌은 기존 `ApiError` 경계로 표시하고 재실행하지 않는다.
 - 편집 시작 또는 TDB 변경 시 이전 원문을 폐기하며, 렌더링 결과만 recent generated
   file로 저장할 수 있다. request/response 원문을 로그에 남기지 않는다.
 - `401`, `422`, `502`, `503`과 upstream error envelope는 공통 `ApiError`로 정규화한다.
@@ -1353,3 +1368,43 @@ Job/Result DTO의 추가 선택필드 `sourceType`은 `simulation | uploaded`; J
 인증된 계정의 `/api/v1/workbench-states/viewer/snapshots` GET은 `{items:[{snapshotId:UUID,name:string,revision:integer>=1,updatedAt:ISOdatetime}]}`을200으로 반환한다. POST는 필수 `{name:string(1–100, 공백만/제어문자 제외),selection:ViewerWorkspaceSelection}`이며201에 저장 상태와 항목 식별자를 반환한다. UUID경로 GET은200, PUT은 필수 `{name,selection,expectedRevision:integer>=1}`로200, DELETE는 필수 query `expectedRevision`로204이다. GET/생성/갱신 상세는 기존 `schemaVersion:'pfm.viewer_workspace.v1', revision, updatedAt, status:'current'|'stale'|'unavailable'|'empty', selection:ViewerWorkspaceSelection|null, message:string|null`에 `snapshotId:UUID,name:string`을 추가한다. 목록은 원본을 재계산하지 않으며 열기는 원본·권한을 재검증한다. 401인증,404본인 항목 없음,409revision/수량 충돌,413저장용량,422입력/카메라 오류를 기존 error envelope로 반환한다. 항목수20,전체1MiB 한도다.
 
 ViewerWorkspaceSelection.camera는 optional/null이며 기존 저장도 계속 읽는다. 객체일 때 `position/focalPoint/viewUp`은 필수 유한 숫자3개, `parallelProjection:boolean`, `parallelScale:number>0`, `viewAngle:number(0,180)` 필수다. 선택적 nullable `clippingRange:[near,far]`는0<near<far, `lock2dView:boolean`, `viewPlane:'xy'|'xz'|'yz'`를 지원한다. 시선0벡터·시선과 평행한 상향벡터를 거부한다. 좌표를 물리 단위로 해석하지 않는다. 저장 원본이 실제 렌더된 원본과 일치한 뒤 카메라/2D평면을 복원한다. CAS 충돌을 자동 덮어쓰지 않는다.
+
+## 저장된 입력의 실행 준비 (2026-10-26)
+
+`GET /api/v1/simulations/{simulationId}`의 `executionPreparation`은 optional/null이다.
+구버전 서버에는 없을 수 있다. 존재할 때 필드는 `snapshotFingerprint: string|null`
+(SHA-256), `state: not_required|unprepared|prepared|stale`,
+`requiredReviewInputNames: string[]`, `preparationId: string|null`,
+`tdbFile: string|null`, `mpiNodes: string[]`다. 준비된 TDB는 Lab에서 해석한 실제 파일명이다.
+`isExecutable`과 준비 상태를 혼용하지 않는다. 기존 수동 READY 입력은 receipt 없이도
+기존 Job 제출 경로를 유지한다.
+
+`POST /api/v1/simulations/{simulationId}/execution-preparations`는 Bearer 인증과 소유권을
+요구한다. body는 `expectedSnapshotFingerprint`(64자리 SHA-256, 필수),
+`reviewedInputNames`(화면에 표시하고 승인한 현재 필수 검토 항목의 정확한 목록),
+`tdbFile`(string|null), `mpiNodes`(string[])다. FE는 네 필드를 모두 보낸다.
+성공 응답은 `SimulationDetail`이며 Job을 생성하지 않는다. FE는 응답의 저장값,
+동일 fingerprint, prepared 상태와 TDB/MPI 옵션을 확인한 후 workflow를 갱신한다.
+
+409 `EXECUTION_PREPARATION_CONFLICT`는 저장 snapshot/필수 검토 목록/입력 조건 불일치,
+422 `EXECUTION_PREFLIGHT_REJECTED`는 Lab 준비 거부, 502 `EXECUTION_PREFLIGHT_INVALID`는
+잘못된 Lab 응답, 503 `EXECUTION_PREFLIGHT_UNAVAILABLE`는 Lab 이용 불가다.
+인증·소유권 실패는 기존 공통 401/404 정책을 따른다. 실패는 자동 재시도하거나 Job으로
+이어가지 않는다. 취소/세션 이동은 요청을 abort하고 늦은 응답을 화면에 적용하지 않으며,
+이미 서버에 도착한 준비 요청의 rollback을 의미하지 않는다.
+
+기존 `POST /api/v1/simulations/{simulationId}/jobs` body에 optional
+`executionPreparationId: string`를 소비한다. 새 prepared 경로는 최종 GET에서 확인한
+현재 ID를 포함하며, TDB/MPI가 다르면 명시적 재준비가 필요하다. 기존 수동 READY 및
+구버전 metadata 미제공 경로에서는 필드를 생략한다. 실제 Job 제출은 기존 시작 동작만
+수행한다. Build/노드 가용성은 실행 시 다시 확인하며, 준비 완료는 과학적 타당성 보증이 아니다.
+
+## 연구 지표 표시 계약 (2026-10-26)
+
+기존 비교 endpoint와 comparison workspace `result`에는 optional/null `researchMetrics`를 추가할 수 있다. `{before:ResearchMetrics,after:ResearchMetrics,comparison:{status:available|unavailable,reasons:string[],mode:independent_experiments|temporal_pair,elapsed_seconds:number|null,delta:{phase_name:string,before:number,after:number,change:number}[]}}`. 비교 및 chat evidence source의 기존 generic 통계 계약은 유지한다. chat evidence에는 optional/null `sources[].researchMetrics:ResearchMetrics`만 추가한다. 새 endpoint나 mutation 요청은 없다.
+
+ResearchMetrics는 snake_case를 유지하며 `schema_version:pfm.research_metrics.v1`, `status`, `reasons`, `basis:solver_lattice_phase_fraction`, `unit:1`, `scope:whole_domain`, `geometry_fingerprint:SHA256|null`, `target:{result_id,job_id,output_timestep,physical_time_seconds:number|null}`, nullable `source`/`denominator`/`closure`, `phase_fractions[]`, `observation_threshold`, `detection_metric:maximum_above_threshold`, `data_sources[]`, `limitations[]`를 갖는다. source는 `profile_id,runtime_release_id,source_revision,input_sha256,source_hashes:{path:SHA256},tdb_sha256`; denominator는 `kind:solver_lattice_sites,count,shape:[integer,integer,integer]`; phase 행은 `phase_index,phase_name,field_name,value,maximum,observed,above_threshold_count`; closure는 `minimum,maximum,max_abs_error,tolerance`; data source는 `field_name,content_version,source_bytes_sha256,association:point`이다. unavailable은 source/denominator/closure/fingerprint null, phase/data source 빈 목록이다.
+
+FE는 optional 형식과 source identity를 검증하고, 잘못된 연구 지표만 제외해 기존 원본 통계를 보존한다. 공개 server 결과를 받아 표시하며 클라이언트 입력으로 producer authority를 만들지 않는다. 이전 서버의 지표 누락/null도 지원한다. 독립 실행 delta와 temporal_pair 경과시간은 서버 값을 그대로 표시하고 별도 계산하지 않는다.
+
+기존 raw comparison report의 optional `histogram:{edges:number[],counts:number[],weighting:sample_count,rightmost_inclusive:boolean,requested_bins:number}`, `categories:{id:number,count:number,spatial_measure:number|null,spatial_fraction:number|null}[]`, `coverage.valid_measure/selected_measure`, `geometry.measure_kind`를 표시한다. 채팅 evidence에 새 raw distribution 필드를 요구하지 않는다.
