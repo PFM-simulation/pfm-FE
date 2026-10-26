@@ -12,6 +12,8 @@ The panel separates reviewed publications from archived input sources, displays 
 
 States are server-owned: `current` means the saved editor state matches, `stale` retains historical evidence after changes, `unavailable` hides sources and values, and `legacy` does not reconstruct missing provenance. `draft` and `saved` describe input-draft persistence, not execution or scientific validation. The panel has no apply, model-call, download or execution action.
 
+The separate parameter-review card uses “Review the source” / “근거를 확인하세요” when its diagnostic source is `UNKNOWN`. Missing review metadata does not establish that parameter-generation evidence is absent. This neutral prompt does not infer source identity or current/stale evidence status from a chat receipt.
+
 ## Verification
 
 `ParameterEvidenceAdapter.test.tsx` validates exact 103-value transport, source separation, authenticated read paths, unsafe URLs, malformed metadata, optional receipt handling across HTTP/WS and normal chat request compatibility. `ParameterEvidence.test.tsx` covers PC/mobile views, search and mapping, retry, stale/unavailable/legacy, editor preservation, account/session/late-response fences and explicit selection lifecycle.
