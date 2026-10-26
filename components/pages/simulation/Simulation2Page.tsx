@@ -3910,7 +3910,7 @@ export function Simulation2Page({
       : undefined;
     if (workbenchTab === 'results' && workflow.visualizationResultId && !resultContext) {
       toast({ title: '분석할 원본 필드를 선택해 주세요',
-        description: '원본 필드가 표시된 뒤 질문해 주세요. 이전 캐시나 파생 필드라면 새로고침하거나 원본 필드로 전환해 주세요. 일반 실험 질문은 채팅 탭에서 계속할 수 있습니다.' });
+        description: '원본 필드가 표시된 뒤 질문해 주세요. 이전 캐시나 파생 필드라면 새로고침하거나 원본 필드로 전환해 주세요. 일반 시뮬레이션 질문은 채팅 탭에서 계속할 수 있습니다.' });
       return;
     }
     const chatSendLockToken = Symbol('chat-send');
@@ -5504,7 +5504,7 @@ export function Simulation2Page({
       }
       const importedParams = getEditableCanonicalSimulationParameters(simDetail.parameters);
       if (!importedParams) {
-        throw new Error('불러온 실험의 파라미터 계약을 확인할 수 없습니다.');
+        throw new Error('불러온 시뮬레이션의 파라미터 계약을 확인할 수 없습니다.');
       }
 
       appliedEditableParamsRef.current = cloneEditableParams(importedParams);
@@ -5536,7 +5536,7 @@ export function Simulation2Page({
         visualizationAvailability: 'unavailable',
         visualizationStatus: null,
         stage: 'draft',
-        currentStep: '과거 실험 파라미터를 불러왔습니다.',
+        currentStep: '과거 시뮬레이션 파라미터를 불러왔습니다.',
         error: null,
         errorDetails: null,
       }));

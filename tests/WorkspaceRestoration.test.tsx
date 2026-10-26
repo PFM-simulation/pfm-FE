@@ -121,7 +121,7 @@ it('restores a validated comparison without rerunning calculation and hides it a
   render(<SavedComparisonPanel />);
   await screen.findAllByText(/원본 SHA-256/);
   expect(saveComparisonWorkspace).not.toHaveBeenCalled();
-  fireEvent.change(screen.getByLabelText('실험 A 출력 번호'), { target: { value: '' } });
+  fireEvent.change(screen.getByLabelText('시뮬레이션 A 출력 번호'), { target: { value: '' } });
   expect(screen.queryAllByText(/원본 SHA-256/)).toHaveLength(0);
 });
 

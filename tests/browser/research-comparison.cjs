@@ -86,7 +86,8 @@ function evidence(scenario) {
           assert.equal(request.method(), 'GET', `Unexpected mutation: ${path}`);
           if (path === '/api/v1/workbench-states/comparison') { reads++; await route.fulfill({ json: workspace() }); return; }
           if (path.endsWith('/evidence')) { await route.fulfill({ json: evidence(scenario) }); return; }
-          if (path === '/api/v1/simulations') { await route.fulfill({ json: { items: ['a','b'].map(label => ({ simulationId: `simulation-${label}`, title: `Simulation ${label}`, status: 'completed', createdAt: stamp, updatedAt: stamp })), page: 1, size: 50, total: 2 } }); return; }
+          if (path === '/api/v1/simulations') { await route.fulfill({ json: { items: ['a','b'].map(label => ({ simulationId: `simulation-${label}`, title: `저장된 실험 ${label}`, status: 'completed', createdAt: stamp, updatedAt: stamp })), page: 1, size: 50, total: 2 } }); return; }
+          if (path === '/api/v1/job-inputs') { await route.fulfill({ json: { items: [{ jobId: 'saved-job', title: '기연의 실험 기록 · Experiment A' }], page: 1, pageSize: 100, total: 1 } }); return; }
           if (path.endsWith('/results')) { const label = path.includes('simulation-a') ? 'a' : 'b'; await route.fulfill({ json: { items: [{ resultId: `result-${label}`, jobId: `job-${label}`, status: 'completed', createdAt: stamp }] } }); return; }
           if (path.endsWith('/output-fields')) { await route.fulfill({ json: { items: ['ZN'], offset: 0, limit: 50, nextOffset: null } }); return; }
           if (path.endsWith('/timestep-labels')) { await route.fulfill({ json: { items: [{ timestep: 10, sizeBytes: 200 }], offset: 0, limit: 50, nextOffset: null } }); return; }
@@ -95,9 +96,10 @@ function evidence(scenario) {
       });
       try {
         await page.goto(`http://127.0.0.1:${server.address().port}/simulation2`);
-        await page.getByRole('button', { name: '실험 비교', exact: true }).click();
-        const dialog = page.getByRole('dialog', { name: '실험 간 비교' });
+        await page.getByRole('button', { name: '시뮬레이션 비교', exact: true }).click();
+        const dialog = page.getByRole('dialog', { name: '시뮬레이션 간 비교' });
         await dialog.getByTestId('experiment-comparison-report').waitFor();
+        assert.equal(await dialog.getByLabel('시뮬레이션 A 선택', { exact: true }).locator('option:checked').innerText(), '저장된 실험 a');
         if (scenario === 'available') {
           const section = dialog.getByRole('region', { name: 'A 연구 지표' });
           const row = section.getByRole('row', { name: /AL13FE4/ });
@@ -123,7 +125,7 @@ function evidence(scenario) {
         await page.screenshot({ path: join(artifacts, `${width}-${scenario}-comparison.png`) });
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
         await page.keyboard.press('Escape');
-        await page.getByRole('button', { name: '실험 비교', exact: true }).click();
+        await page.getByRole('button', { name: '시뮬레이션 비교', exact: true }).click();
         await dialog.getByTestId('experiment-comparison-report').waitFor();
         assert.ok(reads >= 2, 'reopening must revalidate the saved report');
         if (scenario === 'available') {
@@ -171,6 +173,13 @@ function evidence(scenario) {
         }
         await evidencePanel.getByRole('button', { name: '분석 근거 닫기' }).click();
         assert.equal(await page.getByLabel('편집 중 값').inputValue(), 'preserve-me');
+        await page.getByRole('button', { name: '지난 입력', exact: true }).click();
+        const history = page.getByRole('dialog', { name: '과거 시뮬레이션 데이터 불러오기' });
+        await history.getByText('기연의 실험 기록 · Experiment A', { exact: true }).waitFor();
+        await settle(page);
+        if (scenario === 'available') await page.screenshot({ path: join(artifacts, `${width}-history-terminology.png`) });
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+        await page.keyboard.press('Escape');
         assert.deepEqual(errors, []);
         outcomes.push({ width, scenario, reads, writes: writes.length, result: 'PASS' });
       } finally { await context.close(); }

@@ -38,7 +38,7 @@ it('keeps unavailable metrics distinct from zero and leaves original scalar stat
   const section = screen.getByRole('region', { name: 'A 연구 지표' });
   expect(within(section).queryByRole('table')).toBeNull();
   expect(within(section).getByText(/출력 생성 근거/)).toBeTruthy();
-  expect(screen.getByRole('region', { name: '실험 A 원본 통계' })).toBeTruthy();
+  expect(screen.getByRole('region', { name: '시뮬레이션 A 원본 통계' })).toBeTruthy();
 });
 
 it('preserves the old-server report and explains missing research metrics without inferring phase values', () => {
@@ -47,7 +47,7 @@ it('preserves the old-server report and explains missing research metrics withou
   render(<ExperimentComparisonReport result={result} />);
   expect(screen.getByText(/이 기록에는 연구 지표가 연결되어 있지 않습니다/)).toBeTruthy();
   expect(screen.queryByRole('region', { name: 'A 연구 지표' })).toBeNull();
-  expect(screen.getByRole('region', { name: '실험 A 원본 통계' })).toBeTruthy();
+  expect(screen.getByRole('region', { name: '시뮬레이션 A 원본 통계' })).toBeTruthy();
 });
 
 it('shows only the server supplied named-phase difference and keeps unaligned values separate', () => {
@@ -92,14 +92,14 @@ it.each(['target', 'nan', 'unknown_basis'])('keeps a malformed optional %s metri
   else Object.assign(research, { basis: 'volume_fraction' });
   render(<ExperimentComparisonReport result={result} />);
   expect(screen.queryByRole('region', { name: 'A 연구 지표' })).toBeNull();
-  expect(screen.getByRole('region', { name: '실험 A 원본 통계' })).toBeTruthy();
+  expect(screen.getByRole('region', { name: '시뮬레이션 A 원본 통계' })).toBeTruthy();
 });
 
 it('preserves the original histogram edges/counts and declared categorical IDs without phase-name inference', () => {
   const result = reportWithMetrics();
   result.report = reports.categorical as unknown as ResultComparison['report'];
   render(<ExperimentComparisonReport result={result} />);
-  const source = screen.getByRole('region', { name: '실험 A 원본 통계' });
+  const source = screen.getByRole('region', { name: '시뮬레이션 A 원본 통계' });
   expect(within(source).getByText('식별번호별 원본 분포')).toBeTruthy();
   expect(within(source).getByText(/ID 3: 1개/)).toBeTruthy();
   expect(within(source).getByText(/식별번호를 상 이름이나 결정립으로 자동 해석하지 않습니다/)).toBeTruthy();

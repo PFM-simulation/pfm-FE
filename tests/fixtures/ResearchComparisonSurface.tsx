@@ -1,4 +1,6 @@
 import { createRoot } from 'react-dom/client';
+import { useState } from 'react';
+import { HistoricalExperimentImportDialog } from '@/components/pages/simulation/simulation2/HistoricalExperimentImportDialog';
 import { ExperimentComparisonDialog } from '@/components/simulation/comparison/ExperimentComparisonDialog';
 import { AnalysisEvidenceContext } from '@/components/simulation/evidence/AnalysisEvidenceContext';
 import { AnalysisEvidenceEntry } from '@/components/simulation/evidence/AnalysisEvidenceEntry';
@@ -12,6 +14,7 @@ const navigate = async () => undefined;
 /** Production comparison and evidence lifecycle; only API transport is a browser fixture. */
 function ResearchComparisonSurface() {
   const mobile = useMobileWorkbenchPresentation() === true;
+  const [historyOpen, setHistoryOpen] = useState(false);
   const evidence = useAnalysisEvidence('session', navigate, reveal);
 
   return <AnalysisEvidenceContext.Provider value={evidence}>
@@ -19,6 +22,7 @@ function ResearchComparisonSurface() {
       <div className="mb-4 flex gap-3">
         <ExperimentComparisonDialog />
         <AnalysisEvidenceEntry messageId="analysis-message" receipt={{ status: 'recorded' }} />
+        <button type="button" onClick={() => setHistoryOpen(true)}>지난 입력</button>
       </div>
       <div className="h-[75dvh]">
         <AnalysisEvidenceDesktopHost mobile={mobile}>
@@ -26,6 +30,7 @@ function ResearchComparisonSurface() {
         </AnalysisEvidenceDesktopHost>
       </div>
       <AnalysisEvidenceMobileHost mobile={mobile} />
+      <HistoricalExperimentImportDialog open={historyOpen} onOpenChange={setHistoryOpen} onImport={navigate} onSelectFallbackTemplate={navigate} />
     </main>
   </AnalysisEvidenceContext.Provider>;
 }
