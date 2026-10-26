@@ -3,6 +3,7 @@ import { encodePathSegment, withQuery } from './http';
 import { parseChatImages, type ChatImage } from './chatImages';
 import { notifyChatImagesDeleted } from '../chatImageEvents';
 import { parseAnalysisEvidenceReceipt, type AnalysisEvidenceReceipt } from './analysisEvidence';
+import { parseParameterEvidenceReceipt, type ParameterEvidenceReceipt, type ReferenceSelection } from './parameterEvidence';
 
 export const CHAT_MESSAGE_PROCESSING_STALE_MS = 10 * 60 * 1000;
 const CHAT_MESSAGE_ACCEPT_TIMEOUT_MS = 30_000;
@@ -39,6 +40,7 @@ export type ChatSessionDetail = ChatSessionSummary;
 
 export interface ChatMessage {
   analysisEvidence?: AnalysisEvidenceReceipt;
+  parameterEvidence?: ParameterEvidenceReceipt;
   messageId: string;
   role: MessageRole;
   content: string;
@@ -100,6 +102,7 @@ export interface SimulationDraftSummary {
 export interface SendChatSessionMessageBody {
   content: string;
   resultContext?: import('./resultAnalysis').ResultRenderedFrame;
+  referenceSelection?: ReferenceSelection;
 }
 
 export interface SendChatSessionMessageResponse {
@@ -205,6 +208,8 @@ function parseChatMessage(
     images: parseChatImages(message.images, `${responseField}.images`),
     ...(role === 'assistant' && status === 'completed' && parseAnalysisEvidenceReceipt(message.analysisEvidence)
       ? { analysisEvidence: parseAnalysisEvidenceReceipt(message.analysisEvidence) } : {}),
+    ...(role === 'assistant' && status === 'completed' && parseParameterEvidenceReceipt(message.parameterEvidence)
+      ? { parameterEvidence: parseParameterEvidenceReceipt(message.parameterEvidence) } : {}),
     ...(message.simulationDraft === undefined ? {} : { simulationDraft: role === 'assistant' && status === 'completed'
       ? parseAppliedSimulationDraftReceipt(message.simulationDraft) : null }),
   };
@@ -369,6 +374,9 @@ export async function sendChatSessionMessage(
   body: SendChatSessionMessageBody,
   options: SendChatSessionMessageRequestOptions = {},
 ): Promise<SendChatSessionMessageResponse> {
+  if (body.resultContext && body.referenceSelection) {
+    throw new ChatMessageNotSubmittedError(new Error('Result context and reference selection are mutually exclusive.'));
+  }
   if (body.resultContext) {
     // A preflight acknowledgment prevents an older API from silently ignoring
     // the new context and routing a result question into parameter generation.
