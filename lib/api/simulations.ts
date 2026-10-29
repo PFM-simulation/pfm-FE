@@ -1,4 +1,4 @@
-import { apiRequest, type ApiRequestOptions } from '../apiClient';
+import { ApiError, apiRequest, type ApiRequestOptions } from '../apiClient';
 import { encodePathSegment, withQuery } from './http';
 import {
   listSimulationJobs as listSimulationJobsApi,
@@ -503,28 +503,51 @@ export async function convertSimulationInputPayload(
  * Renders the exact UTF-8 AA_PFM_input.TXT that the Lab request would
  * materialize without creating a Job, staging directory, or input file.
  */
-export function previewSimulationInput(
+function rejectsPreviewSimulationId(error: unknown): boolean {
+  if (!(error instanceof ApiError) || error.status !== 422 || error.code !== 'VALIDATION_ERROR') return false;
+  const validationErrors = error.details?.validationErrors;
+  return Array.isArray(validationErrors) && validationErrors.length === 1
+    && validationErrors[0]?.sourceField === 'body.simulationId'
+    && validationErrors[0]?.reason === 'extra_forbidden';
+}
+
+let previewSimulationIdUnsupportedUntil = 0;
+
+export async function previewSimulationInput(
   body: SimulationInputPreviewBody,
 ): Promise<SimulationInputPreviewResponse> {
-  return apiRequest<SimulationInputPreviewResponse>('/api/v1/simulation-input-previews', {
-    method: 'POST',
-    body: JSON.stringify({
-      ...(body.simulationId ? { simulationId: body.simulationId } : {}),
-      simulationName: body.simulationName,
-      alloyType: body.alloyType,
-      inputTemplate: body.inputTemplate,
-      inputTemplateVersion: body.inputTemplateVersion,
-      tdbFile: body.tdbFile,
-      parameterDictionaryVersion: body.parameterDictionaryVersion,
-      parameters: body.parameters.map(parameter => ({
-        inputName: parameter.inputName,
-        actualInputName: parameter.actualInputName,
-        parameterLabel: parameter.parameterLabel,
-        value: parameter.value,
-      })),
-      mpiNodes: body.mpiNodes,
-    }),
-  });
+  const requestBody = {
+    simulationName: body.simulationName,
+    alloyType: body.alloyType,
+    inputTemplate: body.inputTemplate,
+    inputTemplateVersion: body.inputTemplateVersion,
+    tdbFile: body.tdbFile,
+    parameterDictionaryVersion: body.parameterDictionaryVersion,
+    parameters: body.parameters.map(parameter => ({
+      inputName: parameter.inputName,
+      actualInputName: parameter.actualInputName,
+      parameterLabel: parameter.parameterLabel,
+      value: parameter.value,
+    })),
+    mpiNodes: body.mpiNodes,
+  };
+  const send = (simulationId?: string) => apiRequest<SimulationInputPreviewResponse>(
+    '/api/v1/simulation-input-previews', {
+      method: 'POST',
+      body: JSON.stringify(simulationId ? { simulationId, ...requestBody } : requestBody),
+    },
+  );
+
+  if (body.simulationId && Date.now() < previewSimulationIdUnsupportedUntil) return send();
+  try {
+    return await send(body.simulationId);
+  } catch (error) {
+    // Older API revisions forbid this optional field. Retry only that exact
+    // schema error; briefly remember it to avoid repeating 422 on each refresh.
+    if (!body.simulationId || !rejectsPreviewSimulationId(error)) throw error;
+    previewSimulationIdUnsupportedUntil = Date.now() + 60_000;
+    return send();
+  }
 }
 
 export function getThermodynamicDatabases(): Promise<ThermodynamicDatabaseListResponse> {
