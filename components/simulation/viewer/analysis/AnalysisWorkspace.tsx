@@ -11,6 +11,7 @@ import { AnalysisResults } from './AnalysisResults';
 import { VtkToolHelpPreview } from '../VtkToolHelpPreview';
 import { ANALYSIS_HELP_STEPS } from './analysisHelp';
 import { useVisualizationDownloadAvailability } from '../downloads/VisualizationDownloadAvailability';
+import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import styles from './AnalysisWorkspace.module.css';
 
 /** Slot boundary retaining existing controls without duplicating their renderer or state. */
@@ -26,6 +27,23 @@ export function AnalysisWorkspace({ controller, model, children, onLegacyReset, 
   const existingTypes = new Set(visibleInstances.map(instance => instance.type));
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => { root.current?.querySelector(`[data-analysis-id="${controller.focusedId}"]`)?.scrollIntoView?.({ block: 'nearest' }); }, [controller.focusedId]);
+  useEffect(() => {
+    const workbench = root.current?.closest('[data-pfm-workbench]');
+    let frame: number | null = null;
+    // 같은 카드를 다시 열어도 패널과 도구 영역이 펼쳐진 다음 카드 위치를 보여 준다.
+    const revealFocusedCard = () => {
+      if (frame !== null) window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => {
+        frame = null;
+        root.current?.querySelector('[data-focused="true"]')?.scrollIntoView?.({ block: 'nearest' });
+      });
+    };
+    workbench?.addEventListener('pfm-open-analysis', revealFocusedCard);
+    return () => {
+      workbench?.removeEventListener('pfm-open-analysis', revealFocusedCard);
+      if (frame !== null) window.cancelAnimationFrame(frame);
+    };
+  }, []);
   const slots = new Map<LegacyAnalysisType, ReactNode>();
   Children.forEach(children, child => { if (isValidElement<{ type: LegacyAnalysisType; children: ReactNode }>(child) && child.type === AnalysisLegacyContent) slots.set(child.props.type, child.props.children); });
   const originalFields = model?.scalarArrays.map(field => field.name) ?? [];
@@ -105,4 +123,30 @@ export function AnalysisShortcuts({ controller, expanded, onExpandedChange }: { 
       return <button key={tool.type} type="button" title={`${tool.name} ${action} — ${tool.description}`} aria-label={`${tool.name} ${action}`} onClick={event => { controller.add(tool.type); event.currentTarget.dispatchEvent(new CustomEvent('pfm-open-analysis', { bubbles: true })); }}><tool.icon size={16} /></button>;
     })}</div>}
   </div>;
+}
+
+/** 기존 프로파일 설정과 선택 좌표를 유지하면서 캔버스에서 같은 분석을 연다. */
+export function LineProfileShortcut({ controller, isMobile = false }: { controller: AnalysisWorkspaceController; isMobile?: boolean }) {
+  const { t } = useOptionalLanguage();
+  const profile = controller.instances.find(instance => instance.type === 'profile');
+  const Icon = analysisToolRegistry.profile.icon;
+  const isActive = !!profile?.enabled && profile.visible && controller.focusedId === profile.id;
+
+  return <button
+    type="button"
+    className={styles.profileShortcut}
+    data-vtk-line-profile-shortcut="true"
+    data-mobile={isMobile}
+    aria-label={t('simulation2.vtk.profileShortcut')}
+    aria-pressed={isActive}
+    title={`${t('simulation2.vtk.profileShortcut')} — ${t(isMobile ? 'simulation2.vtk.profileTouchInstruction' : 'simulation2.vtk.profileShortcutInstruction')}`}
+    onClick={event => {
+      controller.add('profile');
+      // 숨겨 둔 프로파일도 이 진입점에서는 바로 사용할 수 있도록 표시한다.
+      if (profile && !profile.visible) controller.update(profile.id, { visible: true });
+      event.currentTarget.dispatchEvent(new CustomEvent('pfm-open-analysis', { bubbles: true }));
+    }}
+  >
+    <Icon size={16} aria-hidden="true" />
+  </button>;
 }

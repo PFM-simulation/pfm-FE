@@ -435,7 +435,7 @@ UI Preferences 관련 추가 모듈:
 
 ## 연구자 게시판 모듈
 
-`components/pages/simulation/feedback/`는 `FeedbackBoardPage`, `FeedbackEditor`, `FeedbackAttachments`, `feedbackIssueService`와 기능별 hook을 소유한다. `openFeedbackBoard.ts`는 Workbench·실험 대시보드에서 공유하는 PC 팝업/모바일 route 진입과 팝업 차단 fallback을 소유한다. `FeedbackBoardManager`는 호환 코드로 남지만 통합 화면에는 조립하지 않는다. `feedbackBoardModel.ts`는 column 정렬·제목/내용 view model·file/필수 입력 검증 경계다. `feedbackPostService.ts`는 글쓰기·수정 의도에서 기존 컬럼 API로 제목·내용과 선택적 첨부파일 누락 항목을 준비한다. `lib/api/feedbackForms.ts`는 전체 게시판 목록과 form/row adapter, `lib/api/feedbackDiscussion.ts`는 댓글/첨부 adapter다. 자세한 파일 책임은 [게시판 명세](research-feedback-board.md#소유-경계)를 따른다.
+`components/pages/simulation/feedback/`는 `FeedbackBoardPage`, `FeedbackEditor`, `FeedbackAttachments`, `feedbackIssueService`와 기능별 hook을 소유한다. `FeedbackBoardDialog.tsx`는 Workbench·실험 대시보드에서 공유하는 PC·모바일 피드백 모달을 소유한다. 기존 게시판을 조립하며 로컬 목록·상세 탐색을 사용한다. `FeedbackBoardManager`는 호환 코드로 남지만 통합 화면에는 조립하지 않는다. `feedbackBoardModel.ts`는 column 정렬·제목/내용 view model·file/필수 입력 검증 경계다. `feedbackPostService.ts`는 글쓰기·수정 의도에서 기존 컬럼 API로 제목·내용과 선택적 첨부파일 누락 항목을 준비한다. `lib/api/feedbackForms.ts`는 전체 게시판 목록과 form/row adapter, `lib/api/feedbackDiscussion.ts`는 댓글/첨부 adapter다. 자세한 파일 책임은 [게시판 명세](research-feedback-board.md#소유-경계)를 따른다.
 
 게시글별 댓글은 `FeedbackComments.tsx` / `useFeedbackComments.ts`가 공용 댓글과 분리된 계정·form·row query 및 페이지/편집 상태를 소유한다. 게시글 전환 시 local 상태를 초기화하고 scope가 다른 응답·변경을 거부한다. 자세한 경로와 오류 동작은 [게시글별 댓글](research-feedback-board.md#게시글별-댓글)을 따른다.
 

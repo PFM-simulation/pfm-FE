@@ -49,7 +49,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
-import { AnalysisWorkspace, AnalysisLegacyContent, AnalysisShortcuts } from './analysis/AnalysisWorkspace';
+import { AnalysisWorkspace, AnalysisLegacyContent, AnalysisShortcuts, LineProfileShortcut } from './analysis/AnalysisWorkspace';
 import { useAnalysisWorkspace } from './analysis/useAnalysisWorkspace';
 import { useVtkRequestCache } from './VtkRequestCache';
 import { useSidebarDownload } from './downloads/useSidebarDownload';
@@ -6370,6 +6370,7 @@ export function VtkResultViewer({
           ) : null}
           {isViewerUiVisible && scalarBarTicks.length > 0 && (
             <VtkScalarBarInteractionOverlay
+              avoidRightCanvasControls={isMobilePresentation === false && showAnalysisShortcuts}
               automaticTextColor={getScalarBarFontColor(viewerBackgroundColor)}
               descriptionId={scalarBarInteractionDescriptionId}
               fieldName={activeScalarName}
@@ -6411,6 +6412,7 @@ export function VtkResultViewer({
                 onModeChange={handleMouseInteractionModeChange}
               />
               {isMobilePresentation === false && showAnalysisShortcuts && <AnalysisShortcuts controller={analysis} expanded={areAnalysisShortcutsExpanded} onExpandedChange={setAreAnalysisShortcutsExpanded} />}
+              {showAnalysisShortcuts && <LineProfileShortcut controller={analysis} isMobile={isMobilePresentation} />}
             </div>
           )}
           <VtkTimestepLoadingOverlay

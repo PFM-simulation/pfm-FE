@@ -32,7 +32,7 @@ import {
   type JobResultSyncFeedback,
 } from '@/components/simulation/results/JobResultListCard';
 import { WorkbenchSecondaryActions } from '@/components/simulation/workbench/WorkbenchSecondaryActions';
-import { openFeedbackBoard } from '@/components/pages/simulation/feedback/openFeedbackBoard';
+import { FeedbackBoardDialog } from '@/components/pages/simulation/feedback/FeedbackBoardDialog';
 import {
   WorkbenchHelpMenu,
   type WorkbenchTutorialDisplayState,
@@ -484,6 +484,7 @@ export function Simulation2Page({
   const router = useRouter();
   const { toast } = useToast();
   const { language, t } = useOptionalLanguage();
+  const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
   const [visualizationPreparationState, setVisualizationPreparationState] =
     useState<VisualizationPreparationState>(INITIAL_VISUALIZATION_PREPARATION_STATE);
   const resetVisualizationPreparationState = useCallback(() => {
@@ -1334,8 +1335,8 @@ export function Simulation2Page({
   }, [canViewNodeMonitoring, workbenchTab]);
 
   const openFeedbackSheet = useCallback(() => {
-    openFeedbackBoard(path => router.push(path));
-  }, [router]);
+    setIsFeedbackOpen(true);
+  }, []);
 
   const setInput = useCallback((value: string) => {
     setChatInputDraft(workflow.chatSessionId, value);
@@ -7087,6 +7088,7 @@ export function Simulation2Page({
     <ParameterEvidenceContext.Provider value={{ ...parameterEvidence, open: openParameterEvidence }}>
     <ParameterEvidenceMobileHost mobile={isMobilePresentation} />
     <AnalysisEvidenceMobileHost mobile={isMobilePresentation} />
+    {userId && userRole && canUseFeedback && <FeedbackBoardDialog user={{ userId, role: userRole }} open={isFeedbackOpen} onOpenChange={setIsFeedbackOpen} />}
     <CreateChatSessionDialog
       open={isCreateSessionDialogOpen}
       creating={isCreatingChatSession}

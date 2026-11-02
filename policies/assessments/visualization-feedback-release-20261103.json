@@ -1,0 +1,213 @@
+{
+  "schema_version": 1,
+  "task_id": "visualization-feedback-release-20261103",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "90a413dc0905b939a76819950720503d4dda01fe",
+  "allowed_paths": [
+    ".codex/ai_rule_developer/VERSION_RELEASE_RULES.md",
+    ".gitattributes",
+    "components/pages/simulation/Simulation2Page.tsx",
+    "components/pages/simulation/experiments/ExperimentDashboardPage.tsx",
+    "components/pages/simulation/feedback/FeedbackBoardDialog.tsx",
+    "components/pages/simulation/feedback/FeedbackBoardPage.tsx",
+    "components/pages/simulation/feedback/openFeedbackBoard.ts",
+    "components/pages/simulation/feedback/useFeedbackIssueNavigation.ts",
+    "components/pages/simulation/simulation2/ChatPanel.tsx",
+    "components/pages/simulation/simulation2/ParameterDiagnosticsSummary.tsx",
+    "components/pages/simulation/simulation2/chatMessageState.ts",
+    "components/pages/simulation/simulation2/parameterVisibility.ts",
+    "components/pages/simulation/simulation2/simulationParameterMappers.ts",
+    "components/pages/simulation/simulation2/workflowTypes.ts",
+    "components/providers/LanguageProvider.tsx",
+    "components/simulation/evidence/ParameterEvidencePanel.tsx",
+    "components/simulation/evidence/ResearchMetricsDetails.tsx",
+    "components/simulation/evidence/ReviewedReferenceControl.tsx",
+    "components/simulation/evidence/parameterEvidenceCopy.ts",
+    "components/simulation/evidence/researchMetricPresentation.ts",
+    "components/simulation/evidence/reviewedReferences.ts",
+    "components/simulation/evidence/useParameterEvidence.ts",
+    "components/simulation/evidence/useReviewedReferenceSelection.ts",
+    "components/simulation/viewer/VtkResultViewer.tsx",
+    "components/simulation/viewer/VtkScalarBarInteractionOverlay.tsx",
+    "components/simulation/viewer/VtkScalarBarSettingsPanel.tsx",
+    "components/simulation/viewer/analysis/AnalysisWorkspace.module.css",
+    "components/simulation/viewer/analysis/AnalysisWorkspace.tsx",
+    "components/simulation/workbench/ContextPanelSection.tsx",
+    "components/simulation/workbench/VisualizationContextPanel.tsx",
+    "components/simulation/workbench/WorkbenchSecondaryActions.tsx",
+    "docs/api/endpoints.md",
+    "docs/api/specification.md",
+    "docs/architecture/analysis-evidence.md",
+    "docs/architecture/analysis-workspace.md",
+    "docs/architecture/component.md",
+    "docs/architecture/directory.md",
+    "docs/architecture/flow.md",
+    "docs/architecture/parameter-evidence.md",
+    "docs/architecture/research-feedback-board.md",
+    "docs/architecture/responsive-ui.md",
+    "docs/architecture/state.md",
+    "docs/development/common-principles.md",
+    "docs/development/visualization-feedback-release-20261103.md",
+    "lib/api/chatSessions.ts",
+    "lib/api/parameterEvidence.ts",
+    "lib/api/resourceEvents.ts",
+    "policies/common_principles.json",
+    "policies/common_principles.lock.json",
+    "scripts/check_common_principles.py",
+    "scripts/check_version.py",
+    "tests/FeedbackBoardDialog.test.tsx",
+    "tests/FeedbackBoardPopup.test.tsx",
+    "tests/ParameterEvidence.test.tsx",
+    "tests/ParameterEvidenceAdapter.test.tsx",
+    "tests/ParameterPanelValidation.test.tsx",
+    "tests/ResearchComparisonMetrics.test.tsx",
+    "tests/ResearchEvidenceMetrics.test.tsx",
+    "tests/browser/feedback-modal.cjs",
+    "tests/browser/line-profile-shortcut.cjs",
+    "tests/browser/parameter-evidence.cjs",
+    "tests/browser/research-comparison.cjs",
+    "tests/fixtures/ParameterEvidenceBrowserSurface.tsx",
+    "tests/fixtures/parameterEvidence.json",
+    "tests/test_common_principles_governance.py",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "UI uses the existing profile calculation and board data without changing scientific values. Existing dev parameter evidence preserves values/source/processing states. Local tests and browser fixtures are distinguished from production deployment.",
+      "evidence": [
+        "docs/development/visualization-feedback-release-20261103.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "User explicitly authorized latest-main branch creation and sequential dev/main merges. The branch starts at 90a413dc and retains dev 20c8e573 ancestry. Original dirty checkout and both implementation worktrees are preserved.",
+      "evidence": [
+        "docs/development/visualization-feedback-release-20261103.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "Documentation records actual behavior and all completed local checks. Remote PR/merge/deployment results will be reported from GitHub rather than inferred from local success.",
+      "evidence": [
+        "docs/development/visualization-feedback-release-20261103.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "Existing UI controllers, Dialog and API adapters are reused. Shared version/policy tools are byte-identical to verified API tools; initial FE version 0.1.0 matches existing package metadata.",
+      "evidence": [
+        "docs/development/visualization-feedback-release-20261103.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "Previously approved PC/mobile scope and release authorization are reused without repeated questions. Profile settings and host board work/history remain intact in browser checks.",
+      "evidence": [
+        "docs/development/visualization-feedback-release-20261103.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "Korean UI guidance and architecture documentation describe entry, state and close behavior. Desktop and 320/390px screenshots were reviewed for readable layouts; TypeScript and ESLint passed.",
+      "evidence": [
+        "docs/development/visualization-feedback-release-20261103.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Implementation stays within the two completed UI tasks and required release gates. Existing dev promotion is separately documented and regression-tested. No new solver, scientific interpretation or server feature is claimed.",
+      "evidence": [
+        "docs/development/visualization-feedback-release-20261103.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "Component composition uses existing feature controllers and authorized API adapters. Board access checks, direct-route history and scientific analysis boundaries are retained. Governance tools run only in development.",
+      "evidence": [
+        "docs/development/visualization-feedback-release-20261103.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    ".codex/ai_rule_developer/VERSION_RELEASE_RULES.md": "646fa42fceffab19d4c6c4ef8e932babcb20fa753ba5c226f1931ceca4da46c4",
+    ".gitattributes": "dd69ecd53910b231aafaafbfab16eee97562e52874bf8fa2a679a44927280053",
+    "components/pages/simulation/Simulation2Page.tsx": "a4b1fafdf62f6658a3d50bab52e0050084a68f5c496e58af739f53e47826ce07",
+    "components/pages/simulation/experiments/ExperimentDashboardPage.tsx": "b6876653154cbb646652e01158409ede5d8f69e7f14e40aef61bec20e3920f7b",
+    "components/pages/simulation/feedback/FeedbackBoardDialog.tsx": "101ca14bd1b6e753d43940f00b1f0a44bcd879ff0c98a3aa624c4fff584d9c80",
+    "components/pages/simulation/feedback/FeedbackBoardPage.tsx": "efdf31a5cf07fcbea63ea7f05ae9adc3bd988893c7da1b4910f6935d54bb516e",
+    "components/pages/simulation/feedback/openFeedbackBoard.ts": null,
+    "components/pages/simulation/feedback/useFeedbackIssueNavigation.ts": "b18ba079d1c89fe67f0df58fd6593c0354141c3ab19d5063542d78cbfecc9a70",
+    "components/pages/simulation/simulation2/ChatPanel.tsx": "b0aa22e8a5492d86c61ca5ad069616d1407f2515ffb4696f9a5fd6f9258927d1",
+    "components/pages/simulation/simulation2/ParameterDiagnosticsSummary.tsx": "a247556284c3fc3488a05026252fb876c23e31543cba407d059e7d89df348f00",
+    "components/pages/simulation/simulation2/chatMessageState.ts": "b78736938826b6267852b13adf817fcc8aeaa06abd9082f7120efe42d4d862e8",
+    "components/pages/simulation/simulation2/parameterVisibility.ts": "ca4896d7c036876d583503c4ef38d230e121cd2810ad8f2d3366806e6378aacd",
+    "components/pages/simulation/simulation2/simulationParameterMappers.ts": "e607e6c3dae2d27687620de900b8fa46dacf84682715c4734be20f16ee4cd084",
+    "components/pages/simulation/simulation2/workflowTypes.ts": "399639aec6245b667d39e242905b6c435d24ae06ff77326944b1088a3b3dde06",
+    "components/providers/LanguageProvider.tsx": "36c9173c8488c67b39ebba21cd4c9809017464fa765a7ee839e5c738d9788def",
+    "components/simulation/evidence/ParameterEvidencePanel.tsx": "37b85c9f6abc8c41338c3116d7efcc39f7dfdb2ac06078ecf3a50982e130774a",
+    "components/simulation/evidence/ResearchMetricsDetails.tsx": "6b12f17389e45c1acf04ef39bfae72355847e7eaa0e6fd1d05519d037a4bb2a5",
+    "components/simulation/evidence/ReviewedReferenceControl.tsx": "6c948256764176ddf7e7a7ffc07011b37238dca0497814cc205ee63aa0e4ef92",
+    "components/simulation/evidence/parameterEvidenceCopy.ts": "b5b013600a5ae725f26eb48abaa615eb5f93cd93335fede1649c062504018649",
+    "components/simulation/evidence/researchMetricPresentation.ts": "792c79a965712c2a3ce6f0f5eb153a55b9e428bff70a3b83f8147b13d211e460",
+    "components/simulation/evidence/reviewedReferences.ts": "14858855261d8c2435bd03993f5089a2b4e792b337ebeca31ab9134c5b8fed9e",
+    "components/simulation/evidence/useParameterEvidence.ts": "2b7cfda77537992724c4e481748d34824424062a74274da8fb13c42c537b094c",
+    "components/simulation/evidence/useReviewedReferenceSelection.ts": "d118cc1b5c474f4b8763b5100cbf9cda470b63dd935164eab8e2723d2f485f44",
+    "components/simulation/viewer/VtkResultViewer.tsx": "5f4bba2631951db896db6a80340e0c4d08707f12ae2b4805acc4467699b8a528",
+    "components/simulation/viewer/VtkScalarBarInteractionOverlay.tsx": "95972f77fb46b9fde318482bc5adcf1042cb071597de458772a9c7ddef8385c0",
+    "components/simulation/viewer/VtkScalarBarSettingsPanel.tsx": "650b9058e4e81b7a8bbc55a95fb8f4472254414962983563d5e6a5acb1d70e19",
+    "components/simulation/viewer/analysis/AnalysisWorkspace.module.css": "b92a42c3f97290c3246afd8a0c29a5d0429fdb6a6a83ea3e6e5ac5af9db36b2b",
+    "components/simulation/viewer/analysis/AnalysisWorkspace.tsx": "890e007cb99128366050644f3eb96f0ff0db7106a58b3cb7d1c460cb005e17d5",
+    "components/simulation/workbench/ContextPanelSection.tsx": "29c3fc4b0f8dbcabdd32f2c2ea50617bc9e971e49bffb158afe37593c5c663d9",
+    "components/simulation/workbench/VisualizationContextPanel.tsx": "9f8467a1fcac6538f45d941723d0044fe4c65f9af1760b3940b80ee38d14a9c8",
+    "components/simulation/workbench/WorkbenchSecondaryActions.tsx": "c993931527604b6ec7727805a38e17828deb8b543fac448c3fdbb8673099d194",
+    "docs/api/endpoints.md": "e2c0805575f72098521079c5b404fccf1a90a8e813a973237af5ece58050f8db",
+    "docs/api/specification.md": "014258ef0dd523ecc92a699d0d39444155a1c480660efc6981fe2e3719a5fb3d",
+    "docs/architecture/analysis-evidence.md": "2cf975f3d0a19082c8c6c08836ebacf3552ce04e193a626b2551c502c7c76aef",
+    "docs/architecture/analysis-workspace.md": "240fbe04dab9b965ba466a66eb90404d521d62506d7152e75b3960bbb16d87cf",
+    "docs/architecture/component.md": "13f1b91e519bc46408326d6a0e8ac58929f28ee329085b994bcf53048314981e",
+    "docs/architecture/directory.md": "8f4018a0cc0cb69f89526f3c10c409cc01d4416b3d55ffd21ba84bafb2e15d5d",
+    "docs/architecture/flow.md": "3f47ba162cfb324816903e543181c9ecd7042edb90fa7dca09888e7efe9be3a8",
+    "docs/architecture/parameter-evidence.md": "b992b7256258505885471c22947a776f6103b48994dc899150fe4acc9ebc6b1d",
+    "docs/architecture/research-feedback-board.md": "d4b37fa0c7c5c732103d4b15547010e938ac79e37077dc028ed8e481d6330512",
+    "docs/architecture/responsive-ui.md": "d863e6dae61b4605e48b0835e6fba96f06899ca986a6ddc6b5ef7bf36f81049a",
+    "docs/architecture/state.md": "2fecd598b529ba288ac9f7cda094af68f3a7f732a243b48abe7ea091f147f1f3",
+    "docs/development/common-principles.md": "a7d7d2c5284286caab5d0597bc46759c8bd60405ce7f8e6c85c57372872f5204",
+    "docs/development/visualization-feedback-release-20261103.md": "c9fa26f3b4f8b12d640b8a5fbe91782f1520b4e7439632bce09c77d58488eb91",
+    "lib/api/chatSessions.ts": "df450025ea0bb9584db6505f07be183f4b81d4b33c1d95be80cf7b9dbe5dfa7b",
+    "lib/api/parameterEvidence.ts": "9061b81075e3d2086388002f3614287ba0e02e377025117b49d29afa1862da34",
+    "lib/api/resourceEvents.ts": "dc315e88ed80a4bcf1c8f0efa20178eb251bbdc2e71be19e68a6742bf9873885",
+    "policies/common_principles.json": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512",
+    "policies/common_principles.lock.json": "2f6da86711ef47454e7feb2e1cb2ca30a4707f260bcbd7e6cf096cccdfa9929a",
+    "scripts/check_common_principles.py": "4ec558ef869c9005d4dd1ab7133255f6765555b780683f3e3a07ce58a64b5a25",
+    "scripts/check_version.py": "cdc6e18deb1bbfcc4c57fee68ef278d5e87a44293e5dc8ae492388008677b527",
+    "tests/FeedbackBoardDialog.test.tsx": "f1990362f80896c4307c1a822d07226977edc2b12e2084711b0579114902802f",
+    "tests/FeedbackBoardPopup.test.tsx": null,
+    "tests/ParameterEvidence.test.tsx": "d106ee1b152bd2710e94e68aa1f4f2062091f54b3f89928bd68e19acfa6c8646",
+    "tests/ParameterEvidenceAdapter.test.tsx": "df3aa23665d96d7005825656f12dedccc1ab94bc73f5289af6c88688ea2ce1c7",
+    "tests/ParameterPanelValidation.test.tsx": "cc71663f29268d8755cac1fbb680251216d7d0ead6ef2e82df9401e643955f40",
+    "tests/ResearchComparisonMetrics.test.tsx": "f3eaf776b17f77fcf1d185a5a4d052fb8c0c5031a87161796ca7918a03a64f60",
+    "tests/ResearchEvidenceMetrics.test.tsx": "2d97cf871eccf50a43b023b9e1251905dd88be1ce243260eb1e0671ebf9bd305",
+    "tests/browser/feedback-modal.cjs": "9593a36c7619ccdb263a9556cb37956bcae120595466f10399d45bd47f79300a",
+    "tests/browser/line-profile-shortcut.cjs": "075963c182a046f911bb1c826892ef5244589a5547325acd9180977256be2d8f",
+    "tests/browser/parameter-evidence.cjs": "82688502fff056456a91d4f78a31b2a716716afaaeeb420cef03391a2b43be77",
+    "tests/browser/research-comparison.cjs": "ea9ba4b95ccfe5a0e07355273d5d4c06118b6c7f66dd49cbc45950eead9f92d7",
+    "tests/fixtures/ParameterEvidenceBrowserSurface.tsx": "7429334f4a03a8238e231371201b910e9e3d158c81da6534bd16ff1930605894",
+    "tests/fixtures/parameterEvidence.json": "31aa57b004b4d465bc1a50d60061f732f6dea52fc3f919522d2b806bd9d4f2bb",
+    "tests/test_common_principles_governance.py": "04408990fd9a562d6b15328ff54945e1e823bc38799b77651f3278e10a9eb9b8",
+    "ver.txt": "e9dd8507f4bf0c6f42458e41aea833ad0bd3f6127272335eee9bf4d58541ed67"
+  },
+  "reviewed_at": "2026-11-02T20:11:10+00:00"
+}

@@ -689,3 +689,7 @@ SimulationDetail 갱신에서 함께 교체한다. `not_required`는 기존 경�
 기존 수동 READY는 종전 실행 경로를 유지한다. `prepared` receipt는 TDB·MPI에 결합된다.
 초안 표시, 사용자 값 승인, technical preparation, Job 제출은 서로 다른 상태다.
 준비 dialog·busy·오류·AbortController는 hook의 일시 UI 상태이며 영속 저장하지 않는다.
+
+## 피드백 모달 상태
+
+Workbench와 실험 대시보드는 각각 피드백 모달의 열림 상태를 소유한다. `FeedbackBoardDialog`는 열릴 때만 기존 게시판을 mount하며 닫으면 로컬 목록·상세·편집 상태를 해제한다. `useFeedbackIssueNavigation`의 `local` 모드는 브라우저 방문 기록과 popstate를 사용하지 않는다. 독립 route와 관리자 embed의 기본 `history` 모드는 유지한다. 게시글·댓글·첨부의 서버 상태와 권한은 기존 hook/API adapter가 계속 소유한다.
