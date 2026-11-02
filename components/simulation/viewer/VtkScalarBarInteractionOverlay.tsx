@@ -61,6 +61,7 @@ const EDGES = Object.keys(EDGE_CLASS_NAMES) as VtkColorLegendEdge[];
 const CORNERS = Object.keys(CORNER_CLASS_NAMES) as VtkColorLegendCorner[];
 
 export interface VtkScalarBarInteractionOverlayProps {
+  avoidRightCanvasControls?: boolean;
   fixedHorizontal?: boolean;
   automaticTextColor: string;
   descriptionId: string;
@@ -75,6 +76,7 @@ export interface VtkScalarBarInteractionOverlayProps {
 }
 
 export function VtkScalarBarInteractionOverlay({
+  avoidRightCanvasControls = false,
   fixedHorizontal = false,
   automaticTextColor,
   descriptionId,
@@ -248,6 +250,7 @@ export function VtkScalarBarInteractionOverlay({
           />
         ))}
         <VtkScalarBarSettingsPanel
+          triggerSide={avoidRightCanvasControls && scalarBarCenterX > 0.5 ? 'left' : 'right'}
           automaticColor={automaticTextColor}
           horizontalPlacement={settingsHorizontalPlacement}
           settings={textSettings}

@@ -140,6 +140,7 @@ export function VisualizationContextPanel({
           key={WORKBENCH_DISCLOSURE_KEYS.visualizationTools}
           title={t('simulation2.context.viewerTools')}
           persistenceKey={WORKBENCH_DISCLOSURE_KEYS.visualizationTools}
+          openOnEvent="pfm-open-analysis"
         >
           <VisualizationDownloadAvailabilityProvider enabled={isMobilePresentation}>
           <div className="space-y-6">

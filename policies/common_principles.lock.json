@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "canonical_repository": "PFM-simulation/pfm-llm-worker",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  }
+}

@@ -23,7 +23,7 @@
 ## 피드백 이슈 탐색 (2026-10-12)
 
 연구자/관리자는 Workbench·실험 대시보드의 피드백 action이나 기존 route에서 안내 modal 없이 이슈 화면에
-진입한다. PC의 피드백 action은 독립 팝업 창을 열고, 모바일은 현재 창에서 route로 이동한다. 팝업이 차단되면 현재 창에서 route로 이동한다. PC·모바일 모두 접근 가능한 form과 row의 전체 페이지를 읽어 한 이슈 목록을 연다.
+진입한다. PC·모바일의 피드백 action은 현재 화면 안의 게시판 모달을 연다. 닫으면 기존 작업 화면을 유지한다. PC·모바일 모두 접근 가능한 form과 row의 전체 페이지를 읽어 한 이슈 목록을 연다.
 Open/Closed 버튼은 서버 row의 `status`에 따라 목록을 전환한다. `emergency_error`는 Open에 속하며 모든 일반 글보다 먼저 붉게 표시한다. 새 글에서 긴급 버튼을 선택하면 POST 성공 후 생성된 row의 상태를 PATCH하고, PATCH가 실패하면 같은 글의 상태만 다시 시도한다. 관리자·연구자의 종료·재개 동작은
 `PATCH /feedback-forms/{formId}/rows/{rowId}/status`에 저장하고 목록을 다시 조회한다. 새 이슈 동작에서 공통 `연구 피드백` form이
 없으면 기존 `POST /feedback-forms`로 만든다. 기존 글의 수정·삭제·댓글·첨부에는 원래
@@ -292,6 +292,7 @@ Learn More와 접근 가능한 연구 목록에 같은 결과를 전달한다. P
    UI는 field 목록을 고정하지 않고 API ordered `parameters[]` 전체로 12-category Map을 매번 다시 만든다. 비어 있지 않은 category는 Map 순서로 놓고 초기 선택은 Profile로 유지한다. 각 category 본문에서는 mockup과 canonical inputName 관계에 따라 phase 목록/역할, 결정립/주기, 핵생성 제어/상별 재정의/위치/이종 핵생성, 온도/프로파일/잠열, 격자 크기/간격/MPI/경계 조건, 계면/이방성/확산/출력 설정 등의 소구역을 순서대로 표시한다. 매칭되지 않은 새 API field는 누락하지 않고 기타 설정에 원래 상대 순서로 표시한다. 일반 parameter는 기존 label과 canonical identity를 유지하며 32px 높이와 값 성격별 `76|96|150|220px` 최소 폭을 사용한다. 표시 이름의 glyph 길이가 최소 폭보다 길면 field 전체를 이름 길이에 맞춰 확장하고 label과 괄호로 감싼 canonical identity를 한 줄로 유지한다. 같은 행에 들어갈 공간이 없으면 field 자체를 다음 줄로 보내 좌우 input 시작 높이를 맞추며, 좁은 container에서는 field 하나가 전체 폭을 사용한다. Mockup에서 option이 확인된 profile format/unit, boundary condition, orientation notation, heterogeneous plane, diagonal mode, slowdown mode, phase symmetry, VTK/RAW/PPM data와 unit, performance field는 select로 표시한다. 현재/default literal이 option 밖이면 coercion하지 않고 해당 literal을 option으로 추가하며 single-quote runtime 형식도 유지한다. 같은 parameter name이 반복되는 값은 comma-delimited text로 합치거나 UI에서 직접 파싱하지 않고, API가 제공한 canonical row마다 독립 입력을 표시한다. `+`는 준비된 다음 row를 노출하고 삭제는 뒤 값을 앞으로 이동시켜 마지막 row를 비우며 dictionary에 없는 identity를 만들지 않는다. 실제값 또는 기본값이 명시적 `ON`/`OFF`인 항목은 단일값과 반복값 모두 checkbox로 편집한다. 반복 입력 묶음은 form 전체 행을 사용하되 각 행의 label·input·action은 같은 label 확장 규칙으로 배치하며 AA_Input mapping은 달라지지 않는다.
    `HETERO_NUCL_SPOT_SWITCH`의 effective 값이 `OFF`이거나 `OUTPUT_VTK`, `OUTPUT_RAW`, `OUTPUT_PPM_IMAGE`의 effective 값이 `0`이면 mockup에서 연결된 해당 controller의 종속 field만 숨긴다. 출력 switch는 화면에서 ON/OFF checkbox로 표시하되 저장할 때 확인된 `1|0` runtime literal을 유지한다. Effective 값은 사용자 입력을 우선하고 값이 `null`이면 선택 case 기본값을 사용한다. Controller가 없거나 값이 해당 toggle 계약으로 확정되지 않으면 종속 field를 숨기지 않는다. 숨김은 presentation 파생값일 뿐 canonical parameter와 저장 payload에서 항목이나 기존 값을 제거하지 않으며, 숨김 대상에 backend validation 오류가 있으면 사용자가 수정할 수 있도록 해당 field를 다시 표시한다.
    탭 전환은 편집값을 유지하고 API side effect를 만들지 않으며, 선택 category가 template/API 갱신으로 사라지면 Profile로 전환한다. Backend validation field가 있는 category는 해당 탭에 검토 표시를 제공한다. 가능한 상 계산을 시작한 category에 사용자가 계속 머물러 있으면 완료 후 Phase 탭으로 전환해 결과를 표시하고, 계산 버튼이 focus를 소유했다면 Phase 탭 trigger로 focus를 이어간다. 백엔드에서 항목이 추가·삭제되면 category navigation과 입력 UI가 함께 갱신되며, 새 family는 미분류에서도 누락 없이 표시한다. Phase family의 `NPHAT`는 canonical editor state와 요청에만 유지하고 입력 UI에서는 숨긴다. 개별 `PH*` 입력 중 공백이 아닌 값은 current dictionary가 제공한 ordered Phase 행에만 순서대로 반영하고 그 개수를 `NPHAT`에 자동 반영한다. Dictionary에 없는 `PH*` identity나 `actualInputName`은 동적으로 생성하지 않는다. `MATRIX`와 `PRIMARY`는 Phase 카테고리에 계속 표시한다. Job status는 parameter control의 잠금 조건이 아니므로 `running` Job이 있어도 입력·파일 가져오기·재계산·저장을 허용한다. 파라미터 저장 버튼은 scrollable editor 본문이 아니라 고정 하단 action bar에 배치하며, 저장 validation과 in-flight 사유도 같은 bar에서 연결한다.
+   신규 템플릿 상세의 API 작업대 기본값은 모든 case에서 `NPERIOD`, `M_BASIC`, `M_GRAPHIC`, `M_MEMORY`, `M_PERF`가 `1000`, `CRITDF`와 활성 `CRITDF_PH2`가 `6.5D6`이다. Desktop과 Mobile의 같은 parameter editor는 활성 `NPHAT` 개수만큼 `NPERIOD_PHn`과 `NFOLD_PHn` 행을 표시한다. 새 Phase 행을 늘릴 때 현재 dictionary에 존재하는 새 `NPERIOD_PHn`의 빈 값만 `1000`으로 채우고, 이미 입력된 값은 유지한다. `NFOLD_PHn`은 기존 상의 값을 유지하며 새 상의 값은 빈 상태로 보여 사용자가 선택하게 한다. 비활성 상의 값은 보존하되 화면에서 숨기고 Lab 입력 생성 시 서버의 상 개수 규칙을 따른다.
 8. 편집값은 simulation ID 또는 new-manual key로 현재 탭의 `sessionStorage`에 저장한다.
 9. 저장 시 값 형식, weight fraction, LIQUID matrix 조건, canonical `inputName`과 exact
    runtime `actualInputName`을 포함한 request body를 검증한다.
@@ -402,7 +403,7 @@ Learn More와 접근 가능한 연구 목록에 같은 결과를 전달한다. P
 9. Canonical snapshot의 현재 status와 최근 event는 chat message stream이 아니라 실행 탭 우측 `RunProgressSection`의 진행 disclosure에 표시한다. 각 event의 canonical `createdAt`은 현재 표시 언어와 browser 시간대의 날짜·초 단위 시각으로 message 아래에 함께 표시한다. Job/Simulation이 terminal `failed`면 upstream 실패 로그 상세를 노출하지 않고 요약만 표시한다. Disclosure가 접혀도 monitor와 workflow 상태는 유지한다.
 10. Workbench가 visible focus를 되찾으면 1.5초 중복 방지 구간 안에서 session/Simulation 목록, 현재 session detail/messages와 연결 Job/Result를 HTTP로 한 번 재검증한다. Session page를 유지하고 닫힌 Job log panel을 자동으로 열지 않는다.
 11. Sidebar에서 펼친 비현재 소유 Simulation은 각 `/simulations/{simulationId}/events/ws`를 구독해 전체 Job/parent snapshot을 적용한다. Collapse/unmount는 socket을 닫고 re-expand/visible focus는 fresh HTTP read와 새 subscription generation을 연다.
-12. Toolbar의 `피드백` action은 Job 상태와 관계없이 PC에서 연구자 게시판 독립 팝업을 열고, Mobile 더보기 메뉴의 action은 현재 창에서 게시판 route로 이동한다. 팝업이 차단되면 현재 창에서 route로 이동한다. terminal Job의 자동 피드백 안내는 열지 않는다.
+12. Toolbar의 `피드백` action은 Job 상태와 관계없이 PC·Mobile 모두 연구자 게시판 모달을 연다. Mobile 더보기 메뉴는 실행 버튼으로 포커스를 복원한 다음 모달을 열어 닫기 시 해당 버튼으로 돌아오도록 한다. terminal Job의 자동 피드백 안내는 열지 않는다.
 
 실행 종료의 권위 값은 canonical Job status 또는 Result `summary.jobStatus`다. `Result.status=completed`는
 부분 artifact가 있다는 뜻일 수 있다. Parent Simulation status는 모든 자식 중 `running` 존재 여부와
@@ -882,3 +883,10 @@ Job을 제출한다. 이전 수동 READY 입력과 준비 metadata가 없는 서
 TDB·MPI 변경은 기존 receipt를 재사용하지 않으며 명시적으로 다시 준비한다.
 준비 완료는 입력·실행 자산의 기술적 확인이고 물리적 타당성 보증은 아니다. 실제 실행의
 build/노드 가용성 검사는 실행 시 다시 수행한다.
+
+## 피드백 모달 진입
+
+1. PC·모바일의 Workbench 피드백 action 또는 실험 상세의 연구자 게시판 버튼으로 같은 화면의 `FeedbackBoardDialog`를 연다.
+2. 기존 역할 검사 후 게시판 목록을 조회한다. 모달을 열지 않은 동안 피드백 query는 mount하지 않는다.
+3. 목록·상세와 글·댓글·첨부 기능은 기존 게시판을 사용한다. 목록·상세 이동은 모달 로컬 상태로 처리해 부모 화면 URL과 방문 기록을 유지한다.
+4. 글·댓글 편집기의 저장·취소와 첨부 정리를 마친 뒤 기존 게시판으로 돌아온다. 게시판의 닫기 또는 Escape는 모달을 닫고 현재 작업 화면을 유지한다. 바깥 클릭은 모달을 닫지 않는다.

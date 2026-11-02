@@ -1,5 +1,6 @@
 'use client';
 
+import { useRef } from 'react';
 import {
   MessageSquarePlus,
   MoreHorizontal,
@@ -28,6 +29,7 @@ export function WorkbenchSecondaryActions({
   onOpenFeedback,
 }: WorkbenchSecondaryActionsProps) {
   const { t } = useOptionalLanguage();
+  const openFeedbackAfterMenuRef = useRef(false);
   const menuLabel = [
     t('simulation2.toolbar.refresh'),
     ...(onOpenFeedback ? [t('simulation2.toolbar.feedback')] : []),
@@ -84,6 +86,12 @@ export function WorkbenchSecondaryActions({
           </DropdownMenuTrigger>
           <DropdownMenuContent
             align="end"
+            onCloseAutoFocus={() => {
+              if (!openFeedbackAfterMenuRef.current) return;
+              openFeedbackAfterMenuRef.current = false;
+              // 메뉴 포커스가 실행 버튼으로 돌아온 뒤 모달을 열어 닫기 시 복귀점을 보존한다.
+              requestAnimationFrame(() => onOpenFeedback?.());
+            }}
             className="min-w-48 rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-1.5 shadow-[var(--pfm-shadow-overlay)]"
           >
             <DropdownMenuItem
@@ -96,7 +104,7 @@ export function WorkbenchSecondaryActions({
             {onOpenFeedback && (
               <DropdownMenuItem
                 className="min-h-11 gap-2 rounded-[var(--pfm-radius-control,8px)] text-sm"
-                onSelect={onOpenFeedback}
+                onSelect={() => { openFeedbackAfterMenuRef.current = true; }}
               >
                 <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
                 {t('simulation2.toolbar.feedback')}

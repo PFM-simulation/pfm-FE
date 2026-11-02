@@ -1,5 +1,10 @@
 # pfm-FE 디렉토리와 Route
 
+- `lib/api/parameterEvidence.ts`: 파라미터 근거 DTO/receipt 검증과 인증된 읽기 adapter.
+- `components/simulation/evidence/reviewedReferences.ts`, `useReviewedReferenceSelection.ts`, `ReviewedReferenceControl.tsx`: 명시적 자료 선택과 메시지·세션별 수명.
+- `components/simulation/evidence/useParameterEvidence.ts`, `ParameterEvidencePanel.tsx`, `parameterEvidenceCopy.ts`: PC 패널·모바일 Sheet, 영어/한국어 표현과 인증/세션별 metadata 요청 수명. [동작 계약](parameter-evidence.md).
+- `tests/ParameterEvidence*.test.tsx`, `tests/browser/parameter-evidence.cjs`: 출처/값 보존, HTTP·WS receipt, 선택 해제, PC·모바일 브라우저 검증.
+
 - `components/simulation/viewer/localVtkXml.ts`, `localVtkImport.ts`: XML 격자·배열/참조 검증과 원본 multipart 경로 구성.
 - `components/simulation/workbench/useResultImport.ts`, `lib/api/resultImports.ts`: 명시적 저장·인증 세대·동일 importId 재시도와 API DTO/transport.
 - `tests/LocalVtkXml.test.tsx`, `ResultImport.test.tsx`, `StandaloneVtrContent.test.tsx`: 알려진 XML 수치·원본 경로·인증/재시도·독립 VTR와 업로드 terminal 상태 검증.
@@ -430,7 +435,7 @@ UI Preferences 관련 추가 모듈:
 
 ## 연구자 게시판 모듈
 
-`components/pages/simulation/feedback/`는 `FeedbackBoardPage`, `FeedbackEditor`, `FeedbackAttachments`, `feedbackIssueService`와 기능별 hook을 소유한다. `openFeedbackBoard.ts`는 Workbench·실험 대시보드에서 공유하는 PC 팝업/모바일 route 진입과 팝업 차단 fallback을 소유한다. `FeedbackBoardManager`는 호환 코드로 남지만 통합 화면에는 조립하지 않는다. `feedbackBoardModel.ts`는 column 정렬·제목/내용 view model·file/필수 입력 검증 경계다. `feedbackPostService.ts`는 글쓰기·수정 의도에서 기존 컬럼 API로 제목·내용과 선택적 첨부파일 누락 항목을 준비한다. `lib/api/feedbackForms.ts`는 전체 게시판 목록과 form/row adapter, `lib/api/feedbackDiscussion.ts`는 댓글/첨부 adapter다. 자세한 파일 책임은 [게시판 명세](research-feedback-board.md#소유-경계)를 따른다.
+`components/pages/simulation/feedback/`는 `FeedbackBoardPage`, `FeedbackEditor`, `FeedbackAttachments`, `feedbackIssueService`와 기능별 hook을 소유한다. `FeedbackBoardDialog.tsx`는 Workbench·실험 대시보드에서 공유하는 PC·모바일 피드백 모달을 소유한다. 기존 게시판을 조립하며 로컬 목록·상세 탐색을 사용한다. `FeedbackBoardManager`는 호환 코드로 남지만 통합 화면에는 조립하지 않는다. `feedbackBoardModel.ts`는 column 정렬·제목/내용 view model·file/필수 입력 검증 경계다. `feedbackPostService.ts`는 글쓰기·수정 의도에서 기존 컬럼 API로 제목·내용과 선택적 첨부파일 누락 항목을 준비한다. `lib/api/feedbackForms.ts`는 전체 게시판 목록과 form/row adapter, `lib/api/feedbackDiscussion.ts`는 댓글/첨부 adapter다. 자세한 파일 책임은 [게시판 명세](research-feedback-board.md#소유-경계)를 따른다.
 
 게시글별 댓글은 `FeedbackComments.tsx` / `useFeedbackComments.ts`가 공용 댓글과 분리된 계정·form·row query 및 페이지/편집 상태를 소유한다. 게시글 전환 시 local 상태를 초기화하고 scope가 다른 응답·변경을 거부한다. 자세한 경로와 오류 동작은 [게시글별 댓글](research-feedback-board.md#게시글별-댓글)을 따른다.
 

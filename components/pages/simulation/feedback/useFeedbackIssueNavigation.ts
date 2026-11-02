@@ -4,11 +4,12 @@ import { useEffect, useState } from 'react';
 
 const ISSUE_HISTORY_KEY = '__pfmFeedbackIssueId';
 
-/** Keep the list/detail transition in browser history so Back returns to the list. */
-export function useFeedbackIssueNavigation() {
+/** 독립 페이지는 방문 기록을 쓰고, 모달은 부모 화면 기록을 바꾸지 않는 로컬 탐색을 쓴다. */
+export function useFeedbackIssueNavigation(mode: 'history' | 'local' = 'history') {
   const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null);
 
   useEffect(() => {
+    if (mode === 'local') return;
     const currentId = window.history.state?.[ISSUE_HISTORY_KEY];
     if (typeof currentId === 'string') setSelectedIssueId(currentId);
     const restoreSelection = (event: PopStateEvent) => {
@@ -17,15 +18,15 @@ export function useFeedbackIssueNavigation() {
     };
     window.addEventListener('popstate', restoreSelection);
     return () => window.removeEventListener('popstate', restoreSelection);
-  }, []);
+  }, [mode]);
 
   const openIssue = (id: string) => {
-    window.history.pushState({ ...window.history.state, [ISSUE_HISTORY_KEY]: id }, '', window.location.href);
+    if (mode === 'history') window.history.pushState({ ...window.history.state, [ISSUE_HISTORY_KEY]: id }, '', window.location.href);
     setSelectedIssueId(id);
   };
 
   const closeIssue = () => {
-    if (window.history.state?.[ISSUE_HISTORY_KEY] === selectedIssueId && selectedIssueId) {
+    if (mode === 'history' && window.history.state?.[ISSUE_HISTORY_KEY] === selectedIssueId && selectedIssueId) {
       setSelectedIssueId(null);
       window.history.back();
     } else {

@@ -125,6 +125,53 @@ describe('backend manual parameter defaults', () => {
 });
 
 describe('ParameterPanel validation presentation', () => {
+  it('reveals one nucleation and anisotropy row per active phase while preserving blank symmetry values', () => {
+    const values: Array<[string, string | null]> = [
+      ['NPHAT', '2'], ['PH1', 'LIQUID:L'], ['PH2', 'FCC_A1'], ['PH3', null],
+      ['PH4', null], ['PH5', null],
+      ['NPERIOD_PH1', '1000'], ['NPERIOD_PH2', '1000'], ['NPERIOD_PH3', null],
+      ['NPERIOD_PH4', null], ['NPERIOD_PH5', null],
+      ['NFOLD_PH1', '0'], ['NFOLD_PH2', '4'], ['NFOLD_PH3', null],
+      ['NFOLD_PH4', null], ['NFOLD_PH5', null],
+    ];
+    const draft: EditableSimulationParameters = {
+      alloyType: 'aluminum', inputTemplate: 'test-template', inputTemplateVersion: null,
+      parameterDictionaryVersion: 'test-dictionary',
+      parameters: values.map(([inputName, value]) => ({
+        inputName, value, actualInputName: inputName, parameterLabel: null,
+        parameterName: getManualParameterDisplayName({ inputName, parameterLabel: null }),
+        occurrence: Number(/\d+$/.exec(inputName)?.[0] ?? 1),
+      })),
+    };
+    const panel = (editableParams: EditableSimulationParameters, section: string) => (
+      <ParameterPanel
+        editableParams={editableParams} activeParameterSectionId={section}
+        parameterSectionIdPrefix="phase-defaults" inputTemplates={[]}
+        hasUnsavedChanges compositionValidationError={null} validationErrorDetails={null}
+        isLoading={false} warnings={[]}
+        onInputTemplateChange={vi.fn()} onCreateBlankParameters={vi.fn()}
+        onImportHistoricalParameters={vi.fn()} onImportInputPayloadFile={vi.fn()}
+        onParameterValueChange={vi.fn()} onParameterListValueChange={vi.fn()}
+        onConfirmParameterReview={vi.fn()}
+      />
+    );
+    const { rerender } = render(panel(draft, 'nucleation'));
+    expect(screen.getByLabelText('Nucleation check interval for phase 2')).toBeTruthy();
+    expect(screen.queryByLabelText('Nucleation check interval for phase 3')).toBeNull();
+
+    const expanded = applyManualParameterListValues(draft, 'Phase', [
+      'LIQUID:L', 'FCC_A1', 'BCC_A2', 'AL13FE4', 'ALMNSI_ALPHA',
+    ]);
+    for (const phaseIndex of [3, 4, 5]) {
+      expect(expanded.parameters.find(parameter => parameter.inputName === `NPERIOD_PH${phaseIndex}`)?.value).toBe('1000');
+      expect(expanded.parameters.find(parameter => parameter.inputName === `NFOLD_PH${phaseIndex}`)?.value).toBeNull();
+    }
+    rerender(panel(expanded, 'nucleation'));
+    expect(screen.getByLabelText('Nucleation check interval for phase 5')).toBeTruthy();
+    rerender(panel(expanded, 'anisotropy'));
+    expect(screen.getByLabelText('Anisotropy symmetry order for phase 5')).toBeTruthy();
+  });
+
   it('keeps one grain/cycle input per active phase, including empty values and phase-count changes', () => {
     const values: Array<[string, string | null]> = [
       ['NPHAT', '2'], ['PH1', 'LIQUID:L'], ['PH2', 'FCC_A1'], ['PH3', null],

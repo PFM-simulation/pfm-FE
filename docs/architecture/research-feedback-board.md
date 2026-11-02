@@ -19,7 +19,7 @@ PC·모바일에서 `GET /api/v1/feedback-forms`의 모든 페이지를 수집�
 이슈 목록은 Open/Closed 상태 전환, 제목·본문 요약·작성자·작성일과 새 이슈 action을 제공한다.
 게시판에 접근 가능한 관리자·연구자는 모든 이슈를 종료하거나 다시 열 수 있다. FE는 `PATCH /feedback-forms/{formId}/rows/{rowId}/status`로
 상태를 저장한 뒤 목록을 다시 조회한다. 상태는 브라우저에 영속 저장하지 않는다.
-목록에서 상세를 선택하면 같은 URL의 방문 기록을 추가한다. 브라우저 뒤로가기와 상세의
+독립 게시판 페이지에서 목록의 상세를 선택하면 같은 URL의 방문 기록을 추가한다. 브라우저 뒤로가기와 상세의
 상단 뒤로가기와 `목록으로` 버튼은 목록으로 돌아가고, 앞으로가기는 해당 상세를 복원한다.
 목록의 상단 뒤로가기는 워크스페이스로 이동한다. `이슈 해결` 또는 `이슈 다시 열기`
 버튼은 목록 행과 상세 제목의 오른쪽에 표시하며 모바일에서도 문구를 숨기지 않는다.
@@ -28,7 +28,7 @@ PC·모바일에서 `GET /api/v1/feedback-forms`의 모든 페이지를 수집�
 
 기존 Google Form 형태의 `FeedbackSheetPage`를 제거하고 `/simulation2/feedback-sheet`와 관리자 `feedback-sheets` 탭에 `FeedbackBoardPage`를 조립한다. 기존 URL은 북마크 호환용으로 유지하지만 `jobId` query를 사용하지 않는다. 조회만으로 form이나 필드를 생성하지 않는다.
 
-Desktop과 Mobile은 같은 통합 이슈 목록·상세를 사용한다. Mobile에서는 한 열 목록과 줄바꿈되는 action을 사용한다. 글·댓글 편집은 별도 modal이며 사진은 읽기 화면 안에 표시한다. Workbench와 실험 대시보드의 피드백 action은 PC에서 `/simulation2/feedback-sheet`를 독립 팝업 창으로 열어 현재 화면을 유지한다. Mobile은 기존처럼 현재 창에서 게시판 route로 이동한다. 브라우저가 팝업을 차단하면 현재 창에서 route로 이동한다. Workbench의 안내 modal과 terminal Job 자동 피드백 안내는 제공하지 않는다.
+Desktop과 Mobile은 같은 통합 이슈 목록·상세를 사용한다. Mobile에서는 한 열 목록과 줄바꿈되는 action을 사용한다. 글·댓글 편집은 별도 modal이며 사진은 읽기 화면 안에 표시한다. Workbench와 실험 대시보드의 피드백 action은 PC·Mobile 모두 `FeedbackBoardDialog`를 열어 현재 화면 안에서 게시판을 표시한다. 공통 Dialog의 배경 차단·포커스 관리와 화면 높이에 맞춘 내부 스크롤을 사용한다. 외부 클릭으로 닫히지 않으며 닫기 버튼이나 Escape로 닫는다. 글·댓글 편집 모달의 저장·취소 처리는 기존 기능을 재사용한다. 모달의 목록·상세 탐색은 로컬 상태만 바꾸고 부모 화면 URL·방문 기록을 건드리지 않는다. 닫으면 게시판 UI를 해제하며 다시 열면 목록부터 표시한다. 독립 게시판 URL과 관리자 embed는 기존 동작을 유지한다. Workbench의 안내 modal과 terminal Job 자동 피드백 안내는 제공하지 않는다.
 
 게시글 상세는 Desktop·Mobile 모두 제목을 header에, 내용을 그 아래에 펼친 상태로 표시한다. 나머지 추가 컬럼의 제목은 Mobile 16px, Desktop 18px의 진한 semibold로 표시한다. 추가 컬럼은 처음에 접힌 독립 native disclosure이며 제목 전체를 클릭하거나 keyboard로 접기/펴기 한다. Mobile은 44px 이상 터치 영역과 간결한 여백을 유지한다. 긴 본문은 원문 줄바꿈을 보존하고 긴 단어도 폭 안에서 줄바꿈한다. 접힌 추가 항목과 첨부 component는 mount를 유지해 다시 펼칠 때 파일을 재조회하지 않는다. 접힘 상태는 현재 상세 화면에만 유지하며 목록에서 다시 열면 모두 접힌 초기 상태로 돌아간다.
 
@@ -76,9 +76,12 @@ Frontend 통합 이슈 화면은 `kmu_cmsl|admin`으로 제한한다. 일반 `us
 - `FeedbackComments`, `useFeedbackComments`: 계정·역할·게시판·게시글별 댓글 목록/개수/페이지와 편집 intent. 댓글 scope를 바꾸면 페이지·modal 상태를 초기화하고 응답의 formId/rowId를 검사한다. 늦은 다른 게시글 응답과 공용 댓글을 현재 목록에 표시하지 않는다.
 - `useFeedbackBoardManager`, `useFeedbackEditor`: 구조 편집·게시글/댓글 draft와 저장 검증.
 - `useFeedbackAttachmentDraft`, `useFeedbackAttachment`: 업로드 정리·인증 이미지/다운로드 lifecycle.
+- `FeedbackBoardDialog`: PC·모바일의 모달 진입, 내부 스크롤과 포커스 복귀. 기존 게시판을 로컬 탐색 모드로 조립한다.
 - `FeedbackBoardPage`, `FeedbackBoardManager`, `FeedbackEditor`, `FeedbackAttachments`: 화면과 사용자 interaction.
 
 ## 검증
+
+`tests/FeedbackBoardDialog.test.tsx`는 닫힌 모달의 조회 억제, 열기·닫기와 실행 버튼 포커스 복귀, 모달 상세 탐색의 부모 방문 기록 보존을 검증한다.
 
 `tests/FeedbackBoard.test.tsx`는 역할 진입 차단, 기존 form adapter, 선택적 첨부 컬럼 준비, Job 없는 payload, file 배열·용량·필수 검증, schema/row 충돌과 늦은 업로드 정리를 검증한다. `tests/FeedbackFolders.test.tsx`는 기존 여러 form의 글 통합과 접근 실패 시 캐시 차단을 검증한다. `node tests/browser/feedback-board.cjs`는 실제 컴포넌트/adapter와 로컬 fixture API로 Mobile 320/390, Tablet 768, Desktop 1440/1920의 조성별 기존 글 통합, 공통 form에 새 이슈·첨부 생성, 역할 권한을 검증한다. 실제 원격 계정·파일에는 쓰지 않는다.
 

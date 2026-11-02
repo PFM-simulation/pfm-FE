@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { useId } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { ChevronRight } from 'lucide-react';
 
 import styles from './ContextPanelSection.module.css';
@@ -13,6 +13,7 @@ interface ContextPanelSectionProps {
   children: ReactNode;
   persistenceKey: WorkbenchDisclosureKey;
   defaultOpen?: boolean;
+  openOnEvent?: string;
   unmountOnCollapse?: boolean;
   headingLevel?: 2 | 3;
   titleAccessory?: ReactNode;
@@ -27,6 +28,7 @@ export function ContextPanelSection({
   children,
   persistenceKey,
   defaultOpen = true,
+  openOnEvent,
   unmountOnCollapse = false,
   headingLevel = 3,
   titleAccessory = null,
@@ -42,9 +44,19 @@ export function ContextPanelSection({
   const triggerId = `${generatedId}-trigger`;
   const contentId = `${generatedId}-content`;
   const Heading = headingLevel === 2 ? 'h2' : 'h3';
+  const sectionRef = useRef<HTMLElement | null>(null);
+
+  // 캔버스 진입점에서 요청하면 같은 워크벤치의 접힌 도구 영역도 함께 연다.
+  useEffect(() => {
+    if (!openOnEvent) return;
+    const workbench = sectionRef.current?.closest('[data-pfm-workbench]');
+    const openSection = () => setIsOpen(true);
+    workbench?.addEventListener(openOnEvent, openSection);
+    return () => workbench?.removeEventListener(openOnEvent, openSection);
+  }, [openOnEvent, setIsOpen]);
 
   return (
-    <section className={`${styles.section} ${className}`.trim()}>
+    <section ref={sectionRef} className={`${styles.section} ${className}`.trim()}>
       <div className={styles.header}>
         <Heading className={styles.heading}>
           <button
