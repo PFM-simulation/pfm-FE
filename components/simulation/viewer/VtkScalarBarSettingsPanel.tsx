@@ -101,6 +101,7 @@ function ScalarBarTextSection({
 }
 
 export interface VtkScalarBarSettingsPanelProps {
+  triggerSide?: 'left' | 'right';
   automaticColor: string;
   horizontalPlacement: 'left' | 'right';
   settings: VtkScalarBarTextSettings;
@@ -110,6 +111,7 @@ export interface VtkScalarBarSettingsPanelProps {
 
 /** Keeps scalar-bar text controls beside the movable legend without a modal layer. */
 export function VtkScalarBarSettingsPanel({
+  triggerSide = 'right',
   automaticColor,
   horizontalPlacement,
   settings,
@@ -163,7 +165,7 @@ export function VtkScalarBarSettingsPanel({
         aria-expanded={isOpen}
         aria-haspopup="dialog"
         data-vtk-scalar-bar-settings-trigger="true"
-        className="pointer-events-auto absolute left-full top-1/2 z-40 ml-1 -translate-y-1/2 rounded-full border border-white/25 bg-slate-950/75 text-white shadow-md backdrop-blur hover:bg-slate-900 hover:text-white"
+        className={`pointer-events-auto absolute top-1/2 z-40 -translate-y-1/2 rounded-full border border-white/25 bg-slate-950/75 text-white shadow-md backdrop-blur hover:bg-slate-900 hover:text-white ${triggerSide === 'left' ? 'right-full mr-1' : 'left-full ml-1'}`}
         onClick={() => setIsOpen(open => !open)}
       >
         <Settings2 className="h-4 w-4" aria-hidden="true" />

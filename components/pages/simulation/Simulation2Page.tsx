@@ -4,6 +4,9 @@ import { ExecutionPreparationDialog } from './simulation2/ExecutionPreparationDi
 import { useExecutionPreparation } from './simulation2/useExecutionPreparation';
 import { executionPreparationIdForRun, requiresExecutionPreparation, resolveExecutionTdbFile } from './simulation2/executionPreparation';
 
+import { ParameterEvidenceContext, useParameterEvidence } from '@/components/simulation/evidence/useParameterEvidence';
+import { ParameterEvidenceDesktopHost, ParameterEvidenceMobileHost } from '@/components/simulation/evidence/ParameterEvidencePanel';
+import { ReviewedReferenceContext, useReviewedReferenceSelection } from '@/components/simulation/evidence/useReviewedReferenceSelection';
 import { AnalysisEvidenceContext } from '@/components/simulation/evidence/AnalysisEvidenceContext';
 import { useAnalysisEvidence } from '@/components/simulation/evidence/useAnalysisEvidence';
 import { AnalysisEvidenceDesktopHost, AnalysisEvidenceMobileHost } from '@/components/simulation/evidence/AnalysisEvidencePanel';
@@ -29,7 +32,7 @@ import {
   type JobResultSyncFeedback,
 } from '@/components/simulation/results/JobResultListCard';
 import { WorkbenchSecondaryActions } from '@/components/simulation/workbench/WorkbenchSecondaryActions';
-import { openFeedbackBoard } from '@/components/pages/simulation/feedback/openFeedbackBoard';
+import { FeedbackBoardDialog } from '@/components/pages/simulation/feedback/FeedbackBoardDialog';
 import {
   WorkbenchHelpMenu,
   type WorkbenchTutorialDisplayState,
@@ -481,6 +484,7 @@ export function Simulation2Page({
   const router = useRouter();
   const { toast } = useToast();
   const { language, t } = useOptionalLanguage();
+  const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
   const [visualizationPreparationState, setVisualizationPreparationState] =
     useState<VisualizationPreparationState>(INITIAL_VISUALIZATION_PREPARATION_STATE);
   const resetVisualizationPreparationState = useCallback(() => {
@@ -1331,8 +1335,8 @@ export function Simulation2Page({
   }, [canViewNodeMonitoring, workbenchTab]);
 
   const openFeedbackSheet = useCallback(() => {
-    openFeedbackBoard(path => router.push(path));
-  }, [router]);
+    setIsFeedbackOpen(true);
+  }, []);
 
   const setInput = useCallback((value: string) => {
     setChatInputDraft(workflow.chatSessionId, value);
@@ -3894,6 +3898,7 @@ export function Simulation2Page({
     || isRunReviewVerifying
     || isCurrentSessionDeletePending
     || workflow.stage === 'submitting';
+  const reviewedReference = useReviewedReferenceSelection(workflow.chatSessionId, workbenchTab !== 'results');
   const sendMessage = async (messageContent?: string) => {
     const content = messageContent || input.trim();
     if (
@@ -3914,6 +3919,7 @@ export function Simulation2Page({
         description: '원본 필드가 표시된 뒤 질문해 주세요. 이전 캐시나 파생 필드라면 새로고침하거나 원본 필드로 전환해 주세요. 일반 시뮬레이션 질문은 채팅 탭에서 계속할 수 있습니다.' });
       return;
     }
+    const referenceSelection = reviewedReference.selection;
     const chatSendLockToken = Symbol('chat-send');
     chatSendLockTokenRef.current = chatSendLockToken;
     const operationGeneration = sessionOperationGenerationRef.current;
@@ -3968,6 +3974,7 @@ export function Simulation2Page({
       content,
       timestamp: outgoingMessageCreatedAt,
       deliveryStatus: 'sending',
+      ...(referenceSelection ? { referenceSelection } : {}),
     }]);
     setInput('');
     setIsChatMessagePending(true);
@@ -4025,7 +4032,10 @@ export function Simulation2Page({
       }
 
       hasAttemptedMessageSubmission = true;
-      const msgData = await sendChatSessionMessage(sessionId, { content, resultContext });
+      const msgData = await sendChatSessionMessage(sessionId, { content, resultContext,
+        ...(referenceSelection ? { referenceSelection } : {}),
+      });
+      reviewedReference.accepted(referenceSelection);
       hasMessageReachedBackend = true;
       if (isActivePendingChatMessage(msgData.userMessage)) {
         updateChatMessageOperationPhase(sessionId, clientMessageId, 'pending');
@@ -4353,6 +4363,7 @@ export function Simulation2Page({
             }
       ));
     } finally {
+      if (hasMessageReachedBackend || didRecoverMessageFromHistory) reviewedReference.accepted(referenceSelection);
       releaseSessionMutationLock();
       if (chatSendLockTokenRef.current === chatSendLockToken) {
         chatSendLockTokenRef.current = null;
@@ -4370,7 +4381,9 @@ export function Simulation2Page({
     }
   };
 
+  const selectReviewedReference = reviewedReference.select;
   const restoreFailedMessageDraft = useCallback((message: ChatMessage) => {
+    selectReviewedReference(message.referenceSelection ?? null);
     setInput(message.content);
     setChatInputDraft(workflow.chatSessionId, message.content);
     clearChatMessageOperationForSession(workflow.chatSessionId, message.clientId);
@@ -4381,6 +4394,7 @@ export function Simulation2Page({
     setChatInputDraft,
     setInput,
     workflow.chatSessionId,
+    selectReviewedReference,
   ]);
 
   // ---------- Update simulation parameters ----------
@@ -7059,13 +7073,22 @@ export function Simulation2Page({
       source.fieldName, { initialOutputTimestep: source.outputTimestep, isCurrent });
   }, [openResultVisualization, dismissSavedViewerRestoration]);
   const revealEvidence = useCallback(() => { setIsFloatingChatOpen(false); setWorkbenchTab('chat'); }, []);
-  const analysisEvidence = useAnalysisEvidence(workflow.chatSessionId, openEvidenceFrame, revealEvidence);
+  const parameterEvidence = useParameterEvidence(workflow.chatSessionId, revealEvidence);
+  const { close: closeParameterEvidence, open: openParameterEvidenceRecord } = parameterEvidence;
+  const revealAnalysisEvidence = useCallback(() => { closeParameterEvidence(); revealEvidence(); }, [closeParameterEvidence, revealEvidence]);
+  const analysisEvidence = useAnalysisEvidence(workflow.chatSessionId, openEvidenceFrame, revealAnalysisEvidence);
+  const closeAnalysisEvidence = analysisEvidence.close;
+  const openParameterEvidence = useCallback((messageId: string) => { openParameterEvidenceRecord(messageId); closeAnalysisEvidence(); }, [closeAnalysisEvidence, openParameterEvidenceRecord]);
 
   // ---------- Render ----------
   return (
     <ViewerWorkspaceContext.Provider value={savedViewer.controller}>
     <AnalysisEvidenceContext.Provider value={analysisEvidence}>
+    <ReviewedReferenceContext.Provider value={reviewedReference}>
+    <ParameterEvidenceContext.Provider value={{ ...parameterEvidence, open: openParameterEvidence }}>
+    <ParameterEvidenceMobileHost mobile={isMobilePresentation} />
     <AnalysisEvidenceMobileHost mobile={isMobilePresentation} />
+    {userId && userRole && canUseFeedback && <FeedbackBoardDialog user={{ userId, role: userRole }} open={isFeedbackOpen} onOpenChange={setIsFeedbackOpen} />}
     <CreateChatSessionDialog
       open={isCreateSessionDialogOpen}
       creating={isCreatingChatSession}
@@ -7320,6 +7343,7 @@ export function Simulation2Page({
           </ChatWorkbenchView>
         )}
         parameterView={(
+          <ParameterEvidenceDesktopHost mobile={isMobilePresentation}>
           <AnalysisEvidenceDesktopHost mobile={isMobilePresentation}>
           <ParametersWorkbenchView
             parameterNavigation={({ collapsed, onCollapsedChange }) => (
@@ -7354,6 +7378,7 @@ export function Simulation2Page({
             onShowChat={() => setWorkbenchTab('chat')}
           />
           </AnalysisEvidenceDesktopHost>
+          </ParameterEvidenceDesktopHost>
         )}
         visualizationView={(
           <VisualizationWorkbenchView
@@ -7514,6 +7539,8 @@ export function Simulation2Page({
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+    </ParameterEvidenceContext.Provider>
+    </ReviewedReferenceContext.Provider>
     </AnalysisEvidenceContext.Provider>
     </ViewerWorkspaceContext.Provider>
   );

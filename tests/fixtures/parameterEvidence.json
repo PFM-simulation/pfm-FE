@@ -1,0 +1,971 @@
+{
+  "messageId": "message",
+  "status": "current",
+  "message": "Saved input binding checked.",
+  "evidenceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "recordedAt": "2026-10-26T12:00:00Z",
+  "applicationStatus": "saved",
+  "evidence": {
+    "schemaVersion": 1,
+    "selection": {
+      "referenceId": "alfe-1p6-reference-v1",
+      "inputSha256": "fffe80d5a1daed451abde61bc61a05989db0ebdb501f402025931d30f1cdbca9",
+      "paperDoi": "10.11279/jfes.91.730",
+      "schemaVersion": 1
+    },
+    "sources": [
+      {
+        "id": "paper:jfes-91-730",
+        "kind": "reviewed_paper",
+        "label": "Effect of Solidification Structure on Mechanical Properties of Al-Fe Alloy Wires Produced by OCC Process",
+        "doi": "10.11279/jfes.91.730",
+        "url": "https://www.jstage.jst.go.jp/article/jfes/91/10/91_730/_article/-char/en",
+        "page": 731,
+        "pdfSha256": "6bb719d154e5459cf6432380623f3ad3b4cb53fd2d6e26e8340c2cee329c7709"
+      },
+      {
+        "id": "reference:alfe-1p6-reference-v1",
+        "kind": "reference_input",
+        "label": "Saved Al\u20131.6 wt%Fe reference setup",
+        "inputSha256": "fffe80d5a1daed451abde61bc61a05989db0ebdb501f402025931d30f1cdbca9"
+      }
+    ],
+    "parameters": [
+      {
+        "inputName": "NABT",
+        "value": "2",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "AB1",
+        "value": "Al",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "AB2",
+        "value": "Fe",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "WF2",
+        "value": "0.016",
+        "sourceIds": [
+          "paper:jfes-91-730"
+        ],
+        "unit": "1",
+        "mappingNote": "Fe 1.6 mass% / 100 = 0.016 mass fraction."
+      },
+      {
+        "inputName": "NPHAT",
+        "value": "3",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "PH1",
+        "value": "LIQUID:L",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "PH2",
+        "value": "AL13FE4",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "MATRIX",
+        "value": "PH1",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "NG1",
+        "value": "1",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "CYCLE1",
+        "value": "1",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "NG2",
+        "value": "999",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "CYCLE2",
+        "value": "999",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "IRAD",
+        "value": "1",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "IWALL",
+        "value": "-1",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "JWALL",
+        "value": "-1",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "KWALL",
+        "value": "-1",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "NUCL_BAN_RADIUS",
+        "value": "5",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "NUCL_BAN_RADIUS_PH2",
+        "value": "5",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "NUCL_BAN_RADIUS_PH3",
+        "value": "5",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "TUNDER",
+        "value": "0.0D0",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "COOLRATE",
+        "value": "-10.0",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": "K/s",
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "TEMGRADX",
+        "value": "10000.0",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": "K/m",
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "TEMGRADY",
+        "value": "0.0",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": "K/m",
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "TEMGRADZ",
+        "value": "0.0",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": "K/m",
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "LATENT_HEAT_SWITCH",
+        "value": "OFF",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "LATENT_HEAT_MODE",
+        "value": "_ALLSOLID",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "LATENT_HEAR_FACTOR",
+        "value": "1.0",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "IMORI",
+        "value": "1000",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "JMORI",
+        "value": "1",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "KMORI",
+        "value": "500",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "NPX",
+        "value": "1",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "NPY",
+        "value": "1",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "NPZ",
+        "value": "50",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "DXL",
+        "value": "0.5D-6",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": "m",
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "BCTYPE",
+        "value": "ADIABATIC_X",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "WIDTHINT",
+        "value": "3.D0",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "CNOISE1",
+        "value": "0.0025D0",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "TIFACTOR",
+        "value": "0.9D0",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "NPERIOD",
+        "value": "5000",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "NPERIOD_PH2",
+        "value": "100",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "CRITDF",
+        "value": "3.0D6",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "CRITDF_PH2",
+        "value": "3.0D6",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "ITMIN",
+        "value": "400",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": "K",
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "ITMAX",
+        "value": "1500",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": "K",
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "NSPA",
+        "value": "1",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "LSTAR",
+        "value": "1",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "IDIAG",
+        "value": "0",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "ROT_NOTATION",
+        "value": "XYZ",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "NFOLD",
+        "value": "0",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "NFOLD_PH1",
+        "value": "0",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "NFOLD_PH2",
+        "value": "0",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "EPS4",
+        "value": "0.015D0",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "EPS2",
+        "value": "0.48",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "EPS111",
+        "value": "0.5",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "CUSP111",
+        "value": "0.5",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "EPS100",
+        "value": "0.5",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "CUSP100",
+        "value": "2",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "SIGMASL",
+        "value": "0.17D0",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "SIGMASS",
+        "value": "0.20D0",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "BMMMU4",
+        "value": "1.D20",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "BMMMU6",
+        "value": "1.D20",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "BMMMU2",
+        "value": "1.D20",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "BMMMU111",
+        "value": "1.D20",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "BMMMU100",
+        "value": "1.D20",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "GBMOB",
+        "value": "1.D-10",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "EPS6",
+        "value": "0.02D0",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "PPG",
+        "value": "-6.D0",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "QQG",
+        "value": "+8.D0",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "EEEPK",
+        "value": "0.2D0",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "PPK",
+        "value": "-6.D0",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "QQK",
+        "value": "+8.D0",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "VM_ZN",
+        "value": "9.54D-6",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "VM_AL",
+        "value": "10.0D-6",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "M_BASIC",
+        "value": "5000",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "M_MEMORY",
+        "value": "5000",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "M_GRAPHIC",
+        "value": "5000",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "OUTPUT_GA",
+        "value": "0",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "OUTPUT_RAW",
+        "value": "0",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "OUTPUT_VTK",
+        "value": "1",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "VTK_DATA_LIST",
+        "value": "ALL_I",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "VTK_LENGTH_UNIT",
+        "value": "'um'",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "VTK_TIME_UNIT",
+        "value": "'s'",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "VTK_FLOAT_FORMAT",
+        "value": "'(f12.6)'",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "OUTPUT_VTK_DBG",
+        "value": "0",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "OUTPUT_PPM_IMAGE",
+        "value": "0",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "PERF_MONITOR",
+        "value": "0",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "M_PERF",
+        "value": "5000",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "PERF_DISPLAY_MODE",
+        "value": "ALL",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "DIFFUSION_SLOWDOWN_SWITCH",
+        "value": "ON",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "DIFFUSION_SLOWDOWN_TRIGGER_PHASE",
+        "value": "LIQUID",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "DIFFUSION_SLOWDOWN_TRIGGER_MODE",
+        "value": "BELOW",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "DIFFUSION_SLOWDOWN_TRIGGER_PFRACTION",
+        "value": "0.2",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "DIFFUSION_SLOWDOWN_FACTOR",
+        "value": "0.1",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "HETERO_NUCL_SPOT_SWITCH",
+        "value": "OFF",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "HETERO_NUCL_PLANE",
+        "value": "XN",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "HETERO_NUCL_SPACING",
+        "value": "40.0d-6",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "HETERO_NUCL_POSITION_SHIFT",
+        "value": "125",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "HETERO_NUCL_RADIUS",
+        "value": "5.0d-6",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "HETERO_NUCL_CRITDF_FACTOR",
+        "value": "0.99",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "CRITDF_PH3",
+        "value": "3.0D6",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "CYCLE3",
+        "value": "1",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "NG3",
+        "value": "1",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      },
+      {
+        "inputName": "PH3",
+        "value": "FCC_A1",
+        "sourceIds": [
+          "reference:alfe-1p6-reference-v1"
+        ],
+        "unit": null,
+        "mappingNote": "Preserved saved reference input."
+      }
+    ],
+    "limitations": [
+      "Composition is normalized from the reviewed paper. Other values preserve the previously saved reference input.",
+      "The paper comparison-mold cooling rate of 221.4 degC/s is not used. The saved reference uses -10 K/s.",
+      "This draft matches saved parameter values. Historical solver, TDB pairing and execution compatibility require separate verification.",
+      "No new simulation was submitted, and no completed or experimentally validated reproduction is claimed.",
+      "ALL_I output and 50 MPI partitions do not satisfy the current single-MPI phase-fraction analysis profile."
+    ],
+    "parameterSnapshotSha256": "a5fb53655a64c6fdb203d46c079ddc291bb76a9c4735b3c3ba894537d9056499"
+  }
+}

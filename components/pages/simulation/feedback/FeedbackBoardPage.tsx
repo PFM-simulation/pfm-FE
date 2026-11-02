@@ -57,16 +57,16 @@ function PostBody({ form, row }: { form: FeedbackForm; row: FeedbackFormRow }) {
 }
 
 /** Research-only entry gate also covers direct routes and embedded admin surfaces. */
-export function FeedbackBoardPage({ user, embedded = false }: { user: FeedbackBoardUser; embedded?: boolean }) {
+export function FeedbackBoardPage({ user, embedded = false, navigationMode = 'history' }: { user: FeedbackBoardUser; embedded?: boolean; navigationMode?: 'history' | 'local' }) {
   if (!canUseFeedbackFeature(user.role)) return <div className="p-6" role="alert"><h1 className="text-lg font-semibold">연구자 전용 게시판</h1><p className="mt-2 text-sm">CMSL 연구자 또는 관리자 권한이 필요합니다.</p><Link href="/simulation2" className="mt-4 inline-block text-blue-700 underline">워크스페이스로 돌아가기</Link></div>;
-  return <FeedbackBoardContent key={`${user.userId}:${user.role}`} user={user} embedded={embedded} />;
+  return <FeedbackBoardContent key={`${user.userId}:${user.role}`} user={user} embedded={embedded} navigationMode={navigationMode} />;
 }
 
-function FeedbackBoardContent({ user, embedded }: { user: FeedbackBoardUser; embedded: boolean }) {
+function FeedbackBoardContent({ user, embedded, navigationMode }: { user: FeedbackBoardUser; embedded: boolean; navigationMode: 'history' | 'local' }) {
   const [issueTab, setIssueTab] = useState<'open' | 'closed'>('open');
   const model = useFeedbackBoard(user, issueTab);
   const [editor, setEditor] = useState<{ form: FeedbackForm; target: FeedbackEditorTarget } | null>(null);
-  const { selectedIssueId, openIssue, closeIssue } = useFeedbackIssueNavigation();
+  const { selectedIssueId, openIssue, closeIssue } = useFeedbackIssueNavigation(navigationMode);
   const visibleIssue = model.issues.data?.find(issue => issue.row.rowId === selectedIssueId) ?? null;
   const form = visibleIssue?.form ?? null;
   const visibleRow = visibleIssue?.row ?? null;

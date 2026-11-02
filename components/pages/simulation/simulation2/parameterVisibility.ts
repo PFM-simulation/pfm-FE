@@ -34,9 +34,9 @@ export function getActiveParameterPhaseCount(
   )).length;
 }
 
-/** Grain and nucleation-cycle rows use NPHAT rather than manual add/remove. */
+/** Phase-indexed rows use NPHAT rather than manual add/remove. */
 export function isPhaseCountControlledParameter(inputName: string): boolean {
-  return /^(?:NG|CYCLE)[1-9]\d*$/.test(inputName);
+  return /^(?:(?:NG|CYCLE)[1-9]\d*|(?:NPERIOD|NFOLD)_PH[1-9]\d*)$/.test(inputName);
 }
 
 const CONDITIONAL_PARAMETER_GROUPS = [
