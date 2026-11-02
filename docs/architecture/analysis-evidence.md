@@ -38,3 +38,11 @@ API가 반환하는 `MPI_BINDING_UNSUPPORTED`는 저장된 MPI 수와 입력 분
 검증된 연구 지표와 선택한 원본의 전체 영역 field/point-scalar(성분 scalar 또는 0)/content version/SHA가 정확히 연결된 경우 하단을 `일반 원본 배열 통계`로 구분한다. 상단은 검토된 솔버 정의·전체 상 배열의 별도 검증이며 하단의 일반 metadata, 단위와 다른 과학적 해석을 승격하지 않는다. unrelated field, unavailable, legacy 또는 원본 불일치는 기존 일반 해석 안내를 유지한다. 상별 격자 평균은 유효숫자 6자리로 표시하며 `축약 전 연구 지표 수치`에서 서버 원본 값과 임계값·분율 합을 그대로 확인한다. 0과 작은 비영 값은 구분하고 응답 객체를 수정하지 않는다.
 
 근거 프레임 안내는 떠 있는 전체 화면 버튼이 있는 Workbench에서만 우측 버튼 영역을 확보한다. `WorkbenchView.module.css`가 실제 fullscreen action 존재와 `data-evidence-frame-notice`를 연결하므로 안내 높이·줄바꿈과 무관하게 닫기 버튼을 누를 수 있다. 전체 화면 action이 없는 모바일·UI 숨김·독립 뷰어의 안내 폭과 버튼 정책은 유지한다. `tests/browser/evidence-notice-layout.cjs`가 production Workbench/notice/toolbar/CSS로 PC·좁은 패널·터치 태블릿·모바일·가로 모바일의 버튼 사각형, elementFromPoint, 일반 click, 툴바 및 UI 숨김을 검증한다.
+# Unavailable research metrics (2026-11-02)
+
+An unavailable metric shows its reason and retains generic raw field statistics.
+It does not display success-only statements about verified MPI coverage or
+threshold-based phase detection. Legacy unavailable payloads retain those
+limitation codes for compatibility, but they are not evidence that a calculation
+or phase binding succeeded. The shared component applies this distinction to
+chat evidence and simulation comparison on PC and mobile.
