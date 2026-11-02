@@ -119,6 +119,7 @@ function evidence(scenario) {
           const section = dialog.getByRole('region', { name: 'A 연구 지표' });
           assert.equal(await section.getByRole('table').count(), 0);
           assert.match(await section.innerText(), /출력 생성 근거/);
+          assert.doesNotMatch(await section.innerText(), /검증 범위는|관측 여부는 이 출력의 임계값 기준/);
         } else await dialog.getByText(/이 기록에는 연구 지표가 연결되어 있지 않습니다/).waitFor();
         assert.equal(writes.length, 0, 'restoration must not recalculate or submit a Job');
         await settle(page);
@@ -158,7 +159,10 @@ function evidence(scenario) {
             assert.match(await section.locator('pre').innerText(), /"value": 0.75/);
             await section.getByText('축약 전 연구 지표 수치', { exact: true }).click();
           }
-          else assert.equal(await section.getByRole('table').count(), 0);
+          else {
+            assert.equal(await section.getByRole('table').count(), 0);
+            assert.doesNotMatch(await section.innerText(), /검증 범위는|관측 여부는 이 출력의 임계값 기준/);
+          }
         }
         await settle(page);
         await page.screenshot({ path: join(artifacts, `${width}-${scenario}-evidence.png`) });

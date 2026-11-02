@@ -45,6 +45,9 @@ export type DirectVisualizationStatus = 'active';
 
 export interface ChatMessage {
   analysisEvidence?: import('@/lib/api/analysisEvidence').AnalysisEvidenceReceipt;
+  parameterEvidence?: import('@/lib/api/parameterEvidence').ParameterEvidenceReceipt;
+  /** Local failed-send context; never inferred from saved assistant prose. */
+  referenceSelection?: import('@/lib/api/parameterEvidence').ReferenceSelection;
   id?: string;
   clientId?: string;
   role: 'user' | 'assistant' | 'system';

@@ -28,7 +28,7 @@ export function ResearchMetricsDetails({ metrics, label }: { metrics: ResearchMe
       </details>
       <div className="rounded bg-muted/50 p-3 text-xs"><strong>분율 합 검증</strong><p className="mt-1 break-words">위치별 합: 최소 {metricNumber(metrics.closure.minimum)} · 최대 {metricNumber(metrics.closure.maximum)}<br />최대 절대 오차 {metricNumber(metrics.closure.max_abs_error)} · 허용 오차 {metricNumber(metrics.closure.tolerance)}</p></div>
     </>}
-    <ul className="space-y-1 text-xs text-muted-foreground">{metrics.limitations.map(reason => <li key={reason}>{researchMetricLimitations[reason] ?? reason}</li>)}</ul>
+    {available && <ul className="space-y-1 text-xs text-muted-foreground">{metrics.limitations.map(reason => <li key={reason}>{researchMetricLimitations[reason] ?? reason}</li>)}</ul>}
     {available && metrics.source && <details className="border-t pt-2 text-xs"><summary className="cursor-pointer">연구 지표 출처·계산 원본</summary>
       <dl className="mt-2 space-y-1 break-all"><dt>Result / Job</dt><dd>{metrics.target.result_id} / {metrics.target.job_id}</dd><dt>격자 식별 SHA-256</dt><dd>{metrics.geometry_fingerprint}</dd><dt>검토된 출력 정의</dt><dd>{metrics.source.profile_id}</dd><dt>실행 자료 버전</dt><dd>{metrics.source.runtime_release_id}</dd><dt>솔버 소스 버전</dt><dd>{metrics.source.source_revision}</dd><dt>실제 입력 SHA-256</dt><dd>{metrics.source.input_sha256}</dd><dt>TDB SHA-256</dt><dd>{metrics.source.tdb_sha256}</dd></dl>
       <h5 className="mt-3 font-medium">변수 정의 근거</h5><ul className="space-y-2 break-all">{Object.entries(metrics.source.source_hashes).map(([name, hash]) => <li key={name}>{name}<br />{hash}</li>)}</ul>

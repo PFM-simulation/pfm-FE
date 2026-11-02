@@ -1,5 +1,10 @@
 # pfm-FE 디렉토리와 Route
 
+- `lib/api/parameterEvidence.ts`: 파라미터 근거 DTO/receipt 검증과 인증된 읽기 adapter.
+- `components/simulation/evidence/reviewedReferences.ts`, `useReviewedReferenceSelection.ts`, `ReviewedReferenceControl.tsx`: 명시적 자료 선택과 메시지·세션별 수명.
+- `components/simulation/evidence/useParameterEvidence.ts`, `ParameterEvidencePanel.tsx`, `parameterEvidenceCopy.ts`: PC 패널·모바일 Sheet, 영어/한국어 표현과 인증/세션별 metadata 요청 수명. [동작 계약](parameter-evidence.md).
+- `tests/ParameterEvidence*.test.tsx`, `tests/browser/parameter-evidence.cjs`: 출처/값 보존, HTTP·WS receipt, 선택 해제, PC·모바일 브라우저 검증.
+
 - `components/simulation/viewer/localVtkXml.ts`, `localVtkImport.ts`: XML 격자·배열/참조 검증과 원본 multipart 경로 구성.
 - `components/simulation/workbench/useResultImport.ts`, `lib/api/resultImports.ts`: 명시적 저장·인증 세대·동일 importId 재시도와 API DTO/transport.
 - `tests/LocalVtkXml.test.tsx`, `ResultImport.test.tsx`, `StandaloneVtrContent.test.tsx`: 알려진 XML 수치·원본 경로·인증/재시도·독립 VTR와 업로드 terminal 상태 검증.

@@ -17,6 +17,17 @@ function source(metrics: unknown = fixture.available): AnalysisEvidenceSource {
     researchMetrics: metrics as ResearchMetrics };
 }
 
+it('does not describe MPI or phase detection as verified when phase binding is unavailable', () => {
+  const metrics = { ...structuredClone(fixture.unavailable), reasons: ['PHASE_BINDING_UNAVAILABLE'] };
+  render(<AnalysisEvidenceDetails source={source(metrics)} tab="source" historical={false} />);
+  const section = screen.getByRole('region', { name: '선택 출력 연구 지표' });
+  expect(within(section).getByText('상 이름과 출력 배열의 대응 확인이 필요합니다.')).toBeTruthy();
+  expect(within(section).queryByText(/검증 범위는/)).toBeNull();
+  expect(within(section).queryByText(/관측 여부는 이 출력의 임계값 기준/)).toBeNull();
+  expect(within(section).queryByRole('table')).toBeNull();
+  expect(screen.getByText('0.75')).toBeTruthy();
+});
+
 it('renders the same lattice basis, phase zero and immutable input/TDB sources inside chat evidence', () => {
   render(<AnalysisEvidenceDetails source={source()} tab="source" historical={false} />);
   const section = screen.getByRole('region', { name: '선택 출력 연구 지표' });
