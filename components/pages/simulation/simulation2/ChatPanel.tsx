@@ -1,5 +1,8 @@
 'use client';
 
+import { ParameterEvidenceEntry } from '@/components/simulation/evidence/ParameterEvidencePanel';
+import { ReviewedReferenceControl } from '@/components/simulation/evidence/ReviewedReferenceControl';
+
 import { AnalysisEvidenceEntry, AnalysisEvidenceReferences } from '@/components/simulation/evidence/AnalysisEvidenceEntry';
 
 import React, { useEffect, useId, useRef, useState, type FormEvent } from 'react';
@@ -557,6 +560,7 @@ function ChatMessages({
                   {message.id && message.analysisEvidence?.status === 'recorded' && <AnalysisEvidenceReferences messageId={message.id} />}
                   {messageText && <MarkdownMessage content={messageText} className="max-md:text-[0.8125rem] [overflow-wrap:anywhere]" />}
                   {message.id && message.analysisEvidence && <AnalysisEvidenceEntry messageId={message.id} receipt={message.analysisEvidence} />}
+                  {message.id && message.parameterEvidence && <ParameterEvidenceEntry messageId={message.id} receipt={message.parameterEvidence} />}
                   {sessionId && message.images?.map(image => (
                     <ChatOriginalImage key={`${sessionId}:${image.assetId}`} sessionId={sessionId} image={image} />
                   ))}
@@ -817,6 +821,7 @@ export function ChatPanel({
                 {sendBlockedReason}
               </p>
             )}
+            <ReviewedReferenceControl disabled={isMessagePending || isSendBlocked} />
             <ChatInput
               isActive={isActive}
               input={input}

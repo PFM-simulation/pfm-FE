@@ -14,7 +14,7 @@ const sourceLabels: Record<ParameterDiagnosticSource, { ko: string; en: string }
   AI: { ko: 'AI 제안', en: 'AI suggestion' },
   REFERENCE: { ko: '참고값', en: 'Reference value' },
   THERMODYNAMIC: { ko: '열역학 자료', en: 'Thermodynamic data' },
-  UNKNOWN: { ko: '출처 정보 없음', en: 'Source not provided' },
+  UNKNOWN: { ko: '근거를 확인하세요', en: 'Review the source' },
 };
 
 /** Presentation only: all classification and counts come from the feature model. */

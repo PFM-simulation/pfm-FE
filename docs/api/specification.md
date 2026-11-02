@@ -1411,3 +1411,26 @@ ResearchMetrics는 snake_case를 유지하며 `schema_version:pfm.research_metri
 FE는 optional 형식과 source identity를 검증하고, 잘못된 연구 지표만 제외해 기존 원본 통계를 보존한다. 공개 server 결과를 받아 표시하며 클라이언트 입력으로 producer authority를 만들지 않는다. 이전 서버의 지표 누락/null도 지원한다. 독립 실행 delta와 temporal_pair 경과시간은 서버 값을 그대로 표시하고 별도 계산하지 않는다.
 
 기존 raw comparison report의 optional `histogram:{edges:number[],counts:number[],weighting:sample_count,rightmost_inclusive:boolean,requested_bins:number}`, `categories:{id:number,count:number,spatial_measure:number|null,spatial_fraction:number|null}[]`, `coverage.valid_measure/selected_measure`, `geometry.measure_kind`를 표시한다. 채팅 evidence에 새 raw distribution 필드를 요구하지 않는다.
+
+## Parameter generation evidence
+
+`POST /api/v1/chat-sessions/{sessionId}/messages`에 선택적인 `referenceSelection`을 전달한다.
+
+```json
+{"content":"Prepare the input using this paper and the selected reference setup.","referenceSelection":{"schemaVersion":1,"referenceId":"alfe-1p6-reference-v1","inputSha256":"fffe80d5a1daed451abde61bc61a05989db0ebdb501f402025931d30f1cdbca9","paperDoi":"10.11279/jfes.91.730"}}
+```
+
+선택하지 않은 일반 채팅은 기존 body를 유지한다. `resultContext`와 동시 제출하면 서버 422이며 adapter에서도 제출 전에 거부한다. 접수된 메시지의 선택은 이후 메시지로 자동 전달하지 않는다. 완료된 assistant의 HTTP/WS DTO에는 `parameterEvidence: {"status":"recorded"}`가 선택적으로 추가된다. 본문 문자열로 receipt를 추정하지 않는다.
+
+`GET /api/v1/chat-sessions/{sessionId}/messages/{messageId}/parameter-evidence`는 현재 사용자에게 해당 세션의 접근 권한이 있어야 한다. query/body 없이 bearer 인증, `cache: no-store`, 60초 timeout과 AbortSignal을 기존 API client에 전달한다.
+
+응답 필드는 `messageId`, `status: current|stale|unavailable|legacy`, `message`, nullable `evidenceId`, `recordedAt`, `applicationStatus: draft|saved|null`, `evidence`이다. `current/stale`의 evidence는 다음 구조이며 `unavailable/legacy`는 null이다.
+
+- `schemaVersion: 1`, `selection: referenceSelection`, `parameterSnapshotSha256`.
+- `sources`: 1–32개. 각 항목은 `id`, `kind: reviewed_paper|reference_input|ontology|template|tdb|assumption`, `label`, optional nullable `doi/url/page/pdfSha256/inputSha256`. URL은 자격 증명 없는 HTTP(S)만 허용한다.
+- `parameters`: 1–1024개. 각 항목은 `inputName`, 정확한 입력 리터럴 문자열인 `value`, `sourceIds`, nullable `unit`, `mappingNote`. 중복 inputName이나 존재하지 않는 source ID는 DTO 오류이다.
+- `limitations`: 최대 30개 문자열.
+
+`current`는 저장 입력 상태의 일치를 뜻하며 과학적 유효성이나 실행 호환성을 보증하지 않는다. `stale`은 작성 당시 기록이고 `unavailable`은 연결/접근 검증 실패로 내용을 숨긴다. `legacy`는 저장된 근거가 없는 답변이다. `draft/saved`는 입력 초안 저장 여부이며 solver 실행 여부가 아니다. 프런트는 이 상태에 대응하는 영어/한국어 안내와 실제 근거 행 수를 표시한다.
+
+오류: 401 인증 필요, 403 세션 접근 거부, 404 세션/메시지 부재 또는 다른 세션의 메시지(`PARAMETER_EVIDENCE_MESSAGE_NOT_FOUND`). 원본 시뮬레이션 접근 관계가 유효하지 않으면 200 `unavailable`로 내용을 숨길 수 있다. DTO 오류/조회 실패 시 기존 답변은 유지하고 근거 패널에서 재시도한다. 조회·재조회는 LLM/solver 호출이나 입력 변경을 일으키지 않는다. [화면·상태 계약](../architecture/parameter-evidence.md).

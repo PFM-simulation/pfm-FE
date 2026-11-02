@@ -38,6 +38,7 @@ it('keeps unavailable metrics distinct from zero and leaves original scalar stat
   const section = screen.getByRole('region', { name: 'A 연구 지표' });
   expect(within(section).queryByRole('table')).toBeNull();
   expect(within(section).getByText(/출력 생성 근거/)).toBeTruthy();
+  expect(within(section).queryByText(/검증 범위는/)).toBeNull();
   expect(screen.getByRole('region', { name: '시뮬레이션 A 원본 통계' })).toBeTruthy();
 });
 
