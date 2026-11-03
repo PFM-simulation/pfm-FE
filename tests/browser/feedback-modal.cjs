@@ -14,7 +14,8 @@ function Surface() {
   const [open, setOpen] = useState(false);
   const [parentOpen, setParentOpen] = useState(false);
   return <main style={{padding:16}}><h1>현재 작업 화면</h1><input aria-label="작업 내용" defaultValue="유지할 작업" />
-    <WorkbenchSecondaryActions onRefresh={() => {}} onOpenFeedback={() => setOpen(true)} />
+    {/* Match the real workbench's positioned touch targets without its unrelated providers. */}
+    <div className="[&_.ui-button]:relative"><WorkbenchSecondaryActions onRefresh={() => {}} onOpenFeedback={() => setOpen(true)} /></div>
     <button onClick={() => setParentOpen(true)}>실험 상세 열기</button>
     <Dialog open={parentOpen} onOpenChange={setParentOpen}><DialogContent aria-describedby={undefined}><DialogTitle>실험 상세</DialogTitle><button onClick={() => setOpen(true)}>연구자 게시판</button></DialogContent></Dialog>
     <FeedbackBoardDialog user={{userId:'researcher-one', role:'kmu_cmsl'}} open={open} onOpenChange={setOpen} />
@@ -25,11 +26,17 @@ createRoot(document.getElementById('root')!).render(<QueryClientProvider client=
 let runner = fs.readFileSync(path.join(root, 'tests/browser/feedback-board.cjs'), 'utf8');
 runner = runner.replace("builder.onResolve({ filter: /^next", `builder.onLoad({ filter: /FeedbackBoardSurface\\.tsx$/ }, () => ({ contents: ${JSON.stringify(fixture)}, loader: 'tsx' }));\n    builder.onResolve({ filter: /^next`);
 runner = runner.replace('[320, 390, 768, 1440, 1920]', '[320, 390, 1440]');
+runner = runner.replace("readFileSync('app/globals.css', 'utf8')", "(readFileSync('app/globals.css', 'utf8') + '\\n' + readFileSync('app/ui-preferences.css', 'utf8'))");
+runner = runner.replace('newContext({ viewport:', 'newContext({ hasTouch: width < 768, viewport:');
 const start = runner.indexOf('      await page.goto(base);');
 const end = runner.indexOf('      await context.close();', start);
 if (start < 0 || end < 0) throw new Error('QA insertion markers missing');
 runner = runner.slice(0,start) + `
       await page.goto(base);
+      await page.evaluate(width => {
+        document.documentElement.dataset.uiPreferences = 'true';
+        document.documentElement.dataset.uiLayout = width < 768 ? 'mobile' : 'desktop';
+      }, width);
       const originalUrl = page.url();
       const originalHistory = await page.evaluate(() => history.length);
       const originalPageCount = context.pages().length;
@@ -50,7 +57,57 @@ runner = runner.slice(0,start) + `
       assert.equal(page.url(), originalUrl, 'host URL unchanged');
       const bounds = await boardDialog.boundingBox();
       assert.ok(bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= width + 1 && bounds.y + bounds.height <= (width < 768 ? 844 : 1080) + 1, 'dialog fits viewport');
+      await page.screenshot({path:join(artifacts,width+'-layout.png')});
       assert.ok(await boardDialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'dialog has no horizontal overflow');
+      assert.ok(bounds.width <= 576 + 1, 'maximum width is half of the previous 1152px');
+      assert.ok(bounds.height <= ((width < 768 ? 844 : 1080) - 32) / 2 + 1, 'height is bounded to half the viewport');
+      assert.equal(await page.locator('[data-state="open"][class*="bg-black/80"]').count(), 0, 'feedback has no dimming backdrop');
+      const handle = boardDialog.getByRole('button', {name:'피드백 창 이동',exact:true});
+      const header = await handle.boundingBox();
+      await page.mouse.move(header.x + 50, header.y + 20);
+      await page.mouse.down();
+      await page.mouse.move(header.x + 90, header.y + 65, {steps:5});
+      await page.mouse.up();
+      const moved = await boardDialog.boundingBox();
+      assert.ok(moved.y > bounds.y + 30, 'pointer drag moves the dialog immediately');
+      await handle.focus();
+      await page.keyboard.press('ArrowUp');
+      const keyboardMoved = await boardDialog.boundingBox();
+      assert.ok(Math.abs(keyboardMoved.y - moved.y + 16) < 2, 'keyboard moves 16px');
+      await page.keyboard.press('Home');
+      const reset = await boardDialog.boundingBox();
+      assert.ok(Math.abs(reset.y - bounds.y) < 2, 'Home recenters the dialog');
+      if (width < 768) {
+        const touch = await context.newCDPSession(page);
+        const touchHeader = await handle.boundingBox();
+        const point = {x:touchHeader.x+50,y:touchHeader.y+20};
+        await touch.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[point]});
+        await touch.send('Input.dispatchTouchEvent', {type:'touchMove',touchPoints:[{x:point.x+20,y:point.y+60}]});
+        await touch.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
+        const touchMoved = await boardDialog.boundingBox();
+        assert.ok(touchMoved.y > reset.y+45, 'touch drag moves the dialog');
+        await handle.focus();
+        await page.keyboard.press('Home');
+        await touch.send('Input.dispatchTouchEvent', {type:'touchStart',touchPoints:[point]});
+        await touch.send('Input.dispatchTouchEvent', {type:'touchCancel',touchPoints:[]});
+        assert.ok((await handle.getAttribute('class')).split(' ').includes('cursor-grab'), 'touch cancel releases dragging state');
+        await touch.detach();
+      }
+      const dragHeader = await handle.boundingBox();
+      await page.mouse.move(dragHeader.x + 50, dragHeader.y + 20);
+      await page.mouse.down();
+      await page.mouse.move(-200,-200,{steps:5});
+      await page.mouse.up();
+      const clamped = await boardDialog.boundingBox();
+      assert.ok(clamped.x >= 11 && clamped.y >= 11, 'drag cannot hide the header outside the viewport');
+      await handle.focus();
+      await page.keyboard.press('Home');
+      await page.setViewportSize({width, height:500});
+      await page.waitForTimeout(100);
+      const resized = await boardDialog.boundingBox();
+      assert.ok(resized.y >= 0 && resized.y + resized.height <= 500, 'viewport resize keeps controls reachable');
+      await page.setViewportSize({width, height:width < 768 ? 844 : 1080});
+      await page.waitForTimeout(100);
       assert.ok(await boardDialog.evaluate(el => el.contains(document.activeElement)), 'focus stays inside dialog after opening from menu');
       for (let i=0;i<12;i++) await page.keyboard.press('Tab');
       assert.ok(await boardDialog.evaluate(el => el.contains(document.activeElement)), 'Tab is trapped in dialog');
@@ -81,6 +138,8 @@ runner = runner.slice(0,start) + `
       assert.ok(await page.evaluate(() => document.activeElement?.tagName === 'BUTTON'), 'focus returns to a launcher');
       await openFromToolbar();
       await page.getByRole('button', {name:'모달에서 작성한 이슈',exact:true}).waitFor();
+      const reopened = await boardDialog.boundingBox();
+      assert.ok(Math.abs(reopened.y - ((width < 768 ? 844 : 1080) - reopened.height)/2) < 2, 'reopening recenters the dialog');
       await boardDialog.getByRole('button', {name:'Close',exact:true}).click();
       await boardDialog.waitFor({state:'hidden'});
       await page.getByRole('button', {name:'실험 상세 열기',exact:true}).click();
@@ -96,7 +155,7 @@ runner = runner.slice(0,start) + `
       await page.waitForFunction(() => document.querySelector('[role="dialog"]')?.contains(document.activeElement));
       assert.ok(await parent.evaluate(el => el.contains(document.activeElement)), 'focus returns to experiment detail');
       assert.equal(await page.evaluate(() => history.length), originalHistory);
-      console.log('PASS '+width+' modal open/detail/create/nested-close/history/focus');
+      console.log('PASS '+width+' compact modal mouse/touch/keyboard/bounds/no-backdrop/detail/create/nested-close/history/focus');
 ` + runner.slice(end);
 const filename = path.join(root, 'tests/browser/feedback-modal-fixture-runtime.cjs');
 const compiled = new Module(filename, module);
