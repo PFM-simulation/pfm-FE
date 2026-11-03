@@ -1,15 +1,12 @@
 'use client';
 
 import { useCallback, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, MessageSquare, Move, MoveDiagonal2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Move, MoveDiagonal2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { LabMeetingSlidePreview } from '@/components/pages/lab-meeting/LabMeetingSlidePreview';
-import type { FeedbackForm } from '@/lib/api/feedbackForms';
 import { feedbackAuthorName, type FeedbackBoardUser } from './feedbackBoardModel';
-import { FeedbackEditor } from './FeedbackEditor';
 import { useFeedbackDialogPosition } from './useFeedbackDialogPosition';
 import { useFeedbackPptPreview } from './useFeedbackPptPreview';
 
@@ -21,21 +18,18 @@ const previewLayout = {
 };
 
 /** Page comments share the post's comment API and remain visible in its full discussion. */
-export function FeedbackPptPreview({ user, form, rowId, attachmentId, initialPage, postContent, onClose }: {
-  user: FeedbackBoardUser; form: FeedbackForm; rowId: string; attachmentId: string; initialPage: number; postContent: string; onClose: () => void;
+export function FeedbackPptPreview({ user, formId, rowId, attachmentId, initialPage, postTitle, postContent, onClose }: {
+  user: FeedbackBoardUser; formId: string; rowId: string; attachmentId: string; initialPage: number; postTitle: string; postContent: string; onClose: () => void;
 }) {
   const [page, setPage] = useState(initialPage);
   const [pageCount, setPageCount] = useState(0);
   const [scope, setScope] = useState<'page' | 'all'>('page');
-  const [writing, setWriting] = useState(false);
-  const model = useFeedbackPptPreview(user, form.formId, rowId, attachmentId);
+  const model = useFeedbackPptPreview(user, formId, rowId, attachmentId);
   const drag = useFeedbackDialogPosition(true, previewLayout);
-  const queryClient = useQueryClient();
   const allComments = model.comments.data ?? [];
   const visibleComments = scope === 'page'
     ? allComments.filter(comment => comment.slideAttachmentId === attachmentId && comment.slidePage === page)
     : allComments;
-  const refreshComments = () => queryClient.invalidateQueries({ queryKey: ['pfm', 'feedback-board', user.userId, user.role, form.formId, 'comments', rowId] });
   const handlePageCount = useCallback((count: number) => {
     setPageCount(count);
     setPage(current => Math.min(Math.max(current, 1), count));
@@ -66,27 +60,33 @@ export function FeedbackPptPreview({ user, form, rowId, attachmentId, initialPag
             <Button type="button" variant="ghost" size="icon" className="h-10 w-10 text-white hover:text-white" aria-label="다음 PPT 페이지" disabled={!pageCount || page >= pageCount} onClick={() => setPage(current => current + 1)}><ChevronRight className="h-5 w-5" /></Button>
           </nav>
         </div>
-        <section aria-label="PPT 댓글" className="flex min-h-0 min-w-0 flex-1 flex-col lg:max-w-sm lg:border-l">
-          <section className="max-h-20 shrink-0 overflow-y-auto border-b p-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 lg:max-h-40" aria-label="게시글 내용" tabIndex={0}>
+        <section aria-label="PPT 댓글" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto lg:max-w-sm lg:border-l">
+          <section className="max-h-24 shrink-0 overflow-y-auto border-b p-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 lg:max-h-40" aria-label="게시글 내용" tabIndex={0}>
+            <h2 className="mb-1 font-semibold [overflow-wrap:anywhere]">{postTitle}</h2>
             <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{postContent || '내용 없음'}</p>
           </section>
           <div className="flex flex-wrap items-center justify-between gap-2 border-b p-3">
             <div className="flex gap-1 text-sm"><Button type="button" size="sm" variant={scope === 'page' ? 'default' : 'ghost'} onClick={() => setScope('page')}>현재 페이지</Button><Button type="button" size="sm" variant={scope === 'all' ? 'default' : 'ghost'} onClick={() => setScope('all')}>전체 댓글 {allComments.length}</Button></div>
-            <Button type="button" size="sm" variant="outline" disabled={!model.pdfUrl || !pageCount || page > pageCount} onClick={() => setWriting(true)}><MessageSquare className="mr-1 h-4 w-4" />댓글 작성</Button>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3">
             {model.comments.isError ? <ApiErrorNotice error={model.comments.error} /> : model.comments.isPending ? <p role="status" className="text-sm">댓글을 불러오는 중…</p> : <>
               <ul className="divide-y">{visibleComments.map(comment => <li key={comment.commentId} className="space-y-1 py-3 text-sm">
                 <p className="text-xs text-slate-500">{feedbackAuthorName(comment)} · {new Date(comment.createdAt).toLocaleDateString('ko-KR')}</p>
-                {comment.slideAttachmentId === attachmentId && comment.slidePage && <button type="button" className="font-medium text-blue-700 underline" onClick={() => { setPage(comment.slidePage!); setScope('page'); }}>{comment.slidePage}페이지로 이동</button>}
+                {comment.slideAttachmentId === attachmentId && comment.slidePage && comment.slidePage !== page && <button type="button" className="font-medium text-blue-700 underline" onClick={() => { setPage(comment.slidePage!); setScope('page'); }}>{comment.slidePage}페이지로 이동</button>}
                 <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{comment.content}</p>
               </li>)}</ul>
               {!visibleComments.length && <p className="text-sm text-slate-500">{scope === 'page' ? '이 페이지에 아직 댓글이 없습니다.' : '아직 댓글이 없습니다.'}</p>}
             </>}
           </div>
+          <form className="shrink-0 border-t p-3" onSubmit={event => { event.preventDefault(); void model.submitComment(page); }}>
+            {model.commentSubmitError && <ApiErrorNotice error={model.commentSubmitError} compact />}
+            <div className="grid grid-cols-5 items-stretch gap-2">
+              <textarea aria-label="현재 PPT 페이지 댓글 입력" placeholder={`${page}페이지에 댓글을 남겨주세요`} rows={2} maxLength={5000} value={model.commentDraft} onChange={event => model.updateCommentDraft(event.target.value)} disabled={model.submittingComment} className="col-span-4 min-h-11 min-w-0 resize-none rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 disabled:opacity-60" />
+              <Button type="submit" className="col-span-1 h-full min-h-11 min-w-0 px-1 text-sm" disabled={!model.pdfUrl || !pageCount || page > pageCount || !model.commentDraft.trim() || model.submittingComment} aria-busy={model.submittingComment}>전송</Button>
+            </div>
+          </form>
         </section>
       </div>
     </DialogContent>
-    {writing && <FeedbackEditor form={form} target={{ kind: 'comment', rowId, slide: { attachmentId, page } }} onClose={() => setWriting(false)} onSaved={() => { setWriting(false); void refreshComments(); }} />}
   </Dialog>;
 }
