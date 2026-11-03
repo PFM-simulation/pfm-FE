@@ -693,3 +693,5 @@ SimulationDetail 갱신에서 함께 교체한다. `not_required`는 기존 경�
 ## 피드백 모달 상태
 
 Workbench와 실험 대시보드는 각각 피드백 모달의 열림 상태를 소유한다. `FeedbackBoardDialog`는 열릴 때만 기존 게시판을 mount하며 닫으면 로컬 목록·상세·편집 상태를 해제한다. `useFeedbackIssueNavigation`의 `local` 모드는 브라우저 방문 기록과 popstate를 사용하지 않는다. 독립 route와 관리자 embed의 기본 `history` 모드는 유지한다. 게시글·댓글·첨부의 서버 상태와 권한은 기존 hook/API adapter가 계속 소유한다.
+
+`useFeedbackDialogPosition`은 화면 내 x/y 좌표, 현재 포인터 제스처, 이동 여부를 모달 UI 상태로 소유한다. 처음 열면 중앙 배치하고 이동 후 크기 변화에서는 현재 위치를 화면 안으로 보정한다. 포인터 취소·종료·닫기에서 캡처를 해제한다. Home과 재진입은 중앙 배치를 복원한다. 서버·URL·localStorage에는 저장하지 않는다.

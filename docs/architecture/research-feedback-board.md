@@ -28,7 +28,15 @@ PC·모바일에서 `GET /api/v1/feedback-forms`의 모든 페이지를 수집�
 
 기존 Google Form 형태의 `FeedbackSheetPage`를 제거하고 `/simulation2/feedback-sheet`와 관리자 `feedback-sheets` 탭에 `FeedbackBoardPage`를 조립한다. 기존 URL은 북마크 호환용으로 유지하지만 `jobId` query를 사용하지 않는다. 조회만으로 form이나 필드를 생성하지 않는다.
 
-Desktop과 Mobile은 같은 통합 이슈 목록·상세를 사용한다. Mobile에서는 한 열 목록과 줄바꿈되는 action을 사용한다. 글·댓글 편집은 별도 modal이며 사진은 읽기 화면 안에 표시한다. Workbench와 실험 대시보드의 피드백 action은 PC·Mobile 모두 `FeedbackBoardDialog`를 열어 현재 화면 안에서 게시판을 표시한다. 공통 Dialog의 배경 차단·포커스 관리와 화면 높이에 맞춘 내부 스크롤을 사용한다. 외부 클릭으로 닫히지 않으며 닫기 버튼이나 Escape로 닫는다. 글·댓글 편집 모달의 저장·취소 처리는 기존 기능을 재사용한다. 모달의 목록·상세 탐색은 로컬 상태만 바꾸고 부모 화면 URL·방문 기록을 건드리지 않는다. 닫으면 게시판 UI를 해제하며 다시 열면 목록부터 표시한다. 독립 게시판 URL과 관리자 embed는 기존 동작을 유지한다. Workbench의 안내 modal과 terminal Job 자동 피드백 안내는 제공하지 않는다.
+Desktop과 Mobile은 같은 통합 이슈 목록·상세를 사용한다. Mobile에서는 한 열 목록과 줄바꿈되는 action을 사용한다. 글·댓글 편집은 별도 modal이며 사진은 읽기 화면 안에 표시한다. Workbench와 실험 대시보드의 피드백 action은 PC·Mobile 모두 `FeedbackBoardDialog`를 열어 현재 화면 안에서 게시판을 표시한다. 게시판의 어두운 배경 overlay는 표시하지 않으며 공통 Dialog의 포커스 관리와 내부 스크롤을 사용한다. 외부 클릭으로 닫히지 않으며 닫기 버튼이나 Escape로 닫는다. 글·댓글 편집 모달의 저장·취소 처리는 기존 기능을 재사용한다. 모달의 목록·상세 탐색은 로컬 상태만 바꾸고 부모 화면 URL·방문 기록을 건드리지 않는다. 닫으면 게시판 UI를 해제하며 다시 열면 목록부터 표시한다. 독립 게시판 URL과 관리자 embed는 기존 동작을 유지한다. Workbench의 안내 modal과 terminal Job 자동 피드백 안내는 제공하지 않는다.
+
+### 작은 이동형 피드백 창 (2026-11-03)
+
+- 최대 폭은 기존 72rem의 절반인 36rem(기본 글꼴에서 576px)이다. 최대 높이는 `(보이는 화면 높이 - 32px) / 2`이며 본문만 스크롤한다. 좁은 화면에서는 가독성을 위해 좌우 12px 여백을 제외한 폭을 사용한다.
+- 상단 `피드백 창 이동` 버튼을 마우스·터치로 끌 수 있다. 방향키는 16px, Shift+방향키는 40px 이동하고 Home은 중앙 배치한다. 위치 전환 효과를 제거해 포인터를 즉시 따라간다.
+- `useFeedbackDialogPosition`이 창 크기·화면 크기·visual viewport 변화에 맞춰 좌표를 보정한다. 포인터 취소·닫기에서 캡처를 해제하고 다시 열면 중앙에서 시작한다. 위치는 영속 저장하지 않는다.
+- 배경 음영만 제거한다. 포커스는 모달 안에 유지하고 닫을 때 실행 버튼으로 복귀한다. 글·댓글 편집기와 상위 실험 상세 모달은 기존 overlay·닫기 규칙을 유지한다.
+- 터치용 버튼의 확장 영역은 각 버튼을 기준으로 배치해 게시판의 이동 손잡이나 다른 버튼을 덮지 않게 한다.
 
 게시글 상세는 Desktop·Mobile 모두 제목을 header에, 내용을 그 아래에 펼친 상태로 표시한다. 나머지 추가 컬럼의 제목은 Mobile 16px, Desktop 18px의 진한 semibold로 표시한다. 추가 컬럼은 처음에 접힌 독립 native disclosure이며 제목 전체를 클릭하거나 keyboard로 접기/펴기 한다. Mobile은 44px 이상 터치 영역과 간결한 여백을 유지한다. 긴 본문은 원문 줄바꿈을 보존하고 긴 단어도 폭 안에서 줄바꿈한다. 접힌 추가 항목과 첨부 component는 mount를 유지해 다시 펼칠 때 파일을 재조회하지 않는다. 접힘 상태는 현재 상세 화면에만 유지하며 목록에서 다시 열면 모두 접힌 초기 상태로 돌아간다.
 
@@ -77,11 +85,14 @@ Frontend 통합 이슈 화면은 `kmu_cmsl|admin`으로 제한한다. 일반 `us
 - `useFeedbackBoardManager`, `useFeedbackEditor`: 구조 편집·게시글/댓글 draft와 저장 검증.
 - `useFeedbackAttachmentDraft`, `useFeedbackAttachment`: 업로드 정리·인증 이미지/다운로드 lifecycle.
 - `FeedbackBoardDialog`: PC·모바일의 모달 진입, 내부 스크롤과 포커스 복귀. 기존 게시판을 로컬 탐색 모드로 조립한다.
+- `useFeedbackDialogPosition`: 이동 좌표·포인터 캡처·키보드 이동·화면 경계와 재진입 초기화.
 - `FeedbackBoardPage`, `FeedbackBoardManager`, `FeedbackEditor`, `FeedbackAttachments`: 화면과 사용자 interaction.
 
 ## 검증
 
 `tests/FeedbackBoardDialog.test.tsx`는 닫힌 모달의 조회 억제, 열기·닫기와 실행 버튼 포커스 복귀, 모달 상세 탐색의 부모 방문 기록 보존을 검증한다.
+
+`node tests/browser/feedback-modal.cjs`는 실제 UI 환경설정 CSS와 로컬 fixture API로 320/390/1440px에서 크기, 배경 음영 제거, 마우스·모바일 터치 이동, 터치 취소, 방향키·Home, 화면 이탈 방지, 크기 변경, 재진입 중앙 배치, 중첩 편집·부모 모달과 포커스 복귀를 확인한다. 실제 서버에 쓰지 않는다.
 
 `tests/FeedbackBoard.test.tsx`는 역할 진입 차단, 기존 form adapter, 선택적 첨부 컬럼 준비, Job 없는 payload, file 배열·용량·필수 검증, schema/row 충돌과 늦은 업로드 정리를 검증한다. `tests/FeedbackFolders.test.tsx`는 기존 여러 form의 글 통합과 접근 실패 시 캐시 차단을 검증한다. `node tests/browser/feedback-board.cjs`는 실제 컴포넌트/adapter와 로컬 fixture API로 Mobile 320/390, Tablet 768, Desktop 1440/1920의 조성별 기존 글 통합, 공통 form에 새 이슈·첨부 생성, 역할 권한을 검증한다. 실제 원격 계정·파일에는 쓰지 않는다.
 

@@ -1,9 +1,11 @@
 'use client';
 
 import { useRef } from 'react';
+import { Move } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { FeedbackBoardPage } from './FeedbackBoardPage';
 import type { FeedbackBoardUser } from './feedbackBoardModel';
+import { useFeedbackDialogPosition } from './useFeedbackDialogPosition';
 
 interface FeedbackBoardDialogProps {
   user: FeedbackBoardUser;
@@ -14,10 +16,17 @@ interface FeedbackBoardDialogProps {
 /** 현재 작업 화면을 유지하면서 같은 피드백 게시판을 PC·모바일 모달로 연다. */
 export function FeedbackBoardDialog({ user, open, onOpenChange }: FeedbackBoardDialogProps) {
   const returnFocusRef = useRef<HTMLElement | null>(null);
+  const drag = useFeedbackDialogPosition(open);
 
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent
-      className="flex max-h-[calc(100dvh-2rem)] w-[calc(100%-1.5rem)] max-w-6xl flex-col overflow-hidden bg-white p-0 text-slate-900"
+      ref={drag.contentRef}
+      showOverlay={false}
+      data-feedback-dialog="true"
+      className="flex max-w-xl flex-col overflow-hidden rounded-lg bg-white p-0 text-slate-900 shadow-sm [&_.ui-button]:relative"
+      style={{ ...drag.positionStyle, width: 'min(36rem, calc(100vw - 24px))',
+        maxHeight: 'calc((var(--ui-viewport-height, 100dvh) - 32px) / 2)',
+        padding: 0, gap: 0, overflow: 'hidden', animation: 'none', transition: 'none' }}
       onInteractOutside={event => event.preventDefault()}
       onOpenAutoFocus={() => {
         returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -30,8 +39,20 @@ export function FeedbackBoardDialog({ user, open, onOpenChange }: FeedbackBoardD
       }}
     >
       <DialogTitle className="sr-only">연구자 피드백 게시판</DialogTitle>
-      <DialogDescription className="sr-only">연구 이슈와 개선 의견을 확인하고 작성합니다.</DialogDescription>
-      <div className="min-h-0 overflow-y-auto overscroll-contain px-3 pb-4 pt-10 sm:px-6 sm:pb-6">
+      <DialogDescription className="sr-only">연구 이슈와 개선 의견을 확인하고 작성합니다. 상단을 드래그하거나 이동 버튼에서 방향키로 창을 이동하고 Home 키로 중앙에 배치합니다.</DialogDescription>
+      <button
+        type="button"
+        aria-label="피드백 창 이동"
+        aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home"
+        title="드래그 또는 방향키로 이동 · Home으로 중앙 배치"
+        className={`flex min-h-11 shrink-0 touch-none select-none items-center gap-2 border-b bg-slate-50 px-3 pr-14 text-left text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 ${drag.isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+        {...drag.moveHandleProps}
+      >
+        <Move className="h-4 w-4" aria-hidden="true" />
+        <span>피드백</span>
+        <span className="text-xs font-normal text-slate-500">드래그하여 이동</span>
+      </button>
+      <div className="min-h-0 overflow-y-auto overscroll-contain px-3 py-3 sm:px-4">
         <FeedbackBoardPage user={user} embedded navigationMode="local" />
       </div>
     </DialogContent>

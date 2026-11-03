@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "task_id": "feedback-draggable-dialog-20261103",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "0918933907e51893ca85b7ead775cf14ddc1b068",
+  "allowed_paths": [
+    "components/pages/simulation/feedback/*",
+    "components/ui/dialog.tsx",
+    "docs/architecture/*",
+    "docs/development/feedback-draggable-dialog-20261103.md",
+    "tests/FeedbackBoardDialog.test.tsx",
+    "tests/browser/feedback-modal.cjs",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Preserve board data and authorization; report measured size and drag behavior accurately without claiming production changes before release.",
+      "evidence": [
+        "docs/development/feedback-draggable-dialog-20261103.md",
+        "tests/browser/feedback-modal.cjs"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "User requests approximately half-size, movable feedback dialog and removal of obscuring background. Existing PC/mobile approval is reused.",
+      "evidence": [
+        "docs/development/feedback-draggable-dialog-20261103.md",
+        "components/pages/simulation/feedback/FeedbackBoardDialog.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "Provide the corrected usable interface and verify concrete size, movement, viewport and focus behavior.",
+      "evidence": [
+        "tests/browser/feedback-modal.cjs",
+        "docs/development/feedback-draggable-dialog-20261103.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "Reuse existing Radix Dialog, board UI and known pointer-drag patterns; keep changes in the feedback boundary.",
+      "evidence": [
+        "components/ui/dialog.tsx",
+        "components/pages/simulation/feedback/useFeedbackDialogPosition.ts"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "Preserve current board state and previously approved mobile coverage; keep parent work and local navigation intact.",
+      "evidence": [
+        "docs/development/feedback-draggable-dialog-20261103.md",
+        "tests/FeedbackBoardDialog.test.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "Keep readable text sizes, a visible drag affordance and accessible keyboard interaction.",
+      "evidence": [
+        "docs/architecture/research-feedback-board.md",
+        "tests/browser/feedback-modal.cjs"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Limit changes to geometry, drag and backdrop; describe narrow-screen sizing constraints explicitly.",
+      "evidence": [
+        "docs/development/feedback-draggable-dialog-20261103.md",
+        "docs/architecture/responsive-ui.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "Keep pointer interaction state in a feature hook and retain existing API adapters and authentication responsibilities.",
+      "evidence": [
+        "docs/architecture/component.md",
+        "docs/architecture/state.md",
+        "components/pages/simulation/feedback/useFeedbackDialogPosition.ts"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/feedback/FeedbackBoardDialog.tsx": "51f6f3b7d116dc98d6e797d633bd421986b09903b7f9f74cf69635812cc9a1a1",
+    "components/pages/simulation/feedback/useFeedbackDialogPosition.ts": "d92c0b9b3e75a914681ee8015f90261db7755278f7026c4db3ce453dd32df243",
+    "components/ui/dialog.tsx": "50af4f06e362d81d892362aa22ffb2048385c372272734d9e60ff23f3b79513a",
+    "docs/architecture/component.md": "30169a5e3662c8955e1a48f1a2bc938427dba4ff17cc1b1db4e209a609c9013a",
+    "docs/architecture/directory.md": "dbd385a4f155b063f31c28120623d24d57e718af645ba1b80de1330054c8a164",
+    "docs/architecture/flow.md": "25a88b8830bb5186444bbecd9a87c4355d0bb64d5d2ce1e46041f42e0240585b",
+    "docs/architecture/research-feedback-board.md": "aab61a82f6e36e1bce67be8f01cf342ad61f9ab5fe544db1066a28a0d7d6de43",
+    "docs/architecture/responsive-ui.md": "03d4c83ab1231e5ccb351be567c4c5393e3d7c39bc382a87dc175af63d34a440",
+    "docs/architecture/state.md": "82192d44b9dff668a7bd5dd53a591aa9165dbc6bdf83363e611638adefb16dc9",
+    "docs/development/feedback-draggable-dialog-20261103.md": "8ef85df9e952c58aa2a517c5183cf533c374b5e699692f8686c5e277d00b4a02",
+    "tests/browser/feedback-modal.cjs": "db095b27b0b825a1b731cf702407d3bd2a848d96d3faed8cd4a2f7225ad47d2e",
+    "ver.txt": "80447316529fc62014fbaa047fb67c51ac30e32830cda370405349d8d66d196c"
+  },
+  "reviewed_at": "2026-11-03T04:08:40+00:00"
+}
