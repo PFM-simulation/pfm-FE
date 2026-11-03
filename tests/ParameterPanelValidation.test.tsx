@@ -163,7 +163,7 @@ describe('ParameterPanel validation presentation', () => {
       'LIQUID:L', 'FCC_A1', 'BCC_A2', 'AL13FE4', 'ALMNSI_ALPHA',
     ]);
     for (const phaseIndex of [3, 4, 5]) {
-      expect(expanded.parameters.find(parameter => parameter.inputName === `NPERIOD_PH${phaseIndex}`)?.value).toBe('1000');
+      expect(expanded.parameters.find(parameter => parameter.inputName === `NPERIOD_PH${phaseIndex}`)?.value).toBeNull();
       expect(expanded.parameters.find(parameter => parameter.inputName === `NFOLD_PH${phaseIndex}`)?.value).toBeNull();
     }
     rerender(panel(expanded, 'nucleation'));

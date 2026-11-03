@@ -257,9 +257,6 @@ export function applyManualParameterListValues(
     return normalizedValue ? [normalizedValue] : [];
   });
   const boundedPhaseValues = normalizedPhaseValues.slice(0, indexedPhaseParameters.length);
-  const previousPhaseCount = /^[1-9]$/.test(phaseCountParameter.value ?? '')
-    ? Number(phaseCountParameter.value)
-    : 0;
 
   return {
     ...params,
@@ -267,15 +264,7 @@ export function applyManualParameterListValues(
       if (parameter.inputName === PHASE_COUNT_INPUT_NAME) {
         return { ...parameter, value: String(boundedPhaseValues.length) };
       }
-      const nucleationIntervalPhase = /^NPERIOD_PH([1-9])$/.exec(parameter.inputName);
-      if (
-        nucleationIntervalPhase
-        && Number(nucleationIntervalPhase[1]) > previousPhaseCount
-        && Number(nucleationIntervalPhase[1]) <= boundedPhaseValues.length
-        && parameter.value === null
-      ) {
-        return { ...parameter, value: '1000' };
-      }
+      // Preserve Lab phase defaults and nulls when revealing another phase.
       if (parameter.parameterName !== PHASE_PARAMETER) return parameter;
 
       return {

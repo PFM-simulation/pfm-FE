@@ -477,11 +477,11 @@ export async function prepareSimulationExecution(
 }
 
 export function getSimulationParameterDictionary(): Promise<SimulationParameterDictionary> {
-  return apiRequest<SimulationParameterDictionary>('/api/v1/simulation-parameter-dictionary');
+  return apiRequest<SimulationParameterDictionary>('/api/v1/simulation-parameter-dictionary', { cache: 'no-store' });
 }
 
 export function listSimulationInputTemplates(): Promise<SimulationInputTemplateList> {
-  return apiRequest<SimulationInputTemplateList>('/api/v1/simulation-input-templates');
+  return apiRequest<SimulationInputTemplateList>('/api/v1/simulation-input-templates', { cache: 'no-store' });
 }
 
 /**
@@ -577,6 +577,7 @@ export function getSimulationInputTemplate(
   const query = simulationId ? `?simulationId=${encodeURIComponent(simulationId)}` : '';
   return apiRequest<SimulationInputTemplateDetail>(
     `/api/v1/simulation-input-templates/${encodePathSegment(inputTemplate)}${query}`,
+    { cache: 'no-store' },
   );
 }
 
