@@ -50,7 +50,11 @@ export function FeedbackPptPreview({ user, form, rowId, attachmentId, initialPag
       onInteractOutside={event => event.preventDefault()}
     >
       <DialogTitle className="sr-only">PPT 미리보기</DialogTitle>
-      <DialogDescription className="sr-only">게시글 내용을 보면서 페이지별 댓글을 남길 수 있습니다. 아래 이동 버튼으로 창을 옮기고 오른쪽 아래 버튼으로 크기를 조절할 수 있습니다.</DialogDescription>
+      <DialogDescription className="sr-only">게시글 내용을 보면서 페이지별 댓글을 남길 수 있습니다. 상단 이동 버튼으로 창을 옮기고 크기 조절 버튼으로 크기를 바꿀 수 있습니다.</DialogDescription>
+      <header aria-label="PPT 미리보기 창 조작" className="flex h-11 shrink-0 items-center border-b bg-slate-50 pr-10">
+        <button type="button" aria-label="PPT 미리보기 창 이동" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home" title="드래그 또는 방향키로 이동 · Home으로 중앙 배치" className={`flex h-11 min-w-0 flex-1 touch-none select-none items-center gap-2 px-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 ${drag.isDragging ? 'cursor-grabbing' : 'cursor-grab'}`} {...drag.moveHandleProps}><Move className="h-4 w-4" aria-hidden="true" />이동</button>
+        <button type="button" aria-label="PPT 미리보기 창 크기 조절" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home" title="드래그 또는 방향키로 크기 조절 · Home으로 기본 크기 복원" data-resizing={drag.isResizing} className="flex h-11 w-11 shrink-0 cursor-nwse-resize touch-none select-none items-center justify-center hover:bg-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2" {...drag.resizeHandleProps}><MoveDiagonal2 className="h-4 w-4" aria-hidden="true" /></button>
+      </header>
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <div className="flex min-h-0 min-w-0 basis-1/2 flex-col bg-slate-900 lg:basis-0 lg:flex-[3]">
           {model.loading ? <p role="status" className="flex flex-1 items-center justify-center text-sm text-white">미리보기를 불러오는 중…</p>
@@ -66,7 +70,7 @@ export function FeedbackPptPreview({ user, form, rowId, attachmentId, initialPag
           <section className="max-h-20 shrink-0 overflow-y-auto border-b p-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 lg:max-h-40" aria-label="게시글 내용" tabIndex={0}>
             <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{postContent || '내용 없음'}</p>
           </section>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b p-3 pr-10">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b p-3">
             <div className="flex gap-1 text-sm"><Button type="button" size="sm" variant={scope === 'page' ? 'default' : 'ghost'} onClick={() => setScope('page')}>현재 페이지</Button><Button type="button" size="sm" variant={scope === 'all' ? 'default' : 'ghost'} onClick={() => setScope('all')}>전체 댓글 {allComments.length}</Button></div>
             <Button type="button" size="sm" variant="outline" disabled={!model.pdfUrl || !pageCount || page > pageCount} onClick={() => setWriting(true)}><MessageSquare className="mr-1 h-4 w-4" />댓글 작성</Button>
           </div>
@@ -81,10 +85,6 @@ export function FeedbackPptPreview({ user, form, rowId, attachmentId, initialPag
             </>}
           </div>
         </section>
-      </div>
-      <div className="flex h-11 shrink-0 items-center justify-between border-t bg-slate-50">
-        <button type="button" aria-label="PPT 미리보기 창 이동" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home" title="드래그 또는 방향키로 이동 · Home으로 중앙 배치" className={`flex h-11 touch-none select-none items-center gap-2 px-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 ${drag.isDragging ? 'cursor-grabbing' : 'cursor-grab'}`} {...drag.moveHandleProps}><Move className="h-4 w-4" aria-hidden="true" />이동</button>
-        <button type="button" aria-label="PPT 미리보기 창 크기 조절" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home" title="드래그 또는 방향키로 크기 조절 · Home으로 기본 크기 복원" data-resizing={drag.isResizing} className="flex h-11 w-11 shrink-0 cursor-nwse-resize touch-none select-none items-center justify-center rounded-br-lg hover:bg-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2" {...drag.resizeHandleProps}><MoveDiagonal2 className="h-4 w-4" aria-hidden="true" /></button>
       </div>
     </DialogContent>
     {writing && <FeedbackEditor form={form} target={{ kind: 'comment', rowId, slide: { attachmentId, page } }} onClose={() => setWriting(false)} onSaved={() => { setWriting(false); void refreshComments(); }} />}
