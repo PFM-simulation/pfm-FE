@@ -11,12 +11,12 @@ import { FeedbackAttachments } from './FeedbackAttachments';
 import { FeedbackEditor } from './FeedbackEditor';
 import { useFeedbackComments } from './useFeedbackComments';
 
-export function FeedbackComments({ user, form, rowId }: { user: FeedbackBoardUser; form: FeedbackForm; rowId: string }) {
+export function FeedbackComments({ user, form, rowId, onOpenSlide }: { user: FeedbackBoardUser; form: FeedbackForm; rowId: string; onOpenSlide?: (attachmentId: string, page: number) => void }) {
   // Remount local page/draft state on a scope change; cached responses still have separate keys.
-  return <CommentScope key={JSON.stringify([user.userId, user.role, form.formId, rowId])} user={user} form={form} rowId={rowId} />;
+  return <CommentScope key={JSON.stringify([user.userId, user.role, form.formId, rowId])} user={user} form={form} rowId={rowId} onOpenSlide={onOpenSlide} />;
 }
 
-function CommentScope({ user, form, rowId }: { user: FeedbackBoardUser; form: FeedbackForm; rowId: string }) {
+function CommentScope({ user, form, rowId, onOpenSlide }: { user: FeedbackBoardUser; form: FeedbackForm; rowId: string; onOpenSlide?: (attachmentId: string, page: number) => void }) {
   const model = useFeedbackComments(user, form.formId, rowId);
   const [editor, setEditor] = useState<{ comment?: FeedbackComment } | null>(null);
   const title = '게시글 댓글';
@@ -38,6 +38,7 @@ function CommentScope({ user, form, rowId }: { user: FeedbackBoardUser; form: Fe
             <Button type="button" variant="outline" size="icon" className="h-9 w-9" aria-label="댓글 삭제" disabled={model.pending} onClick={() => { if (window.confirm('댓글을 삭제할까요?')) void model.remove(comment); }}><Trash2 className="h-4 w-4" /></Button>
           </div>}
         </div>
+        {comment.slideAttachmentId && comment.slidePage && onOpenSlide && <button type="button" className="text-sm font-medium text-blue-700 underline" onClick={() => onOpenSlide(comment.slideAttachmentId!, comment.slidePage!)}>PPT {comment.slidePage}페이지로 이동</button>}
         <p className="whitespace-pre-wrap text-sm leading-6 [overflow-wrap:anywhere]">{comment.content}</p><FeedbackAttachments formId={form.formId} ids={comment.attachmentIds} />
       </li>)}</ul>
       {!model.query.data.items.length && <p className="py-5 text-sm text-slate-500">아직 댓글이 없습니다.</p>}
