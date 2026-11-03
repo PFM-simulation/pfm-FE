@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef } from 'react';
-import { Move } from 'lucide-react';
+import { Move, MoveDiagonal2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { FeedbackBoardPage } from './FeedbackBoardPage';
 import type { FeedbackBoardUser } from './feedbackBoardModel';
@@ -23,9 +23,8 @@ export function FeedbackBoardDialog({ user, open, onOpenChange }: FeedbackBoardD
       ref={drag.contentRef}
       showOverlay={false}
       data-feedback-dialog="true"
-      className="flex max-w-xl flex-col overflow-hidden rounded-lg bg-white p-0 text-slate-900 shadow-sm [&_.ui-button]:relative"
-      style={{ ...drag.positionStyle, width: 'min(36rem, calc(100vw - 24px))',
-        maxHeight: 'calc((var(--ui-viewport-height, 100dvh) - 32px) / 2)',
+      className="flex max-w-none flex-col overflow-hidden rounded-lg bg-white p-0 text-slate-900 shadow-sm [&_.ui-button]:relative"
+      style={{ ...drag.positionStyle, ...drag.sizeStyle,
         padding: 0, gap: 0, overflow: 'hidden', animation: 'none', transition: 'none' }}
       onInteractOutside={event => event.preventDefault()}
       onOpenAutoFocus={() => {
@@ -39,7 +38,7 @@ export function FeedbackBoardDialog({ user, open, onOpenChange }: FeedbackBoardD
       }}
     >
       <DialogTitle className="sr-only">연구자 피드백 게시판</DialogTitle>
-      <DialogDescription className="sr-only">연구 이슈와 개선 의견을 확인하고 작성합니다. 상단을 드래그하거나 이동 버튼에서 방향키로 창을 이동하고 Home 키로 중앙에 배치합니다.</DialogDescription>
+      <DialogDescription className="sr-only">연구 이슈와 개선 의견을 확인하고 작성합니다. 상단을 드래그하거나 이동 버튼에서 방향키로 창을 이동하고 Home 키로 중앙에 배치합니다. 오른쪽 아래 크기 조절 버튼을 드래그하거나 방향키로 크기를 바꾸고 Home 키로 기본 크기를 복원합니다.</DialogDescription>
       <button
         type="button"
         aria-label="피드백 창 이동"
@@ -52,8 +51,22 @@ export function FeedbackBoardDialog({ user, open, onOpenChange }: FeedbackBoardD
         <span>피드백</span>
         <span className="text-xs font-normal text-slate-500">드래그하여 이동</span>
       </button>
-      <div className="min-h-0 overflow-y-auto overscroll-contain px-3 py-3 sm:px-4">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3 sm:px-4">
         <FeedbackBoardPage user={user} embedded navigationMode="local" />
+      </div>
+      <div className="flex shrink-0 items-center justify-end gap-1 border-t bg-slate-50 pl-3">
+        <span className="text-xs text-slate-500">크기 조절</span>
+        <button
+          type="button"
+          aria-label="피드백 창 크기 조절"
+          aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home"
+          title="드래그 또는 방향키로 크기 조절 · Home으로 기본 크기 복원"
+          data-resizing={drag.isResizing}
+          className="flex h-11 w-11 shrink-0 cursor-nwse-resize touch-none select-none items-center justify-center rounded-br-lg hover:bg-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2"
+          {...drag.resizeHandleProps}
+        >
+          <MoveDiagonal2 className="h-4 w-4" aria-hidden="true" />
+        </button>
       </div>
     </DialogContent>
   </Dialog>;
