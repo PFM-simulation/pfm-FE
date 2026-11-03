@@ -1,0 +1,137 @@
+{
+  "schema_version": 1,
+  "task_id": "live-solver-release-main-20261103",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "c5c4199a57a7a1d54d5426e26d2bad563f13b4a4",
+  "allowed_paths": [
+    "lib/api/simulations.ts",
+    "components/pages/simulation/simulation2/simulationParameterMappers.ts",
+    "tests/ParameterPanelValidation.test.tsx",
+    "tests/LiveSolverParameters.test.tsx",
+    "docs/api/endpoints.md",
+    "docs/api/specification.md",
+    "docs/architecture/flow.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "적용. Lab의 exact string/null, 순서와 버전을 보존한다. FE 최신 응답·null·새 identity·상 추가·저장·미리보기 회귀 32개와 ESLint 및 공통 원칙 회귀 23개를 통과했다. Live 공개 계약 조회와 solver 계산을 구분하여 기록했다. 충돌과 원칙 예외 없음.",
+      "evidence": [
+        "docs/architecture/flow.md",
+        "docs/api/specification.md",
+        "lib/api/simulations.ts",
+        "components/pages/simulation/simulation2/simulationParameterMappers.ts",
+        "tests/LiveSolverParameters.test.tsx",
+        "tests/ParameterPanelValidation.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "적용. 사용자가 이번 파라미터 변경의 커밋·푸시와 dev 다음 main 순차 병합을 명시적으로 승인했다. 대상별 독립 작업 트리에서 이번 범위만 준비했으며 다른 미커밋 변경과 원격 이력은 보존한다. 충돌과 원칙 예외 없음.",
+      "evidence": [
+        "docs/architecture/flow.md",
+        "docs/api/specification.md",
+        "lib/api/simulations.ts",
+        "components/pages/simulation/simulation2/simulationParameterMappers.ts",
+        "tests/LiveSolverParameters.test.tsx",
+        "tests/ParameterPanelValidation.test.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "적용. 실제 검증 결과를 문서화했다. 커밋·푸시·PR 병합과 배포 상태는 수행 후 별도로 보고하며 사전 완료로 표현하지 않는다. 충돌과 원칙 예외 없음.",
+      "evidence": [
+        "docs/architecture/flow.md",
+        "docs/api/specification.md",
+        "lib/api/simulations.ts",
+        "components/pages/simulation/simulation2/simulationParameterMappers.ts",
+        "tests/LiveSolverParameters.test.tsx",
+        "tests/ParameterPanelValidation.test.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "적용. 현재 Lab 응답과 기존 인증·어댑터·mapper를 사용한다. 고정 profile이나 null의 과학적 추정값을 추가하지 않는다. 충돌과 원칙 예외 없음.",
+      "evidence": [
+        "docs/architecture/flow.md",
+        "docs/api/specification.md",
+        "lib/api/simulations.ts",
+        "components/pages/simulation/simulation2/simulationParameterMappers.ts",
+        "tests/LiveSolverParameters.test.tsx",
+        "tests/ParameterPanelValidation.test.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "적용. 사용자의 모바일·데스크톱 동일 적용과 순차 병합 승인을 재사용한다. 저장된 사용자 입력과 release pin을 보존하는 회귀 검증을 통과했다. 충돌과 원칙 예외 없음.",
+      "evidence": [
+        "docs/architecture/flow.md",
+        "docs/api/specification.md",
+        "lib/api/simulations.ts",
+        "components/pages/simulation/simulation2/simulationParameterMappers.ts",
+        "tests/LiveSolverParameters.test.tsx",
+        "tests/ParameterPanelValidation.test.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "적용. 엔드포인트·API 계약·동작 흐름의 고정 기본값 설명을 최신 응답 보존으로 수정했다. 문서 diff와 공백 검사를 검토했다. 충돌과 원칙 예외 없음.",
+      "evidence": [
+        "docs/architecture/flow.md",
+        "docs/api/specification.md",
+        "lib/api/simulations.ts",
+        "components/pages/simulation/simulation2/simulationParameterMappers.ts",
+        "tests/LiveSolverParameters.test.tsx",
+        "tests/ParameterPanelValidation.test.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "적용. 테스트와 live 공개 응답 보존 검증의 범위를 명시했다. 합성 새 identity 사례를 실제 solver 변경 관측으로 표현하지 않으며 계산 정확성 검증을 주장하지 않는다. 충돌과 원칙 예외 없음.",
+      "evidence": [
+        "docs/architecture/flow.md",
+        "docs/api/specification.md",
+        "lib/api/simulations.ts",
+        "components/pages/simulation/simulation2/simulationParameterMappers.ts",
+        "tests/LiveSolverParameters.test.tsx",
+        "tests/ParameterPanelValidation.test.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "적용. API 서비스·DTO와 FE adapter·mapper의 기존 책임을 유지한다. 모든 파라미터를 ordered contract로 전달하고 case별 우회나 새 identity 추정을 추가하지 않는다. 충돌과 원칙 예외 없음.",
+      "evidence": [
+        "docs/architecture/flow.md",
+        "docs/api/specification.md",
+        "lib/api/simulations.ts",
+        "components/pages/simulation/simulation2/simulationParameterMappers.ts",
+        "tests/LiveSolverParameters.test.tsx",
+        "tests/ParameterPanelValidation.test.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/simulation2/simulationParameterMappers.ts": "c6e6973e5d2f1fe7239b3d47a9b4c3a614b6350df9c8fc61dececffb921797ee",
+    "docs/api/endpoints.md": "b929656d396dc9063c6e3ba4c069a6c0615302994ba9ad916e1e2bfe1f323eb3",
+    "docs/api/specification.md": "adbba723fd72331a10e73accf1c7060bb1de4e63333d6491b8263a6d7af10391",
+    "docs/architecture/flow.md": "19002fd93ce8cc9f60e52910623bc1bc8feb541ddcc644b717d76a97a51d6b9d",
+    "lib/api/simulations.ts": "29da6b53f9951a77630aa0e1c1c673c270ad4a117e66d93d71159e39d2fd6062",
+    "tests/LiveSolverParameters.test.tsx": "d45b45902c47515b86b2f8fda72679a3bc7e9f29a03da0124411979261eb0386",
+    "tests/ParameterPanelValidation.test.tsx": "1361ba7781cd312db6d3a7eee2a52946b66f21d77dd6038710a83b4f99dd0e1b",
+    "ver.txt": "f62184cee8787f2f6941c82041a5725d4edc9aa293ebe5dbf664406e82ec1fe1"
+  },
+  "reviewed_at": "2026-11-03T10:59:53+00:00"
+}
