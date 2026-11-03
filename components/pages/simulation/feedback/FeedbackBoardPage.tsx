@@ -10,6 +10,7 @@ import { FeedbackComments } from './FeedbackComments';
 import { FeedbackEditor } from './FeedbackEditor';
 import type { FeedbackEditorTarget } from './useFeedbackEditor';
 import { FeedbackAttachments } from './FeedbackAttachments';
+import { FeedbackPptPreview } from './FeedbackPptPreview';
 import { boardPostFields, boardPostTitle, feedbackAuthorName, orderedBoardColumns, parseFeedbackFileIds, type FeedbackBoardUser } from './feedbackBoardModel';
 import { useFeedbackBoard } from './useFeedbackBoard';
 import { useFeedbackIssueNavigation } from './useFeedbackIssueNavigation';
@@ -33,12 +34,12 @@ function Pagination({ page, total, onChange, disabled }: { page: number; total: 
   </nav>;
 }
 
-function StoredFileCell({ formId, value }: { formId: string; value?: string }) {
-  try { return <FeedbackAttachments formId={formId} ids={parseFeedbackFileIds(value)} />; }
+function StoredFileCell({ formId, value, onPreviewPptx }: { formId: string; value?: string; onPreviewPptx: (id: string) => void }) {
+  try { return <FeedbackAttachments formId={formId} ids={parseFeedbackFileIds(value)} onPreviewPptx={onPreviewPptx} />; }
   catch { return <p role="alert" className="text-sm text-red-700">첨부 목록을 읽을 수 없습니다.</p>; }
 }
 
-function PostBody({ form, row }: { form: FeedbackForm; row: FeedbackFormRow }) {
+function PostBody({ form, row, onPreviewPptx }: { form: FeedbackForm; row: FeedbackFormRow; onPreviewPptx: (id: string) => void }) {
   const { title, content } = boardPostFields(form);
   return <div className="space-y-3 md:space-y-4">
     {content && <section aria-label="게시글 내용" className="min-w-0"><h4 className="mb-2 text-base font-semibold md:text-lg">내용</h4><div className="whitespace-pre-wrap text-sm leading-6 [overflow-wrap:anywhere]">{row.values[content.columnId] || '내용 없음'}</div></section>}
@@ -49,7 +50,7 @@ function PostBody({ form, row }: { form: FeedbackForm; row: FeedbackFormRow }) {
           <h4 className="min-w-0 text-base font-semibold leading-6 [overflow-wrap:anywhere] md:text-lg md:leading-7">{column.name}</h4>
         </summary>
         <div className="min-w-0 border-t border-slate-200 px-3 py-3 text-sm leading-6 md:px-4 md:py-4">
-          {column.dataType === 'file' ? <StoredFileCell formId={form.formId} value={row.values[column.columnId]} /> : <div className="whitespace-pre-wrap [overflow-wrap:anywhere]">{row.values[column.columnId] || '—'}</div>}
+          {column.dataType === 'file' ? <StoredFileCell formId={form.formId} value={row.values[column.columnId]} onPreviewPptx={onPreviewPptx} /> : <div className="whitespace-pre-wrap [overflow-wrap:anywhere]">{row.values[column.columnId] || '—'}</div>}
         </div>
       </details>
     ))}
@@ -66,10 +67,19 @@ function FeedbackBoardContent({ user, embedded, navigationMode }: { user: Feedba
   const [issueTab, setIssueTab] = useState<'open' | 'closed'>('open');
   const model = useFeedbackBoard(user, issueTab);
   const [editor, setEditor] = useState<{ form: FeedbackForm; target: FeedbackEditorTarget } | null>(null);
+  const [pptPreview, setPptPreview] = useState<{ formId: string; rowId: string; attachmentId: string; page: number } | null>(null);
   const { selectedIssueId, openIssue, closeIssue } = useFeedbackIssueNavigation(navigationMode);
   const visibleIssue = model.issues.data?.find(issue => issue.row.rowId === selectedIssueId) ?? null;
   const form = visibleIssue?.form ?? null;
   const visibleRow = visibleIssue?.row ?? null;
+  const openPptPreview = (attachmentId: string, page = 1) => {
+    if (!form || !visibleRow) return;
+    const linked = orderedBoardColumns(form).filter(column => column.dataType === 'file').some(column => {
+      try { return parseFeedbackFileIds(visibleRow.values[column.columnId]).includes(attachmentId); }
+      catch { return false; }
+    });
+    if (linked) setPptPreview({ formId: form.formId, rowId: visibleRow.rowId, attachmentId, page });
+  };
   const openPostEditor = async (target: FeedbackEditorTarget, formId?: string) => {
     const preparedForm = await model.preparePostForm(formId);
     if (preparedForm) setEditor({ form: preparedForm, target });
@@ -109,8 +119,8 @@ function FeedbackBoardContent({ user, embedded, navigationMode }: { user: Feedba
               </div>
               <p className="mt-2 text-xs text-slate-500 [overflow-wrap:anywhere]">{feedbackAuthorName(visibleRow)} · {date(visibleRow.createdAt)}</p>
             </div>
-            <PostBody form={form} row={visibleRow} />
-            <FeedbackComments user={user} form={form} rowId={visibleRow.rowId} />
+            <PostBody form={form} row={visibleRow} onPreviewPptx={id => openPptPreview(id)} />
+            <FeedbackComments user={user} form={form} rowId={visibleRow.rowId} onOpenSlide={openPptPreview} />
           </article> : model.issues.isPending ? <p role="status" className="p-6 text-sm">이슈를 불러오는 중…</p> : <>
             <ul className="divide-y divide-slate-200">{model.visibleIssues.map(issue => {
               const fields = boardPostFields(issue.form);
@@ -135,6 +145,7 @@ function FeedbackBoardContent({ user, embedded, navigationMode }: { user: Feedba
           </>}
       </section>}
     {editor && <FeedbackEditor key={`${editor.form.formId}:${editor.target.kind}`} form={editor.form} target={editor.target} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); if (selectedIssueId) closeIssue(); setPostPageAfterSave(); }} />}
+    {pptPreview && form?.formId === pptPreview.formId && visibleRow?.rowId === pptPreview.rowId && <FeedbackPptPreview key={`${pptPreview.formId}:${pptPreview.rowId}:${pptPreview.attachmentId}:${pptPreview.page}`} user={user} form={form} rowId={visibleRow.rowId} attachmentId={pptPreview.attachmentId} initialPage={pptPreview.page} onClose={() => setPptPreview(null)} />}
   </div>;
 
   function setPostPageAfterSave() {

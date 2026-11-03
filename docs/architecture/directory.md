@@ -439,6 +439,8 @@ UI Preferences 관련 추가 모듈:
 
 게시글별 댓글은 `FeedbackComments.tsx` / `useFeedbackComments.ts`가 공용 댓글과 분리된 계정·form·row query 및 페이지/편집 상태를 소유한다. 게시글 전환 시 local 상태를 초기화하고 scope가 다른 응답·변경을 거부한다. 자세한 경로와 오류 동작은 [게시글별 댓글](research-feedback-board.md#게시글별-댓글)을 따른다.
 
+`FeedbackPptPreview.tsx` / `useFeedbackPptPreview.ts`는 게시글 PPTX의 인증된 PDF object URL 수명, 페이지 선택, 현재 페이지·전체 댓글 조회를 소유한다. `FeedbackAttachments.tsx`는 PPTX 미리보기 진입을 표시하고 `FeedbackComments.tsx`는 페이지 댓글의 이동 intent를 전달한다. `LabMeetingSlidePreview.tsx`는 기존 렌더러에 선택적 외부 페이지·페이지 수 계약을 제공한다.
+
 ## 시각화 요청 조절과 다운로드 오류 처리 (2026-09-19)
 
 PC·모바일 공통 manifest 공유·동시성·대기열·재시도 예산, CSV snapshot 복구와 검증 한계는 [요청 조절 명세](visualization-resilience.md)를 따른다. `lib/api/visualizationManifestRequests.ts`가 탭 단위 manifest 요청과 세션별 구독을 소유하고 기존 UI hook은 선택과 표시 상태를 소유한다.

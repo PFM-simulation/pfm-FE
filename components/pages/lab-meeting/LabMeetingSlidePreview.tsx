@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import { useLanguage } from '@/components/providers/LanguageProvider';
@@ -8,7 +8,9 @@ import { useLanguage } from '@/components/providers/LanguageProvider';
 type StageSize = { width: number; height: number };
 
 /** Shows one authenticated PDF preview page at a time, fitted to the available presentation stage. */
-export function LabMeetingSlidePreview({ pdfUrl }: { pdfUrl: string }) {
+export function LabMeetingSlidePreview({ pdfUrl, page, onPageChange, onPageCount }: {
+  pdfUrl: string; page?: number; onPageChange?: (page: number) => void; onPageCount?: (count: number) => void;
+}) {
   const { t } = useLanguage();
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasHostRef = useRef<HTMLDivElement | null>(null);
@@ -16,6 +18,8 @@ export function LabMeetingSlidePreview({ pdfUrl }: { pdfUrl: string }) {
   const [stageSize, setStageSize] = useState<StageSize>({ width: 0, height: 0 });
   const [pdfDocument, setPdfDocument] = useState<PDFDocumentProxy | null>(null);
   const [pageNumber, setPageNumber] = useState(1);
+  const currentPage = page ?? pageNumber;
+  const changePage = useCallback((next: number) => { if (onPageChange) onPageChange(next); else setPageNumber(next); }, [onPageChange]);
   const [loadingDocument, setLoadingDocument] = useState(true);
   const [renderingPage, setRenderingPage] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -55,6 +59,7 @@ export function LabMeetingSlidePreview({ pdfUrl }: { pdfUrl: string }) {
       const document = await loadingTask.promise;
       if (!active) return;
       setPdfDocument(document);
+      onPageCount?.(document.numPages);
       setLoadingDocument(false);
     })().catch(() => {
       if (active) {
@@ -67,7 +72,7 @@ export function LabMeetingSlidePreview({ pdfUrl }: { pdfUrl: string }) {
       active = false;
       if (loadingTask) void loadingTask.destroy();
     };
-  }, [pdfUrl, t]);
+  }, [pdfUrl, t, onPageCount]);
 
   useEffect(() => {
     if (!pdfDocument || stageSize.width < 1 || stageSize.height < 1) return;
@@ -79,7 +84,7 @@ export function LabMeetingSlidePreview({ pdfUrl }: { pdfUrl: string }) {
     setError(null);
 
     void (async () => {
-      const page = await pdfDocument.getPage(pageNumber);
+      const page = await pdfDocument.getPage(currentPage);
       if (!active) return;
       const naturalSize = page.getViewport({ scale: 1 });
       const fitScale = Math.min(stageSize.width / naturalSize.width, stageSize.height / naturalSize.height);
@@ -124,29 +129,30 @@ export function LabMeetingSlidePreview({ pdfUrl }: { pdfUrl: string }) {
         canvas.height = 0;
       }
     };
-  }, [pdfDocument, pageNumber, stageSize.height, stageSize.width, t]);
+  }, [pdfDocument, currentPage, stageSize.height, stageSize.width, t]);
 
   useEffect(() => {
     if (!pdfDocument) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.target instanceof HTMLElement && (event.target.matches('input, textarea, select') || event.target.isContentEditable)) return;
       if (event.key === 'ArrowRight' || event.key === 'ArrowDown' || event.key === 'PageDown') {
         event.preventDefault();
-        setPageNumber((current) => Math.min(pdfDocument.numPages, current + 1));
+        changePage(Math.min(pdfDocument.numPages, currentPage + 1));
       } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp' || event.key === 'PageUp') {
         event.preventDefault();
-        setPageNumber((current) => Math.max(1, current - 1));
+        changePage(Math.max(1, currentPage - 1));
       } else if (event.key === 'Home') {
         event.preventDefault();
-        setPageNumber(1);
+        changePage(1);
       } else if (event.key === 'End') {
         event.preventDefault();
-        setPageNumber(pdfDocument.numPages);
+        changePage(pdfDocument.numPages);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [pdfDocument]);
+  }, [pdfDocument, currentPage, changePage]);
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 bg-slate-900 text-white">
@@ -164,9 +170,9 @@ export function LabMeetingSlidePreview({ pdfUrl }: { pdfUrl: string }) {
           const horizontalDistance = touch.clientX - start.x;
           const verticalDistance = touch.clientY - start.y;
           if (Math.abs(horizontalDistance) < 60 || Math.abs(horizontalDistance) <= Math.abs(verticalDistance)) return;
-          setPageNumber((current) => horizontalDistance < 0
-            ? Math.min(pdfDocument.numPages, current + 1)
-            : Math.max(1, current - 1));
+          changePage(horizontalDistance < 0
+            ? Math.min(pdfDocument.numPages, currentPage + 1)
+            : Math.max(1, currentPage - 1));
         }}
         onTouchCancel={() => { touchStartRef.current = null; }}>
         <div ref={canvasHostRef} className="absolute inset-0 flex items-center justify-center" />
@@ -178,7 +184,7 @@ export function LabMeetingSlidePreview({ pdfUrl }: { pdfUrl: string }) {
         )}
         {error && <div role="alert" className="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-red-200">{error}</div>}
       </div>
-      <span className="sr-only" role="status">{pageNumber} / {pdfDocument?.numPages ?? 0}</span>
+      <span className="sr-only" role="status">{currentPage} / {pdfDocument?.numPages ?? 0}</span>
     </div>
   );
 }

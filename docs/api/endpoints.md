@@ -204,6 +204,7 @@
 | POST | `/api/v1/feedback-forms/{formId}/files` | PFM auth + form role | 첨부파일 업로드 |
 | GET | `/api/v1/feedback-forms/{formId}/files/{attachmentId}` | PFM auth + attachment access | 첨부 metadata |
 | GET | `/api/v1/feedback-forms/{formId}/files/{attachmentId}/content` | PFM auth + attachment access | 첨부 원본 다운로드 |
+| GET | `/api/v1/feedback-forms/{formId}/files/{attachmentId}/preview` | PFM auth + attachment access | 게시글 PPTX의 PDF 미리보기 |
 | DELETE | `/api/v1/feedback-forms/{formId}/files/{attachmentId}` | 업로더 + form role | 미연결 첨부 삭제 |
 
 | GET | `/api/v1/feedback-forms/{formId}/rows/{rowId}/comments` | PFM auth + form role | 해당 게시글 댓글 목록 |

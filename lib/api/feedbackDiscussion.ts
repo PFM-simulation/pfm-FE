@@ -11,6 +11,8 @@ export interface FeedbackComment {
   authorUserName: string;
   content: string;
   attachmentIds: string[];
+  slideAttachmentId?: string | null;
+  slidePage?: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -35,15 +37,15 @@ function commentsPath(formId: string, rowId: string | null): string {
   return `${formPath(formId)}${rowId === null ? '' : `/rows/${encodePathSegment(rowId)}`}/comments`;
 }
 
-export function listFeedbackComments(formId: string, page = 1, rowId: string | null = null) {
-  return apiRequest<PaginatedFeedbackResponse<FeedbackComment>>(withQuery(commentsPath(formId, rowId), { page, size: 20 }));
+export function listFeedbackComments(formId: string, page = 1, rowId: string | null = null, size = 20) {
+  return apiRequest<PaginatedFeedbackResponse<FeedbackComment>>(withQuery(commentsPath(formId, rowId), { page, size }));
 }
 
-export function createFeedbackComment(formId: string, body: { content: string; attachmentIds: string[] }, rowId: string | null = null) {
+export function createFeedbackComment(formId: string, body: { content: string; attachmentIds: string[]; slideAttachmentId?: string; slidePage?: number }, rowId: string | null = null) {
   return apiRequest<FeedbackComment>(commentsPath(formId, rowId), { method: 'POST', body: JSON.stringify(body) });
 }
 
-export function updateFeedbackComment(formId: string, commentId: string, body: { content: string; attachmentIds?: string[] }, rowId: string | null = null) {
+export function updateFeedbackComment(formId: string, commentId: string, body: { content: string; attachmentIds?: string[]; slideAttachmentId?: string; slidePage?: number }, rowId: string | null = null) {
   return apiRequest<FeedbackComment>(`${commentsPath(formId, rowId)}/${encodePathSegment(commentId)}`, { method: 'PATCH', body: JSON.stringify(body) });
 }
 
@@ -66,6 +68,11 @@ export function getFeedbackAttachment(formId: string, attachmentId: string) {
 export function downloadFeedbackAttachment(formId: string, attachmentId: string, filename: string) {
   // Build an authenticated same-API path; never follow arbitrary metadata URLs.
   return downloadBinary(`${formPath(formId)}/files/${encodePathSegment(attachmentId)}/content`, filename);
+}
+
+/** The server verifies file access and returns only converted PDF bytes. */
+export function previewFeedbackPptxAttachment(formId: string, attachmentId: string) {
+  return downloadBinary(`${formPath(formId)}/files/${encodePathSegment(attachmentId)}/preview`, 'preview.pdf');
 }
 
 export function deleteFeedbackAttachment(formId: string, attachmentId: string) {

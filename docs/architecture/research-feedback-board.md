@@ -71,7 +71,7 @@ Frontend 통합 이슈 화면은 `kmu_cmsl|admin`으로 제한한다. 일반 `us
 2. 통합 화면은 게시판 관리 UI를 표시하지 않는다. 기존 form의 추가 입력 항목은 유지한다. 첫 이슈 작성·수정에서 제목·내용과 파일 항목이 없으면 선택적 첨부파일 컬럼을 준비한다. `text|number|boolean|datetime|json|file`을 지원하며 일반 타입은 표시용 metadata이므로 원문 문자열을 강제 숫자·날짜로 변환하지 않는다. 제목·내용과 다른 필수 필드, file 배열은 저장 전에 검증한다.
 3. 게시글 요청은 `{values: {columnId: string}}`만 보낸다. 새 글의 긴급 버튼을 누른 경우 생성된 `rowId`에 `emergency_error` 상태 PATCH를 이어 보낸다. PATCH 실패 시 생성된 글은 `open`으로 남으며 편집기의 재시도는 POST를 반복하지 않는다. Job은 필수도 top-level 속성도 아니다. 기존 Job ID의 일반 text column 이관은 backend가 담당한다. 실험 dashboard의 과거 annotation도 이관된 `jobId`/`jobId (legacy n)` 컬럼 값에서만 읽는다.
 4. 사진·파일을 form의 multipart endpoint에 업로드하고 반환된 UUID를 file cell에는 JSON 배열 문자열, 댓글에는 `attachmentIds` 배열로 연결한다. 파일당 1바이트~50MiB, 항목당 최대 10개다. 미연결 새 업로드 취소/제거는 DELETE하며, 실패 시 modal을 유지하고 오류를 표시한다. 예상하지 못한 unmount의 정리는 best effort이고 실패한 자동 정리는 서버에서 별도 관리해야 한다.
-5. 연결된 PNG/JPEG/GIF/WebP는 인증된 binary adapter로 읽어 browser object URL로 표시한다. SVG/HTML/PDF 등은 inline 실행하지 않고 파일 다운로드만 제공한다. URL은 unmount·첨부 전환·인증 변경 시 해제하고 늦은 응답은 버린다. 원문·Blob을 localStorage에 저장하거나 로그에 출력하지 않는다.
+5. 연결된 PNG/JPEG/GIF/WebP는 인증된 binary adapter로 읽어 browser object URL로 표시한다. 게시글 PPTX는 별도 인증된 `/preview`에서 PDF로 변환된 bytes만 받아 페이지별 미리보기로 표시한다. SVG/HTML/PDF 원본 등은 inline 실행하지 않고 파일 다운로드만 제공한다. URL은 unmount·첨부 전환·인증 변경 시 해제하고 늦은 응답은 버린다. 원문·Blob을 localStorage에 저장하거나 로그에 출력하지 않는다.
 6. 게시글 수정과 댓글 수정·삭제는 작성자에게만 표시한다. 게시글 삭제는 작성자 또는 관리자에게 표시한다. 상태 변경은 게시판에 접근 가능한 관리자·연구자 모두에게 표시한다. 관리자도 다른 작성자의 게시글·댓글을 수정하지 못한다. 서버가 권한과 게시판 접근을 다시 검증한다.
 7. 게시글 draft는 query refetch로 덮지 않는다. 저장 직전 fresh form schema와 수정 대상 row의 `updatedAt/values`를 비교하고 변경/삭제되었으면 초안을 보존하며 저장을 차단한다. 원자적 CAS는 backend 계약에 없으므로 preflight 이후의 경쟁까지 보장하지 않는다.
 8. 404/403 등 조회 실패 시 캐시의 이전 본문을 성공 데이터처럼 표시하지 않는다. `ApiErrorNotice`와 명시적 새로고침으로 복구한다. mutation은 직렬화하고 자동 재시도하지 않는다. API 409 파일 연결/type 충돌도 원문 오류를 표시하고 입력을 유지한다.
@@ -99,6 +99,8 @@ Frontend 통합 이슈 화면은 `kmu_cmsl|admin`으로 제한한다. 일반 `us
 `tests/FeedbackBoard.test.tsx`는 역할 진입 차단, 기존 form adapter, 선택적 첨부 컬럼 준비, Job 없는 payload, file 배열·용량·필수 검증, schema/row 충돌과 늦은 업로드 정리를 검증한다. `tests/FeedbackFolders.test.tsx`는 기존 여러 form의 글 통합과 접근 실패 시 캐시 차단을 검증한다. `node tests/browser/feedback-board.cjs`는 실제 컴포넌트/adapter와 로컬 fixture API로 Mobile 320/390, Tablet 768, Desktop 1440/1920의 조성별 기존 글 통합, 공통 form에 새 이슈·첨부 생성, 역할 권한을 검증한다. 실제 원격 계정·파일에는 쓰지 않는다.
 
 ## 게시글별 댓글
+
+PPTX 미리보기의 페이지 댓글은 기존 게시글 댓글 API에 선택적 `slideAttachmentId`와 `slidePage`를 함께 보낸다. API가 게시글 파일 셀과 PPTX 원본의 연결을 검증한다. 일반 댓글은 두 필드가 비어 있다. 미리보기는 현재 페이지 댓글과 게시글 전체 댓글을 전환하며, 전체 댓글의 페이지 링크와 게시글 하단 댓글의 링크는 해당 PPTX의 지정 페이지를 연다. 모바일은 기존 게시판 모달 안에 화면 높이에 맞춘 미리보기와 댓글 영역을 세로로 배치하고, 데스크톱은 나란히 배치한다. 별도 댓글 저장소는 만들지 않는다.
 
 - `GET/POST /api/v1/feedback-forms/{formId}/rows/{rowId}/comments`, `PATCH/DELETE .../comments/{commentId}`를 사용한다. 공용 댓글은 기존 `/feedback-forms/{formId}/comments`에만 남는다.
 - 본문 1~5000자, 최대 10개 첨부, 댓글 작성자만 수정·삭제하는 규칙은 공용 댓글과 같다. 관리자·게시글 작성자도 타인 댓글의 수정·삭제 버튼을 받지 않는다. 새 댓글·수정의 대상은 modal을 연 당시의 rowId로 고정한다.

@@ -33,6 +33,7 @@ export function FeedbackEditor({ form, target, onSaved, onClose }: { form: Feedb
   const isEditing = target.kind === 'post' ? Boolean(target.row) : Boolean(target.comment);
   const { title, content } = boardPostFields(form);
   const commentTitle = target.kind === 'comment' && target.rowId ? '게시글 댓글 작성' : '게시판 댓글 작성';
+  const slide = target.kind === 'comment' ? target.slide ?? (target.comment?.slidePage ? { page: target.comment.slidePage } : null) : null;
   return <Dialog open onOpenChange={open => { if (!open) void editor.close(); }}>
     <DialogContent className="max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-2xl overflow-y-auto" onInteractOutside={event => event.preventDefault()} onEscapeKeyDown={event => { if (editor.pending) event.preventDefault(); }}>
       <DialogHeader><DialogTitle>{isPost ? (target.row ? '이슈 수정' : '새 이슈') : (target.comment ? '댓글 수정' : commentTitle)}</DialogTitle><DialogDescription>{form.name}{!isPost && (target.rowId ? ' · 이 게시글에 남기는 댓글입니다.' : ' · 게시판 전체에 공유하는 댓글입니다.')}</DialogDescription></DialogHeader>
@@ -50,6 +51,7 @@ export function FeedbackEditor({ form, target, onSaved, onClose }: { form: Feedb
               : <Textarea id={`field-${column.columnId}`} required={column.isRequired} className="min-h-20 text-sm" value={editor.values[column.columnId] ?? ''} onChange={event => editor.setValues(current => ({ ...current, [column.columnId]: event.target.value }))} />}
             </div>)}
           </> : isPost ? <p role="alert" className="text-sm text-red-700">제목과 내용 항목을 준비하지 못했습니다. 다시 시도해 주세요.</p> : <>
+            {slide && <p className="rounded-md bg-blue-50 px-3 py-2 text-sm text-blue-900">PPT {slide.page}페이지에 남기는 댓글입니다.</p>}
             <Label htmlFor="board-comment">댓글</Label><Textarea id="board-comment" required maxLength={5000} className="min-h-32 text-sm" value={editor.content} onChange={event => editor.setContent(event.target.value)} />
             <FileField formId={form.formId} label="댓글" value={JSON.stringify(editor.attachmentIds)} editor={editor} onChange={value => editor.setAttachmentIds(parseFeedbackFileIds(value))} />
           </>}

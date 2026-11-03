@@ -58,6 +58,30 @@ describe('post-scoped feedback comments', () => {
     expect(saved).toHaveBeenCalledOnce();
   });
 
+  it('saves slide comments with explicit file and page fields', async () => {
+    const saved = vi.fn();
+    const { result } = renderHook(() => useFeedbackEditor(form, {
+      kind: 'comment', rowId: 'row-one', slide: { attachmentId: 'presentation-id', page: 4 },
+    }, saved, vi.fn()));
+    act(() => result.current.setContent('네 번째 슬라이드의 수치 확인'));
+    await act(async () => { await result.current.save(); });
+    expect(apiRequest).toHaveBeenCalledWith('/api/v1/feedback-forms/board/rows/row-one/comments', {
+      method: 'POST', body: JSON.stringify({ content: '네 번째 슬라이드의 수치 확인', attachmentIds: [],
+        slideAttachmentId: 'presentation-id', slidePage: 4 }),
+    });
+    expect(saved).toHaveBeenCalledOnce();
+  });
+
+  it('opens the referenced PPT page from the full post comment list', async () => {
+    const openSlide = vi.fn();
+    vi.mocked(apiRequest).mockResolvedValue(pageOf([{ ...comment('row-one', '수정 요청'),
+      slideAttachmentId: 'presentation-id', slidePage: 7 }]));
+    render(<QueryClientProvider client={makeClient()}><FeedbackComments user={user} form={form} rowId="row-one" onOpenSlide={openSlide} /></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: 'PPT 7페이지로 이동' }));
+    expect(openSlide).toHaveBeenCalledWith('presentation-id', 7);
+    expect(screen.getByText('수정 요청')).not.toBeNull();
+  });
+
   it('refuses to edit a comment through a different row scope', async () => {
     const { result } = renderHook(() => useFeedbackEditor(form, { kind: 'comment', rowId: 'row-two', comment: comment('row-one') }, vi.fn(), vi.fn()));
     await act(async () => { await result.current.save(); });

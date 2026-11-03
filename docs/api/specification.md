@@ -74,6 +74,8 @@ PC·모바일 설정·프록시·저장 호환은 [gzip 전송 명세](../archit
 
 ## 범위와 source of truth
 
+피드백 게시글에 연결된 PPTX는 `GET /api/v1/feedback-forms/{formId}/files/{attachmentId}/preview`에서 인증된 PDF bytes로 읽는다. 원본 다운로드와 같은 권한을 사용하며 응답은 `application/pdf`, 실패는 404/415/422/413/503이다. 상세 서버 계약은 API 서버 명세를 따른다. 게시글 댓글의 선택적 `slideAttachmentId`·`slidePage`는 함께 전송하며 응답에는 일반 댓글의 `null`을 포함해 항상 반환된다. 페이지 번호는 1부터 시작한다.
+
 2026-09-17 서버 dev 문서 대조 기준과 미반영 계약은 [대조 기록](upstream-sync-20260917.md)에 있다.
 피드백의 Job 독립 row·접근 역할·코멘트·파일 계약은 [피드백 연동 명세](feedback-forms.md)를 따른다.
 현재 FE의 통합 이슈 화면은 form별 Job 독립 row·게시글 댓글·첨부 계약을 사용한다. 서버의 form별 공용 댓글 API는 유지되지만 이 화면에서는 표시하지 않는다.
