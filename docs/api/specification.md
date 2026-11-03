@@ -735,6 +735,8 @@ current parameter dictionary identity로 변환한 payload를 읽는다. 전체 
 `lib/api/simulations.ts`의 수동 parameter 연동은 API 서버의
 `lab_parameter_dictionary_v2` 공개 저장 계약을 사용한다.
 
+- 사전 GET, 입력 템플릿 목록 GET과 상세 GET(`simulationId` 조회 포함)은 `cache: no-store`를 사용한다. 최신 응답의 항목 순서·identity·runtime 철자·버전·string/null 값을 편집 draft와 미리보기로 전달한다. API는 핵생성·출력 주기의 고정 기본값 profile을 적용하지 않는다. FE도 상을 추가할 때 `NPERIOD_PHn=null`을 `1000`으로 바꾸지 않는다. Desktop·Mobile은 같은 adapter와 mapper를 사용한다.
+
 - `GET /api/v1/simulation-parameter-dictionary`는 `sourceFile`, `schemaVersion`,
   생성기/runtime metadata, ordered `parameters[]`, `arrayGroups`, `unresolvedLabels`,
   `summary.parameter_count`와 PUT용 `requestPayload`를 반환한다. Dictionary definition의
