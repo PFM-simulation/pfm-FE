@@ -145,7 +145,7 @@ function FeedbackBoardContent({ user, embedded, navigationMode }: { user: Feedba
           </>}
       </section>}
     {editor && <FeedbackEditor key={`${editor.form.formId}:${editor.target.kind}`} form={editor.form} target={editor.target} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); if (selectedIssueId) closeIssue(); setPostPageAfterSave(); }} />}
-    {pptPreview && form?.formId === pptPreview.formId && visibleRow?.rowId === pptPreview.rowId && <FeedbackPptPreview key={`${pptPreview.formId}:${pptPreview.rowId}:${pptPreview.attachmentId}:${pptPreview.page}`} user={user} form={form} rowId={visibleRow.rowId} attachmentId={pptPreview.attachmentId} initialPage={pptPreview.page} postContent={visibleRow.values[boardPostFields(form).content?.columnId ?? ''] ?? ''} onClose={() => setPptPreview(null)} />}
+    {pptPreview && form?.formId === pptPreview.formId && visibleRow?.rowId === pptPreview.rowId && <FeedbackPptPreview key={`${pptPreview.formId}:${pptPreview.rowId}:${pptPreview.attachmentId}:${pptPreview.page}`} user={user} formId={form.formId} rowId={visibleRow.rowId} attachmentId={pptPreview.attachmentId} initialPage={pptPreview.page} postTitle={boardPostTitle(form, visibleRow)} postContent={visibleRow.values[boardPostFields(form).content?.columnId ?? ''] ?? ''} onClose={() => setPptPreview(null)} />}
   </div>;
 
   function setPostPageAfterSave() {

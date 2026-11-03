@@ -1,16 +1,24 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { previewFeedbackPptxAttachment, listFeedbackComments, type FeedbackComment } from '@/lib/api/feedbackDiscussion';
+import { useEffect, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { createFeedbackComment, previewFeedbackPptxAttachment, listFeedbackComments, type FeedbackComment } from '@/lib/api/feedbackDiscussion';
 import { subscribeAuthSessionChanged } from '@/lib/authSessionEvents';
 import type { FeedbackBoardUser } from './feedbackBoardModel';
 
 /** Keeps private PDF bytes in memory and collects the post's complete comment list. */
 export function useFeedbackPptPreview(user: FeedbackBoardUser, formId: string, rowId: string, attachmentId: string) {
+  const queryClient = useQueryClient();
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
+  const [commentDraft, setCommentDraft] = useState('');
+  const [submittingComment, setSubmittingComment] = useState(false);
+  const [commentSubmitError, setCommentSubmitError] = useState<unknown>(null);
+  const commentBusy = useRef(false);
+  const alive = useRef(true);
+
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   useEffect(() => {
     let active = true;
@@ -33,8 +41,9 @@ export function useFeedbackPptPreview(user: FeedbackBoardUser, formId: string, r
     return () => { clear(); unsubscribe(); };
   }, [formId, attachmentId]);
 
+  const commentScope = ['pfm', 'feedback-board', user.userId, user.role, formId, 'comments', rowId] as const;
   const comments = useQuery({
-    queryKey: ['pfm', 'feedback-board', user.userId, user.role, formId, 'comments', rowId, 'all'],
+    queryKey: [...commentScope, 'all'],
     queryFn: async () => {
       const items: FeedbackComment[] = [];
       let page = 1;
@@ -53,5 +62,27 @@ export function useFeedbackPptPreview(user: FeedbackBoardUser, formId: string, r
     },
     retry: false, staleTime: 0,
   });
-  return { pdfUrl, previewError, loading, comments };
+  const updateCommentDraft = (value: string) => { setCommentDraft(value); setCommentSubmitError(null); };
+  const submitComment = async (page: number) => {
+    if (commentBusy.current) return;
+    const content = commentDraft.trim();
+    if (!content || content.length > 5000 || !Number.isSafeInteger(page) || page < 1) {
+      setCommentSubmitError(new Error('댓글은 1~5000자로 작성하고 PPT 페이지를 선택해 주세요.'));
+      return;
+    }
+    commentBusy.current = true;
+    setSubmittingComment(true);
+    setCommentSubmitError(null);
+    try {
+      await createFeedbackComment(formId, { content, attachmentIds: [], slideAttachmentId: attachmentId, slidePage: page }, rowId);
+      if (alive.current) setCommentDraft('');
+      void queryClient.invalidateQueries({ queryKey: commentScope });
+    } catch (error) {
+      if (alive.current) setCommentSubmitError(error);
+    } finally {
+      commentBusy.current = false;
+      if (alive.current) setSubmittingComment(false);
+    }
+  };
+  return { pdfUrl, previewError, loading, comments, commentDraft, updateCommentDraft, submittingComment, commentSubmitError, submitComment };
 }
