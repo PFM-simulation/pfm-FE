@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "task_id": "feedback-dialog-resize-20261103",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "16442995e70a33716f5258e1aaa9b1fdc04ac1db",
+  "allowed_paths": [
+    "components/pages/simulation/feedback/*",
+    "tests/browser/feedback-modal.cjs",
+    "docs/architecture/*",
+    "docs/development/feedback-dialog-resize-20261103.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Keep feedback data, scientific values and release status accurate; verify actual dimensions instead of claiming unsupported device coverage.",
+      "evidence": [
+        "docs/development/feedback-dialog-resize-20261103.md",
+        "tests/browser/feedback-modal.cjs"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "Implement explicitly requested manual resizing and sequential dev/main merges; retain approved PC/mobile scope.",
+      "evidence": [
+        "docs/development/feedback-dialog-resize-20261103.md",
+        "components/pages/simulation/feedback/FeedbackBoardDialog.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "Provide a usable resize handle and verify size, movement, bounds and existing board workflows.",
+      "evidence": [
+        "tests/browser/feedback-modal.cjs",
+        "docs/architecture/research-feedback-board.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "Reuse the existing dialog geometry hook and pointer capture pattern with automatic viewport bounds.",
+      "evidence": [
+        "components/pages/simulation/feedback/useFeedbackDialogPosition.ts"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "Reuse current compact default, no-backdrop behavior, move controls and prior PC/mobile approval.",
+      "evidence": [
+        "docs/development/feedback-dialog-resize-20261103.md",
+        "tests/browser/feedback-modal.cjs"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "Provide a visible localized resize affordance, readable minimum size and keyboard alternatives.",
+      "evidence": [
+        "components/pages/simulation/feedback/FeedbackBoardDialog.tsx",
+        "docs/architecture/responsive-ui.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Keep implementation and reporting focused on feedback resizing with a concise usage description.",
+      "evidence": [
+        "docs/development/feedback-dialog-resize-20261103.md",
+        "docs/architecture/research-feedback-board.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "Own dimensions and gestures in the feedback hook; keep transport, authentication and board data in existing adapters.",
+      "evidence": [
+        "docs/architecture/component.md",
+        "docs/architecture/state.md",
+        "components/pages/simulation/feedback/useFeedbackDialogPosition.ts"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/feedback/FeedbackBoardDialog.tsx": "ee1a69efb917865d48aa2f7bd27f22aaddc470b58fc69cec1dd77b093e698654",
+    "components/pages/simulation/feedback/useFeedbackDialogPosition.ts": "b52df5652586deee31dfd6e0062cface721bcfeb7d56e0735ff4833938b46781",
+    "docs/architecture/component.md": "2bbd6f0f1f5ed74ef5ed35d79aa7e0e3b6bc1e95704f6217ccabc1e396c21984",
+    "docs/architecture/directory.md": "0288baf4f12f4287d25d25c5fcae61af6d0b820c6541d045e3cb838ff83248ec",
+    "docs/architecture/flow.md": "da013aebf1142fa80c0e8ed7a55bed09a6733bd3dda85e1733830699789d15c6",
+    "docs/architecture/research-feedback-board.md": "017fa091bb6498d717eb99177decff588a4ba8589d20b3013d6af9e034067f86",
+    "docs/architecture/responsive-ui.md": "781af7a12faa6237a9ecad2e099df178b688ae036d3023d781977a59ec803dd3",
+    "docs/architecture/state.md": "276fe2a83d77dc9d47423677ecbd8c595b73fa87e943529e484177fd4a195467",
+    "docs/development/feedback-dialog-resize-20261103.md": "42222b6e5c990b7002fe752129d143fd79bbbad2a8c41084a2d9ea1f2d2b9e30",
+    "tests/browser/feedback-modal.cjs": "d0ed499a4eb3e72a6f8c8a071c1072a82de714789ae82ef6945b8c28fb641aad",
+    "ver.txt": "1f930dd1f133c1f97a94fe3acb8db34372cf4c01ffdb2b3ff4ca72f9494121e9"
+  },
+  "reviewed_at": "2026-11-03T04:27:40+00:00"
+}

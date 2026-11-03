@@ -32,9 +32,11 @@ Desktop과 Mobile은 같은 통합 이슈 목록·상세를 사용한다. Mobile
 
 ### 작은 이동형 피드백 창 (2026-11-03)
 
-- 최대 폭은 기존 72rem의 절반인 36rem(기본 글꼴에서 576px)이다. 최대 높이는 `(보이는 화면 높이 - 32px) / 2`이며 본문만 스크롤한다. 좁은 화면에서는 가독성을 위해 좌우 12px 여백을 제외한 폭을 사용한다.
+- 처음 열 때의 최대 폭은 기존 72rem의 절반인 36rem(기본 글꼴에서 576px)이다. 기본 최대 높이는 `(보이는 화면 높이 - 32px) / 2`이며 본문만 스크롤한다. 좁은 화면에서는 가독성을 위해 좌우 12px 여백을 제외한 폭을 사용한다.
 - 상단 `피드백 창 이동` 버튼을 마우스·터치로 끌 수 있다. 방향키는 16px, Shift+방향키는 40px 이동하고 Home은 중앙 배치한다. 위치 전환 효과를 제거해 포인터를 즉시 따라간다.
-- `useFeedbackDialogPosition`이 창 크기·화면 크기·visual viewport 변화에 맞춰 좌표를 보정한다. 포인터 취소·닫기에서 캡처를 해제하고 다시 열면 중앙에서 시작한다. 위치는 영속 저장하지 않는다.
+- 오른쪽 아래 44×44px `피드백 창 크기 조절` 손잡이를 마우스·터치로 끌어 가로·세로를 조절한다. 왼쪽 위 위치를 기준으로 늘어나며 기본 크기보다 크게 확장할 수 있다. 최소 크기는 280×240px이고, 최대 크기는 현재 위치에서 화면 오른쪽·아래 12px 여백까지다. 보이는 화면이 최소 크기보다 작으면 화면 경계가 우선한다.
+- 크기 조절 손잡이에서 방향키는 16px, Shift+방향키는 40px씩 해당 축 크기를 바꾼다. Home은 기본 크기와 중앙 위치를 복원한다. 상단 이동 손잡이의 Home은 현재 크기를 유지한 채 중앙 배치한다.
+- `useFeedbackDialogPosition`이 위치와 수동 크기, 이동·크기 조절 제스처를 소유한다. 화면 크기·visual viewport 변화에 맞춰 크기와 좌표를 보정한다. 포인터 취소·창 포커스 이탈·화면 변화·닫기에서 캡처를 해제하고 다시 열면 작은 기본 크기로 중앙에서 시작한다. 위치·크기는 영속 저장하지 않는다.
 - 배경 음영만 제거한다. 포커스는 모달 안에 유지하고 닫을 때 실행 버튼으로 복귀한다. 글·댓글 편집기와 상위 실험 상세 모달은 기존 overlay·닫기 규칙을 유지한다.
 - 터치용 버튼의 확장 영역은 각 버튼을 기준으로 배치해 게시판의 이동 손잡이나 다른 버튼을 덮지 않게 한다.
 
@@ -85,14 +87,14 @@ Frontend 통합 이슈 화면은 `kmu_cmsl|admin`으로 제한한다. 일반 `us
 - `useFeedbackBoardManager`, `useFeedbackEditor`: 구조 편집·게시글/댓글 draft와 저장 검증.
 - `useFeedbackAttachmentDraft`, `useFeedbackAttachment`: 업로드 정리·인증 이미지/다운로드 lifecycle.
 - `FeedbackBoardDialog`: PC·모바일의 모달 진입, 내부 스크롤과 포커스 복귀. 기존 게시판을 로컬 탐색 모드로 조립한다.
-- `useFeedbackDialogPosition`: 이동 좌표·포인터 캡처·키보드 이동·화면 경계와 재진입 초기화.
+- `useFeedbackDialogPosition`: 이동 좌표·수동 크기·이동/크기 조절 포인터 캡처·키보드 조작·화면 경계와 재진입 초기화.
 - `FeedbackBoardPage`, `FeedbackBoardManager`, `FeedbackEditor`, `FeedbackAttachments`: 화면과 사용자 interaction.
 
 ## 검증
 
 `tests/FeedbackBoardDialog.test.tsx`는 닫힌 모달의 조회 억제, 열기·닫기와 실행 버튼 포커스 복귀, 모달 상세 탐색의 부모 방문 기록 보존을 검증한다.
 
-`node tests/browser/feedback-modal.cjs`는 실제 UI 환경설정 CSS와 로컬 fixture API로 320/390/1440px에서 크기, 배경 음영 제거, 마우스·모바일 터치 이동, 터치 취소, 방향키·Home, 화면 이탈 방지, 크기 변경, 재진입 중앙 배치, 중첩 편집·부모 모달과 포커스 복귀를 확인한다. 실제 서버에 쓰지 않는다.
+`node tests/browser/feedback-modal.cjs`는 실제 UI 환경설정 CSS와 로컬 fixture API로 320/390/1440px에서 배경 음영 제거, 마우스·모바일 터치 이동 및 크기 조절, 터치 취소, 방향키·Home, 최소/최대 크기, 화면 축소 시 위치·크기 보정, 재진입 기본 크기와 중앙 배치, 중첩 편집·부모 모달과 포커스 복귀를 확인한다. 크기 조절 중 게시판 재조회·재마운트가 없음을 검사한다. 실제 서버에 쓰지 않는다.
 
 `tests/FeedbackBoard.test.tsx`는 역할 진입 차단, 기존 form adapter, 선택적 첨부 컬럼 준비, Job 없는 payload, file 배열·용량·필수 검증, schema/row 충돌과 늦은 업로드 정리를 검증한다. `tests/FeedbackFolders.test.tsx`는 기존 여러 form의 글 통합과 접근 실패 시 캐시 차단을 검증한다. `node tests/browser/feedback-board.cjs`는 실제 컴포넌트/adapter와 로컬 fixture API로 Mobile 320/390, Tablet 768, Desktop 1440/1920의 조성별 기존 글 통합, 공통 form에 새 이슈·첨부 생성, 역할 권한을 검증한다. 실제 원격 계정·파일에는 쓰지 않는다.
 
