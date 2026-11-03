@@ -8,8 +8,8 @@ import { useLanguage } from '@/components/providers/LanguageProvider';
 type StageSize = { width: number; height: number };
 
 /** Shows one authenticated PDF preview page at a time, fitted to the available presentation stage. */
-export function LabMeetingSlidePreview({ pdfUrl, page, onPageChange, onPageCount }: {
-  pdfUrl: string; page?: number; onPageChange?: (page: number) => void; onPageCount?: (count: number) => void;
+export function LabMeetingSlidePreview({ pdfUrl, page, onPageChange, onPageCount, showPageShadow = true }: {
+  pdfUrl: string; page?: number; onPageChange?: (page: number) => void; onPageCount?: (count: number) => void; showPageShadow?: boolean;
 }) {
   const { t } = useLanguage();
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -102,7 +102,7 @@ export function LabMeetingSlidePreview({ pdfUrl, page, onPageChange, onPageCount
       canvas.style.height = `${viewport.height}px`;
       canvas.style.maxWidth = '100%';
       canvas.style.maxHeight = '100%';
-      canvas.style.boxShadow = '0 12px 40px rgba(0, 0, 0, 0.45)';
+      if (showPageShadow) canvas.style.boxShadow = '0 12px 40px rgba(0, 0, 0, 0.45)';
 
       renderTask = page.render({
         canvas,
@@ -129,12 +129,12 @@ export function LabMeetingSlidePreview({ pdfUrl, page, onPageChange, onPageCount
         canvas.height = 0;
       }
     };
-  }, [pdfDocument, currentPage, stageSize.height, stageSize.width, t]);
+  }, [pdfDocument, currentPage, stageSize.height, stageSize.width, showPageShadow, t]);
 
   useEffect(() => {
     if (!pdfDocument) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.target instanceof HTMLElement && (event.target.matches('input, textarea, select') || event.target.isContentEditable)) return;
       if (event.key === 'ArrowRight' || event.key === 'ArrowDown' || event.key === 'PageDown') {
         event.preventDefault();

@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, MessageSquare } from 'lucide-react';
+import { ChevronLeft, ChevronRight, MessageSquare, Move, MoveDiagonal2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
@@ -10,17 +10,26 @@ import { LabMeetingSlidePreview } from '@/components/pages/lab-meeting/LabMeetin
 import type { FeedbackForm } from '@/lib/api/feedbackForms';
 import { feedbackAuthorName, type FeedbackBoardUser } from './feedbackBoardModel';
 import { FeedbackEditor } from './FeedbackEditor';
+import { useFeedbackDialogPosition } from './useFeedbackDialogPosition';
 import { useFeedbackPptPreview } from './useFeedbackPptPreview';
 
+const previewLayout = {
+  defaultWidth: 'min(80rem, calc(100vw - 24px))',
+  defaultHeight: 'min(900px, calc(var(--ui-viewport-height, 100dvh) - 24px))',
+  defaultMaxHeight: 'calc(var(--ui-viewport-height, 100dvh) - 24px)',
+  minHeight: 320,
+};
+
 /** Page comments share the post's comment API and remain visible in its full discussion. */
-export function FeedbackPptPreview({ user, form, rowId, attachmentId, initialPage, onClose }: {
-  user: FeedbackBoardUser; form: FeedbackForm; rowId: string; attachmentId: string; initialPage: number; onClose: () => void;
+export function FeedbackPptPreview({ user, form, rowId, attachmentId, initialPage, postContent, onClose }: {
+  user: FeedbackBoardUser; form: FeedbackForm; rowId: string; attachmentId: string; initialPage: number; postContent: string; onClose: () => void;
 }) {
   const [page, setPage] = useState(initialPage);
   const [pageCount, setPageCount] = useState(0);
   const [scope, setScope] = useState<'page' | 'all'>('page');
   const [writing, setWriting] = useState(false);
   const model = useFeedbackPptPreview(user, form.formId, rowId, attachmentId);
+  const drag = useFeedbackDialogPosition(true, previewLayout);
   const queryClient = useQueryClient();
   const allComments = model.comments.data ?? [];
   const visibleComments = scope === 'page'
@@ -33,16 +42,20 @@ export function FeedbackPptPreview({ user, form, rowId, attachmentId, initialPag
   }, []);
 
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-    <DialogContent className="flex h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-7xl flex-col gap-0 overflow-hidden bg-white p-0 text-slate-900 sm:h-[min(94dvh,900px)]" onInteractOutside={event => event.preventDefault()}>
-      <div className="border-b px-4 py-3 pr-10">
-        <DialogTitle className="text-base">PPT 미리보기</DialogTitle>
-        <DialogDescription>페이지별 댓글을 남기고 전체 댓글에서 해당 페이지로 이동할 수 있습니다.</DialogDescription>
-      </div>
+    <DialogContent
+      ref={drag.contentRef}
+      showOverlay={false}
+      className="flex max-w-none flex-col gap-0 overflow-hidden rounded-lg bg-white p-0 text-slate-900 shadow-none [&_.ui-dialog-close]:z-10 [&_.ui-dialog-close]:bg-white [&_.ui-dialog-close]:p-2"
+      style={{ ...drag.positionStyle, ...drag.sizeStyle, padding: 0, gap: 0, overflow: 'hidden', boxShadow: 'none', animation: 'none', transition: 'none' }}
+      onInteractOutside={event => event.preventDefault()}
+    >
+      <DialogTitle className="sr-only">PPT 미리보기</DialogTitle>
+      <DialogDescription className="sr-only">게시글 내용을 보면서 페이지별 댓글을 남길 수 있습니다. 아래 이동 버튼으로 창을 옮기고 오른쪽 아래 버튼으로 크기를 조절할 수 있습니다.</DialogDescription>
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <div className="flex min-h-[42dvh] min-w-0 flex-col bg-slate-900 lg:min-h-0 lg:flex-[3]">
+        <div className="flex min-h-0 min-w-0 basis-1/2 flex-col bg-slate-900 lg:basis-0 lg:flex-[3]">
           {model.loading ? <p role="status" className="flex flex-1 items-center justify-center text-sm text-white">미리보기를 불러오는 중…</p>
             : model.previewError ? <div className="m-4 text-white"><ApiErrorNotice error={model.previewError} /></div>
-            : model.pdfUrl ? <LabMeetingSlidePreview pdfUrl={model.pdfUrl} page={page} onPageChange={setPage} onPageCount={handlePageCount} /> : null}
+            : model.pdfUrl ? <LabMeetingSlidePreview pdfUrl={model.pdfUrl} page={page} onPageChange={setPage} onPageCount={handlePageCount} showPageShadow={false} /> : null}
           <nav aria-label="PPT 페이지" className="flex h-12 items-center justify-center gap-3 border-t border-slate-700 text-sm text-white">
             <Button type="button" variant="ghost" size="icon" className="h-10 w-10 text-white hover:text-white" aria-label="이전 PPT 페이지" disabled={page <= 1} onClick={() => setPage(current => current - 1)}><ChevronLeft className="h-5 w-5" /></Button>
             <span aria-live="polite">{page} / {pageCount || '…'}</span>
@@ -50,7 +63,10 @@ export function FeedbackPptPreview({ user, form, rowId, attachmentId, initialPag
           </nav>
         </div>
         <section aria-label="PPT 댓글" className="flex min-h-0 min-w-0 flex-1 flex-col lg:max-w-sm lg:border-l">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b p-3">
+          <section className="max-h-20 shrink-0 overflow-y-auto border-b p-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 lg:max-h-40" aria-label="게시글 내용" tabIndex={0}>
+            <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{postContent || '내용 없음'}</p>
+          </section>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b p-3 pr-10">
             <div className="flex gap-1 text-sm"><Button type="button" size="sm" variant={scope === 'page' ? 'default' : 'ghost'} onClick={() => setScope('page')}>현재 페이지</Button><Button type="button" size="sm" variant={scope === 'all' ? 'default' : 'ghost'} onClick={() => setScope('all')}>전체 댓글 {allComments.length}</Button></div>
             <Button type="button" size="sm" variant="outline" disabled={!model.pdfUrl || !pageCount || page > pageCount} onClick={() => setWriting(true)}><MessageSquare className="mr-1 h-4 w-4" />댓글 작성</Button>
           </div>
@@ -65,6 +81,10 @@ export function FeedbackPptPreview({ user, form, rowId, attachmentId, initialPag
             </>}
           </div>
         </section>
+      </div>
+      <div className="flex h-11 shrink-0 items-center justify-between border-t bg-slate-50">
+        <button type="button" aria-label="PPT 미리보기 창 이동" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home" title="드래그 또는 방향키로 이동 · Home으로 중앙 배치" className={`flex h-11 touch-none select-none items-center gap-2 px-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 ${drag.isDragging ? 'cursor-grabbing' : 'cursor-grab'}`} {...drag.moveHandleProps}><Move className="h-4 w-4" aria-hidden="true" />이동</button>
+        <button type="button" aria-label="PPT 미리보기 창 크기 조절" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home" title="드래그 또는 방향키로 크기 조절 · Home으로 기본 크기 복원" data-resizing={drag.isResizing} className="flex h-11 w-11 shrink-0 cursor-nwse-resize touch-none select-none items-center justify-center rounded-br-lg hover:bg-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2" {...drag.resizeHandleProps}><MoveDiagonal2 className="h-4 w-4" aria-hidden="true" /></button>
       </div>
     </DialogContent>
     {writing && <FeedbackEditor form={form} target={{ kind: 'comment', rowId, slide: { attachmentId, page } }} onClose={() => setWriting(false)} onSaved={() => { setWriting(false); void refreshComments(); }} />}

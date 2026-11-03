@@ -4,6 +4,13 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type HTML
 
 interface DialogPosition { x: number; y: number }
 interface DialogSize { width: number; height: number }
+interface DialogLayout {
+  defaultWidth?: string;
+  defaultHeight?: string;
+  defaultMaxHeight?: string;
+  minWidth?: number;
+  minHeight?: number;
+}
 type DragGesture = { pointerId: number; target: HTMLButtonElement } & (
   | { kind: 'move'; offsetX: number; offsetY: number }
   | { kind: 'resize'; startX: number; startY: number; initialSize: DialogSize; origin: DialogPosition }
@@ -21,7 +28,7 @@ function getViewportBounds(): { left: number; top: number; width: number; height
 }
 
 /** 피드백 창의 이동·수동 크기를 관리하며 현재 보이는 화면 안에 조작 버튼을 유지한다. */
-export function useFeedbackDialogPosition(open: boolean): {
+export function useFeedbackDialogPosition(open: boolean, layout: DialogLayout = {}): {
   contentRef: (element: HTMLDivElement | null) => void;
   positionStyle: CSSProperties;
   sizeStyle: CSSProperties;
@@ -77,8 +84,8 @@ export function useFeedbackDialogPosition(open: boolean): {
     const maxWidth = Math.max(1, viewport.left + viewport.width - origin.x);
     const maxHeight = Math.max(1, viewport.top + viewport.height - origin.y);
     const next = {
-      width: Math.min(maxWidth, Math.max(280, requested.width)),
-      height: Math.min(maxHeight, Math.max(240, requested.height)),
+      width: Math.min(maxWidth, Math.max(layout.minWidth ?? 280, requested.width)),
+      height: Math.min(maxHeight, Math.max(layout.minHeight ?? 240, requested.height)),
     };
     hasMovedRef.current = true;
     setManualSize(next);
@@ -131,10 +138,10 @@ export function useFeedbackDialogPosition(open: boolean): {
       transform: position ? 'none' : 'translate(-50%, -50%)',
     },
     sizeStyle: {
-      width: size?.width ?? 'min(36rem, calc(100vw - 24px))',
-      height: size?.height,
+      width: size?.width ?? layout.defaultWidth ?? 'min(36rem, calc(100vw - 24px))',
+      height: size?.height ?? layout.defaultHeight,
       maxWidth: 'calc(100vw - 24px)',
-      maxHeight: size ? 'calc(var(--ui-viewport-height, 100dvh) - 24px)' : 'calc((var(--ui-viewport-height, 100dvh) - 32px) / 2)',
+      maxHeight: size ? 'calc(var(--ui-viewport-height, 100dvh) - 24px)' : layout.defaultMaxHeight ?? 'calc((var(--ui-viewport-height, 100dvh) - 32px) / 2)',
     },
     isDragging,
     isResizing,
