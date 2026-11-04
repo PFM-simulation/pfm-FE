@@ -85,8 +85,8 @@ const PARAMETER_FORM_SECTION_DICTIONARY: Readonly<Record<
   anisotropy: [
     { id: 'orientation-notation', label: { en: 'Orientation notation', ko: '방향 표기법' }, inputNamePattern: /^ROT_NOTATION$/ },
     { id: 'phase-symmetry', label: { en: 'Crystal symmetry per phase', ko: '상별 결정 대칭' }, inputNamePattern: /^NFOLD(?:_PH\d+)?$/ },
-    { id: 'anisotropy-strength', label: { en: 'Anisotropy strength', ko: '이방성 강도' }, inputNamePattern: /^(?:EPS(?:2|4|6|100|111)|CUSP(?:100|111)|EEEPK|(?:PP|QQ)[GK])$/ },
-    { id: 'kinetic-anisotropy', label: { en: 'Kinetic anisotropy', ko: '동역학적 이방성' }, inputNamePattern: /^EPSK(?:2|4|6|100|111)$/ },
+    { id: 'anisotropy-strength', label: { en: 'Anisotropy strength', ko: '이방성 강도' }, inputNamePattern: /^(?:EPS(?:2|4|6|100|111)(?:_PH\d+)?|CUSP(?:100|111)(?:_PH\d+)?|EEEPK|(?:PP|QQ)[GK](?:_PH\d+)?)$/ },
+    { id: 'kinetic-anisotropy', label: { en: 'Kinetic anisotropy', ko: '동역학적 이방성' }, inputNamePattern: /^EPSK(?:2|4|6|100|111)(?:_PH\d+)?$/ },
     { id: 'mobility-anisotropy', label: { en: 'Mobility anisotropy', ko: '이동도 이방성' }, inputNamePattern: /^BMMMU(?:2|4|6|100|111)$/ },
     { id: 'anisotropy-files', label: { en: 'Custom anisotropy files', ko: '사용자 이방성 파일' }, inputNamePattern: /^(?:ANISOTROPY_FNAME|MOB_ANISO_FNAME|ANISO_)/ },
   ],
@@ -95,7 +95,7 @@ const PARAMETER_FORM_SECTION_DICTIONARY: Readonly<Record<
     { id: 'thermodynamic-evaluation', label: { en: 'Evaluation control', ko: '계산 제어' }, inputNamePattern: /^(?:NSPA|LSTAR|TDB_FILE|ZERO_VOLUME_SPECIES)$/ },
   ],
   diffusion: [
-    { id: 'diffusion-source', label: { en: 'Diffusivity source', ko: '확산도 입력' }, inputNamePattern: /^(?:IDIAG|DIFFUSIVITY_FNAME|BASE_DIFFUSIVITY_VERSION)$/ },
+    { id: 'diffusion-source', label: { en: 'Diffusivity source', ko: '확산도 입력' }, inputNamePattern: /^(?:IDIAG|DIFFUSIVITY_FNAME|BASE_DIFFUSIVITY_VERSION|BASE_DIFFUSIVITY_FILE)$/ },
     { id: 'diffusion-slowdown', label: { en: 'Diffusion slowdown', ko: '확산 감속' }, inputNamePattern: /^DIFFUSION_SLOWDOWN_/ },
   ],
   'molar-volumes': [
@@ -112,6 +112,8 @@ const PARAMETER_FORM_SECTION_DICTIONARY: Readonly<Record<
 };
 
 const PARAMETER_SELECT_DICTIONARY: Readonly<Record<string, ParameterSelectDefinition>> = {
+  NUCL_MODEL: { options: ['LEGACY', 'SITE_LIST'].map(value => ({ value })) },
+  NUCL_UNDERCOOLING: { options: ['NOMINAL', 'LOCAL'].map(value => ({ value })) },
   TEMP_PROFILE_FORMAT: {
     options: ['TIME_TEMP_TEMPGRAD', 'TIME_TEMP', 'TIME_TEMP_3', 'TIME_TEMP_3_R'].map(value => ({ value })),
   },
