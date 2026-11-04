@@ -115,6 +115,21 @@ export const PARAMETER_CATEGORY_DICTIONARY: ReadonlyMap<
 );
 
 const parameterFriendlyNameEntries = [
+  ['NUCL_MODEL', 'Nucleation model'],
+  ['NUCL_SEED', 'Nucleation site random seed'],
+  ['NUCL_SEED_RADIUS', 'Nucleation core radius'],
+  ['NUCL_SEED_PHI_MAX', 'Maximum nucleus core phase field'],
+  ['NUCL_HOLD_STEPS', 'Nucleus hold steps'],
+  ['NUCL_UNDERCOOLING', 'Nucleation undercooling model'],
+  ['INIT_FILL_PH', 'Initial fill phase index'],
+  ['INIT_STEP_X', 'Initial composition step position'],
+  ['INITIAL_CONDITION_FILE', 'Initial condition file'],
+  ['BASE_DIFFUSIVITY_FILE', 'Base diffusivity file'],
+  ['MSTO_ZKG', 'Mixed-stoichiometry group regularization'],
+  ['MSTO_FLUX_FORM', 'Mixed-stoichiometry flux verification mode'],
+  ['FCT_DIAG', 'Flux correction diagnostics'],
+  ['PF_NAN_RECOVERY', 'Phase-field non-finite recovery'],
+  ['KIN_RELAX_MAX', 'Maximum kinetic relaxation'],
   ['AAA2', 'Anti-trapping current parameter'],
   ['ANISOTROPY_FNAME', 'Custom anisotropy parameter file'],
   ['ANISO_999_MOB_ORDER', 'Mobility anisotropy order for custom anisotropy'],
@@ -226,6 +241,28 @@ export const PARAMETER_FRIENDLY_NAME_DICTIONARY: ReadonlyMap<string, string> = n
 );
 
 const parameterFamilyFriendlyNames = [
+  [/^EPS2_PH\d+$/, 'EPS2 for phase'],
+  [/^EPS4_PH\d+$/, 'EPS4 for phase'],
+  [/^EPS6_PH\d+$/, 'EPS6 for phase'],
+  [/^EPS100_PH\d+$/, 'EPS100 for phase'],
+  [/^EPS111_PH\d+$/, 'EPS111 for phase'],
+  [/^CUSP100_PH\d+$/, 'CUSP100 for phase'],
+  [/^CUSP111_PH\d+$/, 'CUSP111 for phase'],
+  [/^EPSK2_PH\d+$/, 'EPSK2 for phase'],
+  [/^EPSK4_PH\d+$/, 'EPSK4 for phase'],
+  [/^EPSK6_PH\d+$/, 'EPSK6 for phase'],
+  [/^EPSK100_PH\d+$/, 'EPSK100 for phase'],
+  [/^EPSK111_PH\d+$/, 'EPSK111 for phase'],
+  [/^PPG_PH\d+$/, 'PPG for phase'],
+  [/^QQG_PH\d+$/, 'QQG for phase'],
+  [/^PPK_PH\d+$/, 'PPK for phase'],
+  [/^QQK_PH\d+$/, 'QQK for phase'],
+  [/^INIT_STEP_WF\d+$/, 'Initial step weight fraction of element'],
+  [/^NUCL_SITES_PH\d+$/, 'Number of nucleation sites for phase'],
+  [/^NUCL_DT_MEAN_PH\d+$/, 'Mean activation undercooling for phase'],
+  [/^NUCL_DT_SIGMA_PH\d+$/, 'Activation undercooling deviation for phase'],
+  [/^ANISO_999_MOB_ORDER_PH\d+$/, 'Custom mobility order for phase'],
+  [/^ANISO_999_MOB_LEGACY_PH\d+$/, 'Legacy custom mobility mode for phase'],
   [/^AB\d+$/, 'Alloy element'],
   [/^WF\d+$/, 'Weight fraction of alloy element'],
   [/^PH\d+$/, 'Phase'],
@@ -264,8 +301,8 @@ export const PARAMETER_CATEGORY_IDS = parameterCategoryEntries.map(([categoryId]
 export const UNCATEGORIZED_PARAMETER_CATEGORY_ID = 'uncategorized';
 
 const inputNameCategoryMatchers = [
-  ['elements-composition', /^(?:NABT|AB\d+|WF\d+)$/],
-  ['phases', /^(?:NPHAT|PH\d+|MATRIX|PRIMARY|LIQUID_PHASE|PHASE_TYPE_PH\d+|REFERENCE_PHASE|REGIME_|VAPOR_)/],
+  ['elements-composition', /^(?:NABT|AB\d+|WF\d+|INIT_STEP_WF\d+)$/],
+  ['phases', /^(?:INIT_FILL_PH|INITIAL_CONDITION_FILE|NPHAT|PH\d+|MATRIX|PRIMARY|LIQUID_PHASE|PHASE_TYPE_PH\d+|REFERENCE_PHASE|REGIME_|VAPOR_)/],
   ['grains', /^(?:NG\d+|CYCLE\d*|THETA\d+_[XYZ]\d+)$/],
   [
     'nucleation',
@@ -275,21 +312,21 @@ const inputNameCategoryMatchers = [
     'process-conditions',
     /^(?:TSTART|COOLRATE|TEMGRAD[XYZ]?|LATENT_HEA[RT]_|TEMP_PROFILE_|MSTEP_MAX|DTTIME_MAX|END_(?:TEMPERATURE|TIME)|HEAT_|THERMAL_)/,
   ],
-  ['domain-grid', /^(?:[IJK]M(?:ORI)?|NP[XYZ]|D[XYZ]L|BCTYPE)$/],
+  ['domain-grid', /^(?:[IJK]M(?:ORI)?|NP[XYZ]|D[XYZ]L|BCTYPE|INIT_STEP_X)$/],
   [
     'phase-field-parameters',
-    /^(?:WIDTHINT|AAA2|ANTITRAPPING_PH\d+|SIGMASL(?:_PH\d+)?|SIGMASS|SIGMA_PH\d+_PH\d+|MOBILITY_PH\d+_PH\d+|GBMOB|CNOISE\d*|TIFACTOR)$/,
+    /^(?:WIDTHINT|AAA2|ANTITRAPPING_PH\d+|SIGMASL(?:_PH\d+)?|SIGMASS|SIGMA_PH\d+_PH\d+|MOBILITY_PH\d+_PH\d+|GBMOB|CNOISE\d*|TIFACTOR|PF_NAN_RECOVERY|KIN_RELAX_MAX)$/,
   ],
   [
     'anisotropy',
     /^(?:ROT_NOTATION|NFOLD(?:_PH\d+)?|EPSK?(?:2|4|6|100|111)|CUSP(?:100|111)|BMMMU(?:2|4|6|100|111)|EEEPK|(?:PP|QQ)[GK]|ANISOTROPY_FNAME|MOB_ANISO_FNAME|ANISO_)/,
   ],
   ['thermodynamics', /^(?:ITMIN|ITMAX|NSPA|LSTAR|TDB_FILE|ZERO_VOLUME_SPECIES)/],
-  ['diffusion', /^(?:IDIAG|DIFFUSIVITY_FNAME|DIFFUSION_|BASE_DIFFUSIVITY_VERSION)/],
+  ['diffusion', /^(?:IDIAG|DIFFUSIVITY_FNAME|DIFFUSION_|BASE_DIFFUSIVITY_|MSTO_)/],
   ['molar-volumes', /^VM_/],
   [
     'output-configuration',
-    /^(?:M_(?:BASIC|GRAPHIC|MEMORY|PERF|SNAPSHOT)|OUTPUT_|VTK_|PERF_|RESTART_|EBSD_VIEW_DIRECTION|GB_MISORI_THRESHOLD|(?:PPM_IMAGE|RAW)_DATA_LIST)/,
+    /^(?:M_(?:BASIC|GRAPHIC|MEMORY|PERF|SNAPSHOT)|OUTPUT_|VTK_|PERF_|FCT_DIAG|RESTART_|EBSD_VIEW_DIRECTION|GB_MISORI_THRESHOLD|(?:PPM_IMAGE|RAW)_DATA_LIST)/,
   ],
 ] as const satisfies readonly (readonly [ParameterCategoryId, RegExp])[];
 
