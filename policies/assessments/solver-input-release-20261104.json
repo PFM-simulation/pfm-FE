@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "task_id": "solver-input-release-20261104",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "3e123066d049ac7b5d251e0f9d8185d06fe86fb5",
+  "allowed_paths": [
+    "components/pages/simulation/*",
+    "tests/*",
+    "docs/*",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "설치 solver 출처·literal·null 및 실제 검증/배포 상태를 보존한다. 사전 검토: 충돌 없음.",
+      "evidence": [
+        "docs/operations/solver-input-release-20261104.md",
+        "docs/operations/solver-input-contract-20261104.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자가 최신 main에서 새 브랜치와 dev→main 순차 병합·Lab 재배포를 명시 승인했다. 기존 main 기준 제한·커밋 금지보다 현재 요청을 우선한다. 사전 검토: 충돌 없음.",
+      "evidence": [
+        "docs/operations/solver-input-release-20261104.md",
+        "docs/operations/solver-input-contract-20261104.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "기능 수정과 운영 사전 반영을 구분하여 결과·한계를 보고한다. 사전 검토: 충돌 없음.",
+      "evidence": [
+        "docs/operations/solver-input-release-20261104.md",
+        "docs/operations/solver-input-contract-20261104.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "동일 main/dev 파일 트리에서 기존 수정만 이식하고 검증 도구를 재사용한다. 사전 검토: 충돌 없음.",
+      "evidence": [
+        "docs/operations/solver-input-release-20261104.md",
+        "docs/operations/solver-input-contract-20261104.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "모바일 동일 적용 및 GitLab 갱신 금지의 기존 지시를 유지하며 병합 승인을 다시 묻지 않는다. 사전 검토: 충돌 없음.",
+      "evidence": [
+        "docs/operations/solver-input-release-20261104.md",
+        "docs/operations/solver-input-contract-20261104.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "PR과 운영 기록은 파일·검증·실제 상태 중심으로 작성한다. 사전 검토: 충돌 없음.",
+      "evidence": [
+        "docs/operations/solver-input-release-20261104.md",
+        "docs/operations/solver-input-contract-20261104.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "solver 계산의 과학적 정확성이나 목록 timeout 복구를 주장하지 않는다. 사전 검토: 충돌 없음.",
+      "evidence": [
+        "docs/operations/solver-input-release-20261104.md",
+        "docs/operations/solver-input-contract-20261104.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "기존 API service와 FE 공통 mapper 경계를 보존한다. 사전 검토: 충돌 없음.",
+      "evidence": [
+        "docs/operations/solver-input-release-20261104.md",
+        "docs/operations/solver-input-contract-20261104.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/simulation2/parameterCategories.ts": "c66c3a57e7a5cf5fa34ad42e32e12469abd5fd4e8cea57cc8afc7d754e2f90bc",
+    "components/pages/simulation/simulation2/parameterFormLayout.ts": "cab2b379fbd355eaae1a6ab44a518b0141ffdaddf916b46074279611e57d8fa2",
+    "components/pages/simulation/simulation2/parameterVisibility.ts": "99895ec286c76d37f0f4daeb00f10b7fd8f481396482a0a5a4ef055eb20dc108",
+    "docs/api/specification.md": "99d86ea0f9be5c6b4af655b07db43e8977f8f3eaa45ea4b1276657914fd4e1d1",
+    "docs/operations/solver-input-contract-20261104.md": "4acbe4cbf0ae7e7307c2909f0bf9d83c5e25f1e954897a3dbfe1937f6f445394",
+    "docs/operations/solver-input-release-20261104.md": "00f1cba7bd28d01f5dbe7944487f516764fa3bcee1acf6efb7fce9990b4c3695",
+    "tests/CurrentSolverParameters.test.tsx": "12b2752d775da0bcce677cb6d5866a7a6412276d0d577346a05816dafeda3bee",
+    "tests/browser/current-solver-parameters.cjs": "fd4de51b0f0a723eb97b8ace3a2f69ea6178624e0d1e456f4fb17e245aa24527",
+    "tests/fixtures/CurrentSolverParameterSurface.tsx": "3c48b0c9bc861f6a544282e7aa4a4c8ec25a12ef936647c718e4cde53e56b027",
+    "ver.txt": "e2f7bb608ebc9e24092ffcb796ad0aa83f0015afe23635f017df52273150f00d"
+  },
+  "reviewed_at": "2026-11-04T10:53:04+00:00"
+}
