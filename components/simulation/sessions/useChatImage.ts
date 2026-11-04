@@ -19,6 +19,10 @@ export function useChatImage(sessionId: string, image: ChatImage, expanded: bool
   const { assetId, contentUrl, mimeType, byteSize, width, height, altText } = image;
   const stableImage = useMemo(() => ({ assetId, contentUrl, mimeType, byteSize, width, height, altText }),
     [assetId, contentUrl, mimeType, byteSize, width, height, altText]);
+  // A new reply can move across the viewport during smooth scrolling. Finish
+  // its in-flight download before releasing an offscreen lease; unmount and
+  // access invalidation still cancel immediately through the existing cache.
+  const retainLease = nearViewport || expanded || state.status === 'loading';
 
   useEffect(() => subscribeChatImagesDeleted(deletedSessionId => {
     if (deletedSessionId !== sessionId) return;
@@ -41,7 +45,7 @@ export function useChatImage(sessionId: string, image: ChatImage, expanded: bool
   useEffect(() => {
     let active = true;
     setState({ status: 'idle', objectUrl: null });
-    if (!nearViewport && !expanded) return;
+    if (!retainLease) return;
     if (deletedRef.current || epochRef.current !== getAuthSessionEpoch()) {
       setState({ status: 'error', objectUrl: null });
       return;
@@ -63,7 +67,7 @@ export function useChatImage(sessionId: string, image: ChatImage, expanded: bool
       setState({ status: 'error', objectUrl: null });
     }
     return () => { active = false; };
-  }, [sessionId, stableImage, nearViewport, expanded, retryVersion]);
+  }, [sessionId, stableImage, retainLease, retryVersion]);
 
   return { elementRef, ...state, retry: () => setRetryVersion(version => version + 1) };
 }
