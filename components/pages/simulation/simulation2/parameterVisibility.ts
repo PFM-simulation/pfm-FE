@@ -36,7 +36,7 @@ export function getActiveParameterPhaseCount(
 
 /** Phase-indexed rows use NPHAT rather than manual add/remove. */
 export function isPhaseCountControlledParameter(inputName: string): boolean {
-  return /^(?:(?:NG|CYCLE)[1-9]\d*|(?:NPERIOD|NFOLD)_PH[1-9]\d*)$/.test(inputName);
+  return /^(?:(?:NG|CYCLE)[1-9]\d*|(?:NPERIOD|NFOLD|NUCL_SITES|NUCL_DT_MEAN|NUCL_DT_SIGMA|EPSK?(?:2|4|6|100|111)|CUSP(?:100|111)|(?:PP|QQ)[GK]|ANISO_999_MOB_ORDER|ANISO_999_MOB_LEGACY)_PH[1-9]\d*)$/.test(inputName);
 }
 
 const CONDITIONAL_PARAMETER_GROUPS = [
