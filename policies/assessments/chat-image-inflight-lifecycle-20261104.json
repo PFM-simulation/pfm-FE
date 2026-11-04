@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "task_id": "chat-image-inflight-lifecycle-20261104",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "8d5a9e22365defa9b753e40ca58f05ad1923984f",
+  "allowed_paths": [
+    "components/simulation/sessions/useChatImage.ts",
+    "tests/ChatImageLifecycle.test.tsx",
+    "docs/architecture/chat-image-cache.md",
+    "docs/development/chat-image-inflight-lifecycle-20261104.md",
+    "ver.txt",
+    "tests/fixtures/ChatImageLifecycleBrowserSurface.tsx"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Original image bytes, scientific values, metadata and generated/observed state are unchanged; hook and browser tests verify reuse of the same original.",
+      "evidence": [
+        "tests/ChatImageLifecycle.test.tsx",
+        "docs/development/chat-image-inflight-lifecycle-20261104.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "The user authorized correction, deployment and commit/PR, with PC and mobile scope already established. UI tests do not run a solver or modify historical simulation settings.",
+      "evidence": [
+        "tests/ChatImageLifecycle.test.tsx",
+        "docs/development/chat-image-inflight-lifecycle-20261104.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "Finish a started image request across transient viewport movement and preserve the existing real-error/retry UI.",
+      "evidence": [
+        "tests/ChatImageLifecycle.test.tsx",
+        "docs/development/chat-image-inflight-lifecycle-20261104.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "Display the received original without requiring page reload or a repeated scientific calculation.",
+      "evidence": [
+        "tests/ChatImageLifecycle.test.tsx",
+        "docs/development/chat-image-inflight-lifecycle-20261104.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "Retain the same image lease while downloading, reuse completed cache bytes and preserve the existing auth/session invalidation boundary.",
+      "evidence": [
+        "tests/ChatImageLifecycle.test.tsx",
+        "docs/development/chat-image-inflight-lifecycle-20261104.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "No scientific prose or error messages are rewritten. Existing accessible alternate text and retry controls remain.",
+      "evidence": [
+        "tests/ChatImageLifecycle.test.tsx",
+        "docs/development/chat-image-inflight-lifecycle-20261104.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Only image loading lifecycle changes; no implementation details are added to product UI.",
+      "evidence": [
+        "tests/ChatImageLifecycle.test.tsx",
+        "docs/development/chat-image-inflight-lifecycle-20261104.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "Keep asynchronous UI lifecycle in useChatImage and retain the existing transport/cache/storage adapters; no Worker or backend bypass.",
+      "evidence": [
+        "tests/ChatImageLifecycle.test.tsx",
+        "docs/development/chat-image-inflight-lifecycle-20261104.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/simulation/sessions/useChatImage.ts": "dd9dd5d7f367549f552081c230773b0641c1675a8e50d930f3f2c9a1e8dc3f0e",
+    "docs/architecture/chat-image-cache.md": "627648c33af5d10b68690bd984d5db67f3aaa89964c9c280e78ec79238e81a00",
+    "docs/development/chat-image-inflight-lifecycle-20261104.md": "34bd1242724d057e7a38798d1c3ce5dd374b7bbd4e1a33bfc92bdcca701e32f7",
+    "tests/ChatImageLifecycle.test.tsx": "5aad381382a994bc162dc030baf0399147c81b1066772cb9fcc94a93b4267b2d",
+    "tests/fixtures/ChatImageLifecycleBrowserSurface.tsx": "35424e359192af662ae908a79e3061f2bf0caf1c83a9897171fe0429c3c0c733",
+    "ver.txt": "520a19075780a38b440395e2c70e20d7cddd96b8c2e2c2403b265cbb74a1b333"
+  },
+  "reviewed_at": "2026-11-04T13:41:01+00:00"
+}
