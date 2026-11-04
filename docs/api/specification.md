@@ -1438,3 +1438,8 @@ FE는 optional 형식과 source identity를 검증하고, 잘못된 연구 지�
 `current`는 저장 입력 상태의 일치를 뜻하며 과학적 유효성이나 실행 호환성을 보증하지 않는다. `stale`은 작성 당시 기록이고 `unavailable`은 연결/접근 검증 실패로 내용을 숨긴다. `legacy`는 저장된 근거가 없는 답변이다. `draft/saved`는 입력 초안 저장 여부이며 solver 실행 여부가 아니다. 프런트는 이 상태에 대응하는 영어/한국어 안내와 실제 근거 행 수를 표시한다.
 
 오류: 401 인증 필요, 403 세션 접근 거부, 404 세션/메시지 부재 또는 다른 세션의 메시지(`PARAMETER_EVIDENCE_MESSAGE_NOT_FOUND`). 원본 시뮬레이션 접근 관계가 유효하지 않으면 200 `unavailable`로 내용을 숨길 수 있다. DTO 오류/조회 실패 시 기존 답변은 유지하고 근거 패널에서 재시도한다. 조회·재조회는 LLM/solver 호출이나 입력 변경을 일으키지 않는다. [화면·상태 계약](../architecture/parameter-evidence.md).
+# 2026-11-04 설치 solver 입력 소비 계약
+
+사전·template 응답에 추가된 파라미터는 전체 identity와 원문 literal/null을 기존 공통 adapter로 처리한다. 새 NUCL/phase anisotropy family는 표시명을 제공하고 NPHAT 밖의 행은 숨기되 저장 값을 삭제하지 않는다. INIT_STEP_WF는 기존 alloy 조성 변환을 적용하지 않는다. NUCL_MODEL의 LEGACY/SITE_LIST, NUCL_UNDERCOOLING의 NOMINAL/LOCAL은 설치 reader에서 확인한 선택지다. 모바일·데스크톱 모두 같은 처리다.
+
+현재 입력 preview의 `422 SIMULATION_INPUT_VALIDATION_ERROR`와 `details.reason=parameter_identity_mismatch`는 기존 오류 표시로 전달한다. 버전이나 실제 입력 이름을 프론트에서 임의로 바꾸어 재시도하지 않는다. Lab 자체 사전/reader 불일치는 별도 운영 수정이 필요하다. [구현·검증 기록](../operations/solver-input-contract-20261104.md)을 참고한다.
