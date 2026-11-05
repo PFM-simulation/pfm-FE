@@ -2,6 +2,7 @@ import type {
   VtkRectilinearPointCloud,
   VtkScalarArrayView,
 } from './vtkRectilinearPointCloud';
+import { buildInterfaceOverlayModel, parseInterfaceOverlay, type InterfaceOverlaySpec } from './vtkInterfaceOverlay';
 
 export const CUSTOM_FIELD_SELECTION_PREFIX = 'custom-field:';
 
@@ -21,6 +22,7 @@ export type ExpressionNode =
   | { type: 'binary'; operator: '+' | '-' | '*' | '/'; left: ExpressionNode; right: ExpressionNode };
 
 export interface VtkCustomFieldSpec {
+  interfaceOverlay?: InterfaceOverlaySpec;
   expression: string;
   encodedFieldName: string;
   displayName: string;
@@ -291,6 +293,16 @@ export function parseCustomFieldExpression(
 ): VtkCustomFieldParseResult {
   const trimmedExpression = expression.trim();
   if (trimmedExpression.length > 512) return { ok: false, error: '수식은 512자 이하로 입력하세요.' };
+  if (/^interface\s*\(/i.test(trimmedExpression)) {
+    const overlay = parseInterfaceOverlay(trimmedExpression, availableFields);
+    if (!overlay) return { ok: false, error: 'Select iP1 or iPH1 with rP2 and a threshold between 0 and 0.5.' };
+    return { ok: true, spec: { expression: trimmedExpression,
+      encodedFieldName: encodeCustomFieldSelection(trimmedExpression),
+      displayName: `${overlay.baseField} + rP2 interfaces`, scalarName: overlay.baseField,
+      referencedFields: [overlay.baseField, overlay.interfaceField],
+      ast: { type: 'field', fieldName: overlay.baseField }, interfaceOverlay: overlay,
+    } };
+  }
   if (!trimmedExpression) {
     return { ok: false, error: '사용자 지정 field 수식을 입력하세요.' };
   }
@@ -415,6 +427,11 @@ export function buildCustomFieldPointCloud(
   supplementalModels: VtkRectilinearPointCloud[],
   spec: VtkCustomFieldSpec,
 ): VtkRectilinearPointCloud {
+  if (spec.interfaceOverlay) {
+    const mask = supplementalModels.find(model => model.scalarName === spec.interfaceOverlay?.interfaceField);
+    if (!mask) throw new Error('Load rP2 at the selected timestep to show interfaces.');
+    return buildInterfaceOverlayModel(baseModel, mask, spec.interfaceOverlay);
+  }
   const scalarArrayByField = collectScalarArrays(baseModel, supplementalModels, spec.referencedFields);
   const valuesByField = new Map<string, Float32Array>();
 

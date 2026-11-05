@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "task_id": "rp2-interface-overlay-20261106",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "de422613925e2efd812579a691e1eab8f8652e49",
+  "allowed_paths": [
+    "components/simulation/viewer/*",
+    "tests/*",
+    "docs/development/*",
+    "policies/assessments/rp2-interface-overlay-20261106.json",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Preserve original iP1/iPH1/rP2 arrays and phase semantics. Overlay changes only displayed colors. Validate same coordinates, association and time.",
+      "evidence": [
+        "docs/development/rp2-interface-overlay.md",
+        "tests/VtkInterfaceOverlay.test.tsx",
+        "components/simulation/viewer/vtkInterfaceOverlay.ts"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "User approved overlay and revised video. Reuse archived output without solver submission or parameter mutation.",
+      "evidence": [
+        "docs/development/rp2-interface-overlay.md",
+        "tests/VtkInterfaceOverlay.test.tsx",
+        "components/simulation/viewer/vtkInterfaceOverlay.ts"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "Expose threshold validation and missing-data errors with actionable labels.",
+      "evidence": [
+        "docs/development/rp2-interface-overlay.md",
+        "tests/VtkInterfaceOverlay.test.tsx",
+        "components/simulation/viewer/vtkInterfaceOverlay.ts"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "Reuse existing authenticated field caches and playback. Default threshold is a display setting.",
+      "evidence": [
+        "docs/development/rp2-interface-overlay.md",
+        "tests/VtkInterfaceOverlay.test.tsx",
+        "components/simulation/viewer/vtkInterfaceOverlay.ts"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "Reuse existing PC/mobile scope, deployment authorization and recording conditions.",
+      "evidence": [
+        "docs/development/rp2-interface-overlay.md",
+        "tests/VtkInterfaceOverlay.test.tsx",
+        "components/simulation/viewer/vtkInterfaceOverlay.ts"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "Concise bilingual UI and English video captions.",
+      "evidence": [
+        "docs/development/rp2-interface-overlay.md",
+        "tests/VtkInterfaceOverlay.test.tsx",
+        "components/simulation/viewer/vtkInterfaceOverlay.ts"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Identify interface mask separately from phase ID and literature comparison from quantitative validation.",
+      "evidence": [
+        "docs/development/rp2-interface-overlay.md",
+        "tests/VtkInterfaceOverlay.test.tsx",
+        "components/simulation/viewer/vtkInterfaceOverlay.ts"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "Pure display/validation module, existing feature cache and API adapters. No solver/LLM routing changes.",
+      "evidence": [
+        "docs/development/rp2-interface-overlay.md",
+        "tests/VtkInterfaceOverlay.test.tsx",
+        "components/simulation/viewer/vtkInterfaceOverlay.ts"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/simulation/viewer/CustomFieldSelector.tsx": "0de1eb27a39ea788bde2527ac2e4afc58bcdc997d6da764ec892584b2cfafc13",
+    "components/simulation/viewer/InterfaceOverlayControl.tsx": "c07071ed03dde34fbe5fcaa39074831627755f1db4e9406e71cc59b7703560ec",
+    "components/simulation/viewer/InterfaceOverlayLegend.tsx": "1cdb232b437abe39659d1bc114fd8ab77566cbacd74a1638f6588903569778cc",
+    "components/simulation/viewer/VtkPlaybackDialog.tsx": "67de3c1457240f961972d22c91dbc8d90f717ae4df2fd1a04f4439b765e4dca4",
+    "components/simulation/viewer/VtkResultViewer.tsx": "7990fe73867865bd2ba4756a51b848650318be464e59472196ced0c52bf9ca53",
+    "components/simulation/viewer/useVtkPlaybackBuffer.ts": "0a0ac81cf44d01c0ab5d6b627ca2e6565060a437b8be7545d29fdc8c0d0d7a10",
+    "components/simulation/viewer/vtkCustomField.ts": "09921717b19e83ad123e061d6060ad3f04c9a92582fa371b8cce51ba683249ce",
+    "components/simulation/viewer/vtkInterfaceOverlay.ts": "2eaf8d343b7236d71b6d2b7b241772a2fc4693c35314fd7e6d5ca4085d14620d",
+    "components/simulation/viewer/vtkRectilinearPointCloud.ts": "d7895d5481b9620ec4ab015ddfaf1bd1cd374c589b5f88469e7d206c2b42fc13",
+    "docs/development/rp2-interface-overlay.md": "b4c93c52f26f6002f846a57f6b5f06e735321e0f610c24ae3b483442a6c06c03",
+    "tests/VtkInterfaceOverlay.test.tsx": "a6a4ab6a37590386e7a0d498979fc91344decb2ef72f780c3cb9c37cb431f887",
+    "tests/WorkbenchSecondaryActions.test.tsx": "29df6cfdc0d74f7ebef7dc4ad755ad425818026db216a0d3061d903a8aae847e",
+    "ver.txt": "a0ad50640139a524f86591157145bf1d4674ea9c065bfea21558f0f7b04430c8"
+  },
+  "reviewed_at": "2026-11-05T16:48:28+00:00"
+}
