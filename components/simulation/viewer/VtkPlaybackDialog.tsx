@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
+import { parseCustomFieldSelection } from './vtkCustomField';
 import styles from './VtkPlaybackDialog.module.css';
 import { Button } from '@/components/ui/button';
 import {
@@ -97,6 +98,8 @@ function VtkPlaybackPlayer({
   onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useOptionalLanguage();
+  const selectedField = parseCustomFieldSelection(fieldName, fieldsAvailable);
+  const displayFieldName = selectedField?.ok ? selectedField.spec.displayName : fieldName;
   const [frameIndex, setFrameIndex] = useState(0);
   const [renderedTimestep, setRenderedTimestep] = useState<number | null>(null);
   const [isPlaying, setIsPlaying] = useState(true);
@@ -110,6 +113,7 @@ function VtkPlaybackPlayer({
   const buffer = useVtkPlaybackBuffer({
     resultId,
     fieldName,
+    fieldsAvailable,
     timesteps: session.timesteps,
     enabled: open,
   });
@@ -231,7 +235,7 @@ function VtkPlaybackPlayer({
         <DialogHeader className={`${styles.header} shrink-0 border-b border-[var(--pfm-border,#d9e2ec)] px-6 py-4 pr-14`}>
           <DialogTitle>{t('simulation2.vtk.playback.playerTitle')}</DialogTitle>
           <DialogDescription>
-            {fieldName} · {session.timesteps[0]}–{session.timesteps[session.timesteps.length - 1]}
+            {displayFieldName} · {session.timesteps[0]}–{session.timesteps[session.timesteps.length - 1]}
           </DialogDescription>
         </DialogHeader>
 

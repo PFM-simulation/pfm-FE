@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkbenchSecondaryActions } from '@/components/simulation/workbench/WorkbenchSecondaryActions';
@@ -23,7 +23,8 @@ describe('WorkbenchSecondaryActions', () => {
     expect(within(menu).getAllByRole('menuitem')).toHaveLength(2);
     expect(within(menu).queryByRole('menuitem', { name: /시트/ })).toBeNull();
     fireEvent.click(within(menu).getByRole('menuitem', { name: '피드백' }));
-    expect(onOpenFeedback).toHaveBeenCalledTimes(2);
+    // The compact menu restores focus before opening the feedback dialog.
+    await waitFor(() => expect(onOpenFeedback).toHaveBeenCalledTimes(2));
   });
 
   it('does not expose feedback without the permission-gated callback', () => {

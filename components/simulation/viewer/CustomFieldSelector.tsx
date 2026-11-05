@@ -17,6 +17,8 @@ import {
 } from '@/components/ui/select';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { cn } from '@/lib/utils';
+import { InterfaceOverlayControl } from './InterfaceOverlayControl';
+import { parseInterfaceOverlay } from './vtkInterfaceOverlay';
 
 import {
   CUSTOM_FIELD_SELECTION_PREFIX,
@@ -57,20 +59,22 @@ export function CustomFieldSelector({
 }: CustomFieldSelectorProps) {
   const isMobile = useMobileWorkbenchPresentation();
   const { t } = useOptionalLanguage();
+  const overlay = parseInterfaceOverlay(getCustomFieldExpression(selectedField) ?? '', fieldsAvailable);
+  const displayedField = overlay?.baseField ?? selectedField;
   const fieldControlId = useId();
   const validationErrorId = `${fieldControlId}-expression-error`;
   const fieldOptions = useMemo(
-    () => getUniqueFields(fieldsAvailable, selectedField),
-    [fieldsAvailable, selectedField],
+    () => getUniqueFields(fieldsAvailable, displayedField),
+    [fieldsAvailable, displayedField],
   );
-  const selectedCustomExpression = getCustomFieldExpression(selectedField);
+  const selectedCustomExpression = overlay ? null : getCustomFieldExpression(selectedField);
   const [isEditingCustomField, setIsEditingCustomField] = useState(selectedCustomExpression !== null);
   const [expressionDraft, setExpressionDraft] = useState(selectedCustomExpression ?? '');
   const [validationError, setValidationError] = useState<string | null>(null);
   const selectValue = selectedCustomExpression !== null
     ? CUSTOM_FIELD_OPTION_VALUE
-    : selectedField && fieldOptions.includes(selectedField)
-      ? selectedField
+    : displayedField && fieldOptions.includes(displayedField)
+      ? displayedField
       : fieldOptions[0] ?? CUSTOM_FIELD_OPTION_VALUE;
 
   useEffect(() => {
@@ -136,6 +140,11 @@ export function CustomFieldSelector({
         </div>
       ) : null;
 
+  const overlayControl = displayedField && /^(iP1|iPH1)$/i.test(displayedField)
+    && fieldsAvailable.some(field => field.toLowerCase() === 'rp2')
+    ? <InterfaceOverlayControl baseField={displayedField} enabled={Boolean(overlay)}
+      threshold={overlay?.threshold ?? 0.1} onFieldChange={onFieldChange} /> : null;
+
   if (mobileDialog && isMobile) {
     return <MobileViewerChoice label={t('simulation2.context.field')} icon={<Layers aria-hidden="true" />}
       value={isEditingCustomField ? CUSTOM_FIELD_OPTION_VALUE : selectValue}
@@ -148,6 +157,7 @@ export function CustomFieldSelector({
         onFieldChange(value);
       }}>
       {customEditor}
+      {overlayControl}
     </MobileViewerChoice>;
   }
 
@@ -185,6 +195,7 @@ export function CustomFieldSelector({
       </Select>
 
       {customEditor}
+      {overlayControl}
     </div>
   );
 }
