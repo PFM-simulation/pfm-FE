@@ -40,6 +40,7 @@ import {
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { CustomFieldSelector } from '@/components/simulation/viewer/CustomFieldSelector';
+import { InterfaceOverlayLegend } from './InterfaceOverlayLegend';
 import { captureResultRenderedFrame } from './resultRenderedFrame';
 import { useViewedVisualizationPreview } from './useViewedVisualizationPreview';
 import { isViewedPreviewVisible } from './viewedPreviewCapture';
@@ -562,6 +563,7 @@ interface VtkMapperInstance extends VtkDeletable {
   setInputData: (polyData: VtkPolyDataInstance) => void;
   setColorByArrayName?: (name: string) => void;
   setColorModeToMapScalars: () => void;
+  setColorModeToDirectScalars: () => void;
   setLookupTable: (lookupTable: VtkColorTransferFunctionInstance) => void;
   setScalarVisibility: (visible: boolean) => void;
   setScalarModeToUsePointData: () => void;
@@ -748,9 +750,9 @@ function createPolyData(
 
   if (model.scalars && model.scalarName) {
     const scalars = runtime.vtkDataArray.newInstance({
-      name: model.scalarName,
-      values: model.scalars,
-      numberOfComponents: 1,
+      name: model.displayColors ? 'interfaceDisplayRGBA' : model.scalarName,
+      values: model.displayColors ?? model.scalars,
+      numberOfComponents: model.displayColors ? 4 : 1,
     });
     polyData.getPointData().setScalars(scalars);
   }
@@ -1157,6 +1159,14 @@ function applyColorMapToScene(
   scalarRangeOverride?: [number, number] | null,
   mobileLegend = false,
 ) {
+  if (model.displayColors) {
+    scene.mapper.setColorModeToDirectScalars();
+    scene.mapper.setScalarModeToUsePointData();
+    scene.mapper.setColorByArrayName?.('interfaceDisplayRGBA');
+    scene.mapper.setScalarVisibility(true);
+    scene.scalarBarActor.setVisibility(false);
+    return;
+  }
   const scalarRange = createRenderableScalarRange(scalarRangeOverride ?? model.scalarRange);
   if (!model.scalars || !scalarRange) {
     scene.scalarBarActor.setVisibility(false);
@@ -3378,7 +3388,7 @@ export function VtkResultViewer({
     onExternalLoadingErrorRef.current?.();
   }, [externalLoadingLabel, hasViewerDataError]);
   const customAnalysisSeries = useMemo(() => {
-    if (!customFieldSpec || customFieldSpec.referencedFields.length < 2) return [];
+    if (!customFieldSpec || customFieldSpec.interfaceOverlay || customFieldSpec.referencedFields.length < 2) return [];
 
     return [...customFieldSpec.referencedFields, customFieldSpec.scalarName].map((scalarName, index) => ({
       id: scalarName,
@@ -3420,7 +3430,9 @@ export function VtkResultViewer({
     () => getColorLegendTicks(createRenderableScalarRange(appliedScalarRange), isMobilePresentation ? 3 : 11),
     [appliedScalarRange, isMobilePresentation],
   );
-  const scalarBarDescription = scalarBarTicks.length > 0
+  const scalarBarDescription = renderedModel?.interfaceOverlay
+    ? `${renderedModel.interfaceOverlay.baseField}. ${language === 'en' ? 'Categorical ID colors. Black interfaces where' : 'ID별 범주 색상. 검은 계면 조건:'} rP2 > ${renderedModel.interfaceOverlay.threshold}.`
+    : scalarBarTicks.length > 0
     ? `${t('simulation2.vtk.colorMap')}: ${activeColorMap.name}. ${activeScalarName}. ${scalarBarTicks
       .map(tick => `${Math.round(tick.position * 100)}% ${tick.valueLabel}`)
       .join(', ')}`
@@ -6368,7 +6380,8 @@ export function VtkResultViewer({
               restartLabel={t('simulation2.vtk.profileGuideRestart')}
             />
           ) : null}
-          {isViewerUiVisible && scalarBarTicks.length > 0 && (
+          {renderedModel?.interfaceOverlay && <InterfaceOverlayLegend overlay={renderedModel.interfaceOverlay} />}
+          {isViewerUiVisible && !renderedModel?.interfaceOverlay && scalarBarTicks.length > 0 && (
             <VtkScalarBarInteractionOverlay
               avoidRightCanvasControls={isMobilePresentation === false && showAnalysisShortcuts}
               automaticTextColor={getScalarBarFontColor(viewerBackgroundColor)}

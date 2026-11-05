@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { useVtkRequestCache } from './VtkRequestCache';
+import { isCustomFieldSelection, parseCustomFieldSelection } from './vtkCustomField';
 
 const VTK_PLAYBACK_PREFETCH_WORKERS = 2;
 
@@ -11,6 +12,7 @@ interface UseVtkPlaybackBufferParams {
   fieldName: string;
   timesteps: number[];
   enabled: boolean;
+  fieldsAvailable?: string[];
 }
 
 export interface VtkPlaybackBufferState {
@@ -31,8 +33,12 @@ export function useVtkPlaybackBuffer({
   fieldName,
   timesteps,
   enabled,
+  fieldsAvailable = [],
 }: UseVtkPlaybackBufferParams): VtkPlaybackBufferState {
   const requestCache = useVtkRequestCache();
+  const parsed = parseCustomFieldSelection(fieldName, fieldsAvailable);
+  const sourceFieldsKey = JSON.stringify(isCustomFieldSelection(fieldName)
+    ? parsed?.ok ? parsed.spec.referencedFields : [] : [fieldName]);
   const timestepKey = timesteps.join(',');
   const normalizedTimesteps = useMemo(
     () => (timestepKey === '' ? [] : timestepKey.split(',').map(Number)),
@@ -57,12 +63,18 @@ export function useVtkPlaybackBuffer({
         if (timestep === undefined) return;
 
         try {
-          await requestCache.getContent(resultId, fieldName, timestep, {
-            includePieces: true,
-            priority: 'auto',
-            cachePriority: 'demand',
-            signal: controller.signal,
-          });
+          const sourceFields = JSON.parse(sourceFieldsKey) as string[];
+          if (!sourceFields.length) throw new Error('Select available fields before playback.');
+          // Each worker loads one source at a time: composing two fields must
+          // not double the bounded transport concurrency or send a UI expression upstream.
+          for (const sourceField of sourceFields) {
+            await requestCache.getContent(resultId, sourceField, timestep, {
+              includePieces: true,
+              priority: 'auto',
+              cachePriority: 'demand',
+              signal: controller.signal,
+            });
+          }
           if (controller.signal.aborted) return;
 
           setReadyTimesteps(previous => {
@@ -89,7 +101,7 @@ export function useVtkPlaybackBuffer({
     }
 
     return () => controller.abort();
-  }, [enabled, fieldName, normalizedTimesteps, requestCache, resultId]);
+  }, [enabled, sourceFieldsKey, normalizedTimesteps, requestCache, resultId]);
 
   const completedCount = readyTimesteps.size + failedTimesteps.size;
   return {

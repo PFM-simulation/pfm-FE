@@ -23,6 +23,9 @@ export interface VtkRectilinearAxisCoordinate {
 }
 
 export interface VtkRectilinearPointCloud {
+  /** Display-only composition. Original arrays remain available to analysis/export. */
+  displayColors?: Uint8Array;
+  interfaceOverlay?: { baseField: string; interfaceField: string; threshold: number; ids: number[]; maskedPointCount: number };
   points: Float32Array;
   scalars: Float32Array | null;
   scalarName: string | null;
