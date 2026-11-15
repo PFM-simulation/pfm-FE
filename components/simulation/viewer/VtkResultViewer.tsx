@@ -84,7 +84,7 @@ import {
 import { VtkScalarBarInteractionOverlay } from './VtkScalarBarInteractionOverlay';
 import { VtkTimestepTimeline } from './VtkTimestepTimeline';
 import { VtkToolHelpPreview } from './VtkToolHelpPreview';
-import { updateVtkLookupTable, type VtkColorTransferFunctionInstance } from './vtkLookupTable';
+import { updateVtkLookupTable, updateVtkPhaseIdLookupTable, type VtkColorTransferFunctionInstance } from './vtkLookupTable';
 import {
   VtkTimestepLoadingOverlay,
   shouldShowVtkTimestepLoadingOverlay,
@@ -144,7 +144,10 @@ import {
   getMobileColorLegendLayout,
   getResponsiveScalarBarTextMetrics,
   getColorLegendTicks,
+  getVtkPhaseIdDisplayRange,
+  getVtkPhaseIdLegendTicks,
   getColorMapTemplate,
+  isVtkPhaseIdField,
   resolveElectricPotentialColorMapTransition,
   toVtkScalarBarBox,
   type VtkColorMapDefinition,
@@ -1040,6 +1043,18 @@ function generateScalarBarTicks(helper: VtkScalarBarTickHelper) {
   helper.setTickStrings(ticks.map(tick => tick.valueLabel));
 }
 
+function generatePhaseIdScalarBarTicks(helper: VtkScalarBarTickHelper) {
+  const ticks = getVtkPhaseIdLegendTicks(helper.getLastTickBounds());
+  helper.setTicks(ticks.map(tick => tick.value));
+  helper.setTickStrings(ticks.map(tick => tick.valueLabel));
+}
+
+function generateMobileScalarBarTicks(helper: VtkScalarBarTickHelper) {
+  const ticks = getColorLegendTicks(helper.getLastTickBounds(), 3);
+  helper.setTicks(ticks.map(tick => tick.value));
+  helper.setTickStrings(ticks.map(tick => tick.valueLabel));
+}
+
 function getScalarBarFontColor(backgroundColor: string): '#000000' | '#ffffff' {
   const [red, green, blue] = parseHexColorToNormalizedRgb(
     backgroundColor,
@@ -1167,7 +1182,10 @@ function applyColorMapToScene(
     scene.scalarBarActor.setVisibility(false);
     return;
   }
-  const scalarRange = createRenderableScalarRange(scalarRangeOverride ?? model.scalarRange);
+  const isPhaseId = isVtkPhaseIdField(model.scalarName);
+  const scalarRange = createRenderableScalarRange(
+    isPhaseId ? getVtkPhaseIdDisplayRange(model.scalarRange) : scalarRangeOverride ?? model.scalarRange,
+  );
   if (!model.scalars || !scalarRange) {
     scene.scalarBarActor.setVisibility(false);
     // Hidden scalar-bar mappers may still retain this scene's lookup table.
@@ -1175,12 +1193,9 @@ function applyColorMapToScene(
     return;
   }
 
-  const lookupTable = updateVtkLookupTable(
-    scene.runtime.vtkColorTransferFunction,
-    activeLookupTableRef.current,
-    colorMap,
-    scalarRange,
-  );
+  const lookupTable = isPhaseId
+    ? updateVtkPhaseIdLookupTable(scene.runtime.vtkColorTransferFunction, activeLookupTableRef.current, scalarRange, model.scalars)
+    : updateVtkLookupTable(scene.runtime.vtkColorTransferFunction, activeLookupTableRef.current, colorMap, scalarRange);
   activeLookupTableRef.current = lookupTable;
 
   scene.mapper.setLookupTable(lookupTable);
@@ -1193,6 +1208,9 @@ function applyColorMapToScene(
   scene.mapper.setScalarVisibility(true);
   scene.mapper.setScalarRange(...scalarRange);
   scene.scalarBarActor.setScalarsToColors(lookupTable);
+  scene.scalarBarActor.setGenerateTicks(isPhaseId
+    ? generatePhaseIdScalarBarTicks
+    : mobileLegend ? generateMobileScalarBarTicks : generateScalarBarTicks);
   const scalarLabel = model.scalarName ?? 'Scalar';
   scene.scalarBarActor.setAxisLabel(mobileLegend && scalarLabel.length > 26 ? `${scalarLabel.slice(0, 23)}...` : scalarLabel);
   scene.scalarBarActor.setVisibility(true);
@@ -3402,11 +3420,13 @@ export function VtkResultViewer({
     () => getScalarArray(renderedModel, activeScalarName),
     [activeScalarName, renderedModel],
   );
+  const isPhaseIdField = isVtkPhaseIdField(activeScalarName);
   const cachedGlobalScalarRange = useMemo(
     () => mergeScalarRanges(cachedAnalysisModels, activeScalarName),
     [activeScalarName, cachedAnalysisModels],
   );
   const appliedScalarRange = useMemo<[number, number] | null>(() => {
+    if (isPhaseIdField) return getVtkPhaseIdDisplayRange(activeScalarArray?.range ?? null);
     if (!rangeEnabled) return activeScalarArray?.range ?? null;
     if (scalarRangeMode === 'manual') {
       return manualScalarRange ?? activeScalarArray?.range ?? null;
@@ -3415,9 +3435,9 @@ export function VtkResultViewer({
       return cachedGlobalScalarRange ?? activeScalarArray?.range ?? null;
     }
     return activeScalarArray?.range ?? null;
-  }, [activeScalarArray?.range, cachedGlobalScalarRange, manualScalarRange, rangeEnabled, scalarRangeMode]);
+  }, [activeScalarArray?.range, cachedGlobalScalarRange, isPhaseIdField, manualScalarRange, rangeEnabled, scalarRangeMode]);
   useAnalysisActors(readyScene, analysis, activeColorMap, renderedModel, appliedScalarRange);
-  const renderScalarRangeOverride = !rangeEnabled ? null : scalarRangeMode === 'manual'
+  const renderScalarRangeOverride = isPhaseIdField || !rangeEnabled ? null : scalarRangeMode === 'manual'
     ? manualScalarRange
     : scalarRangeMode === 'cached-global'
       ? cachedGlobalScalarRange
@@ -3427,8 +3447,10 @@ export function VtkResultViewer({
   activeColorMapRef.current = activeColorMap;
   renderScalarRangeOverrideRef.current = renderScalarRangeOverride;
   const scalarBarTicks = useMemo(
-    () => getColorLegendTicks(createRenderableScalarRange(appliedScalarRange), isMobilePresentation ? 3 : 11),
-    [appliedScalarRange, isMobilePresentation],
+    () => isPhaseIdField
+      ? getVtkPhaseIdLegendTicks(appliedScalarRange)
+      : getColorLegendTicks(createRenderableScalarRange(appliedScalarRange), isMobilePresentation ? 3 : 11),
+    [appliedScalarRange, isMobilePresentation, isPhaseIdField],
   );
   const scalarBarDescription = renderedModel?.interfaceOverlay
     ? `${renderedModel.interfaceOverlay.baseField}. ${language === 'en' ? 'Categorical ID colors. Black interfaces where' : 'ID별 범주 색상. 검은 계면 조건:'} rP2 > ${renderedModel.interfaceOverlay.threshold}.`
@@ -4106,11 +4128,9 @@ export function VtkResultViewer({
     actor.setAxisTitlePixelOffset(isMobilePresentation ? 3 : 6);
     actor.setTickLabelPixelOffset(isMobilePresentation ? 3 : 6);
     actor.setAutoLayout(createScalarBarAutoLayout(actor, !!isMobilePresentation));
-    actor.setGenerateTicks(isMobilePresentation ? helper => {
-      const ticks = getColorLegendTicks(helper.getLastTickBounds(), 3);
-      helper.setTicks(ticks.map(tick => tick.value));
-      helper.setTickStrings(ticks.map(tick => tick.valueLabel));
-    } : generateScalarBarTicks);
+    actor.setGenerateTicks(isVtkPhaseIdField(renderedModel?.scalarName)
+      ? generatePhaseIdScalarBarTicks
+      : isMobilePresentation ? generateMobileScalarBarTicks : generateScalarBarTicks);
     const label = renderedModel?.scalarName ?? 'Scalar';
     actor.setAxisLabel(isMobilePresentation && label.length > 26 ? `${label.slice(0, 23)}...` : label);
     applyScalarBarLayout(actor, responsiveScalarBarLayout, !!isMobilePresentation);
@@ -4200,9 +4220,9 @@ export function VtkResultViewer({
       appliedColorMapStateRef.current = {
         model,
         colorMap: activeColorMapRef.current,
-        scalarRange: createRenderableScalarRange(
-          renderScalarRangeOverrideRef.current ?? model.scalarRange,
-        ),
+        scalarRange: createRenderableScalarRange(isVtkPhaseIdField(model.scalarName)
+          ? getVtkPhaseIdDisplayRange(model.scalarRange)
+          : renderScalarRangeOverrideRef.current ?? model.scalarRange),
       };
       if (!renderActiveVtkScene(sceneRef, scene)) return;
       if (shouldFitCurrentResultCamera) {
@@ -5386,11 +5406,12 @@ export function VtkResultViewer({
               {t('simulation2.vtk.colorMap')}
             </Label>
           </div>
-          <Select name="colorMap" value={selectedColorMapId} onValueChange={setSelectedColorMapId}>
+          <Select name="colorMap" value={isPhaseIdField ? 'phase-fixed' : selectedColorMapId} disabled={isPhaseIdField} onValueChange={setSelectedColorMapId}>
             <SelectTrigger id={`${formControlIdPrefix}-color-map`} className="h-8 text-xs">
               <SelectValue placeholder={t('simulation2.vtk.colorMap')} />
             </SelectTrigger>
             <SelectContent>
+              {isPhaseIdField && <SelectItem value="phase-fixed">{language === 'en' ? 'Fixed phase ID colors' : '상 ID 색상 고정'}</SelectItem>}
               {VTK_COLOR_MAP_TEMPLATES.map(colorMap => (
                 <SelectItem key={colorMap.id} value={colorMap.id}>
                   {colorMap.name}
@@ -5399,10 +5420,12 @@ export function VtkResultViewer({
               <SelectItem value={CUSTOM_VTK_COLOR_MAP_ID}>{t('simulation2.vtk.custom')}</SelectItem>
             </SelectContent>
           </Select>
-          <p className="text-xs leading-4 text-muted-foreground">{activeColorMap.description}</p>
+          <p className="text-xs leading-4 text-muted-foreground">{isPhaseIdField
+            ? language === 'en' ? 'Phase and grain IDs use the same fixed colors as the interface overlay.' : '상·결정립 ID는 계면 오버레이와 동일한 고정 색상을 사용합니다.'
+            : activeColorMap.description}</p>
         </AnalysisPanelSection>
 
-        {selectedColorMapId === CUSTOM_VTK_COLOR_MAP_ID ? (
+        {!isPhaseIdField && selectedColorMapId === CUSTOM_VTK_COLOR_MAP_ID ? (
         <AnalysisPanelSection
           title={t('simulation2.vtk.colorEditorSection')}
           description={t('simulation2.vtk.colorEditorSectionDescription')}
@@ -5607,7 +5630,8 @@ export function VtkResultViewer({
                   </Label>
                   <Select
                     name="scalarRangeMode"
-                    value={scalarRangeMode}
+                    value={isPhaseIdField ? 'phase-fixed' : scalarRangeMode}
+                    disabled={isPhaseIdField}
                     onValueChange={value => {
                       setScalarRangeMode(value as ScalarRangeMode);
                       setRangeValidationError(null);
@@ -5617,11 +5641,13 @@ export function VtkResultViewer({
                       <SelectValue placeholder={t('simulation2.vtk.rangeMode')} />
                     </SelectTrigger>
                     <SelectContent>
+                      {isPhaseIdField && <SelectItem value="phase-fixed">{language === 'en' ? 'Fixed phase ID colors' : '상 ID 색상 고정'}</SelectItem>}
                       <SelectItem value="auto-current">{t('simulation2.vtk.rangeAutoCurrent')}</SelectItem>
                       <SelectItem value="cached-global">{t('simulation2.vtk.rangeCachedGlobal')}</SelectItem>
                       <SelectItem value="manual">{t('simulation2.vtk.rangeManual')}</SelectItem>
                     </SelectContent>
                   </Select>
+                  {isPhaseIdField && <p className="text-xs text-muted-foreground">{language === 'en' ? 'Each ID keeps its color across timesteps; the legend uses 0.2 intervals.' : '상 ID별 색상은 타임스텝과 무관하게 고정되고 범례는 0.2 간격을 사용합니다.'}</p>}
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
@@ -5632,6 +5658,7 @@ export function VtkResultViewer({
                       className="h-8 text-xs"
                       inputMode="decimal"
                       value={manualRangeDraft.min}
+                      disabled={isPhaseIdField}
                       aria-invalid={rangeValidationError ? true : undefined}
                       aria-describedby={rangeValidationError ? `${formControlIdPrefix}-range-error` : undefined}
                       onChange={event => {
@@ -5648,6 +5675,7 @@ export function VtkResultViewer({
                       className="h-8 text-xs"
                       inputMode="decimal"
                       value={manualRangeDraft.max}
+                      disabled={isPhaseIdField}
                       aria-invalid={rangeValidationError ? true : undefined}
                       aria-describedby={rangeValidationError ? `${formControlIdPrefix}-range-error` : undefined}
                       onChange={event => {
@@ -5658,7 +5686,7 @@ export function VtkResultViewer({
                   </div>
                 </div>
                 <div className="flex items-end">
-                  <Button type="button" size="sm" className="h-8 text-xs" onClick={handleApplyManualRange}>
+                  <Button type="button" size="sm" className="h-8 text-xs" disabled={isPhaseIdField} onClick={handleApplyManualRange}>
                     {t('simulation2.viewerControl.apply')}
                   </Button>
                 </div>

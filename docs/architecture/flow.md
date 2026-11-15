@@ -897,3 +897,7 @@ build/노드 가용성 검사는 실행 시 다시 수행한다.
 사전·템플릿 조회의 `cache: no-store`, 최신 값·null·새 identity의 draft/저장/미리보기 전달, 상을 추가할 때 Lab 값과 null 보존을 검증했다. `LiveSolverParameters.test.tsx`, `ParameterPanelValidation.test.tsx`, `ParameterInputPreviewRefresh.test.tsx`의 32개 테스트와 변경 파일 ESLint, 공통 원칙 회귀 23개, 최초 로컬 `ver.txt` 0.1.1 버전 검사를 통과했다. Desktop·Mobile은 같은 adapter와 mapper를 사용한다. API에서는 개발 서버의 502개 사전과 7개 상세 응답을 확보하고 전체 3,514개 항목의 DTO 변환 보존을 확인했다. 이 결과는 공개 입력 계약 검증이며 solver 실행 검증이 아니다. 최초 로컬 검증 이후 사용자가 커밋·푸시와 dev → main 순차 병합을 승인했다. 최신 원격 기준 릴리스 버전은 0.4.1이며 병합 상태는 PR과 최종 작업 보고로 확인한다.
 
 최신 원격 main 기준 릴리스 작업 트리에서 위 32개 테스트, 변경 파일 ESLint, 공통 원칙 회귀 23개 및 dev·main 대비 버전 0.4.1 검사를 다시 통과했다.
+
+### 상 ID 타임스텝 색상 흐름 (2026-11-15)
+
+`iPH1` 또는 `iP1` 프레임을 선택하면 VTR scalar 값은 그대로 파싱하고 현재 데이터 범위를 확인한다. 표시 범위는 ID 1을 포함하도록 잡지만 ID별 RGB anchor는 기존 계면 오버레이의 고정 팔레트에서 선택한다. 다음 타임스텝에서 최솟값이 달라지더라도 같은 정수 ID에는 같은 RGB를 적용한다. 컬러바에는 0.2 간격의 눈금을 사용하며 범위가 큰 경우 눈금 수를 제한한다. Desktop·Mobile은 같은 매핑을 사용한다. 다른 연속 field는 기존 범위 모드를 따른다. 원본 데이터·분석 결과·다운로드 값은 바꾸지 않는다.

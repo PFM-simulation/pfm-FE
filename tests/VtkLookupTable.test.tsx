@@ -5,8 +5,9 @@ import { ColorSpace } from '@kitware/vtk.js/Rendering/Core/ColorTransferFunction
 import vtkMapper from '@kitware/vtk.js/Rendering/Core/Mapper';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { DEFAULT_VTK_COLOR_MAP_ID, getColorMapTemplate } from '@/components/simulation/viewer/vtkColorMaps';
-import { updateVtkLookupTable } from '@/components/simulation/viewer/vtkLookupTable';
+import { DEFAULT_VTK_COLOR_MAP_ID, getColorMapTemplate, getVtkPhaseIdDisplayRange, getVtkPhaseIdLegendTicks, isVtkPhaseIdField } from '@/components/simulation/viewer/vtkColorMaps';
+import { interfaceIdColor } from '@/components/simulation/viewer/vtkInterfaceOverlay';
+import { updateVtkLookupTable, updateVtkPhaseIdLookupTable } from '@/components/simulation/viewer/vtkLookupTable';
 
 const resources: Array<{ delete: () => void }> = [];
 
@@ -16,6 +17,42 @@ afterEach(() => {
 });
 
 describe('VTK lookup table lifetime', () => {
+  it('keeps each phase ID color fixed when the next frame loses a lower phase', () => {
+    expect(isVtkPhaseIdField('iPH1')).toBe(true);
+    expect(isVtkPhaseIdField('iP1')).toBe(true);
+    expect(isVtkPhaseIdField('rP2')).toBe(false);
+
+    const firstRange = getVtkPhaseIdDisplayRange([1, 3]);
+    const lastRange = getVtkPhaseIdDisplayRange([2, 3]);
+    expect(firstRange).toEqual([1, 3]);
+    expect(lastRange).toEqual([1, 3]);
+    expect(getVtkPhaseIdLegendTicks(lastRange).map(tick => tick.value)).toEqual([
+      1, 1.2, 1.4, 1.6, 1.8, 2, 2.2, 2.4, 2.6, 2.8, 3,
+    ]);
+
+    const lookupTable = updateVtkPhaseIdLookupTable(vtkColorTransferFunction, null, firstRange!, new Float32Array([1, 2, 3]));
+    resources.push(lookupTable);
+    const firstColor: number[] = [];
+    lookupTable.getColor(2, firstColor);
+    updateVtkPhaseIdLookupTable(vtkColorTransferFunction, lookupTable, lastRange!, new Float32Array([2, 3]));
+    const lastColor: number[] = [];
+    lookupTable.getColor(2, lastColor);
+    expect(lastColor).toEqual(firstColor);
+    interfaceIdColor(2).forEach((channel, index) => expect(lastColor[index]).toBeCloseTo(channel / 255));
+    expect(lookupTable.getRange()).toEqual([1, 3]);
+
+    const expandedRange = getVtkPhaseIdDisplayRange([3, 4]);
+    updateVtkPhaseIdLookupTable(vtkColorTransferFunction, lookupTable, expandedRange!, new Float32Array([3, 4]));
+    const expandedColor: number[] = [];
+    lookupTable.getColor(2, expandedColor);
+    expect(expandedColor).toEqual(firstColor);
+    expect(lookupTable.getRange()).toEqual([1, 4]);
+
+    updateVtkLookupTable(vtkColorTransferFunction, lookupTable, getColorMapTemplate('fast'), [0, 1]);
+    expect(lookupTable.getRange()).toEqual([0, 1]);
+    expect(lookupTable.getSize()).toBe(getColorMapTemplate('fast').stops.length);
+  });
+
   it('uses ParaView 6.2 Fast points and Lab interpolation as the default', () => {
     const fast = getColorMapTemplate(DEFAULT_VTK_COLOR_MAP_ID);
     expect(fast.id).toBe('fast');

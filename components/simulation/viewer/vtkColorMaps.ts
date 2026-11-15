@@ -103,6 +103,17 @@ export interface BuildColorMapResult {
 }
 
 export const VTK_COLOR_LEGEND_TICK_INTERVAL = 0.1;
+export const VTK_PHASE_ID_LEGEND_TICK_INTERVAL = 0.2;
+
+/** Phase/grain identifiers are labels, so their colors cannot follow a frame's scalar minimum. */
+export function isVtkPhaseIdField(fieldName: string | null | undefined): boolean {
+  return /^(iP1|iPH1)$/i.test(fieldName ?? '');
+}
+
+export function getVtkPhaseIdDisplayRange(range: [number, number] | null): [number, number] | null {
+  if (!range || !Number.isFinite(range[0]) || !Number.isFinite(range[1])) return null;
+  return [Math.min(1, Math.floor(range[0])), Math.max(2, Math.ceil(range[1]))];
+}
 export const VTK_SCALAR_BAR_FONT_SIZE_MIN = 8;
 export const VTK_SCALAR_BAR_FONT_SIZE_MAX = 32;
 export const DEFAULT_VTK_SCALAR_BAR_TEXT_SETTINGS: VtkScalarBarTextSettings = {
@@ -538,6 +549,20 @@ export function getColorLegendTicks(
       value,
       valueLabel: formatScalarValue(value),
     };
+  });
+}
+
+/** Keep phase labels on absolute fifths instead of dividing each frame's span into ten parts. */
+export function getVtkPhaseIdLegendTicks(range: [number, number] | null): VtkColorLegendTick[] {
+  if (!range || !Number.isFinite(range[0]) || !Number.isFinite(range[1]) || range[0] >= range[1]) return [];
+
+  const [min, max] = range;
+  const steps = Math.round((max - min) / VTK_PHASE_ID_LEGEND_TICK_INTERVAL);
+  if (steps > 100) return getColorLegendTicks(range);
+
+  return Array.from({ length: steps + 1 }, (_, index) => {
+    const value = Math.round((min + index * VTK_PHASE_ID_LEGEND_TICK_INTERVAL) * 10) / 10;
+    return { position: (value - min) / (max - min), value, valueLabel: formatScalarValue(value) };
   });
 }
 
