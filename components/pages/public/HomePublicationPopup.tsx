@@ -40,7 +40,7 @@ export function HomePublicationPopup(): JSX.Element | null {
             </a>
           </div>
           <div className={styles.paperDetails}>
-            <h3 className={styles.paperTitle} title={paper.title}>{`Unified - ${paper.title}`}</h3>
+            <h3 className={styles.paperTitle} title={paper.title}>{paper.title}</h3>
             <p className={styles.thumbnailHint}>{t('home.publicationPopup.thumbnailHint')}</p>
             {(paper.journal || paper.year) && <p className={styles.metadata}>{[paper.journal, paper.year].filter(Boolean).join(' · ')}</p>}
           </div>
