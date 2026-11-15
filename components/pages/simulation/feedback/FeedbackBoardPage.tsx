@@ -10,6 +10,7 @@ import { FeedbackComments } from './FeedbackComments';
 import { FeedbackEditor } from './FeedbackEditor';
 import type { FeedbackEditorTarget } from './useFeedbackEditor';
 import { FeedbackAttachments } from './FeedbackAttachments';
+import { FeedbackMentionTags } from './FeedbackMentionTags';
 import { FeedbackPptPreview } from './FeedbackPptPreview';
 import { boardPostFields, boardPostTitle, feedbackAuthorName, orderedBoardColumns, parseFeedbackFileIds, type FeedbackBoardUser } from './feedbackBoardModel';
 import { useFeedbackBoard } from './useFeedbackBoard';
@@ -120,6 +121,7 @@ function FeedbackBoardContent({ user, embedded, navigationMode }: { user: Feedba
               <p className="mt-2 text-xs text-slate-500 [overflow-wrap:anywhere]">{feedbackAuthorName(visibleRow)} · {date(visibleRow.createdAt)}</p>
             </div>
             <PostBody form={form} row={visibleRow} onPreviewPptx={id => openPptPreview(id)} />
+            <FeedbackMentionTags formId={form.formId} rowId={visibleRow.rowId} revision={visibleRow.updatedAt} />
             <FeedbackComments user={user} form={form} rowId={visibleRow.rowId} onOpenSlide={openPptPreview} />
           </article> : model.issues.isPending ? <p role="status" className="p-6 text-sm">이슈를 불러오는 중…</p> : <>
             <ul className="divide-y divide-slate-200">{model.visibleIssues.map(issue => {

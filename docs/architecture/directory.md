@@ -499,3 +499,12 @@ components/simulation/comparison의 dialog·선택 card·보고서·세 hook과 
 - `lib/api/researchMetrics.ts`: optional 연구 지표 wire 타입, 형식 및 원본 identity 검증.
 - `components/simulation/evidence/ResearchMetricsDetails.tsx`, `researchMetricPresentation.ts`: 비교/채팅이 공유하는 격자 상분율·관측·분모·출처와 사유 표시.
 - `components/simulation/comparison/ResearchComparisonMetrics.tsx`, `FieldDistributionDetails.tsx`, `comparisonSeed.ts`: 서버 연구 지표 비교/원본 분포와 완료된 render에 연결하는 초기 선택.
+
+
+### Feedback mentions
+
+- `lib/api/feedbackMentions.ts`: user search and post/comment mention DTOs and adapters.
+- `components/pages/simulation/feedback/FeedbackMentionPicker.tsx`: responsive recipient selection.
+- `components/pages/simulation/feedback/FeedbackMentionTags.tsx`: scoped read-only tag display.
+- `components/pages/simulation/feedback/useFeedbackMentionDraft.ts`: persisted tag loading and notification-save retry.
+- `components/pages/simulation/feedback/useFeedbackMentionSearch.ts`: debounced cancellable user lookup.

@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFeedbackComment, previewFeedbackPptxAttachment, listFeedbackComments, type FeedbackComment } from '@/lib/api/feedbackDiscussion';
 import { subscribeAuthSessionChanged } from '@/lib/authSessionEvents';
 import type { FeedbackBoardUser } from './feedbackBoardModel';
+import { useFeedbackMentionDraft } from './useFeedbackMentionDraft';
 
 /** Keeps private PDF bytes in memory and collects the post's complete comment list. */
 export function useFeedbackPptPreview(user: FeedbackBoardUser, formId: string, rowId: string, attachmentId: string) {
@@ -16,6 +17,9 @@ export function useFeedbackPptPreview(user: FeedbackBoardUser, formId: string, r
   const [submittingComment, setSubmittingComment] = useState(false);
   const [commentSubmitError, setCommentSubmitError] = useState<unknown>(null);
   const commentBusy = useRef(false);
+  const savedCommentId = useRef<string | null>(null);
+  const [commentContentSaved, setCommentContentSaved] = useState(false);
+  const mentions = useFeedbackMentionDraft(formId);
   const alive = useRef(true);
 
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -74,8 +78,15 @@ export function useFeedbackPptPreview(user: FeedbackBoardUser, formId: string, r
     setSubmittingComment(true);
     setCommentSubmitError(null);
     try {
-      await createFeedbackComment(formId, { content, attachmentIds: [], slideAttachmentId: attachmentId, slidePage: page }, rowId);
-      if (alive.current) setCommentDraft('');
+      if (!savedCommentId.current) {
+        const saved = await createFeedbackComment(formId, { content, attachmentIds: [], slideAttachmentId: attachmentId, slidePage: page }, rowId);
+        savedCommentId.current = saved.commentId;
+        if (alive.current) setCommentContentSaved(true);
+        void queryClient.invalidateQueries({ queryKey: commentScope });
+      }
+      await mentions.save({ rowId, commentId: savedCommentId.current! });
+      savedCommentId.current = null;
+      if (alive.current) { setCommentDraft(''); setCommentContentSaved(false); mentions.setSelected([]); }
       void queryClient.invalidateQueries({ queryKey: commentScope });
     } catch (error) {
       if (alive.current) setCommentSubmitError(error);
@@ -84,5 +95,5 @@ export function useFeedbackPptPreview(user: FeedbackBoardUser, formId: string, r
       if (alive.current) setSubmittingComment(false);
     }
   };
-  return { pdfUrl, previewError, loading, comments, commentDraft, updateCommentDraft, submittingComment, commentSubmitError, submitComment };
+  return { pdfUrl, previewError, loading, comments, commentDraft, updateCommentDraft, submittingComment, commentSubmitError, submitComment, mentions, commentContentSaved };
 }
