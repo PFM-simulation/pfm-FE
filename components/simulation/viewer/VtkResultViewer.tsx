@@ -1166,7 +1166,7 @@ function configureScalarBarActor(
   scalarBarActor.setVisibility(false);
 }
 
-function applyColorMapToScene(
+export function applyColorMapToScene(
   scene: VtkScene,
   model: VtkRectilinearPointCloud,
   colorMap: VtkColorMapDefinition,
@@ -1179,7 +1179,24 @@ function applyColorMapToScene(
     scene.mapper.setScalarModeToUsePointData();
     scene.mapper.setColorByArrayName?.('interfaceDisplayRGBA');
     scene.mapper.setScalarVisibility(true);
-    scene.scalarBarActor.setVisibility(false);
+    const interfaceRange = model.interfaceOverlay && model.scalars
+      ? createRenderableScalarRange(getVtkPhaseIdDisplayRange(model.scalarRange))
+      : null;
+    if (interfaceRange && model.scalars && model.interfaceOverlay) {
+      const lookupTable = updateVtkPhaseIdLookupTable(
+        scene.runtime.vtkColorTransferFunction,
+        activeLookupTableRef.current,
+        interfaceRange,
+        model.scalars,
+      );
+      activeLookupTableRef.current = lookupTable;
+      scene.scalarBarActor.setScalarsToColors(lookupTable);
+      scene.scalarBarActor.setGenerateTicks(generatePhaseIdScalarBarTicks);
+      scene.scalarBarActor.setAxisLabel(model.interfaceOverlay.baseField);
+      scene.scalarBarActor.setVisibility(true);
+    } else {
+      scene.scalarBarActor.setVisibility(false);
+    }
     return;
   }
   const isPhaseId = isVtkPhaseIdField(model.scalarName);
@@ -6409,7 +6426,7 @@ export function VtkResultViewer({
             />
           ) : null}
           {renderedModel?.interfaceOverlay && <InterfaceOverlayLegend overlay={renderedModel.interfaceOverlay} />}
-          {isViewerUiVisible && !renderedModel?.interfaceOverlay && scalarBarTicks.length > 0 && (
+          {isViewerUiVisible && scalarBarTicks.length > 0 && (
             <VtkScalarBarInteractionOverlay
               avoidRightCanvasControls={isMobilePresentation === false && showAnalysisShortcuts}
               automaticTextColor={getScalarBarFontColor(viewerBackgroundColor)}
