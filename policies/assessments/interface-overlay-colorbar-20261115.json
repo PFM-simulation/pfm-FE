@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "task_id": "interface-overlay-colorbar-20261115",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "0e59159c37bcf432ebf5b70be2be6af89726f409",
+  "allowed_paths": [
+    "components/simulation/viewer/VtkResultViewer.tsx",
+    "tests/VtkInterfaceOverlay.test.tsx",
+    "docs/architecture/component.md",
+    "docs/architecture/flow.md",
+    "ver.txt",
+    "policies/assessments/interface-overlay-colorbar-20261115.json"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "원본 iPH1/iP1 scalar와 rP2 임계값, 직접 RGBA 계면 색상은 유지하고 컬러바 표시만 복원한다.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "tests/VtkInterfaceOverlay.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자가 지적한 계면 오버레이 활성화 시 컬러바 소실을 동일 화면에서 수정한다.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "기존 계면 legend와 고정 ID 컬러바를 함께 보여 주고 기존 컬러바 조작 UI를 재사용한다.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "docs/architecture/component.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "새 색상 계약을 추가하지 않고 기존 interfaceIdColor 기반 lookup table을 재사용한다.",
+      "evidence": [
+        "components/simulation/viewer/vtkLookupTable.ts",
+        "components/simulation/viewer/VtkResultViewer.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "공유 뷰어 경로를 수정하고 Desktop·Mobile 두 표시 모드의 컬러바 회귀를 검증한다.",
+      "evidence": [
+        "tests/VtkInterfaceOverlay.test.tsx",
+        "docs/architecture/flow.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "계면과 원본 ID 색상표를 동시에 보여 주는 동작을 아키텍처·흐름 문서에 기록한다.",
+      "evidence": [
+        "docs/architecture/component.md",
+        "docs/architecture/flow.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "요청 범위인 컬러바 복원 외에 API, 데이터 모델, 새로운 분석 기능을 추가하지 않는다.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "기존 렌더러 연결 경계에서 직접 RGBA mapper와 ID 컬러바 lookup table을 별도로 관리한다.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "tests/VtkInterfaceOverlay.test.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/simulation/viewer/VtkResultViewer.tsx": "c279b2a61a90c2cd1d77cfc2ac493c7f34917226f07f87bafc876abf58fd4f62",
+    "docs/architecture/component.md": "48ced83af3aac836eee94988ed98c2e86f40e9762cd7efa9206aa178938913cf",
+    "docs/architecture/flow.md": "9c46fc50aecf5c5d0bf5c004e6f69351fe8570bb9e3b48e826bf4022d4ffb08f",
+    "tests/VtkInterfaceOverlay.test.tsx": "e9ff0c5f97fb60a7666e201d7b61f33fe8625e7b86efc8dd7eaebb22ab45b310",
+    "ver.txt": "27ecff1fcdaf65ab46c1bb99c1072d6d134a0e8dd97dd95cfa88696b9ed453b2"
+  },
+  "reviewed_at": "2026-11-15T13:39:19+00:00"
+}
