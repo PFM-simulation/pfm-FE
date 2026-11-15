@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "task_id": "home-popup-unified-title-20261115",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "18fc12f59992996024d63c4dea87119709616d08",
+  "allowed_paths": [
+    "components/pages/public/HomePublicationPopup.tsx",
+    "docs/architecture/home-research-card.md",
+    "ver.txt",
+    "policies/assessments/home-popup-unified-title-20261115.json"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "CMS 팝업 제목 원본은 변경하지 않고 화면의 고정 접두사만 제거한다.",
+      "evidence": [
+        "components/pages/public/HomePublicationPopup.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자가 지목한 홈 팝업 논문 제목의 Unified 고정 문구만 삭제한다.",
+      "evidence": [
+        "components/pages/public/HomePublicationPopup.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "논문 제목, 링크, 캐러셀, 메타데이터와 팝업 조작을 그대로 유지한다.",
+      "evidence": [
+        "components/pages/public/HomePublicationPopup.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "기존 CMS 제목을 그대로 표시하며 임의의 새 텍스트나 데이터 변환을 추가하지 않는다.",
+      "evidence": [
+        "components/pages/public/HomePublicationPopup.tsx",
+        "docs/architecture/home-research-card.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "Desktop과 Mobile이 공유하는 컴포넌트 한 곳에서 제목 표시를 수정한다.",
+      "evidence": [
+        "components/pages/public/HomePublicationPopup.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "홈 팝업 프로젝트 명세를 실제 논문 제목 표시 방식과 일치시킨다.",
+      "evidence": [
+        "docs/architecture/home-research-card.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "표시 문구 외 새 기능, API, 데이터 모델 변경을 하지 않는다.",
+      "evidence": [
+        "components/pages/public/HomePublicationPopup.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "CMS 데이터 변환은 기존 모듈에 두고 UI 컴포넌트는 제목 렌더링만 담당한다.",
+      "evidence": [
+        "components/pages/public/HomePublicationPopup.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/public/HomePublicationPopup.tsx": "28e6e5339db994f2dd4fbef2eb97d646282205289996f7872fe2391af5fd8c96",
+    "docs/architecture/home-research-card.md": "9087b33dcec3c3ebc98def3b41fb95c599c6f2ffdaebb2ffb83849a5f486990e",
+    "ver.txt": "a7711142bc1fc55c16b9147a1503a4f2c4717be5c1e4437772a047f52ef81db2"
+  },
+  "reviewed_at": "2026-11-15T13:58:22+00:00"
+}
