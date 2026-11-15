@@ -395,7 +395,7 @@ Probe 카드를 포커스하면 Desktop canvas의 crosshair와 hover 미리보�
 
 `ProbePhaseResults`는 기존 결과 아래의 상별 분율과 상태만 표현하고 `probePhaseFractions.ts`가 확인된 분석 source의 동일 격자 위치 값을 추출한다. 백분율은 표시하지 않으며 Desktop/Mobile에서 같은 목록을 사용한다. 현재 운영 viewer는 source를 공급하지 않아 확인 불가 안내만 표시한다. 실제 데이터 연결에 필요한 미확정 계약과 타입/실패 상태는 [분석 workspace](analysis-workspace.md)의 Probe 항목을 따른다.
 
-Desktop 시각화 canvas의 분석 바로가기는 카메라 조작 막대 아래에서 프로브·Slice·Threshold·Contour·프로파일를 추가한다. 우측 패널은 단일 select 대신 검색/카테고리별 `+ 분석 추가`와 독립 카드 목록을 제공한다. 바로가기는 default 펼침·browser-local 저장 상태를 유지하며 Mobile에서는 기존 drawer의 메뉴로 추가한다. 도구·카드·Worker·정확도 범위는 [분석 workspace](analysis-workspace.md)를 따른다. 나머지 도구는 캔버스 바로가기에 표시하지 않고 사이드바에서 접근한다.
+Desktop 시각화 canvas의 접히는 분석 바로가기는 카메라 조작 막대 아래에서 프로브·Slice·Threshold·Contour를 추가한다. 프로파일 열기 버튼은 PC·모바일 모두 회전·화면 이동 버튼 옆에 한 개만 표시한다. 우측 패널은 단일 select 대신 검색/카테고리별 `+ 분석 추가`와 독립 카드 목록을 제공한다. 접히는 바로가기는 default 펼침·browser-local 저장 상태를 유지하며 Mobile에서는 기존 drawer의 메뉴로 추가한다. 도구·카드·Worker·정확도 범위는 [분석 workspace](analysis-workspace.md)를 따른다. 나머지 도구는 캔버스 바로가기에 표시하지 않고 사이드바에서 접근한다.
 
 Range 분석 도구는 scalar 범위 방식·수동 경계와 현재/캐시/적용 범위 정보만 표시한다. Camera의 2D lock 상태와 변경 action은 viewer toolbar가 단독 소유하며 Range 도구에서 반복하지 않는다.
 

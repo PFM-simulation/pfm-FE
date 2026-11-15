@@ -4,7 +4,7 @@ import { analysisModel } from './fixtures/analysisModel';
 import { computeAnalysis } from '@/components/simulation/viewer/analysis/analysisCompute';
 import { analysisToolRegistry, analysisTools, createDefaultAnalysisConfig } from '@/components/simulation/viewer/analysis/analysisRegistry';
 import type { AnalysisInstance, AnalysisType } from '@/components/simulation/viewer/analysis/analysisTypes';
-import { AnalysisWorkspace, AnalysisShortcuts } from '@/components/simulation/viewer/analysis/AnalysisWorkspace';
+import { AnalysisWorkspace, AnalysisShortcuts, LineProfileShortcut } from '@/components/simulation/viewer/analysis/AnalysisWorkspace';
 import { useAnalysisWorkspace } from '@/components/simulation/viewer/analysis/useAnalysisWorkspace';
 import { parseCustomFieldExpression } from '@/components/simulation/viewer/vtkCustomField';
 import { serializeAnalysis } from '@/components/simulation/viewer/analysis/analysisExport';
@@ -150,9 +150,15 @@ describe('analysis instances and registry UI', () => {
   it('searches categories and shortcuts reopen existing cards without duplicates', () => {
     function Surface() {
       const controller = useAnalysisWorkspace(model, 'one', 0);
-      return <><AnalysisShortcuts controller={controller} expanded onExpandedChange={() => undefined} /><AnalysisWorkspace controller={controller} model={model} onLegacyReset={() => undefined}>{null}</AnalysisWorkspace></>;
+      return <><LineProfileShortcut controller={controller} /><AnalysisShortcuts controller={controller} expanded onExpandedChange={() => undefined} /><AnalysisWorkspace controller={controller} model={model} onLegacyReset={() => undefined}>{null}</AnalysisWorkspace></>;
     }
     const view = render(<Surface />);
+    const profileShortcut = view.container.querySelector<HTMLButtonElement>('[data-vtk-line-profile-shortcut]')!;
+    expect(view.container.querySelectorAll('[data-vtk-line-profile-shortcut]')).toHaveLength(1);
+    expect(view.container.querySelectorAll('[aria-label="분석 도구 바로가기"] button')).toHaveLength(4);
+    expect(view.container.querySelector('[aria-label="분석 도구 바로가기"] [aria-label="프로파일 열기"]')).toBeNull();
+    fireEvent.click(profileShortcut);
+    expect(view.container.querySelector('[data-analysis-id="analysis-default-profile"] [aria-expanded]')?.getAttribute('aria-expanded')).toBe('true');
     const defaultThreshold = view.container.querySelector('[data-analysis-id="analysis-default-threshold"]')!;
     expect(defaultThreshold.querySelector('header')?.textContent).toBe('Threshold');
     expect(defaultThreshold.querySelector('[aria-label="Threshold 상태"]')).toBeNull();
