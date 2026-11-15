@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "task_id": "viewer-profile-control-20261115",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "6869d74456019fdcfad0425bef9ca7bd10a1225e",
+  "allowed_paths": [
+    "components/simulation/viewer/**",
+    "docs/architecture/analysis-workspace.md",
+    "docs/architecture/component.md",
+    "tests/AnalysisWorkspace.test.tsx",
+    "ver.txt",
+    "policies/assessments/viewer-profile-control-20261115.json"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "시각화 조작 버튼의 위치와 중복 표시만 바꾸며 과학 값, 계산 결과, 출처와 실패 상태는 유지한다.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "docs/architecture/analysis-workspace.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자가 승인한 PC 및 모바일 UI 범위에서 프로파일 진입점 하나를 옮기고 중복 버튼만 제거한다.",
+      "evidence": [
+        "components/simulation/viewer/analysis/AnalysisWorkspace.tsx",
+        "docs/architecture/analysis-workspace.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "프로파일 열기 기능은 카메라 조작 옆에서 계속 제공하고 인스펙터 카드와 선택 상태를 유지한다.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "components/simulation/viewer/analysis/AnalysisWorkspace.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "기존 프로파일 활성화와 인스펙터 열기 동작을 재사용하며 새 사용자 결정을 요구하지 않는다.",
+      "evidence": [
+        "components/simulation/viewer/analysis/AnalysisWorkspace.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "모바일 동일 적용이라는 후속 승인을 이어받고 기존 선택 좌표와 분석 설정을 그대로 둔다.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "docs/architecture/analysis-workspace.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "기존 번역된 버튼 이름과 프로파일 안내를 보존하고 버튼 배치를 한 조작 그룹으로 정리한다.",
+      "evidence": [
+        "components/simulation/viewer/analysis/AnalysisWorkspace.tsx",
+        "components/providers/LanguageProvider.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "요청한 버튼 배치와 중복 제거만 설명하고 관련 없는 분석 도구 또는 서버 계약을 변경하지 않는다.",
+      "evidence": [
+        "docs/architecture/analysis-workspace.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "표현 계층의 버튼만 조정하고 분석 controller, API 및 과학 계산의 책임 경계를 유지한다.",
+      "evidence": [
+        "components/simulation/viewer/analysis/AnalysisWorkspace.tsx",
+        "components/simulation/viewer/analysis/useAnalysisWorkspace.ts"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/simulation/viewer/VtkResultViewer.tsx": "5f60a212171f8dcd84db62fcba2fec16d3403cf98171118d72a0ef17c6252730",
+    "components/simulation/viewer/analysis/AnalysisWorkspace.tsx": "4f2c97ce39ea2cf48351a4fef8f8135ed5c4fcacc1ac86783cf62542667a2bc6",
+    "docs/architecture/analysis-workspace.md": "2df7f20a2c5af4b2e54fcae6886f28d0b1c0698dd6f54ebaa8ba8a51d9697f4d",
+    "docs/architecture/component.md": "97302c5eaf1745ba8a226b6600a42b08f58924eb6b932d96f665bdb861e603fc",
+    "tests/AnalysisWorkspace.test.tsx": "a8e3152c60a35d5cb47437581da5cbb66c70e424e138abe768e9b646109399ce",
+    "ver.txt": "aba951626c8690ce493cbc8f018205bb468003f61fbf00fd3d3c71cebabc0177"
+  },
+  "reviewed_at": "2026-11-15T12:35:29+00:00"
+}

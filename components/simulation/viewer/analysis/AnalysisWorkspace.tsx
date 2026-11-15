@@ -118,7 +118,7 @@ export function AnalysisWorkspace({ controller, model, children, onLegacyReset, 
 export function AnalysisShortcuts({ controller, expanded, onExpandedChange }: { controller: AnalysisWorkspaceController; expanded: boolean; onExpandedChange: (expanded: boolean) => void }) {
   return <div className={styles.shortcuts} data-vtk-analysis-shortcuts={expanded ? 'expanded' : 'collapsed'}>
     <button type="button" aria-label={expanded ? '분석 바로가기 접기' : '분석 바로가기 펼치기'} aria-expanded={expanded} onClick={() => onExpandedChange(!expanded)}><Wrench size={16} />{expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}</button>
-    {expanded && <div role="toolbar" aria-label="분석 도구 바로가기">{analysisTools.filter(tool => tool.shortcut).map(tool => {
+    {expanded && <div role="toolbar" aria-label="분석 도구 바로가기">{analysisTools.filter(tool => tool.shortcut && tool.type !== 'profile').map(tool => {
       const action = controller.instances.some(instance => instance.type === tool.type) ? '열기' : '추가';
       return <button key={tool.type} type="button" title={`${tool.name} ${action} — ${tool.description}`} aria-label={`${tool.name} ${action}`} onClick={event => { controller.add(tool.type); event.currentTarget.dispatchEvent(new CustomEvent('pfm-open-analysis', { bubbles: true })); }}><tool.icon size={16} /></button>;
     })}</div>}
