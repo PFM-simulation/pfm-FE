@@ -709,3 +709,7 @@ Research draft state is server-authored available/stale/applied/not_available. E
 ## Stage C literature comparison
 
 See [literature comparison](literature-comparison.md) for original-preserving image alignment, per-result CAS restoration, protected image lifecycle and quantitative-basis separation.
+
+### Feedback mention draft
+
+Selected user IDs and display names remain local editor state until content saves and the target mention PUT completes. Existing tags are loaded before editing; failed reads block save. Saved target identity is retained across notification failures, content is locked, and explicit retry writes only mentions. SMTP `pending|sending|sent|failed` is server state; the FE treats only `sent` as accepted delivery and never claims inbox receipt. No localStorage persistence is used.

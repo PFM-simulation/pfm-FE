@@ -511,3 +511,11 @@ Research draft additions: `lib/api/researchDrafts.ts`, `lib/api/researchDraftRev
 ## Stage C literature comparison
 
 See [literature comparison](literature-comparison.md) for original-preserving image alignment, per-result CAS restoration, protected image lifecycle and quantitative-basis separation.
+
+### Feedback mentions
+
+- `lib/api/feedbackMentions.ts`: user search and post/comment mention DTOs and adapters.
+- `components/pages/simulation/feedback/FeedbackMentionPicker.tsx`: responsive recipient selection.
+- `components/pages/simulation/feedback/FeedbackMentionTags.tsx`: scoped read-only tag display.
+- `components/pages/simulation/feedback/useFeedbackMentionDraft.ts`: persisted tag loading and notification-save retry.
+- `components/pages/simulation/feedback/useFeedbackMentionSearch.ts`: debounced cancellable user lookup.

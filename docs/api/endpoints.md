@@ -291,3 +291,13 @@ Source draft apply/status and original-draft thermodynamic review endpoints are 
 ## Stage C literature comparison
 
 Authenticated original-image upload/content and per-result comparison state: [contract](literature-comparison.md). Quantitative evidence adds explicitly distinct dominant-phase occupancy without changing legacy required fields.
+
+## Feedback user mentions (2026-11-16)
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| GET | `/api/v1/feedback-forms/{formId}/mention-users` | Bearer, form access | Search eligible tag recipients |
+| GET | `/api/v1/feedback-forms/{formId}/rows/{rowId}/mentions` | Bearer, form access | Read post tags |
+| PUT | `/api/v1/feedback-forms/{formId}/rows/{rowId}/mentions` | Bearer, post author | Replace tags and deliver unsent email notifications |
+| GET | `/api/v1/feedback-forms/{formId}/rows/{rowId}/comments/{commentId}/mentions` | Bearer, form access | Read comment tags |
+| PUT | `/api/v1/feedback-forms/{formId}/rows/{rowId}/comments/{commentId}/mentions` | Bearer, comment author | Replace tags and deliver unsent email notifications |

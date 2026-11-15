@@ -624,3 +624,7 @@ AA 미리보기, 준비 승인 화면, 실제 Run은 같은 해석값을 사용�
 ## Stage C literature comparison
 
 See [literature comparison](literature-comparison.md) for original-preserving image alignment, per-result CAS restoration, protected image lifecycle and quantitative-basis separation.
+
+### Feedback mention ownership
+
+The feedback editor and PPT composer assemble `FeedbackMentionPicker`. Search and tag persistence belong to dedicated hooks through `lib/api/feedbackMentions.ts`. The API server owns permissions, recipient email lookup, persistence and SMTP. No user email or mail transport enters the presentation layer. See [the feedback board](research-feedback-board.md).

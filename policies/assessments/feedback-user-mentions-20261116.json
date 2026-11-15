@@ -1,0 +1,138 @@
+{
+  "schema_version": 1,
+  "task_id": "feedback-user-mentions-20261116",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "b35a8aa9f348192ca127063bd82d31ec5ae5dd20",
+  "allowed_paths": [
+    "components/pages/simulation/feedback/*",
+    "lib/api/feedbackMentions.ts",
+    "tests/Feedback*",
+    "tests/browser/feedback-board.cjs",
+    "docs/architecture/*",
+    "docs/api/*",
+    "ver.txt",
+    "docs/database/schema.md"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Saved content, persisted tags and SMTP acceptance are distinct states. Failed delivery is not reported as sent; real inbox delivery and live MySQL migration have not been verified locally.",
+      "evidence": [
+        "tests/FeedbackMentions.test.tsx",
+        "tests/FeedbackPptInlineComments.test.tsx",
+        "tests/browser/feedback-board.cjs",
+        "docs/api/feedback-mentions.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "The user requested user tags and registered-email notifications and explicitly confirmed desktop and mobile. Changes cover that feature; remote push, merge and deployment await release approval.",
+      "evidence": [
+        "tests/FeedbackMentions.test.tsx",
+        "tests/FeedbackPptInlineComments.test.tsx",
+        "tests/browser/feedback-board.cjs",
+        "docs/api/feedback-mentions.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "Content identity survives notification failure so explicit retry can finish delivery without duplicating the post or comment. Errors preserve selection and a usable retry or close action.",
+      "evidence": [
+        "tests/FeedbackMentions.test.tsx",
+        "tests/FeedbackPptInlineComments.test.tsx",
+        "tests/browser/feedback-board.cjs",
+        "docs/api/feedback-mentions.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "Existing account identities, form access rules, JWT transport and SMTP configuration are reused. The server resolves recipients instead of asking users to enter addresses.",
+      "evidence": [
+        "tests/FeedbackMentions.test.tsx",
+        "tests/FeedbackPptInlineComments.test.tsx",
+        "tests/browser/feedback-board.cjs",
+        "docs/api/feedback-mentions.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "Previously confirmed mobile scope is reused. Existing feedback and SMTP behavior stays compatible. API changes use an isolated worktree to preserve pre-existing backend edits.",
+      "evidence": [
+        "tests/FeedbackMentions.test.tsx",
+        "tests/FeedbackPptInlineComments.test.tsx",
+        "tests/browser/feedback-board.cjs",
+        "docs/api/feedback-mentions.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "The UI offers a concise user-tag picker with clear names and login IDs. Contract and state documentation explain partial success and retry without hiding the resulting saved content.",
+      "evidence": [
+        "tests/FeedbackMentions.test.tsx",
+        "tests/FeedbackPptInlineComments.test.tsx",
+        "tests/browser/feedback-board.cjs",
+        "docs/api/feedback-mentions.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Public DTOs expose only recipient identity, display name, login ID and delivery state. SMTP secrets, recipient emails and internal transport errors are not exposed.",
+      "evidence": [
+        "tests/FeedbackMentions.test.tsx",
+        "tests/FeedbackPptInlineComments.test.tsx",
+        "tests/browser/feedback-board.cjs",
+        "docs/api/feedback-mentions.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "UI interaction, feature hooks, API adapters, controller, service, repository and SMTP gateway retain separate ownership. Email delivery is server-side and target/recipient permissions are rechecked.",
+      "evidence": [
+        "tests/FeedbackMentions.test.tsx",
+        "tests/FeedbackPptInlineComments.test.tsx",
+        "tests/browser/feedback-board.cjs",
+        "docs/api/feedback-mentions.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/feedback/FeedbackBoardPage.tsx": "1efc617b2ac0785b2d231088c39568986bff9334260b713c96c43dcefc47aca1",
+    "components/pages/simulation/feedback/FeedbackComments.tsx": "55d905f16d9b7b4d93bc8ca7b451003b1c12890294c1c58d7a739a9c81276ba1",
+    "components/pages/simulation/feedback/FeedbackEditor.tsx": "ed39a1aa259e66fc3c0ab1bf29c839ba52709a6062893dd6a958ae54936f8300",
+    "components/pages/simulation/feedback/FeedbackMentionPicker.tsx": "d181c9920cf24e1d8811c8f32535218df61c44db846c5cba06392256b0ce4028",
+    "components/pages/simulation/feedback/FeedbackMentionTags.tsx": "22c0a08bf85ad3a631f4cd4818e0b3d9c74f60dd67616ba02a21e14432a783a1",
+    "components/pages/simulation/feedback/FeedbackPptPreview.tsx": "88ac61076ca61e4564484e46d03153b020ca05920aebe4d139cc2357068676e7",
+    "components/pages/simulation/feedback/useFeedbackEditor.ts": "8864dc4446c44d497f5fd8f485b408f9f8e5303c5843e5df86dcebea5e024404",
+    "components/pages/simulation/feedback/useFeedbackMentionDraft.ts": "744cd46aa53beae553c2e7333be9f6a86c1d8d34435f8e78a646d1bbd93440e2",
+    "components/pages/simulation/feedback/useFeedbackMentionSearch.ts": "a0f80aad0eb5a857f74178356d5277ea2e2b9089047a709535b2c7ed6388aeec",
+    "components/pages/simulation/feedback/useFeedbackPptPreview.ts": "c1e40e759f137a4c0b5b33258c73cf5bc7cea64b264e5c11f2c64d53f357a59d",
+    "docs/api/endpoints.md": "7033dab8ed90b27d5ab045938652493543a8b2f098da3bd720dbdb1fad82754d",
+    "docs/api/feedback-mentions.md": "ca021669cda993cd327d517cb30330691656663ee088c13b173490cb61cbc8a2",
+    "docs/api/specification.md": "8af384f5be882c33c15c680d5937c867efc27a8f8fa0bb8b8211b3e05330af50",
+    "docs/architecture/component.md": "f253ba0a46459f907780aa7496139afa933ee57cbbdea22c37c9bfb9fa62f2dc",
+    "docs/architecture/directory.md": "e457b1d3550d51649ca5875926974c37b56de9eed6b2256ddbe31065f2ee419d",
+    "docs/architecture/flow.md": "0357a3885c48257a2e4110530a87bee34d73c4e18ee10ebd563bedfd43b39b77",
+    "docs/architecture/research-feedback-board.md": "aded456f619ee8f6aa5640b8815342297151bbfa5506f9253102aadc0e5c33d8",
+    "docs/architecture/state.md": "a18ad4ede8c04d29a3c26edd54b44467508b2612126935fcd30f551d03a3c105",
+    "docs/database/schema.md": "686f1b69f889a9378160d99406a4bea4f5500ca45781e72291bba0075b7a5ad0",
+    "lib/api/feedbackMentions.ts": "1e190418bd53df68db8aaf5adbe624ba9858130578aeb621856a8ee0bb64646c",
+    "tests/FeedbackMentions.test.tsx": "79188050d1972b56cec87db26087c13f4af5d765530b9c5ea1a549ed7f4425f7",
+    "tests/FeedbackPptInlineComments.test.tsx": "1e835b2411ca1ae610f15b813ce1fba42ff811e38c776fd356f7d4ce6f18e68b",
+    "tests/FeedbackPptPreviewLayout.test.tsx": "db7d616b84a1704c2a8cb87547e22ea257dc9bfcf42d8f2f14b7cf5b0755beed",
+    "tests/browser/feedback-board.cjs": "a242b19b1ed88525a25329b06e14290c2a3db6e6c842c7389244106d45b92c1d",
+    "ver.txt": "87b241b275c591694846560e9879f50c9da3150f854efdabd782c539772f3033"
+  },
+  "reviewed_at": "2026-11-15T17:28:12+00:00"
+}

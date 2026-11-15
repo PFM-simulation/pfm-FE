@@ -917,3 +917,7 @@ Research flow: source draft → optional original-draft equilibrium review → e
 ## Stage C literature comparison
 
 See [literature comparison](literature-comparison.md) for original-preserving image alignment, per-result CAS restoration, protected image lifecycle and quantitative-basis separation.
+
+### Feedback tagging
+
+Search eligible users -> select tags -> save existing content API -> retain target ID -> PUT target mentions -> API validates recipients, saves tags and sends individual SMTP messages -> refresh. On tag/mail failure, retain the saved content identity and selected recipients and offer explicit retry. Initial stored-tag read failures block saving. PC, mobile and PPT comments follow this same flow. See [API details](../api/feedback-mentions.md).
