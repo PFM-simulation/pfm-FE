@@ -9,6 +9,8 @@ import { LabMeetingSlidePreview } from '@/components/pages/lab-meeting/LabMeetin
 import { feedbackAuthorName, type FeedbackBoardUser } from './feedbackBoardModel';
 import { useFeedbackDialogPosition } from './useFeedbackDialogPosition';
 import { useFeedbackPptPreview } from './useFeedbackPptPreview';
+import { FeedbackMentionPicker } from './FeedbackMentionPicker';
+import { FeedbackMentionTags } from './FeedbackMentionTags';
 
 const previewLayout = {
   defaultWidth: 'min(80rem, calc(100vw - 24px))',
@@ -35,13 +37,14 @@ export function FeedbackPptPreview({ user, formId, rowId, attachmentId, initialP
     setPage(current => Math.min(Math.max(current, 1), count));
   }, []);
 
-  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+  return <Dialog open onOpenChange={open => { if (!open && !model.submittingComment) onClose(); }}>
     <DialogContent
       ref={drag.contentRef}
       showOverlay={false}
       className="flex max-w-none flex-col gap-0 overflow-hidden rounded-lg bg-white p-0 text-slate-900 shadow-none [&_.ui-dialog-close]:z-10 [&_.ui-dialog-close]:bg-white [&_.ui-dialog-close]:p-2"
       style={{ ...drag.positionStyle, ...drag.sizeStyle, padding: 0, gap: 0, overflow: 'hidden', boxShadow: 'none', animation: 'none', transition: 'none' }}
       onInteractOutside={event => event.preventDefault()}
+      onEscapeKeyDown={event => { if (model.submittingComment) event.preventDefault(); }}
     >
       <DialogTitle className="sr-only">PPT 미리보기</DialogTitle>
       <DialogDescription className="sr-only">게시글 내용을 보면서 페이지별 댓글을 남길 수 있습니다. 상단 이동 버튼으로 창을 옮기고 크기 조절 버튼으로 크기를 바꿀 수 있습니다.</DialogDescription>
@@ -74,15 +77,21 @@ export function FeedbackPptPreview({ user, formId, rowId, attachmentId, initialP
                 <p className="text-xs text-slate-500">{feedbackAuthorName(comment)} · {new Date(comment.createdAt).toLocaleDateString('ko-KR')}</p>
                 {comment.slideAttachmentId === attachmentId && comment.slidePage && comment.slidePage !== page && <button type="button" className="font-medium text-blue-700 underline" onClick={() => { setPage(comment.slidePage!); setScope('page'); }}>{comment.slidePage}페이지로 이동</button>}
                 <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{comment.content}</p>
+                <FeedbackMentionTags formId={formId} rowId={rowId} commentId={comment.commentId} revision={`${comment.updatedAt}:${model.comments.dataUpdatedAt}`} />
               </li>)}</ul>
               {!visibleComments.length && <p className="text-sm text-slate-500">{scope === 'page' ? '이 페이지에 아직 댓글이 없습니다.' : '아직 댓글이 없습니다.'}</p>}
             </>}
           </div>
           <form className="shrink-0 border-t p-3" onSubmit={event => { event.preventDefault(); void model.submitComment(page); }}>
             {model.commentSubmitError && <ApiErrorNotice error={model.commentSubmitError} compact />}
+            <details className="mb-2 max-h-48 overflow-y-auto">
+              <summary className="min-h-11 cursor-pointer py-3 text-sm">유저 태그{model.mentions.selected.length ? ` (${model.mentions.selected.length})` : ''}</summary>
+              <FeedbackMentionPicker formId={formId} selected={model.mentions.selected} onChange={model.mentions.setSelected} disabled={model.submittingComment} />
+            </details>
+            {model.commentContentSaved && <p role="status" className="mb-2 text-xs">댓글은 저장되었습니다. 태그·알림을 재시도해 주세요.</p>}
             <div className="grid grid-cols-5 items-stretch gap-2">
-              <textarea aria-label="현재 PPT 페이지 댓글 입력" placeholder={`${page}페이지에 댓글을 남겨주세요`} rows={2} maxLength={5000} value={model.commentDraft} onChange={event => model.updateCommentDraft(event.target.value)} disabled={model.submittingComment} className="col-span-4 min-h-11 min-w-0 resize-none rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 disabled:opacity-60" />
-              <Button type="submit" className="col-span-1 h-full min-h-11 min-w-0 px-1 text-sm" disabled={!model.pdfUrl || !pageCount || page > pageCount || !model.commentDraft.trim() || model.submittingComment} aria-busy={model.submittingComment}>전송</Button>
+              <textarea aria-label="현재 PPT 페이지 댓글 입력" placeholder={`${page}페이지에 댓글을 남겨주세요`} rows={2} maxLength={5000} value={model.commentDraft} onChange={event => model.updateCommentDraft(event.target.value)} disabled={model.submittingComment || model.commentContentSaved} className="col-span-4 min-h-11 min-w-0 resize-none rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 disabled:opacity-60" />
+              <Button type="submit" className="col-span-1 h-full min-h-11 min-w-0 px-1 text-sm" disabled={!model.pdfUrl || !pageCount || page > pageCount || !model.commentDraft.trim() || model.submittingComment} aria-busy={model.submittingComment}>{model.commentContentSaved ? '재시도' : '전송'}</Button>
             </div>
           </form>
         </section>

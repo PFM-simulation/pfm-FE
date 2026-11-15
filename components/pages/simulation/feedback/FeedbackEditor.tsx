@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import type { FeedbackForm } from '@/lib/api/feedbackForms';
 import { FeedbackAttachments } from './FeedbackAttachments';
+import { FeedbackMentionPicker } from './FeedbackMentionPicker';
 import { boardPostFields, orderedBoardColumns, parseFeedbackFileIds } from './feedbackBoardModel';
 import { useFeedbackEditor, type FeedbackEditorTarget } from './useFeedbackEditor';
 
@@ -38,7 +39,7 @@ export function FeedbackEditor({ form, target, onSaved, onClose }: { form: Feedb
     <DialogContent className="max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-2xl overflow-y-auto" onInteractOutside={event => event.preventDefault()} onEscapeKeyDown={event => { if (editor.pending) event.preventDefault(); }}>
       <DialogHeader><DialogTitle>{isPost ? (target.row ? '이슈 수정' : '새 이슈') : (target.comment ? '댓글 수정' : commentTitle)}</DialogTitle><DialogDescription>{form.name}{!isPost && (target.rowId ? ' · 이 게시글에 남기는 댓글입니다.' : ' · 게시판 전체에 공유하는 댓글입니다.')}</DialogDescription></DialogHeader>
       <form className="min-w-0 space-y-5" onSubmit={event => { event.preventDefault(); void editor.save(); }}>
-        <fieldset disabled={editor.pending || editor.isPostCreated} className="min-w-0 space-y-4">
+        <fieldset disabled={editor.pending || editor.isContentSaved} className="min-w-0 space-y-4">
           {isPost && title && content ? <>
             <div className="min-w-0 space-y-2"><Label htmlFor="board-post-title">제목 <span className="text-red-600">*</span></Label><Input id="board-post-title" required value={editor.values[title.columnId] ?? ''} onChange={event => editor.setValues(current => ({ ...current, [title.columnId]: event.target.value }))} /></div>
             <div className="min-w-0 space-y-2"><Label htmlFor="board-post-content">내용 <span className="text-red-600">*</span></Label><Textarea id="board-post-content" required className="min-h-40 text-sm" value={editor.values[content.columnId] ?? ''} onChange={event => editor.setValues(current => ({ ...current, [content.columnId]: event.target.value }))} /></div>
@@ -56,8 +57,14 @@ export function FeedbackEditor({ form, target, onSaved, onClose }: { form: Feedb
             <FileField formId={form.formId} label="댓글" value={JSON.stringify(editor.attachmentIds)} editor={editor} onChange={value => editor.setAttachmentIds(parseFeedbackFileIds(value))} />
           </>}
         </fieldset>
+        {(isPost || (target.kind === 'comment' && target.rowId)) && <FeedbackMentionPicker formId={form.formId}
+          selected={editor.mentions.selected} onChange={editor.mentions.setSelected}
+          disabled={editor.pending || editor.mentions.loading || !!editor.mentions.loadError} />}
+        {editor.mentions.loading && <p role="status" className="text-sm">태그를 불러오는 중…</p>}
+        {!!editor.mentions.loadError && <div><ApiErrorNotice error={editor.mentions.loadError} compact /><Button type="button" variant="outline" onClick={editor.mentions.retryLoad}>태그 다시 불러오기</Button></div>}
+        {editor.isContentSaved && <p role="status" className="text-sm text-slate-600">내용은 저장되었습니다. 태그·알림이나 긴급 표시를 다시 시도할 수 있습니다.</p>}
         {!!editor.error && <ApiErrorNotice error={editor.error} compact />}
-        <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={editor.pending} onClick={() => void editor.close()}>{editor.isPostCreated ? '닫기' : '취소'}</Button><Button type="submit" disabled={editor.pending || (isPost && (!title || !content))} className="gap-2 bg-blue-700 hover:bg-blue-800"><Save className="h-4 w-4" />{editor.pending ? '저장 중…' : editor.isPostCreated ? '긴급 표시 재시도' : isEditing ? '수정' : '등록'}</Button></div>
+        <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={editor.pending} onClick={() => void editor.close()}>{editor.isContentSaved ? '닫기' : '취소'}</Button><Button type="submit" disabled={editor.pending || editor.mentions.loading || !!editor.mentions.loadError || (isPost && (!title || !content))} className="gap-2 bg-blue-700 hover:bg-blue-800"><Save className="h-4 w-4" />{editor.pending ? '저장 중…' : editor.isNotificationPending ? '태그·알림 재시도' : editor.isPostCreated ? '긴급 표시 재시도' : isEditing ? '수정' : '등록'}</Button></div>
       </form>
     </DialogContent>
   </Dialog>;

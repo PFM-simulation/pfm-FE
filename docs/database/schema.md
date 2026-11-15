@@ -446,3 +446,8 @@ Lazy Migration으로 결과당 1행의 result_id(PK/FK)·field_name·timestep·v
 ## 작업 상태 저장
 
 FE는 별도 DB를 소유하지 않는다. API 2.9.0의 workbench_states(owner_id,slot composite PK, revision,payload,updated_at UTC)를 사용한다. users.id FK ON DELETE CASCADE. viewer/comparison 각 마지막 상태 하나. source 권한/버전 재검증은 API, 렌더 이후 마지막 source 대조는 FE 책임. 인증 비밀 및 결과 배열을 브라우저 저장소에 넣지 않는다.
+
+
+### Feedback mentions
+
+The API server owns `feedback_mentions`, including target/user uniqueness and SMTP delivery state. The FE consumes the DTO in `lib/api/feedbackMentions.ts`; it stores neither emails nor mention records in browser persistence. Schema and migration are maintained in the API server repository.

@@ -13,6 +13,7 @@ vi.mock('@/components/pages/simulation/feedback/useFeedbackPptPreview', () => ({
     pdfUrl: 'blob:ppt-preview', previewError: null, loading: false,
     comments: { data: [1, 2].map(slidePage => ({ commentId: `comment-${slidePage}`, formId: 'form', rowId: 'row', authorUserId: 'owner', authorUserName: '작성자', content: `${slidePage}페이지 의견`, attachmentIds: [], slideAttachmentId: 'file', slidePage, createdAt: '2026-11-03T00:00:00Z', updatedAt: '2026-11-03T00:00:00Z' })), isError: false, isPending: false },
     commentDraft, updateCommentDraft, submittingComment: false, commentSubmitError: null, submitComment: actions.submit,
+    mentions: { selected: [], setSelected: vi.fn() }, commentContentSaved: false,
     };
   },
 }));

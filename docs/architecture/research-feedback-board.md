@@ -110,3 +110,12 @@ PPTX 미리보기의 페이지 댓글은 기존 게시글 댓글 API에 선택�
 - 게시글 삭제/접근 상실/활성 셀 없음은 404로 표시한다. 공용 댓글 경로로 우회하거나 재등록하지 않으며 저장 오류 시 초안은 유지한다. 연결 파일의 접근·소유권은 기존 form 파일 API가 검증한다.
 - 댓글 저장/수정/삭제는 해당 범위 query만 갱신한다. 선택한 게시글과 컬럼 접힘 상태를 초기화하지 않는다. 댓글 편집·파일 첨부는 기존 공통 editor와 lifecycle을 재사용한다.
 - `tests/FeedbackPostComments.test.tsx`는 경로·범위·댓글 대상 고정·페이지 초기화·응답 지연·타인 수정 제한·실패 초안 보존을 검증한다. 브라우저 harness는 조성별 기존 게시글을 한 목록에서 여는 동작을 검증한다.
+
+
+## User tags and email notifications (2026-11-16)
+
+Posts, post comments and PPT page comments support the same user-tag picker on desktop and mobile. Search names/login IDs, select up to ten users, and display persistent tags below saved content. The API owns eligible account selection and registered email resolution. Details: [mention contract](../api/feedback-mentions.md).
+
+Content writes remain unchanged. `useFeedbackEditor` and `useFeedbackPptPreview` retain the saved row/comment ID while `useFeedbackMentionDraft` writes the selected recipients. A failed notification never causes another content POST on retry. The editor locks saved content, preserves tag selection and offers an explicit retry or close. Initial tag-load failure blocks edit-save until a successful reload. The PPT composer offers a collapsible picker to preserve mobile space and blocks closing while a submission is active.
+
+`FeedbackMentionPicker` owns accessible keyboard/touch controls. `useFeedbackMentionSearch` debounces and cancels outdated searches. `FeedbackMentionTags` reads the exact target scope and refreshes after comment reloads. `lib/api/feedbackMentions.ts` owns encoded API paths and DTOs. Email addresses are neither returned nor stored in browser persistence. SMTP success means acceptance, not confirmed inbox delivery.
