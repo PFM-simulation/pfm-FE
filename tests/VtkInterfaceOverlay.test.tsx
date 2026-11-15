@@ -1,10 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, renderHook, waitFor } from '@testing-library/react';
+import vtkColorTransferFunction from '@kitware/vtk.js/Rendering/Core/ColorTransferFunction';
 import type { ResultFieldTimestepContentResponse } from '@/lib/api/results';
+import { getColorMapTemplate } from '@/components/simulation/viewer/vtkColorMaps';
 import { buildRectilinearPointCloud } from '@/components/simulation/viewer/vtkRectilinearPointCloud';
 import { buildCustomFieldPointCloud, encodeCustomFieldSelection, parseCustomFieldExpression } from '@/components/simulation/viewer/vtkCustomField';
 import { buildInterfaceOverlayModel, interfaceIdColor } from '@/components/simulation/viewer/vtkInterfaceOverlay';
 import { InterfaceOverlayControl } from '@/components/simulation/viewer/InterfaceOverlayControl';
+import { applyColorMapToScene, type VtkScene } from '@/components/simulation/viewer/VtkResultViewer';
+import type { VtkColorTransferFunctionInstance } from '@/components/simulation/viewer/vtkLookupTable';
 import { useVtkPlaybackBuffer } from '@/components/simulation/viewer/useVtkPlaybackBuffer';
 
 const { cache } = vi.hoisted(() => ({ cache: { getContent: vi.fn() } }));
@@ -22,6 +26,35 @@ function model(field: string, values: string, time = 1, x = '0 1') {
 const spec = { baseField: 'iPH1', interfaceField: 'rP2', threshold: 0.1 };
 
 describe('RP2 interface display preserves scientific values', () => {
+  it.each([false, true])('keeps the phase ID color bar visible with direct interface colors (mobile: %s)', mobile => {
+    const overlay = buildInterfaceOverlayModel(model('iPH1', '1 2 3 3'), model('rP2', '0 0.05 0.2 0.3'), spec);
+    const mapper = {
+      setColorModeToDirectScalars: vi.fn(),
+      setScalarModeToUsePointData: vi.fn(),
+      setColorByArrayName: vi.fn(),
+      setScalarVisibility: vi.fn(),
+    };
+    const scalarBarActor = {
+      setScalarsToColors: vi.fn(),
+      setGenerateTicks: vi.fn(),
+      setAxisLabel: vi.fn(),
+      setVisibility: vi.fn(),
+    };
+    const scene = { mapper, scalarBarActor, runtime: { vtkColorTransferFunction } } as unknown as VtkScene;
+    const lookupRef: { current: VtkColorTransferFunctionInstance | null } = { current: null };
+    try {
+      applyColorMapToScene(scene, overlay, getColorMapTemplate('fast'), lookupRef, null, mobile);
+      expect(mapper.setColorModeToDirectScalars).toHaveBeenCalledOnce();
+      expect(mapper.setColorByArrayName).toHaveBeenCalledWith('interfaceDisplayRGBA');
+      expect(scalarBarActor.setScalarsToColors).toHaveBeenCalledWith(lookupRef.current);
+      expect(scalarBarActor.setAxisLabel).toHaveBeenCalledWith('iPH1');
+      expect(scalarBarActor.setVisibility).toHaveBeenLastCalledWith(true);
+      expect(scalarBarActor.setGenerateTicks).toHaveBeenCalledWith(expect.any(Function));
+    } finally {
+      lookupRef.current?.delete?.();
+    }
+  });
+
   it('masks only values above threshold, preserves categorical IDs and source arrays', () => {
     const base = model('iPH1', '1 2 3 3');
     const mask = model('rP2', '0 0.05 0.2 0.499969');

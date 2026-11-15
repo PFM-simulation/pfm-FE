@@ -610,3 +610,5 @@ AA 미리보기, 준비 승인 화면, 실제 Run은 같은 해석값을 사용�
 `VtkResultViewer`의 `iPH1`(상 ID)과 `iP1`(결정립/상 ID)은 타임스텝의 최솟값·최댓값으로 색을 다시 정하지 않는다. 사용자 제공 ParaView의 `Remoting/Views/Resources/utilities_remotingviews.xml`에서 `IndexedLookup` 범주 색상과 자동 범위 재조정 `Never`를 확인했다. `vtkLookupTable.ts`가 기존 계면 오버레이의 `interfaceIdColor`를 각 정수 ID의 고정 RGB anchor로 사용하고, scene의 기존 color transfer function 객체를 재사용한다. 범례의 표시 범위는 최소 ID 1을 포함하고 현재 ID의 정수 최대치까지 확장하되 최소 2까지 표시한다. 이후 새 ID가 나타나 범례 상한이 커져도 기존 ID의 색은 바뀌지 않는다. 상 이름이나 분율을 ID에서 추론하지 않는다.
 
 `vtkColorMaps.ts`는 이 두 ID field의 범례 눈금을 정수 경계 사이 0.2 간격으로 생성한다. 범위가 20을 넘는 큰 ID field는 과도한 눈금 생성을 피하려고 기존 11개 눈금으로 돌아간다. 일반 연속 field는 기존 자동·캐시·수동 범위와 컬러맵을 유지한다. ID field에서는 효과 없는 범위·컬러맵 편집을 비활성화하고 Desktop·Mobile의 동일한 ID 색상과 0.2 눈금을 사용한다. 범위 PNG의 별도 렌더러도 같은 ID 팔레트와 표시 범위를 사용한다. 원본 scalar 배열, 분석 값, API 및 내보내기 데이터 계약은 변경하지 않는다.
+
+`interface(iPH1|iP1,rP2,threshold)` 오버레이는 격자의 검은 계면을 표시하기 위해 mapper의 직접 RGBA 색상을 유지한다. 컬러바는 별도의 고정 ID lookup table에 연결해 기본 ID 필드와 같은 색상·범위·눈금을 표시한다. 계면 조건을 설명하는 별도 legend도 유지하며, 컬러바 이동·크기·글자 설정 UI는 Desktop·Mobile에서 계속 사용할 수 있다.
