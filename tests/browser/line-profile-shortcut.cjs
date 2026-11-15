@@ -49,6 +49,37 @@ const scenario = `
         if (width < 768) await profile.getByText('뷰어를 탭해 시작점을 지정한 뒤, 다시 탭해 끝점을 지정하세요.', { exact: true }).waitFor();
         await fit('line-profile');
         await capture('line-profile-open');
+        if (width < 768) await page.keyboard.press('Escape');
+        const viewer = page.locator('[data-vtk-profile-stage]');
+        const viewerBox = await viewer.boundingBox();
+        assert.ok(viewerBox, 'profile viewer is visible');
+        const startPosition = {
+          x: Math.round(viewerBox.width * 0.3),
+          y: Math.round(viewerBox.height * 0.5),
+        };
+        if (width < 768) {
+          await viewer.tap({ position: startPosition });
+        } else {
+          await page.mouse.move(viewerBox.x + startPosition.x, viewerBox.y + startPosition.y);
+          await viewer.focus();
+          await page.keyboard.press('1');
+        }
+        await page.waitForFunction(() => document.querySelector('[data-vtk-profile-stage]')?.getAttribute('data-vtk-profile-stage') === 'awaiting-end');
+        assert.equal(await viewer.getAttribute('data-vtk-profile-stage'), 'awaiting-end');
+        await capture('line-profile-start');
+        const endPosition = {
+          x: Math.round(viewerBox.width * 0.7),
+          y: Math.round(viewerBox.height * 0.7),
+        };
+        if (width < 768) {
+          await viewer.tap({ position: endPosition });
+        } else {
+          await page.mouse.move(viewerBox.x + endPosition.x, viewerBox.y + endPosition.y);
+          await viewer.focus();
+          await page.keyboard.press('2');
+        }
+        await page.waitForFunction(() => document.querySelector('[data-vtk-profile-stage]')?.getAttribute('data-vtk-profile-stage') === 'complete');
+        await capture('line-profile-complete');
       });
 `;
 runner = runner.replace("      await check('workspace-jobs'", scenario + "      await check('workspace-jobs'");

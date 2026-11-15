@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "task_id": "profile-start-marker-20261115",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "4a33460aae6e004734085fdd11967c4ea2974422",
+  "allowed_paths": [
+    "components/simulation/viewer/VtkResultViewer.tsx",
+    "components/simulation/viewer/vtkFieldTransition.ts",
+    "docs/architecture/component.md",
+    "ver.txt",
+    "tests/vtkFieldTransition.test.tsx",
+    "tests/browser/line-profile-shortcut.cjs"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "시작점 표시만 변경하며 프로파일 표본 값과 과학적 계산은 유지한다.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자가 승인한 데스크톱 및 모바일 UI 범위에만 시작점 표식을 추가한다.",
+      "evidence": [
+        "docs/architecture/component.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "표식의 생성과 제거를 연결하고 필드 전환 시 잔상 제거를 검증한다.",
+      "evidence": [
+        "tests/vtkFieldTransition.test.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "추가 사용자 결정 없이 기존 프로파일 입력과 색 설정을 그대로 사용한다.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "현재 요청의 모바일 적용 승인과 기존 프로파일 UI 경계를 함께 반영한다.",
+      "evidence": [
+        "docs/architecture/component.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "컴포넌트 명세에 시작점 표시의 지속 조건과 제거 조건을 문장으로 기록한다.",
+      "evidence": [
+        "docs/architecture/component.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "프로파일 시작점 표시와 직접 관련된 시각화 파일만 변경한다.",
+      "evidence": [
+        "components/simulation/viewer/vtkFieldTransition.ts"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "표시 책임은 VTK 뷰어에 두고 기존 분석 계산과 데이터 경계를 보존한다.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/simulation/viewer/VtkResultViewer.tsx": "12a5ca8b6baa3270e7419f2526ce6f3f22d224c40b8b1a202f3d68c987429db5",
+    "components/simulation/viewer/vtkFieldTransition.ts": "a23469b71f45ea7eefabb7e6b0c20b729f90ad3cbc8578a03d0b5209a1e3bb47",
+    "docs/architecture/component.md": "86b6cb4d599c06f39fdcf282ffaf26740fce0f7aedc1df0414e82e3949aa666a",
+    "tests/browser/line-profile-shortcut.cjs": "353020e16c64896cceb4d6612fd9698be1acc014710e73c8cac9e74d945da5fd",
+    "tests/vtkFieldTransition.test.tsx": "60bfbb264ad8ded0df5f0c0f6b2fb9b67d760bd63186f57221b0bd4ad9d71427",
+    "ver.txt": "ac3bf208eb88be6542e3fc750b511b112cf25bc40e46dca2a50819e43cf59096"
+  },
+  "reviewed_at": "2026-11-15T14:22:05+00:00"
+}
