@@ -415,7 +415,7 @@ Profile 분석 도구는 별도의 line mode toggle을 두지 않고 Profile tab
 
 `ResultExplorerPanel`의 Overview 세부 카드는 Result ID·상태·완료 시각과 Job 상태·온도만 제공한다. 직접 시각화를 여는 action과 별도의 시각화 field 선택 section, 파일 개수·Simulation 상태·전체 크기·현재 timestep·solid fraction·walltime, 기본 파일 목록, BASIC excerpt와 owning Job의 `AA_PFM_input.TXT` 미리보기는 표시하지 않는다. 시각화 대상 Job 선택은 Desktop에서는 Visualization 하위 탭의 `VisualizationResultSelector`, Mobile에서는 상단 toolbar의 `MobileVisualizationResultSelector`가 전담하며 선택한 Job의 최신 Result를 즉시 연다. Job 로그 원문은 하단 `JobLogConsolePanel`에서만 조회·표시한다. Simulation과 Admin 모두 Result 파일 다운로드 action과 binary adapter를 제공하지 않는다.
 
-`VtkScalarBarSettingsPanel`은 scalar bar 이동 frame 우측의 설정 trigger와 컬러바 옆 비모달 설정 panel을 소유한다. Trigger와 panel 모두 frame 자식이므로 Desktop과 Mobile에서 이동·resize된 범례를 따라간다. 컬러바 중심이 viewer 왼쪽에 있으면 panel을 오른쪽에, 오른쪽에 있으면 왼쪽에 배치하고 세로 중심에 따라 위·아래 끝을 맞춰 canvas 이탈을 줄인다. Backdrop과 focus trap은 만들지 않으며 외부 pointer, 닫기 action 또는 `Escape`로 닫는다. Panel은 field name과 tick value의 폰트 크기·색상을 독립 조절하고, 색상별 자동 모드는 viewer 배경 대비색을 사용하며 reset action은 기본 크기와 자동 대비를 복원한다.
+`VtkScalarBarSettingsPanel`은 Desktop과 Mobile 모두 viewer 우측 상단의 회전·화면 이동 버튼 옆에 설정 trigger를 표시한다. `VtkResultViewer`가 카메라 도구 행에서 조립하며, `VtkScalarBarInteractionOverlay`는 범례 이동·resize만 담당한다. 범례를 이동해도 설정 버튼은 도구 행에 유지된다. 비모달 panel은 fullscreen/body portal을 사용하고 trigger 왼쪽·상단에 맞추되 visual viewport 안으로 위치를 보정한다. 범례가 없거나 viewer UI를 숨기면 trigger와 panel도 제거된다. Backdrop과 focus trap은 만들지 않으며 외부 pointer, 닫기 action 또는 `Escape`로 닫는다. Panel은 field name과 tick value의 폰트 크기·색상을 독립 조절하고, 색상별 자동 모드는 viewer 배경 대비색을 사용하며 reset action은 기본 크기와 자동 대비를 복원한다.
 
 ## Props와 View model 규칙
 
@@ -609,6 +609,6 @@ AA 미리보기, 준비 승인 화면, 실제 Run은 같은 해석값을 사용�
 
 `VtkResultViewer`의 `iPH1`(상 ID)과 `iP1`(결정립/상 ID)은 타임스텝의 최솟값·최댓값으로 색을 다시 정하지 않는다. 사용자 제공 ParaView의 `Remoting/Views/Resources/utilities_remotingviews.xml`에서 `IndexedLookup` 범주 색상과 자동 범위 재조정 `Never`를 확인했다. `vtkLookupTable.ts`가 기존 계면 오버레이의 `interfaceIdColor`를 각 정수 ID의 고정 RGB anchor로 사용하고, scene의 기존 color transfer function 객체를 재사용한다. 범례의 표시 범위는 최소 ID 1을 포함하고 현재 ID의 정수 최대치까지 확장하되 최소 2까지 표시한다. 이후 새 ID가 나타나 범례 상한이 커져도 기존 ID의 색은 바뀌지 않는다. 상 이름이나 분율을 ID에서 추론하지 않는다.
 
-`vtkColorMaps.ts`는 이 두 ID field의 범례 눈금을 정수 경계 사이 0.2 간격으로 생성한다. 범위가 20을 넘는 큰 ID field는 과도한 눈금 생성을 피하려고 기존 11개 눈금으로 돌아간다. 일반 연속 field는 기존 자동·캐시·수동 범위와 컬러맵을 유지한다. ID field에서는 효과 없는 범위·컬러맵 편집을 비활성화하고 Desktop·Mobile의 동일한 ID 색상과 0.2 눈금을 사용한다. 범위 PNG의 별도 렌더러도 같은 ID 팔레트와 표시 범위를 사용한다. 원본 scalar 배열, 분석 값, API 및 내보내기 데이터 계약은 변경하지 않는다.
+`vtkColorMaps.ts`는 이 두 ID field의 범례 눈금을 정수 경계 사이 0.2 간격으로 생성한다. 범위가 20을 넘더라도 같은 간격을 유지한다. 일반 연속 field는 기존 자동·캐시·수동 범위와 컬러맵을 유지한다. ID field에서는 효과 없는 범위·컬러맵 편집을 비활성화하고 Desktop·Mobile의 동일한 ID 색상과 0.2 눈금을 사용한다. 범위 PNG의 별도 렌더러도 같은 ID 팔레트와 표시 범위를 사용한다. 원본 scalar 배열, 분석 값, API 및 내보내기 데이터 계약은 변경하지 않는다.
 
 `interface(iPH1|iP1,rP2,threshold)` 오버레이는 격자의 검은 계면을 표시하기 위해 mapper의 직접 RGBA 색상을 유지한다. 컬러바는 별도의 고정 ID lookup table에 연결해 기본 ID 필드와 같은 색상·범위·눈금을 표시한다. 계면 조건을 설명하는 별도 legend도 유지하며, 컬러바 이동·크기·글자 설정 UI는 Desktop·Mobile에서 계속 사용할 수 있다.

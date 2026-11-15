@@ -82,6 +82,7 @@ import {
   type VtkProfileCursorGuideStage,
 } from './VtkProfileCursorGuide';
 import { VtkScalarBarInteractionOverlay } from './VtkScalarBarInteractionOverlay';
+import { VtkScalarBarSettingsPanel } from './VtkScalarBarSettingsPanel';
 import { VtkTimestepTimeline } from './VtkTimestepTimeline';
 import { VtkToolHelpPreview } from './VtkToolHelpPreview';
 import { updateVtkLookupTable, updateVtkPhaseIdLookupTable, type VtkColorTransferFunctionInstance } from './vtkLookupTable';
@@ -6520,8 +6521,6 @@ export function VtkResultViewer({
           {renderedModel?.interfaceOverlay && <InterfaceOverlayLegend overlay={renderedModel.interfaceOverlay} />}
           {isViewerUiVisible && scalarBarTicks.length > 0 && (
             <VtkScalarBarInteractionOverlay
-              avoidRightCanvasControls={isMobilePresentation === false && showAnalysisShortcuts}
-              automaticTextColor={getScalarBarFontColor(viewerBackgroundColor)}
               descriptionId={scalarBarInteractionDescriptionId}
               fieldName={activeScalarName}
               layout={responsiveScalarBarLayout}
@@ -6534,9 +6533,7 @@ export function VtkResultViewer({
               }}
               instructions={t('simulation2.vtk.scalarBarInteractionInstructions')}
               fixedHorizontal={!!isMobilePresentation}
-              textSettings={isMobilePresentation ? mobileScalarBarTextSettings : scalarBarTextSettings}
               onLayoutChange={setScalarBarLayout}
-              onTextSettingsChange={isMobilePresentation ? setMobileScalarBarTextSettings : setScalarBarTextSettings}
             />
           )}
           {cameraAxes.length > 0 && (
@@ -6557,6 +6554,14 @@ export function VtkResultViewer({
             <div className={cn('absolute z-20 flex flex-col items-end gap-2', isMobilePresentation ? 'right-1 top-1' : 'right-2 top-2', !isViewerUiVisible && 'hidden')}>
               <div className="flex items-center gap-1">
                 {showAnalysisShortcuts && <LineProfileShortcut controller={analysis} isMobile={isMobilePresentation} />}
+                {isViewerUiVisible && scalarBarTicks.length > 0 && (
+                  <VtkScalarBarSettingsPanel
+                    compact={isMobilePresentation}
+                    automaticColor={getScalarBarFontColor(viewerBackgroundColor)}
+                    settings={isMobilePresentation ? mobileScalarBarTextSettings : scalarBarTextSettings}
+                    onSettingsChange={isMobilePresentation ? setMobileScalarBarTextSettings : setScalarBarTextSettings}
+                  />
+                )}
                 <CameraMouseInteractionControls
                   compact={!!isMobilePresentation}
                   lock2dView={lock2dView}

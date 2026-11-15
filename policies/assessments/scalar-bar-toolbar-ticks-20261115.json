@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "task_id": "scalar-bar-toolbar-ticks-20261115",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "c2bd709034a3b905103421320c17d325fc792b80",
+  "allowed_paths": [
+    "components/simulation/viewer/VtkResultViewer.tsx",
+    "components/simulation/viewer/VtkScalarBarInteractionOverlay.tsx",
+    "components/simulation/viewer/VtkScalarBarSettingsPanel.tsx",
+    "components/simulation/viewer/vtkColorMaps.ts",
+    "tests/VtkScalarBarSettingsPanel.test.tsx",
+    "tests/VtkLookupTable.test.tsx",
+    "tests/browser/responsive-workbench.cjs",
+    "docs/architecture/component.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Phase values and fixed ID colors are preserved. The legend retains 0.2 steps for ranges wider than 20, verified by the lookup table regression.",
+      "evidence": [
+        "tests/VtkLookupTable.test.tsx",
+        "components/simulation/viewer/vtkColorMaps.ts"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "The user requested completion of the unresolved feedback. Changes are limited to the actual scalar settings trigger and the outstanding phase tick interval exception.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "docs/architecture/component.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "Implementation and local verification are complete. Remote push, merge and deployment remain separate actions requiring the requested release approval.",
+      "evidence": [
+        "ver.txt",
+        "docs/architecture/component.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "The existing anchored panel hook, responsive text settings and camera toolbar are reused. No additional preferences or user input are required.",
+      "evidence": [
+        "components/simulation/viewer/VtkScalarBarSettingsPanel.tsx",
+        "components/simulation/viewer/VtkResultViewer.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "The existing mobile authorization is applied to the same toolbar change. Existing profile settings and start marker behavior were verified on desktop and mobile.",
+      "evidence": [
+        "tests/browser/responsive-workbench.cjs",
+        "tests/browser/line-profile-shortcut.cjs"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "Architecture documentation describes trigger ownership, portal placement and phase tick behavior in focused paragraphs with existing identifiers preserved.",
+      "evidence": [
+        "docs/architecture/component.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Only the requested settings entry point is relocated. Its existing controls and labels remain available without additional product messages or features.",
+      "evidence": [
+        "components/simulation/viewer/VtkScalarBarSettingsPanel.tsx",
+        "tests/VtkScalarBarSettingsPanel.test.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "Viewer composition owns placement, the overlay only moves and resizes the legend, and phase tick generation remains in the shared color map utility.",
+      "evidence": [
+        "components/simulation/viewer/VtkScalarBarInteractionOverlay.tsx",
+        "components/simulation/viewer/vtkColorMaps.ts"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/simulation/viewer/VtkResultViewer.tsx": "d8adffb742a35c43d4ca47a6d2fbce14d47b3d4c5766c23b6cf13308af2dd5b5",
+    "components/simulation/viewer/VtkScalarBarInteractionOverlay.tsx": "b49e7a9d583b5f6b586cb2031de98894df8fb4f99189995e879ec5a3fc0a1780",
+    "components/simulation/viewer/VtkScalarBarSettingsPanel.tsx": "958d56f98246402535a435dea51c1e630621d838ba75df7b50dd081ddf319810",
+    "components/simulation/viewer/vtkColorMaps.ts": "7a3a2c759326006846f667735b7698ecf1761e9ca676cdf434f248c008357992",
+    "docs/architecture/component.md": "76bbbb91f7f90e57456e77cf9a418628bcc040b1a67ab8be6604a61ae1e25f1b",
+    "tests/VtkLookupTable.test.tsx": "567f161a03c12300f18fc098cdd1ffea5465c5bb268f27bfaa3e201c80c836cf",
+    "tests/VtkScalarBarSettingsPanel.test.tsx": "7a95a4b1ace10463161f689c8303c630f3c63ca0dd60703168ecd47c8522a1ba",
+    "tests/browser/responsive-workbench.cjs": "3e22aea39822a6910774d9f4ed1a08e766125f1ea628a8f9533a10d22069ac8d",
+    "ver.txt": "f669b5e9183901b78b0952eb71f8fe54bdcff9cc3d155710c61e25be7b35b058"
+  },
+  "reviewed_at": "2026-11-15T14:45:38+00:00"
+}
