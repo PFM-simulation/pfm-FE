@@ -272,3 +272,14 @@ GET `/api/v1/results/{result_id}/fields/{field_name}/timestep-labels` — 실제
 | Method | Endpoint | Auth | Description |
 | --- | --- | --- | --- |
 | POST | `/api/v1/simulations/{simulationId}/execution-preparations` | Bearer, owner | 저장 입력 검토 및 실행 준비, Job 제출 없음 |
+
+
+## Feedback user mentions (2026-11-16)
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| GET | `/api/v1/feedback-forms/{formId}/mention-users` | Bearer, form access | Search eligible tag recipients |
+| GET | `/api/v1/feedback-forms/{formId}/rows/{rowId}/mentions` | Bearer, form access | Read post tags |
+| PUT | `/api/v1/feedback-forms/{formId}/rows/{rowId}/mentions` | Bearer, post author | Replace tags and deliver unsent email notifications |
+| GET | `/api/v1/feedback-forms/{formId}/rows/{rowId}/comments/{commentId}/mentions` | Bearer, form access | Read comment tags |
+| PUT | `/api/v1/feedback-forms/{formId}/rows/{rowId}/comments/{commentId}/mentions` | Bearer, comment author | Replace tags and deliver unsent email notifications |

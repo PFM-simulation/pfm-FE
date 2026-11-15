@@ -38,6 +38,8 @@ const tailwindcss = require('tailwindcss');
       let rows = [{ rowId: 'post-other', formId: 'board', authorUserId: 'researcher-two', authorUserName: '김연구', values: { title: '다른 연구자의 실험 결과', content: '관찰된 결과를 논의합니다.', description: '', photo: '[]' }, status: 'open', createdAt: stamp, updatedAt: stamp }];
       let comments = [{ commentId: 'comment-other', formId: 'board', rowId: null, authorUserId: 'researcher-two', authorUserName: '김연구', content: '다른 연구자의 공용 댓글', attachmentIds: [], createdAt: stamp, updatedAt: stamp }];
       const files = new Map(); let nextId = 1; const requests = [];
+      const mentions = new Map();
+      const mentionUser = { userId: '11111111-1111-4111-8111-111111111111', displayName: '태그 연구자', loginId: 'researcher-tag' };
       const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==', 'base64');
       await page.route('**/api/v1/**', async route => {
         const request = route.request(), url = new URL(request.url()), method = request.method();
@@ -71,7 +73,15 @@ const tailwindcss = require('tailwindcss');
         }
         const parts = path.split('/').filter(Boolean), board = boards.find(item => item.formId === parts[0]);
         if (!board) return route.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND', message: '권한이 없거나 없는 게시판입니다.' } } });
-        const body = method === 'POST' || method === 'PATCH' ? (parts[1] !== 'files' ? request.postDataJSON() : null) : null;
+        const body = ['POST', 'PATCH', 'PUT'].includes(method) ? (parts[1] !== 'files' ? request.postDataJSON() : null) : null;
+        if (parts[1] === 'mention-users') return json([mentionUser]);
+        if (parts.at(-1) === 'mentions') {
+          if (method === 'PUT') {
+            assert.deepEqual(Object.keys(body), ['userIds']);
+            mentions.set(path, body.userIds.map(userId => ({ ...mentionUser, userId, notificationStatus: 'sent' })));
+          }
+          return json(mentions.get(path) ?? []);
+        }
         if (parts.length === 1) { if (method === 'PATCH') Object.assign(board, body); return json(board); }
         if (parts[1] === 'columns') {
           if (method === 'POST') {
@@ -140,6 +150,11 @@ const tailwindcss = require('tailwindcss');
       const dialog = page.getByRole('dialog', { name: '새 이슈', exact: true });
       await dialog.getByLabel('제목', { exact: false }).fill('통합 게시판 새 이슈');
       await dialog.getByLabel('내용', { exact: false }).fill('조성과 관계없는 개선 의견');
+      await dialog.getByRole('combobox', { name: '태그할 사용자 검색' }).fill('@태그');
+      await dialog.getByRole('button', { name: /태그 연구자 @researcher-tag/ }).click();
+      await dialog.getByRole('list', { name: '태그한 사용자' }).waitFor();
+      assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'mention editor fits the viewport');
+      await page.screenshot({ path: join(artifacts, `${width}-mention-editor.png`), fullPage: true });
       await dialog.getByLabel('첨부파일 파일 첨부', { exact: true }).setInputFiles({ name: '연구결과.png', mimeType: 'image/png', buffer: png });
       await dialog.getByRole('button', { name: '등록', exact: true }).click();
       await dialog.waitFor({ state: 'hidden' });
@@ -151,6 +166,7 @@ const tailwindcss = require('tailwindcss');
       assert.equal(requests.some(request => request.path.includes('feedback-folders')), false, 'unified board does not request folders');
       await page.screenshot({ path: join(artifacts, `${width}-issues.png`), fullPage: true });
       const createdIssue = rows.find(row => row.formId === commonBoard.formId);
+      assert.equal(mentions.get(`/${commonBoard.formId}/rows/${createdIssue.rowId}/mentions`)[0].userId, mentionUser.userId);
       const createdTitle = createdIssue.values[commonBoard.columns.find(column => column.name === '제목').columnId];
       const createdListRow = page.locator('[data-feedback-issue-row]').filter({ has: page.getByRole('button', { name: createdTitle }) });
       const listTitleBox = await createdListRow.getByRole('button', { name: createdTitle }).boundingBox();
@@ -164,6 +180,7 @@ const tailwindcss = require('tailwindcss');
       await page.getByRole('group', { name: '이슈 상태' }).getByRole('button', { name: /^Open/ }).click();
       await page.getByRole('button', { name: createdTitle }).click();
       const closeButton = page.getByRole('button', { name: '이슈 해결' });
+      await page.getByRole('list', { name: '태그한 사용자' }).getByText('@태그 연구자').waitFor();
       const titleBox = await page.getByRole('heading', { name: createdTitle }).boundingBox();
       const buttonBox = await closeButton.boundingBox();
       assert.ok(buttonBox.x > titleBox.x, 'status button is to the right of the issue title');

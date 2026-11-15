@@ -8,6 +8,7 @@ import type { FeedbackForm } from '@/lib/api/feedbackForms';
 import type { FeedbackComment } from '@/lib/api/feedbackDiscussion';
 import { feedbackAuthorName, type FeedbackBoardUser } from './feedbackBoardModel';
 import { FeedbackAttachments } from './FeedbackAttachments';
+import { FeedbackMentionTags } from './FeedbackMentionTags';
 import { FeedbackEditor } from './FeedbackEditor';
 import { useFeedbackComments } from './useFeedbackComments';
 
@@ -40,6 +41,7 @@ function CommentScope({ user, form, rowId, onOpenSlide }: { user: FeedbackBoardU
         </div>
         {comment.slideAttachmentId && comment.slidePage && onOpenSlide && <button type="button" className="text-sm font-medium text-blue-700 underline" onClick={() => onOpenSlide(comment.slideAttachmentId!, comment.slidePage!)}>PPT {comment.slidePage}페이지로 이동</button>}
         <p className="whitespace-pre-wrap text-sm leading-6 [overflow-wrap:anywhere]">{comment.content}</p><FeedbackAttachments formId={form.formId} ids={comment.attachmentIds} />
+        <FeedbackMentionTags formId={form.formId} rowId={rowId} commentId={comment.commentId} revision={`${comment.updatedAt}:${model.query.dataUpdatedAt}`} />
       </li>)}</ul>
       {!model.query.data.items.length && <p className="py-5 text-sm text-slate-500">아직 댓글이 없습니다.</p>}
       <nav aria-label={`${title} 페이지`} className="flex items-center justify-center gap-3 py-3 text-xs text-slate-600">

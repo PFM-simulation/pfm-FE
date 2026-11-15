@@ -903,3 +903,8 @@ build/노드 가용성 검사는 실행 시 다시 수행한다.
 `iPH1` 또는 `iP1` 프레임을 선택하면 VTR scalar 값은 그대로 파싱하고 현재 데이터 범위를 확인한다. 표시 범위는 ID 1을 포함하도록 잡지만 ID별 RGB anchor는 기존 계면 오버레이의 고정 팔레트에서 선택한다. 다음 타임스텝에서 최솟값이 달라지더라도 같은 정수 ID에는 같은 RGB를 적용한다. 컬러바에는 0.2 간격의 눈금을 사용하며 범위가 큰 경우 눈금 수를 제한한다. Desktop·Mobile은 같은 매핑을 사용한다. 다른 연속 field는 기존 범위 모드를 따른다. 원본 데이터·분석 결과·다운로드 값은 바꾸지 않는다.
 
 계면 표시 버튼으로 `rP2` 임계값 오버레이를 켜면 격자에는 직접 RGBA 색상을 적용해 임계값 초과 부분만 검게 그린다. 동시에 컬러바에는 원본 `iPH1` 또는 `iP1`의 고정 ID 색상표를 연결해 기존 ID 눈금을 계속 표시한다. 계면 조건을 설명하는 legend와 컬러바 조작 UI도 유지하고, 버튼을 끄면 일반 ID 색상 렌더링으로 돌아간다.
+
+
+### Feedback tagging
+
+Search eligible users -> select tags -> save existing content API -> retain target ID -> PUT target mentions -> API validates recipients, saves tags and sends individual SMTP messages -> refresh. On tag/mail failure, retain the saved content identity and selected recipients and offer explicit retry. Initial stored-tag read failures block saving. PC, mobile and PPT comments follow this same flow. See [API details](../api/feedback-mentions.md).
