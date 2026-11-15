@@ -1,7 +1,7 @@
-import type { VtkColorMapDefinition } from '../vtkColorMaps';
+import { getVtkPhaseIdDisplayRange, isVtkPhaseIdField, type VtkColorMapDefinition } from '../vtkColorMaps';
 import type { VtkRectilinearPointCloud } from '../vtkRectilinearPointCloud';
 import { createRenderableScalarRange } from '../vtkAnalysis';
-import { updateVtkLookupTable } from '../vtkLookupTable';
+import { updateVtkLookupTable, updateVtkPhaseIdLookupTable } from '../vtkLookupTable';
 
 export interface VtkPngCaptureSettings {
   width: number;
@@ -36,8 +36,13 @@ export async function captureVtkFieldPng(model: VtkRectilinearPointCloud, settin
   container.setAttribute('aria-hidden', 'true'); document.body.appendChild(container);
   const window = vtkGenericRenderWindow.newInstance({ background: [1, 1, 1] });
   const actor = vtkActor.newInstance(), mapper = vtkMapper.newInstance(), poly = vtkPolyData.newInstance();
-  const range = createRenderableScalarRange(settings.scalarRange ?? model.scalarRange) ?? [0, 1];
-  const lookup = updateVtkLookupTable(vtkColorTransferFunction, null, settings.colorMap, range);
+  const isPhaseId = isVtkPhaseIdField(model.scalarName);
+  const range = createRenderableScalarRange(isPhaseId
+    ? getVtkPhaseIdDisplayRange(model.scalarRange)
+    : settings.scalarRange ?? model.scalarRange) ?? [0, 1];
+  const lookup = isPhaseId && model.scalars
+    ? updateVtkPhaseIdLookupTable(vtkColorTransferFunction, null, range, model.scalars)
+    : updateVtkLookupTable(vtkColorTransferFunction, null, settings.colorMap, range);
   const array = vtkDataArray.newInstance({ name: model.scalarName ?? 'scalar', values: model.scalars ?? new Float32Array(model.pointCount) });
   try {
     window.setContainer(container); window.resize();
