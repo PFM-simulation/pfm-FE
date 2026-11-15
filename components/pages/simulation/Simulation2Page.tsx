@@ -3920,6 +3920,7 @@ export function Simulation2Page({
       return;
     }
     const referenceSelection = reviewedReference.selection;
+    const researchSelection = reviewedReference.research.selection;
     const chatSendLockToken = Symbol('chat-send');
     chatSendLockTokenRef.current = chatSendLockToken;
     const operationGeneration = sessionOperationGenerationRef.current;
@@ -3975,6 +3976,7 @@ export function Simulation2Page({
       timestamp: outgoingMessageCreatedAt,
       deliveryStatus: 'sending',
       ...(referenceSelection ? { referenceSelection } : {}),
+      ...(researchSelection ? { researchSelection } : {}),
     }]);
     setInput('');
     setIsChatMessagePending(true);
@@ -4034,8 +4036,10 @@ export function Simulation2Page({
       hasAttemptedMessageSubmission = true;
       const msgData = await sendChatSessionMessage(sessionId, { content, resultContext,
         ...(referenceSelection ? { referenceSelection } : {}),
+        ...(researchSelection ? { researchSelection } : {}),
       });
       reviewedReference.accepted(referenceSelection);
+      reviewedReference.research.accepted(researchSelection);
       hasMessageReachedBackend = true;
       if (isActivePendingChatMessage(msgData.userMessage)) {
         updateChatMessageOperationPhase(sessionId, clientMessageId, 'pending');
@@ -4363,7 +4367,10 @@ export function Simulation2Page({
             }
       ));
     } finally {
-      if (hasMessageReachedBackend || didRecoverMessageFromHistory) reviewedReference.accepted(referenceSelection);
+      if (hasMessageReachedBackend || didRecoverMessageFromHistory) {
+        reviewedReference.accepted(referenceSelection);
+        reviewedReference.research.accepted(researchSelection);
+      }
       releaseSessionMutationLock();
       if (chatSendLockTokenRef.current === chatSendLockToken) {
         chatSendLockTokenRef.current = null;
@@ -4382,8 +4389,10 @@ export function Simulation2Page({
   };
 
   const selectReviewedReference = reviewedReference.select;
+  const selectResearchInput = reviewedReference.selectResearch;
   const restoreFailedMessageDraft = useCallback((message: ChatMessage) => {
     selectReviewedReference(message.referenceSelection ?? null);
+    selectResearchInput(message.researchSelection ?? null);
     setInput(message.content);
     setChatInputDraft(workflow.chatSessionId, message.content);
     clearChatMessageOperationForSession(workflow.chatSessionId, message.clientId);
@@ -4395,6 +4404,7 @@ export function Simulation2Page({
     setInput,
     workflow.chatSessionId,
     selectReviewedReference,
+    selectResearchInput,
   ]);
 
   // ---------- Update simulation parameters ----------

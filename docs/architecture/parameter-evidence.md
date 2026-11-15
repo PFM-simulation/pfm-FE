@@ -23,3 +23,7 @@ The separate parameter-review card uses “Review the source” / “근거를 �
 Mobile browser validation found that the shared touch-target pseudo-element needs a positioned button container. New evidence/source-control buttons are explicitly relative so their extended touch area stays around the button instead of covering the Sheet. The browser fixture waits for entrance animation completion, records the Sheet/composer rectangles and checks real pointer hits with no forced clicks.
 
 Local verification on 2026-10-26: full Vitest 914/914 (109 files); final focused tests 29/29; TypeScript and production build passed using existing ignored environment configuration. Lint has no errors and two unchanged warnings in `tests/browser/runtime-input-preview.cjs`. Browser fixtures passed at 1440×1000, 390×844 and 320×740 with no horizontal overflow, visible/hittable composer controls, 103 source rows, and no reference selection on the next graph request. These are local mocked-HTTP browser checks, not a deployed-site result.
+
+## Imported analyses
+
+The same source control now lists session-owned imported analyses in addition to the original reviewed Al–Fe entry. Imported packages use their own `researchSelection` identity and `researchEvidence` receipt, without supplying an invented archived-input hash or claiming a reviewed-paper status. The original v1 parameter-evidence envelope and 103-row fixture remain unchanged. See [research input flow](research-inputs.md).

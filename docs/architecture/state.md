@@ -1,5 +1,9 @@
 # pfm-FE 상태 모델과 전이
 
+## 가져온 논문 분석 자료 (2026-11-15)
+
+자료 목록과 불변 본문은 API 소유 상태다. 선택한 조건·claim 체크 상태는 작성기 UI 상태이며 `researchSelection`은 다음 메시지 한 번에만 사용한다. 세션·인증 epoch·결과 탭 전환은 선택과 오래된 조회를 무효화한다. 접수된 정확한 선택 객체만 소비하며 새 선택은 보존한다. 검토 응답 상태는 `available`, `not_available`, `stale`이고 내부 검토는 `ready`, `needs_review`, `invalid`다. `ready`는 초안 연결 확인이며 실행 준비 완료가 아니다. 상세 전이는 [분석 자료 흐름](research-inputs.md)에 기록한다.
+
 ## 로컬 VTK 프레임 상태 (2026-10-18)
 
 `useLocalVtkUpload`은 File catalog, 선택 프레임 geometry, field association/key, component, 표시 범위, 명시된 시간, loading/renderReady/playing/error를 화면 메모리에 둔다. 파일·프레임 선택은 generation과 AbortController로 이전 작업을 무효화한다. 읽기 성공 때만 geometry와 프레임 index를 함께 바꾸며 실패 때는 기존 값과 오류를 함께 보인다. 재생은 렌더링 완료를 기다리고 숨김·실패·마지막 프레임에서 멈춘다. 같은 series의 필드/프레임 전환과 탭 재진입에서 카메라를 복원하고 새 파일 선택 때 초기화한다. 서버·localStorage·IndexedDB에는 원본을 기록하지 않는다.

@@ -1443,3 +1443,7 @@ FE는 optional 형식과 source identity를 검증하고, 잘못된 연구 지�
 사전·template 응답에 추가된 파라미터는 전체 identity와 원문 literal/null을 기존 공통 adapter로 처리한다. 새 NUCL/phase anisotropy family는 표시명을 제공하고 NPHAT 밖의 행은 숨기되 저장 값을 삭제하지 않는다. INIT_STEP_WF는 기존 alloy 조성 변환을 적용하지 않는다. NUCL_MODEL의 LEGACY/SITE_LIST, NUCL_UNDERCOOLING의 NOMINAL/LOCAL은 설치 reader에서 확인한 선택지다. 모바일·데스크톱 모두 같은 처리다.
 
 현재 입력 preview의 `422 SIMULATION_INPUT_VALIDATION_ERROR`와 `details.reason=parameter_identity_mismatch`는 기존 오류 표시로 전달한다. 버전이나 실제 입력 이름을 프론트에서 임의로 바꾸어 재시도하지 않는다. Lab 자체 사전/reader 불일치는 별도 운영 수정이 필요하다. [구현·검증 기록](../operations/solver-input-contract-20261104.md)을 참고한다.
+
+## Imported research inputs and source review
+
+Stage A adds owner-scoped research-input import/list/detail and message-bound research-evidence reads. The exact fields, limits, state meanings, request/response shapes and error codes are specified in [Research input API contract](research-inputs.md). Existing `POST /api/v1/chat-sessions/{sessionId}/messages` additionally accepts optional `researchSelection`; ordinary requests remain `{content}`. Imported selection, reviewed-reference selection and result context are mutually exclusive.

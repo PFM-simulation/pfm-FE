@@ -4,6 +4,8 @@ import { parseChatImages, type ChatImage } from './chatImages';
 import { notifyChatImagesDeleted } from '../chatImageEvents';
 import { parseAnalysisEvidenceReceipt, type AnalysisEvidenceReceipt } from './analysisEvidence';
 import { parseParameterEvidenceReceipt, type ParameterEvidenceReceipt, type ReferenceSelection } from './parameterEvidence';
+import type { ResearchSelection } from './researchInputs';
+import { parseResearchEvidenceReceipt, type ResearchEvidenceReceipt } from './researchEvidence';
 
 export const CHAT_MESSAGE_PROCESSING_STALE_MS = 10 * 60 * 1000;
 const CHAT_MESSAGE_ACCEPT_TIMEOUT_MS = 30_000;
@@ -41,6 +43,7 @@ export type ChatSessionDetail = ChatSessionSummary;
 export interface ChatMessage {
   analysisEvidence?: AnalysisEvidenceReceipt;
   parameterEvidence?: ParameterEvidenceReceipt;
+  researchEvidence?: ResearchEvidenceReceipt;
   messageId: string;
   role: MessageRole;
   content: string;
@@ -103,6 +106,7 @@ export interface SendChatSessionMessageBody {
   content: string;
   resultContext?: import('./resultAnalysis').ResultRenderedFrame;
   referenceSelection?: ReferenceSelection;
+  researchSelection?: ResearchSelection;
 }
 
 export interface SendChatSessionMessageResponse {
@@ -210,6 +214,8 @@ function parseChatMessage(
       ? { analysisEvidence: parseAnalysisEvidenceReceipt(message.analysisEvidence) } : {}),
     ...(role === 'assistant' && status === 'completed' && parseParameterEvidenceReceipt(message.parameterEvidence)
       ? { parameterEvidence: parseParameterEvidenceReceipt(message.parameterEvidence) } : {}),
+    ...(role === 'assistant' && status === 'completed' && parseResearchEvidenceReceipt(message.researchEvidence)
+      ? { researchEvidence: parseResearchEvidenceReceipt(message.researchEvidence) } : {}),
     ...(message.simulationDraft === undefined ? {} : { simulationDraft: role === 'assistant' && status === 'completed'
       ? parseAppliedSimulationDraftReceipt(message.simulationDraft) : null }),
   };
@@ -374,8 +380,16 @@ export async function sendChatSessionMessage(
   body: SendChatSessionMessageBody,
   options: SendChatSessionMessageRequestOptions = {},
 ): Promise<SendChatSessionMessageResponse> {
-  if (body.resultContext && body.referenceSelection) {
-    throw new ChatMessageNotSubmittedError(new Error('Result context and reference selection are mutually exclusive.'));
+  if ([body.resultContext, body.referenceSelection, body.researchSelection].filter(Boolean).length > 1) {
+    throw new ChatMessageNotSubmittedError(new Error('Result context and source selections are mutually exclusive.'));
+  }
+  if (body.researchSelection) {
+    try {
+      const { verifyResearchSelection } = await import('./researchInputs');
+      await verifyResearchSelection(sessionId, body.researchSelection, options.signal);
+    } catch (error) {
+      throw new ChatMessageNotSubmittedError(error);
+    }
   }
   if (body.resultContext) {
     // A preflight acknowledgment prevents an older API from silently ignoring

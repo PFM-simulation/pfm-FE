@@ -1,5 +1,7 @@
 # pfm-FE 디렉토리와 Route
 
+`lib/api/researchInputs.ts`, `researchEvidence.ts`는 분석 자료/검토 DTO와 인증 HTTP 경계다. `components/simulation/evidence/useResearchInputs.ts`, `useResearchEvidence.ts`는 세션·계정별 요청 수명을 소유하며 `ResearchInputReview.tsx`, `ResearchEvidenceEntry.tsx`, `researchInputCopy.ts`가 PC·모바일 표시를 담당한다. `tests/ResearchInputs*.test.tsx`와 `tests/browser/research-inputs.cjs`는 전송·정체성·취소·양 화면 사용을 검증한다.
+
 - `lib/api/parameterEvidence.ts`: 파라미터 근거 DTO/receipt 검증과 인증된 읽기 adapter.
 - `components/simulation/evidence/reviewedReferences.ts`, `useReviewedReferenceSelection.ts`, `ReviewedReferenceControl.tsx`: 명시적 자료 선택과 메시지·세션별 수명.
 - `components/simulation/evidence/useParameterEvidence.ts`, `ParameterEvidencePanel.tsx`, `parameterEvidenceCopy.ts`: PC 패널·모바일 Sheet, 영어/한국어 표현과 인증/세션별 metadata 요청 수명. [동작 계약](parameter-evidence.md).

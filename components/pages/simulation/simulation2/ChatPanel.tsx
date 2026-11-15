@@ -2,6 +2,7 @@
 
 import { ParameterEvidenceEntry } from '@/components/simulation/evidence/ParameterEvidencePanel';
 import { ReviewedReferenceControl } from '@/components/simulation/evidence/ReviewedReferenceControl';
+import { ResearchEvidenceEntry } from '@/components/simulation/evidence/ResearchEvidenceEntry';
 
 import { AnalysisEvidenceEntry, AnalysisEvidenceReferences } from '@/components/simulation/evidence/AnalysisEvidenceEntry';
 
@@ -561,6 +562,7 @@ function ChatMessages({
                   {messageText && <MarkdownMessage content={messageText} className="max-md:text-[0.8125rem] [overflow-wrap:anywhere]" />}
                   {message.id && message.analysisEvidence && <AnalysisEvidenceEntry messageId={message.id} receipt={message.analysisEvidence} />}
                   {message.id && message.parameterEvidence && <ParameterEvidenceEntry messageId={message.id} receipt={message.parameterEvidence} />}
+                  {message.id && sessionId && message.researchEvidence?.status === 'recorded' && <ResearchEvidenceEntry sessionId={sessionId} messageId={message.id} />}
                   {sessionId && message.images?.map(image => (
                     <ChatOriginalImage key={`${sessionId}:${image.assetId}`} sessionId={sessionId} image={image} />
                   ))}

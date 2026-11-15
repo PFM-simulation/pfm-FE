@@ -272,3 +272,12 @@ GET `/api/v1/results/{result_id}/fields/{field_name}/timestep-labels` — 실제
 | Method | Endpoint | Auth | Description |
 | --- | --- | --- | --- |
 | POST | `/api/v1/simulations/{simulationId}/execution-preparations` | Bearer, owner | 저장 입력 검토 및 실행 준비, Job 제출 없음 |
+
+## 논문 분석 자료
+
+| Method | Endpoint | Auth | Description |
+| --- | --- | --- | --- |
+| POST | `/api/v1/chat-sessions/{sessionId}/research-inputs` | PFM auth | 세션에 불변 논문 분석 JSON 가져오기 |
+| GET | `/api/v1/chat-sessions/{sessionId}/research-inputs` | PFM auth | 세션의 분석 자료 목록 조회 |
+| GET | `/api/v1/chat-sessions/{sessionId}/research-inputs/{analysisId}` | PFM auth | 분석 자료의 원본 값·출처 조회 |
+| GET | `/api/v1/chat-sessions/{sessionId}/messages/{messageId}/research-evidence` | PFM auth | 답변의 출처 연결 검토 조회 |
