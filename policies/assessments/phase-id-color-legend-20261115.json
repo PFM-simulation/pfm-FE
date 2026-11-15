@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "task_id": "phase-id-color-legend-20261115",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "61726c0dd29a295d343c9145354f32823e4c0bba",
+  "allowed_paths": [
+    "components/simulation/viewer/VtkResultViewer.tsx",
+    "components/simulation/viewer/vtkColorMaps.ts",
+    "components/simulation/viewer/vtkLookupTable.ts",
+    "components/simulation/viewer/downloads/vtkPngCapture.ts",
+    "tests/VtkLookupTable.test.tsx",
+    "docs/architecture/component.md",
+    "docs/architecture/flow.md",
+    "ver.txt",
+    "policies/assessments/phase-id-color-legend-20261115.json"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "iPH1/iP1 원본 scalar와 분석·내보내기 수치는 유지하고 ID의 표시 색상과 범례 눈금만 변경한다.",
+      "evidence": [
+        "components/simulation/viewer/vtkLookupTable.ts",
+        "components/simulation/viewer/downloads/vtkPngCapture.ts",
+        "docs/architecture/component.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자가 요청한 상 ID 고정 색상과 0.2 눈금을 PC·모바일의 기존 뷰어에 적용한다.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "docs/architecture/flow.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "기존 색상표와 범례를 유지한 채 각 정수 ID에 안정적인 색상을 연결하고 수동 범위 조작이 적용되지 않음을 UI에 표시한다.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "tests/VtkLookupTable.test.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "이미 구현된 계면 오버레이의 ID별 고정 팔레트를 재사용해 새 색상 계약을 임의로 만들지 않는다.",
+      "evidence": [
+        "components/simulation/viewer/vtkInterfaceOverlay.ts",
+        "components/simulation/viewer/vtkLookupTable.ts"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "이전 모바일 동일 적용 요청을 이어받아 두 화면에서 같은 색상과 0.2 눈금을 생성한다.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "docs/architecture/component.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "고정 색상 이유를 범위·컬러맵 패널에 설명하고 적용 범위와 예외를 문서에 명시한다.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "docs/architecture/component.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "상 ID의 색상 일관성과 범례 간격만 다루고 과학적 상 이름·분율 추론과 새 API 기능은 추가하지 않는다.",
+      "evidence": [
+        "docs/architecture/component.md",
+        "components/simulation/viewer/vtkColorMaps.ts"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "ID 판별·범례 간격과 LUT 색상 계산은 전용 순수 모듈에서 처리하고 뷰어는 연결과 조작 상태만 관리한다.",
+      "evidence": [
+        "components/simulation/viewer/vtkColorMaps.ts",
+        "components/simulation/viewer/vtkLookupTable.ts"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/simulation/viewer/VtkResultViewer.tsx": "367360a057865869a7d159395635bb907d4e2c57e78206fd789af7d90df41c81",
+    "components/simulation/viewer/downloads/vtkPngCapture.ts": "cbd0ac987d6b2a3508450e3837e7312e31c2b5995eb646f8dbfc57d294259b9b",
+    "components/simulation/viewer/vtkColorMaps.ts": "c46968f467ac6c57c1a273770ec7ae2503db3e79b3ecf342bda4391f3ab525a9",
+    "components/simulation/viewer/vtkLookupTable.ts": "d32d2ddbb5433bf1345ee4551896c9a0960e9993462d0e34cbedf892919671a0",
+    "docs/architecture/component.md": "c29648a42333bb3a5c6144bebe1779170c4e8191e47881913d3ee1a4b76a7e55",
+    "docs/architecture/flow.md": "e6a3d69b901b17e35afdde808a376106bd58f31e52de43cbf475e82994bd3e06",
+    "tests/VtkLookupTable.test.tsx": "1b1455b57ed0a8e264c3b71f78615089bc9e4113d86a487521ce2dddb2469588",
+    "ver.txt": "26e0ab83aa1ff6bd0ae3882787a92663aa19db128e1241ffc99375fb9ca0c121"
+  },
+  "reviewed_at": "2026-11-15T13:22:32+00:00"
+}
