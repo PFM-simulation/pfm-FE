@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Slider } from '@/components/ui/slider';
+import { cn } from '@/lib/utils';
 
 import {
   DEFAULT_VTK_SCALAR_BAR_TEXT_SETTINGS,
@@ -101,21 +102,17 @@ function ScalarBarTextSection({
 }
 
 export interface VtkScalarBarSettingsPanelProps {
-  triggerSide?: 'left' | 'right';
+  compact?: boolean;
   automaticColor: string;
-  horizontalPlacement: 'left' | 'right';
   settings: VtkScalarBarTextSettings;
-  verticalAlignment: 'bottom' | 'top';
   onSettingsChange: (settings: VtkScalarBarTextSettings) => void;
 }
 
-/** Keeps scalar-bar text controls beside the movable legend without a modal layer. */
+/** Opens scalar-bar text controls from the camera toolbar without a modal layer. */
 export function VtkScalarBarSettingsPanel({
-  triggerSide = 'right',
+  compact = false,
   automaticColor,
-  horizontalPlacement,
   settings,
-  verticalAlignment,
   onSettingsChange,
 }: VtkScalarBarSettingsPanelProps) {
   const { t } = useOptionalLanguage();
@@ -126,7 +123,7 @@ export function VtkScalarBarSettingsPanel({
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
   const [isOpen, setIsOpen] = useState(false);
-  const panelPosition = useAnchoredPanelPosition(isOpen, triggerRef, panelRef, horizontalPlacement, verticalAlignment);
+  const panelPosition = useAnchoredPanelPosition(isOpen, triggerRef, panelRef, 'left', 'top');
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -165,7 +162,10 @@ export function VtkScalarBarSettingsPanel({
         aria-expanded={isOpen}
         aria-haspopup="dialog"
         data-vtk-scalar-bar-settings-trigger="true"
-        className={`pointer-events-auto absolute top-1/2 z-40 -translate-y-1/2 rounded-full border border-white/25 bg-slate-950/75 text-white shadow-md backdrop-blur hover:bg-slate-900 hover:text-white ${triggerSide === 'left' ? 'right-full mr-1' : 'left-full ml-1'}`}
+        className={cn(
+          'pointer-events-auto h-10 w-10 rounded-[var(--pfm-radius-control,8px)] border border-white/15 bg-slate-950/70 text-white/90 shadow-sm backdrop-blur hover:bg-slate-900 hover:text-white',
+          compact && '!h-8 !w-8 !min-h-8 !min-w-8 !p-1 [&_svg]:!h-3.5 [&_svg]:!w-3.5',
+        )}
         onClick={() => setIsOpen(open => !open)}
       >
         <Settings2 className="h-4 w-4" aria-hidden="true" />

@@ -17,6 +17,17 @@ afterEach(() => {
 });
 
 describe('VTK lookup table lifetime', () => {
+  it('keeps phase legend ticks 0.2 apart even when the phase range exceeds 20', () => {
+    const ticks = getVtkPhaseIdLegendTicks([1, 22]);
+    expect(ticks).toHaveLength(106);
+    expect(ticks[0]).toEqual({ position: 0, value: 1, valueLabel: '1' });
+    expect(ticks.at(-1)).toEqual({ position: 1, value: 22, valueLabel: '22' });
+    ticks.slice(1).forEach((tick, index) => {
+      expect(tick.value - ticks[index].value).toBeCloseTo(0.2);
+      expect(Number(tick.valueLabel)).toBe(tick.value);
+    });
+  });
+
   it('keeps each phase ID color fixed when the next frame loses a lower phase', () => {
     expect(isVtkPhaseIdField('iPH1')).toBe(true);
     expect(isVtkPhaseIdField('iP1')).toBe(true);
