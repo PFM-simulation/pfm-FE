@@ -704,3 +704,8 @@ Workbench와 실험 대시보드는 각각 피드백 모달의 열림 상태를 
 ## Source draft review and application (Stage B)
 
 Research draft state is server-authored available/stale/applied/not_available. Exact input/preparation changes refresh open evidence, while apply locks, account/session scopes and original source hashes guard adoption. See [research drafts](research-drafts.md).
+
+
+## Stage C literature comparison
+
+See [literature comparison](literature-comparison.md) for original-preserving image alignment, per-result CAS restoration, protected image lifecycle and quantitative-basis separation.

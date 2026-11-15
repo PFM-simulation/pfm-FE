@@ -4,13 +4,16 @@ export interface ResearchMetrics {
   status: 'available' | 'unavailable';
   reasons: string[];
   geometry_fingerprint: string | null;
-  basis: 'solver_lattice_phase_fraction';
+  basis: 'solver_lattice_phase_fraction' | 'dominant_phase_label_occupancy';
   unit: '1';
   scope: 'whole_domain';
   target: { result_id: string; job_id: string; output_timestep: number; physical_time_seconds: number | null };
   source: {
     profile_id: string; runtime_release_id: string; source_revision: string;
     input_sha256: string; source_hashes: Record<string, string>; tdb_sha256: string;
+    quantitative_review_sha256?: string;
+    registry_sha256?: string | null;
+    time_basis?: 'pvd_absolute_simulation_time';
   } | null;
   denominator: { kind: 'solver_lattice_sites'; count: number; shape: [number, number, number] } | null;
   phase_fractions: {
@@ -52,7 +55,7 @@ const oneOf = (value: unknown, options: string[]) => typeof value === 'string' &
 /** Invalid optional evidence is omitted while the independently valid original scalar report remains available. */
 export function parseResearchMetrics(value: unknown): ResearchMetrics | null {
   if (!record(value) || value.schema_version !== 'pfm.research_metrics.v1'
-    || !oneOf(value.status, ['available', 'unavailable']) || value.basis !== 'solver_lattice_phase_fraction'
+    || !oneOf(value.status, ['available', 'unavailable']) || !oneOf(value.basis, ['solver_lattice_phase_fraction', 'dominant_phase_label_occupancy'])
     || value.unit !== '1' || value.scope !== 'whole_domain' || !strings(value.reasons) || !strings(value.limitations)
     || !record(value.target) || typeof value.target.result_id !== 'string' || typeof value.target.job_id !== 'string'
     || !count(value.target.output_timestep) || !(value.target.physical_time_seconds === null || finite(value.target.physical_time_seconds))
@@ -75,9 +78,18 @@ export function parseResearchMetrics(value: unknown): ResearchMetrics | null {
     || !value.phase_fractions.every(phase => record(phase) && count(phase.phase_index) && typeof phase.phase_name === 'string'
       && typeof phase.field_name === 'string' && finite(phase.value) && finite(phase.maximum)
       && typeof phase.observed === 'boolean' && count(phase.above_threshold_count))
-    || value.data_sources.length !== value.phase_fractions.length
     || !value.data_sources.every(item => record(item) && typeof item.field_name === 'string'
       && item.association === 'point' && hash(item.content_version) && hash(item.source_bytes_sha256))) return null;
+
+  const occupancy = value.basis === 'dominant_phase_label_occupancy';
+  const reviewedSource = ['quantitative_review_sha256', 'registry_sha256', 'time_basis'].some(key => key in source);
+  if ((occupancy || reviewedSource) && (!hash(source.quantitative_review_sha256)
+    || source.time_basis !== 'pvd_absolute_simulation_time'
+    || !(hash(source.registry_sha256) || occupancy && source.registry_sha256 === null))) return null;
+  if (occupancy) {
+    if (value.data_sources.length !== 1 || value.data_sources[0].field_name !== 'iPH1'
+      || !value.phase_fractions.every(phase => phase.field_name === 'iPH1')) return null;
+  } else if (value.data_sources.length !== value.phase_fractions.length) return null;
   return value as unknown as ResearchMetrics;
 }
 
@@ -97,7 +109,7 @@ export function parseResearchMetricComparison(value: unknown): ResearchMetricCom
     || !oneOf(comparison.status, ['available', 'unavailable']) || !strings(comparison.reasons)
     || !Array.isArray(comparison.delta) || !comparison.delta.every(item => record(item) && typeof item.phase_name === 'string'
       && finite(item.before) && finite(item.after) && finite(item.change))
-    || (comparison.status === 'available' && (before.status !== 'available' || after.status !== 'available'))
+    || (comparison.status === 'available' && (before.status !== 'available' || after.status !== 'available' || before.basis !== after.basis))
     || (comparison.status === 'unavailable' && comparison.delta.length !== 0)) return null;
   return { before, after, comparison } as ResearchMetricComparison;
 }

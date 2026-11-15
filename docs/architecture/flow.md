@@ -912,3 +912,8 @@ build/노드 가용성 검사는 실행 시 다시 수행한다.
 ## Source draft review and application (Stage B)
 
 Research flow: source draft → optional original-draft equilibrium review → explicit parameter application → existing execution preparation → separate Start. Stale historic drafts remain read-only for review. See [research drafts](research-drafts.md).
+
+
+## Stage C literature comparison
+
+See [literature comparison](literature-comparison.md) for original-preserving image alignment, per-result CAS restoration, protected image lifecycle and quantitative-basis separation.

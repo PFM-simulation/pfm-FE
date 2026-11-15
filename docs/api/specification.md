@@ -1452,3 +1452,8 @@ Stage A adds owner-scoped research-input import/list/detail and message-bound re
 ## Source draft review and application (Stage B)
 
 Optional `researchDraftReview` chat requests and review receipts are exclusive with other selected contexts. Exact original draft application posts two hashes, then separate execution preparation and Job submission retain their existing contracts. See [research draft contract](research-drafts.md).
+
+
+## Stage C literature comparison
+
+Authenticated original-image upload/content and per-result comparison state: [contract](literature-comparison.md). Quantitative evidence adds explicitly distinct dominant-phase occupancy without changing legacy required fields.

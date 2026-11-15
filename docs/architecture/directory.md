@@ -506,3 +506,8 @@ components/simulation/comparison의 dialog·선택 card·보고서·세 hook과 
 ## Source draft review and application (Stage B)
 
 Research draft additions: `lib/api/researchDrafts.ts`, `lib/api/researchDraftReview.ts`, `components/simulation/evidence/ResearchDraft*`, `useResearchDraftApplication.ts`, and `tests/browser/research-draft.cjs`. See [research drafts](research-drafts.md).
+
+
+## Stage C literature comparison
+
+See [literature comparison](literature-comparison.md) for original-preserving image alignment, per-result CAS restoration, protected image lifecycle and quantitative-basis separation.

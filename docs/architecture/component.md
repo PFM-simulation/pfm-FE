@@ -619,3 +619,8 @@ AA 미리보기, 준비 승인 화면, 실제 Run은 같은 해석값을 사용�
 ## Source draft review and application (Stage B)
 
 `ResearchDraftActions`, `ResearchDraftReviewControls` and `ResearchDraftReviewEntry` extend the per-message evidence surface. Hooks own application/recovery and API adapters own DTO transport. See [research drafts](research-drafts.md).
+
+
+## Stage C literature comparison
+
+See [literature comparison](literature-comparison.md) for original-preserving image alignment, per-result CAS restoration, protected image lifecycle and quantitative-basis separation.

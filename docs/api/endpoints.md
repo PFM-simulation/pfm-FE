@@ -286,3 +286,8 @@ GET `/api/v1/results/{result_id}/fields/{field_name}/timestep-labels` — 실제
 ## Source draft review and application (Stage B)
 
 Source draft apply/status and original-draft thermodynamic review endpoints are documented in [research-drafts.md](research-drafts.md). Ordinary message requests remain compatible.
+
+
+## Stage C literature comparison
+
+Authenticated original-image upload/content and per-result comparison state: [contract](literature-comparison.md). Quantitative evidence adds explicitly distinct dominant-phase occupancy without changing legacy required fields.

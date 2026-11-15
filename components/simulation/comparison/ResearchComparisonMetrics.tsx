@@ -5,11 +5,12 @@ import { metricNumber, researchMetricReasons } from '../evidence/researchMetricP
 /** Deltas are accepted only as a separate server result; the view never subtracts unmatched snapshots. */
 export function ResearchComparisonMetrics({ metrics }: { metrics: ResearchMetricComparison | null }) {
   if (!metrics) return <p className="rounded border p-3 text-xs text-muted-foreground">이 기록에는 연구 지표가 연결되어 있지 않습니다. 아래 원본 통계와 확인 범위를 참고해 주세요.</p>;
+  const metricLabel = metrics.before.basis === 'dominant_phase_label_occupancy' ? '우세 상 점유율' : '격자 평균';
   return <section className="space-y-3" aria-label="연구 지표 비교">
     <h3 className="font-semibold">상별 연구 지표</h3>
     <div className="grid min-w-0 gap-3 md:grid-cols-2"><ResearchMetricsDetails label="A" metrics={metrics.before} /><ResearchMetricsDetails label="B" metrics={metrics.after} /></div>
-    {metrics.comparison.status === 'available' ? <section aria-label="상별 격자 평균 차이" className="rounded-lg border p-3 text-xs">
-      <h4 className="font-semibold">{metrics.comparison.mode === 'temporal_pair' ? '선택한 두 시점의 격자 평균 변화' : '동일 물리 시간의 격자 평균 차이'} · B − A</h4>
+    {metrics.comparison.status === 'available' ? <section aria-label={`상별 ${metricLabel} 차이`} className="rounded-lg border p-3 text-xs">
+      <h4 className="font-semibold">{metrics.comparison.mode === 'temporal_pair' ? `선택한 두 시점의 ${metricLabel} 변화` : `동일 물리 시간의 ${metricLabel} 차이`} · B − A</h4>
       {metrics.comparison.elapsed_seconds !== null && <p className="mt-1">두 출력 사이 경과 시간: {metricNumber(metrics.comparison.elapsed_seconds)} s</p>}
       <p className="mt-1">서버에서 분모·상 대응·출처·격자·단위의 일치를 확인한 값입니다.</p>
       <ul className="mt-2 space-y-2">{metrics.comparison.delta.map(phase => <li key={phase.phase_name} className="break-words">{phase.phase_name}: A {metricNumber(phase.before)} · B {metricNumber(phase.after)} · 차이 {metricNumber(phase.change)}</li>)}</ul>

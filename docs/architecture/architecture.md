@@ -369,3 +369,8 @@ PC·모바일 공통 준비 UI → `useExecutionPreparation` → `lib/api/simula
 ## Source draft review and application (Stage B)
 
 Stage B source-linked draft application and frozen thermodynamic review reuse the normal simulation workbench; see [research draft architecture](research-drafts.md).
+
+
+## Stage C literature comparison
+
+See [literature comparison](literature-comparison.md) for original-preserving image alignment, per-result CAS restoration, protected image lifecycle and quantitative-basis separation.
