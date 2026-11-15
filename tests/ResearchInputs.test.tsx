@@ -113,3 +113,17 @@ it('cancels review reads when the account changes', async () => {
   await act(async () => resolve({ status: 'available', review } as ResearchEvidenceResponse));
   expect(hook.result.current.data).toBeNull();
 });
+
+it('refreshes an open evidence envelope after authoritative input changes and leaves a closed panel lazy', async () => {
+  const hook = renderHook(({ key }) => useResearchEvidence('s', 'm', key), { initialProps: { key: 'before' } });
+  expect(getResearchEvidence).not.toHaveBeenCalled();
+  await act(async () => hook.result.current.load());
+  expect(hook.result.current.data?.status).toBe('available');
+  vi.mocked(getResearchEvidence).mockResolvedValue({ status: 'stale', review } as ResearchEvidenceResponse);
+  hook.rerender({ key: 'edited' });
+  await waitFor(() => expect(hook.result.current.data?.status).toBe('stale'));
+  expect(getResearchEvidence).toHaveBeenCalledTimes(2);
+  act(() => hook.result.current.close());
+  hook.rerender({ key: 'another-edit' });
+  expect(getResearchEvidence).toHaveBeenCalledTimes(2);
+});

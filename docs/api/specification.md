@@ -1447,3 +1447,8 @@ FE는 optional 형식과 source identity를 검증하고, 잘못된 연구 지�
 ## Imported research inputs and source review
 
 Stage A adds owner-scoped research-input import/list/detail and message-bound research-evidence reads. The exact fields, limits, state meanings, request/response shapes and error codes are specified in [Research input API contract](research-inputs.md). Existing `POST /api/v1/chat-sessions/{sessionId}/messages` additionally accepts optional `researchSelection`; ordinary requests remain `{content}`. Imported selection, reviewed-reference selection and result context are mutually exclusive.
+
+
+## Source draft review and application (Stage B)
+
+Optional `researchDraftReview` chat requests and review receipts are exclusive with other selected contexts. Exact original draft application posts two hashes, then separate execution preparation and Job submission retain their existing contracts. See [research draft contract](research-drafts.md).

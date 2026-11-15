@@ -47,6 +47,8 @@ export interface ChatMessage {
   analysisEvidence?: import('@/lib/api/analysisEvidence').AnalysisEvidenceReceipt;
   parameterEvidence?: import('@/lib/api/parameterEvidence').ParameterEvidenceReceipt;
   researchEvidence?: import('@/lib/api/researchEvidence').ResearchEvidenceReceipt;
+  researchDraftReview?: import('@/lib/api/researchDraftReview').ResearchDraftReviewReceipt;
+  researchDraftReviewRequest?: import('@/lib/api/researchDraftReview').ResearchDraftReviewRequest;
   /** Local failed-send context; never inferred from saved assistant prose. */
   referenceSelection?: import('@/lib/api/parameterEvidence').ReferenceSelection;
   researchSelection?: import('@/lib/api/researchInputs').ResearchSelection;

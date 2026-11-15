@@ -6,6 +6,7 @@ import { parseAnalysisEvidenceReceipt, type AnalysisEvidenceReceipt } from './an
 import { parseParameterEvidenceReceipt, type ParameterEvidenceReceipt, type ReferenceSelection } from './parameterEvidence';
 import type { ResearchSelection } from './researchInputs';
 import { parseResearchEvidenceReceipt, type ResearchEvidenceReceipt } from './researchEvidence';
+import { parseResearchDraftReviewReceipt, type ResearchDraftReviewReceipt, type ResearchDraftReviewRequest } from './researchDraftReview';
 
 export const CHAT_MESSAGE_PROCESSING_STALE_MS = 10 * 60 * 1000;
 const CHAT_MESSAGE_ACCEPT_TIMEOUT_MS = 30_000;
@@ -44,6 +45,7 @@ export interface ChatMessage {
   analysisEvidence?: AnalysisEvidenceReceipt;
   parameterEvidence?: ParameterEvidenceReceipt;
   researchEvidence?: ResearchEvidenceReceipt;
+  researchDraftReview?: ResearchDraftReviewReceipt;
   messageId: string;
   role: MessageRole;
   content: string;
@@ -107,6 +109,7 @@ export interface SendChatSessionMessageBody {
   resultContext?: import('./resultAnalysis').ResultRenderedFrame;
   referenceSelection?: ReferenceSelection;
   researchSelection?: ResearchSelection;
+  researchDraftReview?: ResearchDraftReviewRequest;
 }
 
 export interface SendChatSessionMessageResponse {
@@ -216,6 +219,8 @@ function parseChatMessage(
       ? { parameterEvidence: parseParameterEvidenceReceipt(message.parameterEvidence) } : {}),
     ...(role === 'assistant' && status === 'completed' && parseResearchEvidenceReceipt(message.researchEvidence)
       ? { researchEvidence: parseResearchEvidenceReceipt(message.researchEvidence) } : {}),
+    ...(role === 'assistant' && status === 'completed' && parseResearchDraftReviewReceipt(message.researchDraftReview)
+      ? { researchDraftReview: parseResearchDraftReviewReceipt(message.researchDraftReview) } : {}),
     ...(message.simulationDraft === undefined ? {} : { simulationDraft: role === 'assistant' && status === 'completed'
       ? parseAppliedSimulationDraftReceipt(message.simulationDraft) : null }),
   };
@@ -380,8 +385,16 @@ export async function sendChatSessionMessage(
   body: SendChatSessionMessageBody,
   options: SendChatSessionMessageRequestOptions = {},
 ): Promise<SendChatSessionMessageResponse> {
-  if ([body.resultContext, body.referenceSelection, body.researchSelection].filter(Boolean).length > 1) {
+  if ([body.resultContext, body.referenceSelection, body.researchSelection, body.researchDraftReview].filter(Boolean).length > 1) {
     throw new ChatMessageNotSubmittedError(new Error('Result context and source selections are mutually exclusive.'));
+  }
+  if (body.researchDraftReview) {
+    try {
+      const { verifyResearchDraftReview } = await import('./researchDraftReview');
+      await verifyResearchDraftReview(sessionId, body.researchDraftReview, options.signal);
+    } catch (error) {
+      throw new ChatMessageNotSubmittedError(error);
+    }
   }
   if (body.researchSelection) {
     try {

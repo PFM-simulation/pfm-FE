@@ -501,3 +501,8 @@ components/simulation/comparison의 dialog·선택 card·보고서·세 hook과 
 - `lib/api/researchMetrics.ts`: optional 연구 지표 wire 타입, 형식 및 원본 identity 검증.
 - `components/simulation/evidence/ResearchMetricsDetails.tsx`, `researchMetricPresentation.ts`: 비교/채팅이 공유하는 격자 상분율·관측·분모·출처와 사유 표시.
 - `components/simulation/comparison/ResearchComparisonMetrics.tsx`, `FieldDistributionDetails.tsx`, `comparisonSeed.ts`: 서버 연구 지표 비교/원본 분포와 완료된 render에 연결하는 초기 선택.
+
+
+## Source draft review and application (Stage B)
+
+Research draft additions: `lib/api/researchDrafts.ts`, `lib/api/researchDraftReview.ts`, `components/simulation/evidence/ResearchDraft*`, `useResearchDraftApplication.ts`, and `tests/browser/research-draft.cjs`. See [research drafts](research-drafts.md).

@@ -281,3 +281,8 @@ GET `/api/v1/results/{result_id}/fields/{field_name}/timestep-labels` — 실제
 | GET | `/api/v1/chat-sessions/{sessionId}/research-inputs` | PFM auth | 세션의 분석 자료 목록 조회 |
 | GET | `/api/v1/chat-sessions/{sessionId}/research-inputs/{analysisId}` | PFM auth | 분석 자료의 원본 값·출처 조회 |
 | GET | `/api/v1/chat-sessions/{sessionId}/messages/{messageId}/research-evidence` | PFM auth | 답변의 출처 연결 검토 조회 |
+
+
+## Source draft review and application (Stage B)
+
+Source draft apply/status and original-draft thermodynamic review endpoints are documented in [research-drafts.md](research-drafts.md). Ordinary message requests remain compatible.

@@ -699,3 +699,8 @@ SimulationDetail 갱신에서 함께 교체한다. `not_required`는 기존 경�
 Workbench와 실험 대시보드는 각각 피드백 모달의 열림 상태를 소유한다. `FeedbackBoardDialog`는 열릴 때만 기존 게시판을 mount하며 닫으면 로컬 목록·상세·편집 상태를 해제한다. `useFeedbackIssueNavigation`의 `local` 모드는 브라우저 방문 기록과 popstate를 사용하지 않는다. 독립 route와 관리자 embed의 기본 `history` 모드는 유지한다. 게시글·댓글·첨부의 서버 상태와 권한은 기존 hook/API adapter가 계속 소유한다.
 
 `useFeedbackDialogPosition`은 화면 내 x/y 좌표, 수동 width/height, 현재 포인터 제스처(`move|resize`)와 위치 조작 여부를 모달 UI 상태로 소유한다. 수동 크기가 null이면 기존 작은 기본 크기를 사용한다. 이동·크기 조절은 동시에 한 포인터만 캡처한다. 수동 크기 조절은 왼쪽 위를 고정하며 화면 축소 시 크기와 위치를 경계 안으로 보정한다. 포인터 취소·종료·창 blur·viewport 변화·닫기에서 캡처를 해제한다. 이동 손잡이의 Home은 현재 크기로 중앙 배치하고, 크기 조절 손잡이의 Home과 재진입은 기본 크기도 복원한다. 서버·URL·localStorage에는 저장하지 않는다. 크기 변화로 기존 게시판을 재마운트하지 않는다.
+
+
+## Source draft review and application (Stage B)
+
+Research draft state is server-authored available/stale/applied/not_available. Exact input/preparation changes refresh open evidence, while apply locks, account/session scopes and original source hashes guard adoption. See [research drafts](research-drafts.md).

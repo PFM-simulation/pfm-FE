@@ -65,6 +65,7 @@ export function mapApiChatMessages(items: ApiChatMessage[]): ChatMessage[] {
       ...(message.analysisEvidence ? { analysisEvidence: message.analysisEvidence } : {}),
       ...(message.parameterEvidence ? { parameterEvidence: message.parameterEvidence } : {}),
       ...(message.researchEvidence ? { researchEvidence: message.researchEvidence } : {}),
+      ...(message.researchDraftReview ? { researchDraftReview: message.researchDraftReview } : {}),
       ...(message.images === undefined ? {} : { images: message.images }),
       timestamp: new Date(message.createdAt),
       deliveryStatus: getApiChatMessageDeliveryStatus(message),

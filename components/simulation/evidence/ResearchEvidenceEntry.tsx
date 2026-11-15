@@ -4,12 +4,15 @@ import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
 import { researchInputCopy, researchParameterLabel } from './researchInputCopy';
 import { useResearchEvidence } from './useResearchEvidence';
+import { useContext } from 'react';
+import { ResearchDraftActions, ResearchDraftActionsContext } from './ResearchDraftActions';
 
-/** A read-only, message-bound review; it cannot apply inputs or start a solver. */
+/** Message-bound evidence with separate explicit draft actions. */
 export function ResearchEvidenceEntry({ sessionId, messageId }: { sessionId: string; messageId: string }) {
   const { language } = useOptionalLanguage();
   const copy = researchInputCopy[language];
-  const controller = useResearchEvidence(sessionId, messageId);
+  const actions = useContext(ResearchDraftActionsContext);
+  const controller = useResearchEvidence(sessionId, messageId, actions?.currentStateKey);
   const review = controller.data?.review;
   return <details className="mt-3 max-w-full rounded-lg border text-xs [overflow-wrap:anywhere]" data-testid="research-evidence-entry" onToggle={event => { if (event.target !== event.currentTarget) return; if (event.currentTarget.open) void controller.load(); else controller.close(); }}>
     <summary className="min-h-11 cursor-pointer px-3 py-3 font-medium">{copy.review}</summary>
@@ -38,6 +41,7 @@ export function ResearchEvidenceEntry({ sessionId, messageId }: { sessionId: str
           {review.parameters.map(parameter => <details key={parameter.input_name} className="rounded border p-2"><summary className="min-h-9 cursor-pointer"><span className="font-mono">{parameter.input_name} = {parameter.value}{parameter.unit && parameter.unit !== '1' ? ` ${parameter.unit}` : ''}</span> · {copy[parameter.provenance_kind]}</summary><p className="leading-5">{parameter.mapping_note}</p>{parameter.source_ids.map(id => <p key={id}>{review.sources.find(source => source.source_id === id)?.title}</p>)}</details>)}
         </section>
         <section><h4 className="font-medium">{copy.limitations}</h4><ul className="mt-1 list-disc space-y-1 pl-4 leading-5">{review.limitations.map((item, index) => <li key={index}>{item}</li>)}</ul></section>
+        <ResearchDraftActions messageId={messageId} review={review} />
       </>}
     </div>
   </details>;

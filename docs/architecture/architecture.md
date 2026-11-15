@@ -364,3 +364,8 @@ PC·모바일 공통 준비 UI → `useExecutionPreparation` → `lib/api/simula
 실제 제출은 기존 실행 유스케이스 → 최신 SimulationDetail 검증 → `lib/api/jobs.ts`이며,
 준비 metadata가 있는 새 경로에만 현재 receipt를 전달한다. 서버 readiness와 로컬 편집
 상태는 분리하고 준비/제출의 권한을 결합하지 않는다. 자세한 흐름은 [실행 준비](flow.md#저장된-입력의-실행-준비-2026-10-26)를 따른다.
+
+
+## Source draft review and application (Stage B)
+
+Stage B source-linked draft application and frozen thermodynamic review reuse the normal simulation workbench; see [research draft architecture](research-drafts.md).

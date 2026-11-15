@@ -614,3 +614,8 @@ AA 미리보기, 준비 승인 화면, 실제 Run은 같은 해석값을 사용�
 `vtkColorMaps.ts`는 이 두 ID field의 범례 눈금을 정수 경계 사이 0.2 간격으로 생성한다. 범위가 20을 넘더라도 같은 간격을 유지한다. 일반 연속 field는 기존 자동·캐시·수동 범위와 컬러맵을 유지한다. ID field에서는 효과 없는 범위·컬러맵 편집을 비활성화하고 Desktop·Mobile의 동일한 ID 색상과 0.2 눈금을 사용한다. 범위 PNG의 별도 렌더러도 같은 ID 팔레트와 표시 범위를 사용한다. 원본 scalar 배열, 분석 값, API 및 내보내기 데이터 계약은 변경하지 않는다.
 
 `interface(iPH1|iP1,rP2,threshold)` 오버레이는 격자의 검은 계면을 표시하기 위해 mapper의 직접 RGBA 색상을 유지한다. 컬러바는 별도의 고정 ID lookup table에 연결해 기본 ID 필드와 같은 색상·범위·눈금을 표시한다. 계면 조건을 설명하는 별도 legend도 유지하며, 컬러바 이동·크기·글자 설정 UI는 Desktop·Mobile에서 계속 사용할 수 있다.
+
+
+## Source draft review and application (Stage B)
+
+`ResearchDraftActions`, `ResearchDraftReviewControls` and `ResearchDraftReviewEntry` extend the per-message evidence surface. Hooks own application/recovery and API adapters own DTO transport. See [research drafts](research-drafts.md).
