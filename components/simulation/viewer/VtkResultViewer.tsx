@@ -6418,14 +6418,16 @@ export function VtkResultViewer({
           )}
           {isMobilePresentation !== undefined && (
             <div className={cn('absolute z-20 flex flex-col items-end gap-2', isMobilePresentation ? 'right-1 top-1' : 'right-2 top-2', !isViewerUiVisible && 'hidden')}>
-              <CameraMouseInteractionControls
-                compact={!!isMobilePresentation}
-                lock2dView={lock2dView}
-                mode={mouseInteractionMode}
-                onModeChange={handleMouseInteractionModeChange}
-              />
+              <div className="flex items-center gap-1">
+                {showAnalysisShortcuts && <LineProfileShortcut controller={analysis} isMobile={isMobilePresentation} />}
+                <CameraMouseInteractionControls
+                  compact={!!isMobilePresentation}
+                  lock2dView={lock2dView}
+                  mode={mouseInteractionMode}
+                  onModeChange={handleMouseInteractionModeChange}
+                />
+              </div>
               {isMobilePresentation === false && showAnalysisShortcuts && <AnalysisShortcuts controller={analysis} expanded={areAnalysisShortcutsExpanded} onExpandedChange={setAreAnalysisShortcutsExpanded} />}
-              {showAnalysisShortcuts && <LineProfileShortcut controller={analysis} isMobile={isMobilePresentation} />}
             </div>
           )}
           <VtkTimestepLoadingOverlay
