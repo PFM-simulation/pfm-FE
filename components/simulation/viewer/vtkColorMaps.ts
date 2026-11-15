@@ -558,7 +558,6 @@ export function getVtkPhaseIdLegendTicks(range: [number, number] | null): VtkCol
 
   const [min, max] = range;
   const steps = Math.round((max - min) / VTK_PHASE_ID_LEGEND_TICK_INTERVAL);
-  if (steps > 100) return getColorLegendTicks(range);
 
   return Array.from({ length: steps + 1 }, (_, index) => {
     const value = Math.round((min + index * VTK_PHASE_ID_LEGEND_TICK_INTERVAL) * 10) / 10;
@@ -566,7 +565,7 @@ export function getVtkPhaseIdLegendTicks(range: [number, number] | null): VtkCol
   });
 }
 
-/** Fixed phone legend: short horizontal strip with room for tick labels and settings. */
+/** Fixed phone legend: short horizontal strip with room for tick labels. */
 export function getMobileColorLegendLayout(viewport: VtkColorLegendViewport | null): VtkColorLegendLayout {
   const width = viewport?.width || 320;
   const height = viewport?.height || 400;

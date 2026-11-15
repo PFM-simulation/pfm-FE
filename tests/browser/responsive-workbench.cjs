@@ -401,7 +401,18 @@ const assert = require('node:assert/strict');
           await session.detach();
         }
         const gear = page.locator('[data-vtk-scalar-bar-settings-trigger]');
+        assert.equal(await gear.count(), 1, 'one scalar bar settings button');
+        assert.equal(await legend.locator('[data-vtk-scalar-bar-settings-trigger]').count(), 0, 'settings no longer obstruct the legend');
         const g = await gear.boundingBox(); assert.ok(g.x >= c.x && g.x + g.width <= c.x + c.width + 1, 'legend settings button clipped');
+        const camera = await page.locator('[data-vtk-camera-controls]').boundingBox();
+        assert.ok(Math.abs(g.y + g.height / 2 - camera.y - camera.height / 2) <= 2, 'settings align with camera controls');
+        assert.ok(camera.x - g.x - g.width >= 0 && camera.x - g.x - g.width <= 8, 'settings are next to rotate and pan');
+        if (width >= 768) {
+          await legend.focus();
+          await page.keyboard.press('Shift+ArrowLeft');
+          assert.ok((await legend.boundingBox()).x < legendBounds.x - 1, 'legend still moves independently');
+          assert.deepEqual(await gear.boundingBox(), g, 'settings stay in the toolbar after moving the legend');
+        }
         await gear.click();
         const legendPanel = page.locator('[data-vtk-scalar-bar-settings-panel]'); await legendPanel.waitFor();
         const l = await legendPanel.boundingBox(); assert.ok(l.x >= 0 && l.y >= 0 && l.x + l.width <= width + 1 && l.y + l.height <= height + 1, 'legend panel clipped');
