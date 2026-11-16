@@ -1,0 +1,58 @@
+{
+  "solver_revision": "048242bcd0824d4c2e41dbbd098bec54ab178644",
+  "reader_sha256": "8b3920a52c7f72c8f02edadc6f65d9f65621dd2b6d7342953157ca8e2e4adf93",
+  "old_dictionary_version": "495ffdc28dd008b97fb0e1f789d9544a6dcfc5ac1998ac61584c180254f48fe7",
+  "dictionary_version": "8f82631abe8284d38bd66c14d7fbfc959f7b81378d37b900e602e3a62b6d1c89",
+  "cases": {
+    "alfemnsi_recycle": {
+      "http_status": 200,
+      "parameter_count": 1119,
+      "non_null_count": 124,
+      "preview_sha256": "c7aabe75a40e3d44c21dce9293bd694d2f58c08aa4cc71dced4444f0f41c55ad"
+    },
+    "alsi_dendritic": {
+      "http_status": 200,
+      "parameter_count": 1119,
+      "non_null_count": 107,
+      "preview_sha256": "429fbf22aea35de91af1f00787482146c4219c1aba202ba81bfb74d668e49965"
+    },
+    "alsi_eutectic": {
+      "http_status": 200,
+      "parameter_count": 1119,
+      "non_null_count": 112,
+      "preview_sha256": "e0c0a24da9628631d4ee23de3e98ac57a90bfbb6ddc9c39d70cb1d519ce8b299"
+    },
+    "benchmark_5comp": {
+      "http_status": 200,
+      "parameter_count": 1119,
+      "non_null_count": 131,
+      "preview_sha256": "fd661af0016d2a7436e918be282ef5556b5b779555e8fefd062c81196f5904a3"
+    },
+    "3d_surface_nucleation": {
+      "http_status": 200,
+      "parameter_count": 1119,
+      "non_null_count": 125,
+      "preview_sha256": "ddaddd5f6df3ac669333817a53ea20e912380c81cf3146b4b0f1b4be9d4db45b"
+    },
+    "spot_nucleation": {
+      "http_status": 200,
+      "parameter_count": 1119,
+      "non_null_count": 125,
+      "preview_sha256": "5f2bd204ab8eb377603c063a51d1a172740fd8bc7c87de01ca68e8edf7cf8965"
+    },
+    "surface_nucleation": {
+      "http_status": 200,
+      "parameter_count": 1119,
+      "non_null_count": 125,
+      "preview_sha256": "807e5f69e49173e61bff0aee44da0ccea1afb0b2232d6245e6d3a006fff2cd39"
+    }
+  },
+  "production_modified": false,
+  "solver_executed": false,
+  "parameter_count": 1119,
+  "solid_solid_kinetic_literals": {
+    "KIN_SLOWDOWN_PH2_PH3": "2.50D+0",
+    "KIN_LENGTH_PH2_PH3": "2.0d-7"
+  },
+  "stale_request_status": 422
+}

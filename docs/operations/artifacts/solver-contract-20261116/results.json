@@ -1,0 +1,86 @@
+[
+  {
+    "width": 375,
+    "template": "alfemnsi_recycle",
+    "parameterCount": 1119,
+    "passed": true
+  },
+  {
+    "width": 375,
+    "template": "alsi_dendritic",
+    "parameterCount": 1119,
+    "passed": true
+  },
+  {
+    "width": 375,
+    "template": "alsi_eutectic",
+    "parameterCount": 1119,
+    "passed": true
+  },
+  {
+    "width": 375,
+    "template": "benchmark_5comp",
+    "parameterCount": 1119,
+    "passed": true
+  },
+  {
+    "width": 375,
+    "template": "3d_surface_nucleation",
+    "parameterCount": 1119,
+    "passed": true
+  },
+  {
+    "width": 375,
+    "template": "spot_nucleation",
+    "parameterCount": 1119,
+    "passed": true
+  },
+  {
+    "width": 375,
+    "template": "surface_nucleation",
+    "parameterCount": 1119,
+    "passed": true
+  },
+  {
+    "width": 1440,
+    "template": "alfemnsi_recycle",
+    "parameterCount": 1119,
+    "passed": true
+  },
+  {
+    "width": 1440,
+    "template": "alsi_dendritic",
+    "parameterCount": 1119,
+    "passed": true
+  },
+  {
+    "width": 1440,
+    "template": "alsi_eutectic",
+    "parameterCount": 1119,
+    "passed": true
+  },
+  {
+    "width": 1440,
+    "template": "benchmark_5comp",
+    "parameterCount": 1119,
+    "passed": true
+  },
+  {
+    "width": 1440,
+    "template": "3d_surface_nucleation",
+    "parameterCount": 1119,
+    "passed": true
+  },
+  {
+    "width": 1440,
+    "template": "spot_nucleation",
+    "parameterCount": 1119,
+    "passed": true
+  },
+  {
+    "width": 1440,
+    "template": "surface_nucleation",
+    "parameterCount": 1119,
+    "passed": true
+  }
+]

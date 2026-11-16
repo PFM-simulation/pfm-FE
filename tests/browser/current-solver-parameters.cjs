@@ -45,7 +45,7 @@ const tailwindcss = require('tailwindcss');
         const initial = await payload();
         // Existing composition normalization is intentional; new fields, nulls,
         // exact identities and Fortran literals must survive every template.
-        for (const field of template.requestPayload.parameters.filter(row => /^(NUCL_|EPS|CUSP|PP[GK]|QQ[GK]|ANISO_999|INIT_|INITIAL_|BASE_DIFFUSIVITY|MSTO_|FCT_DIAG|PF_NAN|KIN_RELAX)/.test(row.inputName))) {
+        for (const field of template.requestPayload.parameters.filter(row => /^(NUCL_|EPS|CUSP|PP[GK]|QQ[GK]|ANISO_999|INIT_|INITIAL_|BASE_DIFFUSIVITY|MSTO_|FCT_DIAG|PF_NAN|KIN_)/.test(row.inputName))) {
           for (const body of [initial.preview, initial.saved]) assert.deepEqual(body.parameters.find(row => row.inputName === field.inputName), field);
         }
         const count = Number(template.requestPayload.parameters.find(row => row.inputName === 'NPHAT').value);
@@ -56,9 +56,25 @@ const tailwindcss = require('tailwindcss');
         await page.getByRole('button', { name: 'anisotropy', exact: true }).click();
         await page.getByLabel('EPS4 for phase 2', { exact: true }).fill('0.017D0');
         await page.waitForFunction(() => JSON.parse(document.querySelector('#payload').textContent).saved.parameters.find(row => row.inputName === 'EPS4_PH2').value === '0.017D0');
+        await page.getByRole('button', { name: 'phase-field-parameters', exact: true }).click();
+        const pair = count >= 3 ? 'PH2–PH3' : 'PH1–PH2';
+        const suffix = pair.replace('–', '_');
+        await page.getByLabel(`Interface kinetic slowdown (${pair})`, { exact: true }).fill('2.50D+0');
+        await page.getByLabel(`Interface kinetic length (m) (${pair})`, { exact: true }).fill('2.0d-7');
+        await page.waitForFunction(({ suffix }) => {
+          const { preview, saved } = JSON.parse(document.querySelector('#payload').textContent);
+          return [preview, saved].every(body => body.parameters.find(row => row.inputName === `KIN_LENGTH_${suffix}`).value === '2.0d-7');
+        }, { suffix });
+        assert.equal(await page.getByLabel('Interface kinetic length (m) (PH8–PH9)', { exact: true }).count(), 0);
+        const edited = await payload();
+        for (const body of [edited.preview, edited.saved]) {
+          assert.equal(body.parameters.length, template.parameterCount);
+          assert.equal(body.parameters.find(row => row.inputName === `KIN_SLOWDOWN_${suffix}`).value, '2.50D+0');
+          assert.equal(body.parameters.find(row => row.inputName === 'KIN_LENGTH_PH8_PH9').value, null);
+        }
         const geometry = await page.evaluate(() => ({ width: innerWidth, scroll: document.documentElement.scrollWidth }));
         assert.ok(geometry.scroll <= geometry.width + 1, JSON.stringify(geometry));
-        if (index === 1) await page.screenshot({ path: join(artifacts, `${width}-anisotropy.png`), fullPage: true });
+        if (index === 1) await page.screenshot({ path: join(artifacts, `${width}-kinetics.png`) });
         results.push({ width, template: template.inputTemplate, parameterCount: initial.preview.parameters.length, passed: true });
       }
       assert.deepEqual(errors, []);

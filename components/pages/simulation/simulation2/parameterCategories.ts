@@ -291,6 +291,19 @@ export function getParameterFriendlyName(parameter: {
   const exactFriendlyName = PARAMETER_FRIENDLY_NAME_DICTIONARY.get(inputName);
   if (exactFriendlyName) return exactFriendlyName;
 
+  const kineticPair = inputName.match(/^KIN_(SLOWDOWN|LENGTH|FACET_ONLY|FACET_AR|FACET_STRENGTH)_PH([1-9]\d*)_PH([1-9]\d*)$/);
+  if (kineticPair) {
+    const names: Readonly<Record<string, string>> = {
+      SLOWDOWN: 'Interface kinetic slowdown',
+      LENGTH: 'Interface kinetic length (m)',
+      FACET_ONLY: 'Facet-only kinetics',
+      FACET_AR: 'Facet kinetic aspect ratio',
+      FACET_STRENGTH: 'Facet kinetic strength (DXL)',
+    };
+    // Keep each phase pair distinct when grouping the nullable-label dictionary.
+    return `${names[kineticPair[1]]} (PH${kineticPair[2]}–PH${kineticPair[3]})`;
+  }
+
   const familyFriendlyName = parameterFamilyFriendlyNames.find(
     ([matcher]) => matcher.test(inputName),
   )?.[1];
@@ -315,7 +328,7 @@ const inputNameCategoryMatchers = [
   ['domain-grid', /^(?:[IJK]M(?:ORI)?|NP[XYZ]|D[XYZ]L|BCTYPE|INIT_STEP_X)$/],
   [
     'phase-field-parameters',
-    /^(?:WIDTHINT|AAA2|ANTITRAPPING_PH\d+|SIGMASL(?:_PH\d+)?|SIGMASS|SIGMA_PH\d+_PH\d+|MOBILITY_PH\d+_PH\d+|GBMOB|CNOISE\d*|TIFACTOR|PF_NAN_RECOVERY|KIN_RELAX_MAX)$/,
+    /^(?:WIDTHINT|AAA2|ANTITRAPPING_PH\d+|SIGMASL(?:_PH\d+)?|SIGMASS|SIGMA_PH\d+_PH\d+|MOBILITY_PH\d+_PH\d+|KIN_(?:SLOWDOWN|LENGTH|FACET_ONLY|FACET_AR|FACET_STRENGTH)_PH\d+_PH\d+|GBMOB|CNOISE\d*|TIFACTOR|PF_NAN_RECOVERY|KIN_RELAX_MAX)$/,
   ],
   [
     'anisotropy',

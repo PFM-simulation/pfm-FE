@@ -102,5 +102,22 @@ export function summarizePhysicalConditions(parameters: readonly ProfileConditio
   phaseRows(anisotropy, /^NFOLD(?:_PH\d+)?$/, ['대칭 차수', 'Symmetry order']);
   for (const order of ['2', '4', '6', '100', '111']) field(anisotropy, [`이방성 강도 (${order})`, `Anisotropy strength (${order})`], `EPS${order}`);
   for (const order of ['2', '4', '6', '100', '111']) field(anisotropy, [`이방성 입력 (EPSK${order})`, `Anisotropy input (EPSK${order})`], `EPSK${order}`);
+
+  const kinetics = section(['계면 동역학', 'Interface Kinetics']);
+  const kineticLabels: Readonly<Record<string, Labels>> = {
+    SLOWDOWN: ['계면 동역학 감속', 'Interface kinetic slowdown'],
+    LENGTH: ['동역학 길이 (m)', 'Kinetic length (m)'],
+    FACET_ONLY: ['Facet 전용 동역학', 'Facet-only kinetics'],
+    FACET_AR: ['Facet 동역학 종횡비', 'Facet kinetic aspect ratio'],
+    FACET_STRENGTH: ['Facet 동역학 강도 (DXL)', 'Facet kinetic strength (DXL)'],
+  };
+  for (const name of [...values.keys()].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))) {
+    const pair = name.match(/^KIN_(SLOWDOWN|LENGTH|FACET_ONLY|FACET_AR|FACET_STRENGTH)_PH([1-9]\d*)_PH([1-9]\d*)$/);
+    if (!pair || Number(pair[2]) > phaseCount || Number(pair[3]) > phaseCount) continue;
+    const labels = kineticLabels[pair[1]];
+    const phases = `PH${pair[2]} (${phaseName(pair[2])}) – PH${pair[3]} (${phaseName(pair[3])})`;
+    row(kinetics, [`${labels[0]} · ${phases}`, `${labels[1]} · ${phases}`], read(name));
+  }
+  field(kinetics, ['최대 동역학 완화 배수', 'Maximum kinetic relaxation factor'], 'KIN_RELAX_MAX');
   return { sections: sections.filter(item => item.lines.length > 0), summarizedParameterCount: used.size };
 }

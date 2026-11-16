@@ -38,3 +38,14 @@ unchanged. The checker and policy are unchanged.
 - Browser checks use fixtures or public reads. They do not claim authenticated production-content validation.
 
 Actual push, PR merge and deployment status is determined from the remote PR/check/deployment records.
+
+## Main promotion
+
+Dev PR [#522](https://github.com/PFM-simulation/pfm-FE/pull/522) passed Vercel and merged at
+`8cead7b08e2bd52eae1a29956003162211d2eecf`. Main promotion branch
+`release/ui-preview-main-20261116` starts from that exact dev commit. It preserves all runtime
+source, tests, assets and version 0.8.1 without modification. Only review records and their
+documentation differ from dev, allowing a new review of the entire main-relative change.
+The two dev-stage receipts are preserved byte-for-byte under `reviews/main-promotion-20261116/`.
+No historical receipt already on main, policy or checker is changed. Main PR checks and the
+post-merge deployment are verified separately from the earlier dev preview deployment.

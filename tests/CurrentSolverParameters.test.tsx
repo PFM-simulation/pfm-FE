@@ -2,8 +2,10 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ParameterPanel } from '@/components/pages/simulation/simulation2/ParameterPanel';
 import { createManualSimulationParameterDraftFromTemplate, buildSimulationInputPreviewBody, buildReplaceManualSimulationParametersBody } from '@/components/pages/simulation/simulation2/simulationParameterMappers';
-import { resolveParameterCategoryId } from '@/components/pages/simulation/simulation2/parameterCategories';
+import { getParameterFriendlyName, resolveParameterCategoryId } from '@/components/pages/simulation/simulation2/parameterCategories';
 import { getParameterSelectOptions } from '@/components/pages/simulation/simulation2/parameterFormLayout';
+import { getConditionallyHiddenParameterInputNames, getParameterToggleState } from '@/components/pages/simulation/simulation2/parameterVisibility';
+import { summarizePhysicalConditions } from '@/components/pages/simulation/simulation2/physicalProfileSummary';
 import type { SimulationInputTemplateDetail } from '@/lib/api/simulations';
 
 afterEach(cleanup);
@@ -55,6 +57,9 @@ describe('installed solver input editor', () => {
     ['NUCL_DT_SIGMA_PH2', 'nucleation'], ['EPSK111_PH2', 'anisotropy'],
     ['BASE_DIFFUSIVITY_FILE', 'diffusion'], ['MSTO_ZKG', 'diffusion'],
     ['FCT_DIAG', 'output-configuration'], ['KIN_RELAX_MAX', 'phase-field-parameters'],
+    ['KIN_SLOWDOWN_PH2_PH3', 'phase-field-parameters'], ['KIN_LENGTH_PH2_PH3', 'phase-field-parameters'],
+    ['KIN_FACET_ONLY_PH1_PH2', 'phase-field-parameters'], ['KIN_FACET_AR_PH1_PH2', 'phase-field-parameters'],
+    ['KIN_FACET_STRENGTH_PH1_PH2', 'phase-field-parameters'],
   ])('places %s in %s', (inputName, category) => {
     expect(resolveParameterCategoryId({ inputName, parameterLabel: null })).toBe(category);
   });
@@ -63,5 +68,41 @@ describe('installed solver input editor', () => {
     expect(getParameterSelectOptions('NUCL_MODEL', null, null, 'ko')?.map(option => option.value)).toEqual(['LEGACY', 'SITE_LIST']);
     expect(getParameterSelectOptions('NUCL_UNDERCOOLING', 'FUTURE_VALUE', null, 'ko')?.map(option => option.value))
       .toEqual(['FUTURE_VALUE', 'NOMINAL', 'LOCAL']);
+  });
+
+  it('keeps kinetic phase pairs distinct and serializes their exact literals', () => {
+    const pairs = ['KIN_SLOWDOWN_PH1_PH2', 'KIN_SLOWDOWN_PH2_PH3'];
+    expect(getParameterFriendlyName({ inputName: pairs[0] })).not.toBe(getParameterFriendlyName({ inputName: pairs[1] }));
+    const source = structuredClone(template);
+    source.requestPayload.parameters = [
+      { inputName: 'NPHAT', actualInputName: 'NPHAT', parameterLabel: null, value: '3' },
+      ...pairs.map(inputName => ({ inputName, actualInputName: inputName, parameterLabel: null, value: '2.50D+0' })),
+      { inputName: 'KIN_LENGTH_PH2_PH3', actualInputName: 'KIN_LENGTH_PH2_PH3', parameterLabel: null, value: '2.0d-7' },
+      { inputName: 'KIN_LENGTH_PH8_PH9', actualInputName: 'KIN_LENGTH_PH8_PH9', parameterLabel: null, value: null },
+    ];
+    source.parameterCount = source.requestPayload.parameters.length;
+    const draft = createManualSimulationParameterDraftFromTemplate(source);
+    const body = buildSimulationInputPreviewBody(draft, { simulationTitle: 'KineticContract' });
+    expect(body?.parameters).toEqual(source.requestPayload.parameters);
+    expect(buildReplaceManualSimulationParametersBody(draft)?.parameters).toEqual(source.requestPayload.parameters);
+    const hidden = getConditionallyHiddenParameterInputNames(draft.parameters, null);
+    expect(hidden.has('KIN_LENGTH_PH8_PH9')).toBe(true);
+    expect(hidden.has('KIN_LENGTH_PH2_PH3')).toBe(false);
+    expect(getParameterToggleState('KIN_FACET_ONLY_PH1_PH2', '1', null)?.uncheckedValue).toBe('0');
+    expect(getParameterToggleState('KIN_FACET_ONLY_PH1_PH2', '2', null)).toBeNull();
+  });
+
+  it.each(['ko', 'en'] as const)('summarizes active solid–solid kinetics without converting values in %s', language => {
+    const result = summarizePhysicalConditions([
+      { inputName: 'NPHAT', resolvedValue: '3' },
+      { inputName: 'PH2', resolvedValue: 'FCC_A1' }, { inputName: 'PH3', resolvedValue: 'DIAMOND_A4' },
+      { inputName: 'KIN_SLOWDOWN_PH2_PH3', resolvedValue: '2.50D+0' },
+      { inputName: 'KIN_LENGTH_PH2_PH3', resolvedValue: '2.0d-7' },
+      { inputName: 'KIN_LENGTH_PH8_PH9', resolvedValue: '99' },
+    ], language);
+    const text = JSON.stringify(result.sections);
+    expect(text).toContain('FCC_A1'); expect(text).toContain('DIAMOND_A4');
+    expect(text).toContain('2.50D+0'); expect(text).toContain('2.0d-7');
+    expect(text).not.toContain('99');
   });
 });

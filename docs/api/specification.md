@@ -1518,3 +1518,12 @@ PC·모바일의 게시글, 게시글 댓글, PPT 페이지 댓글에 사용자 
 - API의 `FeedbackMentionMailGateway`가 기존 `SmtpVerificationMailGateway`를 재사용한다. 기존 `PFM_EMAIL_SMTP_*`, `PFM_EMAIL_FROM_*` 설정 및 TLS/SSL·인증·timeout 오류 변환을 따른다. 기본 SMTP 연결 timeout은 10초다. FE 태그 PUT timeout은 120초이며 실패 후 자동 재시도하지 않는다.
 - `PFM_FEEDBACK_BOARD_URL`은 서버에서 구성하는 이메일의 게시판 주소다. 기본값은 `https://cmsl.kookmin.ac.kr/simulation2/feedback-sheet`. 수신자는 로그인한 뒤 제목으로 글을 확인한다. API 서버 배포·기존 SMTP 설정이 먼저 준비되어야 FE 태그 기능을 운영에서 사용할 수 있다.
 - 실제 수신자에게 테스트 메일을 보내지 않았다. SMTP 대역·서비스·쿼리/스키마 계약과 로컬 브라우저로 검증했다. 실제 MySQL 마이그레이션과 운영 메일 수신은 배포 환경에서 확인해야 한다.
+
+
+## Solver 048242b 입력 편집 (2026-11-16)
+
+현재 Lab 사전의 1,119개 항목을 PC·모바일 공용 ParameterPanel과 기존 저장/preview adapter로 처리한다. 서버의 배열 상한은 2,048개이며 새 identity를 FE에서 만들지 않는다. KIN_SLOWDOWN/LENGTH/FACET_ONLY/FACET_AR/FACET_STRENGTH의 `PHi_PHj` 입력은 계면 동역학 섹션으로 분류하고 각 상 쌍을 구분해 표시한다. 고상–고상 slowdown/length를 모상 쌍으로 제한하지 않는다. Facet-only의 모상·보조 파일 제약과 실제 계산 검증은 Lab/Solver가 담당한다.
+
+입력 이름/순서, Fortran D 지수, null, 사전/template 버전과 저장 release 출처는 그대로 유지한다. `KIN_FACET_ONLY`의 정확한 `1`/`0` 값은 해당 정수 toggle로 편집하며 다른 정수는 text로 보존한다. NPHAT 밖의 상 쌍은 화면에서 숨기되 draft와 저장/preview body에서 삭제하지 않는다. 검증 오류가 연결된 필드는 기존 방식으로 표시한다. 조건 요약은 활성 상 쌍과 원문 값, 길이 단위 m, facet 강도 단위 DXL을 표시하고 동역학 배수를 계산하거나 실행 성공을 주장하지 않는다.
+
+Lab 사전/reader 호환성 변경이 먼저 운영에 반영돼야 새 항목을 실제 catalog에서 선택할 수 있다. [구현·검증 기록](../operations/solver-contract-20261116.md)을 참조한다.
