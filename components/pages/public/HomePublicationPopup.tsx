@@ -2,7 +2,7 @@
 
 import { useId, type JSX } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { CmsImage } from '@/components/cms/CmsImage';
+import { useHomePaperThumbnail } from '@/components/public-site/useHomePaperThumbnail';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
 import { useHomePublicationPopup } from './useHomePublicationPopup';
@@ -17,6 +17,7 @@ export function HomePublicationPopup(): JSX.Element | null {
   const drag = useResearchPopupDrag(isDesktop, popups.length > 0);
   const headingId = useId();
   const paper = popups[activeIndex];
+  const paperImage = useHomePaperThumbnail(paper?.imageUrl ?? '');
   if (!paper) return null;
 
   const content = (
@@ -35,7 +36,12 @@ export function HomePublicationPopup(): JSX.Element | null {
           <div className={styles.thumbnailFrame}>
             <a href={paper.linkUrl} target="_blank" rel="noopener noreferrer" className={styles.thumbnail}
               aria-label={`${paper.title} — ${t('home.publicationPopup.openLink')}`}>
-              <CmsImage src={paper.imageUrl} alt={`${paper.title} ${t('home.publicationPopup.firstPage')}`}
+              {/* Pre-sized static variants bypass runtime optimization and the CMS binary request. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={paperImage.src} srcSet={paperImage.srcSet} onError={paperImage.onError}
+                alt={`${paper.title} ${t('home.publicationPopup.firstPage')}`}
+                sizes="(min-width: 1024px) min(23vw, 37vh), 160px"
+                loading="eager" fetchPriority="high" decoding="async"
                 width={170} height={230} className={styles.thumbnailImage} />
             </a>
           </div>

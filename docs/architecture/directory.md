@@ -1,5 +1,10 @@
 # pfm-FE 디렉토리와 Route
 
+- `public/images/home-papers/`: 홈 팝업·논문 카드용 해시 이름의 WebP 썸네일.
+- `lib/homePaperThumbnails.ts`, `lib/homePaperThumbnails.json`: CMS origin/asset별 검증된 정적 파생 이미지 매핑.
+- `components/public-site/useHomePaperThumbnail.ts`: 반응형 이미지 후보와 원본 복귀 상태.
+- `scripts/generate-home-paper-thumbnails.mjs`: 공개 CMS 원본 조회·리사이즈·manifest 생성 개발 도구.
+
 - `lib/api/parameterEvidence.ts`: 파라미터 근거 DTO/receipt 검증과 인증된 읽기 adapter.
 - `components/simulation/evidence/reviewedReferences.ts`, `useReviewedReferenceSelection.ts`, `ReviewedReferenceControl.tsx`: 명시적 자료 선택과 메시지·세션별 수명.
 - `components/simulation/evidence/useParameterEvidence.ts`, `ParameterEvidencePanel.tsx`, `parameterEvidenceCopy.ts`: PC 패널·모바일 Sheet, 영어/한국어 표현과 인증/세션별 metadata 요청 수명. [동작 계약](parameter-evidence.md).

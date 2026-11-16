@@ -1,5 +1,46 @@
 # Home Latest Research 카드
 
+## 정적 논문 썸네일 (2026-11-16)
+
+홈 진입 팝업과 본문 Research Highlights는 검증된 CMS 이미지에 대해
+`public/images/home-papers/`의 WebP 파생 이미지를 사용한다. CMS asset ID·원본 파일·제목·링크는
+변경하지 않는다. 이미지 내용과 종횡비를 유지하며 자르거나 확대 생성하지 않는다.
+
+- `lib/homePaperThumbnails.json`: 공개 운영/개발 CMS에서 수집한 원본 URL, SHA-256,
+  원본 크기/용량과 생성 파일의 폭·높이·용량 목록. 동일 바이너리는 같은 해시 파일을 공유한다.
+- `lib/homePaperThumbnails.ts`: 전체 API origin과 asset URL이 일치할 때만 파생 이미지를 선택한다.
+  개발과 운영에서 동일 숫자 ID가 다른 이미지를 가리키므로 ID만으로 매핑하지 않는다.
+- `useHomePaperThumbnail`: srcset과 작은 배경 이미지를 제공한다. 이미지 오류 시 srcset을 제거하고
+  해당 CMS 원본으로 돌아간다. 알 수 없는 ID/origin/query는 처음부터 기존 원본을 사용한다.
+- 팝업: 160/320/640px 후보 중 sizes와 화면 픽셀 밀도로 선택한다. 현재 보이는 한 장은
+  loading=eager, fetchPriority=high로 로드한다. 다른 논문을 미리 다운로드하지 않는다.
+- 본문 카드: 320/640/960px 후보(원본보다 큰 폭은 생성하지 않음)를 사용하고 이미지는 lazy 로드한다.
+  기존 흐림 배경은 가장 작은 후보를 공유하여 원본 파일을 별도로 요청하지 않는다.
+
+생성 명령(공개 읽기만 수행하며 CMS를 수정하지 않는다):
+
+```sh
+node scripts/generate-home-paper-thumbnails.mjs https://pfm.cmsl-kookmin.com https://dev-pfm.cmsl-kookmin.com
+```
+
+CMS의 활성 팝업과 홈 research_highlights를 조회하여 현재 이미지들의 파생 파일과 manifest를 갱신한다.
+새 이미지 등록 후 이 명령의 결과를 검토하고 FE와 함께 배포한다. 새 이미지의 자동 썸네일 생성은
+이번 범위에 포함하지 않으며 새 asset ID는 기존 CMS 원본으로 정상 표시된다.
+기존 asset의 바이너리를 같은 ID에서 교체한 경우에도 재생성·재배포해야 한다.
+해시가 포함된 파일명은 내용이 바뀌었을 때 이전 이미지 캐시와 구분한다.
+
+| 운영 이미지 | 원본 | 썸네일 |
+| --- | ---: | ---: |
+| 첫 팝업 (asset 173) | 230,551 B | 320px: 17,036 B / 640px: 39,126 B |
+| 본문 최대 용량 이미지 (asset 175) | 8,312,696 B | 640px: 99,012 B / 960px: 233,042 B |
+
+운영 이미지 7개와 개발 이미지 5개의 매핑, 중복을 제외한 WebP 32개(합계 1,525,348 B)를 생성했다.
+실제 컴포넌트와 운영 CMS 응답 snapshot을 쓰는 로컬 브라우저에서 320×568, 390×844, 1440×900,
+1920×1080 및 DPR 2를 확인했다. 팝업 3개·본문 카드 4개 전환 시 이미지 디코딩 성공,
+정적 이미지 선택, CMS 원본 이미지 요청 0건을 확인했고 모바일/PC 스크린샷을 검토했다.
+관련 단위 테스트 8개, TypeScript, 변경 파일 ESLint가 통과했다.
+이는 전송 파일 용량과 로컬 동작 검증이며 실제 운영 네트워크의 로딩 시간 측정이나 배포 완료를 뜻하지 않는다.
+
 ## 범위와 데이터
 
 Home의 활성 논문 팝업을 하나의 carousel로 표시한다. Desktop(1024px 이상)은

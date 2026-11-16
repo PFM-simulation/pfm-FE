@@ -1,0 +1,158 @@
+{
+  "schema_version": 1,
+  "task_id": "home-paper-thumbnails-20261116",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "676d40c6ed6b97819b3402cc8ad6e57beaba3127",
+  "allowed_paths": [
+    "components/pages/public/HomePublicationPopup.tsx",
+    "components/public-site/*",
+    "lib/homePaperThumbnail*",
+    "scripts/generate-home-paper-thumbnails.mjs",
+    "public/images/home-papers/*",
+    "tests/HomePaperThumbnails.test.tsx",
+    "docs/architecture/*",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Preserve original paper content, aspect ratios, titles and destinations; report measured byte reductions separately from load-time claims.",
+      "evidence": [
+        "docs/architecture/home-research-card.md",
+        "tests/HomePaperThumbnails.test.tsx",
+        "lib/homePaperThumbnails.ts",
+        "scripts/generate-home-paper-thumbnails.mjs"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "User requested public thumbnails and confirmed both desktop and mobile. Remote release will be requested after implementation.",
+      "evidence": [
+        "docs/architecture/home-research-card.md",
+        "tests/HomePaperThumbnails.test.tsx",
+        "lib/homePaperThumbnails.ts",
+        "scripts/generate-home-paper-thumbnails.mjs"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "Known assets use local thumbnails; new assets and thumbnail failures retain the original CMS image.",
+      "evidence": [
+        "docs/architecture/home-research-card.md",
+        "tests/HomePaperThumbnails.test.tsx",
+        "lib/homePaperThumbnails.ts",
+        "scripts/generate-home-paper-thumbnails.mjs"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "Inspect existing CMS records and displayed image sizes to generate responsive derivatives without additional user configuration.",
+      "evidence": [
+        "docs/architecture/home-research-card.md",
+        "tests/HomePaperThumbnails.test.tsx",
+        "lib/homePaperThumbnails.ts",
+        "scripts/generate-home-paper-thumbnails.mjs"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "Reuse confirmed mobile scope and existing CMS origin configuration. Preserve current content ownership.",
+      "evidence": [
+        "docs/architecture/home-research-card.md",
+        "tests/HomePaperThumbnails.test.tsx",
+        "lib/homePaperThumbnails.ts",
+        "scripts/generate-home-paper-thumbnails.mjs"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "Keep current layout and interactions; document regeneration and measured output sizes.",
+      "evidence": [
+        "docs/architecture/home-research-card.md",
+        "tests/HomePaperThumbnails.test.tsx",
+        "lib/homePaperThumbnails.ts",
+        "scripts/generate-home-paper-thumbnails.mjs"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "No implementation controls or generation details are added to the public UI.",
+      "evidence": [
+        "docs/architecture/home-research-card.md",
+        "tests/HomePaperThumbnails.test.tsx",
+        "lib/homePaperThumbnails.ts",
+        "scripts/generate-home-paper-thumbnails.mjs"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "Keep image lookup in a dedicated adapter, image failure state in a hook, and offline image generation in a script.",
+      "evidence": [
+        "docs/architecture/home-research-card.md",
+        "tests/HomePaperThumbnails.test.tsx",
+        "lib/homePaperThumbnails.ts",
+        "scripts/generate-home-paper-thumbnails.mjs"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/public/HomePublicationPopup.tsx": "344b3add6ac3cdc07707377f9224915e848e598b8e2584408516bf86a5fbc4f1",
+    "components/public-site/ResearchHighlightsSlider.tsx": "c0d7b45cbd7061b73fca99441d911ad620022cac21a9f67fffc8ea365b2c7c7a",
+    "components/public-site/useHomePaperThumbnail.ts": "fe8bfa34dc8555aac422848936a88a731c86d7c5c88474775afaee14a96195f2",
+    "docs/architecture/cms-page-media.md": "59cfdd0472d26a4a29a7a408b7ad907b69b0bb6ece8cd1c33de5e0901ab624f0",
+    "docs/architecture/component.md": "e725a9fd697a07aef40ca97cb569b7b525a5bdcad8a948084871536751d5cab5",
+    "docs/architecture/directory.md": "90dff427d1f4690df9909dbdcaf4a991131b7732e0a2f89433e9a7a4103f33fe",
+    "docs/architecture/flow.md": "5b27ac38f32b783ab585cad437b7525e704070d09e66b045709675a94bd51ced",
+    "docs/architecture/home-research-card.md": "e5cfe172d805b817b4b70c59eaa5129cd6fa572ee4b8b8f82ed511802efffede",
+    "lib/homePaperThumbnails.json": "7a7c3a9eb9fbe602e2dc08e1c54236015e5d52dcc504429b8809e2c127d4b279",
+    "lib/homePaperThumbnails.ts": "1b273bd5117392c11e9791977a5f9ff716b01d3bf30de7a00a5909010c25fd3f",
+    "public/images/home-papers/1048cdf6fc2c9d6b-160.webp": "2be20f05ce434fa917289ce455997f8d9835925851dd57f6cbbe6e7ab1486227",
+    "public/images/home-papers/1048cdf6fc2c9d6b-320.webp": "25496fe45b196c19ec48348048653e3d53137a3f1202b22a53e280bb04cbeb95",
+    "public/images/home-papers/1048cdf6fc2c9d6b-640.webp": "5b4f10abf7a77fa83f97456e627073c09f294d62d8c6a0c8e2b51229a96ad349",
+    "public/images/home-papers/3271d39180960437-320.webp": "2a69f1ca243c0c9add7135bb5d6cb8b1e19a48f155e261b88e19e0cb9e221c60",
+    "public/images/home-papers/3271d39180960437-640.webp": "28b3ce316f4557dbb542ee603379cba412c09c53f17190b23f4f433f417cdc28",
+    "public/images/home-papers/3271d39180960437-960.webp": "52d65fc464c41c78392b65411aff9043add445be9531d756800e8bd4d6ef7a7a",
+    "public/images/home-papers/3d03f2957fd3a985-320.webp": "b8d1c2f9199f142290a94498b6869b7f0cff77299bda43b4409a18b72ded1a15",
+    "public/images/home-papers/3d03f2957fd3a985-640.webp": "3625689990d1e9dc31b5af1f36ad0427622071729fe4d6dab68b0f5363d5bc52",
+    "public/images/home-papers/3d03f2957fd3a985-960.webp": "88af317c6385052abdb79c9a7a2d77e1ff133dd9771534e8ecf0769eb6f1f285",
+    "public/images/home-papers/4d407939ec43aea5-320.webp": "325708e1057a6c0dda1ffee36e0180648f5f484f5f9507ab711692375d368b05",
+    "public/images/home-papers/4d407939ec43aea5-640.webp": "df072893cec306bc2f5b73475237eb02406b47b38786b1872f6b1e555f52aff9",
+    "public/images/home-papers/4d407939ec43aea5-960.webp": "a3e4d7c5ed3944cb65b0e61624c8b56e03b26dd8055b6ea9836d3d9fb5722116",
+    "public/images/home-papers/710b9dfcbb17eceb-320.webp": "e81c25e51212d2b2aca0048831730649e3acede7034bd14bb25e6fe979906420",
+    "public/images/home-papers/710b9dfcbb17eceb-576.webp": "02feeaebadef600f3f695c38b93770aeb2c34f9e84db3e1235d5b79a193625ca",
+    "public/images/home-papers/9a00d8f0b0306828-160.webp": "af01ce014d18521e0f159418681c4fd0a716b57a3a312afd69f4d7e1ab9d7c6c",
+    "public/images/home-papers/9a00d8f0b0306828-320.webp": "a44e86d2f35ea75812103affc826cab6c308f6846c44f5e14d9620d5cb9479fa",
+    "public/images/home-papers/9a00d8f0b0306828-640.webp": "832ab9bbfcf91f0f2f80e0d5091f55fbf0d8dc4450b5f003e4518e7c5798e4a0",
+    "public/images/home-papers/e641789646c61395-320.webp": "a2ad7fc9d9aba9623b3163ee6138623678145e61a16e0180f30ad0331b9d1c5c",
+    "public/images/home-papers/e641789646c61395-640.webp": "d2f28b6c8c432c78d25711f59ab9565efc647cb5740a0b382198b046efb698c1",
+    "public/images/home-papers/e641789646c61395-960.webp": "32f97dd47ebe5143481956fcb44cc14e66bc41cbfba1be7843f09c1de505b6a0",
+    "public/images/home-papers/f510a0097a1003ff-320.webp": "8dfc8907def39f55227ec224de978f0140867599fde9cb78120eb454f71dac99",
+    "public/images/home-papers/f510a0097a1003ff-640.webp": "6c2450ed2e71c09d8a08ce6d73a8ece5a240471769e1655b38cf729f3876a852",
+    "public/images/home-papers/f510a0097a1003ff-960.webp": "aa085fd8b28c12f22ccd54920e02c800aeaa6b10ea83440b95f0e1fba9d6a687",
+    "public/images/home-papers/f71e1b163ee16107-160.webp": "cc888b06d14b0ab7498a16c21a328754578fa4ce0b4b80744e2102201282e5ac",
+    "public/images/home-papers/f71e1b163ee16107-320.webp": "3a935b3f9239ca6849e4935b2c0ad677b51d490574e9841236e1cbef59e096d9",
+    "public/images/home-papers/f71e1b163ee16107-640.webp": "164807d5b714b01bf5f68c6f061350efacf7444696453b01276c61d23f95e580",
+    "public/images/home-papers/f85ef0cc2979e38d-320.webp": "1079ebdcf8fa67a1ef0be59db0b3fdc1c5152c694e395721f14324b3509a893b",
+    "public/images/home-papers/f85ef0cc2979e38d-640.webp": "81bb4afd36f91da85a3ae461d26fa3c38c6bca6e1c61310355d6a391d371c5aa",
+    "public/images/home-papers/f85ef0cc2979e38d-960.webp": "ebca5fe56b76f884a86050e8710b0cb03c06ee0bee59074ca719de9f0a0860e2",
+    "public/images/home-papers/f8a2171247a67248-160.webp": "2d2ee713932e725d5b0ccca059b72fe0fc16ba7f9042ed781422d272add82527",
+    "public/images/home-papers/f8a2171247a67248-320.webp": "cbac32ef3f20cc787d4e327594ab0514262fed3fe7d55bd4584a2a6cd146eb6a",
+    "public/images/home-papers/f8a2171247a67248-640.webp": "27ed1e437803a91874521f02a9562f576f6abbe1533b3079471de41cb6db81e9",
+    "scripts/generate-home-paper-thumbnails.mjs": "eb6a597b6e24e4301bacbbb6ec2eb9cbbe0d90a8b3534c98c48df04a73b978c4",
+    "tests/HomePaperThumbnails.test.tsx": "14a770f5bd3dcfe05315e41e892c99ece141b0835471fc737b55a77c6cadc012",
+    "ver.txt": "a466ef209f5c3aee5ff0c702e2e9d5cced4783d2a655e8ab66330f21a5557b3f"
+  },
+  "reviewed_at": "2026-11-16T01:46:35+00:00"
+}

@@ -2,6 +2,11 @@
 
 ## Contract
 
+Home paper thumbnails are a read-time derivative exception, described in
+`home-research-card.md`. CMS records still store asset IDs. The public UI may
+serve verified, origin-specific derivatives from `public/images/home-papers/`;
+these paths are never saved into CMS page JSON or used by the asset editor.
+
 Page JSON must refer to CMS-managed images and videos with a positive CMS asset
 ID. It must not retain a static `/images/**` or `/videos/**` path, or a legacy
 Supabase Storage URL, after an editor saves the document.
