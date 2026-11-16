@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "task_id": "solver-main-promotion-20261116",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "00b23bd0d26f3207851fef817b44a03ddb188239",
+  "allowed_paths": [
+    "docs/development/reviews/solver-contract-main-promotion-20261116/*"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "사용자가 승인한 dev → main 승격이다. dev PR #524의 Vercel 성공과 병합을 확인했다. 앱·테스트·버전은 merged dev와 동일하며 대상 main의 과거 검토표는 수정하지 않고 dev 기록을 원문 보관한다.",
+      "evidence": [
+        "docs/development/reviews/solver-contract-main-promotion-20261116/README.md",
+        "docs/operations/solver-contract-20261116.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자가 승인한 dev → main 승격이다. dev PR #524의 Vercel 성공과 병합을 확인했다. 앱·테스트·버전은 merged dev와 동일하며 대상 main의 과거 검토표는 수정하지 않고 dev 기록을 원문 보관한다.",
+      "evidence": [
+        "docs/development/reviews/solver-contract-main-promotion-20261116/README.md",
+        "docs/operations/solver-contract-20261116.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "사용자가 승인한 dev → main 승격이다. dev PR #524의 Vercel 성공과 병합을 확인했다. 앱·테스트·버전은 merged dev와 동일하며 대상 main의 과거 검토표는 수정하지 않고 dev 기록을 원문 보관한다.",
+      "evidence": [
+        "docs/development/reviews/solver-contract-main-promotion-20261116/README.md",
+        "docs/operations/solver-contract-20261116.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "사용자가 승인한 dev → main 승격이다. dev PR #524의 Vercel 성공과 병합을 확인했다. 앱·테스트·버전은 merged dev와 동일하며 대상 main의 과거 검토표는 수정하지 않고 dev 기록을 원문 보관한다.",
+      "evidence": [
+        "docs/development/reviews/solver-contract-main-promotion-20261116/README.md",
+        "docs/operations/solver-contract-20261116.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "사용자가 승인한 dev → main 승격이다. dev PR #524의 Vercel 성공과 병합을 확인했다. 앱·테스트·버전은 merged dev와 동일하며 대상 main의 과거 검토표는 수정하지 않고 dev 기록을 원문 보관한다.",
+      "evidence": [
+        "docs/development/reviews/solver-contract-main-promotion-20261116/README.md",
+        "docs/operations/solver-contract-20261116.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "사용자가 승인한 dev → main 승격이다. dev PR #524의 Vercel 성공과 병합을 확인했다. 앱·테스트·버전은 merged dev와 동일하며 대상 main의 과거 검토표는 수정하지 않고 dev 기록을 원문 보관한다.",
+      "evidence": [
+        "docs/development/reviews/solver-contract-main-promotion-20261116/README.md",
+        "docs/operations/solver-contract-20261116.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "사용자가 승인한 dev → main 승격이다. dev PR #524의 Vercel 성공과 병합을 확인했다. 앱·테스트·버전은 merged dev와 동일하며 대상 main의 과거 검토표는 수정하지 않고 dev 기록을 원문 보관한다.",
+      "evidence": [
+        "docs/development/reviews/solver-contract-main-promotion-20261116/README.md",
+        "docs/operations/solver-contract-20261116.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "사용자가 승인한 dev → main 승격이다. dev PR #524의 Vercel 성공과 병합을 확인했다. 앱·테스트·버전은 merged dev와 동일하며 대상 main의 과거 검토표는 수정하지 않고 dev 기록을 원문 보관한다.",
+      "evidence": [
+        "docs/development/reviews/solver-contract-main-promotion-20261116/README.md",
+        "docs/operations/solver-contract-20261116.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "docs/development/reviews/solver-contract-main-promotion-20261116/README.md": "1d708c2f4d5380612a6ebfe6bec7ec4e06629586b882c74766660a181f7ab3a8",
+    "docs/development/reviews/solver-contract-main-promotion-20261116/manifest.json": "35d1838005d744ebc87283eac9ae0d99a860ddbbd92fcefa0bf8e421c37e8dca",
+    "docs/development/reviews/solver-contract-main-promotion-20261116/research-flow-cumulative-dev-20261116.json": "491d4891601bcefa05af07f4abd3c0d319cde18a353278ddfc3d450086c5b745",
+    "docs/development/reviews/solver-contract-main-promotion-20261116/ui-preview-dev-release-20261116.json": "a05af70e413e1ae90d9a93fe7f3715dc172283425a9a28399131c986d2249540"
+  },
+  "reviewed_at": "2026-11-16T08:42:27+00:00"
+}
