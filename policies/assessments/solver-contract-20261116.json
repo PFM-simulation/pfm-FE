@@ -6,7 +6,7 @@
     "version": "1.0.0",
     "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
   },
-  "base_commit": "00b23bd0d26f3207851fef817b44a03ddb188239",
+  "base_commit": "8cead7b08e2bd52eae1a29956003162211d2eecf",
   "allowed_paths": [
     "components/pages/simulation/simulation2/*",
     "tests/*",
@@ -94,6 +94,14 @@
     "components/pages/simulation/simulation2/physicalProfileSummary.ts": "18b598d569c087b96a5d611167bb38af7b56de5121502c4ee2f97d6e9fa33264",
     "docs/api/endpoints.md": "92c2423a0cdfc90c1008a8c67fa49afafda71f73b3dc4a04f602555184719714",
     "docs/api/specification.md": "f43e69414c50918f3ed0ef87d928c0cee778fb8c9be6ff2436a899e7475d6b29",
+    "docs/development/reviews/main-promotion-20261116/README.md": "afe612a391bf50c049253bf5370a1c5c9644bb9d9e338dc6e7fc83076651b7bc",
+    "docs/development/reviews/main-promotion-20261116/SHA256SUMS": "66121e3917d6e5e2ae9b17948a9e7faea4a01bdb28692c95c3095b04246878ba",
+    "docs/development/reviews/main-promotion-20261116/research-flow-cumulative-dev-20261116.json": "491d4891601bcefa05af07f4abd3c0d319cde18a353278ddfc3d450086c5b745",
+    "docs/development/reviews/main-promotion-20261116/ui-preview-dev-release-20261116.json": "a05af70e413e1ae90d9a93fe7f3715dc172283425a9a28399131c986d2249540",
+    "docs/development/reviews/solver-contract-dev-integration-20261116/README.md": "8e2a67c7118561bd821474ea5a013425c75f4acd95bb87ae520db66c8fd7bdb5",
+    "docs/development/reviews/solver-contract-dev-integration-20261116/manifest.json": "58a5e9bac20a5c2b6a76cb0fab9ffa68e5003d55e9f46b4bcf724c1162b12e29",
+    "docs/development/reviews/solver-contract-dev-integration-20261116/ui-research-main-promotion-20261116.json": "7e5fbdcd86909d9b51a7fa4c7e05d92ed587974170303cc5c6844ea0eb20d3f9",
+    "docs/development/ui-preview-dev-main-20261116.md": "06027efcb6cf78b1570e1513bec0842d1fa8bd4028cca68ca53f0937c74bd9a6",
     "docs/operations/artifacts/solver-contract-20261116/1440-kinetics.png": "1cf174c2b36f13bc28db04ae983e3a3f57b69b5bfc7071893e18e721a30a7d1f",
     "docs/operations/artifacts/solver-contract-20261116/375-kinetics.png": "446a39204a0134439ddd5a5ace70812d04cd94adf0075deb9881e3616ab51f6e",
     "docs/operations/artifacts/solver-contract-20261116/lab-api-verification.json": "09ea8e6486ca298f8eaa6bf836c5679263a792bd3e889e8148d68f4abdc16cd0",
@@ -104,5 +112,5 @@
     "tests/fixtures/CurrentSolverParameterSurface.tsx": "5d8eedf46031399ac41f4987522523da060eb40e986582535581c17579e1df46",
     "ver.txt": "ceb9b2c03afb769df3b1e518520c4e1798e9a3313a1c5ffffcb054fef5d6d6fb"
   },
-  "reviewed_at": "2026-11-16T08:32:46+00:00"
+  "reviewed_at": "2026-11-16T08:36:32+00:00"
 }
