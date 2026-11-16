@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "task_id": "solver-contract-20261116",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "00b23bd0d26f3207851fef817b44a03ddb188239",
+  "allowed_paths": [
+    "components/pages/simulation/simulation2/*",
+    "tests/*",
+    "docs/*",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Solver 048242b 원문 계약과 소비자 DTO를 대조한다. exact identity, Fortran literal/null 및 저장 release pin을 보존한다. 계산·빌드·운영 배포 성공으로 표현하지 않는다.",
+      "evidence": [
+        "docs/operations/solver-contract-20261116.md",
+        "docs/api/specification.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자가 두 저장소 최신 main, 수정 브랜치, dev/main 순차 병합을 명시 승인했다. FE는 PC·모바일 모두 적용한다고 답했다. 기존 미커밋 변경은 격리 작업으로 보존한다.",
+      "evidence": [
+        "docs/operations/solver-contract-20261116.md",
+        "docs/api/specification.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "입력 계약 위반은 구조화 오류로 반환하며 실제 upstream 실패를 성공으로 바꾸지 않는다.",
+      "evidence": [
+        "docs/operations/solver-contract-20261116.md",
+        "docs/api/specification.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "현재 사전/템플릿과 기존 공용 편집기·adapter를 재사용하며 사용자 값을 자동 교정하지 않는다.",
+      "evidence": [
+        "docs/operations/solver-contract-20261116.md",
+        "docs/api/specification.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "명시된 브랜치 발행·순차 병합 승인을 재사용하며 추가 승인이나 사용자 기능 검증이 있었다고 추정하지 않는다.",
+      "evidence": [
+        "docs/operations/solver-contract-20261116.md",
+        "docs/api/specification.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "일관된 입력 분류와 설명을 제공하고 식별자·단위·값을 보존한다.",
+      "evidence": [
+        "docs/operations/solver-contract-20261116.md",
+        "docs/api/specification.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Solver 입력 계약에만 변경을 한정하며 별도 WebGUI HPC/압축 기능을 Lab API 지원으로 오해하지 않는다.",
+      "evidence": [
+        "docs/operations/solver-contract-20261116.md",
+        "docs/api/specification.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "FE는 표시/직렬화, API는 입력·권한·출처 검증을 담당한다. Solver 과학 계산 또는 Lab 실행 정책을 소비자에서 재구현하지 않는다.",
+      "evidence": [
+        "docs/operations/solver-contract-20261116.md",
+        "docs/api/specification.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/simulation2/parameterCategories.ts": "6efe792256d49eacbd36eb98de5bcc441b8b878c656b6ebcb8e5a376df8b1567",
+    "components/pages/simulation/simulation2/parameterFormLayout.ts": "ca0e183fa05e38315c62265b22860b526c88a78e701b857d83e22ff6472ac162",
+    "components/pages/simulation/simulation2/parameterVisibility.ts": "a790fd8cb5bf1957bd2cb18729015d8351fe684ccd94c817af421d9a32113eae",
+    "components/pages/simulation/simulation2/physicalProfileSummary.ts": "18b598d569c087b96a5d611167bb38af7b56de5121502c4ee2f97d6e9fa33264",
+    "docs/api/endpoints.md": "92c2423a0cdfc90c1008a8c67fa49afafda71f73b3dc4a04f602555184719714",
+    "docs/api/specification.md": "f43e69414c50918f3ed0ef87d928c0cee778fb8c9be6ff2436a899e7475d6b29",
+    "docs/operations/artifacts/solver-contract-20261116/1440-kinetics.png": "1cf174c2b36f13bc28db04ae983e3a3f57b69b5bfc7071893e18e721a30a7d1f",
+    "docs/operations/artifacts/solver-contract-20261116/375-kinetics.png": "446a39204a0134439ddd5a5ace70812d04cd94adf0075deb9881e3616ab51f6e",
+    "docs/operations/artifacts/solver-contract-20261116/lab-api-verification.json": "09ea8e6486ca298f8eaa6bf836c5679263a792bd3e889e8148d68f4abdc16cd0",
+    "docs/operations/artifacts/solver-contract-20261116/results.json": "a93fdb0d6ee2aefa3baa4effd03264aee83594b0506690d9780b8d20356fb909",
+    "docs/operations/solver-contract-20261116.md": "adadbe622f5ca826ff0b36d8f05d6b015b7ef5e3d67ed433726370e2453ee374",
+    "tests/CurrentSolverParameters.test.tsx": "0a70fb9016bd262373f933f7540351d5cf4c9a511041585a206cdb3953cf8d32",
+    "tests/browser/current-solver-parameters.cjs": "498e1aa9e44755bf4dc1e06904ccc234852c03c966b19f529ee626d048376939",
+    "tests/fixtures/CurrentSolverParameterSurface.tsx": "5d8eedf46031399ac41f4987522523da060eb40e986582535581c17579e1df46",
+    "ver.txt": "ceb9b2c03afb769df3b1e518520c4e1798e9a3313a1c5ffffcb054fef5d6d6fb"
+  },
+  "reviewed_at": "2026-11-16T08:32:46+00:00"
+}

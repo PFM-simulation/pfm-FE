@@ -81,6 +81,7 @@ const PARAMETER_FORM_SECTION_DICTIONARY: Readonly<Record<
     { id: 'grain-boundary-mobility', label: { en: 'Grain-boundary mobility', ko: '결정립계 이동도' }, inputNamePattern: /^GBMOB$/ },
     { id: 'phase-pair-energy', label: { en: 'Phase-pair energy', ko: '상 쌍 계면 에너지' }, inputNamePattern: /^SIGMA_PH\d+_PH\d+$/ },
     { id: 'phase-pair-mobility', label: { en: 'Phase-pair mobility', ko: '상 쌍 이동도' }, inputNamePattern: /^MOBILITY_PH\d+_PH\d+$/ },
+    { id: 'phase-pair-kinetics', label: { en: 'Phase-pair interface kinetics', ko: '상 쌍 계면 동역학' }, inputNamePattern: /^KIN_(?:(?:SLOWDOWN|LENGTH|FACET_ONLY|FACET_AR|FACET_STRENGTH)_PH\d+_PH\d+|RELAX_MAX)$/ },
   ],
   anisotropy: [
     { id: 'orientation-notation', label: { en: 'Orientation notation', ko: '방향 표기법' }, inputNamePattern: /^ROT_NOTATION$/ },
