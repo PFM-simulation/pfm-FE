@@ -10,7 +10,7 @@ function Surface({ template }: { template: SimulationInputTemplateDetail }) {
   const [draft, setDraft] = useState(() => createManualSimulationParameterDraftFromTemplate(template));
   const [section, setSection] = useState('nucleation');
   return <main style={{ width: '100%', minWidth: 0, padding: 8, boxSizing: 'border-box' }}>
-    <nav>{['nucleation', 'anisotropy', 'diffusion'].map(id => <button key={id} onClick={() => setSection(id)}>{id}</button>)}</nav>
+    <nav>{['nucleation', 'anisotropy', 'diffusion', 'phase-field-parameters'].map(id => <button key={id} onClick={() => setSection(id)}>{id}</button>)}</nav>
     <ParameterPanel editableParams={draft} activeParameterSectionId={section} parameterSectionIdPrefix="current-solver"
       inputTemplates={[]} hasUnsavedChanges compositionValidationError={null} validationErrorDetails={null}
       isLoading={false} warnings={[]} onInputTemplateChange={noop} onCreateBlankParameters={noop}

@@ -95,7 +95,8 @@ export function getParameterToggleState(
   }
 
   if (
-    NUMERIC_TOGGLE_INPUT_NAMES.has(inputName.toUpperCase())
+    (NUMERIC_TOGGLE_INPUT_NAMES.has(inputName.toUpperCase())
+      || /^KIN_FACET_ONLY_PH[1-9]\d*_PH[1-9]\d*$/.test(inputName.toUpperCase()))
     && (normalizedValue === '1' || normalizedValue === '0')
   ) {
     return {
@@ -121,6 +122,18 @@ export function getConditionallyHiddenParameterInputNames(
     parameters.map(parameter => [parameter.inputName.toUpperCase(), parameter]),
   );
   const hiddenInputNames = new Set<string>();
+  const phaseCount = getActiveParameterPhaseCount(parameters, parameterDefaults);
+
+  // Pair slots beyond NPHAT remain in the draft and outbound payload, just as
+  // other inactive phase slots do. Do not offer them as active conditions.
+  if (phaseCount > 0) {
+    parameters.forEach(({ inputName }) => {
+      const pair = inputName.toUpperCase().match(/^(?:SIGMA|MOBILITY|KIN_(?:SLOWDOWN|LENGTH|FACET_ONLY|FACET_AR|FACET_STRENGTH))_PH([1-9]\d*)_PH([1-9]\d*)$/);
+      if (pair && (Number(pair[1]) > phaseCount || Number(pair[2]) > phaseCount)) {
+        hiddenInputNames.add(inputName.toUpperCase());
+      }
+    });
+  }
 
   CONDITIONAL_PARAMETER_GROUPS.forEach(({ controllerInputName, dependentInputNames }) => {
     const controller = parameterByInputName.get(controllerInputName);

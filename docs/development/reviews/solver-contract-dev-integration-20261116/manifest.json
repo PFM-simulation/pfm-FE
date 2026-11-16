@@ -1,0 +1,20 @@
+[
+  {
+    "path": "policies/assessments/research-flow-cumulative-dev-20261116.json",
+    "source": "origin/dev",
+    "sha256": "491d4891601bcefa05af07f4abd3c0d319cde18a353278ddfc3d450086c5b745",
+    "action": "restore exact dev receipt"
+  },
+  {
+    "path": "policies/assessments/ui-preview-dev-release-20261116.json",
+    "source": "origin/dev",
+    "sha256": "a05af70e413e1ae90d9a93fe7f3715dc172283425a9a28399131c986d2249540",
+    "action": "restore exact dev receipt"
+  },
+  {
+    "path": "policies/assessments/ui-research-main-promotion-20261116.json",
+    "source": "origin/main",
+    "sha256": "7e5fbdcd86909d9b51a7fa4c7e05d92ed587974170303cc5c6844ea0eb20d3f9",
+    "action": "byte-preserved archive for dev integration"
+  }
+]
