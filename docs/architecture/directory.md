@@ -12,6 +12,8 @@
 - `components/public-site/useHomePaperThumbnail.ts`: 반응형 이미지 후보와 원본 복귀 상태.
 - `scripts/generate-home-paper-thumbnails.mjs`: 공개 CMS 원본 조회·리사이즈·manifest 생성 개발 도구.
 
+`lib/api/researchInputs.ts`, `researchEvidence.ts`는 분석 자료/검토 DTO와 인증 HTTP 경계다. `components/simulation/evidence/useResearchInputs.ts`, `useResearchEvidence.ts`는 세션·계정별 요청 수명을 소유하며 `ResearchInputReview.tsx`, `ResearchEvidenceEntry.tsx`, `researchInputCopy.ts`가 PC·모바일 표시를 담당한다. `tests/ResearchInputs*.test.tsx`와 `tests/browser/research-inputs.cjs`는 전송·정체성·취소·양 화면 사용을 검증한다.
+
 - `lib/api/parameterEvidence.ts`: 파라미터 근거 DTO/receipt 검증과 인증된 읽기 adapter.
 - `components/simulation/evidence/reviewedReferences.ts`, `useReviewedReferenceSelection.ts`, `ReviewedReferenceControl.tsx`: 명시적 자료 선택과 메시지·세션별 수명.
 - `components/simulation/evidence/useParameterEvidence.ts`, `ParameterEvidencePanel.tsx`, `parameterEvidenceCopy.ts`: PC 패널·모바일 Sheet, 영어/한국어 표현과 인증/세션별 metadata 요청 수명. [동작 계약](parameter-evidence.md).
@@ -517,6 +519,15 @@ components/simulation/comparison의 dialog·선택 card·보고서·세 hook과 
 - `components/simulation/evidence/ResearchMetricsDetails.tsx`, `researchMetricPresentation.ts`: 비교/채팅이 공유하는 격자 상분율·관측·분모·출처와 사유 표시.
 - `components/simulation/comparison/ResearchComparisonMetrics.tsx`, `FieldDistributionDetails.tsx`, `comparisonSeed.ts`: 서버 연구 지표 비교/원본 분포와 완료된 render에 연결하는 초기 선택.
 
+
+## Source draft review and application (Stage B)
+
+Research draft additions: `lib/api/researchDrafts.ts`, `lib/api/researchDraftReview.ts`, `components/simulation/evidence/ResearchDraft*`, `useResearchDraftApplication.ts`, and `tests/browser/research-draft.cjs`. See [research drafts](research-drafts.md).
+
+
+## Stage C literature comparison
+
+See [literature comparison](literature-comparison.md) for original-preserving image alignment, per-result CAS restoration, protected image lifecycle and quantitative-basis separation.
 
 ### Feedback mentions
 

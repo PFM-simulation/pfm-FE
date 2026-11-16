@@ -1446,6 +1446,19 @@ FE는 optional 형식과 source identity를 검증하고, 잘못된 연구 지�
 
 현재 입력 preview의 `422 SIMULATION_INPUT_VALIDATION_ERROR`와 `details.reason=parameter_identity_mismatch`는 기존 오류 표시로 전달한다. 버전이나 실제 입력 이름을 프론트에서 임의로 바꾸어 재시도하지 않는다. Lab 자체 사전/reader 불일치는 별도 운영 수정이 필요하다. [구현·검증 기록](../operations/solver-input-contract-20261104.md)을 참고한다.
 
+## Imported research inputs and source review
+
+Stage A adds owner-scoped research-input import/list/detail and message-bound research-evidence reads. The exact fields, limits, state meanings, request/response shapes and error codes are specified in [Research input API contract](research-inputs.md). Existing `POST /api/v1/chat-sessions/{sessionId}/messages` additionally accepts optional `researchSelection`; ordinary requests remain `{content}`. Imported selection, reviewed-reference selection and result context are mutually exclusive.
+
+
+## Source draft review and application (Stage B)
+
+Optional `researchDraftReview` chat requests and review receipts are exclusive with other selected contexts. Exact original draft application posts two hashes, then separate execution preparation and Job submission retain their existing contracts. See [research draft contract](research-drafts.md).
+
+
+## Stage C literature comparison
+
+Authenticated original-image upload/content and per-result comparison state: [contract](literature-comparison.md). Quantitative evidence adds explicitly distinct dominant-phase occupancy without changing legacy required fields.
 
 # 피드백 유저 태그와 이메일 알림
 

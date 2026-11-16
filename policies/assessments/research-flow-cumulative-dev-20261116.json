@@ -1,0 +1,185 @@
+{
+  "schema_version": 1,
+  "task_id": "research-flow-cumulative-dev-20261116",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "998a33205e2283362972b99bf3075bbdd8953ffd",
+  "allowed_paths": [
+    "components/pages/simulation/Simulation2Page.tsx",
+    "components/pages/simulation/simulation2/*",
+    "components/simulation/comparison/*",
+    "components/simulation/evidence/*",
+    "components/simulation/viewer/VtkResultViewer.tsx",
+    "lib/api/*",
+    "tests/*",
+    "docs/*",
+    "policies/assessments/*",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Imported claims, frozen drafts, weighted means, occupancy and display masks retain their existing identities and labels. Integration combines documents without changing scientific values.",
+      "evidence": [
+        "lib/api/researchMetrics.ts",
+        "tests/ResearchMetricOccupancy.test.tsx",
+        "docs/development/research-flow-cumulative-dev-20261116.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "Explicit import/apply/preparation/run boundaries are preserved. Integration browser checks are read-only and feedback notification tests use fixtures.",
+      "evidence": [
+        "components/simulation/evidence/useResearchDraftApplication.ts",
+        "tests/ResearchDraftApplication.test.tsx",
+        "tests/browser/feedback-board.cjs"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "Existing stale, access, conflict and recovery behavior remains unchanged and tested. No automatic writes or retries are introduced.",
+      "evidence": [
+        "tests/LiteratureComparisonState.test.tsx",
+        "tests/ResearchInputs.test.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "Existing source selection, exact runtime pins and authoritative API receipts are reused; no user prompt workaround or new decision is added.",
+      "evidence": [
+        "components/pages/simulation/Simulation2Page.tsx",
+        "lib/api/researchDrafts.ts"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "Standing PC/mobile and staged development approvals are retained. The published branches are preserved and the new cumulative PR targets dev.",
+      "evidence": [
+        "docs/development/research-flow-cumulative-dev-20261116.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "Both independent feature documentation sections remain readable. Existing UI Markdown and responsive table behavior is unchanged.",
+      "evidence": [
+        "docs/api/endpoints.md",
+        "docs/architecture/flow.md",
+        "tests/MarkdownMessage.test.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Scientific limitations stay beside source evidence and optional details remain expandable. No technical fields are added to ordinary workflows.",
+      "evidence": [
+        "components/simulation/evidence/ResearchMetricsDetails.tsx",
+        "components/simulation/comparison/LiteratureComparisonDialog.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "All source code merged without conflict. Existing API adapters, feature hooks and UI boundaries are preserved; feedback notification responsibility stays server-side.",
+      "evidence": [
+        "docs/architecture/component.md",
+        "lib/api/researchInputs.ts",
+        "lib/api/feedbackMentions.ts"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/Simulation2Page.tsx": "40b2bbf5b771ea2138199cde701b2ac480681fded4c58ad95d4e35870d1d465f",
+    "components/pages/simulation/simulation2/ChatPanel.tsx": "8a769e9445854fe9f06120301f526c58a81a120839a5b6a0e7919056a541c781",
+    "components/pages/simulation/simulation2/chatMessageState.ts": "898bbaee291836162dd04f46f1cc64c107f09538664419835f5a0bcf04c85f6d",
+    "components/pages/simulation/simulation2/workflowTypes.ts": "f9e47cdc340fe5b96f3712c96fbe6f00ae7358ce6040dc94ae2c82a732ca84e4",
+    "components/simulation/comparison/LiteratureComparisonDialog.tsx": "9156bc74d6551724861d5c98abfc25f2beec7a2226f987004462d730999b83c9",
+    "components/simulation/comparison/LiteratureImageUpload.tsx": "4bdfdef5c2562d278707c91bcdad46d977054d880c6ac2691396ef3e97aa2eb8",
+    "components/simulation/comparison/LiteratureImageView.tsx": "0ff534c073f358e5c3b54e5a8e2219d5f9d21fae9108dc9e7f208588f578773b",
+    "components/simulation/comparison/ResearchComparisonMetrics.tsx": "66a7a3939424cfe370df4b8f44bf04031591c5e4974d5939a17e222297d71714",
+    "components/simulation/comparison/comparisonFrameCapture.ts": "d32e779ad687942ae760e686c630918cdbe9388f674cdae1862cb10be20fbe3a",
+    "components/simulation/comparison/comparisonImageCapture.ts": "022d5a94f69d25442dfb46e1d932506418e99bca43d3a47249a28efd2a97c08e",
+    "components/simulation/comparison/literatureImageTransform.ts": "0b041db20e5fc4719a2e4a627a5c947fdb2c76d5e6207ac7b4aa16c0a1954aef",
+    "components/simulation/comparison/useLiteratureComparison.ts": "4bcfe3acdeb3247c9b66b69ca0f133e6b5b0e040dd63aa3564eccf7bf0170565",
+    "components/simulation/evidence/AnalysisEvidenceDetails.tsx": "d2bf15e3a0ed2f714f0aace363ad34b848ad79afbd17ed890d49e160a0cd38e7",
+    "components/simulation/evidence/ResearchDraftActions.tsx": "8d120928c8bd99ec08802f6ff14eaba24c07b62cd3d88c272396f220437db897",
+    "components/simulation/evidence/ResearchDraftReviewControls.tsx": "10c1a455cc66fdda12e84ed422bf7bc3c5e422186cf10e60fcfe7b69b4e79d15",
+    "components/simulation/evidence/ResearchDraftReviewEntry.tsx": "79ca9dff0a4f5469d139fd006b5446ac7b4eaf64e13fe779715ab498be9699e0",
+    "components/simulation/evidence/ResearchEvidenceEntry.tsx": "e4e6b7357c8539f59d72f54ecfb7a052f966a1c31bcd94574ae8cad32c6f5383",
+    "components/simulation/evidence/ResearchInputReview.tsx": "6d4dbe44d9c2ed62672247b20805de63aa50a37db2dab5eac8d408a84b8282e8",
+    "components/simulation/evidence/ResearchMetricsDetails.tsx": "945621a66aa5b5baecb0d448f43d45d3978ca42f9f26b9311526bc56f309db7a",
+    "components/simulation/evidence/ReviewedReferenceControl.tsx": "c09156e8c4c68856bebb868a0af5e50824f212bf5e3807825cb3a1092f7247e9",
+    "components/simulation/evidence/researchInputCopy.ts": "f351592493f9c78522b0126d48263f1639ce93aa88d06d1a13d065b73176d3ba",
+    "components/simulation/evidence/researchMetricPresentation.ts": "8c88c09d6b8dcd8ffe9dcb1404c17f3abf1e7be3706780642fa97ffce91b1224",
+    "components/simulation/evidence/useResearchDraftApplication.ts": "ce3d6e3a78687a1e05941a6a75003431bd3b69d75c7c4f033e100b79a5976fe0",
+    "components/simulation/evidence/useResearchEvidence.ts": "4e71f8dded218ed3106c8e6e9fa25643e6e2db9a9a30714e3e1c9d006d155744",
+    "components/simulation/evidence/useResearchInputs.ts": "62755c62c4ac3e81cc9b0f4bfad4bd8d2410734f9238c8cd2ff9a19ea73146bb",
+    "components/simulation/evidence/useReviewedReferenceSelection.ts": "1a77cd59bb056ca70b7b2c78d6cebb47e0a330e8c78b8e149c67d46ecadeec9c",
+    "components/simulation/viewer/VtkResultViewer.tsx": "bb7090e756c3ef4a7ceb23fecba7bef8cc26fa8520cec284717c37b50e771808",
+    "docs/api/endpoints.md": "411e6a1c7a9aafac5d9881bed96d877cfbdabd32b154987fd7cda27bf156f09e",
+    "docs/api/literature-comparison.md": "b422bfdc13c4424b741e391f29f74529422f8bb3a37843f4fe7b438ed3b74a7b",
+    "docs/api/research-drafts.md": "ac9037deb3d3b00188687303c887c811f60b3b4078434e11b0f682b7103899e0",
+    "docs/api/research-inputs.md": "bb0e6e965a65111cefc1744a934b0a4ddd5b219c4068518709b0e7a8ba1e44df",
+    "docs/api/specification.md": "f6a1d537899312c52e3f3e826a3b4a3897eb113ff95dd2ac7add72df83dccb32",
+    "docs/architecture/architecture.md": "a824f3f89bcaf82761305c581993f2316f8cbf822917f7634ee871d4e09ba086",
+    "docs/architecture/component.md": "24e4d385220b7c78b28f7c3e8f63fdf30ff5a1563288d7c56cd7d4ce2b0e4d76",
+    "docs/architecture/directory.md": "17aa9783a2184dab921facddd09b66b686c2322ae1caa2b82207402f4f414e25",
+    "docs/architecture/flow.md": "2ef2f7cd82e2711de8dea1694d66033ba3b0a7dab87252e93bd62fdd99a9a33b",
+    "docs/architecture/literature-comparison.md": "ccf08ced61632e41189486755d87864997e2715b555ff7955fe4f3aef2df024b",
+    "docs/architecture/parameter-evidence.md": "b052164c8875a9b42445a7708fef81017d46b5bc60280ce91b0d657af630176d",
+    "docs/architecture/research-drafts.md": "69917462a963c195284e6036288c1c30aad2fc63d36dc4fa7b2ed30cbb7be484",
+    "docs/architecture/research-inputs.md": "1aec9a09ae356b458641a2a2451765875a75df87329e7b2f68572baed7d20cab",
+    "docs/architecture/state.md": "4d248693820f90f81b22286b48db96913324efb99846e9794b9521ed13c39966",
+    "docs/development/literature-comparison-stage-c-20261116.md": "d0485ce7e97e24a9c3690399e716528a502c8626c5eafb9c46c53329e6e20e56",
+    "docs/development/research-draft-stage-b-20261116.md": "a5822d9b8586bfd28f0032963e1255d1295ba87b7ae77e3552c9ddb79e7a2bcc",
+    "docs/development/research-flow-cumulative-dev-20261116.md": "55bfc2e9c8bc6343883c5155e198c69c09b63913cdeb9b85cda5afc5ab3230ae",
+    "docs/development/research-input-stage-a-20261115.md": "b56a2d03f10c1dbac2d05689e3e02e0b3dc7ae623ffe6d396e3a02c78eb04738",
+    "docs/development/reviews/research-stages-abc/README.md": "4acf1a46f7e6f38eb92636c20936830741137413b5a7df9fa3ecbf2d37cd2dae",
+    "docs/development/reviews/research-stages-abc/SHA256SUMS": "ff9cf0a0004f5e00a8e2fa2dd4d942fff92fdf7a07c7b2a2f3c9fc7d5ac7d56a",
+    "docs/development/reviews/research-stages-abc/literature-comparison-stage-c-20261116.json": "db2b45ea66f0dd184ca9ddafe498699cc73db193cac3851c8140a1bd9d53937b",
+    "docs/development/reviews/research-stages-abc/research-draft-stage-b-20261116.json": "1fbe899979ab0582b24915a9a2026ed9b13a5c7286044700bfe860faa0d239e8",
+    "docs/development/reviews/research-stages-abc/research-input-stage-a-20261115.json": "b661855fa1631dd5e7d8ce4a74d40425160ee2cafb888d1f06bec8493d2572b9",
+    "lib/api/chatSessions.ts": "f5f450615c6e0176bfe9be8f5bc489910698e07e11d78e48c8b385bb0577001d",
+    "lib/api/literatureComparison.ts": "28ef2e5be93aede50c6d24cb89bddf0ea818f9f02327ca07e843bece5c7f6c6d",
+    "lib/api/researchDraftReview.ts": "83f62a2d7183689c408143a79a0945122416cbbacb291d3f4bbddebd025fa363",
+    "lib/api/researchDrafts.ts": "9ad738b6bcd226173439b052df4c4c9e67c3b4a4a4c442a955bb576c4583dade",
+    "lib/api/researchEvidence.ts": "dfc9547b88cba5b3e06f3ac8a16a35488c64ef97a3f79b02e4cd28a292ddc4f6",
+    "lib/api/researchInputs.ts": "e18072e4b304644a442280599f5a4eb2ea9aae688260b7ec071e26aa3a0b84ae",
+    "lib/api/researchMetrics.ts": "a02eb2052afd353896f59df2bf59b69857e51c481dbc042fd708076bb48dd94b",
+    "lib/api/resourceEvents.ts": "3f57201c9b5dc8c9302e05ed3afbfe30bf9d9709973ef5c42eeaf082a1d769ae",
+    "lib/api/simulations.ts": "ab9289121390a2ae061462c9cc5522e3c86c7d7157e1584a689da537f42a214a",
+    "tests/LiteratureComparisonAdapter.test.tsx": "b8decc0efa160d4ad0e57690dbcd947d35e71cc38118bb5a62aa6ebd2c137506",
+    "tests/LiteratureComparisonState.test.tsx": "8ccd3ea3915d964840702249bb355a16e2d8b95c1bdbd78b71403c24e9846703",
+    "tests/LiteratureFrameCapture.test.tsx": "ced6578829a194d8d79ca66a386a8c9c6506a4531286dff398cde6ac0934ef30",
+    "tests/LiteratureImageTransform.test.tsx": "1768eb36f38d9600b095b07f2d1dfd46f94ac394a216cfedfee727fc60ce5e80",
+    "tests/ResearchDraftApplication.test.tsx": "5f9ced770bbd3b7490d852aeafb8f0326a790522a0d0c5684f6a5253d8edac20",
+    "tests/ResearchDraftReviewControls.test.tsx": "e9e3b88e498638ed0709385d612bf0a5764f290b9e39603ccf194ae7a493d2bf",
+    "tests/ResearchDraftsAdapter.test.tsx": "7483bea75e87b38dd8f755ee60787ab1bb4e182e8509210a247ce0cdeb1d8b72",
+    "tests/ResearchInputs.test.tsx": "f22f066b0351673a0b1eb8dc1449f9562e567d876ed6743eb010011b7a936b20",
+    "tests/ResearchInputsAdapter.test.tsx": "06844ad2d3dc50bbe792b54102d774cb16b28292cef2497a888718bf58710505",
+    "tests/ResearchMetricOccupancy.test.tsx": "afbc994f633ca511c41dc52730e7866ed169634c8b940fd9f4d47aa70cee82bc",
+    "tests/browser/literature-comparison.cjs": "1a4c7dc6f0142295d8199ebc7872269752c3a1e344a93183c5a7de22cab975da",
+    "tests/browser/parameter-evidence.cjs": "aa1379bdbfb99ff41b350bbedb806dbfbdf80cd067d0b151ef4e682b5d48825b",
+    "tests/browser/research-draft.cjs": "d3ff2e8a31c883bc8bb32c6d3a28c1fc51bfb9fb0dac3d400b514d4be95bb730",
+    "tests/browser/research-inputs.cjs": "8e3617e4650fbab674b3d001f83f360eac66e37cf0ff6ce7f7985873d19ec491",
+    "tests/fixtures/LiteratureComparisonSurface.tsx": "d7b5d6f2cf4c02ec8144a56dd52891fc5e178e2efcecde4e1552b8fd82acda0d",
+    "tests/fixtures/ParameterEvidenceBrowserSurface.tsx": "ca73d5210021e0e5da309c343857e3b96399ae2facc5fa38ebfd7afc40dd3fe3",
+    "tests/fixtures/literatureComparison.ts": "f0d206376c2c71b910bf8dc9b1826be1e8b37d11160e2e8cb14bbd894e10549d",
+    "tests/fixtures/literatureImage.json": "bf6f376d88cc0e8dfa2428155defc9ba4b27b034be7d1063fa791743b093e205",
+    "tests/fixtures/researchEvidenceReview.json": "d981890f4c84971cf8f5b48b5bbac970befad9990bf0f65260201ee33f85a74b",
+    "tests/fixtures/researchInputAlfe.json": "2d66951a02438ad132533bcf48b690b54368fb6d403f127418db7f791ee48501",
+    "tests/fixtures/researchInputAlsi.json": "4ea9190ec3199985d6603609f57d04f783d462642584ff0764685e1cb29301ff",
+    "tests/fixtures/researchMetricsRegistryMean.json": "12a770be8eb6e3a2b1bb52e7560fbaf9ffeb4159a17969c2a4d8af1c0af8f76c",
+    "tests/fixtures/researchMetricsRegistryOccupancy.json": "9940e6e1fc446d38306da37a9a5993ea6a7ec541e0aa957456da028f1f6689f4",
+    "ver.txt": "a66780da23103beaf12432b418508966b31a2a3a787f9468a5b6cdaa8667c1ef"
+  },
+  "reviewed_at": "2026-11-15T18:34:25+00:00"
+}

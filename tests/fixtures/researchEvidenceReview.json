@@ -1,0 +1,68 @@
+{
+  "schema_version": "pfm.research_evidence_review.v1",
+  "analysis_id": "fixture-alfe",
+  "content_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "selected_case_id": "case-1",
+  "selected_claim_ids": [
+    "composition"
+  ],
+  "status": "ready",
+  "sources": [
+    {
+      "source_id": "source-1",
+      "title": "Synthetic fixture",
+      "doi": "10.0000/test-fixture"
+    }
+  ],
+  "case": {
+    "case_id": "case-1",
+    "material_system": "Al-Fe",
+    "phenomenon": "solidification",
+    "label": "Selected case",
+    "condition_summary": "Synthetic condition"
+  },
+  "claims": [
+    {
+      "claim_id": "composition",
+      "source_id": "source-1",
+      "case_id": "case-1",
+      "parameter_id": "param:component_mass_fraction",
+      "component": "Fe",
+      "raw_value": "1.6",
+      "raw_unit": "wt%",
+      "normalized_value": 0.016,
+      "normalized_unit": "1",
+      "canonical_spec_path": "parameter_groups.composition.component_mass_fraction.FE",
+      "evidence": {
+        "quote": "Fe content was 1.6 wt%.",
+        "page": 1
+      },
+      "extraction_status": "imported",
+      "review_status": "unreviewed",
+      "value_kind": "reported",
+      "status": "proposed",
+      "reason": "",
+      "worker_eligible": false
+    }
+  ],
+  "parameters": [
+    {
+      "input_name": "WF2",
+      "value": "0.016",
+      "provenance_kind": "imported_claim",
+      "source_tag": "USER_SELECTED_RESEARCH_CLAIM",
+      "claim_ids": [
+        "composition"
+      ],
+      "source_ids": [
+        "source-1"
+      ],
+      "unit": "1",
+      "mapping_note": "Validated selected claim mapped to the generated input."
+    }
+  ],
+  "limitations": [
+    "Imported claims are not independently verified scientific observations."
+  ],
+  "generated_input_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+}

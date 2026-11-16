@@ -9,6 +9,8 @@ import { parseAppliedSimulationDraftReceipt, type ChatMessage } from './chatSess
 import { parseChatImages } from './chatImages';
 import { parseAnalysisEvidenceReceipt } from './analysisEvidence';
 import { parseParameterEvidenceReceipt } from './parameterEvidence';
+import { parseResearchEvidenceReceipt } from './researchEvidence';
+import { parseResearchDraftReviewReceipt } from './researchDraftReview';
 import type { NodeCountResponse, NodeCpuUsageResponse } from './nodeMonitoring';
 import type { DohyenDerivedOutputState } from './resultDerivedOutputs';
 import type {
@@ -405,6 +407,10 @@ function parseChatMessagesData(value: unknown): ChatMessagesEventData {
         ? { analysisEvidence: parseAnalysisEvidenceReceipt(message.analysisEvidence) } : {}),
       ...(message.role === 'assistant' && message.status === 'completed' && parseParameterEvidenceReceipt(message.parameterEvidence)
         ? { parameterEvidence: parseParameterEvidenceReceipt(message.parameterEvidence) } : {}),
+      ...(message.role === 'assistant' && message.status === 'completed' && parseResearchEvidenceReceipt(message.researchEvidence)
+        ? { researchEvidence: parseResearchEvidenceReceipt(message.researchEvidence) } : {}),
+      ...(message.role === 'assistant' && message.status === 'completed' && parseResearchDraftReviewReceipt(message.researchDraftReview)
+        ? { researchDraftReview: parseResearchDraftReviewReceipt(message.researchDraftReview) } : {}),
       ...(message.simulationDraft === undefined ? {} : { simulationDraft: message.role === 'assistant' && message.status === 'completed'
         ? parseAppliedSimulationDraftReceipt(message.simulationDraft) : null }),
     };

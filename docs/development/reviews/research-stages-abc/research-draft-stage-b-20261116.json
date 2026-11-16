@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "task_id": "research-draft-stage-b-20261116",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "3d3afc23513bdf9e1fa159f1da0cc85b3006c6ec",
+  "allowed_paths": [
+    "lib/api/*",
+    "components/simulation/evidence/*",
+    "components/pages/simulation/*",
+    "tests/*",
+    "docs/*",
+    "ver.txt",
+    "policies/assessments/*"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Original source/proposal hashes and authoritative saved fingerprints bind every action. Imported claims, draft values, bulk mass composition and molar equilibrium results stay distinct; prepared/idempotent responses do not claim absence of past execution.",
+      "evidence": [
+        "lib/api/researchDrafts.ts",
+        "lib/api/researchDraftReview.ts",
+        "tests/ResearchDraftsAdapter.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "An explicit message-specific click applies only its stored proposal. Review, preparation and Start are separate actions; no review or apply submits a Job.",
+      "evidence": [
+        "components/simulation/evidence/ResearchDraftActions.tsx",
+        "components/pages/simulation/Simulation2Page.tsx",
+        "tests/browser/research-draft.cjs"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "Stale and unavailable states identify the next valid action. Ambiguous writes are reconciled by reads and never blindly retried; interrupted panel recovery reflects actual saved state.",
+      "evidence": [
+        "components/simulation/evidence/useResearchDraftApplication.ts",
+        "tests/ResearchDraftApplication.test.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "The server-owned original draft and existing template/TDB/preparation flows are reused. Range, points and pressure default values are labelled editable review assumptions.",
+      "evidence": [
+        "components/simulation/evidence/ResearchDraftReviewControls.tsx",
+        "tests/ResearchDraftReviewControls.test.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "Existing PC/mobile approval and Stage A sources are reused. Exact one-message review context survives definite failed-send restoration; source/account/session changes fence late reads and writes.",
+      "evidence": [
+        "components/pages/simulation/Simulation2Page.tsx",
+        "components/simulation/evidence/useResearchDraftApplication.ts",
+        "tests/ResearchDraftApplication.test.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "Source and thermodynamic review use short paragraphs and expandable sections, never semicolon-joined instructions. Mobile fields stack so numeric pressure remains visible.",
+      "evidence": [
+        "components/simulation/evidence/ResearchDraftReviewControls.tsx",
+        "components/simulation/evidence/ResearchDraftReviewEntry.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Actionable status and physical quantities appear first. Internal snapshot/runtime IDs are in optional detailed identity disclosure. Kinetic/morphology limits remain explicit.",
+      "evidence": [
+        "components/simulation/evidence/ResearchDraftReviewEntry.tsx",
+        "docs/architecture/research-drafts.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "API adapters validate transport, feature hooks own lifecycle/recovery, and the page coordinates existing editor/preparation/Start state. Science stays in Agent and frozen-input validation in API/Worker.",
+      "evidence": [
+        "docs/api/research-drafts.md",
+        "docs/architecture/research-drafts.md",
+        "docs/development/research-draft-stage-b-20261116.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/Simulation2Page.tsx": "40b2bbf5b771ea2138199cde701b2ac480681fded4c58ad95d4e35870d1d465f",
+    "components/pages/simulation/simulation2/ChatPanel.tsx": "8a769e9445854fe9f06120301f526c58a81a120839a5b6a0e7919056a541c781",
+    "components/pages/simulation/simulation2/chatMessageState.ts": "898bbaee291836162dd04f46f1cc64c107f09538664419835f5a0bcf04c85f6d",
+    "components/pages/simulation/simulation2/workflowTypes.ts": "f9e47cdc340fe5b96f3712c96fbe6f00ae7358ce6040dc94ae2c82a732ca84e4",
+    "components/simulation/evidence/ResearchDraftActions.tsx": "8d120928c8bd99ec08802f6ff14eaba24c07b62cd3d88c272396f220437db897",
+    "components/simulation/evidence/ResearchDraftReviewControls.tsx": "10c1a455cc66fdda12e84ed422bf7bc3c5e422186cf10e60fcfe7b69b4e79d15",
+    "components/simulation/evidence/ResearchDraftReviewEntry.tsx": "79ca9dff0a4f5469d139fd006b5446ac7b4eaf64e13fe779715ab498be9699e0",
+    "components/simulation/evidence/ResearchEvidenceEntry.tsx": "e4e6b7357c8539f59d72f54ecfb7a052f966a1c31bcd94574ae8cad32c6f5383",
+    "components/simulation/evidence/useResearchDraftApplication.ts": "ce3d6e3a78687a1e05941a6a75003431bd3b69d75c7c4f033e100b79a5976fe0",
+    "components/simulation/evidence/useResearchEvidence.ts": "4e71f8dded218ed3106c8e6e9fa25643e6e2db9a9a30714e3e1c9d006d155744",
+    "docs/api/endpoints.md": "be422e3eb1aca3b3352db17003e4cd21d737a8f57e5a315272d2d320b1a4fd86",
+    "docs/api/research-drafts.md": "ac9037deb3d3b00188687303c887c811f60b3b4078434e11b0f682b7103899e0",
+    "docs/api/specification.md": "37f1aee7cba13c7bc7aaddc2332554b8d290ddf6d60fab6120c6b40675f00088",
+    "docs/architecture/architecture.md": "1ad64cafaa5c37f8e576d0281597123dcdd61a3c0288c9d9601aab46b3a5005a",
+    "docs/architecture/component.md": "3a3dc641cf28f0acd8276b1eb9f6d119841cb95235979d323b39df5bf2dcdfe9",
+    "docs/architecture/directory.md": "a330a7c4517d589b05a213d51872870b766ce33ec87863f24728da75381c77b1",
+    "docs/architecture/flow.md": "4f40fc645d738d542fe4972980d239d61bb132e59bd707cfc955885269d15acf",
+    "docs/architecture/research-drafts.md": "69917462a963c195284e6036288c1c30aad2fc63d36dc4fa7b2ed30cbb7be484",
+    "docs/architecture/state.md": "606d49ca3d4e799d313eba7abfb7ef2daa246d5fccf66450e54d331e35acf4a9",
+    "docs/development/research-draft-stage-b-20261116.md": "a5822d9b8586bfd28f0032963e1255d1295ba87b7ae77e3552c9ddb79e7a2bcc",
+    "lib/api/chatSessions.ts": "f5f450615c6e0176bfe9be8f5bc489910698e07e11d78e48c8b385bb0577001d",
+    "lib/api/researchDraftReview.ts": "83f62a2d7183689c408143a79a0945122416cbbacb291d3f4bbddebd025fa363",
+    "lib/api/researchDrafts.ts": "9ad738b6bcd226173439b052df4c4c9e67c3b4a4a4c442a955bb576c4583dade",
+    "lib/api/resourceEvents.ts": "3f57201c9b5dc8c9302e05ed3afbfe30bf9d9709973ef5c42eeaf082a1d769ae",
+    "lib/api/simulations.ts": "ab9289121390a2ae061462c9cc5522e3c86c7d7157e1584a689da537f42a214a",
+    "tests/ResearchDraftApplication.test.tsx": "5f9ced770bbd3b7490d852aeafb8f0326a790522a0d0c5684f6a5253d8edac20",
+    "tests/ResearchDraftReviewControls.test.tsx": "e9e3b88e498638ed0709385d612bf0a5764f290b9e39603ccf194ae7a493d2bf",
+    "tests/ResearchDraftsAdapter.test.tsx": "7483bea75e87b38dd8f755ee60787ab1bb4e182e8509210a247ce0cdeb1d8b72",
+    "tests/ResearchInputs.test.tsx": "f22f066b0351673a0b1eb8dc1449f9562e567d876ed6743eb010011b7a936b20",
+    "tests/browser/research-draft.cjs": "d3ff2e8a31c883bc8bb32c6d3a28c1fc51bfb9fb0dac3d400b514d4be95bb730",
+    "ver.txt": "967d9afb101346667166f2e76e81910bc190488d7d41d50ca0072e9d92f00e32"
+  },
+  "reviewed_at": "2026-11-15T16:38:47+00:00"
+}

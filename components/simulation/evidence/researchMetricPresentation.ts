@@ -18,6 +18,7 @@ export const researchMetricReasons: Record<string, string> = {
   PHYSICAL_TIME_MISMATCH: '동일 물리 시간의 출력인지 확인해 주세요.',
 };
 export const researchMetricLimitations: Record<string, string> = {
+  DOMINANT_PHASE_LABEL_OCCUPANCY_NOT_PHASE_FIELD_MEAN: 'iPH1의 우세 상 식별번호를 세어 얻은 격자 점유율입니다. 위상장 평균·평형 몰분율·질량분율과 구분하며 rP2 표시 마스크로 계산하지 않습니다.',
   SOLVER_LATTICE_MEAN_NOT_EQUILIBRIUM_MOLE_OR_MASS_FRACTION: '분율은 솔버 격자 위치의 평균입니다. 평형 몰분율·질량분율·셀 체적분율과 구분합니다.',
   SINGLE_MPI_FULL_DOMAIN_ONLY: '검증 범위는 단일 MPI와 전체 격자 영역입니다.',
   VERIFIED_MPI_FULL_DOMAIN_ONLY: '검증 범위는 검토된 솔버의 MPI 분할과 전체 격자 영역입니다. 조각별 격자 범위와 중복 위치의 값 일치를 확인한 결과입니다.',

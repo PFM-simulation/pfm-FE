@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "task_id": "literature-comparison-stage-c-20261116",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "1809e5a91bbbb7a9131c6b93e0752d609ca9b1d1",
+  "allowed_paths": [
+    "lib/api/*",
+    "components/simulation/comparison/*",
+    "components/simulation/evidence/*",
+    "components/simulation/viewer/VtkResultViewer.tsx",
+    "tests/*",
+    "docs/*",
+    "ver.txt",
+    "policies/assessments/*"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Immutable PNG bytes and raw field pins remain distinct from display transforms. Weighted phase means, dominant-phase occupancy and equilibrium fractions use separate labels and schemas.",
+      "evidence": [
+        "lib/api/literatureComparison.ts",
+        "lib/api/researchMetrics.ts",
+        "tests/ResearchMetricOccupancy.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "Capture, upload and save require explicit actions. No comparison action changes simulation input or submits Jobs; authenticated result ownership stays server-controlled.",
+      "evidence": [
+        "components/simulation/comparison/useLiteratureComparison.ts",
+        "tests/LiteratureComparisonState.test.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "Stale sources, missing access and revision conflicts expose reload or recapture actions while retaining unsaved edits. Unknown writes are not retried automatically.",
+      "evidence": [
+        "components/simulation/comparison/LiteratureComparisonDialog.tsx",
+        "tests/browser/literature-comparison.cjs"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "Existing completed VTK frame, original array metadata, camera, source pins and API auth are reused; users supply only external attribution and intended qualitative comparison scope.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "components/simulation/comparison/comparisonFrameCapture.ts"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "Standing PC/mobile approval and staged development scope are retained. Saved source/transform state restores on reopen and account/result changes fence late reads and uploads.",
+      "evidence": [
+        "components/simulation/comparison/useLiteratureComparison.ts",
+        "tests/LiteratureComparisonState.test.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "Readable grouped controls and responsive paired images use short sentences. Optional source identities are expandable and numeric crop inputs supplement pointer selection.",
+      "evidence": [
+        "components/simulation/comparison/LiteratureImageView.tsx",
+        "components/simulation/comparison/LiteratureComparisonDialog.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Qualitative/cross-condition meaning and relevant source/scale appear beside images. Detailed hashes remain optional. No unverified phase labels or physical similarity scores are inferred.",
+      "evidence": [
+        "components/simulation/comparison/LiteratureComparisonDialog.tsx",
+        "components/simulation/evidence/ResearchMetricsDetails.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "API adapters own transport validation and auth delivery; feature hooks own lifecycle; VTK supplies rendered appearance and pins. Scientific mapping and numerical authority stay server-side.",
+      "evidence": [
+        "docs/architecture/literature-comparison.md",
+        "lib/api/researchMetrics.ts"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/simulation/comparison/LiteratureComparisonDialog.tsx": "9156bc74d6551724861d5c98abfc25f2beec7a2226f987004462d730999b83c9",
+    "components/simulation/comparison/LiteratureImageUpload.tsx": "4bdfdef5c2562d278707c91bcdad46d977054d880c6ac2691396ef3e97aa2eb8",
+    "components/simulation/comparison/LiteratureImageView.tsx": "0ff534c073f358e5c3b54e5a8e2219d5f9d21fae9108dc9e7f208588f578773b",
+    "components/simulation/comparison/ResearchComparisonMetrics.tsx": "66a7a3939424cfe370df4b8f44bf04031591c5e4974d5939a17e222297d71714",
+    "components/simulation/comparison/comparisonFrameCapture.ts": "d32e779ad687942ae760e686c630918cdbe9388f674cdae1862cb10be20fbe3a",
+    "components/simulation/comparison/comparisonImageCapture.ts": "022d5a94f69d25442dfb46e1d932506418e99bca43d3a47249a28efd2a97c08e",
+    "components/simulation/comparison/literatureImageTransform.ts": "0b041db20e5fc4719a2e4a627a5c947fdb2c76d5e6207ac7b4aa16c0a1954aef",
+    "components/simulation/comparison/useLiteratureComparison.ts": "4bcfe3acdeb3247c9b66b69ca0f133e6b5b0e040dd63aa3564eccf7bf0170565",
+    "components/simulation/evidence/AnalysisEvidenceDetails.tsx": "d2bf15e3a0ed2f714f0aace363ad34b848ad79afbd17ed890d49e160a0cd38e7",
+    "components/simulation/evidence/ResearchMetricsDetails.tsx": "945621a66aa5b5baecb0d448f43d45d3978ca42f9f26b9311526bc56f309db7a",
+    "components/simulation/evidence/researchMetricPresentation.ts": "8c88c09d6b8dcd8ffe9dcb1404c17f3abf1e7be3706780642fa97ffce91b1224",
+    "components/simulation/viewer/VtkResultViewer.tsx": "bb7090e756c3ef4a7ceb23fecba7bef8cc26fa8520cec284717c37b50e771808",
+    "docs/api/endpoints.md": "a118e866c3fcc29f3ea8c97ed74b2ccb1d490ab74b5a675bb0d1c8dcea7f78c1",
+    "docs/api/literature-comparison.md": "b422bfdc13c4424b741e391f29f74529422f8bb3a37843f4fe7b438ed3b74a7b",
+    "docs/api/specification.md": "00f0cf1a8d2dce9e94930633943e70867ff4cb66cd9b833ca10c61f8695ae21c",
+    "docs/architecture/architecture.md": "a824f3f89bcaf82761305c581993f2316f8cbf822917f7634ee871d4e09ba086",
+    "docs/architecture/component.md": "1e3ca1be5002bbbfbfa27d9de4d6f34b1804bee7a782656ad87ed9451e0b7734",
+    "docs/architecture/directory.md": "70f9beca340c1631a3e1bf2ff0eb712fa6a3e266c4505163bde49a3fd6b42f3d",
+    "docs/architecture/flow.md": "83a1324066d90ef1f5e9d783699322a23a28db9211645cdd683f36f027a32ac2",
+    "docs/architecture/literature-comparison.md": "ccf08ced61632e41189486755d87864997e2715b555ff7955fe4f3aef2df024b",
+    "docs/architecture/state.md": "bfe67b0cac614071c70f67558a7c70af5cb9e1d836c865a4a3b06186be9f3d71",
+    "docs/development/literature-comparison-stage-c-20261116.md": "d0485ce7e97e24a9c3690399e716528a502c8626c5eafb9c46c53329e6e20e56",
+    "lib/api/literatureComparison.ts": "28ef2e5be93aede50c6d24cb89bddf0ea818f9f02327ca07e843bece5c7f6c6d",
+    "lib/api/researchMetrics.ts": "a02eb2052afd353896f59df2bf59b69857e51c481dbc042fd708076bb48dd94b",
+    "tests/LiteratureComparisonAdapter.test.tsx": "b8decc0efa160d4ad0e57690dbcd947d35e71cc38118bb5a62aa6ebd2c137506",
+    "tests/LiteratureComparisonState.test.tsx": "8ccd3ea3915d964840702249bb355a16e2d8b95c1bdbd78b71403c24e9846703",
+    "tests/LiteratureFrameCapture.test.tsx": "ced6578829a194d8d79ca66a386a8c9c6506a4531286dff398cde6ac0934ef30",
+    "tests/LiteratureImageTransform.test.tsx": "1768eb36f38d9600b095b07f2d1dfd46f94ac394a216cfedfee727fc60ce5e80",
+    "tests/ResearchMetricOccupancy.test.tsx": "afbc994f633ca511c41dc52730e7866ed169634c8b940fd9f4d47aa70cee82bc",
+    "tests/browser/literature-comparison.cjs": "1a4c7dc6f0142295d8199ebc7872269752c3a1e344a93183c5a7de22cab975da",
+    "tests/fixtures/LiteratureComparisonSurface.tsx": "d7b5d6f2cf4c02ec8144a56dd52891fc5e178e2efcecde4e1552b8fd82acda0d",
+    "tests/fixtures/literatureComparison.ts": "f0d206376c2c71b910bf8dc9b1826be1e8b37d11160e2e8cb14bbd894e10549d",
+    "tests/fixtures/literatureImage.json": "bf6f376d88cc0e8dfa2428155defc9ba4b27b034be7d1063fa791743b093e205",
+    "tests/fixtures/researchMetricsRegistryMean.json": "12a770be8eb6e3a2b1bb52e7560fbaf9ffeb4159a17969c2a4d8af1c0af8f76c",
+    "tests/fixtures/researchMetricsRegistryOccupancy.json": "9940e6e1fc446d38306da37a9a5993ea6a7ec541e0aa957456da028f1f6689f4",
+    "ver.txt": "a66780da23103beaf12432b418508966b31a2a3a787f9468a5b6cdaa8667c1ef"
+  },
+  "reviewed_at": "2026-11-15T17:15:59+00:00"
+}

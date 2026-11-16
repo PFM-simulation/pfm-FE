@@ -1,0 +1,133 @@
+{
+  "schema_version": 1,
+  "task_id": "research-input-stage-a-20261115",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "b35a8aa9f348192ca127063bd82d31ec5ae5dd20",
+  "allowed_paths": [
+    "lib/api/*",
+    "components/simulation/evidence/*",
+    "components/pages/simulation/*",
+    "tests/*",
+    "docs/*",
+    "ver.txt",
+    "policies/assessments/*"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Imported literals, units, quote locations and review/assumption status are preserved. Draft mapping never claims runtime readiness.",
+      "evidence": [
+        "lib/api/researchInputs.ts",
+        "lib/api/researchEvidence.ts",
+        "tests/ResearchInputsAdapter.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "User explicitly selects one condition and claims for one message. Read-only review has no apply or run operation.",
+      "evidence": [
+        "components/simulation/evidence/ResearchInputReview.tsx",
+        "components/simulation/evidence/ResearchEvidenceEntry.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "Import/read failures preserve the chat and offer source/access/connection retry without claiming success.",
+      "evidence": [
+        "components/simulation/evidence/researchInputCopy.ts",
+        "components/simulation/evidence/useResearchInputs.ts"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "Stored server source packages are reused after reload. FE sends immutable selections and leaves parameter completion to Agent/Worker.",
+      "evidence": [
+        "lib/api/researchInputs.ts",
+        "docs/architecture/research-inputs.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "PC/mobile scope follows existing approval. Selection/failed-send identity is preserved within the valid session and account only.",
+      "evidence": [
+        "components/pages/simulation/Simulation2Page.tsx",
+        "tests/ResearchInputs.test.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "User-facing source review uses short labels and expandable details without semicolon-joined instructions; source quotations remain original.",
+      "evidence": [
+        "components/simulation/evidence/researchInputCopy.ts",
+        "components/simulation/evidence/ResearchEvidenceEntry.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Human-readable parameter labels appear first. Raw ontology IDs and source locators remain in detailed review. Sources load on request.",
+      "evidence": [
+        "components/simulation/evidence/ResearchInputReview.tsx",
+        "components/simulation/evidence/ResearchEvidenceEntry.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "DTO/HTTP validation stays in adapters, async ownership in feature hooks, science in Agent and input projection in Worker. Two distinct packages cover generic selection.",
+      "evidence": [
+        "docs/architecture/research-inputs.md",
+        "tests/browser/research-inputs.cjs",
+        "docs/development/research-input-stage-a-20261115.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/Simulation2Page.tsx": "a7ed0d03a01f4146913d756d7b1938edd5a0bb67800afe621ce83cb13f918c0d",
+    "components/pages/simulation/simulation2/ChatPanel.tsx": "21c510b7952e3202b87e4e6d2b9bb5f1d64a2211ae0fc308718d4ad93a5f5005",
+    "components/pages/simulation/simulation2/chatMessageState.ts": "c153f3b7470f3ef69260e3c366dea17d28e4fc48a8c9d0c11e2da75c5f0b8777",
+    "components/pages/simulation/simulation2/workflowTypes.ts": "c91b5dbf23345ad9b839bde553d8515bded8307a09cee0c6d898596fb4e8b89a",
+    "components/simulation/evidence/ResearchEvidenceEntry.tsx": "0afaee8525c4320316b1ed5ae522d1ecff09be7adbe092311c3d212f7798acc8",
+    "components/simulation/evidence/ResearchInputReview.tsx": "6d4dbe44d9c2ed62672247b20805de63aa50a37db2dab5eac8d408a84b8282e8",
+    "components/simulation/evidence/ReviewedReferenceControl.tsx": "c09156e8c4c68856bebb868a0af5e50824f212bf5e3807825cb3a1092f7247e9",
+    "components/simulation/evidence/researchInputCopy.ts": "f351592493f9c78522b0126d48263f1639ce93aa88d06d1a13d065b73176d3ba",
+    "components/simulation/evidence/useResearchEvidence.ts": "dbce1d702ac6cf8e7c24e666c90cc5552b5b1713bf3204962adb7b18927a54a0",
+    "components/simulation/evidence/useResearchInputs.ts": "62755c62c4ac3e81cc9b0f4bfad4bd8d2410734f9238c8cd2ff9a19ea73146bb",
+    "components/simulation/evidence/useReviewedReferenceSelection.ts": "1a77cd59bb056ca70b7b2c78d6cebb47e0a330e8c78b8e149c67d46ecadeec9c",
+    "docs/api/endpoints.md": "98ec0def124412177f0379dd915577eb0c335e910b4b6a0b9fd286281209dda7",
+    "docs/api/research-inputs.md": "bb0e6e965a65111cefc1744a934b0a4ddd5b219c4068518709b0e7a8ba1e44df",
+    "docs/api/specification.md": "5d9bacab33092a974190e0a78f11517cc38fab7c9d4ca64e98893b05377048ba",
+    "docs/architecture/architecture.md": "647fd670d5befbe8dcbf85640d0c2b2a36bc4cbd6ccb745dd934d6e38d73f794",
+    "docs/architecture/component.md": "f5a03d3e599cc36c83ef6c050a10e36dda7558a1cd263e9fc21267acf70c9b23",
+    "docs/architecture/directory.md": "58db539c3a5db686d6cc3d4a59df9f0f9871e2637024a46beea9d341588d3cad",
+    "docs/architecture/flow.md": "759287f9124b70de47ca4075e3b24440e645aaab61d7c57c7155c394ea99007c",
+    "docs/architecture/parameter-evidence.md": "b052164c8875a9b42445a7708fef81017d46b5bc60280ce91b0d657af630176d",
+    "docs/architecture/research-inputs.md": "1aec9a09ae356b458641a2a2451765875a75df87329e7b2f68572baed7d20cab",
+    "docs/architecture/state.md": "6e19549cdcbce60d15369a9baff0ee62320d66641838c61265a3d5195ca0e701",
+    "docs/development/research-input-stage-a-20261115.md": "b56a2d03f10c1dbac2d05689e3e02e0b3dc7ae623ffe6d396e3a02c78eb04738",
+    "lib/api/chatSessions.ts": "e2690b2ea4e3b15a83df16cce7d40f390c613d9cee8f13178334803c5b2d8081",
+    "lib/api/researchEvidence.ts": "dfc9547b88cba5b3e06f3ac8a16a35488c64ef97a3f79b02e4cd28a292ddc4f6",
+    "lib/api/researchInputs.ts": "e18072e4b304644a442280599f5a4eb2ea9aae688260b7ec071e26aa3a0b84ae",
+    "lib/api/resourceEvents.ts": "8ddda2a909bdbee06ef6380aff890fa90460b004ed0b134381a1153697d4977b",
+    "tests/ResearchInputs.test.tsx": "fb0feb8aa797b3a3086bc5ba119ebca02f05a338d95dc7590ee768a5ef250ac1",
+    "tests/ResearchInputsAdapter.test.tsx": "06844ad2d3dc50bbe792b54102d774cb16b28292cef2497a888718bf58710505",
+    "tests/browser/parameter-evidence.cjs": "aa1379bdbfb99ff41b350bbedb806dbfbdf80cd067d0b151ef4e682b5d48825b",
+    "tests/browser/research-inputs.cjs": "8e3617e4650fbab674b3d001f83f360eac66e37cf0ff6ce7f7985873d19ec491",
+    "tests/fixtures/ParameterEvidenceBrowserSurface.tsx": "ca73d5210021e0e5da309c343857e3b96399ae2facc5fa38ebfd7afc40dd3fe3",
+    "tests/fixtures/researchEvidenceReview.json": "d981890f4c84971cf8f5b48b5bbac970befad9990bf0f65260201ee33f85a74b",
+    "tests/fixtures/researchInputAlfe.json": "2d66951a02438ad132533bcf48b690b54368fb6d403f127418db7f791ee48501",
+    "tests/fixtures/researchInputAlsi.json": "4ea9190ec3199985d6603609f57d04f783d462642584ff0764685e1cb29301ff",
+    "ver.txt": "97a5d6e540a6120d09c39ddb667e0e8e2bac7fcc2ffef813b82e08fd60365bce"
+  },
+  "reviewed_at": "2026-11-15T15:20:08+00:00"
+}
