@@ -2,6 +2,8 @@
 
 ## Lab Meeting client adapter (2026-10-12)
 
+0.6.4의 별도 발표 페이지는 기존 파일 `/preview` GET을 그대로 사용한다. `previewLabMeetingFile` 입력은 경로 구성용 `fileId`와 응답 파일명 누락 시 사용할 `fileName`만 요구한다. 새 API·공개 파일 URL·익명 접근은 추가하지 않는다.
+
 FE 소유 HTTP route는 추가하지 않는다. `lib/api/labMeetings.ts`가 `lib/apiClient.ts`와 same-origin `/api/v1/{path}` proxy를 통해 PFM API 서버의 폴더·파일 API를 소비한다. 백엔드의 폴더 ID 기반 계약을 기준으로 한다. `.codex/ref_docs/specification.md`는 사용자 관리의 이전 1.8 스냅샷이므로 새 폴더 계약의 구현 근거로 쓰지 않는다.
 
 - `POST /api/v1/lab-meetings/folders`: JSON body `name` (string, 필수, trim 후 1~100자), `parentFolderId` (UUID string 또는 null, 선택). 선택한 부모 폴더 안에 하위 폴더를 만든다. 예: `Developer-Team / 10/13`. 201 응답은 `folderId` (UUID string), `parentFolderId` (UUID string 또는 null), `name` (string), `meetingDate` (date string 또는 null), `createdAt` (timezone 포함 datetime string)이다. 400 `INVALID_FOLDER_NAME` 또는 `INVALID_FOLDER_LOCATION`, 404 없는 부모, 401 인증 실패, 403 이메일 미인증, 422 요청 형식 오류가 가능하다. 기존 클라이언트의 화요일 `meetingDate` 선택 입력은 최상위 폴더에만 허용한다.
@@ -1444,6 +1446,19 @@ FE는 optional 형식과 source identity를 검증하고, 잘못된 연구 지�
 
 현재 입력 preview의 `422 SIMULATION_INPUT_VALIDATION_ERROR`와 `details.reason=parameter_identity_mismatch`는 기존 오류 표시로 전달한다. 버전이나 실제 입력 이름을 프론트에서 임의로 바꾸어 재시도하지 않는다. Lab 자체 사전/reader 불일치는 별도 운영 수정이 필요하다. [구현·검증 기록](../operations/solver-input-contract-20261104.md)을 참고한다.
 
+## Imported research inputs and source review
+
+Stage A adds owner-scoped research-input import/list/detail and message-bound research-evidence reads. The exact fields, limits, state meanings, request/response shapes and error codes are specified in [Research input API contract](research-inputs.md). Existing `POST /api/v1/chat-sessions/{sessionId}/messages` additionally accepts optional `researchSelection`; ordinary requests remain `{content}`. Imported selection, reviewed-reference selection and result context are mutually exclusive.
+
+
+## Source draft review and application (Stage B)
+
+Optional `researchDraftReview` chat requests and review receipts are exclusive with other selected contexts. Exact original draft application posts two hashes, then separate execution preparation and Job submission retain their existing contracts. See [research draft contract](research-drafts.md).
+
+
+## Stage C literature comparison
+
+Authenticated original-image upload/content and per-result comparison state: [contract](literature-comparison.md). Quantitative evidence adds explicitly distinct dominant-phase occupancy without changing legacy required fields.
 
 # 피드백 유저 태그와 이메일 알림
 

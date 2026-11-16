@@ -1,5 +1,16 @@
 # pfm-FE 상태 모델과 전이
 
+## 공통 정적 이미지 복귀 (0.6.3)
+
+`usePublicImageThumbnail.failedSource`는 마지막 파생 이미지 로딩 실패 원본 URL 또는 null이다.
+현재 원본이 이 값과 같으면 srcset을 제거하고 원본만 표시한다. 다른 원본을 선택하면 해당 원본의
+manifest 후보를 다시 사용한다. `CmsHtml`은 img의 `data-original-src`를 한 번 소비하여 원본으로
+복귀하며 이 표시 상태를 CMS에 저장하지 않는다. 기존 관리자/본문 편집 상태와 분리한다.
+
+## 가져온 논문 분석 자료 (2026-11-15)
+
+자료 목록과 불변 본문은 API 소유 상태다. 선택한 조건·claim 체크 상태는 작성기 UI 상태이며 `researchSelection`은 다음 메시지 한 번에만 사용한다. 세션·인증 epoch·결과 탭 전환은 선택과 오래된 조회를 무효화한다. 접수된 정확한 선택 객체만 소비하며 새 선택은 보존한다. 검토 응답 상태는 `available`, `not_available`, `stale`이고 내부 검토는 `ready`, `needs_review`, `invalid`다. `ready`는 초안 연결 확인이며 실행 준비 완료가 아니다. 상세 전이는 [분석 자료 흐름](research-inputs.md)에 기록한다.
+
 ## 로컬 VTK 프레임 상태 (2026-10-18)
 
 `useLocalVtkUpload`은 File catalog, 선택 프레임 geometry, field association/key, component, 표시 범위, 명시된 시간, loading/renderReady/playing/error를 화면 메모리에 둔다. 파일·프레임 선택은 generation과 AbortController로 이전 작업을 무효화한다. 읽기 성공 때만 geometry와 프레임 index를 함께 바꾸며 실패 때는 기존 값과 오류를 함께 보인다. 재생은 렌더링 완료를 기다리고 숨김·실패·마지막 프레임에서 멈춘다. 같은 series의 필드/프레임 전환과 탭 재진입에서 카메라를 복원하고 새 파일 선택 때 초기화한다. 서버·localStorage·IndexedDB에는 원본을 기록하지 않는다.
@@ -8,7 +19,7 @@
 
 `useLabMeetingFileDrag`는 드래그 중 파일·포인터 좌표·대상 폴더 ID만 메모리에 둔다. 포인터 취소·창 포커스 상실·드롭 시 지우며 저장하지 않는다. `useLabMeetingWorkspace.pendingAction`은 이동 요청 동안 중복 조작을 막고 성공한 뒤 현재 보이는 폴더의 서버 목록을 갱신한다. API 실패 시 기존 목록을 성공 상태로 바꾸지 않고 오류를 보여 준다. PC 마우스와 모바일 터치가 동일한 이동 상태를 사용한다.
 
-Lab Meeting의 폴더·파일 목록은 API 서버 상태를 조회한 메모리 snapshot이다. `selectedFolderId`와 `selectedFileId`는 화면 상태이며 저장하지 않는다. 폴더 응답의 `parentFolderId`로 최상위·하위 폴더와 탐색 경로를 계산한다. 선택한 폴더에서 생성한 새 폴더는 그 선택을 부모로 저장하고 선택 상태를 새 폴더로 옮긴다. PDF 미리보기의 Blob URL은 선택 파일이 바뀌거나 화면이 닫히면 폐기한다. 빈 폴더는 API 서버가 영속하며 브라우저 storage에 저장하지 않는다. 삭제 대상은 확인 대화상자가 열린 동안만 보관하고 성공 시 목록과 선택 상태를 정리한다.
+Lab Meeting의 폴더·파일 목록은 API 서버 상태를 조회한 메모리 snapshot이다. `selectedFolderId`는 목록 화면의 상태이며 저장하지 않는다. 미리보기 파일 ID는 별도 창의 route에만 두고 목록에서 `selectedFileId`나 미리보기 Blob을 소유하지 않는다. `useLabMeetingPreview`의 loading/url/filename/error는 파일 ID·인증 사용자별 상태이며 전환 시 이전 Blob을 해제하고 늦은 응답은 무시한다. 원본 bytes와 Blob URL은 storage에 저장하지 않는다. 새 창은 열릴 때 탭 세션을 복사하며 이후 세션은 각 창에서 독립 관리한다. 폴더 응답의 `parentFolderId`로 최상위·하위 폴더와 탐색 경로를 계산한다. 선택한 폴더에서 생성한 새 폴더는 그 선택을 부모로 저장하고 선택 상태를 새 폴더로 옮긴다. 빈 폴더는 API 서버가 영속한다. 삭제 대상은 확인 대화상자가 열린 동안만 보관하고 성공 시 목록과 선택 상태를 정리한다.
 
 ## 통합 피드백 이슈 상태 (2026-10-12)
 
@@ -696,6 +707,15 @@ Workbench와 실험 대시보드는 각각 피드백 모달의 열림 상태를 
 
 `useFeedbackDialogPosition`은 화면 내 x/y 좌표, 수동 width/height, 현재 포인터 제스처(`move|resize`)와 위치 조작 여부를 모달 UI 상태로 소유한다. 수동 크기가 null이면 기존 작은 기본 크기를 사용한다. 이동·크기 조절은 동시에 한 포인터만 캡처한다. 수동 크기 조절은 왼쪽 위를 고정하며 화면 축소 시 크기와 위치를 경계 안으로 보정한다. 포인터 취소·종료·창 blur·viewport 변화·닫기에서 캡처를 해제한다. 이동 손잡이의 Home은 현재 크기로 중앙 배치하고, 크기 조절 손잡이의 Home과 재진입은 기본 크기도 복원한다. 서버·URL·localStorage에는 저장하지 않는다. 크기 변화로 기존 게시판을 재마운트하지 않는다.
 
+
+## Source draft review and application (Stage B)
+
+Research draft state is server-authored available/stale/applied/not_available. Exact input/preparation changes refresh open evidence, while apply locks, account/session scopes and original source hashes guard adoption. See [research drafts](research-drafts.md).
+
+
+## Stage C literature comparison
+
+See [literature comparison](literature-comparison.md) for original-preserving image alignment, per-result CAS restoration, protected image lifecycle and quantitative-basis separation.
 
 ### Feedback mention draft
 

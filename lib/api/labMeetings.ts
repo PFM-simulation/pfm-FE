@@ -89,7 +89,7 @@ export function downloadLabMeetingFile(file: LabMeetingFile): Promise<BinaryDown
 }
 
 /** Both PDF and PPTX originals have a server-produced PDF preview. */
-export function previewLabMeetingFile(file: LabMeetingFile): Promise<BinaryDownload> {
+export function previewLabMeetingFile(file: Pick<LabMeetingFile, 'fileId' | 'fileName'>): Promise<BinaryDownload> {
   return downloadBinary(`${filePath(file.fileId)}/preview`, `${file.fileName.replace(/\.[^.]+$/, '')}.pdf`);
 }
 

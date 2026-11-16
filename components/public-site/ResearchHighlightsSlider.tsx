@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Pause, Play, ExternalLink } from 'lucide-rea
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { getCmsMediaUrl } from '@/lib/cmsUtils';
+import { useHomePaperThumbnail } from './useHomePaperThumbnail';
 
 interface ResearchHighlight {
   title: string;
@@ -75,6 +76,8 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
   const [isAutoPlaying, setIsAutoPlaying] = useState(() => !prefersReducedMotion);
   const [direction, setDirection] = useState(0); // -1 for left, 1 for right
   const hasHighlights = highlights.length > 0;
+  const currentHighlightImageUrl = getCmsMediaUrl(highlights[currentIndex], 'image', 'image_asset_id');
+  const { backgroundSrc, ...highlightImage } = useHomePaperThumbnail(currentHighlightImageUrl);
 
   const handleNext = useCallback(() => {
     if (!hasHighlights) return;
@@ -122,7 +125,6 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
   }
 
   const currentHighlight = highlights[currentIndex];
-  const currentHighlightImageUrl = getCmsMediaUrl(currentHighlight, 'image', 'image_asset_id');
 
   const getDescription = () => {
     if (language === 'ko' && currentHighlight.description_ko) {
@@ -153,7 +155,7 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
             exit={{ opacity: 0 }}
             transition={{ duration: prefersReducedMotion ? 0 : 1 }}
             className="absolute inset-0 bg-cover bg-center blur-3xl opacity-30 transform scale-125"
-            style={{ backgroundImage: currentHighlightImageUrl ? `url(${currentHighlightImageUrl})` : undefined }}
+            style={{ backgroundImage: backgroundSrc ? `url(${backgroundSrc})` : undefined }}
           />
         </AnimatePresence>
         <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-black/40 to-black/80" />
@@ -197,7 +199,10 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
                     {/* Image Section */}
                     <div className="md:w-2/5 relative h-64 md:h-auto overflow-hidden bg-white group cursor-pointer" onClick={handleCardClick}>
                       <motion.img
-                        src={currentHighlightImageUrl}
+                        {...highlightImage}
+                        sizes="(min-width: 1152px) 420px, (min-width: 768px) 36vw, calc(100vw - 64px)"
+                        loading="lazy"
+                        decoding="async"
                         alt={currentHighlight.title}
                         className="w-full h-full object-contain transition-transform duration-700 group-hover:scale-110"
                         initial={prefersReducedMotion ? false : { scale: 1.1 }}

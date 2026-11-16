@@ -1,0 +1,320 @@
+[
+  {
+    "sourceUrl": "https://pfm.cmsl-kookmin.com/api/v1/cms/assets/173/content",
+    "sourceSha256": "f71e1b163ee16107de020a028194ec750c266f57cb4fb1f1ffe5ed887aea8dac",
+    "sourceBytes": 230551,
+    "sourceWidth": 1200,
+    "sourceHeight": 1578,
+    "variants": [
+      {
+        "src": "/images/home-papers/f71e1b163ee16107-160.webp",
+        "width": 160,
+        "height": 210,
+        "bytes": 6838
+      },
+      {
+        "src": "/images/home-papers/f71e1b163ee16107-320.webp",
+        "width": 320,
+        "height": 421,
+        "bytes": 17036
+      },
+      {
+        "src": "/images/home-papers/f71e1b163ee16107-640.webp",
+        "width": 640,
+        "height": 842,
+        "bytes": 39126
+      }
+    ]
+  },
+  {
+    "sourceUrl": "https://pfm.cmsl-kookmin.com/api/v1/cms/assets/172/content",
+    "sourceSha256": "9a00d8f0b03068284218b6825fd2abfac8771ecdb1db19d6171b43591e5a1ce6",
+    "sourceBytes": 146470,
+    "sourceWidth": 1200,
+    "sourceHeight": 1600,
+    "variants": [
+      {
+        "src": "/images/home-papers/9a00d8f0b0306828-160.webp",
+        "width": 160,
+        "height": 213,
+        "bytes": 3710
+      },
+      {
+        "src": "/images/home-papers/9a00d8f0b0306828-320.webp",
+        "width": 320,
+        "height": 427,
+        "bytes": 9348
+      },
+      {
+        "src": "/images/home-papers/9a00d8f0b0306828-640.webp",
+        "width": 640,
+        "height": 853,
+        "bytes": 22860
+      }
+    ]
+  },
+  {
+    "sourceUrl": "https://pfm.cmsl-kookmin.com/api/v1/cms/assets/171/content",
+    "sourceSha256": "1048cdf6fc2c9d6b801cd8d8f42911a9281dc9e6a9a3555c8a1b51d8c88286c7",
+    "sourceBytes": 393142,
+    "sourceWidth": 1200,
+    "sourceHeight": 1578,
+    "variants": [
+      {
+        "src": "/images/home-papers/1048cdf6fc2c9d6b-160.webp",
+        "width": 160,
+        "height": 210,
+        "bytes": 13402
+      },
+      {
+        "src": "/images/home-papers/1048cdf6fc2c9d6b-320.webp",
+        "width": 320,
+        "height": 421,
+        "bytes": 35856
+      },
+      {
+        "src": "/images/home-papers/1048cdf6fc2c9d6b-640.webp",
+        "width": 640,
+        "height": 842,
+        "bytes": 85320
+      }
+    ]
+  },
+  {
+    "sourceUrl": "https://pfm.cmsl-kookmin.com/api/v1/cms/assets/174/content",
+    "sourceSha256": "f510a0097a1003ff42ebe19006ec4aef639f08282e2dbfa32a924e5604a0daf3",
+    "sourceBytes": 638371,
+    "sourceWidth": 1983,
+    "sourceHeight": 2607,
+    "variants": [
+      {
+        "src": "/images/home-papers/f510a0097a1003ff-320.webp",
+        "width": 320,
+        "height": 421,
+        "bytes": 16742
+      },
+      {
+        "src": "/images/home-papers/f510a0097a1003ff-640.webp",
+        "width": 640,
+        "height": 841,
+        "bytes": 39096
+      },
+      {
+        "src": "/images/home-papers/f510a0097a1003ff-960.webp",
+        "width": 960,
+        "height": 1262,
+        "bytes": 64308
+      }
+    ]
+  },
+  {
+    "sourceUrl": "https://pfm.cmsl-kookmin.com/api/v1/cms/assets/170/content",
+    "sourceSha256": "710b9dfcbb17eceb42927381abaf811cb6efd89f90742f3b04cdf1f3eede3b76",
+    "sourceBytes": 205501,
+    "sourceWidth": 576,
+    "sourceHeight": 768,
+    "variants": [
+      {
+        "src": "/images/home-papers/710b9dfcbb17eceb-320.webp",
+        "width": 320,
+        "height": 427,
+        "bytes": 9728
+      },
+      {
+        "src": "/images/home-papers/710b9dfcbb17eceb-576.webp",
+        "width": 576,
+        "height": 768,
+        "bytes": 22696
+      }
+    ]
+  },
+  {
+    "sourceUrl": "https://pfm.cmsl-kookmin.com/api/v1/cms/assets/169/content",
+    "sourceSha256": "4d407939ec43aea547bd52b9f668c622a9567b6e8b05f4bda57838399e4de5cd",
+    "sourceBytes": 791441,
+    "sourceWidth": 1653,
+    "sourceHeight": 2173,
+    "variants": [
+      {
+        "src": "/images/home-papers/4d407939ec43aea5-320.webp",
+        "width": 320,
+        "height": 421,
+        "bytes": 35228
+      },
+      {
+        "src": "/images/home-papers/4d407939ec43aea5-640.webp",
+        "width": 640,
+        "height": 841,
+        "bytes": 88178
+      },
+      {
+        "src": "/images/home-papers/4d407939ec43aea5-960.webp",
+        "width": 960,
+        "height": 1262,
+        "bytes": 140170
+      }
+    ]
+  },
+  {
+    "sourceUrl": "https://pfm.cmsl-kookmin.com/api/v1/cms/assets/175/content",
+    "sourceSha256": "f85ef0cc2979e38d36f764f17fbde58e7567c7d6cfdf911f803984c83a8fd80a",
+    "sourceBytes": 8312696,
+    "sourceWidth": 2453,
+    "sourceHeight": 3262,
+    "variants": [
+      {
+        "src": "/images/home-papers/f85ef0cc2979e38d-320.webp",
+        "width": 320,
+        "height": 425,
+        "bytes": 21684
+      },
+      {
+        "src": "/images/home-papers/f85ef0cc2979e38d-640.webp",
+        "width": 640,
+        "height": 851,
+        "bytes": 99012
+      },
+      {
+        "src": "/images/home-papers/f85ef0cc2979e38d-960.webp",
+        "width": 960,
+        "height": 1277,
+        "bytes": 233042
+      }
+    ]
+  },
+  {
+    "sourceUrl": "https://dev-pfm.cmsl-kookmin.com/api/v1/cms/assets/161/content",
+    "sourceSha256": "f8a2171247a672487bc28928f00ba3ece47cccadfbef7623c867fb61aa40abbb",
+    "sourceBytes": 402505,
+    "sourceWidth": 1200,
+    "sourceHeight": 1567,
+    "variants": [
+      {
+        "src": "/images/home-papers/f8a2171247a67248-160.webp",
+        "width": 160,
+        "height": 209,
+        "bytes": 6450
+      },
+      {
+        "src": "/images/home-papers/f8a2171247a67248-320.webp",
+        "width": 320,
+        "height": 418,
+        "bytes": 23154
+      },
+      {
+        "src": "/images/home-papers/f8a2171247a67248-640.webp",
+        "width": 640,
+        "height": 836,
+        "bytes": 82850
+      }
+    ]
+  },
+  {
+    "sourceUrl": "https://dev-pfm.cmsl-kookmin.com/api/v1/cms/assets/174/content",
+    "sourceSha256": "3d03f2957fd3a985eceb1c51d1f005424576e1c0c2b83e40387d4aa9ed151924",
+    "sourceBytes": 379853,
+    "sourceWidth": 1476,
+    "sourceHeight": 825,
+    "variants": [
+      {
+        "src": "/images/home-papers/3d03f2957fd3a985-320.webp",
+        "width": 320,
+        "height": 179,
+        "bytes": 17576
+      },
+      {
+        "src": "/images/home-papers/3d03f2957fd3a985-640.webp",
+        "width": 640,
+        "height": 358,
+        "bytes": 52092
+      },
+      {
+        "src": "/images/home-papers/3d03f2957fd3a985-960.webp",
+        "width": 960,
+        "height": 537,
+        "bytes": 91762
+      }
+    ]
+  },
+  {
+    "sourceUrl": "https://dev-pfm.cmsl-kookmin.com/api/v1/cms/assets/173/content",
+    "sourceSha256": "e641789646c613954c2494204cd2128f00f5bcbfe32ab548c0c595eefe1ed22b",
+    "sourceBytes": 835231,
+    "sourceWidth": 1736,
+    "sourceHeight": 657,
+    "variants": [
+      {
+        "src": "/images/home-papers/e641789646c61395-320.webp",
+        "width": 320,
+        "height": 121,
+        "bytes": 9026
+      },
+      {
+        "src": "/images/home-papers/e641789646c61395-640.webp",
+        "width": 640,
+        "height": 242,
+        "bytes": 24832
+      },
+      {
+        "src": "/images/home-papers/e641789646c61395-960.webp",
+        "width": 960,
+        "height": 363,
+        "bytes": 41938
+      }
+    ]
+  },
+  {
+    "sourceUrl": "https://dev-pfm.cmsl-kookmin.com/api/v1/cms/assets/162/content",
+    "sourceSha256": "f85ef0cc2979e38d36f764f17fbde58e7567c7d6cfdf911f803984c83a8fd80a",
+    "sourceBytes": 8312696,
+    "sourceWidth": 2453,
+    "sourceHeight": 3262,
+    "variants": [
+      {
+        "src": "/images/home-papers/f85ef0cc2979e38d-320.webp",
+        "width": 320,
+        "height": 425,
+        "bytes": 21684
+      },
+      {
+        "src": "/images/home-papers/f85ef0cc2979e38d-640.webp",
+        "width": 640,
+        "height": 851,
+        "bytes": 99012
+      },
+      {
+        "src": "/images/home-papers/f85ef0cc2979e38d-960.webp",
+        "width": 960,
+        "height": 1277,
+        "bytes": 233042
+      }
+    ]
+  },
+  {
+    "sourceUrl": "https://dev-pfm.cmsl-kookmin.com/api/v1/cms/assets/167/content",
+    "sourceSha256": "3271d391809604372d58964f31b7ce899437eb38c8ae74594a8d2e69ebefed6f",
+    "sourceBytes": 1589727,
+    "sourceWidth": 1544,
+    "sourceHeight": 1007,
+    "variants": [
+      {
+        "src": "/images/home-papers/3271d39180960437-320.webp",
+        "width": 320,
+        "height": 209,
+        "bytes": 16060
+      },
+      {
+        "src": "/images/home-papers/3271d39180960437-640.webp",
+        "width": 640,
+        "height": 417,
+        "bytes": 52508
+      },
+      {
+        "src": "/images/home-papers/3271d39180960437-960.webp",
+        "width": 960,
+        "height": 626,
+        "bytes": 103720
+      }
+    ]
+  }
+]

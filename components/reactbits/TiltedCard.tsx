@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { motion, useMotionValue, useSpring } from 'motion/react';
 
 import { usePrefersReducedMotion } from '@/hooks/use-prefers-reduced-motion';
+import { usePublicImageThumbnail } from '@/components/cms/usePublicImageThumbnail';
 
 interface TiltedCardProps {
   imageSrc: React.ComponentProps<'img'>['src'];
@@ -41,6 +42,7 @@ export default function TiltedCard({
   overlayContent = null,
   displayOverlayContent = false
 }: TiltedCardProps) {
+  const image = usePublicImageThumbnail(imageSrc ?? '');
   const prefersReducedMotion = usePrefersReducedMotion();
   const ref = useRef<HTMLElement>(null);
   const x = useMotionValue(0);
@@ -130,7 +132,12 @@ export default function TiltedCard({
         }}
       >
         <motion.img
-          src={imageSrc}
+          src={image.src}
+          srcSet={image.srcSet}
+          onError={image.onError}
+          sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
+          loading="lazy"
+          decoding="async"
           alt={altText}
           className="absolute top-0 left-0 object-cover rounded-[15px] will-change-transform [transform:translateZ(0)]"
           style={{

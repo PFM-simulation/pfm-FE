@@ -1,0 +1,55 @@
+{
+  "schema_version": "pfm.research_evidence.v1",
+  "analysis_id": "fixture-alsi",
+  "analysis_version": "1",
+  "sources": [
+    {
+      "source_id": "source-1",
+      "title": "Synthetic unit-test evidence; not a published scientific source",
+      "doi": "10.0000/test-fixture",
+      "document_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "case-1",
+      "material_system": "Al-Si",
+      "phenomenon": "solidification",
+      "label": "Synthetic selected case",
+      "condition_summary": "Selected unit-test composition and cooling condition."
+    }
+  ],
+  "claims": [
+    {
+      "claim_id": "composition",
+      "source_id": "source-1",
+      "case_id": "case-1",
+      "parameter_id": "param:component_mass_fraction",
+      "component": "Si",
+      "raw_value": "7",
+      "raw_unit": "wt%",
+      "evidence": {
+        "quote": "Si content was 7 wt%.",
+        "page": 1
+      },
+      "extraction_status": "imported",
+      "review_status": "unreviewed",
+      "value_kind": "reported"
+    },
+    {
+      "claim_id": "cooling",
+      "source_id": "source-1",
+      "case_id": "case-1",
+      "parameter_id": "param:cooling_rate_k_per_s",
+      "raw_value": "600",
+      "raw_unit": "K/min",
+      "evidence": {
+        "quote": "Cooling rate was 600 K/min.",
+        "page": 1
+      },
+      "extraction_status": "imported",
+      "review_status": "unreviewed",
+      "value_kind": "reported"
+    }
+  ]
+}

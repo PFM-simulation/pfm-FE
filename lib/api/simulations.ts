@@ -429,6 +429,17 @@ function normalizeSimulationDetail(
   };
 }
 
+/** Validate a simulation returned by another explicit mutation using the same preparation contract. */
+export function parseSimulationDetail(value: unknown): SimulationDetail {
+  if (!isRecord(value) || typeof value.simulationId !== 'string' || !value.simulationId
+    || typeof value.title !== 'string' || !(value.chatSessionId === null || typeof value.chatSessionId === 'string')
+    || !['draft', 'ready', 'queued', 'running', 'completed', 'failed'].includes(String(value.status))
+    || !isRecord(value.parameters) || typeof value.isExecutable !== 'boolean'
+    || !Array.isArray(value.missingFields) || value.missingFields.some(field => typeof field !== 'string')
+    || typeof value.createdAt !== 'string' || typeof value.updatedAt !== 'string') throw new Error('Invalid simulation response.');
+  return normalizeSimulationDetail(value as unknown as SimulationDetailResponseDto);
+}
+
 export function listSimulations(
   params: ListSimulationsParams = {},
   options: Partial<Pick<ApiRequestOptions, 'signal'>> = {},

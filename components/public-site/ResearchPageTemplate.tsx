@@ -9,12 +9,12 @@ import { ExternalLink } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { CmsImage } from '@/components/cms/CmsImage';
+import { CmsHtml } from '@/components/cms/CmsHtml';
 import { usePrefersReducedMotion } from '@/hooks/use-prefers-reduced-motion';
 import { useAllCmsRecordsQuery, useCmsPageContentQuery } from '@/hooks/useCmsQueries';
 import {
     getLocalizedField,
     getCmsMediaUrl,
-    resolveCmsHtmlAssetUrls,
     type LocalizedCmsRecord,
 } from '@/lib/cmsUtils';
 
@@ -81,7 +81,7 @@ export function ResearchPageTemplate({ pageKey, defaultContent }: ResearchPageTe
     const renderText = (text: string, className: string = "") => {
         if (!text) return null;
         return text.split('\n').map((line, i) => (
-            <p key={i} className={`whitespace-pre-wrap mb-4 ${className}`} dangerouslySetInnerHTML={{ __html: resolveCmsHtmlAssetUrls(line) }} />
+            <CmsHtml key={i} as="p" className={`whitespace-pre-wrap mb-4 ${className}`} html={line} />
         ));
     };
 
@@ -141,7 +141,7 @@ export function ResearchPageTemplate({ pageKey, defaultContent }: ResearchPageTe
                                         aria-label={getContent(representativeMedia, 'alt') || `${getContent(content, 'title')} representative media`}
                                     />
                                 ) : (
-                                    <CmsImage src={representativeMediaUrl} alt={getContent(representativeMedia, 'alt')} fill className="object-contain" />
+                                    <CmsImage src={representativeMediaUrl} alt={getContent(representativeMedia, 'alt')} fill sizes="(min-width: 1000px) 952px, calc(100vw - 48px)" className="object-contain" />
                                 )
                             ) : (
                                 <span className="text-muted-foreground">No Representative Media</span>

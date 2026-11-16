@@ -1,0 +1,108 @@
+{
+  "schema_version": "pfm.research_metrics.v1",
+  "basis": "solver_lattice_phase_fraction",
+  "unit": "1",
+  "scope": "whole_domain",
+  "target": {
+    "result_id": "00000000-0000-4000-8000-000000000001",
+    "job_id": "00000000-0000-4000-8000-000000000002",
+    "output_timestep": 10,
+    "physical_time_seconds": 0.034417214502249
+  },
+  "limitations": [
+    "SOLVER_LATTICE_MEAN_NOT_EQUILIBRIUM_MOLE_OR_MASS_FRACTION",
+    "VERIFIED_MPI_FULL_DOMAIN_ONLY",
+    "OBSERVED_PHASE_NOT_NUCLEATION_TIME"
+  ],
+  "status": "available",
+  "reasons": [],
+  "source": {
+    "runtime_release_id": "e0ae1f9875db72b85406225f73733beee1903e926257f79fb5659f783dd90cd5",
+    "source_hashes": {
+      "solver/aluminum2024/Makefile": "148d3eabdfa4acda098dc454cfa16961fb1c2cc048dd5d17853fa8c7d960932b",
+      "solver/aluminum2024/src/M0_main.for": "223a1639d37e91fb598e4aa47917bbdd22dcda0e351640103224d4aa77587756",
+      "solver/aluminum2024/src/M100_input.for": "1c97e9a67491393a5d4997e07355253f010207717351e7659475af0d9491f2bb",
+      "solver/aluminum2024/src/M400_initial.for": "1ebdb67cdb9259cd59effdbcd36a5ef5af9acc992b69963e68fedff770df1616",
+      "solver/aluminum2024/src/M405_nucleation_sites.for": "8396b913a29b8b17fad9c25a2af90190bde6d4456ec9b79cedddaddfa37a9216",
+      "solver/aluminum2024/src/M410_bc_modern2.for": "72b8aa6cacd830b26b2ee789f5f2a3ac746d167398231089ca35f5ae6bf8c4ed",
+      "solver/aluminum2024/src/M500_phase.for": "89126842fc5d17d22d87bda53d67d8868bbbc2038a45decf25669a731ac12657",
+      "solver/aluminum2024/src/M800_outputs.for": "0eddac53829a685c8f223ba7cd2081d6e0afed2301151aeab717a7fbe4d700f1",
+      "solver/aluminum2024/src/M801_pvoutputs_modern.for": "c312bef697f08ac5ad4d4dc17b461c207d6cbc3e936856de88b2ff238eb5dae9",
+      "solver/aluminum2024/src/M850_metadata.for": "15f34df1147d7a2aa6af804293854309e44e2cd658b26f28d25f3e319eb14961"
+    },
+    "tdb_sha256": "2548bcffbc75cfad59ed720164ba315e6330cc73f7d66cbb515065a24e6283cd",
+    "profile_id": "aluminum2024-f49b-phase-registry-lattice-v1",
+    "source_revision": "f49b61dc74a5a1632733a4b1df730f6011b8f171",
+    "input_sha256": "1cbd5c25786643d1c7a0ff05e80a4f8142a3867d8a67071ab66795e4acaa679b",
+    "quantitative_review_sha256": "9ddd5fe184705e4d467ee223c252b751da4b761a18712779ea19baabe4dbf2dc",
+    "registry_sha256": "b5850970452b4c3bf08f0bd6c84f7d7546ba8bc5265473c3efabd89988d7c35f",
+    "time_basis": "pvd_absolute_simulation_time"
+  },
+  "denominator": {
+    "kind": "solver_lattice_sites",
+    "count": 1024,
+    "shape": [
+      32,
+      1,
+      32
+    ]
+  },
+  "phase_fractions": [
+    {
+      "phase_index": 1,
+      "phase_name": "LIQUID:L",
+      "field_name": "pfrac_LIQUID:L",
+      "value": 0.97516328515625,
+      "maximum": 1.0,
+      "observed": true,
+      "above_threshold_count": 1023
+    },
+    {
+      "phase_index": 2,
+      "phase_name": "FCC_A1",
+      "field_name": "pfrac_FCC_A1",
+      "value": 0.02483671484375,
+      "maximum": 1.0,
+      "observed": true,
+      "above_threshold_count": 73
+    },
+    {
+      "phase_index": 3,
+      "phase_name": "AL13FE4",
+      "field_name": "pfrac_AL13FE4",
+      "value": 0.0,
+      "maximum": 0.0,
+      "observed": false,
+      "above_threshold_count": 0
+    }
+  ],
+  "closure": {
+    "minimum": 1.0,
+    "maximum": 1.0,
+    "max_abs_error": 0.0,
+    "tolerance": 1e-05
+  },
+  "observation_threshold": 1e-06,
+  "detection_metric": "maximum_above_threshold",
+  "geometry_fingerprint": "874ad06887e61bff76d27da15b13379cd625408f760f3f9891fce31fd02926e2",
+  "data_sources": [
+    {
+      "field_name": "pfrac_LIQUID:L",
+      "content_version": "0d468f81c6ad793753d55681c93aecc1680295e63c97e1177c57a60e88481882",
+      "source_bytes_sha256": "3ba9cc36a8400b8a773bd4ac915f73d63dcd501685c3528c29ec1198b71ab36f",
+      "association": "point"
+    },
+    {
+      "field_name": "pfrac_FCC_A1",
+      "content_version": "cfb04ac635f1767ba059c07a23839f2bc9b1ac380dc4939f41b4487ad979a517",
+      "source_bytes_sha256": "443135315fa296a29ef14ff66c98f755c976438971c659fa8fa802739b3d2050",
+      "association": "point"
+    },
+    {
+      "field_name": "pfrac_AL13FE4",
+      "content_version": "835cdce7e3acef2fa48e708c262647d203f356f4f38b66ae19cfd23973ad16f3",
+      "source_bytes_sha256": "e49ce4dceb947c2dc219ae17fc627356272234b17e911c8570959043bd4af28b",
+      "association": "point"
+    }
+  ]
+}

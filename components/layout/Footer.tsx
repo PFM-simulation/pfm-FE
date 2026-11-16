@@ -1,6 +1,6 @@
 'use client';
 
-import Image from 'next/image';
+import { CmsImage } from '@/components/cms/CmsImage';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useLanguage } from '@/components/providers/LanguageProvider';
@@ -10,7 +10,7 @@ import styles from './Footer.module.css';
 export function Footer() {
   const pathname = usePathname();
   const { t } = useLanguage();
-  const hideFooter = pathname === '/pfm_chat/login' || pathname === '/simulation2';
+  const hideFooter = pathname === '/pfm_chat/login' || pathname === '/simulation2' || pathname.startsWith('/lab-meeting/preview/');
 
   if (hideFooter) return null;
 
@@ -28,13 +28,12 @@ export function Footer() {
               </p>
             </div>
             <a className={styles.universityLogo} href="https://www.kookmin.ac.kr/" target="_blank" rel="noopener noreferrer">
-              <Image
+              <CmsImage
                 src="/images/kmu-logo-removebg.png"
                 alt="Kookmin University Logo"
                 width={694}
                 height={241}
-                priority
-                unoptimized
+                sizes="(min-width: 640px) 192px, 160px"
                 className="h-auto w-40 sm:w-48"
               />
             </a>

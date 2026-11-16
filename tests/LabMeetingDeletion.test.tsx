@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { LabMeetingPage } from '@/components/pages/lab-meeting/LabMeetingPage';
 
 const state = vi.hoisted(() => {
@@ -50,6 +50,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe('Lab Meeting deletion', () => {
@@ -100,17 +101,27 @@ describe('Lab Meeting deletion', () => {
     expect(screen.queryByRole('button', { name: 'Delete file' })).toBeNull();
   });
 
-  it('automatically hides the presentation header and shows it again on pointer movement', () => {
-    vi.useFakeTimers();
-    state.workspace.selectedFile = state.file;
+  it('opens the presentation in a separate browsing context without a preview dialog', () => {
+    state.workspace.selectedFolder = state.folder;
+    const replace = vi.fn();
+    const childWindow = { opener: window, location: { replace } };
+    const open = vi.spyOn(window, 'open').mockReturnValue(childWindow as unknown as Window);
     render(<LabMeetingPage />);
-    const header = document.querySelector('[data-lab-preview-header]');
-    expect(header?.className).toContain('translate-y-0');
+    fireEvent.click(screen.getByRole('button', { name: 'labMeeting.openPreviewWindow' }));
+    expect(open).toHaveBeenCalledWith('about:blank', '_blank', 'popup,width=1280,height=800');
+    expect(replace).toHaveBeenCalledWith('/lab-meeting/preview/file-id');
+    expect(childWindow.opener).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(state.workspace.selectFile).not.toHaveBeenCalled();
+  });
 
-    act(() => { vi.advanceTimersByTime(2600); });
-    expect(header?.className).toContain('-translate-y-full');
-
-    fireEvent.pointerMove(screen.getByRole('dialog'), { pointerType: 'mouse' });
-    expect(header?.className).toContain('translate-y-0');
+  it('reports a blocked popup while keeping the folder explorer available', () => {
+    state.workspace.selectedFolder = state.folder;
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    render(<LabMeetingPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'labMeeting.openPreviewWindow' }));
+    expect(screen.getByRole('alert').textContent).toBe('labMeeting.previewWindowBlocked');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText('slides.pdf')).toBeTruthy();
   });
 });
