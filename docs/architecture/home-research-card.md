@@ -1,6 +1,13 @@
 # Home Latest Research 카드
 
-## 정적 논문 썸네일 (2026-11-16)
+## 사이트 공통 적용 (0.6.3)
+
+홈의 이미지도 [사이트 공통 정적 이미지 최적화](public-image-thumbnails.md)를 사용한다.
+`useHomePaperThumbnail`은 공통 hook의 호환 export이며 공통 manifest의 160~1920px 후보를
+화면의 sizes에 맞춰 선택한다. 기존 홈 전용 manifest는 아직 공통 목록에 없는 이미지의 fallback이다.
+현재 전체 갱신은 `generate-public-image-thumbnails.mjs`를 사용한다.
+
+## 홈 단독 적용 기록 (0.6.2, 2026-11-16)
 
 홈 진입 팝업과 본문 Research Highlights는 검증된 CMS 이미지에 대해
 `public/images/home-papers/`의 WebP 파생 이미지를 사용한다. CMS asset ID·원본 파일·제목·링크는

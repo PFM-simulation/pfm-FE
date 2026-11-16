@@ -242,6 +242,7 @@ export function EditGalleryPage({ id, onBack }: EditGalleryPageProps) {
                       thumbnail_url: legacyThumbnailUrl,
                     }, 'thumbnail_url', 'thumbnail_asset_id')}
                     alt="Current thumbnail"
+                    sizes="320px"
                     className="rounded-md border max-w-xs"
                   />
                 </div>

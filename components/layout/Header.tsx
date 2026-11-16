@@ -1,6 +1,6 @@
 'use client';
 
-import Image from 'next/image';
+import { CmsImage } from '@/components/cms/CmsImage';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -97,11 +97,12 @@ export function Header() {
               href="/"
               className="group flex flex-shrink-0 items-center justify-center"
             >
-              <Image
+              <CmsImage
                 src="/images/logo1-removebg.png"
                 alt="CMSL Logo"
                 width={96}
                 height={54}
+                sizes="96px"
                 className="h-10 transition-transform group-hover:scale-105 sm:h-12"
                 style={{ width: 'auto' }}
                 priority

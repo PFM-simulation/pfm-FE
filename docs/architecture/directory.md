@@ -1,5 +1,12 @@
 # pfm-FE 디렉토리와 Route
 
+- `public/images/thumbnails/`, `lib/publicImageThumbnails.json`: 사이트 공통 WebP 파생 파일과 원본 식별 manifest.
+- `lib/publicImageThumbnails.ts`: origin/asset별 이미지 후보 및 canvas texture 선택.
+- `components/cms/usePublicImageThumbnail.ts`, `CmsImage.tsx`, `MotionCmsImage.tsx`: 반응형 이미지와 오류 복귀, 일반·motion 표시 경계.
+- `components/cms/CmsHtml.tsx`, `lib/publicCmsHtmlImages.ts`: 읽기 전용 본문 이미지 변환; editor 저장 모델과 분리.
+- `scripts/generate-public-image-thumbnails.mjs`: 공개 페이지·게시물·정적 참조의 이미지 생성 도구.
+- `tests/browser/public-image-thumbnails.mjs`: PC·모바일 실제 Next 페이지 읽기 전용 이미지 검사.
+
 - `public/images/home-papers/`: 홈 팝업·논문 카드용 해시 이름의 WebP 썸네일.
 - `lib/homePaperThumbnails.ts`, `lib/homePaperThumbnails.json`: CMS origin/asset별 검증된 정적 파생 이미지 매핑.
 - `components/public-site/useHomePaperThumbnail.ts`: 반응형 이미지 후보와 원본 복귀 상태.

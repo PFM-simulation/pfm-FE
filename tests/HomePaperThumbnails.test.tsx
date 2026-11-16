@@ -26,7 +26,7 @@ describe('Home paper thumbnails', () => {
 
   it('removes the entire srcset on failure and selects thumbnails again for the next paper', () => {
     const { result, rerender } = renderHook(({ url }) => useHomePaperThumbnail(url), { initialProps: { url: source } });
-    expect(result.current.src).toMatch(/^\/images\/home-papers\//);
+    expect(result.current.src).toMatch(/^\/images\/(?:thumbnails|home-papers)\//);
     expect(result.current.srcSet).toContain('160w');
     act(() => result.current.onError());
     expect(result.current.src).toBe(source);

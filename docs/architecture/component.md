@@ -1,5 +1,10 @@
 # pfm-FE 컴포넌트와 모듈 경계
 
+사이트 전체의 `CmsImage`, `MotionCmsImage`, `CmsHtml`은 공통 정적 이미지 registry와
+`usePublicImageThumbnail`을 사용한다. registry는 CMS API origin까지 구분하며 원본 데이터와
+화면별 sizes 선택을 분리한다. editor는 기존 `resolveCmsHtmlAssetUrls`를 유지하고,
+본문 reader만 `resolvePublicCmsHtmlImages`를 사용한다. [공통 이미지 계약](public-image-thumbnails.md)을 따른다.
+
 홈 논문 이미지의 정적 파생 파일 선택은 `lib/homePaperThumbnails.ts`, 이미지 오류 시 원본 복귀는
 `useHomePaperThumbnail`이 소유한다. `HomePublicationPopup`과 `ResearchHighlightsSlider`는
 이 결과의 src/srcset과 화면별 sizes·로딩 우선순위만 표현한다. 생성 스크립트는 런타임에 포함하지 않는다.

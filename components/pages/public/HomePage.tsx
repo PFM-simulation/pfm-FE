@@ -10,6 +10,7 @@ import { ResearchHighlightsSlider } from '@/components/public-site/ResearchHighl
 import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
 import { CmsImage } from '@/components/cms/CmsImage';
+import { MotionCmsImage } from '@/components/cms/MotionCmsImage';
 import { HomePublicationPopup } from '@/components/pages/public/HomePublicationPopup';
 import { usePrefersReducedMotion } from '@/hooks/use-prefers-reduced-motion';
 import { resolvePublicResearchLink } from '@/lib/publicResearchLinks';
@@ -299,9 +300,10 @@ export function HomePage() {
                       }}
                       className="group relative h-full overflow-hidden rounded-2xl border border-border/50 bg-card text-left elegant-shadow smooth-transition hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none"
                     >
-                      <motion.img
+                      <MotionCmsImage
                         layoutId={prefersReducedMotion ? undefined : `capability-img-${cap.viewId}`}
                         src={getHomeSectionImageUrl(cap)}
+                        sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
                         alt={cap.title}
                         loading="lazy"
                         decoding="async"
@@ -330,9 +332,10 @@ export function HomePage() {
                       layoutId={prefersReducedMotion ? undefined : `capability-card-${selectedCapability.viewId}`}
                       className="absolute inset-0 w-full h-full rounded-2xl overflow-hidden shadow-2xl bg-card z-20"
                     >
-                      <motion.img
+                      <MotionCmsImage
                         layoutId={prefersReducedMotion ? undefined : `capability-img-${selectedCapability.viewId}`}
                         src={getHomeSectionImageUrl(selectedCapability)}
+                        sizes="(min-width: 1280px) 1200px, 100vw"
                         alt={selectedCapability.title}
                         className="absolute inset-0 w-full h-full object-cover"
                       />

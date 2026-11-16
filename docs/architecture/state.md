@@ -1,5 +1,12 @@
 # pfm-FE 상태 모델과 전이
 
+## 공통 정적 이미지 복귀 (0.6.3)
+
+`usePublicImageThumbnail.failedSource`는 마지막 파생 이미지 로딩 실패 원본 URL 또는 null이다.
+현재 원본이 이 값과 같으면 srcset을 제거하고 원본만 표시한다. 다른 원본을 선택하면 해당 원본의
+manifest 후보를 다시 사용한다. `CmsHtml`은 img의 `data-original-src`를 한 번 소비하여 원본으로
+복귀하며 이 표시 상태를 CMS에 저장하지 않는다. 기존 관리자/본문 편집 상태와 분리한다.
+
 ## 로컬 VTK 프레임 상태 (2026-10-18)
 
 `useLocalVtkUpload`은 File catalog, 선택 프레임 geometry, field association/key, component, 표시 범위, 명시된 시간, loading/renderReady/playing/error를 화면 메모리에 둔다. 파일·프레임 선택은 generation과 AbortController로 이전 작업을 무효화한다. 읽기 성공 때만 geometry와 프레임 index를 함께 바꾸며 실패 때는 기존 값과 오류를 함께 보인다. 재생은 렌더링 완료를 기다리고 숨김·실패·마지막 프레임에서 멈춘다. 같은 series의 필드/프레임 전환과 탭 재진입에서 카메라를 복원하고 새 파일 선택 때 초기화한다. 서버·localStorage·IndexedDB에는 원본을 기록하지 않는다.

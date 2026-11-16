@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import Image from 'next/image';
+import { CmsImage } from '@/components/cms/CmsImage';
 import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -541,11 +541,12 @@ export function LoginPage() {
         <h1 id="login-page-title" className="sr-only">{t('auth.login.pageTitle')}</h1>
 
         <div className="flex h-[144px] w-[285px] items-center justify-center sm:h-[168px] sm:w-[330px]">
-          <Image
+          <CmsImage
             src="/images/logo1-removebg.png"
             alt="CMSL"
             width={330}
             height={186}
+            sizes="(min-width: 640px) 330px, 285px"
             priority
             className="h-full w-auto object-contain"
           />

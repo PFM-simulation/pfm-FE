@@ -138,6 +138,7 @@ export function MembersPage() {
                               alt={member.name}
                               className="h-40 w-32 flex-shrink-0 rounded-md border object-cover sm:h-48 sm:w-36"
                               width={144}
+                              sizes="(min-width: 640px) 144px, 128px"
                               height={192}
                             />
                             <div className="flex h-full w-full flex-col justify-between">

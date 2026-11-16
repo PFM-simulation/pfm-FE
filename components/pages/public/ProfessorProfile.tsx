@@ -85,6 +85,7 @@ export function ProfessorProfile({
             alt={profile.name}
             className="aspect-[3/4] h-auto w-full max-w-96 flex-shrink-0 rounded-lg border border-border object-cover shadow-md"
             width={384}
+            sizes="(min-width: 640px) 384px, calc(100vw - 48px)"
             height={512}
           />
           <div className="w-full flex-1 space-y-4">

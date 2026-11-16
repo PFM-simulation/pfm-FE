@@ -1,5 +1,6 @@
 import { FC, useRef, useState, useEffect, MutableRefObject, type ReactNode } from 'react';
 import { mat4, quat, vec2, vec3 } from 'gl-matrix';
+import { getPublicImageTextureUrl } from '@/lib/publicImageThumbnails';
 
 const discVertShaderSource = `#version 300 es
 
@@ -856,11 +857,19 @@ class InfiniteGridMenu {
             const img = new Image();
             img.crossOrigin = 'anonymous';
             img.onload = () => resolve(img);
-            img.src = item.image;
+            const thumbnailUrl = getPublicImageTextureUrl(item.image, cellSize);
+            let triedOriginal = thumbnailUrl === item.image;
+            img.onerror = () => {
+              if (triedOriginal) { resolve(img); return; }
+              triedOriginal = true;
+              img.src = item.image;
+            };
+            img.src = thumbnailUrl;
           })
       )
     ).then(images => {
       images.forEach((img, i) => {
+        if (!img.naturalWidth) return;
         const x = (i % this.atlasSize) * cellSize;
         const y = Math.floor(i / this.atlasSize) * cellSize;
         ctx.drawImage(img, x, y, cellSize, cellSize);
