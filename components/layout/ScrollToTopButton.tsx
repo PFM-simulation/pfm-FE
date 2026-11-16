@@ -11,7 +11,7 @@ export function ScrollToTopButton() {
   const pathname = usePathname();
   const [isVisible, setIsVisible] = useState(false);
   const prefersReducedMotion = usePrefersReducedMotion();
-  const isPfmWorkbench = pathname === '/simulation2' || pathname.startsWith('/simulation2/');
+  const isPfmWorkbench = pathname === '/simulation2' || pathname.startsWith('/simulation2/') || pathname.startsWith('/lab-meeting/preview/');
 
   useEffect(() => {
     const toggleVisibility = () => {

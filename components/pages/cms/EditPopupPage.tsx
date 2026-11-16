@@ -302,6 +302,7 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
                     alt={`${formData.title || t('admin.cms.popups.untitled')} ${t('home.publicationPopup.firstPage')}`}
                     width={1200}
                     height={1697}
+                    sizes="(min-width: 640px) 400px, calc(100vw - 48px)"
                     className="max-h-[560px] w-auto max-w-full object-contain"
                   />
                 </div>
@@ -365,6 +366,7 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
                 alt={`${formData.title || t('admin.cms.popups.untitled')} ${t('home.publicationPopup.firstPage')}`}
                 width={1200}
                 height={1697}
+                sizes="min(33vh, 400px)"
                 className="max-h-[46vh] w-auto max-w-full object-contain"
               />
             </a>

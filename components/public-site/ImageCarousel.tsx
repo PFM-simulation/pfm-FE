@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import Image from 'next/image';
+import { CmsImage } from '@/components/cms/CmsImage';
 import {
   Carousel,
   CarouselContent,
@@ -91,13 +91,12 @@ export function ImageCarousel({ items }: ImageCarouselProps) {
                     preload="metadata"
                   />
                 ) : (
-                  <Image
+                  <CmsImage
                     src={item.url}
                     alt={item.alt || `Slide ${index + 1}`}
                     fill
-                    sizes="(min-width: 1024px) 50vw, 100vw"
+                    sizes="(min-width: 1000px) 952px, calc(100vw - 48px)"
                     className="object-contain"
-                    unoptimized
                   />
                 )}
               </div>

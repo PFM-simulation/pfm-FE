@@ -321,6 +321,7 @@ function CmsAssetPreview({ asset }: { asset: CmsAssetDto | null }) {
             src={contentUrl}
             alt={asset.fileName}
             width={900}
+            sizes="(min-width: 640px) 540px, calc(100vw - 48px)"
             height={600}
             className="max-h-[360px] w-auto object-contain"
           />

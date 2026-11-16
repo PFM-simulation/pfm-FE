@@ -1,5 +1,17 @@
 # pfm-FE 디렉토리와 Route
 
+- `public/images/thumbnails/`, `lib/publicImageThumbnails.json`: 사이트 공통 WebP 파생 파일과 원본 식별 manifest.
+- `lib/publicImageThumbnails.ts`: origin/asset별 이미지 후보 및 canvas texture 선택.
+- `components/cms/usePublicImageThumbnail.ts`, `CmsImage.tsx`, `MotionCmsImage.tsx`: 반응형 이미지와 오류 복귀, 일반·motion 표시 경계.
+- `components/cms/CmsHtml.tsx`, `lib/publicCmsHtmlImages.ts`: 읽기 전용 본문 이미지 변환; editor 저장 모델과 분리.
+- `scripts/generate-public-image-thumbnails.mjs`: 공개 페이지·게시물·정적 참조의 이미지 생성 도구.
+- `tests/browser/public-image-thumbnails.mjs`: PC·모바일 실제 Next 페이지 읽기 전용 이미지 검사.
+
+- `public/images/home-papers/`: 홈 팝업·논문 카드용 해시 이름의 WebP 썸네일.
+- `lib/homePaperThumbnails.ts`, `lib/homePaperThumbnails.json`: CMS origin/asset별 검증된 정적 파생 이미지 매핑.
+- `components/public-site/useHomePaperThumbnail.ts`: 반응형 이미지 후보와 원본 복귀 상태.
+- `scripts/generate-home-paper-thumbnails.mjs`: 공개 CMS 원본 조회·리사이즈·manifest 생성 개발 도구.
+
 `lib/api/researchInputs.ts`, `researchEvidence.ts`는 분석 자료/검토 DTO와 인증 HTTP 경계다. `components/simulation/evidence/useResearchInputs.ts`, `useResearchEvidence.ts`는 세션·계정별 요청 수명을 소유하며 `ResearchInputReview.tsx`, `ResearchEvidenceEntry.tsx`, `researchInputCopy.ts`가 PC·모바일 표시를 담당한다. `tests/ResearchInputs*.test.tsx`와 `tests/browser/research-inputs.cjs`는 전송·정체성·취소·양 화면 사용을 검증한다.
 
 - `lib/api/parameterEvidence.ts`: 파라미터 근거 DTO/receipt 검증과 인증된 읽기 adapter.
@@ -21,14 +33,19 @@
 - `tests/browser/llm-parameter-reconciliation.cjs`: 로컬 빌드의 실제 Simulation2Page에서 HTTP/WS 경계만 대체하여 이벤트 순서·동일값 재적용·재접속·조회 응답의 editor 동기화를 검증.
 
 - `app/lab-meeting/page.tsx`: 인증 경계와 Lab Meeting 화면 조립.
-- `components/pages/lab-meeting/LabMeetingPage.tsx`: PC·모바일 폴더 탐색, 파일 목록·이동 대상, PDF/PPTX 업로드·발표 미리보기와 관리자 삭제 확인.
+- `components/pages/lab-meeting/LabMeetingPage.tsx`: PC·모바일 폴더 탐색, 파일 목록·이동 대상, PDF/PPTX 업로드·새 창 열기와 관리자 삭제 확인.
+- `app/lab-meeting/preview/[fileId]/page.tsx`: 독립 발표 페이지의 파일 ID 전달과 인증 경계.
+- `components/pages/lab-meeting/LabMeetingPreviewPage.tsx`: 독립 발표 화면·자동 숨김 헤더·전체 화면·닫기.
+- `components/pages/lab-meeting/useLabMeetingPreview.ts`: 인증된 PDF 요청, 응답 검증, Blob URL 수명과 늦은 응답 폐기.
+- `components/pages/lab-meeting/openLabMeetingPreviewWindow.ts`: 사용자 클릭에서 세션을 이어받는 새 창 생성, opener 분리와 차단 감지.
 - `components/pages/lab-meeting/LabMeetingSlidePreview.tsx`: 인증된 PDF 미리보기를 화면에 맞춰 한 페이지씩 렌더링하고 페이지 이동을 제공.
-- `components/pages/lab-meeting/useLabMeetingWorkspace.ts`: 폴더·파일 조회, 생성·업로드·다운로드·이동·삭제, Blob URL 수명.
+- `components/pages/lab-meeting/useLabMeetingWorkspace.ts`: 폴더·파일 조회, 생성·업로드·다운로드·이동·삭제.
 - `components/pages/lab-meeting/useLabMeetingFileDrag.ts`: 마우스·터치 파일 드래그와 폴더 드롭 판정·취소.
 - `lib/api/labMeetings.ts`: PFM API의 폴더·파일 DTO와 인증된 HTTP/JSON/multipart/바이너리 adapter.
 - `components/layout/Navigation.tsx`, `MobileNavigation.tsx`: 인증 여부와 관계없는 Lab 메뉴 표시.
 - `tests/LabMeetingNavigation.test.tsx`: PC·모바일의 Lab 메뉴 진입 검증.
-- `tests/LabMeetingDeletion.test.tsx`: 관리자 삭제 확인·비관리자 UI 경계와 미리보기 헤더 자동 숨김 검증.
+- `tests/LabMeetingDeletion.test.tsx`: 관리자 삭제 확인·비관리자 UI 경계와 새 창 생성·차단 검증.
+- `tests/LabMeetingPreviewWindow.test.tsx`: 독립 미리보기 PDF 수명·계정 전환·응답 오류·발표 헤더 검증.
 - `tests/LabMeetingSlidePreview.test.tsx`: 슬라이드 크기 맞춤, 단일 페이지 표시와 페이지 이동 검증.
 
 `components/pages/simulation/feedback/useFeedbackBoard.ts`는 접근 가능한 전체 form과

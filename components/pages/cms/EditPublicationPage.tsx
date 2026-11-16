@@ -136,6 +136,7 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
                 <CmsImage
                   src={newImageAsset ? resolveCmsAssetContentUrl(newImageAsset.assetId) : existingImageUrl}
                   alt="Current thumbnail"
+                  sizes="320px"
                   className="rounded-md border max-w-xs my-2"
                 />
               )}

@@ -2,6 +2,11 @@
 
 ## Contract
 
+Public images use read-time derivatives, described in `public-image-thumbnails.md`.
+CMS records still store asset IDs. Readers and asset previews may serve verified,
+origin-specific derivatives from `public/images/thumbnails/` (with the older home
+manifest as fallback). These paths are never saved into CMS page JSON or editor HTML.
+
 Page JSON must refer to CMS-managed images and videos with a positive CMS asset
 ID. It must not retain a static `/images/**` or `/videos/**` path, or a legacy
 Supabase Storage URL, after an editor saves the document.

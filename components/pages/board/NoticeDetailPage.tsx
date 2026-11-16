@@ -14,9 +14,9 @@ import {
   parseCmsAssetIdList,
   resolveCmsAssetContentUrl,
   resolveCmsAssetUrl,
-  resolveCmsHtmlAssetUrls,
 } from '@/lib/cmsUtils';
 import { invalidateCmsRecordFamily, useCmsRecordQuery } from '@/hooks/useCmsQueries';
+import { CmsHtml } from '@/components/cms/CmsHtml';
 
 interface Attachment { name: string; url: string; }
 interface NoticeDetail {
@@ -123,7 +123,7 @@ export function NoticeDetailPage({ id }: NoticeDetailPageProps) {
         <CardContent className="py-8 space-y-8">
           <div className="prose dark:prose-invert w-full max-w-full">
             {/* 4. getContent 적용 */}
-            <div dangerouslySetInnerHTML={{ __html: resolveCmsHtmlAssetUrls(getContent(notice, 'content') || '') }} />
+            <CmsHtml html={getContent(notice, 'content') || ''} />
           </div>
 
           {attachments.length > 0 && (

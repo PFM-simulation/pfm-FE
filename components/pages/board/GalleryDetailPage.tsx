@@ -9,7 +9,8 @@ import { buildCmsQueryKeys, deleteCmsRecord } from '@/lib/api/cms';
 import { useCmsAdminUser } from '@/hooks/useCmsAdminUser';
 import { ArrowLeft } from 'lucide-react';
 import { useLanguage } from '@/components/providers/LanguageProvider';
-import { getErrorMessage, resolveCmsHtmlAssetUrls } from '@/lib/cmsUtils';
+import { getErrorMessage } from '@/lib/cmsUtils';
+import { CmsHtml } from '@/components/cms/CmsHtml';
 import { invalidateCmsRecordFamily, useCmsRecordQuery } from '@/hooks/useCmsQueries';
 
 interface GalleryPostDetail {
@@ -98,7 +99,7 @@ export function GalleryDetailPage({ id }: GalleryDetailPageProps) {
         <CardContent className="py-8">
           <div className="prose dark:prose-invert w-full max-w-full">
             {/* 4. 적용 */}
-            <div dangerouslySetInnerHTML={{ __html: resolveCmsHtmlAssetUrls(getContent(post, 'content') || '') }} />
+            <CmsHtml html={getContent(post, 'content') || ''} />
           </div>
         </CardContent>
       </Card>
