@@ -9,7 +9,6 @@ import {
   listLabMeetingFiles,
   listLabMeetingFolders,
   moveLabMeetingFile,
-  previewLabMeetingFile,
   uploadLabMeetingFile,
   type LabMeetingFile,
   type LabMeetingFolder,
@@ -52,23 +51,18 @@ async function loadAllFiles(folderId: string): Promise<LabMeetingFile[]> {
   return files;
 }
 
-/** Owns authenticated data, folder selection, upload, download, and preview lifetimes. */
+/** Owns authenticated data, folder selection, upload, and download lifetimes. */
 export function useLabMeetingWorkspace() {
   const [folders, setFolders] = useState<LabMeetingFolder[]>([]);
   const [files, setFiles] = useState<LabMeetingFile[]>([]);
   const [selectedFolderId, setSelectedFolderId] = useState<string | null>(null);
-  const [selectedFileId, setSelectedFileId] = useState<string | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [previewError, setPreviewError] = useState<string | null>(null);
   const [loadingFolders, setLoadingFolders] = useState(true);
   const [loadingFiles, setLoadingFiles] = useState(false);
-  const [loadingPreview, setLoadingPreview] = useState(false);
   const [pendingAction, setPendingAction] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const folderSelectionGeneration = useRef(0);
   const selectedFolderIdRef = useRef<string | null>(null);
   const selectedFolder = folders.find((folder) => folder.folderId === selectedFolderId) ?? null;
-  const selectedFile = files.find((file) => file.fileId === selectedFileId) ?? null;
 
   const refreshFolders = useCallback(async () => {
     setLoadingFolders(true);
@@ -119,39 +113,9 @@ export function useLabMeetingWorkspace() {
     return () => { current = false; };
   }, [selectedFolder]);
 
-  useEffect(() => {
-    if (!selectedFile) {
-      setPreviewUrl(null);
-      setPreviewError(null);
-      return;
-    }
-    let current = true;
-    let objectUrl: string | null = null;
-    setLoadingPreview(true);
-    setPreviewUrl(null);
-    setPreviewError(null);
-    void previewLabMeetingFile(selectedFile).then((download) => {
-      if (!current) return;
-      if (!download.contentType.toLowerCase().startsWith('application/pdf')) {
-        throw new Error('PDF 미리보기 응답이 올바르지 않습니다.');
-      }
-      objectUrl = URL.createObjectURL(download.blob);
-      setPreviewUrl(objectUrl);
-    }).catch((cause: unknown) => {
-      if (current) setPreviewError(errorMessage(cause));
-    }).finally(() => {
-      if (current) setLoadingPreview(false);
-    });
-    return () => {
-      current = false;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [selectedFile]);
-
   const selectFolder = useCallback((folderId: string | null) => {
     folderSelectionGeneration.current += 1;
     selectedFolderIdRef.current = folderId;
-    setSelectedFileId(null);
     setSelectedFolderId(folderId);
     setError(null);
   }, []);
@@ -207,7 +171,6 @@ export function useLabMeetingWorkspace() {
     setError(null);
     try {
       await deleteLabMeetingFile(file.fileId);
-      if (selectedFileId === file.fileId) setSelectedFileId(null);
       await refreshFiles(selectedFolder.folderId);
     } catch (cause) {
       setError(errorMessage(cause));
@@ -215,7 +178,7 @@ export function useLabMeetingWorkspace() {
     } finally {
       setPendingAction(false);
     }
-  }, [refreshFiles, selectedFileId, selectedFolder]);
+  }, [refreshFiles, selectedFolder]);
 
   const moveFile = useCallback(async (file: LabMeetingFile, folderId: string) => {
     if (file.folderId === folderId || pendingAction) return;
@@ -254,10 +217,10 @@ export function useLabMeetingWorkspace() {
   }, []);
 
   return {
-    folders, files, selectedFolder, selectedFile, previewUrl, previewError,
-    loadingFolders, loadingFiles, loadingPreview, pendingAction, error,
+    folders, files, selectedFolder,
+    loadingFolders, loadingFiles, pendingAction, error,
     refreshFolders, refreshFiles: () => selectedFolder && refreshFiles(selectedFolder.folderId),
-    selectFolder, selectFile: setSelectedFileId, createFolder, uploadFile, downloadFile,
+    selectFolder, createFolder, uploadFile, downloadFile,
     deleteFolder, deleteFile, moveFile,
   };
 }

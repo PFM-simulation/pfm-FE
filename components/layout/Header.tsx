@@ -24,7 +24,7 @@ export function Header() {
   const pathname = usePathname();
   const { language, toggleLanguage, t } = useLanguage();
   const [isHeaderVisible, setIsHeaderVisible] = useState(true);
-  const hideHeader = pathname === '/pfm_chat/login' || pathname === '/simulation2';
+  const hideHeader = pathname === '/pfm_chat/login' || pathname === '/simulation2' || pathname.startsWith('/lab-meeting/preview/');
   const currentPage = pathname.split('/')[1] || 'home';
   const showAuthenticatedLogout = isAuthenticatedAppRoute(pathname);
 

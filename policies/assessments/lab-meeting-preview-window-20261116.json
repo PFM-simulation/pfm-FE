@@ -1,0 +1,137 @@
+{
+  "schema_version": 1,
+  "task_id": "lab-meeting-preview-window-20261116",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "2c56f58a2721adebf24456f35b51297f7cf9bc24",
+  "allowed_paths": [
+    "app/lab-meeting/preview/*",
+    "components/pages/lab-meeting/*",
+    "components/layout/*",
+    "components/providers/LanguageProvider.tsx",
+    "lib/api/labMeetings.ts",
+    "tests/LabMeeting*",
+    "docs/architecture/*",
+    "docs/api/specification.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Preserve original PDF/PPTX bytes and API contract. Report 27 automated checks and synthetic browser fixtures separately from production deployment.",
+      "evidence": [
+        "docs/architecture/lab-meeting-preview-window.md",
+        "tests/LabMeetingPreviewWindow.test.tsx",
+        "tests/LabMeetingPreviewWindow.browser.mjs",
+        "components/pages/lab-meeting/openLabMeetingPreviewWindow.ts"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "User requested a separate Lab Meeting preview window and explicitly approved the mobile scope. Remote push and merge remain unapproved.",
+      "evidence": [
+        "docs/architecture/lab-meeting-preview-window.md",
+        "tests/LabMeetingPreviewWindow.test.tsx",
+        "tests/LabMeetingPreviewWindow.browser.mjs",
+        "components/pages/lab-meeting/openLabMeetingPreviewWindow.ts"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "A blocked popup is reported in the explorer. A missing or denied file is reported inside the presentation without claiming success.",
+      "evidence": [
+        "docs/architecture/lab-meeting-preview-window.md",
+        "tests/LabMeetingPreviewWindow.test.tsx",
+        "tests/LabMeetingPreviewWindow.browser.mjs",
+        "components/pages/lab-meeting/openLabMeetingPreviewWindow.ts"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "Reuse the verified PDF preview endpoint, ProtectedPfmRoute, PDF.js renderer and native sessionStorage inheritance before detaching the opener.",
+      "evidence": [
+        "docs/architecture/lab-meeting-preview-window.md",
+        "tests/LabMeetingPreviewWindow.test.tsx",
+        "tests/LabMeetingPreviewWindow.browser.mjs",
+        "components/pages/lab-meeting/openLabMeetingPreviewWindow.ts"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "Apply the approved PC and mobile scope together and preserve existing keyboard and swipe navigation without asking again.",
+      "evidence": [
+        "docs/architecture/lab-meeting-preview-window.md",
+        "tests/LabMeetingPreviewWindow.test.tsx",
+        "tests/LabMeetingPreviewWindow.browser.mjs",
+        "components/pages/lab-meeting/openLabMeetingPreviewWindow.ts"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "Use short localized button and blocked-window messages. Document the window flow, authentication and lifecycle in the architecture documents.",
+      "evidence": [
+        "docs/architecture/lab-meeting-preview-window.md",
+        "tests/LabMeetingPreviewWindow.test.tsx",
+        "tests/LabMeetingPreviewWindow.browser.mjs",
+        "components/pages/lab-meeting/openLabMeetingPreviewWindow.ts"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Show the file and presentation controls. Keep authentication transport out of the UI and retain existing original-file download behavior.",
+      "evidence": [
+        "docs/architecture/lab-meeting-preview-window.md",
+        "tests/LabMeetingPreviewWindow.test.tsx",
+        "tests/LabMeetingPreviewWindow.browser.mjs",
+        "components/pages/lab-meeting/openLabMeetingPreviewWindow.ts"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "Route assembles authentication and presentation. The preview hook owns private Blob lifecycle; API adapter owns transport; the explorer owns only its folder state.",
+      "evidence": [
+        "docs/architecture/lab-meeting-preview-window.md",
+        "tests/LabMeetingPreviewWindow.test.tsx",
+        "tests/LabMeetingPreviewWindow.browser.mjs",
+        "components/pages/lab-meeting/openLabMeetingPreviewWindow.ts"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "app/lab-meeting/preview/[fileId]/page.tsx": "6f5072956457b7c4fa5c627f705fa5517ea6935a7e06402f291c6f9ce72c5a5f",
+    "components/layout/Footer.tsx": "792647c7bba5b28910d21d86c74b009e18b56233dd10d0eab007ea3e68d19e73",
+    "components/layout/Header.tsx": "802b61eb8b5190ebf612e7ac90487094e3e5cfb805ad71bebf860f5b02acc88f",
+    "components/layout/ScrollToTopButton.tsx": "4be398c9b460b8144b02a6865a638a84cced68e5dfa5fdf3da85e8fe96a9b5e2",
+    "components/pages/lab-meeting/LabMeetingPage.tsx": "c105b185d89daca84419709e7ece35bbbd6236d98d6bc3950d5f85f11656e7b5",
+    "components/pages/lab-meeting/LabMeetingPreviewPage.tsx": "2e14729a1930cd63ef360b883a13ba6e95679f9ccd47b65c3032cd6703ed985a",
+    "components/pages/lab-meeting/openLabMeetingPreviewWindow.ts": "2ae80b554c60a4853b94b623b6621f6bbf818ac3cbfd8cc98a225530ce6f2985",
+    "components/pages/lab-meeting/useLabMeetingPreview.ts": "4e2829b24616517f4378a4d7fa5e252609d094e16fa01719f131722ae5134ad2",
+    "components/pages/lab-meeting/useLabMeetingWorkspace.ts": "8a0c9ddd3cda315455b11cd6bd30b1ba414fb8fc232ffd0c1a08eb891a49ff43",
+    "components/providers/LanguageProvider.tsx": "131aa502321e453a9955e291390e522d1e839125155b320e14780694829b9f21",
+    "docs/api/specification.md": "bc5a1ba2de7481fdcd3458e7bd40f4d6082698b8da8b37f74aed84ccf5d1398c",
+    "docs/architecture/architecture.md": "249eb36016f17ee332da71b6cbbc80b2b335e8952ee1d9ad0ace50d9cbaad9d6",
+    "docs/architecture/component.md": "2b779927235db16a7e5fbd5283cb8a3ae49e2799a34788c1d104d11247ffff84",
+    "docs/architecture/directory.md": "c90eef12b725fb57bee551c3c8fd8b9dd6eeb400a5c248b9fb6d66af4befd73f",
+    "docs/architecture/flow.md": "d794b278408cecb66f96cdb1a1f758f5fb49a014365f7ab36eee464be3aefa0b",
+    "docs/architecture/lab-meeting-preview-window.md": "9e5c398933c153ea5097855fd07f96bc36788b7335c15d9db101d2ad5b9a21d9",
+    "docs/architecture/responsive-ui.md": "2ef618aea9859f8133351f12f5a8cd4ddd787a27575e083b5dbe2c819c064071",
+    "docs/architecture/state.md": "11b8919a13bb52474a7cf359e51c6b01957deb323942903739d42a1ea4ed8a4f",
+    "lib/api/labMeetings.ts": "c92d26eb4aa470f3ea9294e9d1eb7b4bdd07964c80bcb69d875b7e3bc7fa71d3",
+    "tests/LabMeetingDeletion.test.tsx": "fd8d2377c5d0cbdc7bf251618b60436a533f455278f8f17773a42ce84b85f1c3",
+    "tests/LabMeetingPreviewWindow.browser.mjs": "505c953514a452419721fe5f080293dad637c19d13159bff500470e0c5e29e8b",
+    "tests/LabMeetingPreviewWindow.test.tsx": "ecaf177c455e893690294a59e71cce8399f91f6f5915f6edc7464e1146d14c99",
+    "ver.txt": "20c121886eb4f762044c6507745f6494525432ac22b41f5a73a8e5bf15b8b90e"
+  },
+  "reviewed_at": "2026-11-16T02:16:28+00:00"
+}

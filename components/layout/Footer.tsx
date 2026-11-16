@@ -10,7 +10,7 @@ import styles from './Footer.module.css';
 export function Footer() {
   const pathname = usePathname();
   const { t } = useLanguage();
-  const hideFooter = pathname === '/pfm_chat/login' || pathname === '/simulation2';
+  const hideFooter = pathname === '/pfm_chat/login' || pathname === '/simulation2' || pathname.startsWith('/lab-meeting/preview/');
 
   if (hideFooter) return null;
 

@@ -111,12 +111,13 @@
     {
       "id": "CP08",
       "status": "compliant",
-      "rationale": "Shared source registry, image hook, CMS display components and a separate offline generator preserve runtime and editor ownership. Rich HTML transformation is reader-only.",
+      "rationale": "Shared source registry, image hook, CMS display components and a separate offline generator preserve runtime and editor ownership. Rich HTML transformation is reader-only. Follow-up review for Lab Meeting preview windows: shared Header/Footer only add a hidden presentation route; thumbnail selection remains unchanged. Shared architecture documents and version now include 0.6.4.",
       "evidence": [
         "docs/architecture/public-image-thumbnails.md",
         "tests/PublicImageThumbnails.test.tsx",
         "tests/browser/public-image-thumbnails.mjs",
-        "lib/publicImageThumbnails.ts"
+        "lib/publicImageThumbnails.ts",
+        "docs/architecture/lab-meeting-preview-window.md"
       ]
     }
   ],
@@ -125,8 +126,9 @@
     "components/cms/CmsImage.tsx": "77acaf24fa9fa3ae15b1175a470407c45d87acc3d16959d4deb6ade76c537e3d",
     "components/cms/MotionCmsImage.tsx": "f17acd9a0ef0b1cbecacf1a6a475f4f482dbda47fc9625ea7eabdd4be5ae2cd6",
     "components/cms/usePublicImageThumbnail.ts": "5d3dbff6bf7b3721acb198a54ae92f1860c7f1108089367b73e43d22225a9797",
-    "components/layout/Footer.tsx": "4deec877cb9a76415eff7c75b9b6d98989bbacf1b34b8080682e1cca4a35522e",
-    "components/layout/Header.tsx": "38509277d7f6cfea8e4a88032bf0067e354819ed75916bd186ddb50ae2ef2558",
+    "components/layout/Footer.tsx": "792647c7bba5b28910d21d86c74b009e18b56233dd10d0eab007ea3e68d19e73",
+    "components/layout/Header.tsx": "802b61eb8b5190ebf612e7ac90487094e3e5cfb805ad71bebf860f5b02acc88f",
+    "components/layout/ScrollToTopButton.tsx": "4be398c9b460b8144b02a6865a638a84cced68e5dfa5fdf3da85e8fe96a9b5e2",
     "components/pages/auth/LoginPage.tsx": "c6185431faae310cf18fbe79e6b350589416dd091e29c8c246e9a23134a962c1",
     "components/pages/board/EditGalleryPage.tsx": "673f2bdfc4d217b726cfce453aa376f59b843060db01c979f8dfdad2c3e3c5dc",
     "components/pages/board/GalleryDetailPage.tsx": "2d3f810b4c244dc3633e0d00a6884190457f0199fc0296d7d0242ee793eefd14",
@@ -144,14 +146,16 @@
     "components/public-site/useHomePaperThumbnail.ts": "6b79f2c11c5c5d13b208325d9024886c310e286d7cd894c1e8fde77c1bb6958a",
     "components/reactbits/InfiniteMenu.tsx": "274766c28f601227d06264976bb66a833194518dd63f2b1531552d1771677525",
     "components/reactbits/TiltedCard.tsx": "05daef7ccc4f49f21be0223ae02df23ca65e155f867c91a9b16d49df0a69cd84",
-    "docs/architecture/architecture.md": "bc44614d0ca5b160bfca401a55145bce18ba8b5107775ed4f40a0b4e8a9b9f88",
+    "docs/architecture/architecture.md": "249eb36016f17ee332da71b6cbbc80b2b335e8952ee1d9ad0ace50d9cbaad9d6",
     "docs/architecture/cms-page-media.md": "dfb97bdadfdae83cc0eb8dc97ace99e8802d7bc3dd5e1c618f025b5ae2dc5694",
-    "docs/architecture/component.md": "c961b49506f7e9205d4aa24248017187d96cb389e9946c7e2a82986399fec4b5",
-    "docs/architecture/directory.md": "4c9914ff1670be7be52683c86fd5fd6a9879289355bce08ee70f0bcd7668ae76",
-    "docs/architecture/flow.md": "44d78949905a384cc93abb04d704a084133619ef0b09c38f1b3b1fbcbb343040",
+    "docs/architecture/component.md": "2b779927235db16a7e5fbd5283cb8a3ae49e2799a34788c1d104d11247ffff84",
+    "docs/architecture/directory.md": "c90eef12b725fb57bee551c3c8fd8b9dd6eeb400a5c248b9fb6d66af4befd73f",
+    "docs/architecture/flow.md": "d794b278408cecb66f96cdb1a1f758f5fb49a014365f7ab36eee464be3aefa0b",
     "docs/architecture/home-research-card.md": "5eda67690f16bc99aa8bb7ee6c0f6631a06f950efd772e64c0da8038a772a9f5",
+    "docs/architecture/lab-meeting-preview-window.md": "9e5c398933c153ea5097855fd07f96bc36788b7335c15d9db101d2ad5b9a21d9",
     "docs/architecture/public-image-thumbnails.md": "e5e3c6c5f38414aaecc1c2b6f023279d4062b9c738d5e31d3c6f864152665f61",
-    "docs/architecture/state.md": "dfa89e93927291b1adf8673e56d4bbecf6c27f6acc8e32d5215dcc2995028c8f",
+    "docs/architecture/responsive-ui.md": "2ef618aea9859f8133351f12f5a8cd4ddd787a27575e083b5dbe2c819c064071",
+    "docs/architecture/state.md": "11b8919a13bb52474a7cf359e51c6b01957deb323942903739d42a1ea4ed8a4f",
     "lib/homePaperThumbnails.json": "7a7c3a9eb9fbe602e2dc08e1c54236015e5d52dcc504429b8809e2c127d4b279",
     "lib/homePaperThumbnails.ts": "1b273bd5117392c11e9791977a5f9ff716b01d3bf30de7a00a5909010c25fd3f",
     "lib/publicCmsHtmlImages.ts": "b9214c4e7fbd30e0626e27c4e11acf13f95395b1812711ec7680426f62b6db3e",
@@ -625,7 +629,7 @@
     "tests/HomePaperThumbnails.test.tsx": "363fc88b9c38b42725de00c2eae4264b176db52ced65322e171598873647fe28",
     "tests/PublicImageThumbnails.test.tsx": "d766b0aec840c414a1e9059da6cb0d7b8379e255fb0c790e31a914ac8f11bac0",
     "tests/browser/public-image-thumbnails.mjs": "6416c361d9d1c39569953b4f0f8bf75ff1704821e0022abd779514e7285fc3b4",
-    "ver.txt": "c9f56eb9348cbc8345bdaea7ca24c9f960e1598af05472794760a2682ff07a8c"
+    "ver.txt": "20c121886eb4f762044c6507745f6494525432ac22b41f5a73a8e5bf15b8b90e"
   },
-  "reviewed_at": "2026-11-16T02:04:03+00:00"
+  "reviewed_at": "2026-11-16T02:16:53+00:00"
 }

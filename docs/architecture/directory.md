@@ -31,14 +31,19 @@
 - `tests/browser/llm-parameter-reconciliation.cjs`: 로컬 빌드의 실제 Simulation2Page에서 HTTP/WS 경계만 대체하여 이벤트 순서·동일값 재적용·재접속·조회 응답의 editor 동기화를 검증.
 
 - `app/lab-meeting/page.tsx`: 인증 경계와 Lab Meeting 화면 조립.
-- `components/pages/lab-meeting/LabMeetingPage.tsx`: PC·모바일 폴더 탐색, 파일 목록·이동 대상, PDF/PPTX 업로드·발표 미리보기와 관리자 삭제 확인.
+- `components/pages/lab-meeting/LabMeetingPage.tsx`: PC·모바일 폴더 탐색, 파일 목록·이동 대상, PDF/PPTX 업로드·새 창 열기와 관리자 삭제 확인.
+- `app/lab-meeting/preview/[fileId]/page.tsx`: 독립 발표 페이지의 파일 ID 전달과 인증 경계.
+- `components/pages/lab-meeting/LabMeetingPreviewPage.tsx`: 독립 발표 화면·자동 숨김 헤더·전체 화면·닫기.
+- `components/pages/lab-meeting/useLabMeetingPreview.ts`: 인증된 PDF 요청, 응답 검증, Blob URL 수명과 늦은 응답 폐기.
+- `components/pages/lab-meeting/openLabMeetingPreviewWindow.ts`: 사용자 클릭에서 세션을 이어받는 새 창 생성, opener 분리와 차단 감지.
 - `components/pages/lab-meeting/LabMeetingSlidePreview.tsx`: 인증된 PDF 미리보기를 화면에 맞춰 한 페이지씩 렌더링하고 페이지 이동을 제공.
-- `components/pages/lab-meeting/useLabMeetingWorkspace.ts`: 폴더·파일 조회, 생성·업로드·다운로드·이동·삭제, Blob URL 수명.
+- `components/pages/lab-meeting/useLabMeetingWorkspace.ts`: 폴더·파일 조회, 생성·업로드·다운로드·이동·삭제.
 - `components/pages/lab-meeting/useLabMeetingFileDrag.ts`: 마우스·터치 파일 드래그와 폴더 드롭 판정·취소.
 - `lib/api/labMeetings.ts`: PFM API의 폴더·파일 DTO와 인증된 HTTP/JSON/multipart/바이너리 adapter.
 - `components/layout/Navigation.tsx`, `MobileNavigation.tsx`: 인증 여부와 관계없는 Lab 메뉴 표시.
 - `tests/LabMeetingNavigation.test.tsx`: PC·모바일의 Lab 메뉴 진입 검증.
-- `tests/LabMeetingDeletion.test.tsx`: 관리자 삭제 확인·비관리자 UI 경계와 미리보기 헤더 자동 숨김 검증.
+- `tests/LabMeetingDeletion.test.tsx`: 관리자 삭제 확인·비관리자 UI 경계와 새 창 생성·차단 검증.
+- `tests/LabMeetingPreviewWindow.test.tsx`: 독립 미리보기 PDF 수명·계정 전환·응답 오류·발표 헤더 검증.
 - `tests/LabMeetingSlidePreview.test.tsx`: 슬라이드 크기 맞춤, 단일 페이지 표시와 페이지 이동 검증.
 
 `components/pages/simulation/feedback/useFeedbackBoard.ts`는 접근 가능한 전체 form과
