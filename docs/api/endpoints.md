@@ -273,6 +273,24 @@ GET `/api/v1/results/{result_id}/fields/{field_name}/timestep-labels` — 실제
 | --- | --- | --- | --- |
 | POST | `/api/v1/simulations/{simulationId}/execution-preparations` | Bearer, owner | 저장 입력 검토 및 실행 준비, Job 제출 없음 |
 
+## 논문 분석 자료
+
+| Method | Endpoint | Auth | Description |
+| --- | --- | --- | --- |
+| POST | `/api/v1/chat-sessions/{sessionId}/research-inputs` | PFM auth | 세션에 불변 논문 분석 JSON 가져오기 |
+| GET | `/api/v1/chat-sessions/{sessionId}/research-inputs` | PFM auth | 세션의 분석 자료 목록 조회 |
+| GET | `/api/v1/chat-sessions/{sessionId}/research-inputs/{analysisId}` | PFM auth | 분석 자료의 원본 값·출처 조회 |
+| GET | `/api/v1/chat-sessions/{sessionId}/messages/{messageId}/research-evidence` | PFM auth | 답변의 출처 연결 검토 조회 |
+
+
+## Source draft review and application (Stage B)
+
+Source draft apply/status and original-draft thermodynamic review endpoints are documented in [research-drafts.md](research-drafts.md). Ordinary message requests remain compatible.
+
+
+## Stage C literature comparison
+
+Authenticated original-image upload/content and per-result comparison state: [contract](literature-comparison.md). Quantitative evidence adds explicitly distinct dominant-phase occupancy without changing legacy required fields.
 
 ## Feedback user mentions (2026-11-16)
 

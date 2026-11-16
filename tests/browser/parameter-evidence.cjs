@@ -39,6 +39,7 @@ const fixture = JSON.parse(readFileSync('tests/fixtures/parameterEvidence.json',
       await page.route('**/api/v1/**', async route => {
         const request = route.request();
         assert.equal(request.headers().authorization, 'Bearer browser-fixture-token');
+        if (request.url().endsWith('/research-inputs')) { await route.fulfill({ json: { items: [] } }); return; }
         if (request.method() === 'POST') {
           const body = request.postDataJSON(); posts.push(body);
           const suffix = posts.length;

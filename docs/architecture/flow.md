@@ -1,5 +1,9 @@
 # pfm-FE 주요 기능 흐름
 
+## 논문 분석 자료 → 채팅 입력 검토 (2026-11-15)
+
+기존 시뮬레이션 채팅에서 기준 자료를 펼치면 세션 자료를 조회한다. JSON 가져오기 → 원문 수치·단위·위치 검토 → 조건 하나와 사용할 값 명시 선택 → 다음 메시지 전송 순서다. 전송 직전 상세 조회로 해시/조건/claim 연결을 확인하고, 실패하면 채팅 POST를 보내지 않는다. 접수 후 선택은 해제되고 후속 상분율 질문은 일반 채팅으로 전송한다. 답변의 `researchEvidence` receipt가 있을 때만 읽기 전용 근거 조회 항목을 표시한다. [상세 흐름·오류·복원](research-inputs.md).
+
 ## PC·모바일 로컬 VTK 열기 (2026-10-18)
 
 1. `VTK 업로드` 탭에서 파일·폴더를 선택한다. PVTK가 있으면 메타 파일별로 프레임을 만들고 경로·조각 수·누락·중복을 검증한다. raw VTK는 기본적으로 파일별 프레임이며 사용자가 명시하면 한 프레임의 조각으로 결합한다.
@@ -904,6 +908,15 @@ build/노드 가용성 검사는 실행 시 다시 수행한다.
 
 계면 표시 버튼으로 `rP2` 임계값 오버레이를 켜면 격자에는 직접 RGBA 색상을 적용해 임계값 초과 부분만 검게 그린다. 동시에 컬러바에는 원본 `iPH1` 또는 `iP1`의 고정 ID 색상표를 연결해 기존 ID 눈금을 계속 표시한다. 계면 조건을 설명하는 legend와 컬러바 조작 UI도 유지하고, 버튼을 끄면 일반 ID 색상 렌더링으로 돌아간다.
 
+
+## Source draft review and application (Stage B)
+
+Research flow: source draft → optional original-draft equilibrium review → explicit parameter application → existing execution preparation → separate Start. Stale historic drafts remain read-only for review. See [research drafts](research-drafts.md).
+
+
+## Stage C literature comparison
+
+See [literature comparison](literature-comparison.md) for original-preserving image alignment, per-result CAS restoration, protected image lifecycle and quantitative-basis separation.
 
 ### Feedback tagging
 

@@ -1,5 +1,9 @@
 'use client';
 
+import { ResearchDraftActionsContext } from '@/components/simulation/evidence/ResearchDraftActions';
+import type { ResearchDraftReviewRequest } from '@/lib/api/researchDraftReview';
+import { getAuthSessionEpoch } from '@/lib/authSessionEvents';
+
 import { ExecutionPreparationDialog } from './simulation2/ExecutionPreparationDialog';
 import { useExecutionPreparation } from './simulation2/useExecutionPreparation';
 import { executionPreparationIdForRun, requiresExecutionPreparation, resolveExecutionTdbFile } from './simulation2/executionPreparation';
@@ -602,7 +606,10 @@ export function Simulation2Page({
   const isWorkflowSnapshotUnresolved = workflowSnapshotRestorePhase !== 'idle';
   const [isParameterOperationPending, setIsParameterOperationPending] = useState(false);
   const [isParameterDraftHydrating, setIsParameterDraftHydrating] = useState(false);
-  const isParameterWorkPending = isParameterOperationPending || isParameterDraftHydrating;
+  const [researchApplicationOwner, setResearchApplicationOwner] = useState<{ sessionId: string; messageId: string } | null>(null);
+  const researchApplicationLockRef = useRef<symbol | null>(null);
+  const [restoredResearchReview, setRestoredResearchReview] = useState<{ sessionId: string | null; epoch: number; content: string; request: ResearchDraftReviewRequest } | null>(null);
+  const isParameterWorkPending = isParameterOperationPending || isParameterDraftHydrating || researchApplicationOwner !== null;
   const parameterSaveLockTokenRef = useRef<symbol | null>(null);
   const parameterReviewLockTokenRef = useRef<symbol | null>(null);
   const [isChatMessagePending, setIsChatMessagePending] = useState(false);
@@ -3899,8 +3906,10 @@ export function Simulation2Page({
     || isCurrentSessionDeletePending
     || workflow.stage === 'submitting';
   const reviewedReference = useReviewedReferenceSelection(workflow.chatSessionId, workbenchTab !== 'results');
-  const sendMessage = async (messageContent?: string) => {
+  const sendMessage = async (messageContent?: string, explicitResearchReview?: ResearchDraftReviewRequest) => {
     const content = messageContent || input.trim();
+    const researchDraftReview = explicitResearchReview ?? (restoredResearchReview?.sessionId === workflow.chatSessionId
+      && restoredResearchReview.epoch === getAuthSessionEpoch() && restoredResearchReview.content === content ? restoredResearchReview.request : undefined);
     if (
       !content
       || chatSendLockTokenRef.current !== null
@@ -3908,18 +3917,19 @@ export function Simulation2Page({
       || isChatSendBlocked
     ) return;
     // Freeze the completed render, not the moving slider, before any async work.
-    const displayedFrame = workbenchTab === 'results'
+    const displayedFrame = !researchDraftReview && workbenchTab === 'results'
       ? renderedResultFramesRef.current.get(activeVisualizationPaneIndex)
       : undefined;
     const resultContext = displayedFrame?.resultId === workflow.visualizationResultId
       ? { ...displayedFrame }
       : undefined;
-    if (workbenchTab === 'results' && workflow.visualizationResultId && !resultContext) {
+    if (!researchDraftReview && workbenchTab === 'results' && workflow.visualizationResultId && !resultContext) {
       toast({ title: '분석할 원본 필드를 선택해 주세요',
         description: '원본 필드가 표시된 뒤 질문해 주세요. 이전 캐시나 파생 필드라면 새로고침하거나 원본 필드로 전환해 주세요. 일반 시뮬레이션 질문은 채팅 탭에서 계속할 수 있습니다.' });
       return;
     }
-    const referenceSelection = reviewedReference.selection;
+    const referenceSelection = researchDraftReview ? undefined : reviewedReference.selection;
+    const researchSelection = researchDraftReview ? undefined : reviewedReference.research.selection;
     const chatSendLockToken = Symbol('chat-send');
     chatSendLockTokenRef.current = chatSendLockToken;
     const operationGeneration = sessionOperationGenerationRef.current;
@@ -3975,6 +3985,8 @@ export function Simulation2Page({
       timestamp: outgoingMessageCreatedAt,
       deliveryStatus: 'sending',
       ...(referenceSelection ? { referenceSelection } : {}),
+      ...(researchSelection ? { researchSelection } : {}),
+      ...(researchDraftReview ? { researchDraftReviewRequest: researchDraftReview } : {}),
     }]);
     setInput('');
     setIsChatMessagePending(true);
@@ -4034,8 +4046,12 @@ export function Simulation2Page({
       hasAttemptedMessageSubmission = true;
       const msgData = await sendChatSessionMessage(sessionId, { content, resultContext,
         ...(referenceSelection ? { referenceSelection } : {}),
+        ...(researchSelection ? { researchSelection } : {}),
+        ...(researchDraftReview ? { researchDraftReview } : {}),
       });
       reviewedReference.accepted(referenceSelection);
+      reviewedReference.research.accepted(researchSelection);
+      if (researchDraftReview) setRestoredResearchReview(current => current?.request === researchDraftReview ? null : current);
       hasMessageReachedBackend = true;
       if (isActivePendingChatMessage(msgData.userMessage)) {
         updateChatMessageOperationPhase(sessionId, clientMessageId, 'pending');
@@ -4363,7 +4379,10 @@ export function Simulation2Page({
             }
       ));
     } finally {
-      if (hasMessageReachedBackend || didRecoverMessageFromHistory) reviewedReference.accepted(referenceSelection);
+      if (hasMessageReachedBackend || didRecoverMessageFromHistory) {
+        reviewedReference.accepted(referenceSelection);
+        reviewedReference.research.accepted(researchSelection);
+      }
       releaseSessionMutationLock();
       if (chatSendLockTokenRef.current === chatSendLockToken) {
         chatSendLockTokenRef.current = null;
@@ -4382,8 +4401,11 @@ export function Simulation2Page({
   };
 
   const selectReviewedReference = reviewedReference.select;
+  const selectResearchInput = reviewedReference.selectResearch;
   const restoreFailedMessageDraft = useCallback((message: ChatMessage) => {
     selectReviewedReference(message.referenceSelection ?? null);
+    selectResearchInput(message.researchSelection ?? null);
+    setRestoredResearchReview(message.researchDraftReviewRequest ? { sessionId: workflow.chatSessionId, epoch: getAuthSessionEpoch(), content: message.content, request: message.researchDraftReviewRequest } : null);
     setInput(message.content);
     setChatInputDraft(workflow.chatSessionId, message.content);
     clearChatMessageOperationForSession(workflow.chatSessionId, message.clientId);
@@ -4395,6 +4417,7 @@ export function Simulation2Page({
     setInput,
     workflow.chatSessionId,
     selectReviewedReference,
+    selectResearchInput,
   ]);
 
   // ---------- Update simulation parameters ----------
@@ -7080,8 +7103,67 @@ export function Simulation2Page({
   const closeAnalysisEvidence = analysisEvidence.close;
   const openParameterEvidence = useCallback((messageId: string) => { openParameterEvidenceRecord(messageId); closeAnalysisEvidence(); }, [closeAnalysisEvidence, openParameterEvidenceRecord]);
 
+  const researchApplicationBlocked = !workflow.simulationId || isExecutionTdbUnresolved || isEditing || isParameterOperationPending || isParameterDraftHydrating
+    || isWorkflowSnapshotUnresolved || isChatMessagePending || isSessionRestoring || isChatSessionSelectionTransition
+    || !isCurrentChatMessageHistoryReady || hasBlockingServerPendingMessage || isCurrentSessionChatMessagePending
+    || isCurrentSessionDeletePending || isRunRequestPending || isRunReviewOpen || isRunReviewVerifying
+    || isBackendActionPending || hasExecutionOwnedChatState || executionPreparation.busy || !!executionPreparation.review;
+  const researchCurrentStateKey = serializeSnapshot({ sessionId: workflow.chatSessionId, simulationId: workflow.simulationId,
+    parameters: workflow.parameters, preparation: workflow.executionPreparation, status: workflow.simulationStatus });
+  const researchActions = {
+    sessionId: workflow.chatSessionId, currentStateKey: researchCurrentStateKey, blocked: researchApplicationBlocked,
+    currentSnapshotFingerprint: workflow.executionPreparation?.snapshotFingerprint ?? null,
+    applyingMessageId: researchApplicationOwner?.sessionId === workflow.chatSessionId ? researchApplicationOwner.messageId : null,
+    acquireLock: (messageId: string) => {
+      const sessionId = workflow.chatSessionId;
+      if (!sessionId || researchApplicationBlocked || researchApplicationLockRef.current) return null;
+      const token = Symbol('research-draft-apply'); researchApplicationLockRef.current = token;
+      const releaseSession = acquireSessionMutationLock(sessionId);
+      setResearchApplicationOwner({ sessionId, messageId });
+      let released = false;
+      return () => {
+        if (released) return; released = true; releaseSession();
+        if (researchApplicationLockRef.current === token) {
+          researchApplicationLockRef.current = null; setResearchApplicationOwner(null);
+        }
+      };
+    },
+    onApplied: (detail: SimulationDetail) => {
+      if (detail.chatSessionId !== sidebarWorkflowIdentityRef.current.chatSessionId
+        || detail.simulationId !== sidebarWorkflowIdentityRef.current.simulationId) return;
+      const canonical = getEditableCanonicalSimulationParameters(detail.parameters);
+      clearParameterDraft(detail.simulationId); clearParameterDraft(null); clearRecentSimulationFile(detail.simulationId);
+      appliedEditableParamsRef.current = canonical ? cloneEditableParams(canonical) : null;
+      setEditableParams(canonical); setIsEditing(false); setInputPayloadImportResult(null); setInputPayloadImportErrorDetails(null);
+      // A previous draft's Job override must not shadow this draft's saved TDB.
+      setSelectedTdbFile(undefined);
+      setInputPreviewRefreshKey(key => key + 1); setSimulationListRefreshKey(key => key + 1);
+      setWorkflow(previous => previous.simulationId === detail.simulationId && previous.chatSessionId === detail.chatSessionId ? {
+        ...previous, simulationTitle: detail.title, simulationStatus: detail.status, parameters: detail.parameters,
+        isExecutable: detail.isExecutable, executionPreparation: detail.executionPreparation, missingFields: detail.missingFields,
+        warnings: extractWarnings(detail), inputFileContent: null,
+        stage: previous.jobStatus && isActiveJobStatus(previous.jobStatus) ? previous.stage : mapSimulationStageToWorkflowStage(detail.status),
+        currentStep: language === 'ko' ? '원본 초안을 파라미터에 반영했습니다. 실행 준비와 시작은 별도 단계입니다.' : 'The original draft is reflected in the parameters. Preparation and Start are separate actions.',
+        error: null, errorDetails: null,
+      } : previous);
+    },
+    onViewParameters: () => handleWorkbenchTabChange('parameters'),
+    onPrepare: () => { if (!preparationBlocked) void executionPreparation.open(); },
+    canPrepare: !preparationBlocked && requiresExecutionPreparation(workflow.executionPreparation),
+    reviewBlocked: isChatSendBlocked || isChatMessagePending || executionPreparation.busy || !!executionPreparation.review,
+    onReview: async (request: ResearchDraftReviewRequest) => {
+      if (isChatSendBlocked || isChatMessagePending || executionPreparation.busy || executionPreparation.review) return;
+      revealEvidence();
+      const content = language === 'ko'
+        ? `선택한 원본 초안의 조성과 TDB로 ${request.temperatureMinK}–${request.temperatureMaxK} K, ${request.temperaturePoints}개 계산점, 압력 ${request.pressurePa} Pa에서 평형 몰 상분율을 검토해 주세요. 입력 적용과 시뮬레이션 시작은 별도로 진행하겠습니다.`
+        : `Review equilibrium molar phase fractions for the selected original draft using its composition and TDB, from ${request.temperatureMinK} to ${request.temperatureMaxK} K with ${request.temperaturePoints} points at ${request.pressurePa} Pa. Input application and simulation Start are separate actions.`;
+      await sendMessage(content, request);
+    },
+  };
+
   // ---------- Render ----------
   return (
+    <ResearchDraftActionsContext.Provider value={researchActions}>
     <ViewerWorkspaceContext.Provider value={savedViewer.controller}>
     <AnalysisEvidenceContext.Provider value={analysisEvidence}>
     <ReviewedReferenceContext.Provider value={reviewedReference}>
@@ -7543,5 +7625,6 @@ export function Simulation2Page({
     </ReviewedReferenceContext.Provider>
     </AnalysisEvidenceContext.Provider>
     </ViewerWorkspaceContext.Provider>
+    </ResearchDraftActionsContext.Provider>
   );
 }

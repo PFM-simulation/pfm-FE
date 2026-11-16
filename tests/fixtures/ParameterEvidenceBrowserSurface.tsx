@@ -20,10 +20,12 @@ function Surface() {
   const send = async () => {
     if (pending || !input.trim()) return;
     const sent = selection.selection;
+    const researchSent = selection.research.selection;
     setPending(true);
     try {
-      const response = await sendChatSessionMessage('session', { content: input, ...(sent ? { referenceSelection: sent } : {}) });
+      const response = await sendChatSessionMessage('session', { content: input, ...(sent ? { referenceSelection: sent } : {}), ...(researchSent ? { researchSelection: researchSent } : {}) });
       selection.accepted(sent);
+      selection.research.accepted(researchSent);
       setMessages(previous => [...previous, ...mapApiChatMessages([response.userMessage, ...(response.assistantMessage ? [response.assistantMessage] : [])])]);
       setInput('');
     } finally { setPending(false); }
