@@ -639,6 +639,9 @@ EmailJS 설정·SDK 호출·provider 실패 매핑은 전용 client 경계에 �
 
 ## 16. Workbench disclosure와 Workspace overlay
 
+공개 홈으로 돌아갈 때는 Desktop toolbar의 로그아웃 왼쪽 또는 Mobile 더보기의 로그아웃 앞 `홈 페이지로 이동` 텍스트 링크를 선택한다. 영어 설정에서는 `Go to home page`다. 두 경로 모두 `https://cmsl.kookmin.ac.kr/`으로 이동하며 인증 세션을 종료하지 않는다.
+검증: 두 표시 경로는 동일한 `Simulation2Page`의 링크를 사용한다. 링크는 저장·API 요청이 없어 부분 성공 상태가 없고, 목적지 연결 실패는 브라우저의 일반 탐색 실패로 남는다. 기존 세션 문맥은 로그아웃 action과 분리되어 있다. ESLint, TypeScript, Vitest(130개 파일·1091개 테스트), Next.js production build가 통과했으며 브라우저 클릭 검증은 수행하지 않았다.
+
 - Actor: `/simulation2` workbench 사용자
 - Entry point: workbench 재접속, Workspace 채팅 세션 아이콘/edge hover 또는 context section/Job log panel toggle
 

@@ -39,6 +39,21 @@
   background: var(--pfm-primary-soft, #e7f1fb) !important;
 }
 
+.actionList :global(a[data-workbench-home-link]) {
+  width: 100%;
+  min-height: var(--pfm-touch-target, 44px);
+  justify-content: flex-start;
+  padding: 9px 12px;
+  font-size: var(--pfm-font-size-sm, 13px);
+  font-weight: 600;
+  color: var(--pfm-text, #132238);
+}
+
+.actionList :global(a[data-workbench-home-link]:hover) {
+  color: var(--pfm-primary-strong, #053f76);
+  background: var(--pfm-primary-soft, #e7f1fb);
+}
+
 .actionList :global(button[aria-label])::after {
   min-width: 0;
   overflow: hidden;

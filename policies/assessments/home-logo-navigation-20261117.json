@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "task_id": "home-logo-navigation-20261117",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "fa97be655120834f88ba10bea8bad34b0deb5c3d",
+  "allowed_paths": [
+    "components/pages/simulation/Simulation2Page.tsx",
+    "components/providers/LanguageProvider.tsx",
+    "components/simulation/workbench/MobileWorkbenchToolbarMenu.module.css",
+    "docs/architecture/component.md",
+    "docs/architecture/flow.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "not_applicable",
+      "rationale": "홈 이동 링크는 과학 수치, 계산 결과, 처리 상태를 읽거나 변경하지 않는다.",
+      "evidence": [
+        "components/pages/simulation/Simulation2Page.tsx",
+        "docs/architecture/flow.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자가 지정한 CMSL 홈 주소로 이동하는 링크만 추가하고 로그아웃 권한이나 세션 상태는 변경하지 않는다.",
+      "evidence": [
+        "components/pages/simulation/Simulation2Page.tsx",
+        "docs/architecture/flow.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "데스크톱 툴바와 모바일 더보기의 홈 이동 위치를 문서화하고 브라우저 클릭 검증 여부를 명시한다.",
+      "evidence": [
+        "docs/architecture/flow.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "브라우저 기본 링크 탐색과 기존 언어 설정을 사용하며 사용자에게 추가 설정을 요구하지 않는다.",
+      "evidence": [
+        "components/pages/simulation/Simulation2Page.tsx",
+        "components/providers/LanguageProvider.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "앞서 확인한 PC와 모바일 공통 적용 답변을 유지하고 별도 모바일 확인 질문을 반복하지 않았다.",
+      "evidence": [
+        "docs/architecture/component.md",
+        "docs/architecture/flow.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "사용자가 요청한 홈 페이지로 이동 문구를 직접 표시하고 영어 설정에도 대응한다.",
+      "evidence": [
+        "components/pages/simulation/Simulation2Page.tsx",
+        "components/providers/LanguageProvider.tsx",
+        "docs/architecture/flow.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "홈 이동에 필요한 링크와 모바일 표시 규칙만 추가하고 API나 상태 모델 설명을 늘리지 않았다.",
+      "evidence": [
+        "components/simulation/workbench/MobileWorkbenchToolbarMenu.module.css",
+        "docs/architecture/component.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "UI 탐색은 기존 Simulation2Page 툴바에 두고 모바일 표현은 전용 툴바 CSS에서 처리한다.",
+      "evidence": [
+        "components/pages/simulation/Simulation2Page.tsx",
+        "components/simulation/workbench/MobileWorkbenchToolbarMenu.module.css"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/Simulation2Page.tsx": "1492d5a6d42a0ec8edad2438541fd90322e2eb2d71179ba639c13edfca174d32",
+    "components/providers/LanguageProvider.tsx": "784ef95964b7c62c55a9ff56d683c4b8fb48c9f2987108d97ed9c05ddc00d969",
+    "components/simulation/workbench/MobileWorkbenchToolbarMenu.module.css": "4a125c892577e6f38a9d616513640f4e1165e63501aee2ac0fc3570e081654bd",
+    "docs/architecture/component.md": "255b09a99fd7cedc43560a3320ddc4a127afd01cb667b6190765cf04b041575a",
+    "docs/architecture/flow.md": "d191da81a92e3a83490a1462d0c32a8a82c8489b09a5ac2f99c429f37a08e031",
+    "ver.txt": "9d8c94f1ad3ea96b1e2ac4914fda4cb93c76b4a3e0d8cc6dd8976d6c0b227d15"
+  },
+  "reviewed_at": "2026-11-18T14:55:44+00:00"
+}
