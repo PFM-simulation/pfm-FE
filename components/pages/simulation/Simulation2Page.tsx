@@ -7268,6 +7268,14 @@ export function Simulation2Page({
           {isMobilePresentation === false && (
             <WorkbenchSettingsDialog />
           )}
+          <a
+            href="https://cmsl.kookmin.ac.kr/"
+            className="flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-[var(--pfm-radius-control,8px)] px-2 text-xs font-medium text-[var(--pfm-text-muted,#5d6b7c)] hover:bg-[var(--pfm-primary-soft,#e7f1fb)] hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            title={t('simulation2.homePageLink')}
+            data-workbench-home-link="true"
+          >
+            {t('simulation2.homePageLink')}
+          </a>
           <Button
             type="button"
             variant="ghost"
