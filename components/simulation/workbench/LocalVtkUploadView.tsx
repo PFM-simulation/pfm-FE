@@ -7,6 +7,7 @@ import { LocalVtkScene } from '@/components/simulation/viewer/LocalVtkScene';
 import { localVtkFieldKey } from '@/components/simulation/viewer/localVtkSeries';
 import { useResultImport, type ImportedResultNavigation } from './useResultImport';
 import { useLocalVtkUpload } from './useLocalVtkUpload';
+import { ResultArchiveRestore } from '../archive/ResultArchiveRestore';
 import styles from './LocalVtkUploadView.module.css';
 
 interface LocalVtkUploadViewProps { active: boolean; sessionId?: string | null; onImported?: (result: ImportedResultNavigation) => void; }
@@ -32,6 +33,7 @@ export function LocalVtkUploadView({ active, sessionId, onImported }: LocalVtkUp
 
   return (
     <div className={styles.root} data-local-vtk-upload="true">
+      <ResultArchiveRestore onImported={onImported} />
       <header className={styles.toolbar}>
         <div className={styles.heading}>
           <strong>{t('simulation2.tabs.vtkUpload')}</strong>

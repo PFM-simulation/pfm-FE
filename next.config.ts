@@ -15,6 +15,8 @@ const nextConfig: NextConfig = {
     return {
       // Keep large multipart uploads outside the Vercel Function request-body limit.
       beforeFiles: apiBaseUrl ? [
+        { source: '/api/v1/result-archive-imports', has: [{ type: 'header', key: 'content-type', value: 'multipart/form-data.*' }], destination: `${apiBaseUrl}/api/v1/result-archive-imports` },
+        { source: '/api/v1/results/:resultId/archives', destination: `${apiBaseUrl}/api/v1/results/:resultId/archives` },
         {
           source: '/api/v1/result-imports',
           has: [{ type: 'header', key: 'content-type', value: 'multipart/form-data.*' }],
@@ -54,7 +56,8 @@ const nextConfig: NextConfig = {
   },
   // Turbopack settings for Next.js 15.
   experimental: {
-    // Add experimental options here only when the project requires them.
+    // Next 15 also buffers external rewrite bodies. Match the bounded archive multipart budget.
+    middlewareClientMaxBodySize: 128 * 1024 * 1024 + 65536,
   },
 };
 

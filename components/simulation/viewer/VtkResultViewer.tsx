@@ -44,6 +44,10 @@ import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { CustomFieldSelector } from '@/components/simulation/viewer/CustomFieldSelector';
 import { InterfaceOverlayLegend } from './InterfaceOverlayLegend';
+import { getAuthSessionEpoch } from '@/lib/authSessionEvents';
+import { ResultScaleBar } from './ResultScaleBar';
+import { useResultCoordinateUnit } from './useResultCoordinateUnit';
+import { resultScaleBar, paintResultScaleBar, type ScaleProjection } from '@/lib/resultScaleBar';
 import { captureResultRenderedFrame } from './resultRenderedFrame';
 import { useViewedVisualizationPreview } from './useViewedVisualizationPreview';
 import { isViewedPreviewVisible } from './viewedPreviewCapture';
@@ -423,6 +427,7 @@ const VTK_TOOL_HELP_CONTENT_EN: typeof VTK_TOOL_HELP_CONTENT = {
 };
 
 export interface VtkResultViewerProps {
+  sessionId?: string | null;
   resultId: string;
   jobId?: string | null;
   jobStatus: JobStatus | null;
@@ -2831,6 +2836,7 @@ function scheduleWebGpuPipelineSettleRender(
 }
 
 export function VtkResultViewer({
+  sessionId = null,
   resultId,
   jobId = null,
   jobStatus,
@@ -2927,6 +2933,8 @@ export function VtkResultViewer({
   const [draftTimestep, setDraftTimestep] = useState<number | null>(null);
   const [timestepInputDraft, setTimestepInputDraft] = useState('');
   const [timestepInputError, setTimestepInputError] = useState<string | null>(null);
+  const [captureError, setCaptureError] = useState<string | null>(null);
+  const [scaleProjection, setScaleProjection] = useState<ScaleProjection | null>(null);
   const [cameraAxes, setCameraAxes] = useState<VtkCameraAxisOverlayVector[]>([]);
   const [renderError, setRenderError] = useState<string | null>(null);
   const [renderedModel, setRenderedModel] = useState<VtkRectilinearPointCloud | null>(null);
@@ -3729,6 +3737,12 @@ export function VtkResultViewer({
       return { ...series, rows };
     })
   ), [customAnalysisSeries, massThreshold, timeAnalysisEndTimestep, timeAnalysisSamples]);
+  const completedWorkspaceFrame = renderedModel && renderedTimestep === cache.currentTimestep
+    ? captureResultRenderedFrame(resultId, fieldName, cache.currentContent, renderedModel) : null;
+  const completedWorkspaceFrameRef = useRef(completedWorkspaceFrame);
+  completedWorkspaceFrameRef.current = completedWorkspaceFrame;
+  const coordinateUnit = useResultCoordinateUnit(sessionId, completedWorkspaceFrame);
+  const physicalScale = completedWorkspaceFrame && scaleProjection ? resultScaleBar(scaleProjection, coordinateUnit) : null;
   const baseExportName = useMemo(() => (
     `pfm_${safeFilenameSegment(customFieldSpec?.scalarName ?? fieldName)}_timestep_${safeFilenameSegment(cache.currentTimestep)}`
   ), [cache.currentTimestep, customFieldSpec?.scalarName, fieldName]);
@@ -3737,7 +3751,7 @@ export function VtkResultViewer({
     const camera = sceneRef.current?.genericRenderWindow.getRenderer().getActiveCamera();
     const size = sceneRef.current?.genericRenderWindow.getApiSpecificRenderWindow?.().getSize?.();
     const capture = camera?.getParallelScale && camera.getParallelProjection && camera.getViewAngle && size ? {
-      width: size[0], height: size[1],
+      width: size[0], height: size[1], coordinateUnit,
       camera: { position: [...camera.getPosition()], focalPoint: [...camera.getFocalPoint()], viewUp: [...camera.getViewUp()], parallelProjection: camera.getParallelProjection(), parallelScale: camera.getParallelScale(), viewAngle: camera.getViewAngle() },
       colorMap: activeColorMap, scalarRange: scalarRangeMode === 'auto-current' ? null : appliedScalarRange, renderMode: selectedRenderMode,
     } : undefined;
@@ -3786,10 +3800,15 @@ export function VtkResultViewer({
     const scene = sceneRef.current;
     if (!isVtkSceneActive(sceneRef, scene)) {
       setCameraAxes([]);
+      setScaleProjection(null);
       return;
     }
 
     const camera = scene.genericRenderWindow.getRenderer().getActiveCamera();
+    const rect = containerRef.current?.getBoundingClientRect();
+    setScaleProjection(rect && camera.getParallelScale && camera.getParallelProjection ? {
+      width: rect.width, height: rect.height, parallelScale: camera.getParallelScale(), parallelProjection: camera.getParallelProjection(),
+    } : null);
     setCameraAxes(buildCameraAxisOverlayVectors({
       position: camera.getPosition(),
       focalPoint: camera.getFocalPoint(),
@@ -3910,8 +3929,6 @@ export function VtkResultViewer({
     setRoiDraft(rangeToDraft(gridIndexBounds));
   }, [gridIndexBounds]);
 
-  const completedWorkspaceFrame = renderedModel && renderedTimestep === cache.currentTimestep
-    ? captureResultRenderedFrame(resultId, fieldName, cache.currentContent, renderedModel) : null;
   const literatureCaptureIdentity = !isViewerDataPending && !hasViewerDataError
     && (!customFieldSpec || customFieldSpec.interfaceOverlay)
     ? comparisonFrameCapture(resultId, cacheFieldName, cache.currentContent, renderedModel, renderedTimestep,
@@ -4099,6 +4116,7 @@ export function VtkResultViewer({
                 container,
                 renderResolutionScaleRef.current,
               );
+              scheduleCameraAxesUpdate();
               setScalarBarViewport(current => {
                 if (current === null || nextScalarBarViewport === null) {
                   return current === nextScalarBarViewport ? current : nextScalarBarViewport;
@@ -5059,34 +5077,32 @@ export function VtkResultViewer({
   }, []);
 
   const handleDownloadPng = useCallback(async () => {
+    setCaptureError(null);
+    if (!completedWorkspaceFrameRef.current) return;
+    const captureEpoch = getAuthSessionEpoch();
+    const frameIdentity = JSON.stringify(completedWorkspaceFrameRef.current);
     const scene = sceneRef.current;
-    if (isVtkSceneActive(sceneRef, scene)) {
-      try {
-        const capturedImages = scene.genericRenderWindow
-          .getRenderWindow()
-          .captureImages?.('image/png', { resetCamera: false }) ?? [];
-        const firstCapture = capturedImages[0];
-        if (firstCapture) {
-          const imageUrl = await firstCapture;
-          const link = document.createElement('a');
-          link.href = imageUrl;
-          link.download = `${baseExportName}.png`;
-          link.click();
-          return;
-        }
-      } catch {
-        // Fall back to the browser canvas below.
-      }
-      renderActiveVtkScene(sceneRef, scene);
-    }
-
+    if (!isVtkSceneActive(sceneRef, scene)) return;
+    const before = captureViewerCamera(scene.genericRenderWindow.getRenderer().getActiveCamera(), lock2dViewRef.current, viewPlaneRef.current);
     const canvas = containerRef.current?.querySelector('canvas');
-    if (!canvas) return;
-    const link = document.createElement('a');
-    link.href = canvas.toDataURL('image/png');
-    link.download = `${baseExportName}.png`;
-    link.click();
-  }, [baseExportName]);
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!canvas || !rect || !before) return;
+    const captureScale = resultScaleBar({ width: rect.width, height: rect.height, parallelScale: before.parallelScale, parallelProjection: before.parallelProjection }, coordinateUnit);
+    try {
+      const capture = scene.genericRenderWindow.getRenderWindow().captureImages?.('image/png', { resetCamera: false })[0];
+      renderActiveVtkScene(sceneRef, scene);
+      const url = capture ? await capture : canvas.toDataURL('image/png');
+      const image = new Image(); image.src = url; await image.decode();
+      if (getAuthSessionEpoch() !== captureEpoch || !isVtkSceneActive(sceneRef, scene) || frameIdentity !== JSON.stringify(completedWorkspaceFrameRef.current) || JSON.stringify(before) !== JSON.stringify(captureViewerCamera(scene.genericRenderWindow.getRenderer().getActiveCamera(), lock2dViewRef.current, viewPlaneRef.current))) return;
+      const currentRect = containerRef.current?.getBoundingClientRect();
+      if (!currentRect || currentRect.width !== rect.width || currentRect.height !== rect.height) return;
+      const output = document.createElement('canvas'); output.width = image.naturalWidth; output.height = image.naturalHeight;
+      const context = output.getContext('2d'); if (!context) return;
+      context.drawImage(image, 0, 0);
+      if (captureScale && rect.height > 0) paintResultScaleBar(context, captureScale, output.height / rect.height);
+      const link = document.createElement('a'); link.href = output.toDataURL('image/png'); link.download = `${baseExportName}.png`; link.click();
+    } catch { setCaptureError(language === 'en' ? 'Pause playback and capture the visible frame again.' : '재생을 멈춘 뒤 현재 화면을 다시 저장해 주세요.'); }
+  }, [baseExportName, coordinateUnit, language]);
 
   const handleExportScalarCsv = () => sidebarDownload.show('scalar:csv');
   const handleExportProbeCsv = () => sidebarDownload.show('probe_point:csv');
@@ -5402,13 +5418,13 @@ export function VtkResultViewer({
                 ariaPressed={lock2dView}
                 onClick={() => handleLock2dViewChange(!lock2dView)}
               />
-              {isMobilePresentation === true && <LabeledToolbarButton
+              <LabeledToolbarButton
                 icon={<Download className="h-4 w-4" />}
                 label="PNG"
                 title={t('simulation2.vtk.savePng')}
                 disabled={!renderedModel}
                 onClick={handleDownloadPng}
-              />}
+              />
             </div>
             </>)}
             </div>
@@ -6568,6 +6584,8 @@ export function VtkResultViewer({
               onLayoutChange={setScalarBarLayout}
             />
           )}
+          {captureError && <p role="alert" className="absolute left-4 right-4 top-4 z-30 rounded bg-white p-2 text-xs text-slate-900">{captureError}</p>}
+          {isViewerUiVisible && <ResultScaleBar bar={physicalScale} />}
           {cameraAxes.length > 0 && (
             <CameraAxisOverlay
               axes={cameraAxes}
