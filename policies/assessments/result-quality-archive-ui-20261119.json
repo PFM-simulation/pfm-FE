@@ -1,0 +1,138 @@
+{
+  "schema_version": 1,
+  "task_id": "result-quality-archive-ui-20261119",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "82a50b4c76903f8ec1929b1fc925fe98ce7199b6",
+  "allowed_paths": [
+    "lib/api/resultArchives.ts",
+    "lib/api/resultQuality.ts",
+    "lib/api/analysisEvidence.ts",
+    "components/simulation/archive/*",
+    "components/simulation/evidence/ResultQualityDetails.tsx",
+    "components/simulation/evidence/AnalysisEvidenceDetails.tsx",
+    "components/simulation/viewer/*Scale*",
+    "components/simulation/viewer/VtkResultViewer.tsx",
+    "components/simulation/viewer/downloads/vtkPngCapture.ts",
+    "components/pages/simulation/simulation2/ResultWorkspace.tsx",
+    "components/simulation/workbench/LocalVtkUploadView.tsx",
+    "tests/*Archive*",
+    "tests/*Quality*",
+    "tests/*Scale*",
+    "tests/browser/*quality*",
+    "docs/architecture/result-quality-archives.md",
+    "docs/api/*",
+    "lib/resultArchiveSelection.ts",
+    "components/pages/simulation/Simulation2Page.tsx",
+    "components/simulation/viewer/useResultCoordinateUnit.ts",
+    "lib/resultScaleBar.ts",
+    "components/simulation/viewer/downloads/vtkDataSources.ts",
+    "next.config.ts"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Quality observations remain source-bound, limited and descriptive; physical scale requires declared units and parallel projection.",
+      "evidence": [
+        "lib/api/resultQuality.ts",
+        "tests/ResultQualityIndependent.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "Export is readonly and restore creates a separate owned imported session, never a solver job or parameter application.",
+      "evidence": [
+        "components/simulation/archive/useResultArchiveRestore.ts",
+        "tests/ResultArchiveIndependent.test.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "Archive review displays actual selected labels and errors allow explicit retry with stable import identity; unsupported scale stays absent.",
+      "evidence": [
+        "components/simulation/archive/ResultArchiveDialog.tsx",
+        "components/simulation/archive/ResultArchiveRestore.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "The client selects representative actual outputs and resolves immutable unit metadata instead of asking users to guess numerical values.",
+      "evidence": [
+        "lib/resultArchiveSelection.ts",
+        "components/simulation/viewer/useResultCoordinateUnit.ts"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "Existing PC/mobile authorization is reused; pending operations cancel across account and scope changes and do not request execution.",
+      "evidence": [
+        "tests/ResultArchiveIndependent.test.tsx",
+        "components/simulation/archive/useResultArchiveRestore.ts"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "Quality observations use concise paragraphs and labeled numerical fields with measurement qualifications and no semicolon chains.",
+      "evidence": [
+        "components/simulation/evidence/ResultQualityDetails.tsx",
+        "docs/architecture/result-quality-archives.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Public UI shows observations and selection reasons; raw implementation limitations remain in expandable details without simulated physical validation.",
+      "evidence": [
+        "components/simulation/evidence/ResultQualityDetails.tsx",
+        "components/simulation/archive/ResultArchiveDialog.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "API retains authentication, signing and numerical evidence authority; frontend uses API adapters and pure view-scale geometry.",
+      "evidence": [
+        "lib/api/resultArchives.ts",
+        "tests/ResultArchiveRouting.test.tsx",
+        "docs/architecture/result-quality-archives.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/Simulation2Page.tsx": "4e7967c839bbe80e622e01cab847e77fb1ede6e49cdf5b30145d0924e8894002",
+    "components/pages/simulation/simulation2/ResultWorkspace.tsx": "38edeca5f491fbf24110d52a1ea908e7bd0019f8831439f2656dd8a53dc6b7bd",
+    "components/simulation/archive/ResultArchiveDialog.tsx": "4710f86e7e3f1ecf4028077fc71c385ffe2a2c873df8b626ccb97a59f3fda127",
+    "components/simulation/archive/ResultArchiveRestore.tsx": "ced86e3e5d57f5d3f339c9964c63c8d4ab64bfac9a346e42a4eb7a7bb6521c75",
+    "components/simulation/archive/useResultArchiveRestore.ts": "af3e75d67b522055fae4220dbd2eaab0d81ab2c7ff13d760077ca29b6ff14fcf",
+    "components/simulation/evidence/AnalysisEvidenceDetails.tsx": "2e758b04173bb2034774e0ee2dd288c4ec96b50dac526fd933c77e0311a6e234",
+    "components/simulation/evidence/ResultQualityDetails.tsx": "d7ef06222d531bdad0956a2bb22f688fdeeb5c77fb840795f027854db2c29e94",
+    "components/simulation/viewer/ResultScaleBar.tsx": "a510403e57850e98b83b437397e0df28a8f5089265ef09ee606fe4e6548539f6",
+    "components/simulation/viewer/VtkResultViewer.tsx": "a790279e377b8d1d3bf8b28e1ea774c1e32547812f5f79b564e6a0f4d74d25bd",
+    "components/simulation/viewer/downloads/vtkPngCapture.ts": "ca53ab01b9e44aab6a7f98bd46419cdfb6eae118c247832aa5536c6e632916de",
+    "components/simulation/viewer/useResultCoordinateUnit.ts": "928502b48eeed51c8e0ad23555a3fb58e2fe8607b59856db23fe5f396d6812dd",
+    "components/simulation/workbench/LocalVtkUploadView.tsx": "76188f3bba88481b5713079e57f984a1b558246eba91586474f5c343b2f0a3ae",
+    "docs/architecture/result-quality-archives.md": "8ded8490cc0b837911c392d898c1404c86afc63a337ea252ea1ab7c6cceed89b",
+    "lib/api/analysisEvidence.ts": "1c6a4853008c19b1416625cdadd2a0ad35395eb0ac961939e4da41f1e129f932",
+    "lib/api/resultArchives.ts": "70b7a57d11cabbfff846f3b73c586b194f07806aa49ce02c3b22018b5d764a8d",
+    "lib/api/resultQuality.ts": "25422342d42f2b6401ddc81e5b60e45d50d3fc1581367e680b852d0905227732",
+    "lib/resultArchiveSelection.ts": "1f0cef044f48d39e7652571fa5c6a3425c43c487f652cc50cee21807db01fe89",
+    "lib/resultScaleBar.ts": "18b6d93aa75017521ccf6cfc6b0199aa633766cdbceb24a1df92a021e21236d2",
+    "next.config.ts": "92fae7df2f4cf28bba18464a4cf55015fcbc5992245ece3d1dd52c7125833907",
+    "tests/ResultArchiveIndependent.test.tsx": "768b04ac7237e564e0a8e8f74e531eff411043c0bd2f402dd5af276ccb9f745d",
+    "tests/ResultArchiveRouting.test.tsx": "66aa97ced7add8651f067d1c540539e5cfe05594f51acd7b9b8592f5acd81f69",
+    "tests/ResultArchiveSelection.test.tsx": "a194de7fe05132223dee58ffe930afa8dd8b3475ade0a91b9bc669e8bbb8aea3",
+    "tests/ResultArchivesApi.test.tsx": "9f0fb9eaf40f5d830c869dddca6509605dda8444afcd5f31851bd9363a55284d",
+    "tests/ResultQualityIndependent.test.tsx": "a06b9eb9337c87d276cffeb5dccf8d49f6ab15d64f197099675759ddd126be23",
+    "tests/ResultScaleBar.test.tsx": "44b68e18d09bf044d47dd894ed6a834f81688da95f2f94e6e4241a1927402469"
+  },
+  "reviewed_at": "2026-11-19T02:20:39+00:00"
+}

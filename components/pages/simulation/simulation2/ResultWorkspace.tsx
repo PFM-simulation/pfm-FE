@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { usePersistentWorkbenchSize } from '@/components/simulation/workbench/usePersistentWorkbenchSize';
 import { Columns2, Grid2X2, Square } from 'lucide-react';
 
+import { ResultArchiveDialog } from '@/components/simulation/archive/ResultArchiveDialog';
 import { ExperimentComparisonDialog } from '@/components/simulation/comparison/ExperimentComparisonDialog';
 import { comparisonSeedFromRenderedFrame } from '@/components/simulation/comparison/comparisonSeed';
 import { ResultExplorerPanel } from '@/components/simulation/results/ResultExplorerPanel';
@@ -61,6 +62,7 @@ function areTimestepCatalogsEqual(left: number[], right: number[]): boolean {
 }
 
 interface ResultWorkspaceProps {
+  sessionId?: string | null;
   mode?: 'all' | 'explorer' | 'viewer';
   className?: string;
   preferExternalVisualizationTools?: boolean;
@@ -186,6 +188,7 @@ function VisualizationSplitModeToolbarSelect({
 }
 
 function ViewerBody({
+  sessionId,
   resultId,
   jobId,
   jobStatus,
@@ -215,6 +218,7 @@ function ViewerBody({
   isViewerUiVisible = true,
   fillContainer = false,
 }: {
+  sessionId?: string | null;
   resultId: string | null;
   jobId?: string | null;
   jobStatus: JobStatus | null;
@@ -259,6 +263,7 @@ function ViewerBody({
 
   return (
     <VtkResultViewer
+      sessionId={sessionId}
       resultId={resultId}
       jobId={jobId}
       jobStatus={jobStatus}
@@ -303,6 +308,7 @@ function isHandledSplitKey(event: React.KeyboardEvent<HTMLButtonElement>) {
 }
 
 export function ResultWorkspace({
+  sessionId = null,
   mode = 'all',
   className = '',
   preferExternalVisualizationTools = false,
@@ -608,6 +614,7 @@ export function ResultWorkspace({
         onFocusCapture={() => selectVisualizationPane(paneIndex)}
       >
         <ViewerBody
+          sessionId={sessionId}
           resultId={visualizationResultId}
           jobId={visualizationJobId}
           jobStatus={visualizationJobStatus}
@@ -636,6 +643,10 @@ export function ResultWorkspace({
                 fieldName: paneFieldName,
                 outputTimestep: visualizationPaneTimesteps[paneIndex] ?? null,
               } : undefined, getVisualizationPaneRenderedFrame?.(paneIndex) ?? null)} />
+              {sessionId && <ResultArchiveDialog sessionId={sessionId} scopeKey={`${visualizationResultId}:${paneFieldName}:${paneIndex}`} getFrame={() => {
+                const frame = getVisualizationPaneRenderedFrame?.(paneIndex);
+                return frame?.resultId === visualizationResultId && frame.fieldName === paneFieldName ? frame : null;
+              }} />}
               {playbackToolbarControl}
               {splitModeToolbarControl}
             </>
