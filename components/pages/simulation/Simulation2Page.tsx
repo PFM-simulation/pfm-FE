@@ -6965,6 +6965,7 @@ export function Simulation2Page({
     />
   );
   const resultWorkspaceProps = {
+    sessionId: actionScopedSessionId,
     visualizationJobId: visualizationJobTargetId,
     selectedResultSummary,
     selectedResultDetail,
@@ -7493,6 +7494,7 @@ export function Simulation2Page({
           <>
           {refreshFeedback.jobId === workflow.jobId && <JobRefreshNotice
             {...refreshFeedback} onRetry={retryJobRefresh} />}
+          {visualizationOwnerJobStatus === 'imported' ? <p className="p-3 text-xs text-muted-foreground">{language === 'en' ? 'Viewing an imported result. Opening it does not start a new calculation.' : '보관·업로드한 결과를 보고 있습니다. 이 결과를 열어도 새 계산은 실행되지 않습니다.'}</p> : (
           <WorkbenchRunControls
             canRun={canStartSimulation}
             runReason={canStartSimulation
@@ -7524,6 +7526,7 @@ export function Simulation2Page({
               <JobLogConsolePanel {...jobLogConsolePanelProps} presentation="mobile-sheet" />
             ) : null}
           />
+          )}
           </>
         )}
         showNodeMonitoringTab={canViewNodeMonitoring}

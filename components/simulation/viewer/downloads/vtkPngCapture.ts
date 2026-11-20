@@ -1,9 +1,11 @@
+import { resultScaleBar, paintResultScaleBar } from '@/lib/resultScaleBar';
 import { getVtkPhaseIdDisplayRange, isVtkPhaseIdField, type VtkColorMapDefinition } from '../vtkColorMaps';
 import type { VtkRectilinearPointCloud } from '../vtkRectilinearPointCloud';
 import { createRenderableScalarRange } from '../vtkAnalysis';
 import { updateVtkLookupTable, updateVtkPhaseIdLookupTable } from '../vtkLookupTable';
 
 export interface VtkPngCaptureSettings {
+  coordinateUnit?: string | null;
   width: number;
   height: number;
   camera: { position: number[]; focalPoint: number[]; viewUp: number[]; parallelProjection: boolean; parallelScale: number; viewAngle: number };
@@ -80,6 +82,8 @@ export async function captureVtkFieldPng(model: VtkRectilinearPointCloud, settin
     context.fillStyle = '#132238'; context.font = '14px sans-serif';
     context.fillText(`${model.scalarName} · timestep ${timestep}`, 12, 20);
     context.font = '12px sans-serif'; context.fillText(`range ${range[0]} ~ ${range[1]} · ${model.sampled ? 'sampled ' : ''}${model.pointCount}/${model.sourcePointCount}`, 12, 39);
+    const bar = resultScaleBar({ width: settings.width, height: settings.height, ...settings.camera }, settings.coordinateUnit);
+    if (bar) paintResultScaleBar(context, bar);
     const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('PNG 이미지를 생성하지 못했습니다.')), 'image/png'));
     signal.throwIfAborted(); return blob;
   } finally {

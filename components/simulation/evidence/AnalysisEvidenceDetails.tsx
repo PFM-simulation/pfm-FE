@@ -5,6 +5,7 @@ import type { AnalysisEvidenceSource } from '@/lib/api/analysisEvidence';
 import { claimLabels, restrictionLabels, evidenceCount, evidenceNumber, evidenceRegion } from './analysisEvidencePresentation';
 import type { EvidenceTab } from './useAnalysisEvidence';
 import { researchMetricsForTarget } from '@/lib/api/researchMetrics';
+import { ResultQualityDetails } from './ResultQualityDetails';
 import { ResearchMetricsDetails } from './ResearchMetricsDetails';
 
 /** Displays only API-authored facts and guide statements; no numerical inference in the view. */
@@ -20,6 +21,7 @@ export function AnalysisEvidenceDetails({ source, tab, historical }: { source: A
       && item.source_bytes_sha256 === source.sourceBytesSha256);
   return <div className="space-y-4 text-sm" data-testid="analysis-evidence-details">
     {tab === 'source' && <>
+      <ResultQualityDetails source={source} />
       {researchMetrics ? <ResearchMetricsDetails label="선택 출력" metrics={researchMetrics} /> : <p className="text-xs text-muted-foreground">이 기록에는 연구 지표가 연결되어 있지 않습니다. 원본 수치의 확인 범위를 참고해 주세요.</p>}
       {hasBoundPhaseMetrics && <div className="space-y-2 border-t pt-4"><h3 className="font-semibold">일반 원본 배열 통계</h3><p className="text-xs leading-5 text-muted-foreground">{researchMetrics?.basis === 'dominant_phase_label_occupancy' ? '위 점유율은 검토된 상 식별번호와 전체 격자 위치를 기준으로 계산했습니다. 위상장 값의 평균과 구분합니다.' : '위 상별 연구 지표는 검토된 솔버 정의와 같은 출력의 전체 상 배열로 별도 검증했습니다.'} 아래는 선택 배열의 원본 통계이며 단위·분류는 기존 메타데이터 기준입니다.</p></div>}
       <section className="overflow-hidden rounded-lg border"><div className="flex gap-2 border-b bg-muted/40 p-3"><FileText className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" /><div className="min-w-0"><strong className="block break-all text-sm">{mainFile?.filename ?? '원본 파일'}</strong><span className="text-xs text-muted-foreground">{historical ? '작성 당시 파일 목록' : '분석한 원본'} · 총 {source.files.length}개</span></div></div>

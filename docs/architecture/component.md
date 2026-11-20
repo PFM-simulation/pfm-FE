@@ -1,5 +1,11 @@
 # pfm-FE 컴포넌트와 모듈 경계
 
+PC의 `Navigation`과 모바일의 `MobileNavigation`은 PFM Tools의 Lab 다음에
+`Paper-Collecting-AI` 버튼을 표시한다. 언어와 로그인 여부에 관계없이 같은 이름을 사용하며,
+선택 시 메뉴를 닫고 `window.location.assign`으로
+`https://paper-collecting-ai-nine.vercel.app/`에 현재 탭을 이동한다.
+내부 경로는 기존 Next.js router를 사용한다.
+
 사이트 전체의 `CmsImage`, `MotionCmsImage`, `CmsHtml`은 공통 정적 이미지 registry와
 `usePublicImageThumbnail`을 사용한다. registry는 CMS API origin까지 구분하며 원본 데이터와
 화면별 sizes 선택을 분리한다. editor는 기존 `resolveCmsHtmlAssetUrls`를 유지하고,

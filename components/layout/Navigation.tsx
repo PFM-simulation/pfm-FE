@@ -58,6 +58,7 @@ export function Navigation({ currentPage, currentPath }: NavigationProps) {
       subItems: [
         { key: 'simulation2', path: '/simulation2', label: t('nav.simulation.chat') },
         { key: 'lab-meeting', path: '/lab-meeting', label: t('nav.labMeeting') },
+        { key: 'paper-collecting-ai', path: 'https://paper-collecting-ai-nine.vercel.app/', label: 'Paper-Collecting-AI' },
       ]
     },
   ];
@@ -73,8 +74,12 @@ export function Navigation({ currentPage, currentPath }: NavigationProps) {
   };
 
   const handleSubItemClick = (path: string) => {
-    router.push(path);
     setOpenDropdown(null);
+    if (path.startsWith('https://')) {
+      window.location.assign(path);
+      return;
+    }
+    router.push(path);
   };
 
   const closeDropdownAndRestoreFocus = (key: string) => {

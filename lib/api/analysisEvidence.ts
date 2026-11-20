@@ -1,9 +1,11 @@
 import { apiRequest } from '../apiClient';
 import { encodePathSegment } from './http';
+import type { ResultQualityEvidence } from './resultQuality';
 import type { ResearchMetrics } from './researchMetrics';
 
 export interface AnalysisEvidenceReceipt { status: 'recorded' | 'legacy' }
 export interface AnalysisEvidenceSource {
+  quality?: ResultQualityEvidence | null;
   researchMetrics?: ResearchMetrics | null;
   simulationId: string; jobId: string; resultId: string;
   fieldName: string; outputTimestep: number; arrayAssociation: 'point' | 'cell'; component: 'scalar' | 'magnitude' | number;
