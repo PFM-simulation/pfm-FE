@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "task_id": "paper-collecting-navigation-20261120",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "ea9b18c81a576f700a6e287ec8667e3a97df4c46",
+  "allowed_paths": [
+    "components/layout/Navigation.tsx",
+    "components/layout/MobileNavigation.tsx",
+    "docs/architecture/component.md",
+    "docs/architecture/flow.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Preserve the exact user-provided label and destination URL without changing scientific values or execution status.",
+      "evidence": [
+        "components/layout/Navigation.tsx",
+        "components/layout/MobileNavigation.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "Apply the explicitly approved desktop and mobile scope; do not infer authorization to publish or merge.",
+      "evidence": [
+        "components/layout/Navigation.tsx",
+        "components/layout/MobileNavigation.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "The new menu item navigates the current tab to the supplied URL; report only checks actually performed.",
+      "evidence": [
+        "components/layout/Navigation.tsx",
+        "components/layout/MobileNavigation.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "Reuse existing menu presentation and close actions with native browser navigation for the external URL.",
+      "evidence": [
+        "components/layout/Navigation.tsx",
+        "components/layout/MobileNavigation.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "Reuse the user answer approving desktop and mobile; keep remote publishing approval separate.",
+      "evidence": [
+        "components/layout/Navigation.tsx",
+        "components/layout/MobileNavigation.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "Preserve the Paper-Collecting-AI identifier and existing menu button accessibility and presentation.",
+      "evidence": [
+        "components/layout/Navigation.tsx",
+        "components/layout/MobileNavigation.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Add only the requested navigation item without assuming external site behavior or adding unrelated features.",
+      "evidence": [
+        "components/layout/Navigation.tsx",
+        "components/layout/MobileNavigation.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "Keep browser navigation in the UI boundary without introducing API calls, authentication, or business logic.",
+      "evidence": [
+        "components/layout/Navigation.tsx",
+        "components/layout/MobileNavigation.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/layout/MobileNavigation.tsx": "abd8e14f44a437556c580e6ffd0b94bdb0f0b7273a7326d15d1fdd79727a67be",
+    "components/layout/Navigation.tsx": "6a73117b75231f6428e2e4b8b2d4e11f111c6d2162300bbe48907ed2bf22e54e",
+    "docs/architecture/component.md": "30257f621bc516e2e715f33d090d9eaf88c9e0d9724a83f6935cb6d462730546",
+    "docs/architecture/flow.md": "7fdcf93d1f51f1341eab8891f80ceeda282886c418a8085dcba6a49389ae4788",
+    "ver.txt": "dc24feb5bd35084d8ae32a4eafbec12352707d4662401fcbcc9bbd696cde77a9"
+  },
+  "reviewed_at": "2026-11-20T05:32:05+00:00"
+}

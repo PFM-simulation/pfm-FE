@@ -1,5 +1,12 @@
 # pfm-FE 주요 기능 흐름
 
+## Paper-Collecting-AI 메뉴 이동 (2026-11-20)
+
+PC에서는 PFM Tools 드롭다운, 모바일에서는 탐색 메뉴의 PFM Tools를 펼친 뒤
+Lab 다음의 `Paper-Collecting-AI` 버튼을 선택한다. 메뉴를 닫고 현재 탭에서
+`https://paper-collecting-ai-nine.vercel.app/`로 이동한다. 로그인 여부와 표시 언어에
+관계없이 동일하게 제공하며, 외부 사이트 로딩과 오류 표시는 브라우저가 처리한다.
+
 ## 사이트 공통 이미지 (0.6.3)
 
 공개 CMS 원본을 개발 도구로 조회 → 표시 크기별 WebP와 원본별 manifest 생성 → FE와 함께 배포 →

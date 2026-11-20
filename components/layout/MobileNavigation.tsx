@@ -77,13 +77,18 @@ export function MobileNavigation() {
       subItems: [
         { key: 'simulation2', path: '/simulation2', label: t('nav.simulation.chat') },
         { key: 'lab-meeting', path: '/lab-meeting', label: t('nav.labMeeting') },
+        { key: 'paper-collecting-ai', path: 'https://paper-collecting-ai-nine.vercel.app/', label: 'Paper-Collecting-AI' },
       ],
     },
   ];
 
   const handleItemClick = (path: string) => {
-    router.push(path);
     setIsOpen(false);
+    if (path.startsWith('https://')) {
+      window.location.assign(path);
+      return;
+    }
+    router.push(path);
   };
 
   const toggleExpanded = (key: string) => {
