@@ -1549,3 +1549,13 @@ MySQL `simulation_jobs.status` ENUM의 기존 순서를 유지하고 `pausing`, 
 FE의 공용 `JobCheckpointControls`는 PC·모바일 Results footer에서 현재 실행 Job의 중단 버튼 바로 왼쪽에 표시한다. 우측 inspector의 진행 영역과 Job 목록에는 중복 표시하지 않는다. 클릭 후 상태와 체크포인트 단계를 조회하고 되감기·이전 출력 보존 안내를 표시한다. API adapter는 응답 Job ID·상태·단계·boolean을 검사한다. 비동기 hook은 중복 요청과 선택 변경 후 늦은 응답 적용을 막는다. 불명확한 POST 결과는 조회로 확인하고 오류를 유지한다. `paused`는 재개 가능한 nonterminal 상태다.
 
 상태·파일 보존·실패 복구와 배포 한계는 [계약 문서](../operations/checkpoint-pause-20261121.md)를 따른다.
+
+## 입력 초안의 실행 버전 연결 (0.12.0)
+
+PC·모바일 공용 입력 화면은 수동 초안/빈 입력/첫 템플릿/파일 가져오기를 준비할 때 서버 Simulation 초안을 먼저 확보한다. API가 실행 버전을 자동 고정하며 브라우저는 버전을 추정하거나 내부 release ID를 전송하지 않는다.
+
+- `GET /api/v1/simulation-parameter-dictionary`는 선택/null 허용 query `simulationId`(string, 1~64자)를 받는다. 화면은 선택 초안 ID를 전송하여 그 출처의 사전을 조회한다. 식별자 없는 조회도 허용한다.
+- `POST /api/v1/simulation-input-payloads`는 필수 string `content`와 선택/null 허용 `simulationId`(string, 1~64자)를 받는다. 화면은 같은 초안 ID를 포함하고 응답의 기존 ordered parameter 계약을 계속 검증한다.
+- template detail은 기존 `simulationId` query를 같은 초안에 연결한다. 새 초안이 생성된 직후에도 반환된 ID를 사용하여 비동기 state 반영을 기다리는 동안 live catalog가 섞이지 않게 한다.
+
+기존 인증이 적용되고 없는 초안은 404, 소유권 거절은 403, 잘못된 context는 422다. 새 초안의 실행 버전을 확인하지 못하면 API 503을 기존 오류 UI에 표시한다. 무출처 기존 입력의 새 실행은 API 409이며 새 버전 초안이 필요하다. 새 파일 생성은 Lab의 실행 입력 준비 시점이므로 초안 생성 자체를 실행이나 일시중지 가능 상태로 표시하지 않는다.

@@ -456,3 +456,7 @@ The API server owns `feedback_mentions`, including target/user uniqueness and SM
 ## 체크포인트 제어 상태 (2026-11-21)
 
 `pausing`, `paused`, `resuming`은 nonterminal Job 상태다. pause는 자원 해제 확인 후 확정하고 resume는 같은 Job/입력/MPI rank 구성을 재사용한다. `paused`는 노드 점유에서 제외한다. 세대별 관측·저장 조건과 이전 출력 보존 규칙은 [구현 계약](../operations/checkpoint-pause-20261121.md)을 따른다.
+
+## 실행 버전 연결 (0.12.0)
+
+새 브라우저 저장소나 DB field를 추가하지 않는다. 기존 선택 Simulation ID를 사전·template·파일 변환 context로 재사용하고 private runtime release는 API가 소유한다. 초안 생성 중 Promise는 세션 generation별 일시 메모리이며 reload 복원 자료가 아니다.

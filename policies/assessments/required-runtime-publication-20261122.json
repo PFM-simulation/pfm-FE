@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "task_id": "required-runtime-publication-20261122",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "1955320fbbbf34e61bb46402bd1d726f7b4fbd39",
+  "allowed_paths": [
+    "docs/operations/*"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "검증한 로컬 결과와 실제 게시·배포 완료 상태를 구분하고 운영 실험을 생성하거나 과학 수치를 바꾸지 않는다.",
+      "evidence": [
+        "docs/operations/required-runtime-publication-20261122.md",
+        "docs/operations/artifacts/required-runtime-release-20261122/verification.json"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자의 커밋·병합·배포 승인과 FE/API main 승격 지시를 적용하되 API 배포는 사용자가 직접 수행한다는 최신 범위를 따른다.",
+      "evidence": [
+        "docs/operations/required-runtime-publication-20261122.md",
+        "docs/operations/artifacts/required-runtime-release-20261122/verification.json"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "병합 SHA와 실제 배포 상태를 구분해 보고하고 runner 부재를 배포 성공으로 표시하지 않는다. Lab과 FE의 확인 가능한 배포를 완료한다.",
+      "evidence": [
+        "docs/operations/required-runtime-publication-20261122.md",
+        "docs/operations/artifacts/required-runtime-release-20261122/verification.json"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "기존 GitHub 인증·PR 검사·Vercel 연결과 Lab 시작/종료 스크립트를 재사용하고 입력 수정을 배포 단계에 추가하지 않는다.",
+      "evidence": [
+        "docs/operations/required-runtime-publication-20261122.md",
+        "docs/operations/artifacts/required-runtime-release-20261122/verification.json"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "기존 PC·모바일 적용 범위와 커밋·병합 승인을 재사용한다. API 배포를 사용자가 맡는다는 답변을 보존하고 로그인이나 승인을 반복 요구하지 않는다.",
+      "evidence": [
+        "docs/operations/required-runtime-publication-20261122.md",
+        "docs/operations/artifacts/required-runtime-release-20261122/verification.json"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "게시 계획과 최종 실제 결과를 구분하고 PR 설명에 변경 이유·검증·배포 순서·기존 입력 제한을 짧은 문단으로 기록한다.",
+      "evidence": [
+        "docs/operations/required-runtime-publication-20261122.md",
+        "docs/operations/artifacts/required-runtime-release-20261122/verification.json"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "버전·병합 대상·운영 확인 결과를 중심으로 보고하고 인증값을 출력하거나 운영 실험 수치 검증을 수행한 것으로 확대하지 않는다.",
+      "evidence": [
+        "docs/operations/required-runtime-publication-20261122.md",
+        "docs/operations/artifacts/required-runtime-release-20261122/verification.json"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "구현 코드는 기존 계층 경계를 유지한다. Git 게시와 배포 절차는 운영 경계에서 수행하고 runtime 영수증 정책을 UI에서 대체하지 않는다.",
+      "evidence": [
+        "docs/operations/required-runtime-publication-20261122.md",
+        "docs/operations/artifacts/required-runtime-release-20261122/verification.json"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "docs/operations/artifacts/required-runtime-release-20261122/verification.json": "4a991c9ed863bb7d463e79dea403cad78b6f7cbc391ed04f883a5eb7b96dd557",
+    "docs/operations/required-runtime-publication-20261122.md": "1f8333a6a2c81525b3663a5d9bc30ab5afc92f12061bbac8861e119baf24ac47",
+    "docs/operations/required-runtime-release-20261122.md": "7db2c174e2fb9583be4eafd51746debd04d9e45dd17f4524c16479ceb3d710d9"
+  },
+  "reviewed_at": "2026-11-21T18:22:35+00:00"
+}
