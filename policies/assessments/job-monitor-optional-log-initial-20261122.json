@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "task_id": "job-monitor-optional-log-initial-20261122",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "f48a758ab641eb31e2443e7aeaab292c57577bbe",
+  "allowed_paths": [
+    "lib/api/jobMonitor.ts",
+    "tests/JobMonitorEvent.test.tsx",
+    "docs/operations/job-log-transport-20261122.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Lab documents log.is_initial as optional; distinguish that contract fact from the unobserved offending production frame.",
+      "evidence": [
+        "lib/api/jobMonitor.ts",
+        "docs/operations/job-log-transport-20261122.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "The reported monitor parser error authorizes a minimal shared desktop and mobile adapter correction.",
+      "evidence": [
+        "lib/api/jobMonitor.ts",
+        "tests/JobMonitorEvent.test.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "Preserve log payloads when the optional flag is absent and still reject a present non-boolean flag.",
+      "evidence": [
+        "tests/JobMonitorEvent.test.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "Reuse the current parser and WebSocket error flow without adding requests or retries.",
+      "evidence": [
+        "lib/api/jobMonitor.ts"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "Use existing verified contract and prior shared workbench mobile scope without another approval prompt.",
+      "evidence": [
+        "docs/operations/job-log-transport-20261122.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "Describe the optional field and production verification limit in the existing operations document.",
+      "evidence": [
+        "docs/operations/job-log-transport-20261122.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Change only the log event type, adapter parse branch, focused regression test, documentation, and patch version.",
+      "evidence": [
+        "lib/api/jobMonitor.ts",
+        "ver.txt"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "The frontend parser owns incoming event validation; API deployment and Lab messages remain separate responsibilities.",
+      "evidence": [
+        "lib/api/jobMonitor.ts",
+        "docs/operations/job-log-transport-20261122.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "docs/operations/job-log-transport-20261122.md": "6f74503c8543048e10a09292233ec970b7d715ae82e478362d484667d35a5c11",
+    "lib/api/jobMonitor.ts": "a648679698349e83ea0da99cc0cd7b214e3b54ad39515b5e4cce63db4cf1f7f5",
+    "tests/JobMonitorEvent.test.tsx": "2e2be6a3a54a245c2321b77ed4a337e58215d522375a9e234430cf72298e0541",
+    "ver.txt": "4c912d677643bad1d13bf1f9e841532150697e820444b1244f15e3f5a4a09563"
+  },
+  "reviewed_at": "2026-11-21T15:56:01+00:00"
+}

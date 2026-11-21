@@ -56,7 +56,7 @@ export interface JobMonitorLogEvent extends JobMonitorEventBase {
   type: 'log';
   lines: string | string[];
   total_lines: number;
-  is_initial: boolean;
+  is_initial?: boolean;
 }
 
 export interface JobMonitorLogSectionEvent extends JobMonitorEventBase {
@@ -470,12 +470,15 @@ function parseTypedPayload(
       } else {
         throw contractError('lines must be a string or string array.');
       }
+      const isInitial = payload.is_initial === undefined
+        ? undefined
+        : requireBoolean(payload.is_initial, 'is_initial');
       return {
         type,
         ...base,
         lines,
         total_lines: requireNonNegativeInteger(payload.total_lines, 'total_lines'),
-        is_initial: requireBoolean(payload.is_initial, 'is_initial'),
+        ...(isInitial === undefined ? {} : { is_initial: isInitial }),
       };
     }
     case 'log_section':
