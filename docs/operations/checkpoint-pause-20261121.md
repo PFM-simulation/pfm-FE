@@ -46,6 +46,8 @@ MySQL `simulation_jobs.status` ENUM의 기존 순서를 유지하고 `pausing`, 
 
 FE의 공용 `JobCheckpointControls`는 PC·모바일 Results footer에서 현재 실행 Job의 중단 버튼 바로 왼쪽에 표시한다. 우측 inspector의 진행 영역과 Job 목록에는 중복 표시하지 않는다. 클릭 후 상태와 체크포인트 단계를 조회하고 되감기·이전 출력 보존 안내를 표시한다. API adapter는 응답 Job ID·상태·단계·boolean을 검사한다. 비동기 hook은 중복 요청과 선택 변경 후 늦은 응답 적용을 막는다. 불명확한 POST 결과는 조회로 확인하고 오류를 유지한다. `paused`는 재개 가능한 nonterminal 상태다.
 
+운영 연결 확인(2026-11-22): 인증 정보 없이 임의 Job UUID로 GET했을 때 운영 PFM API의 `/checkpoints`는 404, 기존 `/log/sections`는 401이었다. 개발 PFM API의 `/checkpoints`는 401, 존재하지 않는 경로는 404였다. 이는 운영 checkpoint route가 연결되지 않은 상태와 일치한다. 실제 Job에서 모달을 열면 동일한 GET이 404로 실패하고 `canPause`를 확인할 응답이 없어 최종 일시 중지 버튼은 비활성화된다. 프런트엔드가 상태를 추정하거나 POST를 우회 전송하지 않는다. 운영 API 배포·라우팅 확인 후 인증된 Job으로 GET 200과 `canPause` 값을 확인해야 한다.
+
 ## 검증 범위
 
 격리된 파일 fixture에 실제 고정 Solver의 Python 도구를 사용했다. 실제 localhost Lab HTTP 서버와 API의 실제 HTTP 전송기를 연결해 인증 거절, 다른 소유자 404, capability 조회, 단계 100의 pause와 동일 Job resume, 기존 출력 보존 및 launcher 1회 호출을 확인했다. MPI 프로세스는 테스트 대역이며 실제 클러스터 계산의 수치 일치 검증이나 운영 MySQL DDL 실행은 수행하지 않았다.

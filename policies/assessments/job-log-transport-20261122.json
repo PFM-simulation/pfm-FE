@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "task_id": "job-log-transport-20261122",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "81fcca6728b7a2c3bb4f51229765229e5f69b96b",
+  "allowed_paths": [
+    "lib/api/websocket.ts",
+    "components/simulation/workbench/useJobLog.ts",
+    "tests/JobLogTransport.test.tsx",
+    "tests/JobCheckpointControls.test.tsx",
+    "docs/architecture/architecture.md",
+    "docs/architecture/flow.md",
+    "docs/api/specification.md",
+    "docs/operations/checkpoint-pause-20261121.md",
+    "docs/operations/job-log-transport-20261122.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Keep Job execution state separate from log transport state. Verify the browser close-code exception and the production/development checkpoint route difference without inferring that a Lab run failed.",
+      "evidence": [
+        "lib/api/websocket.ts",
+        "docs/operations/job-log-transport-20261122.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "Fix the reported frontend failure in the shared desktop/mobile path; do not change the Job submission or checkpoint API contract without evidence.",
+      "evidence": [
+        "components/simulation/workbench/useJobLog.ts",
+        "tests/JobCheckpointControls.test.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "A terminal monitor failure should remain visible with the existing refresh action; transient reconnects should not claim the Lab log could not be loaded.",
+      "evidence": [
+        "components/simulation/workbench/useJobLog.ts",
+        "tests/JobLogTransport.test.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "Use the existing bounded reconnect and REST log snapshot rather than adding automatic Job submission or new upstream calls.",
+      "evidence": [
+        "components/simulation/workbench/useJobLog.ts",
+        "docs/architecture/flow.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "Reuse the user's mobile scope and approved shared workbench behavior; no additional approval is needed for a reversible local fix.",
+      "evidence": [
+        "tests/JobCheckpointControls.test.tsx",
+        "docs/operations/checkpoint-pause-20261121.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "Keep user-visible failure text accurate and document the verified distinction between stream and checkpoint errors.",
+      "evidence": [
+        "docs/operations/job-log-transport-20261122.md",
+        "docs/operations/checkpoint-pause-20261121.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Limit the code change to WebSocket lifecycle and Job log presentation state, with a focused regression test.",
+      "evidence": [
+        "lib/api/websocket.ts",
+        "tests/JobLogTransport.test.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "The adapter owns WebSocket close semantics; the Job log hook owns recoverable stream error state; the UI remains presentation-only.",
+      "evidence": [
+        "lib/api/websocket.ts",
+        "components/simulation/workbench/useJobLog.ts",
+        "docs/architecture/architecture.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/simulation/workbench/useJobLog.ts": "a21729f61464eb751199350c77f74608af608189b37ea902458267e6017e5cd3",
+    "docs/architecture/architecture.md": "c92ecc1076b027f77edd691edaf791f6ac8d2c3169d563df8a5b2bcaa8baa065",
+    "docs/architecture/flow.md": "0f7c7c2c972aa7a79d0b4330ead42435aba90609fa2296cc295dc1341bf789d1",
+    "docs/operations/checkpoint-pause-20261121.md": "d847981885298d0a2788f359c930acd7446a5d855c262941f644bd3d25b60c4e",
+    "docs/operations/job-log-transport-20261122.md": "56c0843fbe636c2331c2032f1d9c5857034275aa04639b75f92055e1e564e0a1",
+    "lib/api/websocket.ts": "4812a4275b9d613969a8fa4761653c6e59515a894f2236f893dd32533acd2643",
+    "tests/JobCheckpointControls.test.tsx": "7548b5c21715a52c7cd765f7ced2594dbbf603e2b5ac758053dee80be1edb582",
+    "tests/JobLogTransport.test.tsx": "a4add6b4d2ce80bfdcb90872eb13c28dc36ce2826aa55fce6608a885a41e6b5a",
+    "ver.txt": "be904fd6626f304ea2dd11524bfc70f77348a90d5163118bf9e92b71d3c9a35f"
+  },
+  "reviewed_at": "2026-11-21T15:27:33+00:00"
+}
