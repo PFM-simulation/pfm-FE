@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "task_id": "publish-pending-work-20261121",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "e947acd4d04acb6910df80d4924a81f17326ea9f",
+  "allowed_paths": [
+    "docs/*",
+    "policies/assessments/*",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "과거 검토표는 보관 자료로 분리하고 최신 main의 제품 코드와 확장된 회귀 테스트를 보존했다. 기존 구현·현재 발행·배포 및 실행 상태를 구분한다.",
+      "evidence": [
+        "docs/operations/pending-work-publication-20261121.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자가 모든 작업의 커밋·main 병합을 명시적으로 승인했다. 최신 main을 보존하고 dev PR 뒤 main 승격을 진행하며 추가 실험이나 Lab 재시작을 수행하지 않는다.",
+      "evidence": [
+        "docs/operations/pending-work-publication-20261121.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "이미 main에 반영된 입력 계약과 새로 발행할 과거 작업 기록을 대조했다. 최종 결과에는 실제 버전·검증·커밋·PR 병합 상태를 보고한다.",
+      "evidence": [
+        "docs/operations/pending-work-publication-20261121.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "기존 Git 인증과 원격 브랜치 및 검증 스크립트를 사용한다. 버전은 최신 main보다 PATCH 증가시키고 과거 작업 폴더 버전을 재사용하지 않는다.",
+      "evidence": [
+        "docs/operations/pending-work-publication-20261121.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "기존 PC·모바일 적용과 dev/main 병합 승인을 유지하고 이번 명시적 main 병합 지시에 따라 진행한다. 인증이나 이미 승인한 발행을 다시 묻지 않는다.",
+      "evidence": [
+        "docs/operations/pending-work-publication-20261121.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "변경 없는 제품 소스를 수정한 것처럼 설명하지 않는다. 과거 검토표는 문서 경로에 보관하고 새 검토표로 이번 발행 범위와 해시를 설명한다.",
+      "evidence": [
+        "docs/operations/pending-work-publication-20261121.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "과학적 결과나 Solver 실행 성공은 주장하지 않는다. 계약 점검 기록은 당시 관측과 검증 범위 그대로 보존하며 재개 및 execution-preflight 제한을 유지한다.",
+      "evidence": [
+        "docs/operations/pending-work-publication-20261121.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "제품 소스·사용자 상태·권한·저장 snapshot은 유지된다. 문서·검토표·버전만 추가하고 Lab·API·FE 각 저장소의 발행 책임을 분리한다.",
+      "evidence": [
+        "docs/operations/pending-work-publication-20261121.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "docs/development/reviews/pending-work-20261121/solver-input-contract-20261104.json": "a5e28bcb14c853e3c62384506d4109e684602924b469eb51c495a11a02c39568",
+    "docs/operations/pending-work-publication-20261121.md": "baabdfd9efb9d4440e722c5143f74f3f53d166e9633d0ae512836a88214cf1b1",
+    "ver.txt": "f4d439e0b523208a09d13862c16820cc3028fd94417310ce1d53a31d14d6a2c4"
+  },
+  "reviewed_at": "2026-11-21T11:44:57+00:00"
+}
