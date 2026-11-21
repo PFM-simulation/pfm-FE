@@ -306,9 +306,9 @@ Learn More와 접근 가능한 연구 목록에 같은 결과를 전달한다. P
    상 개수가 줄면 범위 밖 행을 숨기고 값을 보존하므로 다시 늘릴 때 복원한다.
    행은 API가 제공한 canonical identity 범위에서 표시하며 새 runtime 철자를 추정하지 않는다.
 4. 사용자는 값을 직접 편집하거나 UTF-8 PFM 입력 파일 전체를 선택한다. Desktop·Mobile 모두 파일명·확장자 필터 없이 선택하며 `AA_PFM_input.txt`라는 이름을 요구하지 않는다. UTF-8 디코딩과 서버의 입력 내용 검증은 유지한다.
-5. 파일을 선택하면 `POST /simulation-input-payloads`로 원문을 전송한다. 성공 응답의
-   current dictionary ordered `inputName`, required exact `actualInputName`, nullable label과
-   exact runtime literal을 직접 보존한다. 선택 template 또는 같은 version의 live dictionary와
+5. 파일을 선택하면 서버 초안을 먼저 확보하고 같은 `simulationId`를 포함하여 `POST /simulation-input-payloads`로 원문을 전송한다. 성공 응답의
+   고정 dictionary ordered `inputName`, required exact `actualInputName`, nullable label과
+   exact runtime literal을 직접 보존한다. 같은 초안의 template 또는 같은 version의 고정 dictionary와
    version·순서·canonical/runtime identity를 대조하되 runtime 철자를 재생성하지 않으며,
    하나라도 다르면 import를 중단한다. 원본 파일 content는 browser storage나 workflow state에
    저장하지 않는다.
@@ -953,3 +953,7 @@ Search eligible users -> select tags -> save existing content API -> retain targ
 PC·모바일 공용 로그 화면은 REST snapshot을 먼저 읽고 WebSocket monitor로 새 로그를 받는다. 일시적인 WebSocket 전송 오류가 나면 기존 로그를 유지하며 제한된 횟수의 재연결을 기다린다. 최종 재연결 실패나 메시지 계약 오류는 로그 오류로 표시하고, 구독 성공 시 이전 monitor 오류를 지운다. 메시지 파싱 실패 시 browser가 허용하는 종료 코드로 연결을 닫고 원래 오류를 표시한다.
 
 일시 중지 모달은 별도 checkpoint GET 응답의 `canPause`가 확인된 뒤에만 최종 요청을 허용한다. GET 404라면 오류를 보여주고 최종 버튼을 비활성화하며 POST를 보내지 않는다. [운영 연결 확인](../operations/checkpoint-pause-20261121.md)을 참고한다.
+
+## 새 입력의 실행 버전 연결 (0.12.0)
+
+수동 초안·빈 입력·첫 템플릿 선택 → 동일 세션의 서버 초안 생성/재사용 → 반환된 ID로 사전/template 조회 → 편집. 파일 가져오기도 같은 ID로 변환한다. 생성 중 같은 세션의 중복 요청은 한 Promise를 재사용한다. 선택이 바뀐 뒤 도착한 결과는 기존 세션 generation 검사로 폐기한다. 생성 실패는 잠금을 해제해 사용자가 재시도할 수 있다. 실행 버전은 서버에서 소유하고 PC·모바일 공용 흐름에 별도 선택 UI를 추가하지 않는다. [검증 및 배포 조건](../operations/required-runtime-release-20261122.md).

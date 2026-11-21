@@ -82,8 +82,8 @@
 
 | Method | URL | Auth | 설명 |
 | --- | --- | --- | --- |
-| GET | `/api/v1/simulation-parameter-dictionary` | PFM auth | 상 쌍 동역학 입력의 exact identity도 포함한 Lab parameter dictionary |
-| POST | `/api/v1/simulation-input-payloads` | PFM auth | UTF-8 원문을 canonical identity와 required exact runtime 철자 payload로 변환 |
+| GET | `/api/v1/simulation-parameter-dictionary` | PFM auth | 선택 simulationId의 고정 버전 또는 현재 Lab parameter dictionary |
+| POST | `/api/v1/simulation-input-payloads` | PFM auth | 선택 simulationId의 고정 버전 또는 현재 사전으로 UTF-8 원문을 변환 |
 | POST | `/api/v1/simulation-input-previews` | PFM auth | 저장 시뮬레이션의 버전·입력값을 검증해 실제 UTF-8 `AA_PFM_input.TXT`로 읽기 전용 렌더링 |
 | GET | `/api/v1/simulation-input-templates` | PFM auth | 입력 template 목록 |
 | GET | `/api/v1/simulation-input-templates/{inputTemplate}` | PFM auth | 최신 Lab 기본값과 null을 보존하는 입력 template 상세 |
