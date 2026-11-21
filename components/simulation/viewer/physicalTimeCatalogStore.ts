@@ -1,3 +1,4 @@
+import { getResultCheckpointGeneration } from './vtkCheckpointGeneration';
 import { getAuthSessionEpoch, subscribeAuthSessionChanged } from '@/lib/authSessionEvents';
 
 export interface PhysicalTimeValue {
@@ -150,7 +151,7 @@ export class PhysicalTimeCatalogStore {
 
 const stores = new Map<string, PhysicalTimeCatalogStore>();
 export function getPhysicalTimeCatalogStore(resultId: string, field: string, epoch = getAuthSessionEpoch()): PhysicalTimeCatalogStore {
-  const key = JSON.stringify([epoch, resultId, field]);
+  const key = JSON.stringify([epoch, resultId, field, getResultCheckpointGeneration(resultId)]);
   const store = stores.get(key) ?? new PhysicalTimeCatalogStore();
   stores.delete(key); stores.set(key, store);
   const inactive = [...stores].filter(([, item]) => !item.active);
