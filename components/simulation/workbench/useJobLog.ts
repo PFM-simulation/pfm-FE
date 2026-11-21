@@ -468,9 +468,7 @@ export function useJobLog({
         throw applicationError;
       }
       if (event.type === 'subscribed') {
-        setState(current => current.data === null
-          ? current
-          : { ...current, error: null });
+        setState(current => ({ ...current, error: null }));
         return;
       }
       if (event.type === 'log_section') {
@@ -537,6 +535,9 @@ export function useJobLog({
       monitorEventPromiseRef.current = eventPromise;
     };
     const handleMonitorTransportError = (error: WebSocketClientError) => {
+      // A retryable socket error is followed by the adapter's bounded reconnect.
+      // Keep the REST snapshot visible until the monitor actually fails.
+      if (error.retryable) return;
       publishMonitorError(error);
       if (!JOB_LOG_MONITOR_CONTRACT_ERROR_CODES.has(error.code)) return;
 

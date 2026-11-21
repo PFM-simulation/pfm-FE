@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { apiRequest } from '@/lib/apiClient';
+import { apiRequest, ApiError } from '@/lib/apiClient';
 import { parseJobCheckpointState, requestJobCheckpoint } from '@/lib/api/jobCheckpoints';
 import { useJobCheckpointControl } from '@/components/simulation/results/useJobCheckpointControl';
 import { JobCheckpointControls } from '@/components/simulation/results/JobCheckpointControls';
@@ -63,6 +63,21 @@ describe('checkpoint contract and workflow', () => {
     fireEvent.click(buttons[buttons.length - 1]);
     await waitFor(() => expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'paused' })));
     expect(screen.getByRole('button', { name: 'simulation2.checkpoint.resume' })).toBeTruthy();
+  });
+  it('does not submit a pause when the authoritative checkpoint lookup returns 404', async () => {
+    vi.mocked(apiRequest).mockRejectedValueOnce(new ApiError(404, {
+      error: { code: 'NOT_FOUND', message: 'Checkpoint route unavailable.' },
+    }));
+    render(<JobCheckpointControls jobId="job" status="running" />);
+    fireEvent.click(screen.getByRole('button', { name: 'simulation2.checkpoint.pause' }));
+    await waitFor(() => expect(screen.getByRole('button', {
+      name: 'simulation2.checkpoint.refresh',
+    })).toHaveProperty('disabled', false));
+    const pauseButtons = screen.getAllByRole('button', { name: 'simulation2.checkpoint.pause' });
+    expect(pauseButtons[pauseButtons.length - 1]).toHaveProperty('disabled', true);
+    expect(vi.mocked(apiRequest).mock.calls.map(([url]) => url)).toEqual([
+      '/api/v1/jobs/job/checkpoints',
+    ]);
   });
 });
 
