@@ -267,7 +267,7 @@ export function isCancellableJobStatus(status: JobStatus | null | undefined): bo
 }
 
 export function isActiveJobStatus(status: JobStatus | null | undefined): boolean {
-  return isCancellableJobStatus(status);
+  return isCancellableJobStatus(status) || status === 'pausing' || status === 'paused' || status === 'resuming';
 }
 
 /** Identifies log endpoint responses that mean the Lab log resource is not available yet. */

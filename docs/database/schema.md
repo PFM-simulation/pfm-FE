@@ -451,3 +451,8 @@ FE는 별도 DB를 소유하지 않는다. API 2.9.0의 workbench_states(owner_i
 ### Feedback mentions
 
 The API server owns `feedback_mentions`, including target/user uniqueness and SMTP delivery state. The FE consumes the DTO in `lib/api/feedbackMentions.ts`; it stores neither emails nor mention records in browser persistence. Schema and migration are maintained in the API server repository.
+
+
+## 체크포인트 제어 상태 (2026-11-21)
+
+`pausing`, `paused`, `resuming`은 nonterminal Job 상태다. pause는 자원 해제 확인 후 확정하고 resume는 같은 Job/입력/MPI rank 구성을 재사용한다. `paused`는 노드 점유에서 제외한다. 세대별 관측·저장 조건과 이전 출력 보존 규칙은 [구현 계약](../operations/checkpoint-pause-20261121.md)을 따른다.

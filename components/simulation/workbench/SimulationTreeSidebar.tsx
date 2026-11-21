@@ -128,6 +128,9 @@ const JOB_STATUS_META: Record<
 > = {
   submitted: { label: 'submitted', className: 'text-[var(--pfm-status-warning,#a15c07)]', Icon: Clock },
   pending: { label: 'pending', className: 'text-[var(--pfm-status-warning,#a15c07)]', Icon: Clock },
+  pausing: { label: 'pausing', className: 'text-primary', Icon: Loader },
+  paused: { label: 'paused', className: 'text-muted-foreground', Icon: Clock },
+  resuming: { label: 'resuming', className: 'text-primary', Icon: Loader },
   running: { label: 'running', className: 'text-[var(--pfm-status-info,#1170bd)]', Icon: Loader },
   imported: { label: 'imported', className: 'text-[var(--pfm-status-info,#1170bd)]', Icon: CheckCircle2 },
   completed: { label: 'done', className: 'text-[var(--pfm-status-success,#166a4f)]', Icon: CheckCircle2 },
