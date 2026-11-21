@@ -1267,6 +1267,7 @@ export function Simulation2Page({
     simulationId?: string | null,
     expectedContract?: Pick<EditableSimulationParameters, 'parameterDictionaryVersion' | 'inputTemplateVersion'> | null,
   ) => {
+    simulationId = simulationId ?? sidebarWorkflowIdentityRef.current.simulationId;
     const requestKey = JSON.stringify([inputTemplate, simulationId ?? null,
       expectedContract?.parameterDictionaryVersion ?? null,
       expectedContract?.inputTemplateVersion ?? null]);
@@ -1299,9 +1300,11 @@ export function Simulation2Page({
     return response;
   }, []);
 
-  const loadSimulationParameterDictionary = useCallback(async () => {
+  const loadSimulationParameterDictionary = useCallback(async (
+    simulationId: string | null = sidebarWorkflowIdentityRef.current.simulationId,
+  ) => {
     const requestRevision = catalogRequestRevisionRef.current;
-    const response = await getSimulationParameterDictionary();
+    const response = await getSimulationParameterDictionary(simulationId);
     if (catalogRequestRevisionRef.current !== requestRevision) {
       throw new CatalogSnapshotChangedError();
     }
@@ -4443,43 +4446,65 @@ export function Simulation2Page({
     }));
   }, []);
 
+  const manualSimulationCreationRef = useRef<{
+    generation: number;
+    request: Promise<string | null>;
+  } | null>(null);
+
   const ensureManualSimulation = useCallback(async () => {
     if (workflow.simulationId) return workflow.simulationId;
     const operationGeneration = sessionOperationGenerationRef.current;
-
-    const title = sanitizeSimulationTitle('Manual PFM simulation');
-    const simDetail = await createSimulation({
-      title,
-      ...(workflow.chatSessionId ? { chatSessionId: workflow.chatSessionId } : {}),
-    });
-    if (sessionOperationGenerationRef.current !== operationGeneration) {
-      setSessionListRefreshKey(key => key + 1);
-      setSimulationListRefreshKey(key => key + 1);
-      return null;
+    if (manualSimulationCreationRef.current?.generation === operationGeneration) {
+      return manualSimulationCreationRef.current.request;
     }
-    const createdWarnings = extractWarnings(simDetail);
 
-    setWorkflow(prev => ({
-      ...prev,
-      chatSessionId: prev.chatSessionId ?? simDetail.chatSessionId,
-      simulationId: simDetail.simulationId,
-      simulationTitle: simDetail.title,
-      simulationStatus: simDetail.status,
-      visualizationResultId: null,
-      visualizableResultId: null,
-      visualizationAvailability: 'unavailable',
-      visualizationStatus: null,
-      parameters: simDetail.parameters,
-      isExecutable: simDetail.isExecutable,
-      executionPreparation: simDetail.executionPreparation,
-      missingFields: simDetail.missingFields || [],
-      warnings: createdWarnings,
-      stage: 'draft',
-      currentStep: t('simulation2.status.manualDraftCreated'),
-    }));
-    moveParameterDraft(null, simDetail.simulationId);
+    const request = (async () => {
+      const title = sanitizeSimulationTitle('Manual PFM simulation');
+      const simDetail = await createSimulation({
+        title,
+        ...(workflow.chatSessionId ? { chatSessionId: workflow.chatSessionId } : {}),
+      });
+      if (sessionOperationGenerationRef.current !== operationGeneration) {
+        setSessionListRefreshKey(key => key + 1);
+        setSimulationListRefreshKey(key => key + 1);
+        return null;
+      }
+      const createdWarnings = extractWarnings(simDetail);
 
-    return simDetail.simulationId as string;
+      setWorkflow(prev => ({
+        ...prev,
+        chatSessionId: prev.chatSessionId ?? simDetail.chatSessionId,
+        simulationId: simDetail.simulationId,
+        simulationTitle: simDetail.title,
+        simulationStatus: simDetail.status,
+        visualizationResultId: null,
+        visualizableResultId: null,
+        visualizationAvailability: 'unavailable',
+        visualizationStatus: null,
+        parameters: simDetail.parameters,
+        isExecutable: simDetail.isExecutable,
+        executionPreparation: simDetail.executionPreparation,
+        missingFields: simDetail.missingFields || [],
+        warnings: createdWarnings,
+        stage: 'draft',
+        currentStep: t('simulation2.status.manualDraftCreated'),
+      }));
+      moveParameterDraft(null, simDetail.simulationId);
+
+      return simDetail.simulationId as string;
+    })();
+    const creation = { generation: operationGeneration, request };
+    manualSimulationCreationRef.current = creation;
+    try {
+      const simulationId = await request;
+      if (!simulationId && manualSimulationCreationRef.current === creation) {
+        manualSimulationCreationRef.current = null;
+      }
+      return simulationId;
+    } catch (error) {
+      if (manualSimulationCreationRef.current === creation) manualSimulationCreationRef.current = null;
+      throw error;
+    }
   }, [moveParameterDraft, t, workflow.chatSessionId, workflow.simulationId]);
 
   const updateSimulationParameters = useCallback(async (params: EditableSimulationParameters) => {
@@ -5180,12 +5205,14 @@ export function Simulation2Page({
 
     setIsParameterOperationPending(true);
     try {
+      const simulationId = await ensureManualSimulation();
+      if (!simulationId || !isCurrentOperation()) return;
       const [dictionary, templateList] = await Promise.all([
-        loadSimulationParameterDictionary(),
+        loadSimulationParameterDictionary(simulationId),
         loadSimulationInputTemplates(),
       ]);
       if (!isCurrentOperation()) return;
-      const persistedDraft = getParameterDraft(workflow.simulationId);
+      const persistedDraft = getParameterDraft(simulationId);
       const canRestoreDraft = !!persistedDraft
         && persistedDraft.params.parameterDictionaryVersion
           === dictionary.requestPayload.parameterDictionaryVersion
@@ -5206,19 +5233,19 @@ export function Simulation2Page({
         if (persistedDraft.params.inputTemplate === null) {
           nextEditableParams = cloneEditableParams(persistedDraft.params);
         } else {
-          const template = await loadSimulationInputTemplate(persistedDraft.params.inputTemplate);
+          const template = await loadSimulationInputTemplate(persistedDraft.params.inputTemplate, simulationId);
           if (!isCurrentOperation()) return;
           nextActiveTemplateDetail = template;
           const templateParams = createManualSimulationParameterDraftFromTemplate(template);
           if (matchesManualInputTemplate(persistedDraft.params, template)) {
             nextEditableParams = cloneEditableParams(persistedDraft.params);
           } else {
-            clearParameterDraft(workflow.simulationId);
+            clearParameterDraft(simulationId);
             nextEditableParams = templateParams;
           }
         }
       } else if (persistedDraft) {
-        clearParameterDraft(workflow.simulationId);
+        clearParameterDraft(simulationId);
       }
 
       appliedEditableParamsRef.current = null;
@@ -5231,7 +5258,7 @@ export function Simulation2Page({
       setInputPayloadImportResult(null);
       setInputPayloadImportErrorDetails(null);
       setInputPreviewErrorDetails(null);
-      clearRecentSimulationFile(workflow.simulationId);
+      clearRecentSimulationFile(simulationId);
       setError(null);
       setWorkflow(prev => ({
         ...prev,
@@ -5262,6 +5289,7 @@ export function Simulation2Page({
     clearParameterDraft,
     clearRecentSimulationFile,
     createSessionOperationGuard,
+    ensureManualSimulation,
     editableParams,
     getParameterDraft,
     isParameterEditorBusy,
@@ -5368,14 +5396,16 @@ export function Simulation2Page({
     const isCurrentOperation = createSessionOperationGuard();
     setIsParameterOperationPending(true);
     try {
-      const dictionary = await loadSimulationParameterDictionary();
+      const simulationId = await ensureManualSimulation();
+      if (!simulationId || !isCurrentOperation()) return;
+      const dictionary = await loadSimulationParameterDictionary(simulationId);
       if (!isCurrentOperation()) return;
       setEditableParams(createManualSimulationParameterDraft(dictionary));
       setIsBlankTemplateSelected(true);
       setInputPayloadImportResult(null);
       setInputPayloadImportErrorDetails(null);
       setInputPreviewErrorDetails(null);
-      clearRecentSimulationFile(workflow.simulationId);
+      clearRecentSimulationFile(simulationId);
       setError(null);
       setWorkflow(prev => ({
         ...prev,
@@ -5403,6 +5433,7 @@ export function Simulation2Page({
   }, [
     clearRecentSimulationFile,
     createSessionOperationGuard,
+    ensureManualSimulation,
     isParameterEditorBusy,
     loadSimulationParameterDictionary,
     workflow.simulationId,
@@ -5437,17 +5468,19 @@ export function Simulation2Page({
       }
 
       const selectedInputTemplate = editableParams?.inputTemplate ?? null;
+      const simulationId = await ensureManualSimulation();
+      if (!simulationId || !isCurrentOperation()) return;
       const templateListPromise = manualInputTemplates.length > 0
         ? Promise.resolve(manualInputTemplates)
         : loadSimulationInputTemplates().then(response => response.templates);
       const selectedTemplatePromise = selectedInputTemplate
-        ? loadSimulationInputTemplate(selectedInputTemplate)
+        ? loadSimulationInputTemplate(selectedInputTemplate, simulationId)
         : Promise.resolve(null);
       const dictionaryPromise = selectedInputTemplate
         ? Promise.resolve(null)
-        : loadSimulationParameterDictionary();
+        : loadSimulationParameterDictionary(simulationId);
       const [conversion, templateList, selectedTemplate, dictionary] = await Promise.all([
-        convertSimulationInputPayload(content),
+        convertSimulationInputPayload(content, simulationId),
         templateListPromise,
         selectedTemplatePromise,
         dictionaryPromise,
@@ -5482,7 +5515,7 @@ export function Simulation2Page({
         parameterCount: conversion.parameterCount,
         unmappedInputNames: conversion.unmappedInputNames,
       });
-      clearRecentSimulationFile(workflow.simulationId);
+      clearRecentSimulationFile(simulationId);
       setError(null);
       setWorkflow(prev => ({
         ...prev,
@@ -5506,6 +5539,7 @@ export function Simulation2Page({
   }, [
     clearRecentSimulationFile,
     createSessionOperationGuard,
+    ensureManualSimulation,
     editableParams,
     isParameterEditorBusy,
     loadSimulationInputTemplate,
@@ -5600,8 +5634,10 @@ export function Simulation2Page({
 
     setIsParameterOperationPending(true);
     try {
+      const simulationId = await ensureManualSimulation();
+      if (!simulationId || !isCurrentOperation()) return;
       const [template, templateList] = await Promise.all([
-        loadSimulationInputTemplate(inputTemplate),
+        loadSimulationInputTemplate(inputTemplate, simulationId),
         loadSimulationInputTemplates(),
       ]);
       if (!isCurrentOperation()) return;
@@ -5615,7 +5651,7 @@ export function Simulation2Page({
       setInputPayloadImportResult(null);
       setInputPayloadImportErrorDetails(null);
       setInputPreviewErrorDetails(null);
-      clearRecentSimulationFile(workflow.simulationId);
+      clearRecentSimulationFile(simulationId);
       setError(null);
       setWorkflow(prev => ({
         ...prev,
@@ -5645,6 +5681,7 @@ export function Simulation2Page({
   }, [
     clearRecentSimulationFile,
     createSessionOperationGuard,
+    ensureManualSimulation,
     isParameterEditorBusy,
     loadSimulationInputTemplate,
     loadSimulationInputTemplates,
