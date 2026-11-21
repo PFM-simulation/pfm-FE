@@ -1,0 +1,13 @@
+{
+  "feature": "checkpoint-pause-20261121",
+  "repository": "fe",
+  "branch": "feat/checkpoint-pause-20261121",
+  "base": "37390b0d6786272488b2059d2cbfa47bccf884f8",
+  "tests_passed": 94,
+  "production_mpi_executed": false,
+  "production_deployed": false,
+  "http_contract": "actual localhost Lab HTTP with actual API HTTP client; MPI launcher is fixture",
+  "notes": "Same Job and rank layout, original node allocation policy, archived outputs, no automatic duplicate launcher.",
+  "types_checked": true,
+  "targeted_eslint": true
+}

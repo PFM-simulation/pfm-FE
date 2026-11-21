@@ -301,3 +301,23 @@ Authenticated original-image upload/content and per-result comparison state: [co
 | PUT | `/api/v1/feedback-forms/{formId}/rows/{rowId}/mentions` | Bearer, post author | Replace tags and deliver unsent email notifications |
 | GET | `/api/v1/feedback-forms/{formId}/rows/{rowId}/comments/{commentId}/mentions` | Bearer, form access | Read comment tags |
 | PUT | `/api/v1/feedback-forms/{formId}/rows/{rowId}/comments/{commentId}/mentions` | Bearer, comment author | Replace tags and deliver unsent email notifications |
+
+
+## 체크포인트 일시중지·재개 (2026-11-21)
+
+
+세 경로 모두 로그인과 기존 `WorkbenchAccessService.find_accessible_simulation_execution`의 Job 접근 권한 확인을 거친다. API Job UUID를 Lab ID로 오인하지 않고 저장된 owner UUID와 `lab_job_id`로 상류를 호출한다.
+
+| Method | 경로 | 결과 |
+| --- | --- | --- |
+| GET | `/api/v1/jobs/{job_id}/checkpoints` | Lab의 실제 상태와 제어 가능 여부 조회·동기화 |
+| POST | `/api/v1/jobs/{job_id}/pause-requests` | 소유 Job 일시중지 요청 |
+| POST | `/api/v1/jobs/{job_id}/resume-requests` | 같은 소유 Job 재개 요청 |
+
+응답: `jobId`, `status` (`running|pausing|paused|resuming`, 조회 중 종료된 경우 `completed|failed|cancelled`), `checkpoint`, `latest`, `canPause`, `canResume`, `reason`. `checkpoint`는 nullable `snapshot`, `step`, `time`, `operationId`, `outputHistory`를 갖는다. API는 확인한 상태를 200으로 반환하며 클라이언트는 `status`를 읽어 진행 대기와 완료를 구분한다. Lab 409는 API 409로, 상류 장애·미배포·잘못된 Job 식별 응답은 502로 반환하며 성공 상태를 추정하지 않는다. POST timeout 후 GET으로 실제 상태를 조회한다.
+
+MySQL `simulation_jobs.status` ENUM의 기존 순서를 유지하고 `pausing`, `paused`, `resuming`을 끝에 추가한다. startup의 기존 상태 보강 경계가 새 설치와 구버전 DB를 처리한다. 추가 테이블·입력 데이터 재작성은 없다. 상태 변경과 기존 `latest_progress_json.checkpoint`의 operation/phase 조건을 같은 UPDATE에 적용한다. 부모 상태와 실행 노드 집계는 새 상태 의미를 반영한다.
+
+FE의 공용 `JobCheckpointControls`는 PC·모바일의 Job 목록과 선택 Job 진행 화면에서 사용한다. 클릭 후 상태와 체크포인트 단계를 조회하고 되감기·이전 출력 보존 안내를 표시한다. API adapter는 응답 Job ID·상태·단계·boolean을 검사한다. 비동기 hook은 중복 요청과 선택 변경 후 늦은 응답 적용을 막는다. 불명확한 POST 결과는 조회로 확인하고 오류를 유지한다. `paused`는 재개 가능한 nonterminal 상태다.
+
+상태·파일 보존·실패 복구와 배포 한계는 [계약 문서](../operations/checkpoint-pause-20261121.md)를 따른다.

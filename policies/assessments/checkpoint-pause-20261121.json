@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "task_id": "checkpoint-pause-20261121",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "37390b0d6786272488b2059d2cbfa47bccf884f8",
+  "allowed_paths": [
+    "components/*",
+    "lib/*",
+    "docs/*",
+    "tests/*",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "완성 체크포인트 단계와 확인된 프로세스 상태만 공개한다. 일시중지와 취소·완료, 재개 요청과 실제 실행을 구분하고 정량 검토 allowlist는 보존한다.",
+      "evidence": [
+        "docs/operations/checkpoint-pause-20261121.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자가 요청한 Solver 기존 로직 재사용과 Lab·API·FE 구현을 포함한다. 후속 지시에 따라 세 저장소를 커밋·푸시하고 API·FE는 dev, Lab은 main 대상 PR로 병합한다. 소유 Job 접근 검사를 유지하며 운영 실험 제어와 Lab 재시작은 수행하지 않는다.",
+      "evidence": [
+        "docs/operations/checkpoint-pause-20261121.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "출처·체크포인트·MPI 호환성이 없으면 실행을 유지하거나 paused 상태에서 이유를 반환한다. 응답 유실은 조회로 확인하고 불명확한 launcher를 중복 실행하지 않는다.",
+      "evidence": [
+        "docs/operations/checkpoint-pause-20261121.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "고정 Solver commit의 기존 체크포인트 도구와 현재 인증·노드 배정·상태 저장 경계를 재사용한다. 같은 rank 수의 배정을 시스템이 처리한다.",
+      "evidence": [
+        "docs/operations/checkpoint-pause-20261121.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "앞서 승인한 PC·모바일 범위를 함께 적용한다. Git 재인증이나 범위 확인을 반복하지 않고 기존 Job 입력 snapshot을 재사용한다.",
+      "evidence": [
+        "docs/operations/checkpoint-pause-20261121.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "실제 상태와 체크포인트 단계를 먼저 표시하고 되감기와 출력 보존 의미를 문장으로 설명한다. 계약·검증·배포 범위는 저장소 문서에 연결한다.",
+      "evidence": [
+        "docs/operations/checkpoint-pause-20261121.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "사용자 화면에는 일시중지·재개와 계산 지점 및 필요한 실패 이유를 표시한다. 과학적 재시작 한계와 운영 복구 한계는 문서에 명시한다.",
+      "evidence": [
+        "docs/operations/checkpoint-pause-20261121.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "Solver는 과학 상태 복구, Lab은 파일·프로세스 제어, API는 소유권·상태, FE hook은 비동기 요청, UI는 표현을 담당한다. 입력별 특수 발화 분기는 추가하지 않는다.",
+      "evidence": [
+        "docs/operations/checkpoint-pause-20261121.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/Simulation2Page.tsx": "10c8e4851da2422791acb6b2a842a2f31d373f5e1a6538b468f0f92d6dc5b75b",
+    "components/pages/simulation/simulation2/workflowMappers.ts": "ac6c192b9e4cf36bebd87ff45085ce6a306ecbfe26d31048ec4cc6cbaba6ecda",
+    "components/pages/simulation/simulation2/workflowTypes.ts": "0e0da4cdda14078979ab6f69a21ebad1f095680b0d8a63567eacafbf1a391d57",
+    "components/providers/LanguageProvider.tsx": "93a6b7e8e7db4cf3097fe98c00ee97eadbab2b84403b5a22bab1c774d8640c42",
+    "components/simulation/results/JobCheckpointControls.tsx": "102c8ee8f0dbfb9be62e927882ae951e99a20e322b8c60a00f1284a5655041bc",
+    "components/simulation/results/JobResultListCard.tsx": "bf957a5393e4d1dd2a39d6d0ce1717ecacfda8215b46b6b63db82d525dd4a5fb",
+    "components/simulation/results/useJobCheckpointControl.ts": "742f0964feb4122fc7f3972530c57bc6873f60c7cf4800a6a6a0b414f1ae58d6",
+    "components/simulation/viewer/VtkRequestCache.tsx": "261146be83e4d122d1c2e32153d616ded08668df01446f55061f68872bd6eabb",
+    "components/simulation/viewer/physicalTimeCatalogStore.ts": "00ba0ceb79a71e1c1b76f9ec0997eb0ebf58e42897dbbe9e4c2b679fab4aed9c",
+    "components/simulation/viewer/vtkCheckpointGeneration.ts": "1a707c0a183212190d7522872ea0d0d75b241fb49d585a7f60cf8b2f1f78243b",
+    "components/simulation/workbench/JobLogTargetSelect.tsx": "8a21164a9292b1152e2465fd9805cee9f340c43e91c38574ec4fe1a0cc7816f0",
+    "components/simulation/workbench/SimulationTreeSidebar.tsx": "38d3cdc699d38a07de9c38ab090f4a8940d0ca209695fc2b110ea3d42c9865a0",
+    "docs/api/endpoints.md": "dbc77bcf9afb6e15ebf3f301d20f062e8b0b10ad073cba119634f91f2c91fdb5",
+    "docs/api/specification.md": "a5b1ce1aa0bc6b60473c0faad072f1320640c85581bb79ee4af283525921dadd",
+    "docs/architecture/architecture.md": "dfa9aceb3d997236cd059ffd867b46d4227199b0593625d5403001a728bbf2c4",
+    "docs/database/schema.md": "9a8a9be032c63cee775bee23121a5d809e57775da12cf5f96c6810fae65a07b6",
+    "docs/operations/artifacts/checkpoint-pause-20261121/verification.json": "395c104a20489cfc135189b85fba5dfdada1a522d2039e68753f203b5ae68db1",
+    "docs/operations/checkpoint-pause-20261121.md": "62649bf8b89043d25280d535f3be0b9a229a4b69fda8fbf3b0881b86e0047b80",
+    "lib/api/jobCheckpoints.ts": "8b7c9aa445292f85e8323f3686b325bf6a177a7231af3472faccb408ce87deac",
+    "lib/api/jobs.ts": "3e24e193c691b2a46070b20aa8fc3b6588f8f72a60484c2d607ce7ea21ff2bd2",
+    "lib/api/sharedTypes.ts": "5638316ba8f0465fefa5a70247f45c7f0a53093911edb6f3a6d07bb16169fcd8",
+    "tests/JobCheckpointControls.test.tsx": "e092682eaff3ceb21bedbfee416c10c404b9931e54ea98d6d6daaa8ab510c8df",
+    "ver.txt": "795d6bc79574d2aec03ad9cfec404bb95083c9dd210e6521e0d4199772d28d44"
+  },
+  "reviewed_at": "2026-11-21T13:09:34+00:00"
+}

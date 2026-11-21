@@ -1,5 +1,7 @@
 'use client';
 
+import { getResultCheckpointGeneration } from './vtkCheckpointGeneration';
+
 import {
   createContext,
   useContext,
@@ -101,7 +103,8 @@ interface MetadataRequestOptions {
 }
 
 function metadataKey(resultId: string, fieldName: string) {
-  return JSON.stringify([resultId, fieldName]);
+  const generation = getResultCheckpointGeneration(resultId);
+  return JSON.stringify([resultId, fieldName, ...(generation ? [generation] : [])]);
 }
 
 function contentKey(
@@ -110,9 +113,11 @@ function contentKey(
   timestep: number,
   includePieces: boolean,
 ) {
+  const generation = getResultCheckpointGeneration(resultId);
+  const suffix = generation ? [generation] : [];
   return isElectricPotentialField(fieldName)
-    ? JSON.stringify([resultId, 'dohyen', fieldName, timestep])
-    : JSON.stringify([resultId, 'field', fieldName, timestep, includePieces]);
+    ? JSON.stringify([resultId, 'dohyen', fieldName, timestep, ...suffix])
+    : JSON.stringify([resultId, 'field', fieldName, timestep, includePieces, ...suffix]);
 }
 
 function createAbortError() {
