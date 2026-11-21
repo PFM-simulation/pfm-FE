@@ -7358,11 +7358,6 @@ export function Simulation2Page({
               onRefreshRunningJobNodes={() => { void jobResults.refreshJobs(); }}
               isImported={visualizationOwnerJobStatus === 'imported'}
               runProgress={(
-                <>
-                {workflow.jobId && workflow.jobStatus && <JobCheckpointControls
-                  jobId={workflow.jobId} status={workflow.jobStatus} disabled={isBackendActionPending}
-                  onChanged={handleCheckpointStateChange}
-                />}
                 <RunProgressSection
                   simulationId={workflow.simulationId}
                   jobId={workflow.jobId}
@@ -7378,7 +7373,6 @@ export function Simulation2Page({
                   showRunProgress={showRunProgress}
                   workflowError={workflowContextError}
                 />
-                </>
               )}
               resultSelectorProps={visualizationResultSelectorProps}
               resultId={workflow.visualizationResultId}
@@ -7394,7 +7388,6 @@ export function Simulation2Page({
                     runningNodesValue={runningNodesValue}
                   />
                   <JobResultListCard
-                    onCheckpointChanged={handleCheckpointStateChange}
                     compact
                     bare
                     borderless
@@ -7543,6 +7536,14 @@ export function Simulation2Page({
             stopTitle={stopJobButtonTitle}
             onRun={(mode) => void requestSimulationRun(mode)}
             onStop={() => void stopWorkflow()}
+            checkpointControl={workflow.jobId && workflow.jobStatus ? (
+              <JobCheckpointControls
+                jobId={workflow.jobId}
+                status={workflow.jobStatus}
+                disabled={isBackendActionPending}
+                onChanged={handleCheckpointStateChange}
+              />
+            ) : null}
             preparationControl={requiresExecutionPreparation(workflow.executionPreparation) && !hasExecutionOwnedChatState ? (
               <div className="flex min-w-0 flex-col items-end gap-1">
                 <Button type="button" variant="outline" className="min-h-11 px-3"

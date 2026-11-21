@@ -1,8 +1,6 @@
 'use client';
 
 import React from 'react';
-import { JobCheckpointControls } from './JobCheckpointControls';
-import type { JobCheckpointState } from '@/lib/api/jobCheckpoints';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -56,7 +54,6 @@ interface JobResultListCardProps {
   visualizationPendingResultId?: string | null;
   // 사용자가 활성 잡 취소를 요청할 때 호출. 페이지의 stopWorkflow 와 연결된다.
   onCancelJob?: (jobId: string) => void;
-  onCheckpointChanged?: (state: JobCheckpointState) => void;
   // Job 선택은 Result 선택과 독립적이다. Result가 없더라도 동기화 진입점으로 호출한다.
   onSelectJob?: (job: JobSummary) => void;
   // 사용자가 결과 행을 선택했을 때 호출. 시각화 생성과 분리한다.
@@ -137,7 +134,6 @@ function JobResultListCardContent({
   actionsDisabled = false,
   visualizationPendingResultId = null,
   onCancelJob,
-  onCheckpointChanged,
   onSelectJob,
   onSelectResult,
   onOpenResultVisualization,
@@ -338,7 +334,6 @@ function JobResultListCardContent({
                           <FileSpreadsheet className="h-3.5 w-3.5 text-[var(--pfm-status-success,#166a4f)]" />
                         </Button>
                       )}
-                      <JobCheckpointControls jobId={job.jobId} status={job.status} disabled={actionsDisabled} onChanged={state => { onCheckpointChanged?.(state); void refresh(); }} />
                       {isCancellableJobStatus(job.status) && onCancelJob && (
                         <Button
                           variant="ghost"
@@ -619,7 +614,6 @@ function JobResultListCardContent({
                                 <FileSpreadsheet className="h-3.5 w-3.5 text-[var(--pfm-status-success,#166a4f)]" />
                               </Button>
                             )}
-                            <JobCheckpointControls jobId={job.jobId} status={job.status} disabled={actionsDisabled} onChanged={state => { onCheckpointChanged?.(state); void refresh(); }} />
                       {isCancellableJobStatus(job.status) && onCancelJob && (
                               <Button
                                 variant="ghost"

@@ -26,6 +26,7 @@ interface WorkbenchRunControlsProps {
   onStop: () => void;
   mobileLogControl?: ReactNode;
   preparationControl?: ReactNode;
+  checkpointControl?: ReactNode;
 }
 
 export function WorkbenchRunControls({
@@ -41,6 +42,7 @@ export function WorkbenchRunControls({
   onStop,
   mobileLogControl,
   preparationControl,
+  checkpointControl,
 }: WorkbenchRunControlsProps) {
   const { t } = useOptionalLanguage();
   const reasonId = useId();
@@ -53,6 +55,7 @@ export function WorkbenchRunControls({
       <div className={styles.actions}>
         {mobileLogControl}
         {preparationControl}
+        {checkpointControl}
         {canStop && (
           <Button
             type="button"

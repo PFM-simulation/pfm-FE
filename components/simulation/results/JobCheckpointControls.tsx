@@ -23,7 +23,7 @@ export function JobCheckpointControls({ jobId, status, disabled = false, onChang
   const point = state?.checkpoint?.step ?? state?.latest?.step;
   return <>
     <Button type="button" variant="ghost" size="sm" disabled={disabled || busy}
-      className="min-h-9 shrink-0 gap-1 px-2 text-xs [@media(pointer:coarse)]:min-h-11"
+      className="min-h-11 shrink-0 gap-1 px-2 text-xs"
       aria-label={t(resume ? 'simulation2.checkpoint.resume' : 'simulation2.checkpoint.pause')}
       onClick={() => { setOpen(true); void run('checkpoints'); }}>
       {resume ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
