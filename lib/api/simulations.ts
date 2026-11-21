@@ -487,8 +487,9 @@ export async function prepareSimulationExecution(
   ));
 }
 
-export function getSimulationParameterDictionary(): Promise<SimulationParameterDictionary> {
-  return apiRequest<SimulationParameterDictionary>('/api/v1/simulation-parameter-dictionary', { cache: 'no-store' });
+export function getSimulationParameterDictionary(simulationId?: string | null): Promise<SimulationParameterDictionary> {
+  const query = simulationId ? `?${new URLSearchParams({ simulationId })}` : '';
+  return apiRequest<SimulationParameterDictionary>(`/api/v1/simulation-parameter-dictionary${query}`, { cache: 'no-store' });
 }
 
 export function listSimulationInputTemplates(): Promise<SimulationInputTemplateList> {
@@ -501,10 +502,11 @@ export function listSimulationInputTemplates(): Promise<SimulationInputTemplateL
  */
 export async function convertSimulationInputPayload(
   content: string,
+  simulationId?: string | null,
 ): Promise<SimulationInputPayloadConversion> {
   const response = await apiRequest<unknown>('/api/v1/simulation-input-payloads', {
     method: 'POST',
-    body: JSON.stringify({ content }),
+    body: JSON.stringify({ content, ...(simulationId ? { simulationId } : {}) }),
   });
 
   return parseSimulationInputPayloadConversion(response);

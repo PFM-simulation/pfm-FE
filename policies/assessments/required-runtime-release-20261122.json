@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "task_id": "required-runtime-release-20261122",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "1955320fbbbf34e61bb46402bd1d726f7b4fbd39",
+  "allowed_paths": [
+    "components/*",
+    "lib/*",
+    "tests/*",
+    "docs/*",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "실제 실행 입력 준비에서만 영수증을 생성하며 과거 Job의 Solver revision이나 입력·TDB 해시를 추정하지 않는다. 입력 수치와 체크포인트 설정을 보존한다.",
+      "evidence": [
+        "docs/operations/required-runtime-release-20261122.md",
+        "docs/operations/artifacts/required-runtime-release-20261122/verification.json",
+        "tests/RequiredRuntimeRelease.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자가 요청한 필수화에 필요한 Lab/API/FE 계약만 변경하고 실제 운영 실행·일시중지·재개·배포를 수행하지 않는다. 소유권 검사 후 출처 조회를 허용한다.",
+      "evidence": [
+        "docs/operations/required-runtime-release-20261122.md",
+        "docs/operations/artifacts/required-runtime-release-20261122/verification.json",
+        "tests/RequiredRuntimeRelease.test.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "출처 없는 과거 입력은 지원 불가 이유와 새 초안 안내를 반환한다. 파일 오류나 상류 장애를 실행 성공으로 표시하지 않고 검증 실패를 보존한다.",
+      "evidence": [
+        "docs/operations/required-runtime-release-20261122.md",
+        "docs/operations/artifacts/required-runtime-release-20261122/verification.json",
+        "tests/RequiredRuntimeRelease.test.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "검증된 Lab 활성 release를 서버에서 자동 선택하고 동일 버전의 사전·템플릿·파일 변환에 연결한다. 사용자에게 내부 ID나 임의 해시 입력을 요구하지 않는다.",
+      "evidence": [
+        "docs/operations/required-runtime-release-20261122.md",
+        "docs/operations/artifacts/required-runtime-release-20261122/verification.json",
+        "tests/RequiredRuntimeRelease.test.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "이미 승인된 PC·모바일 적용 범위를 공용 입력 화면에 반영한다. 기존 세션과 Simulation ID를 재사용하고 인증·범위 확인을 반복 요구하지 않는다.",
+      "evidence": [
+        "docs/operations/required-runtime-release-20261122.md",
+        "docs/operations/artifacts/required-runtime-release-20261122/verification.json",
+        "tests/RequiredRuntimeRelease.test.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "관련 API·저장·흐름 문서를 함께 갱신하고 새 동작과 과거 입력의 제한을 문단으로 구분한다. raw filesystem 오류를 사용자 안내로 사용하지 않는다.",
+      "evidence": [
+        "docs/operations/required-runtime-release-20261122.md",
+        "docs/operations/artifacts/required-runtime-release-20261122/verification.json",
+        "tests/RequiredRuntimeRelease.test.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "실행 버전은 비공개 서버 상태로 유지하고 UI에 내부 release 선택기를 추가하지 않는다. 검증 범위와 운영 미배포 상태는 별도 변경 기록에 정확히 남긴다.",
+      "evidence": [
+        "docs/operations/required-runtime-release-20261122.md",
+        "docs/operations/artifacts/required-runtime-release-20261122/verification.json",
+        "tests/RequiredRuntimeRelease.test.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "Lab은 immutable 입력·파일 검증, API는 출처·저장·소유권·제출, FE는 초안 context와 표시를 담당한다. 기존 gateway/DTO/Solver 도구를 재사용한다.",
+      "evidence": [
+        "docs/operations/required-runtime-release-20261122.md",
+        "docs/operations/artifacts/required-runtime-release-20261122/verification.json",
+        "tests/RequiredRuntimeRelease.test.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/Simulation2Page.tsx": "01ae925d1d49052047864473440d1909cf883866f71b20a5bcedfdc70c03fe8b",
+    "docs/api/endpoints.md": "1e1256993dd08d9cf4c29d41614721bd2d6bbbb4fe9c3cd189ce4e7f7c80c237",
+    "docs/api/specification.md": "ce8e072d21e2f194243fd902adb63ddd305d741f496bfb3fb49fa8d4d6526c2a",
+    "docs/architecture/flow.md": "f29b8412d16cc30ec052be8f51e30b1dd6822dd6add5ed88e36fd5901c9e8988",
+    "docs/database/schema.md": "69ec5d801a59fcd0eeb17df2afb830be0eb0516eecb6ddd3af757612ab57a55d",
+    "docs/operations/artifacts/required-runtime-release-20261122/verification.json": "4a991c9ed863bb7d463e79dea403cad78b6f7cbc391ed04f883a5eb7b96dd557",
+    "docs/operations/required-runtime-release-20261122.md": "7db2c174e2fb9583be4eafd51746debd04d9e45dd17f4524c16479ceb3d710d9",
+    "lib/api/simulations.ts": "ca664c86d0b922a591eef2805032ffe353d2c641099919e855d20eb39a47720d",
+    "tests/RequiredRuntimeRelease.test.tsx": "18b851c0ea42d480d4143a54e363abdd96bdc386191a892df7fe4b4841853c7b",
+    "ver.txt": "8a932413d42f95082f8323447652379a4885e328329efca3a67ec9c793c09940"
+  },
+  "reviewed_at": "2026-11-21T18:09:32+00:00"
+}

@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "task_id": "required-runtime-main-20261122",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "19472016b05a3dab9f86f87215c2a36cc4835ac0",
+  "allowed_paths": [
+    "components/*",
+    "lib/*",
+    "tests/*",
+    "docs/*",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "검증된 dev의 runtime·테스트·설정·버전을 바꾸지 않고 main으로 승격한다. Lab 공개 검증과 실제 MPI 수치 검증의 범위를 구분한다.",
+      "evidence": [
+        "docs/operations/required-runtime-main-20261122.md",
+        "docs/operations/artifacts/required-runtime-release-20261122/verification.json"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자가 FE/API main 승격을 추가 승인했으며 API 배포는 직접 맡는다고 정했다. 이 범위만 적용하고 운영 실험을 생성·중단·재개하지 않는다.",
+      "evidence": [
+        "docs/operations/required-runtime-main-20261122.md",
+        "docs/operations/artifacts/required-runtime-release-20261122/verification.json"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "실제 dev 병합·Lab 재시작·공개 검증 완료와 main PR·production 배포의 후속 상태를 구분한다. API 배포 완료를 추정하지 않는다.",
+      "evidence": [
+        "docs/operations/required-runtime-main-20261122.md",
+        "docs/operations/artifacts/required-runtime-release-20261122/verification.json"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "기존 GitHub PR·검사·Vercel 자동 배포와 Lab stop/start 경로를 재사용한다. 새 배포 인증이나 사용자 수동 버전 입력을 요구하지 않는다.",
+      "evidence": [
+        "docs/operations/required-runtime-main-20261122.md",
+        "docs/operations/artifacts/required-runtime-release-20261122/verification.json"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "기존 PC·모바일 적용과 커밋·병합·배포 승인, API 배포 분담을 재사용한다. main에만 있는 검토 이력을 병합으로 보존한다.",
+      "evidence": [
+        "docs/operations/required-runtime-main-20261122.md",
+        "docs/operations/artifacts/required-runtime-release-20261122/verification.json"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "승격 대상 SHA·동일 runtime 확인·검증과 운영 분담을 짧은 문단으로 기록한다. PR 설명은 변경 동작과 확인 가능한 결과로 작성한다.",
+      "evidence": [
+        "docs/operations/required-runtime-main-20261122.md",
+        "docs/operations/artifacts/required-runtime-release-20261122/verification.json"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "main 버전과 배포 상태를 중심으로 전달하며 비공개 인증 정보를 출력하지 않는다. 과거 입력과 일시중지의 한계는 유지한다.",
+      "evidence": [
+        "docs/operations/required-runtime-main-20261122.md",
+        "docs/operations/artifacts/required-runtime-release-20261122/verification.json"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "승격은 Git과 배포 경계의 작업이며 기존 Lab/API/FE 책임을 변경하지 않는다. main의 기록과 dev의 검증된 구현을 함께 보존한다.",
+      "evidence": [
+        "docs/operations/required-runtime-main-20261122.md",
+        "docs/operations/artifacts/required-runtime-release-20261122/verification.json"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/Simulation2Page.tsx": "01ae925d1d49052047864473440d1909cf883866f71b20a5bcedfdc70c03fe8b",
+    "docs/api/endpoints.md": "1e1256993dd08d9cf4c29d41614721bd2d6bbbb4fe9c3cd189ce4e7f7c80c237",
+    "docs/api/specification.md": "ce8e072d21e2f194243fd902adb63ddd305d741f496bfb3fb49fa8d4d6526c2a",
+    "docs/architecture/flow.md": "f29b8412d16cc30ec052be8f51e30b1dd6822dd6add5ed88e36fd5901c9e8988",
+    "docs/database/schema.md": "69ec5d801a59fcd0eeb17df2afb830be0eb0516eecb6ddd3af757612ab57a55d",
+    "docs/operations/artifacts/required-runtime-release-20261122/verification.json": "4a991c9ed863bb7d463e79dea403cad78b6f7cbc391ed04f883a5eb7b96dd557",
+    "docs/operations/required-runtime-main-20261122.md": "7f81e679501263d3463ffadbfe0d7371b99c5a6274709cc84b65e4ba82ffd953",
+    "docs/operations/required-runtime-publication-20261122.md": "1f8333a6a2c81525b3663a5d9bc30ab5afc92f12061bbac8861e119baf24ac47",
+    "docs/operations/required-runtime-release-20261122.md": "7db2c174e2fb9583be4eafd51746debd04d9e45dd17f4524c16479ceb3d710d9",
+    "lib/api/simulations.ts": "ca664c86d0b922a591eef2805032ffe353d2c641099919e855d20eb39a47720d",
+    "tests/RequiredRuntimeRelease.test.tsx": "18b851c0ea42d480d4143a54e363abdd96bdc386191a892df7fe4b4841853c7b",
+    "ver.txt": "8a932413d42f95082f8323447652379a4885e328329efca3a67ec9c793c09940"
+  },
+  "reviewed_at": "2026-11-21T18:30:40+00:00"
+}

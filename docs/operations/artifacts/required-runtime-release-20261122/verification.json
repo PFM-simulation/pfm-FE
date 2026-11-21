@@ -1,0 +1,83 @@
+{
+  "task": "required-runtime-release-20261122",
+  "scope": [
+    "lab",
+    "api",
+    "fe_pc",
+    "fe_mobile"
+  ],
+  "versions": {
+    "api": "5.0.0",
+    "fe": "0.12.0"
+  },
+  "checks": {
+    "lab": {
+      "passed": 82,
+      "failed": 0,
+      "suites": [
+        "test_required_runtime_release",
+        "test_runtime_releases",
+        "test_checkpoint_pause",
+        "test_simulation_lifecycle_io",
+        "test_simulation_input_payload_api",
+        "test_simulation_input_preview_api"
+      ],
+      "environment": "Python 3.13 temporary venv; isolated worktree config points to existing Solver/dictionary for read-only preview regression; fixture publication uses temporary repositories."
+    },
+    "api": {
+      "passed": 152,
+      "subtests_passed": 50,
+      "failed": 0,
+      "suites": [
+        "required_runtime_release",
+        "runtime_release_integration",
+        "runtime_release_input_render_preview",
+        "input_conversion",
+        "manual_creation",
+        "parameter_service",
+        "execution_submission",
+        "code_spacing",
+        "domain_architecture",
+        "public_api_contract"
+      ],
+      "contract": "Existing normalized baseline digest unchanged; new optional query/body context asserted separately. Authentication route set unchanged."
+    },
+    "fe": {
+      "passed": 50,
+      "failed": 0,
+      "suites": [
+        "RequiredRuntimeRelease",
+        "JobInputPreviewRace",
+        "WorkspaceJobNavigation",
+        "JobCheckpointControls"
+      ],
+      "typescript_no_emit": "passed",
+      "targeted_eslint": "passed"
+    }
+  },
+  "observed_behavior": [
+    "New API drafts store a verified active immutable release before persistence; empty drafts remain non-executable and public metadata omits the private pin.",
+    "Empty draft migration, first manual save and template switching retain the pinned release.",
+    "Owned dictionary/template/file import context uses the same release without current/live fallback.",
+    "Unversioned submissions are rejected before Job/payload/upstream mutations; pinned request mismatches are rejected.",
+    "Lab execution DTO requires runtime_release_id; previews remain optional/read-only.",
+    "Actual pinned input generator writes runtime_release.json with release, revision and final input hash; runner rejects staged TDB tampering.",
+    "File conversion detects modified/missing release dictionary and does not read the live dictionary.",
+    "Legacy checkpoint capability has an actionable unsupported reason without raw missing-file error."
+  ],
+  "operational_actions": {
+    "commit": false,
+    "push": false,
+    "merge": false,
+    "deploy": false,
+    "restart": false,
+    "production_job_creation": false,
+    "production_pause_or_resume": false
+  },
+  "limits": [
+    "Local fixtures do not validate resumed MPI numerical equivalence.",
+    "No provenance backfill for historical jobs.",
+    "Receipt creation is at Lab execution input preparation, not at empty draft creation.",
+    "Receipt presence does not imply checkpoint eligibility; restart settings and complete checkpoints remain required."
+  ]
+}
