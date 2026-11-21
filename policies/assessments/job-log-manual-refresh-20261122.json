@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "task_id": "job-log-manual-refresh-20261122",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "f6cc13dd3200dd1a39f43aeb33cd2620ae7cd03d",
+  "allowed_paths": [
+    "components/pages/simulation/Simulation2Page.tsx",
+    "components/simulation/workbench/useJobLog.ts",
+    "components/simulation/workbench/JobLogConsolePanel.tsx",
+    "components/simulation/workbench/JobLogConsolePanel.module.css",
+    "components/providers/LanguageProvider.tsx",
+    "tests/JobLogTransport.test.tsx",
+    "docs/architecture/architecture.md",
+    "docs/architecture/flow.md",
+    "docs/api/specification.md",
+    "docs/operations/job-log-transport-20261122.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "로그 WebSocket 오류의 가능성과 원인 확정을 구분하고 기존 로그 데이터와 오류 상태를 임의로 바꾸지 않았다.",
+      "evidence": [
+        "docs/operations/job-log-transport-20261122.md",
+        "components/simulation/workbench/useJobLog.ts"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자가 요청한 PC와 모바일의 로그 수동 조회만 적용했고 별도의 원격 병합이나 배포는 수행하지 않았다.",
+      "evidence": [
+        "components/pages/simulation/Simulation2Page.tsx",
+        "docs/architecture/flow.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "실제 동작과 남는 WebSocket 경로를 문서에 구분하고 명시적 새로고침과 과거 로그 버튼을 제공한다.",
+      "evidence": [
+        "components/simulation/workbench/JobLogConsolePanel.tsx",
+        "docs/operations/job-log-transport-20261122.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "기존 로그 새로고침과 탭 메모리 캐시를 재사용하고 과거 로그 조회에만 명시적 조작을 추가했다.",
+      "evidence": [
+        "components/simulation/workbench/JobLogConsolePanel.tsx",
+        "components/simulation/workbench/useJobLog.ts"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "모바일 적용에 관한 사용자 승인을 이어받아 공통 로그 패널에 동일한 동작을 적용했다.",
+      "evidence": [
+        "components/pages/simulation/Simulation2Page.tsx",
+        "docs/architecture/flow.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "로그를 수동으로 불러오는 방법을 화면 문구와 아키텍처 및 API 문서에 간결하게 적었다.",
+      "evidence": [
+        "components/providers/LanguageProvider.tsx",
+        "docs/api/specification.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "사용자의 NFS 부담과 WS 오류 질문에 필요한 범위로 변경을 한정하고 상태용 연결은 별도임을 기록했다.",
+      "evidence": [
+        "docs/architecture/architecture.md",
+        "docs/operations/job-log-transport-20261122.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "로그 요청 제어는 feature hook, 사용자 조작은 공통 패널에 두고 API 및 Job 상태 모니터의 계약은 유지했다.",
+      "evidence": [
+        "components/simulation/workbench/useJobLog.ts",
+        "components/simulation/workbench/JobLogConsolePanel.tsx",
+        "docs/api/specification.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/Simulation2Page.tsx": "5a6fdd3d2db4bcb98bcc5a3e357b8d285459378c96bb46e5a4d30bc0bcbf4093",
+    "components/providers/LanguageProvider.tsx": "67656283fa4cbfe2e660021333387b8d57dee1e5446bedcbc73fe1c89e0056d1",
+    "components/simulation/workbench/JobLogConsolePanel.module.css": "e39587f2251d7edb34117f2e8bada64a06f6ae99e54c60da8fa99f7d058f1347",
+    "components/simulation/workbench/JobLogConsolePanel.tsx": "cc2ad3caa1fe79e1e1dc21869e8e0e92670e42f21c2a9fe5a56c9b8b748dc1fc",
+    "components/simulation/workbench/useJobLog.ts": "ba9100447314cad419a3e35e02bd4dd2337644d268b12b5cbe5aec7210226704",
+    "docs/api/specification.md": "f5ebbf81480a3b0ecbacb042b0d2dc1b8139a56f0c05c0a1ec7be6d18b263b0e",
+    "docs/architecture/architecture.md": "b5d6df7a413602bea3fb9fd2986439407215899970adb11af6db100aef430a45",
+    "docs/architecture/flow.md": "43c942e2b186baa971c0369f550c65854b23ce2eeadea5ea739d808d02989c49",
+    "docs/operations/job-log-transport-20261122.md": "9c2e29c8ae0925dfb90388d31dd7cb9459768ff04e39bf106e01755978050ad7",
+    "tests/JobLogTransport.test.tsx": "e4fe7d7ae50756bdf1fbc61129f53b0e719a396c8a52c77b1d5aa55e7fbb97f3",
+    "ver.txt": "f6ee69bf1c4b27a242266ccb5aeb4aa8c8306345b9ebe4ff7335b8c940452b81"
+  },
+  "reviewed_at": "2026-11-21T19:29:48+00:00"
+}

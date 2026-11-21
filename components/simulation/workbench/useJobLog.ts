@@ -41,6 +41,7 @@ interface UseJobLogOptions {
   jobId: string | null;
   enabled: boolean;
   follow: boolean;
+  manualRefreshOnly?: boolean;
 }
 
 export interface JobLogState {
@@ -174,6 +175,7 @@ export function useJobLog({
   jobId,
   enabled,
   follow,
+  manualRefreshOnly = false,
 }: UseJobLogOptions) {
   const [state, setState] = useState<JobLogInternalState>(INITIAL_JOB_LOG_STATE);
   const requestGenerationRef = useRef(0);
@@ -560,16 +562,16 @@ export function useJobLog({
       data: cachedData,
       error: null,
       olderError: null,
-      isLoading: cachedData === null,
-      isRefreshing: cachedData !== null,
+      isLoading: !manualRefreshOnly && cachedData === null,
+      isRefreshing: !manualRefreshOnly && cachedData !== null,
       isLoadingOlder: false,
       hasOlder: hasOlderJobLogSections(cache),
       olderLoadVersion: 0,
     });
-    void synchronizeRef.current();
+    if (!manualRefreshOnly) void synchronizeRef.current();
 
     let monitorSubscription: WebSocketSubscription | null = null;
-    if (follow) {
+    if (follow && !manualRefreshOnly) {
       try {
         monitorSubscription = subscribeJobMonitor(jobId, {
           sync: false,
@@ -599,7 +601,7 @@ export function useJobLog({
       olderPromiseRef.current = null;
       recoveryPromiseRef.current = null;
     };
-  }, [enabled, follow, jobId]);
+  }, [enabled, follow, jobId, manualRefreshOnly]);
 
   const refresh = useCallback(() => {
     return synchronizeRef.current();
@@ -745,12 +747,12 @@ export function useJobLog({
     ? currentJobLogState
     : {
         ...EMPTY_JOB_LOG_STATE,
-        isLoading: enabled && jobId !== null,
+        isLoading: !manualRefreshOnly && enabled && jobId !== null,
       };
 
   return {
     ...visibleState,
-    isFollowing: enabled && follow && jobId !== null,
+    isFollowing: enabled && follow && !manualRefreshOnly && jobId !== null,
     refresh,
     loadOlder,
   };

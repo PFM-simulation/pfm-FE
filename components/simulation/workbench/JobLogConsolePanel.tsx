@@ -63,7 +63,6 @@ interface PrependScrollAnchor {
   olderLoadVersion: number;
 }
 
-const TOP_LOAD_THRESHOLD_PX = 4;
 const BOTTOM_FOLLOW_THRESHOLD_PX = 32;
 
 /** Presents the hook-owned log view model and owns scroll-only UI behavior. */
@@ -93,11 +92,11 @@ export function JobLogConsolePanel({
   const { t } = useOptionalLanguage();
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const previousJobIdRef = useRef<string | null>(null);
-  const previousScrollTopRef = useRef(0);
   const shouldFollowBottomRef = useRef(true);
   const prependAnchorRef = useRef<PrependScrollAnchor | null>(null);
   const olderRequestPendingRef = useRef(false);
   const showInitialLoading = !!jobId && isLoading && data === null;
+  const showManualRefreshPrompt = !!jobId && !data && !isLoading && !error;
   const showEmptyLog = !!data && data.log.length === 0;
 
   useLayoutEffect(() => {
@@ -110,7 +109,6 @@ export function JobLogConsolePanel({
       prependAnchorRef.current = null;
       shouldFollowBottomRef.current = true;
       viewport.scrollTop = viewport.scrollHeight;
-      previousScrollTopRef.current = viewport.scrollTop;
       return;
     }
 
@@ -126,7 +124,6 @@ export function JobLogConsolePanel({
         - prependAnchor.scrollHeight
         + prependAnchor.scrollTop
       );
-      previousScrollTopRef.current = viewport.scrollTop;
       prependAnchorRef.current = isLoadingOlder
         ? {
             scrollHeight: viewport.scrollHeight,
@@ -140,7 +137,6 @@ export function JobLogConsolePanel({
 
     if (shouldFollowBottomRef.current) {
       viewport.scrollTop = viewport.scrollHeight;
-      previousScrollTopRef.current = viewport.scrollTop;
     }
   }, [
     data?.loadedSectionCount,
@@ -176,21 +172,14 @@ export function JobLogConsolePanel({
 
   const handleViewportScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
     const viewport = event.currentTarget;
-    const previousScrollTop = previousScrollTopRef.current;
     const currentScrollTop = viewport.scrollTop;
     const distanceFromBottom = (
       viewport.scrollHeight
       - viewport.clientHeight
       - currentScrollTop
     );
-    const movedUp = currentScrollTop < previousScrollTop;
-
     shouldFollowBottomRef.current = distanceFromBottom <= BOTTOM_FOLLOW_THRESHOLD_PX;
-    previousScrollTopRef.current = currentScrollTop;
-
-    if (!movedUp || currentScrollTop > TOP_LOAD_THRESHOLD_PX) return;
-    requestOlderLogs();
-  }, [requestOlderLogs]);
+  }, []);
 
   const headerControls = (
     <div className={styles.headerControls}>
@@ -270,6 +259,12 @@ export function JobLogConsolePanel({
               </div>
             )}
 
+            {showManualRefreshPrompt && (
+              <div className={styles.message} role="status">
+                {t('simulation2.jobLog.manualRefreshPrompt')}
+              </div>
+            )}
+
             {data?.log && (
               <pre
                 className={styles.logContent}
@@ -286,6 +281,14 @@ export function JobLogConsolePanel({
               </div>
             )}
           </div>
+
+          {hasOlder && !isLoadingOlder && !olderError && (
+            <div className={styles.olderLoadAction}>
+              <button type="button" className={styles.olderRetryButton} onClick={requestOlderLogs}>
+                {t('simulation2.jobLog.loadOlder')}
+              </button>
+            </div>
+          )}
 
           {isLoadingOlder && (
             <div

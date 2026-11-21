@@ -249,7 +249,7 @@ delay와 ordered HTTP convergence를 순서대로 await한다.
 | Chat/catalog/Simulation/node events | `Simulation2Page`, Admin/Experiment resource hooks → `resourceEvents.ts` | 전체 snapshot을 적용하고 catalog version은 opaque invalidation으로만 사용. Admin/Experiment는 admin 권한으로 page/selection-scoped Simulation snapshot을 적용하며 node event는 HTTP query cache를 교체 |
 | Job monitor | `useJobMonitorSession.ts` → `jobMonitor.ts` + `jobs.ts` | `status,outputs` event마다 ordered events/detail HTTP snapshot을 한 번 읽고 terminal에서 Result/Simulation을 수렴. Active interval 없음 |
 | Direct VTK result | Result 화면/Admin → `resourceEvents.ts`/`lib/api/results.ts` → `VtkResultViewer` | Active Simulation viewer는 output event로 metadata 변경을 감지하고 Result content HTTP를 읽어 PVTR/VTR을 browser vtk.js로 렌더링. Admin은 HTTP adapter를 공유 |
-| Lab Job log | `JobLogTargetSelect.tsx`/`JobLogConsolePanel.tsx` → `useJobLog.ts`/`jobLogSnapshotService.ts`/`jobLogMemoryCache.ts` → `jobMonitor.ts` + `jobs.ts` | REST로 count-stable 최신 section을 bootstrap한 뒤 active Job의 `log_section|log_updates`를 적용한다. `append` 원문과 backlog를 이어 붙이고 reset·section 전환은 strict REST snapshot으로 재동기화한다. WebSocket의 일시적 전송 오류는 bounded reconnect 동안 로그 실패로 표시하지 않고, 최종 실패와 메시지 계약 오류만 표시한다 |
+| Lab Job log | `JobLogTargetSelect.tsx`/`JobLogConsolePanel.tsx` → `useJobLog.ts`/`jobLogSnapshotService.ts`/`jobLogMemoryCache.ts` → `jobs.ts` | PC·모바일 공통 패널에서 명시적 새로고침을 누를 때만 REST로 count-stable 최신 section을 읽는다. 과거 section도 버튼을 누를 때만 조회한다. 패널 열기·Job 변경·스크롤·실행 중 상태로는 로그 REST 조회나 `log` WebSocket 구독을 시작하지 않는다. 기존 메모리 snapshot은 다시 표시할 수 있다 |
 | Lab health | `/api/health` | 5초 timeout, JSON object가 아니면 502 |
 | PyCalphad | `/api/phase-calculator/*` → Python | 120초 process timeout, 입력/출력 크기 제한 |
 | Gemini | `/api/chat` | `GEMINI_API_KEY`, JSON 응답 강제, 레거시 전용 |
