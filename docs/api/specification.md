@@ -1385,6 +1385,8 @@ ViewerWorkspaceSelection.camera는 optional/null이며 기존 저장도 계속 �
 (SHA-256), `state: not_required|unprepared|prepared|stale`,
 `requiredReviewInputNames: string[]`, `preparationId: string|null`,
 `tdbFile: string|null`, `mpiNodes: string[]`다. 준비된 TDB는 Lab에서 해석한 실제 파일명이다.
+Simulation `jobs` WebSocket의 `data.simulation`에도 이 필드가 제공되면 같은 계약으로
+검증해 반영한다. 구버전 이벤트에서 생략되면 FE는 마지막으로 확인한 준비 상태를 보존한다.
 `isExecutable`과 준비 상태를 혼용하지 않는다. 기존 수동 READY 입력은 receipt 없이도
 기존 Job 제출 경로를 유지한다.
 
