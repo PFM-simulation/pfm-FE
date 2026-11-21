@@ -7,6 +7,7 @@ import { getAuthSessionEpoch } from '@/lib/authSessionEvents';
 import { ExecutionPreparationDialog } from './simulation2/ExecutionPreparationDialog';
 import { useExecutionPreparation } from './simulation2/useExecutionPreparation';
 import { executionPreparationIdForRun, requiresExecutionPreparation, resolveExecutionTdbFile } from './simulation2/executionPreparation';
+import { createRunReviewSnapshot, readStableRunReviewDetails } from './simulation2/runReviewVerification';
 
 import { ParameterEvidenceContext, useParameterEvidence } from '@/components/simulation/evidence/useParameterEvidence';
 import { ParameterEvidenceDesktopHost, ParameterEvidenceMobileHost } from '@/components/simulation/evidence/ParameterEvidencePanel';
@@ -4788,19 +4789,15 @@ export function Simulation2Page({
     workflow.simulationId,
   ]);
 
-  const getCurrentRunReviewSnapshot = useCallback(() => serializeSnapshot({
+  const currentRunReviewSnapshotRef = useRef('');
+  currentRunReviewSnapshotRef.current = createRunReviewSnapshot({
     simulationId: workflow.simulationId,
     parameters: workflow.parameters,
     isExecutable: workflow.isExecutable,
     executionPreparation: workflow.executionPreparation,
     missingFields: workflow.missingFields,
-  }), [
-    workflow.isExecutable,
-    workflow.executionPreparation,
-    workflow.missingFields,
-    workflow.parameters,
-    workflow.simulationId,
-  ]);
+  });
+  const getCurrentRunReviewSnapshot = useCallback(() => currentRunReviewSnapshotRef.current, []);
 
   const hasCurrentCanonicalParameterContract = useMemo(
     () => getEditableCanonicalSimulationParameters(workflow.parameters) !== null,
@@ -4925,16 +4922,15 @@ export function Simulation2Page({
         setRunReviewError(t('simulation2.runReview.sessionSimulationMismatch'));
         return;
       }
-      const simulationEventRevision = getSimulationEventRevision();
-      const [simulationDetail, chatSessionDetail] = await Promise.all([
-        getSimulation(simulationId),
-        getChatSession(chatSessionId),
-      ]);
+      const verifiedDetails = await readStableRunReviewDetails(
+        simulationId, chatSessionId, getSimulationEventRevision,
+      );
       if (!isCurrentRunRequest()) return;
-      if (getSimulationEventRevision() !== simulationEventRevision) {
-        setRunReviewError(t('simulation2.runReview.changed'));
+      if (!verifiedDetails) {
+        setRunReviewError(t('simulation2.runReview.unstable'));
         return;
       }
+      const { simulationDetail, chatSessionDetail } = verifiedDetails;
       if (
         simulationDetail.chatSessionId !== chatSessionId
         || chatSessionDetail.linkedSimulationId !== simulationId
@@ -5032,14 +5028,12 @@ export function Simulation2Page({
           tdbFile: metadata.tdbFile,
         },
       });
-      const serverSnapshot = serializeSnapshot({
-        simulationId: simulationDetail.simulationId,
-        parameters: simulationDetail.parameters,
-        isExecutable: simulationDetail.isExecutable,
-        executionPreparation: simulationDetail.executionPreparation,
-        missingFields: simulationDetail.missingFields,
-      });
+      const serverSnapshot = createRunReviewSnapshot(simulationDetail);
 
+      if (reviewedSnapshot !== getCurrentRunReviewSnapshot()) {
+        setRunReviewError(t('simulation2.runReview.changed'));
+        return;
+      }
       if (serverSnapshot !== reviewedSnapshot) {
         setWorkflow(prev => prev.simulationId === simulationId ? {
           ...prev,
@@ -6123,6 +6117,8 @@ export function Simulation2Page({
       if (previous.simulationId !== simulation.simulationId) return previous;
       const nextWarnings = extractWarnings(simulation);
       const nextMissingFields = simulation.missingFields || [];
+      const nextPreparation = simulation.executionPreparation === undefined
+        ? previous.executionPreparation : simulation.executionPreparation;
       if (
         previous.simulationTitle === simulation.title
         && previous.simulationStatus === simulation.status
@@ -6130,6 +6126,7 @@ export function Simulation2Page({
         && previous.isExecutable === simulation.isExecutable
         && serializeSnapshot(previous.missingFields) === serializeSnapshot(nextMissingFields)
         && serializeSnapshot(previous.warnings) === serializeSnapshot(nextWarnings)
+        && serializeSnapshot(previous.executionPreparation ?? null) === serializeSnapshot(nextPreparation ?? null)
       ) return previous;
 
       return {
@@ -6138,7 +6135,7 @@ export function Simulation2Page({
         simulationStatus: simulation.status,
         parameters: simulation.parameters,
         isExecutable: simulation.isExecutable,
-        executionPreparation: simulation.executionPreparation,
+        executionPreparation: nextPreparation,
         missingFields: nextMissingFields,
         warnings: nextWarnings,
       };

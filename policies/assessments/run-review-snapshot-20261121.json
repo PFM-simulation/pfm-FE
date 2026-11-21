@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "task_id": "run-review-snapshot-20261121",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "ec96f0e5426bb28ffa25b521fe2c185558ffb749",
+  "allowed_paths": [
+    "components/pages/simulation/Simulation2Page.tsx",
+    "components/pages/simulation/simulation2/runReviewVerification.ts",
+    "components/providers/LanguageProvider.tsx",
+    "lib/api/resourceEvents.ts",
+    "tests/runReviewVerification.test.tsx",
+    "docs/architecture/flow.md",
+    "docs/architecture/state.md",
+    "docs/architecture/directory.md",
+    "docs/api/specification.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Run review compares saved scientific input values and preparation receipt without changing literals or inferred execution state.",
+      "evidence": [
+        "components/pages/simulation/simulation2/runReviewVerification.ts",
+        "tests/runReviewVerification.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "The user approved the same behavior on mobile; this shared Run flow changes no access control or execution authorization.",
+      "evidence": [
+        "components/pages/simulation/Simulation2Page.tsx",
+        "docs/architecture/flow.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "A changed input or unstable server read still blocks submission and shows a concrete retry action without claiming a Job was created.",
+      "evidence": [
+        "components/providers/LanguageProvider.tsx",
+        "components/pages/simulation/Simulation2Page.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "The client retries overlapping authoritative reads automatically and requests user review only for an actual saved-input change.",
+      "evidence": [
+        "components/pages/simulation/simulation2/runReviewVerification.ts",
+        "tests/runReviewVerification.test.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "The previously provided mobile scope is reused without another question; existing Run confirmation remains required.",
+      "evidence": [
+        "docs/architecture/flow.md",
+        "components/pages/simulation/Simulation2Page.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "The error copy now names saved input or preparation changes and distinguishes repeated updates from a changed preview file.",
+      "evidence": [
+        "components/providers/LanguageProvider.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "The implementation is limited to Run review, Simulation event parsing, tests and directly related architecture and API notes.",
+      "evidence": [
+        "docs/architecture/flow.md",
+        "docs/api/specification.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "Submission decisions stay in the feature service helper while the WebSocket adapter validates its DTO and the UI presents outcomes.",
+      "evidence": [
+        "components/pages/simulation/simulation2/runReviewVerification.ts",
+        "lib/api/resourceEvents.ts"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/Simulation2Page.tsx": "69de622f63865c3e3cd24effe53cd7db2556e2b09ab497eec3ae8cbb1836d09d",
+    "components/pages/simulation/simulation2/runReviewVerification.ts": "dee3ff44c7ed8e1f25d96a729eb735bc3f1db1f3f038e8ff103749a59fefb9ca",
+    "components/providers/LanguageProvider.tsx": "393223dbc3d49aa495d3a22c996813a6032f454f234263ea9e541df9b99c9f92",
+    "docs/api/specification.md": "a80ce855d41f69260a5eada068beae20d6192a41769b764da4ddb6bae831c47c",
+    "docs/architecture/directory.md": "3298a380ea207f658e874ebc939f95ba01a50a27e27280297047afde9c529465",
+    "docs/architecture/flow.md": "e5e589a9d0b27e787a5dfb65b9bfe7238a44c117245b8cfaa59c1f1d8bb9b2af",
+    "docs/architecture/state.md": "6bc9a19cb47b86ddeef2cc0f09244cf718b640e86b3c994f42c8cb43568d2bbb",
+    "lib/api/resourceEvents.ts": "25a39e3d48bc0f360d7cdc8a86535e842099c2f8cfbe0b985f65e30d1a752a9b",
+    "tests/runReviewVerification.test.tsx": "ed06ef6cc8ed87cbdf6f8db1f08a0322850f2c3955b8abdb98589a9ad5e3322c",
+    "ver.txt": "22b338099aa2f173dda116a3985f56aa3e61f8e35c3b2e7e1771bd2d33e7fad9"
+  },
+  "reviewed_at": "2026-11-21T11:58:05+00:00"
+}

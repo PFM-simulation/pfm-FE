@@ -18,7 +18,7 @@ import type {
   ResultFieldFilesResponse,
   ResultFieldsResponse,
 } from './results';
-import type { SimulationDetail } from './simulations';
+import { parseSimulationDetail as parseApiSimulationDetail, type SimulationDetail } from './simulations';
 import {
   JOB_STATUSES,
   RESULT_FILE_TYPES,
@@ -489,6 +489,14 @@ function parseSimulationDetail(value: unknown, expectedSimulationId: string): Si
   }
   const createdAt = requireTimestamp(simulation.createdAt, 'data.simulation.createdAt');
   const updatedAt = requireTimestamp(simulation.updatedAt, 'data.simulation.updatedAt');
+  let executionPreparation: SimulationDetail['executionPreparation'];
+  if (Object.prototype.hasOwnProperty.call(simulation, 'executionPreparation')) {
+    try {
+      executionPreparation = parseApiSimulationDetail(simulation).executionPreparation;
+    } catch {
+      throw contractError('data.simulation.executionPreparation is invalid.');
+    }
+  }
 
   return {
     simulationId,
@@ -502,6 +510,7 @@ function parseSimulationDetail(value: unknown, expectedSimulationId: string): Si
     isExecutable,
     missingFields,
     ...(warnings === undefined ? {} : { warnings }),
+    ...(executionPreparation === undefined ? {} : { executionPreparation }),
     createdAt,
     updatedAt,
   };

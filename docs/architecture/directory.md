@@ -512,6 +512,7 @@ components/simulation/comparison의 dialog·선택 card·보고서·세 hook과 
 
 - `components/pages/simulation/simulation2/executionPreparation.ts`: 저장 입력·검토 항목과 준비 receipt의 옵션 동등성.
 - `components/pages/simulation/simulation2/useExecutionPreparation.ts`: 준비 요청·취소·늦은 응답·저장 snapshot 검증.
+- `components/pages/simulation/simulation2/runReviewVerification.ts`: 실행 검토의 제출 입력·준비 snapshot 비교와 겹친 Simulation 이벤트의 안정된 상세 재조회.
 - `components/pages/simulation/simulation2/ExecutionPreparationDialog.tsx`: PC·모바일 공통 값/옵션 표시와 명시 승인.
 - `tests/browser/execution-preparation.cjs`: 실제 로컬 빌드에서 준비/실행 분리, 편집·stale·옵션·오류·legacy 회귀.
 

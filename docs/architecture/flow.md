@@ -385,7 +385,7 @@ Learn More와 접근 가능한 연구 목록에 같은 결과를 전달한다. P
    `submitted|pending|running` Job은 새 독립 Job 제출을 차단하지 않는다.
 5. server의 최신 simulation detail과 canonical parameter snapshot을 조회하고 canonical parameter contract와 `isExecutable`을 다시 확인한다.
 6. server의 최신 canonical snapshot과 선택 case의 최신 상세가 family, dictionary/template version 및 ordered identity 전체에서 일치하는지 확인한다. 다르면 Job을 만들지 않고 템플릿 재선택과 값 확인을 안내한다. 일치하면 현재 TDB와 선택 방식에 따른 MPI node를 포함해 `POST /simulation-input-previews`로 실제 `AA_PFM_input.TXT`를 다시 렌더링한다. 선택 case의 baseline을 유지하는 `null` Phase 값은 정상 canonical 계약이므로, 미리보기에 `PH1`/`MATRIX` 할당이 명시적으로 있는지를 프런트엔드 실행 필요조건으로 삼지 않는다.
-7. 제출 직전 현재 server snapshot이 실행 선택 시점의 snapshot과 같은지 다시 비교한다.
+7. 제출 직전 현재 server snapshot이 실행 선택 시점의 snapshot과 같은지 다시 비교한다. 비교 대상은 Simulation ID, 저장된 입력 identity·값, 실행 가능 여부, 누락 필드와 실행 준비 receipt·옵션이다. 표시 전용 진단과 생성 상태는 비교하지 않으며 준비 불필요(`not_required`)와 준비 metadata 부재는 동일하게 취급한다. 확인 중 Simulation Job 이벤트가 도착하면 상세·session 조회를 최대 3회 다시 시도하며, 이벤트 자체만으로 입력 변경을 판정하지 않는다. 안정된 조회를 얻지 못하면 제출하지 않고 갱신 후 재시도를 안내한다. 실제 입력 또는 준비 상태가 달라졌으면 최신 server 상태를 반영하고 다시 검토하게 한다.
 8. Job 목록을 다시 조회하고 request 전 known Job IDs를 기록한다.
 9. 현재 chat session의 `linkedSimulationId`와 실행 대상 simulation ID가 같은지 확인한다.
 10. 자동은 `POST /simulations/{id}/jobs?autoSubmit=true`를 title 없이 호출하고, 수동 MPI는 기존 `POST /simulations/{id}/jobs`에 Simulation title과 확정한 MPI nodes를 전송한다. 두 모드의 description은 생략하고 optional TDB override는 유지하며, 새 chat session이나 simulation은 생성하지 않는다.
