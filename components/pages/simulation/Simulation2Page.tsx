@@ -1151,6 +1151,7 @@ export function Simulation2Page({
     jobId: resultJobLogJobId,
     enabled: isJobLogPanelOpen && workbenchTab === 'results',
     follow: isActiveJobStatus(resultJobLogStatus),
+    manualRefreshOnly: true,
   });
   const getSimulationEventRevision = jobResults.getSimulationEventRevision;
   const canViewNodeMonitoring = canAccessNodeMonitoring(userRole);

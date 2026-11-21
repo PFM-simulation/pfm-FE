@@ -1,7 +1,8 @@
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createReconnectingWebSocket, WebSocketClientError } from '@/lib/api/websocket';
 import { useJobLog } from '@/components/simulation/workbench/useJobLog';
+import { JobLogConsolePanel } from '@/components/simulation/workbench/JobLogConsolePanel';
 import { getJobLogRecentLines, getJobLogSectionCount } from '@/lib/api/jobs';
 import { subscribeJobMonitor } from '@/lib/api/jobMonitor';
 
@@ -33,6 +34,68 @@ afterEach(() => cleanup());
 beforeEach(() => vi.resetAllMocks());
 
 describe('Job log transport failures', () => {
+  it('waits for an explicit refresh before reading a Job log or opening its log socket', async () => {
+    vi.mocked(getJobLogSectionCount).mockResolvedValue({ total_sections: 0 });
+    vi.mocked(getJobLogRecentLines).mockResolvedValue({ log: 'one line', total_lines: 1 });
+    const { result, rerender } = renderHook(
+      ({ jobId }) => useJobLog({ jobId, enabled: true, follow: true, manualRefreshOnly: true }),
+      { initialProps: { jobId: 'manual-log-a' } },
+    );
+
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.isFollowing).toBe(false);
+    expect(getJobLogSectionCount).not.toHaveBeenCalled();
+    expect(getJobLogRecentLines).not.toHaveBeenCalled();
+    expect(subscribeJobMonitor).not.toHaveBeenCalled();
+
+    await act(async () => { await result.current.refresh(); });
+    expect(result.current.data?.log).toBe('one line');
+    expect(getJobLogRecentLines).toHaveBeenCalledTimes(1);
+    expect(subscribeJobMonitor).not.toHaveBeenCalled();
+
+    vi.mocked(getJobLogSectionCount).mockClear();
+    vi.mocked(getJobLogRecentLines).mockClear();
+    rerender({ jobId: 'manual-log-b' });
+    expect(result.current.data).toBeNull();
+    expect(getJobLogSectionCount).not.toHaveBeenCalled();
+    expect(getJobLogRecentLines).not.toHaveBeenCalled();
+    expect(subscribeJobMonitor).not.toHaveBeenCalled();
+  });
+
+  it('loads older logs only after the explicit button is selected', async () => {
+    const onLoadOlder = vi.fn().mockResolvedValue(true);
+    render(<JobLogConsolePanel
+      open
+      onOpenChange={vi.fn()}
+      jobId="manual-older-job"
+      jobTargets={[]}
+      selectedJobTargetId={null}
+      automaticJobTargetId={null}
+      isJobTargetsLoading={false}
+      jobTargetsError={null}
+      data={{ jobId: 'manual-older-job', log: 'latest line', totalLines: 1, loadedSectionCount: 1 }}
+      error={null}
+      olderError={null}
+      isLoading={false}
+      isRefreshing={false}
+      isLoadingOlder={false}
+      isFollowing={false}
+      hasOlder
+      olderLoadVersion={0}
+      onJobTargetChange={vi.fn()}
+      onRefresh={vi.fn()}
+      onLoadOlder={onLoadOlder}
+    />);
+
+    const viewport = screen.getByLabelText('랩서버 로그 내용').parentElement;
+    expect(viewport).not.toBeNull();
+    fireEvent.scroll(viewport!, { target: { scrollTop: 0 } });
+    expect(onLoadOlder).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: '이전 로그 불러오기' }));
+    await waitFor(() => expect(onLoadOlder).toHaveBeenCalledTimes(1));
+  });
+
   it('reports malformed monitor frames after sending a browser-valid close code', () => {
     const socket = new BrowserSocket();
     const onError = vi.fn();

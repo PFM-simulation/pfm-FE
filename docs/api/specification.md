@@ -521,7 +521,7 @@ Upstream fetch는 `redirect: manual`이다. 3xx와 `Location`을 frontend가 자
 | `/api/v1/simulations/{simulationId}/events/ws` | `jobs`; optional `pollIntervalSeconds` | `data.simulation`, 전체 `jobs`, `outputCounts`, `resultReadyJobIds`를 선택·펼친 소유 Simulation snapshot에 반영. Visualization에서 Result가 없는 Job을 선택해도 구독을 유지하며 새 Result 준비 ID가 보이면 기존 Result 목록 HTTP를 한 번 갱신하고 선택 Job의 최신 Result를 자동 표시 |
 | `/api/v1/results/{resultId}/events/ws` | `channels=outputs|derived_outputs`; `fields` 최대 10개, `outputTimesteps` 최대 20개 | `outputs`의 Result/field/선택 field 첫 file page와 `derived_outputs.items`를 검증한다. Active viewer는 output event에서 metadata HTTP를 갱신하고 Dohyen은 실제 timestep lifecycle로 완료/실패를 판정. `pollIntervalSeconds`는 호환 query일 뿐 REST polling을 예약하지 않음 |
 | `/api/v1/admin/nodes/monitor/ws` | `nodes` | 최초 count/CPU HTTP query 뒤 통합 `data.count`, `data.cpuUsage` snapshot으로 TanStack Query cache를 교체 |
-| `/api/v1/jobs/{jobId}/monitor/ws` | client `subscribe`의 `status|scalars|images|log|outputs|derived_outputs` | Workbench Job status/output 변경과 active Job log를 구독. 현재 monitor는 `status,outputs`, log panel은 독립 `log` 구독을 사용 |
+| `/api/v1/jobs/{jobId}/monitor/ws` | client `subscribe`의 `status|scalars|images|log|outputs|derived_outputs` | Workbench는 `status,outputs`로 실행 상태·시각화 변경을 구독한다. 로그 패널은 `log`를 구독하지 않으며 사용자가 새로고침할 때 REST 로그를 조회한다 |
 
 Job monitor는 공통 resource envelope가 아닌 구독형 protocol이다. Adapter는 open 직후 10초
 제한 안에 `{"type":"subscribe","channels":[...]}`를 보내고 `images`를 선택할 때만
@@ -989,7 +989,7 @@ Lab의 recent-lines/section/cursor DTO를 strict snake_case로 직접 프록시�
 현재 frontend는 구형 camelCase aggregate DTO를 제거하고 `lib/api/jobs.ts`의
 `getJobLogRecentLines`, `getJobLogSection`, `getJobLogUpdates`, `getJobLogSectionCount`로 최근 줄,
 section snapshot, cursor update, count를 직접 읽는다. Adapter는 root DTO와 문서화된 `append` event를 검증하고,
-`jobLogSnapshotService.ts`와 `useJobLog.ts`가 REST bootstrap·WebSocket 증분 적용·cache lifecycle을 소유하며
+`jobLogSnapshotService.ts`와 `useJobLog.ts`가 수동 REST snapshot·cache lifecycle을 소유하며
 `JobLogConsolePanel.tsx`에는 내부 view model만 전달한다. 완결 section이 없으면 query 없는
 recent-lines mode로 현재 작성 중인 원문을 읽는다.
 
@@ -1032,35 +1032,24 @@ recent-lines mode로 현재 작성 중인 원문을 읽는다.
 - 표시 대상은 현재 active workflow Job을 우선하고, 없으면 현재 Simulation의 최신 active Job을
   사용한다. Active Job이 없을 때만 선택 Result의 Job, 선택 Job, workflow 또는 최신 Job으로
   fallback한다.
-- Panel을 열거나 수동 새로고침하면 `/log/sections` → `section=total_sections-1` →
+- 사용자가 새로고침을 누르면 `/log/sections` → `section=total_sections-1` →
   `/log/sections` 순으로 읽고 전후 count가 같은 snapshot만 ready cache로 게시한다.
   `total_sections=0`이면 section endpoint를 호출하지 않고 count를 한 번 더 확인한 뒤 query 없는
   recent-lines 응답을 현재 view model로 게시한다. 두 count가 다르면 최대 두 번 bootstrap을 다시 시작한다.
-  대상이 active Job이면 bootstrap과 병행해 Job monitor를 `channels=[log]`, `sync=false`로 구독한다.
-  `log_section|log_updates`만 현재 generation에 적용하며 inactive fallback Job은 자동 구독하지 않는다.
+  패널 열기·Job 변경·active 상태에서는 자동 요청하지 않고 `channels=[log]`도 구독하지 않는다.
 - 선택한 Job의 Lab 작업 ID가 아직 없어서 `409 LAB_JOB_ID_REQUIRED`가 발생하거나 section count가
   안정적으로 `0`이고 recent-lines도 비어 있으면 실패가 아니라 `totalLines=0`인 정상 empty snapshot으로 게시한다.
-  Active Job은 empty 상태에서도 log WebSocket을 유지해 첫 `log_section`이 오면 실제 원문으로 교체한다.
+  Empty 상태에서도 다음 조회는 사용자가 새로고침을 누를 때만 수행한다.
   `401|403`, contract 오류와 그 밖의 upstream 실패는 empty로 낮추지 않는다.
-- Cursor batch가 `append` event만 포함하면 배열 순서대로 stable `section_id`의 기존 본문 끝에
-  `content`를 그대로 붙이고 `total_lines`, `revision`, cursor를 갱신한다. 선행 newline은 제거하거나
-  재생성하지 않는다. Append에서 `complete=true`로 전환되면 조회 가능 section count가 바뀔 수 있으므로 event를
-  직접 적용하지 않고 full snapshot으로 복구한다. 동일 section의 낮거나 같은 revision, 줄 수 감소
-  또는 identity 불일치도 append하지 않는다.
-- WebSocket `log_section|log_updates`의 `has_more=true`이면 non-null cursor로 기존 cursor HTTP
-  endpoint의 backlog를 즉시 이어서 읽는다.
-  한 sync에서 같은 cursor가 반복되거나 100 batch에 도달하거나 usable next cursor가 없으면 임의
-  cursor를 만들지 않고 full snapshot으로 수렴한다.
-- `reset=true`는 해당 Job의 section/cursor memory cache를 비운 뒤 bootstrap한다. 외부 명세가
-  `complete|section` event의 전체 field set을 공개하지 않으므로 frontend는 그 값을 추측해 적용하지
-  않고 두 event를 strict section snapshot 재동기화 신호로만 사용한다.
+- 현재 실행 탭은 로그 WebSocket event와 cursor backlog를 소비하지 않는다. 최신 로그 내용은 수동
+  REST 새로고침의 snapshot으로 갱신한다.
 - `section=0`이 가장 오래된 로그이고 section 번호가 커질수록 최신 로그다. 한 번의 초기/과거 page는
   현재 가장 큰 최신 section에서 시작해 section 번호를 하나씩 줄이면서 API `total_lines` 합계가
   50 이상이 될 때까지 필요한 수의 연속 section을 읽는다. Section 수는 page 크기의 기준이 아니며
   query section은 non-negative integer다.
 - 표시 순서는 작은 section 번호의 과거 원문이 위, 큰 section 번호의 최신 원문이 아래다. Section은
   별도 badge나 번호 UI를 만들지 않고 원문 사이의 `--------------------------------` 한 줄로만 구분한다.
-- 사용자가 viewport 맨 위에 도달하면 과거 로그 loading 상태를 표시하고 다음 과거 section을 현재 최소
+- 사용자가 `이전 로그 불러오기`를 누르면 과거 로그 loading 상태를 표시하고 다음 과거 section을 현재 최소
   section보다 하나 작은 번호부터 같은 50줄 정책으로 순차 요청한다. 50줄 window 전체를 기다리지 않고
   각 section 응답을 검증·cache한 즉시 원문을 위에 prepend한다. 매 응답 전후 `scrollHeight` 차이를
   누적 반영해 읽던 위치를 보존하며 section `0`에 도달하면 과거 조회를 종료한다.
@@ -1070,17 +1059,12 @@ recent-lines mode로 현재 작성 중인 원문을 읽는다.
   IndexedDB에는 저장하지 않는다.
 - Section count와 section snapshot은 원자적 한 응답이 아니므로 전후 count가 다르면 부분 mapping을
   게시하지 않고 count/current부터 최대 두 번 다시 읽는다. 같은 ID의 낮은 revision snapshot은 cache의
-  최신 본문을 덮지 않는다. Stream snapshot에서 최신 index가 여러 단계 커지면 마지막 UI 표시 index 다음
-  번호부터 새 최신 index까지 누락 section을 오름차순으로 요청한다. 각 응답을 검증·cache한 즉시 UI 표시
-  index를 한 단계 전진시켜 원문을 화면 아래에 반영하고, 최신 section의 append도 즉시 반영한다.
-  Forward catch-up 도중 실패하면 이미 연속으로 게시한 section은 유지하되 최신 target에 도달하기 전에는
-  cursor update를 적용하지 않고 다음 snapshot에서 이어서 복구한다. Count-stable한 최신 section을 검증하면 해당 원문은 즉시
+  최신 본문을 덮지 않는다. Count-stable한 최신 section을 검증하면 해당 원문은 즉시
   `snapshotReady=true`로 게시한다. 초기 50줄을 채우는 과거 section 보강이 중간에 실패해도 최신 원문과
   그때까지 연속으로 조립된 원문은 숨기지 않는다.
-- 현재 section/count/cursor/stream 갱신 오류와 과거 50줄 추가 로드 오류는 별도 UI 상태다. 초기
-  bootstrap의 과거 보강 또는 상단 추가 로드만 실패하면 이미 조회한 로그와 active Job follow 상태는
-  유지하고 상단 overlay에서 같은 과거 window를 다시 요청한다. WebSocket contract/reset/section
-  불연속은 strict REST snapshot 한 번으로 복구하고, transport 단절은 공통 bounded reconnect에 맡긴다.
+- 현재 section/count 갱신 오류와 과거 50줄 추가 로드 오류는 별도 UI 상태다. 초기
+  bootstrap의 과거 보강 또는 이전 로그 버튼의 추가 로드만 실패하면 이미 조회한 로그를
+  유지하고 상단 overlay에서 같은 과거 window를 수동 재요청한다.
 
 #### 오류와 frontend adapter 경계
 
@@ -1113,7 +1097,7 @@ browser vtk.js만 사용한다.
 | --- | --- | --- |
 | Simulation/Job WebSocket | 사용 | 소유 Simulation의 전체 Job snapshot을 유지하고 선택 Job의 `status,outputs` 신호마다 canonical events/detail HTTP snapshot을 한 번 읽어 실행 탭의 `RunProgressSection`에 표시한다. |
 | `PATCH /api/v1/jobs/{jobId}` | 사용 | Sidebar의 Job 이름 편집 action과 fresh Job 목록 조회까지 연결한다. |
-| Job log WebSocket + REST log API | 사용 | REST bootstrap/recovery와 `log_section|log_updates` event, append/backlog drain, 50줄 상단 추가 로드, `section_id` 기반 탭 memory cache를 하단 panel에 연결한다. 완결 section이 없으면 recent-lines를 표시한다. |
+| Job log REST API | 사용 | 사용자가 누른 새로고침으로 최신 REST snapshot을, 이전 로그 불러오기 버튼으로 과거 section을 조회한다. `section_id` 기반 탭 memory cache를 재사용하며 완결 section이 없으면 recent-lines를 표시한다. 로그 WebSocket은 구독하지 않는다. |
 | `PATCH /api/v1/simulations/{simulationId}` | 의도적 미지원; frontend helper 제거 | Chat session PATCH가 연결된 Simulation title도 동기화한다. 독립 Simulation title 정책이 정해지기 전에는 역방향 rename을 추가하지 않는다. |
 | Result event + detail/fields/files/timesteps/content | 사용 | Simulation viewer는 output/derived-output event로 변경을 감지하고 기존 typed HTTP adapter로 metadata/content를 읽는다. Admin은 같은 direct VTK HTTP adapter를 사용한다. |
 | Result file download | 미사용; frontend helper 제거 | Simulation과 Admin은 파일 metadata만 표시하며 Result artifact 다운로드 action이나 binary adapter를 제공하지 않는다. |
