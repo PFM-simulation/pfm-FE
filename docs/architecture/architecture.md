@@ -378,3 +378,8 @@ Stage B source-linked draft application and frozen thermodynamic review reuse th
 ## Stage C literature comparison
 
 See [literature comparison](literature-comparison.md) for original-preserving image alignment, per-result CAS restoration, protected image lifecycle and quantitative-basis separation.
+
+
+## 체크포인트 제어 상태 (2026-11-21)
+
+`pausing`, `paused`, `resuming`은 nonterminal Job 상태다. pause는 자원 해제 확인 후 확정하고 resume는 같은 Job/입력/MPI rank 구성을 재사용한다. `paused`는 노드 점유에서 제외한다. 세대별 관측·저장 조건과 이전 출력 보존 규칙은 [구현 계약](../operations/checkpoint-pause-20261121.md)을 따른다.

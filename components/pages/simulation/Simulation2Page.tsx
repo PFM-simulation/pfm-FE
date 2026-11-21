@@ -1,5 +1,9 @@
 'use client';
 
+import { JobCheckpointControls } from '@/components/simulation/results/JobCheckpointControls';
+import type { JobCheckpointState } from '@/lib/api/jobCheckpoints';
+import { markResultCheckpointGeneration } from '@/components/simulation/viewer/vtkCheckpointGeneration';
+
 import { ResearchDraftActionsContext } from '@/components/simulation/evidence/ResearchDraftActions';
 import type { ResearchDraftReviewRequest } from '@/lib/api/researchDraftReview';
 import { getAuthSessionEpoch } from '@/lib/authSessionEvents';
@@ -497,9 +501,10 @@ export function Simulation2Page({
   }, []);
   const statusLabels = useMemo<Record<string, string>>(() => (
     Object.fromEntries(
-      STATUS_LABEL_STAGES.map(stage => [stage, t(`simulation2.status.${stage}`)]),
+      [...STATUS_LABEL_STAGES, 'pausing', 'paused', 'resuming'].map(stage => [stage, t(`simulation2.status.${stage}`)]),
     ) as Record<string, string>
   ), [t]);
+  const [viewerCheckpointRevision, setViewerCheckpointRevision] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [chatMessageHistoryReadySessionId, setChatMessageHistoryReadySessionId] =
     useState<string | null>(null);
@@ -6961,6 +6966,27 @@ export function Simulation2Page({
       onRenderResolutionScaleChange={workbenchSettingsController.setVtkRenderResolutionScale}
     />
   );
+  const handleCheckpointStateChange = (state: JobCheckpointState) => {
+    const operation = state.checkpoint?.operationId;
+    if (state.status === 'running' && operation && state.checkpoint?.outputHistory) {
+      const resultIds = new Set((jobResults.results ?? []).filter(result => result.jobId === state.jobId).map(result => result.resultId));
+      if (selectedResultDetail?.jobId === state.jobId) resultIds.add(selectedResultDetail.resultId);
+      let viewerChanged = false;
+      resultIds.forEach(resultId => {
+        const changed = markResultCheckpointGeneration(resultId, operation);
+        if (changed && resultId === workflow.visualizationResultId) viewerChanged = true;
+      });
+      if (viewerChanged) setViewerCheckpointRevision(`${state.jobId}:${operation}`);
+    }
+    setWorkflow(previous => previous.jobId !== state.jobId ? previous : ({
+      ...previous, jobStatus: state.status, stage: mapJobStatusToWorkflowStage(state.status, previous.stage),
+      cancelRequested: false, error: null, errorDetails: null,
+    }));
+    setJobResultRefreshKey(key => key + 1);
+    setSimulationListRefreshKey(key => key + 1);
+    void jobResults.refreshJobs();
+    retryJobRefresh();
+  };
   const resultWorkspaceProps = {
     sessionId: actionScopedSessionId,
     visualizationJobId: visualizationJobTargetId,
@@ -7482,6 +7508,7 @@ export function Simulation2Page({
           >
             <ResultWorkspace
               mode="viewer"
+              key={viewerCheckpointRevision ?? "initial-execution"}
               className="h-full min-h-0"
               {...resultWorkspaceProps}
             />
@@ -7509,6 +7536,14 @@ export function Simulation2Page({
             stopTitle={stopJobButtonTitle}
             onRun={(mode) => void requestSimulationRun(mode)}
             onStop={() => void stopWorkflow()}
+            checkpointControl={workflow.jobId && workflow.jobStatus ? (
+              <JobCheckpointControls
+                jobId={workflow.jobId}
+                status={workflow.jobStatus}
+                disabled={isBackendActionPending}
+                onChanged={handleCheckpointStateChange}
+              />
+            ) : null}
             preparationControl={requiresExecutionPreparation(workflow.executionPreparation) && !hasExecutionOwnedChatState ? (
               <div className="flex min-w-0 flex-col items-end gap-1">
                 <Button type="button" variant="outline" className="min-h-11 px-3"

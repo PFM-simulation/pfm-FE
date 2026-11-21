@@ -83,6 +83,9 @@ export interface JobResultSyncFeedback {
 const JOB_STATUS_META: Record<JobStatus, { labelKey: string; Icon: React.ComponentType<{ className?: string }> }> = {
   submitted: { labelKey: 'simulation2.jobResults.statusSubmitted', Icon: Clock },
   pending:   { labelKey: 'simulation2.jobResults.statusPending', Icon: Clock },
+  pausing: { labelKey: 'simulation2.jobResults.statusPausing', Icon: Loader },
+  paused: { labelKey: 'simulation2.jobResults.statusPaused', Icon: Clock },
+  resuming: { labelKey: 'simulation2.jobResults.statusResuming', Icon: Loader },
   running:   { labelKey: 'simulation2.jobResults.statusRunning', Icon: Loader },
   completed: { labelKey: 'simulation2.jobResults.statusCompleted', Icon: CheckCircle2 },
   failed:    { labelKey: 'simulation2.jobResults.statusFailed', Icon: XCircle },
@@ -611,7 +614,7 @@ function JobResultListCardContent({
                                 <FileSpreadsheet className="h-3.5 w-3.5 text-[var(--pfm-status-success,#166a4f)]" />
                               </Button>
                             )}
-                            {isCancellableJobStatus(job.status) && onCancelJob && (
+                      {isCancellableJobStatus(job.status) && onCancelJob && (
                               <Button
                                 variant="ghost"
                                 size="icon"

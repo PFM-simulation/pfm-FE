@@ -14,6 +14,9 @@ const simulationStatusToWorkflowStage = {
 } satisfies Record<SimulationStatus, WorkflowStage>;
 
 const jobStatusToWorkflowStage = {
+  pausing: 'pausing',
+  paused: 'paused',
+  resuming: 'resuming',
   submitted: 'queued',
   pending: 'queued',
   running: 'running',
@@ -50,7 +53,7 @@ export function pickLatestJob<T extends { submittedAt: string }>(jobs: T[]): T |
 /** Projects confirmed Lab node names from running Jobs without slot counts. */
 export function getRunningJobNodeNames(jobs: Pick<JobSummary, 'status' | 'mpiNodes'>[]): string[] {
   const names = jobs
-    .filter(job => job.status === 'running')
+    .filter(job => ['running', 'pausing', 'resuming'].includes(job.status))
     .flatMap(job => job.mpiNodes)
     .map(allocation => allocation.slice(0, allocation.lastIndexOf(':')))
     .filter(Boolean);
