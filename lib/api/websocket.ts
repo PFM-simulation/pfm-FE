@@ -62,6 +62,8 @@ const DEFAULT_MAX_RECONNECT_ATTEMPTS = 8;
 const DEFAULT_RECONNECT_INITIAL_DELAY_MS = 1_000;
 const DEFAULT_RECONNECT_MAX_DELAY_MS = 30_000;
 const STABLE_CONNECTION_RESET_DELAY_MS = 5_000;
+// Browsers may send 1000 or an application code in the 3000-4999 range.
+const CLIENT_FAILURE_CLOSE_CODE = 4002;
 const NORMAL_CLOSE_CODES: ReadonlySet<number> = new Set([1000, 1001]);
 const PROTOCOL_CLOSE_CODES: ReadonlySet<number> = new Set([
   1002,
@@ -346,7 +348,11 @@ export function createReconnectingWebSocket<TMessage>(
     const socket = activeSocket;
     activeSocket = null;
     if (socket && socket.readyState < 2) {
-      socket.close(closeCode ?? 1002, 'Connection failed');
+      try {
+        socket.close(CLIENT_FAILURE_CLOSE_CODE, 'Connection failed');
+      } catch {
+        // Closing a broken transport must not hide the original failure.
+      }
     }
 
     publishError(error);

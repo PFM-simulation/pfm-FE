@@ -947,3 +947,9 @@ See [literature comparison](literature-comparison.md) for original-preserving im
 ### Feedback tagging
 
 Search eligible users -> select tags -> save existing content API -> retain target ID -> PUT target mentions -> API validates recipients, saves tags and sends individual SMTP messages -> refresh. On tag/mail failure, retain the saved content identity and selected recipients and offer explicit retry. Initial stored-tag read failures block saving. PC, mobile and PPT comments follow this same flow. See [API details](../api/feedback-mentions.md).
+
+### 실행 중 Job 로그와 일시 중지 오류
+
+PC·모바일 공용 로그 화면은 REST snapshot을 먼저 읽고 WebSocket monitor로 새 로그를 받는다. 일시적인 WebSocket 전송 오류가 나면 기존 로그를 유지하며 제한된 횟수의 재연결을 기다린다. 최종 재연결 실패나 메시지 계약 오류는 로그 오류로 표시하고, 구독 성공 시 이전 monitor 오류를 지운다. 메시지 파싱 실패 시 browser가 허용하는 종료 코드로 연결을 닫고 원래 오류를 표시한다.
+
+일시 중지 모달은 별도 checkpoint GET 응답의 `canPause`가 확인된 뒤에만 최종 요청을 허용한다. GET 404라면 오류를 보여주고 최종 버튼을 비활성화하며 POST를 보내지 않는다. [운영 연결 확인](../operations/checkpoint-pause-20261121.md)을 참고한다.
