@@ -266,7 +266,7 @@ Blob/stream의 source별 범위를 구성한다. Integrated와 VTK source가 간
 | `components/simulation/workbench/floatingChatFirstUseStorage.ts` | Results 최초 진입의 플로팅 채팅 안내를 실제 버튼 클릭 전 `pending`, 클릭 뒤 `handled`로 저장하는 version 1 browser `localStorage` adapter |
 | `components/simulation/workbench/FloatingChatFirstUseSpotlight.tsx` | 실제 플로팅 채팅 버튼 위치를 추적해 버튼만 입력 가능한 viewport spotlight와 안내문을 표시하는 일회성 온보딩 presentation |
 | `components/simulation/workbench/FloatingChatPopup.tsx` | 이동 가능한 채팅 trigger와 크기 조절 handle을 포함한 비모달 채팅창을 document/fullscreen portal에 표시 |
-| `components/simulation/workbench/WorkbenchRunControls.tsx`, `WorkbenchRunControls.module.css` | page의 실행·중단 상태/callback을 표시하고 mobile 로그·실행 control을 한 줄로 조립 |
+| `components/simulation/workbench/WorkbenchRunControls.tsx`, `WorkbenchRunControls.module.css` | page의 실행·중단 상태/callback을 표시하고 현재 실행 Job의 일시중지·재개 제어를 중단 버튼 왼쪽에 배치하며 mobile 로그·실행 control을 한 줄로 조립 |
 | `components/pages/simulation/simulation2/ChatPanel.module.css` | mobile 중복 header 제거와 compact message/composer 치수 |
 | `components/simulation/viewer/VtkViewerToolbar.module.css` | mobile viewer 주변 여백과 icon action 크기 |
 | `components/simulation/workbench/useFloatingChatResize.ts` | 플로팅 채팅창의 선호 크기, viewport/trigger 기반 배치, pointer capture와 keyboard resize를 담당하는 UI hook |

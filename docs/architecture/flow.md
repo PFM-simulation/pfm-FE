@@ -460,6 +460,8 @@ Learn More와 접근 가능한 연구 목록에 같은 결과를 전달한다. P
 - Retry/recovery: 사용자가 server 상태를 새로고침; terminal Job에 취소를 반복하지 않는다.
 - Side effects: Lab stop 요청.
 
+체크포인트 일시중지·재개는 Job 취소와 별개다. Desktop·Mobile의 Results 공용 footer에서 현재 실행 Job의 제어 버튼을 빨간 중단 버튼 바로 왼쪽에 표시한다. 우측 inspector의 진행 영역과 Job 목록에는 제어 버튼을 두지 않는다. 버튼을 누르면 기존 체크포인트 조회와 확인 대화상자를 거쳐 일시중지 또는 재개를 요청한다.
+
 ## 10. Result 탐색과 VTK 렌더링
 
 - Actor: simulation 사용자/admin

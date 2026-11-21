@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "task_id": "pause-control-footer-20261121",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "863af74ea65e4b10ed2540299362da5a25575649",
+  "allowed_paths": [
+    "components/pages/simulation/Simulation2Page.tsx",
+    "components/simulation/results/JobResultListCard.tsx",
+    "components/simulation/results/JobCheckpointControls.tsx",
+    "components/simulation/workbench/WorkbenchRunControls.tsx",
+    "docs/api/specification.md",
+    "docs/architecture/component.md",
+    "docs/architecture/directory.md",
+    "docs/architecture/flow.md",
+    "docs/operations/checkpoint-pause-20261121.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Only the presentation location changes; the existing checkpoint status, step, and API response remain authoritative.",
+      "evidence": [
+        "components/pages/simulation/Simulation2Page.tsx",
+        "docs/api/specification.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "The requested dev branch and explicit mobile scope are applied, while the selected Job keeps the existing action lock.",
+      "evidence": [
+        "components/pages/simulation/Simulation2Page.tsx",
+        "docs/architecture/component.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "The existing confirmation dialog, checkpoint details, error display, and resume action remain available from the footer.",
+      "evidence": [
+        "components/simulation/results/JobCheckpointControls.tsx",
+        "docs/architecture/flow.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "The shared control and its existing async hook are reused without creating another request flow or requiring extra user setup.",
+      "evidence": [
+        "components/simulation/results/useJobCheckpointControl.ts",
+        "components/simulation/workbench/WorkbenchRunControls.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "The user's mobile approval is carried into the shared footer layout; no repeat approval is requested for the same placement.",
+      "evidence": [
+        "docs/architecture/component.md",
+        "components/simulation/workbench/WorkbenchRunControls.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "The visible pause and resume labels and dialog copy are preserved, and the placement is documented in clear terms.",
+      "evidence": [
+        "components/simulation/results/JobCheckpointControls.tsx",
+        "docs/operations/checkpoint-pause-20261121.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "The change is limited to the requested Results footer placement and removal of duplicate inspector controls.",
+      "evidence": [
+        "components/simulation/results/JobResultListCard.tsx",
+        "components/simulation/workbench/WorkbenchRunControls.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "The page selects the Job, the footer arranges controls, and the existing hook and API adapter retain checkpoint behavior.",
+      "evidence": [
+        "components/pages/simulation/Simulation2Page.tsx",
+        "components/simulation/workbench/WorkbenchRunControls.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/Simulation2Page.tsx": "9fb70c2e7f49f33f201fd188aaf037c4bb687dcaf93de554808c0e5f4c8f8578",
+    "components/simulation/results/JobCheckpointControls.tsx": "a54ed7c7caeaf300205b860b0a6b8630f317223e20137c98343b09591609cf28",
+    "components/simulation/results/JobResultListCard.tsx": "748a9b9b4275d7e36351e79b82c7439dcd67714f7ca3632bb46e9152d87d9218",
+    "components/simulation/workbench/WorkbenchRunControls.tsx": "f7d68d5233b4159341ae2b4a7482188ab384577780b1044e7b0762c2033349fa",
+    "docs/api/specification.md": "29a207518d4dcfcfa3cad79bc96b28ae842f2a62dc5f36ad10ec65ea856e16bb",
+    "docs/architecture/component.md": "ace22c43449dab110067f2f633978430e4efa8f86f9a4226ed07a8b0027df2d7",
+    "docs/architecture/directory.md": "6c9bffe7013668630f3098741a40e6db957832903bc2378894b5434a8ac51d2b",
+    "docs/architecture/flow.md": "544523c3bcd517d9ef7cbc237e5dd6453c54ae409cf29642b914d8bc84650436",
+    "docs/operations/checkpoint-pause-20261121.md": "54691b15f7f196ade381904c8389824348cbe207c8f3ef861ad76236d073f307",
+    "ver.txt": "fe8b23410c0d9003e70c141ca726f3c669bbc0bf7e3acb7ba35f23cf7260332b"
+  },
+  "reviewed_at": "2026-11-21T15:01:55+00:00"
+}
