@@ -221,7 +221,7 @@ export function VtkTimestepTimeline({
   return (
     <div
       className={cn(
-        'grid min-w-0 flex-1 grid-cols-[56px_minmax(60px,1fr)_80px] items-center gap-x-1 gap-y-0.5',
+        'grid min-w-[min(100%,240px)] flex-[1_1_300px] grid-cols-[56px_minmax(0,1fr)_80px] items-center gap-x-2 gap-y-0.5',
         className,
       )}
     >

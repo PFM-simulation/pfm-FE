@@ -19,12 +19,16 @@ export function resultScaleBar(view: ScaleProjection, coordinateUnit: string | n
 }
 
 /** Paint the same numerical bar into downloaded PNGs, scaled from the visible viewport. */
-export function paintResultScaleBar(context: CanvasRenderingContext2D, bar: ResultScaleBar, ratio = 1): void {
+export function paintResultScaleBar(context: CanvasRenderingContext2D, bar: ResultScaleBar, ratio = 1, placement?: { left: number; top: number; width: number; height: number }): void {
   if (!Number.isFinite(ratio) || ratio <= 0) return;
-  const x = 16 * ratio, y = context.canvas.height - 24 * ratio, width = bar.pixels * ratio;
+  const x = placement ? (placement.left + 12) * ratio : 16 * ratio;
+  const y = placement ? (placement.top + placement.height - 14) * ratio : context.canvas.height - 24 * ratio;
+  const width = bar.pixels * ratio;
   context.save(); context.font = `${12 * ratio}px sans-serif`;
   const box = Math.max(width, context.measureText(bar.label).width) + 20 * ratio;
-  context.fillStyle = 'rgba(255,255,255,0.92)'; context.fillRect(x - 10 * ratio, y - 29 * ratio, box, 43 * ratio);
+  context.fillStyle = 'rgba(255,255,255,0.92)';
+  if (placement) context.fillRect(placement.left * ratio, placement.top * ratio, placement.width * ratio, placement.height * ratio);
+  else context.fillRect(x - 10 * ratio, y - 29 * ratio, box, 43 * ratio);
   context.fillStyle = '#132238'; context.textAlign = 'left'; context.fillText(bar.label, x, y - 12 * ratio);
   context.strokeStyle = '#132238'; context.lineWidth = 2 * ratio; context.beginPath();
   context.moveTo(x, y - 5 * ratio); context.lineTo(x, y + 5 * ratio); context.moveTo(x, y); context.lineTo(x + width, y); context.moveTo(x + width, y - 5 * ratio); context.lineTo(x + width, y + 5 * ratio); context.stroke(); context.restore();

@@ -130,7 +130,7 @@ export function LineProfileShortcut({ controller, isMobile = false }: { controll
   const { t } = useOptionalLanguage();
   const profile = controller.instances.find(instance => instance.type === 'profile');
   const Icon = analysisToolRegistry.profile.icon;
-  const isActive = !!profile?.enabled && profile.visible && controller.focusedId === profile.id;
+  const isActive = !!profile?.enabled && profile.visible;
 
   return <button
     type="button"
@@ -141,6 +141,11 @@ export function LineProfileShortcut({ controller, isMobile = false }: { controll
     aria-pressed={isActive}
     title={`${t('simulation2.vtk.profileShortcut')} — ${t(isMobile ? 'simulation2.vtk.profileTouchInstruction' : 'simulation2.vtk.profileShortcutInstruction')}`}
     onClick={event => {
+      if (isActive && profile) {
+        controller.update(profile.id, { enabled: false });
+        if (controller.focusedId === profile.id) controller.focus(null);
+        return;
+      }
       controller.add('profile');
       // 숨겨 둔 프로파일도 이 진입점에서는 바로 사용할 수 있도록 표시한다.
       if (profile && !profile.visible) controller.update(profile.id, { visible: true });
