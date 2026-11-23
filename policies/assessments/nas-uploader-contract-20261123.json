@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "task_id": "nas-uploader-contract-20261123",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "f71be3c2300d6db239a5e7fc1402761dccaae72b",
+  "allowed_paths": [
+    "lib/api/labMeetings.ts",
+    "docs/api/specification.md",
+    "docs/api/endpoints.md",
+    "docs/development/nas-uploader-contract-20261123.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "NAS 직접 업로드에 실제 사이트 계정이 없다는 API 6.0.0 계약을 string|null로 정확히 표현하며 임의 UUID를 만들지 않는다.",
+      "evidence": [
+        "lib/api/labMeetings.ts",
+        "docs/development/nas-uploader-contract-20261123.md",
+        "docs/api/specification.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "NAS 직접 PDF가 사이트에서 보이도록 하는 연동의 DTO 타입만 수정한다. 인증·라우팅·화면·모바일 디자인을 변경하지 않고 dev 대상 PR로 제출한다.",
+      "evidence": [
+        "lib/api/labMeetings.ts",
+        "docs/development/nas-uploader-contract-20261123.md",
+        "docs/api/specification.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "현재 LabMeetingPage와 Workspace는 업로더를 참조하지 않고 fileId·fileName으로 미리보기와 다운로드를 제공한다. 전체 타입 검사와 변경 adapter lint로 기존 흐름을 확인했다.",
+      "evidence": [
+        "lib/api/labMeetings.ts",
+        "docs/development/nas-uploader-contract-20261123.md",
+        "docs/api/specification.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "기존 API adapter와 PC·모바일 공통 타입을 재사용하며 별도 화면이나 업로더 가짜 계정을 추가하지 않는다.",
+      "evidence": [
+        "lib/api/labMeetings.ts",
+        "docs/development/nas-uploader-contract-20261123.md",
+        "docs/api/specification.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "사용자의 양방향 업로드 요구와 API의 원본 NAS·SQL 목록 구조를 이어받고 운영 승격과 NAS 사용자 검증을 혼동하지 않는다.",
+      "evidence": [
+        "lib/api/labMeetings.ts",
+        "docs/development/nas-uploader-contract-20261123.md",
+        "docs/api/specification.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "null의 의미를 코드 주석과 API 문서에 명시하고 실제 검증과 API 운영 결과를 구분한다.",
+      "evidence": [
+        "lib/api/labMeetings.ts",
+        "docs/development/nas-uploader-contract-20261123.md",
+        "docs/api/specification.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "연동에 필요한 타입·검증만 변경하고 비밀값·내부 NFS 경로를 제품 흐름에 추가하지 않는다.",
+      "evidence": [
+        "lib/api/labMeetings.ts",
+        "docs/development/nas-uploader-contract-20261123.md",
+        "docs/api/specification.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "전용 lib/api DTO에서 공개 응답을 표현하고 UI·HTTP 인증·서버 상태 책임을 섞지 않는다.",
+      "evidence": [
+        "lib/api/labMeetings.ts",
+        "docs/development/nas-uploader-contract-20261123.md",
+        "docs/api/specification.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "docs/api/endpoints.md": "8672e9ff6256ae792a02497c69166774bca5014708b1f586cda778f36f47ecba",
+    "docs/api/specification.md": "c3b2a186401ba91cc982b10403238271a0ab5eccd6b58ba36c4c73ae2a00253a",
+    "docs/development/nas-uploader-contract-20261123.md": "606c859450c145f27f4ff79d94bec877e357b5d05300a760912962e3abf18e66",
+    "lib/api/labMeetings.ts": "5f6a42cd2dbf60c71d3823118d3b4108c1de6fc1d9bbccd712127e68f76e7e9f",
+    "ver.txt": "c6fb87657a4ee72e2b549cdd39c12854fdbecbdfef033c04f523d4bfcb02aa4c"
+  },
+  "reviewed_at": "2026-11-23T05:01:18+00:00"
+}

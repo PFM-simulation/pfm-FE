@@ -6,13 +6,16 @@ export interface LabMeetingFile {
   fileId: string;
   folderId: string;
   meetingDate: string | null;
-  uploaderAccountId: string;
+  /** NAS에서 직접 추가된 파일은 사이트 사용자 계정을 알 수 없다. */
+  uploaderAccountId: string | null;
   fileName: string;
   contentType: string;
   sizeBytes: number;
   createdAt: string;
   downloadPath: string;
   previewPath: string;
+  /** Optional during rollout of the API capability contract. */
+  previewAvailable?: boolean;
 }
 
 export interface LabMeetingFilePage {
@@ -63,13 +66,20 @@ export function listLabMeetingFiles(page = 1, folderId?: string): Promise<LabMee
   return apiRequest<LabMeetingFilePage>(withQuery(filesPath, { folder_id: folderId, page, size: 100 }));
 }
 
-/** Upload a PDF or PPTX to a selected folder through the authenticated API client. */
+/** Older API deployments only supported PDF/PPTX previews. */
+export function canPreviewLabMeetingFile(file: LabMeetingFile): boolean {
+  return file.previewAvailable ?? ['application/pdf',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation'].includes(file.contentType);
+}
+
+export function getLabMeetingFile(fileId: string): Promise<LabMeetingFile> {
+  return apiRequest<LabMeetingFile>(filePath(fileId));
+}
+
+/** Upload an original file without a client extension or size cap. */
 export function uploadLabMeetingFile(folderId: string, file: File): Promise<LabMeetingFile> {
   if (file.size === 0) {
     throw new Error('빈 파일은 업로드할 수 없습니다.');
-  }
-  if (!/\.(pdf|pptx)$/i.test(file.name)) {
-    throw new Error('PDF 또는 PPTX 파일만 업로드할 수 있습니다.');
   }
 
   const body = new FormData();
@@ -83,7 +93,7 @@ export function downloadLabMeetingFile(file: LabMeetingFile): Promise<BinaryDown
   return downloadBinary(`${filePath(file.fileId)}/content`, file.fileName);
 }
 
-/** Both PDF and PPTX originals have a server-produced PDF preview. */
+/** Preview-capable documents are returned as PDF by the server. */
 export function previewLabMeetingFile(file: Pick<LabMeetingFile, 'fileId' | 'fileName'>): Promise<BinaryDownload> {
   return downloadBinary(`${filePath(file.fileId)}/preview`, `${file.fileName.replace(/\.[^.]+$/, '')}.pdf`);
 }

@@ -2,22 +2,30 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@t
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LabMeetingPreviewPage } from '@/components/pages/lab-meeting/LabMeetingPreviewPage';
 import { useLabMeetingPreview } from '@/components/pages/lab-meeting/useLabMeetingPreview';
+import { ApiError } from '@/lib/apiClient';
 
-const state = vi.hoisted(() => ({ userId: 'user-1', preview: vi.fn() }));
-vi.mock('@/lib/api/labMeetings', () => ({ previewLabMeetingFile: state.preview }));
+const state = vi.hoisted(() => ({ userId: 'user-1', preview: vi.fn(), metadata: vi.fn(), download: vi.fn() }));
+vi.mock('@/lib/api/labMeetings', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/api/labMeetings')>(),
+  previewLabMeetingFile: state.preview, getLabMeetingFile: state.metadata, downloadLabMeetingFile: state.download,
+}));
 vi.mock('@/components/providers/AuthSessionProvider', () => ({ useAuthSession: () => ({ user: { userId: state.userId } }) }));
 vi.mock('@/components/providers/LanguageProvider', () => ({ useLanguage: () => ({ t: (key: string) => key }) }));
 vi.mock('@/components/pages/lab-meeting/LabMeetingSlidePreview', () => ({
-  LabMeetingSlidePreview: ({ pdfUrl }: { pdfUrl: string }) => <div data-testid="slide" data-url={pdfUrl} />,
+  LabMeetingSlidePreview: ({ pdfUrl, onError }: { pdfUrl: string; onError?: () => void }) =>
+    <div data-testid="slide" data-url={pdfUrl}><button onClick={onError}>Fail rendering</button></div>,
 }));
 
 const pdf = { blob: new Blob(['%PDF'], { type: 'application/pdf' }), filename: 'meeting.pdf', contentType: 'application/pdf' };
 const createObjectURL = vi.fn(() => 'blob:preview');
 const revokeObjectURL = vi.fn();
+const metadata = { fileId: 'file-1', fileName: 'meeting.hwpx', contentType: 'application/vnd.hancom.hwpx', previewAvailable: true };
 
 beforeEach(() => {
   state.userId = 'user-1';
   state.preview.mockReset().mockResolvedValue(pdf);
+  state.metadata.mockReset().mockResolvedValue(metadata);
+  state.download.mockReset().mockResolvedValue({ ...pdf, filename: 'meeting.hwpx' });
   createObjectURL.mockClear();
   revokeObjectURL.mockClear();
   vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL }));
@@ -28,8 +36,8 @@ describe('Independent Lab Meeting preview window', () => {
   it('loads by file identity and releases its private PDF when the page closes', async () => {
     const { result, unmount } = renderHook(() => useLabMeetingPreview('file-1'));
     await waitFor(() => expect(result.current.url).toBe('blob:preview'));
-    expect(state.preview).toHaveBeenCalledWith({ fileId: 'file-1', fileName: 'slides.pdf' });
-    expect(result.current.filename).toBe('meeting.pdf');
+    expect(state.preview).toHaveBeenCalledWith(metadata);
+    expect(result.current.filename).toBe('meeting.hwpx');
     unmount();
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:preview');
   });
@@ -38,6 +46,7 @@ describe('Independent Lab Meeting preview window', () => {
     let resolve!: (value: typeof pdf) => void;
     state.preview.mockReturnValue(new Promise<typeof pdf>(done => { resolve = done; }));
     const { unmount } = renderHook(() => useLabMeetingPreview('file-1'));
+    await waitFor(() => expect(state.preview).toHaveBeenCalledOnce());
     unmount();
     await act(async () => resolve(pdf));
     expect(createObjectURL).not.toHaveBeenCalled();
@@ -54,11 +63,30 @@ describe('Independent Lab Meeting preview window', () => {
   });
 
   it('shows denied or deleted file errors without producing a blob', async () => {
-    state.preview.mockRejectedValue(new Error('File not found'));
+    state.preview.mockRejectedValue(new ApiError(404, { error: { code: 'NOT_FOUND', message: 'File not found' } }));
     render(<LabMeetingPreviewPage fileId="missing-file" />);
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('File not found'));
     expect(createObjectURL).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'labMeeting.download' })).toBeNull();
+  });
+
+  it('downloads the original when metadata marks the file as unavailable', async () => {
+    state.metadata.mockResolvedValue({ ...metadata, previewAvailable: false });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    render(<LabMeetingPreviewPage fileId="file-1" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'labMeeting.download' }));
+    await waitFor(() => expect(click).toHaveBeenCalledOnce());
+    expect(state.preview).not.toHaveBeenCalled();
+    expect(state.download).toHaveBeenCalledWith(expect.objectContaining({ fileName: 'meeting.hwpx' }));
+  });
+
+  it('offers a download when an advertised preview becomes unavailable', async () => {
+    state.preview.mockRejectedValue(new ApiError(503, { error: { code: 'PREVIEW_UNAVAILABLE', message: 'Unavailable' } }));
+    render(<LabMeetingPreviewPage fileId="file-1" />);
+    await screen.findByText('labMeeting.previewUnavailable');
+    expect(screen.getByRole('button', { name: 'labMeeting.download' })).toBeTruthy();
+    expect(createObjectURL).not.toHaveBeenCalled();
   });
 
   it('rejects non-PDF responses instead of rendering them', async () => {
@@ -66,6 +94,26 @@ describe('Independent Lab Meeting preview window', () => {
     const { result } = renderHook(() => useLabMeetingPreview('file-1'));
     await waitFor(() => expect(result.current.error).toBeTruthy());
     expect(result.current.url).toBeNull();
+    expect(createObjectURL).not.toHaveBeenCalled();
+  });
+
+  it('falls back to original download after PDF rendering fails', async () => {
+    render(<LabMeetingPreviewPage fileId="file-1" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Fail rendering' }));
+    expect(screen.queryByTestId('slide')).toBeNull();
+    expect(screen.getByRole('button', { name: 'labMeeting.download' })).toBeTruthy();
+  });
+
+  it('discards an original download response after account change', async () => {
+    state.metadata.mockResolvedValue({ ...metadata, previewAvailable: false });
+    let resolve!: (value: typeof pdf) => void;
+    state.download.mockReturnValue(new Promise<typeof pdf>(done => { resolve = done; }));
+    const { result, rerender } = renderHook(() => useLabMeetingPreview('file-1'));
+    await waitFor(() => expect(result.current.unavailable).toBe(true));
+    act(() => { void result.current.downloadOriginal(); });
+    state.userId = 'user-2';
+    rerender();
+    await act(async () => resolve(pdf));
     expect(createObjectURL).not.toHaveBeenCalled();
   });
 

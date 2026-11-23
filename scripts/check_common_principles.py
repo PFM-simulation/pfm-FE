@@ -200,6 +200,56 @@ def seal_assessment(root: Path, path: Path) -> dict[str, Any]:
     return assessment
 
 
+def historical_imports(root: Path, candidates: list[str]) -> tuple[set[str], list[str]]:
+    """Import exact ancestor review bytes without treating them as current source coverage."""
+    commits: set[str] = set()
+    errors: list[str] = []
+    for path in candidates:
+        try:
+            assessment = read_json(root / path)
+            declared = assessment.get("historical_import_commits", [])
+            if not declared:
+                continue
+            if check_assessment(root, assessment, require_sealed=True):
+                errors.append(f"{path}: historical imports require a completed, sealed current assessment")
+                continue
+            if not isinstance(declared, list) or len(declared) > 16:
+                errors.append(f"{path}: expected at most 16 historical commit identifiers")
+                continue
+            for commit in declared:
+                if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}", commit):
+                    errors.append(f"{path}: historical import requires a full commit identifier")
+                    continue
+                try:
+                    git(root, "merge-base", "--is-ancestor", commit, "HEAD")
+                except ValueError:
+                    errors.append(f"{path}: historical import commit is not an ancestor of HEAD")
+                    continue
+                commits.add(commit)
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue  # The normal assessment validation reports malformed candidates.
+    return commits, errors
+
+
+def unchanged_historical_review(root: Path, path: str, commits: set[str]) -> bool:
+    """Only byte-identical review/task artifacts are historical; source files never are."""
+    if not (path.endswith(".json") and (
+        path.startswith(ASSESSMENTS + "/") or path.startswith(".ai-harness/tasks/")
+    )):
+        return False
+    file = local_path(root, path)
+    if not file.is_file():
+        return False
+    current_blob = git(root, "hash-object", "--", path)
+    for commit in commits:
+        try:
+            if git(root, "rev-parse", "--verify", f"{commit}:{path}") == current_blob:
+                return True
+        except ValueError:
+            continue
+    return False
+
+
 def check_changes(root: Path, base: str, head: str | None = None) -> list[str]:
     errors = check_policy(root)
     if errors:
@@ -219,9 +269,13 @@ def check_changes(root: Path, base: str, head: str | None = None) -> list[str]:
     candidates = [path for path in paths if path.startswith(ASSESSMENTS + "/") and path.endswith(".json") and (root / path).is_file()]
     if not candidates and paths:
         return ["current change has no principle assessment; historical completed tasks do not cover new work"]
+    imports, import_errors = historical_imports(root, candidates)
+    errors.extend(import_errors)
     covered: set[str] = set()
     for path in candidates:
         try:
+            if unchanged_historical_review(root, path, imports):
+                continue  # Historical evidence grants no current source coverage.
             assessment = read_json(root / path)
             failures = check_assessment(root, assessment, require_sealed=True)
             errors.extend(f"{path}: {failure}" for failure in failures)
@@ -241,6 +295,8 @@ def check_changes(root: Path, base: str, head: str | None = None) -> list[str]:
         if not review_artifact(path) and path not in covered:
             errors.append(f"change has no current principle review: {path}")
         if path.startswith(".ai-harness/tasks/") and path.endswith(".json") and (root / path).is_file():
+            if unchanged_historical_review(root, path, imports):
+                continue
             try:
                 task = read_json(root / path)
                 if task.get("principle_assessment") not in candidates:
