@@ -4,7 +4,7 @@ The result evidence panel adds descriptive numerical observations from the API's
 
 ## User flow
 
-- In the loaded result viewer, open **결과 보관**. Review the selected actual output labels, then download the ZIP. Selection keeps first, last and displayed outputs plus intermediate label-index coverage. It does not detect phase-transition milestones or equal physical-time intervals.
+- As of 2026-11-24, the **결과 보관** toolbar entry is removed from the PC/mobile result viewer. The retained archive dialog/API implements selected-output ZIP download, keeping first, last and displayed outputs plus intermediate label-index coverage. This retained module has no current toolbar entry; it does not detect phase-transition milestones or equal physical-time intervals. Existing archives and the restore flow below are unchanged.
 - In **VTK 업로드 → 보관 결과 복원**, choose the signed ZIP and restore into a new owned session. Retry reuses the import ID and target session. Closing/account changes cancel pending client work. Restore never submits a solver job.
 - Ask the chat to analyze the displayed original, then open **분석 근거 보기**. The quality section shows sample coverage, numerical diagnostic occupancy, and only supported interface-width observations. The recorded numerical source remains separate from the LLM prose.
 - A physical scale bar is shown only for declared supported coordinate units and parallel camera projection. Unknown units and perspective views have no inferred physical scale. The scale updates with zoom and pane resize. PNG export paints the scale from a fresh camera/viewport snapshot and rejects camera/frame/account/viewport changes during capture.

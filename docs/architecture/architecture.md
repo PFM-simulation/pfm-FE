@@ -357,7 +357,7 @@ PC·모바일 공통 `useDirectVisualizationPreparation`이 확인된 field를 �
 
 계정 작업 상태는 서버 API에 저장한다. UI → feature hook → workbenchState adapter → apiClient → API. auth epoch 변경 시 비동기 응답을 폐기하며 browser localStorage에 과학 보고서를 저장하지 않는다. 자세한 범위는 docs/workspace-restoration.md.
 
-카메라·줌과 이름 있는 최대20개 결과 보기 저장은 [저장한 보기 계약](viewer-snapshots.md)을 따른다. 기존 마지막 작업 저장은 유지하고, 원본 hash·선택·소유권을 검증한 뒤 동일 source의 카메라를 복원한다. `state/useViewerSnapshots.ts`가 CAS·인증 세대·실패 보존을, `ViewerSnapshotsDialog.tsx`가 PC·모바일 UI를 소유한다.
+카메라·줌과 이름 있는 최대20개 결과 보기 저장은 [저장한 보기 계약](viewer-snapshots.md)을 따른다. 기존 마지막 작업 저장은 유지하고, 원본 hash·선택·소유권을 검증한 뒤 동일 source의 카메라를 복원한다. `state/useViewerSnapshots.ts`가 CAS·인증 세대·실패 보존을, 보존된 `ViewerSnapshotsDialog.tsx`가 반응형 UI를 소유한다. 2026-11-24부터 결과 뷰어의 저장한 보기 진입점은 제거했다. [현재 도구 모음과 임시 UI 표시 정책](viewer-toolbar-controls.md)을 따른다.
 
 
 ## 실행 준비와 실제 제출의 분리 (2026-10-26)
