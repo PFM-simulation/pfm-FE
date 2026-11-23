@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "task_id": "vtk-playback-speed-20261124",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "53bfdc91ec6f666beffeb5b5031d50142ebe87ec",
+  "allowed_paths": [
+    "components/simulation/viewer/VtkPlaybackDialog.tsx",
+    "components/simulation/viewer/vtkPlayback.ts",
+    "components/providers/LanguageProvider.tsx",
+    "tests/VtkPlayback.test.tsx",
+    "docs/architecture/*",
+    "docs/development/vtk-playback-speed-20261124.md",
+    "ver.txt",
+    "components/simulation/viewer/useVtkSliderScrub.ts",
+    "tests/VtkSliderScrub.test.tsx",
+    "tests/browser/vtk-scrubbing.cjs"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "1배속은 기존 기본 2 timestep/s를 유지한다. 배속은 표시 간격만 바꾸며 데이터·물리 시간·frame 선택은 보존한다.",
+      "evidence": [
+        "docs/development/vtk-playback-speed-20261124.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자의 후속 설명에 따라 드래그 도중 화면이 따라오도록 수정하고, 기존 커스텀 속도 입력을 배속으로 표현하며 최대 3배로 제한한다. 마우스·터치 모두 적용한다.",
+      "evidence": [
+        "docs/development/vtk-playback-speed-20261124.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "입력 범위와 잘못된 입력의 복원을 표시하며 실제 처리 속도와 목표 배속을 구분한다.",
+      "evidence": [
+        "docs/development/vtk-playback-speed-20261124.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "기존 기본 속도와 재생 timer를 재사용하고 유효하지 않은 입력은 마지막 유효값으로 되돌린다.",
+      "evidence": [
+        "docs/development/vtk-playback-speed-20261124.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "앞서 승인한 마우스·모바일 적용 범위와 dev 검증 후 main 반영 흐름을 재사용한다.",
+      "evidence": [
+        "docs/development/vtk-playback-speed-20261124.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "배속 단위와 범위를 한국어·영어로 짧게 표시한다.",
+      "evidence": [
+        "docs/development/vtk-playback-speed-20261124.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "사용자에게 Worker 등 구현 용어 없이 배속과 처리 지연만 안내한다.",
+      "evidence": [
+        "docs/development/vtk-playback-speed-20261124.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "배속 검증과 간격 환산은 순수 helper, draft와 interaction은 기존 player가 소유한다. API 변경 없음.",
+      "evidence": [
+        "docs/development/vtk-playback-speed-20261124.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/providers/LanguageProvider.tsx": "df5695a99a921fb6870d1577dc445f290e27d1fdb410cd2b79701b6a122f4bfc",
+    "components/simulation/viewer/VtkPlaybackDialog.tsx": "48c21c2e55cbeae20005fb11f2d4c32afebff26af1ca957400bdc7ac834f46cf",
+    "components/simulation/viewer/useVtkSliderScrub.ts": "7900c77ba96a416b3a87c0d56d546d077d6789f2cff483cf8bee270704bb8883",
+    "components/simulation/viewer/vtkPlayback.ts": "4ec177d4c28b08803b682c0ae51695dc13616b8bde07bb5fbd304c9df4009e1a",
+    "docs/architecture/component.md": "30fc66a1c78b2df2c27158d67d5c392c573e7d27b560aad436994c27810e62c5",
+    "docs/architecture/flow.md": "286d32a29067916254ee77b3c7a808e8f89eb140e14c87cc6a95f7de781a3db7",
+    "docs/architecture/responsive-ui.md": "7b24ec6ee92797adde88804e5b04f0ba6da4c496079e642d1a8cc8a6c89e98d5",
+    "docs/architecture/state.md": "90592e5d72adac52a0a6edede970856793b67ee1a4138586acd5a7839ee3f602",
+    "docs/development/vtk-playback-speed-20261124.md": "36848cdbc1846583dfbb60445283add1cb7f483f47818953aefb2d5e67d9b21c",
+    "tests/VtkPlayback.test.tsx": "db3b473be8c2d1bddcfc6c4459e8dc2bfd524f7fac2045d1b80cd09d4380d235",
+    "tests/VtkSliderScrub.test.tsx": "5c466bdaa8c1c0b42c9077eae15b3bd61bdeae4083fead4fbeee57a89d27f951",
+    "tests/browser/vtk-scrubbing.cjs": "351c069dabec9ce5af2e4119dbbba9cd480197608ad64fde5ceaf2008fd86799",
+    "ver.txt": "5dd0ca386ae83caaa4d32488cec1f155c8a4caae321e1689b6ffba3c45bd9b61"
+  },
+  "reviewed_at": "2026-11-23T18:09:05+00:00"
+}

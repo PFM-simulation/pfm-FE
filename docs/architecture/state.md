@@ -456,11 +456,11 @@ Job monitor는 Job detail의 `resultId`를 viewer identity에 직접 쓰지 않�
 
 실행 Job input preview는 실제 Lab `AA_PFM_input.TXT` 원문을 실행 selector의 선택 Job에 연결하며 Result 유무와 독립적이다. 준비 상태·동시 요청·취소는 위 상태 분류의 coordinator를 따르고, 응답 `jobId`가 요청 대상과 일치할 때만 view model을 게시한다. 원문은 활성 소비자의 공유 메모리에만 유지하고 Zustand, browser storage 또는 recent file에 저장하지 않는다.
 
-### Desktop timestep playback
+### Timestep playback
 
-- 재생 설정과 player는 Desktop에서만 mount하며 Mobile workbench media contract로 전환되면 열린 modal과 재생 state를 폐기한다.
+- 재생 설정과 player는 Desktop·Mobile에서 제공하며 player를 닫으면 재생 state를 폐기한다.
 - 설정은 현재 선택 pane의 실제 timestep label catalog에서 시작·종료를 선택하고 `pivot >= 1`을 적용한다. Pivot은 catalog stride이며 `1`은 모든 label, `2`는 매 두 번째 label을 뜻한다. 선택한 종료 label은 항상 마지막 frame에 포함한다.
-- Player의 frame index, 배속, 반복, pause, 렌더 완료와 실패 상태는 modal-local이고 browser storage, page workflow 또는 backend resource에 기록하지 않는다.
+- Player의 frame index, 배속, 반복, pause, 렌더 완료와 실패 상태는 modal-local이고 browser storage, page workflow 또는 backend resource에 기록하지 않는다. 배속은 기본 1배(초당 2개), 범위 0.1~3배다. 입력 draft와 적용 배속을 분리하여 범위 밖·빈 입력은 적용하지 않고 blur에서 마지막 유효값으로 복원한다.
 - `useVtkPlaybackBuffer`는 선택 frame을 shared request cache에 최대 8개씩 선행 로딩한다. 현재 frame의 일반 viewer 요청은 같은 in-flight/cache entry를 current priority로 승격한다.
 - 자동 진행은 현재 timestep의 vtk.js canvas 렌더 완료 callback과 다음 frame의 preload 완료를 모두 확인한 뒤 배속별 timer를 시작한다. 다음 frame이 준비되지 않았으면 마지막 정상 frame을 유지하고 `buffering`으로 기다리며 frame을 건너뛰지 않는다.
 - 개별 prefetch 실패는 이후 frame 준비를 계속하며, 실제 frame load가 실패하면 재생을 멈추고 해당 frame의 명시적 재시도를 제공한다.
