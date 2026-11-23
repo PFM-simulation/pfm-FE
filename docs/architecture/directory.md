@@ -542,3 +542,5 @@ See [literature comparison](literature-comparison.md) for original-preserving im
 - `components/pages/simulation/feedback/useFeedbackMentionSearch.ts`: debounced cancellable user lookup.
 
 `components/pages/lab-meeting/LabMeetingSharedBoardCard.tsx`는 PC·모바일 공유 게시판 진입 카드다. `useLabMeetingWorkspace`가 API isSharedBoard로 해당 폴더를 선택하고 기존 파일 상태와 전송을 관리한다.
+
+- `components/pages/lab-meeting/LabMeetingFileList.module.css`: 실제 파일 목록의 컨테이너 폭으로 행과 작업 버튼의 배치를 조절한다.
