@@ -1,0 +1,161 @@
+{
+  "schema_version": 1,
+  "task_id": "nas-main-promotion-review-20261123",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "c9a64039b8b5a375a0fe81b82efd81c9a8981d4f",
+  "allowed_paths": [
+    "components/pages/lab-meeting/LabMeetingPage.tsx",
+    "components/pages/lab-meeting/LabMeetingPreviewPage.tsx",
+    "components/pages/lab-meeting/LabMeetingSlidePreview.tsx",
+    "components/pages/lab-meeting/useLabMeetingPreview.ts",
+    "components/providers/LanguageProvider.tsx",
+    "docs/api/endpoints.md",
+    "docs/api/specification.md",
+    "docs/architecture/architecture.md",
+    "docs/architecture/directory.md",
+    "docs/architecture/flow.md",
+    "docs/architecture/lab-meeting-preview-window.md",
+    "docs/architecture/responsive-ui.md",
+    "docs/development/lab-meeting-any-file-preview-20261123.md",
+    "docs/development/nas-main-promotion-review-20261123.md",
+    "docs/development/nas-uploader-contract-20261123.md",
+    "lib/api/labMeetings.ts",
+    "next.config.ts",
+    "policies/assessments/lab-meeting-any-file-preview-20261123.json",
+    "policies/assessments/nas-main-promotion-review-20261123.json",
+    "policies/assessments/nas-uploader-contract-20261123.json",
+    "scripts/check_common_principles.py",
+    "tests/LabMeetingDateFree.test.tsx",
+    "tests/LabMeetingExternalDrop.test.tsx",
+    "tests/LabMeetingPreviewWindow.browser.mjs",
+    "tests/LabMeetingPreviewWindow.test.tsx",
+    "tests/LabMeetingUploadRewrite.test.tsx",
+    "tests/test_common_principles_history_import.py",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "기존 dev 기능 검증과 현재 정책 도구 변경·운영 승격 실행 여부를 구분한다. 과거 기록을 수정하지 않고 정확한 Git blob의 출처만 보존한다.",
+      "evidence": [
+        "docs/development/nas-main-promotion-review-20261123.md",
+        "docs/development/lab-meeting-any-file-preview-20261123.md",
+        "docs/development/nas-uploader-contract-20261123.md",
+        "tests/test_common_principles_history_import.py"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자의 NAS main 병합 요청을 따른다. 화면·모바일·API 설정은 바꾸지 않고 필수 승격 검사를 통과하기 위한 기존 API 검토 도구를 재사용한다.",
+      "evidence": [
+        "docs/development/nas-main-promotion-review-20261123.md",
+        "docs/development/lab-meeting-any-file-preview-20261123.md",
+        "docs/development/nas-uploader-contract-20261123.md",
+        "tests/test_common_principles_history_import.py"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "NAS 원본 저장과 nullable 업로더 계약 및 미리보기 동작의 실제 dev 근거를 유지한다. 운영 배포 여부는 실제 Vercel 상태와 페이지 조회로 별도 확인한다.",
+      "evidence": [
+        "docs/development/nas-main-promotion-review-20261123.md",
+        "docs/development/lab-meeting-any-file-preview-20261123.md",
+        "docs/development/nas-uploader-contract-20261123.md",
+        "tests/test_common_principles_history_import.py"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "검증된 API checker의 이력 보존 처리와 회귀를 재사용한다. 사용자에게 이미 승인한 NAS 저장 방식이나 main 병합 여부를 다시 묻지 않는다.",
+      "evidence": [
+        "docs/development/nas-main-promotion-review-20261123.md",
+        "docs/development/lab-meeting-any-file-preview-20261123.md",
+        "docs/development/nas-uploader-contract-20261123.md",
+        "tests/test_common_principles_history_import.py"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "기존 원본·미리보기 NAS 및 SQL 메타데이터 선택과 dev 기능 확인·main 병합 요청을 유지한다. 완료 검토표를 고치지 않고 새 승격 검토표로 현재 소스를 봉인한다.",
+      "evidence": [
+        "docs/development/nas-main-promotion-review-20261123.md",
+        "docs/development/lab-meeting-any-file-preview-20261123.md",
+        "docs/development/nas-uploader-contract-20261123.md",
+        "tests/test_common_principles_history_import.py"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "과거 이력의 가져오기 조건과 현재 소스의 별도 검토 필요성을 문서화한다. 수정된 checker와 변경 없는 UI·모바일 동작을 구분한다.",
+      "evidence": [
+        "docs/development/nas-main-promotion-review-20261123.md",
+        "docs/development/lab-meeting-any-file-preview-20261123.md",
+        "docs/development/nas-uploader-contract-20261123.md",
+        "tests/test_common_principles_history_import.py"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "파일 바이트·자격·환경 비밀값을 문서나 로그로 노출하지 않는다. 타입 검사·Lab Meeting PC와 모바일 회귀 및 실제 배포의 근거를 구분해 설명한다.",
+      "evidence": [
+        "docs/development/nas-main-promotion-review-20261123.md",
+        "docs/development/lab-meeting-any-file-preview-20261123.md",
+        "docs/development/nas-uploader-contract-20261123.md",
+        "tests/test_common_principles_history_import.py"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "인증된 파일 API adapter와 UI 경계를 유지한다. 정책 검사는 개발 경계에서만 수행하고 runtime 데이터·API의 과학 상태·Proxy 경로를 변경하지 않는다.",
+      "evidence": [
+        "docs/development/nas-main-promotion-review-20261123.md",
+        "docs/development/lab-meeting-any-file-preview-20261123.md",
+        "docs/development/nas-uploader-contract-20261123.md",
+        "tests/test_common_principles_history_import.py"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/lab-meeting/LabMeetingPage.tsx": "f79333e46757607edf4314a7227834ed8c980bf4a6fa2b39c918ec550addc180",
+    "components/pages/lab-meeting/LabMeetingPreviewPage.tsx": "0203dbc9255a6d64e43543b286ad7fa12116da94bc996de3ecb6709b690fd656",
+    "components/pages/lab-meeting/LabMeetingSlidePreview.tsx": "510691dfe15d15228144bff72879f610eca028e7dfad9a89b56c8120ed9ab259",
+    "components/pages/lab-meeting/useLabMeetingPreview.ts": "2c24ac0b58420e5b459f23de992ace908ff1449825ecb3dd8b7115ad9f19a4b3",
+    "components/providers/LanguageProvider.tsx": "4422be04b9dec07e28a3b7e9223062dde4639788af38113d93d650d02a5ce1d7",
+    "docs/api/endpoints.md": "8672e9ff6256ae792a02497c69166774bca5014708b1f586cda778f36f47ecba",
+    "docs/api/specification.md": "c3b2a186401ba91cc982b10403238271a0ab5eccd6b58ba36c4c73ae2a00253a",
+    "docs/architecture/architecture.md": "3f3cb484f667ab728e71508d5eba9b347e38033fdf6fee74f570388efd1afa9d",
+    "docs/architecture/directory.md": "e5843804938ecdc754fc60683ccf2491414ced5d46e20d2328834f0848938523",
+    "docs/architecture/flow.md": "1c05e83f066b337aeafdaa2c9fbf2b1d407938dfa4d7217a667a3755efd45566",
+    "docs/architecture/lab-meeting-preview-window.md": "df431245993a5616c702253b2f5c736bbf23c64ae27a743f04fd9ceddaabc8e2",
+    "docs/architecture/responsive-ui.md": "c1871ebac83d2db7bb02c4aef30346fc0aea91f7050523dfca897eb979f8538c",
+    "docs/development/lab-meeting-any-file-preview-20261123.md": "133b8e32989537a23e4896d4aeeeee62b1754de71acbdc420894b1b4c2464cc3",
+    "docs/development/nas-main-promotion-review-20261123.md": "7d4c5aaa4976fb96b69cdd9710782335a154a560ffd2f3c734f7a2cc6a6cdefc",
+    "docs/development/nas-uploader-contract-20261123.md": "606c859450c145f27f4ff79d94bec877e357b5d05300a760912962e3abf18e66",
+    "lib/api/labMeetings.ts": "5f6a42cd2dbf60c71d3823118d3b4108c1de6fc1d9bbccd712127e68f76e7e9f",
+    "next.config.ts": "d329a4539dc3f084700ec9c1b15260365ada863879c06c5e20f360580a278e93",
+    "scripts/check_common_principles.py": "d8e0fea1adfd713345e9c45e9ef111acd5724ccc218d0ab2b6975e76574e0e4a",
+    "tests/LabMeetingDateFree.test.tsx": "5af1fd21a1075fbead7a589555ddc7fcb46b69e7099a325b45dea450562d77c1",
+    "tests/LabMeetingExternalDrop.test.tsx": "904a2cf085d90fc0fd92e53798d1aab60d1c6a8b90ade3a88184a377172e117e",
+    "tests/LabMeetingPreviewWindow.browser.mjs": "1a05c6d2a525444003fea7f14339d552ca351d0fec5f4d4b3edd7669667dda58",
+    "tests/LabMeetingPreviewWindow.test.tsx": "9207443d40f18b25fd7e8ce3cad008485336800d5ee4282c2c0e66651dc5a1fb",
+    "tests/LabMeetingUploadRewrite.test.tsx": "c38753445992a9764f8f9c72d45bfe72636f3f55ff9d973d8ec46cad28016586",
+    "tests/test_common_principles_history_import.py": "6559a9ada989f430dc2385c4805aea7225084f83c8cd44db1f07df32366cab22",
+    "ver.txt": "232cca15f9cab0453d820d20649067576ec18d279ce3b1dc6d2931d1eb638721"
+  },
+  "reviewed_at": "2026-11-23T05:41:42+00:00",
+  "historical_import_commits": [
+    "172115cce874019cbcc071e30cb0de40fa0c65b6"
+  ]
+}
