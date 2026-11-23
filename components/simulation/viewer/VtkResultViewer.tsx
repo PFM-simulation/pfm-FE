@@ -46,6 +46,7 @@ import { CustomFieldSelector } from '@/components/simulation/viewer/CustomFieldS
 import { InterfaceOverlayLegend } from './InterfaceOverlayLegend';
 import { getAuthSessionEpoch } from '@/lib/authSessionEvents';
 import { ResultScaleBar } from './ResultScaleBar';
+import { profileDirectionArrow } from './profileDirectionArrow';
 import { useResultCoordinateUnit } from './useResultCoordinateUnit';
 import { resultScaleBar, paintResultScaleBar, type ScaleProjection } from '@/lib/resultScaleBar';
 import { captureResultRenderedFrame } from './resultRenderedFrame';
@@ -843,6 +844,7 @@ function createProfileLinePolyData(
   end: [number, number, number],
   style: VtkProfileLineStyle,
   runtime: VtkRuntime,
+  arrowLength?: number,
 ): VtkPolyDataInstance | null {
   if (!hasDistinctProfileCoordinates(start, end)) return null;
 
@@ -857,11 +859,15 @@ function createProfileLinePolyData(
     );
   });
 
+  const arrow = profileDirectionArrow(start, end, arrowLength);
+  const arrowOffset = pointValues.length / 3;
+  pointValues.push(...arrow.points);
   const polyData = runtime.vtkPolyData.newInstance();
   const points = runtime.vtkPoints.newInstance();
   points.setData(new Float32Array(pointValues), 3);
   polyData.setPoints(points);
   polyData.getLines().setData(new Uint32Array(lineCellValues));
+  polyData.getPolys().setData(new Uint32Array(arrow.polygons.map((value, index) => index % 4 === 0 ? value : value + arrowOffset)));
 
   return polyData;
 }
@@ -1126,8 +1132,13 @@ function syncProfileLineActor(
   style: VtkProfileLineStyle,
   color: string,
 ): boolean {
+  const camera = scene.genericRenderWindow.getRenderer().getActiveCamera();
+  const height = scene.genericRenderWindow.getApiSpecificRenderWindow?.().getCanvas?.()?.clientHeight ?? 0;
+  const parallelScale = camera.getParallelScale?.() ?? 0;
+  const arrowLength = camera.getParallelProjection?.() && height > 0 && parallelScale > 0
+    ? 28 * parallelScale / height : undefined;
   const nextPolyData = start && end
-    ? createProfileLinePolyData(start, end, style, scene.runtime)
+    ? createProfileLinePolyData(start, end, style, scene.runtime, arrowLength)
     : null;
 
   polyDataReference.current?.delete?.();
@@ -2934,6 +2945,7 @@ export function VtkResultViewer({
   const [timestepInputDraft, setTimestepInputDraft] = useState('');
   const [timestepInputError, setTimestepInputError] = useState<string | null>(null);
   const [captureError, setCaptureError] = useState<string | null>(null);
+  const scaleBarElementRef = useRef<HTMLDivElement | null>(null);
   const [scaleProjection, setScaleProjection] = useState<ScaleProjection | null>(null);
   const [cameraAxes, setCameraAxes] = useState<VtkCameraAxisOverlayVector[]>([]);
   const [renderError, setRenderError] = useState<string | null>(null);
@@ -4837,6 +4849,7 @@ export function VtkResultViewer({
   }, [positionPointerOverlay, resolveViewerPointerCandidate]);
 
   const handleViewerPointerMove = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    if ((event.target as Element).closest?.('[data-vtk-overlay-control]')) return;
     if (
       !isPointerAnalysisToolActive
       || isMobilePresentation !== false
@@ -4877,6 +4890,7 @@ export function VtkResultViewer({
   }, [clearProfilePointerInteraction, resetProbePointerTracking]);
 
   const handleViewerPointerDown = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    if ((event.target as Element).closest?.('[data-vtk-overlay-control]')) return;
     lastViewerPointerTypeRef.current = event.pointerType;
     if (
       isPointerAnalysisToolActive
@@ -4895,6 +4909,7 @@ export function VtkResultViewer({
   ]);
 
   const handleViewerPointerUp = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    if ((event.target as Element).closest?.('[data-vtk-overlay-control]')) return;
     lastViewerPointerTypeRef.current = event.pointerType;
     requestLockedViewPlane();
     if (
@@ -4940,6 +4955,7 @@ export function VtkResultViewer({
   ]);
 
   const handleViewerClick = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
+    if ((event.target as Element).closest?.('[data-vtk-overlay-control]')) return;
     if (event.shiftKey) return;
     const candidate = resolveViewerPointerCandidate(event);
     if (!candidate) return;
@@ -5087,6 +5103,8 @@ export function VtkResultViewer({
     const canvas = containerRef.current?.querySelector('canvas');
     const rect = containerRef.current?.getBoundingClientRect();
     if (!canvas || !rect || !before) return;
+    const scaleRect = scaleBarElementRef.current?.getBoundingClientRect();
+    const scalePlacement = scaleRect ? { left: scaleRect.left - rect.left, top: scaleRect.top - rect.top, width: scaleRect.width, height: scaleRect.height } : undefined;
     const captureScale = resultScaleBar({ width: rect.width, height: rect.height, parallelScale: before.parallelScale, parallelProjection: before.parallelProjection }, coordinateUnit);
     try {
       const capture = scene.genericRenderWindow.getRenderWindow().captureImages?.('image/png', { resetCamera: false })[0];
@@ -5099,7 +5117,7 @@ export function VtkResultViewer({
       const output = document.createElement('canvas'); output.width = image.naturalWidth; output.height = image.naturalHeight;
       const context = output.getContext('2d'); if (!context) return;
       context.drawImage(image, 0, 0);
-      if (captureScale && rect.height > 0) paintResultScaleBar(context, captureScale, output.height / rect.height);
+      if (captureScale && rect.height > 0) paintResultScaleBar(context, captureScale, output.height / rect.height, scalePlacement);
       const link = document.createElement('a'); link.href = output.toDataURL('image/png'); link.download = `${baseExportName}.png`; link.click();
     } catch { setCaptureError(language === 'en' ? 'Pause playback and capture the visible frame again.' : '재생을 멈춘 뒤 현재 화면을 다시 저장해 주세요.'); }
   }, [baseExportName, coordinateUnit, language]);
@@ -5431,7 +5449,7 @@ export function VtkResultViewer({
 
             <div
               data-vtk-timeline-toolbar-row="true"
-              className="flex w-full min-w-0 flex-nowrap items-center gap-1.5 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-1"
+              className="flex w-full min-w-0 flex-wrap items-center gap-1.5 rounded-[var(--pfm-radius-control,8px)] bg-[var(--pfm-surface-subtle,#f7f9fc)] p-1"
             >
               {isMobilePresentation === false && (
                 <VtkTimestepTimeline
@@ -6585,7 +6603,7 @@ export function VtkResultViewer({
             />
           )}
           {captureError && <p role="alert" className="absolute left-4 right-4 top-4 z-30 rounded bg-white p-2 text-xs text-slate-900">{captureError}</p>}
-          {isViewerUiVisible && <ResultScaleBar bar={physicalScale} />}
+          {isViewerUiVisible && <ResultScaleBar bar={physicalScale} elementRef={scaleBarElementRef} />}
           {cameraAxes.length > 0 && (
             <CameraAxisOverlay
               axes={cameraAxes}
