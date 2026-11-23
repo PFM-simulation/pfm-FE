@@ -8,8 +8,8 @@ import { useLanguage } from '@/components/providers/LanguageProvider';
 type StageSize = { width: number; height: number };
 
 /** Shows one authenticated PDF preview page at a time, fitted to the available presentation stage. */
-export function LabMeetingSlidePreview({ pdfUrl, page, onPageChange, onPageCount, showPageShadow = true }: {
-  pdfUrl: string; page?: number; onPageChange?: (page: number) => void; onPageCount?: (count: number) => void; showPageShadow?: boolean;
+export function LabMeetingSlidePreview({ pdfUrl, page, onPageChange, onPageCount, onError, showPageShadow = true }: {
+  pdfUrl: string; page?: number; onPageChange?: (page: number) => void; onPageCount?: (count: number) => void; onError?: () => void; showPageShadow?: boolean;
 }) {
   const { t } = useLanguage();
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -65,6 +65,7 @@ export function LabMeetingSlidePreview({ pdfUrl, page, onPageChange, onPageCount
       if (active) {
         setError(t('labMeeting.previewRenderError'));
         setLoadingDocument(false);
+        onError?.();
       }
     });
 
@@ -72,7 +73,7 @@ export function LabMeetingSlidePreview({ pdfUrl, page, onPageChange, onPageCount
       active = false;
       if (loadingTask) void loadingTask.destroy();
     };
-  }, [pdfUrl, t, onPageCount]);
+  }, [pdfUrl, t, onPageCount, onError]);
 
   useEffect(() => {
     if (!pdfDocument || stageSize.width < 1 || stageSize.height < 1) return;
@@ -118,6 +119,7 @@ export function LabMeetingSlidePreview({ pdfUrl, page, onPageChange, onPageCount
       if (active) {
         setError(t('labMeeting.previewRenderError'));
         setRenderingPage(false);
+        onError?.();
       }
     });
 
@@ -129,7 +131,7 @@ export function LabMeetingSlidePreview({ pdfUrl, page, onPageChange, onPageCount
         canvas.height = 0;
       }
     };
-  }, [pdfDocument, currentPage, stageSize.height, stageSize.width, showPageShadow, t]);
+  }, [pdfDocument, currentPage, stageSize.height, stageSize.width, showPageShadow, t, onError]);
 
   useEffect(() => {
     if (!pdfDocument) return;

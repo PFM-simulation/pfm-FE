@@ -56,8 +56,9 @@ const nextConfig: NextConfig = {
   },
   // Turbopack settings for Next.js 15.
   experimental: {
-    // Next 15 also buffers external rewrite bodies. Match the bounded archive multipart budget.
-    middlewareClientMaxBodySize: 128 * 1024 * 1024 + 65536,
+    // Next 15 truncates external rewrite bodies at this limit. Keep upload policy
+    // in the API; bounded archive/feedback endpoints enforce their own limits.
+    middlewareClientMaxBodySize: Number.MAX_SAFE_INTEGER,
   },
 };
 

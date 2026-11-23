@@ -8,8 +8,8 @@ import path from 'node:path';
 const base = process.argv[2] || 'http://127.0.0.1:3108';
 const artifacts = await mkdtemp(path.join(os.tmpdir(), 'pfm-lab-preview-window-'));
 const folder = { folderId: 'folder-1', name: 'Browser meeting', parentFolderId: null, meetingDate: null, createdAt: '2026-11-16T00:00:00Z' };
-const file = { fileId: 'file-1', folderId: folder.folderId, fileName: 'meeting.pptx', meetingDate: null,
-  uploaderAccountId: 'test-user', contentType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+const file = { fileId: 'file-1', folderId: folder.folderId, fileName: 'meeting.hwpx', previewAvailable: true, meetingDate: null,
+  uploaderAccountId: 'test-user', contentType: 'application/vnd.hancom.hwpx',
   sizeBytes: 1024, createdAt: folder.createdAt, previewPath: '/unused', downloadPath: '/unused' };
 const user = { userId: 'test-user', loginId: 'fixture', name: 'Fixture user', role: 'user', status: 'active', emailVerified: true, email: null, emailVerifiedAt: folder.createdAt };
 const payload = Buffer.from(JSON.stringify({ sub: 'test-user', exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url');
@@ -57,6 +57,7 @@ try {
       }
       if (pathname.endsWith('/lab-meetings/folders')) return json({ items: [folder], page: 1, size: 100, total: 1 });
       if (pathname.endsWith('/lab-meetings/files')) return json({ items: [file], page: 1, size: 100, total: 1 });
+      if (pathname.endsWith('/files/file-1')) return json(file);
       if (pathname.endsWith('/files/file-1/preview')) {
         assert.equal(route.request().headers().authorization, `Bearer ${token}`);
         previewRequests += 1;
@@ -70,7 +71,7 @@ try {
     page.setDefaultTimeout(20000);
     await page.goto(`${base}/lab-meeting`, { timeout: 60000 });
     await page.getByRole('button', { name: 'Browser meeting', exact: true }).first().click();
-    await page.getByText('meeting.pptx', { exact: true }).waitFor();
+    await page.getByText('meeting.hwpx', { exact: true }).waitFor();
     const popupPromise = context.waitForEvent('page');
     await page.locator('button').filter({ has: page.locator('svg.lucide-external-link') }).click();
     const popup = await popupPromise;
@@ -96,7 +97,7 @@ try {
     await popup.reload();
     await popup.locator('canvas').waitFor({ state: 'visible' });
     assert.ok(previewRequests >= 2);
-    assert.equal(await page.getByText('meeting.pptx', { exact: true }).isVisible(), true);
+    assert.equal(await page.getByText('meeting.hwpx', { exact: true }).isVisible(), true);
     // Presentation remains valid after the explorer navigates elsewhere.
     await page.goto(`${base}/lab-meeting`);
     assert.equal(await popup.locator('canvas').count(), 1);
