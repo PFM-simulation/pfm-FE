@@ -31,6 +31,8 @@ export interface LabMeetingFolder {
   meetingDate: string | null;
   parentFolderId: string | null;
   createdAt: string;
+  /** API가 환경별 NAS Proposals 경로에 연결한 공유 게시판이다. */
+  isSharedBoard?: boolean;
 }
 
 export interface LabMeetingFolderPage {
