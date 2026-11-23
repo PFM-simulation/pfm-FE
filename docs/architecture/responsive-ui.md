@@ -127,7 +127,7 @@ Composer는 min-height 입력 토큰, max-height `min(132px, 가시 높이의 25
 
 주요 도구/필드/추가 조작부와 timestep을 두 개의 compact 행으로 유지한다. 모든 도구를 세로로 쌓지 않고 추가 도구는 기존 disclosure와 행 내부 스크롤로 접근한다. 가로로 긴 timestep 트랙의 불필요한 최소 폭을 제거한다. 숫자 이동 입력은 6자리 값을 읽을 수 있는 폭과 numeric keyboard를 제공한다.
 
-모바일에서도 실제 재생 모달을 열 수 있다. timeline/action은 가변 grid, 조작부는 제한된 내부 스크롤, 남은 영역은 VTK에 배정한다. 기존 초당 N timestep 설정을 유지한다. 검증 fixture에서 캔버스는 모든 지정 viewport에서 전체 높이의 40% 이상을 확보한다. 이는 운영 데이터/사용자 배율 전체에 대한 최솟값 보장은 아니다.
+모바일에서도 실제 재생 모달을 열 수 있다. timeline/action은 가변 grid, 조작부는 제한된 내부 스크롤, 남은 영역은 VTK에 배정한다. 재생 배속은 0.1~3배를 직접 입력하며 기본 1배는 기존 초당 2 timestep과 같다. 검증 fixture에서 캔버스는 모든 지정 viewport에서 전체 높이의 40% 이상을 확보한다. 이는 운영 데이터/사용자 배율 전체에 대한 최솟값 보장은 아니다.
 
 컬러바 overlay 배치는 오른쪽 설정 버튼을 위한 52px를 예약한다. 설정 패널은 `useAnchoredPanelPosition`과 body/fullscreen portal을 사용해 anchor를 따라가며 visual viewport 안에서 옆/위/아래로 배치한다. ResizeObserver만으로는 drag/translate 위치 변경을 알 수 없으므로 패널이 열려 있는 동안만 anchor 위치를 프레임마다 비교하고, 변경 시에만 위치를 갱신한다. 닫으면 관찰을 해제한다. 데이터 도형, camera/VTK lifecycle과 과학 컬러맵은 수정하지 않는다.
 

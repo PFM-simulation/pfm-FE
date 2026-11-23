@@ -17,6 +17,13 @@ export interface VtkPlaybackSelection {
 }
 
 export const VTK_PLAYBACK_DEFAULT_TIMESTEPS_PER_SECOND = 2;
+export const VTK_PLAYBACK_DEFAULT_SPEED = 1;
+export const VTK_PLAYBACK_MIN_SPEED = 0.1;
+export const VTK_PLAYBACK_MAX_SPEED = 3;
+
+export function isValidVtkPlaybackSpeed(speed: number): boolean {
+  return Number.isFinite(speed) && speed >= VTK_PLAYBACK_MIN_SPEED && speed <= VTK_PLAYBACK_MAX_SPEED;
+}
 
 function normalizeTimestepCatalog(timesteps: number[]): number[] {
   return Array.from(new Set(timesteps))
@@ -56,8 +63,8 @@ export function selectVtkPlaybackTimesteps(
   return { timesteps: selectedTimesteps, error: null };
 }
 
-export function getVtkPlaybackFrameDuration(timestepsPerSecond: number): number {
-  const rate = Number.isFinite(timestepsPerSecond) && timestepsPerSecond > 0
-    ? timestepsPerSecond : VTK_PLAYBACK_DEFAULT_TIMESTEPS_PER_SECOND;
-  return 1000 / rate;
+/** One-times speed preserves the existing default of two timesteps per second. */
+export function getVtkPlaybackFrameDuration(speed: number): number {
+  const multiplier = isValidVtkPlaybackSpeed(speed) ? speed : VTK_PLAYBACK_DEFAULT_SPEED;
+  return 1000 / (VTK_PLAYBACK_DEFAULT_TIMESTEPS_PER_SECOND * multiplier);
 }
