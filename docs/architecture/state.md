@@ -105,7 +105,7 @@ Introduction demo는 native video의 자동 반복 재생·일시정지 상태�
 | Visualization fullscreen | `PfmWorkbenchLayout` | Fullscreen API + component state | 아니오 | 시각화 main stage와 접고 펼칠 수 있는 우측 Visualization context panel만 표시하며 상단 Workbench navigation·Results 실행 footer·하단 Job log는 숨김 |
 | Mobile presentation | `useMobileWorkbenchPresentation` + presentation component | `matchMedia` 파생값 | 아니오 | phone portrait/낮은 landscape에서 Chat·Parameters 독립 탭과 독립 bottom-navigation item, compact top bar, panel bottom sheet, parameter selector를 선택하며 workflow/API state를 복제하지 않음 |
 | Visualization split mode | `Simulation2Page`/ResultWorkspace | component state + viewer size capability | 아니오 | Desktop 상단 toolbar dropdown의 `single|split-2|split-4`; 지원하지 않는 mode는 현재 크기에 맞게 fallback. Mobile presentation에서는 control을 제거하고 유효 mode를 `single`로 제한 |
-| Visualization UI visibility | `Simulation2Page` | component state | 아니오 | `isVisualizationUiVisible` 기본값 `true`. Desktop·Mobile과 모든 분할 pane에 공유하며 `false`이면 canvas 보조 UI와 상태줄을 숨긴다. 상단 toolbar와 외부 sidebar는 유지하고 VTK scene·카메라·컬러바 설정·확정 분석값은 보존 |
+| Visualization UI visibility | `Simulation2Page` | component state + temporary availability | 아니오 | `VIEWER_UI_TOGGLE_ENABLED=false` 동안 Desktop·Mobile과 모든 pane의 유효 표시 상태는 `true`. UI 끄기 버튼·단축키 실행·설정 행은 숨긴다. 기존 토글 구현과 단축키 저장값은 보존. [현재 도구 모음](viewer-toolbar-controls.md) |
 | Visualization playback | `VtkPlaybackDialog` | modal-local configuration/player state + shared VTK cache | 아니오 | Desktop에서만 제공하는 inclusive start/end, pivot, frame index, `playing|paused|buffering|failed`, speed와 loop. 원본 viewer 선택과 server state를 변경하지 않음 |
 | Sidebar Simulation status filter | `SimulationTreeSidebar` | component state | 아니오 | `all`, `draft`, `ready`, `queued`, `running`, `completed`, `failed` |
 | Bulk session deletion state | `BulkSessionDeleteDialog`/`useBulkChatSessionDeletion` | component/hook state | 아니오 | modal step, page 간 선택 Map, `soft|hard` 방식, hard 확인 입력, 순차 삭제 진행률과 session별 실패 |
@@ -119,7 +119,7 @@ Introduction demo는 native video의 자동 반복 재생·일시정지 상태�
 | Parameter review operation | `Simulation2Page` | browser memory | 아니오 | 단일 `inputName`의 검토 완료 요청 lock, pending identity와 정규화된 오류 |
 | Viewer hot cache | VTK hooks/providers | browser memory | 아니오 | timestep XML, parsed model, load status |
 | Viewer persistent cache | `VtkIndexedDbCache` | IndexedDB | 예 | 한번 내려받은 timestep XML을 identity로 저장하고 기존 `gzip-json` 읽기 지원. 저장 byte 기준 LRU 적용 |
-| User preference | provider/hook | `localStorage` | 예 | Desktop 설정 modal 또는 Mobile 설정 page의 `en|ko` language·shortcut, workbench disclosure, 시각화 toolbar 1열 뷰어 설정 panel의 VTK rendering/IndexedDB cache 설정 |
+| User preference | provider/hook | `localStorage` | 예 | Desktop 설정 modal 또는 Mobile 설정 page의 `en|ko` language·shortcut, workbench disclosure, 워크벤치 설정의 시각화 항목에서 VTK rendering/IndexedDB cache 설정. 뷰어 toolbar의 설정 버튼은 제거 |
 
 UI는 backend resource status를 임의로 확정하지 않는다. create/update response 또는 후속 조회가 성공했을 때만 server state를 갱신한다. Simulation inventory의 mutable offset pagination은 ID 중복/`total` 변화를 검사하고 최대 3회 전체 pass를 다시 읽으며, 완전한 단일 pass가 아니면 기존 snapshot을 교체하지 않는다.
 

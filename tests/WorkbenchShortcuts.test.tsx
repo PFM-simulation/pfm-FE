@@ -101,13 +101,15 @@ describe('workbench convenience shortcuts', () => {
     expect(chat).toHaveBeenCalledTimes(1);
   });
 
-  it('shows all configurable actions in grouped settings', () => {
+  it('hides the temporarily unavailable viewer UI action while preserving its binding', () => {
     function Harness() {
       const controller = useWorkbenchSettingsState();
       return <WorkbenchSettingsContext.Provider value={controller}><ShortcutSettings /></WorkbenchSettingsContext.Provider>;
     }
     render(<Harness />);
-    expect(screen.getAllByRole('combobox')).toHaveLength(15);
+    expect(screen.getAllByRole('combobox')).toHaveLength(14);
+    expect(document.getElementById('preferences-shortcut-viewerUi')).toBeNull();
+    expect(normalizeShortcutBindings({ viewerUi: '9' }).viewerUi).toBe('9');
     expect(screen.getAllByRole('heading', { level: 4 })).toHaveLength(3);
     fireEvent.click(screen.getByRole('switch'));
     expect(screen.getAllByRole('combobox').every(control => control.hasAttribute('disabled'))).toBe(true);

@@ -23,7 +23,6 @@ import type { AnalysisEvidenceSource } from '@/lib/api/analysisEvidence';
 
 import { useViewerWorkspace } from '@/components/simulation/workbench/state/useViewerWorkspace';
 import { ViewerWorkspaceContext } from '@/components/simulation/workbench/state/ViewerWorkspaceContext';
-import { ViewerWorkspaceRestoreAction } from '@/components/simulation/workbench/state/ViewerWorkspaceRestoreAction';
 import type { ViewerWorkspaceSelection } from '@/lib/api/workbenchState';
 import { refreshVisualization } from '@/components/simulation/viewer/visualizationRefresh';
 
@@ -123,7 +122,7 @@ import {
 } from '@/components/simulation/viewer/visualizationFields';
 import { readVtkGridConfiguration } from '@/components/simulation/viewer/vtkGridPlaceholder';
 import { getVtkIndexedDbCacheByteBudget } from '@/components/simulation/viewer/vtkCachePreferences';
-import { VtkOptimizationSettingsPanel } from '@/components/simulation/viewer/VtkOptimizationSettingsPanel';
+import { VIEWER_UI_TOGGLE_ENABLED } from '@/components/simulation/workbench/viewerUiVisibility';
 import { useVtkRenderingCapabilities } from '@/components/simulation/viewer/useVtkRenderingCapabilities';
 import { resolveVtkRenderingBackend } from '@/components/simulation/viewer/vtkRenderingPreferences';
 import {
@@ -921,7 +920,8 @@ export function Simulation2Page({
     useState<JobLogTargetSelection | null>(null);
   const [visualizationToolsPortalElement, setVisualizationToolsPortalElement] = useState<HTMLDivElement | null>(null);
   const [visualizationStatusPortalElement, setVisualizationStatusPortalElement] = useState<HTMLDivElement | null>(null);
-  const [isVisualizationUiVisible, setIsVisualizationUiVisible] = useState(true);
+  const [visualizationUiVisible, setIsVisualizationUiVisible] = useState(true);
+  const isVisualizationUiVisible = !VIEWER_UI_TOGGLE_ENABLED || visualizationUiVisible;
   const [requestedVisualizationSplitMode, setRequestedVisualizationSplitMode] = useState<VisualizationSplitMode>('single');
   const [visualizationSplitCapabilities, setVisualizationSplitCapabilities] = useState<VisualizationSplitCapabilities>(
     DEFAULT_VISUALIZATION_SPLIT_CAPABILITIES,
@@ -1168,7 +1168,7 @@ export function Simulation2Page({
         ? () => handleFloatingChatOpenChange(!isFloatingChatOpen) : undefined,
       jobLog: workbenchTab === 'results'
         ? () => { if (!document.fullscreenElement) setIsJobLogPanelOpen(!isJobLogPanelOpen); } : undefined,
-      viewerUi: workbenchTab === 'results'
+      viewerUi: VIEWER_UI_TOGGLE_ENABLED && workbenchTab === 'results'
         ? () => setIsVisualizationUiVisible(visible => !visible) : undefined,
     },
   });
@@ -7042,27 +7042,6 @@ export function Simulation2Page({
   const mobileVisualizationResultSelector = isMobilePresentation ? (
     <MobileVisualizationResultSelector {...visualizationResultSelectorProps} />
   ) : null;
-  const visualizationOptimizationSettingsControl = (
-    <VtkOptimizationSettingsPanel
-      renderingCapabilities={vtkRenderingCapabilities}
-      settings={{
-        transferGzip: workbenchSettingsController.settings.vtkTransferGzip,
-        cacheRetentionPolicy: workbenchSettingsController.settings.vtkCacheRetentionPolicy,
-        cacheStrategy: workbenchSettingsController.settings.vtkCacheStrategy,
-        geometryDetail: workbenchSettingsController.settings.vtkGeometryDetail,
-        indexedDbCacheSizeGiB: workbenchSettingsController.settings.vtkIndexedDbCacheSizeGiB,
-        renderingBackend: workbenchSettingsController.settings.vtkRenderingBackend,
-        renderResolutionScale: workbenchSettingsController.settings.vtkRenderResolutionScale,
-      }}
-      onTransferGzipChange={workbenchSettingsController.setVtkTransferGzip}
-      onCacheRetentionPolicyChange={workbenchSettingsController.setVtkCacheRetentionPolicy}
-      onCacheStrategyChange={workbenchSettingsController.setVtkCacheStrategy}
-      onGeometryDetailChange={workbenchSettingsController.setVtkGeometryDetail}
-      onIndexedDbCacheSizeGiBChange={workbenchSettingsController.setVtkIndexedDbCacheSizeGiB}
-      onRenderingBackendChange={workbenchSettingsController.setVtkRenderingBackend}
-      onRenderResolutionScaleChange={workbenchSettingsController.setVtkRenderResolutionScale}
-    />
-  );
   const handleCheckpointStateChange = (state: JobCheckpointState) => {
     const operation = state.checkpoint?.operationId;
     if (state.status === 'running' && operation && state.checkpoint?.outputHistory) {
@@ -7109,7 +7088,7 @@ export function Simulation2Page({
     visualizationToolbarStartContent: (
       <>
         {mobileVisualizationResultSelector}
-        <Button
+        {VIEWER_UI_TOGGLE_ENABLED && <Button
           type="button"
           variant="outline"
           size={isMobilePresentation ? 'icon' : 'default'}
@@ -7124,8 +7103,7 @@ export function Simulation2Page({
             <Eye className="h-4 w-4" aria-hidden="true" />
           )}
           {!isMobilePresentation && t(isVisualizationUiVisible ? 'simulation2.vtk.hideUi' : 'simulation2.vtk.showUi')}
-        </Button>
-        {visualizationOptimizationSettingsControl}
+        </Button>}
       </>
     ),
     visualizationSplitMode: effectiveVisualizationSplitMode,
@@ -7151,7 +7129,6 @@ export function Simulation2Page({
     onVisualizationPaneTimestepChange: handleVisualizationPaneTimestepChange,
     onVisualizationPaneTimestepRendered: handleVisualizationPaneTimestepRendered,
     onVisualizationPaneRenderedFrameChange: handleVisualizationPaneRenderedFrameChange,
-    getVisualizationPaneRenderedFrame: paneIndex => renderedResultFramesRef.current.get(paneIndex) ?? null,
     onVisualizationPaneLoadingError: handleVisualizationPaneLoadingError,
     onVisualizationSplitModeChange: isMobilePresentation
       ? undefined
@@ -7371,14 +7348,6 @@ export function Simulation2Page({
       contextPanelEnabled={workbenchTab === 'results' || workbenchTab === 'nodeMonitoring'}
       toolbarActions={(
         <>
-          <ViewerWorkspaceRestoreAction
-            isMobilePresentation={isMobilePresentation}
-            loading={savedViewer.loading}
-            saving={savedViewer.controller.saving}
-            message={savedViewer.controller.message}
-            workspaceStatus={savedViewer.workspace?.status ?? null}
-            onRestore={savedViewer.restore}
-          />
           <WorkbenchSecondaryActions
             onRefresh={refreshWorkbench}
             onOpenFeedback={canUseFeedback ? openFeedbackSheet : undefined}

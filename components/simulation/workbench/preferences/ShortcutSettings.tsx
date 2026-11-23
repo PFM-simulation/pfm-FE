@@ -8,6 +8,7 @@ import { Switch } from '@/components/ui/switch';
 import { useWorkbenchSettings } from '../useWorkbenchSettings';
 import { WORKBENCH_SHORTCUT_KEYS, type WorkbenchShortcutKey } from '../workbenchSettingsStorage';
 import { WORKBENCH_SHORTCUT_ACTIONS as ACTIONS } from '../workbenchShortcuts';
+import { VIEWER_UI_TOGGLE_ENABLED } from '../viewerUiVisibility';
 import { SettingsRow } from './SettingsRow';
 
 /** Edits tab, panel and analysis shortcuts with one shared conflict check. */
@@ -25,7 +26,7 @@ export function ShortcutSettings() {
       : 'Disabled while typing, composing, or using menus/dialogs. Analysis targets the selected Run viewer. Logs require Run; floating chat and analysis shortcuts require desktop.'}</p>
     {(['tabs', 'panels', 'analysis'] as const).map(group => <section key={group} className="mt-4">
       <h4 className="text-sm font-semibold">{({ tabs: korean ? '탭 전환' : 'Tabs', panels: korean ? '창과 표시' : 'Panels and visibility', analysis: korean ? '분석 도구 선택' : 'Analysis tools' })[group]}</h4>
-    {ACTIONS.filter(action => action.group === group).map(action => <SettingsRow id={`preferences-shortcut-${action.key}`} label={korean ? action.ko : action.en} key={action.key}>
+    {ACTIONS.filter(action => action.group === group && (action.key !== 'viewerUi' || VIEWER_UI_TOGGLE_ENABLED)).map(action => <SettingsRow id={`preferences-shortcut-${action.key}`} label={korean ? action.ko : action.en} key={action.key}>
       <div className="preference-shortcut-control"><kbd>Alt +</kbd>
         <Select disabled={!settings.keyboardShortcutsEnabled} value={settings.shortcutBindings[action.key] ?? 'none'} onValueChange={value => {
           const occupied = value !== 'none' && ACTIONS.find(other => other.key !== action.key && settings.shortcutBindings[other.key] === value);

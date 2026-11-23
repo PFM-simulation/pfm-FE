@@ -120,5 +120,6 @@ export function useViewerWorkspace(options: Options) {
     active.current?.abort(); setLoading(false); setPending(null); setRestored(null);
   }, []);
   return { workspace, loading, load, restore, dismissRestoration, controller: { ready: !!workspace && !loading, saving, message,
+    loading, workspaceStatus: workspace?.status ?? null, restore,
     restored: state.epoch === epoch ? restored : null, save, snapshots } satisfies ViewerWorkspaceController };
 }

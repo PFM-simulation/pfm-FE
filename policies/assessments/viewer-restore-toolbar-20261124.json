@@ -1,0 +1,138 @@
+{
+  "schema_version": 1,
+  "task_id": "viewer-restore-toolbar-20261124",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "9ad0afdc6e109e3d2b6c82baca3359c9e0cd0354",
+  "allowed_paths": [
+    "components/pages/simulation/Simulation2Page.tsx",
+    "components/pages/simulation/simulation2/ResultWorkspace.tsx",
+    "components/providers/LanguageProvider.tsx",
+    "components/simulation/viewer/VtkResultViewer.tsx",
+    "components/simulation/workbench/WorkbenchTutorialMockSurface.tsx",
+    "components/simulation/workbench/preferences/ShortcutSettings.tsx",
+    "components/simulation/workbench/viewerUiVisibility.ts",
+    "docs/architecture/architecture.md",
+    "docs/architecture/experiment-comparison.md",
+    "docs/architecture/literature-comparison.md",
+    "docs/architecture/result-quality-archives.md",
+    "docs/architecture/state.md",
+    "docs/architecture/viewer-snapshots.md",
+    "docs/architecture/viewer-toolbar-controls.md",
+    "docs/development/remove-comparison-buttons-20261124.md",
+    "docs/development/viewer-toolbar-cleanup-20261124.md",
+    "docs/development/viewer-toolbar-main-review-20261124.md",
+    "tests/WorkbenchShortcuts.test.tsx",
+    "ver.txt",
+    "components/simulation/workbench/state/ViewerWorkspaceContext.tsx",
+    "components/simulation/workbench/state/useViewerWorkspace.ts",
+    "docs/architecture/component.md",
+    "docs/development/viewer-restore-toolbar-20261124.md"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Only reposition the restore action; simulation data, results, authentication and persistence behavior remain unchanged.",
+      "evidence": [
+        "docs/development/viewer-restore-toolbar-20261124.md",
+        "docs/architecture/viewer-toolbar-controls.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "The user requested restore immediately to the right of save on PC and mobile and explicitly directed work on dev followed by main.",
+      "evidence": [
+        "docs/development/viewer-restore-toolbar-20261124.md",
+        "docs/architecture/viewer-toolbar-controls.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "Preserve loading and saving disable conditions, PC feedback dialog and mobile status text; allow restore independently of current save eligibility.",
+      "evidence": [
+        "docs/development/viewer-restore-toolbar-20261124.md",
+        "docs/architecture/viewer-toolbar-controls.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "Reuse ViewerWorkspaceRestoreAction and the existing workspace controller instead of duplicating UI or restore logic.",
+      "evidence": [
+        "docs/development/viewer-restore-toolbar-20261124.md",
+        "docs/architecture/viewer-toolbar-controls.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "PC/mobile scope was confirmed. Direct dev work overrides the default feature branch workflow; deployed dev functional verification still precedes main.",
+      "evidence": [
+        "docs/development/viewer-restore-toolbar-20261124.md",
+        "docs/architecture/viewer-toolbar-controls.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "Update component and toolbar specifications and document the current verification and pending deployed checks.",
+      "evidence": [
+        "docs/development/viewer-restore-toolbar-20261124.md",
+        "docs/architecture/viewer-toolbar-controls.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Remove the old page toolbar entry and add the same action next to save; expose only existing restore state and callback through context.",
+      "evidence": [
+        "docs/development/viewer-restore-toolbar-20261124.md",
+        "docs/architecture/viewer-toolbar-controls.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "Keep transport and restore orchestration in the existing hook/adapter. The viewer only renders the action with typed controller data.",
+      "evidence": [
+        "docs/development/viewer-restore-toolbar-20261124.md",
+        "docs/architecture/viewer-toolbar-controls.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/Simulation2Page.tsx": "6979463c22bbd85c6711b3a8f0a8c0d3b2a45a6c76856e74a719a75a0d5e0498",
+    "components/pages/simulation/simulation2/ResultWorkspace.tsx": "4e035dbf40caef682d9c1a31acdadbd0535f938e352941e4556860ce9f7dca91",
+    "components/providers/LanguageProvider.tsx": "9c2a92db7b6e85cf52cf0e584499bc9c82411b00c921a0ce26353fba04478873",
+    "components/simulation/viewer/VtkResultViewer.tsx": "81bc08b602299589ce328d98e5d0de9ec13db18776aaa0360bbd754ac203615f",
+    "components/simulation/workbench/WorkbenchTutorialMockSurface.tsx": "6edbc41b003ab93184a3e72216ad9cfa8c1a54966c8d6fb4bed279ec45d6b79e",
+    "components/simulation/workbench/preferences/ShortcutSettings.tsx": "074bba99d63808ab5bf10008f456eab497891e1e2cc5c8f03369ccf8a84530f9",
+    "components/simulation/workbench/state/ViewerWorkspaceContext.tsx": "e3853e56ddc76be1e7d0af0e928b8670ec1eb8dd2258985b862cdca05274f621",
+    "components/simulation/workbench/state/useViewerWorkspace.ts": "2dd0db2ebf74c78983de70d1ddb697658e6d7c8a0190f182143327e2602c395d",
+    "components/simulation/workbench/viewerUiVisibility.ts": "78447d370ba699e472836a3fc83fae44df94ef97e277d409c9af9e8c9d77bfa5",
+    "docs/architecture/architecture.md": "a7e5fa4cf3ca841f445a2562eb6eff114bc6fba9f332a2c578ff9a52c3bf78bf",
+    "docs/architecture/component.md": "0ee0cf6d8934c46fa4753d53806a2236b84279ab9ac3a6bf608ffd2a32a16781",
+    "docs/architecture/experiment-comparison.md": "98c4da6e52186e1472e8fd3d2f43684952095897bb52a8bfb620732e67e52e9e",
+    "docs/architecture/literature-comparison.md": "2e7150d4243c657dba33eb68880841d91c85cbaf9958808f5287c4c0f9775997",
+    "docs/architecture/result-quality-archives.md": "2bceac9cf2794f41cb9a8509e6a0138301a66b16d7482e5775b0c70f47a33a03",
+    "docs/architecture/state.md": "490d027743704a27fcc0f23c6a2b4c19bbdd6d0d50da46775dcdc2e3312eb24a",
+    "docs/architecture/viewer-snapshots.md": "857e45ea03d465d21b2647719b1521b589b7b686a4173eec8ef2cfdcab0e8862",
+    "docs/architecture/viewer-toolbar-controls.md": "46efd52b2d4288aeeffff7732a1a880088bd78302778f05998f63dec2e5f0968",
+    "docs/development/remove-comparison-buttons-20261124.md": "7f7fa71deb8c0dab8f07c02c5ca891063bb4295a2ff3dd4cd7716455356c307d",
+    "docs/development/viewer-restore-toolbar-20261124.md": "850f0d38888da0e9f21ebe08783929ad1afa0f6585018dc704df3070fa1bc685",
+    "docs/development/viewer-toolbar-cleanup-20261124.md": "4bcaa25c1d6956d575a4522c7bb5a62f3b69ea8a9bd5b4c99960637e3d36b3ef",
+    "docs/development/viewer-toolbar-main-review-20261124.md": "85e2ef4334eea92b3e66e2e4f9663133e39ee6bb5f19059842a42eaadba2fb8e",
+    "tests/WorkbenchShortcuts.test.tsx": "fde7f23152cd646b5b54016a0f424c13e4e4c047176fe4ac84ce819d84deb799",
+    "ver.txt": "8aab51e98807a14b3a2c1d323cc592f5c9b732915290434d8f48d3e08e62dac6"
+  },
+  "reviewed_at": "2026-11-23T17:11:51+00:00",
+  "historical_import_commits": [
+    "028506b921eda044562b2f7f7ea2691d87cdfd8f"
+  ]
+}

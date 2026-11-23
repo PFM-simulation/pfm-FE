@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "task_id": "viewer-toolbar-cleanup-20261124",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "b8372110daa6a832dd88e44a4f82a0363e93b939",
+  "allowed_paths": [
+    "components/pages/simulation/Simulation2Page.tsx",
+    "components/pages/simulation/simulation2/ResultWorkspace.tsx",
+    "components/simulation/viewer/VtkResultViewer.tsx",
+    "components/simulation/workbench/viewerUiVisibility.ts",
+    "components/simulation/workbench/preferences/ShortcutSettings.tsx",
+    "components/simulation/workbench/WorkbenchTutorialMockSurface.tsx",
+    "components/providers/LanguageProvider.tsx",
+    "docs/architecture/viewer-toolbar-controls.md",
+    "docs/architecture/viewer-snapshots.md",
+    "docs/architecture/result-quality-archives.md",
+    "docs/architecture/state.md",
+    "docs/architecture/architecture.md",
+    "docs/development/viewer-toolbar-cleanup-20261124.md",
+    "ver.txt",
+    "tests/WorkbenchShortcuts.test.tsx"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Toolbar entry points and widths change without altering simulation values, source files, execution states or stored snapshots.",
+      "evidence": [
+        "docs/development/viewer-toolbar-cleanup-20261124.md",
+        "docs/architecture/viewer-toolbar-controls.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "The user requested hiding UI-off, removing settings/archive/literature/snapshot buttons and narrowing split controls, and confirmed PC/mobile scope.",
+      "evidence": [
+        "docs/development/viewer-toolbar-cleanup-20261124.md",
+        "docs/architecture/viewer-toolbar-controls.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "Keep viewer UI visible while its toggle is temporarily unavailable. Preserve work saving, rendering and general preferences access.",
+      "evidence": [
+        "docs/development/viewer-toolbar-cleanup-20261124.md",
+        "docs/architecture/viewer-toolbar-controls.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "Use existing shared toolbar composition and a single temporary availability flag rather than independent device behavior.",
+      "evidence": [
+        "docs/development/viewer-toolbar-cleanup-20261124.md",
+        "docs/architecture/viewer-toolbar-controls.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "Reuse the confirmed PC/mobile scope and earlier dev/main authorization. Preserve saved shortcut bindings while temporarily hiding their UI toggle action.",
+      "evidence": [
+        "docs/development/viewer-toolbar-cleanup-20261124.md",
+        "docs/architecture/viewer-toolbar-controls.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "Update current feature specifications and help text to identify the available preferences entry point and retained data contracts.",
+      "evidence": [
+        "docs/development/viewer-toolbar-cleanup-20261124.md",
+        "docs/architecture/viewer-toolbar-controls.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Remove only requested toolbar entry points and their unused wiring; do not remove backend APIs, data or unrelated controls.",
+      "evidence": [
+        "docs/development/viewer-toolbar-cleanup-20261124.md",
+        "docs/architecture/viewer-toolbar-controls.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "Keep availability and rendering decisions in presentation code. Existing settings storage, API adapters and domain logic retain their ownership.",
+      "evidence": [
+        "docs/development/viewer-toolbar-cleanup-20261124.md",
+        "docs/architecture/viewer-toolbar-controls.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/Simulation2Page.tsx": "8ee24d0a54127e6deb7391dd8fc041caaf4c0ea2d507141a415ea54888f49f78",
+    "components/pages/simulation/simulation2/ResultWorkspace.tsx": "4e035dbf40caef682d9c1a31acdadbd0535f938e352941e4556860ce9f7dca91",
+    "components/providers/LanguageProvider.tsx": "9c2a92db7b6e85cf52cf0e584499bc9c82411b00c921a0ce26353fba04478873",
+    "components/simulation/viewer/VtkResultViewer.tsx": "3910ccee33b4b60d227a041f018555af11b424fa6f9190cc6bc6599da22e82d9",
+    "components/simulation/workbench/WorkbenchTutorialMockSurface.tsx": "6edbc41b003ab93184a3e72216ad9cfa8c1a54966c8d6fb4bed279ec45d6b79e",
+    "components/simulation/workbench/preferences/ShortcutSettings.tsx": "074bba99d63808ab5bf10008f456eab497891e1e2cc5c8f03369ccf8a84530f9",
+    "components/simulation/workbench/viewerUiVisibility.ts": "78447d370ba699e472836a3fc83fae44df94ef97e277d409c9af9e8c9d77bfa5",
+    "docs/architecture/architecture.md": "a7e5fa4cf3ca841f445a2562eb6eff114bc6fba9f332a2c578ff9a52c3bf78bf",
+    "docs/architecture/result-quality-archives.md": "2bceac9cf2794f41cb9a8509e6a0138301a66b16d7482e5775b0c70f47a33a03",
+    "docs/architecture/state.md": "490d027743704a27fcc0f23c6a2b4c19bbdd6d0d50da46775dcdc2e3312eb24a",
+    "docs/architecture/viewer-snapshots.md": "857e45ea03d465d21b2647719b1521b589b7b686a4173eec8ef2cfdcab0e8862",
+    "docs/architecture/viewer-toolbar-controls.md": "e5dadc0139cee7b94ab1f0a4acd99be462a3438dd1fc08b12bd008022a52a630",
+    "docs/development/viewer-toolbar-cleanup-20261124.md": "4bcaa25c1d6956d575a4522c7bb5a62f3b69ea8a9bd5b4c99960637e3d36b3ef",
+    "tests/WorkbenchShortcuts.test.tsx": "fde7f23152cd646b5b54016a0f424c13e4e4c047176fe4ac84ce819d84deb799",
+    "ver.txt": "847324a68830675cce5a5bc9d6ba97b4158043077a15ea88a819ba89fc10721e"
+  },
+  "reviewed_at": "2026-11-23T17:01:11+00:00"
+}

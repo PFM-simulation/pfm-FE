@@ -4,9 +4,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { usePersistentWorkbenchSize } from '@/components/simulation/workbench/usePersistentWorkbenchSize';
 import { Columns2, Grid2X2, Square } from 'lucide-react';
 
-import { ResultArchiveDialog } from '@/components/simulation/archive/ResultArchiveDialog';
-import { ExperimentComparisonDialog } from '@/components/simulation/comparison/ExperimentComparisonDialog';
-import { comparisonSeedFromRenderedFrame } from '@/components/simulation/comparison/comparisonSeed';
 import { ResultExplorerPanel } from '@/components/simulation/results/ResultExplorerPanel';
 import { VtkPlaybackDialog } from '@/components/simulation/viewer/VtkPlaybackDialog';
 import { MobileViewerChoice } from '@/components/simulation/viewer/MobileViewerChoice';
@@ -106,7 +103,6 @@ interface ResultWorkspaceProps {
     fieldName: string | null,
     timestep: number,
   ) => void;
-  getVisualizationPaneRenderedFrame?: (paneIndex: number) => ResultRenderedFrame | null;
   onVisualizationPaneRenderedFrameChange?: (paneIndex: number, frame: ResultRenderedFrame | null) => void;
   onVisualizationPaneLoadingError?: (
     paneIndex: number,
@@ -147,12 +143,12 @@ function VisualizationSplitModeToolbarSelect({
       onValueChange={value => onModeChange(value as VisualizationSplitMode)}
     >
       <SelectTrigger
-        className="h-9 w-[124px] shrink-0 rounded-[var(--pfm-radius-control,8px)] text-xs max-sm:h-11 [@media(pointer:coarse)]:h-11"
+        className="h-9 w-24 shrink-0 rounded-[var(--pfm-radius-control,8px)] px-2 text-xs max-sm:h-11 [@media(pointer:coarse)]:h-11"
         title={t('simulation2.context.splitMode')}
         aria-label={t('simulation2.context.splitMode')}
       >
         <SelectValue>
-          <span className="flex min-w-0 items-center gap-2">
+          <span className="flex min-w-0 items-center gap-1.5">
             <SelectedIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span className="truncate">{t(selectedOption.labelKey)}</span>
           </span>
@@ -340,7 +336,6 @@ export function ResultWorkspace({
   visualizationSplitCapabilities = DEFAULT_VISUALIZATION_SPLIT_CAPABILITIES,
   visualizationPaneFields = [],
   onVisualizationPaneRenderedFrameChange,
-  getVisualizationPaneRenderedFrame,
   visualizationPaneTimesteps = [],
   visualizationPaneFieldOverrides = [],
   visualizationPaneLoadingLabels = [],
@@ -637,16 +632,6 @@ export function ResultWorkspace({
           toolbarStartContent={isSelected ? (
             <>
               {visualizationToolbarStartContent}
-              <ExperimentComparisonDialog getSeed={() => comparisonSeedFromRenderedFrame(selectedResultDetail?.simulationId && visualizationResultId ? {
-                simulationId: selectedResultDetail.simulationId,
-                resultId: visualizationResultId,
-                fieldName: paneFieldName,
-                outputTimestep: visualizationPaneTimesteps[paneIndex] ?? null,
-              } : undefined, getVisualizationPaneRenderedFrame?.(paneIndex) ?? null)} />
-              {sessionId && <ResultArchiveDialog sessionId={sessionId} scopeKey={`${visualizationResultId}:${paneFieldName}:${paneIndex}`} getFrame={() => {
-                const frame = getVisualizationPaneRenderedFrame?.(paneIndex);
-                return frame?.resultId === visualizationResultId && frame.fieldName === paneFieldName ? frame : null;
-              }} />}
               {playbackToolbarControl}
               {splitModeToolbarControl}
             </>

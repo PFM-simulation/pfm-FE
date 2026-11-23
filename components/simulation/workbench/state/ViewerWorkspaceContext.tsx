@@ -2,7 +2,7 @@
 
 import { createContext, useContext } from 'react';
 import type { ResultRenderedFrame } from '@/lib/api/resultAnalysis';
-import type { ViewerCameraState, ViewerWorkspaceSelection } from '@/lib/api/workbenchState';
+import type { ViewerCameraState, ViewerWorkspaceSelection, WorkspaceStatus } from '@/lib/api/workbenchState';
 import type { AnalysisInstance } from '../../viewer/analysis/analysisTypes';
 import type { ViewerSnapshotsController } from './useViewerSnapshots';
 
@@ -15,6 +15,9 @@ export interface ViewerWorkspaceCapture {
 }
 
 export interface ViewerWorkspaceController {
+  loading: boolean;
+  workspaceStatus: WorkspaceStatus | null;
+  restore: () => Promise<void>;
   saving: boolean;
   ready: boolean;
   message: string | null;
