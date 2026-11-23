@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "task_id": "visualization-ui-feedback-20261124",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "3a72f8ba900e54e02e6dc4ede7fb753fa08ce255",
+  "allowed_paths": [
+    "components/simulation/viewer/*",
+    "lib/resultScaleBar.ts",
+    "tests/*",
+    "docs/architecture/analysis-workspace.md",
+    "docs/architecture/directory.md",
+    "docs/development/visualization-ui-feedback-20261124.md",
+    "ver.txt",
+    "components/providers/LanguageProvider.tsx"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "물리값·단위·샘플링 순서를 유지한다. 화살표는 선택 방향만 표시하고 스케일 이동은 길이를 변경하지 않는다. 로컬 검증과 실제 배포를 구분한다.",
+      "evidence": [
+        "docs/development/visualization-ui-feedback-20261124.md",
+        "tests/VisualizationUiFeedback.test.tsx",
+        "components/simulation/viewer/ResultScaleBar.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자가 요청한 PPTX 여섯 피드백과 승인된 PC·모바일 범위에 한정한다. 원본 PPTX와 사용자 시작 규칙은 수정하지 않고 푸시·병합은 별도 승인 후 수행한다.",
+      "evidence": [
+        "docs/development/visualization-ui-feedback-20261124.md",
+        "tests/VisualizationUiFeedback.test.tsx",
+        "components/simulation/viewer/ResultScaleBar.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "카드 줄바꿈·시간축 겹침·프로파일 토글·방향·스케일 이동·눈금 방향을 실제 컴포넌트에서 수정하고 정상·취소·화면 축소 동작을 검증한다.",
+      "evidence": [
+        "docs/development/visualization-ui-feedback-20261124.md",
+        "tests/VisualizationUiFeedback.test.tsx",
+        "components/simulation/viewer/ResultScaleBar.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "기존 분석 상태·VTK actor·단위 조회와 PNG 출력 경로를 재사용한다. 새 API·서버 저장 상태 또는 라이브러리 수정을 추가하지 않는다.",
+      "evidence": [
+        "docs/development/visualization-ui-feedback-20261124.md",
+        "tests/VisualizationUiFeedback.test.tsx",
+        "components/simulation/viewer/ResultScaleBar.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "PC·모바일 적용 승인과 기존 프로파일 좌표·색·해상도를 이어받는다. 켜기·끄기로 분석 인스턴스를 복제하거나 설정을 지우지 않는다.",
+      "evidence": [
+        "docs/development/visualization-ui-feedback-20261124.md",
+        "tests/VisualizationUiFeedback.test.tsx",
+        "components/simulation/viewer/ResultScaleBar.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "좁은 화면에서도 제목과 제어 버튼을 유지하며 긴 제목은 접근 가능한 이름으로 제공한다. 방향키·Home을 안내하고 문서에 동작과 한계를 기록한다.",
+      "evidence": [
+        "docs/development/visualization-ui-feedback-20261124.md",
+        "tests/VisualizationUiFeedback.test.tsx",
+        "components/simulation/viewer/ResultScaleBar.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "피드백의 UI 변경에 집중한다. 과학적 농도 방향과 샘플링 방향을 구분하고 로컬 검증이 실제 모바일 기기 검증인 것처럼 표현하지 않는다.",
+      "evidence": [
+        "docs/development/visualization-ui-feedback-20261124.md",
+        "tests/VisualizationUiFeedback.test.tsx",
+        "components/simulation/viewer/ResultScaleBar.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "UI는 입력·표시, 분석 hook은 상태, 표시 geometry helper는 화살촉, 길이 helper는 단위 환산·출력을 소유한다. API·DB·인증 경계를 바꾸지 않는다.",
+      "evidence": [
+        "docs/development/visualization-ui-feedback-20261124.md",
+        "tests/VisualizationUiFeedback.test.tsx",
+        "components/simulation/viewer/ResultScaleBar.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/providers/LanguageProvider.tsx": "89555e1d73b8d2e5dffb80f997576698bc174b1b45ed33dce2f60dd6f9c851df",
+    "components/simulation/viewer/ResultScaleBar.tsx": "6259fc1f55c5b59c79c79f43d42d93799312c2629f2686a860bd5f6e10d61ed3",
+    "components/simulation/viewer/VtkResultViewer.tsx": "2735d4f55ea49620a88e20afbd91cb6c9e1b903752f988f3d9dc644667346fe4",
+    "components/simulation/viewer/VtkTimestepTimeline.tsx": "97282cb3e62e39e3cc221f0cadfffc4639e160fd7d0c8e3dadeb50b45f26a5a8",
+    "components/simulation/viewer/analysis/AnalysisWorkspace.module.css": "c677e9d8a9a5d8fb0ab0803f0c517184715fa28126b934092401c77b2e047bb3",
+    "components/simulation/viewer/analysis/AnalysisWorkspace.tsx": "ec72f9f37d2792cde2927f35ce01c02c0e3d571a6be6bf0003572fc818fdfeb1",
+    "components/simulation/viewer/profileDirectionArrow.ts": "cb42f65fde15ae3d8b5953a23f5e131ab4a7f6a73e4a8608b203be800d9bdb86",
+    "components/simulation/viewer/vtkColorMaps.ts": "790e0a77d5a26f9e076f34d6d3445666d22454d7fac90a62ebc69a6770a20a86",
+    "components/simulation/viewer/vtkScalarBarLayout.ts": "7e14b4b3dadb0b15286ab5d6500099447704a2100e5acae9b1b74fec7769e161",
+    "docs/architecture/analysis-workspace.md": "670eec5a2a12a9aff3e3dbc9d6745ceaaaa5d7a23a04a832136789c9bcb4394e",
+    "docs/architecture/directory.md": "0f5e5ae26e356bfbf4d1708c90fbcadb865767e86db2a182cab8ce387cb67e63",
+    "docs/development/visualization-ui-feedback-20261124.md": "f041dfc8e904e7df52e93402ea4ab69918f151ea1f0db637738b0a17c0a34c08",
+    "lib/resultScaleBar.ts": "fc823670c5a09a9a7ca1150cf23ec002de13ad8914397e88cee5317bf8a582ed",
+    "tests/VisualizationUiFeedback.test.tsx": "6b871c665954e9dbf426bd2e1198b8e724ec1a14c40e65489ceb7403ccb78a5e",
+    "tests/browser/line-profile-shortcut.cjs": "89d7205d7c9e1a9c217f56bb4d52e39317431cccb8f7fdbeeb258e15705ea898",
+    "tests/browser/visualization-ui-feedback.cjs": "914a1ef0e837b61ed34b2e0bc26914d7443ad0b1bc572e7b3776e0b4c18ee122",
+    "tests/fixtures/VisualizationUiFeedbackSurface.tsx": "693a556e3c4539a91e15cdf1a5eba26bed75dca0356f67f3af42927c514955c0",
+    "ver.txt": "aa037454b5e8320521a32b278a3f4aff05fc79009ab5503f5d4a1b9a33b38c47"
+  },
+  "reviewed_at": "2026-11-23T07:53:37+00:00"
+}

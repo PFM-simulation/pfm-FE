@@ -46,8 +46,19 @@ export function createScalarBarAutoLayout(actor: ScalarBarLayoutActor, horizonta
     const titleHeight = (sizes as { titleHeight?: number }).titleHeight ?? 14;
     const titleSpace = pixels > 0 ? 2 * (titleHeight + actor.getAxisTitlePixelOffset()) / pixels : 0;
     // Reserve the title band below the vertical bar, not above it.
-    helper.setBoxPosition([left, bottom + titleSpace]);
+    const viewportWidth = helper.getLastSize()[0];
+    const tickWidth = (sizes as { tickWidth?: number }).tickWidth ?? 0;
+    const tickGap = actor.getTickLabelPixelOffset();
+    const ticksOnRight = left + width / 2 >= 0 && viewportWidth > 0;
+    const tickBand = viewportWidth > 0 ? 2 * (tickWidth + tickGap) / viewportWidth : 0;
+    // VTK reserves tick space on the left. Move only the computed strip when
+    // the legend is on the right, then place its tick labels outside that strip.
+    helper.setBoxPosition([ticksOnRight ? left - tickBand : left, bottom + titleSpace]);
     helper.recomputeBarSegments(sizes);
+    if (ticksOnRight) {
+      helper.setBoxPosition([left, bottom + titleSpace]);
+      helper.setTickLabelPixelOffset(-width * viewportWidth / 2);
+    }
     // Title anchor is the bar top. Move it to the original box bottom in pixels.
     // Set this AFTER segment layout so a negative offset cannot enlarge the bar.
     helper.setAxisTitlePixelOffset(pixels > 0 ? -height * pixels / 2 : 0);

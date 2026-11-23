@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "task_id": "llm-parameter-error-reconciliation-20261124",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "23f280de1c61acc9a83a67404cdab26d3b215517",
+  "allowed_paths": [
+    "components/pages/simulation/Simulation2Page.tsx",
+    "tests/browser/llm-parameter-reconciliation.cjs",
+    "docs/architecture/llm-parameter-reconciliation.md",
+    "docs/development/llm-parameter-error-reconciliation-20261124.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "서버의 새 입력 적용이 확인된 경계에서 이전 입력 오류만 정리한다. 파라미터 수치와 실행 상태를 바꾸지 않고 원격 검증과 로컬 fixture 검증을 구분한다.",
+      "evidence": [
+        "docs/development/llm-parameter-error-reconciliation-20261124.md",
+        "tests/browser/llm-parameter-reconciliation.cjs",
+        "components/pages/simulation/Simulation2Page.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자가 보고한 완료 후 잔존 모달을 수정한다. 자동 저장, 재시도, Job 실행을 추가하지 않는다.",
+      "evidence": [
+        "docs/development/llm-parameter-error-reconciliation-20261124.md",
+        "tests/browser/llm-parameter-reconciliation.cjs",
+        "components/pages/simulation/Simulation2Page.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "PC와 모바일에서 이전 저장 실패의 잔존을 재현하고 수정 후 제거를 확인했다. 실제 사용자 화면의 문구는 미확인임을 기록한다.",
+      "evidence": [
+        "docs/development/llm-parameter-error-reconciliation-20261124.md",
+        "tests/browser/llm-parameter-reconciliation.cjs",
+        "components/pages/simulation/Simulation2Page.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "기존 canonical snapshot과 적용 영수증을 활용한다. 새 API나 별도 오류 타이머를 도입하지 않는다.",
+      "evidence": [
+        "docs/development/llm-parameter-error-reconciliation-20261124.md",
+        "tests/browser/llm-parameter-reconciliation.cjs",
+        "components/pages/simulation/Simulation2Page.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "PC와 모바일 적용 범위를 이어받는다. 조회 답변과 중복 영수증에서는 이후 발생한 오류와 편집값을 유지한다.",
+      "evidence": [
+        "docs/development/llm-parameter-error-reconciliation-20261124.md",
+        "tests/browser/llm-parameter-reconciliation.cjs",
+        "components/pages/simulation/Simulation2Page.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "명세와 검증 기록에 원인, 수정 경계, 검증 한계를 구분해 기록한다.",
+      "evidence": [
+        "docs/development/llm-parameter-error-reconciliation-20261124.md",
+        "tests/browser/llm-parameter-reconciliation.cjs",
+        "components/pages/simulation/Simulation2Page.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "오류 알림의 수명에 필요한 범위만 수정한다. 생성 성공을 실행 승인이나 배포 검증 성공으로 해석하지 않는다.",
+      "evidence": [
+        "docs/development/llm-parameter-error-reconciliation-20261124.md",
+        "tests/browser/llm-parameter-reconciliation.cjs",
+        "components/pages/simulation/Simulation2Page.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "기존 UI 상태 소유 경계에서 입력 교체에 따른 오류 수명을 동기화한다. API 계약과 Job 상태 소유권은 유지한다.",
+      "evidence": [
+        "docs/development/llm-parameter-error-reconciliation-20261124.md",
+        "tests/browser/llm-parameter-reconciliation.cjs",
+        "components/pages/simulation/Simulation2Page.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/Simulation2Page.tsx": "b0677f3305957b11727459e1dba1f0c9b44c6b0d217b882749dce2e37adfc4df",
+    "docs/architecture/llm-parameter-reconciliation.md": "a5be859ebed6a18503a6f84f40c2bee49b4cef70275865ff7e7afff89a591111",
+    "docs/development/llm-parameter-error-reconciliation-20261124.md": "94b284df5e3187276a54e439f31b86ab7dbe7c984cac5724bcbb0e340a1042f9",
+    "tests/browser/llm-parameter-reconciliation.cjs": "12f32b035fa17dfc89afd4d2f0e4043f533a115b9facf8e3c756b01af29398cf",
+    "ver.txt": "e5450fc0d13e2cf93045cd5bce133d536637a2e7f2bb202d30b39eca8036e313"
+  },
+  "reviewed_at": "2026-11-23T14:55:24+00:00"
+}

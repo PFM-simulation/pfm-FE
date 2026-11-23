@@ -65,17 +65,16 @@
 .profileShortcut:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .profileShortcut[data-mobile='true'] { width: 44px; height: 44px; }
 @container (max-width: 400px) {
-  .card header { flex-wrap: wrap; gap: var(--spacing-xs, 3px); padding: var(--spacing-xs, 3px) var(--spacing-sm, 6px); }
-  .card .title { flex: 1 1 calc(100% - 48px); }
-  .card .activation { margin-left: auto; }
-  .card .delete { margin-left: var(--spacing-sm, 6px); border-left: 1px solid var(--pfm-border); border-radius: 0; }
+  .card header { flex-wrap: nowrap; gap: 0; padding: 2px; }
+  .card .title { flex: 1 1 0; gap: 4px; padding-inline: 4px; }
+  .card header > button:not(.title), .card header > div button { width: 32px; min-width: 32px; padding-inline: 4px; justify-content: center; }
   .controls { gap: var(--spacing-sm, 6px); }
   .pair { grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr)); }
   .table { max-width: 100%; overflow-x: auto; }
   .body { padding: var(--spacing-sm, 6px); }
 }
 @media (pointer: coarse) {
-  .card header { padding-inline: var(--spacing-sm, 6px); }
+  .card header { padding-inline: 2px; }
   .workspace button:not([class*='ui-button']) { position: relative; }
   .workspace button:not([class*='ui-button'])::after { content: ''; position: absolute; inset: -3px; min-height: 40px; }
   /* Full-width actions already have ample horizontal targets; only extend vertically. */

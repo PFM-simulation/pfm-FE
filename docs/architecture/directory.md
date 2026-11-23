@@ -544,3 +544,6 @@ See [literature comparison](literature-comparison.md) for original-preserving im
 `components/pages/lab-meeting/LabMeetingSharedBoardCard.tsx`는 PC·모바일 공유 게시판 진입 카드다. `useLabMeetingWorkspace`가 API isSharedBoard로 해당 폴더를 선택하고 기존 파일 상태와 전송을 관리한다.
 
 - `components/pages/lab-meeting/LabMeetingFileList.module.css`: 실제 파일 목록의 컨테이너 폭으로 행과 작업 버튼의 배치를 조절한다.
+
+- `components/simulation/viewer/profileDirectionArrow.ts`: 프로파일 시작점·끝점의 방향을 표시하는 화살촉 geometry를 만든다. 물리값이나 농도 기울기를 계산하지 않는다.
+- `components/simulation/viewer/ResultScaleBar.tsx`: 물리 길이 표시와 캔버스 내부 이동·키보드 조작을 담당한다. `lib/resultScaleBar.ts`는 길이 환산과 PNG 출력 좌표를 담당한다.
