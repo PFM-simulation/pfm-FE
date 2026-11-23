@@ -1,3 +1,4 @@
+import { VtkModelPreparation } from '@/components/simulation/viewer/vtkModelPreparation';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, renderHook, waitFor } from '@testing-library/react';
 import vtkColorTransferFunction from '@kitware/vtk.js/Rendering/Core/ColorTransferFunction';
@@ -106,7 +107,9 @@ it('applies threshold only on confirmation and disables invalid values', () => {
 
 it('prefetches real source fields for playback and never sends the display expression to the server', async () => {
   getContent.mockResolvedValue({});
-  const { result } = renderHook(() => useVtkPlaybackBuffer({ resultId: 'r',
+  const modelPreparation = new VtkModelPreparation();
+  vi.spyOn(modelPreparation, 'prepare').mockResolvedValue({} as never);
+  const { result } = renderHook(() => useVtkPlaybackBuffer({ resultId: 'r', currentTimestep: 0, modelPreparation,
     fieldName: encodeCustomFieldSelection('interface(iPH1,rP2,0.1)'), fieldsAvailable: ['iPH1', 'rP2'], timesteps: [0, 1], enabled: true }));
   await waitFor(() => expect(result.current.readyTimesteps.size).toBe(2));
   expect(getContent.mock.calls.map(c => c.slice(0, 3)).sort()).toEqual([
@@ -115,11 +118,13 @@ it('prefetches real source fields for playback and never sends the display expre
 });
 
 it('does not mark a playback frame ready when its rP2 source fails', async () => {
+  const modelPreparation = new VtkModelPreparation();
+  vi.spyOn(modelPreparation, 'prepare').mockResolvedValue({} as never);
   getContent.mockImplementation(async (_result, field) => {
     if (field === 'rP2') throw new Error('missing frame');
     return {};
   });
-  const { result } = renderHook(() => useVtkPlaybackBuffer({ resultId: 'r',
+  const { result } = renderHook(() => useVtkPlaybackBuffer({ resultId: 'r', currentTimestep: 0, modelPreparation,
     fieldName: encodeCustomFieldSelection('interface(iPH1,rP2,0.1)'), fieldsAvailable: ['iPH1', 'rP2'], timesteps: [0], enabled: true }));
   await waitFor(() => expect(result.current.isComplete).toBe(true));
   expect([...result.current.failedTimesteps]).toEqual([0]);

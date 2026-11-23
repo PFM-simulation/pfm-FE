@@ -1,0 +1,135 @@
+{
+  "schema_version": 1,
+  "task_id": "vtk-scrubbing-20261124",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "6e434f278ed15f512d82487233dd27dde359e97c",
+  "allowed_paths": [
+    "components/simulation/viewer/*",
+    "tests/*",
+    "docs/architecture/*",
+    "docs/development/vtk-scrubbing-20261124.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "물리값과 timestep label은 보존하고 실제 렌더 완료와 원본/모델 준비 상태를 구분한다. 기존 원칙과 충돌 없음. 관련 회귀 테스트, 실제 브라우저 검증 및 변경 문서로 확인했다.",
+      "evidence": [
+        "docs/development/vtk-scrubbing-20261124.md",
+        "tests/VtkModelPreparation.test.tsx",
+        "tests/VtkSliderScrub.test.tsx",
+        "tests/VtkPlaybackBuffer.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "마우스·터치 드래그 및 재생 지연 개선 범위와 이후 사용자가 승인한 커밋·푸시, dev 배포 검증 후 main 승격 범위를 따른다. 운영 실험이나 다른 서비스는 변경하지 않는다.",
+      "evidence": [
+        "docs/development/vtk-scrubbing-20261124.md",
+        "tests/VtkModelPreparation.test.tsx",
+        "tests/VtkSliderScrub.test.tsx",
+        "tests/VtkPlaybackBuffer.test.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "선택 지연과 재생 버퍼의 원인을 수정하고 실패 시 재시도와 마지막 정상 장면을 유지한다. 기존 원칙과 충돌 없음. 관련 회귀 테스트, 실제 브라우저 검증 및 변경 문서로 확인했다.",
+      "evidence": [
+        "docs/development/vtk-scrubbing-20261124.md",
+        "tests/VtkModelPreparation.test.tsx",
+        "tests/VtkSliderScrub.test.tsx",
+        "tests/VtkPlaybackBuffer.test.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "기존 shared request cache와 bounded 모델 준비를 재사용한다. 기존 원칙과 충돌 없음. 관련 회귀 테스트, 실제 브라우저 검증 및 변경 문서로 확인했다.",
+      "evidence": [
+        "docs/development/vtk-scrubbing-20261124.md",
+        "tests/VtkModelPreparation.test.tsx",
+        "tests/VtkSliderScrub.test.tsx",
+        "tests/VtkPlaybackBuffer.test.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "마우스·모바일 터치 모두 적용이라는 응답과 재생 개선 요청을 이어받는다. 기존 원칙과 충돌 없음. 관련 회귀 테스트, 실제 브라우저 검증 및 변경 문서로 확인했다.",
+      "evidence": [
+        "docs/development/vtk-scrubbing-20261124.md",
+        "tests/VtkModelPreparation.test.tsx",
+        "tests/VtkSliderScrub.test.tsx",
+        "tests/VtkPlaybackBuffer.test.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "간결한 안내와 기존 키보드 접근성을 유지한다. 기존 원칙과 충돌 없음. 관련 회귀 테스트, 실제 브라우저 검증 및 변경 문서로 확인했다.",
+      "evidence": [
+        "docs/development/vtk-scrubbing-20261124.md",
+        "tests/VtkModelPreparation.test.tsx",
+        "tests/VtkSliderScrub.test.tsx",
+        "tests/VtkPlaybackBuffer.test.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "로컬 검증 및 미배포 상태와 초기 로딩/메모리 제한을 명시한다. 기존 원칙과 충돌 없음. 관련 회귀 테스트, 실제 브라우저 검증 및 변경 문서로 확인했다.",
+      "evidence": [
+        "docs/development/vtk-scrubbing-20261124.md",
+        "tests/VtkModelPreparation.test.tsx",
+        "tests/VtkSliderScrub.test.tsx",
+        "tests/VtkPlaybackBuffer.test.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "입력은 UI hook, 모델 준비는 Worker client, transport는 기존 API adapter가 소유한다. 기존 원칙과 충돌 없음. 관련 회귀 테스트, 실제 브라우저 검증 및 변경 문서로 확인했다.",
+      "evidence": [
+        "docs/development/vtk-scrubbing-20261124.md",
+        "tests/VtkModelPreparation.test.tsx",
+        "tests/VtkSliderScrub.test.tsx",
+        "tests/VtkPlaybackBuffer.test.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/simulation/viewer/VtkPlaybackDialog.tsx": "2babc56d00b874d42a9d4c199e49aed5633d544aa4ceecdcefeda9b2e8e0eaad",
+    "components/simulation/viewer/VtkResultViewer.tsx": "82d6dcc34541c11184338b93f9085d0154b6fc56f375b74f83ff5db7f3ea1478",
+    "components/simulation/viewer/VtkTimestepLoadingOverlay.tsx": "e17d3a50c06fc76e3e7801be5b56776b797dfc316ffc54086cd3ab41b817ebee",
+    "components/simulation/viewer/VtkTimestepTimeline.tsx": "16fb9e8f43801d171d95bf4930eba368f81e56742ae062d415edcf83a2726dbb",
+    "components/simulation/viewer/useVtkPlaybackBuffer.ts": "e993356fe07107d268fb00a6c0e84dd460d07f48c919e87527a4adeed0fe4ee2",
+    "components/simulation/viewer/useVtkSliderScrub.ts": "260a62c88ec7d95e41db073a0404f6f71d7d71fa457b9676fe886a08a5b776ea",
+    "components/simulation/viewer/vtkModel.worker.ts": "5f0e52089270818e397efd9bc5abcd2d31476d5e6ed3f3fccfcfe58c489d4cca",
+    "components/simulation/viewer/vtkModelPreparation.ts": "fcbd91a7f3dcdc0e9a347b96bf7dbe7d3b27ad3a03be7e25aead7f3ad292f26a",
+    "components/simulation/viewer/vtkRectilinearPointCloud.ts": "326dfac087140f226c158496a549e39985f412a4255778fe1f270ff6b455da35",
+    "docs/architecture/architecture.md": "0dc5a02c475c1d21598f96fe488227d899d385422c810a5efd0623fa816e2227",
+    "docs/architecture/component.md": "c7fb64be2567f6ad31ef625d3e8cb84341a727c04b36cf350a99dd7d47a6c7a7",
+    "docs/architecture/directory.md": "925c52e28e4d1ab5cb16bc78cb5dc9d9e02b71922db0d822d72679dde0e11e53",
+    "docs/architecture/flow.md": "11d5b9159442dfd7cfa0af95125de32f733d40c616d4bbabdf284de1d3089d4a",
+    "docs/architecture/state.md": "2d41c2ca10f616996b3d1ef6c5701e0c556687a01654dddcfe317c8bc2af15db",
+    "docs/development/vtk-scrubbing-20261124.md": "13453b15696746946c0fb439721ffba499208be6fb66269bf30d2ecac91d0e62",
+    "tests/VtkInterfaceOverlay.test.tsx": "f2edf560bee89f5992e368964a777f61547f5adcbe31b83cc63ab2a5e19b3a28",
+    "tests/VtkModelPreparation.test.tsx": "cebc6678087ef12e2c8a1c247dd0284a62f1d166b93ea27d603afeaf13b84cbb",
+    "tests/VtkPlaybackBuffer.test.tsx": "7d031d3d0b2cede006c70d54971c055b0d2661ae7b3dfbd3c7d4d459468301e5",
+    "tests/VtkRectilinearFieldSelection.test.tsx": "d867b881ee66011621badf16e7a4292785b1dde28794b639c401ce6a420234e4",
+    "tests/VtkSliderScrub.test.tsx": "c81503557bf0d85214c621870119a431fb22fee71a3f3e38b189d171ca33fc9b",
+    "tests/browser/vtk-playback-preparation.cjs": "8fe2dd14d6dcbdec74d6242af49610fdb26716f3d67cfbb98fe37f04c8808a93",
+    "tests/browser/vtk-scrubbing.cjs": "bcf49586beea5a0fba43f5a12f55d1e0ad2f95aaaa792a767a66a3c1ba5058f8",
+    "tests/fixtures/VtkPlaybackSurface.tsx": "818a45bc3906cbc77b960903f98890397ee50201443a00e6865a4d2ea67f0f1e",
+    "tests/fixtures/VtkScrubbingSurface.tsx": "19b52f624cd22270d24095aa320d37737b5cc66c7155f8b5f862f61095f52e28",
+    "ver.txt": "0727b6687bddd595135504b91d8b6de3f7fc81844f45414a2c4e328bf4acca0a"
+  },
+  "reviewed_at": "2026-11-23T17:45:02+00:00"
+}

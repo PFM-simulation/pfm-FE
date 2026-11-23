@@ -5,13 +5,20 @@ import { useEffect, useMemo, useState } from 'react';
 import { useVtkRequestCache } from './VtkRequestCache';
 import { isCustomFieldSelection, parseCustomFieldSelection } from './vtkCustomField';
 
-const VTK_PLAYBACK_PREFETCH_WORKERS = 2;
+import type { VtkModelPreparation } from './vtkModelPreparation';
+import { getVtkGeometryPointBudget, type VtkGeometryDetail } from './vtkRenderingPreferences';
+
+const VTK_PLAYBACK_PREFETCH_WORKERS = 1;
 
 interface UseVtkPlaybackBufferParams {
   resultId: string;
   fieldName: string;
   timesteps: number[];
   enabled: boolean;
+  currentTimestep: number;
+  modelPreparation: VtkModelPreparation;
+  geometryDetail?: VtkGeometryDetail;
+  isLooping?: boolean;
   fieldsAvailable?: string[];
 }
 
@@ -24,22 +31,28 @@ export interface VtkPlaybackBufferState {
 }
 
 /**
- * Warms the shared raw VTK content cache for a playback sequence.
+ * Prepares raw content and decoded models for the current frame and seven successors.
  * The active viewer can promote the same in-flight request to current priority,
- * while this hook keeps network concurrency bounded and continues with later frames.
+ * while this hook bounds memory and prepares models before reporting a frame ready.
  */
 export function useVtkPlaybackBuffer({
   resultId,
   fieldName,
   timesteps,
   enabled,
+  currentTimestep,
+  modelPreparation,
+  geometryDetail = 'balanced',
+  isLooping = false,
   fieldsAvailable = [],
 }: UseVtkPlaybackBufferParams): VtkPlaybackBufferState {
   const requestCache = useVtkRequestCache();
   const parsed = parseCustomFieldSelection(fieldName, fieldsAvailable);
   const sourceFieldsKey = JSON.stringify(isCustomFieldSelection(fieldName)
     ? parsed?.ok ? parsed.spec.referencedFields : [] : [fieldName]);
-  const timestepKey = timesteps.join(',');
+  const startIndex = Math.max(0, timesteps.indexOf(currentTimestep));
+  const ordered = isLooping ? [...timesteps.slice(startIndex), ...timesteps.slice(0, startIndex)] : timesteps.slice(startIndex);
+  const timestepKey = ordered.slice(0, 8).join(',');
   const normalizedTimesteps = useMemo(
     () => (timestepKey === '' ? [] : timestepKey.split(',').map(Number)),
     [timestepKey],
@@ -68,12 +81,14 @@ export function useVtkPlaybackBuffer({
           // Each worker loads one source at a time: composing two fields must
           // not double the bounded transport concurrency or send a UI expression upstream.
           for (const sourceField of sourceFields) {
-            await requestCache.getContent(resultId, sourceField, timestep, {
+            const content = await requestCache.getContent(resultId, sourceField, timestep, {
               includePieces: true,
               priority: 'auto',
               cachePriority: 'demand',
               signal: controller.signal,
             });
+            if (controller.signal.aborted) return;
+            await modelPreparation.prepare(content, getVtkGeometryPointBudget(geometryDetail));
           }
           if (controller.signal.aborted) return;
 
@@ -84,7 +99,11 @@ export function useVtkPlaybackBuffer({
           });
         } catch (error) {
           if (controller.signal.aborted) return;
-          if (error instanceof Error && error.name === 'AbortError') return;
+          if (error instanceof Error && error.name === 'AbortError') {
+            // A foreground seek may preempt worker preparation without failing this frame.
+            cursor -= 1;
+            continue;
+          }
 
           setFailedTimesteps(previous => {
             const next = new Set(previous);
@@ -101,7 +120,7 @@ export function useVtkPlaybackBuffer({
     }
 
     return () => controller.abort();
-  }, [enabled, sourceFieldsKey, normalizedTimesteps, requestCache, resultId]);
+  }, [enabled, sourceFieldsKey, normalizedTimesteps, requestCache, resultId, modelPreparation, geometryDetail]);
 
   const completedCount = readyTimesteps.size + failedTimesteps.size;
   return {

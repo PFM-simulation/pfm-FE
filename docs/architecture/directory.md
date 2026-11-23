@@ -549,3 +549,8 @@ See [literature comparison](literature-comparison.md) for original-preserving im
 
 - `components/simulation/viewer/profileDirectionArrow.ts`: 프로파일 시작점·끝점의 방향을 표시하는 화살촉 geometry를 만든다. 물리값이나 농도 기울기를 계산하지 않는다.
 - `components/simulation/viewer/ResultScaleBar.tsx`: 물리 길이 표시와 캔버스 내부 이동·키보드 조작을 담당한다. `lib/resultScaleBar.ts`는 길이 환산과 PNG 출력 좌표를 담당한다.
+
+- `viewer/useVtkSliderScrub.ts`: pointer/touch draft와 release commit, cancel·keyboard 전이.
+- `viewer/vtkModelPreparation.ts`, `viewer/vtkModel.worker.ts`: 단일 Worker 모델 준비, source identity와 point-budget별 bounded LRU 및 foreground 우선순위.
+- `tests/VtkModelPreparation.test.tsx`, `tests/VtkSliderScrub.test.tsx`, `tests/VtkPlaybackBuffer.test.tsx`: 모델 준비·취소·타임라인·rolling 재생 버퍼 회귀.
+- `tests/fixtures/VtkScrubbingSurface.tsx`, `tests/fixtures/VtkPlaybackSurface.tsx`, `tests/browser/vtk-scrubbing.cjs`, `tests/browser/vtk-playback-preparation.cjs`: 외부 API 없는 실제 브라우저 입력·Worker 배열 동등성·WebGL 재생 검증.
