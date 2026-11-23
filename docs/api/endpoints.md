@@ -321,3 +321,8 @@ MySQL `simulation_jobs.status` ENUM의 기존 순서를 유지하고 `pausing`, 
 FE의 공용 `JobCheckpointControls`는 PC·모바일의 Job 목록과 선택 Job 진행 화면에서 사용한다. 클릭 후 상태와 체크포인트 단계를 조회하고 되감기·이전 출력 보존 안내를 표시한다. API adapter는 응답 Job ID·상태·단계·boolean을 검사한다. 비동기 hook은 중복 요청과 선택 변경 후 늦은 응답 적용을 막는다. 불명확한 POST 결과는 조회로 확인하고 오류를 유지한다. `paused`는 재개 가능한 nonterminal 상태다.
 
 상태·파일 보존·실패 복구와 배포 한계는 [계약 문서](../operations/checkpoint-pause-20261121.md)를 따른다.
+
+
+### NAS 직접 업로드 자료
+
+Lab Meeting API의 파일 응답은 NAS에서 직접 등록된 파일에 `uploaderAccountId: null`을 반환할 수 있다. 사이트 사용자가 올린 파일은 기존 사용자 UUID를 유지한다. NAS 원본도 기존 인증된 목록·메타데이터·다운로드·PDF 미리보기 API를 사용한다. 임의의 관리자 계정으로 업로더를 대체하지 않는다.
