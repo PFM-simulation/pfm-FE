@@ -5,8 +5,6 @@ import { usePersistentWorkbenchSize } from '@/components/simulation/workbench/us
 import { Columns2, Grid2X2, Square } from 'lucide-react';
 
 import { ResultArchiveDialog } from '@/components/simulation/archive/ResultArchiveDialog';
-import { ExperimentComparisonDialog } from '@/components/simulation/comparison/ExperimentComparisonDialog';
-import { comparisonSeedFromRenderedFrame } from '@/components/simulation/comparison/comparisonSeed';
 import { ResultExplorerPanel } from '@/components/simulation/results/ResultExplorerPanel';
 import { VtkPlaybackDialog } from '@/components/simulation/viewer/VtkPlaybackDialog';
 import { MobileViewerChoice } from '@/components/simulation/viewer/MobileViewerChoice';
@@ -637,12 +635,6 @@ export function ResultWorkspace({
           toolbarStartContent={isSelected ? (
             <>
               {visualizationToolbarStartContent}
-              <ExperimentComparisonDialog getSeed={() => comparisonSeedFromRenderedFrame(selectedResultDetail?.simulationId && visualizationResultId ? {
-                simulationId: selectedResultDetail.simulationId,
-                resultId: visualizationResultId,
-                fieldName: paneFieldName,
-                outputTimestep: visualizationPaneTimesteps[paneIndex] ?? null,
-              } : undefined, getVisualizationPaneRenderedFrame?.(paneIndex) ?? null)} />
               {sessionId && <ResultArchiveDialog sessionId={sessionId} scopeKey={`${visualizationResultId}:${paneFieldName}:${paneIndex}`} getFrame={() => {
                 const frame = getVisualizationPaneRenderedFrame?.(paneIndex);
                 return frame?.resultId === visualizationResultId && frame.fieldName === paneFieldName ? frame : null;
