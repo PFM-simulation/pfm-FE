@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "task_id": "lab-meeting-external-drop-20261123",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "be1ee8bc6e89509d42e10b549762c08aea482aae",
+  "allowed_paths": [
+    "components/pages/lab-meeting/LabMeetingPage.tsx",
+    "components/pages/lab-meeting/useLabMeetingUploadDrop.ts",
+    "components/pages/lab-meeting/useLabMeetingWorkspace.ts",
+    "components/providers/LanguageProvider.tsx",
+    "tests/LabMeetingExternalDrop.test.tsx",
+    "docs/architecture/directory.md",
+    "docs/architecture/component.md",
+    "docs/architecture/flow.md",
+    "docs/architecture/state.md",
+    "docs/architecture/responsive-ui.md",
+    "docs/development/lab-meeting-external-drop-20261123.md",
+    "ver.txt",
+    "lib/api/labMeetings.ts",
+    "tests/LabMeetingDateFree.test.tsx",
+    "docs/api/specification.md",
+    "docs/architecture/architecture.md"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "No conflict. Remove only the frontend byte cap; retain empty-file and format validation and propagate actual upstream failures without claiming unlimited infrastructure capacity.",
+      "evidence": [
+        "docs/development/lab-meeting-external-drop-20261123.md",
+        "tests/LabMeetingExternalDrop.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "No conflict. The user explicitly requested cap removal and merging; the shared adapter applies the cap removal to desktop drop and the existing mobile picker.",
+      "evidence": [
+        "docs/development/lab-meeting-external-drop-20261123.md",
+        "tests/LabMeetingExternalDrop.test.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "No conflict. Target and single-file instructions are visible; existing server errors remain visible and a later explicit retry works.",
+      "evidence": [
+        "docs/development/lab-meeting-external-drop-20261123.md",
+        "tests/LabMeetingExternalDrop.test.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "No conflict. The current folder, authenticated adapter, size limit and extension validation are reused without additional user decisions.",
+      "evidence": [
+        "docs/development/lab-meeting-external-drop-20261123.md",
+        "tests/LabMeetingExternalDrop.test.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "No conflict. Reuse desktop/mobile scope and explicit merge authorization; follow actual dev-to-main promotion and required validation.",
+      "evidence": [
+        "docs/development/lab-meeting-external-drop-20261123.md",
+        "tests/LabMeetingExternalDrop.test.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "No conflict. Short Korean and English instructions describe the target folder and unsupported multiple-file or directory drops.",
+      "evidence": [
+        "docs/development/lab-meeting-external-drop-20261123.md",
+        "tests/LabMeetingExternalDrop.test.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "No conflict. The UI exposes upload instructions and actual errors without adding internal implementation details.",
+      "evidence": [
+        "docs/development/lab-meeting-external-drop-20261123.md",
+        "tests/LabMeetingExternalDrop.test.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "No conflict. The dedicated hook owns drag state; the workspace owns upload lifecycle; the existing adapter owns HTTP and validation.",
+      "evidence": [
+        "docs/development/lab-meeting-external-drop-20261123.md",
+        "tests/LabMeetingExternalDrop.test.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/lab-meeting/LabMeetingPage.tsx": "3980b7e490698e6adaeb47ca59f2ea69a2db5f6bd554007d5bc2fd90c149579a",
+    "components/pages/lab-meeting/useLabMeetingUploadDrop.ts": "f3f4cf74c44e4115a0bea9bb73c4d04b6af150353c1952c6d11f243dc4a9e940",
+    "components/pages/lab-meeting/useLabMeetingWorkspace.ts": "49bc0f58788aad7a71d6e33ae3b08c5e394eb7fb1a993102f01cc62bb669ac9f",
+    "components/providers/LanguageProvider.tsx": "839289934a85c5442f94a255636701e0b31b259136431b6b11b8d05438de0687",
+    "docs/api/specification.md": "a36eba5e8d1e22581677315d8c3e75077eca0b40e36b439ee27c76483dfa718c",
+    "docs/architecture/architecture.md": "9adf3786454979a605907f2dd23c6fb2339c480c044a8ffa282070d957df7501",
+    "docs/architecture/component.md": "4158ca0af75facd2e5d325e71cb1befa1134a65bd8000e2070440e54662c639b",
+    "docs/architecture/directory.md": "8a376404dab8e7a6b5ed491c396d4b8154808cfaad226447fdc51100a9cd67b7",
+    "docs/architecture/flow.md": "b9f94d7688b5bba6227655c8235fdf11c4c0ce54d87478bc9b2fce7815c1815b",
+    "docs/architecture/responsive-ui.md": "1280a57d1a444fb396f4dd5fa9f1bd50a068cd6f7b0a2b9b20b3a661e874bb54",
+    "docs/architecture/state.md": "34c60fdf2324a9e4e71b6f5902fe3ca0b141a42a14278b2fbb1e41aac60fe3f1",
+    "docs/development/lab-meeting-external-drop-20261123.md": "2cc236b0a615f1937a390d6c7973cafec7d0991c847fa0fed13c1b4f049fadc9",
+    "lib/api/labMeetings.ts": "9f839a0c5821ec4484538e7d9e65019d196f5a938c492b3c148bb811824ed56e",
+    "tests/LabMeetingDateFree.test.tsx": "9e693d61f38cfc23cc5e2bd5cd48f59945a0dc318c90a7edbfb5f5fd296c7424",
+    "tests/LabMeetingExternalDrop.test.tsx": "181d4bbc6400d811aa3952537ef86741f604ffd0cd141d43d7e6d98922546cee",
+    "ver.txt": "d84c9e596c7d6a94e5f74579ef8d8912a807b0d28582474900ad35dfb3edfcf4"
+  },
+  "reviewed_at": "2026-11-23T01:54:19+00:00"
+}
