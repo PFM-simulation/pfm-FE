@@ -6,7 +6,8 @@ export interface LabMeetingFile {
   fileId: string;
   folderId: string;
   meetingDate: string | null;
-  uploaderAccountId: string;
+  /** NAS에서 직접 추가된 파일은 사이트 사용자 계정을 알 수 없다. */
+  uploaderAccountId: string | null;
   fileName: string;
   contentType: string;
   sizeBytes: number;
