@@ -1,0 +1,137 @@
+{
+  "schema_version": 1,
+  "task_id": "lab-meeting-any-file-preview-20261123",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "901bf56e50f709985a590a28ed273c3d269d5fa4",
+  "allowed_paths": [
+    "lib/api/labMeetings.ts",
+    "components/pages/lab-meeting/LabMeetingPage.tsx",
+    "components/pages/lab-meeting/useLabMeetingPreview.ts",
+    "components/pages/lab-meeting/LabMeetingPreviewPage.tsx",
+    "components/providers/LanguageProvider.tsx",
+    "tests/LabMeetingDateFree.test.tsx",
+    "tests/LabMeetingExternalDrop.test.tsx",
+    "tests/LabMeetingPreviewWindow.test.tsx",
+    "docs/api/specification.md",
+    "docs/architecture/lab-meeting-preview-window.md",
+    "docs/development/lab-meeting-any-file-preview-20261123.md",
+    "ver.txt",
+    "components/pages/lab-meeting/LabMeetingSlidePreview.tsx",
+    "tests/LabMeetingPreviewWindow.browser.mjs",
+    "next.config.ts",
+    "tests/LabMeetingUploadRewrite.test.tsx",
+    "docs/architecture/architecture.md",
+    "docs/architecture/directory.md",
+    "docs/architecture/flow.md",
+    "docs/architecture/responsive-ui.md"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Report actual previewAvailable metadata and preserve auth errors. The coordinated API provides HWP/HWPX conversion, while original download remains available on conversion failure.",
+      "evidence": [
+        "docs/development/lab-meeting-any-file-preview-20261123.md",
+        "tests/LabMeetingExternalDrop.test.tsx",
+        "tests/LabMeetingPreviewWindow.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "User approved desktop/mobile scope and coordinated API changes. Changes remain on separate feature branches without live deployment.",
+      "evidence": [
+        "docs/development/lab-meeting-any-file-preview-20261123.md",
+        "tests/LabMeetingExternalDrop.test.tsx",
+        "tests/LabMeetingPreviewWindow.test.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "Show download when preview cannot be provided, preserving authentication and actual upstream errors.",
+      "evidence": [
+        "docs/development/lab-meeting-any-file-preview-20261123.md",
+        "tests/LabMeetingExternalDrop.test.tsx",
+        "tests/LabMeetingPreviewWindow.test.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "Reuse authenticated adapters and current folder selection without new user settings.",
+      "evidence": [
+        "docs/development/lab-meeting-any-file-preview-20261123.md",
+        "tests/LabMeetingExternalDrop.test.tsx",
+        "tests/LabMeetingPreviewWindow.test.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "Reuse approved desktop/mobile and API scope. Ask for merge only after implementation and verification. Preserve the user-authored prompt edit requiring Korean commit/PR text; do not modify it.",
+      "evidence": [
+        "docs/development/lab-meeting-any-file-preview-20261123.md",
+        "tests/LabMeetingExternalDrop.test.tsx",
+        "tests/LabMeetingPreviewWindow.test.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "Use concise Korean and English file upload and fallback labels.",
+      "evidence": [
+        "docs/development/lab-meeting-any-file-preview-20261123.md",
+        "tests/LabMeetingExternalDrop.test.tsx",
+        "tests/LabMeetingPreviewWindow.test.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Keep conversion details in technical documentation, and user-facing fallback actionable.",
+      "evidence": [
+        "docs/development/lab-meeting-any-file-preview-20261123.md",
+        "tests/LabMeetingExternalDrop.test.tsx",
+        "tests/LabMeetingPreviewWindow.test.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "Keep binary transport in adapters and asynchronous state in feature hooks; presentation renders capability state.",
+      "evidence": [
+        "docs/development/lab-meeting-any-file-preview-20261123.md",
+        "tests/LabMeetingExternalDrop.test.tsx",
+        "tests/LabMeetingPreviewWindow.test.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/lab-meeting/LabMeetingPage.tsx": "f79333e46757607edf4314a7227834ed8c980bf4a6fa2b39c918ec550addc180",
+    "components/pages/lab-meeting/LabMeetingPreviewPage.tsx": "0203dbc9255a6d64e43543b286ad7fa12116da94bc996de3ecb6709b690fd656",
+    "components/pages/lab-meeting/LabMeetingSlidePreview.tsx": "510691dfe15d15228144bff72879f610eca028e7dfad9a89b56c8120ed9ab259",
+    "components/pages/lab-meeting/useLabMeetingPreview.ts": "2c24ac0b58420e5b459f23de992ace908ff1449825ecb3dd8b7115ad9f19a4b3",
+    "components/providers/LanguageProvider.tsx": "4422be04b9dec07e28a3b7e9223062dde4639788af38113d93d650d02a5ce1d7",
+    "docs/api/specification.md": "1c44492658a9a51eeffdb1bca584672167fdeebb97dbc62bc282fdee211cbfc2",
+    "docs/architecture/architecture.md": "3f3cb484f667ab728e71508d5eba9b347e38033fdf6fee74f570388efd1afa9d",
+    "docs/architecture/directory.md": "e5843804938ecdc754fc60683ccf2491414ced5d46e20d2328834f0848938523",
+    "docs/architecture/flow.md": "1c05e83f066b337aeafdaa2c9fbf2b1d407938dfa4d7217a667a3755efd45566",
+    "docs/architecture/lab-meeting-preview-window.md": "df431245993a5616c702253b2f5c736bbf23c64ae27a743f04fd9ceddaabc8e2",
+    "docs/architecture/responsive-ui.md": "c1871ebac83d2db7bb02c4aef30346fc0aea91f7050523dfca897eb979f8538c",
+    "docs/development/lab-meeting-any-file-preview-20261123.md": "133b8e32989537a23e4896d4aeeeee62b1754de71acbdc420894b1b4c2464cc3",
+    "lib/api/labMeetings.ts": "decf6fbeb6796cfd98d7326c4b0939e05bb31424d1085bfafeefe30d18d925cd",
+    "next.config.ts": "d329a4539dc3f084700ec9c1b15260365ada863879c06c5e20f360580a278e93",
+    "tests/LabMeetingDateFree.test.tsx": "5af1fd21a1075fbead7a589555ddc7fcb46b69e7099a325b45dea450562d77c1",
+    "tests/LabMeetingExternalDrop.test.tsx": "904a2cf085d90fc0fd92e53798d1aab60d1c6a8b90ade3a88184a377172e117e",
+    "tests/LabMeetingPreviewWindow.browser.mjs": "1a05c6d2a525444003fea7f14339d552ca351d0fec5f4d4b3edd7669667dda58",
+    "tests/LabMeetingPreviewWindow.test.tsx": "9207443d40f18b25fd7e8ce3cad008485336800d5ee4282c2c0e66651dc5a1fb",
+    "tests/LabMeetingUploadRewrite.test.tsx": "c38753445992a9764f8f9c72d45bfe72636f3f55ff9d973d8ec46cad28016586",
+    "ver.txt": "065582655aacd6fc83ff742a5715c04bb4a57395bf3ee4559798fa42c2ce4589"
+  },
+  "reviewed_at": "2026-11-23T03:24:38+00:00"
+}

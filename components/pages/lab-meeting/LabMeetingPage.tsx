@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { useAuthSession } from '@/components/providers/AuthSessionProvider';
-import type { LabMeetingFile, LabMeetingFolder } from '@/lib/api/labMeetings';
+import { canPreviewLabMeetingFile, type LabMeetingFile, type LabMeetingFolder } from '@/lib/api/labMeetings';
 import { useLabMeetingWorkspace } from './useLabMeetingWorkspace';
 import { useLabMeetingFileDrag } from './useLabMeetingFileDrag';
 import { useLabMeetingUploadDrop } from './useLabMeetingUploadDrop';
@@ -187,7 +187,7 @@ export function LabMeetingPage() {
                     <div className="min-w-0">
                       <h2 className="truncate text-lg font-semibold">{workspace.selectedFolder.name}</h2>
                     </div>
-                    <input ref={fileInputRef} type="file" accept=".pdf,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                    <input ref={fileInputRef} type="file"
                       className="sr-only" aria-label={t('labMeeting.upload')}
                       onChange={(event) => {
                         const file = event.target.files?.[0];
@@ -255,10 +255,10 @@ export function LabMeetingPage() {
                             <p className="text-xs text-slate-500">{(file.sizeBytes / 1024 / 1024).toFixed(2)} MiB · {new Date(file.createdAt).toLocaleString(locale)}</p>
                           </div>
                           <div className="flex w-full flex-wrap gap-2 pl-20 sm:w-auto sm:pl-0">
-                            <Button type="button" variant="outline" size="sm"
+                            {canPreviewLabMeetingFile(file) && <Button type="button" variant="outline" size="sm"
                               onClick={() => setPreviewWindowBlocked(!openLabMeetingPreviewWindow(file.fileId))}>
                               <ExternalLink className="h-4 w-4" aria-hidden="true" />{t('labMeeting.openPreviewWindow')}
-                            </Button>
+                            </Button>}
                             <Button type="button" variant="outline" size="sm" disabled={workspace.pendingAction}
                               onClick={() => void workspace.downloadFile(file)}>
                               <Download className="mr-1 h-4 w-4" aria-hidden="true" /> {t('labMeeting.download')}

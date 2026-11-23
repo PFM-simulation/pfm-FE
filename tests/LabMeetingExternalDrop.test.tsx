@@ -45,7 +45,22 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('Lab Meeting external file upload', () => {
-  it.each(['notes.pdf', 'slides.PPTX'])('uploads %s to the open folder and refreshes its list', async (name) => {
+  it('offers preview only for files with an available preview and downloads for every file', async () => {
+    apiRequest.mockImplementation(async (path: string) => {
+      if (path.includes('/folders')) return { items: folders, page: 1, size: 100, total: 2 };
+      const items = [true, false].map((previewAvailable, index) => ({
+        fileId: `file-${index}`, folderId: 'source', fileName: index ? 'archive.zip' : 'notes.hwpx',
+        contentType: 'application/octet-stream', previewAvailable, sizeBytes: 100, createdAt: folders[0].createdAt,
+      }));
+      return { items, page: 1, size: 100, total: 2 };
+    });
+    await openFolder();
+    await screen.findByText('archive.zip');
+    expect(screen.getAllByRole('button', { name: 'labMeeting.openPreviewWindow' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'labMeeting.download' })).toHaveLength(2);
+  });
+
+  it.each(['notes.pdf', 'slides.PPTX', 'notes.hwp', 'notes.hwpx', 'archive.zip', 'README'])('uploads %s to the open folder and refreshes its list', async (name) => {
     const area = await openFolder();
     const file = new File(['content'], name);
     Object.defineProperty(file, 'size', { value: 100 * 1024 * 1024 + 1 });
@@ -86,9 +101,9 @@ describe('Lab Meeting external file upload', () => {
     expect(uploads()).toHaveLength(0);
   });
 
-  it.each(['unsupported', 'empty'])('uses the existing %s file validation', async (kind) => {
+  it('rejects empty files', async () => {
     const area = await openFolder();
-    const file = new File(kind === 'empty' ? [] : ['content'], kind === 'unsupported' ? 'notes.txt' : 'notes.pdf');
+    const file = new File([], 'notes.pdf');
     fireEvent.drop(area, { dataTransfer: transfer([file]) });
     await screen.findByRole('alert');
     expect(uploads()).toHaveLength(0);
@@ -144,7 +159,8 @@ describe('Lab Meeting external file upload', () => {
   it('preserves mobile picker upload without a desktop drop target', async () => {
     vi.mocked(window.matchMedia).mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() } as unknown as MediaQueryList);
     const area = await openFolder();
-    const file = new File(['pdf'], 'notes.pdf');
+    const file = new File(['hwpx'], 'notes.hwpx');
+    expect(screen.getByLabelText('labMeeting.upload').hasAttribute('accept')).toBe(false);
     expect(screen.queryByRole('status')).toBeNull();
     Object.defineProperty(file, 'size', { value: 100 * 1024 * 1024 + 1 });
     fireEvent.drop(area, { dataTransfer: transfer([file]) });

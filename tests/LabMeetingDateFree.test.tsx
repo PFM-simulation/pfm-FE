@@ -32,11 +32,9 @@ describe('Lab Meeting folder ID transport', () => {
     expect(apiRequest.mock.calls[1][0]).toContain('folder_id=folder-1');
   });
 
-  it('uploads PPTX originals and rejects unsupported file types', async () => {
+  it.each(['slides.PPTX', 'notes.hwp', 'notes.HWPX', 'notes.docx', 'archive.zip', 'README'])('uploads %s without a client extension restriction', async (name) => {
     apiRequest.mockClear();
-    const slides = new File(['pptx bytes'], 'slides.PPTX', {
-      type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-    });
+    const slides = new File(['original bytes'], name);
 
     await uploadLabMeetingFile('folder-1', slides);
     const [path, options] = apiRequest.mock.calls[0];
@@ -44,8 +42,6 @@ describe('Lab Meeting folder ID transport', () => {
     expect(options.body.get('file')).toBe(slides);
     expect(options.body.get('folder_id')).toBe('folder-1');
 
-    const unsupported = new File(['text'], 'notes.docx');
-    expect(() => uploadLabMeetingFile('folder-1', unsupported)).toThrow('PDF 또는 PPTX 파일만 업로드할 수 있습니다.');
     expect(apiRequest).toHaveBeenCalledTimes(1);
   });
 
