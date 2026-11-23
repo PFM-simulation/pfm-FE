@@ -647,3 +647,5 @@ See [literature comparison](literature-comparison.md) for original-preserving im
 ### Feedback mention ownership
 
 The feedback editor and PPT composer assemble `FeedbackMentionPicker`. Search and tag persistence belong to dedicated hooks through `lib/api/feedbackMentions.ts`. The API server owns permissions, recipient email lookup, persistence and SMTP. No user email or mail transport enters the presentation layer. See [the feedback board](research-feedback-board.md).
+
+LabMeetingPage는 제목과 탐색기 사이에 LabMeetingSharedBoardCard를 조립한다. 카드는 전체 너비 진입 버튼이며 folderId 선택만 전달한다. 서버 데이터·업로드는 useLabMeetingWorkspace와 lib/api adapter를 경유한다.

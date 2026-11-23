@@ -64,6 +64,7 @@ export function useLabMeetingWorkspace() {
   const selectedFolderIdRef = useRef<string | null>(null);
   const uploadPendingRef = useRef(false);
   const selectedFolder = folders.find((folder) => folder.folderId === selectedFolderId) ?? null;
+  const sharedBoard = folders.find((folder) => folder.isSharedBoard) ?? null;
 
   const refreshFolders = useCallback(async () => {
     setLoadingFolders(true);
@@ -221,7 +222,7 @@ export function useLabMeetingWorkspace() {
   }, []);
 
   return {
-    folders, files, selectedFolder,
+    folders, files, selectedFolder, sharedBoard,
     loadingFolders, loadingFiles, pendingAction, error,
     refreshFolders, refreshFiles: () => selectedFolder && refreshFiles(selectedFolder.folderId),
     selectFolder, createFolder, uploadFile, downloadFile,
