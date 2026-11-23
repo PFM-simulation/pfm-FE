@@ -3,6 +3,7 @@
 import * as SliderPrimitive from '@radix-ui/react-slider';
 import { useLayoutEffect, useMemo, useRef } from 'react';
 
+import { useVtkSliderScrub } from './useVtkSliderScrub';
 import { cn } from '@/lib/utils';
 
 import type {
@@ -19,6 +20,7 @@ interface TimelineSliderProps {
   step: number;
   value: number;
   valueText: string;
+  draftValueText: (value: number) => string;
   onValueChange: (value: number) => void;
   onStep: (direction: -1 | 1) => void;
 }
@@ -88,20 +90,26 @@ function TimelineSlider({
   step,
   value,
   valueText,
+  draftValueText,
   onValueChange,
   onStep,
 }: TimelineSliderProps) {
+  const scrub = useVtkSliderScrub(value, onValueChange);
   return (
     <SliderPrimitive.Root
       aria-label={ariaLabel}
-      className="relative flex h-5 w-full touch-none select-none items-center"
+      className="relative flex h-11 w-full touch-none md:h-5 select-none items-center"
       disabled={disabled}
       min={min}
       max={max}
       step={step}
-      value={[value]}
-      onValueChange={nextValue => onValueChange(nextValue[0] ?? min)}
-      onValueCommit={nextValue => onValueChange(nextValue[0] ?? min)}
+      value={[scrub.value]}
+      onPointerDownCapture={scrub.start}
+      onPointerCancel={scrub.cancel}
+      onLostPointerCapture={scrub.finish}
+      onBlur={scrub.finish}
+      onValueChange={nextValue => scrub.change(nextValue[0] ?? min)}
+      onValueCommit={nextValue => scrub.commit(nextValue[0] ?? min)}
       onKeyDown={event => {
         if (disabled || event.defaultPrevented || event.nativeEvent.isComposing) return;
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -116,7 +124,7 @@ function TimelineSlider({
         <TimelineTickCanvas marks={marks} />
       </SliderPrimitive.Track>
       <SliderPrimitive.Thumb
-        aria-valuetext={valueText}
+        aria-valuetext={scrub.value === value ? valueText : draftValueText(scrub.value)}
         className="relative z-20 block h-4 w-4 rounded-full border-2 border-primary bg-background shadow-sm ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-45"
       />
     </SliderPrimitive.Root>
@@ -159,6 +167,7 @@ function findNearestPhysicalEntry(
 
 export function VtkTimestepTimeline({
   className,
+  showPhysicalTime = true,
   currentTimestep,
   physicalTimeEntries,
   physicalTimeStatus,
@@ -170,6 +179,7 @@ export function VtkTimestepTimeline({
   onTimestepChange,
 }: {
   className?: string;
+  showPhysicalTime?: boolean;
   currentTimestep: number | null;
   physicalTimeEntries: VtkPhysicalTimeCatalogEntry[];
   physicalTimeStatus: VtkPhysicalTimeCatalogStatus;
@@ -253,6 +263,7 @@ export function VtkTimestepTimeline({
         step={timestepCoordinateStep}
         value={currentTimestepCoordinate}
         valueText={String(currentTimestep ?? timesteps[0] ?? 0)}
+        draftValueText={coordinate => String(timesteps[Math.round(coordinate / timestepCoordinateStep)] ?? 0)}
         onStep={moveToAdjacentTimestep}
         onValueChange={coordinate => {
           if (isSingleTimestep) return;
@@ -267,6 +278,7 @@ export function VtkTimestepTimeline({
         {currentTimestep ?? timesteps[0] ?? 0}
       </span>
 
+      {showPhysicalTime && <>
       <span className="truncate text-[0.625rem] font-medium text-[var(--pfm-text-muted,#5d6b7c)]">
         {physicalTimeLabel}
       </span>
@@ -281,6 +293,7 @@ export function VtkTimestepTimeline({
           : 1}
         value={isSingleTimestep ? 1 : physicalTimeValue}
         valueText={physicalTimeValueLabel}
+        draftValueText={formatPhysicalTime}
         onStep={moveToAdjacentTimestep}
         onValueChange={physicalTime => {
           if (isSingleTimestep) return;
@@ -294,6 +307,7 @@ export function VtkTimestepTimeline({
       >
         {physicalTimeValueLabel}
       </span>
+      </>}
     </div>
   );
 }

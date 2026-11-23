@@ -1,3 +1,4 @@
+import { create } from 'xmlbuilder2';
 import type {
   ResultFieldTimestepContentResponse,
   ResultFieldTimestepPieceFile,
@@ -88,10 +89,22 @@ function decodeXmlText(content: string, encoding: string | null | undefined): st
   throw new Error(`지원하지 않는 VTK XML content encoding입니다: ${encoding}`);
 }
 
+/** The parser uses only tag names and direct-child paths, supported by both XML DOMs. */
+function selectXmlElements(root: Document | Element, selector: string): Element[] {
+  const [parentTag, childTag] = selector.split(' > ');
+  const parents = Array.from(root.getElementsByTagName(parentTag));
+  if (!childTag) return parents;
+  return parents.flatMap(parent => Array.from(parent.childNodes)
+    .filter((node): node is Element => node.nodeType === 1 && (node as Element).tagName === childTag));
+}
+
 function parseXml(content: string, encoding?: string | null): Document {
   const xml = decodeXmlText(content, encoding);
-  const doc = new DOMParser().parseFromString(xml, 'application/xml');
-  const parserError = doc.querySelector('parsererror');
+  // Workers have no browser DOMParser. Use the XML DOM already shipped with vtk.js.
+  const doc = typeof DOMParser === 'undefined'
+    ? create(xml).node as unknown as Document
+    : new DOMParser().parseFromString(xml, 'application/xml');
+  const parserError = selectXmlElements(doc, 'parsererror')[0];
   if (parserError) {
     throw new Error('VTK XML 응답을 파싱하지 못했습니다.');
   }
@@ -274,7 +287,7 @@ function findPhysicalTimeAttribute(doc: Document): VtkPhysicalTimeMetadata | nul
     'simulationTime',
   ];
   const unitAttributeNames = ['TimeUnit', 'time_unit', 'timeUnit', 'unit', 'units', 'Unit', 'Units'];
-  const elements = [doc.documentElement, doc.querySelector('RectilinearGrid')]
+  const elements = [doc.documentElement, (selectXmlElements(doc, 'RectilinearGrid')[0] ?? null)]
     .filter((element): element is Element => element !== null);
 
   for (const element of elements) {
@@ -299,7 +312,7 @@ function findPhysicalTimeAttribute(doc: Document): VtkPhysicalTimeMetadata | nul
 
 function findPhysicalTimeMetadata(docs: Document[]): VtkPhysicalTimeMetadata | null {
   for (const doc of docs) {
-    const fieldDataArrays = Array.from(doc.querySelectorAll('FieldData > DataArray'));
+    const fieldDataArrays = Array.from(selectXmlElements(doc, 'FieldData > DataArray'));
     for (const fieldDataArray of fieldDataArrays) {
       const metadata = parsePhysicalTimeDataArray(fieldDataArray);
       if (metadata) return metadata;
@@ -342,7 +355,7 @@ function findScalarArrays(
   sectionName: 'PointData' | 'CellData',
   expectedTupleCount: number,
 ): ParsedScalarArray[] {
-  const section = piece.querySelector(sectionName);
+  const section = (selectXmlElements(piece, sectionName)[0] ?? null);
   if (!section) return [];
 
   const preferredName = section.getAttribute('Scalars');
@@ -375,7 +388,7 @@ function findScalarArrays(
 }
 
 function parseCoordinates(piece: Element): [number[], number[], number[]] {
-  const coordinateArrays = Array.from(piece.querySelectorAll('Coordinates > DataArray'))
+  const coordinateArrays = Array.from(selectXmlElements(piece, 'Coordinates > DataArray'))
     .map(parseDataArrayNumbers);
 
   if (coordinateArrays.length < 3) {
@@ -392,7 +405,7 @@ function parseCoordinates(piece: Element): [number[], number[], number[]] {
 /** A field name must identify one array association before any geometry is displayed. */
 function requestedAssociation(piece: Element, fieldName: string): 'point' | 'cell' {
   const matches = (['PointData', 'CellData'] as const).flatMap(section =>
-    Array.from(piece.querySelectorAll(`${section} > DataArray`))
+    Array.from(selectXmlElements(piece, `${section} > DataArray`))
       .filter(array => array.getAttribute('Name') === fieldName)
       .map(() => section === 'PointData' ? 'point' as const : 'cell' as const));
   if (matches.length !== 1) {
@@ -406,7 +419,7 @@ function requestedAssociation(piece: Element, fieldName: string): 'point' | 'cel
 /** This surface renderer has no ghost topology filter; fail before showing hidden/duplicate values. */
 function requireVisibleGhosts(piece: Element, pointTuples: number, cellTuples: number): void {
   for (const [section, tuples] of [['PointData', pointTuples], ['CellData', cellTuples]] as const) {
-    const arrays = Array.from(piece.querySelectorAll(`${section} > DataArray`))
+    const arrays = Array.from(selectXmlElements(piece, `${section} > DataArray`))
       .filter(array => array.getAttribute('Name') === 'vtkGhostType');
     if (arrays.length > 1) throw new Error('중복 없는 vtkGhostType 배열을 선택하세요.');
     for (const array of arrays) {
@@ -420,7 +433,7 @@ function requireVisibleGhosts(piece: Element, pointTuples: number, cellTuples: n
 }
 
 function parsePieceDocument(doc: Document, fieldName: string): ParsedPiece {
-  const piece = doc.querySelector('RectilinearGrid > Piece');
+  const piece = (selectXmlElements(doc, 'RectilinearGrid > Piece')[0] ?? null);
   if (!piece) throw new Error('각 VTR 원본에 렌더링할 격자 조각이 필요합니다.');
 
   const extent = parseExtent(piece.getAttribute('Extent'));

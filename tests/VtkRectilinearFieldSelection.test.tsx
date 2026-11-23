@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ResultFieldTimestepContentResponse } from '@/lib/api/results';
 import { buildRectilinearPointCloud } from '@/components/simulation/viewer/vtkRectilinearPointCloud';
 import { captureResultRenderedFrame } from '@/components/simulation/viewer/resultRenderedFrame';
@@ -20,6 +20,9 @@ function parallel(contents: string[], field = 'SI'): ResultFieldTimestepContentR
       content_encoding: 'utf-8', media_type: 'application/xml', size_bytes: content.length })) };
 }
 
+describe.each(['browser', 'worker'])('%s XML parser', mode => {
+  beforeEach(() => { if (mode === 'worker') vi.stubGlobal('DOMParser', undefined); });
+  afterEach(() => vi.unstubAllGlobals());
 describe('requested field identity in stored original results', () => {
   it.each([
     ['SI', 'point', [1, 2, 3, 4], [1, 4]],
@@ -108,4 +111,6 @@ describe('stored-result ghost visibility', () => {
     expect(() => buildRectilinearPointCloud(response('SI', grid(array('SI', '1 2 3 4') + ghost('0 0 0'))))).toThrow(/ghost/i);
     expect(() => buildRectilinearPointCloud(response('SI', grid(array('SI', '1 2 3 4') + array('vtkGhostType', '0 0 0 0'))))).toThrow(/ghost/i);
   });
+});
+
 });
