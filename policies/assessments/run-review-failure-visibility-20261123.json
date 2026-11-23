@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "task_id": "run-review-failure-visibility-20261123",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "273d3cad7e5b96213af33091160361856f0626d1",
+  "allowed_paths": [
+    "components/pages/simulation/Simulation2Page.tsx",
+    "components/providers/LanguageProvider.tsx",
+    "docs/development/run-review-failure-visibility-20261123.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Execution remains blocked on authoritative preview and snapshot failures; optional browser cache does not change simulation input values.",
+      "evidence": [
+        "components/pages/simulation/Simulation2Page.tsx",
+        "docs/development/run-review-failure-visibility-20261123.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "The change follows the requested desktop and mobile error display and does not infer permission to submit a failed validation.",
+      "evidence": [
+        "components/pages/simulation/Simulation2Page.tsx",
+        "docs/development/run-review-failure-visibility-20261123.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "The popup now reports the returned error code and verification step, giving the user a concrete basis to retry or report a failure.",
+      "evidence": [
+        "components/pages/simulation/Simulation2Page.tsx",
+        "components/providers/LanguageProvider.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "An optional local preview cache failure is handled automatically without requiring a new user decision or changing the validated server input.",
+      "evidence": [
+        "components/pages/simulation/Simulation2Page.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "The user already chose identical desktop and mobile behavior; the existing shared popup implements that choice without a repeated approval prompt.",
+      "evidence": [
+        "components/pages/simulation/Simulation2Page.tsx",
+        "docs/development/run-review-failure-visibility-20261123.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "The English and Korean fallback messages remove an unsupported connection diagnosis and point to the visible error step and code.",
+      "evidence": [
+        "components/providers/LanguageProvider.tsx",
+        "components/pages/simulation/Simulation2Page.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Only error fields needed to identify the failing stage are displayed; the implementation does not log parameter values or request bodies.",
+      "evidence": [
+        "components/pages/simulation/Simulation2Page.tsx",
+        "docs/development/run-review-failure-visibility-20261123.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "The frontend continues using its existing API adapter and lets the server decide preview validity, job availability, and execution eligibility.",
+      "evidence": [
+        "components/pages/simulation/Simulation2Page.tsx",
+        "docs/development/run-review-failure-visibility-20261123.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/Simulation2Page.tsx": "4840217d061efb3dc27cd9d62b6bab424415ff81f4aab0a3992788354172cd61",
+    "components/providers/LanguageProvider.tsx": "a6199f109d64203ac3090c6dd4366c2e34a72a5a8e81d21ca1712b9971ab6552",
+    "docs/development/run-review-failure-visibility-20261123.md": "045be7a6c30571c591ecd02eb3181f3782e16d307b94895c6176666b60adf7dc",
+    "ver.txt": "355a2e14f6a7f2cb387d9d3b75a3550980d020ee1d005b139b62290c1645068a"
+  },
+  "reviewed_at": "2026-11-23T07:13:13+00:00"
+}

@@ -281,6 +281,7 @@ import {
   JOB_RECONCILIATION_INITIAL_DELAY_MS,
   toWorkflowErrorDetails,
 } from './simulation2/workflowHelpers';
+import type { WorkflowErrorDetails } from './simulation2/workflowTypes';
 
 import { useDirectVisualizationPreparation, type OpenVisualizationOptions } from './simulation2/useDirectVisualizationPreparation';
 
@@ -799,6 +800,7 @@ export function Simulation2Page({
   const [isRunReviewVerifying, setIsRunReviewVerifying] = useState(false);
   const [isRunRequestPending, setIsRunRequestPending] = useState(false);
   const [runReviewError, setRunReviewError] = useState<string | null>(null);
+  const [runReviewFailureDetails, setRunReviewFailureDetails] = useState<WorkflowErrorDetails | null>(null);
   const runReviewSnapshotRef = useRef<string | null>(null);
   const runReviewOpenerRef = useRef<HTMLElement | null>(null);
   const runOperationGenerationRef = useRef(0);
@@ -1429,6 +1431,7 @@ export function Simulation2Page({
     setIsRunReviewVerifying(false);
     setIsRunReviewOpen(false);
     setRunReviewError(null);
+    setRunReviewFailureDetails(null);
   }, []);
 
   const invalidateOperationsForRelationshipChange = useCallback(() => {
@@ -4906,6 +4909,7 @@ export function Simulation2Page({
   const openRunReview = useCallback((snapshot: string) => {
     runReviewSnapshotRef.current = snapshot;
     setRunReviewError(null);
+    setRunReviewFailureDetails(null);
     setIsRunReviewOpen(true);
   }, []);
 
@@ -4915,6 +4919,7 @@ export function Simulation2Page({
     if (!open) {
       runReviewSnapshotRef.current = null;
       setRunReviewError(null);
+      setRunReviewFailureDetails(null);
       runOperationGenerationRef.current += 1;
       endRunRequest();
     }
@@ -4943,6 +4948,8 @@ export function Simulation2Page({
     runSubmissionLockRef.current = true;
     setIsRunReviewVerifying(true);
     setRunReviewError(null);
+    setRunReviewFailureDetails(null);
+    let verificationPhase = 'job-list';
 
     try {
       await readSimulationJobs(simulationId);
@@ -4953,6 +4960,7 @@ export function Simulation2Page({
         setRunReviewError(t('simulation2.runReview.sessionSimulationMismatch'));
         return;
       }
+      verificationPhase = 'saved-details';
       const verifiedDetails = await readStableRunReviewDetails(
         simulationId, chatSessionId, getSimulationEventRevision,
       );
@@ -5013,6 +5021,7 @@ export function Simulation2Page({
 
       // Stored/worker-derived snapshots may omit actualInputName by contract,
       // while the public renderer requires the template's exact runtime spelling.
+      verificationPhase = 'input-template';
       const inputTemplateDetail = await loadSimulationInputTemplate(
         serverEditableParams.inputTemplate,
         simulationId,
@@ -5041,24 +5050,31 @@ export function Simulation2Page({
         return;
       }
 
+      verificationPhase = 'input-preview';
       const inputPreview = await previewSimulationInput(previewRequestBody);
       if (!isCurrentRunRequest()) return;
       setWorkflow(prev => prev.simulationId === simulationId
         ? { ...prev, inputFileContent: inputPreview.preview }
         : prev);
-      setRecentSimulationFile({
-        simulationId,
-        fileId: AA_PFM_INPUT_FILENAME,
-        name: AA_PFM_INPUT_FILENAME,
-        source: 'generated-input',
-        content: inputPreview.preview,
-        metadata: {
-          simulationStatus: simulationDetail.status,
-          isExecutable: simulationDetail.isExecutable,
-          previewSource: 'simulation-input-previews',
-          tdbFile: metadata.tdbFile,
-        },
-      });
+      // Browser storage is a convenience cache; a quota failure must not block a validated run.
+      try {
+        setRecentSimulationFile({
+          simulationId,
+          fileId: AA_PFM_INPUT_FILENAME,
+          name: AA_PFM_INPUT_FILENAME,
+          source: 'generated-input',
+          content: inputPreview.preview,
+          metadata: {
+            simulationStatus: simulationDetail.status,
+            isExecutable: simulationDetail.isExecutable,
+            previewSource: 'simulation-input-previews',
+            tdbFile: metadata.tdbFile,
+          },
+        });
+      } catch {
+        console.warn('[RunReview] optional preview cache unavailable');
+      }
+      verificationPhase = 'snapshot-comparison';
       const serverSnapshot = createRunReviewSnapshot(simulationDetail);
 
       if (reviewedSnapshot !== getCurrentRunReviewSnapshot()) {
@@ -5084,6 +5100,7 @@ export function Simulation2Page({
       }
 
       if (!metadata.autoSubmit) {
+        verificationPhase = 'mpi-capacity';
         const isAllocationAvailable = await isManualMpiAllocationAvailable(metadata.mpiNodes);
         if (!isCurrentRunRequest()) return;
         if (!isAllocationAvailable) {
@@ -5096,10 +5113,29 @@ export function Simulation2Page({
       runReviewSnapshotRef.current = null;
       setIsEditing(false);
       setError(null);
+      verificationPhase = 'job-submission';
       await submitJob(chatSessionId, simulationId, metadata, runGeneration);
-    } catch {
+    } catch (cause: unknown) {
       if (isCurrentRunRequest()) {
-        setRunReviewError(t('simulation2.runReview.verifyFailed'));
+        const normalized = normalizeApiError(cause);
+        const isKnownFailure = normalized.code !== 'UNKNOWN_ERROR';
+        const message = isKnownFailure
+          ? normalized.userMessage
+          : t('simulation2.runReview.verifyFailed');
+        const safeDetails = isKnownFailure ? toWorkflowErrorDetails(cause) : null;
+        setRunReviewFailureDetails({
+          code: isKnownFailure ? normalized.code : 'SIMULATION_RUN_REVIEW_ERROR',
+          message,
+          status: normalized.status,
+          details: { ...safeDetails?.details, operation: verificationPhase },
+        });
+        setRunReviewError(message);
+        console.error('[RunReview] verification failed', {
+          code: normalized.code,
+          status: normalized.status,
+          operation: verificationPhase,
+          errorName: cause instanceof Error ? cause.name : undefined,
+        });
       }
     } finally {
       releaseSessionMutationLock();
@@ -6617,10 +6653,12 @@ export function Simulation2Page({
     ? null
     : workflowActionError ?? workbenchFallbackError;
   const workbenchActionError = runReviewError
-    ? {
-        code: 'SIMULATION_RUN_REVIEW_ERROR',
-        message: runReviewError,
-      }
+    ? runReviewFailureDetails?.message === runReviewError
+      ? runReviewFailureDetails
+      : {
+          code: 'SIMULATION_RUN_REVIEW_ERROR',
+          message: runReviewError,
+        }
     : isWorkflowSnapshotRestoring
       ? null
       : workflowActionError
