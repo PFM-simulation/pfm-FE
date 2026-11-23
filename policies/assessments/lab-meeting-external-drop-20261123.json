@@ -23,7 +23,14 @@
     "lib/api/labMeetings.ts",
     "tests/LabMeetingDateFree.test.tsx",
     "docs/api/specification.md",
-    "docs/architecture/architecture.md"
+    "docs/architecture/architecture.md",
+    ".codex/codex_start_prompt.txt",
+    ".github/workflows/branch-flow.yml",
+    "AGENTS.md",
+    "docs/development/branch-flow.md",
+    "docs/operations/dev-alignment-20261122/validation.md",
+    "scripts/check_branch_flow.py",
+    "scripts/test_branch_flow.py"
   ],
   "rules": [
     {
@@ -32,7 +39,8 @@
       "rationale": "No conflict. Remove only the frontend byte cap; retain empty-file and format validation and propagate actual upstream failures without claiming unlimited infrastructure capacity.",
       "evidence": [
         "docs/development/lab-meeting-external-drop-20261123.md",
-        "tests/LabMeetingExternalDrop.test.tsx"
+        "tests/LabMeetingExternalDrop.test.tsx",
+        "scripts/test_branch_flow.py"
       ]
     },
     {
@@ -41,7 +49,8 @@
       "rationale": "No conflict. The user explicitly requested cap removal and merging; the shared adapter applies the cap removal to desktop drop and the existing mobile picker.",
       "evidence": [
         "docs/development/lab-meeting-external-drop-20261123.md",
-        "tests/LabMeetingExternalDrop.test.tsx"
+        "tests/LabMeetingExternalDrop.test.tsx",
+        "scripts/test_branch_flow.py"
       ]
     },
     {
@@ -50,7 +59,8 @@
       "rationale": "No conflict. Target and single-file instructions are visible; existing server errors remain visible and a later explicit retry works.",
       "evidence": [
         "docs/development/lab-meeting-external-drop-20261123.md",
-        "tests/LabMeetingExternalDrop.test.tsx"
+        "tests/LabMeetingExternalDrop.test.tsx",
+        "scripts/test_branch_flow.py"
       ]
     },
     {
@@ -59,7 +69,8 @@
       "rationale": "No conflict. The current folder, authenticated adapter, size limit and extension validation are reused without additional user decisions.",
       "evidence": [
         "docs/development/lab-meeting-external-drop-20261123.md",
-        "tests/LabMeetingExternalDrop.test.tsx"
+        "tests/LabMeetingExternalDrop.test.tsx",
+        "scripts/test_branch_flow.py"
       ]
     },
     {
@@ -68,7 +79,8 @@
       "rationale": "No conflict. Reuse desktop/mobile scope and explicit merge authorization; follow actual dev-to-main promotion and required validation.",
       "evidence": [
         "docs/development/lab-meeting-external-drop-20261123.md",
-        "tests/LabMeetingExternalDrop.test.tsx"
+        "tests/LabMeetingExternalDrop.test.tsx",
+        "scripts/test_branch_flow.py"
       ]
     },
     {
@@ -77,7 +89,8 @@
       "rationale": "No conflict. Short Korean and English instructions describe the target folder and unsupported multiple-file or directory drops.",
       "evidence": [
         "docs/development/lab-meeting-external-drop-20261123.md",
-        "tests/LabMeetingExternalDrop.test.tsx"
+        "tests/LabMeetingExternalDrop.test.tsx",
+        "scripts/test_branch_flow.py"
       ]
     },
     {
@@ -86,20 +99,25 @@
       "rationale": "No conflict. The UI exposes upload instructions and actual errors without adding internal implementation details.",
       "evidence": [
         "docs/development/lab-meeting-external-drop-20261123.md",
-        "tests/LabMeetingExternalDrop.test.tsx"
+        "tests/LabMeetingExternalDrop.test.tsx",
+        "scripts/test_branch_flow.py"
       ]
     },
     {
       "id": "CP08",
       "status": "compliant",
-      "rationale": "No conflict. The dedicated hook owns drag state; the workspace owns upload lifecycle; the existing adapter owns HTTP and validation.",
+      "rationale": "No conflict. Drag, workspace and HTTP responsibilities remain separated. Existing dev governance is reviewed for main promotion; its nine Git-history regressions pass and no runtime or deployment setting is changed.",
       "evidence": [
         "docs/development/lab-meeting-external-drop-20261123.md",
-        "tests/LabMeetingExternalDrop.test.tsx"
+        "tests/LabMeetingExternalDrop.test.tsx",
+        "scripts/test_branch_flow.py"
       ]
     }
   ],
   "reviewed_files": {
+    ".codex/codex_start_prompt.txt": "2bc233caf5f1a65716aa22c62b01c2f20ddee5f68254e14fe4fd5348465c121b",
+    ".github/workflows/branch-flow.yml": "de43cc2888e314a1b99ff3695c61fa830cf282bc713dd51a7ee0f1b6a0854b76",
+    "AGENTS.md": "af70738c6444d4ad8a4704cd88dccccdb7aae93afd15e9b647c95cd1d9862dde",
     "components/pages/lab-meeting/LabMeetingPage.tsx": "3980b7e490698e6adaeb47ca59f2ea69a2db5f6bd554007d5bc2fd90c149579a",
     "components/pages/lab-meeting/useLabMeetingUploadDrop.ts": "f3f4cf74c44e4115a0bea9bb73c4d04b6af150353c1952c6d11f243dc4a9e940",
     "components/pages/lab-meeting/useLabMeetingWorkspace.ts": "49bc0f58788aad7a71d6e33ae3b08c5e394eb7fb1a993102f01cc62bb669ac9f",
@@ -111,11 +129,15 @@
     "docs/architecture/flow.md": "b9f94d7688b5bba6227655c8235fdf11c4c0ce54d87478bc9b2fce7815c1815b",
     "docs/architecture/responsive-ui.md": "1280a57d1a444fb396f4dd5fa9f1bd50a068cd6f7b0a2b9b20b3a661e874bb54",
     "docs/architecture/state.md": "34c60fdf2324a9e4e71b6f5902fe3ca0b141a42a14278b2fbb1e41aac60fe3f1",
-    "docs/development/lab-meeting-external-drop-20261123.md": "2cc236b0a615f1937a390d6c7973cafec7d0991c847fa0fed13c1b4f049fadc9",
+    "docs/development/branch-flow.md": "c4a7dc87361fb0e4e689e94fbe49a480f5953ac83e0d63378f3232516d35fb7d",
+    "docs/development/lab-meeting-external-drop-20261123.md": "55c8864860c15f7bb3f728937e8cbcd00dd82d4eac29ce0216f7a3d037c7ab97",
+    "docs/operations/dev-alignment-20261122/validation.md": "6c1462710ee92887e97442bf24c175be48b138cf403601e6d70b324038f45f72",
     "lib/api/labMeetings.ts": "9f839a0c5821ec4484538e7d9e65019d196f5a938c492b3c148bb811824ed56e",
+    "scripts/check_branch_flow.py": "33760769f9766a9b3f583dd3a57d684e0c01aa0c7223f32639e0f8c83aa37df0",
+    "scripts/test_branch_flow.py": "9b4852cc4fa1a40719caf61272c19e310071de60ea938288e49fe6d87f3d4597",
     "tests/LabMeetingDateFree.test.tsx": "9e693d61f38cfc23cc5e2bd5cd48f59945a0dc318c90a7edbfb5f5fd296c7424",
     "tests/LabMeetingExternalDrop.test.tsx": "181d4bbc6400d811aa3952537ef86741f604ffd0cd141d43d7e6d98922546cee",
     "ver.txt": "d84c9e596c7d6a94e5f74579ef8d8912a807b0d28582474900ad35dfb3edfcf4"
   },
-  "reviewed_at": "2026-11-23T01:54:19+00:00"
+  "reviewed_at": "2026-11-23T01:56:49+00:00"
 }
