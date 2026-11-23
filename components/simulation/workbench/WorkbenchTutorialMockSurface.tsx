@@ -54,10 +54,6 @@ import { WorkbenchTabs } from '@/components/simulation/workbench/WorkbenchTabs';
 import { useMobileWorkbenchPresentation } from './useMobileWorkbenchPresentation';
 import type { WorkbenchTab } from '@/components/simulation/workbench/types';
 import { VtkViewerToolbar } from '@/components/simulation/viewer/VtkViewerToolbar';
-import {
-  VtkOptimizationSettingsPanel,
-  type VtkOptimizationSettings,
-} from '@/components/simulation/viewer/VtkOptimizationSettingsPanel';
 
 import contextSectionStyles from './ContextPanelSection.module.css';
 import parameterStyles from '@/components/pages/simulation/simulation2/ParameterPanel.module.css';
@@ -310,15 +306,6 @@ function TutorialViewer({
 }) {
   const { t } = useOptionalLanguage();
   const timestep = timelineMoved ? 60 : 0;
-  const [optimizationSettings, setOptimizationSettings] = useState<VtkOptimizationSettings>({
-    transferGzip: true,
-    cacheRetentionPolicy: 'retain-across-results',
-    cacheStrategy: 'next-first',
-    geometryDetail: 'balanced',
-    indexedDbCacheSizeGiB: 4,
-    renderingBackend: 'auto',
-    renderResolutionScale: 1,
-  });
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[#f3f4f6]">
@@ -334,36 +321,6 @@ function TutorialViewer({
                 <SelectTrigger className="h-9 w-[168px] shrink-0 rounded-[var(--pfm-radius-control,8px)] text-xs"><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="phase-field">{t('simulation2.help.tutorial.mockPhaseField')}</SelectItem></SelectContent>
               </Select>
-              <VtkOptimizationSettingsPanel
-                renderingCapabilities={{
-                  status: 'ready',
-                  webgl: true,
-                  webgpu: false,
-                  webGpuUnavailableReason: 'api-unavailable',
-                }}
-                settings={optimizationSettings}
-                onTransferGzipChange={transferGzip => setOptimizationSettings(
-                  current => ({ ...current, transferGzip }),
-                )}
-                onCacheRetentionPolicyChange={cacheRetentionPolicy => setOptimizationSettings(
-                  current => ({ ...current, cacheRetentionPolicy }),
-                )}
-                onCacheStrategyChange={cacheStrategy => setOptimizationSettings(
-                  current => ({ ...current, cacheStrategy }),
-                )}
-                onGeometryDetailChange={geometryDetail => setOptimizationSettings(
-                  current => ({ ...current, geometryDetail }),
-                )}
-                onIndexedDbCacheSizeGiBChange={indexedDbCacheSizeGiB => setOptimizationSettings(
-                  current => ({ ...current, indexedDbCacheSizeGiB }),
-                )}
-                onRenderingBackendChange={renderingBackend => setOptimizationSettings(
-                  current => ({ ...current, renderingBackend }),
-                )}
-                onRenderResolutionScaleChange={renderResolutionScale => setOptimizationSettings(
-                  current => ({ ...current, renderResolutionScale }),
-                )}
-              />
               {mobileDisclosure}
               <div id={controlIds.settings} className={advancedControlClassName}>
                 <Select defaultValue="surface">

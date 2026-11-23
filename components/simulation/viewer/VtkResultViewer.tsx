@@ -7,7 +7,6 @@ import { useEvidenceFrameSelection } from '@/components/simulation/evidence/useE
 import { useViewerWorkspaceContext } from '../workbench/state/ViewerWorkspaceContext';
 import { matchesSavedViewerFrame, restoreAnalysisTools } from '../workbench/state/viewerWorkspaceRestoration';
 import { applyViewerCamera, captureViewerCamera, restoredViewerPlane, resolveViewerPlane } from '../workbench/state/viewerCameraState';
-import { ViewerSnapshotsDialog } from '../workbench/state/ViewerSnapshotsDialog';
 
 import { refreshVisualization } from './visualizationRefresh';
 
@@ -5253,12 +5252,6 @@ export function VtkResultViewer({
                 {savedWorkspace.saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
                 {!isMobilePresentation && <span>{savedWorkspace.saving ? '저장 중…' : '작업 저장'}</span>}
               </Button>}
-              {savedWorkspace?.snapshots && <ViewerSnapshotsDialog controller={savedWorkspace.snapshots} compact={isMobilePresentation}
-                canSave={!!jobId && !!completedWorkspaceFrame} capture={() => jobId && completedWorkspaceFrame ? {
-                  jobId, frame: completedWorkspaceFrame, tools: analysis.instances,
-                  indexRegion: roiRange ? [roiRange.iMin, roiRange.iMax, roiRange.jMin, roiRange.jMax, roiRange.kMin, roiRange.kMax] : null,
-                  camera: captureViewerCamera(sceneRef.current?.genericRenderWindow.getRenderer().getActiveCamera(), lock2dViewRef.current, viewPlaneRef.current),
-                } : null} />}
               {workspaceWarning && <span role="status" className="max-w-64 shrink-0 whitespace-normal text-xs">{workspaceWarning}</span>}
 
             {!shouldUseExternalToolLayout && (
