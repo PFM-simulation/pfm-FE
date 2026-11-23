@@ -5,10 +5,11 @@ const { chromium } = require(process.env.PFM_PLAYWRIGHT_MODULE || 'playwright');
 const assert = require('node:assert/strict');
 const { mkdirSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
+const { tmpdir } = require('node:os');
 
 const base = process.env.PFM_FE_URL || 'http://127.0.0.1:39317';
 assert.ok(['127.0.0.1', 'localhost'].includes(new URL(base).hostname), 'fixture requires a local FE');
-const artifacts = process.env.PFM_FE_ARTIFACTS || '/tmp/pfm-fe-chat-receipts';
+const artifacts = process.env.PFM_FE_ARTIFACTS || join(tmpdir(), 'pfm-fe-chat-receipts');
 mkdirSync(artifacts, { recursive: true });
 const stamp = '2026-10-12T12:00:00Z';
 const parameterRows = value => [{ inputName: 'COOLRATE', actualInputName: 'COOLRATE', parameterLabel: 'Cooling rate', value, generationStatus: 'USER_CREATED' }];
@@ -39,6 +40,7 @@ const message = (id, status, role = 'user', applied = false) => ({ messageId: id
       });
       const page = await context.newPage();
       page.setDefaultTimeout(10000);
+      page.setDefaultNavigationTimeout(60000);
       const openProcessEditor = async () => {
         if (width < 768) {
           await page.locator('[data-workbench-tab="parameters"]').filter({ visible: true }).first().click();
@@ -77,6 +79,12 @@ const message = (id, status, role = 'user', applied = false) => ({ messageId: id
       });
       await page.route('**/api/v1/**', async route => {
         const path = new URL(route.request().url()).pathname;
+        if (route.request().method() === 'PUT' && path === '/api/v1/simulations/sim/parameters') {
+          await route.fulfill({ status: 422, json: {
+            code: 'PARAMETER_SAVE_FAILED', message: 'Previous parameter save failed',
+          } });
+          return;
+        }
         const empty = { items: [], page: 1, size: 20, total: 0 };
         let json = empty;
         if (path === '/api/v1/auth/me') json = { userId: 'fixture-user', loginId: 'fixture', name: 'Fixture', role: 'USER', status: 'active', email: null, emailVerified: true, emailVerifiedAt: stamp };
@@ -103,6 +111,10 @@ const message = (id, status, role = 'user', applied = false) => ({ messageId: id
         assert.equal(await input.inputValue(), '-10');
         await input.fill('-99');
         await page.waitForFunction(() => JSON.parse(sessionStorage.getItem('pfm-parameter-draft-store-v1') || '{}').state?.parameterDrafts?.sim?.params?.parameters?.[0]?.value === '-99');
+        const saveParameters = page.getByRole('button', { name: '파라미터 저장', exact: true }).filter({ visible: true });
+        await saveParameters.click();
+        const priorError = page.getByRole('alertdialog').filter({ hasText: 'Previous parameter save failed' });
+        await priorError.first().waitFor();
         messages = [message('request', 'pending')];
         emit('chat');
         await page.waitForTimeout(50);
@@ -114,12 +126,23 @@ const message = (id, status, role = 'user', applied = false) => ({ messageId: id
         await page.waitForFunction(value => document.querySelector('input[name="parameters.0.value"]')?.value === value, expected, { timeout: 10000 });
         if (order === 'chat-first') emit('simulation');
         assert.equal(await input.inputValue(), expected);
+        if (order === 'read-only') {
+          // Wait for the read-only completion refresh before asserting preservation.
+          await page.waitForTimeout(300);
+          assert.ok(await priorError.first().isVisible());
+        } else {
+          await priorError.first().waitFor({ state: 'hidden' });
+          assert.equal(await page.getByRole('alertdialog').count(), 0);
+        }
         if (hasReceipt) {
           await input.fill('-77');
           await page.waitForFunction(() => JSON.parse(sessionStorage.getItem('pfm-parameter-draft-store-v1') || '{}').state?.parameterDrafts?.sim?.appliedChatMessageId === 'answer');
+          await saveParameters.click();
+          await priorError.first().waitFor();
           emit('chat'); // repeated snapshot must retain later manual changes
           await page.waitForTimeout(75);
           assert.equal(await input.inputValue(), '-77');
+          assert.ok(await priorError.first().isVisible(), 'duplicate receipt must retain a later failure');
           await page.reload();
           await openProcessEditor();
           await page.waitForFunction(() => document.querySelector('input[name="parameters.0.value"]')?.value === '-77');

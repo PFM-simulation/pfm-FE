@@ -1434,6 +1434,23 @@ export function Simulation2Page({
     setRunReviewFailureDetails(null);
   }, []);
 
+  /** A confirmed replacement draft supersedes errors about the previous input. */
+  const clearSupersededParameterErrors = useCallback(() => {
+    setParameterSaveErrorDetails(null);
+    setParameterReviewErrorDetails(null);
+    setParameterConflictAlert(null);
+    setRunReviewError(null);
+    setRunReviewFailureDetails(null);
+    setWorkflow(previous => {
+      // Keep independent Job/transport errors, including uncertain submission.
+      if (!previous.errorDetails || (
+        previous.errorDetails !== parameterSaveErrorDetails
+        && previous.errorDetails !== parameterReviewErrorDetails
+      )) return previous;
+      return { ...previous, error: null, errorDetails: null };
+    });
+  }, [parameterReviewErrorDetails, parameterSaveErrorDetails]);
+
   const invalidateOperationsForRelationshipChange = useCallback(() => {
     sessionOperationGenerationRef.current += 1;
     visualizationDetailRequestGenerationRef.current += 1;
@@ -4149,6 +4166,7 @@ export function Simulation2Page({
           );
           if (hasNewerSimulationEvent) {
             if (didUpdateSimulationDraft) {
+              clearSupersededParameterErrors();
               setSimulationListRefreshKey(k => k + 1);
               setIsEditing(false);
               setInputPreviewRefreshKey(key => key + 1);
@@ -4216,6 +4234,7 @@ export function Simulation2Page({
           });
           if (didUpdateSimulationDraft) {
             // A server write supersedes the local draft; the sync effect hydrates the new snapshot.
+            clearSupersededParameterErrors();
             setIsEditing(false);
             // The assistant response is an explicit preview refresh boundary even
             // when the normalized canonical parameter shape compares unchanged.
@@ -6361,6 +6380,7 @@ export function Simulation2Page({
           || serializeSnapshot(simulation.missingFields || []) !== expectedMissingFieldsSnapshot
         );
       if (didReconcileCompletedChatSnapshot) {
+        clearSupersededParameterErrors();
         if (hasNewAppliedReceipt) pendingAppliedChatReceiptRef.current = null;
         clearParameterDraft(simulation.simulationId);
         clearParameterDraft(null);
@@ -6452,6 +6472,7 @@ export function Simulation2Page({
     clearParameterDraft,
     clearRecentSimulationFile,
     cleanupActiveResources,
+    clearSupersededParameterErrors,
     getSimulationEventRevision,
     invalidateOperationsForRelationshipChange,
     refreshCurrentChatMessagesForWorkbench,
