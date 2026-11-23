@@ -6,7 +6,7 @@
     "version": "1.0.0",
     "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
   },
-  "base_commit": "764065f3112a64bd69c53ad74d88caede8ba5b5d",
+  "base_commit": "901bf56e50f709985a590a28ed273c3d269d5fa4",
   "allowed_paths": [
     "lib/api/labMeetings.ts",
     "components/pages/lab-meeting/LabMeetingPage.tsx",
@@ -117,7 +117,7 @@
     "components/pages/lab-meeting/LabMeetingSlidePreview.tsx": "510691dfe15d15228144bff72879f610eca028e7dfad9a89b56c8120ed9ab259",
     "components/pages/lab-meeting/useLabMeetingPreview.ts": "2c24ac0b58420e5b459f23de992ace908ff1449825ecb3dd8b7115ad9f19a4b3",
     "components/providers/LanguageProvider.tsx": "4422be04b9dec07e28a3b7e9223062dde4639788af38113d93d650d02a5ce1d7",
-    "docs/api/specification.md": "fdeaee653a8d55d24925d800496cc15d3a9a704ce5496c9d913676dd714b4744",
+    "docs/api/specification.md": "1c44492658a9a51eeffdb1bca584672167fdeebb97dbc62bc282fdee211cbfc2",
     "docs/architecture/architecture.md": "3f3cb484f667ab728e71508d5eba9b347e38033fdf6fee74f570388efd1afa9d",
     "docs/architecture/directory.md": "e5843804938ecdc754fc60683ccf2491414ced5d46e20d2328834f0848938523",
     "docs/architecture/flow.md": "1c05e83f066b337aeafdaa2c9fbf2b1d407938dfa4d7217a667a3755efd45566",
@@ -133,5 +133,5 @@
     "tests/LabMeetingUploadRewrite.test.tsx": "c38753445992a9764f8f9c72d45bfe72636f3f55ff9d973d8ec46cad28016586",
     "ver.txt": "065582655aacd6fc83ff742a5715c04bb4a57395bf3ee4559798fa42c2ce4589"
   },
-  "reviewed_at": "2026-11-23T03:23:58+00:00"
+  "reviewed_at": "2026-11-23T03:24:38+00:00"
 }

@@ -1532,6 +1532,8 @@ MySQL `simulation_jobs.status` ENUM의 기존 순서를 유지하고 `pausing`, 
 
 FE의 공용 `JobCheckpointControls`는 PC·모바일 Results footer에서 현재 실행 Job의 중단 버튼 바로 왼쪽에 표시한다. 우측 inspector의 진행 영역과 Job 목록에는 중복 표시하지 않는다. 클릭 후 상태와 체크포인트 단계를 조회하고 되감기·이전 출력 보존 안내를 표시한다. API adapter는 응답 Job ID·상태·단계·boolean을 검사한다. 비동기 hook은 중복 요청과 선택 변경 후 늦은 응답 적용을 막는다. 불명확한 POST 결과는 조회로 확인하고 오류를 유지한다. `paused`는 재개 가능한 nonterminal 상태다.
 
+PC·모바일 공용 adapter의 대기 제한은 조회 GET 90초·일시중지/재개 POST 360초다. API의 Lab timeout 기본값 300초와 응답 전달 시간을 고려하며, 취소 signal과 불명확한 제어 결과의 GET 확인은 유지한다. POST를 자동 반복하지 않는다. 이는 NFS 복사 속도 개선을 뜻하지 않는다. [보관 병목과 검증](../operations/checkpoint-control-timeout-20261123.md)을 참고한다.
+
 상태·파일 보존·실패 복구와 배포 한계는 [계약 문서](../operations/checkpoint-pause-20261121.md)를 따른다.
 
 ## 입력 초안의 실행 버전 연결 (0.12.0)
