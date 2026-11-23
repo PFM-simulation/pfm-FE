@@ -5,6 +5,7 @@ import { useAnalysisEvidenceContext } from '@/components/simulation/evidence/Ana
 import { useEvidenceFrameSelection } from '@/components/simulation/evidence/useEvidenceFrameSelection';
 
 import { useViewerWorkspaceContext } from '../workbench/state/ViewerWorkspaceContext';
+import { ViewerWorkspaceRestoreAction } from '../workbench/state/ViewerWorkspaceRestoreAction';
 import { matchesSavedViewerFrame, restoreAnalysisTools } from '../workbench/state/viewerWorkspaceRestoration';
 import { applyViewerCamera, captureViewerCamera, restoredViewerPlane, resolveViewerPlane } from '../workbench/state/viewerCameraState';
 
@@ -5252,6 +5253,14 @@ export function VtkResultViewer({
                 {savedWorkspace.saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
                 {!isMobilePresentation && <span>{savedWorkspace.saving ? '저장 중…' : '작업 저장'}</span>}
               </Button>}
+              {savedWorkspace && <ViewerWorkspaceRestoreAction
+                isMobilePresentation={isMobilePresentation}
+                loading={savedWorkspace.loading}
+                saving={savedWorkspace.saving}
+                message={savedWorkspace.message}
+                workspaceStatus={savedWorkspace.workspaceStatus}
+                onRestore={savedWorkspace.restore}
+              />}
               {workspaceWarning && <span role="status" className="max-w-64 shrink-0 whitespace-normal text-xs">{workspaceWarning}</span>}
 
             {!shouldUseExternalToolLayout && (

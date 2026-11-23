@@ -9,3 +9,5 @@ PC·모바일 공용 결과 뷰어에서 UI 끄기를 임시로 숨기고 뷰어
 `ResultWorkspace`는 결과 보관 dialog 연결을 제거한다. `VtkResultViewer`는 저장한 보기 dialog 연결을 제거한다. 원본 ZIP 복원·마지막 작업 저장·카메라 복원·재생·분석 및 기존 서버 데이터/API는 유지한다. 제거된 dialog 자체와 adapter는 보존되며 현재 결과 화면에서는 해당 버튼을 제공하지 않는다.
 
 Desktop 분할 선택 상자는 124px에서 96px로 줄이고 수평 여백을 8px, 아이콘 간격을 6px로 둔다. 1·2·4분할 선택값과 크기별 지원 조건, 키보드 조작, 36px 높이 및 터치 44px 높이는 유지한다. Mobile의 기존 단일 화면 정책과 분할 선택 숨김은 유지한다.
+
+0.16.6부터 PC·모바일의 `저장한 작업 열기`는 상단 워크벤치 도구 모음에서 결과 뷰어의 `작업 저장` 바로 오른쪽으로 이동한다. `ViewerWorkspaceContext`가 기존 hook의 loading·workspaceStatus·restore를 전달하고 뷰어는 `ViewerWorkspaceRestoreAction`을 배치한다. 복원 버튼은 저장 가능한 프레임 유무와 관계없이 표시하며 로딩·저장 중에만 비활성화한다. PC 상태 모달과 모바일 상태 문구는 유지한다.

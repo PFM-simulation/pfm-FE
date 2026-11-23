@@ -23,7 +23,6 @@ import type { AnalysisEvidenceSource } from '@/lib/api/analysisEvidence';
 
 import { useViewerWorkspace } from '@/components/simulation/workbench/state/useViewerWorkspace';
 import { ViewerWorkspaceContext } from '@/components/simulation/workbench/state/ViewerWorkspaceContext';
-import { ViewerWorkspaceRestoreAction } from '@/components/simulation/workbench/state/ViewerWorkspaceRestoreAction';
 import type { ViewerWorkspaceSelection } from '@/lib/api/workbenchState';
 import { refreshVisualization } from '@/components/simulation/viewer/visualizationRefresh';
 
@@ -7349,14 +7348,6 @@ export function Simulation2Page({
       contextPanelEnabled={workbenchTab === 'results' || workbenchTab === 'nodeMonitoring'}
       toolbarActions={(
         <>
-          <ViewerWorkspaceRestoreAction
-            isMobilePresentation={isMobilePresentation}
-            loading={savedViewer.loading}
-            saving={savedViewer.controller.saving}
-            message={savedViewer.controller.message}
-            workspaceStatus={savedViewer.workspace?.status ?? null}
-            onRestore={savedViewer.restore}
-          />
           <WorkbenchSecondaryActions
             onRefresh={refreshWorkbench}
             onOpenFeedback={canUseFeedback ? openFeedbackSheet : undefined}
