@@ -1,0 +1,135 @@
+{
+  "schema_version": 1,
+  "task_id": "main-promotion-20261124",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "7a732275b2240999c2e0fa736abbd5949aabe297",
+  "allowed_paths": [
+    "components/pages/simulation/Simulation2Page.tsx",
+    "components/providers/LanguageProvider.tsx",
+    "components/simulation/viewer/*",
+    "lib/resultScaleBar.ts",
+    "tests/*",
+    "docs/architecture/*",
+    "docs/development/run-review-failure-visibility-20261123.md",
+    "docs/development/visualization-ui-feedback-20261124.md",
+    "docs/development/llm-parameter-error-reconciliation-20261124.md",
+    "docs/operations/main-promotion-20261124.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "최종 dev의 수치·입력·실행 상태를 유지한다. 배포 성공, 로컬 회귀와 실제 dev 기능 확인을 구분하며 승격 기록만 추가한다.",
+      "evidence": [
+        "docs/operations/main-promotion-20261124.md",
+        "docs/development/visualization-ui-feedback-20261124.md",
+        "docs/development/llm-parameter-error-reconciliation-20261124.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자의 main 승격 승인을 따른다. 실제 dev 브랜치를 승격하며 외부 서비스 설정 변경이나 Job 실행 권한으로 확대하지 않는다.",
+      "evidence": [
+        "docs/operations/main-promotion-20261124.md",
+        "docs/development/visualization-ui-feedback-20261124.md",
+        "docs/development/llm-parameter-error-reconciliation-20261124.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "현재 main 대비 누적 소스를 검토하고 과거 기록은 그대로 보존한다. 기능 검증 확인 이후 병합하도록 경계를 명시한다.",
+      "evidence": [
+        "docs/operations/main-promotion-20261124.md",
+        "docs/development/visualization-ui-feedback-20261124.md",
+        "docs/development/llm-parameter-error-reconciliation-20261124.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "기존 historical_import_commits 계약을 사용해 과거 검토와 현재 소스 검토를 분리한다. 검사기를 우회하거나 수정하지 않는다.",
+      "evidence": [
+        "docs/operations/main-promotion-20261124.md",
+        "docs/development/visualization-ui-feedback-20261124.md",
+        "docs/development/llm-parameter-error-reconciliation-20261124.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "기존 PC·모바일 범위와 main 승격 승인을 이어받는다. 필요한 추가 정보는 배포된 dev의 기능 검증 결과다.",
+      "evidence": [
+        "docs/operations/main-promotion-20261124.md",
+        "docs/development/visualization-ui-feedback-20261124.md",
+        "docs/development/llm-parameter-error-reconciliation-20261124.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "승격 문서에 기준 커밋, 변경 범위, 검증, 배포와 롤백 기준을 구분해 기록한다.",
+      "evidence": [
+        "docs/operations/main-promotion-20261124.md",
+        "docs/development/visualization-ui-feedback-20261124.md",
+        "docs/development/llm-parameter-error-reconciliation-20261124.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "승격에 필요한 변경과 증거만 기록한다. 미리보기 배포 성공을 사용자 기능 검증으로 표현하지 않는다.",
+      "evidence": [
+        "docs/operations/main-promotion-20261124.md",
+        "docs/development/visualization-ui-feedback-20261124.md",
+        "docs/development/llm-parameter-error-reconciliation-20261124.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "기존 UI·API·시뮬레이션 책임 경계를 유지한다. 이번 기록 추가는 제품 동작이나 원격 서비스 구성을 바꾸지 않는다.",
+      "evidence": [
+        "docs/operations/main-promotion-20261124.md",
+        "docs/development/visualization-ui-feedback-20261124.md",
+        "docs/development/llm-parameter-error-reconciliation-20261124.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/Simulation2Page.tsx": "b0677f3305957b11727459e1dba1f0c9b44c6b0d217b882749dce2e37adfc4df",
+    "components/providers/LanguageProvider.tsx": "89555e1d73b8d2e5dffb80f997576698bc174b1b45ed33dce2f60dd6f9c851df",
+    "components/simulation/viewer/ResultScaleBar.tsx": "6259fc1f55c5b59c79c79f43d42d93799312c2629f2686a860bd5f6e10d61ed3",
+    "components/simulation/viewer/VtkResultViewer.tsx": "2735d4f55ea49620a88e20afbd91cb6c9e1b903752f988f3d9dc644667346fe4",
+    "components/simulation/viewer/VtkTimestepTimeline.tsx": "97282cb3e62e39e3cc221f0cadfffc4639e160fd7d0c8e3dadeb50b45f26a5a8",
+    "components/simulation/viewer/analysis/AnalysisWorkspace.module.css": "c677e9d8a9a5d8fb0ab0803f0c517184715fa28126b934092401c77b2e047bb3",
+    "components/simulation/viewer/analysis/AnalysisWorkspace.tsx": "ec72f9f37d2792cde2927f35ce01c02c0e3d571a6be6bf0003572fc818fdfeb1",
+    "components/simulation/viewer/profileDirectionArrow.ts": "cb42f65fde15ae3d8b5953a23f5e131ab4a7f6a73e4a8608b203be800d9bdb86",
+    "components/simulation/viewer/vtkColorMaps.ts": "790e0a77d5a26f9e076f34d6d3445666d22454d7fac90a62ebc69a6770a20a86",
+    "components/simulation/viewer/vtkScalarBarLayout.ts": "7e14b4b3dadb0b15286ab5d6500099447704a2100e5acae9b1b74fec7769e161",
+    "docs/architecture/analysis-workspace.md": "670eec5a2a12a9aff3e3dbc9d6745ceaaaa5d7a23a04a832136789c9bcb4394e",
+    "docs/architecture/directory.md": "0f5e5ae26e356bfbf4d1708c90fbcadb865767e86db2a182cab8ce387cb67e63",
+    "docs/architecture/llm-parameter-reconciliation.md": "a5be859ebed6a18503a6f84f40c2bee49b4cef70275865ff7e7afff89a591111",
+    "docs/development/llm-parameter-error-reconciliation-20261124.md": "94b284df5e3187276a54e439f31b86ab7dbe7c984cac5724bcbb0e340a1042f9",
+    "docs/development/run-review-failure-visibility-20261123.md": "045be7a6c30571c591ecd02eb3181f3782e16d307b94895c6176666b60adf7dc",
+    "docs/development/visualization-ui-feedback-20261124.md": "f041dfc8e904e7df52e93402ea4ab69918f151ea1f0db637738b0a17c0a34c08",
+    "docs/operations/main-promotion-20261124.md": "7b13001aeb5ba8569c923982d93e1098190046a3890c15698f61a43e97c7dd62",
+    "lib/resultScaleBar.ts": "fc823670c5a09a9a7ca1150cf23ec002de13ad8914397e88cee5317bf8a582ed",
+    "tests/VisualizationUiFeedback.test.tsx": "6b871c665954e9dbf426bd2e1198b8e724ec1a14c40e65489ceb7403ccb78a5e",
+    "tests/browser/line-profile-shortcut.cjs": "89d7205d7c9e1a9c217f56bb4d52e39317431cccb8f7fdbeeb258e15705ea898",
+    "tests/browser/llm-parameter-reconciliation.cjs": "12f32b035fa17dfc89afd4d2f0e4043f533a115b9facf8e3c756b01af29398cf",
+    "tests/browser/visualization-ui-feedback.cjs": "914a1ef0e837b61ed34b2e0bc26914d7443ad0b1bc572e7b3776e0b4c18ee122",
+    "tests/fixtures/VisualizationUiFeedbackSurface.tsx": "693a556e3c4539a91e15cdf1a5eba26bed75dca0356f67f3af42927c514955c0",
+    "ver.txt": "0d2f4b8beffd0ba7cc705047c5e18ace93d071c55254b38da6ba39ad66e3f201"
+  },
+  "reviewed_at": "2026-11-23T15:07:02+00:00",
+  "historical_import_commits": [
+    "d56e7457a7405e5511345ad18c2a4e0c4a1cce15"
+  ]
+}
