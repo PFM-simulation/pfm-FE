@@ -1,5 +1,3 @@
-import { Loader2 } from 'lucide-react';
-
 export interface VtkTimestepLoadingState {
   currentTimestep: number | null;
   currentEntryStatus: 'loading' | 'ready' | 'error' | null;
@@ -28,6 +26,7 @@ interface VtkTimestepLoadingOverlayProps {
   label: string;
 }
 
+/** Announces pending output without covering the frame that is still rendered. */
 export function VtkTimestepLoadingOverlay({
   visible,
   label,
@@ -36,15 +35,12 @@ export function VtkTimestepLoadingOverlay({
 
   return (
     <div
-      className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/50 backdrop-blur-[1px]"
+      className="pointer-events-none absolute left-1/2 top-3 z-30 max-w-[calc(100%-1.5rem)] -translate-x-1/2 rounded bg-slate-950/75 px-2 py-1 text-center text-xs text-white"
       role="status"
       aria-atomic="true"
       aria-live="polite"
     >
-      <div className="flex items-center gap-2 rounded-[var(--pfm-radius-control,8px)] border border-white/15 bg-slate-950/85 px-4 py-3 text-sm font-medium text-white shadow-lg">
-        <Loader2 className="h-5 w-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-        <span>{label}</span>
-      </div>
+      {label}
     </div>
   );
 }

@@ -48,6 +48,7 @@ import { useResultCoordinateUnit } from './useResultCoordinateUnit';
 import { resultScaleBar, paintResultScaleBar, type ScaleProjection } from '@/lib/resultScaleBar';
 import { captureResultRenderedFrame } from './resultRenderedFrame';
 import { useViewedVisualizationPreview } from './useViewedVisualizationPreview';
+import { useVtkTimestepKeyboardNavigation } from './useVtkTimestepKeyboardNavigation';
 import { isViewedPreviewVisible } from './viewedPreviewCapture';
 import type { ResultRenderedFrame } from '@/lib/api/resultAnalysis';
 import { Button, type ButtonProps } from '@/components/ui/button';
@@ -4549,6 +4550,11 @@ export function VtkResultViewer({
     cache.timesteps,
     commitTimestep,
   ]);
+
+  useVtkTimestepKeyboardNavigation({
+    enabled: keyboardShortcutsEnabled && showViewerChrome && hasTimesteps,
+    onMove: handleTimelineMove,
+  });
 
   const handleDirectTimestepCommit = useCallback(() => {
     const result = parseDirectTimestepInput(

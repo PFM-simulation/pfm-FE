@@ -1,5 +1,7 @@
 # pfm-FE 디렉토리와 Route
 
+- `components/simulation/viewer/useVtkTimestepKeyboardNavigation.ts`: 활성 결과 뷰어의 좌우 방향키 이동을 담당하며 입력·모달·다른 조작 요소의 키보드 범위를 보존한다.
+
 - `components/pages/lab-meeting/useLabMeetingUploadDrop.ts`: PC 외부 파일 드래그 상태, 단일 파일 드롭 검증, 영역 밖 드롭의 브라우저 이동 방지. 기존 workspace 업로드에 위임한다.
 - `tests/LabMeetingExternalDrop.test.tsx`: PC 드롭 업로드, 실패·중복·폴더 전환 및 모바일 파일 선택 회귀 검증.
 

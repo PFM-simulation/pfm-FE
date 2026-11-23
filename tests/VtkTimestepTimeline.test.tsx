@@ -20,6 +20,33 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('desktop single-result timelines', () => {
+  it.each([0, 1])('uses adjacent outputs and stops at endpoints on slider %s', sliderIndex => {
+    const props = { ...labels, timesteps: [0, 200, 800], currentTimestep: 0,
+      physicalTimeEntries: [{ timestep: 0, physicalTime: 0 }, { timestep: 200, physicalTime: 0.4 }, { timestep: 800, physicalTime: 2 }],
+      physicalTimeStatus: 'ready' as const };
+    const view = render(<VtkTimestepTimeline {...props} />);
+    fireEvent.keyDown(screen.getAllByRole('slider')[sliderIndex], { key: 'ArrowLeft' });
+    expect(onTimestepChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getAllByRole('slider')[sliderIndex], { key: 'ArrowRight' });
+    expect(onTimestepChange).toHaveBeenCalledTimes(1);
+    expect(onTimestepChange).toHaveBeenLastCalledWith(200);
+    view.rerender(<VtkTimestepTimeline {...props} currentTimestep={800} />);
+    fireEvent.keyDown(screen.getAllByRole('slider')[sliderIndex], { key: 'ArrowRight' });
+    expect(onTimestepChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves to an adjacent output with horizontal arrows on the physical-time slider', () => {
+    const props = { ...labels, timesteps: [0, 200, 800], currentTimestep: 200,
+      physicalTimeEntries: [{ timestep: 0, physicalTime: 0 }, { timestep: 200, physicalTime: 0.4 }, { timestep: 800, physicalTime: 2 }],
+      physicalTimeStatus: 'ready' as const };
+    const view = render(<VtkTimestepTimeline {...props} />);
+    fireEvent.keyDown(screen.getAllByRole('slider')[1], { key: 'ArrowRight' });
+    expect(onTimestepChange).toHaveBeenLastCalledWith(800);
+    view.rerender(<VtkTimestepTimeline {...props} currentTimestep={800} />);
+    fireEvent.keyDown(screen.getAllByRole('slider')[1], { key: 'ArrowLeft' });
+    expect(onTimestepChange).toHaveBeenLastCalledWith(200);
+  });
+
   it('retains the existing physical range and current value while revalidating', () => {
     render(<VtkTimestepTimeline {...labels} timesteps={[0, 160]} currentTimestep={160}
       physicalTimeEntries={[{ timestep: 0, physicalTime: 0 }, { timestep: 160, physicalTime: 2 }]}
