@@ -6,7 +6,7 @@
 
 FE 소유 HTTP route는 추가하지 않는다. `lib/api/labMeetings.ts`가 `lib/apiClient.ts`와 same-origin `/api/v1/{path}` proxy를 통해 PFM API 서버의 폴더·파일 API를 소비한다. 백엔드의 폴더 ID 기반 계약을 기준으로 한다. `.codex/ref_docs/specification.md`는 사용자 관리의 이전 1.8 스냅샷이므로 새 폴더 계약의 구현 근거로 쓰지 않는다.
 
-- `POST /api/v1/lab-meetings/folders`: JSON body `name` (string, 필수, trim 후 1~100자), `parentFolderId` (UUID string 또는 null, 선택). 선택한 부모 폴더 안에 하위 폴더를 만든다. 예: `Developer-Team / 10/13`. 201 응답은 `folderId` (UUID string), `parentFolderId` (UUID string 또는 null), `name` (string), `meetingDate` (date string 또는 null), `createdAt` (timezone 포함 datetime string)이다. 400 `INVALID_FOLDER_NAME` 또는 `INVALID_FOLDER_LOCATION`, 404 없는 부모, 401 인증 실패, 403 이메일 미인증, 422 요청 형식 오류가 가능하다. 기존 클라이언트의 화요일 `meetingDate` 선택 입력은 최상위 폴더에만 허용한다.
+- `POST /api/v1/lab-meetings/folders`: JSON body `name` (string, 필수, trim 후 1~100자), `parentFolderId` (UUID string 또는 null, 선택). 선택한 부모 폴더 안에 하위 폴더를 만든다. 예: `Developer-Team / 10/13`. 201 응답은 `folderId` (UUID string), `parentFolderId` (UUID string 또는 null), `name` (string), `meetingDate` (date string 또는 null), `createdAt` (timezone 포함 datetime string), `isSharedBoard` (boolean, 정확한 NAS Proposals 루트와 연결되면 true)이다. 400 `INVALID_FOLDER_NAME` 또는 `INVALID_FOLDER_LOCATION`, 404 없는 부모, 401 인증 실패, 403 이메일 미인증, 422 요청 형식 오류가 가능하다. 기존 클라이언트의 화요일 `meetingDate` 선택 입력은 최상위 폴더에만 허용한다.
 - `GET /api/v1/lab-meetings/folders`: query `page` (integer, 선택, 기본 1), `size` (integer, 선택, 기본 20, 1~100). 200 응답 `items` (폴더 DTO 배열), `page`, `size`, `total` (integer) 모두 필수·null 불가다. FE는 `size=100`으로 전체 페이지를 읽어 `parentFolderId`에 따라 폴더를 분류하고 빈 폴더도 표시한다.
 - `GET /api/v1/lab-meetings/files`: query `folder_id` (UUID, 선택), `meeting_date` (기존 날짜 필터, 선택), `page` (integer), `size` (integer). `folder_id`와 `meeting_date`는 함께 보낼 수 없다. 200 응답 `items` (파일 DTO 배열), `page`, `size`, `total`. FE는 선택 폴더의 `folderId`로 필터링한다.
 - `POST /api/v1/lab-meetings/files`: multipart folder_id (선택 폴더 UUID)와 file (1 byte 이상 원본). PC 드롭과 PC·모바일 선택 모두 확장자·원본 크기 상한 없이 전송한다. Next.js rewrite 본문 버퍼의 이전 128MiB 절단 한계도 제거한다. API 5.3.0 이상은 모든 확장자를 저장하며 변환 실패 시에도 201과 previewAvailable=false를 반환한다. 400 위치·파일명·빈 파일, 404 폴더 없음, 422 요청 검증 오류가 가능하다. 메모리·프록시·DB의 실제 한계는 남아 있다.
@@ -14,7 +14,7 @@ FE 소유 HTTP route는 추가하지 않는다. `lib/api/labMeetings.ts`가 `lib
 - 파일 DTO: fileId, folderId, uploaderAccountId, fileName, contentType, downloadPath, previewPath는 string, meetingDate는 date string|null, sizeBytes는 integer, createdAt은 datetime string, previewAvailable은 boolean이다. MIME은 PDF/PPTX/HWP/HWPX 또는 application/octet-stream이다. API 5.3.0의 previewAvailable을 우선 적용한다. 구 API에 필드가 없으면 기존 PDF/PPTX MIME만 미리보기 대상으로 취급한다. 반환 경로는 직접 따라가지 않고 fileId로 인증 경로를 구성한다. previewPath 문자열만으로 가능 여부를 판단하지 않는다.
 - `GET /api/v1/lab-meetings/files/{fileId}`로 원본 이름과 previewAvailable을 확인한다. `/preview`는 200 application/pdf (원본 PDF 또는 PPTX/HWP/HWPX 변환 PDF), `/content`는 200 원본 attachment다. 401·403·404는 접근 오류로 표시한다. previewAvailable=false 또는 503 PREVIEW_UNAVAILABLE이면 미리보기 창도 원본 다운로드를 제공한다. 잘못된 MIME·PDF 렌더링 실패에도 다운로드가 가능하다. 인증된 Blob URL은 창 종료 시 폐기한다.
 - `DELETE /api/v1/lab-meetings/files/{fileId}`: `ADMIN`만 파일 원본과 미리보기를 영구 삭제한다. Path `fileId` (UUID string, 필수), Query·Body 없음. 204 본문 없음, 401 인증 실패, 403 `FORBIDDEN`, 404 `NOT_FOUND`. FE는 성공 후 선택 폴더의 파일 목록을 다시 조회한다.
-- `DELETE /api/v1/lab-meetings/folders/{folderId}`: `ADMIN`만 해당 폴더에 직접 연결된 파일 전체와 폴더를 영구 삭제한다. 하위 폴더가 있으면 409 `FOLDER_NOT_EMPTY`로 거절하며 하위 폴더를 먼저 삭제해야 한다. Path `folderId` (UUID string, 필수), Query·Body 없음. 204 본문 없음, 401 인증 실패, 403 `FORBIDDEN` 또는 이메일 미인증, 404 `NOT_FOUND`. 서버는 파일과 폴더를 한 트랜잭션에서 지우며 실패 시 롤백한다. FE는 확인 대화상자에서 경고하고 성공 후 폴더 목록과 선택을 갱신한다.
+- `DELETE /api/v1/lab-meetings/folders/{folderId}`: `ADMIN`만 해당 폴더에 직접 연결된 파일 전체와 폴더를 영구 삭제한다. 하위 폴더가 있으면 409 `FOLDER_NOT_EMPTY`로 거절하며 하위 폴더를 먼저 삭제해야 한다. 공유 게시판 자체는 409 `SHARED_BOARD_PROTECTED`로 보호하고 FE에서도 루트 삭제 버튼을 표시하지 않는다. Path `folderId` (UUID string, 필수), Query·Body 없음. 204 본문 없음, 401 인증 실패, 403 `FORBIDDEN` 또는 이메일 미인증, 404 `NOT_FOUND`. 서버는 파일과 폴더를 한 트랜잭션에서 지우며 실패 시 롤백한다. FE는 확인 대화상자에서 경고하고 성공 후 폴더 목록과 선택을 갱신한다.
 
 모든 경로는 이메일 인증을 마친 활성 PFM 계정이 필요하다. 토큰 갱신·timeout·공통 오류는 `lib/apiClient.ts`가 처리한다. 빈 폴더와 기존 파일 날짜의 기본 폴더는 API 서버가 저장한다. 새 폴더와 파일에는 날짜 입력이 없다.
 
@@ -1550,3 +1550,7 @@ PC·모바일 공용 입력 화면은 수동 초안/빈 입력/첫 템플릿/파
 ### NAS 직접 업로드 자료
 
 Lab Meeting API의 파일 응답은 NAS에서 직접 등록된 파일에 `uploaderAccountId: null`을 반환할 수 있다. 사이트 사용자가 올린 파일은 기존 사용자 UUID를 유지한다. NAS 원본도 기존 인증된 목록·메타데이터·다운로드·PDF 미리보기 API를 사용한다. 임의의 관리자 계정으로 업로더를 대체하지 않는다.
+
+## Lab Meeting 공유 게시판
+
+API 6.1.0의 폴더 DTO `isSharedBoard`로 NAS 환경별 루트 `Proposals`의 기존 folderId를 식별한다. FE DTO는 이전 API와 순차 배포가 가능하도록 필드를 선택 boolean으로 받고 누락은 일반 폴더로 취급한다. 화면 이름으로 Proposals를 추정하지 않는다. 기존 폴더·파일 API의 인증·업로드·다운로드·미리보기를 재사용하며 새 FE route/API는 만들지 않는다. PC·모바일 모두 Lab Meeting 제목과 폴더 목록 사이의 전체 너비 카드로 진입한다.

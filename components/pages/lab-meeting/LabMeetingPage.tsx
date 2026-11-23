@@ -14,6 +14,7 @@ import { useLabMeetingWorkspace } from './useLabMeetingWorkspace';
 import { useLabMeetingFileDrag } from './useLabMeetingFileDrag';
 import { useLabMeetingUploadDrop } from './useLabMeetingUploadDrop';
 import { openLabMeetingPreviewWindow } from './openLabMeetingPreviewWindow';
+import { LabMeetingSharedBoardCard } from './LabMeetingSharedBoardCard';
 
 /** Folder explorer presentation; API calls and binary object lifetimes stay in the feature hook. */
 export function LabMeetingPage() {
@@ -35,7 +36,8 @@ export function LabMeetingPage() {
     uploadFile: workspace.uploadFile,
   });
   const locale = language === 'ko' ? 'ko-KR' : 'en-US';
-  const rootFolders = workspace.folders.filter((folder) => !folder.parentFolderId);
+  const rootFolders = workspace.folders.filter((folder) => !folder.parentFolderId && !folder.isSharedBoard);
+  const displayFolderName = (folder: LabMeetingFolder) => folder.isSharedBoard ? t('labMeeting.sharedBoard') : folder.name;
   const childFolders = workspace.folders.filter((folder) => folder.parentFolderId === workspace.selectedFolder?.folderId);
   const folderPath: LabMeetingFolder[] = [];
   let ancestor = workspace.selectedFolder;
@@ -49,10 +51,10 @@ export function LabMeetingPage() {
   const movingFile = drag?.file ?? movePickerFile;
   const moveTargets = workspace.folders.filter((folder) => folder.folderId !== movingFile?.folderId);
   const folderLabel = (folder: LabMeetingFolder) => {
-    const names = [folder.name];
+    const names = [displayFolderName(folder)];
     let parent = workspace.folders.find((item) => item.folderId === folder.parentFolderId);
     while (parent && names.length < workspace.folders.length) {
-      names.unshift(parent.name);
+      names.unshift(displayFolderName(parent));
       parent = workspace.folders.find((item) => item.folderId === parent?.parentFolderId);
     }
     return names.join(' / ');
@@ -96,6 +98,10 @@ export function LabMeetingPage() {
           </Button>
         </div>
 
+        <LabMeetingSharedBoardCard folder={workspace.sharedBoard} loading={workspace.loadingFolders}
+          pending={workspace.pendingAction} selected={!!workspace.selectedFolder?.isSharedBoard}
+          onOpen={workspace.selectFolder} />
+
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
           <div className="flex min-h-14 flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 sm:px-5">
             <Button type="button" variant="ghost" size="sm" onClick={() => workspace.selectFolder(workspace.selectedFolder?.parentFolderId ?? null)}
@@ -111,10 +117,10 @@ export function LabMeetingPage() {
               <span key={folder.folderId} className="flex min-w-0 items-center gap-2">
                 <span className="text-slate-400" aria-hidden="true">/</span>
                 {index === folderPath.length - 1 ? (
-                  <span className="min-w-0 truncate px-1 text-sm font-semibold" aria-current="page">{folder.name}</span>
+                  <span className="min-w-0 truncate px-1 text-sm font-semibold" aria-current="page">{displayFolderName(folder)}</span>
                 ) : (
                   <button type="button" data-lab-drop-folder-id={folder.folderId} onClick={() => workspace.selectFolder(folder.folderId)}
-                    className="min-w-0 truncate rounded-md px-1 text-sm hover:bg-slate-100">{folder.name}</button>
+                    className="min-w-0 truncate rounded-md px-1 text-sm hover:bg-slate-100">{displayFolderName(folder)}</button>
                 )}
               </span>
             ))}
@@ -138,7 +144,7 @@ export function LabMeetingPage() {
             </aside>
 
             <section className={`min-w-0 flex-1 p-4 sm:p-6 ${uploadDrop.isDragging ? 'bg-blue-50 ring-2 ring-inset ring-blue-500' : ''}`}
-              aria-label={workspace.selectedFolder?.name ?? t('labMeeting.allFolders')}
+              aria-label={workspace.selectedFolder ? displayFolderName(workspace.selectedFolder) : t('labMeeting.allFolders')}
               onDragEnter={uploadDrop.onDragEnter} onDragOver={uploadDrop.onDragOver}
               onDragLeave={uploadDrop.onDragLeave} onDrop={uploadDrop.onDrop}>
               {uploadDrop.errorKey && <p role="alert" className="mb-4 text-sm text-red-700">{t(uploadDrop.errorKey)}</p>}
@@ -185,7 +191,7 @@ export function LabMeetingPage() {
                 <>
                   <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
                     <div className="min-w-0">
-                      <h2 className="truncate text-lg font-semibold">{workspace.selectedFolder.name}</h2>
+                      <h2 className="truncate text-lg font-semibold">{displayFolderName(workspace.selectedFolder)}</h2>
                     </div>
                     <input ref={fileInputRef} type="file"
                       className="sr-only" aria-label={t('labMeeting.upload')}
@@ -195,7 +201,7 @@ export function LabMeetingPage() {
                         event.target.value = '';
                       }} />
                     <div className="flex flex-wrap gap-2">
-                      {canDelete && <Button type="button" variant="outline" className="min-h-11 gap-2 text-red-700"
+                      {canDelete && !workspace.selectedFolder.isSharedBoard && <Button type="button" variant="outline" className="min-h-11 gap-2 text-red-700"
                         disabled={workspace.pendingAction}
                         onClick={() => {
                           if (workspace.selectedFolder) setDeleteTarget({ kind: 'folder', item: workspace.selectedFolder });

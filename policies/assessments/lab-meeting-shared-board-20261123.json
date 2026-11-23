@@ -1,0 +1,136 @@
+{
+  "schema_version": 1,
+  "task_id": "lab-meeting-shared-board-20261123",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "0db0d8560d39924602d0ddb264c86c9d7165097f",
+  "allowed_paths": [
+    "components/pages/lab-meeting/LabMeetingPage.tsx",
+    "components/pages/lab-meeting/LabMeetingSharedBoardCard.tsx",
+    "components/pages/lab-meeting/useLabMeetingWorkspace.ts",
+    "components/providers/LanguageProvider.tsx",
+    "docs/api/endpoints.md",
+    "docs/api/specification.md",
+    "docs/architecture/component.md",
+    "docs/architecture/directory.md",
+    "docs/architecture/flow.md",
+    "docs/architecture/responsive-ui.md",
+    "docs/development/lab-meeting-shared-board-20261123.md",
+    "lib/api/labMeetings.ts",
+    "policies/assessments/lab-meeting-shared-board-20261123.json",
+    "tests/LabMeetingSharedBoard.browser.mjs",
+    "tests/LabMeetingSharedBoard.test.tsx",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "API의 isSharedBoard로 정확한 폴더 ID와 파일 목록을 표시하고 자료 이동이나 복사로 주장하지 않는다. 실제 UI·API 검증과 dev/main 반영 상태를 구분한다.",
+      "evidence": [
+        "docs/development/lab-meeting-shared-board-20261123.md",
+        "docs/architecture/responsive-ui.md",
+        "tests/LabMeetingSharedBoard.test.tsx",
+        "tests/LabMeetingSharedBoard.browser.mjs"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자가 요청한 제목과 폴더 사이 공유 게시판 카드만 추가한다. 사용자 답변대로 PC·모바일에 같은 전체 너비 진입과 파일 동작을 적용한다.",
+      "evidence": [
+        "docs/development/lab-meeting-shared-board-20261123.md",
+        "docs/architecture/responsive-ui.md",
+        "tests/LabMeetingSharedBoard.test.tsx",
+        "tests/LabMeetingSharedBoard.browser.mjs"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "카드에서 기존 파일 목록·업로드·PDF 미리보기 흐름으로 연결한다. 로딩·구 API·목록 실패 시 진입 상태를 명확히 표시하고 게시판 루트 삭제를 UI에서 숨긴다.",
+      "evidence": [
+        "docs/development/lab-meeting-shared-board-20261123.md",
+        "docs/architecture/responsive-ui.md",
+        "tests/LabMeetingSharedBoard.test.tsx",
+        "tests/LabMeetingSharedBoard.browser.mjs"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "기존 feature hook·API adapter·인증·파일 이동·미리보기 창을 재사용한다. 표시 이름으로 Proposals를 추정하거나 운영 folderId/NAS 경로를 UI에 하드코딩하지 않는다.",
+      "evidence": [
+        "docs/development/lab-meeting-shared-board-20261123.md",
+        "docs/architecture/responsive-ui.md",
+        "tests/LabMeetingSharedBoard.test.tsx",
+        "tests/LabMeetingSharedBoard.browser.mjs"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "원본·미리보기 NAS·SQL 색인 및 youngwooke 계정 지시와 PC·모바일 모두 적용 답변을 유지한다. 이전 NAS 검증을 이번 게시판 main 승인으로 간주하지 않는다.",
+      "evidence": [
+        "docs/development/lab-meeting-shared-board-20261123.md",
+        "docs/architecture/responsive-ui.md",
+        "tests/LabMeetingSharedBoard.test.tsx",
+        "tests/LabMeetingSharedBoard.browser.mjs"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "카드·탐색·breadcrumb·폴더 이동 대상의 공유 게시판 이름을 한국어·영어로 제공하고 DTO·반응형·계층 책임·사용자 흐름을 문서화한다.",
+      "evidence": [
+        "docs/development/lab-meeting-shared-board-20261123.md",
+        "docs/architecture/responsive-ui.md",
+        "tests/LabMeetingSharedBoard.test.tsx",
+        "tests/LabMeetingSharedBoard.browser.mjs"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "제품 카드에 저장소 구현 세부사항이나 비밀값을 표시하지 않는다. 브라우저 검증은 합성 계정/PDF와 GET 가로채기만 사용하며 실제 운영 쓰기를 하지 않는다.",
+      "evidence": [
+        "docs/development/lab-meeting-shared-board-20261123.md",
+        "docs/architecture/responsive-ui.md",
+        "tests/LabMeetingSharedBoard.test.tsx",
+        "tests/LabMeetingSharedBoard.browser.mjs"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "표현 컴포넌트는 선택 이벤트만 전달하고 서버 조회·비동기 전이·업로드는 hook과 adapter 경계를 유지한다. Worker·Proxy·시뮬레이션 경로를 변경하지 않는다.",
+      "evidence": [
+        "docs/development/lab-meeting-shared-board-20261123.md",
+        "docs/architecture/responsive-ui.md",
+        "tests/LabMeetingSharedBoard.test.tsx",
+        "tests/LabMeetingSharedBoard.browser.mjs"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/lab-meeting/LabMeetingPage.tsx": "fd97eee27d6d2cc6d18cb72b3cf81a7a8570c2b67715c9c57a36741667dcc640",
+    "components/pages/lab-meeting/LabMeetingSharedBoardCard.tsx": "2b0839d1d35665781b5cea43e5100216d7fb8ec6e7c1bb25d13996334e114c3a",
+    "components/pages/lab-meeting/useLabMeetingWorkspace.ts": "87f47b6224b70fb6dbda4f642c1bbe7df5b2e4bc7c675204d01c5a1e441a14e3",
+    "components/providers/LanguageProvider.tsx": "d86e76cec23fb99dbd52a22f034beb2fb49ac260f1a90c3880baebbd4acc1e6a",
+    "docs/api/endpoints.md": "96366160987fdef64019536b59451fdca7e45cad67230b1fb06daa892a8e9e17",
+    "docs/api/specification.md": "d8a9576c16d93a98bf666b9322196e67a43a9e78351de8045246f4e36c2beaa0",
+    "docs/architecture/component.md": "70052f6aaf46b0d0faa300cc48a57afb1b34bb2bab90fe0134b18aed57a8477d",
+    "docs/architecture/directory.md": "a9d2cae9fb4185b5c1f2eee2371d68e1d332ffc49b83e30fb792433f611022c8",
+    "docs/architecture/flow.md": "074a5b7d065b7dd4084041c8eccfdb22438b2c813d4ac723283d98a5172f6048",
+    "docs/architecture/responsive-ui.md": "4eb2d7d1cf77c50e986e50b37860ef26e134349eb8b8cf10bf3138083c6bce97",
+    "docs/development/lab-meeting-shared-board-20261123.md": "7dcf639a1aa33434105bbe74280f842a43ed946ca7bf146903096fc6eb3a2c99",
+    "lib/api/labMeetings.ts": "0676530a3ab9a800247fa59862be60b45fe886f7561ce0159639d41ae1ffd03f",
+    "tests/LabMeetingSharedBoard.browser.mjs": "2cbec63da8bdcd50291aa115ef677de9606ee890a89578ecdff654ce1a21ee30",
+    "tests/LabMeetingSharedBoard.test.tsx": "b8d6f2b795edc3028f5fb02f469eaa9740e20e8df7e3e108a1c975aa35fa2fa4",
+    "ver.txt": "f8405a7330c287028d470c3ee3506f878f1ad85ed79c1d1adc19df2ff7398915"
+  },
+  "reviewed_at": "2026-11-23T06:21:08+00:00"
+}
