@@ -15,6 +15,7 @@ import { useLabMeetingFileDrag } from './useLabMeetingFileDrag';
 import { useLabMeetingUploadDrop } from './useLabMeetingUploadDrop';
 import { openLabMeetingPreviewWindow } from './openLabMeetingPreviewWindow';
 import { LabMeetingSharedBoardCard } from './LabMeetingSharedBoardCard';
+import fileListStyles from './LabMeetingFileList.module.css';
 
 /** Folder explorer presentation; API calls and binary object lifetimes stay in the feature hook. */
 export function LabMeetingPage() {
@@ -127,7 +128,7 @@ export function LabMeetingPage() {
           </div>
 
           <div className="flex min-h-[32rem]">
-            <aside className="hidden w-56 shrink-0 border-r border-slate-200 bg-slate-50/50 p-3 md:block" aria-label={t('labMeeting.allFolders')}>
+            <aside className="hidden w-56 shrink-0 border-r border-slate-200 bg-slate-50/50 p-3 lg:block" aria-label={t('labMeeting.allFolders')}>
               <button type="button" onClick={() => workspace.selectFolder(null)}
                 className={`flex min-h-11 w-full items-center gap-2 rounded-md px-3 text-left text-sm ${!workspace.selectedFolder ? 'bg-blue-100 font-semibold text-blue-900' : 'hover:bg-slate-100'}`}>
                 <Folder className="h-4 w-4" aria-hidden="true" /> {t('labMeeting.allFolders')}
@@ -245,9 +246,9 @@ export function LabMeetingPage() {
                   {workspace.loadingFiles ? <LoadingLabel label={t('common.loading')} /> : workspace.files.length === 0 ? (
                     <EmptyLabel label={t('labMeeting.noFiles')} />
                   ) : (
-                    <ul className="divide-y divide-slate-100">
+                    <ul className={`${fileListStyles.fileList} divide-y divide-slate-100`}>
                       {workspace.files.map((file) => (
-                        <li key={file.fileId} className="flex flex-wrap items-center gap-3 py-3 sm:flex-nowrap">
+                        <li key={file.fileId} className={fileListStyles.fileRow}>
                           <button type="button" className="flex h-11 w-9 shrink-0 touch-none items-center justify-center rounded-md text-slate-500 hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40"
                             disabled={workspace.pendingAction || workspace.folders.length < 2}
                             aria-label={`${t('labMeeting.moveFile')}: ${file.fileName}`}
@@ -258,9 +259,9 @@ export function LabMeetingPage() {
                           <FileText className="h-9 w-9 shrink-0 text-red-600" aria-hidden="true" />
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-semibold" title={file.fileName}>{file.fileName}</p>
-                            <p className="text-xs text-slate-500">{(file.sizeBytes / 1024 / 1024).toFixed(2)} MiB · {new Date(file.createdAt).toLocaleString(locale)}</p>
+                            <p className="break-words text-xs leading-5 text-slate-500">{(file.sizeBytes / 1024 / 1024).toFixed(2)} MiB · {new Date(file.createdAt).toLocaleString(locale)}</p>
                           </div>
-                          <div className="flex w-full flex-wrap gap-2 pl-20 sm:w-auto sm:pl-0">
+                          <div className={fileListStyles.fileActions}>
                             {canPreviewLabMeetingFile(file) && <Button type="button" variant="outline" size="sm"
                               onClick={() => setPreviewWindowBlocked(!openLabMeetingPreviewWindow(file.fileId))}>
                               <ExternalLink className="h-4 w-4" aria-hidden="true" />{t('labMeeting.openPreviewWindow')}
