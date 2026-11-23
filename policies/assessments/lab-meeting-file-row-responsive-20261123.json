@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "task_id": "lab-meeting-file-row-responsive-20261123",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "f2b8c05726310aa3a5500ec58c450d4e68fc9ec1",
+  "allowed_paths": [
+    "components/pages/lab-meeting/LabMeetingFileList.module.css",
+    "components/pages/lab-meeting/LabMeetingPage.tsx",
+    "docs/architecture/directory.md",
+    "docs/architecture/responsive-ui.md",
+    "docs/development/lab-meeting-file-row-responsive-20261123.md",
+    "policies/assessments/lab-meeting-file-row-responsive-20261123.json",
+    "tests/LabMeetingFileRows.browser.mjs",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "스크린샷의 중간 너비 파일명 축소/메타데이터 세로 줄바꿈을 실제 컨테이너 폭으로 재현·검증한다. 운영 API 미반영 문제와 화면 배치 수정을 구분한다.",
+      "evidence": [
+        "docs/development/lab-meeting-file-row-responsive-20261123.md",
+        "docs/architecture/responsive-ui.md",
+        "tests/LabMeetingFileRows.browser.mjs"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자가 작은 화면의 깨짐을 해결하고 올려 달라고 요청한 범위에서 PC·모바일의 파일 행 CSS만 보완한다. API·파일 저장·인증을 변경하지 않는다.",
+      "evidence": [
+        "docs/development/lab-meeting-file-row-responsive-20261123.md",
+        "docs/architecture/responsive-ui.md",
+        "tests/LabMeetingFileRows.browser.mjs"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "좁은 파일 목록은 작업 버튼을 아래로 보내고 사이드바를 숨겨 파일 정보를 읽을 수 있게 한다. 기존 탐색·미리보기·삭제·이동 동작을 유지한다.",
+      "evidence": [
+        "docs/development/lab-meeting-file-row-responsive-20261123.md",
+        "docs/architecture/responsive-ui.md",
+        "tests/LabMeetingFileRows.browser.mjs"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "JavaScript resize 상태나 새 라이브러리 없이 CSS Grid·컨테이너 쿼리와 기존 lg breakpoint를 사용한다. 화면 폭과 실제 파일 목록 폭을 구분해 배치한다.",
+      "evidence": [
+        "docs/development/lab-meeting-file-row-responsive-20261123.md",
+        "docs/architecture/responsive-ui.md",
+        "tests/LabMeetingFileRows.browser.mjs"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "기존 PC·모바일 적용, 사용자 dev 정상 확인, 수정 후 업로드 요청 및 youngwooke 커밋·계정 지시를 유지한다. NAS 원본과 메타데이터를 건드리지 않는다.",
+      "evidence": [
+        "docs/development/lab-meeting-file-row-responsive-20261123.md",
+        "docs/architecture/responsive-ui.md",
+        "tests/LabMeetingFileRows.browser.mjs"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "파일명 말줄임과 원문 title, 날짜·크기 표시, 작업 버튼 줄바꿈을 유지하고 CSS 책임·반응형 기준·실제 너비별 검증을 문서화한다.",
+      "evidence": [
+        "docs/development/lab-meeting-file-row-responsive-20261123.md",
+        "docs/architecture/responsive-ui.md",
+        "tests/LabMeetingFileRows.browser.mjs"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "테스트는 합성 계정/자료와 GET 가로채기만 사용하고 운영 파일이나 자격을 노출·수정하지 않는다. 축소/재확대의 버튼 겹침과 이름 폭을 직접 검증한다.",
+      "evidence": [
+        "docs/development/lab-meeting-file-row-responsive-20261123.md",
+        "docs/architecture/responsive-ui.md",
+        "tests/LabMeetingFileRows.browser.mjs"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "표현 CSS module과 기존 Page 조립만 변경하며 feature hook·adapter·서버 API·Proxy 책임은 유지한다. 컨트롤러에 비즈니스 로직을 추가하지 않는다.",
+      "evidence": [
+        "docs/development/lab-meeting-file-row-responsive-20261123.md",
+        "docs/architecture/responsive-ui.md",
+        "tests/LabMeetingFileRows.browser.mjs"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/lab-meeting/LabMeetingFileList.module.css": "23f5bd5b159ca7ab902de76b2ae3f28a76860d932229133a8fc7b2b362f30248",
+    "components/pages/lab-meeting/LabMeetingPage.tsx": "94f3ae3db98ed222377fe588bc91f62bfe8fce5faaaa02c2236108320711839c",
+    "docs/architecture/directory.md": "59d1f58f6ee456aa1f758015b68ddf07e8d9310fcf1ed1e78cc66caaa727d01e",
+    "docs/architecture/responsive-ui.md": "abdb9eef52cd10bb5f4f34e9ba0cb8fbffe43b1704b6ddddf8a08bb7a3e9b776",
+    "docs/development/lab-meeting-file-row-responsive-20261123.md": "3cb43333830605ccd533a066f6383b4a7a8466ea324873641fc9e968d901b77b",
+    "tests/LabMeetingFileRows.browser.mjs": "84d70ae9c5902d522e5ca466372e47c5d383eb68b382b1767c1e0942a9730edb",
+    "ver.txt": "44abf66b02260179b3a509b0f10b5f26f431f316ef4ca50f18764c9e4b8cfd4a"
+  },
+  "reviewed_at": "2026-11-23T06:58:50+00:00"
+}
