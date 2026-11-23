@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "task_id": "remove-comparison-buttons-20261124",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "8aff9676ec09f5523e6ab1105bf4136a1516e02b",
+  "allowed_paths": [
+    "components/pages/simulation/simulation2/ResultWorkspace.tsx",
+    "components/simulation/viewer/VtkResultViewer.tsx",
+    "docs/architecture/experiment-comparison.md",
+    "docs/architecture/literature-comparison.md",
+    "docs/development/remove-comparison-buttons-20261124.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Remove only comparison entry points; preserve simulation values, source data and execution state. Distinguish local checks from deployed verification.",
+      "evidence": [
+        "docs/development/remove-comparison-buttons-20261124.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "The user explicitly approved removing both buttons on PC and mobile and publishing through dev and main. Existing stored comparisons are retained.",
+      "evidence": [
+        "docs/development/remove-comparison-buttons-20261124.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "Remove the requested actions while retaining save, snapshots, representative archives and playback controls in the shared toolbar.",
+      "evidence": [
+        "docs/development/remove-comparison-buttons-20261124.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "Use the existing shared PC/mobile rendering boundary without new device-specific conditions or automatic API calls.",
+      "evidence": [
+        "docs/development/remove-comparison-buttons-20261124.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "Reuse the confirmed device scope and publishing authorization. Verify the deployed dev feature before promoting the actual dev branch.",
+      "evidence": [
+        "docs/development/remove-comparison-buttons-20261124.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "Document the removed entry points and retained modules separately, with concise verification and release records.",
+      "evidence": [
+        "docs/development/remove-comparison-buttons-20261124.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Limit changes to toolbar composition, unused capture wiring, related specifications and the release version.",
+      "evidence": [
+        "docs/development/remove-comparison-buttons-20261124.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "Disconnect dialogs at the UI composition boundary; preserve API adapters, DTOs, comparison state modules and stored data.",
+      "evidence": [
+        "docs/development/remove-comparison-buttons-20261124.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/simulation2/ResultWorkspace.tsx": "d4e6549bb537a6826227f36b0f206b849cd7371c7d03098800e5ddfbbf688ded",
+    "components/simulation/viewer/VtkResultViewer.tsx": "309990bae50e069bd21fd1afe7c547349b343d34ead7cc4e215d1f86af9c7911",
+    "docs/architecture/experiment-comparison.md": "98c4da6e52186e1472e8fd3d2f43684952095897bb52a8bfb620732e67e52e9e",
+    "docs/architecture/literature-comparison.md": "2e7150d4243c657dba33eb68880841d91c85cbaf9958808f5287c4c0f9775997",
+    "docs/development/remove-comparison-buttons-20261124.md": "7f7fa71deb8c0dab8f07c02c5ca891063bb4295a2ff3dd4cd7716455356c307d",
+    "ver.txt": "8e726b6201ad80a36dce40cb5b37bd834a34fd1b936d222912ca6302ae028f12"
+  },
+  "reviewed_at": "2026-11-23T16:22:32+00:00"
+}

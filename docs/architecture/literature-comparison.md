@@ -1,6 +1,6 @@
 # Literature comparison and measurement presentation
 
-`VtkResultViewer` exposes an optional literature-comparison dialog alongside existing saved-view controls. Capture is permitted only for a completed original frame or the supported ID+rP2 display. `comparisonFrameCapture` fixes the original field/time/content hash and separate mask source; the viewer checks the frame/camera again after PNG capture. Pending, changing or unsupported derived views require a fresh capture. Opening the dialog reads saved state but does not capture/upload automatically.
+As of 2026-11-24, `VtkResultViewer` no longer exposes the literature-image comparison button on PC or mobile. The viewer's comparison-only frame identity and capture callback have also been removed. Saved-view controls remain available. The comparison dialog, hooks, capture helpers, API adapters and existing saved images/comparisons remain in place; the module contracts below describe those retained modules, not an available result-viewer entry point.
 
 `lib/api/literatureComparison.ts` owns HTTP DTO validation, authenticated byte delivery, byte limits and immutable SHA-256 verification. `useLiteratureComparison` owns operation serialization, result/account fences, explicit upload/save and revision state. Unknown mutation outcomes require explicit reload. Closing the dialog revokes private blob URLs and cancels pending reads; late callbacks cannot repopulate another account/result.
 

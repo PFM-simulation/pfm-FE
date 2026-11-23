@@ -8,9 +8,6 @@ import { useViewerWorkspaceContext } from '../workbench/state/ViewerWorkspaceCon
 import { matchesSavedViewerFrame, restoreAnalysisTools } from '../workbench/state/viewerWorkspaceRestoration';
 import { applyViewerCamera, captureViewerCamera, restoredViewerPlane, resolveViewerPlane } from '../workbench/state/viewerCameraState';
 import { ViewerSnapshotsDialog } from '../workbench/state/ViewerSnapshotsDialog';
-import { LiteratureComparisonDialog, type SimulationAppearanceCapture } from '../comparison/LiteratureComparisonDialog';
-import { comparisonFrameCapture } from '../comparison/comparisonFrameCapture';
-import { boundSimulationCapture } from '../comparison/comparisonImageCapture';
 
 import { refreshVisualization } from './visualizationRefresh';
 
@@ -3941,33 +3938,6 @@ export function VtkResultViewer({
     setRoiDraft(rangeToDraft(gridIndexBounds));
   }, [gridIndexBounds]);
 
-  const literatureCaptureIdentity = !isViewerDataPending && !hasViewerDataError
-    && (!customFieldSpec || customFieldSpec.interfaceOverlay)
-    ? comparisonFrameCapture(resultId, cacheFieldName, cache.currentContent, renderedModel, renderedTimestep,
-      getSupplementalFieldContent('rP2', renderedTimestep)) : null;
-  const literatureCaptureIdentityRef = useRef(literatureCaptureIdentity);
-  literatureCaptureIdentityRef.current = literatureCaptureIdentity;
-
-  const captureLiteratureAppearance: SimulationAppearanceCapture = async () => {
-    const scene = sceneRef.current;
-    const identity = literatureCaptureIdentityRef.current;
-    if (!identity || !isVtkSceneActive(sceneRef, scene)) {
-      throw new Error(language === 'en' ? 'Load the current frame completely, then capture again.' : '현재 출력을 완전히 불러온 뒤 화면을 다시 저장하세요.');
-    }
-    const camera = captureViewerCamera(scene.genericRenderWindow.getRenderer().getActiveCamera(), lock2dViewRef.current, viewPlaneRef.current);
-    const originalIdentity = JSON.stringify(identity);
-    const capture = scene.genericRenderWindow.getRenderWindow().captureImages?.('image/png', { resetCamera: false })[0];
-    renderActiveVtkScene(sceneRef, scene);
-    const image = capture ? await capture : containerRef.current?.querySelector('canvas')?.toDataURL('image/png');
-    if (!image) throw new Error(language === 'en' ? 'Capture the visible simulation again.' : '표시된 시뮬레이션 화면을 다시 저장하세요.');
-    const imageDataUrl = await boundSimulationCapture(image);
-    const currentCamera = captureViewerCamera(scene.genericRenderWindow.getRenderer().getActiveCamera(), lock2dViewRef.current, viewPlaneRef.current);
-    if (!isVtkSceneActive(sceneRef, scene) || originalIdentity !== JSON.stringify(literatureCaptureIdentityRef.current)
-      || JSON.stringify(camera) !== JSON.stringify(currentCamera)) {
-      throw new Error(language === 'en' ? 'The view changed during capture. Pause playback and capture again.' : '화면 저장 중 출력이 바뀌었습니다. 재생을 멈춘 뒤 다시 저장하세요.');
-    }
-    return { kind: 'simulation', imageDataUrl, capture: { ...identity, ...(camera ? { camera } : {}) } };
-  };
   const restoreAnalysis = analysis.restore;
   useEffect(() => {
     if (!restoredWorkspace || restorationApplied.current === restoredWorkspace.key || !completedWorkspaceFrame) return;
@@ -5276,8 +5246,6 @@ export function VtkResultViewer({
               className="flex w-full min-w-0 flex-nowrap items-center gap-2 overflow-x-auto max-md:gap-1.5"
             >
               {toolbarStartContent}
-              <LiteratureComparisonDialog resultId={resultId} compact={isMobilePresentation}
-                canCapture={!!literatureCaptureIdentity} capture={captureLiteratureAppearance} />
               {savedWorkspace && <Button aria-label="작업 저장" title={savedWorkspace.saving ? "작업 저장 중" : "작업 저장"} variant="outline" size="sm" className="shrink-0 gap-1.5" disabled={!savedWorkspace.ready || savedWorkspace.saving || !jobId || !completedWorkspaceFrame}
                 onClick={() => { if (jobId && completedWorkspaceFrame) void savedWorkspace.save(jobId, completedWorkspaceFrame, analysis.instances,
                   roiRange ? [roiRange.iMin, roiRange.iMax, roiRange.jMin, roiRange.jMax, roiRange.kMin, roiRange.kMax] : null,
