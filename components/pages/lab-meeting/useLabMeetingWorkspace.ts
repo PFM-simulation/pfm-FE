@@ -62,6 +62,7 @@ export function useLabMeetingWorkspace() {
   const [error, setError] = useState<string | null>(null);
   const folderSelectionGeneration = useRef(0);
   const selectedFolderIdRef = useRef<string | null>(null);
+  const uploadPendingRef = useRef(false);
   const selectedFolder = folders.find((folder) => folder.folderId === selectedFolderId) ?? null;
 
   const refreshFolders = useCallback(async () => {
@@ -136,19 +137,22 @@ export function useLabMeetingWorkspace() {
   }, [selectFolder, selectedFolderId]);
 
   const uploadFile = useCallback(async (file: File) => {
-    if (!selectedFolder) return;
+    if (!selectedFolder || pendingAction || uploadPendingRef.current) return;
+    const targetFolderId = selectedFolder.folderId;
+    uploadPendingRef.current = true;
     setPendingAction(true);
     setError(null);
     try {
-      await uploadLabMeetingFile(selectedFolder.folderId, file);
-      await refreshFiles(selectedFolder.folderId);
+      await uploadLabMeetingFile(targetFolderId, file);
+      if (selectedFolderIdRef.current === targetFolderId) await refreshFiles(targetFolderId);
     } catch (cause) {
-      setError(errorMessage(cause));
+      if (selectedFolderIdRef.current === targetFolderId) setError(errorMessage(cause));
       throw cause;
     } finally {
+      uploadPendingRef.current = false;
       setPendingAction(false);
     }
-  }, [refreshFiles, selectedFolder]);
+  }, [pendingAction, refreshFiles, selectedFolder]);
 
   const deleteFolder = useCallback(async (folder: LabMeetingFolder) => {
     setPendingAction(true);

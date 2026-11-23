@@ -12,6 +12,7 @@ import { useAuthSession } from '@/components/providers/AuthSessionProvider';
 import type { LabMeetingFile, LabMeetingFolder } from '@/lib/api/labMeetings';
 import { useLabMeetingWorkspace } from './useLabMeetingWorkspace';
 import { useLabMeetingFileDrag } from './useLabMeetingFileDrag';
+import { useLabMeetingUploadDrop } from './useLabMeetingUploadDrop';
 import { openLabMeetingPreviewWindow } from './openLabMeetingPreviewWindow';
 
 /** Folder explorer presentation; API calls and binary object lifetimes stay in the feature hook. */
@@ -28,6 +29,11 @@ export function LabMeetingPage() {
     { kind: 'folder'; item: LabMeetingFolder } | { kind: 'file'; item: LabMeetingFile } | null
   >(null);
   const canDelete = user?.role === 'admin';
+  const uploadDrop = useLabMeetingUploadDrop({
+    folderId: workspace.selectedFolder?.folderId ?? null,
+    disabled: workspace.pendingAction || createOpen || !!deleteTarget || !!movePickerFile,
+    uploadFile: workspace.uploadFile,
+  });
   const locale = language === 'ko' ? 'ko-KR' : 'en-US';
   const rootFolders = workspace.folders.filter((folder) => !folder.parentFolderId);
   const childFolders = workspace.folders.filter((folder) => folder.parentFolderId === workspace.selectedFolder?.folderId);
@@ -131,7 +137,11 @@ export function LabMeetingPage() {
               </div>
             </aside>
 
-            <section className="min-w-0 flex-1 p-4 sm:p-6" aria-label={workspace.selectedFolder?.name ?? t('labMeeting.allFolders')}>
+            <section className={`min-w-0 flex-1 p-4 sm:p-6 ${uploadDrop.isDragging ? 'bg-blue-50 ring-2 ring-inset ring-blue-500' : ''}`}
+              aria-label={workspace.selectedFolder?.name ?? t('labMeeting.allFolders')}
+              onDragEnter={uploadDrop.onDragEnter} onDragOver={uploadDrop.onDragOver}
+              onDragLeave={uploadDrop.onDragLeave} onDrop={uploadDrop.onDrop}>
+              {uploadDrop.errorKey && <p role="alert" className="mb-4 text-sm text-red-700">{t(uploadDrop.errorKey)}</p>}
               {workspace.error && (
                 <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
                   <span>{workspace.error}</span>
@@ -202,6 +212,12 @@ export function LabMeetingPage() {
                       </Button>
                     </div>
                   </div>
+                  {uploadDrop.isDesktop && (
+                    <p role="status" className={`mb-5 rounded-lg border border-dashed px-4 py-3 text-sm ${uploadDrop.isDragging ? 'border-blue-500 bg-blue-100 text-blue-900' : 'border-slate-300 text-slate-600'}`}>
+                      {workspace.pendingAction ? t('common.loading') : t(uploadDrop.isDragging ? 'labMeeting.dropFileHere' : 'labMeeting.externalDropHint')}
+                      {' '}<span className="font-semibold">{workspace.selectedFolder.name}</span>
+                    </p>
+                  )}
                   {childFolders.length > 0 && (
                     <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                       {childFolders.map((folder) => (

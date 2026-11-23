@@ -1,5 +1,8 @@
 # pfm-FE 디렉토리와 Route
 
+- `components/pages/lab-meeting/useLabMeetingUploadDrop.ts`: PC 외부 파일 드래그 상태, 단일 파일 드롭 검증, 영역 밖 드롭의 브라우저 이동 방지. 기존 workspace 업로드에 위임한다.
+- `tests/LabMeetingExternalDrop.test.tsx`: PC 드롭 업로드, 실패·중복·폴더 전환 및 모바일 파일 선택 회귀 검증.
+
 - `public/images/thumbnails/`, `lib/publicImageThumbnails.json`: 사이트 공통 WebP 파생 파일과 원본 식별 manifest.
 - `lib/publicImageThumbnails.ts`: origin/asset별 이미지 후보 및 canvas texture 선택.
 - `components/cms/usePublicImageThumbnail.ts`, `CmsImage.tsx`, `MotionCmsImage.tsx`: 반응형 이미지와 오류 복귀, 일반·motion 표시 경계.

@@ -17,6 +17,8 @@ manifest 후보를 다시 사용한다. `CmsHtml`은 img의 `data-original-src`�
 
 ## Lab Meeting 파일 이동 상태 (2026-10-14)
 
+외부 업로드의 `useLabMeetingUploadDrop`은 PC 여부, 드래그 진입 깊이, 강조 상태, 단일 파일 선택 오류만 화면 메모리에 둔다. 중첩 요소 사이 이동은 강조를 유지하고 영역 이탈·드롭·창 포커스 상실·폴더 변경·비활성화 시 강조를 지운다. 업로드 hook의 즉시 잠금과 workspace의 `uploadPendingRef`/`pendingAction`은 중복 드롭 및 파일 선택을 막는다. 요청 완료 후에는 다시 업로드할 수 있다. 파일 및 대상 폴더는 업로드 시작 시 결정하며, 응답 후에도 같은 폴더가 선택된 경우에만 목록을 다시 읽는다.
+
 `useLabMeetingFileDrag`는 드래그 중 파일·포인터 좌표·대상 폴더 ID만 메모리에 둔다. 포인터 취소·창 포커스 상실·드롭 시 지우며 저장하지 않는다. `useLabMeetingWorkspace.pendingAction`은 이동 요청 동안 중복 조작을 막고 성공한 뒤 현재 보이는 폴더의 서버 목록을 갱신한다. API 실패 시 기존 목록을 성공 상태로 바꾸지 않고 오류를 보여 준다. PC 마우스와 모바일 터치가 동일한 이동 상태를 사용한다.
 
 Lab Meeting의 폴더·파일 목록은 API 서버 상태를 조회한 메모리 snapshot이다. `selectedFolderId`는 목록 화면의 상태이며 저장하지 않는다. 미리보기 파일 ID는 별도 창의 route에만 두고 목록에서 `selectedFileId`나 미리보기 Blob을 소유하지 않는다. `useLabMeetingPreview`의 loading/url/filename/error는 파일 ID·인증 사용자별 상태이며 전환 시 이전 Blob을 해제하고 늦은 응답은 무시한다. 원본 bytes와 Blob URL은 storage에 저장하지 않는다. 새 창은 열릴 때 탭 세션을 복사하며 이후 세션은 각 창에서 독립 관리한다. 폴더 응답의 `parentFolderId`로 최상위·하위 폴더와 탐색 경로를 계산한다. 선택한 폴더에서 생성한 새 폴더는 그 선택을 부모로 저장하고 선택 상태를 새 폴더로 옮긴다. 빈 폴더는 API 서버가 영속한다. 삭제 대상은 확인 대화상자가 열린 동안만 보관하고 성공 시 목록과 선택 상태를 정리한다.
