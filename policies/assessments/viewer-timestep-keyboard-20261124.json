@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "task_id": "viewer-timestep-keyboard-20261124",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "813b921f2c0c2b462ac1ca33a610574af1050d7c",
+  "allowed_paths": [
+    "components/simulation/viewer/VtkResultViewer.tsx",
+    "components/simulation/viewer/VtkTimestepTimeline.tsx",
+    "components/simulation/viewer/useVtkTimestepKeyboardNavigation.ts",
+    "tests/VtkTimestepKeyboardNavigation.test.tsx",
+    "tests/VtkTimestepTimeline.test.tsx",
+    "docs/architecture/viewer-toolbar-controls.md",
+    "docs/architecture/directory.md",
+    "docs/development/viewer-timestep-keyboard-20261124.md",
+    "ver.txt",
+    "components/simulation/viewer/VtkTimestepLoadingOverlay.tsx"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Timestep arrows select existing catalog entries; no scientific results or source data are modified. Pending status remains distinct from the frame still displayed.",
+      "evidence": [
+        "docs/development/viewer-timestep-keyboard-20261124.md",
+        "docs/architecture/viewer-toolbar-controls.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "The user requested left/right navigation repair and compact loading text over the previous frame, explicitly confirming PC and mobile for both.",
+      "evidence": [
+        "docs/development/viewer-timestep-keyboard-20261124.md",
+        "docs/architecture/viewer-toolbar-controls.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "Preserve native input and modal keyboard behavior, select only the active pane, retain previous rendered scene while marking pending output.",
+      "evidence": [
+        "docs/development/viewer-timestep-keyboard-20261124.md",
+        "docs/architecture/viewer-toolbar-controls.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "Reuse the existing timeline commit callback and frame retention; put hardware-key routing in a focused UI hook.",
+      "evidence": [
+        "docs/development/viewer-timestep-keyboard-20261124.md",
+        "docs/architecture/viewer-toolbar-controls.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "Both device scopes were confirmed; continue the existing direct-dev workflow and require deployed functional validation before main.",
+      "evidence": [
+        "docs/development/viewer-timestep-keyboard-20261124.md",
+        "docs/architecture/viewer-toolbar-controls.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "Update toolbar specification, directory responsibilities and development verification evidence alongside code.",
+      "evidence": [
+        "docs/development/viewer-timestep-keyboard-20261124.md",
+        "docs/architecture/viewer-toolbar-controls.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Limit changes to arrow routing, slider adjacency and loading presentation; no new API, persisted settings or render caching changes.",
+      "evidence": [
+        "docs/development/viewer-timestep-keyboard-20261124.md",
+        "docs/architecture/viewer-toolbar-controls.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "Keep keyboard routing and loading text in the presentation layer; reuse existing cache, rendering and transport boundaries.",
+      "evidence": [
+        "docs/development/viewer-timestep-keyboard-20261124.md",
+        "docs/architecture/viewer-toolbar-controls.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/simulation/viewer/VtkResultViewer.tsx": "9102910bb77f00631a1e6329aaf3b07427e35fc0483d9dcf4040a122679a746d",
+    "components/simulation/viewer/VtkTimestepLoadingOverlay.tsx": "0a1337dfe596d921e1f26b5f19a0b89221d80e98d4631e69e156303cd7818674",
+    "components/simulation/viewer/VtkTimestepTimeline.tsx": "c71416745e7703f9a64b7ec4c277e3c9820179c3c55f0ce210cd48d5f5f3fe51",
+    "components/simulation/viewer/useVtkTimestepKeyboardNavigation.ts": "f8f856a973d534b8aa317ddd7313b5fcd3d34d9017933ce430275035830a3f4b",
+    "docs/architecture/directory.md": "9df3958edcf222abaca3bd3a350774642b96238830c71a4d8528ffd2f9b193ec",
+    "docs/architecture/viewer-toolbar-controls.md": "909ef25d93a1f876f0698e3aae637a952eaa6e602d725e35c69cfc1a594695cf",
+    "docs/development/viewer-timestep-keyboard-20261124.md": "478510731f9ba1c8b0da756fb4d2211bf985d53a6d6f42e3f3942617e0d59c95",
+    "tests/VtkTimestepKeyboardNavigation.test.tsx": "ae3f092e3b3c74f282b911b70f4ec3ece1f42ee9f2bed2099a7c60fe9f0ceb2b",
+    "tests/VtkTimestepTimeline.test.tsx": "caf5fd8e801ddaa5ba768219cdc96e0ef100d7901c46332d357b57c29102d7b3",
+    "ver.txt": "d6f0f8b55dde9391061a77e6d8823ea40d057504ad5a88b62dc9f9b4b752d705"
+  },
+  "reviewed_at": "2026-11-23T17:28:18+00:00"
+}

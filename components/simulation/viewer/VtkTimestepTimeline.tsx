@@ -20,6 +20,7 @@ interface TimelineSliderProps {
   value: number;
   valueText: string;
   onValueChange: (value: number) => void;
+  onStep: (direction: -1 | 1) => void;
 }
 
 const TIMELINE_THUMB_SIZE_PX = 16;
@@ -88,6 +89,7 @@ function TimelineSlider({
   value,
   valueText,
   onValueChange,
+  onStep,
 }: TimelineSliderProps) {
   return (
     <SliderPrimitive.Root
@@ -100,6 +102,14 @@ function TimelineSlider({
       value={[value]}
       onValueChange={nextValue => onValueChange(nextValue[0] ?? min)}
       onValueCommit={nextValue => onValueChange(nextValue[0] ?? min)}
+      onKeyDown={event => {
+        if (disabled || event.defaultPrevented || event.nativeEvent.isComposing) return;
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        // A physical-time increment can round back to the same output; arrows use catalog entries.
+        event.preventDefault();
+        onStep(event.key === 'ArrowLeft' ? -1 : 1);
+      }}
     >
       <SliderPrimitive.Track className="relative h-1.5 w-full grow rounded-full bg-[var(--pfm-border,#d9e2ec)]">
         <SliderPrimitive.Range className="absolute h-full rounded-full bg-primary/35" />
@@ -218,6 +228,12 @@ export function VtkTimestepTimeline({
       ? formatPhysicalTime(currentPhysicalTimeEntry.physicalTime)
       : physicalTimeUnavailableLabel;
 
+  const moveToAdjacentTimestep = (direction: -1 | 1) => {
+    const nextIndex = currentTimestepIndex + direction;
+    if (nextIndex < 0 || nextIndex >= timesteps.length) return;
+    onTimestepChange(timesteps[nextIndex]);
+  };
+
   return (
     <div
       className={cn(
@@ -237,6 +253,7 @@ export function VtkTimestepTimeline({
         step={timestepCoordinateStep}
         value={currentTimestepCoordinate}
         valueText={String(currentTimestep ?? timesteps[0] ?? 0)}
+        onStep={moveToAdjacentTimestep}
         onValueChange={coordinate => {
           if (isSingleTimestep) return;
           const index = timesteps.length <= 1
@@ -264,6 +281,7 @@ export function VtkTimestepTimeline({
           : 1}
         value={isSingleTimestep ? 1 : physicalTimeValue}
         valueText={physicalTimeValueLabel}
+        onStep={moveToAdjacentTimestep}
         onValueChange={physicalTime => {
           if (isSingleTimestep) return;
           const entry = findNearestPhysicalEntry(physicalTimeEntriesByTime, physicalTime);
