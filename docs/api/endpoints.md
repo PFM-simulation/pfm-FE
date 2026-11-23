@@ -310,7 +310,7 @@ Authenticated original-image upload/content and per-result comparison state: [co
 
 | Method | 경로 | 결과 |
 | --- | --- | --- |
-| GET | `/api/v1/jobs/{job_id}/checkpoints` | Lab의 실제 상태와 제어 가능 여부 조회·동기화 |
+| GET | `/api/v1/jobs/{job_id}/checkpoints` | PC·모바일 공용 체크포인트 상태·제어 가능 여부 조회 |
 | POST | `/api/v1/jobs/{job_id}/pause-requests` | 소유 Job 일시중지 요청 |
 | POST | `/api/v1/jobs/{job_id}/resume-requests` | 같은 소유 Job 재개 요청 |
 

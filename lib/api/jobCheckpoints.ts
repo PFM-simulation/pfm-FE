@@ -41,7 +41,9 @@ export function parseJobCheckpointState(value: unknown, jobId: string): JobCheck
 export async function requestJobCheckpoint(jobId: string, action: 'checkpoints' | 'pause' | 'resume', signal?: AbortSignal): Promise<JobCheckpointState> {
   const resource = { checkpoints: 'checkpoints', pause: 'pause-requests', resume: 'resume-requests' }[action];
   const value = await apiRequest<unknown>(`/api/v1/jobs/${encodePathSegment(jobId)}/${resource}`, {
-    method: action === 'checkpoints' ? 'GET' : 'POST', cache: 'no-store', timeoutMs: 90_000, signal,
+    // Leave time for the API's default 300 s Lab call and response delivery.
+    method: action === 'checkpoints' ? 'GET' : 'POST', cache: 'no-store',
+    timeoutMs: action === 'checkpoints' ? 90_000 : 360_000, signal,
   });
   return parseJobCheckpointState(value, jobId);
 }
