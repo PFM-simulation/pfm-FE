@@ -34,7 +34,10 @@ import type { VtkCacheStrategy } from './vtkCachePreferences';
 import type { VtkGridConfiguration } from './vtkGridPlaceholder';
 import {
   getVtkPlaybackFrameDuration,
-  VTK_PLAYBACK_DEFAULT_TIMESTEPS_PER_SECOND,
+  isValidVtkPlaybackSpeed,
+  VTK_PLAYBACK_DEFAULT_SPEED,
+  VTK_PLAYBACK_MIN_SPEED,
+  VTK_PLAYBACK_MAX_SPEED,
   selectVtkPlaybackTimesteps,
   type VtkPlaybackRangeError,
 } from './vtkPlayback';
@@ -106,8 +109,8 @@ function VtkPlaybackPlayer({
   const [renderedTimestep, setRenderedTimestep] = useState<number | null>(null);
   const [isPlaying, setIsPlaying] = useState(true);
   const [isLooping, setIsLooping] = useState(false);
-  const [playbackSpeed, setPlaybackSpeed] = useState(VTK_PLAYBACK_DEFAULT_TIMESTEPS_PER_SECOND);
-  const [speedDraft, setSpeedDraft] = useState(String(VTK_PLAYBACK_DEFAULT_TIMESTEPS_PER_SECOND));
+  const [playbackSpeed, setPlaybackSpeed] = useState(VTK_PLAYBACK_DEFAULT_SPEED);
+  const [speedDraft, setSpeedDraft] = useState(String(VTK_PLAYBACK_DEFAULT_SPEED));
   const [failedTimestep, setFailedTimestep] = useState<number | null>(null);
   const [viewerRetryKey, setViewerRetryKey] = useState(0);
   const renderedAtRef = useRef(0);
@@ -152,8 +155,8 @@ function VtkPlaybackPlayer({
     setRenderedTimestep(null);
     setIsPlaying(true);
     setIsLooping(false);
-    setPlaybackSpeed(VTK_PLAYBACK_DEFAULT_TIMESTEPS_PER_SECOND);
-    setSpeedDraft(String(VTK_PLAYBACK_DEFAULT_TIMESTEPS_PER_SECOND));
+    setPlaybackSpeed(VTK_PLAYBACK_DEFAULT_SPEED);
+    setSpeedDraft(String(VTK_PLAYBACK_DEFAULT_SPEED));
     setFailedTimestep(null);
     setViewerRetryKey(0);
   }, [clearPlaybackTimer, session.id]);
@@ -395,17 +398,19 @@ function VtkPlaybackPlayer({
               <div className="flex flex-col gap-1">
                 <Label htmlFor={`vtk-playback-rate-${session.id}`} className="text-xs">{t('simulation2.vtk.playback.speed')}</Label>
                 <Input id={`vtk-playback-rate-${session.id}`} type="number" inputMode="decimal" step="any"
+                  min={VTK_PLAYBACK_MIN_SPEED} max={VTK_PLAYBACK_MAX_SPEED}
                   className="h-9 w-28" value={speedDraft}
-                  aria-invalid={!Number.isFinite(Number(speedDraft)) || Number(speedDraft) <= 0}
+                  aria-invalid={!isValidVtkPlaybackSpeed(Number(speedDraft))}
+                  aria-describedby={`vtk-playback-rate-hint-${session.id}`}
                   title={t('simulation2.vtk.playback.speedHint')}
                   onChange={event => {
                     const value = event.target.value;
                     setSpeedDraft(value);
                     const rate = Number(value);
-                    if (Number.isFinite(rate) && rate > 0) setPlaybackSpeed(rate);
+                    if (isValidVtkPlaybackSpeed(rate)) setPlaybackSpeed(rate);
                   }}
                   onBlur={() => setSpeedDraft(String(playbackSpeed))} />
-                <span className="text-xs text-[var(--pfm-text-muted)]">{t('simulation2.vtk.playback.speedHint')}</span>
+                <span id={`vtk-playback-rate-hint-${session.id}`} className="text-xs text-[var(--pfm-text-muted)]">{t('simulation2.vtk.playback.speedHint')}</span>
               </div>
             </div>
           </div>
