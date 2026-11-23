@@ -383,3 +383,7 @@ See [literature comparison](literature-comparison.md) for original-preserving im
 ## 체크포인트 제어 상태 (2026-11-21)
 
 `pausing`, `paused`, `resuming`은 nonterminal Job 상태다. pause는 자원 해제 확인 후 확정하고 resume는 같은 Job/입력/MPI rank 구성을 재사용한다. `paused`는 노드 점유에서 제외한다. 세대별 관측·저장 조건과 이전 출력 보존 규칙은 [구현 계약](../operations/checkpoint-pause-20261121.md)을 따른다.
+
+### VTK 시점 전환의 비동기 모델 준비
+
+원본 조회는 shared request cache/API adapter가 소유하고, viewer/player의 `VtkModelPreparation`은 단일 Worker와 bounded decoded-model LRU를 소유한다. Worker가 기존 rectilinear 계산을 완료한 뒤 viewer가 활성 선택을 확인하고 GPU scene에 연결한다. 드래그 draft는 선택/서버 상태와 분리한다. 검증·메모리·첫 프레임 지연의 한계는 [타임스텝 드래그·재생 개선](../development/vtk-scrubbing-20261124.md)을 따른다.

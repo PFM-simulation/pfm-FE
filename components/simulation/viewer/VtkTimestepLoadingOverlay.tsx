@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 export interface VtkTimestepLoadingState {
   currentTimestep: number | null;
   currentEntryStatus: 'loading' | 'ready' | 'error' | null;
@@ -24,14 +26,23 @@ export function shouldShowVtkTimestepLoadingOverlay({
 interface VtkTimestepLoadingOverlayProps {
   visible: boolean;
   label: string;
+  preserveFrame?: boolean;
 }
 
 /** Announces pending output without covering the frame that is still rendered. */
 export function VtkTimestepLoadingOverlay({
   visible,
   label,
+  preserveFrame = false,
 }: VtkTimestepLoadingOverlayProps) {
-  if (!visible) return null;
+  const [showProgress, setShowProgress] = useState(false);
+  useEffect(() => {
+    setShowProgress(false);
+    if (!visible || !preserveFrame) return;
+    const timer = window.setTimeout(() => setShowProgress(true), 150);
+    return () => window.clearTimeout(timer);
+  }, [visible, preserveFrame]);
+  if (!visible || (preserveFrame && !showProgress)) return null;
 
   return (
     <div

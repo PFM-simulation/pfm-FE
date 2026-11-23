@@ -722,3 +722,7 @@ See [literature comparison](literature-comparison.md) for original-preserving im
 ### Feedback mention draft
 
 Selected user IDs and display names remain local editor state until content saves and the target mention PUT completes. Existing tags are loaded before editing; failed reads block save. Saved target identity is retained across notification failures, content is locked, and explicit retry writes only mentions. SMTP `pending|sending|sent|failed` is server state; the FE treats only `sent` as accepted delivery and never claims inbox receipt. No localStorage persistence is used.
+
+### VTK 타임스텝 draft와 준비 상태
+
+Slider의 draft 좌표는 선택된 timestep과 분리한다. 마우스·터치 release는 한 번 commit하고 cancel은 기존 선택을 보존한다. Player ready set은 rolling 8-frame 창에서 모든 source의 raw content와 decoded model 준비가 끝난 항목만 포함한다. 준비 실패는 별도 failed set에 두고 실제 선택 frame의 오류/재시도를 유지한다. `renderedTimestep`은 canvas render 성공 때만 바뀌며 기다리는 동안 표시된 마지막 정상 장면의 identity를 유지한다. Worker completion은 취소된 effect나 교체된 scene에 적용하지 않는다. Result/field 전환은 slider 및 player의 수명을 분리한다.

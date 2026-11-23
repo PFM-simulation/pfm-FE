@@ -44,6 +44,8 @@ import type {
   VtkResolvedRenderingBackend,
 } from './vtkRenderingPreferences';
 import { VtkResultViewer } from './VtkResultViewer';
+import { VtkModelPreparation } from './vtkModelPreparation';
+import { useVtkSliderScrub } from './useVtkSliderScrub';
 import { useVtkPlaybackBuffer } from './useVtkPlaybackBuffer';
 
 
@@ -108,9 +110,16 @@ function VtkPlaybackPlayer({
   const [speedDraft, setSpeedDraft] = useState(String(VTK_PLAYBACK_DEFAULT_TIMESTEPS_PER_SECOND));
   const [failedTimestep, setFailedTimestep] = useState<number | null>(null);
   const [viewerRetryKey, setViewerRetryKey] = useState(0);
+  const renderedAtRef = useRef(0);
   const timerRef = useRef<number | null>(null);
   const currentTimestep = session.timesteps[frameIndex] ?? session.timesteps[0];
+  const modelPreparation = useMemo(() => new VtkModelPreparation(), []);
+  useEffect(() => () => modelPreparation.dispose(), [modelPreparation]);
   const buffer = useVtkPlaybackBuffer({
+    currentTimestep,
+    modelPreparation,
+    geometryDetail,
+    isLooping,
     resultId,
     fieldName,
     fieldsAvailable,
@@ -165,7 +174,7 @@ function VtkPlaybackPlayer({
       setRenderedTimestep(null);
       setFailedTimestep(null);
       setFrameIndex(nextFrameIndex);
-    }, getVtkPlaybackFrameDuration(playbackSpeed));
+    }, Math.max(0, getVtkPlaybackFrameDuration(playbackSpeed) - (performance.now() - renderedAtRef.current)));
 
     return clearPlaybackTimer;
   }, [
@@ -192,6 +201,8 @@ function VtkPlaybackPlayer({
     setFrameIndex(boundedIndex);
   }, [clearPlaybackTimer, session.timesteps.length]);
 
+  const scrub = useVtkSliderScrub(frameIndex, seekToFrame);
+
   const handleRetryFrame = () => {
     setFailedTimestep(null);
     setRenderedTimestep(null);
@@ -201,7 +212,7 @@ function VtkPlaybackPlayer({
   const handleDialogKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const target = event.target;
     if (target instanceof HTMLInputElement || target instanceof HTMLButtonElement) return;
-    if (target instanceof HTMLElement && target.getAttribute('role') === 'combobox') return;
+    if (target instanceof HTMLElement && ['combobox', 'slider'].includes(target.getAttribute('role') ?? '')) return;
 
     if (event.key === ' ') {
       event.preventDefault();
@@ -249,6 +260,8 @@ function VtkPlaybackPlayer({
             initialTimestep={currentTimestep}
             requestedTimestep={currentTimestep}
             cacheStrategy={cacheStrategy}
+            modelPreparation={modelPreparation}
+            prefetchTimesteps={false}
             geometryDetail={geometryDetail}
             renderingBackend={renderingBackend}
             renderResolutionScale={renderResolutionScale}
@@ -256,6 +269,7 @@ function VtkPlaybackPlayer({
             onFieldChange={() => undefined}
             onCurrentTimestepRendered={timestep => {
               if (timestep !== currentTimestep) return;
+              renderedAtRef.current = performance.now();
               setRenderedTimestep(timestep);
               setFailedTimestep(null);
             }}
@@ -287,9 +301,14 @@ function VtkPlaybackPlayer({
               min={0}
               max={Math.max(0, session.timesteps.length - 1)}
               step={1}
-              value={[frameIndex]}
-              valueText={String(currentTimestep)}
-              onValueChange={value => seekToFrame(value[0] ?? 0)}
+              value={[scrub.value]}
+              valueText={String(session.timesteps[scrub.value])}
+              onPointerDownCapture={() => { setIsPlaying(false); scrub.start(); }}
+              onPointerCancel={scrub.cancel}
+              onLostPointerCapture={scrub.finish}
+              onBlur={scrub.finish}
+              onValueChange={value => scrub.change(value[0] ?? 0)}
+              onValueCommit={value => scrub.commit(value[0] ?? 0)}
             />
             <span className="w-24 shrink-0 text-right font-mono text-xs tabular-nums">
               {t('simulation2.vtk.statusTimestep')} {currentTimestep}
@@ -547,6 +566,7 @@ export function VtkPlaybackDialog({
 
       {playbackSession && (
         <VtkPlaybackPlayer
+          key={`${playbackSession.id}:${resultId}:${fieldName}`}
           open
           session={playbackSession}
           resultId={resultId}
