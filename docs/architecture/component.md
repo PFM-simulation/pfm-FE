@@ -1,5 +1,7 @@
 # pfm-FE 컴포넌트와 모듈 경계
 
+Lab Meeting의 PC 외부 파일 드롭은 `useLabMeetingUploadDrop`이 네이티브 drag 이벤트와 강조 상태를 소유한다. `LabMeetingPage`는 현재 폴더의 드롭 영역과 안내를 표시하고, 받은 파일은 `useLabMeetingWorkspace.uploadFile` → 기존 `lib/api/labMeetings.ts`로 전달한다. 파일 형식·빈 파일 검증과 인증 multipart 계약은 기존 adapter를 사용하며 FE의 파일 크기 상한은 없다. 내부 파일 이동의 `useLabMeetingFileDrag`와 모바일 파일 선택은 기존 경계를 유지한다.
+
 PC의 `Navigation`과 모바일의 `MobileNavigation`은 PFM Tools의 Lab 다음에
 `Paper-Collecting-AI` 버튼을 표시한다. 언어와 로그인 여부에 관계없이 같은 이름을 사용하며,
 선택 시 메뉴를 닫고 `window.location.assign`으로
