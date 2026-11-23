@@ -1,0 +1,51 @@
+name: Branch flow
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  branch-flow:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test history comparisons
+        run: python scripts/test_branch_flow.py
+      - name: Test historical review preservation
+        if: ${{ hashFiles('tests/test_common_principles_history_import.py') != '' }}
+        run: python -m unittest discover -s tests -p test_common_principles_history_import.py
+      - name: Check development alignment and promotion direction
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_BRANCH: ${{ github.base_ref }}
+          HEAD_BRANCH: ${{ github.head_ref }}
+          REF_NAME: ${{ github.ref_name }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT" == "pull_request" ]]; then
+            if [[ "$BASE_BRANCH" == "main" && "$HEAD_REPOSITORY" != "$REPOSITORY" ]]; then
+              echo 'Main promotions must use this repository’s dev branch.'
+              exit 1
+            fi
+            python scripts/check_branch_flow.py --target-branch "$BASE_BRANCH" --head-branch "$HEAD_BRANCH"
+          elif [[ "$REF_NAME" == "main" ]]; then
+            python scripts/check_branch_flow.py --target-branch dev --head-branch dev --head origin/dev
+          else
+            python scripts/check_branch_flow.py --target-branch dev --head-branch dev
+          fi
