@@ -1,6 +1,8 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { JobCheckpointControls } from '@/components/simulation/results/JobCheckpointControls';
+import type { JobCheckpointState } from '@/lib/api/jobCheckpoints';
 import { AlertCircle, Loader2, RefreshCw } from 'lucide-react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -56,6 +58,8 @@ interface MutationErrorState {
 
 interface AdminSimulationJobsPanelProps {
   canCancelSelectedJob: boolean;
+  isCancelPending?: boolean;
+  onCheckpointChanged?: (state: JobCheckpointState) => void;
   cancelJob: MutationErrorState;
   isSyncPending: boolean;
   jobEvents: ListState<JobEvent>;
@@ -130,6 +134,8 @@ function JobSnapshotSection({
 
 export function AdminSimulationJobsPanel({
   canCancelSelectedJob,
+  isCancelPending = false,
+  onCheckpointChanged,
   cancelJob,
   isSyncPending,
   jobEvents,
@@ -145,6 +151,7 @@ export function AdminSimulationJobsPanel({
   onSelectJob,
   onSyncJob,
 }: AdminSimulationJobsPanelProps) {
+  const [checkpointBusy, setCheckpointBusy] = useState(false);
   const liveUpdateLabel = getLiveUpdateLabel(liveUpdates.connectionState);
 
   return (
@@ -172,7 +179,7 @@ export function AdminSimulationJobsPanel({
           <Button
             variant="outline"
             size="sm"
-            disabled={!selectedJobId || isSyncPending}
+            disabled={!selectedJobId || isSyncPending || checkpointBusy || isCancelPending}
             onClick={() => selectedJobId && onSyncJob(selectedJobId)}
           >
             {isSyncPending ? (
@@ -182,17 +189,32 @@ export function AdminSimulationJobsPanel({
             )}
             Sync Lab
           </Button>
+          {selectedJob.data?.jobId === selectedJobId && selectedJob.data.labJobId && (
+            <JobCheckpointControls
+              key={selectedJobId}
+              jobId={selectedJobId}
+              status={selectedJob.data.status}
+              disabled={isSyncPending || isCancelPending}
+              onBusyChange={setCheckpointBusy}
+              onChanged={onCheckpointChanged}
+            />
+          )}
           <Button
             variant="destructive"
             size="sm"
-            disabled={!canCancelSelectedJob}
+            disabled={!canCancelSelectedJob || checkpointBusy || isCancelPending}
             onClick={() => selectedJobId && onCancelJob(selectedJobId)}
           >
-            Cancel Job
+            Stop Job
           </Button>
         </div>
       </div>
 
+      {['pausing', 'paused', 'resuming'].includes(selectedJobStatus ?? '') && (
+        <p className="text-sm text-muted-foreground">
+          To stop this Job, resume it and wait until its status is Running. Stopping is unavailable during checkpoint control.
+        </p>
+      )}
       {jobs.isError && (
         <Alert variant="destructive">
           <AlertCircle className="h-4 w-4" />

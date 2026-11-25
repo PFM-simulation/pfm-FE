@@ -165,7 +165,7 @@
 | PATCH | `/api/v1/admin/account-requests/{requestId}` | admin | 계정 요청 승인/거절 |
 | GET | `/api/v1/admin/users` | admin | 사용자 목록 |
 | PATCH | `/api/v1/admin/users/{userId}` | admin | role/status 수정 |
-| GET | `/api/v1/admin/simulations` | admin | 전체 simulation 목록과 실행 중인 노드 이름 |
+| GET | `/api/v1/admin/simulations` | admin | 전체 simulation 목록, 저장된 MPI 노드와 실행 중인 노드 이름 |
 | GET | `/api/v1/admin/nodes/count` | admin\|kmu_cmsl | Node 수/상태 조회 |
 | GET | `/api/v1/admin/nodes/cpu-usage` | admin\|kmu_cmsl | Node CPU/capacity 조회 |
 | WS | `/api/v1/admin/nodes/monitor/ws` | PFM WS auth | 모든 인증 role이 node count/CPU 통합 snapshot과 변경 이벤트 수신 |
@@ -326,3 +326,10 @@ FE의 공용 `JobCheckpointControls`는 PC·모바일의 Job 목록과 선택 Jo
 ### NAS 직접 업로드 자료
 
 Lab Meeting API의 파일 응답은 NAS에서 직접 등록된 파일에 `uploaderAccountId: null`을 반환할 수 있다. 사이트 사용자가 올린 파일은 기존 사용자 UUID를 유지한다. NAS 원본도 기존 인증된 목록·메타데이터·다운로드·PDF 미리보기 API를 사용한다. 임의의 관리자 계정으로 업로더를 대체하지 않는다.
+
+
+### 관리자 MPI 표시와 Job 제어 (2026-11-25)
+
+`GET /api/v1/admin/simulations`의 `mpiNodes`는 모든 Job에 저장된 노드 이름의 합집합이다. `runningNodes`는 기존 실행 중 점유 의미를 유지한다. API 전환 중 `mpiNodes`가 없는 응답은 기존 `runningNodes`로 표시한다. 빈 배열은 배정 없음(`-`)으로 표시한다.
+
+관리자 상세 Jobs 화면은 기존 `/jobs/{jobId}/cancel`, `/checkpoints`, `/pause-requests`, `/resume-requests`를 재사용한다. API의 관리자/소유자 검사가 최종 권한 경계이며 Lab 요청에는 Job의 원래 소유자가 사용된다. 중지 확인과 체크포인트 단계·보관 안내를 거친 뒤 실제 요청한다. `pausing/paused/resuming`의 중지는 기존 API 제한에 맞춰 비활성화하고 재개 후 중지 안내를 표시한다.

@@ -1,3 +1,6 @@
+import { useCallback, useState } from 'react';
+import type { JobCheckpointState } from '@/lib/api/jobCheckpoints';
+import { markResultCheckpointGeneration } from '@/components/simulation/viewer/vtkCheckpointGeneration';
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 
 import { useToast } from '@/hooks/use-toast';
@@ -283,4 +286,38 @@ export function useCancelAdminJobMutation({
       });
     },
   });
+}
+
+/** Reconcile confirmed checkpoint changes with every administrator view of this Job. */
+export function useAdminCheckpointRefresh(
+  simulationId: string,
+  jobId: string,
+  results: ResultSummary[] | undefined,
+) {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const [viewerRevision, setViewerRevision] = useState('');
+  const onChanged = useCallback((state: JobCheckpointState) => {
+    if (state.jobId !== jobId) return;
+    const generation = state.checkpoint?.operationId;
+    if (state.status === 'running' && generation && state.checkpoint?.outputHistory) {
+      let changed = false;
+      results?.filter(result => result.jobId === jobId).forEach(result => {
+        changed = markResultCheckpointGeneration(result.resultId, generation) || changed;
+      });
+      if (changed) setViewerRevision(`${jobId}:${generation}`);
+    }
+    void (async () => {
+      await queryClient.cancelQueries({ queryKey: buildAdminQueryKeys.job(jobId) });
+      queryClient.setQueryData<JobDetail>(
+        buildAdminQueryKeys.jobDetail(jobId, ADMIN_CACHE_ONLY_SYNC),
+        previous => previous?.simulationId === simulationId
+          ? { ...previous, status: state.status } : previous,
+      );
+      await invalidateAdminJobResources(queryClient, simulationId, { jobId });
+    })().catch(error => toast({
+      title: 'Job state refresh failed', description: formatApiError(error), variant: 'destructive',
+    }));
+  }, [jobId, simulationId, results, queryClient, toast]);
+  return { onChanged, viewerRevision };
 }

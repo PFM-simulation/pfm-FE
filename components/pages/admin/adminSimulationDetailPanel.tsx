@@ -65,7 +65,7 @@ export function AdminSimulationDetailPanel({
       <CardHeader className="pr-12">
         <CardTitle>Simulation Detail</CardTitle>
         <CardDescription>
-          Read-only operational detail for the selected simulation.
+          Review the selected simulation and control its Jobs.
         </CardDescription>
       </CardHeader>
       <CardContent className="px-3 sm:px-6">
