@@ -4,8 +4,6 @@ export interface VtkFieldTransitionScene<TActor> {
   actorAdded: boolean;
   profileLineActor: TActor;
   profileLineActorAdded: boolean;
-  profileStartActor: TActor;
-  profileStartActorAdded: boolean;
   genericRenderWindow: {
     getRenderer: () => {
       removeActor: (actor: TActor) => void;
@@ -33,11 +31,6 @@ export function detachStaleFieldActors<TActor>(
   if (scene.profileLineActorAdded) {
     renderer.removeActor(scene.profileLineActor);
     scene.profileLineActorAdded = false;
-    detached = true;
-  }
-  if (scene.profileStartActorAdded) {
-    renderer.removeActor(scene.profileStartActor);
-    scene.profileStartActorAdded = false;
     detached = true;
   }
   if (detached) {
