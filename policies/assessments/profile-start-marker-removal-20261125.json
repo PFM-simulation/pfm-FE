@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "task_id": "profile-start-marker-removal-20261125",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "83ec2d126cb4c71e45e3c4f928e7056502b22ae0",
+  "allowed_paths": [
+    "components/simulation/viewer/VtkResultViewer.tsx",
+    "components/simulation/viewer/vtkFieldTransition.ts",
+    "tests/vtkFieldTransition.test.tsx",
+    "docs/architecture/component.md",
+    "docs/development/profile-start-marker-removal-20261125.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "시작점의 흰색 표시 actor만 제거하며 좌표, 원본 데이터, 샘플, 그래프, CSV 계산은 변경하지 않는다.",
+      "evidence": [
+        "docs/development/profile-start-marker-removal-20261125.md",
+        "components/simulation/viewer/VtkResultViewer.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자는 흰색 마름모 삭제와 PC·모바일 공통 적용을 명시했다.",
+      "evidence": [
+        "docs/development/profile-start-marker-removal-20261125.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "마름모 없이 기존 시작점·끝점 선택과 방향 화살표를 유지하여 다음 행동을 계속 안내한다.",
+      "evidence": [
+        "docs/architecture/component.md",
+        "components/simulation/viewer/VtkResultViewer.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "공통 VTK scene에서 표시 actor를 제거하므로 두 화면에 동일하게 적용되며 추가 자동 처리나 저장을 만들지 않는다.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "현재 대화에서 확인된 PC·모바일 적용 범위를 재사용하며 기존 작업 트리의 사용자 수정 사항을 보존한다.",
+      "evidence": [
+        "docs/development/profile-start-marker-removal-20261125.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "시작점 표시가 사라진 실제 화면 계약과 검증 상태를 프로젝트 문서에 기록한다.",
+      "evidence": [
+        "docs/architecture/component.md",
+        "docs/development/profile-start-marker-removal-20261125.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "요청된 마름모 actor와 그 수명 관리만 제거하고 선분 및 결과 분석 UI를 유지한다.",
+      "evidence": [
+        "components/simulation/viewer/vtkFieldTransition.ts",
+        "components/simulation/viewer/VtkResultViewer.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "렌더링 표현만 VTK viewer 경계에서 수정하며 API adapter, domain model, service 책임은 변경하지 않는다.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "docs/architecture/component.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/simulation/viewer/VtkResultViewer.tsx": "6138bc34cf87c507aceed04fc0904c9e0beee84f6e1e792c5f5504d6514e2122",
+    "components/simulation/viewer/vtkFieldTransition.ts": "4376a0de2ceae731f5d23458468d393952b15cf51a37cc8951d4f11f2bb53285",
+    "docs/architecture/component.md": "cac75e52ac62317c32dd2bf2a54d073ee511625905030f07601cf74dd251d6cb",
+    "docs/development/profile-start-marker-removal-20261125.md": "403837ab917abc67657e22ed7a06e5ac61630d4b7be07cc42947e0e731bc4a41",
+    "tests/vtkFieldTransition.test.tsx": "d6d9b8ae06c050231fccb6e31bbd57967d0a1f5795799d5c4bd483888b605f3e",
+    "ver.txt": "cd81ec19767ffb807bada6d48578a18d77a29adb394e09e9cdfcd5ea9eebb6a2"
+  },
+  "reviewed_at": "2026-11-25T05:41:31+00:00"
+}
