@@ -488,14 +488,11 @@ export interface VtkScene {
   initialGridActor: VtkActorInstance;
   profileLineMapper: VtkMapperInstance;
   profileLineActor: VtkActorInstance;
-  profileStartMapper: VtkMapperInstance;
-  profileStartActor: VtkActorInstance;
   scalarBarActor: VtkScalarBarActorInstance;
   runtime: VtkRuntime;
   actorAdded: boolean;
   initialGridActorAdded: boolean;
   profileLineActorAdded: boolean;
-  profileStartActorAdded: boolean;
   scalarBarActorAdded: boolean;
   renderingBackend: VtkResolvedRenderingBackend;
   pipelineSettleFrameId: number | null;
@@ -866,35 +863,6 @@ function createProfileLinePolyData(
   return polyData;
 }
 
-function createProfileStartPolyData(
-  start: [number, number, number],
-  bounds: [number, number, number, number, number, number],
-  runtime: VtkRuntime,
-): VtkPolyDataInstance {
-  const extent = Math.max(
-    bounds[1] - bounds[0],
-    bounds[3] - bounds[2],
-    bounds[5] - bounds[4],
-  );
-  const radius = Number.isFinite(extent) && extent > 0 ? extent * 0.018 : 0.018;
-  const polyData = runtime.vtkPolyData.newInstance();
-  const points = runtime.vtkPoints.newInstance();
-  points.setData(new Float32Array([
-    start[0] + radius, start[1], start[2],
-    start[0] - radius, start[1], start[2],
-    start[0], start[1] + radius, start[2],
-    start[0], start[1] - radius, start[2],
-    start[0], start[1], start[2] + radius,
-    start[0], start[1], start[2] - radius,
-  ]), 3);
-  polyData.setPoints(points);
-  polyData.getPolys().setData(new Uint32Array([
-    3, 0, 2, 4, 3, 2, 1, 4, 3, 1, 3, 4, 3, 3, 0, 4,
-    3, 2, 0, 5, 3, 1, 2, 5, 3, 3, 1, 5, 3, 0, 3, 5,
-  ]));
-  return polyData;
-}
-
 function toFiniteVector3(values: number[] | null | undefined): [number, number, number] | null {
   if (!values || values.length < 3) return null;
   const vector: [number, number, number] = [values[0], values[1], values[2]];
@@ -1011,12 +979,6 @@ function removeProfileLineFromScene(scene: VtkScene) {
   scene.profileLineActorAdded = false;
 }
 
-function removeProfileStartFromScene(scene: VtkScene) {
-  if (!scene.profileStartActorAdded) return;
-  scene.genericRenderWindow.getRenderer().removeActor(scene.profileStartActor);
-  scene.profileStartActorAdded = false;
-}
-
 function getEffectiveRenderMode(
   renderMode: VtkRenderMode,
   model: VtkRectilinearPointCloud | null,
@@ -1084,13 +1046,6 @@ function applyProfileLineStyleToActor(actor: VtkActorInstance, color: string) {
   property.setLighting?.(false);
 }
 
-function applyProfileStartStyleToActor(actor: VtkActorInstance) {
-  const property = actor.getProperty();
-  property.setColor?.(1, 1, 1);
-  property.setRepresentationToSurface?.();
-  property.setLighting?.(false);
-}
-
 function generateScalarBarTicks(helper: VtkScalarBarTickHelper) {
   const ticks = getColorLegendTicks(helper.getLastTickBounds());
   helper.setTicks(ticks.map(tick => tick.value));
@@ -1153,30 +1108,6 @@ function syncProfileLineActor(
   }
 
   return true;
-}
-
-function syncProfileStartActor(
-  scene: VtkScene,
-  polyDataReference: { current: VtkPolyDataInstance | null },
-  start: [number, number, number] | null,
-  bounds: [number, number, number, number, number, number] | null,
-) {
-  const nextPolyData = start && bounds
-    ? createProfileStartPolyData(start, bounds, scene.runtime)
-    : null;
-  polyDataReference.current?.delete?.();
-  polyDataReference.current = nextPolyData;
-
-  if (!nextPolyData) {
-    removeProfileStartFromScene(scene);
-    return;
-  }
-
-  scene.profileStartMapper.setInputData(nextPolyData);
-  if (!scene.profileStartActorAdded) {
-    scene.genericRenderWindow.getRenderer().addActor(scene.profileStartActor);
-    scene.profileStartActorAdded = true;
-  }
 }
 
 function isProfileShortcutBlockedTarget(target: EventTarget | null): boolean {
@@ -2892,7 +2823,6 @@ export function VtkResultViewer({
   const activePolyDataRef = useRef<VtkPolyDataInstance | null>(null);
   const activeInitialGroundPlaneSourceRef = useRef<VtkPlaneSourceInstance | null>(null);
   const activeProfileLinePolyDataRef = useRef<VtkPolyDataInstance | null>(null);
-  const activeProfileStartPolyDataRef = useRef<VtkPolyDataInstance | null>(null);
   const probeCursorPreviewRef = useRef<HTMLDivElement | null>(null);
   const pendingProbePointerRef = useRef<VtkPointerPosition | null>(null);
   const probePointerFrameRef = useRef<number | null>(null);
@@ -4001,12 +3931,6 @@ export function VtkResultViewer({
         profileLineMapper.setScalarVisibility(false);
         applyProfileLineStyleToActor(profileLineActor, DEFAULT_PROFILE_LINE_COLOR);
 
-        const profileStartMapper = runtime.vtkMapper.newInstance();
-        const profileStartActor = runtime.vtkActor.newInstance();
-        profileStartActor.setMapper(profileStartMapper);
-        profileStartMapper.setScalarVisibility(false);
-        applyProfileStartStyleToActor(profileStartActor);
-
         const scalarBarActor = runtime.vtkScalarBarActor.newInstance();
         configureScalarBarActor(
           scalarBarActor,
@@ -4032,14 +3956,11 @@ export function VtkResultViewer({
           initialGridActor,
           profileLineMapper,
           profileLineActor,
-          profileStartMapper,
-          profileStartActor,
           scalarBarActor,
           runtime,
           actorAdded: false,
           initialGridActorAdded: false,
           profileLineActorAdded: false,
-          profileStartActorAdded: false,
           scalarBarActorAdded: true,
           renderingBackend,
           pipelineSettleFrameId: null,
@@ -4102,9 +4023,6 @@ export function VtkResultViewer({
           if (scene.profileLineActorAdded) {
             renderer.removeActor(profileLineActor);
           }
-          if (scene.profileStartActorAdded) {
-            renderer.removeActor(profileStartActor);
-          }
           if (scene.scalarBarActorAdded) {
             renderer.removeActor(scalarBarActor);
           }
@@ -4118,16 +4036,12 @@ export function VtkResultViewer({
           activeInitialGroundPlaneSourceRef.current = null;
           activeProfileLinePolyDataRef.current?.delete?.();
           activeProfileLinePolyDataRef.current = null;
-          activeProfileStartPolyDataRef.current?.delete?.();
-          activeProfileStartPolyDataRef.current = null;
           scalarBarActor.delete?.();
           const lookupTable = activeLookupTableRef.current;
           activeLookupTableRef.current = null;
           interactionController.dispose();
           profileLineActor.delete?.();
           profileLineMapper.delete?.();
-          profileStartActor.delete?.();
-          profileStartMapper.delete?.();
           initialGridActor.delete?.();
           initialGridMapper.delete?.();
           actor.delete?.();
@@ -4439,7 +4353,7 @@ export function VtkResultViewer({
     if (!readyScene || !isVtkSceneActive(sceneRef, scene)) return;
 
     // A frame with no profile geometry needs no second scene render for empty actors.
-    if (!isProfileResultVisible && !scene.profileLineActorAdded && !scene.profileStartActorAdded) return;
+    if (!isProfileResultVisible && !scene.profileLineActorAdded) return;
     const pointerCandidate = profilePointerCandidateRef.current;
     const previewEndCoordinate = (
       isProfilePointerInside
@@ -4447,12 +4361,6 @@ export function VtkResultViewer({
       && pointerCandidate?.model === renderedModel
     ) ? pointerCandidate.coordinate : null;
     const displayedEndCoordinate = lineEndCoordinate ?? previewEndCoordinate;
-    syncProfileStartActor(
-      scene,
-      activeProfileStartPolyDataRef,
-      isProfileResultVisible ? lineStartCoordinate : null,
-      renderedModel?.bounds ?? null,
-    );
     const hasRenderableLine = syncProfileLineActor(
       scene,
       activeProfileLinePolyDataRef,

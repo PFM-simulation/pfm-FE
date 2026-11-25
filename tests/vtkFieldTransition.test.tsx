@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { detachStaleFieldActors } from '@/components/simulation/viewer/vtkFieldTransition';
 
 describe('VTK field transition', () => {
-  it('removes the profile start marker when the field becomes stale', () => {
-    const startActor = { id: 'profile-start' };
+  it('removes the profile line when the field becomes stale', () => {
+    const lineActor = { id: 'profile-line' };
     const removeActor = vi.fn();
     const render = vi.fn();
     const reset = vi.fn();
@@ -12,10 +12,8 @@ describe('VTK field transition', () => {
       interactionController: { reset },
       actor: { id: 'field' },
       actorAdded: false,
-      profileLineActor: { id: 'profile-line' },
-      profileLineActorAdded: false,
-      profileStartActor: startActor,
-      profileStartActorAdded: true,
+      profileLineActor: lineActor,
+      profileLineActorAdded: true,
       genericRenderWindow: {
         getRenderer: () => ({ removeActor }),
         getRenderWindow: () => ({ render }),
@@ -24,8 +22,8 @@ describe('VTK field transition', () => {
 
     expect(detachStaleFieldActors(scene)).toBe(true);
     expect(reset).toHaveBeenCalledOnce();
-    expect(removeActor).toHaveBeenCalledExactlyOnceWith(startActor);
-    expect(scene.profileStartActorAdded).toBe(false);
+    expect(removeActor).toHaveBeenCalledExactlyOnceWith(lineActor);
+    expect(scene.profileLineActorAdded).toBe(false);
     expect(render).toHaveBeenCalledOnce();
   });
 });
