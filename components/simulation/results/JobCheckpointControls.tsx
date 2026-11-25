@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pause, Play, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -11,12 +11,16 @@ import type { JobCheckpointState } from '@/lib/api/jobCheckpoints';
 import { useJobCheckpointControl } from './useJobCheckpointControl';
 
 /** Shared desktop/mobile controls; scientific checkpoint operations remain in the hook/API. */
-export function JobCheckpointControls({ jobId, status, disabled = false, onChanged }: {
-  jobId: string; status: JobStatus; disabled?: boolean; onChanged?: (state: JobCheckpointState) => void;
+export function JobCheckpointControls({ jobId, status, disabled = false, onChanged, onBusyChange }: {
+  jobId: string; status: JobStatus; disabled?: boolean; onChanged?: (state: JobCheckpointState) => void; onBusyChange?: (busy: boolean) => void;
 }) {
   const { t } = useOptionalLanguage();
   const [open, setOpen] = useState(false);
   const { state, busy, error, run } = useJobCheckpointControl(jobId, onChanged);
+  useEffect(() => {
+    onBusyChange?.(busy);
+    return () => onBusyChange?.(false);
+  }, [busy, onBusyChange]);
   if (!['running', 'pausing', 'paused', 'resuming'].includes(status)) return null;
   const current = state?.status ?? status;
   const resume = current === 'paused' || current === 'resuming';
@@ -42,10 +46,10 @@ export function JobCheckpointControls({ jobId, status, disabled = false, onChang
         {state?.checkpoint?.outputHistory && <p className="break-all text-xs">{t('simulation2.checkpoint.history')}: {state.checkpoint.outputHistory}</p>}
         {error != null && <ApiErrorNotice error={error} />}
         <div className="flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="outline" disabled={busy} onClick={() => void run('checkpoints')}>
+          <Button type="button" variant="outline" disabled={disabled || busy} onClick={() => void run('checkpoints')}>
             {t('simulation2.checkpoint.refresh')}
           </Button>
-          <Button type="button" disabled={busy || !state || (resume ? !state.canResume && current !== 'resuming' : !state.canPause && current !== 'pausing')}
+          <Button type="button" disabled={disabled || busy || !state || (resume ? !state.canResume && current !== 'resuming' : !state.canPause && current !== 'pausing')}
             onClick={() => void run(resume ? 'resume' : 'pause')}>
             {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />}
             {t(current === 'pausing' || current === 'resuming' ? 'simulation2.checkpoint.retry' : resume ? 'simulation2.checkpoint.resume' : 'simulation2.checkpoint.pause')}

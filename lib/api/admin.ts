@@ -172,6 +172,8 @@ export interface AdminSimulationSummary {
     name: string;
   };
   status: SimulationStatus;
+  /** Saved node names across all Jobs; optional during rolling API upgrades. */
+  mpiNodes?: string[];
   runningNodes: string[];
   createdAt: string;
   lastExecutedAt: string | null;

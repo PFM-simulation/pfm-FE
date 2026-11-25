@@ -86,7 +86,7 @@ export function AdminSimulationsPanel({
               Simulations
             </CardTitle>
             <CardDescription>
-              Review all PFM simulations by status and owner.
+              Review all PFM simulations by status and owner. MPI shows saved nodes across all Jobs.
             </CardDescription>
           </div>
           <div className="grid gap-3 md:grid-cols-[180px_minmax(220px,1fr)_120px]">
@@ -157,13 +157,14 @@ export function AdminSimulationsPanel({
                 <TableHead>Owner</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Created</TableHead>
+                <TableHead title="Saved MPI nodes across all Jobs">MPI</TableHead>
                 <TableHead className="text-right">Details</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {simulations.isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-center text-muted-foreground">
+                  <TableCell colSpan={6} className="text-center text-muted-foreground">
                     Loading simulations...
                   </TableCell>
                 </TableRow>
@@ -182,6 +183,9 @@ export function AdminSimulationsPanel({
                     <TableCell className="whitespace-nowrap">
                       {formatDate(simulation.createdAt)}
                     </TableCell>
+                    <TableCell className="max-w-[240px] break-words font-mono text-xs">
+                      {(simulation.mpiNodes ?? simulation.runningNodes)?.join(', ') || '-'}
+                    </TableCell>
                     <TableCell className="text-right">
                       <Button
                         type="button"
@@ -198,7 +202,7 @@ export function AdminSimulationsPanel({
                 ))
               ) : (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-center text-muted-foreground">
+                  <TableCell colSpan={6} className="text-center text-muted-foreground">
                     {simulationStatus !== 'all' || ownerUserId
                       ? 'No simulations match current filters.'
                       : 'No simulations.'}
@@ -236,6 +240,12 @@ export function AdminSimulationsPanel({
                     <div>
                       <dt className="text-xs text-muted-foreground">Created</dt>
                       <dd className="mt-1">{formatDate(simulation.createdAt)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground">MPI</dt>
+                      <dd className="mt-1 break-words font-mono text-xs">
+                        {(simulation.mpiNodes ?? simulation.runningNodes)?.join(', ') || '-'}
+                      </dd>
                     </div>
                   </dl>
                 )}

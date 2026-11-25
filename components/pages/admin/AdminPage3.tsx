@@ -44,6 +44,7 @@ import { useAdminSimulationEvents } from '@/components/pages/admin/useAdminSimul
 import { useAdminResultMaterializationRecovery } from '@/components/pages/admin/useAdminResultMaterializationRecovery';
 import {
   useCancelAdminJobMutation,
+  useAdminCheckpointRefresh,
   useSyncAdminJobMutation,
 } from '@/components/pages/admin/adminJobMutations';
 import {
@@ -368,6 +369,10 @@ export function AdminPage3() {
     onCancelled: () => setCancelJobId(null),
   });
 
+  const { onChanged: onAdminCheckpointChanged, viewerRevision } = useAdminCheckpointRefresh(
+    selectedSimulationId, selectedJobId, resultsQuery.data?.items,
+  );
+
   const buildFieldFileParams = useCallback((overrides: Partial<FieldFileFilterState> = {}) => {
     const nextFilters = { ...fieldFileFilters, ...overrides };
     const page = Math.max(1, parseOptionalInteger(nextFilters.page) ?? 1);
@@ -680,7 +685,7 @@ export function AdminPage3() {
   const selectedJobIsActive = isActiveJobStatus(selectedJobStatus);
   const canCancelSelectedJob =
     selectedJobParentMatches
-    && selectedJobIsActive
+    && ['submitted', 'pending', 'running'].includes(selectedJobStatus ?? '')
     && !!selectedJobQuery.data?.labJobId
     && !cancelJobMutation.isPending;
   const selectedResultFromList = resultsQuery.data?.items.find((result) => result.resultId === selectedResultId);
@@ -973,6 +978,8 @@ export function AdminPage3() {
                     selectedJobStatus={selectedJobStatus}
                     selectedJobIsActive={selectedJobIsActive}
                     canCancelSelectedJob={canCancelSelectedJob}
+                    isCancelPending={!!cancelJobId || cancelJobMutation.isPending}
+                    onCheckpointChanged={onAdminCheckpointChanged}
                     liveUpdates={{
                       connectionError: adminJobEventError,
                       connectionState: adminJobEventState,
@@ -998,7 +1005,7 @@ export function AdminPage3() {
                     onSelectJob={(jobId) => replaceQuery({ jobId })}
                   />
 
-                  <VtkRequestCacheProvider cacheScopeKey={selectedResultId || null}>
+                  <VtkRequestCacheProvider key={viewerRevision} cacheScopeKey={selectedResultId || null}>
                     <AdminSimulationResultsPanel
                       results={{
                         data: resultsQuery.data,

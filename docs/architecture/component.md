@@ -653,3 +653,8 @@ LabMeetingPage는 제목과 탐색기 사이에 LabMeetingSharedBoardCard를 조
 ### 타임스텝 드래그와 모델 준비
 
 `useVtkSliderScrub`은 마우스·터치 thumb draft를 즉시 갱신하고 첫 이동과 이후 100ms 간격으로 최신 위치를 실제 선택에 전달한다. Release는 최종 위치를 즉시 적용하며 Pointer cancel은 대기 중 이동만 버리고 마지막 preview를 유지한다. Keyboard는 즉시 반영한다. Mobile toolbar에는 timestep slider를 제공하고 물리 시간 전체 catalog 조회는 기존 desktop 범위로 유지한다. `vtkModelPreparation.ts`는 viewer/player별 단일 Worker, 우선순위·중복 제거·취소·LRU를 소유한다. `vtkModel.worker.ts`는 기존 과학 배열 계산을 재사용하고 결과 ArrayBuffer를 transfer한다. 재생의 속도 간격은 마지막 render 완료 시각부터 계산해 다음 모델 준비 시간 뒤 같은 간격을 중복으로 더하지 않는다.
+
+
+### 관리자 시뮬레이션 제어
+
+`adminSimulationsPanel.tsx`는 PC의 Created와 Details 사이에 MPI 열을 표시한다. 모바일 펼침 영역도 Created 다음에 같은 노드 이름을 표시한다. `adminSimulationJobsPanel.tsx`는 PC·모바일 공용 `JobCheckpointControls`를 재사용하며 Lab ID·선택 Job 일치 여부와 pending 상태에 따라 액션을 제한한다. 체크포인트 조회/제어 중에는 중지와 Lab 동기화를 막고, 중지 확인창이 열린 동안 체크포인트 액션을 막는다. 완료 Job에는 일시중지/재개를 노출하지 않는다.
