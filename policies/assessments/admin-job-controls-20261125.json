@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "task_id": "admin-job-controls-20261125",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "07f6727dbef3c1af5f93d1642862ed8030d5988f",
+  "allowed_paths": [
+    "components/pages/admin/*",
+    "lib/api/admin.ts",
+    "components/simulation/results/JobCheckpointControls.tsx",
+    "components/simulation/results/useJobCheckpointControl.ts",
+    "tests/*",
+    "docs/*",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "저장된 MPI 배정과 실행 중 점유를 별도 필드로 유지하며 paused와 stop_pending을 완료로 추정하지 않는다.",
+      "evidence": [
+        "docs/operations/admin-job-controls-20261125.md",
+        "tests/AdminJobControls.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자가 승인한 관리자 목록과 PC·모바일 상세 제어만 추가한다. 실제 WorkbenchAccessService로 관리자 허용 및 다른 사용자 거절을 검증하고 운영 실험은 실행하지 않는다. 후속 dev 반영 지시로 동일 변경의 커밋·푸시·dev PR 병합이 승인됐으며 main 승격은 수행하지 않는다.",
+      "evidence": [
+        "docs/operations/admin-job-controls-20261125.md",
+        "tests/AdminJobControls.test.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "확인된 상태를 표시하고 체크포인트 오류 및 재개 후 중지 안내를 유지한다. 자동 재시도로 완료를 추측하지 않는다.",
+      "evidence": [
+        "docs/operations/admin-job-controls-20261125.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "기존 checkpoint adapter·hook·권한 경계를 재사용하고 MPI는 페이지 단위 DB 조회로 처리한다. 임의 노드 배정을 생성하지 않는다.",
+      "evidence": [
+        "docs/operations/admin-job-controls-20261125.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "사용자의 PC·모바일 모두 적용 답변을 반영했으며 이미 승인된 fetch·pull을 수행했다. 기존 작업은 별도 worktree로 보존한다. dev 반영 승인을 재확인 없이 이어받고 PR head와 원격 검사를 확인한다.",
+      "evidence": [
+        "docs/operations/admin-job-controls-20261125.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "MPI 열과 상세 제어에 짧은 설명을 표시하고 endpoint·UUID·노드 이름 원문을 유지한다. 구현과 검증 결과를 작업 문서에 기록한다.",
+      "evidence": [
+        "docs/operations/admin-job-controls-20261125.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "관리자 목록에는 노드 이름을, 상세에는 Job별 노드·프로세스와 제어 사유를 제공한다. 현재 노드 접속 가능 여부를 배정 정보에서 추정하지 않는다.",
+      "evidence": [
+        "docs/operations/admin-job-controls-20261125.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "UI는 공용 컴포넌트, 비동기 상태는 hook, HTTP는 adapter, 권한과 배정 집계는 API 서비스, 조회는 Repository에서 처리한다.",
+      "evidence": [
+        "docs/operations/admin-job-controls-20261125.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/admin/AdminPage3.tsx": "3799ab762dc5d2dc30003196a6eaff4d16b36799387b1f56f8e55e9309beaf49",
+    "components/pages/admin/adminJobMutations.ts": "c669c491f7cb0ffa7248afca239c5558c8db4e1e009db3703c4f6616fe5006b8",
+    "components/pages/admin/adminSimulationDetailPanel.tsx": "eafb26655042129b68e661a5a6b37112c02464a4115b8d8a60757f139528f0a7",
+    "components/pages/admin/adminSimulationJobsPanel.tsx": "85b277b3b175967656b5f3d90180818588b8adcd52d4c03a6bfa33ea13ab39c9",
+    "components/pages/admin/adminSimulationsPanel.tsx": "ebbf68f245dd0ef01b92f1d09eac571cfcc7bcb7fbd6127ab4daf73d6700e841",
+    "components/simulation/results/JobCheckpointControls.tsx": "07a351dd933c6905898e18ba23e959d8c11090e48ca4b8af13b630ea5d2dcf4e",
+    "docs/api/endpoints.md": "2b120ab9911cc99fd09d0e53145575638393b601439708bb4e8a750b520313b7",
+    "docs/architecture/component.md": "20afddf50ef8c3f918a3cf2d5d831eb86255730e3b71d5cd06bf64620c51af81",
+    "docs/architecture/state.md": "06c84e46966ef17b9a93dbfa3740206e977fd7a2419ef914237e888dc4ee011b",
+    "docs/operations/admin-job-controls-20261125.md": "8ef69292f03a3a7c4f8b958e2a0d9b509b87ca67b7759c045820b83b921c8252",
+    "lib/api/admin.ts": "5f1e3e1aee749bb63f3acc24fb2e0023c09bef5f6a89f74f36a8542e4821db3e",
+    "tests/AdminJobControls.test.tsx": "d2dedfbe32ea3f7b3e59ee80db1fa17dcfd411195c896ad2b2abbf6e1803f651",
+    "tests/browser/admin-job-controls.cjs": "3858fc05dec8fdf6af0da06a12a34c8553d6e4000e1633f91c5813f55c88340c",
+    "tests/fixtures/AdminJobControlsSurface.tsx": "606a456b9ae5ac66dc70d6abbe84f5d7c52e05ec33dae1ae5037bbb68d9b823b",
+    "ver.txt": "02d38e98e88f4a8dc2ea40dbb769338601066fc94920b52882a14f21ad97f7ee"
+  },
+  "reviewed_at": "2026-11-25T05:35:45+00:00"
+}
