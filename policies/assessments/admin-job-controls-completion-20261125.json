@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "task_id": "admin-job-controls-completion-20261125",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "792c9332f607da5b661e325c74b0cf2ad6ad64c9",
+  "allowed_paths": [
+    "docs/operations/admin-job-controls-completion-20261125.md",
+    "ver.txt",
+    "components/simulation/viewer/VtkResultViewer.tsx",
+    "components/simulation/viewer/vtkFieldTransition.ts",
+    "docs/architecture/component.md",
+    "docs/development/profile-start-marker-removal-20261125.md",
+    "tests/vtkFieldTransition.test.tsx"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "기존 구현 검사와 이번 문서 검사를 구분하고 실제 실험 제어 및 운영 배포 확인의 한계를 명시한다.",
+      "evidence": [
+        "docs/operations/admin-job-controls-completion-20261125.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자가 요청한 main 기반 새 브랜치, 커밋·푸시·main 병합과 한글 메시지 범위를 따른다. 운영 실험을 조작하지 않는다.",
+      "evidence": [
+        "docs/operations/admin-job-controls-completion-20261125.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "이미 main에 반영된 구현의 출처와 새 기록의 목적, 최종 승격 범위를 먼저 설명한다.",
+      "evidence": [
+        "docs/operations/admin-job-controls-completion-20261125.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "기존 dev→main 검사와 버전·공통 원칙 도구를 사용하고 새 승인 절차나 정책 변경을 추가하지 않는다.",
+      "evidence": [
+        "docs/operations/admin-job-controls-completion-20261125.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "기존 PC·모바일 적용 승인과 최신 커밋·푸시·병합 지시를 이어받는다. 과거 검토표와 공유 이력을 보존한다.",
+      "evidence": [
+        "docs/operations/admin-job-controls-completion-20261125.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "기록과 커밋·PR을 한글로 작성하고 원래 커밋 식별자와 PR 링크는 보존한다.",
+      "evidence": [
+        "docs/operations/admin-job-controls-completion-20261125.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "관리자 기능·검증·병합 출처와 배포 한계를 기록하며 추가 기능을 만들지 않는다.",
+      "evidence": [
+        "docs/operations/admin-job-controls-completion-20261125.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "이번 추가는 개발 기록이며 API 권한, FE 입력 표시, Lab 실행 책임 경계를 바꾸지 않는다. 최신 dev의 시작점 표시 제거는 표시 actor와 정리 경로로 한정되며 계산 계약을 유지한다.",
+      "evidence": [
+        "docs/operations/admin-job-controls-completion-20261125.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/simulation/viewer/VtkResultViewer.tsx": "6138bc34cf87c507aceed04fc0904c9e0beee84f6e1e792c5f5504d6514e2122",
+    "components/simulation/viewer/vtkFieldTransition.ts": "4376a0de2ceae731f5d23458468d393952b15cf51a37cc8951d4f11f2bb53285",
+    "docs/architecture/component.md": "cac75e52ac62317c32dd2bf2a54d073ee511625905030f07601cf74dd251d6cb",
+    "docs/development/profile-start-marker-removal-20261125.md": "403837ab917abc67657e22ed7a06e5ac61630d4b7be07cc42947e0e731bc4a41",
+    "docs/operations/admin-job-controls-completion-20261125.md": "c4ac1c0f6c8a9666034dd3ea9b458bb255f22f1faad9f58937d75214782ba061",
+    "tests/vtkFieldTransition.test.tsx": "d6d9b8ae06c050231fccb6e31bbd57967d0a1f5795799d5c4bd483888b605f3e",
+    "ver.txt": "b9b88c3ba0e9b6e35ef2a4d02bc27a2c0206f1a1fcb8b8749abe90df8f9d0f0d"
+  },
+  "reviewed_at": "2026-11-25T07:42:40+00:00",
+  "historical_import_commits": [
+    "db3f275a799cca8c6638e51fd35f2522386170da"
+  ]
+}
