@@ -634,7 +634,7 @@ materialization을 확인하는 제한된 후속 HTTP 수렴은 WebSocket 전환
 - Mutable chat session 목록/detail/messages GET은 `cache: no-store`로 요청해 초기 복원·수동/visible-focus 재검증이 브라우저 HTTP cache의 과거 pending snapshot을 재사용하지 않게 한다.
 - API DTO로 확인된 user message는 서버 저장이 완료된 것이므로 `status`와 무관하게 UI view model의 `deliveryStatus=sent`로 변환한다. `status=pending`은 별도 `processingStatus=pending`으로 보존해 assistant 응답 대기 문구를 유지한다. 서버 확인 전 optimistic message만 `deliveryStatus=sending`이며 transport 결과를 확인하지 못한 local-only message는 `failed`가 될 수 있다. `createdAt`부터 10분 이상 pending이면 `processingTimedOut=true`로 파생해 stale cleanup용 다음 POST만 허용하되 delivery와 server `status`는 변경하지 않는다.
 - `status=completed`인데 다음 user message 전까지 본문 또는 이미지가 있는 assistant message가 없거나 POST 응답의 `assistantMessage`가 `null`/본문·이미지가 모두 비어 있는 경우, 전달 성공 상태는 유지하되 별도 응답 부재 안내를 표시한다. `completed`를 `pending`으로 되돌리거나 assistant가 있다고 추측하지 않는다.
-- 모든 message의 server `status`를 UI `processingStatus`로 보존한다. Assistant bubble은 `pending|completed|failed`를 직접 표시하며, `failed`는 alert로 노출한다. User message의 `status=failed`도 terminal delivery와 assistant 처리 실패를 별도로 표시한다.
+- 모든 message의 server `status`를 UI `processingStatus`로 보존한다. 서버 접수된 user message의 `status=failed`는 메타데이터에 `답변 처리 실패`와 별도의 처리 실패 alert를 표시한다. `deliveryStatus=sent`는 서버 접수 사실로 유지하며, 전송 불확실 상태나 자동 재전송으로 바꾸지 않는다. Pending 요청의 composer 잠금과 terminal 상태의 해제는 기존 operation/hook 경계를 유지한다.
 - session 복원과 workbench refresh는 message 목록에 `role=user,status=pending`이 하나라도 있으면 timeout 경과 후에도 assistant 응답 대기 UI를 표시한다. 새 message 전송 잠금에는 timeout 전의 active pending user message만 사용한다.
 - 현재 session의 첫 authoritative HTTP message snapshot이 준비되면 message event WebSocket을 연다.
   `snapshot|updated`의 `data.items`는 GET과 같은 전체 목록이므로 기존 server/client identity

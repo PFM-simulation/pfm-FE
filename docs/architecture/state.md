@@ -1,5 +1,9 @@
 # pfm-FE 상태 모델과 전이
 
+## 접수된 채팅 요청의 처리 실패 표시 (2026-11-30)
+
+`ChatPanel`은 서버에 저장된 사용자 메시지의 `processingStatus=failed`를 `답변 처리 실패` 메타데이터와 alert로 표시한다. 서버 접수를 나타내는 `deliveryStatus=sent`는 그대로 유지하되 실패한 응답에 전송됨 체크만 표시하지 않는다. REST 복원과 WebSocket 갱신은 같은 view model을 사용한다. 이 표시 수정은 자동 재전송·파라미터 적용·솔버 실행을 수행하지 않으며, pending 잠금과 terminal 해제를 바꾸지 않는다. 서버 status만으로 실패 원인이나 설정 변경 여부를 추정하지 않는다.
+
 ## 공통 정적 이미지 복귀 (0.6.3)
 
 `usePublicImageThumbnail.failedSource`는 마지막 파생 이미지 로딩 실패 원본 URL 또는 null이다.
