@@ -217,11 +217,17 @@ describe('range computation and file completeness', () => {
     const scalarSource = createVtkDataSources(cache, config).find(source => source.id === 'scalar:csv');
     expect(scalarSource).toBeDefined();
     expect(scalarSource?.label).toContain('rP2 값');
+    expect(scalarSource?.singleTimestep).toBe(true);
+    expect(scalarSource?.supportsCsvInterval).toBe(false);
+    expect(downloadFiles.rangeForSource(scalarSource!, { from: 6, to: 7, interval: 2 })).toEqual({ from: 6, to: 6 });
     const hook = renderHook(() => useSidebarDownload('job', () => [scalarSource!]));
     act(() => hook.result.current.show('scalar:csv'));
     await waitFor(() => expect(hook.result.current.status).toBe('ready'));
     expect(hook.result.current.selectedIds).toEqual(['scalar:csv']);
     expect(hook.result.current.rangeGroups[0].catalog.timesteps).toEqual([6, 7]);
+    expect(hook.result.current.rangeGroups[0]).toMatchObject({ singleTimestep: true, selectedCount: 1 });
+    act(() => hook.result.current.setFrom(hook.result.current.rangeGroups[0].key, 7));
+    expect(hook.result.current.rangeGroups[0]).toMatchObject({ from: 7, to: 7, selectedCount: 1 });
   });
 
   it('exports rP2 scalar values with sample metadata', () => {

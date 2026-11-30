@@ -194,19 +194,34 @@ function readStoredZip(zip) {
       const errors = []; page.on('pageerror', error => errors.push(error.message));
       await page.goto(`http://127.0.0.1:${server.address().port}/?field=rP2`);
       await page.getByRole('button', { name: '데이터 다운로드', exact: true }).click();
-      await page.getByText('3개 timestep', { exact: false }).waitFor();
+      await page.getByText('선택한 timestep 한 개만 저장합니다.', { exact: true }).waitFor();
       assert.ok((await page.getByRole('dialog').innerText()).includes('rP2 값 / 포인트'));
+      assert.equal(await page.getByRole('combobox', { name: '종료 timestep' }).count(), 0);
+      await page.getByRole('combobox', { name: 'timestep', exact: true }).selectOption('70');
       const downloadEvent = page.waitForEvent('download');
       await page.getByRole('button', { name: '다운로드', exact: true }).click();
       const file = await downloadEvent;
+      assert.match(file.suggestedFilename(), /_70_70\.csv$/);
       const lines = readFileSync(await file.path(), 'utf8').trim().split(/\r?\n/);
-      assert.equal(lines.length, 1 + 3 * 9);
+      assert.equal(lines.length, 1 + 9);
       assert.ok(lines[0].endsWith('pointIndex,x,y,z,i,j,k,rP2'));
       const rows = lines.slice(1).map(line => JSON.parse(`[${line}]`));
-      assert.deepEqual([...new Set(rows.map(row => row[0]))], ['10', '30', '70']);
+      assert.deepEqual([...new Set(rows.map(row => row[0]))], ['70']);
       assert.equal(Number(rows.find(row => row[0] === '70' && row[7] === '8')[14]), 78);
+      await selectFiles(page, [/rP2 값 \/ 포인트.*CSV/, /Scalar \/ point data.*JSON/]);
+      await page.getByRole('combobox', { name: '종료 timestep' }).waitFor();
+      assert.equal(await page.getByRole('combobox', { name: '종료 timestep' }).count(), 1);
+      await page.getByRole('combobox', { name: '시작 timestep' }).selectOption('30');
+      const mixedEvent = page.waitForEvent('download');
+      await page.getByRole('button', { name: '다운로드', exact: true }).click();
+      const mixedFiles = readStoredZip(readFileSync(await (await mixedEvent).path()));
+      const mixedCsv = [...mixedFiles.entries()].find(([name]) => name.endsWith('.csv'))[1].toString();
+      const mixedRows = mixedCsv.trim().split(/\r?\n/).slice(1).map(line => JSON.parse(`[${line}]`));
+      assert.deepEqual([...new Set(mixedRows.map(row => row[0]))], ['30']);
+      const mixedJson = JSON.parse([...mixedFiles.entries()].find(([name]) => name.endsWith('.json'))[1].toString());
+      assert.deepEqual(mixedJson.timesteps, [30, 70]);
       assert.deepEqual(errors, []);
-      console.log(`PASS ${width}x${height}: 3-timestep rP2 numeric CSV`);
+      console.log(`PASS ${width}x${height}: selected single-timestep rP2 numeric CSV and mixed range`);
       await page.close();
     }
   } finally { await browser.close(); server.close(); }
