@@ -188,5 +188,26 @@ function readStoredZip(zip) {
       assert.deepEqual(errors, []); console.log(`PASS ${width}x${height}: multi-select, select all/clear, keyboard, ranges, downloads${width === 1366 ? ', fullscreen' : ''}`);
       await page.close();
     }
+    for (const [width, height] of [[1366, 768], [390, 844]]) {
+      const page = await browser.newPage({ viewport: { width, height }, hasTouch: width < 640 });
+      await page.addInitScript(() => { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }); });
+      const errors = []; page.on('pageerror', error => errors.push(error.message));
+      await page.goto(`http://127.0.0.1:${server.address().port}/?field=rP2`);
+      await page.getByRole('button', { name: '데이터 다운로드', exact: true }).click();
+      await page.getByText('3개 timestep', { exact: false }).waitFor();
+      assert.ok((await page.getByRole('dialog').innerText()).includes('rP2 값 / 포인트'));
+      const downloadEvent = page.waitForEvent('download');
+      await page.getByRole('button', { name: '다운로드', exact: true }).click();
+      const file = await downloadEvent;
+      const lines = readFileSync(await file.path(), 'utf8').trim().split(/\r?\n/);
+      assert.equal(lines.length, 1 + 3 * 9);
+      assert.ok(lines[0].endsWith('pointIndex,x,y,z,i,j,k,rP2'));
+      const rows = lines.slice(1).map(line => JSON.parse(`[${line}]`));
+      assert.deepEqual([...new Set(rows.map(row => row[0]))], ['10', '30', '70']);
+      assert.equal(Number(rows.find(row => row[0] === '70' && row[7] === '8')[14]), 78);
+      assert.deepEqual(errors, []);
+      console.log(`PASS ${width}x${height}: 3-timestep rP2 numeric CSV`);
+      await page.close();
+    }
   } finally { await browser.close(); server.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
