@@ -21,6 +21,33 @@
 
 사용자는 IPv4·IPv6 주소와 SSH 사용자명·시작 경로를 저장한다. 첫 로그인 전에 비밀번호 없이 서버 지문을 조회하고 신뢰해야 한다. `path`는 시작 디렉토리 기준 상대 경로이며 파일 `revision`은 내용 SHA-256이다. UI는 1 MiB 이하 UTF-8 파일만 열거나 올린다. 명령은 매번 시작 디렉토리에서 새 프로세스로 실행되며 120초 제한이 있다. 비밀번호는 로그인 요청에만 사용하고 입력칸에서 즉시 지운다.
 
+## 결과 근거의 선택적 수치 검사 표시 (2026-11-30)
+
+기존 인증 조회 `GET /api/v1/chat-sessions/{session_id}/messages/{message_id}/evidence`의
+`sources[].quality`에 있는 선택적 `assessment` 표시 DTO를 소비한다. 요청·경로·인증·오류 계약은 유지한다.
+새 조회나 계산을 호출하지 않는다. assessment가 없거나 잘못되어도 유효한 기존 quality 관측값은 유지한다.
+
+| 필드 | 형식과 값 | 의미 |
+| --- | --- | --- |
+| `schemaVersion` | 필수 string `pfm.result_quality_assessment_display.v1` | 표시 계약 버전 |
+| `scope` | 필수 string `selected_frame_numerical_checks` | 선택 프레임 수치 검사 |
+| `numericalStatus` | 필수 `success / failure / abstain` | 수치 통과 / 실패 / 판단 보류 |
+| `finiteSampleStatus` | 필수 `success / failure` | 선택 표본의 비유한 값 검사 |
+| `domainSupportStatus` | 필수 `success / abstain` | 전체 원본 표본 확보 여부 |
+| `physicalStatus` | 필수 `abstain` | 물리적 타당성 판단 보류 |
+| `recommendationIds` | 필수 string 배열, 1~3개 | 아래의 제한된 검증 제안 |
+
+하위 필드는 null을 허용하지 않는다. `assessment` 자체가 null, 미지원 버전, 추가 필드,
+알 수 없는 제안 또는 부모 범위와 충돌하는 값이면 이 선택 블록만 표시에서 제외한다.
+비유한 값이 있으면 `failure`, 그렇지 않고 부모 `completeSupport=true`이면 `success`, 나머지는 `abstain`이다.
+부모 `completeSupport`와 표본 수는 기존 `qualityForSource`에서 원본 `coverage`와 다시 대조한다.
+유한 표본 검사는 비유한 값 유무와, 전체 원본 검사는 `completeSupport`와 각각 일치해야 한다.
+
+제안 순서는 비유한 값이 있을 때 `inspect_solver_and_export_diagnostics`,
+전체 원본이 확보되지 않았을 때 `review_complete_original_support`,
+항상 `establish_model_specific_validation`이다. 중복·추가·누락·순서 불일치는 허용하지 않는다.
+FE는 이 ID의 고정된 설명만 표시하며 임의 진단이나 실행 제어를 추가하지 않는다.
+
 ## 수동 실험 게시판 (1.0.0)
 
 선택 boardKind=experiment, 인증 사용자 공동 글 작성 및 구 저장 410 계약은 [수동 실험 게시판](experiment-posts.md)을 따른다. FE는 feedbackForms·feedbackDiscussion 어댑터를 재사용하며 experiment-saves를 호출하지 않는다.
@@ -636,7 +663,7 @@ materialization을 확인하는 제한된 후속 HTTP 수렴은 WebSocket 전환
 - Mutable chat session 목록/detail/messages GET은 `cache: no-store`로 요청해 초기 복원·수동/visible-focus 재검증이 브라우저 HTTP cache의 과거 pending snapshot을 재사용하지 않게 한다.
 - API DTO로 확인된 user message는 서버 저장이 완료된 것이므로 `status`와 무관하게 UI view model의 `deliveryStatus=sent`로 변환한다. `status=pending`은 별도 `processingStatus=pending`으로 보존해 assistant 응답 대기 문구를 유지한다. 서버 확인 전 optimistic message만 `deliveryStatus=sending`이며 transport 결과를 확인하지 못한 local-only message는 `failed`가 될 수 있다. `createdAt`부터 10분 이상 pending이면 `processingTimedOut=true`로 파생해 stale cleanup용 다음 POST만 허용하되 delivery와 server `status`는 변경하지 않는다.
 - `status=completed`인데 다음 user message 전까지 본문 또는 이미지가 있는 assistant message가 없거나 POST 응답의 `assistantMessage`가 `null`/본문·이미지가 모두 비어 있는 경우, 전달 성공 상태는 유지하되 별도 응답 부재 안내를 표시한다. `completed`를 `pending`으로 되돌리거나 assistant가 있다고 추측하지 않는다.
-- 모든 message의 server `status`를 UI `processingStatus`로 보존한다. Assistant bubble은 `pending|completed|failed`를 직접 표시하며, `failed`는 alert로 노출한다. User message의 `status=failed`도 terminal delivery와 assistant 처리 실패를 별도로 표시한다.
+- 모든 message의 server `status`를 UI `processingStatus`로 보존한다. 서버 접수된 user message의 `status=failed`는 메타데이터에 `답변 처리 실패`와 별도의 처리 실패 alert를 표시한다. `deliveryStatus=sent`는 서버 접수 사실로 유지하며, 전송 불확실 상태나 자동 재전송으로 바꾸지 않는다. Pending 요청의 composer 잠금과 terminal 상태의 해제는 기존 operation/hook 경계를 유지한다.
 - session 복원과 workbench refresh는 message 목록에 `role=user,status=pending`이 하나라도 있으면 timeout 경과 후에도 assistant 응답 대기 UI를 표시한다. 새 message 전송 잠금에는 timeout 전의 active pending user message만 사용한다.
 - 현재 session의 첫 authoritative HTTP message snapshot이 준비되면 message event WebSocket을 연다.
   `snapshot|updated`의 `data.items`는 GET과 같은 전체 목록이므로 기존 server/client identity

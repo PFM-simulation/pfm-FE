@@ -527,6 +527,8 @@ function ChatMessages({
       {messages.map((message) => {
         const messageKey = getChatMessageKey(message);
         const messageText = getMessageText(message);
+        const responseProcessingFailed = message.role === 'user'
+          && message.deliveryStatus === 'sent' && message.processingStatus === 'failed';
         const canShowFeedback = canRateAssistantMessages
           && message.role === 'assistant'
           && !!sessionId
@@ -588,11 +590,16 @@ function ChatMessages({
                 )}
                 {message.role === 'user' && message.deliveryStatus === 'sent' && (
                   <span className="inline-flex items-center gap-1" role="status">
-                    <CheckCircle2 className="h-3 w-3" />
-                    {t('simulation2.chat.deliverySent')}
+                    {responseProcessingFailed ? <AlertCircle className="h-3 w-3" /> : <CheckCircle2 className="h-3 w-3" />}
+                    {t(responseProcessingFailed ? 'simulation2.chat.assistantStatusFailed' : 'simulation2.chat.deliverySent')}
                   </span>
                 )}
               </div>
+              {responseProcessingFailed && (
+                <p className="mt-2 border-t border-white/30 pt-2 text-xs text-white/90" role="alert">
+                  {t('simulation2.chat.responseProcessingFailed')}
+                </p>
+              )}
               {message.role === 'user' && message.deliveryStatus === 'failed' && (
                 <div className="mt-2 border-t border-[color:color-mix(in_srgb,var(--pfm-status-danger,#b23b47)_25%,transparent)] pt-2 text-xs">
                   <p className="flex items-start gap-1.5 font-medium" role="alert">

@@ -100,16 +100,19 @@
     "components/pages/pfm-ide/useIdeWorkspace.ts": "0c69ee79a0d70db70ad8a754bf06d69d70bc72e5b33e0055dd56d63554268180",
     "components/providers/LanguageProvider.tsx": "858d276dcb3cd7435d56595df9e0049473c1ed4a52516f91707bf46f82f9d7d1",
     "docs/api/endpoints.md": "6c9fe180518b6ea6b6d905c3f2d326ed313b6910c69fb96bc58f72f44c02167f",
-    "docs/api/specification.md": "96cd281303a8bbdce1b56356892781e4425301cf0dc7aedb3cf3dc1fbd0472a6",
+    "docs/api/specification.md": "005d00ec507ce6d3ddbc72c99982a75c98f0447fb365f5694f4f32d21a6bdc47",
     "docs/architecture/architecture.md": "5d412321098308e2a95519d7eca7d120b2cc8430905c869e8215d13d0e2b8f16",
     "docs/architecture/component.md": "4785914d28cc8d2cafc58023cbb40fad797b2cdcab0e4fb2779a5248d0e53827",
     "docs/architecture/directory.md": "11861c648581faac68dbac203c1c0471e5be63efcfee233b27c9e38f2f7a2b1a",
     "docs/architecture/flow.md": "c6224eca13a2295699617d561032d7beb28f89157228ccfe7633693e25320d4f",
-    "docs/architecture/state.md": "78a0d57b3a5f5ae7c79f7a8fdc3729f663c112c59ad7e7fb3315f47452598747",
+    "docs/architecture/result-quality-archives.md": "d1f1e871c335594496812c3ba8e3161af6c0baed165aebe389a6daa751116b35",
+    "docs/architecture/state.md": "89fc213f864111766fb997f359c07b0418b34062913255f189ce625601575d8c",
+    "docs/development/chat-processing-failure-20261130.md": "c5ab9286ea3a63a13d4c2e125abe7bad103db1e18355a47571b26ceb92b8f482",
+    "docs/development/result-quality-assessment-20261130.md": "4cd51bdc31c0b49756663a4ea16ad5c8d105f2e5c9f7e898ee8a188e920e19a4",
     "lib/api/pfmIde.ts": "e866bb9325fc6e6440b398733a30dce6f2545560eb64a32b6fc282ff9f32e593",
     "package-lock.json": "a967ae36deb9d379580f9ab27374f556567feff929e38f33407460edaab92b82",
     "package.json": "a46c554555512ba7c1c35cb6af32fe3007c71a3e4fcfde795178cd9786fc5c98",
     "ver.txt": "1e5b51cde515396a9fa762909cf8ca6584ccc564b325d2eebeea76175fe95c4d"
   },
-  "reviewed_at": "2026-11-30T13:44:31+00:00"
+  "reviewed_at": "2026-11-30T14:55:44+00:00"
 }

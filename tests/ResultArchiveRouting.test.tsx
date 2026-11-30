@@ -3,8 +3,9 @@ import config from '../next.config';
 import { RESULT_ARCHIVE_MAX_BYTES } from '@/lib/api/resultArchives';
 afterEach(() => vi.unstubAllEnvs());
 it('keeps a complete bounded multipart archive when Next buffers an external rewrite', () => {
-  expect(config.experimental?.middlewareClientMaxBodySize).toBeGreaterThan(RESULT_ARCHIVE_MAX_BYTES);
-  expect(config.experimental?.middlewareClientMaxBodySize).toBeLessThanOrEqual(RESULT_ARCHIVE_MAX_BYTES + 65536);
+  // The shared proxy also carries larger Lab files. Archive limits belong to
+  // the archive adapter/API, independently exercised in ResultArchiveIndependent.
+  expect(config.experimental?.middlewareClientMaxBodySize).toBeGreaterThanOrEqual(RESULT_ARCHIVE_MAX_BYTES + 65536);
 });
 it('routes upload and binary export around the function body limit while preserving backend authentication', async () => {
   vi.stubEnv('NEXT_PUBLIC_PFM_API_URL', 'https://api.example.test/api/v1/');
