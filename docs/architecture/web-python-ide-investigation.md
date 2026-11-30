@@ -32,6 +32,16 @@
 - Lab master와 i001에서 `/home1` NFS의 동일 파일 읽기는 확인되었으나 API dev Compose에는 해당 마운트가 없다. API→Lab의 소스 전달·로그·결과 계약이 필요하다. 현재 공개 HTTPS는 제어 통신에 사용할 수 있고 Tailscale은 이 경로에 필요하지 않다. 실제 API dev 컨테이너의 통신은 검증되지 않았다.
 - 개발 배포에서 실제 계산 노드의 Hello World, 여러 파일, 패키지, 문법 오류, 런타임 오류, timeout, 취소, 계정 분리, 연결 손실, API 재시작, 기존 PFM 작업과 자원 경합을 확인한다. 로컬 mock 결과를 랩 검증으로 기록하지 않는다.
 
-## 현재 dev 구현과의 충돌
+## 2026-12-01 개발 환경 상태
 
-2026-11-30 dev에 병합된 SSH형 PFM IDE는 사용자가 임의 IP·비밀번호를 입력하고 SSH 파일시스템을 탐색하며 원격 명령을 실행한다. 새 명세는 이 기능을 명시적으로 금지한다. 기존 SSH 경로를 Python IDE 계약으로 재해석하거나 실행 결과를 랩 계산으로 표기하지 않는다. 새 계약이 준비되기 전에는 사용자에게 SSH 기능을 노출하지 않아야 한다.
+기존 SSH형 PFM IDE의 사용자 입력·파일 탐색·명령 실행 UI와 API 라우트는 dev에서 비활성화했다. FE `/pfm-ide`는 인증된 진입점과 준비 안내만 제공하며 Python 프로젝트 편집·저장·실행 기능은 아직 제공하지 않는다. API의 과거 `/api/v1/ide/connection` 경로는 dev에서 404로 확인됐다. 이는 웹 Python IDE의 완료 또는 랩 계산 검증을 뜻하지 않는다.
+
+| 환경 | 소스와 배포 근거 | 실제 확인 | 미확인 |
+| --- | --- | --- | --- |
+| FE dev | PR #593 병합 커밋 `da7da30d12e9d8ae7ee40fb214452a12d70e6d20`, Vercel dev 배포 상태 성공 | TypeScript·변경 파일 ESLint·저장소 정책 검사 통과 | 로그인 후 PC·모바일 화면 동작. 자동화 환경에서 공개 dev 주소에 접근하지 못함 |
+| API dev | PR #364 병합 커밋 `98fdb124ab0b7b0cc5c50a5bf066b9616e508223`. 사용자가 dev 서버 자동배포 및 API·worker 이미지의 커밋 일치를 확인 | 사용자가 dev 포트 `1558`에서 `/health` 200, `/api/v1/ide/connection` 404, `/api/v1/experiment-saves` 401을 확인 | 이미지 digest·설정 식별자·rollback 이미지, 로그인 후 기능 동작. GitHub Dev CD는 self-hosted runner 부재로 대기 중 |
+| Lab | 기존 공개 HTTPS의 Lab API와 별도 API 키, OpenPBS 및 `/home1` NFS 확인 | 사용자가 master와 i001의 동일 파일 읽기, 큐 및 계산 노드 Python 버전 확인 | IDE Agent·전용 실행 정책·실제 개발 Job 제출과 결과 회수 |
+
+현재 확인된 기존 `intelligent4` 계정과 공용 `full`·`full64` 큐는 IDE 실행용으로 승인된 자원이 아니다. IDE 전용 실행 계정과 격리 방식, 허용 노드, CPU·메모리·프로세스·실행 시간·동시 실행 상한, 소스·로그·결과 경로와 보관 기간, Python 및 패키지 정책, API↔Lab 제출·파일 전송 계약을 관리자가 확정해야 한다. 담당자와 개발용 값은 아직 확인되지 않았다.
+
+이 값이 확정되면 Workspace/File/Job 계약과 저장소를 구현하고, Lab의 OpenPBS 전용 adapter와 인증된 전송 계약을 연결한다. 실제 계산 노드에서 명세 13장의 검증 항목을 통과하기 전에는 Run을 활성화하거나 dev 기능 검증 완료로 기록하지 않는다. GitHub runner 대기는 현재 API dev 서버의 별도 자동배포 결과와 구분해 관리한다.
