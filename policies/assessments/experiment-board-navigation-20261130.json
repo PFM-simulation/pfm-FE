@@ -1,0 +1,120 @@
+{
+  "schema_version": 1,
+  "task_id": "experiment-board-navigation-20261130",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "b537416918193f8225652bacf523ab3c725abda5",
+  "allowed_paths": [
+    "components/layout/*",
+    "components/pages/simulation/*",
+    "components/simulation/*",
+    "docs/*",
+    "ver.txt",
+    "components/pages/experiment-board/*"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Preserve saved experiment data and status; this task changes only entry placement and presentation. Verified by source review, TypeScript/lint, nine existing regression tests and five viewport browser checks recorded in the task document. No policy conflict or exception.",
+      "evidence": [
+        "docs/development/experiment-board-navigation-20261130.md",
+        "components/pages/experiment-board/ExperimentBoardPage.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "Move the entry from global navigation to the PFM AI CHAT workbench, immediately after Feedback; keep access for all authenticated users. Verified by source review, TypeScript/lint, nine existing regression tests and five viewport browser checks recorded in the task document. No policy conflict or exception.",
+      "evidence": [
+        "docs/development/experiment-board-navigation-20261130.md",
+        "components/pages/simulation/Simulation2Page.tsx",
+        "components/layout/Navigation.tsx",
+        "components/layout/MobileNavigation.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "Keep the current simulation mounted while the board is open; provide close and return-focus behavior. Verified by source review, TypeScript/lint, nine existing regression tests and five viewport browser checks recorded in the task document. No policy conflict or exception.",
+      "evidence": [
+        "docs/development/experiment-board-navigation-20261130.md",
+        "components/pages/experiment-board/ExperimentBoardDialog.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "Reuse existing board UI, API adapters, Radix dialog and responsive secondary-action menu. Verified by source review, TypeScript/lint, nine existing regression tests and five viewport browser checks recorded in the task document. No policy conflict or exception.",
+      "evidence": [
+        "docs/development/experiment-board-navigation-20261130.md",
+        "components/simulation/workbench/WorkbenchSecondaryActions.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "Apply the prior mobile parity and shared authenticated board decisions without requesting them again. Verified by source review, TypeScript/lint, nine existing regression tests and five viewport browser checks recorded in the task document. No policy conflict or exception.",
+      "evidence": [
+        "docs/development/experiment-board-navigation-20261130.md",
+        "docs/architecture/flow.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "Use the existing translated board label and maintain readable desktop and compact action ordering. Verified by source review, TypeScript/lint, nine existing regression tests and five viewport browser checks recorded in the task document. No policy conflict or exception.",
+      "evidence": [
+        "docs/development/experiment-board-navigation-20261130.md",
+        "docs/development/reviews/experiment-board-navigation-20261130/wide-desktop-toolbar.png",
+        "docs/development/reviews/experiment-board-navigation-20261130/mobile-toolbar.png"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Keep existing data/error/progress messages and do not imply a NAS deployment or new scientific verification. Verified by source review, TypeScript/lint, nine existing regression tests and five viewport browser checks recorded in the task document. No policy conflict or exception.",
+      "evidence": [
+        "docs/development/experiment-board-navigation-20261130.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "Page owns open state, toolbar emits callbacks, dialog assembles existing board; API/storage/auth contracts remain unchanged. Verified by source review, TypeScript/lint, nine existing regression tests and five viewport browser checks recorded in the task document. No policy conflict or exception.",
+      "evidence": [
+        "docs/development/experiment-board-navigation-20261130.md",
+        "docs/architecture/component.md",
+        "components/pages/experiment-board/ExperimentBoardDialog.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/layout/MobileNavigation.tsx": "abd8e14f44a437556c580e6ffd0b94bdb0f0b7273a7326d15d1fdd79727a67be",
+    "components/layout/Navigation.tsx": "18fbded2dadc57ae784c744daffb02270b41a3c4ba29f5b7230f6ff83f2c5134",
+    "components/pages/experiment-board/ExperimentBoardDialog.tsx": "f400445e66eabc36dd5e21c645606fba1924cb696f2f02011011e039bad2b4d8",
+    "components/pages/experiment-board/ExperimentBoardPage.tsx": "11a27165fd13a93800642b278ea8cc831d6c28ee988ea3e8c7303871ef1f657c",
+    "components/pages/simulation/Simulation2Page.tsx": "ecd3b143d6ac5af9c78c677d2fa66db280fd049fde11c1b5c7a54af2f0d77f11",
+    "components/simulation/workbench/WorkbenchSecondaryActions.tsx": "64077f6d1b34ae994df057c421f2835416d001294c7526e2d2f3f773b768badf",
+    "docs/architecture/component.md": "c357e2011370169038a7cfcd64398641c35dbf9dd89b90cad1fe4776f7e6c3fb",
+    "docs/architecture/directory.md": "c0c7ebaa89e6e2d2d64c03ef1036778af96f42ed875afc32c7f86019a49093c7",
+    "docs/architecture/flow.md": "1a970fb557a894c45a791f72691095c1a00b07c47a9ed6f80527179c0b30a4c8",
+    "docs/development/experiment-board-navigation-20261130.md": "7f7ba76568f9746c50dd2c212dc2d542628d894815fcc3c119837056b38c9157",
+    "docs/development/experiment-nas-board-20261130.md": "0c4f4b3214be203e6e3dddb5b0b221d68e5d4129cb4e4885461b2c896df77f6a",
+    "docs/development/reviews/experiment-board-navigation-20261130/desktop-board.png": "fcd93920224a8c3d1283c372502cdc148f8735ab16e719debbf43fcb56aad92c",
+    "docs/development/reviews/experiment-board-navigation-20261130/desktop-toolbar.png": "f484cc5b14b1b71a9becb1bea950ccdfac8fc6272369a40dececef7029e7999f",
+    "docs/development/reviews/experiment-board-navigation-20261130/landscape-board.png": "aabb4a21fefc4781bc9ea057533e01b332eb00f4412bd0a0409e055fcff1504c",
+    "docs/development/reviews/experiment-board-navigation-20261130/landscape-toolbar.png": "340154e804570101cf9e3f3263db716c14614c76d07c0f5ef3d51af034e6795b",
+    "docs/development/reviews/experiment-board-navigation-20261130/mobile-board.png": "dea097ef91e2b9b78fd958abd803fa69ff3d56f738f6b73398c6c7da7246e1a6",
+    "docs/development/reviews/experiment-board-navigation-20261130/mobile-toolbar.png": "1587aedc16e5e2aa644704b44398eeb3f98fae24cb226db14445946c8aa666d3",
+    "docs/development/reviews/experiment-board-navigation-20261130/small-mobile-board.png": "ef7c4198041ef9a38c7724e78dad12881b9f96813e6047cc70bd24d54d9738d6",
+    "docs/development/reviews/experiment-board-navigation-20261130/small-mobile-toolbar.png": "ee037bffadaa747fe59eebf13b5fba42aa1b8ddfd06eb0e989793512aa7116bd",
+    "docs/development/reviews/experiment-board-navigation-20261130/wide-desktop-board.png": "8437b5f86f1cd032fed7f24830ce36319a755a803de51570ce69d7b460cfa2ed",
+    "docs/development/reviews/experiment-board-navigation-20261130/wide-desktop-toolbar.png": "3eeaaa1d10c680592a078c024825f07bbf9af162732fb1def1f929dc88baf36f",
+    "ver.txt": "39be4fc0749ae78834e31efb93c0b657412b78a172deb31ad5e4dba1bcd009f3"
+  },
+  "reviewed_at": "2026-11-30T03:32:36+00:00"
+}

@@ -2,6 +2,8 @@
 
 ## 실험 저장
 
+PFM AI CHAT의 `WorkbenchSecondaryActions`는 피드백 오른쪽에 실험 게시판을 표시한다. 모바일 보조 메뉴에서는 피드백 다음 항목이다. `Simulation2Page`가 열림 상태를 소유하고 `ExperimentBoardDialog`는 기존 `ExperimentBoardPage`를 embedded 모드로 조합한다. 창을 닫으면 원래 버튼으로 포커스를 돌려주며 시뮬레이션 화면과 URL을 유지한다. 실험 게시판은 피드백 권한과 독립적으로 모든 로그인 사용자에게 제공한다. 사이트 공통 PC·모바일 메뉴에서는 해당 항목을 제거했다.
+
 ExperimentSaveAction은 `capture`와 `selection` 함수를 받아 화면과 실제 실행 출처를 고정한다. VtkResultViewer만 VTK 카메라·렌더 설정에 접근한다. useExperimentSave는 PNG 규격과 전송 수명을, useExperimentBoard는 서버 목록·상세·이미지·다운로드 권한을 담당한다. PC와 모바일이 같은 컴포넌트·hook·API를 사용한다.
 
 Lab Meeting의 PC 외부 파일 드롭은 `useLabMeetingUploadDrop`이 네이티브 drag 이벤트와 강조 상태를 소유한다. `LabMeetingPage`는 현재 폴더의 드롭 영역과 안내를 표시하고, 받은 파일은 `useLabMeetingWorkspace.uploadFile` → 기존 `lib/api/labMeetings.ts`로 전달한다. 파일 형식·빈 파일 검증과 인증 multipart 계약은 기존 adapter를 사용하며 FE의 파일 크기 상한은 없다. 내부 파일 이동의 `useLabMeetingFileDrag`와 모바일 파일 선택은 기존 경계를 유지한다.

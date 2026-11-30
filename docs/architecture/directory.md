@@ -3,6 +3,7 @@
 ## 실험 공동 게시판
 
 - `app/experiment-board/page.tsx`: 로그인 보호와 게시판 조합.
+- `components/pages/experiment-board/ExperimentBoardDialog.tsx`: PFM AI CHAT 안에서 기존 게시판을 여는 반응형 창과 포커스 복귀.
 - `components/pages/experiment-board/ExperimentBoardPage.tsx`: 반응형 목록·상세·파라미터·화면 표시.
 - `components/pages/experiment-board/useExperimentBoard.ts`: 진행률 갱신, 재시도, PNG URL 수명, 다운로드 권한 준비.
 - `components/simulation/viewer/ExperimentSaveAction.tsx`: PC/모바일 공통 저장 대화상자.
