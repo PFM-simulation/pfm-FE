@@ -1,5 +1,26 @@
 # pfm-FE API 명세
 
+## PFM IDE API 서버 작업 공간 (1.2.0)
+
+`lib/api/pfmIde.ts`가 PFM Bearer 인증을 붙여 API 서버의 SSH 작업 API를 호출한다. 모든 응답은 `private, no-store`이고 `X-Ide-Session`은 로그인 뒤 메모리에서만 보관하는 불투명 세션 ID다. 상세 오류 문구와 서버 설정은 API 서버 `docs/api/pfm-ide-ssh.md`를 따른다.
+
+| Method·URL | 요청 | 성공 응답 | 오류 |
+| --- | --- | --- | --- |
+| GET `/api/v1/ide/connection` | 없음 | 200 `{configured:boolean, revision:number, targetHost:string, targetUsername:string, startDirectory:string, trustedHostFingerprint:string\|null}` | 401·403 |
+| PUT `/api/v1/ide/connection` | 필수 `{revision:number, targetHost:string, targetUsername:string, startDirectory:string}` | 200 같은 필드와 `configured:true` | 401·403·409·422 |
+| GET `/api/v1/ide/host-key` | 없음 | 200 `{host:string,publicKey:string,fingerprint:string,trusted:boolean}` | 401·403·409·503 |
+| PUT `/api/v1/ide/host-key` | `{revision:number,publicKey:string}` | 200 접속 설정 DTO와 신뢰 지문 | 401·403·409·503 |
+| POST `/api/v1/ide/connection-attempts` | 필수 `{password:string}` | 200 `{connected:true, targetHost:string, targetUsername:string}` | 401·403·409·422·502·503 |
+| POST `/api/v1/ide/sessions` | 필수 `{password:string}` | 200 `{sessionId:string, rootDirectory:string}` | 401·403·409·422·502·503 |
+| DELETE `/api/v1/ide/sessions/current` | 필수 `X-Ide-Session` | 204 | 401·403·404 |
+| GET `/api/v1/ide/entries` | 필수 `X-Ide-Session`, 선택 query `path:string`(기본 `""`) | 200 `{entries:[{name:string,path:string,isDirectory:boolean}]}` | 401·403·404·413·422 |
+| GET `/api/v1/ide/file` | 필수 `X-Ide-Session`, query `path:string` | 200 `{path:string,content:string,revision:string}` | 401·403·404·413·415·422 |
+| POST `/api/v1/ide/file` | 필수 `X-Ide-Session`, JSON `{path:string,content:string}` | 201 파일 DTO | 401·403·404·409·413·422 |
+| PUT `/api/v1/ide/file` | 필수 `X-Ide-Session`, JSON `{path:string,content:string,revision:string}` | 200 파일 DTO | 401·403·404·409·413·422 |
+| POST `/api/v1/ide/commands` | 필수 `X-Ide-Session`, JSON `{command:string}` | 200 `{exitCode:number,stdout:string,stderr:string,truncated:boolean}` | 401·403·404·503 |
+
+사용자는 IPv4·IPv6 주소와 SSH 사용자명·시작 경로를 저장한다. 첫 로그인 전에 비밀번호 없이 서버 지문을 조회하고 신뢰해야 한다. `path`는 시작 디렉토리 기준 상대 경로이며 파일 `revision`은 내용 SHA-256이다. UI는 1 MiB 이하 UTF-8 파일만 열거나 올린다. 명령은 매번 시작 디렉토리에서 새 프로세스로 실행되며 120초 제한이 있다. 비밀번호는 로그인 요청에만 사용하고 입력칸에서 즉시 지운다.
+
 ## 결과 근거의 선택적 수치 검사 표시 (2026-11-30)
 
 기존 인증 조회 `GET /api/v1/chat-sessions/{session_id}/messages/{message_id}/evidence`의

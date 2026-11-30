@@ -1,5 +1,9 @@
 # pfm-FE 상태 모델과 전이
 
+## PFM IDE 임시 상태
+
+접속 IP·사용자명·시작 경로와 신뢰한 호스트 지문은 서버의 계정별 profile과 revision으로 관리한다. 공개 키 후보는 `useIdeConnection`에 잠시 두고 사용자가 신뢰할 때 서버에 저장한다. SSH 비밀번호는 신뢰 이후 로그인 입력 중에만 존재하며 제출 즉시 비운다. 성공한 `sessionId`는 `useIdeWorkspace` 메모리에만 있고 저장소·URL로 복제하지 않는다. 연결 전 → 키 확인 → 연결 중 → 작업 중 → 종료/만료로 전이한다. 파일 `content`와 `revision`은 서버에서 읽은 값이고 `draft`는 미저장 UI 상태다. 저장 성공 후 두 값이 같아지며 409 충돌 시 초안을 유지한다. 모바일 `files|editor|terminal`은 화면 표시 상태만 바꾸고 SSH 세션은 공유한다.
+
 ## 접수된 채팅 요청의 처리 실패 표시 (2026-11-30)
 
 `ChatPanel`은 서버에 저장된 사용자 메시지의 `processingStatus=failed`를 `답변 처리 실패` 메타데이터와 alert로 표시한다. 서버 접수를 나타내는 `deliveryStatus=sent`는 그대로 유지하되 실패한 응답에 전송됨 체크만 표시하지 않는다. REST 복원과 WebSocket 갱신은 같은 view model을 사용한다. 이 표시 수정은 자동 재전송·파라미터 적용·솔버 실행을 수행하지 않으며, pending 잠금과 terminal 해제를 바꾸지 않는다. 서버 status만으로 실패 원인이나 설정 변경 여부를 추정하지 않는다.

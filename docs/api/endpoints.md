@@ -42,6 +42,25 @@
 
 ## 현재 frontend 런타임이 호출하는 PFM upstream endpoint
 
+### PFM IDE 직접 SSH 작업 공간 (2026-11-30)
+
+| Method | URL | 인증 | 설명 |
+| --- | --- | --- | --- |
+| GET | `/api/v1/ide/connection` | PFM auth | 계정별 SSH IP·사용자명·시작 경로와 신뢰 지문 조회 |
+| PUT | `/api/v1/ide/connection` | PFM auth | 비밀번호 없이 계정별 접속 설정 저장 |
+| GET | `/api/v1/ide/host-key` | PFM auth | 비밀번호 없이 대상 서버 공개 키·지문 조회 |
+| PUT | `/api/v1/ide/host-key` | PFM auth | 사용자가 확인한 호스트 키를 계정별로 신뢰 |
+| POST | `/api/v1/ide/connection-attempts` | PFM auth | 입력한 비밀번호로 SSH 인증을 한 번 시험하고 연결 종료 |
+| POST | `/api/v1/ide/sessions` | PFM auth | 비밀번호로 SSH 작업 세션 시작 |
+| DELETE | `/api/v1/ide/sessions/current` | PFM auth | 현재 SSH 작업 세션 종료 |
+| GET | `/api/v1/ide/entries` | PFM auth | 시작 디렉토리 안의 파일 목록 조회 |
+| GET | `/api/v1/ide/file` | PFM auth | UTF-8 소스 파일 열기 |
+| POST | `/api/v1/ide/file` | PFM auth | 로컬 소스 파일 올리기 |
+| PUT | `/api/v1/ide/file` | PFM auth | 열어 둔 소스 파일 저장 |
+| POST | `/api/v1/ide/commands` | PFM auth | SSH 연결에서 비대화형 명령 실행 |
+
+FE는 `lib/api/pfmIde.ts`에서 이 계약을 소비한다. 사용자는 PC·모바일에서 SSH IP를 입력하고 첫 연결 전에 서버 지문을 확인해 신뢰한다. SSH 연결은 API 서버의 전용 어댑터가 수행하며 미신뢰 키로는 비밀번호를 전송하지 않는다. 대상 IP의 22번 포트에 직접 연결하고 ProxyJump는 이번 단계에 포함되지 않는다.
+
 채팅 원본 이미지는 configured API origin에 직접 GET한다. 나머지 아래 HTTP URL은 browser에서 same-origin `/api/v1/*`로 보이지만 계약 owner는 PFM API 서버다. WebSocket URL은 Next.js proxy를 통과하지 않고 configured PFM API origin에 직접 연결한다. 전체 upstream 계약은 [외부 API 서버 명세](../../.codex/ref_docs/specification.md)를 참고한다.
 
 ### Lab Meeting

@@ -1,5 +1,9 @@
 # pfm-FE 컴포넌트와 모듈 경계
 
+## PFM IDE 컴포넌트
+
+`PfmIdePage`는 설정·로그인과 PC/모바일 패널 조합만 소유한다. `IdeCodeEditor`는 CodeMirror의 UTF-8 텍스트 편집, Python/C++/JavaScript 구문 표시와 저장 키 입력을 소유한다. `useIdeConnection`은 계정별 프로필을, `useIdeWorkspace`는 브라우저 메모리 세션·탐색·편집 초안·명령 결과를 소유한다. HTTP DTO와 인증 전송은 `lib/api/pfmIde.ts`가 담당하고 SSH·SFTP 판단은 API 서버가 담당한다.
+
 ## 실험 게시판 컴포넌트
 
 PFM AI CHAT의 시뮬레이션 탭 피드백 오른쪽에 있는 진입점을 유지한다. 모바일 보조 메뉴에서도 피드백 다음이다. ExperimentBoardDialog는 user/open/onOpenChange만 받아 boardKind=experiment인 FeedbackBoardDialog를 연다. 제목·내용·선택 첨부·댓글·이슈 상태는 기존 피드백 컴포넌트를 공유한다. 드래그/크기 조절과 포커스 복귀를 유지한다.
