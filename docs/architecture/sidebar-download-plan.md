@@ -71,7 +71,7 @@ CSV 목록은 solver step `NNNN`, VTK 파일·분석 목록은 실제 output lab
 | 기존 Phase / Mass | CSV, JSON | 계열별 분율·질량 통계. 기준은 선택 범위의 첫 step이며 무효 기준을 다음 step으로 대체하지 않음 |
 | 컬러맵 / 범위 / 표시 정보 | JSON | 고정한 표시 설정과 timestep별 실제 field 범위·통계 |
 | 선택 field 이미지 | PNG / ZIP | 같은 카메라·컬러맵·표시 mode의 별도 renderer. 단일 step은 PNG, 여러 step은 PNG ZIP |
-| 해당 field의 원본 VTK | ZIP | timestep별 PVTR 및 모든 VTR piece. Source 상대 경로와 piece 대응·byte 길이 검증 |
+| 해당 field의 원본 VTK | ZIP | timestep별 PVTR 및 모든 VTR piece. `iP1/iPH1 + rP2` 계면 표시에서는 두 원본 field를 각각 `timestep_N/field/`에 저장. Source 상대 경로와 piece 대응·byte 길이 검증 |
 
 선택 field PNG는 실제 viewer나 overlay를 이동하지 않는다. 분석 overlay의 값/형상은 각 분석 파일에 포함된다. 툴바의 즉시 화면 캡처와 그래프의 즉시 PNG 캡처는 현재 보이는 내용을 저장하는 기존 단축 기능으로 유지한다.
 

@@ -3670,7 +3670,8 @@ export function VtkResultViewer({
     return [
       ...(jobId && jobStatus !== 'imported' ? [createIntegratedDataSource(jobId)] : []),
       ...vtkSources,
-      createOriginalVtkSource(downloadCache, resultId, cacheFieldName),
+      createOriginalVtkSource(downloadCache, resultId, cacheFieldName,
+        customFieldSpec?.interfaceOverlay ? [customFieldSpec.interfaceOverlay.interfaceField] : []),
     ];
   });
   const analysisScopeLabel = renderedModel?.sampled
