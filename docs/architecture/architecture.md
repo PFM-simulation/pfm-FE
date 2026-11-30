@@ -1,5 +1,9 @@
 # pfm-FE 아키텍처
 
+## PFM IDE 작업 경계
+
+보호된 `/pfm-ide` route → 반응형 `PfmIdePage` → `useIdeConnection`/`useIdeWorkspace` → `lib/api/pfmIde.ts` → PFM API의 SSH 세션·SFTP adapter 순서다. React UI는 SSH와 파일 경로 검증을 직접 수행하지 않는다. 비밀번호는 로그인 POST 뒤 입력 상태에서 지우고, 불투명 SSH 세션 ID는 브라우저 메모리에만 둔다. 서버는 PFM 계정 소유권을 매 요청 확인한다. PC와 모바일은 같은 hook·API 계약을 사용한다.
+
 ## 수동 실험 게시판
 
 인증 route/Simulation2Page → ExperimentBoardDialog → 공유 FeedbackBoardPage → useFeedbackBoard → feedbackForms/feedbackDiscussion API 어댑터 → API MySQL 게시판 구조다. boardKind=experiment를 모든 목록 요청과 query key에 포함하며 피드백 기본 목록과 분리한다. Lab/NAS/스텝 자동 복사를 요청하지 않는다. [계약](../api/experiment-posts.md).

@@ -1,5 +1,9 @@
 # pfm-FE 상태 모델과 전이
 
+## PFM IDE 임시 상태
+
+접속 설정은 서버의 계정별 profile과 revision으로 관리한다. SSH 비밀번호는 로그인 입력 중에만 존재하며 제출 즉시 비운다. 성공한 `sessionId`는 `useIdeWorkspace` 메모리에만 있고 저장소·URL로 복제하지 않는다. 연결 전 → 연결 중 → 작업 중 → 종료/만료로 전이한다. 파일 `content`와 `revision`은 서버에서 읽은 값이고 `draft`는 미저장 UI 상태다. 저장 성공 후 두 값이 같아지며 409 충돌 시 초안을 유지한다. 모바일 `files|editor|terminal`은 화면 표시 상태만 바꾸고 SSH 세션은 공유한다.
+
 ## 수동 실험 게시판 상태
 
 Simulation2Page가 모달 열림을 소유한다. 모달 내부 상세 선택은 local navigation이므로 URL/history/시뮬레이션 입력이 유지된다. query cache는 사용자 ID·역할·boardKind별로 분리한다. 피드백은 기존 연구자/admin gate, 실험은 인증 사용자 전체로 구성한다. 저장 진행률·PNG 캡처·전체 export/재시도 상태와 관련 hook은 제거한다.

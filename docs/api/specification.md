@@ -1,8 +1,23 @@
 # pfm-FE API 명세
 
-## PFM IDE API 서버 접속 시험 (1.1.0)
+## PFM IDE API 서버 작업 공간 (1.2.0)
 
-`lib/api/pfmIde.ts`가 인증된 same-origin proxy로 API 서버의 `GET/PUT /api/v1/ide/connection`과 `POST /api/v1/ide/connection-attempts`를 호출한다. 접속 설정에는 `revision`, 고정 `targetHost`, 개인 `targetUsername`, 향후 사용할 `startDirectory`를 저장한다. 비밀번호는 POST에만 보내고 브라우저 입력 상태에서 즉시 지운다. 인증 성공은 파일 작업 권한이나 시작 경로 존재를 뜻하지 않는다. 서버 계약과 오류는 API 서버 `docs/api/pfm-ide-ssh.md`가 소유한다.
+`lib/api/pfmIde.ts`가 PFM Bearer 인증을 붙여 API 서버의 SSH 작업 API를 호출한다. 모든 응답은 `private, no-store`이고 `X-Ide-Session`은 로그인 뒤 메모리에서만 보관하는 불투명 세션 ID다. 상세 오류 문구와 서버 설정은 API 서버 `docs/api/pfm-ide-ssh.md`를 따른다.
+
+| Method·URL | 요청 | 성공 응답 | 오류 |
+| --- | --- | --- | --- |
+| GET `/api/v1/ide/connection` | 없음 | 200 `{configured:boolean, revision:number, targetHost:string, targetUsername:string, startDirectory:string}` | 401·403 |
+| PUT `/api/v1/ide/connection` | 필수 `{revision:number, targetHost:string, targetUsername:string, startDirectory:string}` | 200 같은 필드와 `configured:true` | 401·403·409·422 |
+| POST `/api/v1/ide/connection-attempts` | 필수 `{password:string}` | 200 `{connected:true, targetHost:string, targetUsername:string}` | 401·403·409·422·502·503 |
+| POST `/api/v1/ide/sessions` | 필수 `{password:string}` | 200 `{sessionId:string, rootDirectory:string}` | 401·403·409·422·502·503 |
+| DELETE `/api/v1/ide/sessions/current` | 필수 `X-Ide-Session` | 204 | 401·403·404 |
+| GET `/api/v1/ide/entries` | 필수 `X-Ide-Session`, 선택 query `path:string`(기본 `""`) | 200 `{entries:[{name:string,path:string,isDirectory:boolean}]}` | 401·403·404·413·422 |
+| GET `/api/v1/ide/file` | 필수 `X-Ide-Session`, query `path:string` | 200 `{path:string,content:string,revision:string}` | 401·403·404·413·415·422 |
+| POST `/api/v1/ide/file` | 필수 `X-Ide-Session`, JSON `{path:string,content:string}` | 201 파일 DTO | 401·403·404·409·413·422 |
+| PUT `/api/v1/ide/file` | 필수 `X-Ide-Session`, JSON `{path:string,content:string,revision:string}` | 200 파일 DTO | 401·403·404·409·413·422 |
+| POST `/api/v1/ide/commands` | 필수 `X-Ide-Session`, JSON `{command:string}` | 200 `{exitCode:number,stdout:string,stderr:string,truncated:boolean}` | 401·403·404·503 |
+
+`path`는 시작 디렉토리 기준 상대 경로이며 `revision`은 파일 내용 SHA-256이다. UI는 1 MiB 이하 UTF-8 파일만 열거나 올린다. 명령은 매번 시작 디렉토리에서 새 프로세스로 실행되며 120초 제한이 있다. 비밀번호는 로그인 요청에만 사용하고 입력칸에서 즉시 지운다.
 
 ## 수동 실험 게시판 (1.0.0)
 

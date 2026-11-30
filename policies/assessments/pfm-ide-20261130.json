@@ -14,6 +14,8 @@
     "components/pages/pfm-ide/*",
     "app/pfm-ide/*",
     "lib/api/pfmIde.ts",
+    "package.json",
+    "package-lock.json",
     "docs/*",
     "ver.txt"
   ],
@@ -29,7 +31,7 @@
     {
       "id": "CP02",
       "status": "compliant",
-      "rationale": "PC와 모바일 모두에 메뉴를 제공하고 사용자가 후속 요청으로 범위를 API 서버 SSH 접속 시험으로 좁힌 사실을 반영했다.",
+      "rationale": "PC와 모바일 모두에 PFM IDE 메뉴와 간단한 VS Code형 화면을 제공하며 현재 접속 대상을 API 서버로 한정했다.",
       "evidence": [
         "components/layout/Navigation.tsx",
         "components/layout/MobileNavigation.tsx",
@@ -39,7 +41,7 @@
     {
       "id": "CP03",
       "status": "compliant",
-      "rationale": "SSH 접속 시험의 성공과 실패를 분리해 화면에 보여 주고 실패 시 사용자명·비밀번호·서버 설정 확인을 유도한다.",
+      "rationale": "SSH 로그인·파일 읽기/업로드/저장·명령 실행의 오류와 성공을 구분해 보여 준다.",
       "evidence": [
         "components/pages/pfm-ide/PfmIdePage.tsx"
       ]
@@ -56,7 +58,7 @@
     {
       "id": "CP05",
       "status": "compliant",
-      "rationale": "이미 확인된 PC·모바일 범위와 기존 PFM 로그인 세션을 재사용하며 SSH 비밀번호만 접속 시험마다 입력받는다.",
+      "rationale": "기존 PFM 로그인과 개인 SSH 설정을 재사용하며 SSH 비밀번호는 세션을 열 때만 입력받는다.",
       "evidence": [
         "app/pfm-ide/page.tsx"
       ]
@@ -64,7 +66,7 @@
     {
       "id": "CP06",
       "status": "compliant",
-      "rationale": "접속 설정과 비밀번호 입력은 작은 화면 한 열, 넓은 화면 두 열이며 동일한 접속 시험 기능을 제공한다.",
+      "rationale": "PC는 파일·편집·명령 3패널, 모바일은 같은 기능의 탭 화면을 제공한다.",
       "evidence": [
         "components/pages/pfm-ide/PfmIdePage.tsx"
       ]
@@ -92,14 +94,22 @@
     "app/pfm-ide/page.tsx": "b9a811a952d0e78710a3f5cb8b8dbcd2ac4fddf643a2e46c4efc4d5beccf4cdb",
     "components/layout/MobileNavigation.tsx": "a54c52d5c803adbb5cce4ed91eefeefa8cd580a40a3da4148e600df375d15ede",
     "components/layout/Navigation.tsx": "7c343c7e2bf41e434fbe00ec0442e1de712ae9529c1ef174bd7f06bca4c42a73",
-    "components/pages/pfm-ide/PfmIdePage.tsx": "6557e5b7bb09b765e410b79eb96bad673b39e88f5b57ec913b6bc114aeb615d0",
+    "components/pages/pfm-ide/IdeCodeEditor.tsx": "b2cddd947b992d05260e829a82eb2f949cdd501e14bc91ad301ee673880e0eb6",
+    "components/pages/pfm-ide/PfmIdePage.tsx": "9286ddef3e250f08981136871adac66847dc24d93539651e6afacafd7e1b330d",
     "components/pages/pfm-ide/useIdeConnection.ts": "0995eca760d641bf4043672e5ed7aa03f814476ae23b9179fe087626c7f74e92",
-    "components/providers/LanguageProvider.tsx": "df0c461036509c779b45653721f17be7b35644327ac93b60f8095b6430f5a0cb",
-    "docs/api/endpoints.md": "3c1ad1d142ff90fb7c71925a5a6fab6bea5d68404c38427025b5f44f897303f5",
-    "docs/api/specification.md": "987675f0c1e4c877911e9b5a866d0a8b26e21d99ba9f8eaee94b73e8e8556ed7",
-    "docs/architecture/flow.md": "78f7febb89a906e2df0c1a79cffe44d8934a6f738dfc043d2d4cd439f9965953",
-    "lib/api/pfmIde.ts": "4ff3a6ad137a950c6be055f372b0b614849c3834bbdc8bc90a7cf2740dcfc058",
-    "ver.txt": "1575e1af4a95f12f70b4ee6a6adce8160953d93ea17dc2611b90883ccc3ad3b8"
+    "components/pages/pfm-ide/useIdeWorkspace.ts": "0c69ee79a0d70db70ad8a754bf06d69d70bc72e5b33e0055dd56d63554268180",
+    "components/providers/LanguageProvider.tsx": "d6e351f2ba0e2feb876602a9671622200df6f3429e85eeaefb7b99b2dd878e6f",
+    "docs/api/endpoints.md": "5cafb7c1187c38f916cb75f8e0c17a77555ff7fe8cdd637095f885df7bf836b9",
+    "docs/api/specification.md": "8ccab4772d984faa620af46443c37295db590146c51fa974e1d81343ba56d875",
+    "docs/architecture/architecture.md": "14d63e5d0674e2990394a88a6d02c8466a4e5fd6836c66054a8f8141e31a2ea8",
+    "docs/architecture/component.md": "4785914d28cc8d2cafc58023cbb40fad797b2cdcab0e4fb2779a5248d0e53827",
+    "docs/architecture/directory.md": "c9be51dd38765ee558231d02a6e8ad26ca95406ac571c00b0abcb715a1d06db2",
+    "docs/architecture/flow.md": "fe2534285861e1c2d0e3d62f394dad18b966e43e143cd195fa17449d41a407fd",
+    "docs/architecture/state.md": "d195477c826312b78df97444eae27081f0b8d39e024b6e1631ffdbe620a83143",
+    "lib/api/pfmIde.ts": "d807cbcdf6505254430daac885ebe6b2170cc3ebe5b6b395b87c1bf8c73509b1",
+    "package-lock.json": "a967ae36deb9d379580f9ab27374f556567feff929e38f33407460edaab92b82",
+    "package.json": "a46c554555512ba7c1c35cb6af32fe3007c71a3e4fcfde795178cd9786fc5c98",
+    "ver.txt": "1e5b51cde515396a9fa762909cf8ca6584ccc564b325d2eebeea76175fe95c4d"
   },
-  "reviewed_at": "2026-11-30T06:07:38+00:00"
+  "reviewed_at": "2026-11-30T06:47:10+00:00"
 }
