@@ -41,6 +41,7 @@ import {
 } from '@/components/simulation/results/JobResultListCard';
 import { WorkbenchSecondaryActions } from '@/components/simulation/workbench/WorkbenchSecondaryActions';
 import { FeedbackBoardDialog } from '@/components/pages/simulation/feedback/FeedbackBoardDialog';
+import { ExperimentBoardDialog } from '@/components/pages/experiment-board/ExperimentBoardDialog';
 import {
   WorkbenchHelpMenu,
   type WorkbenchTutorialDisplayState,
@@ -494,6 +495,7 @@ export function Simulation2Page({
   const { toast } = useToast();
   const { language, t } = useOptionalLanguage();
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
+  const [isExperimentBoardOpen, setIsExperimentBoardOpen] = useState(false);
   const [visualizationPreparationState, setVisualizationPreparationState] =
     useState<VisualizationPreparationState>(INITIAL_VISUALIZATION_PREPARATION_STATE);
   const resetVisualizationPreparationState = useCallback(() => {
@@ -7269,6 +7271,7 @@ export function Simulation2Page({
     <ParameterEvidenceMobileHost mobile={isMobilePresentation} />
     <AnalysisEvidenceMobileHost mobile={isMobilePresentation} />
     {userId && userRole && canUseFeedback && <FeedbackBoardDialog user={{ userId, role: userRole }} open={isFeedbackOpen} onOpenChange={setIsFeedbackOpen} />}
+    {userId && <ExperimentBoardDialog open={isExperimentBoardOpen} onOpenChange={setIsExperimentBoardOpen} />}
     <CreateChatSessionDialog
       open={isCreateSessionDialogOpen}
       creating={isCreatingChatSession}
@@ -7351,6 +7354,7 @@ export function Simulation2Page({
           <WorkbenchSecondaryActions
             onRefresh={refreshWorkbench}
             onOpenFeedback={canUseFeedback ? openFeedbackSheet : undefined}
+            onOpenExperimentBoard={userId ? () => setIsExperimentBoardOpen(true) : undefined}
           />
           <WorkbenchHelpMenu
             onTutorialDisplayStateChange={handleTutorialDisplayStateChange}

@@ -2,6 +2,7 @@
 
 import { useRef } from 'react';
 import {
+  Archive,
   MessageSquarePlus,
   MoreHorizontal,
   RefreshCw,
@@ -19,6 +20,7 @@ import {
 interface WorkbenchSecondaryActionsProps {
   onRefresh: () => void;
   onOpenFeedback?: () => void;
+  onOpenExperimentBoard?: () => void;
 }
 
 /**
@@ -27,12 +29,14 @@ interface WorkbenchSecondaryActionsProps {
 export function WorkbenchSecondaryActions({
   onRefresh,
   onOpenFeedback,
+  onOpenExperimentBoard,
 }: WorkbenchSecondaryActionsProps) {
   const { t } = useOptionalLanguage();
-  const openFeedbackAfterMenuRef = useRef(false);
+  const openAfterMenuRef = useRef<(() => void) | null>(null);
   const menuLabel = [
     t('simulation2.toolbar.refresh'),
     ...(onOpenFeedback ? [t('simulation2.toolbar.feedback')] : []),
+    ...(onOpenExperimentBoard ? [t('nav.experimentBoard')] : []),
   ].join(' / ');
 
   return (
@@ -65,6 +69,18 @@ export function WorkbenchSecondaryActions({
             {t('simulation2.toolbar.feedback')}
           </Button>
         )}
+        {onOpenExperimentBoard && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-9 shrink-0 rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border,#d9e2ec)] px-2.5 text-xs text-[var(--pfm-text-muted,#5d6b7c)] [@media(pointer:coarse)]:h-11"
+            onClick={onOpenExperimentBoard}
+          >
+            <Archive className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+            {t('nav.experimentBoard')}
+          </Button>
+        )}
       </div>
 
       <div
@@ -87,10 +103,11 @@ export function WorkbenchSecondaryActions({
           <DropdownMenuContent
             align="end"
             onCloseAutoFocus={() => {
-              if (!openFeedbackAfterMenuRef.current) return;
-              openFeedbackAfterMenuRef.current = false;
+              const open = openAfterMenuRef.current;
+              if (!open) return;
+              openAfterMenuRef.current = null;
               // 메뉴 포커스가 실행 버튼으로 돌아온 뒤 모달을 열어 닫기 시 복귀점을 보존한다.
-              requestAnimationFrame(() => onOpenFeedback?.());
+              requestAnimationFrame(open);
             }}
             className="min-w-48 rounded-[var(--pfm-radius-control,8px)] border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] p-1.5 shadow-[var(--pfm-shadow-overlay)]"
           >
@@ -104,10 +121,19 @@ export function WorkbenchSecondaryActions({
             {onOpenFeedback && (
               <DropdownMenuItem
                 className="min-h-11 gap-2 rounded-[var(--pfm-radius-control,8px)] text-sm"
-                onSelect={() => { openFeedbackAfterMenuRef.current = true; }}
+                onSelect={() => { openAfterMenuRef.current = onOpenFeedback; }}
               >
                 <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
                 {t('simulation2.toolbar.feedback')}
+              </DropdownMenuItem>
+            )}
+            {onOpenExperimentBoard && (
+              <DropdownMenuItem
+                className="min-h-11 gap-2 rounded-[var(--pfm-radius-control,8px)] text-sm"
+                onSelect={() => { openAfterMenuRef.current = onOpenExperimentBoard; }}
+              >
+                <Archive className="h-4 w-4" aria-hidden="true" />
+                {t('nav.experimentBoard')}
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>

@@ -11,13 +11,14 @@ const statuses: Record<SavedExperiment['status'], string> = { queued: '저장 �
 const size = (bytes: number) => bytes < 1024 ** 2 ? `${(bytes / 1024).toFixed(1)} KiB` : bytes < 1024 ** 3 ? `${(bytes / 1024 ** 2).toFixed(1)} MiB` : `${(bytes / 1024 ** 3).toFixed(2)} GiB`;
 
 /** 좁은 화면에서도 같은 원본 정보와 다운로드를 제공하는 공동 게시판이다. */
-export function ExperimentBoardPage() {
+export function ExperimentBoardPage({ embedded = false }: { embedded?: boolean }) {
   const board = useExperimentBoard();
   const item = board.detail;
   const input = item?.source?.execution?.inputSnapshot;
-  return <main className="mx-auto min-h-[80vh] w-full max-w-6xl px-4 pb-16 pt-28 sm:px-6">
+  const Container = embedded ? 'div' : 'main';
+  return <Container className={embedded ? 'min-w-0 w-full' : 'mx-auto min-h-[80vh] w-full max-w-6xl px-4 pb-16 pt-28 sm:px-6'}>
     <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
-      <div><h1 className="flex items-center gap-2 text-2xl font-semibold"><Archive aria-hidden="true" />실험 게시판</h1>
+      <div>{!embedded && <h1 className="flex items-center gap-2 text-2xl font-semibold"><Archive aria-hidden="true" />실험 게시판</h1>}
         <p className="mt-2 max-w-2xl text-sm text-muted-foreground">NAS에 보관한 실험을 함께 확인합니다. 로그인한 모든 사용자가 저장된 결과와 입력 파라미터를 열람할 수 있습니다.</p></div>
       <Button variant="outline" disabled={board.loading} onClick={() => void board.reload()}><RefreshCw className="mr-2 h-4 w-4" aria-hidden="true" />새로고침</Button>
     </header>
@@ -61,7 +62,7 @@ export function ExperimentBoardPage() {
       </>}
     </section> : <>
       {board.loading && !board.list && <p role="status">저장한 실험을 불러오는 중입니다…</p>}
-      {board.list?.total === 0 && <div className="rounded-xl border border-dashed p-8 text-center"><p>아직 저장한 실험이 없습니다.</p><p className="mt-2 text-sm text-muted-foreground">결과 뷰어의 ‘실험 저장’ 버튼으로 전체 실행을 보관하세요.</p><Button asChild variant="outline" className="mt-4"><Link href="/simulation2">실험 화면으로</Link></Button></div>}
+      {board.list?.total === 0 && <div className="rounded-xl border border-dashed p-8 text-center"><p>아직 저장한 실험이 없습니다.</p><p className="mt-2 text-sm text-muted-foreground">결과 뷰어의 ‘실험 저장’ 버튼으로 전체 실행을 보관하세요.</p>{!embedded && <Button asChild variant="outline" className="mt-4"><Link href="/simulation2">실험 화면으로</Link></Button>}</div>}
       <ul className="grid min-w-0 gap-3 sm:grid-cols-2">{board.list?.items.map(experiment => <li key={experiment.saveId}>
         <button type="button" onClick={() => board.select(experiment.saveId)} className="h-full w-full rounded-xl border p-4 text-left transition-colors hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">
           <span className="text-xs text-muted-foreground">{statuses[experiment.status]}</span><h2 className="mt-2 break-words font-semibold">{experiment.title}</h2>
@@ -70,5 +71,5 @@ export function ExperimentBoardPage() {
         </button></li>)}</ul>
       {board.list && board.list.total > 20 && <nav aria-label="실험 게시판 페이지" className="mt-6 flex justify-center gap-4"><Button variant="outline" disabled={board.page === 1 || board.loading} onClick={() => board.setPage(board.page - 1)}>이전</Button><span className="self-center">{board.page} / {Math.ceil(board.list.total / 20)}</span><Button variant="outline" disabled={board.page * 20 >= board.list.total || board.loading} onClick={() => board.setPage(board.page + 1)}>다음</Button></nav>}
     </>}
-  </main>;
+  </Container>;
 }
