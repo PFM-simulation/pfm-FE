@@ -41,7 +41,7 @@ export function ReviewedReferenceControl({ disabled = false }: { disabled?: bool
         <p className="text-muted-foreground">{researchCopy.limit}</p>
       </> : <p>{researchCopy.session}</p>}
       {research.loading && <p role="status">{researchCopy.loading}</p>}
-      {research.error && <div role="alert"><p>{researchCopy.error}</p><Button className="relative min-h-11 text-xs" size="sm" variant="ghost" disabled={disabled || research.loading} onClick={() => void research.load()}>{researchCopy.retry}</Button></div>}
+      {research.error && <div role="alert"><p>{research.errorKind === 'format' ? researchCopy.formatError : research.errorKind === 'size' ? researchCopy.sizeError : researchCopy.error}</p>{research.errorKind === 'request' && <Button className="relative min-h-11 text-xs" size="sm" variant="ghost" disabled={disabled || research.loading} onClick={() => void research.load()}>{researchCopy.retry}</Button>}</div>}
       {research.detail && !reference.selection && <ResearchInputReview detail={research.detail} disabled={disabled || research.loading} onSelect={reference.selectResearch} onEdit={() => reference.selectResearch(null)} />}
       {research.selection && <><p className="text-muted-foreground">{copy.selectionScope}</p><Button type="button" className="relative min-h-11 text-xs" size="sm" variant="ghost" disabled={disabled} onClick={() => { reference.selectResearch(null); research.inspect(null); }}>{researchCopy.clear}</Button></>}
       {reference.selection && <>

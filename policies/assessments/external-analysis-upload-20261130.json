@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "task_id": "external-analysis-upload-20261130",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "08f31ba4e045ae528d92856df0c4da93feefff7f",
+  "allowed_paths": [
+    "lib/api/researchInputs.ts",
+    "components/simulation/evidence/useResearchInputs.ts",
+    "components/simulation/evidence/ReviewedReferenceControl.tsx",
+    "components/simulation/evidence/researchInputCopy.ts",
+    "tests/ResearchInputsAdapter.test.tsx",
+    "tests/ResearchInputs.test.tsx",
+    "docs/api/endpoints.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Send the original JSON text. Verify the content hash on the canonical detail before showing source values.",
+      "evidence": [
+        "tests/ResearchInputsAdapter.test.tsx",
+        "tests/ResearchInputs.test.tsx",
+        "docs/api/endpoints.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "Only the user-selected file goes to the authenticated session. Case and claim selections remain explicit.",
+      "evidence": [
+        "tests/ResearchInputsAdapter.test.tsx",
+        "tests/ResearchInputs.test.tsx",
+        "docs/api/endpoints.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "Expose format/size errors separately. Clear previous detail on a failed new upload.",
+      "evidence": [
+        "tests/ResearchInputsAdapter.test.tsx",
+        "tests/ResearchInputs.test.tsx",
+        "docs/api/endpoints.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "Use the canonical identity assigned by the server for converted packages.",
+      "evidence": [
+        "tests/ResearchInputsAdapter.test.tsx",
+        "tests/ResearchInputs.test.tsx",
+        "docs/api/endpoints.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "Existing account, session and immutable receipt bindings apply to both schemas.",
+      "evidence": [
+        "tests/ResearchInputsAdapter.test.tsx",
+        "tests/ResearchInputs.test.tsx",
+        "docs/api/endpoints.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "Korean and English upload guidance uses short sentences and one next action.",
+      "evidence": [
+        "tests/ResearchInputsAdapter.test.tsx",
+        "tests/ResearchInputs.test.tsx",
+        "docs/api/endpoints.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Keep extraction fields and exact locators in the existing per-case review surface.",
+      "evidence": [
+        "tests/ResearchInputsAdapter.test.tsx",
+        "tests/ResearchInputs.test.tsx",
+        "docs/api/endpoints.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "The browser recognizes the upload envelope. Domain mapping and scientific decisions remain upstream.",
+      "evidence": [
+        "tests/ResearchInputsAdapter.test.tsx",
+        "tests/ResearchInputs.test.tsx",
+        "docs/api/endpoints.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/simulation/evidence/ReviewedReferenceControl.tsx": "bf00dccfc137605ca19990ebdb4b4902813849ab9d8dc4c22943f834d5bcc9f7",
+    "components/simulation/evidence/researchInputCopy.ts": "f81bfd4308e36a56837387e09f206daf4a195ebc669d8c6833b61cedae95bf43",
+    "components/simulation/evidence/useResearchInputs.ts": "0ccd9ae4abaac38eb1c66a48f5996f3273d69c5893389bdf7e146da010ec4c5e",
+    "docs/api/endpoints.md": "85fe265a28182bc0d349b2cb5385fa9f0402dbef7196a6c2f485024982348a8b",
+    "lib/api/researchInputs.ts": "d4ab9897b20f8633e3cf4c8d93e44f1388992247e3ed572a992a0176ed119232",
+    "tests/ResearchInputs.test.tsx": "c2f232ddd2f10907b8247c88ddab016d1cc515c13bf150eb0c701c932c175ceb",
+    "tests/ResearchInputsAdapter.test.tsx": "0d9035fc4c9296b5649130a14fe9ecbce21072de298afb51a5f0134b29159eb9",
+    "ver.txt": "1575e1af4a95f12f70b4ee6a6adce8160953d93ea17dc2611b90883ccc3ad3b8"
+  },
+  "reviewed_at": "2026-11-30T10:02:20+00:00"
+}
