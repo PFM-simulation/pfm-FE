@@ -6,7 +6,7 @@ import { Folder, FileCode2, LogOut, Save, TerminalSquare } from 'lucide-react';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { useIdeConnection } from './useIdeConnection';
 import { useIdeWorkspace } from './useIdeWorkspace';
-import type { IdeConnectionDto } from '@/lib/api/pfmIde';
+import type { IdeConnectionSettingsDto } from '@/lib/api/pfmIde';
 
 const IdeCodeEditor = dynamic(() => import('./IdeCodeEditor').then((module) => module.IdeCodeEditor), { ssr: false });
 
@@ -15,16 +15,15 @@ export function PfmIdePage() {
   const connection = useIdeConnection();
   const workspace = useIdeWorkspace();
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState<Omit<IdeConnectionDto, 'configured'> | null>(null);
+  const [draft, setDraft] = useState<IdeConnectionSettingsDto | null>(null);
   const [password, setPassword] = useState('');
   const [command, setCommand] = useState('');
   const [mobilePane, setMobilePane] = useState<'files' | 'editor' | 'terminal'>('files');
 
   useEffect(() => {
     if (!connection.profile) return;
-    const { configured: _configured, ...values } = connection.profile;
-    void _configured;
-    setDraft(values);
+    const { revision, targetHost, targetUsername, startDirectory } = connection.profile;
+    setDraft({ revision, targetHost, targetUsername, startDirectory });
     setEditing(!connection.profile.configured);
   }, [connection.profile]);
 
@@ -47,9 +46,8 @@ export function PfmIdePage() {
 
   const editConnection = () => {
     if (connection.profile) {
-      const { configured: _configured, ...values } = connection.profile;
-      void _configured;
-      setDraft(values);
+      const { revision, targetHost, targetUsername, startDirectory } = connection.profile;
+      setDraft({ revision, targetHost, targetUsername, startDirectory });
     }
     setEditing((value) => !value);
   };
@@ -107,12 +105,20 @@ export function PfmIdePage() {
         {!connection.loading && connection.profile && draft && <>
           <div className="mt-6 flex items-center justify-between gap-3"><h2 className="font-semibold">{t('pfmIde.connection')}</h2>{connection.profile.configured && <button type="button" className="min-h-11 rounded-md border px-3 text-sm" onClick={editConnection}>{editing ? t('pfmIde.cancelEdit') : t('pfmIde.editConnection')}</button>}</div>
           {editing ? <form onSubmit={saveProfile} className="mt-4 grid gap-3 sm:grid-cols-2">
-            <label className="text-sm">{t('pfmIde.targetHost')}<input required readOnly className="mt-1 min-h-11 w-full rounded-md border bg-slate-50 px-3" value={draft.targetHost} /></label>
+            <label className="text-sm">{t('pfmIde.targetHost')}<input required autoComplete="off" className="mt-1 min-h-11 w-full rounded-md border px-3" value={draft.targetHost} onChange={(event) => setDraft({ ...draft, targetHost: event.target.value })} /></label>
             <label className="text-sm">{t('pfmIde.targetUsername')}<input required autoComplete="username" className="mt-1 min-h-11 w-full rounded-md border px-3" value={draft.targetUsername} onChange={(event) => setDraft({ ...draft, targetUsername: event.target.value })} /></label>
             <label className="text-sm sm:col-span-2">{t('pfmIde.startDirectory')}<input required className="mt-1 min-h-11 w-full rounded-md border px-3" value={draft.startDirectory} onChange={(event) => setDraft({ ...draft, startDirectory: event.target.value })} /></label>
             <button type="submit" disabled={connection.pending} className="min-h-11 rounded-md bg-blue-700 px-4 text-sm font-medium text-white disabled:opacity-50 sm:col-span-2">{t('pfmIde.saveConnection')}</button>
           </form> : <><p className="mt-2 break-all text-sm text-slate-600">{connection.profile.targetUsername}@{connection.profile.targetHost} · {connection.profile.startDirectory}</p>
-            <form onSubmit={logIn} autoComplete="off" className="mt-5 grid gap-3"><label className="text-sm">{t('pfmIde.targetPassword')}<input type="password" required autoComplete="new-password" className="mt-1 min-h-11 w-full rounded-md border px-3" value={password} onChange={(event) => setPassword(event.target.value)} /></label><p className="text-xs text-slate-500">{t('pfmIde.passwordHint')}</p><button type="submit" disabled={workspace.pending} className="min-h-11 rounded-md bg-blue-700 px-4 text-sm font-medium text-white disabled:opacity-50">{workspace.pending ? t('pfmIde.loading') : t('pfmIde.connect')}</button></form>
+            {connection.profile.trustedHostFingerprint && <p className="mt-2 break-all text-xs text-slate-500">{t('pfmIde.trustedFingerprint')}: {connection.profile.trustedHostFingerprint}</p>}
+            <button type="button" disabled={connection.pending} onClick={() => void connection.inspectHostKey()} className="mt-4 min-h-11 rounded-md border px-4 text-sm disabled:opacity-50">{t('pfmIde.inspectHostKey')}</button>
+            {connection.hostKey && <div className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-4 text-sm">
+              <p className="font-medium">{t('pfmIde.hostKeyCandidate')}: {connection.hostKey.host}</p>
+              <p className="mt-1 break-all font-mono text-xs">{connection.hostKey.fingerprint}</p>
+              <p className="mt-2 text-xs text-amber-950">{t(connection.profile.trustedHostFingerprint && !connection.hostKey.trusted ? 'pfmIde.hostKeyChanged' : 'pfmIde.hostKeyNotice')}</p>
+              {!connection.hostKey.trusted && <button type="button" disabled={connection.pending} onClick={() => void connection.trustHostKey()} className="mt-3 min-h-11 rounded bg-blue-700 px-4 text-white disabled:opacity-50">{t('pfmIde.trustHostKey')}</button>}
+            </div>}
+            {connection.profile.trustedHostFingerprint && <form onSubmit={logIn} autoComplete="off" className="mt-5 grid gap-3"><label className="text-sm">{t('pfmIde.targetPassword')}<input type="password" required autoComplete="new-password" className="mt-1 min-h-11 w-full rounded-md border px-3" value={password} onChange={(event) => setPassword(event.target.value)} /></label><p className="text-xs text-slate-500">{t('pfmIde.passwordHint')}</p><button type="submit" disabled={workspace.pending} className="min-h-11 rounded bg-blue-700 px-4 text-sm font-medium text-white disabled:opacity-50">{workspace.pending ? t('pfmIde.loading') : t('pfmIde.connect')}</button></form>}
           </>}
         </>}
       </div>

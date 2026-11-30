@@ -31,7 +31,7 @@
     {
       "id": "CP02",
       "status": "compliant",
-      "rationale": "PC와 모바일 모두에 PFM IDE 메뉴와 간단한 VS Code형 화면을 제공하며 현재 접속 대상을 API 서버로 한정했다.",
+      "rationale": "PC와 모바일 모두에 PFM IDE 메뉴와 간단한 VS Code형 화면을 제공하며 사용자가 SSH IP를 직접 입력한다.",
       "evidence": [
         "components/layout/Navigation.tsx",
         "components/layout/MobileNavigation.tsx",
@@ -74,7 +74,7 @@
     {
       "id": "CP07",
       "status": "compliant",
-      "rationale": "비밀번호는 입력 중 화면 상태에만 있고 연결 시 지우며 공개 응답에는 호스트 키·비밀번호가 없다.",
+      "rationale": "비밀번호는 입력 중 화면 상태에만 있고 연결 시 지운다. 첫 연결에는 공개 호스트 키·지문만 비밀번호 없이 조회한다.",
       "evidence": [
         "components/pages/pfm-ide/PfmIdePage.tsx",
         "lib/api/pfmIde.ts"
@@ -95,21 +95,21 @@
     "components/layout/MobileNavigation.tsx": "a54c52d5c803adbb5cce4ed91eefeefa8cd580a40a3da4148e600df375d15ede",
     "components/layout/Navigation.tsx": "7c343c7e2bf41e434fbe00ec0442e1de712ae9529c1ef174bd7f06bca4c42a73",
     "components/pages/pfm-ide/IdeCodeEditor.tsx": "b2cddd947b992d05260e829a82eb2f949cdd501e14bc91ad301ee673880e0eb6",
-    "components/pages/pfm-ide/PfmIdePage.tsx": "9286ddef3e250f08981136871adac66847dc24d93539651e6afacafd7e1b330d",
-    "components/pages/pfm-ide/useIdeConnection.ts": "0995eca760d641bf4043672e5ed7aa03f814476ae23b9179fe087626c7f74e92",
+    "components/pages/pfm-ide/PfmIdePage.tsx": "2382271e1ef65b77468da33cd44ed0c25726adecbc7dd44be2579a94a0802324",
+    "components/pages/pfm-ide/useIdeConnection.ts": "a6524cef0ab15b0ea51a0f503dc7fc2b7810c5631c1dc0ec8fbff8948d6efae6",
     "components/pages/pfm-ide/useIdeWorkspace.ts": "0c69ee79a0d70db70ad8a754bf06d69d70bc72e5b33e0055dd56d63554268180",
-    "components/providers/LanguageProvider.tsx": "d6e351f2ba0e2feb876602a9671622200df6f3429e85eeaefb7b99b2dd878e6f",
-    "docs/api/endpoints.md": "0698c56fa7c9246f2f299abae288c70eaa5d88658ec623899687b8749e89c1b6",
-    "docs/api/specification.md": "8ccab4772d984faa620af46443c37295db590146c51fa974e1d81343ba56d875",
-    "docs/architecture/architecture.md": "14d63e5d0674e2990394a88a6d02c8466a4e5fd6836c66054a8f8141e31a2ea8",
+    "components/providers/LanguageProvider.tsx": "858d276dcb3cd7435d56595df9e0049473c1ed4a52516f91707bf46f82f9d7d1",
+    "docs/api/endpoints.md": "6c9fe180518b6ea6b6d905c3f2d326ed313b6910c69fb96bc58f72f44c02167f",
+    "docs/api/specification.md": "96cd281303a8bbdce1b56356892781e4425301cf0dc7aedb3cf3dc1fbd0472a6",
+    "docs/architecture/architecture.md": "5d412321098308e2a95519d7eca7d120b2cc8430905c869e8215d13d0e2b8f16",
     "docs/architecture/component.md": "4785914d28cc8d2cafc58023cbb40fad797b2cdcab0e4fb2779a5248d0e53827",
-    "docs/architecture/directory.md": "c9be51dd38765ee558231d02a6e8ad26ca95406ac571c00b0abcb715a1d06db2",
-    "docs/architecture/flow.md": "fe2534285861e1c2d0e3d62f394dad18b966e43e143cd195fa17449d41a407fd",
-    "docs/architecture/state.md": "d195477c826312b78df97444eae27081f0b8d39e024b6e1631ffdbe620a83143",
-    "lib/api/pfmIde.ts": "d807cbcdf6505254430daac885ebe6b2170cc3ebe5b6b395b87c1bf8c73509b1",
+    "docs/architecture/directory.md": "11861c648581faac68dbac203c1c0471e5be63efcfee233b27c9e38f2f7a2b1a",
+    "docs/architecture/flow.md": "c6224eca13a2295699617d561032d7beb28f89157228ccfe7633693e25320d4f",
+    "docs/architecture/state.md": "78a0d57b3a5f5ae7c79f7a8fdc3729f663c112c59ad7e7fb3315f47452598747",
+    "lib/api/pfmIde.ts": "e866bb9325fc6e6440b398733a30dce6f2545560eb64a32b6fc282ff9f32e593",
     "package-lock.json": "a967ae36deb9d379580f9ab27374f556567feff929e38f33407460edaab92b82",
     "package.json": "a46c554555512ba7c1c35cb6af32fe3007c71a3e4fcfde795178cd9786fc5c98",
     "ver.txt": "1e5b51cde515396a9fa762909cf8ca6584ccc564b325d2eebeea76175fe95c4d"
   },
-  "reviewed_at": "2026-11-30T13:33:00+00:00"
+  "reviewed_at": "2026-11-30T13:44:31+00:00"
 }

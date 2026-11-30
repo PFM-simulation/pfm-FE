@@ -1,11 +1,11 @@
 # pfm-FE 디렉토리와 Route
 
-## PFM IDE API 서버 작업 화면
+## PFM IDE 직접 SSH 작업 화면
 
 - `app/pfm-ide/page.tsx`: 보호된 화면 진입점.
 - `components/pages/pfm-ide/PfmIdePage.tsx`: PC 3패널·모바일 탭, 로그인·파일·명령 UI 조합.
 - `components/pages/pfm-ide/IdeCodeEditor.tsx`: CodeMirror 기반 로컬 코드 편집 표시.
-- `components/pages/pfm-ide/useIdeConnection.ts`: 계정별 SSH 접속 설정 상태.
+- `components/pages/pfm-ide/useIdeConnection.ts`: 계정별 SSH 접속 설정과 호스트 키 신뢰 상태.
 - `components/pages/pfm-ide/useIdeWorkspace.ts`: 메모리 SSH 세션, 파일·명령 요청과 편집 상태.
 - `lib/api/pfmIde.ts`: API 서버 SSH 설정·작업 DTO와 HTTP adapter.
 

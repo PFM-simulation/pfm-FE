@@ -6,6 +6,16 @@ export interface IdeConnectionDto {
   targetHost: string;
   targetUsername: string;
   startDirectory: string;
+  trustedHostFingerprint: string | null;
+}
+
+export type IdeConnectionSettingsDto = Pick<IdeConnectionDto, 'revision' | 'targetHost' | 'targetUsername' | 'startDirectory'>;
+
+export interface IdeHostKeyDto {
+  host: string;
+  publicKey: string;
+  fingerprint: string;
+  trusted: boolean;
 }
 
 export interface IdeConnectionAttemptDto {
@@ -20,10 +30,20 @@ export function getIdeConnection(): Promise<IdeConnectionDto> {
   return apiRequest<IdeConnectionDto>(`${basePath}/connection`);
 }
 
-export function saveIdeConnection(profile: Omit<IdeConnectionDto, 'configured'>): Promise<IdeConnectionDto> {
+export function saveIdeConnection(profile: IdeConnectionSettingsDto): Promise<IdeConnectionDto> {
   return apiRequest<IdeConnectionDto>(`${basePath}/connection`, {
     method: 'PUT',
     body: JSON.stringify(profile),
+  });
+}
+
+export function getIdeHostKey(): Promise<IdeHostKeyDto> {
+  return apiRequest<IdeHostKeyDto>(`${basePath}/host-key`);
+}
+
+export function trustIdeHostKey(revision: number, publicKey: string): Promise<IdeConnectionDto> {
+  return apiRequest<IdeConnectionDto>(`${basePath}/host-key`, {
+    method: 'PUT', body: JSON.stringify({ revision, publicKey }),
   });
 }
 

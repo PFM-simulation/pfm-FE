@@ -4,9 +4,13 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   attemptIdeConnection,
   getIdeConnection,
+  getIdeHostKey,
   saveIdeConnection,
+  trustIdeHostKey,
   type IdeConnectionAttemptDto,
   type IdeConnectionDto,
+  type IdeConnectionSettingsDto,
+  type IdeHostKeyDto,
 } from '@/lib/api/pfmIde';
 
 function messageFrom(error: unknown): string {
@@ -16,6 +20,7 @@ function messageFrom(error: unknown): string {
 export function useIdeConnection() {
   const [profile, setProfile] = useState<IdeConnectionDto | null>(null);
   const [attempt, setAttempt] = useState<IdeConnectionAttemptDto | null>(null);
+  const [hostKey, setHostKey] = useState<IdeHostKeyDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -32,10 +37,11 @@ export function useIdeConnection() {
     return () => { active = false; };
   }, []);
 
-  const save = useCallback(async (draft: Omit<IdeConnectionDto, 'configured'>) => {
+  const save = useCallback(async (draft: IdeConnectionSettingsDto) => {
     setPending(true);
     setError(null);
     setAttempt(null);
+    setHostKey(null);
     try {
       setProfile(await saveIdeConnection(draft));
     } catch (cause) {
@@ -44,6 +50,33 @@ export function useIdeConnection() {
       setPending(false);
     }
   }, []);
+
+  const inspectHostKey = useCallback(async () => {
+    setPending(true);
+    setError(null);
+    setHostKey(null);
+    try {
+      setHostKey(await getIdeHostKey());
+    } catch (cause) {
+      setError(messageFrom(cause));
+    } finally {
+      setPending(false);
+    }
+  }, []);
+
+  const trustHostKey = useCallback(async () => {
+    if (!profile || !hostKey) return;
+    setPending(true);
+    setError(null);
+    try {
+      setProfile(await trustIdeHostKey(profile.revision, hostKey.publicKey));
+      setHostKey(null);
+    } catch (cause) {
+      setError(messageFrom(cause));
+    } finally {
+      setPending(false);
+    }
+  }, [profile, hostKey]);
 
   const connect = useCallback(async (password: string) => {
     setPending(true);
@@ -58,5 +91,6 @@ export function useIdeConnection() {
     }
   }, []);
 
-  return { profile, attempt, loading, pending, error, save, connect };
+  return { profile, attempt, hostKey, loading, pending, error,
+    save, connect, inspectHostKey, trustHostKey };
 }
