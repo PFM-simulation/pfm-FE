@@ -104,9 +104,9 @@
     "app/experiment-board/page.tsx": "b4c37d5585c6a952eab424645be16cd1071e5b88426972fb6710ea7c106ea1f3",
     "components/layout/MobileNavigation.tsx": "be4ceec4b97cb9ca84bcf7359e01927a27f1bb2f2815deed83ac174f96cd7084",
     "components/layout/Navigation.tsx": "98058ad0d995f2a00cac28d9ac8da51d07c678c7f6b1b4a84315ab2fe790e594",
-    "components/pages/experiment-board/ExperimentBoardPage.tsx": "65382f008e88512bd2c8dd28c9f44ed21e2a0222dd6dff65ad2efc6e142ec021",
+    "components/pages/experiment-board/ExperimentBoardPage.tsx": "43ab9040762bfdc6d43fec47cbcd6b457bedfc39dd2570416f4673b5c259fe69",
     "components/pages/experiment-board/useExperimentBoard.ts": "ce34f258e274561b65e8a640220dda8c0bfedd8539f9d210ce6e3bccb09b6106",
-    "components/providers/LanguageProvider.tsx": "3ac998cd5c548e4910805db2c3a2507b4c6a6934ce27334ea64228c35c3429c8",
+    "components/providers/LanguageProvider.tsx": "f07f185f03f1171b6e46d1720a9c67d69a34992f47d7dee1d19cfeae880fa8dc",
     "components/simulation/viewer/ExperimentSaveAction.tsx": "da0723652f49fa5adc6cbf5aac03153cf075f357abfd5d8bb32e1845a4b1a5f2",
     "components/simulation/viewer/VtkResultViewer.tsx": "47d8cd25f50166df94ef5d1f421d0a4c8c8439dcd99a3cc1235e74f451317670",
     "components/simulation/workbench/state/ViewerWorkspaceContext.tsx": "6c12d6d4045124ed1e42bac00664a4a3eec3ce283064028bf9665686565663b7",
@@ -133,14 +133,14 @@
     "docs/development/reviews/experiment-nas-board-20261130/small-mobile-detail.png": "628f55ffd239a2bb1394442c9f393ecc095f38881832d6dfa22ffed1bfca8b7d",
     "docs/development/reviews/experiment-nas-board-20261130/small-mobile-list.png": "b33cfdf467310785734c1fc045ff99e19e506e8beb2479a354caf3fd19b0da9f",
     "docs/development/reviews/experiment-nas-board-20261130/small-mobile-save.png": "01cf8cfcc66f51a936aece1fa232c4b2a0e6b99a2daa47f66b71833bdbb869f0",
-    "docs/development/reviews/experiment-nas-board-20261130/verification.md": "754768d067ead75ecb9c5b4d721af843946e1ce579e65ea8f476d5574f48c33f",
+    "docs/development/reviews/experiment-nas-board-20261130/verification.md": "d0ca0c3655309d24eca7167f690cc3acb54758fd004f0057caed9b24911eadc7",
     "lib/api/experiments.ts": "ad45beecf025be5e99a8d1ac5554bc8130401a08004ffddec0829eb01a1d3a10",
     "next.config.ts": "a63238c26b1d1a4be155a13a721bfd4e543e6f95908e5a1d49e24041f9b91823",
     "tests/ExperimentBoard.test.tsx": "be59000e70190f70b3864847fd0274cb563d5e8f0c6d1e5a550d0490a29e551a",
     "tests/ExperimentTransport.test.tsx": "3a9fce34a43e3f6c8c48a727a84f0290b0f1fc2d4388ef12b352b099300a345b",
-    "tests/browser/experiment-board.cjs": "73fb86d1734e1b6c5984b671e80b9e26d2f534db222c5bb44c2c4e50891e9435",
+    "tests/browser/experiment-board.cjs": "09bb5bf2e689dab2d60568585d6f4ce986348ec7e14177fa8c1e78d3388ef4ac",
     "tests/fixtures/ExperimentBoardSurface.tsx": "d190abe799fe7c6bcfa3e5c6f3db0a2058a5db1e7c7bc85091dd86f8c352326d",
-    "ver.txt": "f5e9382967c9833066a55808829f3750fc8e1181b170cafd222c37048bb49a77"
+    "ver.txt": "8c4f8ce50ab1421660989085e44e8012b1b9b2ade360d9deb845cba94733cd56"
   },
-  "reviewed_at": "2026-11-30T03:06:12+00:00"
+  "reviewed_at": "2026-11-30T03:09:35+00:00"
 }
