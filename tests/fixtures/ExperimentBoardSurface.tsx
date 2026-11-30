@@ -9,7 +9,7 @@ const selection = { sessionId: '22222222-2222-4222-8222-222222222222', simulatio
 
 /** 실제 저장소 호출 없이 제품 UI와 전송 어댑터를 실행하는 브라우저 검증 표면이다. */
 function Surface() {
-  return <><div className="p-4"><ExperimentSaveAction disabled={false} selection={() => selection} capture={async () => {
+  return <><div className="p-4"><input aria-label="작성 중인 시뮬레이션 메모" className="w-full border p-2" /><ExperimentSaveAction disabled={false} selection={() => selection} capture={async () => {
     const canvas = document.createElement('canvas'); canvas.width = 900; canvas.height = 500;
     const context = canvas.getContext('2d')!;
     context.fillStyle = '#e2e8f0'; context.fillRect(0, 0, 900, 500);

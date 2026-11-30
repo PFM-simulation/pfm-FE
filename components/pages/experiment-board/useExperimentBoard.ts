@@ -6,10 +6,10 @@ import { getExperiment, getExperimentScreenshot, listExperiments, prepareExperim
   type ExperimentPage, type SavedExperiment } from '@/lib/api/experiments';
 
 /** 게시판 조회·진행률 갱신·이미지 수명은 인증 세션 단위로 관리한다. */
-export function useExperimentBoard() {
+export function useExperimentBoard(initialSaveId?: string | null) {
   const epoch = useSyncExternalStore(subscribeAuthSessionChanged, getAuthSessionEpoch, getAuthSessionEpoch);
   const [page, setPage] = useState(1);
-  const [selectedId, select] = useState<string | null>(null);
+  const [selectedId, select] = useState<string | null>(initialSaveId ?? null);
   const [state, setState] = useState<{ epoch: number; list: ExperimentPage | null; detail: SavedExperiment | null }>({ epoch, list: null, detail: null });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -33,7 +33,12 @@ export function useExperimentBoard() {
       if (!controller.signal.aborted && getAuthSessionEpoch() === epoch) setError(cause instanceof Error ? cause.message : '실험 게시판을 불러오지 못했습니다.');
     } finally { if (!controller.signal.aborted && getAuthSessionEpoch() === epoch) setLoading(false); }
   }, [epoch, page, selectedId]);
-  useEffect(() => { const id = new URLSearchParams(window.location.search).get('save'); if (id) select(id); }, []);
+  // 모달은 전달받은 실험을 선택하고 직접 주소로 연 페이지에서만 URL을 읽는다.
+  useEffect(() => {
+    if (initialSaveId !== undefined) { select(initialSaveId); return; }
+    const id = new URLSearchParams(window.location.search).get('save');
+    if (id) select(id);
+  }, [initialSaveId]);
   useEffect(() => {
     setLoading(true); void reload();
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void reload(); }, 10000);

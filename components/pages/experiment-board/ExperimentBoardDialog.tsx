@@ -8,10 +8,11 @@ import { ExperimentBoardPage } from './ExperimentBoardPage';
 interface ExperimentBoardDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  initialSaveId?: string | null;
 }
 
 /** 시뮬레이션 작업을 유지하며 공동 실험 게시판을 PC·모바일 창으로 연다. */
-export function ExperimentBoardDialog({ open, onOpenChange }: ExperimentBoardDialogProps) {
+export function ExperimentBoardDialog({ open, onOpenChange, initialSaveId = null }: ExperimentBoardDialogProps) {
   const { t } = useOptionalLanguage();
   const returnFocusRef = useRef<HTMLElement | null>(null);
 
@@ -34,7 +35,7 @@ export function ExperimentBoardDialog({ open, onOpenChange }: ExperimentBoardDia
         <DialogDescription className="sr-only">저장된 실험의 결과와 파라미터를 확인합니다.</DialogDescription>
       </div>
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-5">
-        <ExperimentBoardPage embedded />
+        <ExperimentBoardPage embedded initialSaveId={initialSaveId} />
       </div>
     </DialogContent>
   </Dialog>;
