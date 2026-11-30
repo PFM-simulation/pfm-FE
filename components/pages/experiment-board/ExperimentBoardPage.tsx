@@ -11,8 +11,8 @@ const statuses: Record<SavedExperiment['status'], string> = { queued: '저장 �
 const size = (bytes: number) => bytes < 1024 ** 2 ? `${(bytes / 1024).toFixed(1)} KiB` : bytes < 1024 ** 3 ? `${(bytes / 1024 ** 2).toFixed(1)} MiB` : `${(bytes / 1024 ** 3).toFixed(2)} GiB`;
 
 /** 좁은 화면에서도 같은 원본 정보와 다운로드를 제공하는 공동 게시판이다. */
-export function ExperimentBoardPage({ embedded = false }: { embedded?: boolean }) {
-  const board = useExperimentBoard();
+export function ExperimentBoardPage({ embedded = false, initialSaveId }: { embedded?: boolean; initialSaveId?: string | null }) {
+  const board = useExperimentBoard(initialSaveId);
   const item = board.detail;
   const input = item?.source?.execution?.inputSnapshot;
   const Container = embedded ? 'div' : 'main';

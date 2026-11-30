@@ -7,7 +7,7 @@ const { execFileSync } = require('node:child_process');
 const assert = require('node:assert/strict');
 
 (async () => {
-  const directory = 'docs/development/reviews/experiment-nas-board-20261130';
+  const directory = 'docs/development/reviews/experiment-board-modal-20261130';
   mkdirSync(directory, { recursive: true });
   const cssFile = `${directory}/fixture.css`;
   execFileSync(process.execPath, ['node_modules/tailwindcss/lib/cli.js', '-i', 'app/globals.css', '-o', cssFile, '--minify'], { stdio: 'pipe' });
@@ -54,23 +54,37 @@ const assert = require('node:assert/strict');
       const errors = []; page.on('pageerror', error => { errors.push(error.message); console.error(error.message); });
       await page.goto(origin);
       await page.getByRole('button', { name: /전체 결과 보관|브라우저 저장 검증/ }).waitFor();
-      await page.screenshot({ path: `${directory}/${name}-list.png`, fullPage: true, animations: 'disabled' });
+      await page.getByRole('textbox', { name: '작성 중인 시뮬레이션 메모' }).fill('진행 중 작업 유지');
+      const originalUrl = page.url();
       await page.getByRole('button', { name: '실험 저장', exact: true }).click();
       await page.getByAltText('저장할 실험 화면').waitFor();
       const dialog = page.getByRole('dialog');
       const bounds = await dialog.boundingBox();
       assert.ok(bounds.x >= -1 && bounds.x + bounds.width <= width + 1 && bounds.height <= height);
       await page.getByRole('textbox', { name: '실험 제목' }).fill('브라우저 저장 검증');
-      await page.screenshot({ path: `${directory}/${name}-save.png`, fullPage: true, animations: 'disabled' });
       await page.getByRole('button', { name: '공동 게시판에 저장', exact: true }).click();
-      await page.getByRole('link', { name: '게시판에서 저장 상태 확인' }).click();
-      await page.getByText('1e-7', { exact: true }).waitFor();
-      await page.getByAltText('브라우저 저장 검증의 저장된 시각화 화면').waitFor();
+      await page.getByRole('button', { name: '게시판에서 저장 상태 확인' }).click();
+      await dialog.getByText('1e-7', { exact: true }).waitFor();
+      await dialog.getByAltText('브라우저 저장 검증의 저장된 시각화 화면').waitFor();
+      assert.equal(await dialog.count(), 1);
+      assert.equal(page.url(), originalUrl);
+      const boardBounds = await dialog.boundingBox();
+      assert.ok(boardBounds.x >= 0 && boardBounds.y >= 0 && boardBounds.x + boardBounds.width <= width && boardBounds.y + boardBounds.height <= height);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
       await page.screenshot({ path: `${directory}/${name}-detail.png`, fullPage: true, animations: 'disabled' });
+      await dialog.getByRole('button', { name: '목록으로' }).click();
+      await dialog.getByRole('button', { name: /브라우저 저장 검증/ }).waitFor();
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'hidden' });
+      await page.waitForFunction(() => document.activeElement?.textContent?.trim() === '실험 저장');
+      assert.equal(await page.getByRole('textbox', { name: '작성 중인 시뮬레이션 메모' }).inputValue(), '진행 중 작업 유지');
+      assert.equal(page.url(), originalUrl);
+      // 외부에서 연 기존 상세 주소도 동일한 게시판으로 계속 지원한다.
+      await page.goto(`${origin}/experiment-board?save=${saved.saveId}`);
+      await page.getByText('1e-7', { exact: true }).waitFor();
       assert.deepEqual(errors, []);
       await page.close();
-      console.log(`${name}: save, shared detail, parameters, image, viewport checks passed`);
+      console.log(`${name}: save-to-modal detail, list, URL/input preservation, focus return, viewport and direct link passed`);
     }
   } finally { await browser.close(); server.close(); }
 })().catch(error => { console.error(error); process.exit(1); });
