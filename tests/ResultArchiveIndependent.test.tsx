@@ -102,6 +102,24 @@ describe('independent representative metadata selection', () => {
 });
 
 describe('independent archive transfer boundary', () => {
+  it.each([0, 134217729])('rejects an archive with %s bytes before sending any request', async size => {
+    const file = new File(['archive'], 'evidence.zip');
+    // Test the file-metadata boundary without allocating an oversized upload.
+    Object.defineProperty(file, 'size', { value: size });
+    await expect(restoreResultArchive({ importId: 'import-id', sessionId: 'restore-session', title: 'restored' }, file, signal())).rejects.toThrow('128 MiB');
+    expect(mocks.api).not.toHaveBeenCalled();
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it('allows the 128 MiB archive metadata boundary through the adapter', async () => {
+    const file = new File(['archive'], 'evidence.zip');
+    Object.defineProperty(file, 'size', { value: 134217728 });
+    mocks.api.mockResolvedValue(restored('import-id'));
+    const result = await restoreResultArchive({ importId: 'import-id', sessionId: 'restore-session', title: 'restored' }, file, signal());
+    expect(result.resultId).toBe('import-id');
+    expect(mocks.api).toHaveBeenCalledOnce();
+  });
+
   it('preserves a bounded complete ZIP and exact pinned metadata without creating any session', async () => {
     mocks.fetch.mockResolvedValue(new Response(zipBytes(), { headers: { 'content-type': 'application/zip', 'content-length': '22' } }));
     const download = await downloadResultArchive(frame.resultId, request, signal());

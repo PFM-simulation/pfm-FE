@@ -1,0 +1,152 @@
+{
+  "schema_version": 1,
+  "task_id": "reconcile-research-ui-20261130",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "85d4655b6e83ab7c403cde1acb0b6dfb5381e3e7",
+  "allowed_paths": [
+    "components/pages/simulation/simulation2/ChatPanel.tsx",
+    "components/simulation/evidence/ResultQualityDetails.tsx",
+    "components/simulation/evidence/ReviewedReferenceControl.tsx",
+    "components/simulation/evidence/researchInputCopy.ts",
+    "components/simulation/evidence/useResearchInputs.ts",
+    "docs/api/endpoints.md",
+    "docs/api/specification.md",
+    "docs/architecture/result-quality-archives.md",
+    "docs/architecture/state.md",
+    "docs/development/chat-processing-failure-20261130.md",
+    "docs/development/result-quality-assessment-20261130.md",
+    "lib/api/researchInputs.ts",
+    "lib/api/resultQuality.ts",
+    "tests/ChatProcessingFailure.test.tsx",
+    "tests/ResearchInputs.test.tsx",
+    "tests/ResearchInputsAdapter.test.tsx",
+    "tests/ResultArchiveIndependent.test.tsx",
+    "tests/ResultArchiveRouting.test.tsx",
+    "tests/ResultQualityAssessment.test.tsx",
+    "tests/browser/chat-processing-failure.cjs",
+    "tests/browser/result-quality-assessment.cjs",
+    "tests/fixtures/ChatProcessingFailureSurface.tsx",
+    "tests/fixtures/ResultQualityAssessmentSurface.tsx",
+    "tests/fixtures/resultQualityAssessment.ts",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Preserve API delivery acknowledgement and independent failed processing status. Display server failure without asserting whether parameters changed or a solver ran. The same release also retains the previously reviewed numerical assessment display and archive-boundary correction; the full suite has been rerun against the combined source. Optional verdicts must agree with source coverage. Numerical checks never establish physical validity; malformed assessment preserves valid legacy measurements. Update the obsolete global proxy upper-bound test after the existing Lab upload policy change, preserving endpoint-specific archive caps and proving client rejection before upload. Send the original JSON text. Verify the content hash on the canonical detail before showing source values.",
+      "evidence": [
+        "policies/assessments/chat-processing-failure-ui-20261130.json",
+        "policies/assessments/result-quality-assessment-ui-20261130.json",
+        "policies/assessments/external-analysis-upload-20261130.json"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "Only display existing status. Do not auto-resend, apply parameters, execute or expose a retry control for persisted messages. The same release also retains the previously reviewed numerical assessment display and archive-boundary correction; the full suite has been rerun against the combined source. Read-only evidence display only. No apply, execution, account or API authority changes. Only the user-selected file goes to the authenticated session. Case and claim selections remain explicit.",
+      "evidence": [
+        "policies/assessments/chat-processing-failure-ui-20261130.json",
+        "policies/assessments/result-quality-assessment-ui-20261130.json",
+        "policies/assessments/external-analysis-upload-20261130.json"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "Show response-processing failure next to the accepted request and explain that the reply failed using existing translations. The same release also retains the previously reviewed numerical assessment display and archive-boundary correction; the full suite has been rerun against the combined source. Display bounded numerical status and enum-based suggested next checks without claiming actions were performed. Expose format/size errors separately. Clear previous detail on a failed new upload.",
+      "evidence": [
+        "policies/assessments/chat-processing-failure-ui-20261130.json",
+        "policies/assessments/result-quality-assessment-ui-20261130.json",
+        "policies/assessments/external-analysis-upload-20261130.json"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "Use the known persisted processing state without asking users to diagnose a silent empty response. The same release also retains the previously reviewed numerical assessment display and archive-boundary correction; the full suite has been rerun against the combined source. Reuse recorded source metadata; do not ask users to provide known counts or compute science in FE. Use the canonical identity assigned by the server for converted packages.",
+      "evidence": [
+        "policies/assessments/chat-processing-failure-ui-20261130.json",
+        "policies/assessments/result-quality-assessment-ui-20261130.json",
+        "policies/assessments/external-analysis-upload-20261130.json"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "Keep pending operation ownership, acknowledgement and terminal release unchanged. Reuse PC/mobile authorization. The same release also retains the previously reviewed numerical assessment display and archive-boundary correction; the full suite has been rerun against the combined source. Reuse prior PC and mobile authorization. Missing legacy assessment stays absent. Existing account, session and immutable receipt bindings apply to both schemas.",
+      "evidence": [
+        "policies/assessments/chat-processing-failure-ui-20261130.json",
+        "policies/assessments/result-quality-assessment-ui-20261130.json",
+        "policies/assessments/external-analysis-upload-20261130.json"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "Use an explicit short status and one readable alert paragraph in Korean and English. The same release also retains the previously reviewed numerical assessment display and archive-boundary correction; the full suite has been rerun against the combined source. Use short Korean headings and separate next-check list. Avoid semicolon prose. Korean and English upload guidance uses short sentences and one next action.",
+      "evidence": [
+        "policies/assessments/chat-processing-failure-ui-20261130.json",
+        "policies/assessments/result-quality-assessment-ui-20261130.json",
+        "policies/assessments/external-analysis-upload-20261130.json"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Display only failure detail available from current status; do not invent backend causes. The same release also retains the previously reviewed numerical assessment display and archive-boundary correction; the full suite has been rerun against the combined source. Show numerical scope and physical abstention together with existing scientific limitations. Keep extraction fields and exact locators in the existing per-case review surface.",
+      "evidence": [
+        "policies/assessments/chat-processing-failure-ui-20261130.json",
+        "policies/assessments/result-quality-assessment-ui-20261130.json",
+        "policies/assessments/external-analysis-upload-20261130.json"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "Preserve API DTO and view-model separation. Fix rendering only, validate REST/WebSocket/reconciliation state independently. The same release also retains the previously reviewed numerical assessment display and archive-boundary correction; the full suite has been rerun against the combined source. API owns bounded DTO; FE adapter validates provenance and UI displays it. No source calculations or backend schema changes. The browser recognizes the upload envelope. Domain mapping and scientific decisions remain upstream.",
+      "evidence": [
+        "policies/assessments/chat-processing-failure-ui-20261130.json",
+        "policies/assessments/result-quality-assessment-ui-20261130.json",
+        "policies/assessments/external-analysis-upload-20261130.json"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/simulation2/ChatPanel.tsx": "5867cb4b3da83a4f03fa6e4aff34190d01a67af43fb1f52c6b4497d024e4b039",
+    "components/simulation/evidence/ResultQualityDetails.tsx": "f62db1730d899a05e7ebe7d64da81b3596aaa7c4c114543994c12860cae3361c",
+    "components/simulation/evidence/ReviewedReferenceControl.tsx": "bf00dccfc137605ca19990ebdb4b4902813849ab9d8dc4c22943f834d5bcc9f7",
+    "components/simulation/evidence/researchInputCopy.ts": "f81bfd4308e36a56837387e09f206daf4a195ebc669d8c6833b61cedae95bf43",
+    "components/simulation/evidence/useResearchInputs.ts": "0ccd9ae4abaac38eb1c66a48f5996f3273d69c5893389bdf7e146da010ec4c5e",
+    "docs/api/endpoints.md": "85fe265a28182bc0d349b2cb5385fa9f0402dbef7196a6c2f485024982348a8b",
+    "docs/api/specification.md": "c2b51249f01113c1ab30aa862bd16757a4b7f49f7edf736e223650001982da23",
+    "docs/architecture/result-quality-archives.md": "d1f1e871c335594496812c3ba8e3161af6c0baed165aebe389a6daa751116b35",
+    "docs/architecture/state.md": "d7d04536081f440872d6d3d361baa9e511e4233a3812b6081a247be3d4243510",
+    "docs/development/chat-processing-failure-20261130.md": "c5ab9286ea3a63a13d4c2e125abe7bad103db1e18355a47571b26ceb92b8f482",
+    "docs/development/result-quality-assessment-20261130.md": "4cd51bdc31c0b49756663a4ea16ad5c8d105f2e5c9f7e898ee8a188e920e19a4",
+    "lib/api/researchInputs.ts": "d4ab9897b20f8633e3cf4c8d93e44f1388992247e3ed572a992a0176ed119232",
+    "lib/api/resultQuality.ts": "798367773b8c9c4ebccd0dad028fbddec6f46fdacd0ecc89765bd1ee3e2f1b4a",
+    "tests/ChatProcessingFailure.test.tsx": "b802ea0b8f8490aa78ce2233566fc234ab8b4b65f756a5905d3cee48a51e130a",
+    "tests/ResearchInputs.test.tsx": "c2f232ddd2f10907b8247c88ddab016d1cc515c13bf150eb0c701c932c175ceb",
+    "tests/ResearchInputsAdapter.test.tsx": "0d9035fc4c9296b5649130a14fe9ecbce21072de298afb51a5f0134b29159eb9",
+    "tests/ResultArchiveIndependent.test.tsx": "bea8ab84cfdb066f3f4fda3990a9df1b112ffa474fcb95063a5d974cd46451cc",
+    "tests/ResultArchiveRouting.test.tsx": "064234c77e7563ae02a334db4af7209b4c74d6b76ad3c8b7d0d46255f70e5e56",
+    "tests/ResultQualityAssessment.test.tsx": "79cf98a185c99080117aca173dba8c6a3161772d92e2844470102f53e15ca9d9",
+    "tests/browser/chat-processing-failure.cjs": "2317f79916a2cd30fe56ec2db847db5217134fe7e6df912a30c0121390f48a04",
+    "tests/browser/result-quality-assessment.cjs": "9f11784f3bc20075305d2fad6370df3ee596dfe863bf89820fe1a762e6ecd822",
+    "tests/fixtures/ChatProcessingFailureSurface.tsx": "df89f4f25f038d0c6e0be54087f234461c9acda157e96528ec6bf8330f71b4a0",
+    "tests/fixtures/ResultQualityAssessmentSurface.tsx": "126ddcf0fbf35a5d99ef1265465c21118f3fc50dc87cc63995c51e60eee07a27",
+    "tests/fixtures/resultQualityAssessment.ts": "eeb67f9f8c829c1ca4c0ca1e5c018a6b01734dc911c96482e08c191b7847cecb",
+    "ver.txt": "cc52f678848b814373757b460383bf61960e4943c203735adde0a350b3e50989"
+  },
+  "reviewed_at": "2026-11-30T10:26:59+00:00",
+  "historical_import_commits": [
+    "12c9910cf600a55fde820b6f12bf998e30686e6a",
+    "a12f125f9010aa96d6a06b93b67249744825aaa4"
+  ],
+  "review_method": "Matched current source hashes to the reviewed implementation records. The two combined documentation sections were read against both parents and version 1.1.1 follows dev 1.1.0. Kwon JSON import files were compared with the external analysis assessment. All source and test bytes match the combined reviews."
+}

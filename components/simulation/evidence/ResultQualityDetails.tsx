@@ -1,15 +1,30 @@
 'use client';
 import type { AnalysisEvidenceSource } from '@/lib/api/analysisEvidence';
-import { qualityForSource } from '@/lib/api/resultQuality';
+import { qualityForSource, type ResultQualityRecommendation } from '@/lib/api/resultQuality';
 import { evidenceCount, evidenceNumber } from './analysisEvidencePresentation';
 
-/** Descriptive numerical observations; never a pass/fail badge or causal diagnosis. */
+const numericalLabels = { success: '통과', failure: '실패', abstain: '판단 보류' } as const;
+const nextCheckLabels: Record<ResultQualityRecommendation, string> = {
+  inspect_solver_and_export_diagnostics: '비유한 값의 위치, 솔버 로그와 원본 내보내기 과정을 확인합니다. 원인은 추가 검토가 필요합니다.',
+  review_complete_original_support: '숨김·누락·선택 영역을 확인하고 전체 원본의 표본 확보 여부를 검토합니다.',
+  establish_model_specific_validation: '상 정의·단위를 확인한 뒤 격자·시간 간격을 바꾼 비교 계산과 같은 조건의 문헌 수치를 대조합니다.',
+};
+
+/** Descriptive observations and bounded numerical checks, with physical validity explicitly separate. */
 export function ResultQualityDetails({ source }: { source: AnalysisEvidenceSource }) {
   const q = qualityForSource(source);
   if (!q) return null;
   return <section className="space-y-3 rounded-lg border p-3" aria-label="수치 품질 관측">
     <h3 className="font-semibold">수치 품질 관측</h3>
     <p className="text-xs leading-5 text-muted-foreground">선택한 원본 출력의 관측값입니다. 계산의 물리적 타당성과 원인은 별도 검증이 필요합니다.</p>
+    {q.assessment && <section aria-label="선택 프레임 수치 검사" className="space-y-2 rounded bg-muted/50 p-3 text-xs leading-5">
+      <h4 className="font-semibold">수치 검사: {numericalLabels[q.assessment.numericalStatus]}</h4>
+      <p>선택 프레임의 유한 값·전체 원본 포함 여부에 대한 결과입니다.</p>
+      <p className="font-medium">물리적 타당성: 판단 보류</p>
+      <p className="text-muted-foreground">물리적 정답과 수렴은 별도 검증 대상입니다.</p>
+      <h5 className="font-medium">다음 검증 제안</h5>
+      <ul className="list-disc space-y-1 break-words pl-4">{q.assessment.recommendationIds.map(id => <li key={id}>{nextCheckLabels[id]}</li>)}</ul>
+    </section>}
     <dl className="grid grid-cols-1 gap-2 text-xs min-[380px]:grid-cols-2">
       <div><dt>유효 / 선택 표본</dt><dd>{evidenceCount(q.validCount)} / {evidenceCount(q.selectedCount)}</dd></div>
       <div><dt>유한하지 않은 값</dt><dd>{evidenceCount(q.nonfiniteCount)}개</dd></div>
