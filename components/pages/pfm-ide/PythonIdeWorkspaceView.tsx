@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { IdeCodeEditor } from './IdeCodeEditor';
 import { usePythonIdeWorkspace } from './usePythonIdeWorkspace';
+import { usePythonIdeExecution } from './usePythonIdeExecution';
 
 const button = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50';
 
@@ -11,6 +12,7 @@ const button = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm fo
 export function PythonIdeWorkspaceView() {
   const { t } = useLanguage();
   const ide = usePythonIdeWorkspace();
+  const execution = usePythonIdeExecution(ide.workspaceId, ide.selectedFile, ide.dirty, ide.saveFile);
   const [projectName, setProjectName] = useState('');
   const [filePath, setFilePath] = useState('');
   const allowDiscard = () => !ide.dirty || window.confirm(t('pfmIde.discardChanges'));
@@ -31,12 +33,14 @@ export function PythonIdeWorkspaceView() {
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-slate-500">{ide.dirty ? t('pfmIde.unsaved') : ide.notice === 'saved' ? t('pfmIde.saved') : ''}</span>
           <button className={button} disabled={!ide.dirty || ide.busy} onClick={() => void ide.saveFile()} type="button">{t('pfmIde.save')}</button>
-          <button className={button} disabled title={t('pfmIde.runUnavailable')} type="button">{t('pfmIde.run')}</button>
-          <button className={button} disabled title={t('pfmIde.runUnavailable')} type="button">{t('pfmIde.stop')}</button>
+          <button className={button} disabled={!ide.selectedFile?.path.endsWith('.py') || ide.busy || execution.pending || execution.checking || execution.active} onClick={() => void execution.run('compile')} type="button">{t('pfmIde.compile')}</button>
+          <button className={button} disabled={!ide.selectedFile?.path.endsWith('.py') || ide.busy || execution.pending || execution.checking || execution.active} onClick={() => void execution.run('run')} type="button">{t('pfmIde.run')}</button>
+          <button className={button} disabled={!execution.active || execution.pending} onClick={() => void execution.stop()} type="button">{t('pfmIde.stop')}</button>
         </div>
       </header>
       {ide.error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-800">{ide.error}</p>}
-      <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">{t('pfmIde.runUnavailable')}</p>
+      {execution.error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-800">{execution.error}</p>}
+      <p className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-sm text-blue-900">{t('pfmIde.executionProfile')}</p>
       <div className="grid gap-3 lg:grid-cols-[250px_minmax(0,1fr)]">
         <aside className="space-y-3">
           <section className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
@@ -47,7 +51,7 @@ export function PythonIdeWorkspaceView() {
               {ide.workspaces.map((workspace) => <button aria-current={ide.workspaceId === workspace.workspaceId ? 'page' : undefined} className={`block w-full rounded-md px-2 py-2 text-left text-sm ${ide.workspaceId === workspace.workspaceId ? 'bg-blue-100 text-blue-900' : 'hover:bg-slate-100'}`} key={workspace.workspaceId} onClick={() => { if (allowDiscard()) void ide.openWorkspace(workspace.workspaceId); }} type="button">{workspace.name}</button>)}
               {!ide.loading && ide.workspaces.length === 0 && <p className="text-xs text-slate-500">{t('pfmIde.noProjects')}</p>}
             </div>
-            {ide.workspaceId && <button className="mt-2 text-xs text-red-700 hover:underline" disabled={ide.busy} onClick={() => { if (window.confirm(t('pfmIde.confirmProjectDelete'))) void ide.deleteWorkspace(); }} type="button">{t('pfmIde.deleteProject')}</button>}
+            {ide.workspaceId && <button className="mt-2 text-xs text-red-700 hover:underline" disabled={ide.busy || execution.active || execution.pending || execution.checking} onClick={() => { if (window.confirm(t('pfmIde.confirmProjectDelete'))) void ide.deleteWorkspace(); }} type="button">{t('pfmIde.deleteProject')}</button>}
           </section>
           <section className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
             <h2 className="mb-2 text-sm font-bold">{t('pfmIde.files')}</h2>
@@ -61,7 +65,13 @@ export function PythonIdeWorkspaceView() {
             <div className="border-b border-slate-200 px-4 py-2 font-mono text-xs text-slate-600">{ide.selectedFile?.path ?? t('pfmIde.selectFile')}</div>
             <div className="h-[45vh] min-h-72 sm:h-[55vh]">{ide.selectedFile ? <IdeCodeEditor path={ide.selectedFile.path} value={ide.draft} onChange={ide.setDraft} onSave={() => void ide.saveFile()} /> : <div className="flex h-full items-center justify-center text-sm text-slate-500">{t('pfmIde.selectFile')}</div>}</div>
           </section>
-          <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"><div className="flex items-center justify-between"><h2 className="text-sm font-bold">{t('pfmIde.console')}</h2><span className="text-xs text-slate-500">{t('pfmIde.executionTime')}: —</span></div><p className="mt-3 font-mono text-xs text-slate-600">{t('pfmIde.noExecution')}</p></section>
+          <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-bold">{t('pfmIde.console')}</h2><span className="text-xs text-slate-500">{t('pfmIde.executionTime')}: {execution.job?.elapsedSeconds != null ? `${execution.job.elapsedSeconds}s` : '—'}</span><button type="button" className="text-xs text-blue-700 hover:underline" disabled={!ide.workspaceId || execution.pending || execution.checking} onClick={execution.refresh}>{t('pfmIde.refresh')}</button></div>
+            <p role="status" className="mt-2 text-xs text-slate-600">{execution.job ? `${t(`pfmIde.state.${execution.job.state}`)}${execution.job.node ? ` · ${execution.job.node}` : ''}` : t('pfmIde.noExecution')}</p>
+            <pre aria-label={t('pfmIde.console')} className="mt-3 max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-md bg-slate-950 p-3 font-mono text-xs text-slate-100">{execution.job?.output || ''}</pre>
+            {execution.job?.outputTruncated && <p className="mt-2 text-xs text-amber-800">{t('pfmIde.outputTruncated')}</p>}
+            {execution.job?.message && <p className="mt-2 text-xs text-amber-800">{execution.job.message}</p>}
+          </section>
         </div>
       </div>
     </div>
