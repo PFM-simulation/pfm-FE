@@ -99,7 +99,7 @@
     "components/pages/pfm-ide/useIdeConnection.ts": "0995eca760d641bf4043672e5ed7aa03f814476ae23b9179fe087626c7f74e92",
     "components/pages/pfm-ide/useIdeWorkspace.ts": "0c69ee79a0d70db70ad8a754bf06d69d70bc72e5b33e0055dd56d63554268180",
     "components/providers/LanguageProvider.tsx": "d6e351f2ba0e2feb876602a9671622200df6f3429e85eeaefb7b99b2dd878e6f",
-    "docs/api/endpoints.md": "5cafb7c1187c38f916cb75f8e0c17a77555ff7fe8cdd637095f885df7bf836b9",
+    "docs/api/endpoints.md": "0698c56fa7c9246f2f299abae288c70eaa5d88658ec623899687b8749e89c1b6",
     "docs/api/specification.md": "8ccab4772d984faa620af46443c37295db590146c51fa974e1d81343ba56d875",
     "docs/architecture/architecture.md": "14d63e5d0674e2990394a88a6d02c8466a4e5fd6836c66054a8f8141e31a2ea8",
     "docs/architecture/component.md": "4785914d28cc8d2cafc58023cbb40fad797b2cdcab0e4fb2779a5248d0e53827",
@@ -111,5 +111,5 @@
     "package.json": "a46c554555512ba7c1c35cb6af32fe3007c71a3e4fcfde795178cd9786fc5c98",
     "ver.txt": "1e5b51cde515396a9fa762909cf8ca6584ccc564b325d2eebeea76175fe95c4d"
   },
-  "reviewed_at": "2026-11-30T06:47:10+00:00"
+  "reviewed_at": "2026-11-30T13:33:00+00:00"
 }
