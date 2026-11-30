@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "task_id": "web-python-ide-editor-20261201",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "5df76e2d81ab5f22e6a64158fbed97aad3ed9f85",
+  "allowed_paths": [
+    "components/pages/pfm-ide/**",
+    "components/providers/LanguageProvider.tsx",
+    "lib/api/pythonIde.ts",
+    "docs/api/**",
+    "docs/architecture/web-python-ide-investigation.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Separation of saved source from unimplemented execution is explicit.",
+      "evidence": [
+        "docs/api/python-ide-workspaces.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "Owner-scoped project/file access and disabled execution preserve authorized scope.",
+      "evidence": [
+        "docs/api/python-ide-workspaces.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "Errors and execution availability are reported to users without claiming Lab success.",
+      "evidence": [
+        "docs/api/python-ide-workspaces.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "Existing authenticated infrastructure and editor support minimize setup.",
+      "evidence": [
+        "docs/api/python-ide-workspaces.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "Earlier mobile parity and no-SSH decisions are retained.",
+      "evidence": [
+        "docs/api/python-ide-workspaces.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "Readable resource labels and explicit pending execution text are present.",
+      "evidence": [
+        "docs/api/python-ide-workspaces.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Limits and the lack of compute verification are stated precisely.",
+      "evidence": [
+        "docs/api/python-ide-workspaces.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "Layer boundaries keep source persistence separate from future Lab compute.",
+      "evidence": [
+        "docs/api/python-ide-workspaces.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/pfm-ide/PfmIdePage.tsx": "db619451cbed93ac9f246cdb66fea6840e40ad2e9eb8238a42d83c653097186f",
+    "components/pages/pfm-ide/PythonIdeWorkspaceView.tsx": "53203954572e17329a0642ccc9eea21084b33df7575870cb0b92377c0040408f",
+    "components/pages/pfm-ide/usePythonIdeWorkspace.ts": "bdad78c3a122150b7ba6cc001302b60f077c1f50da5340113503a72e5369d4e4",
+    "components/providers/LanguageProvider.tsx": "856099c006fe9f8b2541c1935940882273a02edf9bbaeb5d9839eea4854a54f4",
+    "docs/api/endpoints.md": "916c7a4eb825d52c0f9261d1d54f878b478886f942a17532e294419111c5f0a5",
+    "docs/api/python-ide-workspaces.md": "67c45e1bb9cd7327e8a6194e0bbca3d89cf8aabac0d5a934a55779eb2ab3920e",
+    "docs/api/specification.md": "b5f0fd6e7a528a73e45f2f3d6222c9965942cd341443913f7ffb80b6c2dc90f6",
+    "docs/architecture/web-python-ide-investigation.md": "d6af76c73032ad22d65781409dbb0422977eb121ab8fb456fe80282aaa7306e5",
+    "lib/api/pythonIde.ts": "c53c9b7ff17c3670b75f85a7797482b19df6176028db06bd46ff5ec9aece981e",
+    "ver.txt": "64d23f858ef51b0f996e4966d4e27c0371b437e2d2787890b1f7ad22d4ec5663"
+  },
+  "reviewed_at": "2026-11-30T16:07:55+00:00"
+}
