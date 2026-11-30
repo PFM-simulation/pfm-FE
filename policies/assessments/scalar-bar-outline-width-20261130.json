@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "task_id": "scalar-bar-outline-width-20261130",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "d591d4b6260b95d7557ae5ae94fdc0066b27c651",
+  "allowed_paths": [
+    "components/simulation/viewer/*",
+    "tests/*",
+    "docs/architecture/*",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Only scalar bar presentation geometry and outline change; color mapping, tick values and scientific ranges remain intact.",
+      "evidence": [
+        "components/simulation/viewer/vtkColorMaps.ts",
+        "tests/ResponsiveLayout.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "The requested black border and 66% width are applied to desktop and mobile as confirmed by the user.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "docs/architecture/analysis-workspace.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "Implementation and local checks are complete; remote publication and promotion remain subject to the branch workflow.",
+      "evidence": [
+        "tests/browser/responsive-workbench.cjs",
+        "ver.txt"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "Existing responsive scalar bar layout and interaction frame are reused without adding user settings.",
+      "evidence": [
+        "components/simulation/viewer/vtkColorMaps.ts",
+        "components/simulation/viewer/VtkScalarBarInteractionOverlay.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "The explicit desktop and mobile answer is reflected in both layout paths and regression checks.",
+      "evidence": [
+        "tests/ResponsiveLayout.test.tsx",
+        "docs/architecture/responsive-ui.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "Architecture notes record the new desktop and mobile widths and outline behavior using the existing layout vocabulary.",
+      "evidence": [
+        "docs/architecture/analysis-workspace.md",
+        "docs/architecture/responsive-ui.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "The change is limited to scalar bar appearance and its direct regression checks.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "tests/browser/responsive-workbench.cjs"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "The color map utility computes dimensions, the viewer composes the decorative outline, and the interaction overlay retains movement and resize responsibility.",
+      "evidence": [
+        "components/simulation/viewer/vtkColorMaps.ts",
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "components/simulation/viewer/VtkScalarBarInteractionOverlay.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/simulation/viewer/VtkResultViewer.tsx": "a8e228fd93879746f3dd71087c42ff59c6b443e329b4c70fca6d286d38962340",
+    "components/simulation/viewer/VtkScalarBarInteractionOverlay.tsx": "d28e951b42c12e9b3ffb7451d290d77b8bf624ebcda7521f3ccbf65ddb745ba5",
+    "components/simulation/viewer/vtkColorMaps.ts": "5e3c083df2c46137ef770a33643616d7eefbbee5e0be8f223cbb5e634835f8aa",
+    "docs/architecture/analysis-workspace.md": "7a49e42ab98b850dd076de5785cbebb62c3079b8b0ae768851db92883e15aaa0",
+    "docs/architecture/component.md": "af35f053f8def860556f846caf34cf196692d40864168d9885c7f3106518557a",
+    "docs/architecture/flow.md": "d34a412d65cf9ebf3e334885277b08feb824be3452972da0828edfb10cb81ed7",
+    "docs/architecture/responsive-ui.md": "0304ef107e803b115c2898bd627248141c94b4d9e93a4ff75cf41b9008a91795",
+    "docs/architecture/state.md": "e626955f29b789aab112ec735b63c73d72c9b7034d8fe4614e0df1bb8ac790d0",
+    "tests/ResponsiveLayout.test.tsx": "75955b951831222f7ce62552e2b9850289aaa7e92c12df14755cd6d510d0a21f",
+    "tests/browser/responsive-workbench.cjs": "b2fe7f61b8f85a2faefc9945f776aea966246f325fc9a24605e496b872a0b5bc",
+    "ver.txt": "7d072b48526b023950e4c48db01e8c273554a6401119f5691e7589ba9bc65d9d"
+  },
+  "reviewed_at": "2026-11-30T18:11:55+00:00"
+}

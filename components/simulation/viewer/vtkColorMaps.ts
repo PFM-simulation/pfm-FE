@@ -122,10 +122,12 @@ export const DEFAULT_VTK_SCALAR_BAR_TEXT_SETTINGS: VtkScalarBarTextSettings = {
   valueFontColor: null,
   valueFontSize: 11,
 };
+const VTK_COLOR_LEGEND_WIDTH_SCALE = 0.66;
+
 export const DEFAULT_VTK_COLOR_LEGEND_LAYOUT: VtkColorLegendLayout = {
-  left: 0.86,
+  left: 0.86 + 0.1 * (1 - VTK_COLOR_LEGEND_WIDTH_SCALE),
   top: 0.12,
-  width: 0.1,
+  width: 0.1 * VTK_COLOR_LEGEND_WIDTH_SCALE,
   height: 0.72,
 };
 
@@ -133,8 +135,8 @@ const VTK_COLOR_LEGEND_MARGIN = 0.02;
 const VTK_COLOR_LEGEND_MIN_WIDTH = 0.02;
 const VTK_COLOR_LEGEND_MIN_HEIGHT = 0.36;
 const VTK_COLOR_LEGEND_VERTICAL_GAP = 0.01;
-const VTK_COLOR_LEGEND_MIN_WIDTH_PX = 72;
-const VTK_COLOR_LEGEND_MAX_WIDTH_PX = 112;
+const VTK_COLOR_LEGEND_MIN_WIDTH_PX = 72 * VTK_COLOR_LEGEND_WIDTH_SCALE;
+const VTK_COLOR_LEGEND_MAX_WIDTH_PX = 112 * VTK_COLOR_LEGEND_WIDTH_SCALE;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
@@ -569,6 +571,6 @@ export function getVtkPhaseIdLegendTicks(range: [number, number] | null): VtkCol
 export function getMobileColorLegendLayout(viewport: VtkColorLegendViewport | null): VtkColorLegendLayout {
   const width = viewport?.width || 320;
   const height = viewport?.height || 400;
-  const barWidth = Math.min(260, Math.max(100, width - 104));
+  const barWidth = Math.min(260, Math.max(100, width - 104)) * VTK_COLOR_LEGEND_WIDTH_SCALE;
   return { left: 36 / width, top: Math.max(.1, 1 - 64 / height), width: barWidth / width, height: 30 / height };
 }
