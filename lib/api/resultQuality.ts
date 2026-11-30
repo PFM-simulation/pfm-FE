@@ -1,5 +1,18 @@
 import type { AnalysisEvidenceSource } from './analysisEvidence';
 
+export type ResultQualityRecommendation = 'inspect_solver_and_export_diagnostics' | 'review_complete_original_support' | 'establish_model_specific_validation';
+
+/** API display contract: a bounded frame check, never a physical-validity verdict. */
+export interface ResultQualityAssessment {
+  schemaVersion: 'pfm.result_quality_assessment_display.v1';
+  scope: 'selected_frame_numerical_checks';
+  numericalStatus: 'success' | 'failure' | 'abstain';
+  finiteSampleStatus: 'success' | 'failure';
+  domainSupportStatus: 'success' | 'abstain';
+  physicalStatus: 'abstain';
+  recommendationIds: ResultQualityRecommendation[];
+}
+
 export interface ResultQualityEvidence {
   schemaVersion: 'pfm.result_quality_display.v1';
   verdict: 'descriptive_only'; causalAttribution: 'not_established';
@@ -12,6 +25,32 @@ export interface ResultQualityEvidence {
   measurement: 'apparent_axis_aligned_threshold_intercept_width'; coordinateUnit: string | null;
   axisIntercepts: Array<{ axis: 'x' | 'y' | 'z'; completeCount: number; boundaryCensoredCount: number; sameSideExcursionCount: number; minimum: number | null; median: number | null; maximum: number | null }>;
   limitations: string[];
+  assessment?: ResultQualityAssessment;
+}
+
+/** Match the optional API assessment to already validated parent coverage; keep legacy observations on failure. */
+function withValidatedAssessment(quality: ResultQualityEvidence): ResultQualityEvidence {
+  const assessment: unknown = quality.assessment;
+  if (assessment === undefined) return quality;
+  const observations = { ...quality };
+  delete observations.assessment;
+  if (!assessment || typeof assessment !== 'object' || Array.isArray(assessment)) return observations;
+
+  const value = assessment as Record<string, unknown>;
+  const fields = ['schemaVersion', 'scope', 'numericalStatus', 'finiteSampleStatus', 'domainSupportStatus', 'physicalStatus', 'recommendationIds'];
+  if (Object.keys(value).length !== fields.length || Object.keys(value).some(key => !fields.includes(key))) return observations;
+  const recommendations: ResultQualityRecommendation[] = [];
+  if (quality.nonfiniteCount > 0) recommendations.push('inspect_solver_and_export_diagnostics');
+  if (!quality.completeSupport) recommendations.push('review_complete_original_support');
+  recommendations.push('establish_model_specific_validation');
+
+  if (value.schemaVersion !== 'pfm.result_quality_assessment_display.v1' || value.scope !== 'selected_frame_numerical_checks'
+    || value.numericalStatus !== (quality.nonfiniteCount > 0 ? 'failure' : quality.completeSupport ? 'success' : 'abstain')
+    || value.finiteSampleStatus !== (quality.nonfiniteCount > 0 ? 'failure' : 'success')
+    || value.domainSupportStatus !== (quality.completeSupport ? 'success' : 'abstain') || value.physicalStatus !== 'abstain'
+    || !Array.isArray(value.recommendationIds) || value.recommendationIds.length !== recommendations.length
+    || value.recommendationIds.some((id, index) => id !== recommendations[index])) return observations;
+  return quality;
 }
 
 /** Optional observations must agree with the parent source; malformed extras never hide the original evidence. */
@@ -42,7 +81,7 @@ export function qualityForSource(source: AnalysisEvidenceSource): ResultQualityE
       || (q.spatialFraction !== null && !fraction(q.spatialFraction))
       || (source.arrayAssociation === 'point' && q.spatialFraction !== null)) return null;
   } else if ([q.sampleCount, q.sampleFraction, q.spatialFraction].some(n => n !== null)) return null;
-  if (q.interfaceStatus !== 'measured') return q.axisIntercepts.length ? null : q;
+  if (q.interfaceStatus !== 'measured') return q.axisIntercepts.length ? null : withValidatedAssessment(q);
   if (q.bandStatus !== 'available' || !q.completeSupport || source.component !== 'scalar' || q.semanticAuthority !== 'declared_phase_fraction' || source.arrayAssociation !== 'point'
     || source.scope !== 'whole_domain' || !q.axisIntercepts.length
     || !['AXIS_INTERCEPT_NOT_INTRINSIC_NORMAL_WIDTH', 'DIAGNOSTIC_THRESHOLDS_NOT_PHYSICAL_VALIDATION', 'NOT_EQUIVALENT_TO_WIDTHINT'].every(code => q.limitations.includes(code))
@@ -60,5 +99,5 @@ export function qualityForSource(source: AnalysisEvidenceSource): ResultQualityE
   }
   const active = ['x', 'y', 'z'].filter((_, i) => source.bounds[i * 2] < source.bounds[i * 2 + 1]);
   if (active.length !== axes.size || active.some(axis => !axes.has(axis))) return null;
-  return q;
+  return withValidatedAssessment(q);
 }

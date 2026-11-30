@@ -1,5 +1,32 @@
 # pfm-FE API 명세
 
+## 결과 근거의 선택적 수치 검사 표시 (2026-11-30)
+
+기존 인증 조회 `GET /api/v1/chat-sessions/{session_id}/messages/{message_id}/evidence`의
+`sources[].quality`에 있는 선택적 `assessment` 표시 DTO를 소비한다. 요청·경로·인증·오류 계약은 유지한다.
+새 조회나 계산을 호출하지 않는다. assessment가 없거나 잘못되어도 유효한 기존 quality 관측값은 유지한다.
+
+| 필드 | 형식과 값 | 의미 |
+| --- | --- | --- |
+| `schemaVersion` | 필수 string `pfm.result_quality_assessment_display.v1` | 표시 계약 버전 |
+| `scope` | 필수 string `selected_frame_numerical_checks` | 선택 프레임 수치 검사 |
+| `numericalStatus` | 필수 `success / failure / abstain` | 수치 통과 / 실패 / 판단 보류 |
+| `finiteSampleStatus` | 필수 `success / failure` | 선택 표본의 비유한 값 검사 |
+| `domainSupportStatus` | 필수 `success / abstain` | 전체 원본 표본 확보 여부 |
+| `physicalStatus` | 필수 `abstain` | 물리적 타당성 판단 보류 |
+| `recommendationIds` | 필수 string 배열, 1~3개 | 아래의 제한된 검증 제안 |
+
+하위 필드는 null을 허용하지 않는다. `assessment` 자체가 null, 미지원 버전, 추가 필드,
+알 수 없는 제안 또는 부모 범위와 충돌하는 값이면 이 선택 블록만 표시에서 제외한다.
+비유한 값이 있으면 `failure`, 그렇지 않고 부모 `completeSupport=true`이면 `success`, 나머지는 `abstain`이다.
+부모 `completeSupport`와 표본 수는 기존 `qualityForSource`에서 원본 `coverage`와 다시 대조한다.
+유한 표본 검사는 비유한 값 유무와, 전체 원본 검사는 `completeSupport`와 각각 일치해야 한다.
+
+제안 순서는 비유한 값이 있을 때 `inspect_solver_and_export_diagnostics`,
+전체 원본이 확보되지 않았을 때 `review_complete_original_support`,
+항상 `establish_model_specific_validation`이다. 중복·추가·누락·순서 불일치는 허용하지 않는다.
+FE는 이 ID의 고정된 설명만 표시하며 임의 진단이나 실행 제어를 추가하지 않는다.
+
 ## Lab Meeting client adapter (2026-10-12)
 
 0.6.4의 별도 발표 페이지는 기존 파일 `/preview` GET을 그대로 사용한다. `previewLabMeetingFile` 입력은 경로 구성용 `fileId`와 응답 파일명 누락 시 사용할 `fileName`만 요구한다. 새 API·공개 파일 URL·익명 접근은 추가하지 않는다.
