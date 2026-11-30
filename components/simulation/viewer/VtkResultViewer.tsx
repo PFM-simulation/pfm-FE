@@ -6458,6 +6458,19 @@ export function VtkResultViewer({
             />
           ) : null}
           {renderedModel?.interfaceOverlay && <InterfaceOverlayLegend overlay={renderedModel.interfaceOverlay} />}
+          {scalarBarTicks.length > 0 && (
+            <div
+              aria-hidden="true"
+              data-vtk-scalar-bar-outline="true"
+              className="pointer-events-none absolute z-20 box-border border border-black"
+              style={{
+                left: `${responsiveScalarBarLayout.left * 100}%`,
+                top: `${responsiveScalarBarLayout.top * 100}%`,
+                width: `${responsiveScalarBarLayout.width * 100}%`,
+                height: `${responsiveScalarBarLayout.height * 100}%`,
+              }}
+            />
+          )}
           {isViewerUiVisible && scalarBarTicks.length > 0 && (
             <VtkScalarBarInteractionOverlay
               descriptionId={scalarBarInteractionDescriptionId}

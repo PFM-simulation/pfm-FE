@@ -184,12 +184,11 @@ export function VtkScalarBarInteractionOverlay({
         data-vtk-scalar-bar-orientation={fixedHorizontal ? 'horizontal' : 'vertical'}
         data-vtk-scalar-bar-action="move"
         className={cn(
-          'group pointer-events-auto absolute select-none rounded-sm border',
+          'group pointer-events-auto absolute select-none rounded-sm',
           !fixedHorizontal && 'cursor-move touch-none',
-          'border-transparent transition-colors hover:border-[var(--pfm-border-strong,#c3cfdd)]',
           'focus-visible:outline-none focus-visible:ring-2',
           'focus-visible:ring-[var(--pfm-focus-ring-color,#07539a)] focus-visible:ring-offset-1',
-          'focus-within:border-[var(--pfm-primary,#07539a)] active:cursor-grabbing',
+          'active:cursor-grabbing',
         )}
         style={{
           left: `${layout.left * 100}%`,

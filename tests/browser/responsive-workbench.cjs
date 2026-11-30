@@ -39,6 +39,9 @@ const assert = require('node:assert/strict');
       if (process.argv[2] && process.argv[2] !== 'all' && width !== Number(process.argv[2])) continue;
       const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 1024 });
       const page = await context.newPage(); page.setDefaultTimeout(15000);
+      if (process.env.PFM_BROWSER_NO_WORKER === 'true') {
+        await page.addInitScript(() => { Object.defineProperty(window, 'Worker', { value: undefined }); });
+      }
       const errors = []; page.on('pageerror', error => errors.push(error.message));
       const base = `http://127.0.0.1:${server.address().port}/simulation2`;
       const fit = async label => {
@@ -376,6 +379,11 @@ const assert = require('node:assert/strict');
         const c = await canvas.boundingBox(); assert.ok(c.height >= height * .4, 'canvas height ' + c.height);
         const legend = page.locator('[data-vtk-scalar-bar-frame]');
         const legendBounds = await legend.boundingBox();
+        const outline = page.locator('[data-vtk-scalar-bar-outline]');
+        const outlineBounds = await outline.boundingBox();
+        assert.ok(Math.abs(outlineBounds.width - legendBounds.width) < 1 && Math.abs(outlineBounds.height - legendBounds.height) < 1, 'outline follows legend geometry');
+        assert.equal(await outline.evaluate(el => getComputedStyle(el).borderColor), 'rgb(0, 0, 0)');
+        assert.equal(await outline.evaluate(el => getComputedStyle(el).borderTopWidth), '1px');
         if (width < 768) {
           assert.equal(await legend.getAttribute('data-vtk-scalar-bar-orientation'), 'horizontal');
           assert.ok(legendBounds.width > legendBounds.height * 3 && legendBounds.y > c.y + c.height / 2, 'mobile legend is compact and horizontal at bottom');
