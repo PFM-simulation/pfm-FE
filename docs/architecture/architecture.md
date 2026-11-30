@@ -2,7 +2,7 @@
 
 ## PFM IDE 작업 경계
 
-보호된 `/pfm-ide` route → 반응형 `PfmIdePage` → `useIdeConnection`/`useIdeWorkspace` → `lib/api/pfmIde.ts` → PFM API의 SSH 세션·SFTP adapter 순서다. React UI는 입력한 IP의 호스트 지문 확인을 표시하지만 SSH 키 검증과 파일 경로 검증은 API가 수행한다. 비밀번호는 계정별 공개 키 신뢰가 저장된 뒤 로그인 POST에만 사용하고 입력 상태에서 지운다. 불투명 SSH 세션 ID는 브라우저 메모리에만 둔다. 서버는 PFM 계정 소유권을 매 요청 확인한다. PC와 모바일은 같은 hook·API 계약을 사용한다.
+보호된 `/pfm-ide` 경로는 PC·모바일에서 동일한 준비 상태를 표시한다. 이전 SSH·SFTP 연결, 서버 파일 탐색, 원격 명령 요청은 화면에서 제거했다. 실제 랩 연산을 위한 경계와 확인 대기 항목은 [웹 Python IDE 조사](web-python-ide-investigation.md)에 기록한다. 이 준비 화면은 소스 저장이나 작업 실행 완료를 뜻하지 않는다.
 
 ## 수동 실험 게시판
 

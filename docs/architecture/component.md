@@ -2,7 +2,7 @@
 
 ## PFM IDE 컴포넌트
 
-`PfmIdePage`는 설정·로그인과 PC/모바일 패널 조합만 소유한다. `IdeCodeEditor`는 CodeMirror의 UTF-8 텍스트 편집, Python/C++/JavaScript 구문 표시와 저장 키 입력을 소유한다. `useIdeConnection`은 계정별 프로필을, `useIdeWorkspace`는 브라우저 메모리 세션·탐색·편집 초안·명령 결과를 소유한다. HTTP DTO와 인증 전송은 `lib/api/pfmIde.ts`가 담당하고 SSH·SFTP 판단은 API 서버가 담당한다.
+`PfmIdePage`는 인증된 PC·모바일 사용자에게 Python IDE 준비 상태만 표시한다. `IdeCodeEditor`는 CodeMirror 기반 편집 표시용 컴포넌트로 남아 있으나 현재 화면에 연결되지 않는다. 파일·Job API 계약이 실제 구현되기 전까지 편집이나 실행 기능을 제공하지 않는다.
 
 ## 실험 게시판 컴포넌트
 

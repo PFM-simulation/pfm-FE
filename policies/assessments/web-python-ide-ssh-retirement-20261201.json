@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "task_id": "web-python-ide-ssh-retirement-20261201",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "94a4fe299d7fe587bd4e449fdfc7cae7ad85a49d",
+  "allowed_paths": [
+    "components/pages/pfm-ide/*",
+    "components/providers/LanguageProvider.tsx",
+    "lib/api/pfmIde.ts",
+    "docs/api/endpoints.md",
+    "docs/api/specification.md",
+    "docs/architecture/*",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "랩의 실제 실행이 검증되지 않아 화면에 준비 상태를 명시하고 완료로 표시하지 않는다.",
+      "evidence": [
+        "components/pages/pfm-ide/PfmIdePage.tsx",
+        "docs/architecture/web-python-ide-investigation.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "최신 사용자 명세의 SSH·터미널·임의 명령 금지를 PC와 모바일 화면에 반영한다.",
+      "evidence": [
+        "components/pages/pfm-ide/PfmIdePage.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "기능을 제공하지 않는 현재 상태와 필요한 랩 실행 조건을 문서에 구분해 기록한다.",
+      "evidence": [
+        "docs/architecture/web-python-ide-investigation.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "기존 인증 보호 경로와 PFM Tools 메뉴를 유지한다.",
+      "evidence": [
+        "app/pfm-ide/page.tsx",
+        "components/pages/pfm-ide/PfmIdePage.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "이미 확인한 PC·모바일 적용 범위를 유지하고 최신 첨부 명세를 우선한다.",
+      "evidence": [
+        "docs/architecture/flow.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "준비 상태를 간결한 한 문단으로 제공하고 이전 SSH 안내를 공개 계약에서 제거한다.",
+      "evidence": [
+        "components/providers/LanguageProvider.tsx",
+        "docs/api/endpoints.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "미구현 IDE의 세부 기술을 화면에 과하게 표시하지 않고 사실상 필요한 상태만 알린다.",
+      "evidence": [
+        "components/pages/pfm-ide/PfmIdePage.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "UI의 SSH 어댑터와 세션 hook을 제거하고 새 Lab 계약은 확인 후 별도 계층으로 구현한다.",
+      "evidence": [
+        "docs/architecture/architecture.md",
+        "docs/architecture/web-python-ide-investigation.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/pfm-ide/PfmIdePage.tsx": "923dfa9a284604e5dc1f11ba564208521ef3bab17a7fe6f4d799369581aae968",
+    "components/pages/pfm-ide/useIdeConnection.ts": null,
+    "components/pages/pfm-ide/useIdeWorkspace.ts": null,
+    "components/providers/LanguageProvider.tsx": "928d37f5c6c1d9ada93aac87394437e75c5f9c0c5639393f95715cdc75f9c2b9",
+    "docs/api/endpoints.md": "85fe265a28182bc0d349b2cb5385fa9f0402dbef7196a6c2f485024982348a8b",
+    "docs/api/specification.md": "c2b51249f01113c1ab30aa862bd16757a4b7f49f7edf736e223650001982da23",
+    "docs/architecture/architecture.md": "4b4967e73bb9c37c48c743cd79292f9acfbbed2c15393e4ee6bc0e96f44e7e5f",
+    "docs/architecture/component.md": "fe0b5d60e6cfedb8392b4a0593dfebdb85f47cc1d099e23c86a361805e00dff9",
+    "docs/architecture/directory.md": "37b86b9d7796a82d24adc52f882644b45b0988f2b5cb78cb81645ce07e82d4f2",
+    "docs/architecture/flow.md": "2320653344c85fcfad60b8df5443490188737524a4269e3127a906e122267065",
+    "docs/architecture/state.md": "b7c1823cc0924a13bf67261217f88f642d2bff8781000ddcde057bd94f7746a9",
+    "docs/architecture/web-python-ide-investigation.md": "d8f13a7cb75b07ad9d6d668c9ae495bc663f170b6da7a80b6e17362ae868d858",
+    "lib/api/pfmIde.ts": null,
+    "ver.txt": "6cf4e084b47f33c9b02ef79279d157833868f8f70514169a768be353ee328fea"
+  },
+  "reviewed_at": "2026-11-30T15:30:21+00:00"
+}
