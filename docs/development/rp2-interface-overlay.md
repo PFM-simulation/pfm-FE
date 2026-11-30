@@ -10,6 +10,8 @@ The compositor leaves source scalar arrays, values, ranges and coordinates uncha
 
 When the desktop field selector is set directly to `rP2`, **rP2 값 CSV 다운로드** opens the existing range dialog with Scalar / point data CSV selected. The CSV contains numeric `rP2` values and point coordinates for the viewer sample, with `sampled`, `pointCount`, and `sourcePointCount` on each row. The Job-level Integrated CSV button is a separate download and does not export these field values. Mobile retains its existing scalar CSV choice in the data download menu.
 
+For the single raw `rP2` field, desktop and mobile Scalar CSV now writes one row per sampled point with the timestep, physical time, coordinates, grid indices, numerical value and sample/source counts. This avoids repeating each coordinate and index in separate long-form rows, which exceeded the 256 MiB browser output budget for three selected timesteps. Other fields retain the existing long-form Scalar CSV and JSON contracts. The browser output budget and sampled-data meaning remain unchanged.
+
 ## Integration
 
 The existing custom-field selection encodes `interface(iPH1,rP2,0.1)` or its iP1 equivalent. A constrained parser resolves this into the two real source fields; it does not evaluate arbitrary code. The existing authenticated cache and supplemental-data path compose them. Playback prefetch resolves both source fields rather than sending the display expression as a server field name, with the existing maximum of two network workers. No API, Worker, solver, input or LLM contract changes are required.
