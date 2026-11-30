@@ -77,6 +77,7 @@ export function MobileNavigation() {
       subItems: [
         { key: 'simulation2', path: '/simulation2', label: t('nav.simulation.chat') },
         { key: 'lab-meeting', path: '/lab-meeting', label: t('nav.labMeeting') },
+        { key: 'pfm-ide', path: '/pfm-ide', label: t('nav.pfmIde') },
         { key: 'paper-collecting-ai', path: 'https://paper-collecting-ai-nine.vercel.app/', label: 'Paper-Collecting-AI' },
       ],
     },

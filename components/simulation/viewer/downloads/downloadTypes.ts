@@ -16,7 +16,8 @@ export function isDownloadInterval(value: unknown): value is number {
 }
 
 /** CSV-only settings must not change other formats in a shared range group. */
-export function rangeForSource(source: DownloadSource, range: DownloadRange): DownloadRange {
+export function rangeForSource(source: Pick<DownloadSource, 'singleTimestep' | 'supportsCsvInterval'>, range: DownloadRange): DownloadRange {
+  if (source.singleTimestep) return { from: range.from, to: range.from };
   return source.supportsCsvInterval ? { ...range } : { from: range.from, to: range.to };
 }
 
@@ -28,6 +29,8 @@ export interface DownloadSource {
   /** Sources with the same actual timestep catalog share one range; omitted means source-specific. */
   rangeKey?: string;
   supportsCsvInterval?: boolean;
+  /** This source always exports the selected start timestep, even in a mixed batch. */
+  singleTimestep?: boolean;
   label: string;
   description: string;
   /** Frozen input readiness; omitted means selectable, not a guarantee that remote I/O succeeds. */

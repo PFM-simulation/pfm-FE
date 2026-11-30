@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "task_id": "python-ide-investigation-update-20261201",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "da7da30d12e9d8ae7ee40fb214452a12d70e6d20",
+  "allowed_paths": [
+    "docs/architecture/web-python-ide-investigation.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "확인된 배포 커밋과 HTTP 결과, 확인하지 못한 화면·이미지 정보를 구분한다.",
+      "evidence": [
+        "docs/architecture/web-python-ide-investigation.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "최신 웹 Python IDE 명세의 사용자 SSH 금지와 기존 기능 비활성화를 그대로 기록한다.",
+      "evidence": [
+        "docs/architecture/web-python-ide-investigation.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "현재 구현 범위와 관리자 확정이 필요한 항목, 다음 구현 순서를 명시한다.",
+      "evidence": [
+        "docs/architecture/web-python-ide-investigation.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "이미 배포된 SSH 비활성화 사실과 개발 서버의 별도 자동배포 결과를 반영한다.",
+      "evidence": [
+        "docs/architecture/web-python-ide-investigation.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "사용자가 제공한 OpenPBS·Lab 경로·배포 검증 문맥을 재사용한다.",
+      "evidence": [
+        "docs/architecture/web-python-ide-investigation.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "환경별 확인과 미확인 사항을 표로 분리해 읽기 쉽게 기록한다.",
+      "evidence": [
+        "docs/architecture/web-python-ide-investigation.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "문서는 구현 여부와 검증 범위만 기록하며 비밀키와 추정 설정을 넣지 않는다.",
+      "evidence": [
+        "docs/architecture/web-python-ide-investigation.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "API 제어 계층과 Lab 실행 계층의 경계, 관리자 결정이 필요한 자원을 유지한다.",
+      "evidence": [
+        "docs/architecture/web-python-ide-investigation.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "docs/architecture/web-python-ide-investigation.md": "028b2ca66d4f4a920ad4f948c20f44f4eb48f3cab90e9a2f3c69bd35c82a7747",
+    "ver.txt": "c62a5cc61ac4525935753f5ec284c0a052a4b1da4b3a3580dce2b7d77a2154ae"
+  },
+  "reviewed_at": "2026-11-30T15:39:14+00:00"
+}

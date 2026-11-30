@@ -3057,6 +3057,7 @@ export function VtkResultViewer({
     : null;
   const cacheFieldName = customFieldSpec?.referencedFields[0]
     ?? (isCustomFieldSelection(fieldName) ? null : fieldName);
+  const isRawRp2Field = !customFieldSpec && cacheFieldName?.toLowerCase() === 'rp2';
   const electricPotentialMetadataField = useMemo(() => {
     if (!isElectricPotentialField(cacheFieldName)) return cacheFieldName;
     return getElectricPotentialMetadataField(fieldsAvailable);
@@ -3663,13 +3664,19 @@ export function VtkResultViewer({
       capture,
     });
 
-    // Desktop exposes only the profile CSV from this dialog; Integrated CSV has its own entry.
-    if (isMobilePresentation !== true) return vtkSources.filter(source => source.id === 'profile:csv');
+    const originalVtkSource = createOriginalVtkSource(downloadCache, resultId, cacheFieldName,
+      customFieldSpec?.interfaceOverlay ? [customFieldSpec.interfaceOverlay.interfaceField] : []);
+
+    // Desktop exposes the selected rP2 values as CSV and both original fields for the RP2 overlay.
+    if (isMobilePresentation !== true) return [
+      ...vtkSources.filter(source => source.id === 'profile:csv' || (isRawRp2Field && source.id === 'scalar:csv')),
+      ...(customFieldSpec?.interfaceOverlay ? [originalVtkSource] : []),
+    ];
 
     return [
       ...(jobId && jobStatus !== 'imported' ? [createIntegratedDataSource(jobId)] : []),
       ...vtkSources,
-      createOriginalVtkSource(downloadCache, resultId, cacheFieldName),
+      originalVtkSource,
     ];
   });
   const analysisScopeLabel = renderedModel?.sampled
@@ -4963,8 +4970,7 @@ export function VtkResultViewer({
     }
   }, []);
 
-  const handleDownloadPng = useCallback(async () => {
-    setCaptureError(null);
+  const captureVisiblePng = useCallback(async () => {
     if (!completedWorkspaceFrameRef.current) return;
     const captureEpoch = getAuthSessionEpoch();
     const frameIdentity = JSON.stringify(completedWorkspaceFrameRef.current);
@@ -4989,9 +4995,18 @@ export function VtkResultViewer({
       const context = output.getContext('2d'); if (!context) return;
       context.drawImage(image, 0, 0);
       if (captureScale && rect.height > 0) paintResultScaleBar(context, captureScale, output.height / rect.height, scalePlacement);
-      const link = document.createElement('a'); link.href = output.toDataURL('image/png'); link.download = `${baseExportName}.png`; link.click();
-    } catch { setCaptureError(language === 'en' ? 'Pause playback and capture the visible frame again.' : '재생을 멈춘 뒤 현재 화면을 다시 저장해 주세요.'); }
-  }, [baseExportName, coordinateUnit, language]);
+      return output.toDataURL('image/png');
+    } catch { throw new Error(language === 'en' ? 'Pause playback and capture the visible frame again.' : '재생을 멈춘 뒤 현재 화면을 다시 저장해 주세요.'); }
+  }, [coordinateUnit, language]);
+
+  const handleDownloadPng = useCallback(async () => {
+    setCaptureError(null);
+    try {
+      const png = await captureVisiblePng();
+      if (!png) throw new Error('화면이 변경되었습니다. 재생을 멈춘 뒤 다시 저장해 주세요.');
+      const link = document.createElement('a'); link.href = png; link.download = `${baseExportName}.png`; link.click();
+    } catch (error) { setCaptureError(error instanceof Error ? error.message : '화면 저장에 실패했습니다.'); }
+  }, [baseExportName, captureVisiblePng]);
 
   const handleExportScalarCsv = () => sidebarDownload.show('scalar:csv');
   const handleExportProbeCsv = () => sidebarDownload.show('probe_point:csv');
@@ -5623,6 +5638,16 @@ export function VtkResultViewer({
         ) : isMobilePresentation === true ? (
           <Button type="button" variant="outline" className="mb-3 min-h-11 w-full text-xs" onClick={() => sidebarDownload.show()}><Download size={16} className="mr-2" />데이터 다운로드</Button>
         ) : null}
+        {isMobilePresentation === false && isRawRp2Field && (
+          <Button type="button" variant="outline" className="mb-3 min-h-11 w-full text-xs" onClick={() => sidebarDownload.show('scalar:csv')}>
+            <Download size={16} className="mr-2" />rP2 값 CSV 다운로드
+          </Button>
+        )}
+        {isMobilePresentation === false && customFieldSpec?.interfaceOverlay && (
+          <Button type="button" variant="outline" className="mb-3 min-h-11 w-full text-xs" onClick={() => sidebarDownload.show('vtk:zip')}>
+            <Download size={16} className="mr-2" />RP2 계면 원본 VTK 다운로드
+          </Button>
+        )}
         <SidebarDownloadDialog controller={sidebarDownload} contextLabel={`Job ${jobId ?? '—'} · ${fieldName}`} />
         {jobId && jobStatus !== 'imported' && !shouldUseExternalToolLayout && <IntegratedChartsButton jobId={jobId} jobLabel={`Job ${jobId}`} />}
         <AnalysisWorkspace controller={analysis} model={renderedModel} onLegacyReset={handleLegacyAnalysisReset} onDownload={(id, format) => sidebarDownload.show(`${id}:${format}`)}>

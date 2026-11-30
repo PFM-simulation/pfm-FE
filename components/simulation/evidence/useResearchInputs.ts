@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { getAuthSessionEpoch, subscribeAuthSessionChanged } from '@/lib/authSessionEvents';
-import { getResearchInput, importResearchInput, listResearchInputs, type ResearchInputDetail, type ResearchInputSummary, type ResearchSelection } from '@/lib/api/researchInputs';
+import { ResearchFileError, getResearchInput, importResearchInput, listResearchInputs, type ResearchInputDetail, type ResearchInputSummary, type ResearchSelection } from '@/lib/api/researchInputs';
 
 /** Session-owned imports and one-message selection, with account/request cancellation. */
 export function useResearchInputs(sessionId: string | null, enabled: boolean) {
@@ -10,7 +10,7 @@ export function useResearchInputs(sessionId: string | null, enabled: boolean) {
   const [items, setItems] = useState<ResearchInputSummary[]>([]);
   const [detail, setDetail] = useState<ResearchInputDetail | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(false);
+  const [errorKind, setErrorKind] = useState<'format' | 'size' | 'request' | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [owner, setOwner] = useState<{ sessionId: string; epoch: number } | null>(null);
   const [selectionState, setSelectionState] = useState<{ sessionId: string; epoch: number; selection: ResearchSelection } | null>(null);
@@ -21,7 +21,7 @@ export function useResearchInputs(sessionId: string | null, enabled: boolean) {
 
   useEffect(() => {
     active.current?.abort();
-    setItems([]); setDetail(null); setLoaded(false); setError(false); setLoading(false); setSelectionState(null); setOwner(null);
+    setItems([]); setDetail(null); setLoaded(false); setErrorKind(null); setLoading(false); setSelectionState(null); setOwner(null);
     return () => active.current?.abort();
   }, [sessionId, epoch, enabled]);
 
@@ -31,10 +31,15 @@ export function useResearchInputs(sessionId: string | null, enabled: boolean) {
     const controller = new AbortController(); active.current = controller;
     const isCurrent = () => !controller.signal.aborted && identity.current.sessionId === sessionId
       && identity.current.epoch === epoch && identity.current.enabled && getAuthSessionEpoch() === epoch;
-    setOwner({ sessionId, epoch }); setLoading(true); setError(false);
+    setOwner({ sessionId, epoch }); setLoading(true); setErrorKind(null);
     try {
       await action(controller.signal, isCurrent);
-    } catch { if (isCurrent()) setError(true); }
+    } catch (err) {
+      if (isCurrent()) {
+        const invalidPackage = err instanceof Error && 'code' in err && err.code === 'RESEARCH_INPUT_INVALID';
+        setErrorKind(err instanceof ResearchFileError ? err.kind : invalidPackage ? 'format' : 'request');
+      }
+    }
     finally { if (isCurrent()) setLoading(false); }
   }, [sessionId, epoch, enabled]);
 
@@ -45,7 +50,7 @@ export function useResearchInputs(sessionId: string | null, enabled: boolean) {
 
   const inspect = useCallback((analysisId: string | null) => {
     setDetail(null);
-    if (!analysisId) { active.current?.abort(); setLoading(false); setError(false); return; }
+    if (!analysisId) { active.current?.abort(); setLoading(false); setErrorKind(null); return; }
     void request(async (signal, isCurrent) => {
       const result = await getResearchInput(sessionId!, analysisId, signal);
       if (isCurrent()) setDetail(result);
@@ -53,11 +58,13 @@ export function useResearchInputs(sessionId: string | null, enabled: boolean) {
   }, [request, sessionId]);
 
   const importFile = useCallback((file: File) => request(async (signal, isCurrent) => {
+    setDetail(null);
     const summary = await importResearchInput(sessionId!, file, signal);
     if (!isCurrent()) return;
     setItems(previous => [...previous.filter(item => item.analysisId !== summary.analysisId), summary]);
     setLoaded(true);
     const result = await getResearchInput(sessionId!, summary.analysisId, signal);
+    if (result.summary.contentSha256 !== summary.contentSha256) throw new Error('Imported research hash mismatch.');
     if (isCurrent()) setDetail(result);
   }), [request, sessionId]);
 
@@ -71,6 +78,6 @@ export function useResearchInputs(sessionId: string | null, enabled: boolean) {
   }, []);
 
   const visible = enabled && owner?.sessionId === sessionId && owner?.epoch === epoch;
-  return { items: visible ? items : [], detail: visible ? detail : null, loading: visible && loading, error: visible && error,
+  return { items: visible ? items : [], detail: visible ? detail : null, loading: visible && loading, error: visible && !!errorKind, errorKind: visible ? errorKind : null,
     loaded: visible && loaded, selection, load, inspect, importFile, select, accepted, hasSession: !!sessionId };
 }

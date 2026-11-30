@@ -6,7 +6,7 @@
     "version": "1.0.0",
     "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
   },
-  "base_commit": "584cc3a2a334247db4af73239ce26d484d98ce10",
+  "base_commit": "d591d4b6260b95d7557ae5ae94fdc0066b27c651",
   "allowed_paths": [
     "components/simulation/viewer/*",
     "tests/*",
@@ -89,17 +89,17 @@
     }
   ],
   "reviewed_files": {
-    "components/simulation/viewer/VtkResultViewer.tsx": "25c71eebc5ea8fdb621490ca7adc4ffbc947ac58feda52fb08796dcbaa29e716",
+    "components/simulation/viewer/VtkResultViewer.tsx": "a8e228fd93879746f3dd71087c42ff59c6b443e329b4c70fca6d286d38962340",
     "components/simulation/viewer/VtkScalarBarInteractionOverlay.tsx": "d28e951b42c12e9b3ffb7451d290d77b8bf624ebcda7521f3ccbf65ddb745ba5",
     "components/simulation/viewer/vtkColorMaps.ts": "5e3c083df2c46137ef770a33643616d7eefbbee5e0be8f223cbb5e634835f8aa",
     "docs/architecture/analysis-workspace.md": "7a49e42ab98b850dd076de5785cbebb62c3079b8b0ae768851db92883e15aaa0",
-    "docs/architecture/component.md": "bf027de50233c8282bd739c32c580c436f6c00cbaf790a430505ea289e306758",
-    "docs/architecture/flow.md": "5f3e1d18154c480978790a9d27853ad080c8ce44bb9c3e6c9af8c78ff890c1bf",
+    "docs/architecture/component.md": "af35f053f8def860556f846caf34cf196692d40864168d9885c7f3106518557a",
+    "docs/architecture/flow.md": "d34a412d65cf9ebf3e334885277b08feb824be3452972da0828edfb10cb81ed7",
     "docs/architecture/responsive-ui.md": "0304ef107e803b115c2898bd627248141c94b4d9e93a4ff75cf41b9008a91795",
-    "docs/architecture/state.md": "1d2445b0dddbdeb9901512acfb7fadaf118702421b8a721ad2b5a9abce04d63b",
+    "docs/architecture/state.md": "e626955f29b789aab112ec735b63c73d72c9b7034d8fe4614e0df1bb8ac790d0",
     "tests/ResponsiveLayout.test.tsx": "75955b951831222f7ce62552e2b9850289aaa7e92c12df14755cd6d510d0a21f",
     "tests/browser/responsive-workbench.cjs": "b2fe7f61b8f85a2faefc9945f776aea966246f325fc9a24605e496b872a0b5bc",
-    "ver.txt": "a62bd57b15af08804d58a4f79926c6cdf88f9b15aa42b35864a9a9268106da43"
+    "ver.txt": "7d072b48526b023950e4c48db01e8c273554a6401119f5691e7589ba9bc65d9d"
   },
-  "reviewed_at": "2026-11-30T02:13:59+00:00"
+  "reviewed_at": "2026-11-30T18:11:55+00:00"
 }

@@ -20,6 +20,8 @@ export interface DownloadRangeGroup {
   intervalError?: string;
   supportsCsvInterval?: boolean;
   otherCount?: number;
+  singleTimestep?: boolean;
+  mixedSingleTimestep?: boolean;
 }
 
 export interface SidebarDownloadController {
@@ -128,20 +130,22 @@ export function useSidebarDownload(ownerKey: string, getSources: () => DownloadS
 
   const groups = rangeGroups.map(group => {
     const selected = sources.filter(source => selectedIds.includes(source.id) && rangeKey(source) === group.key);
+    const singleTimestep = selected.length > 0 && selected.every(source => source.singleTimestep);
+    const mixedSingleTimestep = !singleTimestep && selected.some(source => source.singleTimestep);
     const supportsCsvInterval = CSV_INTERVAL_ENABLED && selected.some(source => source.supportsCsvInterval);
     const interval = supportsCsvInterval ? Number(group.intervalInput) : 1;
     const intervalError = supportsCsvInterval && (!/^[0-9]+$/.test(group.intervalInput) || !isDownloadInterval(interval))
       ? '1~2147483647 사이의 정수를 입력해 주세요.' : '';
     let selectedCount = 0;
     let fullCount = 0;
-    if (group.from !== null && group.to !== null) {
+    if (group.from !== null && (singleTimestep || group.to !== null)) {
       try {
-        const range = { from: group.from, to: group.to };
+        const range = { from: group.from, to: singleTimestep ? group.from : group.to! };
         fullCount = selectDownloadTimesteps(group.catalog.timesteps, range).length;
         if (!intervalError) selectedCount = selectDownloadTimesteps(group.catalog.timesteps, { ...range, interval }).length;
       } catch { /* Invalid boundaries keep downloads disabled until a valid selection is made. */ }
     }
-    return { ...group, supportsCsvInterval, interval, intervalError, selectedCount,
+    return { ...group, singleTimestep, mixedSingleTimestep, supportsCsvInterval, interval, intervalError, selectedCount,
       otherCount: selected.some(source => !source.supportsCsvInterval) ? fullCount : undefined };
   });
   const busy = status === 'loading' || status === 'downloading';
@@ -198,7 +202,10 @@ export function useSidebarDownload(ownerKey: string, getSources: () => DownloadS
     if (busy) return;
     const current = ranges.current.get(key);
     if (!current || !current.catalog.timesteps.includes(value)) return;
-    const next = { ...current, [boundary]: value };
+    const selected = selection.current.filter(source => rangeKey(source) === key);
+    const singleTimestep = selected.length > 0 && selected.every(source => source.singleTimestep);
+    const next = singleTimestep && boundary === 'from'
+      ? { ...current, from: value, to: value } : { ...current, [boundary]: value };
     ranges.current.set(key, next);
     setRangeGroups(previous => previous.map(group => group.key === key ? next : group));
     setError(''); setMessage(''); setStatus('ready');

@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "task_id": "rp2-desktop-download-20261130",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "f657aa9713ba9f2cf1085bb8245693ff2ff40658",
+  "allowed_paths": [
+    "components/simulation/viewer/VtkResultViewer.tsx",
+    "tests/SidebarDownload.test.tsx",
+    "docs/architecture/sidebar-download-plan.md",
+    "docs/development/rp2-interface-overlay.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Desktop and mobile use the same original VTK source, preserving iPH1/iP1 and rP2 bytes in separate field directories.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "tests/SidebarDownload.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "The requested desktop rP2 download is exposed only while the interface display is selected, alongside the existing mobile path.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "docs/development/rp2-interface-overlay.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "Local unit and browser results are separate from remote dev deployment and main promotion status.",
+      "evidence": [
+        "tests/SidebarDownload.test.tsx",
+        "docs/development/rp2-interface-overlay.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "The existing download source and dialog handle the desktop entry without a new API or server contract.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "docs/architecture/sidebar-download-plan.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "The previously authorized PC and mobile scope is preserved; the new button fills the desktop original ZIP gap.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "tests/SidebarDownload.test.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "The user flow documents the desktop button, mobile menu, inclusive timestep range and field directory layout.",
+      "evidence": [
+        "docs/architecture/sidebar-download-plan.md",
+        "docs/development/rp2-interface-overlay.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "The change adds only the missing desktop entry, focused regression coverage, documentation and a patch version.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "tests/SidebarDownload.test.tsx",
+        "ver.txt"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "The UI selects an existing download source; the source owns archive composition and the cache retains authenticated retrieval.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "tests/SidebarDownload.test.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/simulation/viewer/VtkResultViewer.tsx": "5509246d68c68fcf0ccc73410b5b1e1dfb021323e7fc16554933d0136acd82c8",
+    "docs/architecture/sidebar-download-plan.md": "9db8eeb7a062658c9152921a4ac7592951cf94423b934bfb62884ad912f55ddf",
+    "docs/development/rp2-interface-overlay.md": "a891b9b2915b165702b154172d6d9fb49d592cfac8153bbbc7c5abee131dd7f6",
+    "tests/SidebarDownload.test.tsx": "f978ddf03e2698a7821b098d0a30119d7bebc1bae65757f64eb235c0f537c9a2",
+    "ver.txt": "44e161e4495cac2cf7858043e9e6418e9579f0ddcfae826f9a372622968ce066"
+  },
+  "reviewed_at": "2026-11-30T04:34:28+00:00"
+}
