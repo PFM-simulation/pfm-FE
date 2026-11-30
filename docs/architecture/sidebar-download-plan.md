@@ -75,6 +75,8 @@ CSV 목록은 solver step `NNNN`, VTK 파일·분석 목록은 실제 output lab
 
 PC에서 `iP1` 또는 `iPH1`의 rP2 계면 표시를 켜면 **RP2 계면 원본 VTK 다운로드** 버튼이 나타나며, 해당 ZIP을 미리 선택해 다운로드 창을 연다. 모바일은 기존 **데이터 다운로드**에서 같은 원본 ZIP을 선택한다. 양쪽 모두 실제 VTK output label의 시작·종료 범위를 선택하며, 같은 값을 지정하면 한 timestep만 저장한다. PC의 기존 Line/Profile CSV와 Integrated CSV 진입점은 유지한다.
 
+PC에서 필드를 `rP2`로 직접 선택하면 **rP2 값 CSV 다운로드**가 `scalar:csv`를 미리 선택한다. CSV에는 뷰어 샘플의 수치값·좌표와 `sampled`·`pointCount`·`sourcePointCount`가 들어간다. Job 단위 Integrated CSV는 이 필드 값 다운로드와 다르다. 모바일은 기존 데이터 다운로드 메뉴의 Scalar CSV를 사용한다.
+
 선택 field PNG는 실제 viewer나 overlay를 이동하지 않는다. 분석 overlay의 값/형상은 각 분석 파일에 포함된다. 툴바의 즉시 화면 캡처와 그래프의 즉시 PNG 캡처는 현재 보이는 내용을 저장하는 기존 단축 기능으로 유지한다.
 
 ## 파일 의미와 정확도

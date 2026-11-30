@@ -11,6 +11,7 @@ import { createDefaultAnalysisConfig } from '@/components/simulation/viewer/anal
 import type { VtkDownloadSettings } from '@/components/simulation/viewer/downloads/vtkDownloadTypes';
 import { analysisModel } from './fixtures/analysisModel';
 import { appendOriginalVtk, createOriginalVtkSource } from '@/components/simulation/viewer/downloads/vtkOriginalSource';
+import { createVtkDataSources } from '@/components/simulation/viewer/downloads/vtkDataSources';
 import { parseCustomFieldExpression } from '@/components/simulation/viewer/vtkCustomField';
 import type { VtkRequestCache } from '@/components/simulation/viewer/VtkRequestCache';
 import { ZipStore } from '@/components/simulation/viewer/downloads/zipStore';
@@ -172,6 +173,33 @@ describe('download workflow', () => {
 const settings = (): VtkDownloadSettings => ({ jobId: 'job', resultId: 'result', field: 'TEMP', primaryField: 'TEMP', availableFields: ['TEMP'], customField: null, supplementalFields: [], maxPoints: 200000, instances: [], probeCoordinate: null,
   profile: { start: [0, 0, 0], end: [2, 0, 2], resolution: 4, pattern: 'sample-uniformly' }, roi: { iMin: 0, iMax: 2, jMin: 0, jMax: 0, kMin: 0, kMax: 1 }, histogram: { bins: 4, range: [0, 4] }, massThreshold: 1, display: {} });
 describe('range computation and file completeness', () => {
+  it('preselects the selected rP2 numerical CSV on desktop', async () => {
+    const cache = { getTimesteps: vi.fn(async () => ({ timesteps: [6, 7] })) } as unknown as VtkRequestCache;
+    const config = settings();
+    config.field = 'rP2'; config.primaryField = 'rP2'; config.availableFields = ['rP2'];
+    const scalarSource = createVtkDataSources(cache, config).find(source => source.id === 'scalar:csv');
+    expect(scalarSource).toBeDefined();
+    const hook = renderHook(() => useSidebarDownload('job', () => [scalarSource!]));
+    act(() => hook.result.current.show('scalar:csv'));
+    await waitFor(() => expect(hook.result.current.status).toBe('ready'));
+    expect(hook.result.current.selectedIds).toEqual(['scalar:csv']);
+    expect(hook.result.current.rangeGroups[0].catalog.timesteps).toEqual([6, 7]);
+  });
+
+  it('exports rP2 scalar values with sample metadata', () => {
+    const config = settings();
+    config.field = 'rP2'; config.primaryField = 'rP2'; config.availableFields = ['rP2'];
+    const model = analysisModel();
+    const values = Float32Array.from([0, 0.1, 0.2, 0.3, 0.4, 0.5]);
+    model.scalarName = 'rP2'; model.scalars = values;
+    model.scalarArrays = [{ name: 'rP2', values, range: [0, 0.5] }];
+    model.sampled = true; model.sourcePointCount = 100;
+    const frame = computeVtkExportFrame(model, { kind: 'scalar', settings: config }, 6, null).frame;
+    const csv = serializeVtkExportFrame(frame, 'csv');
+    expect(csv).toContain('"6","","","true","6","100"');
+    expect(csv).toContain('"rP2","values.5","0.5"');
+  });
+
   it('keeps numerical rP2 values in the interface profile CSV', () => {
     const parsed = parseCustomFieldExpression('interface(iPH1,rP2,0.1)', ['iPH1', 'rP2']);
     expect(parsed.ok).toBe(true);
