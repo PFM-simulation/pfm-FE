@@ -10,7 +10,9 @@ import { serializeVtkExportFrame } from '@/components/simulation/viewer/download
 import { createDefaultAnalysisConfig } from '@/components/simulation/viewer/analysis/analysisRegistry';
 import type { VtkDownloadSettings } from '@/components/simulation/viewer/downloads/vtkDownloadTypes';
 import { analysisModel } from './fixtures/analysisModel';
-import { appendOriginalVtk } from '@/components/simulation/viewer/downloads/vtkOriginalSource';
+import { appendOriginalVtk, createOriginalVtkSource } from '@/components/simulation/viewer/downloads/vtkOriginalSource';
+import { parseCustomFieldExpression } from '@/components/simulation/viewer/vtkCustomField';
+import type { VtkRequestCache } from '@/components/simulation/viewer/VtkRequestCache';
 import { ZipStore } from '@/components/simulation/viewer/downloads/zipStore';
 import { IntegratedDataDownloadButton } from '@/components/simulation/viewer/downloads/IntegratedDataDownloadButton';
 import { AnalysisChartFrame } from '@/components/simulation/viewer/AnalysisChartFrame';
@@ -170,6 +172,51 @@ describe('download workflow', () => {
 const settings = (): VtkDownloadSettings => ({ jobId: 'job', resultId: 'result', field: 'TEMP', primaryField: 'TEMP', availableFields: ['TEMP'], customField: null, supplementalFields: [], maxPoints: 200000, instances: [], probeCoordinate: null,
   profile: { start: [0, 0, 0], end: [2, 0, 2], resolution: 4, pattern: 'sample-uniformly' }, roi: { iMin: 0, iMax: 2, jMin: 0, jMax: 0, kMin: 0, kMax: 1 }, histogram: { bins: 4, range: [0, 4] }, massThreshold: 1, display: {} });
 describe('range computation and file completeness', () => {
+  it('keeps numerical rP2 values in the interface profile CSV', () => {
+    const parsed = parseCustomFieldExpression('interface(iPH1,rP2,0.1)', ['iPH1', 'rP2']);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const config = settings();
+    config.field = 'iPH1'; config.primaryField = 'iPH1';
+    config.customField = parsed.spec; config.supplementalFields = ['rP2'];
+    const model = analysisModel();
+    const ids = Float32Array.from([1, 2, 3, 1, 2, 3]);
+    const values = Float32Array.from([0, 0.1, 0.2, 0.3, 0.4, 0.5]);
+    model.scalarName = 'iPH1'; model.scalars = ids;
+    model.scalarArrays = [{ name: 'iPH1', values: ids, range: [1, 3] }, { name: 'rP2', values, range: [0, 0.5] }];
+    const frame = computeVtkExportFrame(model, { kind: 'profile', settings: config }, 6, null).frame;
+    const samples = frame.results.rP2 as Array<{ value: number | null }>;
+    expect(samples.some(sample => sample.value !== null && sample.value > 0 && sample.value < 0.5)).toBe(true);
+    expect(serializeVtkExportFrame(frame, 'csv')).toContain('"rP2"');
+  });
+
+  it('includes both original source fields when downloading an rP2 interface ZIP', async () => {
+    vi.stubGlobal('Blob', NodeBlob);
+    const getContent = vi.fn(async (_resultId: string, field: string, timestep: number) => {
+      const content = `<VTKFile field="${field}">${field === 'rP2' ? '0.25' : '2'}</VTKFile>`;
+      return { field, timestep, content, filename: 'data.vtr', content_encoding: 'utf-8', size_bytes: new TextEncoder().encode(content).length,
+        piece_files: [], total_piece_files: 0 };
+    });
+    const cache = { getContent, getTimesteps: vi.fn(async () => ({ timesteps: [6] })) } as unknown as VtkRequestCache;
+    const source = createOriginalVtkSource(cache, 'result', 'iPH1', ['rP2']);
+    const file = await source.download({ timesteps: [6], label: 'VTK output label' }, { from: 6, to: 6 }, new AbortController().signal, vi.fn());
+    const bytes = new Uint8Array(await file.blob.arrayBuffer());
+    const view = new DataView(bytes.buffer);
+    const entries = new Map<string, string>();
+    let offset = 0;
+    while (view.getUint32(offset, true) === 0x04034b50) {
+      const size = view.getUint32(offset + 18, true);
+      const nameLength = view.getUint16(offset + 26, true);
+      const name = new TextDecoder().decode(bytes.slice(offset + 30, offset + 30 + nameLength));
+      const contentStart = offset + 30 + nameLength;
+      entries.set(name, new TextDecoder().decode(bytes.slice(contentStart, contentStart + size)));
+      offset = contentStart + size;
+    }
+    expect(getContent.mock.calls.map(call => call[1])).toEqual(['iPH1', 'rP2']);
+    expect(entries.get('timestep_6/rP2/data.vtr')).toContain('0.25');
+    expect(entries.get('timestep_6/iPH1/data.vtr')).toContain('field="iPH1"');
+  });
+
   it('uses physical Probe coordinates for every timestep, retaining sampled metadata', () => {
     const config = settings(); config.instances = [{ id: 'probe', type: 'probe', field: 'TEMP', enabled: true, visible: true, collapsed: false, source: { kind: 'original' }, config: { ...createDefaultAnalysisConfig(null, 'TEMP'), coordinate: [1, 0, 2] } }];
     const request = { kind: 'analysis' as const, settings: config, instanceId: 'probe' };

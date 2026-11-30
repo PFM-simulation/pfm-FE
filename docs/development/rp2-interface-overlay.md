@@ -6,7 +6,7 @@ The result viewer can overlay black interfaces on the categorical iP1 or iPH1 fi
 
 The solver output routine M800_outputs.for labels rP2 as `Interface` and writes the second-ranked phase-field value. It is not a chemical phase-2 fraction or an intermetallic phase mask. iP1 identifies the dominant grain/phase field, while iPH1 identifies the dominant chemical phase. This view labels IDs, not assumed phase names. It uses stable categorical colors across frames and a separate interface legend.
 
-The compositor leaves source scalar arrays, values, ranges and coordinates unchanged. RGBA is presentation data only. It rejects mismatched coordinates, sample indices, point/cell association, physical time and invalid values. Missing rP2 data cannot be replaced with a prior frame. Original downloads and numerical analysis retain source values.
+The compositor leaves source scalar arrays, values, ranges and coordinates unchanged. RGBA is presentation data only. It rejects mismatched coordinates, sample indices, point/cell association, physical time and invalid values. Missing rP2 data cannot be replaced with a prior frame. Original downloads and numerical analysis retain source values. With the interface display selected, the desktop/mobile Profile CSV includes the numerical `rP2` series. The mobile original VTK ZIP includes both the ID field and `rP2` in separate field directories for each timestep, preserving their original bytes; a missing source fails the download rather than producing an incomplete archive.
 
 ## Integration
 
