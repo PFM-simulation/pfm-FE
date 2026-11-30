@@ -2,6 +2,8 @@ import { apiRequest } from '../apiClient';
 import type { ApiErrorCode } from './errors';
 import { encodePathSegment, withQuery } from './http';
 
+export type FeedbackBoardKind = 'feedback' | 'experiment';
+
 export type FeedbackRole = 'admin' | 'kmu_cmsl';
 export type FeedbackColumnDataType = 'text' | 'number' | 'boolean' | 'datetime' | 'json' | 'file';
 export type FeedbackAllowedRole = 'USER' | 'ADMIN' | 'KMU_CMSL';
@@ -19,6 +21,7 @@ export interface FeedbackFormColumn {
 }
 
 export interface FeedbackForm {
+  boardKind?: FeedbackBoardKind;
   allowedRoles: FeedbackAllowedRole[];
   formId: string;
   folderId: string;
@@ -51,11 +54,13 @@ export interface PaginatedFeedbackResponse<TItem> {
 }
 
 export interface ListFeedbackFormsParams {
+  boardKind?: FeedbackBoardKind;
   page?: number;
   size?: number;
 }
 
 export interface CreateFeedbackFormBody {
+  boardKind?: FeedbackBoardKind;
   allowedRoles?: FeedbackAllowedRole[];
   name: string;
   description?: string | null;
@@ -357,6 +362,7 @@ export function listFeedbackForms(
 ): Promise<PaginatedFeedbackResponse<FeedbackForm>> {
   return apiRequest<PaginatedFeedbackResponse<FeedbackForm>>(
     withQuery('/api/v1/feedback-forms', {
+      boardKind: params.boardKind,
       page: params.page,
       size: params.size,
     }),
@@ -368,12 +374,13 @@ export function listFeedbackForms(
  * 목록이 20건(기본 size)을 초과하면 단일 페이지 조회로는 이후 시트가 조용히
  * 누락되므로, 시트 선택 UI 는 이 함수를 사용한다.
  */
-export async function listAllFeedbackForms(): Promise<FeedbackForm[]> {
-  return collectAllFeedbackPages(
+export async function listAllFeedbackForms(boardKind: FeedbackBoardKind = 'feedback'): Promise<FeedbackForm[]> {
+  const forms = await collectAllFeedbackPages<FeedbackForm>(
     'forms',
-    (page, size) => listFeedbackForms({ page, size }),
+    (page, size) => listFeedbackForms({ page, size, ...(boardKind === 'experiment' ? { boardKind } : {}) }),
     item => isRecord(item) ? item.formId : null,
   );
+  return forms.filter(form => (form.boardKind ?? 'feedback') === boardKind);
 }
 
 /**

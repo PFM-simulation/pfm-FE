@@ -1,90 +1,63 @@
-/* Production UI and API adapters against a local HTTP fixture; no NAS or live account. */
-const { build } = require('esbuild');
-const { chromium } = require('playwright');
-const { createServer } = require('node:http');
-const { readFileSync, mkdirSync, unlinkSync } = require('node:fs');
-const { execFileSync } = require('node:child_process');
-const assert = require('node:assert/strict');
-
-(async () => {
-  const directory = 'docs/development/reviews/experiment-board-modal-20261130';
-  mkdirSync(directory, { recursive: true });
-  const cssFile = `${directory}/fixture.css`;
-  execFileSync(process.execPath, ['node_modules/tailwindcss/lib/cli.js', '-i', 'app/globals.css', '-o', cssFile, '--minify'], { stdio: 'pipe' });
-  const css = readFileSync(cssFile, 'utf8').replace(/@import[^;]+;/g, '').replace(/@font-face\{[^}]*\}/g, '');
-  unlinkSync(cssFile);
-  let saved = { saveId: '55555555-5555-4555-8555-555555555555', title: 'Al-Si 성장 실험 — 전체 결과 보관', authorName: '검증용 연구자',
-    status: 'completed', resultId: '11111111-1111-4111-8111-111111111111', jobId: '44444444-4444-4444-8444-444444444444',
-    simulationId: '33333333-3333-4333-8333-333333333333', createdAt: '2026-11-30T00:00:00Z', updatedAt: '2026-11-30T00:00:00Z',
-    completedFrames: 180, totalFrames: 180, savedBytes: 419430400, canRetry: false, errorMessage: null,
-    source: { execution: { inputSnapshot: { source: 'final_parameter_snapshot', metadata: { alloyType: 'Al-Si', inputTemplate: 'phase-field' },
-      parameters: { DT: '1e-7', NX: '512', NY: '256', TEMPERATURE: '923.15' }, ambiguousInputNames: [] } } },
-    viewer: { selection: { frame: { fieldName: 'SI', outputTimestep: 17 } }, presentation: { renderMode: 'surface' } },
-    files: [{ name: 'experiment.zip', size: 419430400, sha256: 'a'.repeat(64) }] };
-  let png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/yWQAAAAASUVORK5CYII=', 'base64');
-  let javascript = '';
-  const server = createServer(async (request, response) => {
-    const url = new URL(request.url, 'http://fixture');
-    if (url.pathname === '/app.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(javascript); return; }
-    if (url.pathname.startsWith('/api/v1/experiment-saves')) {
-      response.setHeader('Content-Type', 'application/json');
-      if (url.pathname.endsWith('/screenshot')) { response.setHeader('Content-Type', 'image/png'); response.end(png); return; }
-      if (request.method === 'POST' && url.pathname === '/api/v1/experiment-saves') {
-        const chunks = []; for await (const chunk of request) chunks.push(chunk);
-        const body = JSON.parse(Buffer.concat(chunks));
-        assert.ok(body.screenshotPng && body.selection.frame.expectedContentVersion && body.presentation);
-        saved = { ...saved, saveId: body.saveId, title: body.title, viewer: { selection: body.selection, presentation: body.presentation } };
-        png = Buffer.from(body.screenshotPng, 'base64');
-        response.statusCode = 202;
-      }
-      response.end(JSON.stringify(url.pathname === '/api/v1/experiment-saves' && request.method === 'GET'
-        ? { items: [saved], page: 1, size: 20, total: 1 } : saved)); return;
-    }
-    response.end(`<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style><div id="root"></div><script src="/app.js"></script></html>`);
-  });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const origin = `http://127.0.0.1:${server.address().port}`;
-  const output = await build({ bundle: true, write: false, platform: 'browser', jsx: 'automatic', format: 'iife',
-    entryPoints: ['tests/fixtures/ExperimentBoardSurface.tsx'], define: { 'process.env': JSON.stringify({ NODE_ENV: 'production', NEXT_PUBLIC_PFM_API_URL: origin }) } });
-  javascript = output.outputFiles[0].text;
-  const browser = await chromium.launch({ headless: true });
-  try {
-    for (const [name, width, height] of [['desktop', 1366, 900], ['mobile', 390, 844], ['small-mobile', 320, 700], ['landscape', 844, 390]]) {
-      const page = await browser.newPage({ viewport: { width, height } });
-      const errors = []; page.on('pageerror', error => { errors.push(error.message); console.error(error.message); });
-      await page.goto(origin);
-      await page.getByRole('button', { name: /전체 결과 보관|브라우저 저장 검증/ }).waitFor();
-      await page.getByRole('textbox', { name: '작성 중인 시뮬레이션 메모' }).fill('진행 중 작업 유지');
+/* Actual experiment modal against the shared feedback HTTP fixture; no remote writes. */
+const fs = require('node:fs');
+const Module = require('node:module');
+const path = require('node:path');
+const root = process.cwd();
+let runner = fs.readFileSync(path.join(root, 'tests/browser/feedback-board.cjs'), 'utf8');
+runner = runner.replace('tests/fixtures/FeedbackBoardSurface.tsx', 'tests/fixtures/ExperimentBoardSurface.tsx');
+runner = runner.replace('pfm-feedback-board-', 'pfm-experiment-posts-');
+runner = runner.replace('[320, 390, 768, 1440, 1920]', '[320, 390, 844, 1440]');
+runner = runner.replace("height: width < 768 ? 844 : 1080", "height: width === 844 ? 390 : width < 768 ? 844 : 1080");
+runner = runner.replace("name: '실험 결과와 서비스 버그 리포트'", "name: '실험 게시판', boardKind: 'experiment'");
+runner = runner.replace("allowedRoles: ['ADMIN','KMU_CMSL']", "allowedRoles: ['USER','ADMIN','KMU_CMSL']");
+runner = runner.replace("field('description','설명','text',2), ", "");
+runner = runner.replace("field('photo','실험 사진','file',3)", "field('photo','첨부파일','file',2)");
+runner = runner.replace("requests.push({ method, path });", "requests.push({ method, path, query: url.search });");
+const start = runner.indexOf('      await page.goto(base);');
+const end = runner.indexOf('      await context.close();', start);
+if (start < 0 || end < 0) throw new Error('Browser fixture markers missing');
+runner = runner.slice(0, start) + `
+      await page.goto(base);
+      assert.equal(requests.length, 0, 'closed modal does not request data');
       const originalUrl = page.url();
-      await page.getByRole('button', { name: '실험 저장', exact: true }).click();
-      await page.getByAltText('저장할 실험 화면').waitFor();
-      const dialog = page.getByRole('dialog');
-      const bounds = await dialog.boundingBox();
-      assert.ok(bounds.x >= -1 && bounds.x + bounds.width <= width + 1 && bounds.height <= height);
-      await page.getByRole('textbox', { name: '실험 제목' }).fill('브라우저 저장 검증');
-      await page.getByRole('button', { name: '공동 게시판에 저장', exact: true }).click();
-      await page.getByRole('button', { name: '게시판에서 저장 상태 확인' }).click();
-      await dialog.getByText('1e-7', { exact: true }).waitFor();
-      await dialog.getByAltText('브라우저 저장 검증의 저장된 시각화 화면').waitFor();
-      assert.equal(await dialog.count(), 1);
+      await page.getByLabel('작성 중인 시뮬레이션 메모').fill('작성 중 작업 유지');
+      await page.getByRole('button', { name: '실험 게시판 열기' }).click();
+      const board = page.getByRole('dialog', { name: '실험 게시판', exact: true });
+      await board.getByRole('button', { name: '다른 연구자의 실험 결과' }).waitFor();
+      const bounds = await board.boundingBox();
+      const height = width === 844 ? 390 : width < 768 ? 844 : 1080;
+      assert.ok(bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= width + 1 && bounds.y + bounds.height <= height + 1);
+      assert.ok(await board.evaluate(element => element.scrollWidth <= element.clientWidth + 1));
+      await board.getByRole('button', { name: '새 이슈' }).click();
+      const editor = page.getByRole('dialog', { name: '새 이슈', exact: true });
+      await editor.getByLabel('제목', { exact: false }).fill('직접 작성한 실험 기록');
+      await editor.getByLabel('내용', { exact: false }).fill('DT=1e-7, 관찰한 내용을 직접 기록합니다.');
+      await editor.getByLabel('첨부파일 파일 첨부', { exact: true }).setInputFiles({ name: '연구결과.png', mimeType: 'image/png', buffer: png });
+      await editor.getByText('1/10 · 파일당 50MiB', { exact: true }).waitFor();
+      await editor.getByRole('button', { name: '등록', exact: true }).click();
+      await editor.waitFor({ state: 'hidden' });
+      await board.getByRole('button', { name: '직접 작성한 실험 기록' }).click();
+      await board.getByRole('heading', { name: '직접 작성한 실험 기록', exact: true }).waitFor();
+      await board.getByText('DT=1e-7, 관찰한 내용을 직접 기록합니다.', { exact: true }).waitFor();
+      await board.getByRole('heading', { name: '첨부파일', exact: true }).click();
+      await board.getByRole('button', { name: '댓글 작성' }).click();
+      const commentEditor = page.getByRole('dialog', { name: '게시글 댓글 작성', exact: true });
+      await commentEditor.getByLabel('댓글', { exact: true }).fill('직접 작성한 댓글');
+      await commentEditor.getByRole('button', { name: '등록', exact: true }).click();
+      await commentEditor.waitFor({ state: 'hidden' });
+      await board.getByText('직접 작성한 댓글', { exact: true }).waitFor();
       assert.equal(page.url(), originalUrl);
-      const boardBounds = await dialog.boundingBox();
-      assert.ok(boardBounds.x >= 0 && boardBounds.y >= 0 && boardBounds.x + boardBounds.width <= width && boardBounds.y + boardBounds.height <= height);
-      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-      await page.screenshot({ path: `${directory}/${name}-detail.png`, fullPage: true, animations: 'disabled' });
-      await dialog.getByRole('button', { name: '목록으로' }).click();
-      await dialog.getByRole('button', { name: /브라우저 저장 검증/ }).waitFor();
+      assert.ok(requests.filter(request => request.path === '' && request.method === 'GET').every(request => request.query.includes('boardKind=experiment')));
+      assert.ok(requests.every(request => !request.path.includes('experiment-saves') && !request.path.includes('results')));
+      await page.screenshot({ path: join(artifacts, width + '-manual-post.png'), fullPage: true });
       await page.keyboard.press('Escape');
-      await dialog.waitFor({ state: 'hidden' });
-      await page.waitForFunction(() => document.activeElement?.textContent?.trim() === '실험 저장');
-      assert.equal(await page.getByRole('textbox', { name: '작성 중인 시뮬레이션 메모' }).inputValue(), '진행 중 작업 유지');
+      await board.waitFor({ state: 'hidden' });
+      assert.equal(await page.getByLabel('작성 중인 시뮬레이션 메모').inputValue(), '작성 중 작업 유지');
       assert.equal(page.url(), originalUrl);
-      // 외부에서 연 기존 상세 주소도 동일한 게시판으로 계속 지원한다.
-      await page.goto(`${origin}/experiment-board?save=${saved.saveId}`);
-      await page.getByText('1e-7', { exact: true }).waitFor();
-      assert.deepEqual(errors, []);
-      await page.close();
-      console.log(`${name}: save-to-modal detail, list, URL/input preservation, focus return, viewport and direct link passed`);
-    }
-  } finally { await browser.close(); server.close(); }
-})().catch(error => { console.error(error); process.exit(1); });
+      await page.waitForFunction(() => document.activeElement?.textContent === '실험 게시판 열기');
+      console.log(width + ': ordinary-user manual post, selected attachment, comment, modal, focus and workspace preservation passed');
+` + runner.slice(end);
+const script = new Module(path.join(root, 'tests/browser/experiment-posts.generated.cjs'), module);
+script.filename = path.join(root, 'tests/browser/experiment-posts.generated.cjs');
+script.paths = Module._nodeModulePaths(root);
+script._compile(runner, script.filename);

@@ -1,25 +1,8 @@
 # pfm-FE 아키텍처
 
-## 실험 공동 게시판
+## 수동 실험 게시판
 
-Route → 화면 컴포넌트 → feature hook → `lib/api/experiments` → API의 영속 저장 큐/NAS 경계를 따른다. 뷰어에서 직접 NAS나 Lab 서버에 접속하지 않는다. 입력 파라미터는 서버의 실행 snapshot을 사용하며 브라우저 초안을 업로드해 대체하지 않는다. 기존 개인 작업 저장과 공동 실험 저장은 각각의 의미와 공개 범위를 유지한다.
-
-공개 사이트의 정적 이미지 파생 파일은 개발 단계 생성 도구 → public 파일/manifest → 공통 이미지
-adapter/hook → UI 순서로 흐른다. CMS 데이터의 asset ID와 원본 다운로드는 유지하며, 본문 reader의
-이미지 변환은 editor 저장 경계와 분리한다. [사이트 공통 이미지](public-image-thumbnails.md)를 따른다.
-
-Stage A의 논문 분석 JSON은 세션 소유 API에 불변 자료로 저장한다. FE는 논문 추출을 실행하지 않으며 자료·조건·값을 선택하고 검토 기록을 표시한다. `researchSelection`은 기존 채팅 메시지의 선택 필드이고 Agent의 과학적 검증과 API의 소유권·내용 해시 검증을 대체하지 않는다. [분석 자료 흐름](research-inputs.md)을 참고한다.
-
-PC·모바일 `VTK 업로드` 탭은 레거시 VTK/PVTK와 XML ASCII VTR/PVTR를 Worker에서 검증하고 선택 프레임을 렌더링한다. 파일 선택은 로컬 미리보기이며, XML의 명시적 `저장하고 분석하기`는 `useResultImport` → `lib/api/resultImports.ts` → 인증 API를 통해 원본을 보관하고 기존 결과·분석·비교·복원 경계로 연결한다. 업로드는 실제 솔버 실행과 별도 출처로 표시하며 단위와 상 의미를 추정하지 않는다. 상세 형식·한도는 [결과 열기와 저장](local-vtk-import.md)을 따른다.
-
-PFM Tools의 Lab 메뉴는 `Navigation`·`MobileNavigation`에서 인증 여부와 관계없이 표시된다. `/lab-meeting`은 `ProtectedPfmRoute`를 통과한 뒤 `LabMeetingPage`를 렌더한다. `useLabMeetingFileDrag`는 PC·모바일 포인터 드래그와 드롭 대상 판정만 소유하고 `useLabMeetingWorkspace`가 폴더 생성, 파일 조회·업로드·이동·삭제·다운로드를 소유한다. 별도 창/탭의 `/lab-meeting/preview/{fileId}`도 같은 인증 경계를 통과한다. `useLabMeetingPreview`가 각 창의 인증된 PDF Blob 수명을 소유하며 원래 목록과 독립적이다. `lib/api/labMeetings.ts`가 확인된 PFM API 계약을 `lib/apiClient.ts`로 호출한다. 빈 폴더와 모든 형식의 원본·선택적 PDF 미리보기 및 파일 소속 변경은 PFM API 서버가 저장하며 FE에는 파일 DB 또는 영속 폴더 상태가 없다. PC와 모바일은 같은 API와 권한을 사용한다. [별도 창 계약](lab-meeting-preview-window.md)을 따른다.
-
-피드백 게시판은 `useFeedbackBoard`가 PFM API의 전체 form과 각 form의 글 조회를 조정해 한 목록으로 만든다.
-`FeedbackBoardPage`는 PC·모바일에 공통 이슈 목록과 Open/Closed 전환을 표현한다. 폴더 관계는
-서버 DTO에 남지만 FE 화면에서 다루지 않는다. 이슈의 `open`·`closed`·`emergency_error` 상태는 API 서버가 저장하고,
-FE는 서버 상태에 따라 목록을 나누며 긴급 상태를 Open 최상단에 둔다. FE에는 폴더나 이슈 상태 persistence entity가 없다.
-
-결과 화면의 채팅 원본 연결과 시간 단위 처리는 [결과 필드 채팅 연결](result-field-chat.md)을 따른다.
+인증 route/Simulation2Page → ExperimentBoardDialog → 공유 FeedbackBoardPage → useFeedbackBoard → feedbackForms/feedbackDiscussion API 어댑터 → API MySQL 게시판 구조다. boardKind=experiment를 모든 목록 요청과 query key에 포함하며 피드백 기본 목록과 분리한다. Lab/NAS/스텝 자동 복사를 요청하지 않는다. [계약](../api/experiment-posts.md).
 
 ## 문서 목적과 기준
 

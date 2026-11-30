@@ -1,8 +1,12 @@
 # pfm-FE API 명세
 
-## 실험 NAS 저장
+## 수동 실험 게시판 (1.0.0)
 
-`POST/GET /api/v1/experiment-saves`, `GET /api/v1/experiment-saves/{save_id}`, `POST .../retry`, `GET .../screenshot`, `POST .../download-ticket`, `POST .../download`의 전체 계약은 [실험 저장 API](experiment-saves.md)를 따른다. `lib/api/experiments.ts`는 기존 apiClient 인증·timeout 경계를 사용한다. 생성·재시도 timeout은 60초, PNG는 30초다. 전체 결과 전송은 서버 큐에서 진행하며 FE HTTP 응답을 기다리는 동안 모두 전송하지 않는다. 단기 다운로드 token은 인증 후 발급받아 메모리와 POST form 본문에만 유지한다.
+선택 boardKind=experiment, 인증 사용자 공동 글 작성 및 구 저장 410 계약은 [수동 실험 게시판](experiment-posts.md)을 따른다. FE는 feedbackForms·feedbackDiscussion 어댑터를 재사용하며 experiment-saves를 호출하지 않는다.
+
+## 기존 실험 보관 자료
+
+구 저장 조회/PNG/ZIP API 계약은 [기존 실험 보관 API](experiment-saves.md)에 보존한다. FE 1.0.0은 해당 어댑터·진행률 polling·화면 캡처·다운로드 UI를 제거한다. 새 실험 게시글은 피드백 API를 통해 수동 작성한다. 자동 저장 접수/재시도는 API 7.0.0에서 410으로 종료한다.
 
 ## Lab Meeting client adapter (2026-10-12)
 
