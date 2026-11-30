@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "task_id": "ide-lab-execution-20261201",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "d42de570968962d932e6790bd6f814d7b7db14f4",
+  "allowed_paths": [
+    "components/pages/pfm-ide/*",
+    "components/providers/LanguageProvider.tsx",
+    "lib/api/pythonIde.ts",
+    "tests/*",
+    "docs/*",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "PBS의 모든 실제 상태와 nullable 관측 값을 유지한다. unknown과 stopping을 종료로 표현하지 않고 fixture 검증과 실제 dev 배포를 문서에서 구분한다.",
+      "evidence": [
+        "lib/api/pythonIde.ts",
+        "components/pages/pfm-ide/usePythonIdeExecution.ts",
+        "docs/api/python-ide-workspaces.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자가 확인한 PC·모바일 범위에 같은 컴포넌트와 client를 적용한다. 실행은 명시적 버튼에서만 제출하고 수정 소스는 저장 성공 후 제출한다. 2026-12-01 사용자의 명시적 승인으로 이번 변경의 커밋·푸시·dev 반영 및 Lab 재시작만 허용하며 API·FE main 승격은 포함하지 않는다.",
+      "evidence": [
+        "components/pages/pfm-ide/PythonIdeWorkspaceView.tsx",
+        "tests/PythonIdeExecution.test.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "오류를 콘솔과 함께 표시하며 최근 실행 새로고침과 중지를 제공한다. POST 실패 때 자동 재제출하지 않고 GET으로 복구한다.",
+      "evidence": [
+        "components/pages/pfm-ide/usePythonIdeExecution.ts",
+        "tests/PythonIdeExecution.test.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "기존 프로젝트·소스 저장과 API 인증 client를 그대로 활용한다. 저장된 최신 revision을 조회하고 Lab 연결 설정을 브라우저 사용자에게 요구하지 않는다.",
+      "evidence": [
+        "lib/api/pythonIde.ts",
+        "components/pages/pfm-ide/usePythonIdeExecution.ts"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "PC와 모바일 모두 적용한다는 사용자 답변을 이어받아 반응형 화면을 실제 두 크기에서 검증했다. 기존 dirty 작업 트리를 변경하지 않았다.",
+      "evidence": [
+        "docs/api/python-ide-workspaces.md",
+        "tests/browser/python-ide-execution.cjs"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "한영 안내를 문장으로 작성하고 화면에는 상태·출력·필요한 제한만 표시한다. 문서의 문단과 링크로 실제 검증 근거를 연결한다.",
+      "evidence": [
+        "components/providers/LanguageProvider.tsx",
+        "docs/api/python-ide-workspaces.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "화면에 개발 실행의 60초·읽기 전용·네트워크 제한을 표시하여 실행 가능 범위를 알린다. 사용자에게 SSH나 내부 운영 절차를 노출하지 않는다.",
+      "evidence": [
+        "components/pages/pfm-ide/PythonIdeWorkspaceView.tsx",
+        "components/providers/LanguageProvider.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "전용 hook이 제출·poll·취소·늦은 응답 차단을 담당하고 view는 UI만 담당한다. API adapter에 공통 실행 계약을 유지한다.",
+      "evidence": [
+        "components/pages/pfm-ide/usePythonIdeExecution.ts",
+        "components/pages/pfm-ide/PythonIdeWorkspaceView.tsx",
+        "lib/api/pythonIde.ts"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/pfm-ide/PythonIdeWorkspaceView.tsx": "e55d05c007f0fc8beaacd9d9ebc94698894a82ec932b118bfcba9f04d2498ea8",
+    "components/pages/pfm-ide/usePythonIdeExecution.ts": "19f882e3486d71333721a4723c8f8778bb7bebfdf6d3b9ec9c760dd6692e6897",
+    "components/providers/LanguageProvider.tsx": "8ae681829a943d91ac3163f6b1219a97d7bf72c7a252eab24a1ae3f14c52a6e1",
+    "docs/api/python-ide-workspaces.md": "c9d3329a0e92ec2ea30f05eee653df6bddffd5c3ef819c2301d0f78d79b9d139",
+    "docs/development/reviews/ide-lab-execution-20261201/desktop.png": "0510a79b978585d92a28003c11566ec43793bd28a340d6aeec2918d9e35f61ff",
+    "docs/development/reviews/ide-lab-execution-20261201/mobile.png": "41775ed7e73327ba449505e9ef36d2fafcc488d391ef2a1a78c4301d95ff8ba4",
+    "lib/api/pythonIde.ts": "766cf4f87010b59ac81b68c1df852a2e466022798dcc672ea81473f498d86b71",
+    "tests/PythonIdeExecution.test.tsx": "90646436c330698a7b1259930390bfe3d29ec58cad0632f2dbc34aca0d16a5e3",
+    "tests/browser/python-ide-execution.cjs": "e5af8edb11190ffddbc32e582fbf8fec93e22a19051a2cde47028d7294f865e7",
+    "tests/fixtures/PythonIdeBrowserSurface.css": "cc1a7ad0d019ddb1d32d0ecb588ba0ac26ce41d8625dd6c366348b25f83a28ec",
+    "tests/fixtures/PythonIdeBrowserSurface.tsx": "1481eb97737cdd2a173d0270a34670e5bfcbf821e602b10c05f2187cdc6040bd",
+    "ver.txt": "78b591400c56b7b67b8cb3b2b8a8e65e9093897f02ce0878e6b5405c68620fa7"
+  },
+  "reviewed_at": "2026-11-30T16:59:37+00:00"
+}
