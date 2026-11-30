@@ -6,6 +6,7 @@ import { useEvidenceFrameSelection } from '@/components/simulation/evidence/useE
 
 import { useViewerWorkspaceContext } from '../workbench/state/ViewerWorkspaceContext';
 import { ViewerWorkspaceRestoreAction } from '../workbench/state/ViewerWorkspaceRestoreAction';
+import { ExperimentSaveAction } from './ExperimentSaveAction';
 import { matchesSavedViewerFrame, restoreAnalysisTools } from '../workbench/state/viewerWorkspaceRestoration';
 import { applyViewerCamera, captureViewerCamera, restoredViewerPlane, resolveViewerPlane } from '../workbench/state/viewerCameraState';
 
@@ -4963,8 +4964,7 @@ export function VtkResultViewer({
     }
   }, []);
 
-  const handleDownloadPng = useCallback(async () => {
-    setCaptureError(null);
+  const captureVisiblePng = useCallback(async () => {
     if (!completedWorkspaceFrameRef.current) return;
     const captureEpoch = getAuthSessionEpoch();
     const frameIdentity = JSON.stringify(completedWorkspaceFrameRef.current);
@@ -4989,9 +4989,28 @@ export function VtkResultViewer({
       const context = output.getContext('2d'); if (!context) return;
       context.drawImage(image, 0, 0);
       if (captureScale && rect.height > 0) paintResultScaleBar(context, captureScale, output.height / rect.height, scalePlacement);
-      const link = document.createElement('a'); link.href = output.toDataURL('image/png'); link.download = `${baseExportName}.png`; link.click();
-    } catch { setCaptureError(language === 'en' ? 'Pause playback and capture the visible frame again.' : '재생을 멈춘 뒤 현재 화면을 다시 저장해 주세요.'); }
-  }, [baseExportName, coordinateUnit, language]);
+      return output.toDataURL('image/png');
+    } catch { throw new Error(language === 'en' ? 'Pause playback and capture the visible frame again.' : '재생을 멈춘 뒤 현재 화면을 다시 저장해 주세요.'); }
+  }, [coordinateUnit, language]);
+
+  const handleDownloadPng = useCallback(async () => {
+    setCaptureError(null);
+    try {
+      const png = await captureVisiblePng();
+      if (!png) throw new Error('화면이 변경되었습니다. 재생을 멈춘 뒤 다시 저장해 주세요.');
+      const link = document.createElement('a'); link.href = png; link.download = `${baseExportName}.png`; link.click();
+    } catch (error) { setCaptureError(error instanceof Error ? error.message : '화면 저장에 실패했습니다.'); }
+  }, [baseExportName, captureVisiblePng]);
+
+  // 저장 버튼을 누른 시점의 표시 설정과 실제 캡처 이미지가 일치해야 한다.
+  const experimentPresentationRef = useRef<Record<string, unknown>>({});
+  experimentPresentationRef.current = { renderMode: selectedRenderMode, backgroundColor: viewerBackgroundColor,
+    colorMapId: selectedColorMapId, customColorStops, scalarRangeMode, manualScalarRange,
+    scalarBarLayout, scalarBarTextSettings: isMobilePresentation ? mobileScalarBarTextSettings : scalarBarTextSettings,
+    selectedPointId, lineStartPointId, lineEndPointId, profileLineColor, profileLineStyle,
+    lineResolution, lineSamplingPattern, histogramBinCount: histogramBinCountDraft,
+    massThreshold: massThresholdDraft, timeAnalysisRange: appliedTimeAnalysisRange, analysisSeriesColors,
+    analysisTools: analysis.instances, indexRegion: roiRange };
 
   const handleExportScalarCsv = () => sidebarDownload.show('scalar:csv');
   const handleExportProbeCsv = () => sidebarDownload.show('probe_point:csv');
@@ -5147,6 +5166,20 @@ export function VtkResultViewer({
               className="flex w-full min-w-0 flex-nowrap items-center gap-2 overflow-x-auto max-md:gap-1.5"
             >
               {toolbarStartContent}
+              {savedWorkspace?.captureSelection && <ExperimentSaveAction
+                disabled={!jobId || !completedWorkspaceFrame || !savedWorkspace.canCapture}
+                selection={savedWorkspace.captureSelection}
+                capture={async () => {
+                  const frame = completedWorkspaceFrameRef.current;
+                  if (!jobId || !frame) throw new Error('결과를 표시한 뒤 저장해 주세요.');
+                  const presentation = structuredClone(experimentPresentationRef.current);
+                  const tools = structuredClone(analysis.instances);
+                  const camera = captureViewerCamera(sceneRef.current?.genericRenderWindow.getRenderer().getActiveCamera(), lock2dViewRef.current, viewPlaneRef.current);
+                  const region = roiRange ? [roiRange.iMin, roiRange.iMax, roiRange.jMin, roiRange.jMax, roiRange.kMin, roiRange.kMax] as [number, number, number, number, number, number] : null;
+                  const png = await captureVisiblePng();
+                  if (!png || JSON.stringify(presentation) !== JSON.stringify(experimentPresentationRef.current)) throw new Error('화면 설정이 변경되었습니다. 다시 캡처해 주세요.');
+                  return { png, presentation, workspace: { jobId, frame, tools, camera, indexRegion: region } };
+                }} />}
               {savedWorkspace && <Button aria-label="작업 저장" title={savedWorkspace.saving ? "작업 저장 중" : "작업 저장"} variant="outline" size="sm" className="shrink-0 gap-1.5" disabled={!savedWorkspace.ready || savedWorkspace.saving || !jobId || !completedWorkspaceFrame}
                 onClick={() => { if (jobId && completedWorkspaceFrame) void savedWorkspace.save(jobId, completedWorkspaceFrame, analysis.instances,
                   roiRange ? [roiRange.iMin, roiRange.iMax, roiRange.jMin, roiRange.jMax, roiRange.kMin, roiRange.kMax] : null,

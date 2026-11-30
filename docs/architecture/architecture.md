@@ -1,5 +1,9 @@
 # pfm-FE 아키텍처
 
+## 실험 공동 게시판
+
+Route → 화면 컴포넌트 → feature hook → `lib/api/experiments` → API의 영속 저장 큐/NAS 경계를 따른다. 뷰어에서 직접 NAS나 Lab 서버에 접속하지 않는다. 입력 파라미터는 서버의 실행 snapshot을 사용하며 브라우저 초안을 업로드해 대체하지 않는다. 기존 개인 작업 저장과 공동 실험 저장은 각각의 의미와 공개 범위를 유지한다.
+
 공개 사이트의 정적 이미지 파생 파일은 개발 단계 생성 도구 → public 파일/manifest → 공통 이미지
 adapter/hook → UI 순서로 흐른다. CMS 데이터의 asset ID와 원본 다운로드는 유지하며, 본문 reader의
 이미지 변환은 editor 저장 경계와 분리한다. [사이트 공통 이미지](public-image-thumbnails.md)를 따른다.

@@ -1,5 +1,9 @@
 # pfm-FE 상태 모델과 전이
 
+## NAS 실험 저장
+
+서버 저장 상태는 queued(대기), saving(전송·검증), completed(NAS 보관 완료), failed(실패)다. 화면 캡처/접수 중은 별도 로컬 pending이며 서버 완료로 표시하지 않는다. 동일 본문 재전송은 같은 saveId를 사용한다. 인증 epoch가 달라지면 이전 응답·화면·토큰을 즉시 숨기고 요청과 Object URL을 정리한다. 이 데이터는 브라우저 영속 저장소에 복제하지 않는다.
+
 ## 공통 정적 이미지 복귀 (0.6.3)
 
 `usePublicImageThumbnail.failedSource`는 마지막 파생 이미지 로딩 실패 원본 URL 또는 null이다.

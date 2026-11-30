@@ -1,5 +1,15 @@
 # pfm-FE 디렉토리와 Route
 
+## 실험 공동 게시판
+
+- `app/experiment-board/page.tsx`: 로그인 보호와 게시판 조합.
+- `components/pages/experiment-board/ExperimentBoardPage.tsx`: 반응형 목록·상세·파라미터·화면 표시.
+- `components/pages/experiment-board/useExperimentBoard.ts`: 진행률 갱신, 재시도, PNG URL 수명, 다운로드 권한 준비.
+- `components/simulation/viewer/ExperimentSaveAction.tsx`: PC/모바일 공통 저장 대화상자.
+- `components/simulation/workbench/state/useExperimentSave.ts`: 화면 고정, PNG 축소, 멱등 요청과 인증 세션 경계.
+- `lib/api/experiments.ts`: 실험 저장 API DTO·전송 어댑터.
+- `tests/ExperimentBoard.test.tsx`, `tests/browser/experiment-board.cjs`, `tests/fixtures/ExperimentBoardSurface.tsx`: 저장·게시판·인증 변경·모바일 브라우저 검증.
+
 - `components/simulation/viewer/useVtkTimestepKeyboardNavigation.ts`: 활성 결과 뷰어의 좌우 방향키 이동을 담당하며 입력·모달·다른 조작 요소의 키보드 범위를 보존한다.
 
 - `components/pages/lab-meeting/useLabMeetingUploadDrop.ts`: PC 외부 파일 드래그 상태, 단일 파일 드롭 검증, 영역 밖 드롭의 브라우저 이동 방지. 기존 workspace 업로드에 위임한다.

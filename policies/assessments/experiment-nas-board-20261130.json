@@ -1,0 +1,146 @@
+{
+  "schema_version": 1,
+  "task_id": "experiment-nas-board-20261130",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "584cc3a2a334247db4af73239ce26d484d98ce10",
+  "allowed_paths": [
+    "app/*",
+    "components/*",
+    "lib/*",
+    "hooks/*",
+    "docs/*",
+    "tests/*",
+    "ver.txt",
+    "next.config.ts"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "The captured frame/version/time, camera, analysis tools and presentation settings are preserved. Displayed parameters come from executed server snapshots; acceptance is not shown as completed storage.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "components/pages/experiment-board/ExperimentBoardPage.tsx",
+        "tests/ExperimentBoard.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "The explicitly requested shared authenticated board and mobile behavior are implemented. Shared publication is stated before submit; only API-granted owners see retry controls.",
+      "evidence": [
+        "components/simulation/viewer/ExperimentSaveAction.tsx",
+        "app/experiment-board/page.tsx",
+        "tests/ExperimentBoard.test.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "Waiting, saving, completed, failure and missing inputs have distinct messages and next actions. An uncertain submission can resend its exact UUID/body without duplicating the saved experiment.",
+      "evidence": [
+        "components/simulation/workbench/state/useExperimentSave.ts",
+        "components/pages/experiment-board/ExperimentBoardPage.tsx",
+        "tests/ExperimentBoard.test.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "The UI uses the existing API client and account context. Image resizing, cancellation and background progress are handled without asking users for NAS paths or credentials.",
+      "evidence": [
+        "lib/api/experiments.ts",
+        "components/simulation/workbench/state/useExperimentSave.ts",
+        "components/pages/experiment-board/useExperimentBoard.ts"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "The user choices for all authenticated readers, complete execution output, screenshots/settings and mobile support are carried through without repeated questions.",
+      "evidence": [
+        "docs/development/experiment-nas-board-20261130.md",
+        "components/simulation/viewer/ExperimentSaveAction.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "Responsive cards, bounded detail sections, readable parameters and capture previews passed browser checks at desktop, mobile, small-mobile and landscape sizes.",
+      "evidence": [
+        "tests/browser/experiment-board.cjs",
+        "docs/development/reviews/experiment-nas-board-20261130/verification.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "The normal UI presents public status and scientific inputs; verbose viewer settings are expandable. NAS credentials and internal paths are never passed to the browser; ZIP bytes are not buffered into a Blob. Native ZIP downloads use a same-origin external rewrite; private API hostnames do not become browser destinations.",
+      "evidence": [
+        "components/pages/experiment-board/ExperimentBoardPage.tsx",
+        "lib/api/experiments.ts",
+        "docs/api/experiment-saves.md",
+        "next.config.ts",
+        "tests/ExperimentTransport.test.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "Routes assemble pages, components present state, hooks own orchestration and the API adapter owns transport. Shared viewer capture is used by desktop/mobile and auth-epoch guards discard previous-account responses.",
+      "evidence": [
+        "docs/architecture/directory.md",
+        "components/pages/experiment-board/useExperimentBoard.ts",
+        "components/simulation/workbench/state/useExperimentSave.ts",
+        "tests/ExperimentBoard.test.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "app/experiment-board/page.tsx": "b4c37d5585c6a952eab424645be16cd1071e5b88426972fb6710ea7c106ea1f3",
+    "components/layout/MobileNavigation.tsx": "be4ceec4b97cb9ca84bcf7359e01927a27f1bb2f2815deed83ac174f96cd7084",
+    "components/layout/Navigation.tsx": "98058ad0d995f2a00cac28d9ac8da51d07c678c7f6b1b4a84315ab2fe790e594",
+    "components/pages/experiment-board/ExperimentBoardPage.tsx": "65382f008e88512bd2c8dd28c9f44ed21e2a0222dd6dff65ad2efc6e142ec021",
+    "components/pages/experiment-board/useExperimentBoard.ts": "ce34f258e274561b65e8a640220dda8c0bfedd8539f9d210ce6e3bccb09b6106",
+    "components/providers/LanguageProvider.tsx": "3ac998cd5c548e4910805db2c3a2507b4c6a6934ce27334ea64228c35c3429c8",
+    "components/simulation/viewer/ExperimentSaveAction.tsx": "da0723652f49fa5adc6cbf5aac03153cf075f357abfd5d8bb32e1845a4b1a5f2",
+    "components/simulation/viewer/VtkResultViewer.tsx": "47d8cd25f50166df94ef5d1f421d0a4c8c8439dcd99a3cc1235e74f451317670",
+    "components/simulation/workbench/state/ViewerWorkspaceContext.tsx": "6c12d6d4045124ed1e42bac00664a4a3eec3ce283064028bf9665686565663b7",
+    "components/simulation/workbench/state/useExperimentSave.ts": "7427e5f403aef3a954f555c32149a6d4593a2311440b17a7ecd1252456167c2e",
+    "components/simulation/workbench/state/useViewerWorkspace.ts": "379eabcf4ef29df7e5215fb1dcb223e96ed13c8b88181f6cd61c6e84e893d2e1",
+    "docs/api/endpoints.md": "631d60cfb9f8d2020c19985aa51bf7a99e685df17138723c0ad6d6ce2c97c736",
+    "docs/api/experiment-saves.md": "da0afaec0924dd259b5197fe03163c97370c9d05119d0baa769ad00a224d7afa",
+    "docs/api/specification.md": "bc5f6c9c70b264cf596d4ac489da67f8dadb8f629e99bab69ba13c59588fec93",
+    "docs/architecture/architecture.md": "df86f6751300aefa75b032f9d67a17f69d25c0a42cceb8869ffbb68c70294374",
+    "docs/architecture/component.md": "7f2907f6851dd4c24ba3257083b82e2e7fa1c1a9c6bfdd199322e48667856eff",
+    "docs/architecture/directory.md": "e8a19265c23a0ebb70e527b3ed2bb3d6b8662b9b28fe3fbdb995663d3377479c",
+    "docs/architecture/flow.md": "b2546ce90bab64c3c9e35bbe5c6a4e91456e111afbd6f91ddc1fbd873c9cd910",
+    "docs/architecture/state.md": "38c4cfa2dbc5755a722b5ff1ebdaaddefa1dbc41898b3c8710bf00b314cce922",
+    "docs/development/experiment-nas-board-20261130.md": "627ee313ad3d1873834f535787745bac7d7a44a8e5e8383fc50eeb17b7e44de7",
+    "docs/development/reviews/experiment-nas-board-20261130/desktop-detail.png": "2b1bcafb2c5ab8e1db1ca3b7fec22cdb210b937ea76773f5390ca0b8531ff22c",
+    "docs/development/reviews/experiment-nas-board-20261130/desktop-list.png": "1b670c7089e0819a1e4d0ed93e45d516e3e15ec555390d94413305326653ac3a",
+    "docs/development/reviews/experiment-nas-board-20261130/desktop-save.png": "cffbcd790464db9c657ba46605c618096786b63b72a76f1a89a4a261b0c32685",
+    "docs/development/reviews/experiment-nas-board-20261130/landscape-detail.png": "bd53bf324414976e252ec35fe56461646c40f60e37c265f23b0ad8640648a5e2",
+    "docs/development/reviews/experiment-nas-board-20261130/landscape-list.png": "a2d95c95358cf9a36009c807acb5ad7aa3fc00562f24359ca1a5408f119def73",
+    "docs/development/reviews/experiment-nas-board-20261130/landscape-save.png": "8a164518ebbb7906d8ca5904a18ed13527b96c45b8d39ddfb4630700462629f9",
+    "docs/development/reviews/experiment-nas-board-20261130/mobile-detail.png": "e002a9c2d1504aa726aaddf2b2be45eabf615117b41bf0a50932bbc604b6f9c1",
+    "docs/development/reviews/experiment-nas-board-20261130/mobile-list.png": "2e346e5e5df3134086931ebc33e5e7fd3088844e766d39ffa1e8813d9f636ac4",
+    "docs/development/reviews/experiment-nas-board-20261130/mobile-save.png": "1e052f2cede8073d5b9e1fc87f0b6b5b2941934ce68275070aa0ce08eaa9d6bc",
+    "docs/development/reviews/experiment-nas-board-20261130/small-mobile-detail.png": "628f55ffd239a2bb1394442c9f393ecc095f38881832d6dfa22ffed1bfca8b7d",
+    "docs/development/reviews/experiment-nas-board-20261130/small-mobile-list.png": "b33cfdf467310785734c1fc045ff99e19e506e8beb2479a354caf3fd19b0da9f",
+    "docs/development/reviews/experiment-nas-board-20261130/small-mobile-save.png": "01cf8cfcc66f51a936aece1fa232c4b2a0e6b99a2daa47f66b71833bdbb869f0",
+    "docs/development/reviews/experiment-nas-board-20261130/verification.md": "754768d067ead75ecb9c5b4d721af843946e1ce579e65ea8f476d5574f48c33f",
+    "lib/api/experiments.ts": "ad45beecf025be5e99a8d1ac5554bc8130401a08004ffddec0829eb01a1d3a10",
+    "next.config.ts": "a63238c26b1d1a4be155a13a721bfd4e543e6f95908e5a1d49e24041f9b91823",
+    "tests/ExperimentBoard.test.tsx": "be59000e70190f70b3864847fd0274cb563d5e8f0c6d1e5a550d0490a29e551a",
+    "tests/ExperimentTransport.test.tsx": "3a9fce34a43e3f6c8c48a727a84f0290b0f1fc2d4388ef12b352b099300a345b",
+    "tests/browser/experiment-board.cjs": "73fb86d1734e1b6c5984b671e80b9e26d2f534db222c5bb44c2c4e50891e9435",
+    "tests/fixtures/ExperimentBoardSurface.tsx": "d190abe799fe7c6bcfa3e5c6f3db0a2058a5db1e7c7bc85091dd86f8c352326d",
+    "ver.txt": "f5e9382967c9833066a55808829f3750fc8e1181b170cafd222c37048bb49a77"
+  },
+  "reviewed_at": "2026-11-30T03:06:12+00:00"
+}

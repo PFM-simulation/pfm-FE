@@ -1,5 +1,9 @@
 # pfm-FE API 명세
 
+## 실험 NAS 저장
+
+`POST/GET /api/v1/experiment-saves`, `GET /api/v1/experiment-saves/{save_id}`, `POST .../retry`, `GET .../screenshot`, `POST .../download-ticket`, `POST .../download`의 전체 계약은 [실험 저장 API](experiment-saves.md)를 따른다. `lib/api/experiments.ts`는 기존 apiClient 인증·timeout 경계를 사용한다. 생성·재시도 timeout은 60초, PNG는 30초다. 전체 결과 전송은 서버 큐에서 진행하며 FE HTTP 응답을 기다리는 동안 모두 전송하지 않는다. 단기 다운로드 token은 인증 후 발급받아 메모리와 POST form 본문에만 유지한다.
+
 ## Lab Meeting client adapter (2026-10-12)
 
 0.6.4의 별도 발표 페이지는 기존 파일 `/preview` GET을 그대로 사용한다. `previewLabMeetingFile` 입력은 경로 구성용 `fileId`와 응답 파일명 누락 시 사용할 `fileName`만 요구한다. 새 API·공개 파일 URL·익명 접근은 추가하지 않는다.

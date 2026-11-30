@@ -15,6 +15,8 @@ const nextConfig: NextConfig = {
     return {
       // Keep large multipart uploads outside the Vercel Function request-body limit.
       beforeFiles: apiBaseUrl ? [
+        // Stream the NAS ZIP through the same origin without a Function response-size/duration limit.
+        { source: '/api/v1/experiment-saves/:saveId/download', destination: `${apiBaseUrl}/api/v1/experiment-saves/:saveId/download` },
         { source: '/api/v1/result-archive-imports', has: [{ type: 'header', key: 'content-type', value: 'multipart/form-data.*' }], destination: `${apiBaseUrl}/api/v1/result-archive-imports` },
         { source: '/api/v1/results/:resultId/archives', destination: `${apiBaseUrl}/api/v1/results/:resultId/archives` },
         {
