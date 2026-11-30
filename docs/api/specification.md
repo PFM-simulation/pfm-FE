@@ -1,5 +1,9 @@
 # pfm-FE API 명세
 
+## PFM IDE API 서버 접속 시험 (1.1.0)
+
+`lib/api/pfmIde.ts`가 인증된 same-origin proxy로 API 서버의 `GET/PUT /api/v1/ide/connection`과 `POST /api/v1/ide/connection-attempts`를 호출한다. 접속 설정에는 `revision`, 고정 `targetHost`, 개인 `targetUsername`, 향후 사용할 `startDirectory`를 저장한다. 비밀번호는 POST에만 보내고 브라우저 입력 상태에서 즉시 지운다. 인증 성공은 파일 작업 권한이나 시작 경로 존재를 뜻하지 않는다. 서버 계약과 오류는 API 서버 `docs/api/pfm-ide-ssh.md`가 소유한다.
+
 ## 수동 실험 게시판 (1.0.0)
 
 선택 boardKind=experiment, 인증 사용자 공동 글 작성 및 구 저장 410 계약은 [수동 실험 게시판](experiment-posts.md)을 따른다. FE는 feedbackForms·feedbackDiscussion 어댑터를 재사용하며 experiment-saves를 호출하지 않는다.

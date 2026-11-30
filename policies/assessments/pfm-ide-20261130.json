@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "task_id": "pfm-ide-20261130",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "08f31ba4e045ae528d92856df0c4da93feefff7f",
+  "allowed_paths": [
+    "components/layout/Navigation.tsx",
+    "components/layout/MobileNavigation.tsx",
+    "components/providers/LanguageProvider.tsx",
+    "components/pages/pfm-ide/*",
+    "app/pfm-ide/*",
+    "lib/api/pfmIde.ts",
+    "docs/*",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "SSH 도달 여부와 IDE API 존재 여부를 실제 저장소와 네트워크로 확인한다. 미배포 기능을 정상 동작으로 표시하지 않는다.",
+      "evidence": [
+        "docs/architecture/flow.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "PC와 모바일 모두에 메뉴를 제공하고 사용자가 후속 요청으로 범위를 API 서버 SSH 접속 시험으로 좁힌 사실을 반영했다.",
+      "evidence": [
+        "components/layout/Navigation.tsx",
+        "components/layout/MobileNavigation.tsx",
+        "components/pages/pfm-ide/PfmIdePage.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "SSH 접속 시험의 성공과 실패를 분리해 화면에 보여 주고 실패 시 사용자명·비밀번호·서버 설정 확인을 유도한다.",
+      "evidence": [
+        "components/pages/pfm-ide/PfmIdePage.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "기존 인증과 API client를 재사용하고, 서버의 권한·격리·SSH 전송 책임을 브라우저에 복제하지 않는다.",
+      "evidence": [
+        "lib/api/pfmIde.ts",
+        "components/pages/pfm-ide/useIdeConnection.ts"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "이미 확인된 PC·모바일 범위와 기존 PFM 로그인 세션을 재사용하며 SSH 비밀번호만 접속 시험마다 입력받는다.",
+      "evidence": [
+        "app/pfm-ide/page.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "접속 설정과 비밀번호 입력은 작은 화면 한 열, 넓은 화면 두 열이며 동일한 접속 시험 기능을 제공한다.",
+      "evidence": [
+        "components/pages/pfm-ide/PfmIdePage.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "비밀번호는 입력 중 화면 상태에만 있고 연결 시 지우며 공개 응답에는 호스트 키·비밀번호가 없다.",
+      "evidence": [
+        "components/pages/pfm-ide/PfmIdePage.tsx",
+        "lib/api/pfmIde.ts"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "FE는 화면·상태·API adapter만 소유하고 SSH 인증·호스트 키 검증은 API 서버의 서비스와 어댑터에 맡긴다.",
+      "evidence": [
+        "lib/api/pfmIde.ts",
+        "docs/api/endpoints.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "app/pfm-ide/page.tsx": "b9a811a952d0e78710a3f5cb8b8dbcd2ac4fddf643a2e46c4efc4d5beccf4cdb",
+    "components/layout/MobileNavigation.tsx": "a54c52d5c803adbb5cce4ed91eefeefa8cd580a40a3da4148e600df375d15ede",
+    "components/layout/Navigation.tsx": "7c343c7e2bf41e434fbe00ec0442e1de712ae9529c1ef174bd7f06bca4c42a73",
+    "components/pages/pfm-ide/PfmIdePage.tsx": "6557e5b7bb09b765e410b79eb96bad673b39e88f5b57ec913b6bc114aeb615d0",
+    "components/pages/pfm-ide/useIdeConnection.ts": "0995eca760d641bf4043672e5ed7aa03f814476ae23b9179fe087626c7f74e92",
+    "components/providers/LanguageProvider.tsx": "df0c461036509c779b45653721f17be7b35644327ac93b60f8095b6430f5a0cb",
+    "docs/api/endpoints.md": "3c1ad1d142ff90fb7c71925a5a6fab6bea5d68404c38427025b5f44f897303f5",
+    "docs/api/specification.md": "987675f0c1e4c877911e9b5a866d0a8b26e21d99ba9f8eaee94b73e8e8556ed7",
+    "docs/architecture/flow.md": "78f7febb89a906e2df0c1a79cffe44d8934a6f738dfc043d2d4cd439f9965953",
+    "lib/api/pfmIde.ts": "4ff3a6ad137a950c6be055f372b0b614849c3834bbdc8bc90a7cf2740dcfc058",
+    "ver.txt": "1575e1af4a95f12f70b4ee6a6adce8160953d93ea17dc2611b90883ccc3ad3b8"
+  },
+  "reviewed_at": "2026-11-30T06:07:38+00:00"
+}

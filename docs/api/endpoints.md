@@ -42,6 +42,16 @@
 
 ## 현재 frontend 런타임이 호출하는 PFM upstream endpoint
 
+### PFM IDE API 서버 SSH 접속 시험 (2026-11-30)
+
+| Method | URL | 인증 | 설명 |
+| --- | --- | --- | --- |
+| GET | `/api/v1/ide/connection` | PFM auth | 계정별 SSH 사용자명·시작 경로와 고정 API 서버 IP 조회 |
+| PUT | `/api/v1/ide/connection` | PFM auth | 비밀번호 없이 계정별 접속 설정 저장 |
+| POST | `/api/v1/ide/connection-attempts` | PFM auth | 입력한 비밀번호로 API 서버 SSH 인증을 한 번 시험하고 연결 종료 |
+
+FE는 `lib/api/pfmIde.ts`에서 이 계약을 소비한다. SSH 연결은 API 서버의 전용 어댑터가 수행한다. 호스트 키가 설정되지 않은 dev에서는 접속 시험이 503으로 실패한다. 파일 작업·명령 실행·클러스터 ProxyJump는 이번 단계의 API에 포함되지 않는다.
+
 채팅 원본 이미지는 configured API origin에 직접 GET한다. 나머지 아래 HTTP URL은 browser에서 same-origin `/api/v1/*`로 보이지만 계약 owner는 PFM API 서버다. WebSocket URL은 Next.js proxy를 통과하지 않고 configured PFM API origin에 직접 연결한다. 전체 upstream 계약은 [외부 API 서버 명세](../../.codex/ref_docs/specification.md)를 참고한다.
 
 ### Lab Meeting
