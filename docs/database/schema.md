@@ -2,6 +2,10 @@
 
 Lab Meeting의 이름 기반 폴더와 PDF/PPTX 원본·PDF 미리보기는 PFM API 서버의 `lab_meeting_folders`, `lab_meeting_files`가 소유한다. 파일은 폴더 ID로 연결되며 기존 날짜별 자료도 마이그레이션 때 연결한다. FE는 폴더나 파일을 브라우저 영속 저장소에 복제하지 않고, PDF 미리보기 Blob URL을 화면 수명 동안만 유지한다.
 
+## 수동 실험 게시판 (1.0.0)
+
+FE는 feedback_forms.board_kind의 공개 DTO boardKind만 소비한다. 실험 글·댓글·사용자 선택 파일은 API의 기존 피드백 테이블/MySQL에 저장한다. 브라우저에 결과 파일을 복제하거나 NAS 큐를 생성하지 않는다. 스키마 보강과 구 미완료 저장 종료는 API 7.0.0이 담당한다.
+
 ## 결론
 
 `pfm-FE` 저장소에는 애플리케이션 데이터베이스, ORM, migration 또는 persistence entity가 없다. MySQL을 포함한 PFM 도메인 영속성은 별도 PFM API 서버가 소유하며 이 저장소는 HTTP DTO만 소비한다.

@@ -27,6 +27,14 @@
 항상 `establish_model_specific_validation`이다. 중복·추가·누락·순서 불일치는 허용하지 않는다.
 FE는 이 ID의 고정된 설명만 표시하며 임의 진단이나 실행 제어를 추가하지 않는다.
 
+## 수동 실험 게시판 (1.0.0)
+
+선택 boardKind=experiment, 인증 사용자 공동 글 작성 및 구 저장 410 계약은 [수동 실험 게시판](experiment-posts.md)을 따른다. FE는 feedbackForms·feedbackDiscussion 어댑터를 재사용하며 experiment-saves를 호출하지 않는다.
+
+## 기존 실험 보관 자료
+
+구 저장 조회/PNG/ZIP API 계약은 [기존 실험 보관 API](experiment-saves.md)에 보존한다. FE 1.0.0은 해당 어댑터·진행률 polling·화면 캡처·다운로드 UI를 제거한다. 새 실험 게시글은 피드백 API를 통해 수동 작성한다. 자동 저장 접수/재시도는 API 7.0.0에서 410으로 종료한다.
+
 ## Lab Meeting client adapter (2026-10-12)
 
 0.6.4의 별도 발표 페이지는 기존 파일 `/preview` GET을 그대로 사용한다. `previewLabMeetingFile` 입력은 경로 구성용 `fileId`와 응답 파일명 누락 시 사용할 `fileName`만 요구한다. 새 API·공개 파일 URL·익명 접근은 추가하지 않는다.

@@ -159,16 +159,36 @@ export async function verifyResearchSelection(sessionId: string, selection: Rese
     || selection.claimIds.some(id => !claims.has(id))) throw new Error('Research selection no longer matches the imported source.');
 }
 
-/** Read a bounded JSON package; source files/PDFs are never executed or fetched. */
+export class ResearchFileError extends Error {
+  constructor(readonly kind: 'format' | 'size') {
+    super(kind === 'size' ? 'Research JSON must fit within 128 KiB.' : 'Unsupported research JSON format.');
+  }
+}
+
+/** External analyses acquire a canonical identity on the server. */
+function expectedImportId(content: string): string | undefined {
+  try {
+    const value: unknown = JSON.parse(content);
+    if (isResearchRecord(value) && value.schema_version === '1.0'
+      && isResearchRecord(value.paper) && Array.isArray(value.alloys) && Array.isArray(value.extracted_values)) {
+      return undefined;
+    }
+    return parseResearchInputPackage(value).analysis_id;
+  } catch {
+    throw new ResearchFileError('format');
+  }
+}
+
+/** Only the authenticated session receives the original bounded JSON text. */
 export async function importResearchInput(sessionId: string, file: File, signal?: AbortSignal): Promise<ResearchInputSummary> {
-  if (!file.size || file.size > RESEARCH_INPUT_MAX_BYTES) throw new Error('Research input JSON must be between 1 byte and 128 KiB.');
+  if (!file.size || file.size > RESEARCH_INPUT_MAX_BYTES) throw new ResearchFileError('size');
   const content = await file.text();
-  if (new TextEncoder().encode(content).length > RESEARCH_INPUT_MAX_BYTES) throw new Error('Research input JSON exceeds 128 KiB.');
-  const packet = parseResearchInputPackage(JSON.parse(content));
+  if (new TextEncoder().encode(content).length > RESEARCH_INPUT_MAX_BYTES) throw new ResearchFileError('size');
+  const expectedId = expectedImportId(content);
   if (signal?.aborted) throw new DOMException('Request cancelled.', 'AbortError');
   const summary = parseResearchInputSummary(await apiRequest<unknown>(inputPath(sessionId), {
-    method: 'POST', body: JSON.stringify(packet), signal, timeoutMs: 60_000,
+    method: 'POST', body: content, signal, timeoutMs: 60_000,
   }));
-  if (summary.analysisId !== packet.analysis_id) throw new Error('Imported research input identity mismatch.');
+  if (expectedId !== undefined && summary.analysisId !== expectedId) throw new Error('Imported research input identity mismatch.');
   return summary;
 }

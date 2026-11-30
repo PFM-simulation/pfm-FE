@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "task_id": "rp2-single-timestep-20261130",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "f40d781a291771680246ae69ed6d4b1ca4604f66",
+  "allowed_paths": [
+    "components/simulation/viewer/downloads/SidebarDownloadDialog.tsx",
+    "components/simulation/viewer/downloads/downloadTypes.ts",
+    "components/simulation/viewer/downloads/useSidebarDownload.ts",
+    "components/simulation/viewer/downloads/vtkDataSources.ts",
+    "docs/architecture/sidebar-download-plan.md",
+    "docs/development/rp2-interface-overlay.md",
+    "tests/SidebarDownload.test.tsx",
+    "tests/browser/sidebar-download.cjs",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "The selected real timestep and all sampled rP2 values remain unchanged; only the number of exported timesteps is restricted to one.",
+      "evidence": [
+        "components/simulation/viewer/downloads/vtkDataSources.ts",
+        "tests/browser/sidebar-download.cjs"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "The user requested one timestep for rP2 numeric CSV on PC and mobile; other download sources retain their existing ranges.",
+      "evidence": [
+        "components/simulation/viewer/downloads/downloadTypes.ts",
+        "docs/development/rp2-interface-overlay.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "The dialog presents one selector and states that one timestep is saved for this source.",
+      "evidence": [
+        "components/simulation/viewer/downloads/SidebarDownloadDialog.tsx",
+        "tests/browser/sidebar-download.cjs"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "Existing timestep catalogs and source-specific range normalization handle the one-step selection without new configuration.",
+      "evidence": [
+        "components/simulation/viewer/downloads/useSidebarDownload.ts",
+        "components/simulation/viewer/downloads/downloadTypes.ts"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "The previously confirmed PC and mobile scope remains in effect, and the latest user clarification limits this change to rP2 numeric CSV.",
+      "evidence": [
+        "tests/browser/sidebar-download.cjs",
+        "docs/architecture/sidebar-download-plan.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "The selector label and helper text directly describe the selected single timestep, including mixed file selection behavior.",
+      "evidence": [
+        "components/simulation/viewer/downloads/SidebarDownloadDialog.tsx",
+        "docs/development/rp2-interface-overlay.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Only the requested rP2 CSV selection behavior changes, while the existing sampled-data limitation stays documented.",
+      "evidence": [
+        "docs/architecture/sidebar-download-plan.md",
+        "components/simulation/viewer/downloads/vtkDataSources.ts"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "The source contract enforces one timestep and the UI only renders source state; authenticated cache and Worker contracts remain intact.",
+      "evidence": [
+        "components/simulation/viewer/downloads/downloadTypes.ts",
+        "components/simulation/viewer/downloads/vtkDataSources.ts"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/simulation/viewer/downloads/SidebarDownloadDialog.tsx": "4606f861d1fa2af41ea31a755335e97458ea3f8314ba6427c26d1c5d35ae1176",
+    "components/simulation/viewer/downloads/downloadTypes.ts": "24d1eed55c94992e00250fcaf7b56804557665afa8a84a9fc2e276ef4d416ed9",
+    "components/simulation/viewer/downloads/useSidebarDownload.ts": "9889fef15d2a74e48804deb5e9e1fd4f29b4674b330475033960a90327fe3c3f",
+    "components/simulation/viewer/downloads/vtkDataSources.ts": "8df990cab03c8516f05118b2d8bfd02a9d52daa2af152590caacee41f37d45b5",
+    "docs/architecture/sidebar-download-plan.md": "93a36b30845d69dee6377b7292cd61a008bfd0707b1937b5c750874e7245d6f6",
+    "docs/development/rp2-interface-overlay.md": "6c908da050d064d61e320f11df1c4c91db5845043e18dad06e284834e8c60fba",
+    "tests/SidebarDownload.test.tsx": "676f927601a620d0e3f0f750a845eec8c5274822a415e5708359b5c83cf52390",
+    "tests/browser/sidebar-download.cjs": "c4a7fa6b67bec8a250adb3e5da39cf9574a00dc9e51c05cd85958988157a9377",
+    "ver.txt": "d1b77b88f4b9f675a900e4143ac768a21218623cfe1703ca43162388c3271bd6"
+  },
+  "reviewed_at": "2026-11-30T05:20:23+00:00"
+}

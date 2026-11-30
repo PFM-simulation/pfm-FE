@@ -1,36 +1,8 @@
 # pfm-FE 컴포넌트와 모듈 경계
 
-Lab Meeting의 PC 외부 파일 드롭은 `useLabMeetingUploadDrop`이 네이티브 drag 이벤트와 강조 상태를 소유한다. `LabMeetingPage`는 현재 폴더의 드롭 영역과 안내를 표시하고, 받은 파일은 `useLabMeetingWorkspace.uploadFile` → 기존 `lib/api/labMeetings.ts`로 전달한다. 파일 형식·빈 파일 검증과 인증 multipart 계약은 기존 adapter를 사용하며 FE의 파일 크기 상한은 없다. 내부 파일 이동의 `useLabMeetingFileDrag`와 모바일 파일 선택은 기존 경계를 유지한다.
+## 실험 게시판 컴포넌트
 
-PC의 `Navigation`과 모바일의 `MobileNavigation`은 PFM Tools의 Lab 다음에
-`Paper-Collecting-AI` 버튼을 표시한다. 언어와 로그인 여부에 관계없이 같은 이름을 사용하며,
-선택 시 메뉴를 닫고 `window.location.assign`으로
-`https://paper-collecting-ai-nine.vercel.app/`에 현재 탭을 이동한다.
-내부 경로는 기존 Next.js router를 사용한다.
-
-사이트 전체의 `CmsImage`, `MotionCmsImage`, `CmsHtml`은 공통 정적 이미지 registry와
-`usePublicImageThumbnail`을 사용한다. registry는 CMS API origin까지 구분하며 원본 데이터와
-화면별 sizes 선택을 분리한다. editor는 기존 `resolveCmsHtmlAssetUrls`를 유지하고,
-본문 reader만 `resolvePublicCmsHtmlImages`를 사용한다. [공통 이미지 계약](public-image-thumbnails.md)을 따른다.
-
-홈 논문 이미지의 정적 파생 파일 선택은 `lib/homePaperThumbnails.ts`, 이미지 오류 시 원본 복귀는
-`useHomePaperThumbnail`이 소유한다. `HomePublicationPopup`과 `ResearchHighlightsSlider`는
-이 결과의 src/srcset과 화면별 sizes·로딩 우선순위만 표현한다. 생성 스크립트는 런타임에 포함하지 않는다.
-
-`useResearchInputs`는 목록·가져오기·상세 조회·인증 취소를, `lib/api/researchInputs.ts`는 DTO와 전송 검증을 담당한다. `ReviewedReferenceControl`과 `ResearchInputReview`는 원문 값·출처 및 명시적 선택을 표시한다. `ResearchEvidenceEntry`와 `useResearchEvidence`는 메시지에 연결된 읽기 전용 검토를 별도로 조회한다. [책임과 계약](research-inputs.md).
-
-`WorkbenchTabs`는 PC·모바일 모두 `VTK 업로드` 탭을 제공한다. `LocalVtkUploadView`는 파일·폴더·필드·성분·프레임 선택과 상태를 표현한다. `useLocalVtkUpload`은 catalog/선택 프레임, 취소, 오류, 재생 상태를 소유한다. `localVtkSeries.ts`는 프레임 구성·필드 교집합·표시 범위를 계산하고 Worker lifecycle을 관리한다. `localVtkFiles.ts`와 `localVtkDecode.worker.ts`가 원본 geometry/array 검증·변환을 담당한다. `LocalVtkScene`은 point/cell association을 유지한 색상 지정, XZ/YZ/XY 초기 시점, 동일 series의 카메라 보존과 GPU 자원 해제를 담당한다. 파일은 브라우저 안에서만 처리한다.
-
-Lab Meeting은 `LabMeetingPage`가 폴더 탐색·파일 목록·업로드·파일 이동 대상과 관리자 삭제 확인 대화상자를 표현한다. `openLabMeetingPreviewWindow`가 클릭 시 별도 창/탭의 보호된 `/lab-meeting/preview/{fileId}`를 열고 차단 여부를 반환한다. `LabMeetingPreviewPage`가 독립 발표 화면의 자동 숨김 헤더·전체 화면·닫기를 표현하고 `useLabMeetingPreview`가 인증된 PDF Blob 수명과 오류를 소유한다. `useLabMeetingFileDrag`는 마우스·터치 포인터 추적, 드롭 대상 판정, 취소를 소유한다. `LabMeetingSlidePreview`는 PDF.js로 선택한 한 페이지를 화면 크기에 맞춰 렌더링하고 방향키·모바일 스와이프 이동과 렌더링 취소를 관리한다. `useLabMeetingWorkspace`는 목록 페이지 합치기, 폴더 선택, 업로드·다운로드·이동·삭제 후 상태 갱신을 담당한다. `lib/api/labMeetings.ts`는 DTO와 경로·multipart/JSON 변환을 소유하고 `lib/apiClient.ts`의 인증/refresh를 사용한다. 화면은 PFM URL과 토큰을 직접 다루지 않는다. 폴더별 파일 소유 관계는 API 서버의 `folderId`가 결정한다. `parentFolderId`로 최상위·하위 폴더를 구분하고 선택한 폴더의 하위 폴더 및 파일을 함께 표시한다. 상세: [별도 발표 창](lab-meeting-preview-window.md).
-
-실행 탭의 `RunProgressSection` 정보 카드에는 Desktop/Mobile 공통으로 클러스터 디렉토리를 표시한다.
-`useJobMonitorSession`이 기존 Job 상세 조회의 `labJobId`와 보호 route가 전달한 인증 사용자 UUID로
-`/home1/intelligent4/server/DB/jobs/{user_uuid}/{lab_job_id}`를 구성하고 UI에는 표시 문자열만 전달한다.
-본인 세션을 다루는 workbench 범위에 적용하며 다른 사용자의 작업을 열람하는 관리자 화면에는 적용하지 않는다.
-현재 사용자·Job과 조회 snapshot이 일치하고 Lab Job ID가 있을 때만 표시하며 그 외에는 `-`다.
-추가 API 조회나 디렉토리 존재 검사는 하지 않는다. 기존 호버/포커스·터치 정보 카드를 사용하고 긴 경로는 줄바꿈한다.
-
-2026-09-18: `WorkbenchRunControls`는 coordinator가 전달하는 `isStarting`과 `isExecutionActive`에 따라 시작 버튼/메뉴를 숨기며 Job 상태를 직접 해석하지 않는다. `FloatingChatPopup`은 PC·모바일 공통 표현을 담당하고 `useFloatingChatDrag`가 pointer capture, 이동 임계값, 휴지통 판정, 취소와 페이지 수명의 숨김 상태를 담당한다.
+PFM AI CHAT의 시뮬레이션 탭 피드백 오른쪽에 있는 진입점을 유지한다. 모바일 보조 메뉴에서도 피드백 다음이다. ExperimentBoardDialog는 user/open/onOpenChange만 받아 boardKind=experiment인 FeedbackBoardDialog를 연다. 제목·내용·선택 첨부·댓글·이슈 상태는 기존 피드백 컴포넌트를 공유한다. 드래그/크기 조절과 포커스 복귀를 유지한다.
 
 ## 목적
 
@@ -555,7 +527,7 @@ Workbench에서는 `VisualizationContextPanel`이 선택 Job ID로 그래프 진
 
 파일 선택은 `SidebarDownloadDialog`의 Radix checkbox dropdown과 전체 선택/해제로 표현한다. `useSidebarDownload`가 복수 선택과 rangeKey별 범위 view model을 만들고 `downloadSelection.ts`가 순차 준비와 단일 ZIP 게시를 담당한다. 공통 `DropdownMenuContent`의 optional `container` prop으로 fullscreen viewer 안에서도 메뉴를 표시한다. 생략하면 기존 body portal을 사용한다.
 
-`SidebarDownloadDialog`는 파일·범위·진행/오류 표현만 담당한다. `useSidebarDownload`는 owner별 작업 수명과 선택을, `integratedDataSource`는 PFM snapshot 목록/다운로드를, `vtkDataSources`는 cache/분석 Worker를 조합한다. `VtkResultViewer`는 현재 field·카드·프로파일·ROI·표시 설정을 전달하고 `ResultWorkspace`는 공개 Job ID를 전달한다. Result가 아직 없으면 `VisualizationContextPanel`의 `IntegratedDataDownloadButton`이 같은 흐름에 Job만 연결한다. 데스크톱은 Job 기반 `IntegratedDataDownloadButton`과 샘플이 준비된 1D 프로파일 결과 카드의 CSV 버튼을 제공한다. `VisualizationDownloadAvailabilityProvider`는 데스크톱의 범용 선택, 다른 분석 CSV/JSON, 화면·그래프 PNG와 원본 VTK 내보내기 표현을 숨기고 모바일의 기존 동작은 유지한다. [파일 형식과 책임](sidebar-download-plan.md).
+`SidebarDownloadDialog`는 파일·범위·진행/오류 표현만 담당한다. `useSidebarDownload`는 owner별 작업 수명과 선택을, `integratedDataSource`는 PFM snapshot 목록/다운로드를, `vtkDataSources`는 cache/분석 Worker를 조합한다. `VtkResultViewer`는 현재 field·카드·프로파일·ROI·표시 설정을 전달하고 `ResultWorkspace`는 공개 Job ID를 전달한다. Result가 아직 없으면 `VisualizationContextPanel`의 `IntegratedDataDownloadButton`이 같은 흐름에 Job만 연결한다. 데스크톱은 Job 기반 Integrated CSV, 준비된 1D 프로파일 CSV, `rP2` 필드의 수치 CSV, 계면 표시의 원본 VTK ZIP 진입점을 제공한다. `VisualizationDownloadAvailabilityProvider`는 데스크톱의 나머지 범용 내보내기 표현을 숨기고 모바일의 기존 동작은 유지한다. [파일 형식과 책임](sidebar-download-plan.md).
 
 `MobileViewerChoice`는 모바일 실행 도구의 선택 모달과 포커스/열림 상태만 소유한다. 필드 검증·렌더링 모드·분할 가능 여부는 기존 호출부가 소유한다. Desktop Select 계약은 유지한다.
 

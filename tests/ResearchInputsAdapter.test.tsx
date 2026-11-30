@@ -87,3 +87,22 @@ it('shows bound review provenance without promoting imported claims to reviewed 
   const mismatch = structuredClone(review); mismatch.parameters[0].source_ids = ['missing'];
   expect(() => parseResearchEvidence({ status: 'stale', review: mismatch })).toThrow();
 });
+
+it('posts the exact external analysis text and uses the identity returned by the importer', async () => {
+  const external = JSON.stringify({
+    schema_version: '1.0', paper: { title: 'Casting study' }, alloys: [{ id: 'Al-2.5Fe' }],
+    extracted_values: [{ id: 'slow', original_value: 0.5, original_unit: 'K/h' }],
+  }, null, 2) + '\n';
+  vi.mocked(apiRequest).mockResolvedValueOnce(summary);
+  const file = { size: external.length, text: async () => external } as File;
+  expect(await importResearchInput('s', file)).toEqual(summary);
+  expect(vi.mocked(apiRequest).mock.calls[0][1]?.body).toBe(external);
+});
+
+it.each(['{', '{"schema_version":"1.0","paper":{},"alloys":[]}', '{"schema_version":"0.1"}'])(
+  'rejects an unreadable or unrecognized file before sending it: %s', async text => {
+    await expect(importResearchInput('s', { size: text.length, text: async () => text } as File))
+      .rejects.toMatchObject({ kind: 'format' });
+    expect(apiRequest).not.toHaveBeenCalled();
+  },
+);

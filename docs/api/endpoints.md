@@ -1,5 +1,17 @@
 # pfm-FE 엔드포인트 목록
 
+## 기존 실험 보관 자료 호환 경로
+
+| Method | URL | 인증 | 설명 |
+|---|---|---|---|
+| POST | `/api/v1/experiment-saves` | Bearer | 폐지된 자동 저장 접수 거절 |
+| GET | `/api/v1/experiment-saves` | Bearer | 공동 실험 목록 |
+| GET | `/api/v1/experiment-saves/{save_id}` | Bearer | 상태·입력·화면 설정 |
+| POST | `/api/v1/experiment-saves/{save_id}/retry` | Bearer/소유자 | 폐지된 자동 저장 재시도 거절 |
+| GET | `/api/v1/experiment-saves/{save_id}/screenshot` | Bearer | 저장된 PNG |
+| POST | `/api/v1/experiment-saves/{save_id}/download-ticket` | Bearer | 다운로드 권한 발급 |
+| POST | `/api/v1/experiment-saves/{save_id}/download` | 단기 form token | 전체 ZIP 다운로드 |
+
 이 문서는 endpoint index 전용이다. Request/Response field, status code와 error 상세는 [API 명세](specification.md)에 기록한다.
 
 ## 인증 표기
@@ -277,7 +289,7 @@ GET `/api/v1/results/{result_id}/fields/{field_name}/timestep-labels` — 실제
 
 | Method | Endpoint | Auth | Description |
 | --- | --- | --- | --- |
-| POST | `/api/v1/chat-sessions/{sessionId}/research-inputs` | PFM auth | 세션에 불변 논문 분석 JSON 가져오기 |
+| POST | `/api/v1/chat-sessions/{sessionId}/research-inputs` | PFM auth | 세션에 불변 논문 분석 JSON 가져오기 (PFM 표준 또는 외부 분석 1.0) |
 | GET | `/api/v1/chat-sessions/{sessionId}/research-inputs` | PFM auth | 세션의 분석 자료 목록 조회 |
 | GET | `/api/v1/chat-sessions/{sessionId}/research-inputs/{analysisId}` | PFM auth | 분석 자료의 원본 값·출처 조회 |
 | GET | `/api/v1/chat-sessions/{sessionId}/messages/{messageId}/research-evidence` | PFM auth | 답변의 출처 연결 검토 조회 |
@@ -333,3 +345,5 @@ Lab Meeting API의 파일 응답은 NAS에서 직접 등록된 파일에 `upload
 `GET /api/v1/admin/simulations`의 `mpiNodes`는 모든 Job에 저장된 노드 이름의 합집합이다. `runningNodes`는 기존 실행 중 점유 의미를 유지한다. API 전환 중 `mpiNodes`가 없는 응답은 기존 `runningNodes`로 표시한다. 빈 배열은 배정 없음(`-`)으로 표시한다.
 
 관리자 상세 Jobs 화면은 기존 `/jobs/{jobId}/cancel`, `/checkpoints`, `/pause-requests`, `/resume-requests`를 재사용한다. API의 관리자/소유자 검사가 최종 권한 경계이며 Lab 요청에는 Job의 원래 소유자가 사용된다. 중지 확인과 체크포인트 단계·보관 안내를 거친 뒤 실제 요청한다. `pausing/paused/resuming`의 중지는 기존 API 제한에 맞춰 비활성화하고 재개 후 중지 안내를 표시한다.
+
+외부 분석 1.0 파일은 파일에 기록된 공백·단위·원문을 포함한 JSON 텍스트 그대로 인증된 세션에 전달한다. API가 지원되는 공정 조건을 구분하여 표준 패키지를 생성한다. 화면은 응답의 자료 ID로 상세 자료를 조회하고 저장 해시가 일치할 때 조건별 값을 표시한다. 사용자는 한 조건에서 다음 메시지에 사용할 값을 직접 선택한다.
