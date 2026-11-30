@@ -3663,14 +3663,19 @@ export function VtkResultViewer({
       capture,
     });
 
-    // Desktop exposes only the profile CSV from this dialog; Integrated CSV has its own entry.
-    if (isMobilePresentation !== true) return vtkSources.filter(source => source.id === 'profile:csv');
+    const originalVtkSource = createOriginalVtkSource(downloadCache, resultId, cacheFieldName,
+      customFieldSpec?.interfaceOverlay ? [customFieldSpec.interfaceOverlay.interfaceField] : []);
+
+    // Desktop keeps its dedicated CSV entry and exposes both original fields for the RP2 overlay.
+    if (isMobilePresentation !== true) return [
+      ...vtkSources.filter(source => source.id === 'profile:csv'),
+      ...(customFieldSpec?.interfaceOverlay ? [originalVtkSource] : []),
+    ];
 
     return [
       ...(jobId && jobStatus !== 'imported' ? [createIntegratedDataSource(jobId)] : []),
       ...vtkSources,
-      createOriginalVtkSource(downloadCache, resultId, cacheFieldName,
-        customFieldSpec?.interfaceOverlay ? [customFieldSpec.interfaceOverlay.interfaceField] : []),
+      originalVtkSource,
     ];
   });
   const analysisScopeLabel = renderedModel?.sampled
@@ -5632,6 +5637,11 @@ export function VtkResultViewer({
         ) : isMobilePresentation === true ? (
           <Button type="button" variant="outline" className="mb-3 min-h-11 w-full text-xs" onClick={() => sidebarDownload.show()}><Download size={16} className="mr-2" />데이터 다운로드</Button>
         ) : null}
+        {isMobilePresentation === false && customFieldSpec?.interfaceOverlay && (
+          <Button type="button" variant="outline" className="mb-3 min-h-11 w-full text-xs" onClick={() => sidebarDownload.show('vtk:zip')}>
+            <Download size={16} className="mr-2" />RP2 계면 원본 VTK 다운로드
+          </Button>
+        )}
         <SidebarDownloadDialog controller={sidebarDownload} contextLabel={`Job ${jobId ?? '—'} · ${fieldName}`} />
         {jobId && jobStatus !== 'imported' && !shouldUseExternalToolLayout && <IntegratedChartsButton jobId={jobId} jobLabel={`Job ${jobId}`} />}
         <AnalysisWorkspace controller={analysis} model={renderedModel} onLegacyReset={handleLegacyAnalysisReset} onDownload={(id, format) => sidebarDownload.show(`${id}:${format}`)}>

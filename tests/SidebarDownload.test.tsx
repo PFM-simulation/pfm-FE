@@ -217,6 +217,27 @@ describe('range computation and file completeness', () => {
     expect(entries.get('timestep_6/iPH1/data.vtr')).toContain('field="iPH1"');
   });
 
+  it('preselects the RP2 original ZIP from the desktop download action', async () => {
+    vi.stubGlobal('Blob', NodeBlob);
+    const getContent = vi.fn(async (_resultId: string, field: string, timestep: number) => {
+      const content = `<VTKFile field="${field}">0.25</VTKFile>`;
+      return { field, timestep, content, filename: 'data.vtr', content_encoding: 'utf-8', size_bytes: new TextEncoder().encode(content).length,
+        piece_files: [], total_piece_files: 0 };
+    });
+    const cache = { getContent, getTimesteps: vi.fn(async () => ({ timesteps: [6, 7] })) } as unknown as VtkRequestCache;
+    const original = createOriginalVtkSource(cache, 'result', 'iPH1', ['rP2']);
+    const save = vi.spyOn(downloadFiles, 'saveDownload').mockImplementation(() => {});
+    const hook = renderHook(() => useSidebarDownload('job', () => [original]));
+
+    act(() => hook.result.current.show('vtk:zip'));
+    await waitFor(() => expect(hook.result.current.status).toBe('ready'));
+    expect(hook.result.current.selectionLabel).toContain('iPH1 + rP2');
+    act(() => { hook.result.current.setFrom(original.rangeKey!, 6); hook.result.current.setTo(original.rangeKey!, 6); });
+    await act(() => hook.result.current.download());
+    expect(save).toHaveBeenCalledOnce();
+    expect(getContent.mock.calls.map(call => call[1])).toEqual(['iPH1', 'rP2']);
+  });
+
   it('uses physical Probe coordinates for every timestep, retaining sampled metadata', () => {
     const config = settings(); config.instances = [{ id: 'probe', type: 'probe', field: 'TEMP', enabled: true, visible: true, collapsed: false, source: { kind: 'original' }, config: { ...createDefaultAnalysisConfig(null, 'TEMP'), coordinate: [1, 0, 2] } }];
     const request = { kind: 'analysis' as const, settings: config, instanceId: 'probe' };
