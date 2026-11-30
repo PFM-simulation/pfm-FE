@@ -1,7 +1,9 @@
 export const researchInputCopy = {
   en: {
     import: 'Import analysis JSON', imported: 'Imported analysis', loading: 'Loading sources…', retry: 'Retry source loading',
-    error: 'Check the JSON format, session access and connection, then retry.', empty: 'No imported analyses in this chat.',
+    formatError: 'Check the analysis JSON format and the evidence for each condition. Choose a PFM evidence package or a supported version 1.0 paper analysis.',
+    sizeError: 'Choose a nonempty JSON file up to 128 KiB.',
+    error: 'Check your session access and connection, then retry.', empty: 'No imported analyses in this chat.',
     session: 'Open a simulation chat to import analysis results.', limit: 'Structured analysis JSON, up to 128 KiB. Import preserves extracted values and source locations.',
     case: 'Source condition', chooseCase: 'Choose one condition', claims: 'Values to use', use: 'Use selected values for the next message',
     importedDetail: 'Imported claims and user selections are not independent scientific verification. Remaining settings are resolved separately from the current template and declared assumptions.',
@@ -16,7 +18,9 @@ export const researchInputCopy = {
   },
   ko: {
     import: '논문 분석 JSON 가져오기', imported: '가져온 분석 자료', loading: '자료 조회 중…', retry: '자료 다시 조회',
-    error: 'JSON 형식과 세션 접근 권한, 연결 상태를 확인한 뒤 다시 시도해 주세요.', empty: '이 채팅에 가져온 분석 자료가 없습니다.',
+    formatError: '분석 JSON 형식과 각 조건의 원문 근거를 확인해 주세요. PFM 근거 자료 또는 지원되는 1.0 형식의 논문 분석 파일을 선택하세요.',
+    sizeError: '내용이 있는 128 KiB 이하 JSON 파일을 선택해 주세요.',
+    error: '세션 접근 권한과 연결 상태를 확인한 뒤 다시 시도해 주세요.', empty: '이 채팅에 가져온 분석 자료가 없습니다.',
     session: '시뮬레이션 채팅을 열면 분석 자료를 가져올 수 있습니다.', limit: '구조화된 분석 JSON을 최대 128 KiB까지 가져옵니다. 추출 값과 원문 위치를 보존합니다.',
     case: '자료의 공정 조건', chooseCase: '조건 하나를 선택하세요', claims: '사용할 값', use: '선택한 값을 다음 메시지에 사용',
     importedDetail: '가져온 추출 값과 사용자 선택은 독립적인 과학적 검증과 구분합니다. 나머지 설정은 현재 템플릿과 명시된 가정으로 별도 검토합니다.',

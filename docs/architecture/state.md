@@ -1,5 +1,9 @@
 # pfm-FE 상태 모델과 전이
 
+## 접수된 채팅 요청의 처리 실패 표시 (2026-11-30)
+
+`ChatPanel`은 서버에 저장된 사용자 메시지의 `processingStatus=failed`를 `답변 처리 실패` 메타데이터와 alert로 표시한다. 서버 접수를 나타내는 `deliveryStatus=sent`는 그대로 유지하되 실패한 응답에 전송됨 체크만 표시하지 않는다. REST 복원과 WebSocket 갱신은 같은 view model을 사용한다. 이 표시 수정은 자동 재전송·파라미터 적용·솔버 실행을 수행하지 않으며, pending 잠금과 terminal 해제를 바꾸지 않는다. 서버 status만으로 실패 원인이나 설정 변경 여부를 추정하지 않는다.
+
 ## 수동 실험 게시판 상태
 
 Simulation2Page가 모달 열림을 소유한다. 모달 내부 상세 선택은 local navigation이므로 URL/history/시뮬레이션 입력이 유지된다. query cache는 사용자 ID·역할·boardKind별로 분리한다. 피드백은 기존 연구자/admin gate, 실험은 인증 사용자 전체로 구성한다. 저장 진행률·PNG 캡처·전체 export/재시도 상태와 관련 hook은 제거한다.

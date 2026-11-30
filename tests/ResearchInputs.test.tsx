@@ -127,3 +127,21 @@ it('refreshes an open evidence envelope after authoritative input changes and le
   hook.rerender({ key: 'another-edit' });
   expect(getResearchEvidence).toHaveBeenCalledTimes(2);
 });
+
+it('discards old detail after a rejected import and distinguishes invalid evidence from a connection failure', async () => {
+  const hook = renderHook(() => useResearchInputs('s', true));
+  await act(async () => hook.result.current.inspect(summary.analysisId));
+  expect(hook.result.current.detail).toEqual(detail);
+  vi.mocked(importResearchInput).mockRejectedValueOnce(Object.assign(new Error('Invalid package'), { code: 'RESEARCH_INPUT_INVALID' }));
+  await act(async () => hook.result.current.importFile(new File(['{}'], 'analysis.json')));
+  expect(hook.result.current.detail).toBeNull();
+  expect(hook.result.current.errorKind).toBe('format');
+});
+
+it('withholds readback if the import receipt and fetched detail have different content hashes', async () => {
+  vi.mocked(getResearchInput).mockResolvedValueOnce({ ...detail, summary: { ...summary, contentSha256: 'b'.repeat(64) } });
+  const hook = renderHook(() => useResearchInputs('s', true));
+  await act(async () => hook.result.current.importFile(new File(['{}'], 'analysis.json')));
+  expect(hook.result.current.detail).toBeNull();
+  expect(hook.result.current.error).toBe(true);
+});

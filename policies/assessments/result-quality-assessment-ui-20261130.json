@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "task_id": "result-quality-assessment-ui-20261130",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "584cc3a2a334247db4af73239ce26d484d98ce10",
+  "allowed_paths": [
+    "lib/api/resultQuality.ts",
+    "components/simulation/evidence/ResultQualityDetails.tsx",
+    "tests/ResultQualityAssessment.test.tsx",
+    "tests/fixtures/resultQualityAssessment.ts",
+    "tests/fixtures/ResultQualityAssessmentSurface.tsx",
+    "tests/browser/result-quality-assessment.cjs",
+    "docs/architecture/result-quality-archives.md",
+    "docs/api/specification.md",
+    "docs/development/result-quality-assessment-20261130.md",
+    "ver.txt",
+    "tests/ResultArchiveRouting.test.tsx",
+    "tests/ResultArchiveIndependent.test.tsx"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Optional verdicts must agree with source coverage. Numerical checks never establish physical validity; malformed assessment preserves valid legacy measurements. Update the obsolete global proxy upper-bound test after the existing Lab upload policy change, preserving endpoint-specific archive caps and proving client rejection before upload.",
+      "evidence": [
+        "docs/development/result-quality-assessment-20261130.md",
+        "tests/ResultQualityAssessment.test.tsx",
+        "lib/api/resultQuality.ts"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "Read-only evidence display only. No apply, execution, account or API authority changes.",
+      "evidence": [
+        "docs/development/result-quality-assessment-20261130.md",
+        "components/simulation/evidence/ResultQualityDetails.tsx",
+        "tests/browser/result-quality-assessment.cjs"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "Display bounded numerical status and enum-based suggested next checks without claiming actions were performed.",
+      "evidence": [
+        "docs/development/result-quality-assessment-20261130.md",
+        "components/simulation/evidence/ResultQualityDetails.tsx",
+        "tests/browser/result-quality-assessment.cjs"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "Reuse recorded source metadata; do not ask users to provide known counts or compute science in FE.",
+      "evidence": [
+        "docs/development/result-quality-assessment-20261130.md",
+        "components/simulation/evidence/ResultQualityDetails.tsx",
+        "tests/browser/result-quality-assessment.cjs"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "Reuse prior PC and mobile authorization. Missing legacy assessment stays absent.",
+      "evidence": [
+        "docs/development/result-quality-assessment-20261130.md",
+        "tests/ResultQualityAssessment.test.tsx",
+        "lib/api/resultQuality.ts"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "Use short Korean headings and separate next-check list. Avoid semicolon prose.",
+      "evidence": [
+        "docs/development/result-quality-assessment-20261130.md",
+        "components/simulation/evidence/ResultQualityDetails.tsx",
+        "tests/browser/result-quality-assessment.cjs"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Show numerical scope and physical abstention together with existing scientific limitations.",
+      "evidence": [
+        "docs/development/result-quality-assessment-20261130.md",
+        "components/simulation/evidence/ResultQualityDetails.tsx",
+        "tests/browser/result-quality-assessment.cjs"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "API owns bounded DTO; FE adapter validates provenance and UI displays it. No source calculations or backend schema changes.",
+      "evidence": [
+        "docs/development/result-quality-assessment-20261130.md",
+        "tests/ResultQualityAssessment.test.tsx",
+        "lib/api/resultQuality.ts"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/simulation/evidence/ResultQualityDetails.tsx": "f62db1730d899a05e7ebe7d64da81b3596aaa7c4c114543994c12860cae3361c",
+    "docs/api/specification.md": "149d2837f4e7b2193e45e1dadc305ee4457d48b07dc492bef65c9038da128786",
+    "docs/architecture/result-quality-archives.md": "d1f1e871c335594496812c3ba8e3161af6c0baed165aebe389a6daa751116b35",
+    "docs/development/result-quality-assessment-20261130.md": "4cd51bdc31c0b49756663a4ea16ad5c8d105f2e5c9f7e898ee8a188e920e19a4",
+    "lib/api/resultQuality.ts": "798367773b8c9c4ebccd0dad028fbddec6f46fdacd0ecc89765bd1ee3e2f1b4a",
+    "tests/ResultArchiveIndependent.test.tsx": "bea8ab84cfdb066f3f4fda3990a9df1b112ffa474fcb95063a5d974cd46451cc",
+    "tests/ResultArchiveRouting.test.tsx": "064234c77e7563ae02a334db4af7209b4c74d6b76ad3c8b7d0d46255f70e5e56",
+    "tests/ResultQualityAssessment.test.tsx": "79cf98a185c99080117aca173dba8c6a3161772d92e2844470102f53e15ca9d9",
+    "tests/browser/result-quality-assessment.cjs": "9f11784f3bc20075305d2fad6370df3ee596dfe863bf89820fe1a762e6ecd822",
+    "tests/fixtures/ResultQualityAssessmentSurface.tsx": "126ddcf0fbf35a5d99ef1265465c21118f3fc50dc87cc63995c51e60eee07a27",
+    "tests/fixtures/resultQualityAssessment.ts": "eeb67f9f8c829c1ca4c0ca1e5c018a6b01734dc911c96482e08c191b7847cecb",
+    "ver.txt": "a62bd57b15af08804d58a4f79926c6cdf88f9b15aa42b35864a9a9268106da43"
+  },
+  "reviewed_at": "2026-11-30T01:44:35+00:00"
+}
