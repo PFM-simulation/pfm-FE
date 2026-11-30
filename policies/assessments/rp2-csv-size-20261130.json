@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "task_id": "rp2-csv-size-20261130",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "4fe7cf8aa437c3a683806522cc95bc6e1122c9d2",
+  "allowed_paths": [
+    "components/simulation/viewer/downloads/vtkExportSerialize.ts",
+    "components/simulation/viewer/downloads/vtkExport.worker.ts",
+    "components/simulation/viewer/downloads/vtkDataSources.ts",
+    "tests/SidebarDownload.test.tsx",
+    "tests/fixtures/SidebarDownloadSurface.tsx",
+    "tests/browser/sidebar-download.cjs",
+    "docs/architecture/sidebar-download-plan.md",
+    "docs/development/rp2-interface-overlay.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "The compact rP2 CSV preserves the actual sampled scalar values, coordinates, grid indices, timestep and physical time, and records sampled and source point counts.",
+      "evidence": [
+        "components/simulation/viewer/downloads/vtkExportSerialize.ts",
+        "tests/SidebarDownload.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "The user reported a three-timestep browser size error and explicitly selected both PC and mobile. Only raw rP2 scalar CSV takes the compact path.",
+      "evidence": [
+        "components/simulation/viewer/downloads/vtkExportSerialize.ts",
+        "tests/browser/sidebar-download.cjs"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "The same range dialog and file action now complete a three-timestep download; the browser budget still reports an error for larger output.",
+      "evidence": [
+        "components/simulation/viewer/downloads/vtkDataSources.ts",
+        "docs/architecture/sidebar-download-plan.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "Existing catalog, range selection, sampling and save mechanisms remain in use; the worker only changes serialization for the raw rP2 scalar CSV.",
+      "evidence": [
+        "components/simulation/viewer/downloads/vtkDataSources.ts",
+        "components/simulation/viewer/downloads/vtkExport.worker.ts"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "The existing PC and mobile download scopes remain authorized and the user confirmed both for this size fix.",
+      "evidence": [
+        "tests/browser/sidebar-download.cjs",
+        "docs/development/rp2-interface-overlay.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "The CSV column names identify point coordinates, grid indices, numerical rP2 and sample provenance without requiring path reconstruction.",
+      "evidence": [
+        "components/simulation/viewer/downloads/vtkExportSerialize.ts",
+        "docs/architecture/sidebar-download-plan.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "The compact format addresses the reported browser limit while preserving the scientific sample limitation and existing output ceiling.",
+      "evidence": [
+        "tests/SidebarDownload.test.tsx",
+        "docs/development/rp2-interface-overlay.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "The download source selects the format, the Worker serializes scalar arrays, and the UI and authenticated VTK cache contracts remain unchanged.",
+      "evidence": [
+        "components/simulation/viewer/downloads/vtkDataSources.ts",
+        "components/simulation/viewer/downloads/vtkExport.worker.ts"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/simulation/viewer/downloads/vtkDataSources.ts": "5732a52569d08f79f86a49a160f3e3fa38eb8ca9d7b559897431c4347c912b8f",
+    "components/simulation/viewer/downloads/vtkExport.worker.ts": "d49170b24411734a344cb3fd07c71c954ccc28e19dc77d390847fc5ca324c5c5",
+    "components/simulation/viewer/downloads/vtkExportSerialize.ts": "c804e2aea079c0222ebb496237d2f72b1a1f03534514edefb828983ae808966f",
+    "docs/architecture/sidebar-download-plan.md": "0098d218b804109061caded465d115f7a396aa9340c44ccbce6059ddfd3d8480",
+    "docs/development/rp2-interface-overlay.md": "02f9e522565de8b325a6ad25fdcca009342fbd395adbbbc87d55cfcb73aac4e7",
+    "tests/SidebarDownload.test.tsx": "36c7347dc7e2e9c8e35aeab67c3df18df63f1a8d7fb86f22d4fb361afff10ac2",
+    "tests/browser/sidebar-download.cjs": "d9ab5ab92fdf0c2ca3279811342876004671e016404e9ea7ff3bd3a06bc06fdf",
+    "tests/fixtures/SidebarDownloadSurface.tsx": "0176f6f08febb62564e97d4a27a3eeb094078e2973c5f86c26dc1089ecb1e478",
+    "ver.txt": "f5e5c9534532840fcd45bb002e69ed85c61dba2753450e26b448b7df1481e24d"
+  },
+  "reviewed_at": "2026-11-30T05:02:21+00:00"
+}

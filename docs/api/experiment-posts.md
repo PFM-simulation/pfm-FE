@@ -1,0 +1,90 @@
+# 수동 실험 게시판 계약 (API 7.0.0 / FE 1.0.0)
+
+자동 NAS 실험 저장을 종료하고 기존 피드백 form/row/댓글/첨부 계약을 재사용한다. 실험은 `boardKind=experiment`, 기존 피드백은 `feedback`으로 분리한다. 모든 endpoint는 기존 Bearer 인증과 활성 계정 검사를 통과해야 한다. 데이터는 MySQL에 저장하며 Lab 결과 조회·스텝 전송·화면 자동 캡처를 수행하지 않는다.
+
+## GET /api/v1/feedback-forms
+
+Body/path 없음. Query: `page` 정수 ≥1 기본 1, `size` 정수 1..100 기본 20, `boardKind` 선택 `feedback|experiment` 기본 `feedback`. 해당 종류와 허용 역할로 필터한 뒤 페이지·total을 산출한다. 피드백 폴더 목록/하위 form 목록은 기존 피드백만 조회한다.
+
+200 응답:
+```json
+{
+  "items": [{
+    "boardKind": "experiment", "allowedRoles": ["USER", "ADMIN", "KMU_CMSL"],
+    "formId": "UUID", "folderId": "UUID", "name": "실험 게시판", "description": null,
+    "createdBy": "사용자 UUID", "updatedBy": "사용자 UUID",
+    "columns": [{
+      "columnId": "UUID", "name": "제목", "dataType": "text", "description": null,
+      "isRequired": true, "displayOrder": 0,
+      "createdAt": "ISO datetime", "updatedAt": "ISO datetime"
+    }],
+    "createdAt": "ISO datetime", "updatedAt": "ISO datetime"
+  }],
+  "page": 1, "size": 20, "total": 1
+}
+```
+
+formId/folderId/createdBy/updatedBy는 문자열 식별자, name은 문자열, description은 문자열 또는 null, columns는 위 전체 구조의 배열, 날짜는 문자열이다. column dataType enum은 `text|number|boolean|datetime|json|file`이다.
+
+## POST /api/v1/feedback-forms
+
+Query/path 없음. Body:
+```json
+{
+  "boardKind": "experiment",
+  "name": "실험 게시판",
+  "description": "실험 기록과 의견",
+  "allowedRoles": ["USER", "ADMIN", "KMU_CMSL"]
+}
+```
+
+- name 필수 문자열 1..200자, description 선택 null/문자열 최대 2000자.
+- boardKind 선택 enum, 생략하면 기존 feedback 관리 권한(ADMIN/KMU_CMSL)이 필요하다.
+- allowedRoles 선택 배열, 기본 세 역할 전체. experiment는 세 역할을 중복 없이 모두 포함해야 한다.
+- experiment 생성은 모든 인증 사용자에게 허용한다. 폴더 지정 생성은 거절한다.
+- 201 응답은 GET items의 form 전체 구조다. 제목(text, 필수, 순서 0), 내용(text, 필수, 순서 1), 첨부파일(file, 선택, 순서 2)을 폴더·form과 같은 트랜잭션에 생성한다. 실패 시 부분 form/컬럼을 남기지 않는다.
+- 같은 시각의 최초 작성으로 여러 form이 생겨도 종류별 통합 목록에 모두 표시한다.
+
+## GET/PATCH/DELETE /api/v1/feedback-forms/{form_id}
+
+form_id는 기존 문자열 식별자다. GET은 위 form 전체 구조를 200으로 반환한다. boardKind는 응답에 추가되며 PATCH 대상이 아니다. form/컬럼 관리 권한은 기존 ADMIN/KMU_CMSL에 한정한다. experiment의 allowedRoles를 축소하는 PATCH는 거절한다. 일반 사용자의 글 작성 권한이 form 설정 관리 권한을 의미하지 않는다.
+
+## 게시글·댓글·첨부
+
+기존 form 하위 계약을 그대로 사용한다.
+
+- GET/POST `/api/v1/feedback-forms/{form_id}/rows`: 목록 또는 `{"values":{"제목 컬럼 UUID":"제목","내용 컬럼 UUID":"본문","첨부 컬럼 UUID":"[\"파일 UUID\"]"}}` 등록.
+- PATCH/DELETE `/api/v1/feedback-forms/{form_id}/rows/{row_id}`: 작성자 수정, 작성자 또는 ADMIN 삭제.
+- PATCH `/api/v1/feedback-forms/{form_id}/rows/{row_id}/status`: `{"status":"open|closed|emergency_error"}`. experiment는 접근 가능한 모든 인증 사용자가 상태를 변경한다.
+- GET/POST `/api/v1/feedback-forms/{form_id}/rows/{row_id}/comments`: 해당 글 댓글. POST body는 `{"content":"댓글","attachmentIds":[]}`. 댓글 본문·파일·선택 슬라이드·멘션의 기존 검증을 유지한다.
+- POST `/api/v1/feedback-forms/{form_id}/files`: 사용자가 선택한 multipart file만 업로드. 파일당 1바이트..50MiB, 글/댓글당 최대 10개. 기존 MySQL LONGBLOB 저장과 업로더/연결 권한을 사용한다.
+- 파일 metadata/content 조회 및 삭제, 댓글 수정·삭제는 기존 피드백 계약과 동일하다. 보관한 시뮬레이션 원본의 접근 권한을 확대하지 않는다.
+
+row 전체 구조:
+```json
+{
+  "rowId":"UUID","formId":"UUID","authorUserId":"UUID","authorUserName":"작성자",
+  "values":{"컬럼 UUID":"문자열 값"},"status":"open",
+  "createdAt":"ISO datetime","updatedAt":"ISO datetime"
+}
+```
+목록은 `{items:[row],page,size,total}`, 삭제는 `{formId,rowId,deleted:boolean}`이다. 등록 201, 조회·수정·상태·삭제 200. 작성자 이름 snapshot과 본문 문자열은 기존 계약대로 보존한다.
+
+## 오류
+
+공통 형식은 `{"error":{"code":"...","message":"...","details":{}}}`. FastAPI 형식/범위 검증은 422 detail 배열이다.
+
+- 400 INVALID_ALLOWED_ROLES: 실험 게시판 공개 역할이 전체가 아니거나 중복됨.
+- 400 EXPERIMENT_FOLDER_INVALID: 기존 피드백 폴더 안에 experiment를 생성하려 함.
+- 401/403: 미인증·비활성 계정 또는 기존 관리/작성자 권한 위반.
+- 404 NOT_FOUND: 없거나 접근할 수 없는 form/row/첨부.
+- 422: 잘못된 boardKind, 빈 이름/values 등 DTO 검증 실패.
+- 503 FEEDBACK_MIGRATION_UNAVAILABLE: 비파괴 스키마 보강 실패. 목록/쓰기 성공으로 표시하지 않는다.
+- 그 외 첨부 크기·파일 연결·소유권·댓글·동시 수정 오류는 기존 피드백 계약을 유지한다.
+
+## 폐지된 자동 저장
+
+`POST /api/v1/experiment-saves`와 `POST /api/v1/experiment-saves/{save_id}/retry`는 인증·기존 DTO 검증 후 **410 EXPERIMENT_SAVE_RETIRED**를 반환한다. 큐 접수·원본 조회·NAS 쓰기는 하지 않는다. 응답 canRetry는 항상 false다. 기존 완료 자료의 GET/PNG/ZIP 단기 토큰 경로는 보존한다.
+
+API 시작 시 실험 저장 worker를 생성·시작하지 않고 experiment_saves의 queued/saving만 failed로 바꾼다. lease_until은 null, error_message는 기능 종료 사유다. 완료 자료·DB 이력·NAS 파일·시뮬레이션 원본은 삭제하지 않는다. 이 처리는 새 API가 실제 배포될 때 적용된다. 이전 프로세스는 lease/progress 확인에서 실패하며 신규 버전으로 모든 API 인스턴스를 교체해야 한다.
+

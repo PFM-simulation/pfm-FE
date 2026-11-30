@@ -1,5 +1,17 @@
 # pfm-FE 엔드포인트 목록
 
+## 기존 실험 보관 자료 호환 경로
+
+| Method | URL | 인증 | 설명 |
+|---|---|---|---|
+| POST | `/api/v1/experiment-saves` | Bearer | 폐지된 자동 저장 접수 거절 |
+| GET | `/api/v1/experiment-saves` | Bearer | 공동 실험 목록 |
+| GET | `/api/v1/experiment-saves/{save_id}` | Bearer | 상태·입력·화면 설정 |
+| POST | `/api/v1/experiment-saves/{save_id}/retry` | Bearer/소유자 | 폐지된 자동 저장 재시도 거절 |
+| GET | `/api/v1/experiment-saves/{save_id}/screenshot` | Bearer | 저장된 PNG |
+| POST | `/api/v1/experiment-saves/{save_id}/download-ticket` | Bearer | 다운로드 권한 발급 |
+| POST | `/api/v1/experiment-saves/{save_id}/download` | 단기 form token | 전체 ZIP 다운로드 |
+
 이 문서는 endpoint index 전용이다. Request/Response field, status code와 error 상세는 [API 명세](specification.md)에 기록한다.
 
 ## 인증 표기

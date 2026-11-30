@@ -1,5 +1,9 @@
 # pfm-FE 상태 모델과 전이
 
+## 수동 실험 게시판 상태
+
+Simulation2Page가 모달 열림을 소유한다. 모달 내부 상세 선택은 local navigation이므로 URL/history/시뮬레이션 입력이 유지된다. query cache는 사용자 ID·역할·boardKind별로 분리한다. 피드백은 기존 연구자/admin gate, 실험은 인증 사용자 전체로 구성한다. 저장 진행률·PNG 캡처·전체 export/재시도 상태와 관련 hook은 제거한다.
+
 ## 공통 정적 이미지 복귀 (0.6.3)
 
 `usePublicImageThumbnail.failedSource`는 마지막 파생 이미지 로딩 실패 원본 URL 또는 null이다.

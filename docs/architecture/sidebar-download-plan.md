@@ -71,7 +71,13 @@ CSV 목록은 solver step `NNNN`, VTK 파일·분석 목록은 실제 output lab
 | 기존 Phase / Mass | CSV, JSON | 계열별 분율·질량 통계. 기준은 선택 범위의 첫 step이며 무효 기준을 다음 step으로 대체하지 않음 |
 | 컬러맵 / 범위 / 표시 정보 | JSON | 고정한 표시 설정과 timestep별 실제 field 범위·통계 |
 | 선택 field 이미지 | PNG / ZIP | 같은 카메라·컬러맵·표시 mode의 별도 renderer. 단일 step은 PNG, 여러 step은 PNG ZIP |
-| 해당 field의 원본 VTK | ZIP | timestep별 PVTR 및 모든 VTR piece. Source 상대 경로와 piece 대응·byte 길이 검증 |
+| 해당 field의 원본 VTK | ZIP | timestep별 PVTR 및 모든 VTR piece. `iP1/iPH1 + rP2` 계면 표시에서는 두 원본 field를 각각 `timestep_N/field/`에 저장. Source 상대 경로와 piece 대응·byte 길이 검증 |
+
+PC에서 `iP1` 또는 `iPH1`의 rP2 계면 표시를 켜면 **RP2 계면 원본 VTK 다운로드** 버튼이 나타나며, 해당 ZIP을 미리 선택해 다운로드 창을 연다. 모바일은 기존 **데이터 다운로드**에서 같은 원본 ZIP을 선택한다. 양쪽 모두 실제 VTK output label의 시작·종료 범위를 선택하며, 같은 값을 지정하면 한 timestep만 저장한다. PC의 기존 Line/Profile CSV와 Integrated CSV 진입점은 유지한다.
+
+PC에서 필드를 `rP2`로 직접 선택하면 **rP2 값 CSV 다운로드**가 `scalar:csv`를 미리 선택한다. PC·모바일에서 이 CSV만 선택하면 시작·종료 범위 대신 하나의 timestep 선택란을 표시하고 선택한 한 개만 저장한다. 다른 파일과 함께 선택하면 공용 범위에서 시작 timestep만 이 CSV에 적용하고 나머지 파일의 범위는 유지한다. CSV에는 뷰어 샘플의 수치값·좌표와 `sampled`·`pointCount`·`sourcePointCount`가 들어간다. Job 단위 Integrated CSV는 이 필드 값 다운로드와 다르다. 모바일은 기존 데이터 다운로드 메뉴의 Scalar CSV를 사용한다.
+
+`rP2` 단일 필드의 Scalar CSV는 PC·모바일에서 포인트당 한 행인 `timestep,physicalTime,physicalTimeUnit,sampled,pointCount,sourcePointCount,dataMode,pointIndex,x,y,z,i,j,k,rP2` 형식으로 저장한다. 좌표·격자 인덱스·수치값과 샘플/원본 개수를 유지한다. 3개 timestep의 중복된 긴 형식 행이 256 MiB 브라우저 출력 상한을 넘었던 문제는 이 형식으로 완화했으며, 파일 크기 때문에 사용자 요청에 따라 이제 한 번에 하나의 timestep만 허용한다. 다른 field와 JSON의 기존 범위 및 출력 형식과 256 MiB 상한은 유지한다.
 
 선택 field PNG는 실제 viewer나 overlay를 이동하지 않는다. 분석 overlay의 값/형상은 각 분석 파일에 포함된다. 툴바의 즉시 화면 캡처와 그래프의 즉시 PNG 캡처는 현재 보이는 내용을 저장하는 기존 단축 기능으로 유지한다.
 
@@ -79,7 +85,7 @@ CSV 목록은 solver step `NNNN`, VTK 파일·분석 목록은 실제 output lab
 
 - Integrated CSV는 숫자 변환 없이 원본 bytes를 저장한다. 중복·감소 solver step의 모든 record, BOM·precision·quoting·newline을 서버가 보존한다.
 - 로컬 JSON은 `resultId`, `jobId`, `kind`, `instanceId`, `field`, 선택 `timesteps`, `settings`, `frames[]`를 가진다. 각 frame은 실제 timestep, physicalTime metadata, sampled/pointCount/sourcePointCount/dataMode와 분석 결과를 포함한다.
-- 로컬 CSV는 가변 길이 표·형상을 빠짐없이 담기 위해 `timestep,physicalTime,physicalTimeUnit,sampled,pointCount,sourcePointCount,dataMode,series,path,value`의 긴 형식이다. `rows.0.x`, `geometry.points.0`처럼 배열 인덱스·속성 경로가 값을 식별하며 설정은 첫 frame의 configuration에 기록한다. 문자열의 spreadsheet formula prefix를 중화한다. 서버 원본 CSV에는 이 변환을 적용하지 않는다.
+- 로컬 CSV는 가변 길이 표·형상을 빠짐없이 담기 위해 `timestep,physicalTime,physicalTimeUnit,sampled,pointCount,sourcePointCount,dataMode,series,path,value`의 긴 형식을 사용한다. 단일 `rP2` Scalar CSV는 위 포인트별 열 형식을 사용한다. 긴 형식은 `rows.0.x`, `geometry.points.0`처럼 배열 인덱스·속성 경로가 값을 식별하며 설정은 첫 frame의 configuration에 기록한다. 문자열의 spreadsheet formula prefix를 중화한다. 서버 원본 CSV에는 이 변환을 적용하지 않는다.
 - Probe 상분율의 원본 배열/상 매핑은 이 API 변경으로 확정되지 않았다. 확인되지 않은 상분율을 integrated CSV의 공간 평균에서 추정하지 않는다. 현재 production Probe source가 없으면 빈 phase 목록이며, 상분율 조회 미확정 상태는 기존 동작을 유지한다.
 - 로컬 분석은 현재 viewer와 동일한 geometry point budget을 사용한다. 샘플 데이터의 적분·정확도 제한과 무효값/null을 유지한다. 결과 파일을 원본 solver의 정확한 전체장 계산으로 주장하지 않는다.
 - Mass 파일의 relativeErrorPercent는 기존 질량 검사의 수치다. 상분율의 백분율 표현을 추가하지 않는다. 질량 상태는 기존 `ok`, `warning`, `unavailable`을 사용한다.

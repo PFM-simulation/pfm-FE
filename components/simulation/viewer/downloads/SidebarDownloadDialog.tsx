@@ -45,18 +45,18 @@ export function SidebarDownloadDialog({ controller, contextLabel }: { controller
         {controller.rangeGroups.map(group => <fieldset key={group.key} className={styles.rangeGroup}>
           <legend>{group.catalog.label}</legend>
           <div className={styles.range}>
-            <label>시작 timestep
-              <select aria-label="시작 timestep" value={group.from ?? ''} disabled={controller.busy || !group.catalog.timesteps.length} onChange={event => controller.setFrom(group.key, Number(event.target.value))}>
+            <label>{group.singleTimestep ? 'timestep' : '시작 timestep'}
+              <select aria-label={group.singleTimestep ? 'timestep' : '시작 timestep'} value={group.from ?? ''} disabled={controller.busy || !group.catalog.timesteps.length} onChange={event => controller.setFrom(group.key, Number(event.target.value))}>
                 {!group.catalog.timesteps.length && <option value="">선택할 timestep 없음</option>}
-                {group.catalog.timesteps.map((step, index) => <option key={step} value={step} disabled={group.to !== null && step > group.to}>{index + 1}번째 · {step}</option>)}
+                {group.catalog.timesteps.map((step, index) => <option key={step} value={step} disabled={!group.singleTimestep && group.to !== null && step > group.to}>{index + 1}번째 · {step}</option>)}
               </select>
             </label>
-            <label>종료 timestep
+            {!group.singleTimestep && <label>종료 timestep
               <select aria-label="종료 timestep" value={group.to ?? ''} disabled={controller.busy || !group.catalog.timesteps.length} onChange={event => controller.setTo(group.key, Number(event.target.value))}>
                 {!group.catalog.timesteps.length && <option value="">선택할 timestep 없음</option>}
                 {group.catalog.timesteps.map((step, index) => <option key={step} value={step} disabled={group.from !== null && step < group.from}>{index + 1}번째 · {step}</option>)}
               </select>
-            </label>
+            </label>}
           </div>
           {group.supportsCsvInterval && <>
             <label>타임스탭 간격 (CSV)
@@ -68,10 +68,13 @@ export function SidebarDownloadDialog({ controller, contextLabel }: { controller
             {group.intervalError && <p className={styles.error} role="alert">{group.intervalError}</p>}
           </>}
           <p>{group.catalog.timesteps.length
-            ? group.supportsCsvInterval
+            ? group.singleTimestep
+              ? '선택한 timestep 한 개만 저장합니다.'
+              : group.supportsCsvInterval
               ? `CSV: ${group.selectedCount.toLocaleString()}개${group.otherCount !== undefined ? ` / 기타 형식: ${group.otherCount.toLocaleString()}개` : ''} timestep`
               : `${group.selectedCount.toLocaleString()}개 timestep · 양 끝 포함`
             : '기록된 timestep이 없습니다. 나중에 목록을 새로고침해 주세요.'}</p>
+          {group.mixedSingleTimestep && <p>rP2 값 CSV는 시작 timestep 한 개만 저장합니다.</p>}
         </fieldset>)}
         {controller.message && <p role="status">{controller.message}</p>}
         {controller.error && <p className={styles.error} role="alert">{controller.error}</p>}

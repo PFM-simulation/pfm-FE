@@ -1,85 +1,15 @@
 # pfm-FE 디렉토리와 Route
 
-- `components/simulation/viewer/useVtkTimestepKeyboardNavigation.ts`: 활성 결과 뷰어의 좌우 방향키 이동을 담당하며 입력·모달·다른 조작 요소의 키보드 범위를 보존한다.
+## 수동 실험 게시판 (1.0.0)
 
-- `components/pages/lab-meeting/useLabMeetingUploadDrop.ts`: PC 외부 파일 드래그 상태, 단일 파일 드롭 검증, 영역 밖 드롭의 브라우저 이동 방지. 기존 workspace 업로드에 위임한다.
-- `tests/LabMeetingExternalDrop.test.tsx`: PC 드롭 업로드, 실패·중복·폴더 전환 및 모바일 파일 선택 회귀 검증.
-
-- `public/images/thumbnails/`, `lib/publicImageThumbnails.json`: 사이트 공통 WebP 파생 파일과 원본 식별 manifest.
-- `lib/publicImageThumbnails.ts`: origin/asset별 이미지 후보 및 canvas texture 선택.
-- `components/cms/usePublicImageThumbnail.ts`, `CmsImage.tsx`, `MotionCmsImage.tsx`: 반응형 이미지와 오류 복귀, 일반·motion 표시 경계.
-- `components/cms/CmsHtml.tsx`, `lib/publicCmsHtmlImages.ts`: 읽기 전용 본문 이미지 변환; editor 저장 모델과 분리.
-- `scripts/generate-public-image-thumbnails.mjs`: 공개 페이지·게시물·정적 참조의 이미지 생성 도구.
-- `tests/browser/public-image-thumbnails.mjs`: PC·모바일 실제 Next 페이지 읽기 전용 이미지 검사.
-
-- `public/images/home-papers/`: 홈 팝업·논문 카드용 해시 이름의 WebP 썸네일.
-- `lib/homePaperThumbnails.ts`, `lib/homePaperThumbnails.json`: CMS origin/asset별 검증된 정적 파생 이미지 매핑.
-- `components/public-site/useHomePaperThumbnail.ts`: 반응형 이미지 후보와 원본 복귀 상태.
-- `scripts/generate-home-paper-thumbnails.mjs`: 공개 CMS 원본 조회·리사이즈·manifest 생성 개발 도구.
-
-`lib/api/researchInputs.ts`, `researchEvidence.ts`는 분석 자료/검토 DTO와 인증 HTTP 경계다. `components/simulation/evidence/useResearchInputs.ts`, `useResearchEvidence.ts`는 세션·계정별 요청 수명을 소유하며 `ResearchInputReview.tsx`, `ResearchEvidenceEntry.tsx`, `researchInputCopy.ts`가 PC·모바일 표시를 담당한다. `tests/ResearchInputs*.test.tsx`와 `tests/browser/research-inputs.cjs`는 전송·정체성·취소·양 화면 사용을 검증한다.
-
-- `lib/api/parameterEvidence.ts`: 파라미터 근거 DTO/receipt 검증과 인증된 읽기 adapter.
-- `components/simulation/evidence/reviewedReferences.ts`, `useReviewedReferenceSelection.ts`, `ReviewedReferenceControl.tsx`: 명시적 자료 선택과 메시지·세션별 수명.
-- `components/simulation/evidence/useParameterEvidence.ts`, `ParameterEvidencePanel.tsx`, `parameterEvidenceCopy.ts`: PC 패널·모바일 Sheet, 영어/한국어 표현과 인증/세션별 metadata 요청 수명. [동작 계약](parameter-evidence.md).
-- `tests/ParameterEvidence*.test.tsx`, `tests/browser/parameter-evidence.cjs`: 출처/값 보존, HTTP·WS receipt, 선택 해제, PC·모바일 브라우저 검증.
-
-- `components/simulation/viewer/localVtkXml.ts`, `localVtkImport.ts`: XML 격자·배열/참조 검증과 원본 multipart 경로 구성.
-- `components/simulation/workbench/useResultImport.ts`, `lib/api/resultImports.ts`: 명시적 저장·인증 세대·동일 importId 재시도와 API DTO/transport.
-- `tests/LocalVtkXml.test.tsx`, `ResultImport.test.tsx`, `StandaloneVtrContent.test.tsx`: 알려진 XML 수치·원본 경로·인증/재시도·독립 VTR와 업로드 terminal 상태 검증.
-
-- `components/simulation/workbench/LocalVtkUploadView.tsx`, `useLocalVtkUpload.ts`: PC·모바일 로컬 VTK 탭의 파일/폴더·필드·프레임 UI와 취소·재생 상태.
-- `components/simulation/viewer/localVtkFiles.ts`, `localVtkSeries.ts`, `localVtkDecode.worker.ts`, `LocalVtkScene.tsx`: catalog, Worker 해석, geometry/point/cell 배열 검증, vtk.js 표시·해제.
-- `tests/LocalVtkFiles.test.tsx`, `tests/LocalVtkSeries.test.tsx`, `tests/LocalVtkUploadState.test.tsx`, `tests/WorkbenchVtkUploadTab.test.tsx`: geometry/배열/프레임/참조 및 취소·재생·PC/모바일 탭 검증.
-- `components/pages/simulation/simulation2/mpiSlotCapacity.ts`, `manualMpiAllocationService.ts`: 수동 MPI에서 노드별 최소 2개 슬롯을 남기는 순수 용량 계산과 Job 제출 직전 CPU 사용량 adapter 재조회·검증.
-- `components/pages/simulation/simulation2/PreRunReviewDialog.tsx`, `tests/PreRunMpiSlotCapacity.test.tsx`: Desktop/Mobile 수동 노드 배정 UI와 용량 계산·재조회 검증.
-
-- `components/pages/simulation/simulation2/chatParameterReceipts.ts`: 완료된 채팅의 Simulation별 적용 영수증 선택과 영수증 이후 편집 draft의 보존 기준.
-- `tests/browser/llm-parameter-reconciliation.cjs`: 로컬 빌드의 실제 Simulation2Page에서 HTTP/WS 경계만 대체하여 이벤트 순서·동일값 재적용·재접속·조회 응답의 editor 동기화를 검증.
-
-- `app/lab-meeting/page.tsx`: 인증 경계와 Lab Meeting 화면 조립.
-- `components/pages/lab-meeting/LabMeetingPage.tsx`: PC·모바일 폴더 탐색, 파일 목록·이동 대상, 파일 업로드·새 창 열기와 관리자 삭제 확인.
-- `app/lab-meeting/preview/[fileId]/page.tsx`: 독립 발표 페이지의 파일 ID 전달과 인증 경계.
-- `components/pages/lab-meeting/LabMeetingPreviewPage.tsx`: 독립 발표 화면·자동 숨김 헤더·전체 화면·닫기.
-- `components/pages/lab-meeting/useLabMeetingPreview.ts`: 인증된 PDF 요청, 응답 검증, Blob URL 수명과 늦은 응답 폐기.
-- `components/pages/lab-meeting/openLabMeetingPreviewWindow.ts`: 사용자 클릭에서 세션을 이어받는 새 창 생성, opener 분리와 차단 감지.
-- `components/pages/lab-meeting/LabMeetingSlidePreview.tsx`: 인증된 PDF 미리보기를 화면에 맞춰 한 페이지씩 렌더링하고 페이지 이동을 제공.
-- `components/pages/lab-meeting/useLabMeetingWorkspace.ts`: 폴더·파일 조회, 생성·업로드·다운로드·이동·삭제.
-- `components/pages/lab-meeting/useLabMeetingFileDrag.ts`: 마우스·터치 파일 드래그와 폴더 드롭 판정·취소.
-- `lib/api/labMeetings.ts`: PFM API의 폴더·파일 DTO와 인증된 HTTP/JSON/multipart/바이너리 adapter.
-- `components/layout/Navigation.tsx`, `MobileNavigation.tsx`: 인증 여부와 관계없는 Lab 메뉴 표시.
-- `tests/LabMeetingNavigation.test.tsx`: PC·모바일의 Lab 메뉴 진입 검증.
-- `tests/LabMeetingDeletion.test.tsx`: 관리자 삭제 확인·비관리자 UI 경계와 새 창 생성·차단 검증.
-- `tests/LabMeetingPreviewWindow.test.tsx`: 독립 미리보기 PDF 수명·계정 전환·응답 오류·발표 헤더 검증.
-- `tests/LabMeetingSlidePreview.test.tsx`: 슬라이드 크기 맞춤, 단일 페이지 표시와 페이지 이동 검증.
-
-`components/pages/simulation/feedback/useFeedbackBoard.ts`는 접근 가능한 전체 form과
-각 form의 글 조회·통합 이슈 페이지·오류 상태를 소유한다. `feedbackIssueService.ts`는
-원래 form ID와 글을 묶어 정렬한다. `FeedbackBoardPage.tsx`는 PC·모바일의 공통
-Open/Closed 이슈 목록과 상세를 표현한다. `useFeedbackIssueNavigation.ts`는 상세 진입의
-브라우저 방문 기록과 뒤로가기·목록 복귀 시 선택 상태를 소유한다. `useFeedbackBoardManager.ts`와
-`FeedbackBoardManager.tsx`는 남아 있으나 통합 화면에서는 사용하지 않는다. 이전
-폴더 계약의 adapter `lib/api/feedbackFolders.ts`도 이 화면에서는 사용하지 않는다.
-
-- `components/simulation/viewer/visualizationRefresh.ts`: Result별 수동 갱신 알림과 중복 클릭 병합.
-  기존 준비 hook은 필드 목록을 갱신하고, pane별 timestep hook은 완전한 목록을 재조회한다.
-
-`components/pages/simulation/simulation2/useJobRefreshFeedback.ts`는 Job HTTP 갱신의 마지막 성공
-시각·오류·cooldown·자동 복구 예산·취소를 소유한다. `useJobMonitorSession.ts`가 기존 WS/token/
-terminal 수렴에 이를 연결하고 `components/simulation/workbench/JobRefreshNotice.tsx`는 PC·모바일
-공통 상태 안내와 재시도 의도를 표현한다. 시각화 deadline과 resource별 Retry-After 대기는 기존
-`lib/api/visualizationContentRetry.ts`가 담당하며 manifest/chunk와 cache 소비자에 연결한다.
-
-CSV 간격은 `downloads/downloadTypes.ts`가 범위·capability·label 선택·파일명 suffix·빌드
-플래그를 소유한다. `useSidebarDownload.ts`는 입력 수명과 검증·형식별 선택 수를,
-`SidebarDownloadDialog.tsx`와 CSS module은 PC·모바일 표현을 담당한다. `downloadSelection.ts`는
-Blob/stream의 source별 범위를 구성한다. Integrated와 VTK source가 간격을 실제 요청·계산에
-적용하며 비CSV source는 이를 제외한다. 공개 camelCase query와 Blob/stream 공통 계약 검증은
-`lib/api/integratedData.ts`에 둔다.
-
-`components/simulation/workbench/FloatingChatPopup.module.css`는 플로팅 휴지통의 하단 배경, 원형 표면, 드롭 활성 피드백과 reduced-motion 처리를 소유한다.
-
-`components/simulation/workbench/useFloatingChatDrag.ts`는 PC·모바일 플로팅 버튼 드래그, 휴지통 충돌 판정, 취소 처리와 페이지 수명의 숨김 상태를 소유한다. `FloatingChatPopup.tsx`는 휴지통과 버튼을 표시한다. `tests/FloatingChatDismiss.test.tsx`와 `tests/WorkbenchRunVisibility.test.tsx`는 드롭/취소 및 실행 상태별 버튼 노출을 검증한다.
+- app/experiment-board/page.tsx: 인증된 사용자 DTO를 전달하는 직접 진입점.
+- components/pages/experiment-board/ExperimentBoardDialog.tsx: boardKind=experiment인 공유 피드백 모달 조합.
+- components/pages/experiment-board/ExperimentBoardPage.tsx: 직접 접근용 공유 게시판 화면.
+- components/pages/simulation/feedback/{FeedbackBoardDialog,FeedbackBoardPage,useFeedbackBoard}: 종류별 제목·접근 범위·query cache·수동 글쓰기.
+- lib/api/feedbackForms.ts: boardKind DTO와 종류별 페이지 수집.
+- components/simulation/viewer/VtkResultViewer.tsx: 자동 NAS 저장 버튼/캡처 전용 상태 제거. 개인 작업 저장은 기존 기능.
+- ExperimentSaveAction, useExperimentSave, useExperimentBoard, lib/api/experiments는 제거한다.
+- tests/ExperimentBoard.test.tsx 및 tests/browser/experiment-board.cjs: 일반 사용자·종류 분리·수동 첨부/댓글·PC/모바일 모달 검증.
 
 ## 문서 목적
 

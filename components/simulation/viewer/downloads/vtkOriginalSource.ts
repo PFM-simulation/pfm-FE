@@ -10,8 +10,8 @@ function fileBytes(content: string, encoding: string): Uint8Array<ArrayBuffer> {
   throw new Error('원본 VTK 인코딩을 확인할 수 없습니다.');
 }
 
-export function appendOriginalVtk(zip: ZipStore, content: ResultFieldTimestepContentResponse): void {
-  const prefix = `timestep_${content.timestep}/`;
+export function appendOriginalVtk(zip: ZipStore, content: ResultFieldTimestepContentResponse, fieldDirectory?: string): void {
+  const prefix = `timestep_${content.timestep}/${fieldDirectory ? `${safeArchivePath(fieldDirectory)}/` : ''}`;
   const rootName = safeArchivePath(content.filename);
   const root = fileBytes(content.content, content.content_encoding);
   if (root.length !== content.size_bytes || content.piece_files.length !== content.total_piece_files) throw new Error('원본 VTK 파일이 완전하지 않습니다.');
@@ -34,8 +34,9 @@ export function appendOriginalVtk(zip: ZipStore, content: ResultFieldTimestepCon
   zip.add(prefix + rootName, root);
 }
 
-export function createOriginalVtkSource(cache: VtkRequestCache, resultId: string, field: string): DownloadSource {
-  return { id: 'vtk:zip', label: `원본 VTK · ${field} · ZIP`, description: '선택한 출력 번호의 PVTR와 모든 VTR piece를 원본 파일로 저장합니다.',
+export function createOriginalVtkSource(cache: VtkRequestCache, resultId: string, field: string, supplementalFields: string[] = []): DownloadSource {
+  const fields = [...new Set([field, ...supplementalFields])];
+  return { id: 'vtk:zip', label: `원본 VTK · ${fields.join(' + ')} · ZIP`, description: '선택한 출력 번호와 field별 PVTR 및 모든 VTR piece를 원본 파일로 저장합니다.',
     rangeKey: `vtk:${resultId}:${field}`,
     async loadCatalog(signal) {
       const catalog = await cache.getTimesteps(resultId, field, { refresh: true, forceLabelRefresh: true });
@@ -45,12 +46,14 @@ export function createOriginalVtkSource(cache: VtkRequestCache, resultId: string
       const steps = selectDownloadTimesteps(catalog.timesteps, { from: range.from, to: range.to });
       const zip = new ZipStore();
       for (const [index, step] of steps.entries()) {
-        progress(`${index + 1} / ${steps.length} timestep · 원본 VTK 읽는 중`);
-        const content = await loadExportContent(cache, resultId, field, step, signal);
-        signal.throwIfAborted(); appendOriginalVtk(zip, content);
+        for (const sourceField of fields) {
+          progress(`${index + 1} / ${steps.length} timestep · ${sourceField} 원본 VTK 읽는 중`);
+          const content = await loadExportContent(cache, resultId, sourceField, step, signal);
+          signal.throwIfAborted(); appendOriginalVtk(zip, content, fields.length > 1 ? sourceField : undefined);
+        }
       }
       signal.throwIfAborted();
-      return { blob: zip.finish(), contentType: 'application/zip', filename: `vtk_${field.replace(/[^a-zA-Z0-9_-]/g, '_')}_${resultId}_${range.from}_${range.to}.zip` };
+      return { blob: zip.finish(), contentType: 'application/zip', filename: `vtk_${fields.join('_').replace(/[^a-zA-Z0-9_-]/g, '_')}_${resultId}_${range.from}_${range.to}.zip` };
     },
   };
 }

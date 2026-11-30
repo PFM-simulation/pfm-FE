@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, CircleDot, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
-import { canUseFeedbackFeature, type FeedbackForm, type FeedbackFormRow, type FeedbackIssueStatus } from '@/lib/api/feedbackForms';
+import { canUseFeedbackFeature, type FeedbackBoardKind, type FeedbackForm, type FeedbackFormRow, type FeedbackIssueStatus } from '@/lib/api/feedbackForms';
 import { FeedbackComments } from './FeedbackComments';
 import { FeedbackEditor } from './FeedbackEditor';
 import type { FeedbackEditorTarget } from './useFeedbackEditor';
@@ -58,15 +58,15 @@ function PostBody({ form, row, onPreviewPptx }: { form: FeedbackForm; row: Feedb
   </div>;
 }
 
-/** Research-only entry gate also covers direct routes and embedded admin surfaces. */
-export function FeedbackBoardPage({ user, embedded = false, navigationMode = 'history' }: { user: FeedbackBoardUser; embedded?: boolean; navigationMode?: 'history' | 'local' }) {
-  if (!canUseFeedbackFeature(user.role)) return <div className="p-6" role="alert"><h1 className="text-lg font-semibold">연구자 전용 게시판</h1><p className="mt-2 text-sm">CMSL 연구자 또는 관리자 권한이 필요합니다.</p><Link href="/simulation2" className="mt-4 inline-block text-blue-700 underline">워크스페이스로 돌아가기</Link></div>;
-  return <FeedbackBoardContent key={`${user.userId}:${user.role}`} user={user} embedded={embedded} navigationMode={navigationMode} />;
+/** 피드백의 연구자 제한과 실험의 인증 사용자 공동 진입을 구분한다. */
+export function FeedbackBoardPage({ user, embedded = false, navigationMode = 'history', boardKind = 'feedback' }: { user: FeedbackBoardUser; embedded?: boolean; navigationMode?: 'history' | 'local'; boardKind?: FeedbackBoardKind }) {
+  if (boardKind === 'feedback' && !canUseFeedbackFeature(user.role)) return <div className="p-6" role="alert"><h1 className="text-lg font-semibold">연구자 전용 게시판</h1><p className="mt-2 text-sm">CMSL 연구자 또는 관리자 권한이 필요합니다.</p><Link href="/simulation2" className="mt-4 inline-block text-blue-700 underline">워크스페이스로 돌아가기</Link></div>;
+  return <FeedbackBoardContent key={`${user.userId}:${user.role}:${boardKind}`} user={user} embedded={embedded} navigationMode={navigationMode} boardKind={boardKind} />;
 }
 
-function FeedbackBoardContent({ user, embedded, navigationMode }: { user: FeedbackBoardUser; embedded: boolean; navigationMode: 'history' | 'local' }) {
+function FeedbackBoardContent({ user, embedded, navigationMode, boardKind }: { user: FeedbackBoardUser; embedded: boolean; navigationMode: 'history' | 'local'; boardKind: FeedbackBoardKind }) {
   const [issueTab, setIssueTab] = useState<'open' | 'closed'>('open');
-  const model = useFeedbackBoard(user, issueTab);
+  const model = useFeedbackBoard(user, issueTab, boardKind);
   const [editor, setEditor] = useState<{ form: FeedbackForm; target: FeedbackEditorTarget } | null>(null);
   const [pptPreview, setPptPreview] = useState<{ formId: string; rowId: string; attachmentId: string; page: number } | null>(null);
   const { selectedIssueId, openIssue, closeIssue } = useFeedbackIssueNavigation(navigationMode);
@@ -92,7 +92,7 @@ function FeedbackBoardContent({ user, embedded, navigationMode }: { user: Feedba
       {!embedded && (visibleIssue
         ? <button type="button" onClick={closeIssue} aria-label="목록으로 돌아가기" className="rounded-lg border p-2.5 focus-visible:ring-2"><ArrowLeft className="h-4 w-4" /></button>
         : <Link href="/simulation2" aria-label="워크스페이스로 돌아가기" className="rounded-lg border p-2.5 focus-visible:ring-2"><ArrowLeft className="h-4 w-4" /></Link>)}
-      <div className="min-w-0 flex-1"><h1 className="text-lg font-semibold tracking-tight md:text-2xl">연구자 피드백 게시판</h1></div>
+      <div className="min-w-0 flex-1"><h1 className="text-lg font-semibold tracking-tight md:text-2xl">{boardKind === 'experiment' ? '실험 게시판' : '연구자 피드백 게시판'}</h1></div>
       <Action label="새로고침" iconOnly disabled={model.pending} onClick={() => void model.refresh()}><RefreshCw className="h-4 w-4" /></Action>
     </header>
     {!!model.error && <ApiErrorNotice error={model.error} />}
