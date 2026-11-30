@@ -73,6 +73,8 @@ CSV 목록은 solver step `NNNN`, VTK 파일·분석 목록은 실제 output lab
 | 선택 field 이미지 | PNG / ZIP | 같은 카메라·컬러맵·표시 mode의 별도 renderer. 단일 step은 PNG, 여러 step은 PNG ZIP |
 | 해당 field의 원본 VTK | ZIP | timestep별 PVTR 및 모든 VTR piece. `iP1/iPH1 + rP2` 계면 표시에서는 두 원본 field를 각각 `timestep_N/field/`에 저장. Source 상대 경로와 piece 대응·byte 길이 검증 |
 
+PC에서 `iP1` 또는 `iPH1`의 rP2 계면 표시를 켜면 **RP2 계면 원본 VTK 다운로드** 버튼이 나타나며, 해당 ZIP을 미리 선택해 다운로드 창을 연다. 모바일은 기존 **데이터 다운로드**에서 같은 원본 ZIP을 선택한다. 양쪽 모두 실제 VTK output label의 시작·종료 범위를 선택하며, 같은 값을 지정하면 한 timestep만 저장한다. PC의 기존 Line/Profile CSV와 Integrated CSV 진입점은 유지한다.
+
 선택 field PNG는 실제 viewer나 overlay를 이동하지 않는다. 분석 overlay의 값/형상은 각 분석 파일에 포함된다. 툴바의 즉시 화면 캡처와 그래프의 즉시 PNG 캡처는 현재 보이는 내용을 저장하는 기존 단축 기능으로 유지한다.
 
 ## 파일 의미와 정확도
