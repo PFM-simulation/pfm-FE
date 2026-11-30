@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "task_id": "rp2-values-desktop-download-20261130",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "76a794385ef96e47ac10c3cae59c171ecef8a3ac",
+  "allowed_paths": [
+    "components/simulation/viewer/VtkResultViewer.tsx",
+    "tests/SidebarDownload.test.tsx",
+    "docs/architecture/sidebar-download-plan.md",
+    "docs/development/rp2-interface-overlay.md",
+    "ver.txt",
+    "docs/architecture/component.md"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "The existing scalar export preserves numeric rP2 values and records sample and source counts, so the button does not present sampled values as complete source data.",
+      "evidence": [
+        "components/simulation/viewer/downloads/vtkExportCompute.ts",
+        "tests/SidebarDownload.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "The current request corrects the download target to numeric values. The change exposes only the selected rP2 scalar CSV on desktop.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "The desktop action opens a concrete CSV range dialog, and documentation distinguishes it from the Job integrated CSV and original VTK archive.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "docs/development/rp2-interface-overlay.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "The existing scalar CSV source, timestep catalog, and range selection are reused; no new numerical default or source is introduced.",
+      "evidence": [
+        "components/simulation/viewer/downloads/vtkDataSources.ts",
+        "components/simulation/viewer/VtkResultViewer.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "The prior authorization covers PC and mobile; mobile already exposes scalar CSV and this patch completes the PC path without repeating approval requests.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "docs/architecture/sidebar-download-plan.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "The button names the field and file format directly, while the architecture and feature documentation explain the downloaded rows.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "docs/architecture/sidebar-download-plan.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "The visible action focuses on the requested rP2 values and the documentation states the scientific sample limit relevant to interpreting them.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "docs/development/rp2-interface-overlay.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "UI only selects an existing source; the download hook, VTK cache adapter, and export worker retain their established responsibilities.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "components/simulation/viewer/downloads/vtkDataSources.ts"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/simulation/viewer/VtkResultViewer.tsx": "89f648d7bb7830b900d04e6467b80570b7bf10cdbf943672fd15b316a617b956",
+    "docs/architecture/component.md": "68866774b01e72fee648d858f6c9e978ac9edd1233e2e5f7889c57606f307469",
+    "docs/architecture/sidebar-download-plan.md": "8265ff66babb9c93803965093dfcd076e1f178b83d678e3e3870536a3b07a10a",
+    "docs/development/rp2-interface-overlay.md": "6eaf42f33c5b2a5e1021e48cc869ed193760ef9ab7b1ea8e2baad7c0843f70fb",
+    "tests/SidebarDownload.test.tsx": "abb8d15abf1016bc22871d9907687a234768ae86a236127b15a2ccf39bebb79f",
+    "ver.txt": "9fd28642d3aca191e5c7fc2383cfd6fabb2aac8743f029dabb8989ac584e31bc"
+  },
+  "reviewed_at": "2026-11-30T04:44:52+00:00"
+}
