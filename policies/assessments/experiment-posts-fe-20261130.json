@@ -1,0 +1,136 @@
+{
+  "schema_version": 1,
+  "task_id": "experiment-posts-fe-20261130",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "e307d61ca35877e633979122b5e00b86fc9afa82",
+  "allowed_paths": [
+    "components/pages/simulation/feedback/*",
+    "components/pages/experiment-board/*",
+    "components/simulation/*",
+    "lib/api/*",
+    "app/experiment-board/*",
+    "tests/*",
+    "docs/*",
+    "ver.txt",
+    "components/pages/simulation/Simulation2Page.tsx"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "사용자 작성 게시글과 시뮬레이션 실행·NAS 저장 상태를 구분한다. 기존 저장 이력과 원본 파일은 삭제하지 않고, 원격 중단·배포는 실제 확인한 범위만 보고한다.",
+      "evidence": [
+        "tests/ExperimentBoard.test.tsx",
+        "docs/development/experiment-posts-20261130.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "최신 요청에 따라 전체 결과 자동 저장을 폐지한다. 인증 사용자 공동 실험 게시판과 작성자 수정 권한을 구현하고 기존 피드백 접근 범위는 보존한다.",
+      "evidence": [
+        "tests/ExperimentBoard.test.tsx",
+        "components/pages/simulation/feedback/FeedbackBoardPage.tsx",
+        "docs/development/experiment-posts-20261130.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "제목·내용·첨부파일·댓글 작성 흐름과 오류 안내를 제공한다. 구 저장 접수/재시도는 종료 오류로 응답한다.",
+      "evidence": [
+        "tests/browser/experiment-board.cjs",
+        "components/pages/simulation/feedback/FeedbackBoardDialog.tsx",
+        "docs/development/experiment-posts-20261130.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "기존 피드백 게시판의 UI·첨부·댓글 계약을 재사용하고 표준 입력 필드를 서버에서 준비한다.",
+      "evidence": [
+        "components/pages/simulation/feedback/useFeedbackBoard.ts",
+        "tests/ExperimentBoard.test.tsx",
+        "docs/development/experiment-posts-20261130.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "전체 로그인 사용자 공개, 시뮬레이션 탭 피드백 우측, PC·모바일 모달, dev 우선 병합 지시를 재사용한다. 새 요청이 이전 NAS 전체 저장 요구를 대체한다.",
+      "evidence": [
+        "docs/development/experiment-posts-20261130.md",
+        "components/pages/simulation/Simulation2Page.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "한글 제목과 기존 게시판 구조를 유지하며 개발 문서에 폐지 경로와 신규 게시판 계약을 명시한다.",
+      "evidence": [
+        "docs/api/experiment-posts.md",
+        "docs/architecture/research-feedback-board.md",
+        "docs/development/experiment-posts-20261130.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "게시판에는 사용자가 작성한 내용과 직접 선택한 파일만 표시한다. 자동 전체 결과 복사나 과학적 계산을 수행하지 않는다.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "tests/browser/experiment-board.cjs",
+        "docs/development/experiment-posts-20261130.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "Controller-Service-Repository 계층에서 권한과 상태를 검증하고 FE는 기존 API 어댑터·훅·UI 경계를 따른다.",
+      "evidence": [
+        "lib/api/feedbackForms.ts",
+        "components/pages/experiment-board/ExperimentBoardDialog.tsx",
+        "docs/development/experiment-posts-20261130.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "app/experiment-board/page.tsx": "e39cc6d26443ef302cd2a2837fbdbe6672df96fdee566f8fd5f6d7970821fe3e",
+    "components/pages/experiment-board/ExperimentBoardDialog.tsx": "bc5008b4a98097a2c332dbe3739b3ce700f59228f873c8cdf85acffaf38c4fb6",
+    "components/pages/experiment-board/ExperimentBoardPage.tsx": "bcf516c0f36e9e4c60f2be2693f7b2e60072553cc2da29fd3a0a6973e923f476",
+    "components/pages/experiment-board/useExperimentBoard.ts": null,
+    "components/pages/simulation/Simulation2Page.tsx": "c7ee48d1d7a251f95799007137a3a2238eebda066c98012164160b9d679e454a",
+    "components/pages/simulation/feedback/FeedbackBoardDialog.tsx": "133aa25852b98a5907123e44855203573f88aca9af8703dde5fe7559e5fe2cb1",
+    "components/pages/simulation/feedback/FeedbackBoardPage.tsx": "2bb40aa64a80393a2b6281e13cfd38f0fffbcdbf721f21e045904790dd899484",
+    "components/pages/simulation/feedback/useFeedbackBoard.ts": "439df617c09d7968f661da20f565761b83f200113dd61d6d32eeb70b4faba838",
+    "components/simulation/viewer/ExperimentSaveAction.tsx": null,
+    "components/simulation/viewer/VtkResultViewer.tsx": "d27e72fc4bb968b9926d6afd68d7ed8699485428a0dd95295ba89b6e41026032",
+    "components/simulation/workbench/state/ViewerWorkspaceContext.tsx": "e3853e56ddc76be1e7d0af0e928b8670ec1eb8dd2258985b862cdca05274f621",
+    "components/simulation/workbench/state/useExperimentSave.ts": null,
+    "components/simulation/workbench/state/useViewerWorkspace.ts": "2dd0db2ebf74c78983de70d1ddb697658e6d7c8a0190f182143327e2602c395d",
+    "docs/api/endpoints.md": "b81b82d201a9b9ebaf3e20f2d0c60800cdabb5ffdfc187bc57ee832871aba546",
+    "docs/api/experiment-posts.md": "0d6ab528099652a046ecb8a5d95465ee104a3644320c5a7a366084559e642620",
+    "docs/api/experiment-saves.md": "2356f526f0079744f9b70b801cb334e33dcd03073db91720308535348d35bab7",
+    "docs/api/specification.md": "2d05ab057f79f01b514e607451a601359ac77813119a4d4a0189224e612a3faf",
+    "docs/architecture/architecture.md": "0a1b3bd66f025a0f49dd4ebd020ec3f5013f0ae82445a8eb14c6b0b7702b24d4",
+    "docs/architecture/component.md": "d4d77efd31519658ed21d8f3f5fdc94bfb0892ac8da0f79c22d19f7da950909f",
+    "docs/architecture/directory.md": "5bbaa934d10059d60a9904d8ecf190130dc77a9925f2c2725120fe4f3f6881f6",
+    "docs/architecture/flow.md": "9cf7c4a5ef39a94b775984f4a043c680508dad1d38c0420dec3c00554af38911",
+    "docs/architecture/research-feedback-board.md": "8860318e5163dc19e50a0f4e3d2480be5f3aa5400342abf97841686ac6d7658d",
+    "docs/architecture/state.md": "06079d28643bc4aa3c720e350445bba8ecf04eafdf2aaae8dbef5bd6886b9940",
+    "docs/database/schema.md": "2195edd2e88fe6b7da7169a117cf8080e7814338994dcd5c120770738590d93c",
+    "docs/development/experiment-posts-20261130.md": "4a383b7272f1628e40751517bfd4c1b96088b2fb156662e10015e47e0c0ecd4f",
+    "lib/api/experiments.ts": null,
+    "lib/api/feedbackForms.ts": "14d47736c999ce860a6a9f87422c03bbc0b2946bf6bb7a6834e5d4b3ca4a2488",
+    "tests/ExperimentBoard.test.tsx": "b191e04e318c4f64dd9bf26ce35a17d47607d3ff6e8642dfc388e464634f5ad3",
+    "tests/ExperimentTransport.test.tsx": null,
+    "tests/browser/experiment-board.cjs": "5757c3d91169bb9e1bf6152e49b11067439868d2cfc4a45b85f34f6484bcf505",
+    "tests/fixtures/ExperimentBoardSurface.tsx": "012600d8f80d1af4b996bc3f983ccecdeacda23cd801759a8e7f193ba6bcc44b",
+    "ver.txt": "59854984853104df5c353e2f681a15fc7924742f9a2e468c29af248dce45ce03"
+  },
+  "reviewed_at": "2026-11-30T04:23:29+00:00"
+}

@@ -1,44 +1,8 @@
 # pfm-FE 컴포넌트와 모듈 경계
 
-## 실험 저장
+## 실험 게시판 컴포넌트
 
-PFM AI CHAT의 `WorkbenchSecondaryActions`는 피드백 오른쪽에 실험 게시판을 표시한다. 모바일 보조 메뉴에서는 피드백 다음 항목이다. `Simulation2Page`가 열림 상태를 소유하고 `ExperimentBoardDialog`는 기존 `ExperimentBoardPage`를 embedded 모드로 조합한다. 창을 닫으면 원래 버튼으로 포커스를 돌려주며 시뮬레이션 화면과 URL을 유지한다. 실험 게시판은 피드백 권한과 독립적으로 모든 로그인 사용자에게 제공한다. 사이트 공통 PC·모바일 메뉴에서는 해당 항목을 제거했다.
-
-ExperimentSaveAction은 `capture`와 `selection` 함수를 받아 화면과 실제 실행 출처를 고정한다. VtkResultViewer만 VTK 카메라·렌더 설정에 접근한다. useExperimentSave는 PNG 규격과 전송 수명을, useExperimentBoard는 서버 목록·상세·이미지·다운로드 권한을 담당한다. PC와 모바일이 같은 컴포넌트·hook·API를 사용한다.
-
-저장 접수 후 상태 확인 버튼도 `ExperimentBoardDialog`를 사용한다. 저장 창의 닫기와 포커스 복귀가 끝난 뒤 게시판을 열고 저장 응답의 `saveId`를 `initialSaveId`로 전달한다. 모달을 닫으면 뷰어의 실험 저장 버튼으로 돌아간다. 계정 변경 시 대기 중 전환과 열린 창을 초기화한다. `useExperimentBoard`는 명시한 ID 또는 null을 우선하고, 값이 생략된 직접 진입 페이지에서만 기존 `?save=`를 읽는다.
-
-Lab Meeting의 PC 외부 파일 드롭은 `useLabMeetingUploadDrop`이 네이티브 drag 이벤트와 강조 상태를 소유한다. `LabMeetingPage`는 현재 폴더의 드롭 영역과 안내를 표시하고, 받은 파일은 `useLabMeetingWorkspace.uploadFile` → 기존 `lib/api/labMeetings.ts`로 전달한다. 파일 형식·빈 파일 검증과 인증 multipart 계약은 기존 adapter를 사용하며 FE의 파일 크기 상한은 없다. 내부 파일 이동의 `useLabMeetingFileDrag`와 모바일 파일 선택은 기존 경계를 유지한다.
-
-PC의 `Navigation`과 모바일의 `MobileNavigation`은 PFM Tools의 Lab 다음에
-`Paper-Collecting-AI` 버튼을 표시한다. 언어와 로그인 여부에 관계없이 같은 이름을 사용하며,
-선택 시 메뉴를 닫고 `window.location.assign`으로
-`https://paper-collecting-ai-nine.vercel.app/`에 현재 탭을 이동한다.
-내부 경로는 기존 Next.js router를 사용한다.
-
-사이트 전체의 `CmsImage`, `MotionCmsImage`, `CmsHtml`은 공통 정적 이미지 registry와
-`usePublicImageThumbnail`을 사용한다. registry는 CMS API origin까지 구분하며 원본 데이터와
-화면별 sizes 선택을 분리한다. editor는 기존 `resolveCmsHtmlAssetUrls`를 유지하고,
-본문 reader만 `resolvePublicCmsHtmlImages`를 사용한다. [공통 이미지 계약](public-image-thumbnails.md)을 따른다.
-
-홈 논문 이미지의 정적 파생 파일 선택은 `lib/homePaperThumbnails.ts`, 이미지 오류 시 원본 복귀는
-`useHomePaperThumbnail`이 소유한다. `HomePublicationPopup`과 `ResearchHighlightsSlider`는
-이 결과의 src/srcset과 화면별 sizes·로딩 우선순위만 표현한다. 생성 스크립트는 런타임에 포함하지 않는다.
-
-`useResearchInputs`는 목록·가져오기·상세 조회·인증 취소를, `lib/api/researchInputs.ts`는 DTO와 전송 검증을 담당한다. `ReviewedReferenceControl`과 `ResearchInputReview`는 원문 값·출처 및 명시적 선택을 표시한다. `ResearchEvidenceEntry`와 `useResearchEvidence`는 메시지에 연결된 읽기 전용 검토를 별도로 조회한다. [책임과 계약](research-inputs.md).
-
-`WorkbenchTabs`는 PC·모바일 모두 `VTK 업로드` 탭을 제공한다. `LocalVtkUploadView`는 파일·폴더·필드·성분·프레임 선택과 상태를 표현한다. `useLocalVtkUpload`은 catalog/선택 프레임, 취소, 오류, 재생 상태를 소유한다. `localVtkSeries.ts`는 프레임 구성·필드 교집합·표시 범위를 계산하고 Worker lifecycle을 관리한다. `localVtkFiles.ts`와 `localVtkDecode.worker.ts`가 원본 geometry/array 검증·변환을 담당한다. `LocalVtkScene`은 point/cell association을 유지한 색상 지정, XZ/YZ/XY 초기 시점, 동일 series의 카메라 보존과 GPU 자원 해제를 담당한다. 파일은 브라우저 안에서만 처리한다.
-
-Lab Meeting은 `LabMeetingPage`가 폴더 탐색·파일 목록·업로드·파일 이동 대상과 관리자 삭제 확인 대화상자를 표현한다. `openLabMeetingPreviewWindow`가 클릭 시 별도 창/탭의 보호된 `/lab-meeting/preview/{fileId}`를 열고 차단 여부를 반환한다. `LabMeetingPreviewPage`가 독립 발표 화면의 자동 숨김 헤더·전체 화면·닫기를 표현하고 `useLabMeetingPreview`가 인증된 PDF Blob 수명과 오류를 소유한다. `useLabMeetingFileDrag`는 마우스·터치 포인터 추적, 드롭 대상 판정, 취소를 소유한다. `LabMeetingSlidePreview`는 PDF.js로 선택한 한 페이지를 화면 크기에 맞춰 렌더링하고 방향키·모바일 스와이프 이동과 렌더링 취소를 관리한다. `useLabMeetingWorkspace`는 목록 페이지 합치기, 폴더 선택, 업로드·다운로드·이동·삭제 후 상태 갱신을 담당한다. `lib/api/labMeetings.ts`는 DTO와 경로·multipart/JSON 변환을 소유하고 `lib/apiClient.ts`의 인증/refresh를 사용한다. 화면은 PFM URL과 토큰을 직접 다루지 않는다. 폴더별 파일 소유 관계는 API 서버의 `folderId`가 결정한다. `parentFolderId`로 최상위·하위 폴더를 구분하고 선택한 폴더의 하위 폴더 및 파일을 함께 표시한다. 상세: [별도 발표 창](lab-meeting-preview-window.md).
-
-실행 탭의 `RunProgressSection` 정보 카드에는 Desktop/Mobile 공통으로 클러스터 디렉토리를 표시한다.
-`useJobMonitorSession`이 기존 Job 상세 조회의 `labJobId`와 보호 route가 전달한 인증 사용자 UUID로
-`/home1/intelligent4/server/DB/jobs/{user_uuid}/{lab_job_id}`를 구성하고 UI에는 표시 문자열만 전달한다.
-본인 세션을 다루는 workbench 범위에 적용하며 다른 사용자의 작업을 열람하는 관리자 화면에는 적용하지 않는다.
-현재 사용자·Job과 조회 snapshot이 일치하고 Lab Job ID가 있을 때만 표시하며 그 외에는 `-`다.
-추가 API 조회나 디렉토리 존재 검사는 하지 않는다. 기존 호버/포커스·터치 정보 카드를 사용하고 긴 경로는 줄바꿈한다.
-
-2026-09-18: `WorkbenchRunControls`는 coordinator가 전달하는 `isStarting`과 `isExecutionActive`에 따라 시작 버튼/메뉴를 숨기며 Job 상태를 직접 해석하지 않는다. `FloatingChatPopup`은 PC·모바일 공통 표현을 담당하고 `useFloatingChatDrag`가 pointer capture, 이동 임계값, 휴지통 판정, 취소와 페이지 수명의 숨김 상태를 담당한다.
+PFM AI CHAT의 시뮬레이션 탭 피드백 오른쪽에 있는 진입점을 유지한다. 모바일 보조 메뉴에서도 피드백 다음이다. ExperimentBoardDialog는 user/open/onOpenChange만 받아 boardKind=experiment인 FeedbackBoardDialog를 연다. 제목·내용·선택 첨부·댓글·이슈 상태는 기존 피드백 컴포넌트를 공유한다. 드래그/크기 조절과 포커스 복귀를 유지한다.
 
 ## 목적
 

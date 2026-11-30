@@ -7271,7 +7271,7 @@ export function Simulation2Page({
     <ParameterEvidenceMobileHost mobile={isMobilePresentation} />
     <AnalysisEvidenceMobileHost mobile={isMobilePresentation} />
     {userId && userRole && canUseFeedback && <FeedbackBoardDialog user={{ userId, role: userRole }} open={isFeedbackOpen} onOpenChange={setIsFeedbackOpen} />}
-    {userId && <ExperimentBoardDialog open={isExperimentBoardOpen} onOpenChange={setIsExperimentBoardOpen} />}
+    {userId && userRole && <ExperimentBoardDialog user={{ userId, role: userRole }} open={isExperimentBoardOpen} onOpenChange={setIsExperimentBoardOpen} />}
     <CreateChatSessionDialog
       open={isCreateSessionDialogOpen}
       creating={isCreatingChatSession}

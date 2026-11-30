@@ -121,6 +121,5 @@ export function useViewerWorkspace(options: Options) {
   }, []);
   return { workspace, loading, load, restore, dismissRestoration, controller: { ready: !!workspace && !loading, saving, message,
     loading, workspaceStatus: workspace?.status ?? null, restore,
-    restored: state.epoch === epoch ? restored : null, save, snapshots, captureSelection: buildSelection,
-    canCapture: options.ready && !!options.sessionId && !!options.simulationId } satisfies ViewerWorkspaceController };
+    restored: state.epoch === epoch ? restored : null, save, snapshots } satisfies ViewerWorkspaceController };
 }
