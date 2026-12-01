@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import {
+  ExternalLink,
   Loader2,
   RefreshCw,
   Shield,
@@ -823,6 +824,19 @@ export function AdminPage3() {
             </>
           )}
         </div>
+      </div>
+
+      <div className="mb-3 flex justify-end md:mb-4">
+        <Button asChild variant="outline" size="sm">
+          <a
+            href="https://cmsl-git-dev-cmsls-projects.vercel.app/simulation2?session=558b17b7-dbf3-4cc2-947c-8d3f76518ea5"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <ExternalLink aria-hidden="true" className="mr-2 h-4 w-4" />
+            개발 시뮬레이션 열기
+          </a>
+        </Button>
       </div>
 
       <Tabs
