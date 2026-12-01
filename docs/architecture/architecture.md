@@ -1,5 +1,9 @@
 # pfm-FE 아키텍처
 
+## PFM IDE 작업 경계
+
+보호된 `/pfm-ide` 경로는 PC·모바일에서 동일한 준비 상태를 표시한다. 이전 SSH·SFTP 연결, 서버 파일 탐색, 원격 명령 요청은 화면에서 제거했다. 실제 랩 연산을 위한 경계와 확인 대기 항목은 [웹 Python IDE 조사](web-python-ide-investigation.md)에 기록한다. 이 준비 화면은 소스 저장이나 작업 실행 완료를 뜻하지 않는다.
+
 ## 수동 실험 게시판
 
 인증 route/Simulation2Page → ExperimentBoardDialog → 공유 FeedbackBoardPage → useFeedbackBoard → feedbackForms/feedbackDiscussion API 어댑터 → API MySQL 게시판 구조다. boardKind=experiment를 모든 목록 요청과 query key에 포함하며 피드백 기본 목록과 분리한다. Lab/NAS/스텝 자동 복사를 요청하지 않는다. [계약](../api/experiment-posts.md).

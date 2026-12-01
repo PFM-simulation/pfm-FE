@@ -1,5 +1,9 @@
 # pfm-FE API 명세
 
+## PFM IDE 프로젝트·파일
+
+인증된 Python 프로젝트·파일의 요청·응답 및 저장 충돌 처리는 [PFM IDE 연동](python-ide-workspaces.md)을 따른다. Run/Stop API는 아직 사용하지 않는다.
+
 ## 결과 근거의 선택적 수치 검사 표시 (2026-11-30)
 
 기존 인증 조회 `GET /api/v1/chat-sessions/{session_id}/messages/{message_id}/evidence`의
