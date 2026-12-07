@@ -1,5 +1,17 @@
 # pfm-FE API 명세
 
+## 최신 solver 입력 계약 (2026-12-07)
+
+GitLab master `c2649fea077fc2f4ab941ea29583c3bf65b337fe`를 기준으로 한다. `966f9b1` 이후 `aluminum2024/src`, `inputs`, `db`, `scripts`의 변경은 없고 reader SHA-256은 `eb106df136f8d496f61681993ca042b590282c4a963ec16b22e512caf72d1111`이다. 이 절은 과거 입력 개수·폐기 필드 설명보다 우선한다.
+
+- `HETERO_NUCL_SPACING_AXIS`: nullable runtime string. 명시 값은 `X`, `Y`, `Z`이며 null은 solver 자동 축 선택을 유지한다. Heterogeneous nucleation 스위치 ON에서는 선택 면의 접선 축이어야 하고 해당 축 격자가 2개 이상이어야 한다. FE의 PC·모바일 공용 편집기에 동일하게 적용한다.
+- `JWALL`, `KWALL`: 기존 canonical identity를 유지하며 실제 reader 철자는 `jwall`, `kwall`이다. 값은 runtime literal string 또는 null이다.
+- 현재 reader가 읽지 않는 `TUNDER`, `VM_ZN`, `M_PERF`, `PERF_MONITOR`, `PERF_DISPLAY_MODE`, `PERF_FNAMEBASE`는 역사적 dictionary identity만 보존한다. 현재 템플릿 기본 payload에서는 null이며 원본에 있던 폐기 assignment는 `unmappedInputNames`(Lab에서는 `unmapped_input_names`)에 보고한다. 명시 non-null 값은 422로 거부한다. 원본 template bytes와 해시는 유지하고 생성 사본에서만 해당 assignment를 제외한다. 이전 reader로 고정된 release 값은 소급 변경하지 않는다.
+- `IDIAG`: `0`은 대각 성분만 사용, `1`은 전체 행렬 사용이다. FE는 값 변환 없이 설명만 바로잡는다.
+- 후보 사전은 1,120개지만 클라이언트는 개수를 고정하지 않고 선택된 버전의 정의·순서·literal을 그대로 사용한다. 새 Mg 자산을 기존 case의 기본 TDB로 자동 선택하지 않는다.
+
+인증·경로·기존 DTO 필드는 유지한다. API의 폐기 값 오류는 `422 SIMULATION_INPUT_VALIDATION_ERROR`, `details.reason=ignored_by_input_reader`, `details.invalidFields=[parameters.<index>.value]`와 같은 경로의 `validationErrors`를 제공한다. 새 source revision의 Lab preflight도 검토된 11개 source의 role·해시를 모두 확인하며 변경·누락을 승인하지 않는다. 이 검증은 기술적 입력 준비 범위이며 계산·MPI 실행이나 과학적 타당성을 뜻하지 않는다.
+
 ## PFM IDE 프로젝트·파일
 
 인증된 Python 프로젝트·파일의 요청·응답 및 저장 충돌 처리는 [PFM IDE 연동](python-ide-workspaces.md)을 따른다. Run/Stop API는 아직 사용하지 않는다.

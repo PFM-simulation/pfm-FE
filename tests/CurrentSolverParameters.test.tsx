@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
 import { ParameterPanel } from '@/components/pages/simulation/simulation2/ParameterPanel';
 import { createManualSimulationParameterDraftFromTemplate, buildSimulationInputPreviewBody, buildReplaceManualSimulationParametersBody } from '@/components/pages/simulation/simulation2/simulationParameterMappers';
 import { getParameterFriendlyName, resolveParameterCategoryId } from '@/components/pages/simulation/simulation2/parameterCategories';
@@ -29,6 +30,59 @@ const template: SimulationInputTemplateDetail = {
 };
 
 describe('installed solver input editor', () => {
+  it.each(['desktop', 'mobile'])('edits the new spacing axis and preserves wall literals in the shared %s panel', async viewport => {
+    const source = structuredClone(template);
+    source.requestPayload.parameters = [
+      ['HETERO_NUCL_SPOT_SWITCH', 'ON'], ['HETERO_NUCL_PLANE', 'XN'],
+      ['HETERO_NUCL_SPACING_AXIS', null], ['JWALL', '12'], ['KWALL', '24'], ['TUNDER', null],
+    ].map(([inputName, value]) => ({ inputName: inputName!, actualInputName: inputName!, parameterLabel: null, value }));
+    source.parameterCount = source.requestPayload.parameters.length;
+    const scroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+    function Editor() {
+      const [draft, setDraft] = useState(() => createManualSimulationParameterDraftFromTemplate(source));
+      return <>
+        <ParameterPanel editableParams={draft} activeParameterSectionId="nucleation" parameterSectionIdPrefix={viewport}
+          inputTemplates={[]} hasUnsavedChanges compositionValidationError={null} validationErrorDetails={null}
+          isLoading={false} warnings={[]} onInputTemplateChange={vi.fn()} onCreateBlankParameters={vi.fn()}
+          onImportHistoricalParameters={vi.fn()} onImportInputPayloadFile={vi.fn()} onParameterListValueChange={vi.fn()}
+          onConfirmParameterReview={vi.fn()} onParameterValueChange={(name, occurrence, value) => setDraft(current => ({
+            ...current, parameters: current.parameters.map(row => row.parameterName === name && row.occurrence === occurrence
+              ? { ...row, value } : row),
+          }))} />
+        <output data-testid="serialized">{JSON.stringify({
+          preview: buildSimulationInputPreviewBody(draft, { simulationTitle: 'SpacingAxis' }),
+          saved: buildReplaceManualSimulationParametersBody(draft),
+        })}</output>
+      </>;
+    }
+    try {
+      render(<Editor />);
+      const trigger = screen.getByLabelText('Heterogeneous nucleation spacing axis');
+      fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+      const option = await screen.findByRole('option', { name: 'Z' });
+      fireEvent.keyDown(option, { key: 'Enter' });
+      const serialized = JSON.parse(screen.getByTestId('serialized').textContent!);
+      const expected = source.requestPayload.parameters.map(row => row.inputName === 'HETERO_NUCL_SPACING_AXIS'
+        ? { ...row, value: 'Z' } : row);
+      expect(serialized.preview.parameters).toEqual(expected);
+      expect(serialized.saved.parameters).toEqual(expected);
+      const draft = createManualSimulationParameterDraftFromTemplate(source);
+      draft.parameters = draft.parameters.map(row => row.inputName === 'HETERO_NUCL_SPOT_SWITCH' ? { ...row, value: 'OFF' } : row);
+      expect(getConditionallyHiddenParameterInputNames(draft.parameters, null).has('HETERO_NUCL_SPACING_AXIS')).toBe(true);
+    } finally {
+      if (scroll) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', scroll);
+      else Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+    }
+  });
+
+  it('labels IDIAG according to the current reader and retains unknown stored axis values', () => {
+    expect(getParameterSelectOptions('IDIAG', null, null, 'en')?.map(option => option.label))
+      .toEqual(['0 — diagonal only', '1 — full matrix']);
+    expect(getParameterSelectOptions('HETERO_NUCL_SPACING_AXIS', 'FUTURE', null, 'ko')?.map(option => option.value))
+      .toEqual(['FUTURE', 'X', 'Y', 'Z']);
+  });
+
   it.each(['desktop', 'mobile'])('edits current phase inputs in the shared %s panel without losing inactive values', (viewport) => {
     const draft = createManualSimulationParameterDraftFromTemplate(template);
     const onListChange = vi.fn();
