@@ -4,6 +4,10 @@
 
 PFM AI CHAT의 시뮬레이션 탭 피드백 오른쪽에 있는 진입점을 유지한다. 모바일 보조 메뉴에서도 피드백 다음이다. ExperimentBoardDialog는 user/open/onOpenChange만 받아 boardKind=experiment인 FeedbackBoardDialog를 연다. 제목·내용·선택 첨부·댓글·이슈 상태는 기존 피드백 컴포넌트를 공유한다. 드래그/크기 조절과 포커스 복귀를 유지한다.
 
+## 공개 소개·홈 화면 표현 정리 (2026-12-07)
+
+소개 페이지 섹션 제목의 `GradientText`는 `INTRO_HEADING_GRADIENT` 한 가지 색 조합을 공유한다. `TiltedCard`의 `imageSrc`는 선택값이며 없으면 이미지 없이 overlay만 표시해 외부 플레이스홀더를 요청하지 않는다. 홈 연구 주제 카드의 설명과 링크는 hover 없이 항상 표시해 터치 기기에서도 읽을 수 있다. 연구 하이라이트 슬라이더의 화살표·카드·배지는 backdrop blur 없이 단색 반투명 배경을 사용한다. 섹션 구성과 React Bits 효과, CMS 데이터 계약은 바꾸지 않는다.
+
 ## 목적
 
 워크스페이스 Job 클릭은 `Simulation2Page`에서 실행 탭 진입과 sidebar 닫기 신호를 발생시키며, `useWorkspaceJobNavigation`이 session 복원과 해당 Simulation의 Job snapshot 확인 후 공통 Job selector에 선택을 전달한다. Result 조회·VTK 준비는 기존 실행 탭 자동 로더 한 곳에서 수행하며, pending workspace 선택 중에는 기본 Job을 먼저 열지 않는다. `SimulationTreeSidebar.currentJobId`는 모니터링 Job이 아니라 실행 화면에서 열어 둔 Job의 scoped identity를 사용해 기존 파란 행·`aria-current`를 표시한다. 명시적 선택은 Desktop에서 수동으로 열어 둔 Workspace도 닫아 실행 화면을 보여준다.

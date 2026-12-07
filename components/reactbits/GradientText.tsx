@@ -8,6 +8,9 @@ interface GradientTextProps {
   showBorder?: boolean;
 }
 
+/** Shared, low-contrast heading gradient for the introduction page sections. */
+export const INTRO_HEADING_GRADIENT = ['#ffffff', '#a5f3fc', '#ffffff'];
+
 export default function GradientText({
   children,
   className = '',

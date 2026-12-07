@@ -167,7 +167,7 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
           {/* Navigation Buttons (Left) */}
           <button
             onClick={() => { handlePrev(); setIsAutoPlaying(false); }}
-            className="absolute left-0 z-20 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white backdrop-blur-md transition-all hover:scale-110 hidden md:flex"
+            className="absolute left-0 z-20 p-2 rounded-full bg-black/40 hover:bg-black/60 text-white transition-colors hidden md:flex"
             aria-label="Previous slide"
           >
             <ChevronLeft size={32} />
@@ -176,7 +176,7 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
           {/* Navigation Buttons (Right) */}
           <button
             onClick={() => { handleNext(); setIsAutoPlaying(false); }}
-            className="absolute right-0 z-20 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white backdrop-blur-md transition-all hover:scale-110 hidden md:flex"
+            className="absolute right-0 z-20 p-2 rounded-full bg-black/40 hover:bg-black/60 text-white transition-colors hidden md:flex"
             aria-label="Next slide"
           >
             <ChevronRight size={32} />
@@ -193,7 +193,7 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
                 exit="exit"
                 className="w-full"
               >
-                <Card className="bg-black/50 backdrop-blur-md border border-white/20 overflow-hidden shadow-2xl rounded-2xl mx-auto">
+                <Card className="bg-zinc-950/80 border border-white/15 overflow-hidden shadow-lg rounded-2xl mx-auto">
                   <div className="flex flex-col md:flex-row h-full">
 
                     {/* Image Section */}
@@ -204,13 +204,13 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
                         loading="lazy"
                         decoding="async"
                         alt={currentHighlight.title}
-                        className="w-full h-full object-contain transition-transform duration-700 group-hover:scale-110"
+                        className="w-full h-full object-contain"
                         initial={prefersReducedMotion ? false : { scale: 1.1 }}
                         animate={{ scale: 1 }}
                         transition={{ duration: prefersReducedMotion ? 0 : 5 }}
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center">
-                        <span className="text-white flex items-center gap-2 font-medium px-4 py-2 rounded-full bg-white/20 backdrop-blur-sm">
+                        <span className="text-white flex items-center gap-2 font-medium px-4 py-2 rounded-full bg-black/50">
                           Read Paper <ExternalLink size={16} />
                         </span>
                       </div>

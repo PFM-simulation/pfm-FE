@@ -1527,7 +1527,7 @@ const translations: Record<Language, Record<string, string>> = {
     'emeritus.empty': 'No emeritus professor profiles found.',
 
     'members.header.title': 'Our Team',
-    'members.header.desc': 'Meet the talented researchers advancing computational materials science',
+    'members.header.desc': 'Researchers and students of the Computational Materials Science Laboratory',
     'members.loading': 'Loading members...',
     'members.loadError': 'Failed to load members.',
     'members.empty': 'No member records found.',
@@ -1565,17 +1565,17 @@ const translations: Record<Language, Record<string, string>> = {
     'alumni.group.masters': 'Master\'s Alumni (M.S.)',
 
     'publications.header.title': 'Publications',
-    'publications.header.desc': 'Explore our research contributions to computational materials science.',
+    'publications.header.desc': 'Papers published by CMSL in computational materials science.',
 
     'news.header.title': 'Notices & News',
     'news.header.desc': 'Stay updated with the latest news and announcements.',
 
     'gallery.header.title': 'Gallery',
-    'gallery.header.desc': 'Explore our lab\'s activities and achievements.',
+    'gallery.header.desc': 'Photos of the lab\'s activities and achievements.',
 
     // Home Page (Hero Section)
     'home.hero.title': 'Materials Science\n×\nComputational Thermodynamics',
-    'home.hero.subtitle': 'We design predictable material systems based on microstructural physics,\ncontributing to innovation across various industries.',
+    'home.hero.subtitle': 'We design predictable material systems based on microstructural physics\nand support materials development across industries.',
     'home.hero.capabilities': 'Core Capabilities: Phase-Field (Multi-phase Multi-physics), CALPHAD, Data/Code Open, AI-based Optimization',
     'home.hero.join': 'Collaboration & Internship Recruitment',
     'home.btn.learn_more': 'Learn More',
@@ -3267,7 +3267,7 @@ const translations: Record<Language, Record<string, string>> = {
     'emeritus.empty': '등록된 명예교수 프로필이 없습니다.',
 
     'members.header.title': '연구원 소개',
-    'members.header.desc': '계산 재료 과학 연구를 선도하는 연구원들을 소개합니다.',
+    'members.header.desc': '계산재료과학 연구실의 연구원을 소개합니다.',
     'members.loading': '연구원 정보를 불러오는 중입니다...',
     'members.loadError': '연구원 정보를 불러오지 못했습니다.',
     'members.empty': '등록된 연구원이 없습니다.',
@@ -3305,17 +3305,17 @@ const translations: Record<Language, Record<string, string>> = {
     'alumni.group.masters': '석사 졸업생 (M.S.)',
 
     'publications.header.title': '연구 논문',
-    'publications.header.desc': '계산 재료 과학 분야의 연구 성과와 기여를 확인해보세요.',
+    'publications.header.desc': 'CMSL이 발표한 계산재료과학 분야 논문입니다.',
 
     'news.header.title': '공지사항',
     'news.header.desc': '연구실의 최신 소식과 공지사항을 확인하세요.',
 
     'gallery.header.title': '갤러리',
-    'gallery.header.desc': '연구실의 다양한 활동과 성과를 사진으로 만나보세요.',
+    'gallery.header.desc': '연구실 활동과 성과를 담은 사진입니다.',
 
     // Home Page
     'home.hero.title': '재료과학\n×\n계산열역학',
-    'home.hero.subtitle': 'CMSL은 미세조직의 물리를 기반으로 예측 가능한 재료 시스템을 설계하여\n다양한 산업 분야의 혁신에 기여합니다.',
+    'home.hero.subtitle': 'CMSL은 미세조직의 물리를 기반으로 예측 가능한 재료 시스템을 설계하고\n여러 산업 분야의 재료 개발을 지원합니다.',
     'home.hero.capabilities': '핵심 역량: Phase-Field (다상 멀티피직스), CALPHAD, 데이터/코드 오픈소스, AI 기반 최적화',
     'home.hero.join': '공동 연구 및 인턴 연구원 모집 중',
     'home.btn.learn_more': '자세히 보기',
