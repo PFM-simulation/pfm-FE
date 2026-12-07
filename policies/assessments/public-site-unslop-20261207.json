@@ -94,12 +94,12 @@
     "components/pages/public/introduction/Section3_ResearchAreas.tsx": "c92220d0dfbf5a5324bb584a037fcc0d0247b7a27b11ab513b31a1b90c3d3da2",
     "components/pages/public/introduction/Section4_Demo.tsx": "e1054819735c7ac98ba6c04258f31b4a8433ad494c6ace1c63af4e98b5e2e969",
     "components/pages/public/introduction/Section5_Impact.tsx": "9df9d2bbab10c3a41efbd8a351177fdc8b268fa684fd58b3b779d12a83d6ed71",
-    "components/providers/LanguageProvider.tsx": "b305201a1577ddb7912eaab93c794e95cb71e4ee74d699ef05c187bc1b461a49",
+    "components/providers/LanguageProvider.tsx": "6bcf7aaf3e2b930b81fa05810f9b1882fb99b4b6164f375a2add50d18a13ce14",
     "components/public-site/ResearchHighlightsSlider.tsx": "a790524dd62e258aff9c41ba00477ffa07b36c423a35c8693fa9a617d5c6159b",
     "components/reactbits/GradientText.tsx": "081249c36804c0bf240cc99208d404967fda8296a55552dbe4814c49fa94d4d7",
     "components/reactbits/TiltedCard.tsx": "9eb10076a3499904a602ff8d8cf8cbaa1cc0da6268ca400f269196bf9d245f51",
-    "docs/architecture/component.md": "6b1dcd3e758fc03062854b9b49183c270f2f5ca160bf2bebed6c34e4bba88db7",
-    "ver.txt": "6430a242e9486093ef6f71d9086d48f61ba102f0d2fb0f5b95334c6007a46db3"
+    "docs/architecture/component.md": "f5425ac5faff29291a22f12f8d6d6d7e0617c0fce05fd657d965c631c1d82c17",
+    "ver.txt": "cb1d9a30bc4ab8a397f39b7d786bb82aca0b816077eefc35d7c822017d75f6a5"
   },
-  "reviewed_at": "2026-12-07T02:13:56+00:00"
+  "reviewed_at": "2026-12-07T02:16:57+00:00"
 }
