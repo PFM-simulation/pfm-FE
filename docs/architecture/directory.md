@@ -1,12 +1,5 @@
 # pfm-FE 디렉토리와 Route
 
-## PFM IDE 준비 화면
-
-- `app/pfm-ide/page.tsx`: 보호된 화면 진입점.
-- `components/pages/pfm-ide/PfmIdePage.tsx`: PC·모바일 공통 준비 상태. SSH 입력·명령 실행 없음.
-- `components/pages/pfm-ide/IdeCodeEditor.tsx`: 현재 화면에 연결되지 않은 CodeMirror 편집 표시 컴포넌트.
-- `docs/architecture/web-python-ide-investigation.md`: 실제 랩 실행 계약을 위한 환경 조사와 설계 관문.
-
 ## 수동 실험 게시판 (1.0.0)
 
 - app/experiment-board/page.tsx: 인증된 사용자 DTO를 전달하는 직접 진입점.
