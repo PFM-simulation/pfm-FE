@@ -12,10 +12,6 @@ GitLab master `c2649fea077fc2f4ab941ea29583c3bf65b337fe`를 기준으로 한다.
 
 인증·경로·기존 DTO 필드는 유지한다. API의 폐기 값 오류는 `422 SIMULATION_INPUT_VALIDATION_ERROR`, `details.reason=ignored_by_input_reader`, `details.invalidFields=[parameters.<index>.value]`와 같은 경로의 `validationErrors`를 제공한다. 새 source revision의 Lab preflight도 검토된 11개 source의 role·해시를 모두 확인하며 변경·누락을 승인하지 않는다. 이 검증은 기술적 입력 준비 범위이며 계산·MPI 실행이나 과학적 타당성을 뜻하지 않는다.
 
-## PFM IDE 프로젝트·파일
-
-인증된 Python 프로젝트·파일의 요청·응답 및 저장 충돌 처리는 [PFM IDE 연동](python-ide-workspaces.md)을 따른다. Run/Stop API는 아직 사용하지 않는다.
-
 ## 결과 근거의 선택적 수치 검사 표시 (2026-11-30)
 
 기존 인증 조회 `GET /api/v1/chat-sessions/{session_id}/messages/{message_id}/evidence`의

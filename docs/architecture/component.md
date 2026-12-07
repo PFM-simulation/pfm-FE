@@ -1,9 +1,5 @@
 # pfm-FE 컴포넌트와 모듈 경계
 
-## PFM IDE 컴포넌트
-
-`PfmIdePage`는 인증된 PC·모바일 사용자에게 Python IDE 준비 상태만 표시한다. `IdeCodeEditor`는 CodeMirror 기반 편집 표시용 컴포넌트로 남아 있으나 현재 화면에 연결되지 않는다. 파일·Job API 계약이 실제 구현되기 전까지 편집이나 실행 기능을 제공하지 않는다.
-
 ## 실험 게시판 컴포넌트
 
 PFM AI CHAT의 시뮬레이션 탭 피드백 오른쪽에 있는 진입점을 유지한다. 모바일 보조 메뉴에서도 피드백 다음이다. ExperimentBoardDialog는 user/open/onOpenChange만 받아 boardKind=experiment인 FeedbackBoardDialog를 연다. 제목·내용·선택 첨부·댓글·이슈 상태는 기존 피드백 컴포넌트를 공유한다. 드래그/크기 조절과 포커스 복귀를 유지한다.
