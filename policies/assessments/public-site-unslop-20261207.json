@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "task_id": "public-site-unslop-20261207",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "0af718b62eece7586f6c87f19d9eca5dbe33e4b7",
+  "allowed_paths": [
+    "components/pages/public/*",
+    "components/pages/public/introduction/*",
+    "components/providers/LanguageProvider.tsx",
+    "components/public-site/ResearchHighlightsSlider.tsx",
+    "components/reactbits/*",
+    "docs/architecture/component.md",
+    "ver.txt",
+    "policies/assessments/public-site-unslop-20261207.json"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "소개 문구의 수치(7개 코드, 10,000배)와 고유 명칭은 유지하고 '완벽하게', '획기적으로' 같은 근거 없는 과장만 제거한다. 미래 목표는 '목표로 합니다'로 구분한다.",
+      "evidence": [
+        "components/pages/public/IntroductionPage.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자의 unslop 다듬기 지시와 '큰 틀은 유지' 지시에 따라 섹션 구성과 React Bits 효과는 유지하고 문구·과한 연출만 조정한다.",
+      "evidence": [
+        "components/pages/public/introduction/Section2_CoreCapabilites.tsx",
+        "docs/architecture/component.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "홈 연구 주제 카드 설명을 항상 표시해 터치 기기에서도 내용과 다음 행동(자세히 보기)을 확인할 수 있다.",
+      "evidence": [
+        "components/pages/public/HomePage.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "CMS 데이터 계약과 기존 자동 처리, 인증 경계를 변경하지 않는다.",
+      "evidence": [
+        "docs/architecture/component.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "기존 번역 키 home.btn.learn_more를 재사용하고 CMS 값이 있으면 기존처럼 우선한다.",
+      "evidence": [
+        "components/pages/public/HomePage.tsx",
+        "components/pages/public/IntroductionPage.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "헤더 설명과 소개 카드 문구를 짧은 평서문으로 바꾸고 장식용 번호·대문자 라벨을 제거한다.",
+      "evidence": [
+        "components/providers/LanguageProvider.tsx",
+        "components/pages/public/introduction/Section5_Impact.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "그라데이션 색을 한 가지로 통일하고 hover·blur 연출을 줄여 정보보다 효과가 앞서지 않게 한다.",
+      "evidence": [
+        "components/reactbits/GradientText.tsx",
+        "components/public-site/ResearchHighlightsSlider.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "TiltedCard의 외부 placehold.co 이미지 의존을 제거하고 표시 컴포넌트 내부에서 이미지 없는 상태를 처리한다.",
+      "evidence": [
+        "components/reactbits/TiltedCard.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/public/HomePage.tsx": "888e36a12469e0a6ff103aae7b90e92404141ccda273e2fed345e96f20a66a5c",
+    "components/pages/public/IntroductionPage.tsx": "797f2d7937ce9a6612f0738839ff9d334e163ef208a738aa4c67f5abe26b55b5",
+    "components/pages/public/introduction/Section2_CoreCapabilites.tsx": "1f8db213838d223cfbf479fa6a2cb032f31bdcb7a1db56e2585d3e7279ed904a",
+    "components/pages/public/introduction/Section3_ResearchAreas.tsx": "c92220d0dfbf5a5324bb584a037fcc0d0247b7a27b11ab513b31a1b90c3d3da2",
+    "components/pages/public/introduction/Section4_Demo.tsx": "e1054819735c7ac98ba6c04258f31b4a8433ad494c6ace1c63af4e98b5e2e969",
+    "components/pages/public/introduction/Section5_Impact.tsx": "9df9d2bbab10c3a41efbd8a351177fdc8b268fa684fd58b3b779d12a83d6ed71",
+    "components/providers/LanguageProvider.tsx": "b305201a1577ddb7912eaab93c794e95cb71e4ee74d699ef05c187bc1b461a49",
+    "components/public-site/ResearchHighlightsSlider.tsx": "a790524dd62e258aff9c41ba00477ffa07b36c423a35c8693fa9a617d5c6159b",
+    "components/reactbits/GradientText.tsx": "081249c36804c0bf240cc99208d404967fda8296a55552dbe4814c49fa94d4d7",
+    "components/reactbits/TiltedCard.tsx": "9eb10076a3499904a602ff8d8cf8cbaa1cc0da6268ca400f269196bf9d245f51",
+    "docs/architecture/component.md": "6b1dcd3e758fc03062854b9b49183c270f2f5ca160bf2bebed6c34e4bba88db7",
+    "ver.txt": "6430a242e9486093ef6f71d9086d48f61ba102f0d2fb0f5b95334c6007a46db3"
+  },
+  "reviewed_at": "2026-12-07T02:13:56+00:00"
+}

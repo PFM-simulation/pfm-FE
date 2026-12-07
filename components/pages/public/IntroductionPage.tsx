@@ -20,40 +20,40 @@ import { Atom, BrainCircuit, Boxes, Network } from 'lucide-react';
 // Static Data
 const STATIC_CONTENT = {
   mission: {
-    ko: "물리 법칙과 인공지능의 융합\n예측 가능한 미래 소재를 설계하다",
-    en: "The Perfect Convergence of Physics and AI:\nDesigning Predictable Future Materials",
+    ko: "물리 법칙과 인공지능으로\n예측 가능한 소재를 설계합니다",
+    en: "Physics and AI\nfor Designing Predictable Materials",
   },
   capabilities: [
     {
       icon: <Atom className="w-10 h-10" />,
       title: "Full-Stack PFM Technology",
       description: {
-        ko: "소재의 탄생(Sintering)부터 소멸(Failure)까지, 전 생애주기를 관통하는 7대 핵심 PFM 원천 코드를 통해 미세조직의 진화를 완벽하게 예측합니다.",
-        en: "We predict microstructure evolution perfectly through 7 proprietary Full-Stack PFM codes covering the entire lifecycle from sintering to failure."
+        ko: "소결(Sintering)부터 파괴(Failure)까지 소재의 전 생애주기를 다루는 7개 PFM 원천 코드로 미세조직의 진화를 예측합니다.",
+        en: "Seven proprietary Full-Stack PFM codes cover the material lifecycle from sintering to failure and predict how the microstructure evolves."
       }
     },
     {
       icon: <BrainCircuit className="w-10 h-10" />,
       title: "Neuro-Symbolic AI (PINO)",
       description: {
-        ko: "물리 법칙의 엄밀함과 AI의 초고속 연산성을 결합한 PINO(Physics-Informed Neural Operator) 기술로 시뮬레이션 속도를 10,000배 이상 가속화합니다.",
-        en: "Accelerating simulation speeds by over 10,000x using PINO technology, combining the rigor of physical laws with the ultra-fast computation of AI."
+        ko: "물리 법칙을 학습에 반영한 PINO(Physics-Informed Neural Operator)로 시뮬레이션 속도를 10,000배 이상 높입니다.",
+        en: "PINO (Physics-Informed Neural Operator) builds physical laws into the network and runs simulations more than 10,000x faster."
       }
     },
     {
       icon: <Network className="w-10 h-10" />,
       title: "Autonomous Evolution",
       description: {
-        ko: "현장 데이터를 실시간으로 흡수하여 물리 엔진이 스스로 오차를 보정하고 진화하는 'Grey-box 자율 진화 열역학' 시스템을 구축합니다.",
-        en: "Building a 'Grey-box Evolving Thermodynamics' system where the physics engine autonomously calibrates errors and evolves by absorbing real-time field data."
+        ko: "현장 데이터를 실시간으로 받아 물리 엔진이 오차를 스스로 보정하는 'Grey-box 자율 진화 열역학' 시스템을 구축합니다.",
+        en: "We are building 'Grey-box Evolving Thermodynamics', a system in which the physics engine corrects its own errors using real-time field data."
       }
     },
     {
       icon: <Boxes className="w-10 h-10" />,
       title: "Lab-to-Field Deployment",
       description: {
-        ko: "이론적 연구를 넘어, 실제 제조 현장의 엣지 디바이스(Edge Device)에 탑재 가능한 경량화된 'Portable Palantir' 솔루션을 제공합니다.",
-        en: "Going beyond theoretical research, we provide 'Portable Palantir' solutions—lightweight models deployable on edge devices in actual manufacturing sites."
+        ko: "제조 현장의 엣지 디바이스(Edge Device)에 탑재할 수 있는 경량 모델 'Portable Palantir'를 제공합니다.",
+        en: "We provide 'Portable Palantir', lightweight models that run on edge devices at manufacturing sites."
       }
     }
   ],
@@ -64,56 +64,56 @@ const STATIC_CONTENT = {
       en: "Phase-Field Simulation"
     },
     description: {
-      ko: "Full-Stack PFM 엔진으로 예측된 미세조직 진화를 경험해보세요.",
-      en: "Experience the microstructure evolution predicted by our Full-Stack PFM engine."
+      ko: "Full-Stack PFM 엔진으로 예측한 미세조직 진화 영상입니다.",
+      en: "Microstructure evolution predicted by our Full-Stack PFM engine."
     }
   },
   impact: {
     headerDesc: {
-      ko: "우리는 소재 개발의 패러다임을 '경험'에서 '데이터와 물리'로 전환하며,\n국가 소재 데이터 주권과 글로벌 표준을 확립합니다.",
-      en: "We aim to shift the paradigm of material development from 'experience' to 'data & physics',\nestablishing national data sovereignty and global standards."
+      ko: "경험에 기대던 소재 개발을 데이터와 물리 기반으로 바꾸고,\n국가 소재 데이터 주권과 글로벌 표준 확립을 목표로 합니다.",
+      en: "We aim to move materials development from experience to data and physics,\nand to establish national data sovereignty and global standards."
     },
     items: [
       {
         title: "Material Metaverse",
         description: {
-          ko: "가상 공간에서의 무한한 시뮬레이션(Virtual Simulation)을 통해 물리적 시공간의 제약을 초월하는 'Material Metaverse'를 구현합니다.",
-          en: "Realizing a 'Material Metaverse' that transcends physical spatiotemporal limits through infinite virtual simulations."
+          ko: "가상 공간에서 시뮬레이션(Virtual Simulation)을 반복해 물리 실험의 시간·공간 제약에서 벗어난 'Material Metaverse'를 구현합니다.",
+          en: "Repeated virtual simulations build a 'Material Metaverse' free from the time and space limits of physical experiments."
         }
       },
       {
         title: "Fabless-Foundry Ecosystem",
         description: {
-          ko: "설계(Lab)와 제조(Foundry)를 연결하는 협업 생태계를 조성하여, R&D 효율을 혁신하고 개발 주기를 획기적으로 단축합니다.",
-          en: "Creating a collaborative ecosystem linking design (Lab) and manufacturing (Foundry) to innovate R&D efficiency and drastically shorten development cycles."
+          ko: "설계(Lab)와 제조(Foundry)를 잇는 협업 구조를 만들어 R&D 효율을 높이고 개발 주기를 단축합니다.",
+          en: "Linking design (Lab) and manufacturing (Foundry) in one collaboration model raises R&D efficiency and shortens development cycles."
         }
       },
       {
         title: "Technological Sovereignty",
         description: {
-          ko: "외산 소프트웨어 의존을 탈피하고, 극한 환경 및 폐쇄망에서도 구동 가능한 독자적인 소재 해석 플랫폼을 제공합니다.",
-          en: "Breaking reliance on foreign software by providing an independent material analysis platform capable of operating in extreme environments and closed networks."
+          ko: "외산 소프트웨어를 대체하고, 극한 환경과 폐쇄망에서도 구동되는 독자 소재 해석 플랫폼을 제공합니다.",
+          en: "An in-house materials analysis platform replaces foreign software and runs in extreme environments and closed networks."
         }
       },
       {
         title: "Zero-Waste R&D",
         description: {
-          ko: "시행착오를 가상 공간으로 대체하여 실험 폐기물을 획기적으로 줄이고, 지속 가능한 친환경 소재 산업의 표준을 제시합니다.",
-          en: "Drastically reducing experimental waste by replacing trial-and-error with virtual simulations, setting a standard for sustainable eco-friendly material industries."
+          ko: "시행착오를 가상 실험으로 대체해 실험 폐기물을 줄이고, 친환경 소재 산업의 표준을 제시합니다.",
+          en: "Replacing trial-and-error experiments with simulation cuts experimental waste and sets a standard for a sustainable materials industry."
         }
       },
       {
         title: "Missing Link Discovery",
         description: {
-          ko: "원자 단위(Quantum)와 거시 세계(Continuum)를 잇는 '메조스케일(Meso-scale)'의 난제를 해결하여 재료과학의 끊어진 고리를 연결합니다.",
-          en: "Bridging the 'Meso-scale' gap between the atomic (Quantum) and macroscopic (Continuum) worlds to solve the missing link in materials science."
+          ko: "원자 단위(Quantum)와 거시 세계(Continuum) 사이에 있는 메조스케일(Meso-scale) 문제를 풀어 두 스케일을 연결합니다.",
+          en: "Solving meso-scale problems between the atomic (Quantum) and macroscopic (Continuum) scales connects the two."
         }
       },
       {
         title: "Global Standardization",
         description: {
-          ko: "오픈소스 Physics-ML 프레임워크 배포를 통해 전 세계 연구자들이 활용하는 계산재료과학의 글로벌 허브로 도약합니다.",
-          en: "Leaping as a global hub for computational materials science by deploying an open-source Physics-ML framework used by researchers worldwide."
+          ko: "오픈소스 Physics-ML 프레임워크를 배포해 전 세계 연구자가 쓰는 계산재료과학 허브가 되는 것을 목표로 합니다.",
+          en: "We release an open-source Physics-ML framework for researchers worldwide, aiming to become a hub for computational materials science."
         }
       }
     ],

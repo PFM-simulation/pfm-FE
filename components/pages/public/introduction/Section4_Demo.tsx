@@ -1,7 +1,7 @@
 'use client';
 
 import type { JSX } from 'react';
-import GradientText from '@/components/reactbits/GradientText';
+import GradientText, { INTRO_HEADING_GRADIENT } from '@/components/reactbits/GradientText';
 import { DemoVideoCard, type DemoItem } from './DemoVideoCard';
 import styles from './Section4_Demo.module.css';
 
@@ -20,8 +20,8 @@ export function Section4_Demo({ title, description, items = [] }: Section4Props)
       <div className="container mx-auto px-6 md:px-12 flex flex-col items-center">
         <div className="w-full mb-12 text-center">
           <h2 className="text-4xl md:text-6xl font-bold mb-4 flex justify-center">
-            <GradientText colors={['#40ffaa', '#4079ff', '#40ffaa', '#4079ff', '#40ffaa']}
-              animationSpeed={5} showBorder={false}>
+            <GradientText colors={INTRO_HEADING_GRADIENT}
+              animationSpeed={12} showBorder={false}>
               {title}
             </GradientText>
           </h2>

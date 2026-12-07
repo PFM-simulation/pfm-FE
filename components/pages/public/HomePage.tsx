@@ -246,7 +246,7 @@ export function HomePage() {
               <div className="pt-10 flex flex-col sm:flex-row items-center justify-center gap-4 [@media(max-height:500px)_and_(orientation:landscape)]:pt-2 [@media(max-height:500px)_and_(orientation:landscape)]:gap-3">
                 <Link
                   href="/contact"
-                  className="min-h-11 px-10 py-3 bg-white text-black text-lg font-semibold rounded-full hover:bg-gray-100 transition-all duration-300 shadow-lg hover:shadow-xl hover:-translate-y-1 active:scale-95 [@media(max-height:500px)_and_(orientation:landscape)]:px-6 [@media(max-height:500px)_and_(orientation:landscape)]:py-2 [@media(max-height:500px)_and_(orientation:landscape)]:text-base"
+                  className="min-h-11 px-10 py-3 bg-white text-black text-lg font-semibold rounded-full hover:bg-gray-100 transition-colors shadow-lg [@media(max-height:500px)_and_(orientation:landscape)]:px-6 [@media(max-height:500px)_and_(orientation:landscape)]:py-2 [@media(max-height:500px)_and_(orientation:landscape)]:text-base"
                 >
                   {getContent(pageContent.hero, 'recruitment_text')}
                 </Link>
@@ -256,9 +256,9 @@ export function HomePage() {
                     top: window.innerHeight,
                     behavior: prefersReducedMotion ? 'auto' : 'smooth',
                   })}
-                  className="min-h-11 px-10 py-3 bg-white/10 backdrop-blur-md text-white border border-white/20 text-lg font-medium rounded-full hover:bg-white/20 transition-all duration-300 [@media(max-height:500px)_and_(orientation:landscape)]:px-6 [@media(max-height:500px)_and_(orientation:landscape)]:py-2 [@media(max-height:500px)_and_(orientation:landscape)]:text-base"
+                  className="min-h-11 px-10 py-3 bg-transparent text-white border border-white/40 text-lg font-medium rounded-full hover:bg-white/10 transition-colors [@media(max-height:500px)_and_(orientation:landscape)]:px-6 [@media(max-height:500px)_and_(orientation:landscape)]:py-2 [@media(max-height:500px)_and_(orientation:landscape)]:text-base"
                 >
-                  Explore More
+                  {t('home.btn.learn_more')}
                 </button>
               </div>
             </div>
@@ -298,7 +298,7 @@ export function HomePage() {
                         capabilityTriggerRef.current = event.currentTarget;
                         setSelectedCapabilityId(cap.viewId);
                       }}
-                      className="group relative h-full overflow-hidden rounded-2xl border border-border/50 bg-card text-left elegant-shadow smooth-transition hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none"
+                      className="group relative h-full overflow-hidden rounded-2xl border border-border/50 bg-card text-left elegant-shadow smooth-transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none"
                     >
                       <MotionCmsImage
                         layoutId={prefersReducedMotion ? undefined : `capability-img-${cap.viewId}`}
@@ -307,12 +307,11 @@ export function HomePage() {
                         alt={cap.title}
                         loading="lazy"
                         decoding="async"
-                        className="absolute inset-0 w-full h-full object-cover grayscale group-hover:grayscale-0 smooth-transition scale-100 group-hover:scale-110"
+                        className="absolute inset-0 w-full h-full object-cover smooth-transition group-hover:scale-105"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent opacity-80 group-hover:opacity-60 smooth-transition" />
 
                       <motion.div layout={prefersReducedMotion ? false : 'position'} className="relative z-10 flex flex-col items-center justify-end h-full p-8 pb-12 text-center">
-                        <div className="w-12 h-1 bg-primary mb-6 rounded-full opacity-0 group-hover:opacity-100 smooth-transition" />
                         {/* 🌍 getContent 적용 */}
                         <h3 className={`font-bold text-white text-2xl smooth-transition ${selectedCapabilityId !== null ? 'opacity-0' : 'opacity-100'}`}>
                           {getContent(cap, 'title')}
@@ -387,7 +386,7 @@ export function HomePage() {
                   <Link
                     key={topic.title}
                     href={resolvePublicResearchLink(topic.path)}
-                    className="group relative h-[28rem] overflow-hidden rounded-2xl bg-white elegant-shadow smooth-transition hover:shadow-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none"
+                    className="group relative h-[28rem] overflow-hidden rounded-2xl bg-white elegant-shadow smooth-transition hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none"
                   >
                     <div className="absolute inset-0 z-0">
                       <CmsImage
@@ -400,14 +399,14 @@ export function HomePage() {
                     </div>
 
                     <div className="relative z-10 p-8 h-full flex flex-col justify-end text-white">
-                      <div className="transform translate-y-4 group-hover:translate-y-0 smooth-transition">
+                      <div>
                         {/* 🌍 getContent 적용 */}
                         <h3 className="text-2xl font-bold mb-4">{getContent(topic, 'title')}</h3>
-                        <p className="text-base text-gray-200 opacity-0 group-hover:opacity-100 smooth-transition delay-100 line-clamp-3 leading-relaxed">
+                        <p className="text-base text-gray-200 line-clamp-3 leading-relaxed">
                           {getContent(topic, 'description')}
                         </p>
-                        <div className="mt-6 flex items-center text-sm font-medium text-primary-foreground opacity-0 group-hover:opacity-100 smooth-transition delay-200">
-                          Explore Topic <span className="ml-2">→</span>
+                        <div className="mt-6 flex items-center text-sm font-medium text-white/80 group-hover:text-white smooth-transition">
+                          {t('home.btn.learn_more')} <span className="ml-2" aria-hidden="true">→</span>
                         </div>
                       </div>
                     </div>
