@@ -1,9 +1,5 @@
 # pfm-FE 엔드포인트 목록
 
-## PFM IDE 프로젝트·파일
-
-`/api/v1/ide/workspaces`의 프로젝트·파일 조회·생성·저장·삭제는 [PFM IDE 연동 문서](python-ide-workspaces.md)를 따른다. 로그인 인증이 필요하다.
-
 ## 기존 실험 보관 자료 호환 경로
 
 | Method | URL | 인증 | 설명 |
