@@ -139,10 +139,13 @@ const PARAMETER_SELECT_DICTIONARY: Readonly<Record<string, ParameterSelectDefini
   HETERO_NUCL_PLANE: {
     options: ['XN', 'XP', 'YN', 'YP', 'ZN', 'ZP'].map(value => ({ value })),
   },
+  HETERO_NUCL_SPACING_AXIS: {
+    options: ['X', 'Y', 'Z'].map(value => ({ value })),
+  },
   IDIAG: {
     options: [
-      { value: '0', label: { en: '0 — ignore diagonal', ko: '0 — 대각 성분 제외' } },
-      { value: '1', label: { en: '1 — include diagonal', ko: '1 — 대각 성분 포함' } },
+      { value: '0', label: { en: '0 — diagonal only', ko: '0 — 대각 성분만 사용' } },
+      { value: '1', label: { en: '1 — full matrix', ko: '1 — 전체 행렬 사용' } },
     ],
   },
   DIFFUSION_SLOWDOWN_TRIGGER_MODE: {

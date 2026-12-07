@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "task_id": "input-contract-20261207",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "3291b6fdd309f606cc1555d423f0ad64d7503821",
+  "allowed_paths": [
+    "components/pages/simulation/simulation2/*",
+    "tests/CurrentSolverParameters.test.tsx",
+    "tests/browser/current-solver-parameters.cjs",
+    "docs/api/*",
+    "docs/operations/input-contract-20261207.md",
+    "ver.txt",
+    "docs/operations/artifacts/input-contract-20261207/*"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "원본 literal·단위·nullable 값과 과거 고정 release를 보존한다. 검증 결과는 실행 성공으로 표현하지 않는다.",
+      "evidence": [
+        "docs/operations/input-contract-20261207.md",
+        "tests/CurrentSolverParameters.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "최신 master와 세 저장소 계약 동기화, PC·모바일 공통 적용, 이후 명시된 커밋·푸시 및 dev에서 main까지 순차 병합 승인을 따른다. 운영 Lab 재시작이나 solver 계산을 임의 수행하지 않는다.",
+      "evidence": [
+        "docs/operations/input-contract-20261207.md",
+        "tests/CurrentSolverParameters.test.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "추가·폐기 입력과 검증 결과, 미배포 상태를 문서와 최종 응답에 구분한다.",
+      "evidence": [
+        "docs/operations/input-contract-20261207.md",
+        "tests/CurrentSolverParameters.test.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "기존 release manifest의 reader SHA와 템플릿·사전 DTO를 활용한다.",
+      "evidence": [
+        "docs/operations/input-contract-20261207.md",
+        "tests/CurrentSolverParameters.test.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "기존 로그인과 PC·모바일 적용 승인 및 커밋·main 순차 병합 요청을 재사용한다. 개발 배포 관측과 사용자 기능 검증의 차이는 그대로 기록한다.",
+      "evidence": [
+        "docs/operations/input-contract-20261207.md",
+        "tests/CurrentSolverParameters.test.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "코드는 기존 서비스·UI 모듈 구조로 유지하고 계약 문서를 읽기 쉽게 작성한다.",
+      "evidence": [
+        "docs/operations/input-contract-20261207.md",
+        "tests/CurrentSolverParameters.test.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "입력 계약 범위만 수정하며 solver 계산의 과학적 정확성을 검증했다고 주장하지 않는다.",
+      "evidence": [
+        "docs/operations/input-contract-20261207.md",
+        "tests/CurrentSolverParameters.test.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "Lab은 reader·staging 검증, API는 입력·출처 검증, FE는 편집·표현을 담당한다.",
+      "evidence": [
+        "docs/operations/input-contract-20261207.md",
+        "tests/CurrentSolverParameters.test.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/simulation2/parameterCategories.ts": "f2f5f29c9b7a76ca288eecf064f72f045b043e8bc1e47f09a1f4c1386a7574ca",
+    "components/pages/simulation/simulation2/parameterFormLayout.ts": "346ab82fa79e032423a4ce8e8baac9385a652b8d56ad10776b10f2ca06527b94",
+    "components/pages/simulation/simulation2/parameterVisibility.ts": "bb6e09b8d0b7904a715c0191d86e9928ee9d40f1117265d21ee9f93e720e3fdf",
+    "docs/api/specification.md": "04a2d28dc54981b06a5efab31d6ba9b0ad8a20cf4a8b7a229d21ee53a83c0db9",
+    "docs/operations/artifacts/input-contract-20261207/browser-results.json": "b9939581325acd27861b1a75f8522ccc41f2f33c48a7967e36e28e3bc3fd0388",
+    "docs/operations/artifacts/input-contract-20261207/desktop-kinetics.png": "943450ecb2cc6a25e39a5e98402e5564a415a8ee9ce1074a77707a74b7c9aa94",
+    "docs/operations/artifacts/input-contract-20261207/mobile-kinetics.png": "446a39204a0134439ddd5a5ace70812d04cd94adf0075deb9881e3616ab51f6e",
+    "docs/operations/input-contract-20261207.md": "53607c231ad61e7bc1ffcc3461bf6e2bc1605593d0701400ba07dcb126d2f5af",
+    "tests/CurrentSolverParameters.test.tsx": "bf9d08e2b060e38cd7fcab63bd00c162386c8a243485b3a6bb6bc448c2e32751",
+    "tests/browser/current-solver-parameters.cjs": "52e00e584ba1326e42696a7f196023caaf2b5e456b6b3aea161689c55544c756",
+    "ver.txt": "acb57a7135b2d7d6e665f67f056e21353023b93835f54def1ae523bf76f1bfb3"
+  },
+  "reviewed_at": "2026-12-07T01:53:03+00:00"
+}
