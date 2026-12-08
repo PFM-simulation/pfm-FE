@@ -1,5 +1,9 @@
 # pfm-FE 주요 기능 흐름
 
+## 자동 입력 미리보기의 결정적 실패
+
+PC·모바일 공용 `Simulation2Page`의 자동 미리보기 → `lib/api/simulations.ts` → `requestAutomaticInputPreview` → 기존 인증 API client 순서다. 같은 요청이 진행 중이면 공유하고 422는 입력 수정 또는 명시적 refresh revision 변경 전까지 재전송하지 않는다. 원래 ApiError의 필드별 안내는 유지한다. 인증 session 변경 시 보관 요청을 제거하고 SSR·일시 장애·정상 응답은 cache하지 않는다. 명시적인 저장/실행 준비 경로의 preview는 options 없이 호출해 기존 검증을 유지한다.
+
 ## 수동 실험 게시판 흐름
 
 실험 게시판 열기 → 별도 실험 목록 조회 → 새 이슈 → 서버 표준 필드 준비 → 제목·내용·선택 파일 등록 → 모달 안에서 상세·댓글 확인 순서다. 등록 이후 페이지를 이동하지 않는다. 파일은 사용자가 선택할 때만 업로드한다. 오류는 기존 ApiErrorNotice와 편집 상태 유지 규칙을 따른다.

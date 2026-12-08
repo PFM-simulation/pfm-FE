@@ -1,5 +1,11 @@
 # pfm-FE API 명세
 
+## 자동 입력 미리보기 오류 반복 방지 (2026-12-09)
+
+PC·모바일 공용 자동 미리보기는 `previewSimulationInput(body, {refreshRevision})`를 사용한다. 동일한 인증 session·API base URL·전체 body·refresh revision의 진행 중 요청을 공유하고, 422 검증 오류는 같은 원문 오류로 유지해 상태 갱신 때 재전송하지 않는다. 입력값·dictionary/template version·TDB·simulationId가 바뀌거나 사용자가 미리보기를 명시적으로 새로고침하면 새 요청이다. 오류의 필드 정보와 화면 표시를 유지한다. 성공 결과·401/403/409·5xx·네트워크 오류는 저장하지 않는다.
+
+이 제어는 browser 메모리에 최대 32개 항목만 보관하며 로그인 session 변경 시 비운다. SSR은 공유하지 않는다. options 없는 명시 호출과 기존 simulationId 미지원 API fallback은 유지한다. HTTP 요청/응답 schema와 서버 권한 검사는 변경하지 않는다. API의 기존 저장 입력 이행에서 현재 reader의 폐기 값을 null로 정리한 snapshot이 도착하면 변경된 body로 정상 미리보기를 요청한다.
+
 ## 최신 solver 입력 계약 (2026-12-07)
 
 GitLab master `c2649fea077fc2f4ab941ea29583c3bf65b337fe`를 기준으로 한다. `966f9b1` 이후 `aluminum2024/src`, `inputs`, `db`, `scripts`의 변경은 없고 reader SHA-256은 `eb106df136f8d496f61681993ca042b590282c4a963ec16b22e512caf72d1111`이다. 이 절은 과거 입력 개수·폐기 필드 설명보다 우선한다.

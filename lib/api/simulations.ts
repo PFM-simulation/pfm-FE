@@ -1,5 +1,6 @@
 import { ApiError, apiRequest, type ApiRequestOptions } from '../apiClient';
 import { encodePathSegment, withQuery } from './http';
+import { requestAutomaticInputPreview } from './simulationInputPreviewRequests';
 import {
   listSimulationJobs as listSimulationJobsApi,
   submitSimulationJob as submitSimulationJobApi,
@@ -527,6 +528,17 @@ function rejectsPreviewSimulationId(error: unknown): boolean {
 let previewSimulationIdUnsupportedUntil = 0;
 
 export async function previewSimulationInput(
+  body: SimulationInputPreviewBody,
+  options?: { refreshRevision: number },
+): Promise<SimulationInputPreviewResponse> {
+  if (options) {
+    return requestAutomaticInputPreview(body, options.refreshRevision, () => sendSimulationInputPreview(body));
+  }
+  return sendSimulationInputPreview(body);
+}
+
+/** Send one preview, retaining the exact optional-field fallback for older APIs. */
+async function sendSimulationInputPreview(
   body: SimulationInputPreviewBody,
 ): Promise<SimulationInputPreviewResponse> {
   const requestBody = {
