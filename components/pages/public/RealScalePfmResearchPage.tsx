@@ -3,7 +3,7 @@ import { ResearchPageTemplate, ResearchPageContent } from '@/components/public-s
 
 const defaultContent: Partial<ResearchPageContent> = {
   title: 'Real Scale PFM Research',
-  subtitle: 'Pioneering the future of high-strength, lightweight Real Scale PFM for automotive and aerospace applications.',
+  subtitle: 'High-strength, lightweight materials for automotive and aerospace applications.',
   representative_media: { url: '', type: 'image' },
   research_sections: [],
   related_publications_title: 'Key Publications',
