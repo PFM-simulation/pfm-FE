@@ -3677,19 +3677,16 @@ export function VtkResultViewer({
       capture,
     });
 
-    const originalVtkSource = createOriginalVtkSource(downloadCache, resultId, cacheFieldName,
-      customFieldSpec?.interfaceOverlay ? [customFieldSpec.interfaceOverlay.interfaceField] : []);
+    // rP2 field data is evaluated on the server, so neither PC nor mobile downloads raw rP2 values or files.
+    // The interface overlay keeps only its ID field in the original VTK archive.
+    const originalVtkSource = createOriginalVtkSource(downloadCache, resultId, cacheFieldName, []);
 
-    // Desktop exposes the selected rP2 values as CSV and both original fields for the RP2 overlay.
-    if (isMobilePresentation !== true) return [
-      ...vtkSources.filter(source => source.id === 'profile:csv' || (isRawRp2Field && source.id === 'scalar:csv')),
-      ...(customFieldSpec?.interfaceOverlay ? [originalVtkSource] : []),
-    ];
+    if (isMobilePresentation !== true) return vtkSources.filter(source => source.id === 'profile:csv');
 
     return [
       ...(jobId && jobStatus !== 'imported' ? [createIntegratedDataSource(jobId)] : []),
-      ...vtkSources,
-      originalVtkSource,
+      ...(isRawRp2Field ? vtkSources.filter(source => !source.id.startsWith('scalar:')) : vtkSources),
+      ...(isRawRp2Field ? [] : [originalVtkSource]),
     ];
   });
   const analysisScopeLabel = renderedModel?.sampled
@@ -5651,16 +5648,6 @@ export function VtkResultViewer({
         ) : isMobilePresentation === true ? (
           <Button type="button" variant="outline" className="mb-3 min-h-11 w-full text-xs" onClick={() => sidebarDownload.show()}><Download size={16} className="mr-2" />데이터 다운로드</Button>
         ) : null}
-        {isMobilePresentation === false && isRawRp2Field && (
-          <Button type="button" variant="outline" className="mb-3 min-h-11 w-full text-xs" onClick={() => sidebarDownload.show('scalar:csv')}>
-            <Download size={16} className="mr-2" />rP2 값 CSV 다운로드
-          </Button>
-        )}
-        {isMobilePresentation === false && customFieldSpec?.interfaceOverlay && (
-          <Button type="button" variant="outline" className="mb-3 min-h-11 w-full text-xs" onClick={() => sidebarDownload.show('vtk:zip')}>
-            <Download size={16} className="mr-2" />RP2 계면 원본 VTK 다운로드
-          </Button>
-        )}
         <SidebarDownloadDialog controller={sidebarDownload} contextLabel={`Job ${jobId ?? '—'} · ${fieldName}`} />
         {jobId && jobStatus !== 'imported' && !shouldUseExternalToolLayout && <IntegratedChartsButton jobId={jobId} jobLabel={`Job ${jobId}`} />}
         <AnalysisWorkspace controller={analysis} model={renderedModel} onLegacyReset={handleLegacyAnalysisReset} onDownload={(id, format) => sidebarDownload.show(`${id}:${format}`)}>

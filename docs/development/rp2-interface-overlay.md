@@ -6,11 +6,17 @@ The result viewer can overlay black interfaces on the categorical iP1 or iPH1 fi
 
 The solver output routine M800_outputs.for labels rP2 as `Interface` and writes the second-ranked phase-field value. It is not a chemical phase-2 fraction or an intermetallic phase mask. iP1 identifies the dominant grain/phase field, while iPH1 identifies the dominant chemical phase. This view labels IDs, not assumed phase names. It uses stable categorical colors across frames and a separate interface legend.
 
-The compositor leaves source scalar arrays, values, ranges and coordinates unchanged. RGBA is presentation data only. It rejects mismatched coordinates, sample indices, point/cell association, physical time and invalid values. Missing rP2 data cannot be replaced with a prior frame. Original downloads and numerical analysis retain source values. With the interface display selected, the desktop/mobile Profile CSV includes the numerical `rP2` series. The desktop **RP2 계면 원본 VTK 다운로드** button and the mobile **데이터 다운로드** menu provide the original VTK ZIP with both the ID field and `rP2` in separate field directories for each timestep, preserving their original bytes; a missing source fails the download rather than producing an incomplete archive. The desktop button appears only while the interface display is selected.
+The compositor leaves source scalar arrays, values, ranges and coordinates unchanged. RGBA is presentation data only. It rejects mismatched coordinates, sample indices, point/cell association, physical time and invalid values. Missing rP2 data cannot be replaced with a prior frame. Numerical analysis retains source values. With the interface display selected, the desktop/mobile Profile CSV includes the numerical `rP2` series.
 
-When the desktop field selector is set directly to `rP2`, **rP2 값 CSV 다운로드** opens the data download dialog with Scalar / point data CSV selected. PC and mobile show one timestep selector for this CSV and save only that timestep. In a mixed-file selection, this CSV uses the start timestep while other files keep their range. The CSV contains numeric `rP2` values and point coordinates for the viewer sample, with `sampled`, `pointCount`, and `sourcePointCount` on each row. The Job-level Integrated CSV button is a separate download and does not export these field values. Mobile retains its existing scalar CSV choice in the data download menu.
+### rP2 downloads removed (2026-12-08)
 
-For the single raw `rP2` field, desktop and mobile Scalar CSV now writes one row per sampled point with the timestep, physical time, coordinates, grid indices, numerical value and sample/source counts. This avoids repeating each coordinate and index in separate long-form rows, which exceeded the 256 MiB browser output budget for three selected timesteps. Other fields retain the existing long-form Scalar CSV and JSON contracts. The browser output budget and sampled-data meaning remain unchanged.
+rP2 data is too large to download and evaluate locally, so interface evaluation moves to the server: a Python script supplied by the research team will run on the rP2 data on the server and judge blurred or broken interfaces. The browser no longer offers rP2 downloads on desktop or mobile:
+
+- The desktop **rP2 값 CSV 다운로드** and **RP2 계면 원본 VTK 다운로드** buttons are removed, along with the per-point rP2 CSV format (`RP2_VALUES_CSV_HEADER`, `rp2ValuesCsvChunks`).
+- When the field is `rP2`, the mobile **데이터 다운로드** menu omits the Scalar CSV/JSON and original VTK entries. Analysis exports such as Profile CSV remain.
+- With the interface display selected, the original VTK ZIP contains only the ID field (`iP1`/`iPH1`); `rP2` is no longer added.
+
+The overlay display itself, its threshold and the Profile CSV `rP2` series are unchanged. The server-side interface evaluation and its result tab (desktop and mobile) will be added once the script and API contract are available.
 
 ## Integration
 
