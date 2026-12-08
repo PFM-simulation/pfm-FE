@@ -1,7 +1,7 @@
 import { computeVtkExportFrame } from './vtkExportCompute';
 import type { VtkRectilinearPointCloud } from '../vtkRectilinearPointCloud';
 import type { VtkExportRequest } from './vtkDownloadTypes';
-import { isRp2ValuesCsv, rp2ValuesCsvChunks, vtkExportTextChunks } from './vtkExportSerialize';
+import { vtkExportTextChunks } from './vtkExportSerialize';
 import { encodeDownloadChunks } from '@/lib/downloads/chunks';
 import { DOWNLOAD_MAX_BYTES, downloadSizeMessage } from '@/lib/downloadLimits';
 
@@ -11,11 +11,10 @@ self.onmessage = async (event: MessageEvent<{ model: VtkRectilinearPointCloud; r
   if (event.data.ack) { acknowledge?.(); acknowledge = null; return; }
   try {
     const { model, request, timestep, baseline } = event.data;
-    const compactRp2 = isRp2ValuesCsv(request, event.data.format);
-    const result = compactRp2 ? null : computeVtkExportFrame(model, request, timestep, baseline);
-    if (result && baseline === null && event.data.format === 'csv') result.frame.results.configuration = request.settings;
-    const textChunks = compactRp2 ? rp2ValuesCsvChunks(model, timestep) : vtkExportTextChunks(result!.frame, event.data.format);
-    const nextBaseline = result?.baseline ?? baseline ?? {};
+    const result = computeVtkExportFrame(model, request, timestep, baseline);
+    if (baseline === null && event.data.format === 'csv') result.frame.results.configuration = request.settings;
+    const textChunks = vtkExportTextChunks(result.frame, event.data.format);
+    const nextBaseline = result.baseline;
     if (event.data.stream) {
       let size = 0;
       for (const chunk of encodeDownloadChunks(textChunks)) {

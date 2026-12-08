@@ -74,7 +74,7 @@ export function SidebarDownloadDialog({ controller, contextLabel }: { controller
               ? `CSV: ${group.selectedCount.toLocaleString()}개${group.otherCount !== undefined ? ` / 기타 형식: ${group.otherCount.toLocaleString()}개` : ''} timestep`
               : `${group.selectedCount.toLocaleString()}개 timestep · 양 끝 포함`
             : '기록된 timestep이 없습니다. 나중에 목록을 새로고침해 주세요.'}</p>
-          {group.mixedSingleTimestep && <p>rP2 값 CSV는 시작 timestep 한 개만 저장합니다.</p>}
+          {group.mixedSingleTimestep && <p>한 timestep만 저장하는 파일은 시작 timestep만 사용합니다.</p>}
         </fieldset>)}
         {controller.message && <p role="status">{controller.message}</p>}
         {controller.error && <p className={styles.error} role="alert">{controller.error}</p>}

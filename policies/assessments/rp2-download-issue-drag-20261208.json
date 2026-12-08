@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "task_id": "rp2-download-issue-drag-20261208",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "14946502255751dea2259ae1b61aef243efe6692",
+  "allowed_paths": [
+    "components/pages/simulation/feedback/FeedbackEditor.tsx",
+    "components/simulation/viewer/VtkResultViewer.tsx",
+    "components/simulation/viewer/downloads/*",
+    "docs/architecture/*",
+    "docs/development/rp2-interface-overlay.md",
+    "tests/SidebarDownload.test.tsx",
+    "tests/browser/sidebar-download.cjs",
+    "ver.txt",
+    "policies/assessments/rp2-download-issue-drag-20261208.json"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "rP2 원본 값과 계면 표시의 계산은 바꾸지 않고 다운로드 진입점만 제거한다. 프로파일 색은 표시 속성이며 샘플 값·좌표와 무관하다.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "docs/development/rp2-interface-overlay.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자가 고른 범위(rp2 다운로드만 먼저 제거, 새 이슈 창 PC·모바일 이동·배경 음영 없음, 프로파일 선·화살표 기본색 흰색)만 구현하고 계면 평가 탭은 스크립트·API가 정해진 뒤로 미룬다.",
+      "evidence": [
+        "docs/architecture/sidebar-download-plan.md",
+        "docs/architecture/research-feedback-board.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "계면 평가가 서버로 옮겨 가는 이유와 남은 다운로드(Profile CSV, Integrated CSV)를 문서에 적고, 흰색이 옅은 배경에서 잘 보이지 않을 때 색 선택기나 배경을 바꾸라는 안내를 남긴다.",
+      "evidence": [
+        "docs/architecture/component.md",
+        "docs/development/rp2-interface-overlay.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "새 이슈 창은 기존 useFeedbackDialogPosition의 경계 보정과 키보드 조작을 그대로 쓰고, 다운로드 공통의 singleTimestep 기능은 건드리지 않는다.",
+      "evidence": [
+        "components/pages/simulation/feedback/FeedbackEditor.tsx",
+        "components/simulation/viewer/downloads/vtkDataSources.ts"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "피드백 창과 PPT 미리보기에서 쓰는 이동·크기 조절 손잡이 패턴과 문구를 재사용한다.",
+      "evidence": [
+        "components/pages/simulation/feedback/FeedbackEditor.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "다운로드 창 안내를 특정 필드명 없이 일반 문장으로 바꾼다.",
+      "evidence": [
+        "components/simulation/viewer/downloads/SidebarDownloadDialog.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "제거한 rP2 CSV 직렬화 코드와 이를 검증하던 기존 테스트 항목을 함께 정리해 죽은 경로를 남기지 않는다. 새 테스트 파일은 만들지 않는다.",
+      "evidence": [
+        "components/simulation/viewer/downloads/vtkExportSerialize.ts",
+        "tests/SidebarDownload.test.tsx",
+        "tests/browser/sidebar-download.cjs"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "다운로드 source 선택은 viewer 조립부, CSV 생성은 export worker·serializer에 그대로 두고 편집기 위치 상태는 hook이 소유한다.",
+      "evidence": [
+        "components/simulation/viewer/downloads/vtkExport.worker.ts",
+        "components/simulation/viewer/VtkResultViewer.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/feedback/FeedbackEditor.tsx": "e08af2e004ba3fd16c27e65405635d523464eca3d3d1ca4a5c27fa816d425396",
+    "components/simulation/viewer/VtkResultViewer.tsx": "45ae62a02c49f83fa47daf33e8cd5cf7ad4e92b4b2486105485a013f1dba7d66",
+    "components/simulation/viewer/downloads/SidebarDownloadDialog.tsx": "b6568a2f6a9b84f2943f27a310bdc36112a4f9b8b33a3ad7635eb3e156cc6522",
+    "components/simulation/viewer/downloads/vtkDataSources.ts": "bfbbfaae49c25e154158c060eab74f1b9ed65ed91138175a4e5dddaa16a199c3",
+    "components/simulation/viewer/downloads/vtkExport.worker.ts": "d2b564141e633a650919395c7c77ba5ec3c537bcf69d087fefce92e835800461",
+    "components/simulation/viewer/downloads/vtkExportSerialize.ts": "93378c6fd0bd009fc506439ab62bce3a8bcbffdb7c8cc7aa362fbee33b7050b4",
+    "docs/architecture/component.md": "1f484ae0b1f7e70c67e29333d2be5cc44e23b76a0dc7971163d9ea685bc2bbf9",
+    "docs/architecture/research-feedback-board.md": "078becb95ecdad268da1a75bc6d2c142ad29b648c4c4daf161415e987b42a8f1",
+    "docs/architecture/sidebar-download-plan.md": "d9a69d00fb4de452c6215faedc02a65fceeffaa4927e6ac21ffb5e4d617f093b",
+    "docs/development/rp2-interface-overlay.md": "4fcfacd5480464be8f086602ca02fadc1c2f4f9b48636cea5c700b7103a749ae",
+    "tests/SidebarDownload.test.tsx": "583261e5a341896f2a91b8499176bd2774130fc9ba8b6040d0531bb02bc79199",
+    "tests/browser/sidebar-download.cjs": "28de9d61e53a4d1922a647c343fea1e4d2b3d97d260140db980dcf696bae22df",
+    "ver.txt": "480cd12f350fce3715b7c72943078185291f7cb645990d054c5c9bd7d7a9f3c9"
+  },
+  "reviewed_at": "2026-12-08T14:03:35+00:00"
+}
