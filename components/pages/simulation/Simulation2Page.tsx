@@ -34,6 +34,7 @@ import { Eye, EyeOff, LogOut } from 'lucide-react';
 import { IntegratedDataDownloadButton } from '@/components/simulation/viewer/downloads/IntegratedDataDownloadButton';
 import type { ResultRenderedFrame } from '@/lib/api/resultAnalysis';
 import type { Assessment } from '@/lib/api/resultQualityAssessments';
+import { RunQualitySavedResults } from '@/components/simulation/archive/RunQualitySavedResults';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import {
@@ -7609,6 +7610,10 @@ export function Simulation2Page({
         )}
         resultFooter={(
           <>
+          {!workflow.simulationId && !isSessionRestoring && actionScopedSessionId && currentChatSession?.sessionId === actionScopedSessionId && currentChatSession.linkedSimulationId && (
+            <RunQualitySavedResults sessionId={actionScopedSessionId} simulationId={currentChatSession.linkedSimulationId}
+              openResult={result => { void openResultVisualization(result, null, {selectOwningJob:false}); }}/>
+          )}
           {refreshFeedback.jobId === workflow.jobId && <JobRefreshNotice
             {...refreshFeedback} onRetry={retryJobRefresh} />}
           {visualizationOwnerJobStatus === 'imported' ? <p className="p-3 text-xs text-muted-foreground">{language === 'en' ? 'Viewing an imported result. Opening it does not start a new calculation.' : '보관·업로드한 결과를 보고 있습니다. 이 결과를 열어도 새 계산은 실행되지 않습니다.'}</p> : (

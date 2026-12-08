@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { usePersistentWorkbenchSize } from '@/components/simulation/workbench/usePersistentWorkbenchSize';
 import { Columns2, Grid2X2, Square } from 'lucide-react';
 
+import { useQualityFrameSelection } from '@/components/simulation/archive/RunQualityFrames';
 import { RunQualityDialog } from '@/components/simulation/archive/RunQualityDialog';
 import type { Assessment } from '@/lib/api/resultQualityAssessments';
 import { ResultExplorerPanel } from '@/components/simulation/results/ResultExplorerPanel';
@@ -356,6 +357,7 @@ export function ResultWorkspace({
   onVisualizationSplitCapabilitiesChange,
 }: ResultWorkspaceProps) {
   const { t } = useOptionalLanguage();
+  const qualityFrames = useQualityFrameSelection(sessionId, visualizationResultId);
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const viewerSurfaceRef = useRef<HTMLDivElement | null>(null);
   const stopResizeRef = useRef<(() => void) | null>(null);
@@ -640,7 +642,7 @@ export function ResultWorkspace({
           toolbarStartContent={isSelected ? (
             <>
               {visualizationToolbarStartContent}
-              {sessionId && visualizationResultId && <RunQualityDialog key={sessionId + visualizationResultId} sessionId={sessionId} resultId={visualizationResultId} getFrames={getQualityFrames} prepareDraft={onPrepareQualityDraft} compact/>}
+              {sessionId && visualizationResultId && <RunQualityDialog key={sessionId + visualizationResultId} sessionId={sessionId} resultId={visualizationResultId} getFrames={getQualityFrames} frameSelection={qualityFrames} prepareDraft={onPrepareQualityDraft} compact/>}
               {playbackToolbarControl}
               {splitModeToolbarControl}
             </>

@@ -67,6 +67,14 @@ export function RunQualityReport({ report }: { report: Assessment }) {
           )}
         </p>
       )}
+      {report.sourceGap && (
+        <details className="rounded border p-2 text-sm">
+          <summary className="cursor-pointer">
+            {en ? 'Source unavailable for some checks' : '일부 항목의 원본 자료 제한'}
+          </summary>
+          <EvidenceValues record={report.sourceGap} />
+        </details>
+      )}
       {Object.keys(report.criteria).length > 0 && (
         <details className="rounded-md border p-3 text-sm">
           <summary className="cursor-pointer">{en ? 'Applied targets' : '적용한 정량 목표'}</summary>

@@ -1607,7 +1607,7 @@ API 6.1.0의 폴더 DTO `isSharedBoard`로 NAS 환경별 루트 `Proposals`의 �
 결과 품질 경로는 모든 요청에 Bearer 인증과 `sessionId` 쿼리를 요구한다. 경로의 `resultId`와 세션이 현재 계정의 결과와 일치해야 한다.
 
 - `GET /api/v1/results/{resultId}/quality-assessments`는 시간 역순 `items`를 반환한다. `limit`은 1~100이며 `offset`은 0부터 시작한다. 요약은 평가·결과·세션 ID, ISO 생성 시각, 정책 버전, 판정, 목표를 담는다. 서명된 ZIP의 과거 원본 평가는 선택적 `archivedAssessment`로 반환한다.
-- 같은 경로에 `POST`하면 전체 평가를 반환한다. `goal`은 `review` 또는 `complete_solidification`이다. 선택적 `criteria`에는 명시한 목표만 들어간다. 상 이름, 순서, 성장률과 구간, 잔류 액상 한계, 계면 폭과 단위, 형상비, 결정립 지름 정의·범위와 단위, 평균 조성 열과 범위, 인접 행의 상분율 변화 한계를 지원한다. `frames`는 같은 결과의 원본 필드·성분·출력 번호·내용 버전·물리 시간 4개 이하다. 비교 시 `baselineSessionId`, `baselineResultId`, `baselineAssessmentId`를 함께 보낸다.
+- 같은 경로에 `POST`하면 전체 평가를 반환한다. `goal`은 `review` 또는 `complete_solidification`이다. 선택적 `criteria`에는 명시한 목표만 들어간다. 상 이름, 순서, 성장률과 구간, 잔류 액상 한계, 계면 폭과 단위, 형상비, 결정립 지름 정의·범위와 단위, 평균 조성 열과 범위, 인접 행의 상분율 변화 한계를 지원한다. `frames`는 같은 결과의 원본 필드·성분·출력 번호·내용 버전·물리 시간 16개 이하다. 비교 시 `baselineSessionId`, `baselineResultId`, `baselineAssessmentId`를 함께 보낸다.
 - `GET /api/v1/results/{resultId}/quality-assessments/{assessmentId}`는 당시 `summaryText`, `findings`, `evidence`, `coverage`, `source`, `assessedCodes`, 목표와 정책을 반환한다. 판정 값은 `normal`, `transient`, `suspect`, `failed`, `unable_to_evaluate`이다. 선택적 `localReview`는 근거와 연결된 로컬 모델 검토다. `comparison`이 있으면 기준 평가 ID, 수동 또는 승인 입력 연결, 목표 호환성과 전후 판정을 담는다.
 - 위 상세 경로에 `/text`를 붙이면 UTF-8 `text/plain`으로 응답한다. 기존 ZIP 내보내기 요청은 선택한 `assessmentId`를 받을 수 있다. 생성된 서명 ZIP에서 해당 원본 평가를 `assessment/quality.json`, `assessment/quality.txt`로 확인할 수 있다.
 - 인증/소유 범위, 미종료 결과, 변경된 원본, 중복·부적합 프레임, 서로 다른 실행 조건은 서버가 검증한다. FE는 요청한 결과·세션·평가와 원본 포인터의 일치 여부를 확인한다.

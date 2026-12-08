@@ -27,6 +27,7 @@ import {
 } from '@/lib/api/resultQualityAssessments';
 import type { ResultRenderedFrame } from '@/lib/api/resultAnalysis';
 import { RunQualityCriteria, readCriteria, type CriteriaInputs } from './RunQualityCriteria';
+import { RunQualityFrames, type FrameSelection } from './RunQualityFrames';
 import { ResultArchiveDialog } from './ResultArchiveDialog';
 import { RunQualityReport, qualityStatusLabel } from './RunQualityReport';
 
@@ -35,6 +36,7 @@ let pinned: { epoch: number; item: AssessmentSummary } | null = null;
 type Props = QualityTarget & {
   getFrames?: () => ResultRenderedFrame[];
   openViewer?: () => void;
+  frameSelection?: FrameSelection;
   prepareDraft?: (item: Assessment) => boolean;
   compact?: boolean;
 };
@@ -112,6 +114,7 @@ function QualityPanel({
   prepareDraft,
   getFrames,
   openViewer,
+  frameSelection,
 }: Props & { frames: ResultRenderedFrame[]; epoch: number; onClose(): void }) {
   const en = useOptionalLanguage().language === 'en';
   const [items, setItems] = useState<AssessmentSummary[]>([]);
@@ -125,7 +128,8 @@ function QualityPanel({
   const [baseline, setBaseline] = useState<AssessmentSummary | null>(() =>
     pinned?.epoch === epoch ? pinned.item : null
   );
-  const [includeFrames, setIncludeFrames] = useState(!!frames.length);
+  const selectedFrames = frameSelection?.frames ?? frames;
+  const [includeFrames, setIncludeFrames] = useState(!!selectedFrames.length);
   const request = useRef<AbortController | null>(null);
   const target = { sessionId, resultId };
   const paired = baseline && baseline.resultId !== resultId ? baseline : null;
@@ -189,7 +193,7 @@ function QualityPanel({
         goal,
         paired,
         signal,
-        includeFrames ? frames : [],
+        includeFrames ? selectedFrames : [],
         readCriteria(criteria, goal, en)
       );
       if (current()) {
@@ -245,7 +249,10 @@ function QualityPanel({
         </Button>
       </div>
       <RunQualityCriteria en={en} goal={goal} value={criteria} onChange={setCriteria} disabled={pending} />
-      {frames.length > 0 && (
+      {frameSelection && (frames.length > 0 || frameSelection.frames !== null) && (
+        <RunQualityFrames opened={frames} selection={frameSelection} en={en} disabled={pending} />
+      )}
+      {selectedFrames.length > 0 && (
         <label className="flex items-start gap-2 break-words text-sm">
           <input
             type="checkbox"
@@ -254,8 +261,7 @@ function QualityPanel({
             disabled={pending}
             onChange={(e) => setIncludeFrames(e.target.checked)}
           />
-          {en ? 'Include displayed original fields' : '화면에 표시된 원본 필드 포함'} ·{' '}
-          {frames.map((f) => `${f.fieldName} #${f.outputTimestep}`).join(', ')}
+          {en ? 'Include selected original frames' : '선택한 원본 프레임 포함'} · {selectedFrames.length}
         </label>
       )}
       {baseline && (

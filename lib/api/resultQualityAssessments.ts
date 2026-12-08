@@ -52,6 +52,7 @@ export interface Assessment extends AssessmentSummary {
   inputBinding?: Record<string, unknown>;
   assessedCodes: string[];
   sourceLimit?: string;
+  sourceGap?: Record<string, unknown>;
   unassessedCsvSha256?: string;
   criteria: Record<string, unknown>;
   localReview?: Record<string, unknown>;
@@ -164,6 +165,12 @@ function readAssessment(value: unknown, target: QualityTarget, assessmentId?: st
     invalid();
   return {
     ...summary,
+    sourceGap:
+      isRecord(value.sourceGap) &&
+      value.sourceGap.resultId === target.resultId &&
+      value.sourceGap.jobId === value.source.job_id
+        ? value.sourceGap
+        : undefined,
     sourceLimit: isText(value.sourceLimit) ? value.sourceLimit : undefined,
     unassessedCsvSha256: isText(value.unassessedCsvSha256) ? value.unassessedCsvSha256 : undefined,
     coverage: value.coverage,
@@ -188,6 +195,7 @@ function path(target: QualityTarget, assessmentId?: string, text = false) {
 }
 
 export const QUALITY_PAGE_SIZE = 25;
+export const MAX_QUALITY_FRAMES = 16;
 export async function listQualityAssessments(target: QualityTarget, signal: AbortSignal, offset = 0) {
   const response = await apiRequest(path(target) + `&limit=${QUALITY_PAGE_SIZE}&offset=${offset}`, {
     signal,
@@ -223,7 +231,7 @@ export async function createQualityAssessment(
   criteria: Record<string, unknown> = {}
 ) {
   if (
-    frames.length > 4 ||
+    frames.length > MAX_QUALITY_FRAMES ||
     frames.some((frame) => frame.resultId !== target.resultId || frame.sourceKind !== 'original')
   )
     invalid();

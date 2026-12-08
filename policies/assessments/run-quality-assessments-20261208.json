@@ -95,19 +95,23 @@
     }
   ],
   "reviewed_files": {
-    "components/pages/simulation/Simulation2Page.tsx": "1f99ed8194342562621cad36945b43d570a5187cd5c0f843fb20825a4e2025bc",
-    "components/pages/simulation/simulation2/ResultWorkspace.tsx": "e3d0455bac1d1f59c34257946bbd8a23f814e309a1fed946c22867321d283bde",
+    "components/pages/simulation/Simulation2Page.tsx": "a8cef368e55c9b30a27d3a24803b9298312979d76a85a3f4236f5d7b5b4f20d1",
+    "components/pages/simulation/simulation2/ResultWorkspace.tsx": "a90ff57ca6c0c69f8e60c4d1a1874c81a49098a7e3ec95b521206d7e7281fa58",
     "components/simulation/archive/ResultArchiveDialog.tsx": "2ae3944344d28fc1637aa4b97028812eeb5c0cde8ef126cbe3112f4e2862431d",
     "components/simulation/archive/RunQualityCriteria.tsx": "5f5ff5f6b84a495c3ab876011b2a24f3602559af2da9b4fddfe297bdf9d3bc7a",
-    "components/simulation/archive/RunQualityDialog.tsx": "c35b0a2d66d99c7d43a1c987ac0b155102aa63ead2ce793f950f947e469f5bda",
-    "components/simulation/archive/RunQualityReport.tsx": "a33990ec3a5dfb7900e578d79d60401741572405cbf181d2bf711ad030a905c6",
+    "components/simulation/archive/RunQualityDialog.tsx": "4605055dd9cb3c1662cca16c2d34505d9c4036c2536f42ab2c01204403dcf010",
+    "components/simulation/archive/RunQualityFrames.tsx": "cc43bdcddf0fe5f338ed9fdb8d34fa18b563a232888aea8a150224e7cbd873d2",
+    "components/simulation/archive/RunQualityReport.tsx": "477d7dc6f579afcc58bf9a15d805d4d3491280105313cb23795e426915cbf45b",
+    "components/simulation/archive/RunQualitySavedResults.tsx": "1f541eaf00fe54cb2d203e4a59be83c22f6ca392dbfa7a3181e22e19abaf037d",
     "docs/api/endpoints.md": "0ebcd344d61f820b2534ed44a8ab72cff464730e86e1a4d265d30d9e554fa34b",
-    "docs/api/specification.md": "eebfeccd2bb4bbb29cace1993db1edafd76ae609d99a7979ab382b1304d48de9",
-    "docs/architecture/result-quality-archives.md": "abef7467edec0b0f22706faa76cc9ab8a8e47f40998d9242f2f63f6fe533c798",
+    "docs/api/specification.md": "38929e7522854a11f71eb1f1925c4f21e20ced29418fb242d63bbc3f621a6d52",
+    "docs/architecture/result-quality-archives.md": "3cf61d554edca4f44557de44977f119d51b800659641612733998bd32a3eb012",
     "lib/api/resultArchives.ts": "0345096fc6e2edee6e844754405dfa50aa54f36e3fc1524ee469a959b5c1baa8",
-    "lib/api/resultQualityAssessments.ts": "0ae090021a6f23deb754826785c34c184dd21c8ea0463adfb5cf8ebeaf970ac8",
+    "lib/api/resultQualityAssessments.ts": "768904910b87d9094f9a0110005fd0f391655f39566d9a879ef7d386b744479e",
     "tests/RunQualityAssessments.test.tsx": "19ecf12342a9097f5b0f8b8a15d1b0ad23cf77792406216a2844a04724205ee7",
-    "ver.txt": "249182a01164b81a5f7af87e5c5cdbd3344a80a7a66dfca624cecfb1501b2420"
+    "tests/RunQualityFrames.test.tsx": "695eb1624dd3af4622b744d9ac076b045cc94c61afa3d6b90b402458578ecd57",
+    "tests/RunQualitySavedResults.test.tsx": "b09ac60e1b9d33baa78c49ea4145e37cf236fe5b8791761d5c3224c1e383b8aa",
+    "ver.txt": "3eb1ef94b5890ca727158b106142685c8733b0ace5bcb4cf3f0ac14f9f0643f4"
   },
-  "reviewed_at": "2026-12-08T08:06:13+00:00"
+  "reviewed_at": "2026-12-08T08:12:23+00:00"
 }
