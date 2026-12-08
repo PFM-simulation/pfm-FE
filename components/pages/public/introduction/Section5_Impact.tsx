@@ -1,7 +1,7 @@
 "use client";
 import React from 'react';
 import SpotlightCard from '@/components/reactbits/SpotlightCard';
-import GradientText from '@/components/reactbits/GradientText';
+import GradientText, { INTRO_HEADING_GRADIENT } from '@/components/reactbits/GradientText';
 
 interface Section5Props {
   items: {
@@ -23,8 +23,8 @@ export function Section5_Impact({ items = [], description }: Section5Props) {
          <div className="text-center mb-24">
             <h2 className="text-4xl md:text-6xl font-bold mb-6">
               <GradientText
-                 colors={["#06b6d4", "#ffffff", "#06b6d4", "#ffffff", "#06b6d4"]}
-                 animationSpeed={6}
+                 colors={INTRO_HEADING_GRADIENT}
+                 animationSpeed={12}
                  showBorder={false}
               >
                 Global Impact
@@ -43,15 +43,10 @@ export function Section5_Impact({ items = [], description }: Section5Props) {
                 <div key={idx} className="h-full">
                   <SpotlightCard
                     className="h-full p-8 flex flex-col justify-between group"
-                    spotlightColor="rgba(6, 182, 212, 0.15)"
+                    spotlightColor="rgba(6, 182, 212, 0.08)"
                   >
                       <div>
-                        {/* 번호 강조 */}
-                        <div className="text-cyan-500/50 text-xl font-bold font-mono mb-6">
-                            0{idx + 1}
-                        </div>
-
-                        <h3 className="text-2xl font-bold mb-4 text-white group-hover:text-cyan-100 transition-colors">
+                        <h3 className="text-2xl font-bold mb-4 text-white">
                             {item.title}
                         </h3>
                       </div>

@@ -2,7 +2,7 @@
 import React from 'react';
 
 // ReactBits Components
-import GradientText from '@/components/reactbits/GradientText';
+import GradientText, { INTRO_HEADING_GRADIENT } from '@/components/reactbits/GradientText';
 import InfiniteMenu from '@/components/reactbits/InfiniteMenu';
 
 import { useLanguage } from '@/components/providers/LanguageProvider';
@@ -96,8 +96,8 @@ export function Section3_ResearchAreas({ content, loading }: Section3Props) {
           <div>
             <h2 className="text-4xl md:text-6xl font-bold">
               <GradientText
-                colors={["#40ffaa", "#4079ff", "#40ffaa", "#4079ff", "#40ffaa"]}
-                animationSpeed={5}
+                colors={INTRO_HEADING_GRADIENT}
+                animationSpeed={12}
                 showBorder={false}
               >
                 {getText(contentRecord.title, "Research Areas")}
@@ -107,9 +107,9 @@ export function Section3_ResearchAreas({ content, loading }: Section3Props) {
 
           <div className="text-sm text-gray-500 font-medium hidden md:block text-right">
             {loading ? (
-                <span className="animate-pulse text-cyan-500 motion-reduce:animate-none">Syncing Data...</span>
+                <span className="animate-pulse text-cyan-500 motion-reduce:animate-none">Loading...</span>
             ) : (
-                <span>SCROLL TO EXPLORE<br/>{researchItems.length} MAJOR FIELDS</span>
+                <span>Drag to browse<br/>{researchItems.length} research areas</span>
             )}
           </div>
         </div>

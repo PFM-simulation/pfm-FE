@@ -6,7 +6,8 @@ import { usePrefersReducedMotion } from '@/hooks/use-prefers-reduced-motion';
 import { usePublicImageThumbnail } from '@/components/cms/usePublicImageThumbnail';
 
 interface TiltedCardProps {
-  imageSrc: React.ComponentProps<'img'>['src'];
+  /** Optional background image; without it the card renders a plain surface. */
+  imageSrc?: React.ComponentProps<'img'>['src'];
   altText?: string;
   captionText?: string;
   containerHeight?: React.CSSProperties['height'];
@@ -131,7 +132,7 @@ export default function TiltedCard({
           scale
         }}
       >
-        <motion.img
+        {imageSrc ? (<motion.img
           src={image.src}
           srcSet={image.srcSet}
           onError={image.onError}
@@ -144,7 +145,7 @@ export default function TiltedCard({
             width: imageWidth,
             height: imageHeight
           }}
-        />
+        />) : null}
 
         {displayOverlayContent && overlayContent && (
           <motion.div className="absolute top-0 left-0 z-[2] will-change-transform [transform:translateZ(30px)]">

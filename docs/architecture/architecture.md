@@ -1,8 +1,8 @@
 # pfm-FE 아키텍처
 
-## PFM IDE 작업 경계
+## PFM IDE 제거 (2026-12-07)
 
-보호된 `/pfm-ide` 경로는 PC·모바일에서 동일한 준비 상태를 표시한다. 이전 SSH·SFTP 연결, 서버 파일 탐색, 원격 명령 요청은 화면에서 제거했다. 실제 랩 연산을 위한 경계와 확인 대기 항목은 [웹 Python IDE 조사](web-python-ide-investigation.md)에 기록한다. 이 준비 화면은 소스 저장이나 작업 실행 완료를 뜻하지 않는다.
+`/pfm-ide` 화면, PC·모바일 PFM Tools 메뉴 항목, Python IDE 컴포넌트와 `lib/api/pythonIde.ts` 어댑터, CodeMirror 의존성을 제거했다. FE는 더 이상 `/api/v1/ide/*`를 호출하지 않는다. API 서버의 IDE 엔드포인트와 저장된 프로젝트 데이터는 이 저장소의 범위가 아니며 이번 변경으로 삭제되지 않는다. 이전 설계·조사 기록은 Git 이력과 `policies/assessments`의 과거 검토표에 남는다.
 
 ## 수동 실험 게시판
 

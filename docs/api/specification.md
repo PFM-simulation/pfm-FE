@@ -12,10 +12,6 @@ GitLab master `c2649fea077fc2f4ab941ea29583c3bf65b337fe`를 기준으로 한다.
 
 인증·경로·기존 DTO 필드는 유지한다. API의 폐기 값 오류는 `422 SIMULATION_INPUT_VALIDATION_ERROR`, `details.reason=ignored_by_input_reader`, `details.invalidFields=[parameters.<index>.value]`와 같은 경로의 `validationErrors`를 제공한다. 새 source revision의 Lab preflight도 검토된 11개 source의 role·해시를 모두 확인하며 변경·누락을 승인하지 않는다. 이 검증은 기술적 입력 준비 범위이며 계산·MPI 실행이나 과학적 타당성을 뜻하지 않는다.
 
-## PFM IDE 프로젝트·파일
-
-인증된 Python 프로젝트·파일의 요청·응답 및 저장 충돌 처리는 [PFM IDE 연동](python-ide-workspaces.md)을 따른다. Run/Stop API는 아직 사용하지 않는다.
-
 ## 결과 근거의 선택적 수치 검사 표시 (2026-11-30)
 
 기존 인증 조회 `GET /api/v1/chat-sessions/{session_id}/messages/{message_id}/evidence`의
@@ -1605,3 +1601,13 @@ Lab Meeting API의 파일 응답은 NAS에서 직접 등록된 파일에 `upload
 ## Lab Meeting 공유 게시판
 
 API 6.1.0의 폴더 DTO `isSharedBoard`로 NAS 환경별 루트 `Proposals`의 기존 folderId를 식별한다. FE DTO는 이전 API와 순차 배포가 가능하도록 필드를 선택 boolean으로 받고 누락은 일반 폴더로 취급한다. 화면 이름으로 Proposals를 추정하지 않는다. 기존 폴더·파일 API의 인증·업로드·다운로드·미리보기를 재사용하며 새 FE route/API는 만들지 않는다. PC·모바일 모두 Lab Meeting 제목과 폴더 목록 사이의 전체 너비 카드로 진입한다.
+
+## 실행 단위 품질과 아카이브
+
+결과 품질 경로는 모든 요청에 Bearer 인증과 `sessionId` 쿼리를 요구한다. 경로의 `resultId`와 세션이 현재 계정의 결과와 일치해야 한다.
+
+- `GET /api/v1/results/{resultId}/quality-assessments`는 시간 역순 `items`를 반환한다. `limit`은 1~100이며 `offset`은 0부터 시작한다. 요약은 평가·결과·세션 ID, ISO 생성 시각, 정책 버전, 판정, 목표를 담는다. 서명된 ZIP의 과거 원본 평가는 선택적 `archivedAssessment`로 반환한다.
+- 같은 경로에 `POST`하면 전체 평가를 반환한다. `goal`은 `review` 또는 `complete_solidification`이다. 선택적 `criteria`에는 명시한 목표만 들어간다. 상 이름, 순서, 성장률과 구간, 잔류 액상 한계, 계면 폭과 단위, 형상비, 결정립 지름 정의·범위와 단위, 평균 조성 열과 범위, 인접 행의 상분율 변화 한계를 지원한다. `frames`는 같은 결과의 원본 필드·성분·출력 번호·내용 버전·물리 시간 16개 이하다. 비교 시 `baselineSessionId`, `baselineResultId`, `baselineAssessmentId`를 함께 보낸다.
+- `GET /api/v1/results/{resultId}/quality-assessments/{assessmentId}`는 당시 `summaryText`, `findings`, `evidence`, `coverage`, `source`, `assessedCodes`, 목표와 정책을 반환한다. 판정 값은 `normal`, `transient`, `suspect`, `failed`, `unable_to_evaluate`이다. 선택적 `localReview`는 근거와 연결된 로컬 모델 검토다. `comparison`이 있으면 기준 평가 ID, 수동 또는 승인 입력 연결, 목표 호환성과 전후 판정을 담는다.
+- 위 상세 경로에 `/text`를 붙이면 UTF-8 `text/plain`으로 응답한다. 기존 ZIP 내보내기 요청은 선택한 `assessmentId`를 받을 수 있다. 생성된 서명 ZIP에서 해당 원본 평가를 `assessment/quality.json`, `assessment/quality.txt`로 확인할 수 있다.
+- 인증/소유 범위, 미종료 결과, 변경된 원본, 중복·부적합 프레임, 서로 다른 실행 조건은 서버가 검증한다. FE는 요청한 결과·세션·평가와 원본 포인터의 일치 여부를 확인한다.

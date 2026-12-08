@@ -1,9 +1,5 @@
 # pfm-FE 엔드포인트 목록
 
-## PFM IDE 프로젝트·파일
-
-`/api/v1/ide/workspaces`의 프로젝트·파일 조회·생성·저장·삭제는 [PFM IDE 연동 문서](python-ide-workspaces.md)를 따른다. 로그인 인증이 필요하다.
-
 ## 기존 실험 보관 자료 호환 경로
 
 | Method | URL | 인증 | 설명 |
@@ -351,3 +347,12 @@ Lab Meeting API의 파일 응답은 NAS에서 직접 등록된 파일에 `upload
 관리자 상세 Jobs 화면은 기존 `/jobs/{jobId}/cancel`, `/checkpoints`, `/pause-requests`, `/resume-requests`를 재사용한다. API의 관리자/소유자 검사가 최종 권한 경계이며 Lab 요청에는 Job의 원래 소유자가 사용된다. 중지 확인과 체크포인트 단계·보관 안내를 거친 뒤 실제 요청한다. `pausing/paused/resuming`의 중지는 기존 API 제한에 맞춰 비활성화하고 재개 후 중지 안내를 표시한다.
 
 외부 분석 1.0 파일은 파일에 기록된 공백·단위·원문을 포함한 JSON 텍스트 그대로 인증된 세션에 전달한다. API가 지원되는 공정 조건을 구분하여 표준 패키지를 생성한다. 화면은 응답의 자료 ID로 상세 자료를 조회하고 저장 해시가 일치할 때 조건별 값을 표시한다. 사용자는 한 조건에서 다음 메시지에 사용할 값을 직접 선택한다.
+
+## 실행 품질 평가
+
+| Method | URL | 인증 | 설명 |
+|---|---|---|---|
+| GET | `/api/v1/results/{resultId}/quality-assessments` | PFM auth | 소유한 결과의 평가 이력과 복원한 원본 평가 |
+| POST | `/api/v1/results/{resultId}/quality-assessments` | PFM auth | 선택한 목표·기준·원본으로 평가 저장 |
+| GET | `/api/v1/results/{resultId}/quality-assessments/{assessmentId}` | PFM auth | 저장된 평가와 원본 근거 |
+| GET | `/api/v1/results/{resultId}/quality-assessments/{assessmentId}/text` | PFM auth | 선택한 평가의 UTF-8 TXT |

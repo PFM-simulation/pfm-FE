@@ -381,7 +381,10 @@ const assert = require('node:assert/strict');
         const legendBounds = await legend.boundingBox();
         const outline = page.locator('[data-vtk-scalar-bar-outline]');
         const outlineBounds = await outline.boundingBox();
-        assert.ok(Math.abs(outlineBounds.width - legendBounds.width) < 1 && Math.abs(outlineBounds.height - legendBounds.height) < 1, 'outline follows legend geometry');
+        assert.ok(outlineBounds.x >= legendBounds.x - 1 && outlineBounds.y >= legendBounds.y - 1
+          && outlineBounds.x + outlineBounds.width <= legendBounds.x + legendBounds.width + 1
+          && outlineBounds.y + outlineBounds.height <= legendBounds.y + legendBounds.height + 1
+          && (outlineBounds.width < legendBounds.width - 1 || outlineBounds.height < legendBounds.height - 1), 'outline wraps only the color strip');
         assert.equal(await outline.evaluate(el => getComputedStyle(el).borderColor), 'rgb(0, 0, 0)');
         assert.equal(await outline.evaluate(el => getComputedStyle(el).borderTopWidth), '1px');
         if (width < 768) {

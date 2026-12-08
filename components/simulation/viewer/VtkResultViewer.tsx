@@ -11,7 +11,7 @@ import { applyViewerCamera, captureViewerCamera, restoredViewerPlane, resolveVie
 
 import { refreshVisualization } from './visualizationRefresh';
 
-import { createScalarBarAutoLayout, type VtkScalarBarLayoutHelper } from './vtkScalarBarLayout';
+import { createScalarBarAutoLayout, type VtkScalarBarLayoutHelper, type VtkScalarBarStripRect } from './vtkScalarBarLayout';
 
 import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -2910,6 +2910,19 @@ export function VtkResultViewer({
   });
   const [selectedColorMapId, setSelectedColorMapId] = useState(DEFAULT_VTK_COLOR_MAP_ID);
   const [scalarBarLayout, setScalarBarLayout] = useState(DEFAULT_VTK_COLOR_LEGEND_LAYOUT);
+  const [scalarBarStripRect, setScalarBarStripRect] = useState<VtkScalarBarStripRect | null>(null);
+  // VTK reports the strip on every layout pass; skip state updates when bounds are unchanged.
+  const updateScalarBarStripRect = useCallback((rect: VtkScalarBarStripRect) => {
+    setScalarBarStripRect(current => (
+      current
+      && Math.abs(current.left - rect.left) < 1e-4
+      && Math.abs(current.top - rect.top) < 1e-4
+      && Math.abs(current.width - rect.width) < 1e-4
+      && Math.abs(current.height - rect.height) < 1e-4
+        ? current
+        : rect
+    ));
+  }, []);
   const [scalarBarTextSettings, setScalarBarTextSettings] = useState(
     DEFAULT_VTK_SCALAR_BAR_TEXT_SETTINGS,
   );
@@ -4141,7 +4154,7 @@ export function VtkResultViewer({
     else actor.setOrientationToVertical();
     actor.setAxisTitlePixelOffset(isMobilePresentation ? 3 : 6);
     actor.setTickLabelPixelOffset(isMobilePresentation ? 3 : 6);
-    actor.setAutoLayout(createScalarBarAutoLayout(actor, !!isMobilePresentation));
+    actor.setAutoLayout(createScalarBarAutoLayout(actor, !!isMobilePresentation, updateScalarBarStripRect));
     actor.setGenerateTicks(isVtkPhaseIdField(renderedModel?.scalarName)
       ? generatePhaseIdScalarBarTicks
       : isMobilePresentation ? generateMobileScalarBarTicks : generateScalarBarTicks);
@@ -4149,7 +4162,7 @@ export function VtkResultViewer({
     actor.setAxisLabel(isMobilePresentation && label.length > 26 ? `${label.slice(0, 23)}...` : label);
     applyScalarBarLayout(actor, responsiveScalarBarLayout, !!isMobilePresentation);
     renderActiveVtkScene(sceneRef, scene);
-  }, [readyScene, responsiveScalarBarLayout, scalarBarLayout, isMobilePresentation, renderedModel]);
+  }, [readyScene, responsiveScalarBarLayout, scalarBarLayout, isMobilePresentation, renderedModel, updateScalarBarStripRect]);
 
   useEffect(() => {
     const scene = sceneRef.current;
@@ -6483,16 +6496,16 @@ export function VtkResultViewer({
             />
           ) : null}
           {renderedModel?.interfaceOverlay && <InterfaceOverlayLegend overlay={renderedModel.interfaceOverlay} />}
-          {scalarBarTicks.length > 0 && (
+          {scalarBarTicks.length > 0 && scalarBarStripRect && (
             <div
               aria-hidden="true"
               data-vtk-scalar-bar-outline="true"
               className="pointer-events-none absolute z-20 box-border border border-black"
               style={{
-                left: `${responsiveScalarBarLayout.left * 100}%`,
-                top: `${responsiveScalarBarLayout.top * 100}%`,
-                width: `${responsiveScalarBarLayout.width * 100}%`,
-                height: `${responsiveScalarBarLayout.height * 100}%`,
+                left: `${scalarBarStripRect.left * 100}%`,
+                top: `${scalarBarStripRect.top * 100}%`,
+                width: `${scalarBarStripRect.width * 100}%`,
+                height: `${scalarBarStripRect.height * 100}%`,
               }}
             />
           )}

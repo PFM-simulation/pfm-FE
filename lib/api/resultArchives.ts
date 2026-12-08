@@ -10,6 +10,7 @@ import { selectArchiveLabels } from '@/lib/resultArchiveSelection';
 
 export const RESULT_ARCHIVE_MAX_BYTES = 128 * 1024 * 1024;
 export interface ResultArchiveExportRequest {
+  assessmentId?: string;
   sessionId: string; fieldName: string; arrayAssociation: 'point' | 'cell'; component: 'scalar' | 'magnitude' | number;
   frames: Array<{ outputTimestep: number; expectedContentVersion: string; expectedPhysicalTime: number | null }>;
   selectionPolicy: 'explicit_output_labels' | 'output_label_coverage_sample';

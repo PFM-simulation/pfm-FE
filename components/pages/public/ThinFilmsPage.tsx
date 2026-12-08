@@ -3,7 +3,7 @@ import { ResearchPageTemplate, ResearchPageContent } from '@/components/public-s
 
 const defaultContent: Partial<ResearchPageContent> = {
   title: "Thin Films Research",
-  subtitle: "Advancing surface engineering through atomic layer deposition and thin film technologies.",
+  subtitle: "Surface engineering with atomic layer deposition and thin film technologies.",
   representative_media: { url: '', type: 'image' },
   research_sections: [],
   related_publications_title: "Key Publications",

@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "task_id": "remove-pfm-ide-20261207",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "0af718b62eece7586f6c87f19d9eca5dbe33e4b7",
+  "allowed_paths": [
+    "app/pfm-ide/*",
+    "components/pages/pfm-ide/*",
+    "components/layout/Navigation.tsx",
+    "components/layout/MobileNavigation.tsx",
+    "components/providers/LanguageProvider.tsx",
+    "lib/api/pythonIde.ts",
+    "tests/PythonIdeExecution.test.tsx",
+    "tests/browser/python-ide-execution.cjs",
+    "tests/fixtures/PythonIdeBrowserSurface.*",
+    "docs/api/*",
+    "docs/architecture/*",
+    "package.json",
+    "package-lock.json",
+    "ver.txt",
+    "policies/assessments/remove-pfm-ide-20261207.json"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "FE에서 제거한 범위만 기록하고, API 서버의 IDE 엔드포인트와 저장 데이터는 삭제하지 않았음을 문서에 구분한다.",
+      "evidence": [
+        "docs/architecture/architecture.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자의 PFM IDE 기능 삭제 지시에 따라 화면·메뉴·어댑터·의존성만 제거하고 다른 PFM Tools 항목은 유지한다.",
+      "evidence": [
+        "components/layout/Navigation.tsx",
+        "components/layout/MobileNavigation.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "PC·모바일 메뉴에서 진입점을 함께 제거해 사용자가 존재하지 않는 화면으로 이동하지 않는다.",
+      "evidence": [
+        "components/layout/Navigation.tsx",
+        "components/layout/MobileNavigation.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "인증·보호 경로와 기존 자동 처리는 변경하지 않으며 제거된 route 외 동작을 바꾸지 않는다.",
+      "evidence": [
+        "components/layout/Navigation.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "이전 IDE 검토표와 리뷰 기록은 이력으로 보존하고 현재 문서에서만 IDE 계약을 제거한다.",
+      "evidence": [
+        "docs/architecture/architecture.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "사용되지 않는 pfmIde 번역 키와 IDE 문서 섹션을 제거해 공개 계약을 단순화한다.",
+      "evidence": [
+        "components/providers/LanguageProvider.tsx",
+        "docs/api/endpoints.md",
+        "docs/api/specification.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "제거 사실과 범위를 아키텍처 문서 한 문단으로만 기록한다.",
+      "evidence": [
+        "docs/architecture/architecture.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "UI·API 어댑터·CodeMirror 의존성을 함께 제거해 남는 계층 간 참조가 없도록 한다.",
+      "evidence": [
+        "package.json",
+        "docs/architecture/directory.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "app/pfm-ide/page.tsx": null,
+    "components/layout/MobileNavigation.tsx": "abd8e14f44a437556c580e6ffd0b94bdb0f0b7273a7326d15d1fdd79727a67be",
+    "components/layout/Navigation.tsx": "18fbded2dadc57ae784c744daffb02270b41a3c4ba29f5b7230f6ff83f2c5134",
+    "components/pages/pfm-ide/IdeCodeEditor.tsx": null,
+    "components/pages/pfm-ide/PfmIdePage.tsx": null,
+    "components/pages/pfm-ide/PythonIdeWorkspaceView.tsx": null,
+    "components/pages/pfm-ide/usePythonIdeExecution.ts": null,
+    "components/pages/pfm-ide/usePythonIdeWorkspace.ts": null,
+    "components/providers/LanguageProvider.tsx": "f07f185f03f1171b6e46d1720a9c67d69a34992f47d7dee1d19cfeae880fa8dc",
+    "docs/api/endpoints.md": "85fe265a28182bc0d349b2cb5385fa9f0402dbef7196a6c2f485024982348a8b",
+    "docs/api/python-ide-workspaces.md": null,
+    "docs/api/specification.md": "88c3f01fc2f90916519352adadfb08a899c5f39acac78b5f78a12a804857f7fc",
+    "docs/architecture/architecture.md": "6766768bf482c83701f7fa9a9e77bbfb9bcbe64f680730e842e7ab9fcc7ef041",
+    "docs/architecture/component.md": "34dcf18cc4a7bacb28a776051e9b5254d75bf772d6b5a179090f4ef82736c24e",
+    "docs/architecture/directory.md": "5bbaa934d10059d60a9904d8ecf190130dc77a9925f2c2725120fe4f3f6881f6",
+    "docs/architecture/flow.md": "04ab753636188d4ea4a0b3370994ded5a794ae6bd5fe9b3fdb6d8ebaa44604d4",
+    "docs/architecture/state.md": "dea0481b6fa0a22ea807c67fa7523e74c92ad78a3af34260ace0baf08836bc1a",
+    "docs/architecture/web-python-ide-investigation.md": null,
+    "lib/api/pythonIde.ts": null,
+    "package-lock.json": "67c045d1158373d552b84cc558be0d54fb988e1d325ea5d786f080d7078f1c32",
+    "package.json": "4dcfd3f7e92c0f3459f6ccf308d04c0e1e8604a648210bc3ad1aa607f6a3d2aa",
+    "tests/PythonIdeExecution.test.tsx": null,
+    "tests/browser/python-ide-execution.cjs": null,
+    "tests/fixtures/PythonIdeBrowserSurface.css": null,
+    "tests/fixtures/PythonIdeBrowserSurface.tsx": null,
+    "ver.txt": "cb1d9a30bc4ab8a397f39b7d786bb82aca0b816077eefc35d7c822017d75f6a5"
+  },
+  "reviewed_at": "2026-12-07T02:05:00+00:00"
+}

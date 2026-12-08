@@ -33,6 +33,8 @@ import { useRouter } from 'next/navigation';
 import { Eye, EyeOff, LogOut } from 'lucide-react';
 import { IntegratedDataDownloadButton } from '@/components/simulation/viewer/downloads/IntegratedDataDownloadButton';
 import type { ResultRenderedFrame } from '@/lib/api/resultAnalysis';
+import type { Assessment } from '@/lib/api/resultQualityAssessments';
+import { RunQualitySavedResults, savedResultViewerJobId } from '@/components/simulation/archive/RunQualitySavedResults';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import {
@@ -5921,11 +5923,14 @@ export function Simulation2Page({
   // ---------- Derived state ----------
   const isWorkflowActive = workflow.stage !== 'idle';
   // Job selector가 가리키는 Result metadata 로딩이 끝난 direct VTK viewer만 표시한다.
+  const readOnlyResultJobId = savedResultViewerJobId(workflow.chatSessionId, workflow.simulationId, currentChatSession,
+    workflow.visualizationResultId, selectedResultSummary, selectedResultDetail);
+  const viewerJobId = visualizationJobTargetId ?? readOnlyResultJobId;
   const showVisualization = !!workflow.visualizationResultId
     && !!selectedResultField
     && workflow.visualizationStatus === 'active'
-    && !!visualizationJobTargetId
-    && currentVisualizationJobId === visualizationJobTargetId;
+    && !!viewerJobId
+    && currentVisualizationJobId === viewerJobId;
   const hasAuthoritativeVisualizationResults = (
     jobResults.resultsSnapshot?.simulationId === workflow.simulationId
   );
@@ -7067,7 +7072,29 @@ export function Simulation2Page({
   };
   const resultWorkspaceProps = {
     sessionId: actionScopedSessionId,
-    visualizationJobId: visualizationJobTargetId,
+    openSelectedQualityViewer: selectedResultSummary ? () => { void openResultVisualization(selectedResultSummary, selectedResultField); } : undefined,
+    getQualityFrames: () => {
+      const distinct = new Map<string, ResultRenderedFrame>();
+      const active = renderedResultFramesRef.current.get(activeVisualizationPaneIndex);
+      for (const frame of [active, ...renderedResultFramesRef.current.values()]) {
+        if (!frame) continue;
+        if (frame.resultId !== workflow.visualizationResultId || frame.sourceKind !== 'original') continue;
+        distinct.set(JSON.stringify([frame.fieldName, frame.arrayAssociation, frame.component, frame.outputTimestep]), frame);
+      }
+      return [...distinct.values()].slice(0, 4);
+    },
+    onPrepareQualityDraft: (assessment: Assessment) => {
+      const frame = renderedResultFramesRef.current.get(activeVisualizationPaneIndex);
+      if (assessment.sessionId !== workflow.chatSessionId || frame?.resultId !== assessment.resultId
+        || workflow.visualizationResultId !== assessment.resultId || workbenchTab !== 'results'
+        || input.trim() || isChatSendBlocked) return false;
+      setInput(language === 'en'
+        ? `Using this result and Assessment ID ${assessment.assessmentId}, draft the next simulation parameters. Show the evidence and expected change for each proposal. Prepare a draft only.`
+        : `이 결과와 평가 ID ${assessment.assessmentId} 기준으로 다음 시뮬레이션 파라미터 초안을 만들어줘. 제안별 근거와 예상 변화를 설명하고 초안까지만 작성해줘.`);
+      handleFloatingChatOpenChange(true);
+      return true;
+    },
+    visualizationJobId: viewerJobId,
     selectedResultSummary,
     selectedResultDetail,
     requestResultDetail: loadResultDetail,
@@ -7586,6 +7613,10 @@ export function Simulation2Page({
         )}
         resultFooter={(
           <>
+          {!workflow.simulationId && !isSessionRestoring && actionScopedSessionId && currentChatSession?.sessionId === actionScopedSessionId && currentChatSession.linkedSimulationId && (
+            <RunQualitySavedResults sessionId={actionScopedSessionId} simulationId={currentChatSession.linkedSimulationId}
+              openResult={result => { void openResultVisualization(result, null, {selectOwningJob:false}); }}/>
+          )}
           {refreshFeedback.jobId === workflow.jobId && <JobRefreshNotice
             {...refreshFeedback} onRetry={retryJobRefresh} />}
           {visualizationOwnerJobStatus === 'imported' ? <p className="p-3 text-xs text-muted-foreground">{language === 'en' ? 'Viewing an imported result. Opening it does not start a new calculation.' : '보관·업로드한 결과를 보고 있습니다. 이 결과를 열어도 새 계산은 실행되지 않습니다.'}</p> : (

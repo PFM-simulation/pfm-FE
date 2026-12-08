@@ -3,7 +3,7 @@ import { ResearchPageTemplate, ResearchPageContent } from '@/components/public-s
 
 const defaultContent: Partial<ResearchPageContent> = {
   title: "Biodegradable Alloys Research",
-  subtitle: "Developing next-generation bio-absorbable materials for temporary medical implants.",
+  subtitle: "Developing bio-absorbable materials for temporary medical implants.",
   representative_media: { url: '', type: 'image' },
   research_sections: [],
   related_publications_title: "Key Publications",

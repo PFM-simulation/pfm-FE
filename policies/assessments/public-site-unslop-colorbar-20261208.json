@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "task_id": "public-site-unslop-colorbar-20261208",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "4022eb1065b2fecc161a7f1ebcf10808ef83051d",
+  "allowed_paths": [
+    ".codex/codex_start_prompt.txt",
+    "components/pages/public/*",
+    "components/providers/LanguageProvider.tsx",
+    "components/simulation/viewer/VtkResultViewer.tsx",
+    "components/simulation/viewer/vtkScalarBarLayout.ts",
+    "docs/architecture/*",
+    "tests/browser/responsive-workbench.cjs",
+    "ver.txt",
+    "policies/assessments/public-site-unslop-colorbar-20261208.json"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "연구 페이지 기본 부제와 머리말에서 'next-generation', 'Pioneering the future', 'distinguished' 같은 근거 없는 수식만 덜어내고 연구 대상·응용 분야·고유 명칭은 그대로 둔다. 컬러바 테두리는 vtk.js recomputeBarSegments의 ticks 구간 공식을 그대로 따른다.",
+      "evidence": [
+        "components/pages/public/RealScalePfmResearchPage.tsx",
+        "components/simulation/viewer/vtkScalarBarLayout.ts"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자의 unslop 계속 지시와 '컬러바 위아래 흰 여백 제거' 지시 범위 안에서만 문구와 테두리 영역을 바꾸고, 컬러맵·눈금·글자 설정과 섹션 구성은 유지한다.",
+      "evidence": [
+        "docs/architecture/analysis-workspace.md",
+        "docs/architecture/component.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "문의 양식 안내를 '확인 후 회신'으로 한국어 문구와 맞춰 회신 시점을 약속하지 않고, 전송 완료 문구는 결과만 알린다.",
+      "evidence": [
+        "components/providers/LanguageProvider.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "CMS 데이터 계약과 VTK 스와치 설정(NaN·Below·Above 비활성)을 바꾸지 않고 기존 layout 계산 결과에서 테두리 영역을 자동으로 구한다.",
+      "evidence": [
+        "components/simulation/viewer/vtkScalarBarLayout.ts"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "1차 unslop의 원칙(수치·고유 명칭 유지, 과장 제거)과 기존 번역 키를 그대로 이어받고 새 키를 만들지 않는다.",
+      "evidence": [
+        "components/providers/LanguageProvider.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "머리말과 부제를 짧은 평서문으로 바꾸고 느낌표를 제거한다.",
+      "evidence": [
+        "components/providers/LanguageProvider.tsx",
+        "components/pages/public/ThinFilmsPage.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "테두리는 색이 칠해진 구간만 감싸 흰 여백이 정보처럼 보이지 않게 하고, PC 세로형·모바일 가로형에 같은 계산을 적용한다.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "tests/browser/responsive-workbench.cjs"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "막대 구간 계산은 viewer 표시 계층의 vtkScalarBarLayout.ts에 두고, VtkResultViewer는 보고된 영역을 overlay로 그리기만 한다. 작업 규칙 문구는 .codex 시작 프롬프트에만 추가한다.",
+      "evidence": [
+        "components/simulation/viewer/vtkScalarBarLayout.ts",
+        ".codex/codex_start_prompt.txt"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    ".codex/codex_start_prompt.txt": "b095319fc8919d53dc48788aedf2f99c41cbba693962180a6ef904ab44bdd65d",
+    "components/pages/public/BiodegradableAlloysPage.tsx": "675309bcc16881e9fa2e3aa729edcbc5f26c62d2538bfa70681f8221aaa0b220",
+    "components/pages/public/RealScalePfmResearchPage.tsx": "d9d99ba86bd4a6f40625f9ea5564a508a1520982cab3ab66ec7fa6d1f224da46",
+    "components/pages/public/ThinFilmsPage.tsx": "9599a634d3ba79715bfddcaf305d33ab232ff0c5307ce546405894f8347f1662",
+    "components/providers/LanguageProvider.tsx": "fc7db387b35bfd43c262e01133e56204969cea396c6c1b5df47f5f6d5c058027",
+    "components/simulation/viewer/VtkResultViewer.tsx": "dba8fcda1e951cd531a57e5a61c003fa84dcfccefd1c1b93fe2e4f31043072bc",
+    "components/simulation/viewer/vtkScalarBarLayout.ts": "9b0f4a7312550d83384f175dab51da0a4dcf5d685e4d4194f718b2357c50d563",
+    "docs/architecture/analysis-workspace.md": "7de6fe3035884e219a7bdf491b1ef3c319e9fce9d855323498c21595b2074455",
+    "docs/architecture/component.md": "7afdb70dedbb8eb2c0b17270473455067d62bad1eaea4adb7fbb5e2d8dcb9312",
+    "tests/browser/responsive-workbench.cjs": "083dfa5eb6a7e1aab79397bcb3f3f53fe15808043809c17d098f43190513a0bc",
+    "ver.txt": "aa20308e2605d94642206c3c7fddc34f87b0c62ac67184fe341dfd489ae08d41"
+  },
+  "reviewed_at": "2026-12-08T11:33:08+00:00"
+}
