@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "task_id": "experiment-board-tabs-20261209",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "0743511369d8f4f1c9015834a52133351c2df6a4",
+  "allowed_paths": [
+    "components/pages/simulation/feedback/*",
+    "docs/api/experiment-posts.md",
+    "docs/architecture/component.md",
+    "docs/architecture/directory.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "게시글 행 값과 파일 UUID 목록을 바꾸지 않고 탭으로 나눠 보여 준다. 표준 이름이 아닌 항목도 기존 펼침 목록에 그대로 남긴다.",
+      "evidence": [
+        "components/pages/simulation/feedback/experimentBoardTabs.ts",
+        "components/pages/simulation/feedback/FeedbackBoardPage.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자가 고른 범위(실험 게시판만, API 항목 추가, 모바일 가로 스크롤 탭)만 바꾸고 연구자 피드백 게시판과 컬럼 관리 권한은 그대로 둔다.",
+      "evidence": [
+        "components/pages/simulation/feedback/ExperimentPostTabs.tsx",
+        "docs/architecture/component.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "서버에 아직 없는 항목과 비어 있는 항목을 서로 다른 문구로 알려 주어 사용자가 글 수정으로 채울 수 있음을 알 수 있다.",
+      "evidence": [
+        "components/pages/simulation/feedback/ExperimentPostTabs.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "표준 항목은 API 서버가 실험 게시판 생성·기동 시 채우므로 일반 사용자가 컬럼을 직접 만들 필요가 없다. 화면은 항목 이름으로 탭을 자동 배정한다.",
+      "evidence": [
+        "docs/api/experiment-posts.md",
+        "components/pages/simulation/feedback/experimentBoardTabs.ts"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "글 작성·수정 창은 기존 입력 렌더링과 파일 업로드 흐름을 재사용하고 탭 묶음만 fieldset으로 보여 준다.",
+      "evidence": [
+        "components/pages/simulation/feedback/FeedbackEditor.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "탭 이름은 참고 이미지의 7개 이름을, 항목 이름은 저장 자료 이름을 그대로 쓴다.",
+      "evidence": [
+        "components/pages/simulation/feedback/experimentBoardTabs.ts"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "상세 화면은 선택한 탭의 항목만 보여 주고 설명은 서버 컬럼 설명을 한 줄로 붙인다.",
+      "evidence": [
+        "components/pages/simulation/feedback/ExperimentPostTabs.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "탭 배정 규칙은 순수 모듈, 표시는 탭 컴포넌트, 파일 표시는 기존 첨부 컴포넌트가 맡는다. 웹사이트 주소는 http(s)만 링크로 연다.",
+      "evidence": [
+        "components/pages/simulation/feedback/experimentBoardTabs.ts",
+        "components/pages/simulation/feedback/ExperimentPostTabs.tsx",
+        "components/pages/simulation/feedback/FeedbackBoardPage.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/feedback/ExperimentPostTabs.tsx": "5fa907a170b4085dcaa14748faff039641c5a91078951f6a4cb07a603adc162f",
+    "components/pages/simulation/feedback/FeedbackBoardPage.tsx": "faabcc53ce07d4cbb4772496b192343039efdabf248a2c3d3685d318365742ef",
+    "components/pages/simulation/feedback/FeedbackEditor.tsx": "04d49f5c15b59fd644fb52c9f6fe6482521d59e4d03947f5d1a34405056da660",
+    "components/pages/simulation/feedback/experimentBoardTabs.ts": "c1b881c2fc6ded2e45f18a71c19354da847ae1f609a1afeaedfbdfeddfb5776d",
+    "docs/api/experiment-posts.md": "5b1ddf9e84b9e26c481e9d9ee0ba1d5a7ecd6f43f1c849881a70a80359e97c58",
+    "docs/architecture/component.md": "0a894bd4f2697aea2c2c299bf9b90f4d1e5c4164129d01eafff2930a8bb1ec2e",
+    "docs/architecture/directory.md": "d18c111753581db007d63feec2e8a3167f4f714001c74268fb4da86e2a4b9282",
+    "ver.txt": "30f4611383aa30a15753789f40effde81332f2f8714e6d3b2940bf0fc4592377"
+  },
+  "reviewed_at": "2026-12-08T15:48:41+00:00"
+}
