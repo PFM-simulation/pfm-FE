@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { usePersistentWorkbenchSize } from '@/components/simulation/workbench/usePersistentWorkbenchSize';
 import { Columns2, Grid2X2, Square } from 'lucide-react';
 
+import { RunQualityDialog } from '@/components/simulation/archive/RunQualityDialog';
+import type { Assessment } from '@/lib/api/resultQualityAssessments';
 import { ResultExplorerPanel } from '@/components/simulation/results/ResultExplorerPanel';
 import { VtkPlaybackDialog } from '@/components/simulation/viewer/VtkPlaybackDialog';
 import { MobileViewerChoice } from '@/components/simulation/viewer/MobileViewerChoice';
@@ -60,6 +62,9 @@ function areTimestepCatalogsEqual(left: number[], right: number[]): boolean {
 
 interface ResultWorkspaceProps {
   sessionId?: string | null;
+  openSelectedQualityViewer?: () => void;
+  getQualityFrames?: () => ResultRenderedFrame[];
+  onPrepareQualityDraft?: (report: Assessment) => boolean;
   mode?: 'all' | 'explorer' | 'viewer';
   className?: string;
   preferExternalVisualizationTools?: boolean;
@@ -306,6 +311,9 @@ function isHandledSplitKey(event: React.KeyboardEvent<HTMLButtonElement>) {
 export function ResultWorkspace({
   sessionId = null,
   mode = 'all',
+  getQualityFrames,
+  openSelectedQualityViewer,
+  onPrepareQualityDraft,
   className = '',
   preferExternalVisualizationTools = false,
   visualizationToolsPortalElement = null,
@@ -632,6 +640,7 @@ export function ResultWorkspace({
           toolbarStartContent={isSelected ? (
             <>
               {visualizationToolbarStartContent}
+              {sessionId && visualizationResultId && <RunQualityDialog key={sessionId + visualizationResultId} sessionId={sessionId} resultId={visualizationResultId} getFrames={getQualityFrames} prepareDraft={onPrepareQualityDraft} compact/>}
               {playbackToolbarControl}
               {splitModeToolbarControl}
             </>
@@ -786,6 +795,9 @@ export function ResultWorkspace({
 
   return (
     <div className={cn('min-w-0', className)}>
+      {shouldShowExplorer && sessionId && selectedResultSummary?.resultId && (
+        <RunQualityDialog key={sessionId + selectedResultSummary.resultId} sessionId={sessionId} resultId={selectedResultSummary.resultId} openViewer={openSelectedQualityViewer}/>
+      )}
       {shouldShowExplorer && (
         <ResultExplorerPanel
           resultId={selectedResultSummary?.resultId ?? null}

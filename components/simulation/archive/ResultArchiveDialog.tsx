@@ -8,7 +8,7 @@ import type { ResultRenderedFrame } from '@/lib/api/resultAnalysis';
 import { getAuthSessionEpoch, subscribeAuthSessionChanged } from '@/lib/authSessionEvents';
 
 /** Metadata review precedes bounded export; opening/closing never changes a simulation. */
-export function ResultArchiveDialog({ sessionId, scopeKey, getFrame }: { sessionId: string; scopeKey: string; getFrame: () => ResultRenderedFrame | null }) {
+export function ResultArchiveDialog({ sessionId, scopeKey, getFrame, assessmentId }: { assessmentId?: string; sessionId: string; scopeKey: string; getFrame: () => ResultRenderedFrame | null }) {
   const epoch = useSyncExternalStore(subscribeAuthSessionChanged, getAuthSessionEpoch, getAuthSessionEpoch);
   const [open, setOpen] = useState(false), [limit, setLimit] = useState(8), [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null), [done, setDone] = useState(false);
@@ -18,7 +18,7 @@ export function ResultArchiveDialog({ sessionId, scopeKey, getFrame }: { session
   useEffect(() => {
     pending.current?.abort(); pending.current = null; setOpen(false); setBusy(false); setPrepared(null); setError(null); setDone(false);
     return () => pending.current?.abort();
-  }, [sessionId, scopeKey, epoch]);
+  }, [sessionId, scopeKey, assessmentId, epoch]);
   const close = (next: boolean) => {
     setOpen(next);
     if (!next) { pending.current?.abort(); pending.current = null; setBusy(false); setPrepared(null); setError(null); setDone(false); }
@@ -32,7 +32,7 @@ export function ResultArchiveDialog({ sessionId, scopeKey, getFrame }: { session
     try {
       if (!download) {
         const request = await prepareResultArchive(sessionId, frame, limit, controller.signal);
-        if (current()) setPrepared({ frame, request });
+        if (current()) setPrepared({ frame, request: assessmentId ? {...request, assessmentId} : request });
       } else if (prepared) {
         const file = await downloadResultArchive(frame.resultId, prepared.request, controller.signal);
         if (!current()) return;
@@ -44,7 +44,7 @@ export function ResultArchiveDialog({ sessionId, scopeKey, getFrame }: { session
     } finally { if (current()) { pending.current = null; setBusy(false); } }
   };
   return <Dialog open={open} onOpenChange={close}><DialogTrigger asChild><Button variant="outline" size="sm" className="min-h-9 shrink-0 max-sm:min-h-11" aria-label="대표 결과 보관"><Archive className="mr-1 h-4 w-4" />결과 보관</Button></DialogTrigger>
-    <DialogContent className="max-h-[90dvh] w-[calc(100%-1rem)] overflow-y-auto sm:max-w-lg"><DialogTitle>대표 결과 보관</DialogTitle><DialogDescription>현재 필드의 저장된 원본 일부와 입력·버전·수치 근거를 ZIP으로 보관합니다. 새 계산을 실행하지 않습니다.</DialogDescription>
+    <DialogContent className="max-h-[90dvh] w-[calc(100%-1rem)] overflow-y-auto sm:max-w-lg"><DialogTitle>대표 결과 보관</DialogTitle><DialogDescription>{assessmentId ? '선택한 평가의 TXT·JSON과 현재 필드의 대표 원본을 ZIP으로 보관합니다.' : '현재 필드의 저장된 원본 일부와 입력·버전·수치 근거를 ZIP으로 보관합니다.'}</DialogDescription>
       <p className="text-sm leading-6">처음·마지막·현재 출력과 중간 표본을 선택합니다. 출력 번호의 분포를 기준으로 하며 액상 50% 같은 상변태 사건을 탐지한 결과는 아닙니다.</p>
       <label className="flex flex-wrap items-center gap-3 text-sm">최대 프레임 수<select className="min-h-11 rounded border bg-background px-3" aria-label="최대 보관 프레임 수" value={limit} disabled={busy} onChange={e => { setLimit(Number(e.target.value)); setPrepared(null); setDone(false); }}>{[3, 4, 8, 16].map(n => <option key={n} value={n}>{n}개</option>)}</select></label>
       <p className="text-xs text-muted-foreground">최대 16개 · 프레임당 32 MiB · 전체 128 MiB. 같은 서비스의 원본 소유자 계정에서 복원할 수 있습니다.</p>

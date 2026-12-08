@@ -33,6 +33,7 @@ import { useRouter } from 'next/navigation';
 import { Eye, EyeOff, LogOut } from 'lucide-react';
 import { IntegratedDataDownloadButton } from '@/components/simulation/viewer/downloads/IntegratedDataDownloadButton';
 import type { ResultRenderedFrame } from '@/lib/api/resultAnalysis';
+import type { Assessment } from '@/lib/api/resultQualityAssessments';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import {
@@ -7067,6 +7068,28 @@ export function Simulation2Page({
   };
   const resultWorkspaceProps = {
     sessionId: actionScopedSessionId,
+    openSelectedQualityViewer: selectedResultSummary ? () => { void openResultVisualization(selectedResultSummary, selectedResultField); } : undefined,
+    getQualityFrames: () => {
+      const distinct = new Map<string, ResultRenderedFrame>();
+      const active = renderedResultFramesRef.current.get(activeVisualizationPaneIndex);
+      for (const frame of [active, ...renderedResultFramesRef.current.values()]) {
+        if (!frame) continue;
+        if (frame.resultId !== workflow.visualizationResultId || frame.sourceKind !== 'original') continue;
+        distinct.set(JSON.stringify([frame.fieldName, frame.arrayAssociation, frame.component, frame.outputTimestep]), frame);
+      }
+      return [...distinct.values()].slice(0, 4);
+    },
+    onPrepareQualityDraft: (assessment: Assessment) => {
+      const frame = renderedResultFramesRef.current.get(activeVisualizationPaneIndex);
+      if (assessment.sessionId !== workflow.chatSessionId || frame?.resultId !== assessment.resultId
+        || workflow.visualizationResultId !== assessment.resultId || workbenchTab !== 'results'
+        || input.trim() || isChatSendBlocked) return false;
+      setInput(language === 'en'
+        ? `Using this result and Assessment ID ${assessment.assessmentId}, draft the next simulation parameters. Show the evidence and expected change for each proposal. Prepare a draft only.`
+        : `이 결과와 평가 ID ${assessment.assessmentId} 기준으로 다음 시뮬레이션 파라미터 초안을 만들어줘. 제안별 근거와 예상 변화를 설명하고 초안까지만 작성해줘.`);
+      handleFloatingChatOpenChange(true);
+      return true;
+    },
     visualizationJobId: visualizationJobTargetId,
     selectedResultSummary,
     selectedResultDetail,

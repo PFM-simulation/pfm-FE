@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "task_id": "run-quality-assessments-20261208",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "4faa11f33054268bac386fba9a901e2ea6a74797",
+  "allowed_paths": [
+    "components/simulation/archive/RunQuality*.tsx",
+    "components/pages/simulation/simulation2/ResultWorkspace.tsx",
+    "components/pages/simulation/Simulation2Page.tsx",
+    "lib/api/resultQualityAssessments.ts",
+    "tests/RunQuality*.test.ts*",
+    "docs/architecture/result-quality-archives.md",
+    "ver.txt",
+    "components/simulation/archive/ResultArchiveDialog.tsx",
+    "lib/api/resultArchives.ts",
+    "docs/api/endpoints.md",
+    "docs/api/specification.md"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Render only the server assessment linked to the requested result and session.",
+      "evidence": [
+        "tests/RunQualityAssessments.test.tsx",
+        "docs/architecture/result-quality-archives.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "Open reads history; creation, baseline and draft have explicit controls.",
+      "evidence": [
+        "tests/RunQualityAssessments.test.tsx",
+        "docs/architecture/result-quality-archives.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "Provide separate empty, loading, failure and retry states.",
+      "evidence": [
+        "tests/RunQualityAssessments.test.tsx",
+        "docs/architecture/result-quality-archives.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "Reuse result IDs, finish goal and the current authorized session.",
+      "evidence": [
+        "tests/RunQualityAssessments.test.tsx",
+        "docs/architecture/result-quality-archives.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "Only carry the explicitly pinned baseline within this signed-in browser tab.",
+      "evidence": [
+        "tests/RunQualityAssessments.test.tsx",
+        "docs/architecture/result-quality-archives.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "Render short labels and group findings and source records.",
+      "evidence": [
+        "tests/RunQualityAssessments.test.tsx",
+        "docs/architecture/result-quality-archives.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Keep raw provenance available on demand and expose the TXT download.",
+      "evidence": [
+        "tests/RunQualityAssessments.test.tsx",
+        "docs/architecture/result-quality-archives.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "API calculates and stores verdicts; FE renders and never executes the solver here.",
+      "evidence": [
+        "tests/RunQualityAssessments.test.tsx",
+        "docs/architecture/result-quality-archives.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/Simulation2Page.tsx": "1f99ed8194342562621cad36945b43d570a5187cd5c0f843fb20825a4e2025bc",
+    "components/pages/simulation/simulation2/ResultWorkspace.tsx": "e3d0455bac1d1f59c34257946bbd8a23f814e309a1fed946c22867321d283bde",
+    "components/simulation/archive/ResultArchiveDialog.tsx": "2ae3944344d28fc1637aa4b97028812eeb5c0cde8ef126cbe3112f4e2862431d",
+    "components/simulation/archive/RunQualityCriteria.tsx": "5f5ff5f6b84a495c3ab876011b2a24f3602559af2da9b4fddfe297bdf9d3bc7a",
+    "components/simulation/archive/RunQualityDialog.tsx": "c35b0a2d66d99c7d43a1c987ac0b155102aa63ead2ce793f950f947e469f5bda",
+    "components/simulation/archive/RunQualityReport.tsx": "dbded2762ff9aa901ff817193a62430e3b985401f5c702e459abf3d7cb54c652",
+    "docs/api/endpoints.md": "0ebcd344d61f820b2534ed44a8ab72cff464730e86e1a4d265d30d9e554fa34b",
+    "docs/api/specification.md": "eebfeccd2bb4bbb29cace1993db1edafd76ae609d99a7979ab382b1304d48de9",
+    "docs/architecture/result-quality-archives.md": "bff74b79103605afbc942961b7ab9813ede2e985278d3c8c6aea92fa9d236dbe",
+    "lib/api/resultArchives.ts": "0345096fc6e2edee6e844754405dfa50aa54f36e3fc1524ee469a959b5c1baa8",
+    "lib/api/resultQualityAssessments.ts": "04747b6831f6de2f1242951b47b974402615b644badf82e88365f6c69431c921",
+    "tests/RunQualityAssessments.test.tsx": "2eca7bcbdb478fba9c08e4cf0d32abbe581dbba35687c01e14676339b48dfe83",
+    "ver.txt": "bb7320d831e7a151aa901c35e7326c752fa2ef5024f30768c42319b8bed171ed"
+  },
+  "reviewed_at": "2026-12-08T08:00:51+00:00"
+}
