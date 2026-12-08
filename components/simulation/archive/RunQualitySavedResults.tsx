@@ -3,9 +3,33 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { getAuthSessionEpoch, subscribeAuthSessionChanged } from '@/lib/authSessionEvents';
-import { listSimulationResults, type ResultSummary } from '@/lib/api/results';
+import { listSimulationResults, type ResultDetail, type ResultSummary } from '@/lib/api/results';
 import { Button } from '@/components/ui/button';
 import { RunQualityDialog } from './RunQualityDialog';
+
+/** A read-only legacy viewer must match the loaded session, linked simulation, and selected owned result. */
+export function savedResultViewerJobId(
+  sessionId: string | null,
+  editableSimulationId: string | null,
+  session: { sessionId: string; linkedSimulationId: string | null } | null,
+  resultId: string | null,
+  summary: ResultSummary | null,
+  detail: ResultDetail | null
+) {
+  if (
+    !sessionId ||
+    editableSimulationId ||
+    session?.sessionId !== sessionId ||
+    !session.linkedSimulationId ||
+    detail?.simulationId !== session.linkedSimulationId ||
+    !resultId ||
+    resultId !== detail.resultId ||
+    resultId !== summary?.resultId ||
+    detail.jobId !== summary.jobId
+  )
+    return null;
+  return detail.jobId;
+}
 
 /** Historical result reads need an owned session link, even when the editable parameter snapshot cannot open. */
 export function RunQualitySavedResults(props: {

@@ -34,7 +34,7 @@ import { Eye, EyeOff, LogOut } from 'lucide-react';
 import { IntegratedDataDownloadButton } from '@/components/simulation/viewer/downloads/IntegratedDataDownloadButton';
 import type { ResultRenderedFrame } from '@/lib/api/resultAnalysis';
 import type { Assessment } from '@/lib/api/resultQualityAssessments';
-import { RunQualitySavedResults } from '@/components/simulation/archive/RunQualitySavedResults';
+import { RunQualitySavedResults, savedResultViewerJobId } from '@/components/simulation/archive/RunQualitySavedResults';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import {
@@ -5923,11 +5923,14 @@ export function Simulation2Page({
   // ---------- Derived state ----------
   const isWorkflowActive = workflow.stage !== 'idle';
   // Job selector가 가리키는 Result metadata 로딩이 끝난 direct VTK viewer만 표시한다.
+  const readOnlyResultJobId = savedResultViewerJobId(workflow.chatSessionId, workflow.simulationId, currentChatSession,
+    workflow.visualizationResultId, selectedResultSummary, selectedResultDetail);
+  const viewerJobId = visualizationJobTargetId ?? readOnlyResultJobId;
   const showVisualization = !!workflow.visualizationResultId
     && !!selectedResultField
     && workflow.visualizationStatus === 'active'
-    && !!visualizationJobTargetId
-    && currentVisualizationJobId === visualizationJobTargetId;
+    && !!viewerJobId
+    && currentVisualizationJobId === viewerJobId;
   const hasAuthoritativeVisualizationResults = (
     jobResults.resultsSnapshot?.simulationId === workflow.simulationId
   );
@@ -7091,7 +7094,7 @@ export function Simulation2Page({
       handleFloatingChatOpenChange(true);
       return true;
     },
-    visualizationJobId: visualizationJobTargetId,
+    visualizationJobId: viewerJobId,
     selectedResultSummary,
     selectedResultDetail,
     requestResultDetail: loadResultDetail,
