@@ -3406,7 +3406,7 @@ export function Simulation2Page({
       clearRecentSimulationFile(simulationId);
 
       try {
-        const data = await previewSimulationInput(requestBody);
+        const data = await previewSimulationInput(requestBody, { refreshRevision: inputPreviewRefreshKey });
         if (!cancelled && data.preview) {
           setWorkflow(prev => prev.simulationId === simulationId
             ? { ...prev, inputFileContent: data.preview }

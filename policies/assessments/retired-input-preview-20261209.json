@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "task_id": "retired-input-preview-20261209",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "e83b33a512f1af14a76470c5eae4339979a5a8fa",
+  "allowed_paths": [
+    "components/pages/simulation/*",
+    "lib/api/*",
+    "tests/*",
+    "docs/*",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "검토된 reader의 폐기 값만 정리하고 현재 과학 literal·과거 pin·불변 Job snapshot은 보존한다. 성공과 미배포 상태를 구분해 검증한다.",
+      "evidence": [
+        "docs/operations/retired-input-preview-20261209.md",
+        "tests/AutomaticInputPreview.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자가 오류 수정본의 커밋·푸시·dev → main 반영과 Lab 재배포를 명시적으로 승인했다. 계산 실행·Job 생성·중지·삭제는 포함하지 않는다.",
+      "evidence": [
+        "docs/operations/retired-input-preview-20261209.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "기존 입력 복구와 정확한 필드 오류, 동일 실패 반복 전송 방지를 함께 구현하고 실제 테스트 결과와 적용 범위를 기록한다.",
+      "evidence": [
+        "docs/operations/retired-input-preview-20261209.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "기존 CAS migration과 reader별 폐기 계약을 재사용하고 입력이 변경돼야 해결되는 422를 자동 재시도하지 않는다.",
+      "evidence": [
+        "docs/operations/retired-input-preview-20261209.md",
+        "tests/AutomaticInputPreview.test.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "앞선 알림과 원인 확인 및 사용자의 수정 요청을 이어받고 이미 확인한 입력 계약이나 수정 승인을 다시 요구하지 않는다.",
+      "evidence": [
+        "docs/operations/retired-input-preview-20261209.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "필드별 오류와 관련 문서를 기존 형식으로 유지하고 인증정보나 전체 사용자 literal을 로그에 출력하지 않는다.",
+      "evidence": [
+        "docs/operations/retired-input-preview-20261209.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "PC·모바일 공용 입력 경로에 필요한 동작만 수정하고 과학 계산 정확성이나 운영 복구를 미검증 상태에서 주장하지 않는다.",
+      "evidence": [
+        "docs/operations/retired-input-preview-20261209.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "정리는 API service와 기존 CAS repository 경계에서 수행하고 FE의 요청 중복 제어는 전용 API adapter에 둔다.",
+      "evidence": [
+        "docs/operations/retired-input-preview-20261209.md",
+        "tests/AutomaticInputPreview.test.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/Simulation2Page.tsx": "e5bdd5a2d1358fc849228a326bc92d379fb69075c2ee2a59c2dec3836ba379ed",
+    "docs/api/specification.md": "0fa142f9c5c0bae8ec833eee707de7a8e80b4a91c9b4bd5134e530cdb0be3a20",
+    "docs/architecture/directory.md": "a892d2d21eb73842fb4ea9a27aa2df27f3a5ff515407946d09f0f1ca02d55c7c",
+    "docs/architecture/flow.md": "66df7281af59ecca800091f2535dbb40fd528f56956be7287766603ae3711804",
+    "docs/operations/retired-input-preview-20261209.md": "3b23c8ab1b2a157341986e12570021dd13b625e88497c7b85f88e9cfdbac719b",
+    "lib/api/simulationInputPreviewRequests.ts": "ac2a501139661e89d2f55f2acc6709310e48759128a4480ea51cfe2f0abb8b6c",
+    "lib/api/simulations.ts": "b31597d05ffc436f81f5bda754a29c12fc32df206daf251aa679b2f4a78b1ed7",
+    "tests/AutomaticInputPreview.test.tsx": "bc08b26efce8a9363eb443c47d945dfc25118b45ed7aa2cc5c86024970589c09",
+    "ver.txt": "0ab4fa190ca1b1d1f630ac87cf34672bfbaf1395d0148c7568d38e58335b8d68"
+  },
+  "reviewed_at": "2026-12-08T17:17:34+00:00",
+  "verification": {
+    "functional_regressions": {
+      "status": "passed",
+      "count": 62
+    },
+    "version": {
+      "status": "passed",
+      "value": "1.9.1"
+    },
+    "production_deployed": false,
+    "publication_authorized": true
+  }
+}
