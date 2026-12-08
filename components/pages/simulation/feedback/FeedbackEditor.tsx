@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertTriangle, Paperclip, Save } from 'lucide-react';
+import { AlertTriangle, Move, MoveDiagonal2, Paperclip, Save } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,6 +12,14 @@ import { FeedbackAttachments } from './FeedbackAttachments';
 import { FeedbackMentionPicker } from './FeedbackMentionPicker';
 import { boardPostFields, orderedBoardColumns, parseFeedbackFileIds } from './feedbackBoardModel';
 import { useFeedbackEditor, type FeedbackEditorTarget } from './useFeedbackEditor';
+import { useFeedbackDialogPosition } from './useFeedbackDialogPosition';
+
+const editorLayout = {
+  defaultWidth: 'min(42rem, calc(100vw - 24px))',
+  defaultMaxHeight: 'calc(var(--ui-viewport-height, 100dvh) - 24px)',
+  minWidth: 300,
+  minHeight: 280,
+};
 
 function FileField({ formId, value, onChange, editor, label }: { formId: string; value: string; onChange: (value: string) => void; editor: ReturnType<typeof useFeedbackEditor>; label: string }) {
   let ids: string[];
@@ -35,9 +43,25 @@ export function FeedbackEditor({ form, target, onSaved, onClose }: { form: Feedb
   const { title, content } = boardPostFields(form);
   const commentTitle = target.kind === 'comment' && target.rowId ? '게시글 댓글 작성' : '게시판 댓글 작성';
   const slide = target.kind === 'comment' ? target.slide ?? (target.comment?.slidePage ? { page: target.comment.slidePage } : null) : null;
+  const windowLabel = isPost ? (target.row ? '이슈 수정' : '새 이슈') : (target.comment ? '댓글 수정' : commentTitle);
+  // Same move/resize behavior as the feedback board; no dimming overlay so the screen behind stays visible for capture.
+  const drag = useFeedbackDialogPosition(true, editorLayout);
   return <Dialog open onOpenChange={open => { if (!open) void editor.close(); }}>
-    <DialogContent className="max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-2xl overflow-y-auto" onInteractOutside={event => event.preventDefault()} onEscapeKeyDown={event => { if (editor.pending) event.preventDefault(); }}>
-      <DialogHeader><DialogTitle>{isPost ? (target.row ? '이슈 수정' : '새 이슈') : (target.comment ? '댓글 수정' : commentTitle)}</DialogTitle><DialogDescription>{form.name}{!isPost && (target.rowId ? ' · 이 게시글에 남기는 댓글입니다.' : ' · 게시판 전체에 공유하는 댓글입니다.')}</DialogDescription></DialogHeader>
+    <DialogContent
+      ref={drag.contentRef}
+      showOverlay={false}
+      data-feedback-editor="true"
+      className="flex max-w-none flex-col overflow-hidden rounded-lg bg-white p-0 text-slate-900 shadow-lg [&_.ui-dialog-close]:z-10"
+      style={{ ...drag.positionStyle, ...drag.sizeStyle, padding: 0, gap: 0, overflow: 'hidden', animation: 'none', transition: 'none' }}
+      onInteractOutside={event => event.preventDefault()}
+      onEscapeKeyDown={event => { if (editor.pending) event.preventDefault(); }}
+    >
+      <header aria-label={`${windowLabel} 창 조작`} className="flex h-11 shrink-0 items-center border-b bg-slate-50 pr-10">
+        <button type="button" aria-label={`${windowLabel} 창 이동`} aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home" title="드래그 또는 방향키로 이동 · Home으로 중앙 배치" className={`flex h-11 min-w-0 flex-1 touch-none select-none items-center gap-2 px-3 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 ${drag.isDragging ? 'cursor-grabbing' : 'cursor-grab'}`} {...drag.moveHandleProps}><Move className="h-4 w-4" aria-hidden="true" /><span>{windowLabel}</span><span className="text-xs font-normal text-slate-500">드래그하여 이동</span></button>
+        <button type="button" aria-label={`${windowLabel} 창 크기 조절`} aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home" title="드래그 또는 방향키로 크기 조절 · Home으로 기본 크기 복원" data-resizing={drag.isResizing} className="flex h-11 w-11 shrink-0 cursor-nwse-resize touch-none select-none items-center justify-center hover:bg-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2" {...drag.resizeHandleProps}><MoveDiagonal2 className="h-4 w-4" aria-hidden="true" /></button>
+      </header>
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-6">
+      <DialogHeader><DialogTitle>{windowLabel}</DialogTitle><DialogDescription>{form.name}{!isPost && (target.rowId ? ' · 이 게시글에 남기는 댓글입니다.' : ' · 게시판 전체에 공유하는 댓글입니다.')}</DialogDescription></DialogHeader>
       <form className="min-w-0 space-y-5" onSubmit={event => { event.preventDefault(); void editor.save(); }}>
         <fieldset disabled={editor.pending || editor.isContentSaved} className="min-w-0 space-y-4">
           {isPost && title && content ? <>
@@ -66,6 +90,7 @@ export function FeedbackEditor({ form, target, onSaved, onClose }: { form: Feedb
         {!!editor.error && <ApiErrorNotice error={editor.error} compact />}
         <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={editor.pending} onClick={() => void editor.close()}>{editor.isContentSaved ? '닫기' : '취소'}</Button><Button type="submit" disabled={editor.pending || editor.mentions.loading || !!editor.mentions.loadError || (isPost && (!title || !content))} className="gap-2 bg-blue-700 hover:bg-blue-800"><Save className="h-4 w-4" />{editor.pending ? '저장 중…' : editor.isNotificationPending ? '태그·알림 재시도' : editor.isPostCreated ? '긴급 표시 재시도' : isEditing ? '수정' : '등록'}</Button></div>
       </form>
+      </div>
     </DialogContent>
   </Dialog>;
 }

@@ -6,13 +6,11 @@ import type { DownloadSource } from '@/components/simulation/viewer/downloads/do
 import { ApiError } from '@/lib/apiClient';
 import { notifyAuthSessionChanged } from '@/lib/authSessionEvents';
 import { computeVtkExportFrame } from '@/components/simulation/viewer/downloads/vtkExportCompute';
-import { RP2_VALUES_CSV_HEADER, isRp2ValuesCsv, rp2ValuesCsvChunks, serializeVtkExportFrame } from '@/components/simulation/viewer/downloads/vtkExportSerialize';
-import { DOWNLOAD_MAX_BYTES } from '@/lib/downloadLimits';
+import { serializeVtkExportFrame } from '@/components/simulation/viewer/downloads/vtkExportSerialize';
 import { createDefaultAnalysisConfig } from '@/components/simulation/viewer/analysis/analysisRegistry';
 import type { VtkDownloadSettings } from '@/components/simulation/viewer/downloads/vtkDownloadTypes';
 import { analysisModel } from './fixtures/analysisModel';
 import { appendOriginalVtk, createOriginalVtkSource } from '@/components/simulation/viewer/downloads/vtkOriginalSource';
-import { createVtkDataSources } from '@/components/simulation/viewer/downloads/vtkDataSources';
 import { parseCustomFieldExpression } from '@/components/simulation/viewer/vtkCustomField';
 import type { VtkRequestCache } from '@/components/simulation/viewer/VtkRequestCache';
 import { ZipStore } from '@/components/simulation/viewer/downloads/zipStore';
@@ -174,62 +172,6 @@ describe('download workflow', () => {
 const settings = (): VtkDownloadSettings => ({ jobId: 'job', resultId: 'result', field: 'TEMP', primaryField: 'TEMP', availableFields: ['TEMP'], customField: null, supplementalFields: [], maxPoints: 200000, instances: [], probeCoordinate: null,
   profile: { start: [0, 0, 0], end: [2, 0, 2], resolution: 4, pattern: 'sample-uniformly' }, roi: { iMin: 0, iMax: 2, jMin: 0, jMax: 0, kMin: 0, kMax: 1 }, histogram: { bins: 4, range: [0, 4] }, massThreshold: 1, display: {} });
 describe('range computation and file completeness', () => {
-  it('writes one numeric rP2 row per sampled point while preserving coordinates and provenance', () => {
-    const config = settings();
-    config.field = 'rP2'; config.primaryField = 'rP2';
-    expect(isRp2ValuesCsv({ kind: 'scalar', settings: config }, 'csv')).toBe(true);
-    expect(isRp2ValuesCsv({ kind: 'scalar', settings: config }, 'json')).toBe(false);
-    const model = analysisModel();
-    const values = Float32Array.from([0, 0.1, 0.2, 0.3, 0.4, 0.5]);
-    model.scalarName = 'rP2'; model.scalars = values;
-    model.scalarArrays = [{ name: 'rP2', values, range: [0, 0.5] }];
-    model.sampled = true; model.sourcePointCount = 100;
-    const rows = [...rp2ValuesCsvChunks(model, 6)].join('').trim().split('\r\n');
-    expect(RP2_VALUES_CSV_HEADER).toContain('pointIndex,x,y,z,i,j,k,rP2');
-    expect(rows).toHaveLength(6);
-    expect(rows[5]).toBe('"6","","","true","6","100","point","5","2","0","2","2","0","1","0.5"');
-    expect(() => [...rp2ValuesCsvChunks({ ...model, gridIndices: new Int32Array(0) }, 6)]).toThrow();
-  });
-
-  it('keeps three 150,300-point rP2 frames below the browser file budget', () => {
-    const pointCount = 150_300;
-    const model = analysisModel();
-    const values = new Float32Array(pointCount).fill(0.123456789);
-    const points = new Float32Array(pointCount * 3);
-    const gridIndices = new Int32Array(pointCount * 3);
-    for (let index = 0; index < pointCount; index++) {
-      points[index * 3] = index * 0.1;
-      gridIndices[index * 3] = index;
-    }
-    model.points = points; model.gridIndices = gridIndices;
-    model.pointCount = pointCount; model.sourcePointCount = 549_000; model.sampled = true;
-    model.scalarArrays = [{ name: 'rP2', values, range: [0, 0.5] }];
-    const encoder = new TextEncoder();
-    let frameBytes = 0;
-    for (const chunk of rp2ValuesCsvChunks(model, 217)) frameBytes += encoder.encode(chunk).byteLength;
-    expect(RP2_VALUES_CSV_HEADER.length + frameBytes * 3).toBeLessThan(DOWNLOAD_MAX_BYTES);
-  }, 30_000);
-
-  it('preselects the selected rP2 numerical CSV on desktop', async () => {
-    const cache = { getTimesteps: vi.fn(async () => ({ timesteps: [6, 7] })) } as unknown as VtkRequestCache;
-    const config = settings();
-    config.field = 'rP2'; config.primaryField = 'rP2'; config.availableFields = ['rP2'];
-    const scalarSource = createVtkDataSources(cache, config).find(source => source.id === 'scalar:csv');
-    expect(scalarSource).toBeDefined();
-    expect(scalarSource?.label).toContain('rP2 값');
-    expect(scalarSource?.singleTimestep).toBe(true);
-    expect(scalarSource?.supportsCsvInterval).toBe(false);
-    expect(downloadFiles.rangeForSource(scalarSource!, { from: 6, to: 7, interval: 2 })).toEqual({ from: 6, to: 6 });
-    const hook = renderHook(() => useSidebarDownload('job', () => [scalarSource!]));
-    act(() => hook.result.current.show('scalar:csv'));
-    await waitFor(() => expect(hook.result.current.status).toBe('ready'));
-    expect(hook.result.current.selectedIds).toEqual(['scalar:csv']);
-    expect(hook.result.current.rangeGroups[0].catalog.timesteps).toEqual([6, 7]);
-    expect(hook.result.current.rangeGroups[0]).toMatchObject({ singleTimestep: true, selectedCount: 1 });
-    act(() => hook.result.current.setFrom(hook.result.current.rangeGroups[0].key, 7));
-    expect(hook.result.current.rangeGroups[0]).toMatchObject({ from: 7, to: 7, selectedCount: 1 });
-  });
-
   it('exports rP2 scalar values with sample metadata', () => {
     const config = settings();
     config.field = 'rP2'; config.primaryField = 'rP2'; config.availableFields = ['rP2'];

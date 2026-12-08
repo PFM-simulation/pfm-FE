@@ -6,7 +6,7 @@ import { DOWNLOAD_MAX_BYTES, downloadSizeError } from '@/lib/api/downloadTranspo
 import { csvIntervalSuffix, rangeForSource, selectDownloadTimesteps, type DownloadRange, type DownloadSource } from './downloadTypes';
 import { getVtkExportUnavailableReason } from './vtkExportReadiness';
 import type { VtkDownloadSettings, VtkExportRequest, VtkDataExportKind } from './vtkDownloadTypes';
-import { RP2_VALUES_CSV_HEADER, VTK_RANGE_CSV_HEADER, isRp2ValuesCsv } from './vtkExportSerialize';
+import { VTK_RANGE_CSV_HEADER } from './vtkExportSerialize';
 import { ZipStore } from './zipStore';
 import { captureVtkFieldPng } from './vtkPngCapture';
 import type { ResultFieldTimestepContentResponse } from '@/lib/api/results';
@@ -41,8 +41,8 @@ function exportFilename(id: string, settings: VtkDownloadSettings, range: Downlo
   return `${safe(id)}_${safe(settings.field)}_${safe(settings.resultId)}_${range.from}_${range.to}${format === 'csv' ? csvIntervalSuffix(range) : ''}.${format}`;
 }
 
-function exportRange(request: VtkExportRequest, format: 'csv' | 'json', range: DownloadRange): DownloadRange {
-  return rangeForSource({ singleTimestep: isRp2ValuesCsv(request, format), supportsCsvInterval: format === 'csv' }, range);
+function exportRange(format: 'csv' | 'json', range: DownloadRange): DownloadRange {
+  return rangeForSource({ supportsCsvInterval: format === 'csv' }, range);
 }
 
 export function createVtkDataSources(cache: VtkRequestCache, settings: VtkDownloadSettings): DownloadSource[] {
@@ -62,14 +62,10 @@ export function createVtkDataSources(cache: VtkRequestCache, settings: VtkDownlo
   }
   const sources: DownloadSource[] = entries.flatMap(entry => (entry.kind === 'display' ? ['json'] as const : ['csv', 'json'] as const).map(format => ({
     rangeKey: `vtk:${frozen.resultId}:${frozen.primaryField}`,
-    id: `${entry.id}:${format}`, label: isRp2ValuesCsv({ settings: frozen, kind: entry.kind }, format)
-      ? 'rP2 값 / 포인트 · CSV' : `${entry.label} · ${format.toUpperCase()}`,
-    singleTimestep: isRp2ValuesCsv({ settings: frozen, kind: entry.kind }, format),
-    supportsCsvInterval: format === 'csv' && !isRp2ValuesCsv({ settings: frozen, kind: entry.kind }, format),
+    id: `${entry.id}:${format}`, label: `${entry.label} · ${format.toUpperCase()}`,
+    supportsCsvInterval: format === 'csv',
     unavailableReason: getVtkExportUnavailableReason({ settings: frozen, kind: entry.kind, instanceId: entry.instanceId }),
-    description: isRp2ValuesCsv({ settings: frozen, kind: entry.kind }, format)
-      ? '선택한 timestep 한 개의 rP2 표시 샘플을 포인트마다 한 행으로 저장합니다. 값·좌표·격자 인덱스와 샘플/원본 개수를 기록합니다.'
-      : format === 'csv'
+    description: format === 'csv'
       ? '선택 범위를 다시 계산합니다. 표와 형상 배열을 series·path·value 열로 보존하며, 표시용 샘플과 원본 개수를 함께 기록합니다.'
       : '선택 범위를 다시 계산하여 설정·값·좌표·형상·정확도 정보를 저장합니다. 화면의 timestep과 분석 설정은 유지됩니다.',
     async loadCatalog(signal: AbortSignal) {
@@ -78,13 +74,12 @@ export function createVtkDataSources(cache: VtkRequestCache, settings: VtkDownlo
       return { timesteps: [...catalog.timesteps], label: 'VTK output label' };
     },
     stream: format === 'csv' ? {
-      filename: range => exportFilename(entry.id, frozen,
-        exportRange({ settings: frozen, kind: entry.kind }, format, range), format),
+      filename: range => exportFilename(entry.id, frozen, exportRange(format, range), format),
       async write(catalog, range, signal, progress, write) {
         const request: VtkExportRequest = { settings: frozen, kind: entry.kind, instanceId: entry.instanceId };
         const reason = getVtkExportUnavailableReason(request);
         if (reason) throw new Error(reason);
-        const timesteps = selectDownloadTimesteps(catalog.timesteps, exportRange(request, format, range));
+        const timesteps = selectDownloadTimesteps(catalog.timesteps, exportRange(format, range));
         let size = 0;
         const emit = async (chunk: Uint8Array<ArrayBuffer>) => {
           signal.throwIfAborted(); size += chunk.byteLength;
@@ -92,7 +87,7 @@ export function createVtkDataSources(cache: VtkRequestCache, settings: VtkDownlo
           await write(chunk);
           signal.throwIfAborted();
         };
-        await emit(new TextEncoder().encode(isRp2ValuesCsv(request, format) ? RP2_VALUES_CSV_HEADER : VTK_RANGE_CSV_HEADER));
+        await emit(new TextEncoder().encode(VTK_RANGE_CSV_HEADER));
         const worker = createExportWorker(signal);
         let baseline: Record<string, number | null> | null = null;
         try {
@@ -109,10 +104,9 @@ export function createVtkDataSources(cache: VtkRequestCache, settings: VtkDownlo
       const request: VtkExportRequest = { settings: frozen, kind: entry.kind, instanceId: entry.instanceId };
       const unavailableReason = getVtkExportUnavailableReason(request);
       if (unavailableReason) throw new Error(unavailableReason);
-      const timesteps = selectDownloadTimesteps(catalog.timesteps, exportRange(request, format, range));
+      const timesteps = selectDownloadTimesteps(catalog.timesteps, exportRange(format, range));
       const metadata = { resultId: frozen.resultId, jobId: frozen.jobId, kind: entry.kind, instanceId: entry.instanceId ?? null, field: frozen.field, timesteps, settings: frozen };
-      const prefix = format === 'json' ? `${JSON.stringify(metadata).slice(0, -1)},"frames":[`
-        : isRp2ValuesCsv(request, format) ? RP2_VALUES_CSV_HEADER : VTK_RANGE_CSV_HEADER;
+      const prefix = format === 'json' ? `${JSON.stringify(metadata).slice(0, -1)},"frames":[` : VTK_RANGE_CSV_HEADER;
       const parts: Blob[] = [new Blob([prefix])];
       let byteSize = parts[0].size;
       const worker = createExportWorker(signal);
@@ -134,7 +128,7 @@ export function createVtkDataSources(cache: VtkRequestCache, settings: VtkDownlo
         if (format === 'json') parts.push(new Blob([']}']));
         const contentType = format === 'json' ? 'application/json' : 'text/csv;charset=utf-8';
         return { blob: new Blob(parts, { type: contentType }), contentType,
-          filename: exportFilename(entry.id, frozen, exportRange(request, format, range), format) };
+          filename: exportFilename(entry.id, frozen, exportRange(format, range), format) };
       } finally { worker.dispose(); }
     },
   })));
