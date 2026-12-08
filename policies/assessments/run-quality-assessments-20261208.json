@@ -100,14 +100,14 @@
     "components/simulation/archive/ResultArchiveDialog.tsx": "2ae3944344d28fc1637aa4b97028812eeb5c0cde8ef126cbe3112f4e2862431d",
     "components/simulation/archive/RunQualityCriteria.tsx": "5f5ff5f6b84a495c3ab876011b2a24f3602559af2da9b4fddfe297bdf9d3bc7a",
     "components/simulation/archive/RunQualityDialog.tsx": "c35b0a2d66d99c7d43a1c987ac0b155102aa63ead2ce793f950f947e469f5bda",
-    "components/simulation/archive/RunQualityReport.tsx": "dbded2762ff9aa901ff817193a62430e3b985401f5c702e459abf3d7cb54c652",
+    "components/simulation/archive/RunQualityReport.tsx": "a33990ec3a5dfb7900e578d79d60401741572405cbf181d2bf711ad030a905c6",
     "docs/api/endpoints.md": "0ebcd344d61f820b2534ed44a8ab72cff464730e86e1a4d265d30d9e554fa34b",
     "docs/api/specification.md": "eebfeccd2bb4bbb29cace1993db1edafd76ae609d99a7979ab382b1304d48de9",
-    "docs/architecture/result-quality-archives.md": "bff74b79103605afbc942961b7ab9813ede2e985278d3c8c6aea92fa9d236dbe",
+    "docs/architecture/result-quality-archives.md": "abef7467edec0b0f22706faa76cc9ab8a8e47f40998d9242f2f63f6fe533c798",
     "lib/api/resultArchives.ts": "0345096fc6e2edee6e844754405dfa50aa54f36e3fc1524ee469a959b5c1baa8",
-    "lib/api/resultQualityAssessments.ts": "04747b6831f6de2f1242951b47b974402615b644badf82e88365f6c69431c921",
-    "tests/RunQualityAssessments.test.tsx": "2eca7bcbdb478fba9c08e4cf0d32abbe581dbba35687c01e14676339b48dfe83",
-    "ver.txt": "bb7320d831e7a151aa901c35e7326c752fa2ef5024f30768c42319b8bed171ed"
+    "lib/api/resultQualityAssessments.ts": "0ae090021a6f23deb754826785c34c184dd21c8ea0463adfb5cf8ebeaf970ac8",
+    "tests/RunQualityAssessments.test.tsx": "19ecf12342a9097f5b0f8b8a15d1b0ad23cf77792406216a2844a04724205ee7",
+    "ver.txt": "249182a01164b81a5f7af87e5c5cdbd3344a80a7a66dfca624cecfb1501b2420"
   },
-  "reviewed_at": "2026-12-08T08:00:51+00:00"
+  "reviewed_at": "2026-12-08T08:06:13+00:00"
 }

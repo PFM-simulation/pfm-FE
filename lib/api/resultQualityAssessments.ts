@@ -32,6 +32,15 @@ export interface Assessment extends AssessmentSummary {
     relationship: 'manual' | 'approved_input_match';
     samePolicyAndGoal: boolean;
     changes: { code: string; before: string; after: string }[];
+    measurements?: {
+      metric: string;
+      phase: string;
+      timeSeconds: number | number[];
+      unit: string;
+      before: number;
+      after: number;
+      delta: number;
+    }[];
     baselineAssessmentId: string;
     baselineResultId: string;
     baselineSessionId: string;
@@ -39,6 +48,8 @@ export interface Assessment extends AssessmentSummary {
   } | null;
   source: Record<string, unknown>;
   coverage: Record<string, unknown>;
+  termination?: Record<string, unknown>;
+  inputBinding?: Record<string, unknown>;
   assessedCodes: string[];
   sourceLimit?: string;
   unassessedCsvSha256?: string;
@@ -118,6 +129,20 @@ function readAssessment(value: unknown, target: QualityTarget, assessmentId?: st
       !isText(comparison.baselineResultId) ||
       !isText(comparison.baselineSessionId) ||
       typeof comparison.samePolicyAndGoal !== 'boolean' ||
+      (comparison.measurements !== undefined &&
+        (!Array.isArray(comparison.measurements) ||
+          !comparison.measurements.every(
+            (m) =>
+              isRecord(m) &&
+              isText(m.metric) &&
+              isText(m.phase) &&
+              isText(m.unit) &&
+              [m.before, m.after, m.delta].every(Number.isFinite) &&
+              (Number.isFinite(m.timeSeconds) ||
+                (Array.isArray(m.timeSeconds) &&
+                  m.timeSeconds.length === 2 &&
+                  m.timeSeconds.every(Number.isFinite)))
+          ))) ||
       !Array.isArray(comparison.changes) ||
       !comparison.changes.every(
         (change) =>
@@ -142,6 +167,8 @@ function readAssessment(value: unknown, target: QualityTarget, assessmentId?: st
     sourceLimit: isText(value.sourceLimit) ? value.sourceLimit : undefined,
     unassessedCsvSha256: isText(value.unassessedCsvSha256) ? value.unassessedCsvSha256 : undefined,
     coverage: value.coverage,
+    termination: isRecord(value.termination) ? value.termination : undefined,
+    inputBinding: isRecord(value.inputBinding) ? value.inputBinding : undefined,
     assessedCodes: value.assessedCodes,
     criteria: isRecord(value.criteria) ? value.criteria : {},
     source: isRecord(value.source) ? value.source : {},

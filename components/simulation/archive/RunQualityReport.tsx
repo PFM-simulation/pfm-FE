@@ -57,7 +57,7 @@ export function RunQualityReport({ report }: { report: Assessment }) {
       </div>
       {report.sourceLimit && (
         <p className="rounded border p-2 text-sm">
-          {report.sourceLimit === 'CSV_ANALYSIS_LIMIT'
+          {['CSV_ANALYSIS_LIMIT', 'CSV_BYTES_LIMIT'].includes(report.sourceLimit)
             ? en
               ? 'The integrated CSV exceeded the analysis limit. Its rows were excluded from this assessment.'
               : '통합 CSV가 분석 한도를 넘어 해당 행은 이번 판정에서 제외되었습니다.'
@@ -132,6 +132,42 @@ export function RunQualityReport({ report }: { report: Assessment }) {
           ) : (
             <p>{en ? 'No finding changed status.' : '판정이 바뀐 항목 없음'}</p>
           )}
+          {comparison.samePolicyAndGoal && !!comparison.measurements?.length && (
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <caption className="pb-1 text-left font-semibold">
+                  {en ? 'Measurements at matching times' : '같은 시점의 측정값'}
+                </caption>
+                <thead>
+                  <tr>
+                    {(en
+                      ? ['Quantity', 'Time (s)', 'Before', 'After', 'Change']
+                      : ['측정량', '시간 (s)', '기준', '후속', '차이']
+                    ).map((v) => (
+                      <th key={v} className="pr-2">
+                        {v}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {comparison.measurements.map((m, i) => (
+                    <tr key={i} className="border-t">
+                      <th scope="row" className="py-2 pr-2">
+                        {m.phase} · {m.metric} ({m.unit})
+                      </th>
+                      <td className="pr-2">
+                        {Array.isArray(m.timeSeconds) ? m.timeSeconds.join('–') : m.timeSeconds}
+                      </td>
+                      <td className="pr-2">{m.before}</td>
+                      <td className="pr-2">{m.after}</td>
+                      <td>{m.delta}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
       )}
       <details className="rounded-md border p-3 text-sm">
@@ -141,6 +177,18 @@ export function RunQualityReport({ report }: { report: Assessment }) {
         <div className="mt-3 space-y-3">
           <EvidenceValues record={report.source} />
           <EvidenceValues record={report.coverage} />
+          {report.inputBinding && (
+            <>
+              <h4 className="font-semibold">{en ? 'Submitted inputs' : '실제 제출 입력'}</h4>
+              <EvidenceValues record={report.inputBinding} />
+            </>
+          )}
+          {report.termination && (
+            <>
+              <h4 className="font-semibold">{en ? 'Termination record' : '종료 제어값과 기록'}</h4>
+              <EvidenceValues record={report.termination} />
+            </>
+          )}
           {report.evidence.map((e, i) => (
             <div key={i} className="border-t pt-2">
               <EvidenceValues record={e} />

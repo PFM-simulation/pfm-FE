@@ -192,6 +192,39 @@ describe('run quality dialog', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(api).toHaveBeenCalledTimes(1);
   });
+  it('displays matched-unit measurements and the recorded termination from a stored report', async () => {
+    const report = {
+      ...data,
+      termination: { recordedStopReason: 'time limit' },
+      comparison: {
+        relationship: 'manual',
+        samePolicyAndGoal: true,
+        baselineAssessmentId: 'base',
+        baselineSessionId: 'old-session',
+        baselineResultId: 'old-result',
+        approvalMessageId: null,
+        changes: [],
+        measurements: [
+          {
+            metric: 'fraction',
+            phase: 'LIQUID',
+            timeSeconds: 0.75,
+            unit: 'fraction',
+            before: 0.03,
+            after: 0.02,
+            delta: -0.01,
+          },
+        ],
+      },
+    };
+    api.mockResolvedValueOnce({ items: [data] }).mockResolvedValueOnce(report);
+    render(<RunQualityDialog {...target} />);
+    open();
+    await screen.findByText(data.summaryText);
+    expect(screen.getByRole('table', { name: '같은 시점의 측정값' })).toBeTruthy();
+    expect(screen.getByRole('cell', { name: '-0.01' })).toBeTruthy();
+    expect(screen.getByText('time limit')).toBeTruthy();
+  });
   it('carries the manually pinned baseline to a distinct run only within the same auth epoch', async () => {
     api.mockResolvedValueOnce({ items: [data] }).mockResolvedValueOnce(data);
     const r = render(<RunQualityDialog {...target} />);
@@ -201,20 +234,18 @@ describe('run quality dialog', () => {
     expect(screen.getByText('선택한 비교 기준', { exact: false })).toBeTruthy();
     r.unmount();
     const other = { sessionId: 'session-B', resultId: 'result-B' };
-    api
-      .mockResolvedValueOnce({ items: [] })
-      .mockResolvedValueOnce({
-        ...detail(other),
-        comparison: {
-          relationship: 'manual',
-          baselineAssessmentId: data.assessmentId,
-          baselineSessionId: target.sessionId,
-          baselineResultId: target.resultId,
-          approvalMessageId: null,
-          samePolicyAndGoal: false,
-          changes: [],
-        },
-      });
+    api.mockResolvedValueOnce({ items: [] }).mockResolvedValueOnce({
+      ...detail(other),
+      comparison: {
+        relationship: 'manual',
+        baselineAssessmentId: data.assessmentId,
+        baselineSessionId: target.sessionId,
+        baselineResultId: target.resultId,
+        approvalMessageId: null,
+        samePolicyAndGoal: false,
+        changes: [],
+      },
+    });
     render(<RunQualityDialog {...other} />);
     open();
     await screen.findByText('아직 이 결과에 저장된 평가가 없습니다.');
