@@ -1,5 +1,8 @@
 # pfm-FE 디렉토리와 Route
 
+- `lib/api/simulationInputPreviewRequests.ts`: 자동 입력 미리보기의 진행 중 요청 공유·bounded 422 유지·인증 session 변경 초기화. 기존 HTTP schema와 API client를 유지한다.
+- `tests/AutomaticInputPreview.test.tsx`: PC·모바일 크기의 반복 요청, null 수정, 명시 새로고침, 일시 오류, session·SSR 분리 검증.
+
 ## 수동 실험 게시판 (1.0.0)
 
 - app/experiment-board/page.tsx: 인증된 사용자 DTO를 전달하는 직접 진입점.
