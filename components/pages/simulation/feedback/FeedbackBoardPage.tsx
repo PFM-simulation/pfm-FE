@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, CircleDot, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
-import { canUseFeedbackFeature, type FeedbackBoardKind, type FeedbackForm, type FeedbackFormRow, type FeedbackIssueStatus } from '@/lib/api/feedbackForms';
+import { canUseFeedbackFeature, type FeedbackBoardKind, type FeedbackForm, type FeedbackFormColumn, type FeedbackFormRow, type FeedbackIssueStatus } from '@/lib/api/feedbackForms';
 import { FeedbackComments } from './FeedbackComments';
 import { FeedbackEditor } from './FeedbackEditor';
 import type { FeedbackEditorTarget } from './useFeedbackEditor';
@@ -15,6 +15,8 @@ import { FeedbackPptPreview } from './FeedbackPptPreview';
 import { boardPostFields, boardPostTitle, feedbackAuthorName, orderedBoardColumns, parseFeedbackFileIds, type FeedbackBoardUser } from './feedbackBoardModel';
 import { useFeedbackBoard } from './useFeedbackBoard';
 import { useFeedbackIssueNavigation } from './useFeedbackIssueNavigation';
+import { ExperimentPostTabs } from './ExperimentPostTabs';
+import { groupExperimentColumns, isExperimentBoard } from './experimentBoardTabs';
 
 function Action({ label, children, onClick, disabled, iconOnly = false }: { label: string; children: ReactNode; onClick: () => void; disabled?: boolean; iconOnly?: boolean }) {
   return <Button type="button" variant="outline" size="sm" aria-label={label} disabled={disabled} onClick={onClick} className="h-10 shrink-0 gap-2 px-3">{children}{!iconOnly && <span className="hidden sm:inline">{label}</span>}</Button>;
@@ -42,9 +44,15 @@ function StoredFileCell({ formId, value, onPreviewPptx }: { formId: string; valu
 
 function PostBody({ form, row, onPreviewPptx }: { form: FeedbackForm; row: FeedbackFormRow; onPreviewPptx: (id: string) => void }) {
   const { title, content } = boardPostFields(form);
+  const experiment = isExperimentBoard(form);
+  // 실험 게시판은 표준 항목을 탭으로 보이고, 표준 이름이 아닌 항목만 아래에 기존 펼침 목록으로 남긴다.
+  const listedColumns: FeedbackFormColumn[] = experiment
+    ? groupExperimentColumns(form).others
+    : orderedBoardColumns(form).filter(column => column.columnId !== title?.columnId && column.columnId !== content?.columnId);
   return <div className="space-y-3 md:space-y-4">
     {content && <section aria-label="게시글 내용" className="min-w-0"><h4 className="mb-2 text-base font-semibold md:text-lg">내용</h4><div className="whitespace-pre-wrap text-sm leading-6 [overflow-wrap:anywhere]">{row.values[content.columnId] || '내용 없음'}</div></section>}
-    {orderedBoardColumns(form).filter(column => column.columnId !== title?.columnId && column.columnId !== content?.columnId).map(column => (
+    {experiment && <ExperimentPostTabs form={form} row={row} renderFiles={(_column, value) => value?.trim() && value.trim() !== '[]' ? <StoredFileCell formId={form.formId} value={value} onPreviewPptx={onPreviewPptx} /> : <p className="text-slate-500">등록된 파일이 없습니다.</p>} />}
+    {listedColumns.map(column => (
       <details key={column.columnId} data-post-column={column.columnId} className="group min-w-0 overflow-hidden rounded-lg border border-slate-200">
         <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 bg-slate-50 px-3 py-3 text-slate-900 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 md:gap-3 md:px-4 [&::-webkit-details-marker]:hidden">
           <ChevronRight className="h-4 w-4 shrink-0 text-blue-700 transition-transform group-open:rotate-90 motion-reduce:transition-none md:h-5 md:w-5" aria-hidden="true" />
