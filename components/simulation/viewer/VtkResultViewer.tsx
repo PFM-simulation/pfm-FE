@@ -217,8 +217,8 @@ const DEFAULT_VIEWER_BACKGROUND_RGB: [number, number, number] = [
   246 / 255,
 ];
 const VTK_VIEWPORT_FIT_PADDING = 1.02;
-const DEFAULT_PROFILE_LINE_COLOR = '#f97316';
-const FALLBACK_PROFILE_LINE_RGB: [number, number, number] = [0.976, 0.451, 0.086];
+const DEFAULT_PROFILE_LINE_COLOR = '#ffffff';
+const FALLBACK_PROFILE_LINE_RGB: [number, number, number] = [1, 1, 1];
 const INITIAL_GROUND_PLANE_COLOR_RGB: [number, number, number] = [0.12, 0.2, 0.3];
 const DEFAULT_ANALYSIS_SERIES_COLORS = [
   '#2563eb',
