@@ -100,18 +100,18 @@
     "components/simulation/archive/ResultArchiveDialog.tsx": "2ae3944344d28fc1637aa4b97028812eeb5c0cde8ef126cbe3112f4e2862431d",
     "components/simulation/archive/RunQualityCriteria.tsx": "5f5ff5f6b84a495c3ab876011b2a24f3602559af2da9b4fddfe297bdf9d3bc7a",
     "components/simulation/archive/RunQualityDialog.tsx": "4605055dd9cb3c1662cca16c2d34505d9c4036c2536f42ab2c01204403dcf010",
-    "components/simulation/archive/RunQualityFrames.tsx": "cc43bdcddf0fe5f338ed9fdb8d34fa18b563a232888aea8a150224e7cbd873d2",
+    "components/simulation/archive/RunQualityFrames.tsx": "4d1bcd102013be8c8937cb22a9b3fca9c5eeeffb8b9827022885e5aeaf253843",
     "components/simulation/archive/RunQualityReport.tsx": "477d7dc6f579afcc58bf9a15d805d4d3491280105313cb23795e426915cbf45b",
     "components/simulation/archive/RunQualitySavedResults.tsx": "36994ff895331e546107e61cbc1b90c04a7d3a289d4b8ec0de96d8dd75001fd2",
     "docs/api/endpoints.md": "0ebcd344d61f820b2534ed44a8ab72cff464730e86e1a4d265d30d9e554fa34b",
     "docs/api/specification.md": "38929e7522854a11f71eb1f1925c4f21e20ced29418fb242d63bbc3f621a6d52",
-    "docs/architecture/result-quality-archives.md": "3cf61d554edca4f44557de44977f119d51b800659641612733998bd32a3eb012",
+    "docs/architecture/result-quality-archives.md": "46cef66d1d0209568742c4fdf32863f0743e0200ce8b2c914804241a3d47ec4d",
     "lib/api/resultArchives.ts": "0345096fc6e2edee6e844754405dfa50aa54f36e3fc1524ee469a959b5c1baa8",
     "lib/api/resultQualityAssessments.ts": "768904910b87d9094f9a0110005fd0f391655f39566d9a879ef7d386b744479e",
     "tests/RunQualityAssessments.test.tsx": "19ecf12342a9097f5b0f8b8a15d1b0ad23cf77792406216a2844a04724205ee7",
-    "tests/RunQualityFrames.test.tsx": "695eb1624dd3af4622b744d9ac076b045cc94c61afa3d6b90b402458578ecd57",
+    "tests/RunQualityFrames.test.tsx": "b7146a8ce77abef8fa1a3f5716c299143e343e7519d12e4b2e73089ce847d86e",
     "tests/RunQualitySavedResults.test.tsx": "beb2b92b3c858158404f0d04774f01e4d1044480921a1e5d837040384e062c27",
-    "ver.txt": "25cec9739d3218e48acc5d8c3d4333e1d624121c5b7ab3bcddc71d0fa0134b83"
+    "ver.txt": "e7066ea517cbc9e563967997e5cf2e3a899250403dac6fbaa25bb6b1815d16ca"
   },
-  "reviewed_at": "2026-12-08T08:16:13+00:00"
+  "reviewed_at": "2026-12-08T08:18:46+00:00"
 }

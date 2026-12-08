@@ -58,7 +58,7 @@ describe('collecting evidence across displayed timesteps', () => {
     page.rerender(<Surface frame={{ ...source, outputTimestep: 6, physicalTime: 2.25 }} open />);
     fireEvent.click(screen.getByRole('button', { name: '표시된 출력 담기' }));
     expect(screen.getByText('담은 프레임 (2/16)')).toBeTruthy();
-    expect(screen.getAllByText(/#6 · 2.25 s/).length).toBe(2);
+    expect(screen.getAllByText(/#6 · t=2.25/).length).toBe(2);
     fireEvent.click(screen.getAllByRole('button', { name: '목록에서 제거' })[0]);
     expect(screen.getByText('담은 프레임 (1/16)')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '담은 프레임 모두 지우기' }));

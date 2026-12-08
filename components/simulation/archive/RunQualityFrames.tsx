@@ -59,7 +59,7 @@ export function useQualityFrameSelection(sessionId?: string | null, resultId?: s
 export type FrameSelection = ReturnType<typeof useQualityFrameSelection>;
 
 function frameLabel(f: ResultRenderedFrame) {
-  return `${f.fieldName} · ${f.arrayAssociation}/${f.component} · #${f.outputTimestep}${f.physicalTime === null ? '' : ` · ${f.physicalTime} s`}`;
+  return `${f.fieldName} · ${f.arrayAssociation}/${f.component} · #${f.outputTimestep}${f.physicalTime === null ? '' : ` · t=${f.physicalTime}`}`;
 }
 
 export function RunQualityFrames({
