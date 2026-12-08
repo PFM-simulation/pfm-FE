@@ -7,12 +7,13 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
-import type { FeedbackForm } from '@/lib/api/feedbackForms';
+import type { FeedbackForm, FeedbackFormColumn } from '@/lib/api/feedbackForms';
 import { FeedbackAttachments } from './FeedbackAttachments';
 import { FeedbackMentionPicker } from './FeedbackMentionPicker';
 import { boardPostFields, orderedBoardColumns, parseFeedbackFileIds } from './feedbackBoardModel';
 import { useFeedbackEditor, type FeedbackEditorTarget } from './useFeedbackEditor';
 import { useFeedbackDialogPosition } from './useFeedbackDialogPosition';
+import { groupExperimentColumns, isExperimentBoard } from './experimentBoardTabs';
 
 const editorLayout = {
   defaultWidth: 'min(42rem, calc(100vw - 24px))',
@@ -43,6 +44,14 @@ export function FeedbackEditor({ form, target, onSaved, onClose }: { form: Feedb
   const { title, content } = boardPostFields(form);
   const commentTitle = target.kind === 'comment' && target.rowId ? '게시글 댓글 작성' : '게시판 댓글 작성';
   const slide = target.kind === 'comment' ? target.slide ?? (target.comment?.slidePage ? { page: target.comment.slidePage } : null) : null;
+  const experimentGroups = isPost && isExperimentBoard(form) ? groupExperimentColumns(form) : null;
+  const renderField = (column: FeedbackFormColumn) => <div key={column.columnId} className="min-w-0 space-y-2">
+    <Label htmlFor={`field-${column.columnId}`} className="text-sm">{column.name}{column.isRequired && <span className="ml-1 text-red-600">*</span>}</Label>
+    {column.description && <p className="text-xs text-slate-500">{column.description}</p>}
+    {column.dataType === 'file'
+      ? <FileField formId={form.formId} label={column.name} value={editor.values[column.columnId] ?? ''} editor={editor} onChange={value => editor.setValues(current => ({ ...current, [column.columnId]: value }))} />
+      : <Textarea id={`field-${column.columnId}`} required={column.isRequired} className={`${experimentGroups ? 'min-h-11' : 'min-h-20'} text-sm`} value={editor.values[column.columnId] ?? ''} onChange={event => editor.setValues(current => ({ ...current, [column.columnId]: event.target.value }))} />}
+  </div>;
   const windowLabel = isPost ? (target.row ? '이슈 수정' : '새 이슈') : (target.comment ? '댓글 수정' : commentTitle);
   // Same move/resize behavior as the feedback board; no dimming overlay so the screen behind stays visible for capture.
   const drag = useFeedbackDialogPosition(true, editorLayout);
@@ -68,13 +77,16 @@ export function FeedbackEditor({ form, target, onSaved, onClose }: { form: Feedb
             <div className="min-w-0 space-y-2"><Label htmlFor="board-post-title">제목 <span className="text-red-600">*</span></Label><Input id="board-post-title" required value={editor.values[title.columnId] ?? ''} onChange={event => editor.setValues(current => ({ ...current, [title.columnId]: event.target.value }))} /></div>
             <div className="min-w-0 space-y-2"><Label htmlFor="board-post-content">내용 <span className="text-red-600">*</span></Label><Textarea id="board-post-content" required className="min-h-40 text-sm" value={editor.values[content.columnId] ?? ''} onChange={event => editor.setValues(current => ({ ...current, [content.columnId]: event.target.value }))} /></div>
             {!isEditing && <button type="button" aria-pressed={editor.isUrgent} onClick={() => editor.setIsUrgent(value => !value)} className={`inline-flex min-h-10 items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 ${editor.isUrgent ? 'border-red-600 bg-red-50 text-red-800' : 'border-slate-300 bg-white text-slate-700 hover:border-red-400 hover:text-red-700'}`}><AlertTriangle className="h-4 w-4" aria-hidden="true" />긴급</button>}
-            {orderedBoardColumns(form).filter(column => column.columnId !== title.columnId && column.columnId !== content.columnId).map(column => <div key={column.columnId} className="min-w-0 space-y-2">
-            <Label htmlFor={`field-${column.columnId}`} className="text-sm">{column.name}{column.isRequired && <span className="ml-1 text-red-600">*</span>}</Label>
-            {column.description && <p className="text-xs text-slate-500">{column.description}</p>}
-            {column.dataType === 'file'
-              ? <FileField formId={form.formId} label={column.name} value={editor.values[column.columnId] ?? ''} editor={editor} onChange={value => editor.setValues(current => ({ ...current, [column.columnId]: value }))} />
-              : <Textarea id={`field-${column.columnId}`} required={column.isRequired} className="min-h-20 text-sm" value={editor.values[column.columnId] ?? ''} onChange={event => editor.setValues(current => ({ ...current, [column.columnId]: event.target.value }))} />}
-            </div>)}
+            {experimentGroups
+              ? <>
+                {/* 실험 게시판은 상세 화면의 7개 탭과 같은 묶음으로 입력란을 보여 준다. */}
+                {experimentGroups.tabs.filter(tab => tab.items.some(item => item.column)).map(tab => <fieldset key={tab.id} className="min-w-0 space-y-3 rounded-lg border border-slate-200 p-3">
+                  <legend className="px-1 text-sm font-semibold text-emerald-800">{tab.label}</legend>
+                  {tab.items.map(item => item.column && renderField(item.column))}
+                </fieldset>)}
+                {experimentGroups.others.map(renderField)}
+              </>
+              : orderedBoardColumns(form).filter(column => column.columnId !== title.columnId && column.columnId !== content.columnId).map(renderField)}
           </> : isPost ? <p role="alert" className="text-sm text-red-700">제목과 내용 항목을 준비하지 못했습니다. 다시 시도해 주세요.</p> : <>
             {slide && <p className="rounded-md bg-blue-50 px-3 py-2 text-sm text-blue-900">PPT {slide.page}페이지에 남기는 댓글입니다.</p>}
             <Label htmlFor="board-comment">댓글</Label><Textarea id="board-comment" required maxLength={5000} className="min-h-32 text-sm" value={editor.content} onChange={event => editor.setContent(event.target.value)} />
