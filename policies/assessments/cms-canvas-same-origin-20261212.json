@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "task_id": "cms-canvas-same-origin-20261212",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "454267e33fa6226a0a2fb9300c7a3c7eaa2011c5",
+  "allowed_paths": [
+    "lib/publicImageThumbnails.ts",
+    "components/reactbits/InfiniteMenu.tsx",
+    "tests/PublicImageThumbnails.test.tsx",
+    "docs/architecture/public-image-thumbnails.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "not_applicable",
+      "rationale": "캔버스 이미지의 전송 경로만 바꾸며 시뮬레이션 수치, 결과 상태, 출처 데이터는 건드리지 않는다.",
+      "evidence": [
+        "components/reactbits/InfiniteMenu.tsx",
+        "tests/PublicImageThumbnails.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "운영 CORS 변경 뒤 신규 CMS 이미지가 보이지 않는 범위에 한해 프론트엔드 개발 PR을 준비한다.",
+      "evidence": [
+        "lib/publicImageThumbnails.ts",
+        "docs/architecture/public-image-thumbnails.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "새 자산과 정적 파생 이미지 실패 모두 기존 same-origin 프록시로 시도하고, 원본 실패 시 기존 빈 cell 처리로 돌아간다.",
+      "evidence": [
+        "components/reactbits/InfiniteMenu.tsx",
+        "tests/PublicImageThumbnails.test.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "기존 Next API 프록시와 정적 이미지 manifest를 그대로 사용해 사용자 설정이나 새 서버 기능을 요구하지 않는다.",
+      "evidence": [
+        "lib/publicImageThumbnails.ts",
+        "docs/architecture/public-image-thumbnails.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "이미 확인된 API DEV=false 및 CMS 이미지 URL 계약을 적용하며 별도 운영 설정 변경이나 추가 승인을 추론하지 않는다.",
+      "evidence": [
+        "lib/publicImageThumbnails.ts",
+        "ver.txt"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "변경된 이미지 읽기 흐름과 적용 범위를 기존 공통 이미지 문서에 짧고 명확하게 기록한다.",
+      "evidence": [
+        "docs/architecture/public-image-thumbnails.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "해당 CMS content 경로만 캔버스에서 정규화하고 비 CMS URL, 원본 다운로드와 일반 이미지 reader의 URL 해석은 유지한다.",
+      "evidence": [
+        "lib/publicImageThumbnails.ts",
+        "tests/PublicImageThumbnails.test.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "URL 판단은 공통 이미지 utility, WebGL 재시도는 InfiniteMenu, API 전달은 기존 Next 프록시가 각각 담당한다.",
+      "evidence": [
+        "lib/publicImageThumbnails.ts",
+        "components/reactbits/InfiniteMenu.tsx",
+        "docs/architecture/public-image-thumbnails.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/reactbits/InfiniteMenu.tsx": "d89e523a20a97bcbd73eca0a167ca7efea1ba2bea9982b3cb183401732ff1b0d",
+    "docs/architecture/public-image-thumbnails.md": "78af76fbde03c0639992177832487f1dee4929e3cee1261f794ea20e78e5d51c",
+    "lib/publicImageThumbnails.ts": "c2b6512b85c8ead4aea680e55126182725db899c02b099150a5a20f0b6a4d188",
+    "tests/PublicImageThumbnails.test.tsx": "4b638c98532c7cfcbfa25813cfeecbe4d76bf6513be80ac50931a19c79610ec7",
+    "ver.txt": "bb59919018ee76482c23f1ce44219ce4c9c6393c65ef0ddae40d32d79d413bb5"
+  },
+  "reviewed_at": "2026-12-12T13:17:40+00:00"
+}
