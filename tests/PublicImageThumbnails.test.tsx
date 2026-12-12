@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { CmsImage } from '@/components/cms/CmsImage';
 import { CmsHtml } from '@/components/cms/CmsHtml';
-import { getPublicImageThumbnail, getPublicImageTextureUrl } from '@/lib/publicImageThumbnails';
+import { getPublicImageCanvasUrls, getPublicImageThumbnail, getPublicImageTextureUrl } from '@/lib/publicImageThumbnails';
 import { resolvePublicCmsHtmlImages } from '@/lib/publicCmsHtmlImages';
 import { resolveCmsHtmlAssetUrls } from '@/lib/cmsUtils';
 
@@ -28,6 +28,22 @@ describe('Shared public image readers', () => {
     const expected = getPublicImageThumbnail(source)!.variants.find(item => item.width >= 512)!;
     expect(getPublicImageTextureUrl(source, 512)).toBe(expected.src);
     expect(getPublicImageTextureUrl('blob:private', 512)).toBe('blob:private');
+  });
+
+  it('loads unindexed CMS canvas assets through the site proxy without rewriting other sources', () => {
+    const newAsset = 'https://pfm.cmsl-kookmin.com/api/v1/cms/assets/217/content';
+    expect(getPublicImageTextureUrl(newAsset, 512)).toBe(newAsset);
+    expect(getPublicImageCanvasUrls(newAsset, 512)).toEqual({
+      firstUrl: '/api/v1/cms/assets/217/content', originalUrl: '/api/v1/cms/assets/217/content',
+    });
+    expect(getPublicImageCanvasUrls('/api/v1/cms/assets/217/content?size=original', 512))
+      .toEqual({ firstUrl: '/api/v1/cms/assets/217/content?size=original', originalUrl: '/api/v1/cms/assets/217/content?size=original' });
+    expect(getPublicImageCanvasUrls(source, 512).originalUrl).toBe('/api/v1/cms/assets/173/content');
+    expect(getPublicImageCanvasUrls(source, 512).firstUrl).toContain('/images/thumbnails/');
+    expect(getPublicImageCanvasUrls('https://example.com/api/v1/cms/assets/217/content', 512).firstUrl)
+      .toBe('https://example.com/api/v1/cms/assets/217/content');
+    expect(getPublicImageCanvasUrls('https://pfm.cmsl-kookmin.com/api/v1/chat-images/217/content', 512).firstUrl)
+      .toBe('https://pfm.cmsl-kookmin.com/api/v1/chat-images/217/content');
   });
 
   it('preserves fill layout and alt text and restores the original without retaining a failed srcset', () => {
