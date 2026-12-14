@@ -79,8 +79,6 @@
   }
 
   .legal {
-    margin-top: 16px;
-    padding-top: 16px;
     /* Leave a lane for the existing fixed back-to-top button. */
     padding-inline-end: calc(max(44px, var(--button-height, 40px)) + 2rem - 8px);
     font-size: 11px;
