@@ -231,13 +231,13 @@ export function HomePage() {
           <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/40 to-black/70" />
         </div>
 
-        {/* Equal 1fr rows above and below put the title itself at the vertical center of the screen.
+        {/* A 3:4 split above and below places the title a little above the vertical center of the screen.
             If the subtitle and buttons need more room (short landscape screens), the lower row grows first. */}
         {!pageContent ? (
           <p role="status" className="relative z-10 text-sm text-white/70">{t('common.loading')}</p>
         ) : (
         <ScrollAnimation className="absolute inset-0 z-10">
-          <div className="grid h-full grid-rows-[1fr_auto_1fr] px-6 text-center text-white lg:px-12">
+          <div className="grid h-full grid-rows-[3fr_auto_4fr] px-6 text-center text-white lg:px-12">
             <div aria-hidden="true" />
             {/* 🌍 getContent 적용 */}
             <h1 className="mx-auto max-w-7xl text-4xl md:text-6xl lg:text-7xl font-semibold leading-tight tracking-tight text-center whitespace-pre-line [@media(max-height:500px)_and_(orientation:landscape)]:text-3xl">
