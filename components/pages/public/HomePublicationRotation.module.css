@@ -1,0 +1,24 @@
+/* One copy of the list is exactly half of the track, so moving from -50% to 0 and repeating has no seam. */
+@keyframes driftRight {
+  from { transform: translateX(-50%); }
+  to { transform: translateX(0); }
+}
+
+.viewport {
+  container-type: inline-size;
+}
+
+.track {
+  display: flex;
+  width: max-content;
+  animation: driftRight var(--home-publication-loop, 50s) linear infinite;
+}
+
+.track[data-paused='true'] {
+  animation-play-state: paused;
+}
+
+.card {
+  flex: 0 0 auto;
+  width: calc(100cqw / var(--home-publication-visible));
+}
