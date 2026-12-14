@@ -16,7 +16,7 @@ export function Footer() {
   return (
     <footer className={`${styles.footer} mt-16 border-t bg-white`} data-site-footer="true">
       <div className={`${styles.container} container px-4 py-10 sm:px-8`}>
-        {/* Lab, university and contact are stacked top to bottom. */}
+        {/* Lab, university, contact, address and copyright form one column, top to bottom. */}
         <div className={styles.content}>
           <div className={styles.brand}>
             <Link href="/" className={styles.brandLogo} aria-label="CMSL">
@@ -50,10 +50,10 @@ export function Footer() {
             <p>cprdream@kookmin.ac.kr</p>
             <p>+82-2-910-4656</p>
           </address>
-        </div>
-        <div className={`${styles.legal} border-t mt-8 pt-6 text-xs sm:text-sm text-muted-foreground`}>
-          <p className="mb-2">{t('footer.address')}</p>
-          <p>{t('footer.rights')}</p>
+          <div className={`${styles.legal} text-xs sm:text-sm text-muted-foreground`}>
+            <p className="mb-2">{t('footer.address')}</p>
+            <p>{t('footer.rights')}</p>
+          </div>
         </div>
       </div>
     </footer>
