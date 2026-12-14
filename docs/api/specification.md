@@ -1,5 +1,21 @@
 # pfm-FE API 명세
 
+## Solver e11c7fc 입력 계약 — 2026-12-15
+
+이 절은 과거 revision/개수 설명보다 우선한다. 기준은 `e11c7fc84942166de23cc0be217eb4a63733794b`, reader SHA-256은 `1a430bd7af2d3b037fe8d4a466364156f233f86af725730387db4a740479a1f3`이다. 후보 사전은 기존 identity·철자·라벨을 유지하고 RNG 두 항목을 추가한 1,122개이며 공개 개수 상한 2,048은 유지한다.
+
+- `RNG_SEED`: nullable runtime literal string. 명시 값은 signed 32-bit 정수다. 음수는 clock seed, 비음수는 지정 seed이며 null은 기본 -1이다. `+00042` 원문을 숫자로 재직렬화하지 않는다.
+- `RNG_RESEED`: nullable string. 명시 값은 0(가져온 snapshot 난수 상태 유지), 1(이번 실행 seed 사용), null은 기본 0이다. 외부 `RESTART_FROM` 미지원 경계는 유지한다.
+- 폐기 여섯 항목의 null/422 및 과거 고정 release 보존 정책을 새 reader에도 적용한다. NdFeB 새 원본 AB3는 `B`이며 새 template hash를 사용한다.
+- `ZK_LIST_BEGIN/END` 반복 행 블록은 현재 scalar DTO로 표현할 수 없어 TXT 가져오기에서 422로 거부한다. 조용히 누락하거나 scalar로 추정하지 않는다.
+- 인증·경로·HTTP DTO·DB schema는 유지한다. Lab의 e11c preflight는 변경된 Fortran 17개 source의 role·SHA-256을 확인한다. 이는 기술적 준비 검증이며 OpenMP 실행·계산 결과의 물리적 정확성 승인이 아니다.
+
+이 작업은 운영 current release·live 사전을 직접 변경하지 않았다. 최종 감사에서 관측된 별도 current 변경은 아래 운영 기록을 따른다. 운영 적용 시 Lab 코드·사전·release를 함께 맞춰야 한다. [구현·검증과 적용 경계](../operations/solver-contract-20261215.md)를 따른다.
+
+## 결과게시판 코드 버전 — 2026-12-15
+
+FE만 기존 실험 게시판의 `코드 버전` text cell을 사용한다. 새 글에는 버전 또는 확인 불가 사유를 입력하고 기존 글 수정에는 소급 강제하지 않는다. 기존 `values[columnId]` string 전송·인증·권한과 서버 DTO는 유지한다. 사용자 제공 `repo_version.txt`, `build_manifest.json`, `simulation_metadata.json`에서 실행 당시 전체 commit·dirty·digest를 읽어 확인 후 적용하며 현재 최신 commit으로 대체하지 않는다. 이는 실행 바이너리의 서버 검증 증명이 아니다. [동작과 검증](../operations/solver-contract-20261215.md)을 따른다.
+
 ## 자동 입력 미리보기 오류 반복 방지 (2026-12-09)
 
 PC·모바일 공용 자동 미리보기는 `previewSimulationInput(body, {refreshRevision})`를 사용한다. 동일한 인증 session·API base URL·전체 body·refresh revision의 진행 중 요청을 공유하고, 422 검증 오류는 같은 원문 오류로 유지해 상태 갱신 때 재전송하지 않는다. 입력값·dictionary/template version·TDB·simulationId가 바뀌거나 사용자가 미리보기를 명시적으로 새로고침하면 새 요청이다. 오류의 필드 정보와 화면 표시를 유지한다. 성공 결과·401/403/409·5xx·네트워크 오류는 저장하지 않는다.

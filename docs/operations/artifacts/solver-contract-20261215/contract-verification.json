@@ -1,0 +1,68 @@
+{
+  "release_id": "be984bc136ec97572d95134fb3e0880eaa2259b89fca2fa0bb2f5161f52167ff",
+  "source_revision": "e11c7fc84942166de23cc0be217eb4a63733794b",
+  "dictionary_version": "dbba1b0f9be5df03236008a0eeb9e7c2cfd08a9fc6ebf6b150280305552b5a72",
+  "reader_sha256": "1a430bd7af2d3b037fe8d4a466364156f233f86af725730387db4a740479a1f3",
+  "verified_files": 242,
+  "checks": [
+    {
+      "case": "alfemnsi_recycle",
+      "parameter_count": 1122,
+      "template_sha256": "c68077c82f332e886ffe6141c15b31242342e38eb6209c1d5cef89ebc8563713",
+      "preview_sha256": "7eb6d75a0cbdcb84fa7933dcbbd24eef1eb95260110ea3206df289dfaabcb97b",
+      "lab_api_parameters_identical": true,
+      "seed_literal_preserved": true
+    },
+    {
+      "case": "alsi_dendritic",
+      "parameter_count": 1122,
+      "template_sha256": "87709dbb72db61e9a25aaf5e0fb5cb7b6a1f51ba2991aa1bc1c44fe9d3aa7ab0",
+      "preview_sha256": "8ebdeb3e6325389336f14b9aeafb989459f50e9b5f5b550849d065abc74ab8e7",
+      "lab_api_parameters_identical": true,
+      "seed_literal_preserved": true
+    },
+    {
+      "case": "alsi_eutectic",
+      "parameter_count": 1122,
+      "template_sha256": "af44900653dda5ce32b09c2b407e91ba8853f5ebb8a183ba6cc537669dfed332",
+      "preview_sha256": "8d95d0bc52c07d1c58ac190c24b179198c49ae1c8fc3521dc5c0a0c4d4f4c3c0",
+      "lab_api_parameters_identical": true,
+      "seed_literal_preserved": true
+    },
+    {
+      "case": "benchmark_5comp",
+      "parameter_count": 1122,
+      "template_sha256": "b2316c0e3b8c465b267abc348b508167be9f13a6b16e010a082283afc850d50b",
+      "preview_sha256": "3c76166b1bbe4bf3b5405f7e3289410c644f85b640daedd888891edf5db0f051",
+      "lab_api_parameters_identical": true,
+      "seed_literal_preserved": true
+    },
+    {
+      "case": "3d_surface_nucleation",
+      "parameter_count": 1122,
+      "template_sha256": "74346e8b68189cbd9b03c153895f851be11a9f32d5f77e039d5893dbde025618",
+      "preview_sha256": "b9610df3d31b480f2e7a87177257acf3062375cc8df0dc484eca31c9532880b7",
+      "lab_api_parameters_identical": true,
+      "seed_literal_preserved": true
+    },
+    {
+      "case": "spot_nucleation",
+      "parameter_count": 1122,
+      "template_sha256": "de6e4dc82718e4ab15abb8a507e06aeb35ab46a66422bfea809f335a91382795",
+      "preview_sha256": "6456e9bc76a4849ef999a1cfe86e63ae416ef59466cd4f78c8329cd5a972cf08",
+      "lab_api_parameters_identical": true,
+      "seed_literal_preserved": true
+    },
+    {
+      "case": "surface_nucleation",
+      "parameter_count": 1122,
+      "template_sha256": "48d42ca07c990934fb37e625b4897978bffa1fc7beb03d9e0e427bb7f6c36b44",
+      "preview_sha256": "67d1d68ba5e9e178e18a095cb4802771084cf103653fcb8448ac26e6d51e0e40",
+      "lab_api_parameters_identical": true,
+      "seed_literal_preserved": true
+    }
+  ],
+  "builds": 0,
+  "jobs_created": 0,
+  "production_writes": 0
+}

@@ -1,0 +1,16 @@
+[
+  {
+    "width": 375,
+    "recorded_commit": "c2649fea077fc2f4ab941ea29583c3bf65b337fe",
+    "dirty_state_preserved": true,
+    "saved_and_restored": true,
+    "passed": true
+  },
+  {
+    "width": 1440,
+    "recorded_commit": "c2649fea077fc2f4ab941ea29583c3bf65b337fe",
+    "dirty_state_preserved": true,
+    "saved_and_restored": true,
+    "passed": true
+  }
+]
