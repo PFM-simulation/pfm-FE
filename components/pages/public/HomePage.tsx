@@ -7,10 +7,11 @@ import { useLanguage } from '@/components/providers/LanguageProvider';
 import { ScrollAnimation } from '@/components/public-site/ScrollAnimation';
 import { ResearchHighlightsSlider } from '@/components/public-site/ResearchHighlightsSlider';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X } from 'lucide-react';
+import { Pause, Play, X } from 'lucide-react';
 import { CmsImage } from '@/components/cms/CmsImage';
-import { MotionCmsImage } from '@/components/cms/MotionCmsImage';
 import { HomePublicationPopup } from '@/components/pages/public/HomePublicationPopup';
+import { HomePublicationRotation } from '@/components/pages/public/HomePublicationRotation';
+import { HOME_PUBLICATIONS } from '@/lib/homePublications';
 import { usePrefersReducedMotion } from '@/hooks/use-prefers-reduced-motion';
 import { useSiteHeaderOverlay } from '@/components/layout/useSiteHeaderOverlay';
 import { resolvePublicResearchLink } from '@/lib/publicResearchLinks';
@@ -36,19 +37,6 @@ interface HomeTopic extends LocalizedCmsRecord {
   bgImage?: string;
   bgImage_asset_id?: number | string | null;
   title: string;
-}
-
-interface HomeAchievement {
-  id: number;
-  title: string;
-  created_at: string;
-  image_url?: string | null;
-  image_asset_id?: number | string | null;
-  thumbnail_url?: string | null;
-  thumbnail_asset_id?: number | string | null;
-  authors?: string | null;
-  abstract?: string | null;
-  description?: string | null;
 }
 
 interface HomeNewsItem extends LocalizedCmsRecord {
@@ -101,14 +89,6 @@ function readHomeNewsItem(item: unknown, type: HomeNewsItem['type']): HomeNewsIt
   };
 }
 
-function getHomeAchievementImageUrl(item: HomeAchievement): string {
-  return (
-    getCmsMediaUrl(item, 'image_url', 'image_asset_id') ||
-    getCmsMediaUrl(item, 'thumbnail_url', 'thumbnail_asset_id') ||
-    '/images/logo.png'
-  );
-}
-
 function getHomeNewsThumbnailUrl(item: HomeNewsItem): string {
   return getCmsMediaUrl(item, 'thumbnail_url', 'thumbnail_asset_id') || '/images/logo.png';
 }
@@ -138,30 +118,17 @@ export function HomePage() {
   const heroRef = useRef<HTMLElement | null>(null);
   const capabilityTriggerRef = useRef<HTMLButtonElement | null>(null);
   const pageQuery = useCmsPageContentQuery<HomePageContent>('home');
-  const publicationsQuery = useCmsRecordsQuery<HomeAchievement>('publications', { page: 1, size: 4 });
-  const projectsQuery = useCmsRecordsQuery<HomeAchievement>('projects', { page: 1, size: 4 });
   const noticesQuery = useCmsRecordsQuery<LocalizedCmsRecord>('notices', { page: 1, size: 4 });
   const galleryQuery = useCmsRecordsQuery<LocalizedCmsRecord>('gallery', { page: 1, size: 4 });
   const pageContent = pageQuery.data ?? null;
   const loading = pageQuery.isLoading
-    || publicationsQuery.isLoading
-    || projectsQuery.isLoading
     || noticesQuery.isLoading
     || galleryQuery.isLoading;
   const loadFailed = !!(
     pageQuery.error
-    || publicationsQuery.error
-    || projectsQuery.error
     || noticesQuery.error
     || galleryQuery.error
   );
-  const achievements = useMemo(() => [
-    ...(publicationsQuery.data?.items ?? []),
-    ...(projectsQuery.data?.items ?? []),
-  ].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).slice(0, 4), [
-    projectsQuery.data?.items,
-    publicationsQuery.data?.items,
-  ]);
   const latestNews = useMemo(() => {
     const noticeItems = (noticesQuery.data?.items ?? [])
       .filter((item) => item.is_pinned !== true)
@@ -175,6 +142,10 @@ export function HomePage() {
   }, [galleryQuery.data?.items, noticesQuery.data?.items]);
   const capabilities = useMemo(() => readHomeCapabilities(pageContent?.capabilities), [pageContent?.capabilities]);
   const [selectedCapabilityId, setSelectedCapabilityId] = useState<string | null>(null);
+  // Card edges (px from each side of the capability grid) where the detail panel starts to unfold.
+  const [capabilityOrigin, setCapabilityOrigin] = useState({ top: 0, right: 0, bottom: 0, left: 0 });
+  const capabilityAreaRef = useRef<HTMLDivElement | null>(null);
+  const [isHeroVideoStopped, setIsHeroVideoStopped] = useState(false);
 
   // 🌍 언어 선택 헬퍼 함수 (JSON 데이터용)
   const getContent = (data: LocalizedCmsRecord | null | undefined, field: string) =>
@@ -186,18 +157,35 @@ export function HomePage() {
   // The hero video runs under the fixed site header while it is on screen.
   useSiteHeaderOverlay(heroRef, heroReady);
 
+  // The hero video is part of the page design, so it plays even with an OS reduced-motion setting.
+  // Visitors can stop it with the button in the hero. The element only exists once the CMS content has loaded.
   useEffect(() => {
     const video = heroVideoRef.current;
-    if (!video) return;
+    if (!heroReady || !video) return;
 
-    if (prefersReducedMotion) {
+    if (isHeroVideoStopped) {
       video.pause();
-      video.currentTime = 0;
       return;
     }
 
+    video.muted = true;
+    video.defaultMuted = true;
     void video.play().catch(() => undefined);
-  }, [prefersReducedMotion]);
+  }, [heroReady, isHeroVideoStopped]);
+
+  const openCapabilityDetails = (viewId: string, card: HTMLElement) => {
+    const area = capabilityAreaRef.current?.getBoundingClientRect();
+    const rect = card.getBoundingClientRect();
+    if (area) {
+      setCapabilityOrigin({
+        top: Math.max(rect.top - area.top, 0),
+        right: Math.max(area.right - rect.right, 0),
+        bottom: Math.max(area.bottom - rect.bottom, 0),
+        left: Math.max(rect.left - area.left, 0),
+      });
+    }
+    setSelectedCapabilityId(viewId);
+  };
 
   const closeCapabilityDetails = () => {
     setSelectedCapabilityId(null);
@@ -214,8 +202,6 @@ export function HomePage() {
         <p>홈 콘텐츠를 불러오지 못했습니다.</p>
         <Button type="button" onClick={() => void Promise.all([
           pageQuery.refetch(),
-          publicationsQuery.refetch(),
-          projectsQuery.refetch(),
           noticesQuery.refetch(),
           galleryQuery.refetch(),
         ])}>
@@ -237,8 +223,8 @@ export function HomePage() {
             src={HOME_HERO_VIDEO_SRC}
             poster={HOME_HERO_POSTER_SRC}
             className="absolute inset-0 w-full h-full object-cover z-0"
-            autoPlay={!prefersReducedMotion}
-            loop={!prefersReducedMotion}
+            autoPlay
+            loop
             muted
             playsInline
             preload="auto"
@@ -248,13 +234,16 @@ export function HomePage() {
           <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/40 to-black/70" />
         </div>
 
-        <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-12 text-center text-white">
-          <ScrollAnimation>
-            <div className="space-y-8 py-10 [@media(max-height:500px)_and_(orientation:landscape)]:space-y-3 [@media(max-height:500px)_and_(orientation:landscape)]:py-4">
-              {/* 🌍 getContent 적용 */}
-              <h1 className="text-4xl md:text-6xl lg:text-7xl font-semibold leading-tight tracking-tight text-center whitespace-pre-line [@media(max-height:500px)_and_(orientation:landscape)]:text-3xl">
-                {getContent(pageContent.hero, 'title')}
-              </h1>
+        {/* Equal 1fr rows above and below put the title itself at the vertical center of the screen.
+            If the subtitle and buttons need more room (short landscape screens), the lower row grows first. */}
+        <ScrollAnimation className="absolute inset-0 z-10">
+          <div className="grid h-full grid-rows-[1fr_auto_1fr] px-6 text-center text-white lg:px-12">
+            <div aria-hidden="true" />
+            {/* 🌍 getContent 적용 */}
+            <h1 className="mx-auto max-w-7xl text-4xl md:text-6xl lg:text-7xl font-semibold leading-tight tracking-tight text-center whitespace-pre-line [@media(max-height:500px)_and_(orientation:landscape)]:text-3xl">
+              {getContent(pageContent.hero, 'title')}
+            </h1>
+            <div className="mx-auto w-full max-w-7xl space-y-8 self-start pt-8 [@media(max-height:500px)_and_(orientation:landscape)]:space-y-3 [@media(max-height:500px)_and_(orientation:landscape)]:pt-3">
               <p className="text-lg md:text-xl lg:text-2xl text-white/85 leading-relaxed max-w-3xl mx-auto whitespace-pre-line [@media(max-height:500px)_and_(orientation:landscape)]:max-w-2xl [@media(max-height:500px)_and_(orientation:landscape)]:text-sm [@media(max-height:500px)_and_(orientation:landscape)]:leading-snug">
                 {getContent(pageContent.hero, 'subtitle')}
               </p>
@@ -277,8 +266,18 @@ export function HomePage() {
                 </button>
               </div>
             </div>
-          </ScrollAnimation>
-        </div>
+          </div>
+        </ScrollAnimation>
+
+        <button
+          type="button"
+          onClick={() => setIsHeroVideoStopped((stopped) => !stopped)}
+          aria-pressed={isHeroVideoStopped}
+          aria-label={isHeroVideoStopped ? 'Play background video' : 'Pause background video'}
+          className="absolute bottom-5 right-5 z-10 flex min-h-11 min-w-11 items-center justify-center rounded-md text-white/70 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        >
+          {isHeroVideoStopped ? <Play className="h-4 w-4" aria-hidden="true" /> : <Pause className="h-4 w-4" aria-hidden="true" />}
+        </button>
       </section>
 
       {/* Section 1: Core Capabilities */}
@@ -290,49 +289,51 @@ export function HomePage() {
                 <h2 className={SECTION_HEADING_CLASS}>Core Capabilities</h2>
               </div>
 
-              <div className="relative" onPointerLeave={(event) => {
-                if (event.pointerType === 'mouse') setSelectedCapabilityId(null);
-              }}>
+              <div
+                ref={capabilityAreaRef}
+                className="relative"
+                onPointerLeave={(event) => {
+                  if (event.pointerType === 'mouse') setSelectedCapabilityId(null);
+                }}
+              >
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-6 min-h-[32rem]">
                   {capabilities.map((cap) => (
-                    <motion.button
+                    <button
                       key={cap.viewId}
                       type="button"
                       aria-label={getContent(cap, 'title')}
                       aria-expanded={selectedCapabilityId === cap.viewId}
                       aria-controls={`capability-detail-${cap.viewId}`}
-                      layoutId={prefersReducedMotion ? undefined : `capability-card-${cap.viewId}`}
                       tabIndex={selectedCapabilityId === null ? 0 : -1}
                       onPointerEnter={(event) => {
-                        if (event.pointerType === 'mouse') setSelectedCapabilityId(cap.viewId);
+                        // While a panel is unfolding, uncovered cards must not open a second one.
+                        if (event.pointerType === 'mouse' && selectedCapabilityId === null) openCapabilityDetails(cap.viewId, event.currentTarget);
                       }}
                       onClick={(event) => {
                         capabilityTriggerRef.current = event.currentTarget;
-                        setSelectedCapabilityId(cap.viewId);
+                        openCapabilityDetails(cap.viewId, event.currentTarget);
                       }}
-                      className="relative h-full overflow-hidden rounded-md bg-muted text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none"
+                      className="relative h-full min-h-[16rem] overflow-hidden rounded-md bg-muted text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                     >
-                      <MotionCmsImage
-                        layoutId={prefersReducedMotion ? undefined : `capability-img-${cap.viewId}`}
+                      <CmsImage
                         src={getHomeSectionImageUrl(cap)}
                         sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
                         alt={cap.title}
-                        loading="lazy"
-                        decoding="async"
-                        className="absolute inset-0 w-full h-full object-cover"
+                        fill
+                        className="object-cover"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
-
-                      <motion.div layout={prefersReducedMotion ? false : 'position'} className="relative z-10 flex flex-col items-start justify-end h-full p-6">
+                      <div className="relative z-10 flex flex-col items-start justify-end h-full p-6">
                         {/* 🌍 getContent 적용 */}
-                        <h3 className={`font-semibold text-white text-xl transition-opacity motion-reduce:transition-none ${selectedCapabilityId !== null ? 'opacity-0' : 'opacity-100'}`}>
+                        <h3 className="font-semibold text-white text-xl">
                           {getContent(cap, 'title')}
                         </h3>
-                      </motion.div>
-                    </motion.button>
+                      </div>
+                    </button>
                   ))}
                 </div>
-                <AnimatePresence initial={!prefersReducedMotion}>
+                {/* The panel unfolds from the chosen card to the full width, then its text fades in. */}
+                <AnimatePresence>
                   {selectedCapability && (
                     <motion.div
                       key={selectedCapability.viewId}
@@ -340,29 +341,32 @@ export function HomePage() {
                       aria-live="polite"
                       role="region"
                       aria-label={`${getContent(selectedCapability, 'title')} capability details`}
-                      layoutId={prefersReducedMotion ? undefined : `capability-card-${selectedCapability.viewId}`}
-                      className="absolute inset-0 w-full h-full rounded-md overflow-hidden bg-card z-20"
+                      initial={{ clipPath: `inset(${capabilityOrigin.top}px ${capabilityOrigin.right}px ${capabilityOrigin.bottom}px ${capabilityOrigin.left}px round 6px)` }}
+                      animate={{ clipPath: 'inset(0px 0px 0px 0px round 6px)', transition: { duration: 0.9, ease: [0.65, 0, 0.35, 1] } }}
+                      exit={{ clipPath: `inset(${capabilityOrigin.top}px ${capabilityOrigin.right}px ${capabilityOrigin.bottom}px ${capabilityOrigin.left}px round 6px)`, transition: { duration: 0.45, ease: [0.65, 0, 0.35, 1] } }}
+                      className="absolute inset-0 z-20 overflow-hidden rounded-md bg-zinc-900"
                     >
-                      <MotionCmsImage
-                        layoutId={prefersReducedMotion ? undefined : `capability-img-${selectedCapability.viewId}`}
+                      <CmsImage
                         src={getHomeSectionImageUrl(selectedCapability)}
                         sizes="(min-width: 1280px) 1200px, 100vw"
                         alt={selectedCapability.title}
-                        className="absolute inset-0 w-full h-full object-cover"
+                        fill
+                        priority
+                        className="object-cover"
                       />
                       <div className="absolute inset-0 bg-black/70" />
                       <button
                         type="button"
                         onClick={closeCapabilityDetails}
-                        className="absolute right-4 top-4 z-30 flex min-h-11 min-w-11 items-center justify-center rounded-md border border-white/30 bg-black/55 text-white transition-colors hover:bg-black/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white motion-reduce:transition-none"
+                        className="absolute right-4 top-4 z-30 flex min-h-11 min-w-11 items-center justify-center rounded-md border border-white/30 bg-black/55 text-white transition-colors hover:bg-black/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                         aria-label={`Close ${getContent(selectedCapability, 'title')} capability details`}
                       >
                         <X className="h-5 w-5" aria-hidden="true" />
                       </button>
                       <motion.div
-                        initial={prefersReducedMotion ? false : { opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10 }}
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1, transition: { delay: 0.6, duration: 0.7, ease: 'easeOut' } }}
+                        exit={{ opacity: 0, transition: { duration: 0.15 } }}
                         className="relative z-10 p-8 md:p-16 text-white h-full flex flex-col justify-center items-start text-left max-w-4xl"
                       >
                         {/* 🌍 getContent 적용 */}
@@ -448,26 +452,7 @@ export function HomePage() {
                 <h2 className={SECTION_HEADING_CLASS}>Recent Achievements</h2>
                 <Link href="/publications" className={SECTION_LINK_CLASS}>All publications</Link>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
-                {achievements.map(item => (
-                  <Link
-                    key={`${item.id}-${item.title}`}
-                    href="/publications"
-                    className="group flex h-full flex-col rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-reduce:transition-none"
-                  >
-                    <div className="relative overflow-hidden rounded-sm mb-4 aspect-[4/3] border border-border bg-muted/20">
-                      <CmsImage src={getHomeAchievementImageUrl(item)} alt={item.title} fill className="object-cover" />
-                    </div>
-                    <div className="flex flex-col flex-1">
-                      <p className={`${META_CLASS} mb-1.5`}>{formatKind(item.authors ? 'publication' : 'project')} · {new Date(item.created_at).toLocaleDateString()}</p>
-                      <h3 className="text-base font-semibold leading-snug group-hover:underline underline-offset-4 line-clamp-2 mb-2 text-foreground">{item.title}</h3>
-                      <p className="text-sm text-muted-foreground line-clamp-3 leading-relaxed">
-                        {stripHtmlAndTruncate(item.abstract || item.description || '', 100)}
-                      </p>
-                    </div>
-                  </Link>
-                ))}
-              </div>
+              <HomePublicationRotation publications={HOME_PUBLICATIONS} />
             </section>
           </ScrollAnimation>
 
