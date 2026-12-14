@@ -132,6 +132,8 @@ Core Capabilities는 `lib/homeCapabilities.ts`에서 CMS JSON을 화면 모델�
 홈 hero는 제목이 화면 세로 중앙에 오도록 `1fr auto 1fr` grid를 사용하고 부제·버튼은 아래 칸 위쪽에 둔다.
 아래 내용이 남은 높이보다 크면(짧은 가로 화면) 아래 칸이 먼저 늘어난다. hero 배경 video는 디자인 요소로
 보고 OS의 동작 줄이기 설정과 관계없이 재생하며, hero 오른쪽 아래 버튼으로 멈추거나 다시 재생할 수 있다.
+CMS 내용을 불러오는 동안에도 같은 어두운 video hero와 투명 Header를 먼저 표시하고 가운데에 작은 로딩 문구만 둔다.
+불러오기가 끝나면 같은 video element를 유지한 채 제목·부제·버튼과 아래 섹션을 표시한다. 오류 시에는 기존 다시 시도 화면을 사용한다.
 
 홈 Recent Achievements는 API를 호출하지 않고 `lib/homePublications.ts`에 저장한 운영 CMS 최신 논문 10편
 (2026-12-15 기준)과 `public/images/home-publications/`의 이미지 사본을 사용한다. 이미지가 없는 논문은
