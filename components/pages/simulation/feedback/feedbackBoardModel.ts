@@ -2,6 +2,10 @@ import type { FeedbackForm, FeedbackFormRow, FeedbackFormColumn } from '@/lib/ap
 
 export interface FeedbackBoardUser { userId: string; role: string }
 
+export function newPostLabel(boardKind: FeedbackForm['boardKind']): string {
+  return boardKind === 'experiment' ? '새 실험' : '새 이슈';
+}
+
 /** Older cached responses may lack a name; never expose an ID as a display name. */
 export function feedbackAuthorName(author: { authorUserName?: string | null }): string {
   return typeof author.authorUserName === 'string' && author.authorUserName.trim()
