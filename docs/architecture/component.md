@@ -119,7 +119,10 @@ Header 배경·하단선을 투명하게, 메뉴·언어 전환·모바일 메�
 홈 본문은 정보가 효과보다 앞서도록 단순한 표현을 사용한다. 섹션 제목은 왼쪽 정렬과 하단 구분선으로 통일하고,
 근거 없는 영어 홍보 부제·대문자 장식 라벨·그림자·hover 확대·떠오름 효과를 두지 않는다. 카드 모서리는 작게
 유지하고 hover는 제목 밑줄로 알린다. 요약 문구는 실제로 잘렸을 때만 말줄임표를 붙인다.
-Research Highlights 슬라이더는 흐린 이미지 배경 대신 단색 어두운 면을 사용한다.
+Research Highlights는 `ResearchHighlightsStack`이 논문마다 큰 카드(최대 80vh·680px, 왼쪽 이미지·오른쪽 어두운 글 영역,
+모바일은 위아래)를 만들고, 스크롤하면 각 카드가 Header 아래(96px, 카드마다 14px씩 아래)에 붙은 채 다음 카드가 위로 올라와
+덮는다. 덮인 카드는 위에 쌓인 카드 수만큼 4%씩 작아진다. 카드를 누르면 DOI를 새 탭으로 연다. sticky가 동작하도록
+`html, body`의 가로 넘침은 `overflow-x: clip`으로 자른다(`hidden`은 body를 scroll container로 만들어 sticky를 막는다).
 
 Core Capabilities는 `lib/homeCapabilities.ts`에서 CMS JSON을 화면 모델로 변환한다.
 객체·누락·중복 `id`를 React key나 Framer Motion `layoutId`로 직접 사용하지 않는다.

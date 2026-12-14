@@ -52,6 +52,8 @@
 
 html, body {
   overflow-x: hidden;
+  /* clip (unlike hidden) does not turn body into a scroll container, so position: sticky keeps working. */
+  overflow-x: clip;
 }
 
 /* Definition of the design system. All colors, gradients, fonts, etc should be defined here.

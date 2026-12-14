@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { ScrollAnimation } from '@/components/public-site/ScrollAnimation';
-import { ResearchHighlightsSlider } from '@/components/public-site/ResearchHighlightsSlider';
+import { ResearchHighlightsStack, type ResearchHighlight } from '@/components/public-site/ResearchHighlightsStack';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Pause, Play, X } from 'lucide-react';
 import { CmsImage } from '@/components/cms/CmsImage';
@@ -28,7 +28,6 @@ import {
 const HOME_HERO_VIDEO_SRC = '/videos/bg1-optimized.mp4';
 const HOME_HERO_POSTER_SRC = '/images/bg1-poster.webp';
 
-type ResearchHighlight = React.ComponentProps<typeof ResearchHighlightsSlider>['highlights'][number];
 
 type HomeHero = LocalizedCmsRecord;
 
@@ -433,16 +432,15 @@ export function HomePage() {
       </div>
 
       {/* Section 3: Research Highlights */}
-      <ScrollAnimation>
-        <section className="w-full py-24 bg-muted/40 text-foreground">
-          <div className="container">
-            <div className={SECTION_HEADER_CLASS}>
-              <h2 className={SECTION_HEADING_CLASS}>Research Highlights</h2>
-            </div>
-            <ResearchHighlightsSlider highlights={pageContent.research_highlights || []} />
+      {/* No ScrollAnimation wrapper here: the cards use position: sticky while the page scrolls. */}
+      <section className="w-full py-24 bg-muted/40 text-foreground">
+        <div className="container">
+          <div className={SECTION_HEADER_CLASS}>
+            <h2 className={SECTION_HEADING_CLASS}>Research Highlights</h2>
           </div>
-        </section>
-      </ScrollAnimation>
+          <ResearchHighlightsStack highlights={pageContent.research_highlights || []} />
+        </div>
+      </section>
 
       {/* Achievements & News Section */}
       <div className="w-full py-24 md:py-32 bg-background">

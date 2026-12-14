@@ -14,7 +14,7 @@ Supabase Storage URL, after an editor saves the document.
 | Page content | CMS field | Public reader |
 | --- | --- | --- |
 | Home capability and research-topic backgrounds | `bgImage_asset_id` | `HomePage` via `getCmsMediaUrl` |
-| Home research-highlight image | `image_asset_id` | `ResearchHighlightsSlider` via `getCmsMediaUrl` |
+| Home research-highlight image | `image_asset_id` | `ResearchHighlightsStack` via `getCmsMediaUrl` |
 | Introduction research-area image | `image_asset_id` | `Section3_ResearchAreas` via `getCmsMediaUrl` |
 | Introduction demo video | `video_asset_id` | `IntroductionPage` via `getCmsMediaUrl` |
 | Research representative and carousel media | `asset_id` | `ResearchPageTemplate` via `getCmsMediaUrl` |
