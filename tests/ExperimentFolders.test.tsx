@@ -94,9 +94,10 @@ it('creates shared nested folders, scopes files and the standard editable post t
   await waitFor(() => expect(editor.getByLabelText(/제목/)).toHaveProperty('value', '결과.csv'));
   fireEvent.change(editor.getByLabelText(/제목/), { target: { value: '냉각 결과' } });
   fireEvent.change(editor.getByLabelText(/내용/), { target: { value: '냉각 실험' } });
+  fireEvent.change(editor.getByLabelText('코드 버전', { exact: false, selector: 'textarea' }), { target: { value: 'Solver commit: ' + 'c'.repeat(40) } });
   fireEvent.click(editor.getByRole('button', { name: '등록' }));
   await screen.findByText('냉각 결과');
-  expect(rows.at(-1)).toMatchObject({ formId: 'new-47', values: { 0: '냉각 결과', 1: '냉각 실험', 4: '["attachment"]' } });
+  expect(rows.at(-1)).toMatchObject({ formId: 'new-47', values: { 0: '냉각 결과', 1: '냉각 실험', 4: '["attachment"]', 9: 'Solver commit: ' + 'c'.repeat(40) } });
   expect(vi.mocked(apiRequest).mock.calls.some(([path]) => path.endsWith('/new-47/files'))).toBe(true);
   view.unmount();
   renderBoard();

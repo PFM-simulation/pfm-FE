@@ -103,6 +103,7 @@ const PARAMETER_FORM_SECTION_DICTIONARY: Readonly<Record<
     { id: 'molar-volumes', label: { en: 'Molar volumes', ko: '몰 부피' }, inputNamePattern: /^VM_/ },
   ],
   'output-configuration': [
+    { id: 'randomness', label: { en: 'Randomness', ko: '난수 제어' }, inputNamePattern: /^RNG_/ },
     { id: 'output-intervals', label: { en: 'Output intervals', ko: '출력 주기' }, inputNamePattern: /^M_(?:BASIC|GRAPHIC|MEMORY|PERF)$/ },
     { id: 'snapshot-restart', label: { en: 'Snapshots and restart', ko: '스냅샷 및 재시작' }, inputNamePattern: /^(?:M_SNAPSHOT|RESTART_)/ },
     { id: 'output-formats', label: { en: 'Output formats', ko: '출력 형식' }, inputNamePattern: /^(?:OUTPUT_VTK|OUTPUT_RAW|OUTPUT_PPM_IMAGE|OUTPUT_GA)$/ },
@@ -113,6 +114,12 @@ const PARAMETER_FORM_SECTION_DICTIONARY: Readonly<Record<
 };
 
 const PARAMETER_SELECT_DICTIONARY: Readonly<Record<string, ParameterSelectDefinition>> = {
+  RNG_RESEED: {
+    options: [
+      { value: '0', label: { en: '0 — keep snapshot random state', ko: '0 — 스냅샷 난수 상태 유지' } },
+      { value: '1', label: { en: '1 — use this run’s seed on import', ko: '1 — 스냅샷 가져오기 시 이번 실행의 시드 사용' } },
+    ],
+  },
   NUCL_MODEL: { options: ['LEGACY', 'SITE_LIST'].map(value => ({ value })) },
   NUCL_UNDERCOOLING: { options: ['NOMINAL', 'LOCAL'].map(value => ({ value })) },
   TEMP_PROFILE_FORMAT: {

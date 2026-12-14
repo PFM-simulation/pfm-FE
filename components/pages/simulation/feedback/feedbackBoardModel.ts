@@ -41,11 +41,16 @@ export function boardPostTitle(form: FeedbackForm, row: FeedbackFormRow): string
 }
 
 /** Non-file types are display metadata; keep free-form string values exactly as entered. */
-export function validateBoardValues(form: FeedbackForm, values: Record<string, string>): Record<string, string> {
+export function validateBoardValues(form: FeedbackForm, values: Record<string, string>, requireCodeVersion = false): Record<string, string> {
   const { title, content } = boardPostFields(form);
   if (!title || !content) throw new Error('게시글의 제목과 내용 항목을 준비해 주세요.');
   if (!values[title.columnId]?.trim()) throw new Error('제목을 입력해 주세요.');
   if (!values[content.columnId]?.trim()) throw new Error('내용을 입력해 주세요.');
+  if (form.boardKind === 'experiment' && requireCodeVersion) {
+    const version = form.columns.find(column => column.name.trim() === '코드 버전' && column.dataType === 'text');
+    if (!version) throw new Error('게시판의 코드 버전 항목을 준비하지 못했습니다. 게시판을 새로고침해 주세요.');
+    if (!values[version.columnId]?.trim()) throw new Error('해당 실행의 코드 버전을 입력하거나 버전 파일에서 가져와 주세요. 확인할 수 없다면 그 사유를 기록해 주세요.');
+  }
   const result: Record<string, string> = {};
   for (const column of form.columns) {
     const value = values[column.columnId] ?? '';

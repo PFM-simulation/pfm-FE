@@ -22,6 +22,8 @@ export function useFeedbackEditor(form: FeedbackForm, target: FeedbackEditorTarg
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const busy = useRef(false);
+  const draftImportBusy = useRef(false);
+  const [draftImportPending, setDraftImportPending] = useState(false);
   const createdRowId = useRef<string | null>(null);
   const savedTarget = useRef<FeedbackMentionTarget | null>(null);
   const attachments = useFeedbackAttachmentDraft(form.formId);
@@ -30,8 +32,13 @@ export function useFeedbackEditor(form: FeedbackForm, target: FeedbackEditorTarg
     : target.comment && target.rowId && target.comment.rowId === target.rowId && target.comment.formId === form.formId
       ? { rowId: target.rowId, commentId: target.comment.commentId } : undefined;
   const mentions = useFeedbackMentionDraft(form.formId, initialMentionTarget);
+  const beginDraftImport = () => {
+    if (busy.current || draftImportBusy.current || attachments.pending) return false;
+    draftImportBusy.current = true; setDraftImportPending(true); return true;
+  };
+  const endDraftImport = () => { draftImportBusy.current = false; setDraftImportPending(false); };
   const save = async () => {
-    if (busy.current || attachments.pending) return;
+    if (busy.current || draftImportBusy.current || attachments.pending) return;
     busy.current = true; setPending(true); setError(null);
     try {
       if (mentions.loading || mentions.loadError) throw new Error('태그 목록을 확인한 뒤 다시 저장해 주세요.');
@@ -47,7 +54,7 @@ export function useFeedbackEditor(form: FeedbackForm, target: FeedbackEditorTarg
                 throw new Error('이 게시글이 다른 화면에서 변경되거나 삭제되었습니다. 작성 내용을 복사한 뒤 다시 열어 주세요.');
               }
             }
-            const body = { values: validateBoardValues(currentForm, values) };
+            const body = { values: validateBoardValues(currentForm, values, !target.row) };
             if (target.row) {
               await updateFeedbackFormRow(form.formId, target.row.rowId, body);
               savedTarget.current = { rowId: target.row.rowId };
@@ -90,10 +97,11 @@ export function useFeedbackEditor(form: FeedbackForm, target: FeedbackEditorTarg
     finally { busy.current = false; setPending(false); }
   };
   const close = async () => {
-    if (busy.current || attachments.pending || !await attachments.cancel()) return;
+    if (busy.current || draftImportBusy.current || attachments.pending || !await attachments.cancel()) return;
     if (savedTarget.current) onSaved();
     else onClose();
   };
   return { values, setValues, isUrgent, setIsUrgent, isPostCreated, isContentSaved, isNotificationPending, mentions, content, setContent, attachmentIds, setAttachmentIds, attachments,
-    pending: pending || attachments.pending, error: error ?? attachments.error, save, close };
+    pending: pending || attachments.pending || draftImportPending, beginDraftImport, endDraftImport,
+    error: error ?? attachments.error, save, close };
 }

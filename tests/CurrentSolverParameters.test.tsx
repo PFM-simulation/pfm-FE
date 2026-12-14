@@ -30,6 +30,19 @@ const template: SimulationInputTemplateDetail = {
 };
 
 describe('installed solver input editor', () => {
+  it('keeps randomness literals and null defaults exact in both save and preview payloads', () => {
+    const source = structuredClone(template);
+    source.requestPayload.parameters.push(
+      { inputName: 'RNG_SEED', actualInputName: 'RNG_SEED', parameterLabel: null, value: '+00042' },
+      { inputName: 'RNG_RESEED', actualInputName: 'RNG_RESEED', parameterLabel: null, value: null },
+    );
+    source.parameterCount = source.requestPayload.parameters.length;
+    const draft = createManualSimulationParameterDraftFromTemplate(source);
+    expect(buildSimulationInputPreviewBody(draft, { simulationTitle: 'Seed' }).parameters).toEqual(source.requestPayload.parameters);
+    expect(buildReplaceManualSimulationParametersBody(draft).parameters).toEqual(source.requestPayload.parameters);
+    expect(resolveParameterCategoryId({ inputName: 'RNG_SEED' })).toBe('output-configuration');
+    expect(getParameterSelectOptions('RNG_RESEED', null, null, 'en')?.map(option => option.value)).toEqual(['0', '1']);
+  });
   it.each(['desktop', 'mobile'])('edits the new spacing axis and preserves wall literals in the shared %s panel', async viewport => {
     const source = structuredClone(template);
     source.requestPayload.parameters = [

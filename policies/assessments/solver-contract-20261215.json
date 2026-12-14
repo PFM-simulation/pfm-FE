@@ -1,0 +1,140 @@
+{
+  "schema_version": 1,
+  "task_id": "solver-contract-20261215",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "39c6faed95b1810e33e1266a201b04275b9b8454",
+  "allowed_paths": [
+    "components/pages/simulation/*",
+    "lib/*",
+    "tests/*",
+    "docs/*",
+    "ver.txt",
+    "components/pages/simulation/feedback/*"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "실제 Solver Git diff와 reader 해시를 기준으로 계약을 갱신하며 소스 적용, 입력 검증, 계산 실행과 운영 배포 상태를 구분한다. 결과게시판 코드 버전은 실행 폴더에서 제공된 기록으로만 채우고 현재 최신 커밋으로 대체하지 않는다.",
+      "evidence": [
+        "docs/operations/solver-contract-20261215.md",
+        "docs/api/specification.md",
+        "docs/operations/artifacts/solver-contract-20261215/contract-verification.json",
+        "tests/ExperimentCodeVersion.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자가 승인한 Solver pull 및 최신 main 기준 FE/API/Lab 계약 갱신에 한정한다. 기존 작업과 실행 중인 계산을 보존한다.",
+      "evidence": [
+        "docs/operations/solver-contract-20261215.md",
+        "docs/api/specification.md",
+        "docs/operations/artifacts/solver-contract-20261215/contract-verification.json",
+        "tests/ExperimentCodeVersion.test.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "최신 main 기준 변경과 검증 결과 및 남은 제한을 운영 문서와 최종 응답에 기록한다.",
+      "evidence": [
+        "docs/operations/solver-contract-20261215.md",
+        "docs/api/specification.md",
+        "docs/operations/artifacts/solver-contract-20261215/contract-verification.json",
+        "tests/ExperimentCodeVersion.test.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "기존 사전 생성기, 공용 입력 편집기, immutable release 경로와 기존 검증을 재사용한다.",
+      "evidence": [
+        "docs/operations/solver-contract-20261215.md",
+        "docs/api/specification.md",
+        "docs/operations/artifacts/solver-contract-20261215/contract-verification.json",
+        "tests/ExperimentCodeVersion.test.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "사용자의 VS Code 내부 인증 방식과 최신 main pull 지시를 이어받고 원래 checkout의 변경을 보존한다.",
+      "evidence": [
+        "docs/operations/solver-contract-20261215.md",
+        "docs/api/specification.md",
+        "docs/operations/artifacts/solver-contract-20261215/contract-verification.json",
+        "tests/ExperimentCodeVersion.test.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "실제 변경된 입력과 버전 선택 규칙을 문서에 간결하게 기록한다.",
+      "evidence": [
+        "docs/operations/solver-contract-20261215.md",
+        "docs/api/specification.md",
+        "docs/operations/artifacts/solver-contract-20261215/contract-verification.json",
+        "tests/ExperimentCodeVersion.test.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "입력 계약 호환 검증과 과학적 정확성 검증을 구분한다.",
+      "evidence": [
+        "docs/operations/solver-contract-20261215.md",
+        "docs/api/specification.md",
+        "docs/operations/artifacts/solver-contract-20261215/contract-verification.json",
+        "tests/ExperimentCodeVersion.test.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "Lab이 Solver 계약을 소유하고 API가 검증 및 권한을, FE가 PC/모바일 공용 표현과 값 전달을 담당한다.",
+      "evidence": [
+        "docs/operations/solver-contract-20261215.md",
+        "docs/api/specification.md",
+        "docs/operations/artifacts/solver-contract-20261215/contract-verification.json",
+        "tests/ExperimentCodeVersion.test.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/feedback/ExperimentCodeVersionImport.tsx": "8cb089fb6fa42b3b92b9121f6f48c3a2431824f293204a7090477232677a17b7",
+    "components/pages/simulation/feedback/FeedbackEditor.tsx": "b130306b0e946b22bc807959a40402c411773179fe469b505f5cd6d73e30cf11",
+    "components/pages/simulation/feedback/experimentCodeVersion.ts": "969aaa8b64bb9c7ba71e9c9e83a3f6b46ca21935ad39b36518544ce5b76b191f",
+    "components/pages/simulation/feedback/feedbackBoardModel.ts": "a8614fb6ff243a2c9b09e60bd67dea92cf01d1006be83e97d36d8fb9821f33f1",
+    "components/pages/simulation/feedback/useExperimentFilePicker.ts": "00f030e58a6fb56b0e28665ba3367c17156daeab1be005f783d6db0059289f77",
+    "components/pages/simulation/feedback/useFeedbackEditor.ts": "6ac9f3ba79d20c5334acf7bedb12ebee34f1919d2cc78216970a0300ea60846f",
+    "components/pages/simulation/simulation2/parameterCategories.ts": "49c5a2e8dd3a38ea3b547786e730f8d8a95b3158b986bedf1cf28770caec41e2",
+    "components/pages/simulation/simulation2/parameterFormLayout.ts": "380be8a81494f68bcc6d932998854d547e7297b73cd684bf0e80a3d41191e0be",
+    "docs/api/endpoints.md": "a1bb87420b4a42c1f0a0198610a1c2a84801c932c612b574463149c893556290",
+    "docs/api/specification.md": "a2006be43463cf856e6a4d047a1c24b8dcfc7c6eb5c51f1e1058a2632cff19c9",
+    "docs/architecture/directory.md": "b87231e9fe6bd71dfe1b99526ed2b98b6bc6b1cbb7c0d6a3a369f5033efe9b49",
+    "docs/architecture/flow.md": "d87f53c39e1ad3c6222a6782e0f57cccb1efbe892a391992b5140585f6d41b6b",
+    "docs/operations/artifacts/solver-contract-20261215/1440-randomness.png": "1d4d3f4494df71d747f43eb0c5013d8d494dc66f79d4348eb2f891a041d081de",
+    "docs/operations/artifacts/solver-contract-20261215/1440-saved-version.png": "09b2ece33db40adf28b08670bcc99fe51c34eeee308cac20c5b4823264b25d32",
+    "docs/operations/artifacts/solver-contract-20261215/375-randomness.png": "7d4c883f20263749d8de2add66f710f4014ba9528e8088c5e82d9026ab99bc01",
+    "docs/operations/artifacts/solver-contract-20261215/375-saved-version.png": "253f265c562ca53a07b0ec0bea4b4698d96964fa85e66af2315bb3998158d341",
+    "docs/operations/artifacts/solver-contract-20261215/code-version-browser-results.json": "45ca39b2434d9842428e4636b9b94d73f991c3112402cf105ea5d134176fe800",
+    "docs/operations/artifacts/solver-contract-20261215/contract-verification.json": "f2d5832bec1b591f30f2b74c904f0e4e6ab11820671dd1f8676bc0b2e0b32000",
+    "docs/operations/artifacts/solver-contract-20261215/preservation-verification.json": "a5f8692b7dd729c605b6b521b4e622b57a4c3e41ae2017fb3550dde3b79eed95",
+    "docs/operations/artifacts/solver-contract-20261215/solver-browser-results.json": "cad0174070e7ef2ee33abc6752c77d55af9e6a5d56180562a037713cac894e97",
+    "docs/operations/solver-contract-20261215.md": "731376979aca577f02f0e4a58268e6d9eeb8be250b67bfb291798d54f677a19d",
+    "tests/CurrentSolverParameters.test.tsx": "8c33ed571dcb1c84a31a2e62754473f70955e1d9c1c0b16e2aa35193c53af740",
+    "tests/ExperimentCodeVersion.test.tsx": "027c82ea23bef864eec6d6d2cbab6aeb1f52787d8caa64b422ecdef5d08ce017",
+    "tests/ExperimentFolders.test.tsx": "dfa3ed7082bbce890f4f86df226b4a020774bdac6c2fbe6c692a90b6a09376c6",
+    "tests/browser/current-solver-parameters.cjs": "44d9ada6294b8b90ad88c4dfcbd23e7abe6c995df93efc5ba38faa57debae00c",
+    "tests/browser/experiment-code-version.cjs": "62d4c8427bca5a2a54ba63378b751dc4bf98e5e23f33145cea700f459e801682",
+    "tests/fixtures/CurrentSolverParameterSurface.tsx": "43a55ec8f9276872a66c8cb0788817b6501df5f83c33c500e02daa9ba226c8c0",
+    "tests/fixtures/ExperimentCodeVersionSurface.tsx": "f4727222d336d511221f7c0840a90e98524842c713c66c6e77fcfd0c801aac62",
+    "ver.txt": "bb0df1bd902faba507c15975eb9973e695f2732f760d851b4f9c7ba17068f5ff"
+  },
+  "reviewed_at": "2026-12-14T19:04:38+00:00"
+}

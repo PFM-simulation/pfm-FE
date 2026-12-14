@@ -1,5 +1,9 @@
 # pfm-FE 주요 기능 흐름
 
+## Solver 입력과 결과 코드 버전 흐름 — 2026-12-15
+
+PC·모바일은 동일한 dictionary/template DTO로 RNG 필드를 표시하고 null·literal을 저장/preview에 그대로 전달한다. 새 실험 게시글은 기존 코드 버전 칸을 필수로 확인한다. 버전 파일 선택 → 로컬 파싱 → 내용 확인 → 적용 → 기존 values API 저장 → 상세 코드 버전 탭 표시 순서다. 폴더 선택은 버전 기록을 첨부에서 제외하고 빈 칸에만 반영한다. 읽기 중 저장·닫기를 막고 오류·기존 값 충돌 시 초안을 보존한다. 일반 피드백·기존 글 수정의 필수 조건은 유지한다. [상세](../operations/solver-contract-20261215.md).
+
 ## 자동 입력 미리보기의 결정적 실패
 
 PC·모바일 공용 `Simulation2Page`의 자동 미리보기 → `lib/api/simulations.ts` → `requestAutomaticInputPreview` → 기존 인증 API client 순서다. 같은 요청이 진행 중이면 공유하고 422는 입력 수정 또는 명시적 refresh revision 변경 전까지 재전송하지 않는다. 원래 ApiError의 필드별 안내는 유지한다. 인증 session 변경 시 보관 요청을 제거하고 SSR·일시 장애·정상 응답은 cache하지 않는다. 명시적인 저장/실행 준비 경로의 preview는 options 없이 호출해 기존 검증을 유지한다.

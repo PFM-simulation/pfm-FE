@@ -115,6 +115,8 @@ export const PARAMETER_CATEGORY_DICTIONARY: ReadonlyMap<
 );
 
 const parameterFriendlyNameEntries = [
+  ['RNG_SEED', 'Random seed (negative: clock seed)'],
+  ['RNG_RESEED', 'Random state for an imported restart'],
   ['NUCL_MODEL', 'Nucleation model'],
   ['NUCL_SEED', 'Nucleation site random seed'],
   ['NUCL_SEED_RADIUS', 'Nucleation core radius'],
@@ -340,7 +342,7 @@ const inputNameCategoryMatchers = [
   ['molar-volumes', /^VM_/],
   [
     'output-configuration',
-    /^(?:M_(?:BASIC|GRAPHIC|MEMORY|PERF|SNAPSHOT)|OUTPUT_|VTK_|PERF_|FCT_DIAG|RESTART_|EBSD_VIEW_DIRECTION|GB_MISORI_THRESHOLD|(?:PPM_IMAGE|RAW)_DATA_LIST)/,
+    /^(?:M_(?:BASIC|GRAPHIC|MEMORY|PERF|SNAPSHOT)|OUTPUT_|VTK_|PERF_|FCT_DIAG|RESTART_|RNG_|EBSD_VIEW_DIRECTION|GB_MISORI_THRESHOLD|(?:PPM_IMAGE|RAW)_DATA_LIST)/,
   ],
 ] as const satisfies readonly (readonly [ParameterCategoryId, RegExp])[];
 
