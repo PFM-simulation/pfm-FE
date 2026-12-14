@@ -4,16 +4,6 @@ import { useEffect, useState } from 'react';
 import { BookOpen, CircleHelp, GraduationCap } from 'lucide-react';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -23,10 +13,6 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { WorkbenchHelpDescriptionDialog } from './WorkbenchHelpDescriptionDialog';
 import { WorkbenchTutorialDialog } from './WorkbenchTutorialDialog';
-import {
-  markWorkbenchTutorialPromptHandled,
-  shouldShowWorkbenchTutorialPrompt,
-} from './workbenchTutorialPromptStorage';
 import { useMobileWorkbenchPresentation } from './useMobileWorkbenchPresentation';
 
 const HELP_BUTTON_CLASS_NAME = 'h-9 w-9 shrink-0 rounded-[var(--pfm-radius-control,8px)] text-[var(--pfm-text-muted,#5d6b7c)] hover:bg-[var(--pfm-primary-soft,#e7f1fb)] hover:text-primary [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11';
@@ -75,41 +61,10 @@ function DesktopWorkbenchHelpMenu({
   const { t } = useOptionalLanguage();
   const [descriptionOpen, setDescriptionOpen] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(false);
-  const [tutorialPromptOpen, setTutorialPromptOpen] = useState(false);
-  const [tutorialPromptInitialized, setTutorialPromptInitialized] = useState(false);
 
   useEffect(() => {
-    setTutorialPromptOpen(shouldShowWorkbenchTutorialPrompt());
-    setTutorialPromptInitialized(true);
-  }, []);
-
-  useEffect(() => {
-    onTutorialDisplayStateChange?.({
-      ready: tutorialPromptInitialized,
-      blocking: tutorialPromptOpen || tutorialOpen,
-    });
-  }, [
-    onTutorialDisplayStateChange,
-    tutorialOpen,
-    tutorialPromptInitialized,
-    tutorialPromptOpen,
-  ]);
-
-  const handleTutorialPromptOpenChange = (open: boolean) => {
-    if (!open) markWorkbenchTutorialPromptHandled();
-    setTutorialPromptOpen(open);
-  };
-
-  const startTutorialFromPrompt = () => {
-    markWorkbenchTutorialPromptHandled();
-    setTutorialPromptOpen(false);
-    setTutorialOpen(true);
-  };
-
-  const dismissTutorialPrompt = () => {
-    markWorkbenchTutorialPromptHandled();
-    setTutorialPromptOpen(false);
-  };
+    onTutorialDisplayStateChange?.({ ready: true, blocking: tutorialOpen });
+  }, [onTutorialDisplayStateChange, tutorialOpen]);
 
   return (
     <>
@@ -147,25 +102,6 @@ function DesktopWorkbenchHelpMenu({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <AlertDialog open={tutorialPromptOpen} onOpenChange={handleTutorialPromptOpenChange}>
-        <AlertDialogContent className="w-[calc(100vw-24px)] max-w-md border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)]">
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('simulation2.help.tutorial.firstVisitTitle')}</AlertDialogTitle>
-            <AlertDialogDescription className="leading-6">
-              {t('simulation2.help.tutorial.firstVisitDescription')}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={dismissTutorialPrompt}>
-              {t('simulation2.help.tutorial.firstVisitSkip')}
-            </AlertDialogCancel>
-            <AlertDialogAction onClick={startTutorialFromPrompt}>
-              <GraduationCap className="mr-2 h-4 w-4" aria-hidden="true" />
-              {t('simulation2.help.tutorial.firstVisitStart')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
       <WorkbenchTutorialDialog open={tutorialOpen} onOpenChange={setTutorialOpen} />
       <WorkbenchHelpDescriptionDialog open={descriptionOpen} onOpenChange={setDescriptionOpen} />
     </>

@@ -137,7 +137,7 @@ export function EditAlumniPage({ alumniId, onBack }: EditAlumniPageProps) {
   };
 
   if (alumniId && (loading || alumniQuery.isLoading)) {
-    return <p className="p-8 text-center">{t('common.loading')}</p>;
+    return null;
   }
 
   if (alumniId && alumniQuery.isError) {

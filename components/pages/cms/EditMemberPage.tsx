@@ -140,7 +140,7 @@ export function EditMemberPage({ memberId, onBack }: EditMemberPageProps) {
   };
 
   if (loading || memberQuery.isLoading) {
-    return <p className="p-8 text-center">{t('common.loading')}</p>;
+    return null;
   }
 
   if (memberId && memberQuery.isError) {

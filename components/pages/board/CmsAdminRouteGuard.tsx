@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Loader2, LockKeyhole, ShieldX } from 'lucide-react';
+import { LockKeyhole, ShieldX } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -17,20 +17,7 @@ export function CmsAdminRouteGuard({ children, returnTo, safeHref }: CmsAdminRou
   const { adminUser, loading, accessState, retry } = useCmsAdminUser();
 
   if (loading || accessState === 'loading') {
-    return (
-      <section
-        aria-busy="true"
-        aria-labelledby="cms-admin-auth-check-title"
-        className="container flex min-h-[50vh] items-center justify-center px-4 py-16"
-      >
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-5 py-4 text-sm text-muted-foreground shadow-sm" role="status">
-          <Loader2 className="h-5 w-5 animate-spin text-primary motion-reduce:animate-none" />
-          <h1 id="cms-admin-auth-check-title" className="font-medium text-foreground">
-            편집 권한을 확인하는 중입니다.
-          </h1>
-        </div>
-      </section>
-    );
+    return null;
   }
 
   if (accessState === 'forbidden') {

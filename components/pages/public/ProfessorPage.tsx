@@ -13,7 +13,7 @@ export function ProfessorPage() {
   const profile = profileQuery.data ?? null;
 
   if (profileQuery.isLoading) {
-    return <p className="p-20 text-center text-muted-foreground">{t('people.profile.loading')}</p>;
+    return null;
   }
 
   if (profileQuery.isError || !profile) {

@@ -3,7 +3,7 @@
 import { Suspense } from 'react';
 
 import { FeedbackBoardPage } from '@/components/pages/simulation/feedback/FeedbackBoardPage';
-import { PfmAuthFallback, ProtectedPfmRoute } from '@/components/pages/simulation/simulation2/pfmAuthGate';
+import { ProtectedPfmRoute } from '@/components/pages/simulation/simulation2/pfmAuthGate';
 
 function FeedbackSheetInner() {
 
@@ -20,7 +20,7 @@ function FeedbackSheetInner() {
 
 export default function FeedbackSheetRoute() {
   return (
-    <Suspense fallback={<PfmAuthFallback />}>
+    <Suspense fallback={null}>
       <FeedbackSheetInner />
     </Suspense>
   );

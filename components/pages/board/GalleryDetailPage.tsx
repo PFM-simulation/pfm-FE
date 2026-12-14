@@ -61,7 +61,7 @@ export function GalleryDetailPage({ id }: GalleryDetailPageProps) {
     }
   };
 
-  if (postQuery.isLoading) return <p className="text-center p-8">Loading post...</p>;
+  if (postQuery.isLoading) return null;
   if (postQuery.isError) {
     return (
       <div className="space-y-4 p-8 text-center">

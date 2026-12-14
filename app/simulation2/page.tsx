@@ -3,7 +3,7 @@
 import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Simulation2Page } from '@/components/pages/simulation/Simulation2Page';
-import { PfmAuthFallback, ProtectedPfmRoute } from '@/components/pages/simulation/simulation2/pfmAuthGate';
+import { ProtectedPfmRoute } from '@/components/pages/simulation/simulation2/pfmAuthGate';
 import { ChatSessionEntryGate } from '@/components/simulation/sessions/ChatSessionEntryGate';
 
 function Simulation2Inner() {
@@ -30,11 +30,7 @@ function Simulation2Inner() {
 
 export default function Simulation2() {
   return (
-    <Suspense
-      fallback={
-        <PfmAuthFallback />
-      }
-    >
+    <Suspense fallback={null}>
       <Simulation2Inner />
     </Suspense>
   );

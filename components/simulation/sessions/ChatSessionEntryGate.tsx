@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Loader2, LogOut, Plus } from 'lucide-react';
+import { LogOut, Plus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
@@ -103,6 +103,8 @@ export function ChatSessionEntryGate() {
     }
   }, [replace]);
 
+  if (entryState === 'loading' || entryState === 'redirecting') return null;
+
   return (
     <main className="pfm-app relative flex min-h-dvh items-center justify-center bg-[var(--pfm-canvas,#edf2f7)] p-4 text-[var(--pfm-text,#132238)]">
       <Button
@@ -133,13 +135,6 @@ export function ChatSessionEntryGate() {
             <Plus className="h-4 w-4" aria-hidden="true" />
             {t('simulation2.sessionEntry.create')}
           </Button>
-        </div>
-      )}
-
-      {(entryState === 'loading' || entryState === 'redirecting') && (
-        <div role="status" className="flex items-center gap-2 text-sm text-[var(--pfm-text-muted,#5d6b7c)]">
-          <Loader2 className="h-5 w-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-          {t('simulation2.sessionEntry.loading')}
         </div>
       )}
 

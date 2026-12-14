@@ -182,7 +182,7 @@ export function EditNoticePage({ id, onBack }: EditNoticePageProps) {
     }
   };
 
-  if (noticeQuery.isLoading) return <p className="text-center p-8">Loading editor...</p>;
+  if (noticeQuery.isLoading) return null;
   if (noticeQuery.error) return <p className="text-center p-8">{getErrorMessage(noticeQuery.error)}</p>;
 
   const attachmentAssetLinks = (parseCmsAssetIdList(attachmentAssetIds) ?? [])
