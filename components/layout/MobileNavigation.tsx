@@ -105,6 +105,7 @@ export function MobileNavigation() {
           size="icon"
           className="h-10 w-10 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
           aria-label={t('nav.mobile.navigation')}
+          data-site-header-item="true"
         >
           <Menu className="h-6 w-6" />
         </Button>

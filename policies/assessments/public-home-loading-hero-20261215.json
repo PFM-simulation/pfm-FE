@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "task_id": "public-home-loading-hero-20261215",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "dbed9c924a5e9b02188d13cc4d98bd9fd20f8589",
+  "allowed_paths": [
+    "components/pages/public/HomePage.tsx",
+    "docs/architecture/component.md",
+    "ver.txt",
+    "policies/assessments/public-home-loading-hero-20261215.json"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "CMS 내용과 오류 상태를 바꾸지 않는다. 로딩 중에는 실제 내용 대신 로딩 문구만 표시한다.",
+      "evidence": [
+        "components/pages/public/HomePage.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자의 '로딩 화면이 흰 배경이라 대조가 심하다' 지시 범위에서 홈 로딩 표시만 바꾼다. hero 제목 위치는 사용자가 철회한 대로 유지한다.",
+      "evidence": [
+        "components/pages/public/HomePage.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "로딩 중에는 role=status 문구로 상태를 알리고, 실패 시 기존 다시 시도 화면을 그대로 보여 준다.",
+      "evidence": [
+        "components/pages/public/HomePage.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "기존 정적 poster·video를 재사용하며 추가 설정이나 요청을 만들지 않는다.",
+      "evidence": [
+        "components/pages/public/HomePage.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "기존 번역 키 common.loading과 hero overlay 계약을 재사용한다.",
+      "evidence": [
+        "components/pages/public/HomePage.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "로딩 표시는 짧은 문구 하나로 유지한다.",
+      "evidence": [
+        "components/pages/public/HomePage.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "밝은 로딩 화면에서 어두운 hero로 바뀌는 대조를 없애고 video element를 유지해 깜빡임을 줄인다.",
+      "evidence": [
+        "components/pages/public/HomePage.tsx",
+        "docs/architecture/component.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "Home 표시 컴포넌트 안에서만 처리하고 Header 등 다른 컴포넌트 로직은 바꾸지 않는다.",
+      "evidence": [
+        "components/pages/public/HomePage.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/public/HomePage.tsx": "d41b56c2ec8ecbe2802948a0b759d96f9946eda4d3c0eabca19f15b4beed011c",
+    "docs/architecture/component.md": "33430a76d61fb8c538f5c07cc2b3273a84b0bd61d001e537f71d2ff2d448548f",
+    "ver.txt": "d723798f2436b46872ee9a012632d6f5602ab9297be05780a79ba29733f8a532"
+  },
+  "reviewed_at": "2026-12-14T17:52:35+00:00"
+}

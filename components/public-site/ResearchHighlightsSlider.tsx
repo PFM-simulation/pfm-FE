@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Card } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { ChevronLeft, ChevronRight, Pause, Play, ExternalLink } from 'lucide-react';
 import { useLanguage } from '@/components/providers/LanguageProvider';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
@@ -77,7 +76,8 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
   const [direction, setDirection] = useState(0); // -1 for left, 1 for right
   const hasHighlights = highlights.length > 0;
   const currentHighlightImageUrl = getCmsMediaUrl(highlights[currentIndex], 'image', 'image_asset_id');
-  const { backgroundSrc, ...highlightImage } = useHomePaperThumbnail(currentHighlightImageUrl);
+  const { src: highlightSrc, srcSet: highlightSrcSet, onError: handleHighlightImageError } = useHomePaperThumbnail(currentHighlightImageUrl);
+  const highlightImage = { src: highlightSrc, srcSet: highlightSrcSet, onError: handleHighlightImageError };
 
   const handleNext = useCallback(() => {
     if (!hasHighlights) return;
@@ -145,21 +145,7 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
       <p aria-atomic="true" aria-live="polite" className="sr-only">
         Slide {currentIndex + 1} of {highlights.length}: {currentHighlight.title}. Automatic rotation {isAutoPlaying ? 'playing' : 'paused'}.
       </p>
-      {/* Background Ambience */}
-      <div className="absolute inset-0 overflow-hidden rounded-3xl -z-10">
-        <AnimatePresence mode='wait'>
-          <motion.div
-            key={currentIndex}
-            initial={prefersReducedMotion ? false : { opacity: 0 }}
-            animate={{ opacity: 0.4 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: prefersReducedMotion ? 0 : 1 }}
-            className="absolute inset-0 bg-cover bg-center blur-3xl opacity-30 transform scale-125"
-            style={{ backgroundImage: backgroundSrc ? `url(${backgroundSrc})` : undefined }}
-          />
-        </AnimatePresence>
-        <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-black/40 to-black/80" />
-      </div>
+      <div aria-hidden="true" className="absolute inset-0 -z-10 rounded-md bg-zinc-950" />
 
       <div className="relative px-4 md:px-12">
         <div className="relative min-h-[500px] md:min-h-[450px] flex items-center">
@@ -167,7 +153,7 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
           {/* Navigation Buttons (Left) */}
           <button
             onClick={() => { handlePrev(); setIsAutoPlaying(false); }}
-            className="absolute left-0 z-20 p-2 rounded-full bg-black/40 hover:bg-black/60 text-white transition-colors hidden md:flex"
+            className="absolute left-0 z-20 p-2 rounded-md bg-black/40 hover:bg-black/60 text-white transition-colors hidden md:flex"
             aria-label="Previous slide"
           >
             <ChevronLeft size={32} />
@@ -176,7 +162,7 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
           {/* Navigation Buttons (Right) */}
           <button
             onClick={() => { handleNext(); setIsAutoPlaying(false); }}
-            className="absolute right-0 z-20 p-2 rounded-full bg-black/40 hover:bg-black/60 text-white transition-colors hidden md:flex"
+            className="absolute right-0 z-20 p-2 rounded-md bg-black/40 hover:bg-black/60 text-white transition-colors hidden md:flex"
             aria-label="Next slide"
           >
             <ChevronRight size={32} />
@@ -193,7 +179,7 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
                 exit="exit"
                 className="w-full"
               >
-                <Card className="bg-zinc-950/80 border border-white/15 overflow-hidden shadow-lg rounded-2xl mx-auto">
+                <Card className="bg-zinc-900 border border-white/10 overflow-hidden shadow-none rounded-md mx-auto">
                   <div className="flex flex-col md:flex-row h-full">
 
                     {/* Image Section */}
@@ -209,9 +195,9 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
                         animate={{ scale: 1 }}
                         transition={{ duration: prefersReducedMotion ? 0 : 5 }}
                       />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center">
-                        <span className="text-white flex items-center gap-2 font-medium px-4 py-2 rounded-full bg-black/50">
-                          Read Paper <ExternalLink size={16} />
+                      <div className="absolute inset-x-0 bottom-0 flex justify-end p-3 opacity-0 group-hover:opacity-100 transition-opacity motion-reduce:transition-none">
+                        <span className="flex items-center gap-1.5 rounded-sm bg-black/70 px-2.5 py-1 text-sm text-white">
+                          Read paper <ExternalLink size={14} aria-hidden="true" />
                         </span>
                       </div>
                     </div>
@@ -225,20 +211,18 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
                         className="space-y-6"
                       >
                         <div className="flex items-center justify-between">
-                          <Badge className="bg-primary/80 hover:bg-primary text-white border-none px-3 py-1 text-sm font-medium shadow-lg shadow-primary/20 backdrop-blur-sm">
-                            {currentHighlight.category}
-                          </Badge>
-                          <span className="text-white/40 text-sm font-mono">{currentHighlight.year}</span>
+                          <span className="text-sm text-white/70">{currentHighlight.category}</span>
+                          <span className="text-sm tabular-nums text-white/50">{currentHighlight.year}</span>
                         </div>
 
                         <h3
-                          className="text-2xl md:text-3xl lg:text-4xl font-bold leading-tight tracking-tight cursor-pointer hover:text-primary-foreground transition-colors"
+                          className="text-2xl md:text-3xl font-semibold leading-tight tracking-tight cursor-pointer hover:underline underline-offset-4"
                           onClick={handleCardClick}
                         >
                           {currentHighlight.title}
                         </h3>
 
-                        <p className="text-base md:text-lg text-white/80 leading-relaxed line-clamp-4 md:line-clamp-none font-light">
+                        <p className="text-base text-white/80 leading-relaxed line-clamp-4 md:line-clamp-none">
                           {getDescription()}
                         </p>
 
@@ -269,7 +253,7 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
             aria-label={isAutoPlaying ? 'Pause automatic slide rotation' : 'Start automatic slide rotation'}
             aria-pressed={isAutoPlaying}
             onClick={() => setIsAutoPlaying(previous => !previous)}
-            className="flex min-h-11 items-center gap-2 rounded-md px-2 text-xs font-medium uppercase tracking-wider text-white/60 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white motion-reduce:transition-none"
+            className="flex min-h-11 items-center gap-2 rounded-md px-2 text-xs font-medium text-white/60 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white motion-reduce:transition-none"
           >
             {isAutoPlaying ? <Pause size={14} /> : <Play size={14} />}
             {isAutoPlaying ? 'Pause' : 'Play'}
@@ -287,7 +271,7 @@ export function ResearchHighlightsSlider({ highlights }: SliderProps) {
               >
                 <span
                   aria-hidden="true"
-                  className={`h-1.5 rounded-full transition-[width,background-color] duration-300 motion-reduce:transition-none ${index === currentIndex ? 'w-8 bg-primary shadow-[0_0_10px_rgba(255,255,255,0.5)]' : 'w-2 bg-white/20 hover:bg-white/40'}`}
+                  className={`h-1.5 rounded-full transition-[width,background-color] duration-300 motion-reduce:transition-none ${index === currentIndex ? 'w-8 bg-white' : 'w-2 bg-white/20 hover:bg-white/40'}`}
                 />
               </button>
             ))}

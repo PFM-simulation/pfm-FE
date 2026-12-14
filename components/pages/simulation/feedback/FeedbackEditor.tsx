@@ -13,6 +13,7 @@ import { FeedbackMentionPicker } from './FeedbackMentionPicker';
 import { boardPostFields, orderedBoardColumns, parseFeedbackFileIds } from './feedbackBoardModel';
 import { useFeedbackEditor, type FeedbackEditorTarget } from './useFeedbackEditor';
 import { useFeedbackDialogPosition } from './useFeedbackDialogPosition';
+import { ExperimentFilePicker } from './ExperimentFilePicker';
 import { groupExperimentColumns, isExperimentBoard } from './experimentBoardTabs';
 
 const editorLayout = {
@@ -52,7 +53,7 @@ export function FeedbackEditor({ form, target, onSaved, onClose }: { form: Feedb
       ? <FileField formId={form.formId} label={column.name} value={editor.values[column.columnId] ?? ''} editor={editor} onChange={value => editor.setValues(current => ({ ...current, [column.columnId]: value }))} />
       : <Textarea id={`field-${column.columnId}`} required={column.isRequired} className={`${experimentGroups ? 'min-h-11' : 'min-h-20'} text-sm`} value={editor.values[column.columnId] ?? ''} onChange={event => editor.setValues(current => ({ ...current, [column.columnId]: event.target.value }))} />}
   </div>;
-  const windowLabel = isPost ? (target.row ? '이슈 수정' : '새 이슈') : (target.comment ? '댓글 수정' : commentTitle);
+  const windowLabel = isPost ? (target.row ? '이슈 수정' : target.upload ? '파일 올리기' : '새 이슈') : (target.comment ? '댓글 수정' : commentTitle);
   // Same move/resize behavior as the feedback board; no dimming overlay so the screen behind stays visible for capture.
   const drag = useFeedbackDialogPosition(true, editorLayout);
   return <Dialog open onOpenChange={open => { if (!open) void editor.close(); }}>
@@ -74,6 +75,7 @@ export function FeedbackEditor({ form, target, onSaved, onClose }: { form: Feedb
       <form className="min-w-0 space-y-5" onSubmit={event => { event.preventDefault(); void editor.save(); }}>
         <fieldset disabled={editor.pending || editor.isContentSaved} className="min-w-0 space-y-4">
           {isPost && title && content ? <>
+            {experimentGroups && target.upload && <ExperimentFilePicker form={form} editor={editor} />}
             <div className="min-w-0 space-y-2"><Label htmlFor="board-post-title">제목 <span className="text-red-600">*</span></Label><Input id="board-post-title" required value={editor.values[title.columnId] ?? ''} onChange={event => editor.setValues(current => ({ ...current, [title.columnId]: event.target.value }))} /></div>
             <div className="min-w-0 space-y-2"><Label htmlFor="board-post-content">내용 <span className="text-red-600">*</span></Label><Textarea id="board-post-content" required className="min-h-40 text-sm" value={editor.values[content.columnId] ?? ''} onChange={event => editor.setValues(current => ({ ...current, [content.columnId]: event.target.value }))} /></div>
             {!isEditing && <button type="button" aria-pressed={editor.isUrgent} onClick={() => editor.setIsUrgent(value => !value)} className={`inline-flex min-h-10 items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 ${editor.isUrgent ? 'border-red-600 bg-red-50 text-red-800' : 'border-slate-300 bg-white text-slate-700 hover:border-red-400 hover:text-red-700'}`}><AlertTriangle className="h-4 w-4" aria-hidden="true" />긴급</button>}

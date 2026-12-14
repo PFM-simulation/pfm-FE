@@ -124,9 +124,10 @@ export function Navigation({ currentPage, currentPath }: NavigationProps) {
                 }}
                 id={`navigation-${item.key}-trigger`}
                 type="button"
+                data-site-header-item="true"
                 className={`flex min-h-11 items-center gap-1 whitespace-nowrap px-2 py-4 text-base font-medium transition-all duration-200 motion-reduce:transition-none min-[1440px]:px-4 min-[1440px]:text-lg ${
                   currentPage === item.key || (item.key === 'simulation' && (activePath === '/simulation2' || activePath.startsWith('/simulation2/') || activePath === '/lab-meeting' || activePath === '/experiment-board'))
-                    ? 'text-primary border-b-2 border-primary'
+                    ? 'text-primary'
                     : 'text-foreground hover:text-primary'
                 }`}
                 aria-expanded={openDropdown === item.key}
@@ -181,9 +182,10 @@ export function Navigation({ currentPage, currentPath }: NavigationProps) {
           ) : (
             <Link
               href={item.path}
+              data-site-header-item="true"
               className={`block min-h-11 whitespace-nowrap px-2 py-4 text-base font-medium transition-all duration-200 motion-reduce:transition-none min-[1440px]:px-4 min-[1440px]:text-lg ${
                 (currentPage === item.key || (item.key === 'home' && currentPage === ''))
-                  ? 'text-primary border-b-2 border-primary'
+                  ? 'text-primary'
                   : 'text-foreground hover:text-primary'
               }`}
             >

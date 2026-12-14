@@ -1,16 +1,17 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { buildFeedbackFormQueryKeys, getFeedbackForm, createFeedbackForm, listAllFeedbackForms, deleteFeedbackFormRow, updateFeedbackFormRowStatus, type FeedbackBoardKind, type FeedbackForm, type FeedbackIssueStatus } from '@/lib/api/feedbackForms';
 import type { FeedbackBoardUser } from './feedbackBoardModel';
 import { listUnifiedFeedbackIssues } from './feedbackIssueService';
+import { experimentFolderBody, experimentFolders, isExperimentFolder } from './experimentFolders';
 import { prepareFeedbackPostForm } from './feedbackPostService';
 
 const ISSUE_PAGE_SIZE = 20;
 
 /** 기존 게시판의 소유권을 유지하면서 모든 글을 하나의 목록으로 표시한다. */
-export function useFeedbackBoard(user: FeedbackBoardUser, issueStatus: 'open' | 'closed' = 'open', boardKind: FeedbackBoardKind = 'feedback') {
+export function useFeedbackBoard(user: FeedbackBoardUser, issueStatus: 'open' | 'closed' = 'open', boardKind: FeedbackBoardKind = 'feedback', folderId: string | null = null) {
   const boardName = boardKind === 'experiment' ? '실험 게시판' : '연구 피드백';
   const queryClient = useQueryClient();
   const [postPage, setPostPage] = useState(1);
@@ -20,9 +21,13 @@ export function useFeedbackBoard(user: FeedbackBoardUser, issueStatus: 'open' | 
   const scope = ['pfm', 'feedback-board', user.userId, user.role, boardKind] as const;
   const options = { staleTime: 0, retry: false, refetchOnWindowFocus: true } as const;
   const boards = useQuery({ queryKey: [...scope, 'boards'], queryFn: () => listAllFeedbackForms(boardKind), ...options });
+  const tree = useMemo(() => experimentFolders(boards.data ?? []), [boards.data]);
+  const folder = boardKind === 'experiment' && folderId ? tree.byId.get(folderId) : undefined;
+  const activeBoards = boardKind !== 'experiment' ? boards.data
+    : folder ? [folder] : boards.data?.filter(board => !isExperimentFolder(board));
   const issues = useQuery({
-    queryKey: [...scope, 'issues', boards.data?.map(board => board.formId)],
-    queryFn: () => listUnifiedFeedbackIssues(boards.data ?? []),
+    queryKey: [...scope, 'issues', activeBoards?.map(board => board.formId)],
+    queryFn: () => listUnifiedFeedbackIssues(activeBoards ?? []),
     enabled: !!boards.data && !boards.isError && !boards.isRefetchError,
     ...options,
   });
@@ -50,14 +55,23 @@ export function useFeedbackBoard(user: FeedbackBoardUser, issueStatus: 'open' | 
       return false;
     } finally { busy.current = false; setPending(false); }
   };
+  const createFolder = async (name: string) => {
+    const parentId = folder?.formId ?? null;
+    const forms = await listAllFeedbackForms('experiment');
+    const created = await createFeedbackForm(experimentFolderBody(forms, parentId, name));
+    if (!isExperimentFolder(created)) throw new Error('실험 폴더를 확인할 수 없습니다. 목록을 새로고침해 주세요.');
+    await queryClient.cancelQueries({ queryKey: [...scope, 'boards'] });
+    queryClient.setQueryData([...scope, 'boards'], [...forms, created]);
+    return created.formId;
+  };
   const preparePostForm = async (formId?: string): Promise<FeedbackForm | null> => {
     if (busy.current) return null;
     busy.current = true; setPending(true); setError(null);
     try {
-      let targetId = formId;
+      let targetId = formId ?? folder?.formId;
       if (!targetId) {
         const currentBoards = await listAllFeedbackForms(boardKind);
-        let board = currentBoards.find(candidate => candidate.name === boardName);
+        let board = currentBoards.find(candidate => candidate.name === boardName && !isExperimentFolder(candidate));
         if (!board) {
           board = await createFeedbackForm({
             name: boardName,
@@ -75,8 +89,8 @@ export function useFeedbackBoard(user: FeedbackBoardUser, issueStatus: 'open' | 
     } finally { busy.current = false; setPending(false); }
   };
   return {
-    boards, issues, total, openCount, closedCount, visibleIssues, postPage, setPostPage,
-    pending, error, run, refresh, preparePostForm,
+    boards, issues, tree, folder, total, openCount, closedCount, visibleIssues, postPage, setPostPage,
+    pending, error, run, refresh, preparePostForm, createFolder,
     setStatus: (formId: string, rowId: string, status: FeedbackIssueStatus, done?: () => void) =>
       run(() => updateFeedbackFormRowStatus(formId, rowId, status), () => { setPostPage(1); done?.(); }),
     deletePost: (formId: string, rowId: string, done: () => void) =>

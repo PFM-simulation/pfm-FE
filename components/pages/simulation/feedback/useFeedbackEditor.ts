@@ -8,7 +8,7 @@ import { useFeedbackAttachmentDraft } from './useFeedbackAttachmentDraft';
 import { useFeedbackMentionDraft } from './useFeedbackMentionDraft';
 import type { FeedbackMentionTarget } from '@/lib/api/feedbackMentions';
 
-export type FeedbackEditorTarget = { kind: 'post'; row?: FeedbackFormRow } | { kind: 'comment'; rowId?: string | null; comment?: FeedbackComment; slide?: { attachmentId: string; page: number } };
+export type FeedbackEditorTarget = { kind: 'post'; row?: FeedbackFormRow; upload?: boolean } | { kind: 'comment'; rowId?: string | null; comment?: FeedbackComment; slide?: { attachmentId: string; page: number } };
 
 /** A modal owns a draft until save or explicit cancel; reads/refetches never overwrite edits. */
 export function useFeedbackEditor(form: FeedbackForm, target: FeedbackEditorTarget, onSaved: () => void, onClose: () => void) {

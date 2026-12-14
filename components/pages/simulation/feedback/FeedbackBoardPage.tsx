@@ -15,6 +15,7 @@ import { FeedbackPptPreview } from './FeedbackPptPreview';
 import { boardPostFields, boardPostTitle, feedbackAuthorName, orderedBoardColumns, parseFeedbackFileIds, type FeedbackBoardUser } from './feedbackBoardModel';
 import { useFeedbackBoard } from './useFeedbackBoard';
 import { useFeedbackIssueNavigation } from './useFeedbackIssueNavigation';
+import { ExperimentFolderPanel } from './ExperimentFolderPanel';
 import { ExperimentPostTabs } from './ExperimentPostTabs';
 import { groupExperimentColumns, isExperimentBoard } from './experimentBoardTabs';
 
@@ -74,10 +75,10 @@ export function FeedbackBoardPage({ user, embedded = false, navigationMode = 'hi
 
 function FeedbackBoardContent({ user, embedded, navigationMode, boardKind }: { user: FeedbackBoardUser; embedded: boolean; navigationMode: 'history' | 'local'; boardKind: FeedbackBoardKind }) {
   const [issueTab, setIssueTab] = useState<'open' | 'closed'>('open');
-  const model = useFeedbackBoard(user, issueTab, boardKind);
+  const { selectedIssueId, openIssue, closeIssue, folderId, openFolder } = useFeedbackIssueNavigation(navigationMode);
+  const model = useFeedbackBoard(user, issueTab, boardKind, folderId);
   const [editor, setEditor] = useState<{ form: FeedbackForm; target: FeedbackEditorTarget } | null>(null);
   const [pptPreview, setPptPreview] = useState<{ formId: string; rowId: string; attachmentId: string; page: number } | null>(null);
-  const { selectedIssueId, openIssue, closeIssue } = useFeedbackIssueNavigation(navigationMode);
   const visibleIssue = model.issues.data?.find(issue => issue.row.rowId === selectedIssueId) ?? null;
   const form = visibleIssue?.form ?? null;
   const visibleRow = visibleIssue?.row ?? null;
@@ -104,6 +105,10 @@ function FeedbackBoardContent({ user, embedded, navigationMode, boardKind }: { u
       <Action label="새로고침" iconOnly disabled={model.pending} onClick={() => void model.refresh()}><RefreshCw className="h-4 w-4" /></Action>
     </header>
     {!!model.error && <ApiErrorNotice error={model.error} />}
+    {boardKind === 'experiment' && model.boards.isSuccess && !visibleIssue &&
+      <ExperimentFolderPanel key={model.folder?.formId ?? 'root'} model={model}
+        onNavigate={id => { setIssueTab('open'); model.setPostPage(1); openFolder(id); }}
+        onUpload={() => { setIssueTab('open'); void openPostEditor({ kind: 'post', upload: true }); }} />}
     {model.boards.isError || model.boards.isRefetchError ? <ApiErrorNotice error={model.boards.error} title="이슈 목록을 불러올 수 없습니다." />
       : model.boards.isPending ? <p role="status" className="rounded-xl border p-6 text-sm">이슈를 불러오는 중…</p>
       : <section aria-label="이슈" className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">

@@ -79,7 +79,7 @@ export function Header() {
   return (
     <>
       <header
-        className={`fixed inset-x-0 top-0 z-50 w-full border-b bg-background transition-transform duration-300 ease-out will-change-transform motion-reduce:transition-none ${isHeaderVisible ? 'translate-y-0' : '-translate-y-full'}`}
+        className={`${styles.siteHeader} fixed inset-x-0 top-0 z-50 w-full border-b bg-background will-change-transform ${isHeaderVisible ? 'translate-y-0' : '-translate-y-full'}`}
         data-site-header="true"
         data-visible={isHeaderVisible}
         onFocusCapture={() => setIsHeaderVisible(true)}
@@ -95,7 +95,8 @@ export function Header() {
           <div className="flex shrink-0 items-center gap-4 sm:gap-8 min-[1280px]:min-w-0 min-[1280px]:gap-4 min-[1600px]:gap-8">
             <Link
               href="/"
-              className="group flex flex-shrink-0 items-center justify-center"
+              className="flex flex-shrink-0 items-center justify-center"
+              data-site-header-logo="true"
             >
               <CmsImage
                 src="/images/logo1-removebg.png"
@@ -103,16 +104,16 @@ export function Header() {
                 width={96}
                 height={54}
                 sizes="96px"
-                className="h-10 transition-transform group-hover:scale-105 sm:h-12"
+                className="h-10 sm:h-12"
                 style={{ width: 'auto' }}
                 priority
               />
             </Link>
             <div className="hidden flex-col items-start leading-tight sm:flex min-[1280px]:hidden min-[1280px]:min-w-0 min-[1600px]:flex">
-              <span className="whitespace-nowrap text-sm font-semibold tracking-tight text-foreground/80 lg:text-[15px] min-[1280px]:max-w-full min-[1280px]:truncate min-[1280px]:text-xs min-[1440px]:text-[15px]">
+              <span data-site-header-brand-text="true" className="whitespace-nowrap text-sm font-semibold tracking-tight text-foreground/80 lg:text-[15px] min-[1280px]:max-w-full min-[1280px]:truncate min-[1280px]:text-xs min-[1440px]:text-[15px]">
                 {t('header.line1')}
               </span>
-              <span className="whitespace-nowrap text-sm font-semibold tracking-tight text-foreground/80 lg:text-[15px] min-[1280px]:max-w-full min-[1280px]:truncate min-[1280px]:text-xs min-[1440px]:text-[15px]">
+              <span data-site-header-brand-text="true" className="whitespace-nowrap text-sm font-semibold tracking-tight text-foreground/80 lg:text-[15px] min-[1280px]:max-w-full min-[1280px]:truncate min-[1280px]:text-xs min-[1440px]:text-[15px]">
                 {t('header.line2')}
               </span>
             </div>
@@ -137,6 +138,7 @@ export function Header() {
               className="min-h-11 gap-1 px-2 font-semibold text-muted-foreground hover:text-primary"
               aria-label={t(language === 'en' ? 'language.switchToKorean' : 'language.switchToEnglish')}
               data-site-language-toggle="true"
+              data-site-header-item="true"
             >
               <Globe className="h-4 w-4" aria-hidden="true" />
               {t(language === 'en' ? 'language.current.en' : 'language.current.ko')}
@@ -174,7 +176,7 @@ export function Header() {
           <MobileNavigation />
         </div>
       </header>
-      <div aria-hidden="true" className="h-[60px] w-full" data-site-header-spacer="true" />
+      <div aria-hidden="true" className={`${styles.siteHeaderSpacer} h-[60px] w-full`} data-site-header-spacer="true" />
     </>
   );
 }

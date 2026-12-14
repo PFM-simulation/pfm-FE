@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "task_id": "public-home-motion-footer-20261215",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "d46182a76f2bcba9047edf37b0e5afcccdd0156b",
+  "allowed_paths": [
+    "components/pages/public/HomePage.tsx",
+    "components/pages/public/HomePublicationRotation.tsx",
+    "lib/homePublications.ts",
+    "public/images/home-publications/*",
+    "components/layout/Footer.tsx",
+    "components/layout/Footer.module.css",
+    "docs/architecture/component.md",
+    "ver.txt",
+    "policies/assessments/public-home-motion-footer-20261215.json"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "홈 논문 10편은 운영 CMS 조회 결과의 제목·저자·학술지·연도·DOI·초록을 원문 그대로 저장하고 조회 시점과 출처를 파일에 기록한다. 이미지는 CMS asset 174 원본(SHA-256 f510a0097a1003ff…)을 비율 유지 축소한 사본이며, 이미지가 없는 논문은 로고로 표시한다.",
+      "evidence": [
+        "lib/homePublications.ts",
+        "public/images/home-publications/adfm-77910-640.webp"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자 지시(배너 동영상 재생, Core Capabilities 좌우 펼침·페이드인, 논문 10편 Home 삽입·무한 회전, Footer 로고·바로가기 삭제·연락처 제목 삭제·세로 배치·흰 배경, hero 제목 세로 중앙)의 범위만 바꾼다. 다른 공개 페이지와 CMS 계약은 바꾸지 않는다.",
+      "evidence": [
+        "components/pages/public/HomePage.tsx",
+        "components/layout/Footer.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "홈 데이터 오류 시 기존 다시 시도 동작을 유지한다. 동영상 재생이 브라우저 정책으로 거부되면 poster를 그대로 보여 주며 오류를 숨기지 않는다.",
+      "evidence": [
+        "components/pages/public/HomePage.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "논문 회전은 화면 폭에 맞춰 보이는 개수를 자동 조절하고, 동영상·회전은 정지 버튼만 제공해 추가 설정을 요구하지 않는다.",
+      "evidence": [
+        "components/pages/public/HomePublicationRotation.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "이전 작업의 hero overlay 계약과 섹션 표현 원칙을 그대로 이어받고 새 번역 키를 만들지 않는다.",
+      "evidence": [
+        "components/pages/public/HomePage.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "Footer를 로고·소개·학교 로고·연락처·주소 순서의 단순한 세로 목록으로 정리한다.",
+      "evidence": [
+        "components/layout/Footer.tsx",
+        "docs/architecture/component.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "동영상과 자동 회전에는 정지 버튼을 두고 회전은 hover·focus 중 멈춘다. 회전 사본 카드는 inert로 보조 기술과 tab 순서에서 제외한다.",
+      "evidence": [
+        "components/pages/public/HomePublicationRotation.tsx",
+        "components/pages/public/HomePage.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "논문 회전은 독립 표시 컴포넌트로 분리하고 데이터는 lib 모듈에 둔다. Home은 publications·projects API 호출을 제거한다.",
+      "evidence": [
+        "components/pages/public/HomePublicationRotation.tsx",
+        "lib/homePublications.ts"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/layout/Footer.module.css": "366b154751d3293a6f8658813dfb98a041e0a225d4eba7df1a249413d6f5c334",
+    "components/layout/Footer.tsx": "e882d62eb6284dd6a7be16c0b73923f78015ea5e4ec9b0c019078885b14d053a",
+    "components/pages/public/HomePage.tsx": "1106dd481037fab3edf58ae7a4c721dd862e713a06914d66bc990fd2c6918e7a",
+    "components/pages/public/HomePublicationRotation.tsx": "cd49d6b6a7bc2086e23d41c134b352bfa9ea2a43f034826164da3de41078f1ab",
+    "docs/architecture/component.md": "80c6dbc71697c20b930374422d51c87529f31d3bde6925e043a9fc2b8178c802",
+    "lib/homePublications.ts": "907acdb0bd27c9f6bd753f1374fe271e631d38415bbbb897d139bce6680abc9e",
+    "public/images/home-publications/adfm-77910-640.webp": "855942f314198b2e8d2b348c9bddca538101b4186412e71ce1bd8da147d8250d",
+    "ver.txt": "c92df6bdde330be219d62f48ec6490b01889436f2f59027aab200e74de619168"
+  },
+  "reviewed_at": "2026-12-14T17:49:17+00:00"
+}

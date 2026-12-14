@@ -22,3 +22,42 @@
     justify-self: end;
   }
 }
+
+.siteHeader {
+  transition:
+    transform 300ms ease-out,
+    background-color 200ms ease-out,
+    border-color 200ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .siteHeader { transition: none; }
+}
+
+/* Home hero: the video starts at the top of the page, under the fixed header. */
+:global(html[data-site-hero='true']) .siteHeaderSpacer {
+  display: none;
+}
+
+/* While the hero is behind it, the header has no background and uses light text. */
+:global(html[data-site-header-overlay='true']) .siteHeader {
+  background-color: transparent;
+  border-bottom-color: transparent;
+}
+
+:global(html[data-site-header-overlay='true']) .siteHeader :global([data-site-header-item='true']),
+:global(html[data-site-header-overlay='true']) .siteHeader :global([data-site-header-brand-text='true']) {
+  color: #fff;
+}
+
+:global(html[data-site-header-overlay='true']) .siteHeader :global([data-site-header-item='true']) {
+  background-color: transparent;
+}
+
+:global(html[data-site-header-overlay='true']) .siteHeader :global([data-site-header-item='true']:hover) {
+  color: rgb(255 255 255 / 0.75);
+}
+
+:global(html[data-site-header-overlay='true']) .siteHeader :global([data-site-header-logo='true'] img) {
+  filter: brightness(0) invert(1);
+}
