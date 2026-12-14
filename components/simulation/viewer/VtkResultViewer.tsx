@@ -46,7 +46,7 @@ import { ResultScaleBar } from './ResultScaleBar';
 import { profileDirectionArrow } from './profileDirectionArrow';
 import { useResultCoordinateUnit } from './useResultCoordinateUnit';
 import { resultScaleBar, paintResultScaleBar, type ScaleProjection } from '@/lib/resultScaleBar';
-import { captureResultRenderedFrame } from './resultRenderedFrame';
+import { captureInterfacePngFrame, captureResultRenderedFrame } from './resultRenderedFrame';
 import { useViewedVisualizationPreview } from './useViewedVisualizationPreview';
 import { useVtkTimestepKeyboardNavigation } from './useVtkTimestepKeyboardNavigation';
 import { isViewedPreviewVisible } from './viewedPreviewCapture';
@@ -3651,8 +3651,15 @@ export function VtkResultViewer({
   ), [customAnalysisSeries, massThreshold, timeAnalysisEndTimestep, timeAnalysisSamples]);
   const completedWorkspaceFrame = renderedModel && renderedTimestep === cache.currentTimestep
     ? captureResultRenderedFrame(resultId, fieldName, cache.currentContent, renderedModel) : null;
-  const completedWorkspaceFrameRef = useRef(completedWorkspaceFrame);
-  completedWorkspaceFrameRef.current = completedWorkspaceFrame;
+  const completedPngFrame = renderedModel && renderedTimestep === cache.currentTimestep
+    ? customFieldSpec?.interfaceOverlay
+      ? captureInterfacePngFrame(resultId, fieldName, cache.currentContent, renderedModel,
+        customFieldSpec.interfaceOverlay,
+        getSupplementalFieldContent(customFieldSpec.interfaceOverlay.interfaceField, cache.currentTimestep))
+      : completedWorkspaceFrame
+    : null;
+  const completedPngFrameRef = useRef(completedPngFrame);
+  completedPngFrameRef.current = completedPngFrame;
   const coordinateUnit = useResultCoordinateUnit(sessionId, completedWorkspaceFrame);
   const physicalScale = completedWorkspaceFrame && scaleProjection ? resultScaleBar(scaleProjection, coordinateUnit) : null;
   const baseExportName = useMemo(() => (
@@ -4981,9 +4988,9 @@ export function VtkResultViewer({
   }, []);
 
   const captureVisiblePng = useCallback(async () => {
-    if (!completedWorkspaceFrameRef.current) return;
+    if (!completedPngFrameRef.current) return;
     const captureEpoch = getAuthSessionEpoch();
-    const frameIdentity = JSON.stringify(completedWorkspaceFrameRef.current);
+    const frameIdentity = JSON.stringify(completedPngFrameRef.current);
     const scene = sceneRef.current;
     if (!isVtkSceneActive(sceneRef, scene)) return;
     const before = captureViewerCamera(scene.genericRenderWindow.getRenderer().getActiveCamera(), lock2dViewRef.current, viewPlaneRef.current);
@@ -4998,7 +5005,7 @@ export function VtkResultViewer({
       renderActiveVtkScene(sceneRef, scene);
       const url = capture ? await capture : canvas.toDataURL('image/png');
       const image = new Image(); image.src = url; await image.decode();
-      if (getAuthSessionEpoch() !== captureEpoch || !isVtkSceneActive(sceneRef, scene) || frameIdentity !== JSON.stringify(completedWorkspaceFrameRef.current) || JSON.stringify(before) !== JSON.stringify(captureViewerCamera(scene.genericRenderWindow.getRenderer().getActiveCamera(), lock2dViewRef.current, viewPlaneRef.current))) return;
+      if (getAuthSessionEpoch() !== captureEpoch || !isVtkSceneActive(sceneRef, scene) || frameIdentity !== JSON.stringify(completedPngFrameRef.current) || JSON.stringify(before) !== JSON.stringify(captureViewerCamera(scene.genericRenderWindow.getRenderer().getActiveCamera(), lock2dViewRef.current, viewPlaneRef.current))) return;
       const currentRect = containerRef.current?.getBoundingClientRect();
       if (!currentRect || currentRect.width !== rect.width || currentRect.height !== rect.height) return;
       const output = document.createElement('canvas'); output.width = image.naturalWidth; output.height = image.naturalHeight;
