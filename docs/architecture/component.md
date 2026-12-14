@@ -124,8 +124,22 @@ Research Highlights 슬라이더는 흐린 이미지 배경 대신 단색 어두
 Core Capabilities는 `lib/homeCapabilities.ts`에서 CMS JSON을 화면 모델로 변환한다.
 객체·누락·중복 `id`를 React key나 Framer Motion `layoutId`로 직접 사용하지 않는다.
 유효한 문자열·숫자 ID에는 타입과 중복 순번을, 나머지에는 배열 위치를 사용한 `viewId`를 부여한다.
-카드 선택, 상세 영역의 접근성 ID, 카드·이미지의 공유 애니메이션이 모두 같은 `viewId`를 사용한다.
+카드 선택과 상세 영역의 접근성 ID가 같은 `viewId`를 사용한다.
 이 식별자는 CMS에 저장하지 않으며, 같은 순서의 재조회에서도 안정적으로 유지된다.
+카드를 고르면 상세 패널이 고른 카드의 위치(`clip-path: inset`)에서 0.9초 동안 좌우(작은 화면은 상하 포함)로
+펼쳐져 전체 영역을 덮고, 0.6초 뒤 제목·설명이 0.7초 동안 페이드인한다. 닫을 때는 같은 카드 위치로 접힌다.
+
+홈 hero는 제목이 화면 세로 중앙에 오도록 `1fr auto 1fr` grid를 사용하고 부제·버튼은 아래 칸 위쪽에 둔다.
+아래 내용이 남은 높이보다 크면(짧은 가로 화면) 아래 칸이 먼저 늘어난다. hero 배경 video는 디자인 요소로
+보고 OS의 동작 줄이기 설정과 관계없이 재생하며, hero 오른쪽 아래 버튼으로 멈추거나 다시 재생할 수 있다.
+
+홈 Recent Achievements는 API를 호출하지 않고 `lib/homePublications.ts`에 저장한 운영 CMS 최신 논문 10편
+(2026-12-15 기준)과 `public/images/home-publications/`의 이미지 사본을 사용한다. 이미지가 없는 논문은
+연구실 로고를 표시한다. `HomePublicationRotation`은 4장(640px 이상 2장, 그 미만 1장)을 보여 주고 4초마다
+1.2초 동안 한 장씩 밀어 다음 논문이 오른쪽에서 들어오게 한다. 10번 다음에는 1번이 이어지며, 마지막 뒤에 붙인
+앞쪽 카드 사본(보조 기술·tab 순서에서 제외)에 도달하면 전환 없이 원래 위치로 돌아가 끝없이 반복한다.
+마우스를 올리거나 keyboard focus가 있으면 멈추고, 아래 버튼으로 정지·재생할 수 있다. 목록을 갱신하려면 같은
+CMS 조회 결과로 파일을 다시 만든다.
 
 공개 페이지의 desktop Header(`>=1280px`)는 최대 1920px의 대칭 3열 grid를 사용한다.
 좌측 브랜드와 같은 폭을 우측에도 확보하여 Home부터 PFM Tools까지 메뉴 항목 묶음의 중심을 viewport 중앙에 맞춘다.
@@ -138,13 +152,11 @@ Desktop grid와 정렬의 실제 CSS는 `components/layout/Header.module.css`가
 동일하게 유지한다. MobileNavigation sheet header는 `CMSL` title만 표시하고 중복된
 `네비게이션` 보조 문구는 시각적으로 출력하지 않되 trigger와 nav의 접근성 이름은 유지한다.
 
-`Footer.tsx`는 기존 연구실·학교 정보, 바로가기 4개, 연락처, 주소·저작권을 표시한다.
-`Footer.module.css`는 768px 미만과 폭 932px 이하·높이 536px 이하의 phone landscape에서
-소개와 대학 로고를 상단에 나란히, 바로가기를 44px 이상 터치 영역의 2×2 grid로 배치한다.
-연락처와 주소·저작권은 구분선과 작은 여백으로 나누며 긴 한·영 문구는 잘라내지 않고 줄바꿈한다.
-하단 문구 오른쪽에는 기존 고정 맨 위로 버튼이 가리지 않을 여유 공간을 둔다.
-폭 640px 이상인 phone landscape는 소개/연락처와 바로가기를 두 열로 조립한다.
-Desktop·portrait tablet의 기존 3열, 링크 목적지, 연락처 내용과 IDE/login Footer 제외 조건은 유지한다.
+`Footer.tsx`는 흰 배경에 CMSL 로고 이미지와 연구실·학과 소개, 국민대학교 로고, 연락처(제목 없이)를
+위에서 아래로 쌓아 표시하고, 그 아래 구분선 뒤에 주소·저작권을 둔다. 바로가기 목록은 두지 않는다.
+`Footer.module.css`는 768px 미만과 phone landscape에서 여백과 글자 크기를 줄이고, 긴 한·영 문구는 잘라내지 않고
+줄바꿈하며, 하단 문구 오른쪽에 기존 고정 맨 위로 버튼이 가리지 않을 여유 공간을 둔다. IDE/login Footer 제외 조건은
+유지한다.
 
 `MembersPage`의 직분별 인원 요약·필터 카드는 각 행을 중앙 정렬한다. 기존 반응형 최대 열 수
 (기본 2개, 768px 이상 3개, 1280px 이상 6개)에 맞춘 카드 폭과 간격을 유지하고,
