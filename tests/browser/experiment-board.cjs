@@ -28,8 +28,8 @@ runner = runner.slice(0, start) + `
       const height = width === 844 ? 390 : width < 768 ? 844 : 1080;
       assert.ok(bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= width + 1 && bounds.y + bounds.height <= height + 1);
       assert.ok(await board.evaluate(element => element.scrollWidth <= element.clientWidth + 1));
-      await board.getByRole('button', { name: '새 이슈' }).click();
-      const editor = page.getByRole('dialog', { name: '새 이슈', exact: true });
+      await board.getByRole('button', { name: '새 실험' }).click();
+      const editor = page.getByRole('dialog', { name: '새 실험', exact: true });
       await editor.getByLabel('제목', { exact: false }).fill('직접 작성한 실험 기록');
       await editor.getByLabel('내용', { exact: false }).fill('DT=1e-7, 관찰한 내용을 직접 기록합니다.');
       await editor.getByLabel('첨부파일 파일 첨부', { exact: true }).setInputFiles({ name: '연구결과.png', mimeType: 'image/png', buffer: png });

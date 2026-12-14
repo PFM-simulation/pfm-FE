@@ -12,7 +12,7 @@ import type { FeedbackEditorTarget } from './useFeedbackEditor';
 import { FeedbackAttachments } from './FeedbackAttachments';
 import { FeedbackMentionTags } from './FeedbackMentionTags';
 import { FeedbackPptPreview } from './FeedbackPptPreview';
-import { boardPostFields, boardPostTitle, feedbackAuthorName, orderedBoardColumns, parseFeedbackFileIds, type FeedbackBoardUser } from './feedbackBoardModel';
+import { boardPostFields, newPostLabel, boardPostTitle, feedbackAuthorName, orderedBoardColumns, parseFeedbackFileIds, type FeedbackBoardUser } from './feedbackBoardModel';
 import { useFeedbackBoard } from './useFeedbackBoard';
 import { useFeedbackIssueNavigation } from './useFeedbackIssueNavigation';
 import { ExperimentFolderPanel } from './ExperimentFolderPanel';
@@ -117,7 +117,7 @@ function FeedbackBoardContent({ user, embedded, navigationMode, boardKind }: { u
             <button type="button" aria-pressed={issueTab === 'open'} onClick={() => { setIssueTab('open'); model.setPostPage(1); if (selectedIssueId) closeIssue(); }} className={`flex min-h-10 items-center gap-2 rounded-md px-3 text-sm font-medium focus-visible:ring-2 focus-visible:ring-blue-600 ${issueTab === 'open' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}><CircleDot className="h-4 w-4 text-emerald-600" />Open <span className="text-xs text-slate-500">{model.openCount}</span></button>
             <button type="button" aria-pressed={issueTab === 'closed'} onClick={() => { setIssueTab('closed'); model.setPostPage(1); if (selectedIssueId) closeIssue(); }} className={`flex min-h-10 items-center gap-2 rounded-md px-3 text-sm font-medium focus-visible:ring-2 focus-visible:ring-blue-600 ${issueTab === 'closed' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}><CheckCircle2 className="h-4 w-4 text-violet-600" />Closed <span className="text-xs text-slate-500">{model.closedCount}</span></button>
           </div>
-          <Button type="button" size="sm" className="min-h-10 gap-2 bg-emerald-700 text-white hover:bg-emerald-800" disabled={model.pending} onClick={() => { setIssueTab('open'); void openPostEditor({ kind: 'post' }); }}><Plus className="h-4 w-4" />새 이슈</Button>
+          <Button type="button" size="sm" className="min-h-10 gap-2 bg-emerald-700 text-white hover:bg-emerald-800" disabled={model.pending} onClick={() => { setIssueTab('open'); void openPostEditor({ kind: 'post' }); }}><Plus className="h-4 w-4" />{newPostLabel(boardKind)}</Button>
         </div>
         {model.issues.isError || model.issues.isRefetchError ? <div className="p-4"><ApiErrorNotice error={model.issues.error} /></div>
           : visibleIssue && form && visibleRow ? <article className="space-y-5 p-3 md:p-6">

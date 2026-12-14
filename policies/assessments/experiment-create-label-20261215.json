@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "task_id": "experiment-create-label-20261215",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "3fd3e8dc4dc263cee98d12396957cbca3ea60822",
+  "allowed_paths": [
+    "components/pages/simulation/feedback/*",
+    "tests/ExperimentBoard.test.tsx",
+    "tests/browser/experiment-board.cjs",
+    "docs/api/experiment-posts.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "실험 글의 생성 버튼과 작성 창에 새 실험을 표시하고 저장 방식은 유지한다.",
+      "evidence": [
+        "components/pages/simulation/feedback/FeedbackBoardPage.tsx",
+        "tests/ExperimentBoard.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "실험 게시판의 생성 문구만 변경하고 연구 피드백 게시판의 새 이슈는 유지한다.",
+      "evidence": [
+        "components/pages/simulation/feedback/feedbackBoardModel.ts",
+        "tests/ExperimentBoard.test.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "작성 버튼과 열린 창의 제목에 동일한 이름을 사용한다.",
+      "evidence": [
+        "components/pages/simulation/feedback/FeedbackEditor.tsx",
+        "tests/ExperimentBoard.test.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "사용자 추가 입력 없이 현재 게시판 종류로 문구를 정한다.",
+      "evidence": [
+        "components/pages/simulation/feedback/feedbackBoardModel.ts",
+        "tests/ExperimentBoard.test.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "기존 게시판과 작성 중인 폼의 종류를 그대로 사용한다.",
+      "evidence": [
+        "components/pages/simulation/feedback/FeedbackEditor.tsx",
+        "tests/ExperimentBoard.test.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "모바일과 PC에서 동일한 짧은 한국어 버튼 이름을 제공한다.",
+      "evidence": [
+        "components/pages/simulation/feedback/FeedbackBoardPage.tsx",
+        "tests/ExperimentBoard.test.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "파일 올리기와 수정, 댓글 창의 제목은 그대로 유지한다.",
+      "evidence": [
+        "components/pages/simulation/feedback/FeedbackEditor.tsx",
+        "tests/ExperimentBoard.test.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "공유 화면 모델에서 문구만 결정하며 API와 권한 처리는 유지한다.",
+      "evidence": [
+        "components/pages/simulation/feedback/feedbackBoardModel.ts",
+        "tests/ExperimentBoard.test.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/feedback/FeedbackBoardPage.tsx": "58a04bb6568e40020f0ac5d0a7b14cd4cbd00008d817c87fd833d3dfc677f0be",
+    "components/pages/simulation/feedback/FeedbackEditor.tsx": "e294c094dd0f565aef309d66716cde1bbb3984d4db72a88dec1ebf46a955fb76",
+    "components/pages/simulation/feedback/feedbackBoardModel.ts": "2e99e75fab9d1305f27d3d3ebdb3cae7a96f970b47cb3b5064e376b51ee0a1c7",
+    "docs/api/experiment-posts.md": "b4fa6ce55b4ec099028204227138cb3be38c35609f401b3e795df32b6c912217",
+    "tests/ExperimentBoard.test.tsx": "bbc2c1d4b96be7f64050d137e269d55de0ca486f230dfdce5b2e009095c80e30",
+    "tests/browser/experiment-board.cjs": "3701b636399fbf59f5726e71c993e8c55aad6ab1877a3225467c3bf6b2deda1d",
+    "ver.txt": "054c4ee293061b6ceb58529b43f2651cc873ee52e1814ac2f4190554d073eff4"
+  },
+  "reviewed_at": "2026-12-14T18:16:08+00:00"
+}
