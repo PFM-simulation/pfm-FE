@@ -15,6 +15,7 @@ import { useFeedbackEditor, type FeedbackEditorTarget } from './useFeedbackEdito
 import { useFeedbackDialogPosition } from './useFeedbackDialogPosition';
 import { ExperimentFilePicker } from './ExperimentFilePicker';
 import { groupExperimentColumns, isExperimentBoard } from './experimentBoardTabs';
+import { ExperimentCodeVersionImport } from './ExperimentCodeVersionImport';
 
 const editorLayout = {
   defaultWidth: 'min(42rem, calc(100vw - 24px))',
@@ -46,12 +47,15 @@ export function FeedbackEditor({ form, target, onSaved, onClose }: { form: Feedb
   const commentTitle = target.kind === 'comment' && target.rowId ? '게시글 댓글 작성' : '게시판 댓글 작성';
   const slide = target.kind === 'comment' ? target.slide ?? (target.comment?.slidePage ? { page: target.comment.slidePage } : null) : null;
   const experimentGroups = isPost && isExperimentBoard(form) ? groupExperimentColumns(form) : null;
+  const requiresCodeVersion = Boolean(experimentGroups) && !isEditing;
   const renderField = (column: FeedbackFormColumn) => <div key={column.columnId} className="min-w-0 space-y-2">
-    <Label htmlFor={`field-${column.columnId}`} className="text-sm">{column.name}{column.isRequired && <span className="ml-1 text-red-600">*</span>}</Label>
+    <Label htmlFor={`field-${column.columnId}`} className="text-sm">{column.name}{(column.isRequired || (requiresCodeVersion && column.name.trim() === '코드 버전')) && <span className="ml-1 text-red-600">*</span>}</Label>
     {column.description && <p className="text-xs text-slate-500">{column.description}</p>}
+    {experimentGroups && column.name.trim() === '코드 버전' && column.dataType === 'text' && <ExperimentCodeVersionImport
+      disabled={editor.pending} onApply={value => editor.setValues(current => ({ ...current, [column.columnId]: value }))} />}
     {column.dataType === 'file'
       ? <FileField formId={form.formId} label={column.name} value={editor.values[column.columnId] ?? ''} editor={editor} onChange={value => editor.setValues(current => ({ ...current, [column.columnId]: value }))} />
-      : <Textarea id={`field-${column.columnId}`} required={column.isRequired} className={`${experimentGroups ? 'min-h-11' : 'min-h-20'} text-sm`} value={editor.values[column.columnId] ?? ''} onChange={event => editor.setValues(current => ({ ...current, [column.columnId]: event.target.value }))} />}
+      : <Textarea id={`field-${column.columnId}`} required={column.isRequired || (requiresCodeVersion && column.name.trim() === '코드 버전')} className={`${experimentGroups ? 'min-h-11' : 'min-h-20'} text-sm`} value={editor.values[column.columnId] ?? ''} onChange={event => editor.setValues(current => ({ ...current, [column.columnId]: event.target.value }))} />}
   </div>;
   const windowLabel = isPost ? (target.row ? '이슈 수정' : target.upload ? '파일 올리기' : newPostLabel(form.boardKind)) : (target.comment ? '댓글 수정' : commentTitle);
   // Same move/resize behavior as the feedback board; no dimming overlay so the screen behind stays visible for capture.

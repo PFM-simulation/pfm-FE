@@ -45,7 +45,7 @@ const tailwindcss = require('tailwindcss');
         const initial = await payload();
         // Existing composition normalization is intentional; new fields, nulls,
         // exact identities and Fortran literals must survive every template.
-        for (const field of template.requestPayload.parameters.filter(row => /^(NUCL_|HETERO_|[JK]WALL|TUNDER|VM_ZN|M_PERF|PERF_|EPS|CUSP|PP[GK]|QQ[GK]|ANISO_999|INIT_|INITIAL_|BASE_DIFFUSIVITY|MSTO_|FCT_DIAG|PF_NAN|KIN_)/.test(row.inputName))) {
+        for (const field of template.requestPayload.parameters.filter(row => /^(RNG_|NUCL_|HETERO_|[JK]WALL|TUNDER|VM_ZN|M_PERF|PERF_|EPS|CUSP|PP[GK]|QQ[GK]|ANISO_999|INIT_|INITIAL_|BASE_DIFFUSIVITY|MSTO_|FCT_DIAG|PF_NAN|KIN_)/.test(row.inputName))) {
           for (const body of [initial.preview, initial.saved]) assert.deepEqual(body.parameters.find(row => row.inputName === field.inputName), field);
         }
         const heteroSwitch = page.getByLabel('Heterogeneous nucleation site control switch', { exact: true });
@@ -74,6 +74,15 @@ const tailwindcss = require('tailwindcss');
           return [preview, saved].every(body => body.parameters.find(row => row.inputName === `KIN_LENGTH_${suffix}`).value === '2.0d-7');
         }, { suffix });
         assert.equal(await page.getByLabel('Interface kinetic length (m) (PH8–PH9)', { exact: true }).count(), 0);
+        await page.getByRole('button', { name: 'output-configuration', exact: true }).click();
+        await page.getByLabel('Random seed (negative: clock seed)', { exact: true }).fill('+00042');
+        await page.getByLabel('Random state for an imported restart', { exact: true }).click();
+        await page.getByRole('option', { name: /^1\s/ }).click();
+        await page.waitForFunction(() => {
+          const { preview, saved } = JSON.parse(document.querySelector('#payload').textContent);
+          return [preview, saved].every(body => body.parameters.find(row => row.inputName === 'RNG_SEED').value === '+00042'
+            && body.parameters.find(row => row.inputName === 'RNG_RESEED').value === '1');
+        });
         const edited = await payload();
         for (const body of [edited.preview, edited.saved]) {
           assert.equal(body.parameters.length, template.parameterCount);

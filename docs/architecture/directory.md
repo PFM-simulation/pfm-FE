@@ -1,5 +1,13 @@
 # pfm-FE 디렉토리와 Route
 
+## Solver 코드 버전 기록 소유 경계 — 2026-12-15
+
+- `components/pages/simulation/feedback/experimentCodeVersion.ts`: 제한된 실행 기록 파일 파싱·충돌 검사·버전 text 변환. 현재 서버 버전을 조회하지 않는다.
+- `components/pages/simulation/feedback/ExperimentCodeVersionImport.tsx`: PC·모바일 공용 파일 선택·확인·적용 UI.
+- `useExperimentFilePicker.ts`, `useFeedbackEditor.ts`: 폴더 메타데이터와 첨부 분리, 읽기/저장 경합 방지, 초안 상태.
+- `feedbackBoardModel.ts`: 새 실험 글의 코드 버전 필수 입력 검증. 기존 API adapter와 text cell을 재사용한다.
+- `tests/ExperimentCodeVersion.test.tsx`, `tests/browser/experiment-code-version.cjs`, `tests/fixtures/ExperimentCodeVersionSurface.tsx`: 원문·충돌·등록/복원 및 PC·모바일 검증.
+
 - `lib/api/simulationInputPreviewRequests.ts`: 자동 입력 미리보기의 진행 중 요청 공유·bounded 422 유지·인증 session 변경 초기화. 기존 HTTP schema와 API client를 유지한다.
 - `tests/AutomaticInputPreview.test.tsx`: PC·모바일 크기의 반복 요청, null 수정, 명시 새로고침, 일시 오류, session·SSR 분리 검증.
 

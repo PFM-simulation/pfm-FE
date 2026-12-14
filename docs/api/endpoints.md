@@ -98,7 +98,7 @@
 | POST | `/api/v1/simulation-input-payloads` | PFM auth | 선택 simulationId의 고정 버전 또는 현재 사전으로 UTF-8 원문을 변환 |
 | POST | `/api/v1/simulation-input-previews` | PFM auth | 저장 시뮬레이션의 버전·입력값을 검증해 실제 UTF-8 `AA_PFM_input.TXT`로 읽기 전용 렌더링 |
 | GET | `/api/v1/simulation-input-templates` | PFM auth | 입력 template 목록 |
-| GET | `/api/v1/simulation-input-templates/{inputTemplate}` | PFM auth | 최신 Lab 기본값과 null을 보존하는 입력 template 상세 |
+| GET | `/api/v1/simulation-input-templates/{inputTemplate}` | PFM auth | 선택 reader의 RNG 등 기본값과 null을 보존하는 입력 template 상세 |
 | GET | `/api/v1/thermodynamic-databases` | PFM auth | TDB 목록 |
 | GET | `/api/v1/thermodynamic-databases/{tdbFile}/preview` | PFM auth | TDB 원문 preview |
 | GET | `/api/v1/thermodynamic-databases/{tdbFile}/capabilities` | PFM auth | TDB 원소/상 capability |

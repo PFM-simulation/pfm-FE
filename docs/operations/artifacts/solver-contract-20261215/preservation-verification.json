@@ -1,0 +1,36 @@
+{
+  "lab": {
+    "original_head_preserved": true,
+    "modified_files_preserved": true,
+    "mismatches": [],
+    "original_diff_preserved": true
+  },
+  "api": {
+    "original_head_preserved": true,
+    "modified_files_preserved": true,
+    "mismatches": [],
+    "original_diff_preserved": true
+  },
+  "fe": {
+    "original_head_preserved": true,
+    "modified_files_preserved": true,
+    "mismatches": [],
+    "original_diff_preserved": true
+  },
+  "external-runtime/param_ez_name/AA_PFM_input_dictionary.json": {
+    "unchanged": true
+  },
+  "DB/runtime-releases/current.json": {
+    "unchanged": false,
+    "observed_pointer": {
+      "release_id": "be984bc136ec97572d95134fb3e0880eaa2259b89fca2fa0bb2f5161f52167ff"
+    },
+    "observed_mtime_kst": "2026-12-15 04:01:46 +09:00",
+    "changed_by_this_task": false,
+    "cause": "unknown; configured user publisher service observed inactive"
+  },
+  "solver": {
+    "head": "e11c7fc84942166de23cc0be217eb4a63733794b",
+    "clean": true
+  }
+}
