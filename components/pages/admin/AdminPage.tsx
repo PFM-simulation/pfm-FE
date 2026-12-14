@@ -801,7 +801,7 @@ export function AdminPage({
   };
 
   if (!mounted) {
-    return <div className="p-8 text-center text-muted-foreground">Loading Editor...</div>;
+    return null;
   }
 
   const pageClassName = embedded

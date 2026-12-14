@@ -97,7 +97,6 @@ Introduction demo는 native video의 자동 반복 재생·일시정지 상태�
 | Destructive error modal stack | `ErrorModalProvider` | browser memory | 아니오 | 현재 mount된 오류 key별 owner, 중복 제거와 사용자 닫기 상태; 마지막 owner가 해제되면 닫기 상태도 폐기 |
 | Workbench disclosure preference | `workbenchPreferencesStorage`/표현 hook | component state + browser `localStorage` | 예 | desktop 우측 context, 우측 context section, Desktop Job log panel/Mobile Job log sheet open 여부 |
 | Workbench user settings | `workbenchSettingsStorage`/`useWorkbenchSettings` | component state + browser `localStorage` | 예 | 탭·창·분석 도구 shortcut, GPU renderer, geometry point budget, render resolution, IndexedDB cache 상한, 서버 전송 `vtkTransferGzip` boolean(기본 true), background strategy와 Result 간 retention policy |
-| Tutorial first-visit prompt | `workbenchTutorialPromptStorage`/`WorkbenchHelpMenu` | browser `localStorage` + prompt UI state | 예 | Desktop 최초 안내의 `pending|handled`; tutorial 진행 상태와 사용자/resource 식별자는 저장하지 않음 |
 | Help tutorial practice | `WorkbenchTutorialDialog` | viewport-sized dialog-local mock state | 아니오 | 단계 index, production Workbench tab/Workspace disclosure, mock LLM message, option, 선택 Job Result viewer 진입, timeline, analysis 완료 상태 |
 | Results floating chat first-use guide | `floatingChatFirstUseStorage`/`Simulation2Page` | browser `localStorage` + spotlight UI state | 예 | Results 최초 진입의 `pending|handled`; 실제 플로팅 채팅 버튼을 열면 완료하며 tutorial 안내가 표시되는 동안 대기 |
 | Home publication popup dismissal | `homePublicationPopupStorage` / `useHomePublicationPopup` | localStorage + mount-local close | 오늘 또는 7일 | exact popup ID/revision/expiresAt; 새 ID·revision은 재노출. Desktop 위치는 별도 저장 |
@@ -137,7 +136,7 @@ Workbench user settings는 `pfm-workbench-settings-v1`에 저장하는 browser p
 
 도움말 튜토리얼의 단계 index와 production Workbench의 tab/Workspace disclosure, mock LLM message, option, 선택 Job Result viewer 진입, timeline, 분석 상태는 `WorkbenchTutorialDialog` instance에만 존재한다. Dialog는 100vw × 100dvh surface로 실제 작업영역 비율을 재현하며 열 때마다 상태를 초기화하고 닫으면 보존하지 않는다. `PfmWorkbenchLayout`은 tutorial 조합에서 `disclosurePersistenceEnabled=false`를 받아 우측 panel open 값을 항상 초기값으로 시작하고 browser preference를 쓰지 않는다. `WorkbenchTutorialSpotlight`는 Dialog portal의 tutorial 작업영역 callback ref가 연결되는 상태 전이를 관찰한 뒤 현재 production control 또는 mock data control의 실제 DOM bounds를 측정한다. 대상이 조건부 panel 전환 뒤 늦게 mount되거나 CSS transition 중 이동해도 mutation과 안정화 frame에서 대상을 다시 찾고 위치를 갱신하므로, 최초 Workspace 단계와 이후 반응형 폭·내부 scroll을 포함한 강조 영역을 화면 안에 제한한다. 어떤 mock 상태도 API adapter, workbench workflow, browser storage, 실제 VTK cache로 전달하지 않는다.
 
-최초 튜토리얼 안내는 `pfm-workbench-tutorial-prompt-v1`의 version 1 상태로 관리한다. Desktop Workbench가 처음 mount될 때 값이 없거나 유효하지 않으면 `pending`을 기록하고 안내 modal을 연다. 사용자가 튜토리얼 시작, 건너뛰기 또는 modal 닫기를 선택하면 `handled`로 기록하여 같은 browser profile에서 자동 안내를 다시 열지 않는다. `pending` 상태에서 화면을 이탈하면 다음 Desktop 진입에서 안내를 다시 제공하고, 도움말 메뉴의 수동 튜토리얼 실행은 이 상태를 읽거나 바꾸지 않는다. Mobile은 interactive tutorial을 제공하지 않으므로 이 최초 안내 상태를 읽거나 소비하지 않는다. Storage 접근이 실패하면 현재 안내와 Workbench 사용은 유지하되 이후 방문의 중복 억제를 보장하지 않는다.
+데스크톱 도움말 메뉴에서 사용자가 튜토리얼을 선택할 때만 연습 화면이 열린다. 과거 방문 표시 값은 읽거나 갱신하지 않는다.
 
 Mobile 도움말은 `WorkbenchTutorialDialog`와 tutorial open state를 생성하지 않고 `WorkbenchHelpDescriptionDialog`만 mount한다. Desktop breakpoint로 돌아오면 기존 tutorial component를 새로 mount하므로 mobile에서 숨은 tutorial 실행 상태가 남지 않는다.
 

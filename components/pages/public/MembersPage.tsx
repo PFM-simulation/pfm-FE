@@ -71,7 +71,7 @@ export function MembersPage() {
     : memberGroups;
 
   if (membersQuery.isLoading) {
-    return <p className="p-12 text-center text-muted-foreground">{t('members.loading')}</p>;
+    return null;
   }
 
   if (membersQuery.isError) {

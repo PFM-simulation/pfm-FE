@@ -1,27 +1,7 @@
 import type { ReactNode } from 'react';
-import { AlertCircle, Loader2 } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-
-export function AdminRouteLoading() {
-  return (
-    <div className="flex min-h-[50vh] items-center justify-center text-sm text-muted-foreground">
-      Loading PFM admin console...
-    </div>
-  );
-}
-
-export function AdminGuardLoading() {
-  return (
-    <div
-      aria-label="Loading PFM admin permissions"
-      className="flex min-h-[50vh] items-center justify-center"
-      role="status"
-    >
-      <Loader2 aria-hidden="true" className="h-6 w-6 animate-spin text-muted-foreground" />
-    </div>
-  );
-}
 
 export function AdminGuardMessage({
   title,

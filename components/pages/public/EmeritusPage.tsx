@@ -16,7 +16,7 @@ export function EmeritusPage() {
   const profiles = Array.isArray(profileQuery.data?.profiles) ? profileQuery.data.profiles : [];
 
   if (profileQuery.isLoading) {
-    return <p className="p-20 text-center text-muted-foreground">{t('emeritus.loading')}</p>;
+    return null;
   }
 
   if (profileQuery.isError) {

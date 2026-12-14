@@ -256,7 +256,7 @@ Learn More와 접근 가능한 연구 목록에 같은 결과를 전달한다. P
 
 ### Steps
 
-1. `ChatSessionEntryGate`는 URL session이 없으면 session 생성/선택 UI를 연다.
+1. URL에 session이 없으면 `ChatSessionEntryGate`가 저장된 작업과 최근 세션을 확인한다. 조회와 이동 중에는 별도 대기 화면을 표시하지 않는다. 저장된 작업의 세션을 우선 열고 없으면 최근 세션을 연다. 세션이 없으면 새 세션 만들기 버튼을, 조회 실패 시에는 재시도 버튼을 표시한다.
 2. 사용자가 title을 입력하면 `POST /chat-sessions`로 session을 생성한다.
 3. URL의 `session` query와 현재 selection을 새 session ID로 맞춘다.
 4. Session 선택 시 session detail, messages와 linked Simulation을 fresh HTTP request로 조회한다. 복원 generation과 session별 message mutation revision이 모두 최신인 응답만 게시하며 detail과 messages는 독립 resource로 적용한다. 기존 session의 composer는 첫 authoritative message snapshot 전까지 잠그고, 새로 생성되어 비어 있음이 확정된 session만 60초 one-shot marker로 history-ready를 전달한다. History-ready 뒤에는 현재 session의 `/chat-sessions/{sessionId}/events/ws`를 열고 `data.items` 전체 snapshot을 message identity로 병합한다. Pending을 관찰한 뒤 terminal snapshot이 오면 session과 linked Simulation을 한 번 재검증하며 복원 중이면 완료 직후로 넘긴다. 3초 message GET timer는 없다. 10분 이상 pending은 server status를 바꾸지 않고 composer 잠금만 해제하는 recovery UI다. Session 변경은 이전 socket generation을 정리한다. Simulation inventory의 mutable offset page는 ID/`total` 일관성이 있는 pass만 게시하고 status dropdown은 같은 API filter를 모든 page에 적용한다. Job 복원은 같은 Simulation event/HTTP snapshot owner를 기다리며 별도 Job 목록 요청을 만들지 않는다.
@@ -716,14 +716,14 @@ EmailJS 설정·SDK 호출·provider 실패 매핑은 전용 client 경계에 �
 ## 18. Workbench 도움말과 mock 튜토리얼
 
 - Actor: `/simulation2` workbench 사용자
-- Entry point: Desktop `/simulation2` 최초 진입 안내 또는 최상단 navigation의 도움말 icon
+- Entry point: Desktop Workbench 상단의 도움말 메뉴
 - Preconditions: 없음. 실제 PFM resource 선택과 무관하게 연습 가능
 
 ### Steps
 
-1. Desktop Workbench가 client에서 준비되면 `pfm-workbench-tutorial-prompt-v1`을 검증한다. 값이 없거나 schema가 유효하지 않으면 `pending`을 저장하고 튜토리얼 진행 여부를 묻는 modal을 한 번 연다. 기존 값이 `handled`이면 자동 안내를 열지 않는다.
-2. `튜토리얼 시작`은 prompt를 `handled`로 기록한 뒤 전체 화면 tutorial을 열고, `건너뛰기`, `Escape` 등 닫기 경로는 tutorial을 열지 않은 채 `handled`로 기록한다. `pending` 상태로 화면을 이탈한 경우에만 다음 Desktop 진입에서 다시 묻는다. Mobile은 이 상태를 소비하지 않는다.
-3. 도움말 dropdown은 최초 안내와 독립적으로 `체험형 튜토리얼`과 `기능 설명`을 제공한다. 기능 설명은 파라미터, 실행, 결과 분석과 시각화 cache의 개념만 읽기 전용으로 표시하며, 사용자가 직접 연 튜토리얼은 `handled` 상태와 관계없이 실행한다.
+1. 워크벤치에 진입하면 튜토리얼을 자동으로 열거나 참여 여부를 묻지 않는다.
+2. 데스크톱 도움말에서 `체험형 튜토리얼`을 선택하면 전체 화면 연습을 시작한다.
+3. `기능 설명`은 파라미터, 실행, 결과 분석과 시각화 캐시의 개념을 읽기 전용으로 표시한다.
 4. 튜토리얼을 열면 여백·최대폭·모서리가 없는 100vw × 100dvh Dialog surface를 만들고 실제 workbench와 분리된 mock 상태를 초기화한다. 별도 mock layout을 렌더링하지 않고 production의 `PfmWorkbenchLayout`, primary tab, chat, parameter, result viewer, context panel과 Job log presentation component를 동일한 트리로 조립한다.
 5. 사용자는 집 아이콘과 `Workspace` 라벨이 결합된 production 버튼으로 고정 overlay를 열고 mock session row를 선택한 뒤 panel 내부의 production 닫기 버튼으로 작업 영역에 복귀한다. 이어서 실제 `ChatPanel` composer의 전송 action으로 정적인 LLM 응답을 만들며 chat message 또는 LLM 요청은 전송하지 않는다.
 6. Chat / Parameters 통합 작업면의 오른쪽 `ParameterSectionTabs`에서 production parameter field CSS를 사용하는 option을 선택한다. Option을 켜면 같은 form layout에 종속 magnitude field가 나타나며 tutorial-local 값만 변경하고 Simulation parameter를 저장하지 않는다.
@@ -736,8 +736,8 @@ EmailJS 설정·SDK 호출·provider 실패 매핑은 전용 client 경계에 �
 
 - Validation: 현재 단계 target과 click target의 일치 여부를 component에서 확인하고, spotlight 측정 결과는 전체 화면 Dialog 내부 tutorial 작업영역의 padding 안으로 제한한다.
 - Empty/error state: 외부 데이터가 없으므로 별도 loading/error state가 없다.
-- Side effects: 최초 안내에서 versioned `localStorage` prompt 상태와 dialog-local React state, 재사용한 production layout의 비영속 disclosure state만 변경. API, 인증, 실제 workflow, `sessionStorage`, IndexedDB와 VTK cache 변경 없음.
-- Persistence: 최초 안내의 `pending|handled`만 현재 browser profile에 유지한다. Tutorial 단계와 mock 데이터는 유지하지 않는다.
+- Side effects: 연습 상태는 열린 창 안에서만 관리한다. 실제 실험과 서버 데이터를 변경하지 않는다.
+- Persistence: 튜토리얼 방문 여부와 연습 진행 상태를 저장하지 않는다.
 
 ## 19. Results 플로팅 채팅 최초 안내
 
@@ -751,7 +751,7 @@ Desktop popup이 열린 상태에서 Mobile로 전환하면 기존 popup의 visi
 ### Steps
 
 1. Results 탭에 진입하면 `pfm-floating-chat-first-use-v1`을 검증한다. 값이 없거나 schema가 유효하지 않으면 `pending`을 저장한다.
-2. `WorkbenchHelpMenu`의 tutorial 표시 상태가 초기화되기 전이거나 최초 prompt/전체 화면 tutorial이 열려 있으면 채팅 안내를 시작하지 않는다. Tutorial이 닫힌 뒤 실제 탭이 계속 Results일 때만 이어서 표시한다.
+2. 도움말 메뉴가 준비되기 전이거나 전체 화면 튜토리얼이 열려 있으면 채팅 안내를 시작하지 않는다. 닫은 뒤에도 Results 탭에 있을 때만 이어서 표시한다.
 3. `FloatingChatPopup`이 전달한 실제 trigger element의 viewport bounds를 따라 네 방향 dim layer와 원형 focus frame을 표시한다. Button drag, viewport resize와 fullscreen portal 변경에도 위치를 다시 측정하며 강조 구멍만 pointer 입력을 받는다.
 4. 사용자가 강조된 실제 플로팅 채팅 버튼을 누르면 기존 compact chat popup을 열고 상태를 `handled`로 저장한 뒤 spotlight를 즉시 제거한다. 안내 전용 복제 버튼이나 별도 닫기 action은 만들지 않는다.
 5. Button을 열기 전에 다른 탭으로 이동하면 spotlight만 숨기고 `pending`을 유지한다. 다음 Results 진입에서 다시 표시하며, `handled` 뒤에는 같은 browser profile에서 다시 표시하지 않는다.

@@ -87,7 +87,6 @@
 | `app/layout.tsx` | metadata, font, route-aware Header/Footer, PublicPageTransition main, provider shell, Vercel Analytics; 로그인과 정확한 `/simulation2`에서는 site chrome 제외 |
 | `app/providers.tsx` | TanStack Query, language, toast와 전역 우측 하단 오류 모달 provider 조립 |
 | `app/globals.css` | global token과 base style |
-| `app/loading.tsx` | 전역 loading UI |
 | `app/error.tsx` | 전역 client error boundary UI |
 | `app/not-found.tsx` | 404 UI |
 
@@ -208,7 +207,6 @@
 | `components/simulation/workbench/useWorkbenchKeyboardShortcuts.ts` | 입력·조합·메뉴·modal을 제외하고 활성 owner의 탭·창·분석 도구 shortcut을 실행하는 listener |
 | `components/simulation/workbench/WorkbenchSettingsDialog.tsx` | IDE의 2-pane 설정 Modal·Mobile 설정 page 진입점 |
 | `components/simulation/workbench/WorkbenchHelpMenu.tsx` | Desktop 설명·튜토리얼 dropdown과 Mobile 설명 전용 진입점 |
-| `components/simulation/workbench/workbenchTutorialPromptStorage.ts` | Desktop Workbench 최초 진입 튜토리얼 안내의 `pending|handled` 상태를 저장하는 version 1 browser `localStorage` adapter |
 | `components/simulation/workbench/floatingChatFirstUseStorage.ts` | Results 최초 진입의 플로팅 채팅 안내를 실제 버튼 클릭 전 `pending`, 클릭 뒤 `handled`로 저장하는 version 1 browser `localStorage` adapter |
 | `components/simulation/workbench/FloatingChatFirstUseSpotlight.tsx` | 실제 플로팅 채팅 버튼 위치를 추적해 버튼만 입력 가능한 viewport spotlight와 안내문을 표시하는 일회성 온보딩 presentation |
 | `components/simulation/workbench/FloatingChatPopup.tsx` | 이동 가능한 채팅 trigger와 크기 조절 handle을 포함한 비모달 채팅창을 document/fullscreen portal에 표시 |

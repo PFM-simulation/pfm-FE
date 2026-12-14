@@ -46,12 +46,6 @@ function resolveProtectedRouteRedirect(redirectTo: string): string {
   return buildLoginPathWithNext(currentPath, window.location.origin);
 }
 
-export function PfmAuthFallback() {
-  const { t } = useOptionalLanguage();
-
-  return <div className="flex h-[80vh] w-full items-center justify-center">{t('simulation2.auth.loading')}</div>;
-}
-
 function PfmAuthErrorFallback({ retry }: { retry: () => void }) {
   const { t } = useOptionalLanguage();
 
@@ -108,7 +102,7 @@ export function useRedirectAuthenticatedPfmUser({
 
 export function ProtectedPfmRoute({
   children,
-  fallback = <PfmAuthFallback />,
+  fallback = null,
   redirectTo,
 }: ProtectedPfmRouteProps) {
   const { authenticated, loading, error, user, retry } = usePfmAuthGate({ redirectTo });

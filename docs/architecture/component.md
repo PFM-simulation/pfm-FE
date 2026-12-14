@@ -188,12 +188,16 @@ Public CMS read와 Admin write의 endpoint/DTO adapter는 `lib/api/cms.ts`가 �
 
 People profile 표현 컴포넌트는 조회나 저장을 소유하지 않고 좁혀진 프로필 view model만 렌더한다. `ProfessorPage`는 `professor` page의 단일 객체를 전달하고 `EmeritusPage`는 `emeritus.content.profiles[]`를 배열 순서대로 `EmeritusProfessorProfile`에 전달한다. 명예교수 wrapper와 editor는 `experience`를 렌더링하거나 편집하지 않으며 나머지 교수 profile field를 유지한다. 관리자 faculty editor는 알려진 필드만 갱신하고 원본 object의 알 수 없는 JSON field를 보존한다. Member와 Alumni category는 영문 wire value를 유지하며 번역된 label은 화면 경계에서만 계산한다.
 
+### 페이지 진입
+
+경로 전환 중 공통 로딩 카드를 표시하지 않는다. 세션 조회와 이동, 관리자 권한 확인, 뷰어와 페이지 초기 데이터 준비 중 화면 전체를 대체하던 로딩 표시를 생략한다. 편집과 조회 권한이 확인되기 전에는 보호된 내용을 표시하지 않는다. 오류 안내와 재시도, 실제 작업의 진행 표시는 유지한다.
+
 ### 인증과 관리자
 
 - `components/pages/auth/LoginPage.tsx`: 로그인, 계정 신청, 이메일 인증, 비밀번호 재설정의 표현과 form interaction
 - `components/pages/auth/useEmailVerificationFlow.ts`: 이메일 인증 identity/generation, 발송·확인 operation과 닫기 cleanup
 - `lib/authRedirect.ts`: 로그인 화면과 보호 route guard가 공유하는 안전한 내부 `next` 계산과 이동
-- `components/pages/simulation/simulation2/pfmAuthGate.tsx`: verified PFM route guard
+- `components/pages/simulation/simulation2/pfmAuthGate.tsx`: 인증 확인 중과 로그인 이동 중에는 기본 대기 화면을 표시하지 않는다. 이메일 인증까지 확인한 뒤 보호된 페이지를 표시하고, 인증 확인 실패 시에는 재시도 화면을 제공한다.
 - `hooks/useCmsAdminUser.ts`: CMS edit route의 8초 admin 확인
 - `components/pages/admin/AdminPage2.tsx`: CMS page/member/alumni 목록과 편집 화면 전환. `/cmsl20043?tab=cms-content`의 명예교수 하위 탭은 `emeritus.profiles[]`를 공개 순서대로 보여주고 신규 등록, 개별 수정·삭제, 순서 변경으로 진입시킨다.
 - `components/pages/admin/AdminMobileTabNavigation.tsx`: `/cmsl20043`의 mobile 전용 icon trigger와 modal button chooser, tab label mapping을 소유한다. `Tabs` primitive context에 의존하지 않고, 현재 URL-backed `AdminTab`과 선택 callback을 받아 모든 관리 목적지를 제공한 뒤 modal을 닫는다.
@@ -303,14 +307,13 @@ Simulation2Page
 | `workbenchShortcuts.ts` | 탭·창·분석 도구 action과 기본키를 한 catalog에서 정의한다. 저장값 보완, 중복 검증과 physical key 해석을 UI에서 분리한다 |
 | `useWorkbenchKeyboardShortcuts.ts` | 공유 catalog의 탭·창·분석 도구 단축키를 활성 owner의 handler로 연결한다. 입력 control·contenteditable·조합·반복·메뉴·modal에서는 실행하지 않고 권한이 없는 Node Monitoring 전환은 무시한다 |
 | `WorkbenchSettingsDialog.tsx` | IDE 전용 2-pane Modal과 Mobile 설정 page 진입점을 소유한다. `SettingsWorkspace`가 7개 카테고리 선택/search/master-detail을, `SettingsSidebar`/`SettingsContent`가 좌측 탐색과 우측 상세를, `SettingsRow`/`SettingsSection`이 행과 열린 section 표현을 소유한다. 기존 preference state/action을 재사용한다 |
-| `WorkbenchHelpMenu.tsx` | Desktop에서는 첫 진입의 browser-local tutorial prompt를 조정하고 `체험형 튜토리얼|기능 설명` dropdown을 제공한다. 최초 안내에서 시작을 선택하면 전체 화면 tutorial을 열고, 시작·건너뛰기·닫기 모두 안내를 처리한 것으로 저장한다. Tutorial prompt/dialog의 초기화·표시 상태를 page coordinator에 알려 Results 플로팅 채팅 안내가 동시에 나타나지 않게 한다. Mobile에서는 기능 설명 action과 dialog만 렌더링해 tutorial state와 mock workbench를 mount하지 않으며 최초 안내 상태도 소비하지 않는다 |
+| `WorkbenchHelpMenu.tsx` | 데스크톱은 사용자가 도움말에서 체험형 튜토리얼과 기능 설명을 열 수 있다. 모바일은 기능 설명만 제공한다. 자동 안내는 열지 않으며, 튜토리얼을 직접 연 동안에는 결과 화면의 채팅 안내를 표시하지 않는다. |
 | `MobileWorkbenchToolbarMenu.tsx` | Mobile compact top bar의 More action과 bottom sheet를 소유하고 새로고침·Sheet·도움말·로그아웃 같은 기존 보조 action node를 재사용한다. 설정은 이 Sheet가 아니라 Mobile bottom navigation의 독립 page가 소유한다 |
 | `useMobileWorkbenchPresentation.ts` | `<=767px` portrait 계열과 낮은 phone landscape를 하나의 mobile workbench media contract로 제공한다 |
 | `WorkbenchHelpDescriptionDialog.tsx` | 파라미터·실행·결과 분석·시각화 cache의 실제 사용 개념을 읽기 전용으로 설명하며 workflow나 server state를 변경하지 않는다 |
 | `WorkbenchTutorialDialog.tsx` | 실제 API adapter와 workflow store를 연결하지 않는 독립 연습 상태와 단계 안내를 소유한다. Dialog surface는 여백·최대폭·모서리 없이 browser viewport의 100%를 사용하고 내부에 production workbench presentation 조합을 배치한다. Workspace 열기/세션 선택/고정 panel 닫기 → 모의 LLM 초안 → 통합 Parameters 검토 → Results → 자동 Run/Job 시각화 → 둘째 줄 timestep → 분석 순서를 진행한다. 각 안내는 단계 목적과 실제 동작·주의점을 함께 제공한다. 안내 카드 기본 폭은 546px이며 720px 이하에서는 490px을 상한으로 사용하고 viewport 여백 안으로 제한한다. 높이는 콘텐츠에 따른 자동 높이를 사용하며 viewport 높이 상한을 넘으면 내부 스크롤한다. 본문은 14px, 상세 제목·목록은 13px, 모의 실습 주의 문구는 12px, 클릭 안내는 13px이며 본문·상세 회색은 #374151, 상세 제목은 #1f2937을 사용한다 |
 | `WorkbenchTutorialMockSurface.tsx` | `PfmWorkbenchLayout`, `WorkbenchTabs`, `ChatPanel`, `ParametersWorkbenchView`, `ParameterSectionTabs`, `VisualizationWorkbenchView`, `VtkViewerToolbar`, `ContextPanel`, `RunProgressSection`, `JobLogConsolePanel`을 production과 같은 구조로 조립하고 mock view data와 local callback만 주입한다. Results footer는 production과 동일하게 본문을 누르면 자동 실행하고 분리된 위쪽 화살표에서 자동/MPI 수동 실행을 고르는 split button을 표시하며, 시각화 selector는 Result가 아니라 Job을 값으로 사용한다. Parameter field와 context section도 production CSS module을 사용하며 network, workflow cache와 persistent disclosure write는 비활성화한다 |
 | `workbenchTutorialSteps.ts` | 튜토리얼 target과 단계별 제목·본문·상세 설명 translation key를 선언하는 순수 단계 명세다. 화면 렌더링과 진행 순서를 분리해 target 누락과 설명 불일치를 줄인다 |
-| `workbenchTutorialPromptStorage.ts` | `pfm-workbench-tutorial-prompt-v1`의 `pending|handled` schema 검증과 읽기·쓰기를 소유한다. 첫 Desktop 진입은 `pending`을 만들고 사용자 응답 뒤 `handled`로 바꾸며 storage 실패를 UI 밖으로 전파하지 않는다 |
 | `WorkbenchTutorialSpotlight.tsx` | 전체 viewport Dialog portal의 tutorial 작업영역 callback ref가 실제 DOM에 연결된 뒤 현재 target bounds를 측정하고 작업영역 안으로 clamp한 네 방향 dim 영역과 focus frame을 렌더링한다. 단계 직후 target이 늦게 mount되거나 panel transition으로 이동하는 경우에도 DOM mutation·transition 안정화 구간을 추적하며, resize·내부 scroll에서도 다시 측정한다. 안내 카드는 target 반대 사분면에 배치한다 |
 | `floatingChatFirstUseStorage.ts` | `pfm-floating-chat-first-use-v1`의 `pending|handled` schema를 검증한다. Results에서 안내가 시작되면 `pending`을 유지하고 실제 플로팅 채팅 버튼으로 popup을 연 뒤에만 `handled`로 바꾼다 |
 | `FloatingChatFirstUseSpotlight.tsx` | 실제 `FloatingChatPopup` trigger bounds와 drag·resize·fullscreen 이동을 추적해 네 방향 dim layer, 원형 focus frame과 안내 카드를 portal로 렌더링한다. 강조 구멍만 pointer 입력을 통과시키며 별도 닫기 action은 소유하지 않는다 |

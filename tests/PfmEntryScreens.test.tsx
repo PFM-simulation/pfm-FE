@@ -1,0 +1,74 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+import { ChatSessionEntryGate } from '@/components/simulation/sessions/ChatSessionEntryGate';
+import { WorkbenchHelpMenu } from '@/components/simulation/workbench/WorkbenchHelpMenu';
+
+const { replace, listSessions, workspace, mobile } = vi.hoisted(() => ({
+  replace: vi.fn(), listSessions: vi.fn(), workspace: vi.fn(), mobile: vi.fn(),
+}));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace }) }));
+vi.mock('@/lib/api/chatSessions', () => ({ listChatSessions: listSessions }));
+vi.mock('@/lib/api/workbenchState', () => ({ getViewerWorkspace: workspace }));
+vi.mock('@/components/providers/LanguageProvider', () => ({
+  useOptionalLanguage: () => ({ t: (key: string) => key }),
+}));
+vi.mock('@/components/simulation/workbench/useMobileWorkbenchPresentation', () => ({
+  useMobileWorkbenchPresentation: mobile,
+}));
+vi.mock('@/components/simulation/workbench/WorkbenchTutorialDialog', () => ({
+  WorkbenchTutorialDialog: ({ open }: { open: boolean }) => open ? <div role="dialog">연습</div> : null,
+}));
+vi.mock('@/components/simulation/workbench/WorkbenchHelpDescriptionDialog', () => ({
+  WorkbenchHelpDescriptionDialog: ({ open }: { open: boolean }) => open ? <div role="dialog">설명</div> : null,
+}));
+
+beforeEach(() => {
+  mobile.mockReturnValue(false);
+  workspace.mockResolvedValue(null);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+it.each([true, false])('opens the saved or latest session without a loading page (saved %s)', async saved => {
+  if (saved) workspace.mockResolvedValue({ status: 'current', selection: { sessionId: 'saved' } });
+  listSessions.mockResolvedValue({ items: [{ sessionId: 'latest' }] });
+  const view = render(<ChatSessionEntryGate />);
+  expect(view.container.childNodes).toHaveLength(0);
+  await waitFor(() => expect(replace).toHaveBeenCalledWith('/simulation2?session=' + (saved ? 'saved' : 'latest')));
+  expect(view.container.childNodes).toHaveLength(0);
+});
+
+it('still supports retry, and creation only on request when there are no sessions', async () => {
+  listSessions.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ items: [] });
+  render(<ChatSessionEntryGate />);
+  fireEvent.click(await screen.findByRole('button', { name: 'simulation2.sessionEntry.retry' }));
+  const create = await screen.findByRole('button', { name: 'simulation2.sessionEntry.create' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.click(create);
+  await screen.findByRole('dialog');
+  expect(replace).not.toHaveBeenCalled();
+});
+
+it('keeps the desktop tutorial opt-in on first visit', async () => {
+  const onChange = vi.fn();
+  render(<WorkbenchHelpMenu onTutorialDisplayStateChange={onChange} />);
+  expect(onChange).toHaveBeenLastCalledWith({ ready: true, blocking: false });
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.keyDown(screen.getByRole('button', { name: 'simulation2.help.open' }), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'simulation2.help.tutorial.menuLabel' }));
+  expect(await screen.findByRole('dialog')).toBeTruthy();
+  expect(onChange).toHaveBeenLastCalledWith({ ready: true, blocking: true });
+});
+
+it('opens mobile help only on request', () => {
+  mobile.mockReturnValue(true);
+  render(<WorkbenchHelpMenu />);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'simulation2.help.description.menuLabel' }));
+  expect(screen.getByRole('dialog').textContent).toBe('설명');
+});

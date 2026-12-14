@@ -175,7 +175,7 @@ export function EditIntroductionPageForm({ onBack }: EditIntroductionPageFormPro
     }
   };
 
-  if (loading || pageQuery.isLoading) return <p className="text-center p-8">Loading Editor...</p>;
+  if (loading || pageQuery.isLoading) return null;
 
   if (pageQuery.isError) {
     return (

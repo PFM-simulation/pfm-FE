@@ -52,7 +52,6 @@ FE는 feedback_forms.board_kind의 공개 DTO boardKind만 소비한다. 실험 
 | Language preference | browser localStorage | 작은 string | 사용자 환경설정 |
 | Workbench disclosure preference | browser localStorage | 작은 versioned boolean map | 구조적 panel open 상태만 저장하고 resource identity와 payload는 저장하지 않음 |
 | Workbench user settings | browser localStorage | 작은 versioned settings object | 탭·창·분석 도구 shortcut, VTK renderer·geometry·resolution, IndexedDB cache 상한, background strategy와 Result retention policy만 저장하며 사용자·resource identity와 VTK payload는 저장하지 않음 |
-| Workbench tutorial prompt | browser localStorage | 작은 versioned 상태 object | Desktop 최초 튜토리얼 안내의 미응답·처리 여부만 저장하고 tutorial 진행 상태와 사용자/resource identity는 저장하지 않음 |
 | Results floating chat first-use guide | browser localStorage | 작은 versioned 상태 object | Results 최초 채팅 버튼 안내의 미완료·완료 여부만 저장하고 사용자/resource identity와 채팅 내용은 저장하지 않음 |
 | Home research card preferences | browser localStorage | popup ID·revision·만료 시각, 별도 Desktop 좌표 | 오늘/7일 숨김과 위치만 저장하며 PDF, 첫 페이지 이미지, 링크와 CMS payload는 저장하지 않음. 기존 v1/v2 오늘 숨김도 읽음 |
 
@@ -308,23 +307,11 @@ Owner: `workbenchLayoutStorage.ts`. Payload는 `{ version: 1, sizes: { ... } }`�
 
 설정은 현재 browser profile에만 적용되며 API나 서버 사용자 설정으로 동기화하지 않는다. VTK content 자체는 이 payload에 포함하지 않고 기존 memory LRU와 IndexedDB lifecycle을 따른다.
 
-### `localStorage`: `pfm-workbench-tutorial-prompt-v1`
-
-- Owner: `components/simulation/workbench/workbenchTutorialPromptStorage.ts`
-- 목적: Desktop 시뮬레이션 Workbench 최초 진입에서 튜토리얼 진행 여부를 한 번만 묻기 위한 browser-profile marker
-- 저장하지 않는 값: tutorial 단계, mock 입력·메시지, 사용자 ID, session/Simulation/Job/Result ID와 API payload
-- 실패 처리: storage 접근 실패가 Workbench 또는 현재 안내를 중단하지 않지만 다음 방문의 중복 안내 억제는 보장하지 않음
-
-| Field | Type | Required | Default | Enum/설명 |
-| --- | --- | --- | --- | --- |
-| `version` | integer enum `1` | 예 | `1` | storage schema version |
-| `status` | string enum | 예 | `pending` | `pending`: 최초 안내 미응답, `handled`: 시작·건너뛰기·닫기로 안내 처리 완료 |
-
 ### `localStorage`: `pfm-floating-chat-first-use-v1`
 
 - Owner: `components/simulation/workbench/floatingChatFirstUseStorage.ts`
 - 목적: Results 작업영역의 플로팅 채팅 진입점을 browser profile당 한 번 안내
-- 표시 조건: 실제 Results 탭이며 튜토리얼 최초 안내와 전체 화면 튜토리얼이 모두 닫힌 상태
+- 표시 조건: 실제 Results 탭이며 전체 화면 튜토리얼이 닫힌 상태
 - 완료 조건: spotlight가 가리키는 실제 플로팅 채팅 버튼으로 popup을 연 경우
 - 저장하지 않는 값: 사용자 ID, session/Simulation/Job/Result ID, 채팅 메시지와 API payload
 - 실패 처리: storage 접근 실패가 Results 또는 채팅 사용을 중단하지 않지만 다음 방문의 중복 안내 억제는 보장하지 않음

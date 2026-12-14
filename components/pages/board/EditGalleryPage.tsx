@@ -184,7 +184,7 @@ export function EditGalleryPage({ id, onBack }: EditGalleryPageProps) {
     }
   };
 
-  if (postQuery.isLoading) return <p className="text-center p-8">Loading editor...</p>;
+  if (postQuery.isLoading) return null;
   if (postQuery.error) return <p className="text-center p-8">{getErrorMessage(postQuery.error)}</p>;
 
   return (

@@ -1,0 +1,165 @@
+{
+  "schema_version": 1,
+  "task_id": "skip-entry-screens-1141",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "eec9e64a06f4888b688741dbaf8cbcbb477d08d3",
+  "allowed_paths": [
+    "app/cmsl20043/page.tsx",
+    "app/loading.tsx",
+    "app/simulation2/feedback-sheet/page.tsx",
+    "app/simulation2/page.tsx",
+    "app/viewer/page.tsx",
+    "components/pages/*",
+    "components/pages/simulation/simulation2/pfmAuthGate.tsx",
+    "components/providers/LanguageProvider.tsx",
+    "components/public-site/ResearchPageTemplate.tsx",
+    "components/simulation/sessions/ChatSessionEntryGate.tsx",
+    "components/simulation/workbench/*",
+    "docs/architecture/*",
+    "docs/architecture/component.md",
+    "docs/database/schema.md",
+    "tests/PfmAuthGate.test.tsx",
+    "tests/PfmEntryScreens.test.tsx",
+    "tests/browser/*.cjs",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "로딩 중 표시할 내용을 비우고 인증이 확인된 뒤에만 자식 컴포넌트를 렌더링한다. 세션을 조회하거나 이동하는 동안에만 대기 화면을 숨기고 빈 세션 목록과 조회 실패는 계속 구분한다.",
+      "evidence": [
+        "components/pages/simulation/simulation2/pfmAuthGate.tsx",
+        "components/simulation/sessions/ChatSessionEntryGate.tsx",
+        "tests/PfmAuthGate.test.tsx",
+        "tests/PfmEntryScreens.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "대기 화면만 제거하고 이메일 확인과 로그인 이동 조건을 그대로 유지한다. 관리자 권한 판정과 로그인 이동 조건을 유지하고 권한을 확인하기 전에는 보호된 내용을 렌더링하지 않는다.",
+      "evidence": [
+        "components/pages/board/CmsAdminRouteGuard.tsx",
+        "components/pages/simulation/simulation2/pfmAuthGate.tsx",
+        "tests/PfmAuthGate.test.tsx",
+        "tests/PfmEntryScreens.test.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "인증 확인 오류에 대한 안내와 재시도 동작을 유지한다. 세션 조회 실패 시 재시도와 빈 목록에서 새 세션 만들기를 선택할 수 있다.",
+      "evidence": [
+        "components/pages/simulation/simulation2/pfmAuthGate.tsx",
+        "components/simulation/sessions/ChatSessionEntryGate.tsx",
+        "tests/PfmAuthGate.test.tsx",
+        "tests/PfmEntryScreens.test.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "시뮬레이션의 Suspense 경계는 별도 조작이나 문구 없이 페이지를 기다린다. 저장된 작업 공간을 우선 복원하고 저장된 선택이 없으면 최근 세션으로 이동한다.",
+      "evidence": [
+        "app/simulation2/page.tsx",
+        "components/simulation/sessions/ChatSessionEntryGate.tsx",
+        "tests/PfmAuthGate.test.tsx",
+        "tests/PfmEntryScreens.test.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "기존 로그인 이동 시 돌아올 페이지 정보를 유지하는지 테스트했다. 첫 방문 팝업을 제거하고 사용자가 도움말에서 튜토리얼을 직접 실행하도록 했다.",
+      "evidence": [
+        "components/pages/simulation/simulation2/pfmAuthGate.tsx",
+        "components/simulation/workbench/WorkbenchHelpMenu.tsx",
+        "tests/PfmAuthGate.test.tsx",
+        "tests/PfmEntryScreens.test.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "한국어와 영어에서 사용하지 않는 대기 문구를 함께 삭제했다. 페이지 전환 시 반복되는 안내와 자동으로 열리는 대화상자 문구를 두 언어에서 정리했다.",
+      "evidence": [
+        "components/providers/LanguageProvider.tsx",
+        "tests/PfmAuthGate.test.tsx",
+        "tests/PfmEntryScreens.test.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "연구자 피드백 화면도 인증 확인 문구를 제거하고 게시판 표시는 기존 인증 결과를 따른다. 진입 대기 안내만 제거하고 사용자가 요청한 세션 생성 진행 상태와 실패 안내를 유지했다.",
+      "evidence": [
+        "app/simulation2/feedback-sheet/page.tsx",
+        "components/simulation/sessions/ChatSessionEntryGate.tsx",
+        "tests/PfmAuthGate.test.tsx",
+        "tests/PfmEntryScreens.test.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "변경은 화면 표시 계층에 한정하고 인증 제공자와 서버 호출을 유지한다. 클라이언트 표시와 도움말 진입 방식만 변경해 세션 API와 시뮬레이션 실행 계약을 유지했다.",
+      "evidence": [
+        "components/pages/simulation/simulation2/pfmAuthGate.tsx",
+        "components/simulation/workbench/WorkbenchHelpMenu.tsx",
+        "tests/PfmAuthGate.test.tsx",
+        "tests/PfmEntryScreens.test.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "app/cmsl20043/page.tsx": "cc3e943ee6338baeb167ebea7532fc7d8e734bf14501560e88a17340ee6888dc",
+    "app/loading.tsx": null,
+    "app/simulation2/feedback-sheet/page.tsx": "4a35ca24364fc03ffc474c1a7789e174d20ac58b8a90be8718a274ee4d992edb",
+    "app/simulation2/page.tsx": "27a6ef199c641794f3adff453b03aaefbd5f945cfc03b86ef4369c4d6e1f8afb",
+    "app/viewer/page.tsx": "df2180c31d4cc421efa05fc49cbf604272a367fe0a2f8a3d9f6192af585797c2",
+    "components/pages/admin/AdminPage.tsx": "3c1d69b958ac202f562e70d041f034ccbec19df5b02671d6ee2cae5034dde0c3",
+    "components/pages/admin/AdminPage3.tsx": "71e9b63552794ab21e1ac31c495f98c7f058d928bbf8534572dbe04ab376c601",
+    "components/pages/admin/adminGuardPresenters.tsx": "318912e17f30ff12342c08368abf06e7a61d943cdbb1b2181cba2ec37ead6683",
+    "components/pages/board/CmsAdminRouteGuard.tsx": "369c7c25ed784cf0ea3df4b03a057f4a8adf9f305622a65a4b93e527d4cfd5de",
+    "components/pages/board/EditGalleryPage.tsx": "f5c55d2ffba25d628296323e8c7b8da92f41b834d6489bc8f1371be1eff4ae57",
+    "components/pages/board/EditNoticePage.tsx": "696897f9f7468bd44b82f5f6094c3ecd16b65b169d44b297cb08d16d2a0176e8",
+    "components/pages/board/GalleryDetailPage.tsx": "d37d8a3f05f16f6d207f93158bd0a9d1b215e7a05afb60f84f54463fd20a5a45",
+    "components/pages/board/NoticeDetailPage.tsx": "caa7735bce461bce3cb34b7c79a601a257df360a2266cfdc5d9ef7a679df2869",
+    "components/pages/cms/EditAlumniPage.tsx": "2c5de51c09c1f4129cfd7a352a6c0c99f2a8de487a7aac8521faa7ccd596bfd3",
+    "components/pages/cms/EditHomePageForm.tsx": "4840e41668a4e3922b3b7cf10721627c1ef176581959f6695a1e6a44dfba10ea",
+    "components/pages/cms/EditIntroductionPageForm.tsx": "836c0ab4d60898be6f4653b19c739fa26e1bd15f7d307014fdfaaa7841361a21",
+    "components/pages/cms/EditMemberPage.tsx": "40d29d47450b20494b7b49363ffbbf11ea63f02888d29908577b9646a55b96bb",
+    "components/pages/cms/EditPageContentForm.tsx": "8142bb308fde9ec3f6f733a619384a538adb755504a57717f9bbdc925fe47628",
+    "components/pages/cms/EditPopupPage.tsx": "66e0fca80b67edf5bee29d9bd7ce15f8e02772a46496f4ecc952d16af6be0926",
+    "components/pages/cms/EditPublicationPage.tsx": "b1e2fca200d6b3ff7cf7a6f9ebedc093b9b65a9abfcad71aeddfa5f6ac6a1e93",
+    "components/pages/public/AlumniPage.tsx": "52adfcb82e90c8787412c9fdd282350320f051b65aca6ce05cbf4b688c7b2254",
+    "components/pages/public/EmeritusPage.tsx": "48c09e0c05927052bcef425884946c456d7b8e0f326b1001c60830e6e7504d5f",
+    "components/pages/public/MembersPage.tsx": "035c72898caa0b757891547deaf6719a9d753f15535f72d1aad7e408bb3808e2",
+    "components/pages/public/ProfessorPage.tsx": "4252cb174fbdbb0f5b8650cc3ae664408895f3f2ff28047dec0d5184a5ced7df",
+    "components/pages/simulation/simulation2/pfmAuthGate.tsx": "9103326b00b6f59d74da1ce3696fe1fb4643cbe4808d6f4813d76e239cd9ea67",
+    "components/providers/LanguageProvider.tsx": "c3d323809920fd43f4ba17bfa3fa8f4603cf300ed0f952c25d42884f87985d79",
+    "components/public-site/ResearchPageTemplate.tsx": "19ba2900ee103fe6a0dc1416accf1c7eb1f367f9db38846d55a5dbf06e02c6b6",
+    "components/simulation/sessions/ChatSessionEntryGate.tsx": "279641dc90305cd209b3f9c5d4403196cfa29884eabf55c9ae22d2911c2bdb81",
+    "components/simulation/workbench/WorkbenchHelpMenu.tsx": "f90c31b5c229e052a5e0a7a27119e149fa4fbe6b0d074cabc5831fdb0f3e76ad",
+    "components/simulation/workbench/workbenchTutorialPromptStorage.ts": null,
+    "docs/architecture/component.md": "304ddb8a3f0c9d229bf81632685ea94d788d355ab5c020db505cfcff0a008209",
+    "docs/architecture/directory.md": "51a3f544d2afdf4f748d7b0e930c7afffa7103ec51c22040856c39d82dd28d46",
+    "docs/architecture/flow.md": "58678f84253fd98ea777f615ebdf1f405911f979970cdaa95ec2128e5620aa78",
+    "docs/architecture/state.md": "155c71f6c5cfd9106fa90bf8310a9bafae5cc7ec14abf8be4b7669801a7622be",
+    "docs/architecture/ui-preferences.md": "30173c3c70112b67c179baf76b5e8665e62169fcc4d840163123425f11d863ca",
+    "docs/database/schema.md": "e08e848f64c5aeda041e3a9b6dd2d44f369a618a21bdb8b4db879eba79fd2b46",
+    "tests/PfmAuthGate.test.tsx": "6802771c7fe78e934e2e0ebd0ddb3916001f187da17c275fc1dfc2dc52e5337f",
+    "tests/PfmEntryScreens.test.tsx": "ad1d64adb077a59172c53122be20e3f8d0ac61477858e7fa5ead42599d859602",
+    "tests/browser/execution-preparation.cjs": "c4ed85738337d4f9e9760f3aa623f1b8d7e3a9b85e144adcc2d3443a057c399d",
+    "tests/browser/llm-parameter-reconciliation.cjs": "cde37724ea9e40cf157b02ed83f843a02210c70375c0bef70c3e6dd29d1b6e67",
+    "tests/browser/research-draft.cjs": "fecffa061ab5f02c3b06890c5ea958256aeb5f4713a2ae0ed1db3e75af705619",
+    "tests/browser/runtime-input-preview.cjs": "35fff53a4bd8a6532dc103089e95f6b402e1c5a4c85f95a99422162e72068d16",
+    "ver.txt": "0ccd4990d8e0fa4731ff613065a24fe917f2dcfbb1ed921e8269ade695077115"
+  },
+  "reviewed_at": "2026-12-14T19:37:56+00:00"
+}

@@ -188,7 +188,7 @@ export function EditHomePageForm({ onBack }: EditHomePageFormProps) {
     }
   };
 
-  if (loading || pageQuery.isLoading) return <p className="text-center p-8">Loading Home Page Editor...</p>;
+  if (loading || pageQuery.isLoading) return null;
 
   if (pageQuery.isError) {
     return (
