@@ -155,13 +155,13 @@ export function HomePage() {
   const heroReady = !loading && !loadFailed && !!pageContent;
 
   // The hero video runs under the fixed site header while it is on screen.
-  useSiteHeaderOverlay(heroRef, heroReady);
+  useSiteHeaderOverlay(heroRef, !loadFailed);
 
   // The hero video is part of the page design, so it plays even with an OS reduced-motion setting.
-  // Visitors can stop it with the button in the hero. The element only exists once the CMS content has loaded.
+  // Visitors can stop it with the button in the hero. It is rendered from the first paint (also while loading).
   useEffect(() => {
     const video = heroVideoRef.current;
-    if (!heroReady || !video) return;
+    if (!video) return;
 
     if (isHeroVideoStopped) {
       video.pause();
@@ -171,7 +171,7 @@ export function HomePage() {
     video.muted = true;
     video.defaultMuted = true;
     void video.play().catch(() => undefined);
-  }, [heroReady, isHeroVideoStopped]);
+  }, [loadFailed, isHeroVideoStopped]);
 
   const openCapabilityDetails = (viewId: string, card: HTMLElement) => {
     const area = capabilityAreaRef.current?.getBoundingClientRect();
@@ -192,11 +192,8 @@ export function HomePage() {
     window.requestAnimationFrame(() => capabilityTriggerRef.current?.focus());
   };
 
-  if (loading) {
-    return <div className="text-center p-20">{t('common.loading')}</div>;
-  }
-
-  if (loadFailed || !pageContent) {
+  // While loading, the dark video hero is already shown so the page does not flash from light to dark.
+  if (loadFailed || (!loading && !pageContent)) {
     return (
       <div className="flex flex-col items-center gap-4 p-20 text-center" role="alert">
         <p>홈 콘텐츠를 불러오지 못했습니다.</p>
@@ -213,10 +210,10 @@ export function HomePage() {
 
   return (
     <div className="w-full">
-      <HomePublicationPopup />
+      {heroReady && <HomePublicationPopup />}
 
       {/* Hero Section */}
-      <section ref={heroRef} className="relative h-screen supports-[height:100dvh]:h-[100dvh] flex items-center justify-center overflow-hidden">
+      <section ref={heroRef} className="relative h-screen supports-[height:100dvh]:h-[100dvh] flex items-center justify-center overflow-hidden bg-black">
         <div className="absolute inset-0 z-0 select-none">
           <video
             ref={heroVideoRef}
@@ -234,10 +231,13 @@ export function HomePage() {
           <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/40 to-black/70" />
         </div>
 
-        {/* Equal 1fr rows above and below put the title itself at the vertical center of the screen.
+        {/* A 3:4 split above and below places the title a little above the vertical center of the screen.
             If the subtitle and buttons need more room (short landscape screens), the lower row grows first. */}
+        {!pageContent ? (
+          <p role="status" className="relative z-10 text-sm text-white/70">{t('common.loading')}</p>
+        ) : (
         <ScrollAnimation className="absolute inset-0 z-10">
-          <div className="grid h-full grid-rows-[1fr_auto_1fr] px-6 text-center text-white lg:px-12">
+          <div className="grid h-full grid-rows-[3fr_auto_4fr] px-6 text-center text-white lg:px-12">
             <div aria-hidden="true" />
             {/* 🌍 getContent 적용 */}
             <h1 className="mx-auto max-w-7xl text-4xl md:text-6xl lg:text-7xl font-semibold leading-tight tracking-tight text-center whitespace-pre-line [@media(max-height:500px)_and_(orientation:landscape)]:text-3xl">
@@ -268,6 +268,7 @@ export function HomePage() {
             </div>
           </div>
         </ScrollAnimation>
+        )}
 
         <button
           type="button"
@@ -280,6 +281,7 @@ export function HomePage() {
         </button>
       </section>
 
+      {heroReady && pageContent && (<>
       {/* Section 1: Core Capabilities */}
       <div className="w-full py-24 lg:py-32 bg-background">
         <div className="container">
@@ -534,6 +536,7 @@ export function HomePage() {
           </section>
         </ScrollAnimation>
       </div>
+      </>)}
     </div>
   );
 }
