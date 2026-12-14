@@ -39,7 +39,7 @@ afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
 it('lets ordinary signed-in users open the independent experiment board while feedback remains restricted', async () => {
   const view = render(<Wrapper><ExperimentBoardPage user={user} /></Wrapper>);
-  await screen.findByRole('button', { name: '새 이슈' });
+  await screen.findByRole('button', { name: '새 실험' });
   expect(screen.getByRole('heading', { name: '실험 게시판' })).toBeTruthy();
   expect(vi.mocked(apiRequest).mock.calls[0][0]).toContain('boardKind=experiment');
   view.unmount();
@@ -47,6 +47,12 @@ it('lets ordinary signed-in users open the independent experiment board while fe
   render(<Wrapper><FeedbackBoardPage user={user} /></Wrapper>);
   expect(screen.getByRole('alert').textContent).toContain('연구자 전용');
   expect(apiRequest).not.toHaveBeenCalled();
+});
+
+it('keeps the issue label on the research feedback board', async () => {
+  render(<Wrapper><FeedbackBoardPage user={{ ...user, role: 'admin' }} /></Wrapper>);
+  await screen.findByRole('button', { name: '새 이슈' });
+  expect(screen.queryByRole('button', { name: '새 실험' })).toBeNull();
 });
 
 it('prepares a manual post with public roles and server fields without NAS or simulation requests', async () => {
@@ -76,8 +82,8 @@ it('shares a query cache without mixing feedback and experiment lists', async ()
 it('opens the experiment editor inside the modal without changing location or workspace text', async () => {
   const url = window.location.href;
   render(<Wrapper><input aria-label="시뮬레이션 메모" defaultValue="유지할 입력" /><ExperimentBoardDialog user={user} open onOpenChange={vi.fn()} /></Wrapper>);
-  fireEvent.click(await screen.findByRole('button', { name: '새 이슈' }));
-  await screen.findByRole('dialog', { name: '새 이슈' });
+  fireEvent.click(await screen.findByRole('button', { name: '새 실험' }));
+  await screen.findByRole('dialog', { name: '새 실험' });
   expect(screen.getByLabelText(/제목/)).toBeTruthy();
   expect(screen.getByLabelText(/내용/)).toBeTruthy();
   expect(screen.getByLabelText('시뮬레이션 메모')).toHaveProperty('value', '유지할 입력');
