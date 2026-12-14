@@ -7,6 +7,7 @@ import { getColorMapTemplate } from '@/components/simulation/viewer/vtkColorMaps
 import { buildRectilinearPointCloud } from '@/components/simulation/viewer/vtkRectilinearPointCloud';
 import { buildCustomFieldPointCloud, encodeCustomFieldSelection, parseCustomFieldExpression } from '@/components/simulation/viewer/vtkCustomField';
 import { buildInterfaceOverlayModel, interfaceIdColor } from '@/components/simulation/viewer/vtkInterfaceOverlay';
+import { captureInterfacePngFrame, captureResultRenderedFrame } from '@/components/simulation/viewer/resultRenderedFrame';
 import { InterfaceOverlayControl } from '@/components/simulation/viewer/InterfaceOverlayControl';
 import { applyColorMapToScene, type VtkScene } from '@/components/simulation/viewer/VtkResultViewer';
 import type { VtkColorTransferFunctionInstance } from '@/components/simulation/viewer/vtkLookupTable';
@@ -86,6 +87,21 @@ describe('RP2 interface display preserves scientific values', () => {
     const base = model(baseField, '1 2 3 3');
     expect(buildCustomFieldPointCloud(base, [model('rP2', '0 0 0.3 0')], parsed.spec).scalarName).toBe(baseField);
     expect(() => buildCustomFieldPointCloud(base, [], parsed.spec)).toThrow(/rP2/);
+  });
+  it.each(['iP1', 'iPH1'])('captures the displayed %s interface PNG with both original source versions', baseField => {
+    const selection = encodeCustomFieldSelection(`interface(${baseField},rP2,0.1)`);
+    const overlaySpec = { ...spec, baseField };
+    const displayed = buildInterfaceOverlayModel(model(baseField, '1 2 3 3'), model('rP2', '0 0.2 0 0'), overlaySpec);
+    const source = { field: baseField, timestep: 1, physical_time: 1, content_version: 'a'.repeat(64) } as ResultFieldTimestepContentResponse;
+    const mask = { field: 'rP2', timestep: 1, physical_time: 1, content_version: 'b'.repeat(64) } as ResultFieldTimestepContentResponse;
+
+    expect(captureResultRenderedFrame('result', selection, source, displayed)).toBeNull();
+    const frame = captureInterfacePngFrame('result', selection, source, displayed, overlaySpec, mask);
+    expect(frame).toMatchObject({ selectionFieldName: selection, base: { fieldName: baseField, contentVersion: 'a'.repeat(64) },
+      maskContentVersion: 'b'.repeat(64), threshold: 0.1 });
+    expect(captureInterfacePngFrame('result', selection, source, displayed, overlaySpec, { ...mask, timestep: 2 })).toBeNull();
+    expect(captureInterfacePngFrame('result', selection, source, displayed, { ...overlaySpec, threshold: 0.2 }, mask)).toBeNull();
+    expect(captureInterfacePngFrame('result', selection, source, displayed, overlaySpec, { ...mask, content_version: '' })).toBeNull();
   });
   it.each(['interface(FE,rP2,0.1)', 'interface(iPH1,rP2,0.51)', 'interface(iPH1,rP2,NaN)', 'interface(iPH1,rP2,-1)'])('rejects invalid composition %s', expression => {
     expect(parseCustomFieldExpression(expression, ['iPH1', 'rP2', 'FE']).ok).toBe(false);
