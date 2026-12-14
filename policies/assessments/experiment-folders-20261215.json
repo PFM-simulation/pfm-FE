@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "task_id": "experiment-folders-20261215",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "d8439eff3c731366af909b97c6206f49cf79b522",
+  "allowed_paths": [
+    "components/pages/simulation/feedback/*",
+    "tests/ExperimentFolder*",
+    "docs/api/experiment-posts.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "기존 실험 글은 전체 폴더에 유지하고 서버가 반환한 formId를 기준으로 선택 위치의 글과 첨부를 표시한다.",
+      "evidence": [
+        "components/pages/simulation/feedback/experimentFolders.ts",
+        "components/pages/simulation/feedback/useFeedbackBoard.ts",
+        "tests/ExperimentFolders.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "인증된 실험 게시판 사용자 범위를 유지하고 일반 피드백과 랩미팅 저장소에는 새 폴더나 파일을 생성하지 않는다.",
+      "evidence": [
+        "components/pages/simulation/feedback/experimentFolders.ts",
+        "components/pages/simulation/feedback/FeedbackBoardPage.tsx",
+        "tests/ExperimentFolders.test.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "폴더 생성 후 새 위치를 열고 현재 경로와 검색 결과 수를 표시한다. 첨부 한도 초과 시 전송하지 않은 이유를 안내한다.",
+      "evidence": [
+        "components/pages/simulation/feedback/ExperimentFolderPanel.tsx",
+        "components/pages/simulation/feedback/useExperimentFilePicker.ts",
+        "tests/ExperimentFolders.test.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "폴더 또는 파일 이름으로 비어 있는 제목만 채우고 기존 내용과 사용자가 선택한 저장 항목을 보존한다.",
+      "evidence": [
+        "components/pages/simulation/feedback/useExperimentFilePicker.ts",
+        "tests/ExperimentFolders.test.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "현재 폴더에서 작성과 첨부가 이어지고 시뮬레이션 모달의 로컬 탐색은 바깥 화면 기록을 변경하지 않는다.",
+      "evidence": [
+        "components/pages/simulation/feedback/useFeedbackIssueNavigation.ts",
+        "components/pages/simulation/feedback/FeedbackBoardPage.tsx",
+        "tests/ExperimentFolders.test.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "폴더 이름 줄바꿈과 화면 너비별 그리드를 제공한다. Chromium 320, 390, 844, 1440px에서 폴더 생성과 첨부를 확인했다.",
+      "evidence": [
+        "components/pages/simulation/feedback/ExperimentFolderPanel.tsx",
+        "components/pages/simulation/feedback/FeedbackBoardDialog.tsx",
+        "tests/ExperimentFolders.test.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "제목과 내용 및 7개 실험 탭을 유지하고 폴더 선택 시 한 실험에 파일을 넣는 범위와 제한을 표시한다.",
+      "evidence": [
+        "components/pages/simulation/feedback/ExperimentFilePicker.tsx",
+        "components/pages/simulation/feedback/FeedbackEditor.tsx",
+        "tests/ExperimentFolders.test.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "폴더 데이터 구성, 조회 상태, 업로드 처리와 화면 표시를 분리하고 기존 API 어댑터와 임시 첨부 정리 절차를 재사용한다.",
+      "evidence": [
+        "components/pages/simulation/feedback/experimentFolders.ts",
+        "components/pages/simulation/feedback/useFeedbackBoard.ts",
+        "components/pages/simulation/feedback/useExperimentFilePicker.ts",
+        "tests/ExperimentFolders.test.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/feedback/ExperimentFilePicker.tsx": "e674e544c2c9e3a038b633d62c168ab47dc55aebdab049845480758bbb4b7c88",
+    "components/pages/simulation/feedback/ExperimentFolderPanel.tsx": "d730dff8743622c90aa727cdfba24d0d1a11f97405b2b011ac306a387bed2d48",
+    "components/pages/simulation/feedback/FeedbackBoardDialog.tsx": "b94c1a70cabd788889a2867a81af3d1b1f6f699667c87f2c4306217ea610160d",
+    "components/pages/simulation/feedback/FeedbackBoardPage.tsx": "728c4f750ff7ff4cd6f9f132511b971b6b0203800865e7dfee466d1363528e0b",
+    "components/pages/simulation/feedback/FeedbackEditor.tsx": "5cd3d870a86a032d1d9f8019db4b54afea1d75d71bf7e567c92adfdbf8f809b6",
+    "components/pages/simulation/feedback/experimentFolders.ts": "83952371db9daf9a523fcc0e85572a793a7d025a625679a3d9b452e05618e0b0",
+    "components/pages/simulation/feedback/useExperimentFilePicker.ts": "6bb8c3abf422888704b8afe50c0b2e1d4735532d374a006888734bca53a919bb",
+    "components/pages/simulation/feedback/useFeedbackBoard.ts": "19477ee4dd818d9b1bbc83f242ed9b2985f30faaf1f7521e27e03c4573f42903",
+    "components/pages/simulation/feedback/useFeedbackEditor.ts": "c154b09d1684681f8a09d937197b66e5ad7dc61ec01f725438524fbcc11e8e1c",
+    "components/pages/simulation/feedback/useFeedbackIssueNavigation.ts": "a620cfbbd44beee4b8314181a69860a35ab0a814516929ca5004aa5de670ff01",
+    "docs/api/experiment-posts.md": "e9474ea80b99fded87a1c346cec696d86a02c6a25f836d148d2f8cfccfc1f638",
+    "tests/ExperimentFolders.test.tsx": "0d459adfa46206c47ebc285dc0c4043dc67d9beaa30b5425c2f358c2610e9863",
+    "ver.txt": "4f5ba6a3e380bf810cc968b58d30a8d7163eafe9e2fb1ad19bdc6d9d64a1e549"
+  },
+  "reviewed_at": "2026-12-14T16:56:51+00:00"
+}

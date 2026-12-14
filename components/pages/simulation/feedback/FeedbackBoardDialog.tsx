@@ -20,7 +20,10 @@ export function FeedbackBoardDialog({ user, open, onOpenChange, boardKind = 'fee
   const label = boardKind === 'experiment' ? '실험 게시판' : '피드백';
   const title = boardKind === 'experiment' ? '실험 게시판' : '연구자 피드백 게시판';
   const returnFocusRef = useRef<HTMLElement | null>(null);
-  const drag = useFeedbackDialogPosition(open);
+  const drag = useFeedbackDialogPosition(open, boardKind === 'experiment' ? {
+    defaultWidth: 'min(64rem, calc(100vw - 24px))',
+    defaultMaxHeight: 'min(56rem, calc(var(--ui-viewport-height, 100dvh) - 24px))',
+  } : {});
 
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent
