@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "task_id": "public-home-ui-unslop-header-overlay-20261215",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "95dd4e36e9eddca372eb2a4ebe4bc3007bf0db73",
+  "allowed_paths": [
+    "components/pages/public/HomePage.tsx",
+    "components/public-site/ResearchHighlightsSlider.tsx",
+    "components/layout/*",
+    "docs/architecture/*",
+    "ver.txt",
+    "policies/assessments/public-home-ui-unslop-header-overlay-20261215.json"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "CMS 제목·설명·날짜·저자·학술지와 연구 주제 문구는 바꾸지 않는다. 근거 없는 하드코딩 영어 홍보 부제 두 줄만 제거하고, 요약 문구는 실제로 잘린 경우에만 말줄임표를 붙여 원문 길이를 사실대로 표시한다.",
+      "evidence": [
+        "components/pages/public/HomePage.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자의 'unslop으로 UI스러움 제거' 지시와 'lemong.team처럼 배너 동영상 위에 헤더를 붙이기' 지시 범위에서 홈 화면 표현과 Header 표시만 바꾼다. 섹션 순서·링크 목적지·CMS 계약과 다른 공개 경로의 Header는 유지한다.",
+      "evidence": [
+        "docs/architecture/component.md",
+        "components/layout/useSiteHeaderOverlay.ts"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "홈 로딩·오류 상태에서는 hero가 없으므로 overlay를 켜지 않아 기존 Header와 다시 시도 버튼이 그대로 보인다.",
+      "evidence": [
+        "components/layout/useSiteHeaderOverlay.ts",
+        "components/pages/public/HomePage.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "hero 가시 여부는 IntersectionObserver와 측정한 Header 높이로 자동 판단하며 사용자 설정을 추가하지 않는다. 미지원 환경에서는 기존 Header를 사용한다.",
+      "evidence": [
+        "components/layout/useSiteHeaderOverlay.ts"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "기존 번역 키(home.btn.learn_more)와 이전 unslop 원칙(수치·고유 명칭 유지, 과장 제거)을 이어받고 새 번역 키를 만들지 않는다.",
+      "evidence": [
+        "components/pages/public/HomePage.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "섹션 제목을 왼쪽 정렬과 하단 구분선으로 통일하고 대문자 장식 라벨을 문장형 'Publication · 날짜' 형식으로 바꾼다.",
+      "evidence": [
+        "components/pages/public/HomePage.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "그림자, hover 확대·떠오름, blur 배경, glow, 알약형 버튼을 덜어내 이미지와 글이 앞에 보이게 한다. Header는 hero 위에서만 투명하고 hero를 지나면 기존 흰 배경으로 돌아온다.",
+      "evidence": [
+        "components/public-site/ResearchHighlightsSlider.tsx",
+        "components/layout/Header.module.css"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "hero overlay 상태는 페이지가 소유한 hook과 html data 속성 계약으로 전달하고, Header는 CSS만으로 반응한다. 경로별 분기를 Header 로직에 추가하지 않는다.",
+      "evidence": [
+        "components/layout/Header.tsx",
+        "components/layout/Navigation.tsx",
+        "components/layout/MobileNavigation.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/layout/Header.module.css": "4bd7696c002e9df582e22df2cd39b55b7b984937ac473f4ab30de8cee6a4ed1a",
+    "components/layout/Header.tsx": "0ecbce60b6b2e8c7930157e8f936cf5de79b3485a18d95eff68054888f39b4d6",
+    "components/layout/MobileNavigation.tsx": "498646e04d66d6aca4ae90c900667094e8959e3203447cf76c2e6aa37cc3cb3b",
+    "components/layout/Navigation.tsx": "ccb9e74b3ef68362aef49a146b1356dca9ec13da174a5b576275995de1a42a6e",
+    "components/layout/useSiteHeaderOverlay.ts": "97ba2ea1ea01101c4f4372464dd7f8493dbccc5635a339ed37dc3b1b52e83839",
+    "components/pages/public/HomePage.tsx": "ba919979cd1995ff4695b40b74a794f77737eb28710a02072994c994c4fdef4d",
+    "components/public-site/ResearchHighlightsSlider.tsx": "fcdf89c920b30bf8ba244ed4e40f3c3d317dc5402debba0ec1c3b4b041f1e080",
+    "docs/architecture/component.md": "2b0d3921cd831b7b56a63fac3b63984b0215f90cc52c11e1cec7b7c0823fb3bf",
+    "docs/architecture/home-research-card.md": "9c6ba601684281740407f479c8ed9fb1ddbf7923266f7c65a3c18e8031834f60",
+    "ver.txt": "74ee4d121463989183f9a9b848577eb2434f3f5d095de2a4b197bf29ffa2399b"
+  },
+  "reviewed_at": "2026-12-14T17:26:54+00:00"
+}

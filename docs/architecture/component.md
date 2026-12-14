@@ -108,6 +108,19 @@ Navigation/MobileNavigation/ScrollToTopButton/Footer의 CSS Module은 각 contro
 표시용 text 계산이 embedded image의 network request를 만들지 않게 한다. 홈 CMS 편집기는 실제
 공개 동작과 일치하도록 hero 정적 video 경로를 읽기 전용으로 안내한다.
 
+홈 hero video는 viewport 맨 위부터 고정 Header 아래까지 채운다. `components/layout/useSiteHeaderOverlay.ts`는
+hero가 렌더링된 뒤에만 `<html>`에 `data-site-hero`를 두어 Header spacer를 숨기고, IntersectionObserver로
+hero가 Header 아래에 보이는 동안 `data-site-header-overlay="true"`를 유지한다. 이 동안 `Header.module.css`는
+Header 배경·하단선을 투명하게, 메뉴·언어 전환·모바일 메뉴 버튼(`data-site-header-item`)·브랜드 문구를 흰색으로,
+로고 이미지를 흰색 filter로 표시한다. dropdown 패널과 모바일 sheet는 기존 색을 유지한다. hero를 지나거나
+로딩·오류 상태, IntersectionObserver 미지원 환경, 다른 경로에서는 기존 불투명 Header와 spacer를 사용한다.
+스크롤 방향에 따른 Header 숨김·표시 규칙은 바뀌지 않는다.
+
+홈 본문은 정보가 효과보다 앞서도록 단순한 표현을 사용한다. 섹션 제목은 왼쪽 정렬과 하단 구분선으로 통일하고,
+근거 없는 영어 홍보 부제·대문자 장식 라벨·그림자·hover 확대·떠오름 효과를 두지 않는다. 카드 모서리는 작게
+유지하고 hover는 제목 밑줄로 알린다. 요약 문구는 실제로 잘렸을 때만 말줄임표를 붙인다.
+Research Highlights 슬라이더는 흐린 이미지 배경 대신 단색 어두운 면을 사용한다.
+
 Core Capabilities는 `lib/homeCapabilities.ts`에서 CMS JSON을 화면 모델로 변환한다.
 객체·누락·중복 `id`를 React key나 Framer Motion `layoutId`로 직접 사용하지 않는다.
 유효한 문자열·숫자 ID에는 타입과 중복 순번을, 나머지에는 배열 위치를 사용한 `viewId`를 부여한다.
