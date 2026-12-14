@@ -51,7 +51,6 @@
 }
 
 :global(html[data-site-header-overlay='true']) .siteHeader :global([data-site-header-item='true']) {
-  border-color: #fff;
   background-color: transparent;
 }
 
