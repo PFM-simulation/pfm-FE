@@ -70,7 +70,6 @@ import {
 import { AdminSimulationJobsPanel } from '@/components/pages/admin/adminSimulationJobsPanel';
 import { AdminSimulationResultsPanel } from '@/components/pages/admin/adminSimulationResultsPanel';
 import {
-  AdminGuardLoading,
   AdminGuardMessage,
 } from '@/components/pages/admin/adminGuardPresenters';
 import { useNodeMonitoringQueries } from '@/hooks/useNodeMonitoringQueries';
@@ -709,7 +708,7 @@ export function AdminPage3() {
   }, [resultsQuery, selectedResultId, selectedResultQuery]);
 
   if (authSessionStatus === 'loading') {
-    return <AdminGuardLoading />;
+    return null;
   }
 
   if (authSessionStatus === 'error') {

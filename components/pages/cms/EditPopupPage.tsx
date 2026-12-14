@@ -211,7 +211,7 @@ export function EditPopupPage({ popupId, onBack }: EditPopupPageProps) {
   };
 
   if (popupQuery.isLoading) {
-    return <p className="p-8 text-center">{t('common.loading')}</p>;
+    return null;
   }
 
   if (popupId && popupQuery.isError) {

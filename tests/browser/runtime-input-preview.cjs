@@ -47,7 +47,6 @@ async function runScenario(browser, width, scenario) {
     sessionStorage.setItem('access_token', 'local-fixture-token');
     sessionStorage.setItem('refresh_token', 'local-fixture-refresh');
     localStorage.setItem('app-language', 'ko');
-    localStorage.setItem('pfm-workbench-tutorial-prompt-v1', JSON.stringify({ version: 1, status: 'handled' }));
     if (initialDraft) sessionStorage.setItem('pfm-parameter-draft-store-v1', JSON.stringify({ version: 7,
       state: { ownerUserId: 'fixture-user', parameterDrafts: { sim: { params: initialDraft, updatedAt: Date.now() } } } }));
   }, { initialDraft: isDraftScenario ? draftParams('r0', nullable) : null });

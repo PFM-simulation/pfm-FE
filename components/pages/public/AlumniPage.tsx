@@ -52,7 +52,7 @@ export function AlumniPage() {
     : alumniGroups;
 
   if (alumniQuery.isLoading) {
-    return <div className="py-20 text-center text-muted-foreground">{t('alumni.loading')}</div>;
+    return null;
   }
 
   if (alumniQuery.isError) {

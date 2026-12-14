@@ -71,7 +71,7 @@ export function NoticeDetailPage({ id }: NoticeDetailPageProps) {
     }
   };
 
-  if (noticeQuery.isLoading) return <p className="text-center p-8">Loading notice...</p>;
+  if (noticeQuery.isLoading) return null;
   if (noticeQuery.isError) {
     return (
       <div className="space-y-4 p-8 text-center">

@@ -269,7 +269,7 @@ export function EditPageContentForm({ pageKey, onBack }: EditPageContentFormProp
   };
 
   if (loading || pageQuery.isLoading || (pageKey !== 'professor' && publicationsQuery.isLoading)) {
-    return <p className="text-center p-8">Loading...</p>;
+    return null;
   }
 
   const editorQueryError = pageQuery.isError

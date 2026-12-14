@@ -28,7 +28,6 @@ async function run(browser, width, scenario) {
     sessionStorage.setItem('access_token', 'local-fixture-token'); sessionStorage.setItem('refresh_token', 'local-fixture-refresh');
     localStorage.setItem('app-language', 'ko');
     localStorage.setItem('pfm-floating-chat-first-use-v1', JSON.stringify({version: 1, status: 'handled'}));
-    localStorage.setItem('pfm-workbench-tutorial-prompt-v1', JSON.stringify({ version: 1, status: 'handled' }));
   });
   const page = await context.newPage(); page.setDefaultTimeout(10000);
   const errors = [], transportErrors = [], preparations = [], jobs = [];

@@ -36,7 +36,6 @@ const message = (id, status, role = 'user', applied = false) => ({ messageId: id
         sessionStorage.setItem('access_token', 'local-fixture-token');
         sessionStorage.setItem('refresh_token', 'local-fixture-refresh');
         localStorage.setItem('app-language', 'ko');
-        localStorage.setItem('pfm-workbench-tutorial-prompt-v1', JSON.stringify({ version: 1, status: 'handled' }));
       });
       const page = await context.newPage();
       page.setDefaultTimeout(10000);

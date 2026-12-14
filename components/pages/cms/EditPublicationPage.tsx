@@ -103,7 +103,7 @@ export function EditPublicationPage({ publicationId, onBack }: EditPublicationPa
     }
   };
 
-  if (loading || publicationQuery.isLoading) return <p className="text-center p-8">Loading editor...</p>;
+  if (loading || publicationQuery.isLoading) return null;
 
   if (publicationQuery.isError) {
     return (
