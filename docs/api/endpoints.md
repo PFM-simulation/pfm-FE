@@ -356,3 +356,11 @@ Lab Meeting API의 파일 응답은 NAS에서 직접 등록된 파일에 `upload
 | POST | `/api/v1/results/{resultId}/quality-assessments` | PFM auth | 선택한 목표·기준·원본으로 평가 저장 |
 | GET | `/api/v1/results/{resultId}/quality-assessments/{assessmentId}` | PFM auth | 저장된 평가와 원본 근거 |
 | GET | `/api/v1/results/{resultId}/quality-assessments/{assessmentId}/text` | PFM auth | 선택한 평가의 UTF-8 TXT |
+
+## 계면 두께 분석
+
+| Method | URL | Auth | 설명 |
+| --- | --- | --- | --- |
+| POST | `/api/v1/results/{result_id}/derived-outputs/interface-thickness` | Bearer + 결과 접근 권한 | Lab 전체 프레임 두께 분석 접수 |
+| GET | `/api/v1/results/{result_id}/derived-outputs/interface-thickness` | Bearer + 결과 접근 권한 | 분석 상태·진행률·요약 조회 |
+| GET | `/api/v1/results/{result_id}/derived-outputs/interface-thickness/files/{filename}` | Bearer + 결과 접근 권한 | JSON·CSV·PNG 산출물 다운로드 |

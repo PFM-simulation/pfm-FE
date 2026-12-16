@@ -671,3 +671,7 @@ LabMeetingPage는 제목과 탐색기 사이에 LabMeetingSharedBoardCard를 조
 ### 관리자 시뮬레이션 제어
 
 `adminSimulationsPanel.tsx`는 PC의 Created와 Details 사이에 MPI 열을 표시한다. 모바일 펼침 영역도 Created 다음에 같은 노드 이름을 표시한다. `adminSimulationJobsPanel.tsx`는 PC·모바일 공용 `JobCheckpointControls`를 재사용하며 Lab ID·선택 Job 일치 여부와 pending 상태에 따라 액션을 제한한다. 체크포인트 조회/제어 중에는 중지와 Lab 동기화를 막고, 중지 확인창이 열린 동안 체크포인트 액션을 막는다. 완료 Job에는 일시중지/재개를 노출하지 않는다.
+
+## 계면 두께 분석 (2026-12-16)
+
+계면 두께 panel은 표시·클릭 이벤트만 담당하고 hook이 분석 lifecycle을 관리한다. API path·인증·Blob 응답은 lib/api에 둔다. 결과 ID를 key로 사용하여 선택 변경 시 이전 작업의 UI 상태를 섞지 않는다. [계약](../api/interface-thickness.md).

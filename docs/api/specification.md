@@ -1633,3 +1633,13 @@ API 6.1.0의 폴더 DTO `isSharedBoard`로 NAS 환경별 루트 `Proposals`의 �
 - `GET /api/v1/results/{resultId}/quality-assessments/{assessmentId}`는 당시 `summaryText`, `findings`, `evidence`, `coverage`, `source`, `assessedCodes`, 목표와 정책을 반환한다. 판정 값은 `normal`, `transient`, `suspect`, `failed`, `unable_to_evaluate`이다. 선택적 `localReview`는 근거와 연결된 로컬 모델 검토다. `comparison`이 있으면 기준 평가 ID, 수동 또는 승인 입력 연결, 목표 호환성과 전후 판정을 담는다.
 - 위 상세 경로에 `/text`를 붙이면 UTF-8 `text/plain`으로 응답한다. 기존 ZIP 내보내기 요청은 선택한 `assessmentId`를 받을 수 있다. 생성된 서명 ZIP에서 해당 원본 평가를 `assessment/quality.json`, `assessment/quality.txt`로 확인할 수 있다.
 - 인증/소유 범위, 미종료 결과, 변경된 원본, 중복·부적합 프레임, 서로 다른 실행 조건은 서버가 검증한다. FE는 요청한 결과·세션·평가와 원본 포인터의 일치 여부를 확인한다.
+
+## 계면 두께 분석
+
+| Method | URL | Auth | 설명 |
+| --- | --- | --- | --- |
+| POST | `/api/v1/results/{result_id}/derived-outputs/interface-thickness` | Bearer + 결과 접근 권한 | Lab 전체 프레임 두께 분석 접수 |
+| GET | `/api/v1/results/{result_id}/derived-outputs/interface-thickness` | Bearer + 결과 접근 권한 | 분석 상태·진행률·요약 조회 |
+| GET | `/api/v1/results/{result_id}/derived-outputs/interface-thickness/files/{filename}` | Bearer + 결과 접근 권한 | JSON·CSV·PNG 산출물 다운로드 |
+
+요청·응답 전체 필드와 오류·단위·null·timeout 규칙은 [계면 두께 API 계약](interface-thickness.md)을 따른다.
