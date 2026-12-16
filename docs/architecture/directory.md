@@ -495,3 +495,7 @@ See [literature comparison](literature-comparison.md) for original-preserving im
 - `viewer/vtkModelPreparation.ts`, `viewer/vtkModel.worker.ts`: 단일 Worker 모델 준비, source identity와 point-budget별 bounded LRU 및 foreground 우선순위.
 - `tests/VtkModelPreparation.test.tsx`, `tests/VtkSliderScrub.test.tsx`, `tests/VtkPlaybackBuffer.test.tsx`: 모델 준비·취소·타임라인·rolling 재생 버퍼 회귀.
 - `tests/fixtures/VtkScrubbingSurface.tsx`, `tests/fixtures/VtkPlaybackSurface.tsx`, `tests/browser/vtk-scrubbing.cjs`, `tests/browser/vtk-playback-preparation.cjs`: 외부 API 없는 실제 브라우저 입력·Worker 배열 동등성·WebGL 재생 검증.
+
+## 계면 두께 분석 (2026-12-16)
+
+`components/simulation/interface-thickness/InterfaceThicknessPanel.tsx`는 PC·모바일 공통 결과 분석 표시, `useInterfaceThickness.ts`는 조회·명시적 실행·polling·다운로드·취소/Blob 정리, `lib/api/interfaceThickness.ts`는 DTO 검증과 인증 API adapter다. `ResultExplorerPanel.tsx`의 Lab 결과 영역에 연결한다. `tests/InterfaceThickness*.test.tsx`가 계약·화면 lifecycle을 검증한다.

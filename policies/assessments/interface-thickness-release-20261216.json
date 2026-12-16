@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "task_id": "interface-thickness-release-20261216",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "2b6bb8adaa7f7d0ae3024996b78ee01829865dec",
+  "allowed_paths": [
+    "components/simulation/interface-thickness/*",
+    "components/simulation/results/ResultExplorerPanel.tsx",
+    "lib/api/interfaceThickness.ts",
+    "tests/InterfaceThickness*.test.tsx",
+    "tests/fixtures/InterfaceThicknessSurface.tsx",
+    "tests/browser/interface-thickness.cjs",
+    "docs/api/endpoints.md",
+    "docs/api/specification.md",
+    "docs/api/interface-thickness.md",
+    "docs/operations/interface-thickness-20261216.md",
+    "docs/architecture/architecture.md",
+    "docs/architecture/component.md",
+    "docs/architecture/directory.md",
+    "docs/architecture/flow.md",
+    "docs/architecture/state.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "커밋·병합과 실제 서비스 배포를 구분하고 기존 계산 수치·단위·오류를 보존한다. 최신 대상에서 기능·회귀·계약 검사를 다시 수행한다.",
+      "evidence": [
+        "docs/operations/interface-thickness-20261216.md",
+        "docs/api/interface-thickness.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자가 FE/API dev와 Lab main 커밋·반영을 명시적으로 승인했다. 해당 기능만 최신 브랜치에 병합하며 운영 설정과 Solver를 변경하지 않는다.",
+      "evidence": [
+        "docs/operations/interface-thickness-20261216.md",
+        "docs/api/interface-thickness.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "결과에 버전·커밋·대상 브랜치·PR 및 확인된 배포 상태를 제시한다.",
+      "evidence": [
+        "docs/operations/interface-thickness-20261216.md",
+        "docs/api/interface-thickness.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "기존 인증·환경·CI·브랜치 검사를 재사용하고 별도 worktree로 기존 미커밋 상태를 보존한다.",
+      "evidence": [
+        "docs/operations/interface-thickness-20261216.md",
+        "docs/api/interface-thickness.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "PC와 모바일 모두 적용한다는 기존 답변과 최신 브랜치 반영 승인을 재사용한다.",
+      "evidence": [
+        "docs/operations/interface-thickness-20261216.md",
+        "docs/api/interface-thickness.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "한국어 커밋과 PR에 기능·검증·배포 경계를 짧게 기록한다.",
+      "evidence": [
+        "docs/operations/interface-thickness-20261216.md",
+        "docs/api/interface-thickness.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "변경 기능과 검증·버전·배포 상태만 보고하며 비밀 설정을 노출하지 않는다.",
+      "evidence": [
+        "docs/operations/interface-thickness-20261216.md",
+        "docs/api/interface-thickness.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "원본 계산은 Lab, 권한·결과 매핑은 API, PC/모바일 표시와 상호작용은 FE로 유지한다.",
+      "evidence": [
+        "docs/operations/interface-thickness-20261216.md",
+        "docs/api/interface-thickness.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx": "d5293a2b04e1b3b2287434c25f09083939676ec05d90053d2f9abbe59e2a5efd",
+    "components/simulation/interface-thickness/useInterfaceThickness.ts": "4a6739ea8d950f6fa7b47642cc0395eed6cbec48d24cef1a7a53f4520f726de6",
+    "components/simulation/results/ResultExplorerPanel.tsx": "7a249d6c617cc5f10bb195c828a03273b1294fc2636fdcd6cf485632e45aac9d",
+    "docs/api/endpoints.md": "e46b8c5e2c60f34f466ca955a5d136468c2b7f21699158ad9eec1786d8e2b101",
+    "docs/api/interface-thickness.md": "c583a813d1151ea327ece30131365e89e405c2f821af478a31b4215f8783352c",
+    "docs/api/specification.md": "8ae6a72907bc6e18cda96f4a3cd2b49cf969300e98ff3c795fc2cf5aa4072ced",
+    "docs/architecture/architecture.md": "e6fac84136a64bfd273954d4783cf457a0cfe799809c89de03ce89f19c6e6855",
+    "docs/architecture/component.md": "97b8e0f350d1473e589e348d6160119543a39f3f0b095529c21ced1c4858adf3",
+    "docs/architecture/directory.md": "fdaf5b603c1092333d5152b336170025f30d839f284e3d98df5b7c35ce7d8711",
+    "docs/architecture/flow.md": "6e6b931f3fa8b87ef7484b1593e61fde79354c5062d03ffdbe7acf8692492116",
+    "docs/architecture/state.md": "73e0441919b48b17b4e2b201ca522a526e28bf64344cc02954f2654eeff3aaea",
+    "docs/operations/interface-thickness-20261216.md": "7c9bed769490cb25fa46358bb42f41efcde5b259398395ffc2f4329a005d0408",
+    "lib/api/interfaceThickness.ts": "af12df793c01c6bd00142d8420cfff248b431e38ebff7f42e9aaaac3b20a8739",
+    "tests/InterfaceThicknessApi.test.tsx": "50a0c0b3bd215e08bcd538267fa5c2162585a742b61f5e29e00ac95f76d469fc",
+    "tests/InterfaceThicknessPanel.test.tsx": "d26cdd62660fde0d20738212cb771cd12976e98b6c90e08302ffaa6495d108ec",
+    "tests/browser/interface-thickness.cjs": "833938b41fec50f867173e4b4d9ac53b7a9e4e30e3beb1f7cfd52390be70e4a6",
+    "tests/fixtures/InterfaceThicknessSurface.tsx": "4a7415d2b2b4cd17bd1aaf1a6e52fee9b8613656110a4b4e7e2a408d00ced365",
+    "ver.txt": "d5b1f46669d1cff3be556b1656732c8777ad8ad3f3d05459cfb11dadb1f17d19"
+  },
+  "reviewed_at": "2026-12-16T05:45:46+00:00"
+}
