@@ -1,4 +1,4 @@
-import { ApiError, authFetch, getPfmApiBaseUrl } from '../apiClient';
+import { ApiError, authFetch } from '../apiClient';
 
 export interface ChatImage {
   assetId: string;
@@ -14,6 +14,7 @@ const ASSET_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 export const CHAT_IMAGE_MAX_BYTES = 180_000;
 const IMAGE_MIME_TYPES = new Set(['image/png']);
 
+// Keep the path relative so authFetch uses the same-origin proxy in browsers.
 function imageContentPath(assetId: string): string {
   if (!ASSET_ID_PATTERN.test(assetId)) throw new Error('Invalid chat image asset ID.');
   return `/api/v1/chat-images/${assetId}/content`;
@@ -55,18 +56,6 @@ export function parseChatImages(value: unknown, field: string): ChatImage[] {
   return images;
 }
 
-/** Only the configured API origin can receive bearer credentials; never follow an image URL or redirect. */
-function originalImageUrl(assetId: string): string {
-  const path = imageContentPath(assetId);
-  const configured = getPfmApiBaseUrl();
-  if (!configured) return path;
-  const base = new URL(configured);
-  if (!['http:', 'https:'].includes(base.protocol) || base.username || base.password || base.search || base.hash) {
-    throw new Error('Invalid PFM API origin.');
-  }
-  return `${base.origin}${path}`;
-}
-
 /** Download one bounded original with the existing auth refresh flow and a deadline covering the body. */
 export async function fetchChatImage(image: ChatImage, signal: AbortSignal): Promise<Blob> {
   const controller = new AbortController();
@@ -75,7 +64,7 @@ export async function fetchChatImage(image: ChatImage, signal: AbortSignal): Pro
   else signal.addEventListener('abort', abort, { once: true });
   const deadline = setTimeout(() => controller.abort(new DOMException('Image download timed out', 'TimeoutError')), 45_000);
   try {
-    const response = await authFetch(originalImageUrl(image.assetId), {
+    const response = await authFetch(imageContentPath(image.assetId), {
       signal: controller.signal, timeoutMs: 30_000, cache: 'no-store', credentials: 'omit',
       redirect: 'error', headers: { Accept: image.mimeType },
     });
@@ -115,7 +104,7 @@ export async function fetchChatImage(image: ChatImage, signal: AbortSignal): Pro
 
 /** Recheck access to an already downloaded original without transferring its bytes again. */
 export async function revalidateChatImage(image: ChatImage, signal: AbortSignal): Promise<void> {
-  const response = await authFetch(originalImageUrl(image.assetId), {
+  const response = await authFetch(imageContentPath(image.assetId), {
     method: 'HEAD', signal, timeoutMs: 15_000, cache: 'no-store', credentials: 'omit',
     redirect: 'error', headers: { Accept: image.mimeType },
   });
@@ -123,8 +112,10 @@ export async function revalidateChatImage(image: ChatImage, signal: AbortSignal)
   if (!response.ok) {
     throw new ApiError(response.status, { error: { code: 'CHAT_IMAGE_UNAVAILABLE', message: 'Chat image is unavailable.' } });
   }
+  // The same-origin proxy can omit length on HEAD. GET and cached blobs still require exact sizes.
+  const length = response.headers.get('Content-Length');
   if (response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== image.mimeType
-    || Number(response.headers.get('Content-Length')) !== image.byteSize) {
+    || (length !== null && Number(length) !== image.byteSize)) {
     throw new Error('Chat image response does not match its metadata.');
   }
 }
