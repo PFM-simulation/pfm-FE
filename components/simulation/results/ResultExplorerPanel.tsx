@@ -9,7 +9,6 @@ import {
 } from 'lucide-react';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
-import { InterfaceThicknessPanel } from '@/components/simulation/interface-thickness/InterfaceThicknessPanel';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -194,9 +193,6 @@ export function ResultExplorerPanel({
             <SummaryItem label="Temperature" value={summary.currentTemperature ?? summary.temperature} />
           </dl>
         </section>
-        {(detail?.sourceType ?? initialResult?.sourceType) !== 'uploaded' && (
-          <InterfaceThicknessPanel key={resultId} resultId={resultId} />
-        )}
       </CardContent>
     </Card>
   );

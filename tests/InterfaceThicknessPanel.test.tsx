@@ -1,9 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { InterfaceThicknessPanel } from '@/components/simulation/interface-thickness/InterfaceThicknessPanel';
-import { ApiError } from '@/lib/apiClient';
+import { InterfaceThicknessShortcut } from '@/components/simulation/interface-thickness/InterfaceThicknessShortcut';
 import { getInterfaceThicknessArtifact, getInterfaceThicknessState, requestInterfaceThickness,
-  type InterfaceThicknessState } from '@/lib/api/interfaceThickness';
+  InterfaceThicknessUnavailableError, type InterfaceThicknessState } from '@/lib/api/interfaceThickness';
 
 vi.mock('@/lib/api/interfaceThickness', async original => ({
   ...await original<typeof import('@/lib/api/interfaceThickness')>(),
@@ -33,6 +33,22 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
+it('opens the selected result on demand and releases the graph on close without submitting', async () => {
+  vi.mocked(getInterfaceThicknessState).mockResolvedValue(state());
+  render(<InterfaceThicknessShortcut resultId="selected" />);
+  const shortcut = screen.getByRole('button', { name: '계면 두께 분석' });
+  expect(shortcut.title).toBe('계면 두께 분석');
+  expect(getInterfaceThicknessState).not.toHaveBeenCalled();
+  fireEvent.click(shortcut);
+  expect(screen.getByRole('dialog', { name: '계면 두께 분석' })).toBeTruthy();
+  await waitFor(() => expect(screen.getByRole('img')).toBeTruthy());
+  expect(getInterfaceThicknessState).toHaveBeenCalledWith('selected', expect.any(AbortSignal));
+  fireEvent.keyDown(document, { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:thickness-test');
+  expect(requestInterfaceThickness).not.toHaveBeenCalled();
+});
+
 it('reads existing analysis without creating work and shows server units and skipped reasons', async () => {
   vi.mocked(getInterfaceThicknessState).mockResolvedValue(state());
   render(<InterfaceThicknessPanel resultId="result" />);
@@ -44,8 +60,24 @@ it('reads existing analysis without creating work and shows server units and ski
   expect(screen.getAllByRole('button', { name: /CSV|JSON|PNG/ })).toHaveLength(4);
 });
 
+it('does not repeat a missing POST and requires a successful manual status check before retry', async () => {
+  vi.mocked(getInterfaceThicknessState).mockResolvedValue(null);
+  vi.mocked(requestInterfaceThickness).mockRejectedValueOnce(new InterfaceThicknessUnavailableError('분석 경로 없음 (404)'));
+  render(<InterfaceThicknessPanel resultId="result" />);
+  const start = screen.getByRole('button', { name: '분석 시작' }) as HTMLButtonElement;
+  await waitFor(() => expect(start.disabled).toBe(false));
+  fireEvent.click(start);
+  expect((await screen.findByRole('alert')).textContent).toContain('404');
+  expect(start.disabled).toBe(true);
+  fireEvent.click(start);
+  fireEvent.click(screen.getByRole('button', { name: '상태 다시 확인' }));
+  expect(start.disabled).toBe(true);
+  await waitFor(() => expect(start.disabled).toBe(false));
+  expect(requestInterfaceThickness).toHaveBeenCalledOnce();
+});
+
 it('starts only on a click, polls active work and stops when completed', async () => {
-  vi.mocked(getInterfaceThicknessState).mockRejectedValueOnce(new ApiError(404, { error: { code: 'NOT_FOUND', message: 'absent' } }))
+  vi.mocked(getInterfaceThicknessState).mockResolvedValueOnce(null)
     .mockResolvedValueOnce(state('running')).mockResolvedValueOnce(state());
   vi.mocked(requestInterfaceThickness).mockResolvedValue(state('queued'));
   render(<InterfaceThicknessPanel resultId="result" />);

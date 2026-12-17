@@ -456,6 +456,7 @@ export interface VtkResultViewerProps {
   statusPortalElement?: HTMLElement | null;
   viewerChromePortalElement?: HTMLElement | null;
   toolbarStartContent?: React.ReactNode;
+  showThicknessShortcut?: boolean;
   showViewerChrome?: boolean;
   keyboardShortcutsEnabled?: boolean;
   /** Hide canvas controls without changing the VTK scene, toolbar or external tools. Defaults to visible. */
@@ -2801,6 +2802,7 @@ export function VtkResultViewer({
   statusPortalElement = null,
   viewerChromePortalElement,
   toolbarStartContent = null,
+  showThicknessShortcut = false,
   showViewerChrome = true,
   keyboardShortcutsEnabled = false,
   isViewerUiVisible = true,
@@ -6555,7 +6557,15 @@ export function VtkResultViewer({
                   onModeChange={handleMouseInteractionModeChange}
                 />
               </div>
-              {isMobilePresentation === false && showAnalysisShortcuts && <AnalysisShortcuts controller={analysis} expanded={areAnalysisShortcutsExpanded} onExpandedChange={setAreAnalysisShortcutsExpanded} />}
+              {showAnalysisShortcuts && (
+                <AnalysisShortcuts
+                  controller={analysis}
+                  expanded={areAnalysisShortcutsExpanded}
+                  onExpandedChange={setAreAnalysisShortcutsExpanded}
+                  isMobile={isMobilePresentation}
+                  thicknessResultId={showThicknessShortcut ? resultId : null}
+                />
+              )}
             </div>
           )}
           <VtkTimestepLoadingOverlay

@@ -74,4 +74,8 @@ filename은 `summary.json`, `frames.csv`, `points.csv`, `thickness_vs_frame.png`
 | 503 | Analysis capacity is exhausted 또는 기존 Nfs admission 오류 / SERVICE_UNAVAILABLE | 대기·실행 상한 또는 종료 중 |
 | 500/502 | 기존 Lab 내부 오류 / UPSTREAM_LAB_ERROR(502) | 연결 실패·비정상 upstream JSON·분류되지 않은 내부 실패 |
 
+FE는 상태 GET이 HTTP 404, `error.code=NOT_FOUND`, `error.details.upstreamStatus=404`를 함께 반환할 때 이전 분석이 없는 것으로 처리한다. API가 Lab의 실행 부재와 이력 부재를 같은 응답으로 전달하므로 GET만으로 실행 존재를 확정할 수 없다. POST의 404는 항상 접수 실패다. 결과나 실행 매핑이 없을 때의 API 오류 메시지를 유지하고, 구조화된 오류 코드 없이 `{"detail":"Not Found"}`가 수신되면 분석 경로의 배포 상태를 확인하도록 안내한다. 상태 GET·POST의 이런 실패는 시작 버튼을 비활성화한다. 상태 다시 확인은 GET만 호출한다. 다운로드 오류는 별도로 처리한다.
+
+상태 GET 또는 실행 POST가 502이면 게이트웨이가 원래 오류를 대체했을 수 있다. FE는 접수 여부를 추정하지 않고 시작 버튼을 비활성화한다. 사용자는 상태를 다시 조회할 수 있으며 POST는 자동 재전송되지 않는다.
+
 계산 중 발견한 지원하지 않는 BCTYPE·binary VTK·세 번째 grain·격자 불일치는 HTTP 202 이후 status=failed와 errorCode/errorMessage로 보고한다. 서버 재시작의 orphan 실행도 failed로 보고하며 POST로만 다시 시작한다. Backend upstream 호출은 기존 인증 header와 timeout을 사용하고 POST 자동 retry는 0회다. 상태 요청은 최대 10초/1 MiB, 파일은 최대 30초/256 MiB다. FE는 상태 active일 때만 2초 polling하고 오류·종료·unmount에서 중단한다. timeout 수치는 전송 상한이며 계산 timeout 3,600초와 다르다.

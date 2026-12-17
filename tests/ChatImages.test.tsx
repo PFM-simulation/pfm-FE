@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
-import { parseChatImages, fetchChatImage, type ChatImage } from '@/lib/api/chatImages';
+import { parseChatImages, fetchChatImage, revalidateChatImage, type ChatImage } from '@/lib/api/chatImages';
 import { sendChatSessionMessage, getChatSessionMessages } from '@/lib/api/chatSessions';
 import { parseChatSessionEvent } from '@/lib/api/resourceEvents';
 import { mapApiChatMessages, reconcilePostedChatMessages } from '@/components/pages/simulation/simulation2/chatMessageState';
@@ -18,7 +18,7 @@ const image: ChatImage = {
 };
 const user = { messageId: 'user', role: 'user' as const, content: 'Plot', status: 'completed' as const, createdAt: '2026-09-16T00:00:00Z', images: [] };
 const assistant = { ...user, messageId: 'assistant', role: 'assistant' as const, content: '', images: [image] };
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllEnvs(); });
 
 describe('backend chat image contract', () => {
   it('preserves image-only POST, history and WebSocket responses as completed replies', async () => {
@@ -41,6 +41,35 @@ describe('backend chat image contract', () => {
   it.each([{ mimeType: 'image/jpeg' }, { byteSize: 180001 }, { width: 1601 }, { height: 1201 },
     { altText: null }, { contentUrl: 'https://untrusted.invalid/image.png' }])('rejects invalid metadata %j', patch => {
     expect(() => parseChatImages([{ ...image, ...patch }], 'images')).toThrow();
+  });
+  it('uses the same-origin API proxy for both the download and access recheck', async () => {
+    vi.stubEnv('NEXT_PUBLIC_PFM_API_URL', 'https://pfm.cmsl-kookmin.com');
+    const headers = { 'Content-Type': 'image/png', 'Content-Length': '3' };
+    mocks.authFetch.mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3]), { headers }));
+    mocks.authFetch.mockResolvedValueOnce(new Response(null, { headers }));
+    const signal = new AbortController().signal;
+    await fetchChatImage(image, signal);
+    await revalidateChatImage(image, signal);
+    const options = { cache: 'no-store', credentials: 'omit', redirect: 'error' };
+    expect(mocks.authFetch.mock.calls.slice(-2)).toEqual([
+      [image.contentUrl, expect.objectContaining(options)],
+      [image.contentUrl, expect.objectContaining({ ...options, method: 'HEAD' })],
+    ]);
+  });
+
+  it('accepts a proxied HEAD without Content-Length for an already verified image', async () => {
+    mocks.authFetch.mockResolvedValueOnce(new Response(null, { headers: { 'Content-Type': image.mimeType } }));
+    await expect(revalidateChatImage(image, new AbortController().signal)).resolves.toBeUndefined();
+  });
+  it.each(['0', '4', 'invalid'])('rejects a mismatching cached image length %s', async length => {
+    mocks.authFetch.mockResolvedValueOnce(new Response(null, {
+      headers: { 'Content-Type': image.mimeType, 'Content-Length': length },
+    }));
+    await expect(revalidateChatImage(image, new AbortController().signal)).rejects.toThrow('metadata');
+  });
+  it('rejects loss of access on HEAD even without length metadata', async () => {
+    mocks.authFetch.mockResolvedValueOnce(new Response(null, { status: 403 }));
+    await expect(revalidateChatImage(image, new AbortController().signal)).rejects.toThrow();
   });
   it('downloads the original through authenticated transport without caching', async () => {
     mocks.authFetch.mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3]), {
