@@ -3,7 +3,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-interface TooltipPosition { label: string; left: number; top: number }
+interface TooltipPosition { label: string; left: number; top: number; rightEdge?: number }
 
 /** Delegated hints for shared controls; retains accessible names when visual hints are disabled. */
 export function GlobalUITooltip({ enabled, delay }: { enabled: boolean; delay: number }) {
@@ -13,7 +13,9 @@ export function GlobalUITooltip({ enabled, delay }: { enabled: boolean; delay: n
   useLayoutEffect(() => {
     if (!position || !tooltipRef.current) return;
     const bounds = tooltipRef.current.getBoundingClientRect();
-    const left = Math.max(12, Math.min(position.left, window.innerWidth - bounds.width - 12));
+    // 오른쪽 정렬은 최대 너비가 아닌 실제 설명 너비로 버튼 끝에 맞춘다.
+    const anchor = position.rightEdge === undefined ? position.left : position.rightEdge - bounds.width;
+    const left = Math.max(12, Math.min(anchor, window.innerWidth - bounds.width - 12));
     const top = Math.max(12, Math.min(position.top, window.innerHeight - bounds.height - 12));
     if (left !== position.left || top !== position.top) setPosition({ ...position, left, top });
   }, [position]);
@@ -52,6 +54,7 @@ export function GlobalUITooltip({ enabled, delay }: { enabled: boolean; delay: n
         const bounds = target.getBoundingClientRect();
         target.setAttribute('aria-describedby', [previousDescription, tooltipId].filter(Boolean).join(' '));
         setPosition({ label, left: Math.max(12, Math.min(window.innerWidth - 292, bounds.left)),
+          rightEdge: target.dataset.uiTooltipAlign === 'end' ? bounds.right : undefined,
           top: Math.max(12, bounds.bottom + 72 > window.innerHeight ? bounds.top - 64 : bounds.bottom + 8) });
       }, delay);
     };

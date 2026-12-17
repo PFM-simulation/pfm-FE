@@ -192,6 +192,7 @@ function VisualizationSplitModeToolbarSelect({
 function ViewerBody({
   sessionId,
   resultId,
+  showThicknessShortcut,
   jobId,
   jobStatus,
   fieldName,
@@ -222,6 +223,7 @@ function ViewerBody({
 }: {
   sessionId?: string | null;
   resultId: string | null;
+  showThicknessShortcut: boolean;
   jobId?: string | null;
   jobStatus: JobStatus | null;
   fieldName: string | null;
@@ -267,6 +269,7 @@ function ViewerBody({
     <VtkResultViewer
       sessionId={sessionId}
       resultId={resultId}
+      showThicknessShortcut={showThicknessShortcut}
       jobId={jobId}
       jobStatus={jobStatus}
       fieldName={fieldName}
@@ -374,6 +377,11 @@ export function ResultWorkspace({
   >>({});
   const shouldShowExplorer = mode !== 'viewer';
   const shouldShowViewer = mode !== 'explorer';
+  // 결과 전환 중 이전 상세 응답의 출처를 현재 뷰어에 적용하지 않는다.
+  const showThicknessShortcut = visualizationJobStatus !== 'imported'
+    && ![selectedResultDetail, selectedResultSummary].some(
+      result => result?.resultId === visualizationResultId && result.sourceType === 'uploaded',
+    );
   const paneLabels = getVisualizationPaneLabels(visualizationSplitMode, t);
   const selectedPaneIndex = clampVisualizationPaneIndex(
     visualizationSplitMode,
@@ -621,6 +629,7 @@ export function ResultWorkspace({
         <ViewerBody
           sessionId={sessionId}
           resultId={visualizationResultId}
+          showThicknessShortcut={showThicknessShortcut}
           jobId={visualizationJobId}
           jobStatus={visualizationJobStatus}
           fieldName={paneFieldName}

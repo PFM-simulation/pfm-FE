@@ -498,4 +498,4 @@ See [literature comparison](literature-comparison.md) for original-preserving im
 
 ## 계면 두께 분석 (2026-12-16)
 
-`components/simulation/interface-thickness/InterfaceThicknessPanel.tsx`는 PC·모바일 공통 결과 분석 표시, `useInterfaceThickness.ts`는 조회·명시적 실행·polling·다운로드·취소/Blob 정리, `lib/api/interfaceThickness.ts`는 DTO 검증과 인증 API adapter다. `ResultExplorerPanel.tsx`의 Lab 결과 영역에 연결한다. `tests/InterfaceThickness*.test.tsx`가 계약·화면 lifecycle을 검증한다.
+`components/simulation/interface-thickness/InterfaceThicknessPanel.tsx`는 PC·모바일 공통 결과 분석 표시, `useInterfaceThickness.ts`는 조회·명시적 실행·polling·다운로드·취소/Blob 정리, `lib/api/interfaceThickness.ts`는 DTO 검증과 인증 API adapter다. `components/simulation/viewer/analysis/AnalysisWorkspace.tsx`의 AnalysisShortcuts에서 `components/simulation/interface-thickness/InterfaceThicknessShortcut.tsx`를 통해 분석 창을 연다. `tests/InterfaceThickness*.test.tsx`가 계약·화면 lifecycle을 검증한다.

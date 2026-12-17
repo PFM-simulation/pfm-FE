@@ -59,6 +59,8 @@
 .shortcuts > div { display: flex; flex-direction: column; gap: 3px; max-height: 40dvh; overflow-y: auto; }
 .shortcuts button { display: flex; align-items: center; justify-content: center; gap: 4px; padding: var(--spacing-sm, 8px); color: #fff; background: #0f172acc; border-radius: 4px; }
 .shortcuts button:hover { background: #334155; }
+.shortcuts button:focus-visible { outline: 2px solid white; outline-offset: -3px; }
+.shortcuts[data-mobile='true'] button { width: 44px; height: 44px; }
 .profileShortcut { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex-shrink: 0; padding: 8px; border: 1px solid #ffffff26; border-radius: 4px; color: #fff; background: #0f172acc; pointer-events: auto; }
 .profileShortcut:hover { background: #334155; }
 .profileShortcut[aria-pressed='true'] { background: var(--pfm-primary, #07539a); }

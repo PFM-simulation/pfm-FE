@@ -381,4 +381,4 @@ See [literature comparison](literature-comparison.md) for original-preserving im
 
 ## 계면 두께 분석 (2026-12-16)
 
-ResultExplorerPanel → InterfaceThicknessPanel → useInterfaceThickness → lib/api/interfaceThickness → 기존 apiClient → API 결과 권한 경계 → Lab 계산 구조다. FE는 과학 수치나 기준 두께를 재계산하지 않는다. PC·모바일에서 같은 응답과 반응형 표시를 사용하며 업로드 결과에는 분석을 노출하지 않는다. [계약](../api/interface-thickness.md).
+ResultWorkspace → VtkResultViewer → AnalysisShortcuts → InterfaceThicknessShortcut → InterfaceThicknessPanel → useInterfaceThickness → lib/api/interfaceThickness → 기존 apiClient → API 결과 권한 경계 → Lab 계산 구조다. FE는 과학 수치나 기준 두께를 재계산하지 않는다. PC·모바일에서 같은 응답과 반응형 표시를 사용하며 업로드 결과에는 분석을 노출하지 않는다. [계약](../api/interface-thickness.md).

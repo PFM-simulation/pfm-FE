@@ -12,6 +12,7 @@ import { VtkToolHelpPreview } from '../VtkToolHelpPreview';
 import { ANALYSIS_HELP_STEPS } from './analysisHelp';
 import { useVisualizationDownloadAvailability } from '../downloads/VisualizationDownloadAvailability';
 import { useOptionalLanguage } from '@/components/providers/LanguageProvider';
+import { InterfaceThicknessShortcut } from '@/components/simulation/interface-thickness/InterfaceThicknessShortcut';
 import styles from './AnalysisWorkspace.module.css';
 
 /** Slot boundary retaining existing controls without duplicating their renderer or state. */
@@ -115,13 +116,29 @@ export function AnalysisWorkspace({ controller, model, children, onLegacyReset, 
   </div>;
 }
 
-export function AnalysisShortcuts({ controller, expanded, onExpandedChange }: { controller: AnalysisWorkspaceController; expanded: boolean; onExpandedChange: (expanded: boolean) => void }) {
-  return <div className={styles.shortcuts} data-vtk-analysis-shortcuts={expanded ? 'expanded' : 'collapsed'}>
-    <button type="button" aria-label={expanded ? '분석 바로가기 접기' : '분석 바로가기 펼치기'} aria-expanded={expanded} onClick={() => onExpandedChange(!expanded)}><Wrench size={16} />{expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}</button>
-    {expanded && <div role="toolbar" aria-label="분석 도구 바로가기">{analysisTools.filter(tool => tool.shortcut && tool.type !== 'profile').map(tool => {
-      const action = controller.instances.some(instance => instance.type === tool.type) ? '열기' : '추가';
-      return <button key={tool.type} type="button" title={`${tool.name} ${action} — ${tool.description}`} aria-label={`${tool.name} ${action}`} onClick={event => { controller.add(tool.type); event.currentTarget.dispatchEvent(new CustomEvent('pfm-open-analysis', { bubbles: true })); }}><tool.icon size={16} /></button>;
-    })}</div>}
+interface AnalysisShortcutsProps {
+  controller: AnalysisWorkspaceController;
+  expanded: boolean;
+  onExpandedChange: (expanded: boolean) => void;
+  isMobile?: boolean;
+  thicknessResultId?: string | null;
+}
+
+/** 모바일은 기존 데스크톱 도구와 접힘 설정에 관계없이 두께 분석만 바로 연다. */
+export function AnalysisShortcuts({
+  controller, expanded, onExpandedChange, isMobile = false, thicknessResultId,
+}: AnalysisShortcutsProps) {
+  if (isMobile && !thicknessResultId) return null;
+  const showToolbar = isMobile || expanded;
+  return <div className={styles.shortcuts} data-mobile={isMobile} data-vtk-analysis-shortcuts={showToolbar ? 'expanded' : 'collapsed'}>
+    {!isMobile && <button type="button" aria-label={expanded ? '분석 바로가기 접기' : '분석 바로가기 펼치기'} aria-expanded={expanded} onClick={() => onExpandedChange(!expanded)}><Wrench size={16} />{expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}</button>}
+    {showToolbar && <div role="toolbar" aria-label="분석 도구 바로가기">
+      {!isMobile && analysisTools.filter(tool => tool.shortcut && tool.type !== 'profile').map(tool => {
+        const action = controller.instances.some(instance => instance.type === tool.type) ? '열기' : '추가';
+        return <button key={tool.type} type="button" title={`${tool.name} ${action} — ${tool.description}`} aria-label={`${tool.name} ${action}`} onClick={event => { controller.add(tool.type); event.currentTarget.dispatchEvent(new CustomEvent('pfm-open-analysis', { bubbles: true })); }}><tool.icon size={16} /></button>;
+      })}
+      {thicknessResultId && <InterfaceThicknessShortcut key={thicknessResultId} resultId={thicknessResultId} />}
+    </div>}
   </div>;
 }
 

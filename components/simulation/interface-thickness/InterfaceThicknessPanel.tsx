@@ -20,7 +20,7 @@ function number(value: number | null | undefined): string {
   return value === null || value === undefined ? '측정값 없음' : value.toLocaleString(undefined, { maximumFractionDigits: 4 });
 }
 
-/** PC와 모바일의 공통 결과 탐색 화면에서 서버 분석을 표시한다. */
+/** PC와 모바일의 공통 분석 창에서 서버 분석을 표시한다. */
 export function InterfaceThicknessPanel({ resultId }: { resultId: string }) {
   const analysis = useInterfaceThickness(resultId);
   const { state, graphUrl } = analysis;
@@ -29,11 +29,11 @@ export function InterfaceThicknessPanel({ resultId }: { resultId: string }) {
   const skipped = Object.entries(summary?.framesNotMeasured ?? {});
 
   return (
-    <section className="min-w-0 space-y-3 border-t border-[var(--pfm-border,#d9e2ec)] pt-4" aria-label="계면 두께 분석">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">계면 두께 분석</h3>
+    <section className="min-w-0 space-y-3" aria-label="계면 두께 분석">
+      <div className="flex flex-wrap items-center justify-between gap-2 pr-10">
+        <h3 className="text-base font-semibold">계면 두께 분석</h3>
         <Button size="sm" onClick={() => void analysis.start()}
-          disabled={analysis.isLoading || analysis.isSubmitting || isActive}>
+          disabled={analysis.isLoading || analysis.isSubmitting || isActive || analysis.unavailableMessage !== null}>
           {analysis.isSubmitting ? '분석 요청 중' : state ? '다시 분석' : '분석 시작'}
         </Button>
       </div>
@@ -44,7 +44,9 @@ export function InterfaceThicknessPanel({ resultId }: { resultId: string }) {
       </p>
       {analysis.isLoading && <p role="status" className="text-xs">이전 분석 확인 중…</p>}
       {analysis.error != null && <div className="space-y-2">
-        <ApiErrorNotice error={analysis.error} compact />
+        {analysis.unavailableMessage !== null
+          ? <p role="alert" className="break-words text-xs text-destructive">{analysis.unavailableMessage}</p>
+          : <ApiErrorNotice error={analysis.error} compact />}
         <Button size="sm" variant="outline" onClick={() => void analysis.refresh()}>상태 다시 확인</Button>
       </div>}
       {state && <div role="status" className="space-y-2 text-xs" aria-live="polite">

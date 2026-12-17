@@ -1,9 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError } from '@/lib/apiClient';
 import {
   getInterfaceThicknessArtifact, getInterfaceThicknessState, requestInterfaceThickness,
+  InterfaceThicknessUnavailableError,
   type InterfaceThicknessArtifact, type InterfaceThicknessState,
 } from '@/lib/api/interfaceThickness';
 
@@ -26,8 +26,7 @@ export function useInterfaceThickness(resultId: string) {
       if (!signal?.aborted && sequence === requestSequence.current) setState(next);
     } catch (reason) {
       if (signal?.aborted || sequence !== requestSequence.current) return;
-      if (reason instanceof ApiError && reason.status === 404) setState(null);
-      else setError(reason);
+      setError(reason);
     } finally {
       if (!signal?.aborted && sequence === requestSequence.current) setLoading(false);
     }
@@ -100,5 +99,9 @@ export function useInterfaceThickness(resultId: string) {
   }, [resultId]);
 
   return { state, error, isLoading, isSubmitting, downloading, graphUrl, start, download,
-    refresh: () => refresh(lifetime.current?.signal) };
+    unavailableMessage: error instanceof InterfaceThicknessUnavailableError ? error.message : null,
+    refresh: () => {
+      setLoading(true);
+      return refresh(lifetime.current?.signal);
+    } };
 }

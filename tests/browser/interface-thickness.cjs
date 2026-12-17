@@ -27,7 +27,7 @@ const tailwindcss = require('tailwindcss');
       if (request.url === base) {
         response.setHeader('Content-Type', 'application/json');
         if (request.method === 'POST') { started = true; posts++; response.statusCode = 202; response.end(JSON.stringify(state('queued'))); }
-        else if (!started) { response.statusCode = 404; response.end(JSON.stringify({ error: { code: 'NOT_FOUND', message: 'No analysis yet' } })); }
+        else if (!started) { response.statusCode = 404; response.end(JSON.stringify({ error: { code: 'NOT_FOUND', message: 'No analysis yet', details: { upstreamStatus: 404 } } })); }
         else { polls++; response.end(JSON.stringify(state(polls === 1 ? 'running' : 'completed'))); }
         return;
       }
@@ -56,7 +56,8 @@ const tailwindcss = require('tailwindcss');
     const utility = await postcss([tailwindcss({ config: './tailwind.config.ts',
       content: ['./components/**/*.{ts,tsx}', './tests/fixtures/InterfaceThicknessSurface.tsx'] })])
       .process(readFileSync('app/globals.css', 'utf8').replace(/^@import.*$/gm, '').replace(/@font-face\s*\{[^}]*\}/g, ''), { from: undefined });
-    css = utility.css + readFileSync('app/ui-preferences.css', 'utf8');
+    css = utility.css + readFileSync('app/ui-preferences.css', 'utf8')
+      + built.outputFiles.find(file => file.path.endsWith('.css')).text;
     browser = await chromium.launch({ headless: true, executablePath: process.env.PFM_CHROMIUM_PATH });
     const results = [];
     for (const width of [320, 375, 1440]) {
@@ -64,9 +65,38 @@ const tailwindcss = require('tailwindcss');
       const page = await context.newPage();
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
+      // 운영 서버의 미등록 경로 응답을 재현한 다음 정상 서버로 복구한다.
+      await page.route('**' + base, route => route.fulfill({ status: 404, json: { detail: 'Not Found' } }), { times: 1 });
       await page.goto(origin);
-      await page.getByRole('button', { name: '분석 시작' }).waitFor();
-      await page.waitForFunction(() => !document.querySelector('button').disabled);
+      const shortcut = page.getByRole('toolbar', { name: '분석 도구 바로가기' })
+        .getByRole('button', { name: '계면 두께 분석' });
+      await shortcut.waitFor({ timeout: 5000 });
+      if (width < 768) {
+        const box = await shortcut.boundingBox();
+        assert.ok(box.width >= 44 && box.height >= 44);
+        await shortcut.tap();
+      } else {
+        await shortcut.hover();
+        const tooltip = page.getByRole('tooltip', { name: '계면 두께 분석' });
+        await tooltip.waitFor({ timeout: 3000 });
+        const bounds = await tooltip.boundingBox();
+        const icon = await shortcut.boundingBox();
+        assert.ok(Math.abs(bounds.x + bounds.width - (icon.x + icon.width)) <= 5);
+        assert.ok(bounds.y >= icon.y + icon.height && bounds.y <= icon.y + icon.height + 10);
+        await page.screenshot({ path: join(artifacts, 'shortcut.png'), clip: { x: width - 310, y: 40, width: 310, height: 285 } });
+        await shortcut.click();
+      }
+      await page.getByRole('dialog', { name: '계면 두께 분석' }).waitFor({ timeout: 3000 });
+      await page.getByText(/API 배포 상태/).waitFor({ timeout: 3000 });
+      assert.ok(await page.getByRole('button', { name: '분석 시작' }).isDisabled());
+      assert.equal(posts, 0);
+      await page.route('**' + base, route => route.fulfill({ status: 502, body: 'Bad gateway' }), { times: 1 });
+      await page.getByRole('button', { name: '상태 다시 확인' }).click();
+      await page.getByRole('alert').filter({ hasText: /상태를 다시 확인.*502/ }).waitFor({ timeout: 3000 });
+      assert.ok(await page.getByRole('button', { name: '분석 시작' }).isDisabled());
+      assert.equal(posts, 0);
+      await page.getByRole('button', { name: '상태 다시 확인' }).click();
+      await page.getByRole('button', { name: '분석 시작', disabled: false }).waitFor();
       assert.equal(posts, 0);
       await page.getByRole('button', { name: '분석 시작' }).click();
       await page.getByText(/분석 완료/).waitFor({ timeout: 10000 });
@@ -74,6 +104,7 @@ const tailwindcss = require('tailwindcss');
       assert.equal(posts, 1);
       const geometry = await page.evaluate(() => ({ viewport: innerWidth, document: document.documentElement.scrollWidth }));
       assert.ok(geometry.document <= geometry.viewport + 1, JSON.stringify(geometry));
+      assert.ok(await page.getByRole('dialog').evaluate(node => node.scrollWidth <= node.clientWidth + 1));
       await page.screenshot({ path: join(artifacts, `${width}.png`), fullPage: true });
       for (const [filename, label] of [['summary.json', '요약 JSON'], ['frames.csv', '프레임 CSV'],
         ['points.csv', '측정점 CSV'], ['thickness_vs_frame.png', '그래프 PNG']]) {
@@ -81,6 +112,8 @@ const tailwindcss = require('tailwindcss');
         assert.equal(download.suggestedFilename(), filename);
         assert.deepEqual(readFileSync(await download.path()), readFileSync(join(source, filename)));
       }
+      await page.keyboard.press('Escape');
+      await page.getByRole('dialog').waitFor({ state: 'hidden' });
       assert.deepEqual(errors, []);
       results.push({ width, passed: true, posts, polls, geometry, downloads: 4 });
       await context.close();
