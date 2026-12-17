@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "task_id": "chat-image-same-origin-1217",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "9114fd55cf17d802e63dce494be7974af5797b30",
+  "allowed_paths": [
+    "lib/api/chatImages.ts",
+    "tests/ChatImages.test.tsx",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Only the authenticated path changes. Downloaded PNG bytes, MIME type and size must agree with the original message metadata.",
+      "evidence": [
+        "lib/api/chatImages.ts",
+        "tests/ChatImages.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "Image GET and HEAD remain read-only. HTTP authorization failure still prevents display. No request writes a simulation or starts a job.",
+      "evidence": [
+        "lib/api/chatImages.ts",
+        "tests/ChatImages.test.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "The existing image retry state remains in control of access and network errors. A failed fetch is never replaced with a generated chart.",
+      "evidence": [
+        "lib/api/chatImages.ts",
+        "tests/ChatImages.test.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "The existing browser API proxy carries the request with the same credential refresh handling as chat history. No extra origin or configuration is required.",
+      "evidence": [
+        "lib/api/chatImages.ts",
+        "tests/ChatImages.test.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "Only a validated asset identifier contributes to the path. Caller-provided URLs, redirects and cross-session cache keys are not added.",
+      "evidence": [
+        "lib/api/chatImages.ts",
+        "tests/ChatImages.test.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "Chat text and labels are unchanged. New tests check the HTTP path and content validation independently of wording and locale.",
+      "evidence": [
+        "lib/api/chatImages.ts",
+        "tests/ChatImages.test.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "No added message content or internal request details are shown in the interface. The original chart remains a separate authenticated artifact.",
+      "evidence": [
+        "lib/api/chatImages.ts",
+        "tests/ChatImages.test.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "The existing API client handles authentication. HEAD can omit Content-Length on the same-origin proxy, but supplied lengths and MIME type are checked and downloaded or cached blobs still require exact size.",
+      "evidence": [
+        "lib/api/chatImages.ts",
+        "tests/ChatImages.test.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "lib/api/chatImages.ts": "a4e78146b46f222cc0558450eed81a3d084337fbcfbb7353f93d37c0fd8efd1d",
+    "tests/ChatImages.test.tsx": "f0a2bfcea3abb33d77bc02e6ea0196e146da32d96b2b31ac477fce614a347c57",
+    "ver.txt": "3a1d1ce0e8ef392e0cebe5f16555a12b8c6f035af8996a59992c42f617264050"
+  },
+  "reviewed_at": "2026-12-17T06:52:56+00:00"
+}
