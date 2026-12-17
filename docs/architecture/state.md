@@ -738,3 +738,7 @@ Slider의 draft 좌표는 선택된 timestep과 분리한다. 마우스·터치 
 ### 관리자 체크포인트 상태 갱신
 
 `adminJobMutations.ts`의 `useAdminCheckpointRefresh`가 선택 Job ID를 검사하고 기존 Job 조회를 취소한 뒤 확인된 상태를 캐시에 반영한다. 시뮬레이션·Job 목록·상세·이벤트·Result query를 무효화한다. 재개 완료(`running` + 보관 이력)의 operation ID가 바뀌면 해당 Job의 Result 캐시 세대를 갱신하고 `AdminPage3`의 뷰어를 재마운트한다. 체크포인트 hook의 선택 변경 후 늦은 응답 차단과 불명확한 POST 이후 GET 복구를 그대로 사용한다. 중지 `stop_pending`을 cancelled로 추정하지 않는다.
+
+## 계면 두께 분석 (2026-12-16)
+
+계면 두께 server state는 queued/running/completed/failed와 요약이며 loading/submitting/downloading/error/graph Blob URL은 UI state다. active 상태만 2초 polling하고 실패·완료·unmount에서 중단한다. 미측정 null은 0이 아닌 측정값 없음으로 표시한다. [계약](../api/interface-thickness.md).

@@ -378,3 +378,7 @@ See [literature comparison](literature-comparison.md) for original-preserving im
 ### VTK 시점 전환의 비동기 모델 준비
 
 원본 조회는 shared request cache/API adapter가 소유하고, viewer/player의 `VtkModelPreparation`은 단일 Worker와 bounded decoded-model LRU를 소유한다. Worker가 기존 rectilinear 계산을 완료한 뒤 viewer가 활성 선택을 확인하고 GPU scene에 연결한다. 드래그 draft는 선택/서버 상태와 분리한다. 검증·메모리·첫 프레임 지연의 한계는 [타임스텝 드래그·재생 개선](../development/vtk-scrubbing-20261124.md)을 따른다.
+
+## 계면 두께 분석 (2026-12-16)
+
+ResultExplorerPanel → InterfaceThicknessPanel → useInterfaceThickness → lib/api/interfaceThickness → 기존 apiClient → API 결과 권한 경계 → Lab 계산 구조다. FE는 과학 수치나 기준 두께를 재계산하지 않는다. PC·모바일에서 같은 응답과 반응형 표시를 사용하며 업로드 결과에는 분석을 노출하지 않는다. [계약](../api/interface-thickness.md).

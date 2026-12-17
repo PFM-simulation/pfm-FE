@@ -1,0 +1,77 @@
+# 계면 두께 분석 API 계약
+
+Lab prefix `L = /api/v1/pfm/users/{user_uuid}/simulations/{simulation_id}/derived-outputs/interface-thickness`.
+Lab은 같은 controller의 hidden direct alias `/users/{user_uuid}/simulations/{simulation_id}/derived-outputs/interface-thickness`도 제공한다. Lab은 기존 API Key 인증을 요구한다. user_uuid는 UUID이며 simulation_id는 job의 안전한 경로 segment다.
+
+Backend prefix `B = /api/v1/results/{result_id}/derived-outputs/interface-thickness`.
+Backend는 기존 Bearer 인증과 결과 접근 권한을 요구한다. result_id는 API 결과 ID이며 내부 매핑으로 Lab namespace를 찾는다. 업로드 결과는 409다. Body와 query는 세 endpoint 모두 없다.
+
+| Method | Lab | Backend | 성공 | 의미 |
+| --- | --- | --- | --- | --- |
+| POST | L | B | 202 JSON | completed/stopped job 전체 분석 접수. 실행 중 중복 요청은 같은 상태 반환. 종료 후 새 요청은 새 실행 |
+| GET | L | B | 200 JSON | 최신 분석의 상태·진행률·요약만 조회 |
+| GET | L/files/{filename} | B/files/{filename} | 200 binary | 완료 실행 산출물 다운로드 |
+
+## 상태 응답
+
+Lab은 snake_case, Backend는 표의 camelCase 필드명을 사용한다. JSON 객체의 필드는 모두 응답에 포함하며 선택 필드의 기본값은 null이다.
+
+| Lab / Backend | 타입 | 필수·null | 의미 |
+| --- | --- | --- | --- |
+| status / status | string | 필수, null 불가 | queued, running, completed, failed |
+| created_at / createdAt | string | 필수, null 불가 | UTC ISO 생성 시각 |
+| updated_at / updatedAt | string | 필수, null 불가 | UTC ISO 최근 상태 또는 진행률 시각 |
+| done / done | integer ≥ 0 | 필수, null 불가 | 처리한 프레임 수 |
+| total / total | integer ≥ 0 | 필수, null 불가 | 전체 프레임 수. 인덱스 생성 전 0 |
+| frame / frame | integer ≥ 0 | 선택, null 허용 | 마지막 처리 프레임 label |
+| frame_status / frameStatus | string | 선택, null 허용 | 마지막 프레임의 측정·미측정 상태 |
+| error_code / errorCode | string | 선택, null 허용 | UNSUPPORTED_INPUT, DEPENDENCIES_UNAVAILABLE, ANALYSIS_FAILED, ANALYSIS_TIMEOUT, ANALYSIS_INTERRUPTED |
+| error_message / errorMessage | string | 선택, null 허용 | 입력·실행 실패의 안전한 설명. 내부 경로·traceback 없음 |
+| summary / summary | object | 선택, null 허용 | completed의 아래 요약. 그 외 null |
+
+프레임 상태는 `ok`, `no_interface`, `no_bulk_grain_1`, `no_bulk_grain_2`, `no_ridge_points`, `missing_rP2_or_iPH1`, `rP2_iPH1_grid_mismatch`다. 미측정은 처리 실패와 구분하며 모든 프레임이 미측정이어도 completed일 수 있다.
+
+## summary 객체
+
+| Lab / Backend | 타입 | 필수·null | 의미 |
+| --- | --- | --- | --- |
+| version / version | string | 필수, null 불가 | 계산 모듈 버전 |
+| n_frames / nFrames | integer ≥ 0 | 필수, null 불가 | 전체 프레임 수 |
+| n_frames_measured / nFramesMeasured | integer ≥ 0 | 필수, null 불가 | 측정된 프레임 수 |
+| n_points / nPoints | integer ≥ 0 | 필수, null 불가 | 전체 측정점 수 |
+| widthint / widthint | number > 0 | 필수, null 불가 | 입력 계면 반폭 grid |
+| dxl_m / dxlM | number > 0 | 필수, null 불가 | 입력 격자 간격 m |
+| bctype / bctype | string | 필수, null 불가 | PERIODIC 또는 ADIABATIC |
+| periodic_x / periodicX | boolean | 필수, null 불가 | x축 주기 조건 여부 |
+| periodic_z / periodicZ | boolean | 필수, null 불가 | z축 주기 조건 여부 |
+| grid_spacing_um / gridSpacingUm | number > 0 | 필수, null 불가 | 격자 간격 μm |
+| reference_thickness_grid / referenceThicknessGrid | number > 0 | 필수, null 불가 | 2 × WIDTHINT |
+| reference_thickness_um / referenceThicknessUm | number > 0 | 필수, null 불가 | 기준 두께 μm |
+| frames_not_measured / framesNotMeasured | object<string,string> | 필수, null 불가 | 프레임 label별 위 미측정 상태, 없으면 {} |
+| mean_thickness_grid / meanThicknessGrid | number | 선택, null 허용 | 전체 평균 두께 grid |
+| mean_thickness_um / meanThicknessUm | number | 선택, null 허용 | 전체 평균 두께 μm |
+| mean_abs_dev_grid / meanAbsDevGrid | number | 선택, null 허용 | 기준 대비 평균 절대편차 grid |
+| mean_abs_dev_um / meanAbsDevUm | number | 선택, null 허용 | 평균 절대편차 μm |
+| mean_abs_dev_pct / meanAbsDevPct | number | 선택, null 허용 | 평균 절대편차 % |
+| min_thickness_grid / minThicknessGrid | number | 선택, null 허용 | 전체 최소 두께 grid |
+| max_thickness_grid / maxThicknessGrid | number | 선택, null 허용 | 전체 최대 두께 grid |
+
+측정점이 없으면 통계는 null이며 0으로 대체하지 않는다. 모든 수치는 finite이어야 한다. 상태 summary에는 sim_input 경로와 raw parameters를 넣지 않는다.
+
+## 다운로드
+
+filename은 `summary.json`, `frames.csv`, `points.csv`, `thickness_vs_frame.png` 중 하나다. MIME은 각각 application/json, text/csv, text/csv, image/png이며 `Content-Disposition: attachment; filename="..."`, `Cache-Control: private, no-store`를 사용한다. 최대 256 MiB다. 파일은 원본 연구 패키지 형식 그대로이며 raw summary의 sim_input은 경로 없는 AA_PFM_input.TXT다. JSON/CSV 열과 PNG 설명은 연구 패키지 README의 출력 명세를 따른다.
+
+## 실패와 재시도
+
+| HTTP | Lab detail / Backend error.code | 발생 조건 |
+| --- | --- | --- |
+| 401 | 기존 인증 오류 / UNAUTHORIZED | 인증 누락·실패 |
+| 403 | 기존 인증 오류 / FORBIDDEN | Backend 결과 접근 권한 없음 |
+| 404 | Simulation not found 또는 분석·파일 부재 / NOT_FOUND | 존재하지 않는 대상 또는 아직 요청하지 않은 분석 |
+| 409 | 실행 상태·storage·artifact 오류 / CONFLICT 또는 IMPORTED_RESULT_NO_EXECUTION | completed/stopped 아님, 미완료 파일, 손상·변경·과대 파일 또는 업로드 결과 |
+| 422 | FastAPI validation detail / VALIDATION_ERROR | UUID 또는 filename 계약 위반 |
+| 503 | Analysis capacity is exhausted 또는 기존 Nfs admission 오류 / SERVICE_UNAVAILABLE | 대기·실행 상한 또는 종료 중 |
+| 500/502 | 기존 Lab 내부 오류 / UPSTREAM_LAB_ERROR(502) | 연결 실패·비정상 upstream JSON·분류되지 않은 내부 실패 |
+
+계산 중 발견한 지원하지 않는 BCTYPE·binary VTK·세 번째 grain·격자 불일치는 HTTP 202 이후 status=failed와 errorCode/errorMessage로 보고한다. 서버 재시작의 orphan 실행도 failed로 보고하며 POST로만 다시 시작한다. Backend upstream 호출은 기존 인증 header와 timeout을 사용하고 POST 자동 retry는 0회다. 상태 요청은 최대 10초/1 MiB, 파일은 최대 30초/256 MiB다. FE는 상태 active일 때만 2초 polling하고 오류·종료·unmount에서 중단한다. timeout 수치는 전송 상한이며 계산 timeout 3,600초와 다르다.
