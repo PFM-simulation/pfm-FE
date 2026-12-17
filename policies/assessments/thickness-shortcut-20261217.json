@@ -1,0 +1,151 @@
+{
+  "schema_version": 1,
+  "task_id": "thickness-shortcut-20261217",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "aa3ba94d44163d870517d6384a9719e07edc0ab8",
+  "allowed_paths": [
+    "components/pages/simulation/simulation2/ResultWorkspace.tsx",
+    "components/simulation/viewer/VtkResultViewer.tsx",
+    "components/simulation/viewer/analysis/AnalysisWorkspace.tsx",
+    "components/simulation/viewer/analysis/AnalysisWorkspace.module.css",
+    "components/simulation/interface-thickness/InterfaceThicknessShortcut.tsx",
+    "components/ui/GlobalUITooltip.tsx",
+    "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx",
+    "components/simulation/results/ResultExplorerPanel.tsx",
+    "tests/InterfaceThicknessPanel.test.tsx",
+    "tests/ResultExplorerRunningNodes.test.tsx",
+    "tests/AnalysisWorkspace.test.tsx",
+    "tests/fixtures/InterfaceThicknessSurface.tsx",
+    "tests/browser/interface-thickness.cjs",
+    "docs/architecture/architecture.md",
+    "docs/architecture/flow.md",
+    "docs/architecture/component.md",
+    "docs/architecture/directory.md",
+    "docs/architecture/state.md",
+    "docs/architecture/analysis-workspace.md",
+    "docs/operations/interface-thickness-20261216.md",
+    "ver.txt",
+    "lib/api/interfaceThickness.ts",
+    "components/simulation/interface-thickness/useInterfaceThickness.ts",
+    "tests/InterfaceThicknessApi.test.tsx",
+    "docs/api/interface-thickness.md"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "기존 패널의 계산값과 단위, 상태를 그대로 표시한다. 충돌 없음.",
+      "evidence": [
+        "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx",
+        "tests/InterfaceThicknessPanel.test.tsx",
+        "docs/operations/interface-thickness-20261216.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "단축 버튼은 창만 열고 명시적인 분석 시작으로만 계산한다. 충돌 없음.",
+      "evidence": [
+        "tests/InterfaceThicknessPanel.test.tsx",
+        "tests/browser/interface-thickness.cjs",
+        "docs/operations/interface-thickness-20261216.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "운영 서버의 일반 404와 Lab의 분석 기록 부재를 구분하고 서버 확인 전까지 시작을 막는다. 충돌 없음.",
+      "evidence": [
+        "tests/InterfaceThicknessPanel.test.tsx",
+        "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx",
+        "docs/operations/interface-thickness-20261216.md",
+        "tests/InterfaceThicknessApi.test.tsx",
+        "docs/api/interface-thickness.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "현재 뷰어의 결과 ID를 사용하고 업로드 결과를 제외한다. 충돌 없음.",
+      "evidence": [
+        "components/pages/simulation/simulation2/ResultWorkspace.tsx",
+        "tests/ResultExplorerRunningNodes.test.tsx",
+        "docs/operations/interface-thickness-20261216.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "사용자가 지정한 도구 모음과 모바일 탭 동작을 적용한다. 충돌 없음.",
+      "evidence": [
+        "components/simulation/viewer/analysis/AnalysisWorkspace.tsx",
+        "tests/AnalysisWorkspace.test.tsx",
+        "docs/operations/interface-thickness-20261216.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "두 경계와 양방향 화살표 아이콘에 요청한 한국어 설명을 사용한다. 충돌 없음.",
+      "evidence": [
+        "components/simulation/interface-thickness/InterfaceThicknessShortcut.tsx",
+        "tests/browser/interface-thickness.cjs",
+        "components/ui/GlobalUITooltip.tsx",
+        "docs/operations/interface-thickness-20261216.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "기존 지원 범위와 미측정 사유를 유지한다. 충돌 없음.",
+      "evidence": [
+        "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx",
+        "docs/architecture/analysis-workspace.md",
+        "docs/operations/interface-thickness-20261216.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "바로가기는 창을 열고 기존 hook과 API adapter가 계산 요청을 담당한다. 충돌 없음.",
+      "evidence": [
+        "components/simulation/viewer/VtkResultViewer.tsx",
+        "components/simulation/interface-thickness/useInterfaceThickness.ts",
+        "lib/api/interfaceThickness.ts",
+        "docs/operations/interface-thickness-20261216.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/simulation2/ResultWorkspace.tsx": "57ed9e1549ccb5593b3a8ca51ca24f83f32aa14558b369adff77205be723ddb9",
+    "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx": "34083eb53d04f4c92634dcb0347d01b6a96199e6101cfebf0727afde1cbdff5d",
+    "components/simulation/interface-thickness/InterfaceThicknessShortcut.tsx": "6df510a119d2cc42700e1ca7abe531f9f499b147768270b6e6ba016dcf14f17a",
+    "components/simulation/interface-thickness/useInterfaceThickness.ts": "5459c1fe323256c849f8678b4c534910925027caf727df924d9dc10b76a438a2",
+    "components/simulation/results/ResultExplorerPanel.tsx": "3f978670899f2131ca3a5a8e858d137838676a6cd3a3aaf31a7bfc2a7fa56cf2",
+    "components/simulation/viewer/VtkResultViewer.tsx": "df3d187f08ecd693b54e4d786702705558df9515a2e379d23049b5460ea952f6",
+    "components/simulation/viewer/analysis/AnalysisWorkspace.module.css": "d1e27233e1879dd3a4f87a073697e46d39f4103cd530dca79eb575b40ec6af08",
+    "components/simulation/viewer/analysis/AnalysisWorkspace.tsx": "623e472efcf93ef31f2979b58d0e32d292da750c651c07ce17acf10a0624ebbd",
+    "components/ui/GlobalUITooltip.tsx": "5df4bf7b466169f3fa4d487fd6f0726785a4fb3c8644f0c3dc95c3914b3311b2",
+    "docs/api/interface-thickness.md": "d136fd851be8eb68f1e54b7cfd85f55fd3286f572bdfffda39f60184f6c8efa7",
+    "docs/architecture/analysis-workspace.md": "ffa9160ac23db449cb7bbe4b2d0c9c0490ebd8227ad20ecf6f093cd953c43776",
+    "docs/architecture/architecture.md": "e5382b1aef8ead3d473d8cb7d02f0d4da1f82a37fcc5ba5cf7b519c27b9480e7",
+    "docs/architecture/component.md": "819c0701bb18c1bd842c3d5266a5ed198c109cb23678edc26c7e748fceb1b5a2",
+    "docs/architecture/directory.md": "f4f3329f5a8cebd0bfa033cc9e9057fff1ffcf822e7e7936b96ffeac5de0cecb",
+    "docs/architecture/flow.md": "6f958143fe9cf9c1656f1b287ea140c5c4fd877c7be4ce189ef6acc5c5d32f8e",
+    "docs/architecture/state.md": "cb88bab4057842196342a96cad2b009ff084a7f93a13f0dfaaad3870c799eb0f",
+    "docs/operations/interface-thickness-20261216.md": "838ff3273b0f03bb4a303844d1d77e8eccadc560fdff8ff97d56beaa47333d87",
+    "lib/api/interfaceThickness.ts": "254962120866a0ad9f3767b0fd0209f4979a74580c5f7757d8e701f2f1d07604",
+    "tests/AnalysisWorkspace.test.tsx": "9dbe328833f784546cd0b5b19f634b2ab083b06accbc6d9820989d200f2048d5",
+    "tests/InterfaceThicknessApi.test.tsx": "3057bbb5f58b018ed2ed8b5b3eedde409aa487ba8c7682f900e451e5745af2b0",
+    "tests/InterfaceThicknessPanel.test.tsx": "2452c15ba272f62e59a8887d183f141d6a5a99251603d214a90f28c28542d0f6",
+    "tests/ResultExplorerRunningNodes.test.tsx": "0297de90a8f12182ae0a28f17aa08a0fd31e82c1f3833b0e147a8cdb273aa532",
+    "tests/browser/interface-thickness.cjs": "63357ee9adc994af6a111dc16bba36681f8ba2a9e1bbf6711af30e7f6a4af5b1",
+    "tests/fixtures/InterfaceThicknessSurface.tsx": "bea15ca77b0923c0863c040bc1edadbfe2ebae05645624e0f19c72ce3226aac9",
+    "ver.txt": "5b3b856387e5cc4a532311478029ff0b111e8348fc05b2f70d30f15aa15783e0"
+  },
+  "reviewed_at": "2026-12-17T13:02:54+00:00"
+}

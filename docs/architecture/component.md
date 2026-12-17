@@ -674,4 +674,4 @@ LabMeetingPage는 제목과 탐색기 사이에 LabMeetingSharedBoardCard를 조
 
 ## 계면 두께 분석 (2026-12-16)
 
-계면 두께 panel은 표시·클릭 이벤트만 담당하고 hook이 분석 lifecycle을 관리한다. API path·인증·Blob 응답은 lib/api에 둔다. 결과 ID를 key로 사용하여 선택 변경 시 이전 작업의 UI 상태를 섞지 않는다. [계약](../api/interface-thickness.md).
+ResultWorkspace는 현재 결과 출처와 Job 상태로 계면 두께 바로가기 표시 여부를 결정한다. InterfaceThicknessShortcut은 공통 Dialog를 열고 InterfaceThicknessPanel은 표시·클릭 이벤트를 담당한다. useInterfaceThickness가 요청과 정리를 관리한다. API path·인증·Blob 응답은 lib/api에 둔다. 결과 ID를 key로 사용하여 선택 변경 시 이전 작업의 UI 상태를 섞지 않는다. [계약](../api/interface-thickness.md).

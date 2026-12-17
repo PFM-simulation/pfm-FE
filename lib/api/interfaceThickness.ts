@@ -1,4 +1,4 @@
-import { apiRequest, authFetch, createApiErrorFromResponse } from '@/lib/apiClient';
+import { ApiError, apiRequest, authFetch, createApiErrorFromResponse } from '@/lib/apiClient';
 import { encodePathSegment } from './http';
 
 export type InterfaceThicknessStatus = 'queued' | 'running' | 'completed' | 'failed';
@@ -80,17 +80,51 @@ export function normalizeInterfaceThicknessState(payload: unknown): InterfaceThi
   return payload as unknown as InterfaceThicknessState;
 }
 
-/** GET은 이전 실행을 복원하고 POST만 새 분석을 접수한다. */
+/** 상태 조회나 접수가 불가능할 때 결과 파일 다운로드 오류와 구별한다. */
+export class InterfaceThicknessUnavailableError extends Error {}
+
+function mapStatusError(reason: unknown): unknown {
+  if (!(reason instanceof ApiError)) return reason;
+  // 게이트웨이가 Lab 오류 본문을 대체할 수 있어 502만으로 경로 누락을 단정하지 않는다.
+  if (reason.status === 502) {
+    return new InterfaceThicknessUnavailableError(
+      '계면 두께 분석 서버의 응답을 확인할 수 없습니다. 잠시 후 상태를 다시 확인해 주세요. (502)',
+    );
+  }
+  if (reason.status !== 404) return reason;
+  if (reason.code !== 'NOT_FOUND') {
+    return new InterfaceThicknessUnavailableError(
+      '현재 서버에서 계면 두께 분석 기능을 찾을 수 없습니다. 관리자에게 API 배포 상태를 확인해 달라고 요청해 주세요. (404)',
+    );
+  }
+  return new InterfaceThicknessUnavailableError(
+    reason.details?.upstreamStatus === 404
+      ? 'Lab에서 해당 실행 또는 계면 두께 분석 경로를 찾을 수 없습니다. (404)'
+      : reason.message,
+  );
+}
+
+/** Lab이 분석 기록을 찾지 못한 경우만 최초 실행을 허용한다. */
 export async function getInterfaceThicknessState(
   resultId: string, signal?: AbortSignal,
-): Promise<InterfaceThicknessState> {
-  return normalizeInterfaceThicknessState(await apiRequest<unknown>(path(resultId), { signal, cache: 'no-store' }));
+): Promise<InterfaceThicknessState | null> {
+  try {
+    return normalizeInterfaceThicknessState(await apiRequest<unknown>(path(resultId), { signal, cache: 'no-store' }));
+  } catch (reason) {
+    if (reason instanceof ApiError && reason.status === 404 && reason.code === 'NOT_FOUND'
+        && reason.details?.upstreamStatus === 404) return null;
+    throw mapStatusError(reason);
+  }
 }
 
 export async function requestInterfaceThickness(
   resultId: string, signal?: AbortSignal,
 ): Promise<InterfaceThicknessState> {
-  return normalizeInterfaceThicknessState(await apiRequest<unknown>(path(resultId), { method: 'POST', signal }));
+  try {
+    return normalizeInterfaceThicknessState(await apiRequest<unknown>(path(resultId), { method: 'POST', signal }));
+  } catch (reason) {
+    throw mapStatusError(reason);
+  }
 }
 
 /** 인증과 토큰 갱신을 통과한 Blob만 이미지·다운로드에 사용한다. */

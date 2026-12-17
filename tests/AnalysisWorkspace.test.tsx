@@ -147,6 +147,24 @@ describe('analysis instances and registry UI', () => {
     expect(hook.result.current.instances.every(item => item.collapsed)).toBe(true);
     expect(hook.result.current.instances.filter(item => item.enabled).map(item => item.type)).toEqual(['colorMap', 'range']);
   });
+  it('keeps thickness in the desktop toolbar and offers a direct mobile shortcut only for eligible results', () => {
+    function Surface({ mobile, expanded, id }: { mobile: boolean; expanded: boolean; id?: string }) {
+      const controller = useAnalysisWorkspace(null, 'one', null);
+      return <AnalysisShortcuts controller={controller} expanded={expanded} onExpandedChange={() => undefined}
+        isMobile={mobile} thicknessResultId={id} />;
+    }
+    const view = render(<Surface mobile={false} expanded id="one" />);
+    const toolbar = view.getByRole('toolbar', { name: '분석 도구 바로가기' });
+    expect(toolbar.querySelectorAll('button')).toHaveLength(5);
+    expect(toolbar.lastElementChild?.getAttribute('title')).toBe('계면 두께 분석');
+    view.rerender(<Surface mobile={false} expanded={false} id="one" />);
+    expect(view.queryByRole('toolbar')).toBeNull();
+    view.rerender(<Surface mobile expanded={false} id="one" />);
+    expect(view.getByRole('toolbar').querySelectorAll('button')).toHaveLength(1);
+    expect(view.getByRole('button', { name: '계면 두께 분석' })).toBeTruthy();
+    view.rerender(<Surface mobile expanded />);
+    expect(view.queryByRole('toolbar')).toBeNull();
+  });
   it('searches categories and shortcuts reopen existing cards without duplicates', () => {
     function Surface() {
       const controller = useAnalysisWorkspace(model, 'one', 0);
