@@ -11,7 +11,7 @@ export interface InterfaceThicknessSummary {
   nPoints: number;
   widthint: number;
   dxlM: number;
-  bctype: 'PERIODIC' | 'ADIABATIC';
+  bctype: 'PERIODIC' | 'ADIABATIC' | 'ADIABATIC_X';
   periodicX: boolean;
   periodicZ: boolean;
   gridSpacingUm: number;
@@ -70,8 +70,9 @@ export function normalizeInterfaceThicknessState(payload: unknown): InterfaceThi
         || ['meanThicknessGrid', 'meanThicknessUm', 'meanAbsDevGrid', 'meanAbsDevUm', 'meanAbsDevPct', 'minThicknessGrid', 'maxThicknessGrid'].some(
           key => summary[key] !== null && !finite(summary[key]),
         )
-        || !['PERIODIC', 'ADIABATIC'].includes(String(summary.bctype))
-        || typeof summary.periodicX !== 'boolean' || typeof summary.periodicZ !== 'boolean'
+        || typeof summary.bctype !== 'string' || !['PERIODIC', 'ADIABATIC', 'ADIABATIC_X'].includes(summary.bctype)
+        || summary.periodicX !== (summary.bctype === 'PERIODIC')
+        || summary.periodicZ !== (summary.bctype === 'PERIODIC' || summary.bctype === 'ADIABATIC_X')
         || !isRecord(summary.framesNotMeasured) || Object.values(summary.framesNotMeasured).some(value => typeof value !== 'string')) {
       throw invalid();
     }
