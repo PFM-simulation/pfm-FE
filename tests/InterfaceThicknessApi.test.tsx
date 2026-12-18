@@ -1,6 +1,6 @@
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, authFetch, apiRequest } from '@/lib/apiClient';
-import { getInterfaceThicknessArtifact, getInterfaceThicknessState, normalizeInterfaceThicknessState, requestInterfaceThickness } from '@/lib/api/interfaceThickness';
+import { getInterfaceThicknessArtifact, saveInterfaceThicknessArtifact, getInterfaceThicknessState, normalizeInterfaceThicknessState, requestInterfaceThickness } from '@/lib/api/interfaceThickness';
 
 vi.mock('@/lib/apiClient', async original => ({
   ...await original<typeof import('@/lib/apiClient')>(), authFetch: vi.fn(), apiRequest: vi.fn(),
@@ -50,7 +50,7 @@ it('encodes result identity and uses the shared authenticated client for request
   vi.mocked(authFetch).mockResolvedValue(new Response('csv'));
   expect((await getInterfaceThicknessArtifact('result', 'points.csv')).size).toBe(3);
   expect(authFetch).toHaveBeenCalledWith('/api/v1/results/result/derived-outputs/interface-thickness/files/points.csv',
-    expect.objectContaining({ timeoutMs: 120000 }));
+    expect.objectContaining({ cache: 'no-store' }));
 });
 
 it.each([
@@ -67,4 +67,40 @@ it.each([
   for (const invalid of [{ periodicX: !periodicX, periodicZ: !periodicZ }, { bctype: 'ADIABATIC_XY' }]) {
     expect(() => normalizeInterfaceThicknessState({ ...completed, summary: { ...summary, ...invalid } })).toThrow();
   }
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+it('streams past 256 MiB without buffering the file or limiting total transfer time', async () => {
+  const chunk = new Uint8Array(1024 * 1024);
+  let count = 0, size = 0;
+  const sink = {
+    write: async (bytes: Uint8Array) => { size += bytes.byteLength; },
+    close: vi.fn(), abort: vi.fn(),
+  };
+  vi.stubGlobal('showSaveFilePicker', async () => ({ createWritable: async () => sink }));
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (count++ < 257) controller.enqueue(chunk);
+      else controller.close();
+    },
+  });
+  const response = new Response(stream, { headers: { 'Content-Length': String(257 * chunk.byteLength) } });
+  const blob = vi.spyOn(response, 'blob');
+  vi.mocked(authFetch).mockResolvedValueOnce(response);
+  await saveInterfaceThicknessArtifact('result', 'points.csv', new AbortController().signal);
+  expect(vi.mocked(authFetch).mock.lastCall?.[1]?.timeoutMs).toBeUndefined();
+  expect(size).toBe(257 * chunk.byteLength);
+  expect(blob).not.toHaveBeenCalled();
+  expect(sink.close).toHaveBeenCalledOnce();
+  expect(sink.abort).not.toHaveBeenCalled();
+});
+
+it('aborts a truncated download without committing a partial file', async () => {
+  const sink = { write: vi.fn(), close: vi.fn(), abort: vi.fn().mockResolvedValue(undefined) };
+  vi.stubGlobal('showSaveFilePicker', async () => ({ createWritable: async () => sink }));
+  vi.mocked(authFetch).mockResolvedValueOnce(new Response('csv', { headers: { 'Content-Length': '9' } }));
+  await expect(saveInterfaceThicknessArtifact('result', 'points.csv', new AbortController().signal)).rejects.toThrow();
+  expect(sink.abort).toHaveBeenCalledOnce();
+  expect(sink.close).not.toHaveBeenCalled();
 });
