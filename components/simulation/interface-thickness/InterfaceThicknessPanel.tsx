@@ -25,6 +25,7 @@ export function InterfaceThicknessPanel({ resultId }: { resultId: string }) {
   const analysis = useInterfaceThickness(resultId);
   const { state, graphUrl } = analysis;
   const summary = state?.summary;
+  const lastTimestep = state?.analyzedThroughTimestep ?? state?.frame;
   const isActive = state?.status === 'queued' || state?.status === 'running';
   const skipped = Object.entries(summary?.framesNotMeasured ?? {});
 
@@ -38,7 +39,8 @@ export function InterfaceThicknessPanel({ resultId }: { resultId: string }) {
         </Button>
       </div>
       <p className="text-xs leading-5 text-[var(--pfm-text-muted,#64748b)]">
-        완료·중지된 시뮬레이션의 모든 프레임에서 rP2·iPH1을 분석합니다.
+        실행 중에는 요청 시점까지 rP2와 iPH1이 모두 저장된 타임스탭을 분석합니다.
+        새로 저장된 결과는 다시 분석하면 반영됩니다. 완료·중지된 실험은 전체 프레임을 분석합니다.
         2D(x–z) ASCII VTK에서 결정립 번호 1·2와 PERIODIC, ADIABATIC, ADIABATIC_X(X축 단열·Z축 주기) 경계를 지원합니다.
         기준 두께와 격자 간격은 해당 실행의 입력 파일에서 읽습니다.
       </p>
@@ -55,7 +57,12 @@ export function InterfaceThicknessPanel({ resultId }: { resultId: string }) {
           <progress className="w-full" value={state.done} max={state.total || 1} aria-label="분석 진행률" />
           {state.frame !== null && <p>마지막 처리 프레임: {state.frame}</p>}
         </>}
-        {state.status === 'failed' && <p className="break-words text-destructive">{state.errorMessage ?? '분석을 완료하지 못했습니다.'}</p>}
+        {state.status === 'completed' && lastTimestep != null && <p>마지막 분석 타임스탭 {lastTimestep}</p>}
+        {state.status === 'failed' && <p className="break-words text-destructive">
+          {state.errorCode === 'NO_COMPLETE_FRAMES'
+            ? '아직 rP2와 iPH1이 모두 저장된 타임스탭이 없습니다. 저장이 끝나면 다시 분석해 주세요.'
+            : state.errorMessage ?? '분석을 완료하지 못했습니다.'}
+        </p>}
       </div>}
       {summary && state?.status === 'completed' && <>
         <p className="text-xs leading-5">

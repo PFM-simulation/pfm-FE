@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "task_id": "thickness-running-20261218",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "048d1ac601e386b595360c55021b0830056f741e",
+  "allowed_paths": [
+    "docs/api/interface-thickness.md",
+    "docs/api/specification.md",
+    "docs/api/endpoints.md",
+    "ver.txt",
+    "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx",
+    "tests/InterfaceThicknessPanel.test.tsx",
+    "tests/ResultExplorerRunningNodes.test.tsx",
+    "lib/api/interfaceThickness.ts"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "요청 당시의 분석 범위를 기록하고 실제 프레임 번호와 개수를 구분한다.",
+      "evidence": [
+        "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx",
+        "tests/InterfaceThicknessPanel.test.tsx",
+        "lib/api/interfaceThickness.ts"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "기존 접근 권한과 업로드 결과 제외를 유지한다.",
+      "evidence": [
+        "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx",
+        "tests/ResultExplorerRunningNodes.test.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "추가로 저장된 프레임을 포함하려면 다시 분석하도록 안내한다.",
+      "evidence": [
+        "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx",
+        "tests/InterfaceThicknessPanel.test.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "저장이 완료된 프레임은 Lab이 자동 판별한다.",
+      "evidence": [
+        "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx",
+        "tests/InterfaceThicknessPanel.test.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "현재 선택한 결과와 실행의 연결을 재사용한다.",
+      "evidence": [
+        "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx",
+        "tests/ResultExplorerRunningNodes.test.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "실행 중의 시점 및 다시 분석 동작을 문서에 명시한다.",
+      "evidence": [
+        "docs/api/interface-thickness.md",
+        "docs/api/specification.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "공개 API에는 경로나 내부 식별자를 노출하지 않는다.",
+      "evidence": [
+        "docs/api/interface-thickness.md",
+        "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "분석 범위는 Lab이 정하고 API는 접근 제어, FE는 상태 표시를 맡는다.",
+      "evidence": [
+        "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx",
+        "tests/InterfaceThicknessPanel.test.tsx",
+        "tests/ResultExplorerRunningNodes.test.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx": "2ffaa695179f8d98f1f96d0a1d7dec24b4f4ce11b6cd4f15ab2b373d96f58421",
+    "docs/api/endpoints.md": "6df1ee5530c6b0086e83b44d461facad9a85f42ed91cddf5bea5cb3e87f37663",
+    "docs/api/interface-thickness.md": "e9a63252c469102f3d84835398baa61e1acab7772214d999d1abdbe85eaf619b",
+    "docs/api/specification.md": "93d92ac02496ca505c0198d8ad86196e758d984116916d2214f7f07fbc28cbc8",
+    "lib/api/interfaceThickness.ts": "7d01ab6d089b62cd750fbf0a2a7e861a314fcece2d13431086ab2083dae4a9e8",
+    "tests/InterfaceThicknessPanel.test.tsx": "3242b356db5f47e5fae4caca9a3b7561848fc64bef337cc614e79b9504ddce16",
+    "tests/ResultExplorerRunningNodes.test.tsx": "81b69471f5f92708f3be3967c084ff92b4308e0ceea8b4689b8d8e5c5c54921a",
+    "ver.txt": "46081fd90571a274160408ebc81fc91b78ffca4049d477998e3b6909ac245e05"
+  },
+  "reviewed_at": "2026-12-18T10:48:35+00:00"
+}
