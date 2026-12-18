@@ -62,7 +62,11 @@ X·Z 순서로 주기 여부는 `PERIODIC`에서 (true, true), `ADIABATIC`에서
 
 ## 다운로드
 
-filename은 `summary.json`, `frames.csv`, `points.csv`, `thickness_vs_frame.png` 중 하나다. MIME은 각각 application/json, text/csv, text/csv, image/png이며 `Content-Disposition: attachment; filename="..."`, `Cache-Control: private, no-store`를 사용한다. 최대 256 MiB다. 파일은 원본 연구 패키지 형식 그대로이며 raw summary의 sim_input은 경로 없는 AA_PFM_input.TXT다. JSON/CSV 열과 PNG 설명은 연구 패키지 README의 출력 명세를 따른다.
+filename은 `summary.json`, `frames.csv`, `points.csv`, `thickness_vs_frame.png` 중 하나다. MIME은 각각 application/json, text/csv, text/csv, image/png이며 `Content-Disposition: attachment; filename="..."`, `Cache-Control: private, no-store`를 사용한다. 파일 크기 상한 없이 원본 길이를 Content-Length로 알리고 청크 단위로 전송한다. 파일은 원본 연구 패키지 형식 그대로이며 raw summary의 sim_input은 경로 없는 AA_PFM_input.TXT다. JSON/CSV 열과 PNG 설명은 연구 패키지 README의 출력 명세를 따른다.
+
+Lab은 완료된 실행의 파일을 한 번 열고 같은 파일에서 최대 256 KiB씩 읽는다. API는 MIME과 길이를 확인하고 최대 64 KiB씩 중계한다. 전송 도중 원본이 변경되거나 연결이 끊기면 전송을 중단한다. 이미 응답을 시작한 경우에는 오류 JSON을 덧붙이지 않는다.
+
+직접 저장을 지원하는 브라우저는 디스크에 순차적으로 쓰고 완료 후 저장을 확정한다. 그 외 환경은 기존 Blob 다운로드를 사용하므로 브라우저와 기기의 저장 한도가 적용될 수 있다.
 
 ## 실패와 재시도
 
@@ -71,7 +75,7 @@ filename은 `summary.json`, `frames.csv`, `points.csv`, `thickness_vs_frame.png`
 | 401 | 기존 인증 오류 / UNAUTHORIZED | 인증 누락·실패 |
 | 403 | 기존 인증 오류 / FORBIDDEN | Backend 결과 접근 권한 없음 |
 | 404 | Simulation not found 또는 분석·파일 부재 / NOT_FOUND | 존재하지 않는 대상 또는 아직 요청하지 않은 분석 |
-| 409 | 실행 상태·storage·artifact 오류 / CONFLICT 또는 IMPORTED_RESULT_NO_EXECUTION | completed/stopped 아님, 미완료 파일, 손상·변경·과대 파일 또는 업로드 결과 |
+| 409 | 실행 상태·storage·artifact 오류 / CONFLICT 또는 IMPORTED_RESULT_NO_EXECUTION | completed/stopped 아님, 미완료 파일, 유효하지 않은 파일 또는 업로드 결과 |
 | 422 | FastAPI validation detail / VALIDATION_ERROR | UUID 또는 filename 계약 위반 |
 | 503 | Analysis capacity is exhausted 또는 기존 Nfs admission 오류 / SERVICE_UNAVAILABLE | 대기·실행 상한 또는 종료 중 |
 | 500/502 | 기존 Lab 내부 오류 / UPSTREAM_LAB_ERROR(502) | 연결 실패·비정상 upstream JSON·분류되지 않은 내부 실패 |
@@ -80,4 +84,4 @@ FE는 상태 GET이 HTTP 404, `error.code=NOT_FOUND`, `error.details.upstreamSta
 
 상태 GET 또는 실행 POST가 502이면 게이트웨이가 원래 오류를 대체했을 수 있다. FE는 접수 여부를 추정하지 않고 시작 버튼을 비활성화한다. 사용자는 상태를 다시 조회할 수 있으며 POST는 자동 재전송되지 않는다.
 
-계산 중 발견한 지원하지 않는 BCTYPE·binary VTK·세 번째 grain·격자 불일치는 HTTP 202 이후 status=failed와 errorCode/errorMessage로 보고한다. 서버 재시작의 orphan 실행도 failed로 보고하며 POST로만 다시 시작한다. Backend upstream 호출은 기존 인증 header와 timeout을 사용하고 POST 자동 retry는 0회다. 상태 요청은 최대 10초/1 MiB, 파일은 최대 30초/256 MiB다. FE는 상태 active일 때만 2초 polling하고 오류·종료·unmount에서 중단한다. timeout 수치는 전송 상한이며 계산 timeout 3,600초와 다르다.
+계산 중 발견한 지원하지 않는 BCTYPE·binary VTK·세 번째 grain·격자 불일치는 HTTP 202 이후 status=failed와 errorCode/errorMessage로 보고한다. 서버 재시작의 orphan 실행도 failed로 보고하며 POST로만 다시 시작한다. Backend upstream 호출은 기존 인증 header와 timeout을 사용하고 POST 자동 retry는 0회다. 상태 요청에는 10초와 1 MiB 상한이 있다. 파일 전송 중에는 연결과 개별 읽기 대기 시간을 제한하며 전체 전송 시간과 용량을 제한하지 않는다. FE는 상태 active일 때만 2초 polling하고 오류·종료·unmount에서 중단한다. Lab 계산은 경과 시간으로 중단하지 않는다. 서버를 종료하면 진행 중인 계산은 중단된다.
