@@ -39,7 +39,7 @@ export function InterfaceThicknessPanel({ resultId }: { resultId: string }) {
       </div>
       <p className="text-xs leading-5 text-[var(--pfm-text-muted,#64748b)]">
         완료·중지된 시뮬레이션의 모든 프레임에서 rP2·iPH1을 분석합니다.
-        2D(x–z) ASCII VTK, grain 번호 1·2, PERIODIC·ADIABATIC 경계를 지원합니다.
+        2D(x–z) ASCII VTK에서 결정립 번호 1·2와 PERIODIC, ADIABATIC, ADIABATIC_X(X축 단열·Z축 주기) 경계를 지원합니다.
         기준 두께와 격자 간격은 해당 실행의 입력 파일에서 읽습니다.
       </p>
       {analysis.isLoading && <p role="status" className="text-xs">이전 분석 확인 중…</p>}

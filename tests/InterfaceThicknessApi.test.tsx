@@ -52,3 +52,19 @@ it('encodes result identity and uses the shared authenticated client for request
   expect(authFetch).toHaveBeenCalledWith('/api/v1/results/result/derived-outputs/interface-thickness/files/points.csv',
     expect.objectContaining({ timeoutMs: 120000 }));
 });
+
+it.each([
+  ['PERIODIC', true, true], ['ADIABATIC', false, false], ['ADIABATIC_X', false, true],
+] as const)('preserves the x and z boundary flags for %s', (bctype, periodicX, periodicZ) => {
+  const summary = {
+    bctype, periodicX, periodicZ, version: '1.1.0', nFrames: 1, nFramesMeasured: 0, nPoints: 0,
+    widthint: 3, dxlM: 3e-7, gridSpacingUm: 0.3, referenceThicknessGrid: 6, referenceThicknessUm: 1.8,
+    framesNotMeasured: { '0': 'no_interface' }, meanThicknessGrid: null, meanThicknessUm: null,
+    meanAbsDevGrid: null, meanAbsDevUm: null, meanAbsDevPct: null, minThicknessGrid: null, maxThicknessGrid: null,
+  };
+  const completed = { ...queued, status: 'completed', done: 1, total: 1, summary };
+  expect(normalizeInterfaceThicknessState(completed).summary).toEqual(summary);
+  for (const invalid of [{ periodicX: !periodicX, periodicZ: !periodicZ }, { bctype: 'ADIABATIC_XY' }]) {
+    expect(() => normalizeInterfaceThicknessState({ ...completed, summary: { ...summary, ...invalid } })).toThrow();
+  }
+});
