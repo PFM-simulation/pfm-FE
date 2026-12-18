@@ -8,7 +8,7 @@ Backend는 기존 Bearer 인증과 결과 접근 권한을 요구한다. result_
 
 | Method | Lab | Backend | 성공 | 의미 |
 | --- | --- | --- | --- | --- |
-| POST | L | B | 202 JSON | completed/stopped job 전체 분석 접수. 실행 중 중복 요청은 같은 상태 반환. 종료 후 새 요청은 새 실행 |
+| POST | L | B | 202 JSON | running은 요청 시점에 저장된 프레임, completed/stopped는 전체 프레임 분석 접수. 실행 중 중복 요청은 같은 상태 반환. 종료 후 새 요청은 새 실행 |
 | GET | L | B | 200 JSON | 최신 분석의 상태·진행률·요약만 조회 |
 | GET | L/files/{filename} | B/files/{filename} | 200 binary | 완료 실행 산출물 다운로드 |
 
@@ -22,12 +22,16 @@ Lab은 snake_case, Backend는 표의 camelCase 필드명을 사용한다. JSON �
 | created_at / createdAt | string | 필수, null 불가 | UTC ISO 생성 시각 |
 | updated_at / updatedAt | string | 필수, null 불가 | UTC ISO 최근 상태 또는 진행률 시각 |
 | done / done | integer ≥ 0 | 필수, null 불가 | 처리한 프레임 수 |
-| total / total | integer ≥ 0 | 필수, null 불가 | 전체 프레임 수. 인덱스 생성 전 0 |
+| total / total | integer ≥ 0 | 필수, null 불가 | 이번 분석 대상 프레임 수. 인덱스 생성 전 0 |
 | frame / frame | integer ≥ 0 | 선택, null 허용 | 마지막 처리 프레임 label |
 | frame_status / frameStatus | string | 선택, null 허용 | 마지막 프레임의 측정·미측정 상태 |
 | error_code / errorCode | string | 선택, null 허용 | UNSUPPORTED_INPUT, DEPENDENCIES_UNAVAILABLE, ANALYSIS_FAILED, ANALYSIS_TIMEOUT, ANALYSIS_INTERRUPTED |
 | error_message / errorMessage | string | 선택, null 허용 | 입력·실행 실패의 안전한 설명. 내부 경로·traceback 없음 |
 | summary / summary | object | 선택, null 허용 | completed의 아래 요약. 그 외 null |
+
+진행 중인 실험에서도 같은 POST를 사용한다. 요청 시각까지 rP2와 iPH1의 PVTR 및 참조 VTR 조각을 모두 저장한 타임스탭만 계산한다. 대기 중이거나 분석 중에 새로 저장한 타임스탭은 현재 분석에 추가하지 않는다. 분석 종료 후 다시 POST하면 최신 범위를 계산한다. total은 인덱싱한 후보 쌍의 수에서 저장이 덜 된 조각을 제외하면서 줄어들 수 있다. 기준 시각 이후 덮어쓴 파일도 제외한다. 접수 전에 완전한 쌍을 찾지 못하면 409를 반환하고 이전 분석 기록은 유지한다. 접수한 뒤 원본 변경으로 대상이 모두 사라지면 `failed`와 `NO_COMPLETE_FRAMES`를 반환한다. 이 상태는 시뮬레이션을 중지하지 않는다.
+
+API는 완료 시 `analyzedThroughTimestep`을 제공하며 이 값은 Lab의 마지막 `frame`과 같다. 완료 시 `frame`은 분석한 마지막 출력 타임스탭 번호이며 `total`은 프레임 개수다. 출력 번호는 0부터 시작하거나 불연속일 수 있다.
 
 프레임 상태는 `ok`, `no_interface`, `no_bulk_grain_1`, `no_bulk_grain_2`, `no_ridge_points`, `missing_rP2_or_iPH1`, `rP2_iPH1_grid_mismatch`다. 미측정은 처리 실패와 구분하며 모든 프레임이 미측정이어도 completed일 수 있다.
 
@@ -75,7 +79,7 @@ Lab은 완료된 실행의 파일을 한 번 열고 같은 파일에서 최대 2
 | 401 | 기존 인증 오류 / UNAUTHORIZED | 인증 누락·실패 |
 | 403 | 기존 인증 오류 / FORBIDDEN | Backend 결과 접근 권한 없음 |
 | 404 | Simulation not found 또는 분석·파일 부재 / NOT_FOUND | 존재하지 않는 대상 또는 아직 요청하지 않은 분석 |
-| 409 | 실행 상태·storage·artifact 오류 / CONFLICT 또는 IMPORTED_RESULT_NO_EXECUTION | completed/stopped 아님, 미완료 파일, 유효하지 않은 파일 또는 업로드 결과 |
+| 409 | 실행 상태·storage·artifact 오류 / CONFLICT 또는 IMPORTED_RESULT_NO_EXECUTION | running/completed/stopped 이외의 상태, 저장된 출력 쌍 없음, 미완료 파일, 유효하지 않은 파일 또는 업로드 결과 |
 | 422 | FastAPI validation detail / VALIDATION_ERROR | UUID 또는 filename 계약 위반 |
 | 503 | Analysis capacity is exhausted 또는 기존 Nfs admission 오류 / SERVICE_UNAVAILABLE | 대기·실행 상한 또는 종료 중 |
 | 500/502 | 기존 Lab 내부 오류 / UPSTREAM_LAB_ERROR(502) | 연결 실패·비정상 upstream JSON·분류되지 않은 내부 실패 |

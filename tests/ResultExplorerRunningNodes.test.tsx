@@ -49,6 +49,8 @@ it('excludes uploads and ignores stale result details when enabling the viewer s
   expect(enabled()).toBe('true');
   view.rerender(<ResultWorkspace {...props} selectedResultSummary={{ ...upload, createdAt: '2026-12-17' }} />);
   expect(enabled()).toBe('false');
+  view.rerender(<ResultWorkspace {...props} visualizationJobStatus="running" />);
+  expect(enabled()).toBe('true');
   view.rerender(<ResultWorkspace {...props} visualizationJobStatus="imported" />);
   expect(enabled()).toBe('false');
 });
