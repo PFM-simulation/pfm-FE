@@ -41,7 +41,7 @@ Lab은 snake_case, Backend는 표의 camelCase 필드명을 사용한다. JSON �
 | n_points / nPoints | integer ≥ 0 | 필수, null 불가 | 전체 측정점 수 |
 | widthint / widthint | number > 0 | 필수, null 불가 | 입력 계면 반폭 grid |
 | dxl_m / dxlM | number > 0 | 필수, null 불가 | 입력 격자 간격 m |
-| bctype / bctype | string | 필수, null 불가 | PERIODIC 또는 ADIABATIC |
+| bctype / bctype | string | 필수, null 불가 | `PERIODIC`, `ADIABATIC`, `ADIABATIC_X` |
 | periodic_x / periodicX | boolean | 필수, null 불가 | x축 주기 조건 여부 |
 | periodic_z / periodicZ | boolean | 필수, null 불가 | z축 주기 조건 여부 |
 | grid_spacing_um / gridSpacingUm | number > 0 | 필수, null 불가 | 격자 간격 μm |
@@ -55,6 +55,8 @@ Lab은 snake_case, Backend는 표의 camelCase 필드명을 사용한다. JSON �
 | mean_abs_dev_pct / meanAbsDevPct | number | 선택, null 허용 | 평균 절대편차 % |
 | min_thickness_grid / minThicknessGrid | number | 선택, null 허용 | 전체 최소 두께 grid |
 | max_thickness_grid / maxThicknessGrid | number | 선택, null 허용 | 전체 최대 두께 grid |
+
+X·Z 순서로 주기 여부는 `PERIODIC`에서 (true, true), `ADIABATIC`에서 (false, false), `ADIABATIC_X`에서 (false, true)다. `ADIABATIC_X`는 X축 단열, Z축 주기다. Lab 계산기의 배열 순서는 (Z, X)이므로 계산 입력은 (true, false)다. API와 FE는 경계 이름과 축 정보가 일치하는 요약만 허용한다. `ADIABATIC_XY` 등 다른 경계는 지원하지 않는다.
 
 측정점이 없으면 통계는 null이며 0으로 대체하지 않는다. 모든 수치는 finite이어야 한다. 상태 summary에는 sim_input 경로와 raw parameters를 넣지 않는다.
 

@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "task_id": "thickness-adiabatic-x-20261218",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "bfaf04cefd093cacc68b9e1a1a0821464c6bfca4",
+  "allowed_paths": [
+    "lib/api/interfaceThickness.ts",
+    "tests/InterfaceThicknessApi.test.tsx",
+    "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx",
+    "tests/InterfaceThicknessPanel.test.tsx",
+    "docs/api/interface-thickness.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "Solver의 X 단열·Z 주기 축 의미와 수치·단위를 보존한다.",
+      "evidence": [
+        "lib/api/interfaceThickness.ts",
+        "tests/InterfaceThicknessApi.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "기존 결과 접근 권한과 명시적 POST 실행 원칙을 유지한다.",
+      "evidence": [
+        "lib/api/interfaceThickness.ts",
+        "docs/api/interface-thickness.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "완료된 혼합 경계 결과를 오류 없이 읽고 축이 틀리면 거부한다.",
+      "evidence": [
+        "tests/InterfaceThicknessApi.test.tsx",
+        "docs/api/interface-thickness.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "저장된 입력으로 경계 조건을 정하며 사용자에게 재입력을 요구하지 않는다.",
+      "evidence": [
+        "lib/api/interfaceThickness.ts"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "기존 응답 구조에 요청된 ADIABATIC_X만 추가한다.",
+      "evidence": [
+        "docs/api/interface-thickness.md",
+        "tests/InterfaceThicknessApi.test.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "경계 조건과 각 축의 의미를 명확하게 문서화한다.",
+      "evidence": [
+        "docs/api/interface-thickness.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "축이 뒤집힌 결과나 미지원 경계를 정상 측정으로 취급하지 않는다.",
+      "evidence": [
+        "lib/api/interfaceThickness.ts",
+        "tests/InterfaceThicknessApi.test.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "계산은 Lab에 두고 각 서비스의 응답 검증 경계를 유지한다.",
+      "evidence": [
+        "lib/api/interfaceThickness.ts",
+        "docs/api/interface-thickness.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx": "ae96cd74c920e74cb7737d370a339cd765d1109c5d18db571b1f4747c6169de5",
+    "docs/api/interface-thickness.md": "87b02a4cb907c7ae084429e50882dda472abca04b694aeea5bc2485f5bc1e380",
+    "lib/api/interfaceThickness.ts": "5409c0fca1747ca1d04019f8663f5991e37623a6cb12974f48e8abbe80dcbf36",
+    "tests/InterfaceThicknessApi.test.tsx": "486a21fb5f2b9932f77f41b2602df5b7bf1891bd198356fe0e075ecb9f14b979",
+    "ver.txt": "72946f72773eb48456bbfbcd8d7f53902f82fdc7c8eab200348dda0fd65d4841"
+  },
+  "reviewed_at": "2026-12-18T04:08:08+00:00"
+}
