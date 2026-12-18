@@ -1638,7 +1638,7 @@ API 6.1.0의 폴더 DTO `isSharedBoard`로 NAS 환경별 루트 `Proposals`의 �
 
 | Method | URL | Auth | 설명 |
 | --- | --- | --- | --- |
-| POST | `/api/v1/results/{result_id}/derived-outputs/interface-thickness` | Bearer + 결과 접근 권한 | Lab 전체 프레임 두께 분석 접수 |
+| POST | `/api/v1/results/{result_id}/derived-outputs/interface-thickness` | Bearer + 결과 접근 권한 | 실행 중 저장 완료분 또는 완료·중지된 실험 전체의 두께 분석 접수 |
 | GET | `/api/v1/results/{result_id}/derived-outputs/interface-thickness` | Bearer + 결과 접근 권한 | 분석 상태·진행률·요약 조회 |
 | GET | `/api/v1/results/{result_id}/derived-outputs/interface-thickness/files/{filename}` | Bearer + 결과 접근 권한 | JSON·CSV·PNG 산출물 다운로드 |
 

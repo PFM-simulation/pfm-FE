@@ -36,6 +36,7 @@ export interface InterfaceThicknessState {
   done: number;
   total: number;
   frame: number | null;
+  analyzedThroughTimestep?: number | null;
   frameStatus: string | null;
   errorCode: string | null;
   errorMessage: string | null;
@@ -59,6 +60,8 @@ export function normalizeInterfaceThicknessState(payload: unknown): InterfaceThi
       || !count(payload.done) || !count(payload.total) || (payload.done as number) > (payload.total as number)
       || typeof payload.createdAt !== 'string' || typeof payload.updatedAt !== 'string'
       || (payload.frame !== null && !count(payload.frame))
+      || (payload.analyzedThroughTimestep != null && (!count(payload.analyzedThroughTimestep)
+        || payload.status !== 'completed' || payload.analyzedThroughTimestep !== payload.frame))
       || ['frameStatus', 'errorCode', 'errorMessage'].some(key => payload[key] !== null && typeof payload[key] !== 'string')) {
     throw invalid();
   }

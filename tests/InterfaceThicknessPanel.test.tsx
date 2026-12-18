@@ -141,3 +141,20 @@ it('uses direct saving when supported and keeps the preview separate', async () 
   await waitFor(() => expect(saveInterfaceThicknessArtifact).toHaveBeenCalledWith('result', 'points.csv', expect.any(AbortSignal)));
   expect(getInterfaceThicknessArtifact).toHaveBeenCalledTimes(1);
 });
+
+it('shows the last analyzed timestep separately from the number of frames', async () => {
+  vi.mocked(getInterfaceThicknessState).mockResolvedValue({ ...state(), frame: 80 });
+  render(<InterfaceThicknessPanel resultId="running" />);
+  expect(await screen.findByText('마지막 분석 타임스탭 80')).toBeTruthy();
+  expect(screen.getByText(/요청 시점까지/)).toBeTruthy();
+  expect(screen.getByText(/2 \/ 2 프레임/)).toBeTruthy();
+});
+
+it('offers a retry when the running solver has no complete output pair', async () => {
+  vi.mocked(getInterfaceThicknessState).mockResolvedValue({
+    ...state('failed'), errorCode: 'NO_COMPLETE_FRAMES', done: 0, total: 0, frame: null,
+  });
+  render(<InterfaceThicknessPanel resultId="running" />);
+  expect(await screen.findByText(/아직 rP2와 iPH1/)).toBeTruthy();
+  expect((screen.getByRole('button', { name: '다시 분석' }) as HTMLButtonElement).disabled).toBe(false);
+});
