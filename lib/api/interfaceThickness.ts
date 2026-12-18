@@ -1,4 +1,6 @@
 import { ApiError, apiRequest, authFetch, createApiErrorFromResponse } from '@/lib/apiClient';
+import { copyDownloadBytes } from './downloadTransport';
+import { openDownloadFile } from '@/lib/downloads/browserFile';
 import { encodePathSegment } from './http';
 
 export type InterfaceThicknessStatus = 'queued' | 'running' | 'completed' | 'failed';
@@ -128,11 +130,37 @@ export async function requestInterfaceThickness(
   }
 }
 
-/** 인증과 토큰 갱신을 통과한 Blob만 이미지·다운로드에 사용한다. */
+/** 파일 크기나 전체 전송 시간과 무관하게 인증된 요청의 취소 신호를 유지한다. */
+async function artifactResponse(
+  resultId: string, filename: InterfaceThicknessArtifact, signal?: AbortSignal,
+): Promise<Response> {
+  const response = await authFetch(`${path(resultId)}/files/${filename}`, { signal, cache: 'no-store' });
+  if (!response.ok) throw await createApiErrorFromResponse(response);
+  return response;
+}
+
+/** 그래프 미리보기와 직접 저장을 지원하지 않는 브라우저에서 사용한다. */
 export async function getInterfaceThicknessArtifact(
   resultId: string, filename: InterfaceThicknessArtifact, signal?: AbortSignal,
 ): Promise<Blob> {
-  const response = await authFetch(`${path(resultId)}/files/${filename}`, { signal, timeoutMs: 120_000, cache: 'no-store' });
-  if (!response.ok) throw await createApiErrorFromResponse(response);
-  return response.blob();
+  return (await artifactResponse(resultId, filename, signal)).blob();
+}
+
+/** 사용자 클릭 시 저장 위치부터 선택하고 전체 전송이 성공한 경우에만 파일을 확정한다. */
+export async function saveInterfaceThicknessArtifact(
+  resultId: string, filename: InterfaceThicknessArtifact, signal: AbortSignal,
+): Promise<void> {
+  const sink = await openDownloadFile(filename, signal);
+  try {
+    const response = await artifactResponse(resultId, filename, signal);
+    const length = response.headers.get('content-length');
+    const encoding = response.headers.get('content-encoding');
+    const expected = length && (!encoding || encoding === 'identity') ? Number(length) : undefined;
+    await copyDownloadBytes(response, signal, Infinity, chunk => sink.write(chunk), expected);
+    signal.throwIfAborted();
+    await sink.close();
+  } catch (reason) {
+    await sink.abort(reason).catch(() => {});
+    throw reason;
+  }
 }

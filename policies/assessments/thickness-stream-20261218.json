@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "task_id": "thickness-stream-20261218",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "bc515d407e72fc618ed873d133aed3428ba6532f",
+  "allowed_paths": [
+    "docs/api/interface-thickness.md",
+    "ver.txt",
+    "lib/api/interfaceThickness.ts",
+    "components/simulation/interface-thickness/useInterfaceThickness.ts",
+    "tests/InterfaceThicknessApi.test.tsx",
+    "tests/InterfaceThicknessPanel.test.tsx"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "원본 바이트와 측정값을 보존하고 전송 중단을 완료로 처리하지 않는다.",
+      "evidence": [
+        "lib/api/interfaceThickness.ts",
+        "tests/InterfaceThicknessApi.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "계면 두께 산출물 네 종류에 한정해 기존 인증과 접근 검사를 유지한다.",
+      "evidence": [
+        "lib/api/interfaceThickness.ts",
+        "tests/InterfaceThicknessApi.test.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "파일 전송 실패를 그대로 전달하고 재계산하지 않는다.",
+      "evidence": [
+        "components/simulation/interface-thickness/useInterfaceThickness.ts",
+        "tests/InterfaceThicknessPanel.test.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "파일 크기를 사용자에게 묻지 않고 청크 단위로 전송한다.",
+      "evidence": [
+        "lib/api/interfaceThickness.ts",
+        "tests/InterfaceThicknessApi.test.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "기존 분석 결과와 인증 문맥을 사용하고 실행을 자동 시작하지 않는다.",
+      "evidence": [
+        "components/simulation/interface-thickness/useInterfaceThickness.ts",
+        "tests/InterfaceThicknessPanel.test.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "다운로드 범위와 계산 제한 변경을 계약 문서에 명시한다.",
+      "evidence": [
+        "docs/api/interface-thickness.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "응답에 내부 저장 위치나 인증 값을 노출하지 않는다.",
+      "evidence": [
+        "docs/api/interface-thickness.md",
+        "lib/api/interfaceThickness.ts"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "화면과 전송 처리를 분리하고 기존 파일 저장 도구를 활용한다.",
+      "evidence": [
+        "lib/api/interfaceThickness.ts",
+        "components/simulation/interface-thickness/useInterfaceThickness.ts",
+        "tests/InterfaceThicknessApi.test.tsx",
+        "tests/InterfaceThicknessPanel.test.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/simulation/interface-thickness/useInterfaceThickness.ts": "1996b8f77c73bc7bfedae7744c9930bff19c44da2373297cdab4e232da0fe783",
+    "docs/api/interface-thickness.md": "d19f07706f046fdde337fe6ad4a2846348963ff3779c387e3cc0eba0a4996a98",
+    "lib/api/interfaceThickness.ts": "f37c5e960b8253d20f77f664d418d230ece7161766cec22be651428c58d26c79",
+    "tests/InterfaceThicknessApi.test.tsx": "19b666a30d9dc1417716a713bdb390c7c0e7128b8032aad659e08650a00bcac5",
+    "tests/InterfaceThicknessPanel.test.tsx": "d5ee039fd24f401678eef7f2af54e8092db2ccd3c0699c3d4eb839d6241c8274",
+    "ver.txt": "6aada016518fb0f02ef3ae1cc15de4382ccfd1a9658e383dad7c1f11ee067c0c"
+  },
+  "reviewed_at": "2026-12-18T05:05:03+00:00"
+}

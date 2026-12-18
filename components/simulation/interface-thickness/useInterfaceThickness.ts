@@ -1,8 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { supportsDirectFileSave } from '@/lib/downloads/browserFile';
 import {
-  getInterfaceThicknessArtifact, getInterfaceThicknessState, requestInterfaceThickness,
+  getInterfaceThicknessArtifact, saveInterfaceThicknessArtifact, getInterfaceThicknessState, requestInterfaceThickness,
   InterfaceThicknessUnavailableError,
   type InterfaceThicknessArtifact, type InterfaceThicknessState,
 } from '@/lib/api/interfaceThickness';
@@ -82,6 +83,10 @@ export function useInterfaceThickness(resultId: string) {
     setDownloading(filename);
     setError(null);
     try {
+      if (signal && supportsDirectFileSave()) {
+        await saveInterfaceThicknessArtifact(resultId, filename, signal);
+        return;
+      }
       const blob = await getInterfaceThicknessArtifact(resultId, filename, signal);
       if (signal?.aborted) return;
       const url = URL.createObjectURL(blob);
@@ -92,7 +97,7 @@ export function useInterfaceThickness(resultId: string) {
       // 브라우저가 다운로드를 시작한 다음 메모리를 회수한다.
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (reason) {
-      if (!signal?.aborted) setError(reason);
+      if (!signal?.aborted && !(reason instanceof DOMException && reason.name === 'AbortError')) setError(reason);
     } finally {
       if (!signal?.aborted) setDownloading(null);
     }

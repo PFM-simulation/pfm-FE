@@ -2,12 +2,12 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { InterfaceThicknessPanel } from '@/components/simulation/interface-thickness/InterfaceThicknessPanel';
 import { InterfaceThicknessShortcut } from '@/components/simulation/interface-thickness/InterfaceThicknessShortcut';
-import { getInterfaceThicknessArtifact, getInterfaceThicknessState, requestInterfaceThickness,
+import { saveInterfaceThicknessArtifact, getInterfaceThicknessArtifact, getInterfaceThicknessState, requestInterfaceThickness,
   InterfaceThicknessUnavailableError, type InterfaceThicknessState } from '@/lib/api/interfaceThickness';
 
 vi.mock('@/lib/api/interfaceThickness', async original => ({
   ...await original<typeof import('@/lib/api/interfaceThickness')>(),
-  getInterfaceThicknessState: vi.fn(), requestInterfaceThickness: vi.fn(), getInterfaceThicknessArtifact: vi.fn(),
+  saveInterfaceThicknessArtifact: vi.fn(), getInterfaceThicknessState: vi.fn(), requestInterfaceThickness: vi.fn(), getInterfaceThicknessArtifact: vi.fn(),
 }));
 
 function state(status: InterfaceThicknessState['status'] = 'completed'): InterfaceThicknessState {
@@ -130,4 +130,14 @@ it('downloads the chosen protected artifact only after its button is clicked', a
   fireEvent.click(screen.getByRole('button', { name: '측정점 CSV' }));
   await waitFor(() => expect(getInterfaceThicknessArtifact).toHaveBeenCalledWith('result', 'points.csv', expect.any(AbortSignal)));
   expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledOnce();
+});
+
+it('uses direct saving when supported and keeps the preview separate', async () => {
+  vi.stubGlobal('showSaveFilePicker', vi.fn());
+  vi.mocked(getInterfaceThicknessState).mockResolvedValue(state());
+  render(<InterfaceThicknessPanel resultId="result" />);
+  await waitFor(() => expect(screen.getByRole('img')).toBeTruthy());
+  fireEvent.click(screen.getByRole('button', { name: '측정점 CSV' }));
+  await waitFor(() => expect(saveInterfaceThicknessArtifact).toHaveBeenCalledWith('result', 'points.csv', expect.any(AbortSignal)));
+  expect(getInterfaceThicknessArtifact).toHaveBeenCalledTimes(1);
 });
