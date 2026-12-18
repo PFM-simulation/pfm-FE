@@ -158,3 +158,18 @@ it('offers a retry when the running solver has no complete output pair', async (
   expect(await screen.findByText(/아직 rP2와 iPH1/)).toBeTruthy();
   expect((screen.getByRole('button', { name: '다시 분석' }) as HTMLButtonElement).disabled).toBe(false);
 });
+
+it('describes multigrain measurements and identifies skipped frames without submitting', async () => {
+  const result = state();
+  result.summary = { ...result.summary!, version: '1.2.0', nFrames: 4, framesNotMeasured: {
+    '0': 'no_bulk_pair', '1': 'no_bulk_grain_257', '2': 'no_isolated_pair',
+  } };
+  result.done = result.total = 4;
+  vi.mocked(getInterfaceThicknessState).mockResolvedValue(result);
+  render(<InterfaceThicknessPanel resultId="multigrain" />);
+  expect(screen.getByText(/세 결정립 이상이 만나는 지점은 제외합니다/)).toBeTruthy();
+  expect(await screen.findByText('프레임 0: 두 결정립의 내부 영역이 확인되지 않음')).toBeTruthy();
+  expect(screen.getByText('프레임 1: 결정립 257의 내부 영역 없음')).toBeTruthy();
+  expect(screen.getByText('프레임 2: 두 결정립만 맞닿은 계면을 구분할 수 없음')).toBeTruthy();
+  expect(requestInterfaceThickness).not.toHaveBeenCalled();
+});

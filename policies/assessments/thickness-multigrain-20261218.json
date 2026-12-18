@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "task_id": "thickness-multigrain-20261218",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "a111d4e3928faa367548eb1d3185991039cfa91d",
+  "allowed_paths": [
+    "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx",
+    "tests/InterfaceThicknessPanel.test.tsx",
+    "docs/api/interface-thickness.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "서버 측정값과 단위를 보존하며 두 종류의 미측정 사유와 실제 결정립 번호를 표시한다.",
+      "evidence": [
+        "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx",
+        "tests/InterfaceThicknessPanel.test.tsx",
+        "docs/api/interface-thickness.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "기존 분석 버튼과 접근 범위를 유지하고 화면 조회로 새 작업을 시작하지 않는다.",
+      "evidence": [
+        "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx",
+        "tests/InterfaceThicknessPanel.test.tsx",
+        "docs/api/interface-thickness.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "여러 결정립이 있을 때 측정할 수 있는 구간과 제외되는 지점을 안내한다.",
+      "evidence": [
+        "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx",
+        "tests/InterfaceThicknessPanel.test.tsx",
+        "docs/api/interface-thickness.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "Lab이 결정립 쌍을 판별하며 화면은 번호 선택이나 입력을 요구하지 않는다.",
+      "evidence": [
+        "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx",
+        "tests/InterfaceThicknessPanel.test.tsx",
+        "docs/api/interface-thickness.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "선택한 실험의 기존 분석 이력과 다운로드를 그대로 사용한다.",
+      "evidence": [
+        "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx",
+        "tests/InterfaceThicknessPanel.test.tsx",
+        "docs/api/interface-thickness.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "삼중점 제외와 미측정 사유를 공통 화면과 문서에 설명한다.",
+      "evidence": [
+        "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx",
+        "tests/InterfaceThicknessPanel.test.tsx",
+        "docs/api/interface-thickness.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "임의로 결정립을 합치지 않고 두 내부 영역이 확인되지 않는 이유를 구분한다.",
+      "evidence": [
+        "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx",
+        "tests/InterfaceThicknessPanel.test.tsx",
+        "docs/api/interface-thickness.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "계산은 Lab이 맡고 공통 화면은 전달받은 프레임 상태를 표시한다.",
+      "evidence": [
+        "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx",
+        "tests/InterfaceThicknessPanel.test.tsx",
+        "docs/api/interface-thickness.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx": "5cdc4da447e23a11708604e6c5e7c5183848ad3f957bf3044ac49061d54b9df8",
+    "docs/api/interface-thickness.md": "0a5a0594013c9573bf7732d755c03456cf938093fa07918cd7ee271d42728ddf",
+    "tests/InterfaceThicknessPanel.test.tsx": "fa8da5ff8aa621ab82657034b6a99dd5aa4a861d4b88e795aa5ebaf9307e5189",
+    "ver.txt": "32575309a6ef3fb5bf608f27d6867cb87a8a8abb2605d4a19f3d918401cc2756"
+  },
+  "reviewed_at": "2026-12-18T11:35:41+00:00"
+}

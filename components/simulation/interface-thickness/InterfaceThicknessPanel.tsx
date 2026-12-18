@@ -7,10 +7,16 @@ import { useInterfaceThickness } from './useInterfaceThickness';
 
 const STATUS_LABELS = { queued: '분석 대기', running: '분석 중', completed: '분석 완료', failed: '분석 실패' };
 const SKIPPED_LABELS: Record<string, string> = {
-  no_interface: '계면 없음', no_bulk_grain_1: 'grain 1의 bulk 없음', no_bulk_grain_2: 'grain 2의 bulk 없음',
+  no_interface: '계면 없음', no_bulk_pair: '두 결정립의 내부 영역이 확인되지 않음',
+  no_isolated_pair: '두 결정립만 맞닿은 계면을 구분할 수 없음',
   no_ridge_points: '측정점 없음', missing_rP2_or_iPH1: 'rP2 또는 iPH1 없음',
   rP2_iPH1_grid_mismatch: '두 필드의 격자 불일치',
 };
+function skippedReason(reason: string): string {
+  const grain = /^no_bulk_grain_([0-9]+)$/.exec(reason);
+  return grain ? `결정립 ${grain[1]}의 내부 영역 없음` : SKIPPED_LABELS[reason] ?? reason;
+}
+
 const DOWNLOADS: [InterfaceThicknessArtifact, string][] = [
   ['summary.json', '요약 JSON'], ['frames.csv', '프레임 CSV'],
   ['points.csv', '측정점 CSV'], ['thickness_vs_frame.png', '그래프 PNG'],
@@ -41,7 +47,8 @@ export function InterfaceThicknessPanel({ resultId }: { resultId: string }) {
       <p className="text-xs leading-5 text-[var(--pfm-text-muted,#64748b)]">
         실행 중에는 요청 시점까지 rP2와 iPH1이 모두 저장된 타임스탭을 분석합니다.
         새로 저장된 결과는 다시 분석하면 반영됩니다. 완료·중지된 실험은 전체 프레임을 분석합니다.
-        2D(x–z) ASCII VTK에서 결정립 번호 1·2와 PERIODIC, ADIABATIC, ADIABATIC_X(X축 단열·Z축 주기) 경계를 지원합니다.
+        여러 결정립이 있으면 두 결정립의 내부를 구분할 수 있는 계면만 측정합니다. 세 결정립 이상이 만나는 지점은 제외합니다.
+        2D(x–z) ASCII VTK에서 PERIODIC, ADIABATIC, ADIABATIC_X(X축 단열·Z축 주기) 경계를 지원합니다.
         기준 두께와 격자 간격은 해당 실행의 입력 파일에서 읽습니다.
       </p>
       {analysis.isLoading && <p role="status" className="text-xs">이전 분석 확인 중…</p>}
@@ -91,7 +98,7 @@ export function InterfaceThicknessPanel({ resultId }: { resultId: string }) {
         {skipped.length > 0 && <details className="text-xs">
           <summary className="cursor-pointer py-2">미측정 프레임 {skipped.length}개</summary>
           <ul className="space-y-1 break-words py-2">{skipped.slice(0, 20).map(([frame, reason]) =>
-            <li key={frame}>프레임 {frame}: {SKIPPED_LABELS[reason] ?? reason}</li>)}</ul>
+            <li key={frame}>프레임 {frame}: {skippedReason(reason)}</li>)}</ul>
           {skipped.length > 20 && <p>전체 사유는 프레임 CSV에서 확인할 수 있습니다.</p>}
         </details>}
         <div className="flex flex-wrap gap-2" aria-label="분석 결과 다운로드">

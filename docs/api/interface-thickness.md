@@ -33,7 +33,9 @@ Lab은 snake_case, Backend는 표의 camelCase 필드명을 사용한다. JSON �
 
 API는 완료 시 `analyzedThroughTimestep`을 제공하며 이 값은 Lab의 마지막 `frame`과 같다. 완료 시 `frame`은 분석한 마지막 출력 타임스탭 번호이며 `total`은 프레임 개수다. 출력 번호는 0부터 시작하거나 불연속일 수 있다.
 
-프레임 상태는 `ok`, `no_interface`, `no_bulk_grain_1`, `no_bulk_grain_2`, `no_ridge_points`, `missing_rP2_or_iPH1`, `rP2_iPH1_grid_mismatch`다. 미측정은 처리 실패와 구분하며 모든 프레임이 미측정이어도 completed일 수 있다.
+계산기 1.2.0부터 iPH1에 양의 32비트 정수 결정립 번호를 허용한다. 한 프레임에 세 종류 이상이 있으면 측정점 주변에서 두 결정립의 내부가 모두 확인되는 계면만 집계한다. 삼중점 등 구분이 어려운 곳은 제외한다. `no_bulk_pair`는 내부 영역을 갖는 결정립이 둘 미만인 경우이며 `no_isolated_pair`는 주변에서 한 쌍을 구분할 수 없는 경우다. 원본 summary.json의 `parameters.excluded_multigrain_band_nodes`는 이웃 검사에서 제외된 계면 띠 격자점 수다. 측정점 수와 다르다.
+
+프레임 상태는 `ok`, `no_interface`, `no_bulk_grain_<번호>`, `no_bulk_pair`, `no_isolated_pair`, `no_ridge_points`, `missing_rP2_or_iPH1`, `rP2_iPH1_grid_mismatch`다. 미측정은 처리 실패와 구분하며 모든 프레임이 미측정이어도 completed일 수 있다.
 
 ## summary 객체
 
@@ -88,4 +90,4 @@ FE는 상태 GET이 HTTP 404, `error.code=NOT_FOUND`, `error.details.upstreamSta
 
 상태 GET 또는 실행 POST가 502이면 게이트웨이가 원래 오류를 대체했을 수 있다. FE는 접수 여부를 추정하지 않고 시작 버튼을 비활성화한다. 사용자는 상태를 다시 조회할 수 있으며 POST는 자동 재전송되지 않는다.
 
-계산 중 발견한 지원하지 않는 BCTYPE·binary VTK·세 번째 grain·격자 불일치는 HTTP 202 이후 status=failed와 errorCode/errorMessage로 보고한다. 서버 재시작의 orphan 실행도 failed로 보고하며 POST로만 다시 시작한다. Backend upstream 호출은 기존 인증 header와 timeout을 사용하고 POST 자동 retry는 0회다. 상태 요청에는 10초와 1 MiB 상한이 있다. 파일 전송 중에는 연결과 개별 읽기 대기 시간을 제한하며 전체 전송 시간과 용량을 제한하지 않는다. FE는 상태 active일 때만 2초 polling하고 오류·종료·unmount에서 중단한다. Lab 계산은 경과 시간으로 중단하지 않는다. 서버를 종료하면 진행 중인 계산은 중단된다.
+계산 중 발견한 지원하지 않는 BCTYPE·binary VTK·잘못된 결정립 번호·격자 불일치는 HTTP 202 이후 status=failed와 errorCode/errorMessage로 보고한다. 서버 재시작의 orphan 실행도 failed로 보고하며 POST로만 다시 시작한다. Backend upstream 호출은 기존 인증 header와 timeout을 사용하고 POST 자동 retry는 0회다. 상태 요청에는 10초와 1 MiB 상한이 있다. 파일 전송 중에는 연결과 개별 읽기 대기 시간을 제한하며 전체 전송 시간과 용량을 제한하지 않는다. FE는 상태 active일 때만 2초 polling하고 오류·종료·unmount에서 중단한다. Lab 계산은 경과 시간으로 중단하지 않는다. 서버를 종료하면 진행 중인 계산은 중단된다.
