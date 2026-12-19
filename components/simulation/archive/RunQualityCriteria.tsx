@@ -146,12 +146,14 @@ export function RunQualityCriteria({
   value,
   onChange,
   disabled,
+  automated = false,
 }: {
   en: boolean;
   goal: QualityGoal;
   value: CriteriaInputs;
   onChange(v: CriteriaInputs): void;
   disabled: boolean;
+  automated?: boolean;
 }) {
   return (
     <details className="rounded-md border p-3 text-sm">
@@ -175,7 +177,7 @@ export function RunQualityCriteria({
                   const fieldProps = {
                     className: 'min-h-10 min-w-0 rounded border bg-background px-2',
                     value: value[id] ?? '',
-                    disabled,
+                    disabled: disabled || (automated && ['expected_phases', 'phase_order'].includes(g.key)),
                     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
                       onChange({ ...value, [id]: e.target.value }),
                   };

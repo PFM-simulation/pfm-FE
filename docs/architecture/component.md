@@ -675,3 +675,7 @@ LabMeetingPage는 제목과 탐색기 사이에 LabMeetingSharedBoardCard를 조
 ## 계면 두께 분석 (2026-12-16)
 
 ResultWorkspace는 현재 결과 출처와 Job 상태로 계면 두께 바로가기 표시 여부를 결정한다. InterfaceThicknessShortcut은 공통 Dialog를 열고 InterfaceThicknessPanel은 표시·클릭 이벤트를 담당한다. useInterfaceThickness가 요청과 정리를 관리한다. API path·인증·Blob 응답은 lib/api에 둔다. 결과 ID를 key로 사용하여 선택 변경 시 이전 작업의 UI 상태를 섞지 않는다. [계약](../api/interface-thickness.md).
+
+### 작업 저장·품질 평가 경계 (1.17.0)
+
+`useViewerWorkspace`가 저장/복원 lifecycle, 기존 snapshot service가 개인 원본 검증, `workspaceExperiment` adapter가 게시판 전달을 담당한다. `RunQualitySessionDialog`는 대상 선택, `useRunQualitySessions`는 조회·취소, `qualityThermodynamics`는 인증된 실행 자료 연결과 반환값 검증을 담당한다. 과학 계산은 독립 Python runtime의 `quality_reference`에 둔다. Button의 공통 터치 의사 요소는 항상 버튼 자체의 relative 위치를 기준으로 배치한다.

@@ -1,0 +1,165 @@
+{
+  "schema_version": 1,
+  "task_id": "workspace-quality-20261219",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "20affdaa5361d32aaad6e8b3b31ecad63f3a3b01",
+  "allowed_paths": [
+    "components/simulation/workbench/state/*",
+    "components/simulation/archive/*",
+    "components/pages/simulation/Simulation2Page.tsx",
+    "components/pages/simulation/simulation2/ResultWorkspace.tsx",
+    "components/simulation/viewer/VtkResultViewer.tsx",
+    "app/simulation2/page.tsx",
+    "lib/api/qualityThermodynamics.ts",
+    "lib/api/workspaceExperiment.ts",
+    "lib/server/phaseCalculatorProcess.ts",
+    "api/phase_calculator.py",
+    "phase-calculator/*",
+    "requirements.txt",
+    "tests/*",
+    "tests/browser/*",
+    "tests/fixtures/*",
+    "docs/*",
+    "docs/api/*",
+    "docs/architecture/*",
+    "docs/development/*",
+    "ver.txt",
+    "app/api/phase-calculator/quality-reference/route.ts",
+    "components/pages/simulation/feedback/ExperimentPostTabs.tsx",
+    "components/ui/button.tsx"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "실제 저장·게시·계산과 성공·부분 실패를 구분하고 과학 계산 수치·단위·상 동시 출현을 보존한다.",
+      "evidence": [
+        "tests/QualityThermodynamics.test.tsx",
+        "tests/test_quality_reference.py",
+        "docs/api/quality-thermodynamics.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "작업 저장·게시판 기록·현재 또는 선택 세션 품질 평가와 Scheil 포함 자동 참조 계산 요청을 따른다.",
+      "evidence": [
+        "docs/development/workspace-quality-20261219.md",
+        "tests/WorkspaceSaveFlow.test.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "비어 있는 저장·결과·평가 이력에 원인과 가능한 동작을 표시한다.",
+      "evidence": [
+        "components/simulation/workbench/state/ViewerWorkspaceRestoreAction.tsx",
+        "components/simulation/archive/RunQualitySessionDialog.tsx",
+        "tests/WorkspaceSaveFlow.test.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "기존 인증 client와 저장·게시 API 및 PyCalphad 런타임을 재사용한다.",
+      "evidence": [
+        "lib/api/workspaceExperiment.ts",
+        "lib/api/qualityThermodynamics.ts",
+        "phase-calculator/quality_reference.py"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "PC·모바일 적용과 세션 선택 문맥을 유지하고 auth epoch 변경 시 작업을 취소한다.",
+      "evidence": [
+        "tests/WorkspaceSaveFlow.test.tsx",
+        "docs/development/reviews/workspace-quality-20261219/results.json"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "한국어 상태·오류·과학적 제한을 읽기 쉬운 문구로 표시한다.",
+      "evidence": [
+        "components/simulation/archive/RunQualityDialog.tsx",
+        "docs/development/reviews/workspace-quality-20261219/320.png"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "저장 상태와 평가 대상·계산 출처에 필요한 정보만 표시한다.",
+      "evidence": [
+        "components/simulation/archive/RunQualityDialog.tsx",
+        "docs/api/quality-thermodynamics.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "UI는 표시, hook은 lifecycle, adapter는 인증 요청, Python 런타임은 과학 계산을 담당한다.",
+      "evidence": [
+        "components/simulation/archive/useRunQualitySessions.ts",
+        "lib/api/workspaceExperiment.ts",
+        "lib/server/phaseCalculatorProcess.ts",
+        "phase-calculator/quality_reference.py"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "api/phase_calculator.py": "abd5982811bb386d66bbb8a7d870b88630de5a239f457c84011b394a7432fe37",
+    "app/api/phase-calculator/quality-reference/route.ts": "bba82ce1a0d384d57b7e17691d5c0817d25409f428e0541c2504b386d2beaf1f",
+    "app/simulation2/page.tsx": "4e8d0124bc74e06129a9030475314b6335b67324485ddf19902c15f9a558795c",
+    "components/pages/simulation/Simulation2Page.tsx": "29bbd5cdda2b10a61974c4d4debed90427038e84be3c704ed94a1ba17e637f34",
+    "components/pages/simulation/feedback/ExperimentPostTabs.tsx": "5306612b5d4b64c7c1859125f5938822f42aada4e49b45dd27c9d18cb0042583",
+    "components/simulation/archive/RunQualityCriteria.tsx": "73cbf50273b8297460a068c68e7cb0436ab5956015cf3c9d0816fb814c1ccffd",
+    "components/simulation/archive/RunQualityDialog.tsx": "d575f9f509f716f9c2d5574f131f7e4d55691f3880a0254a359a9d214dd092d1",
+    "components/simulation/archive/RunQualitySavedResults.tsx": "747b257b77e67ad36955a5fc21a12b4455e815eb0b5101f3bad8bc011472e70d",
+    "components/simulation/archive/RunQualitySessionDialog.tsx": "26271d9d69962b891600542d59cfe8447081c69a289f867802cfaa28833f9137",
+    "components/simulation/archive/useRunQualitySessions.ts": "2f0dbf314d868899af32b8cae9a41e87f04b779464b970e31ab845218f784f22",
+    "components/simulation/viewer/VtkResultViewer.tsx": "03a54c5bb5d9fe1c37041a9a9abf204a5ad4b157d1aadf1fa5ffd0cebba39a32",
+    "components/simulation/workbench/state/ViewerWorkspaceRestoreAction.tsx": "43dd5d12524d90725bf5edf2a16954208b8e2b343ce5e954af2c9dd0d07f7d42",
+    "components/simulation/workbench/state/useViewerWorkspace.ts": "4df720232e723b990332b029e1f36efa5d054a6025ccff2fab67ac4ddf1b73dc",
+    "components/ui/button.tsx": "705b4384f21f2b5fc63c3d9cad873d8e325fe3ef3df8aa7708d86b1c8e90cc8e",
+    "docs/api/endpoints.md": "f89b0833f5551f262c534cf31158caff2c58436c9fc10bd7719a329600d1bea9",
+    "docs/api/experiment-posts.md": "a98e2ebbdd4d41e0dd5653eb7962e5a601bf2ebfd8885dd0ad5e09e0efe70217",
+    "docs/api/quality-thermodynamics.md": "df50a8a87c28d5cb903ec07b0bdfbdb5152d088dbf7984e59229417ab0fd4ed3",
+    "docs/api/specification.md": "66af6f6145c686f45066a23d9639859f5e43025718af7bd1351d8acd85d89ab7",
+    "docs/architecture/architecture.md": "51d11946cf6859c05566408473dbbc8d21daf74299b9504717f2cc2241f05db8",
+    "docs/architecture/component.md": "cd5119c439a8c68aafa42ac561828e3d276164b7f4adce454fa89a146429648a",
+    "docs/architecture/directory.md": "de777dd5b2bcb200417cb7fadf199793ad93d35ec468820466ae68fa368bc283",
+    "docs/architecture/flow.md": "de1dacb0b7fd0e07a30597a37463e58fd3918b92f8bb37b6cc7fde7d7644f586",
+    "docs/architecture/state.md": "f1b0b21b903cceb6505cfa9221a730a0f2d391390dba9edf53ea88c44dfb6f2e",
+    "docs/development/reviews/workspace-quality-20261219/1440.png": "5ef62e18f6222d34424c75ae88ff13df228ae581f25a086d3c51cc6f53077ae6",
+    "docs/development/reviews/workspace-quality-20261219/320.png": "2f45247218854502ced4e583316b5b7cda12e5d18f194eb607a7c57d31d0abac",
+    "docs/development/reviews/workspace-quality-20261219/390.png": "66b4f8715f8cbbad86aa2992a94c3a8ae11281e8d59322393082b07f147b8ecb",
+    "docs/development/reviews/workspace-quality-20261219/results.json": "4db27afb5f421148e65e332300d4d990cc0837fce67cc72706d38b485200dc32",
+    "docs/development/reviews/workspace-quality-20261219/scientific-cli.json": "a487c24ec06c014ec2ecd042993503b13c4735e07e3b52b27a84d5f89b080658",
+    "docs/development/reviews/workspace-quality-20261219/thermodynamic-reference.json": "db9c26ebdd0c2e7a823afd1a2d78cfd29ae553993d0f3ee96c9a0ffed4853586",
+    "docs/development/workspace-quality-20261219.md": "8bf438de43389680b1b570ca0660c23f996e3ef0a46b40f2984873fb2ef91c94",
+    "docs/workspace-restoration.md": "73f0f6040ff4cc94a6609b057ad57def8fb0fde5230cb5e946ba320eb69e133b",
+    "lib/api/qualityThermodynamics.ts": "beacdd4066d495b224c7cdf8594a75e884b5445f1caeb6f0d7f1de420daa0ae3",
+    "lib/api/workspaceExperiment.ts": "86f2f44a8899c780a36e80f4226ebac1671e5a53fe45d7d313e2ec1689ad6979",
+    "lib/server/phaseCalculatorProcess.ts": "6c0a90d2fbd2029f4ab0890cc03ee4cb15fdfba81272f14f4ead7fa7ba5c541c",
+    "phase-calculator/README.md": "7ed6f7fe614f2472f6c473430d6333e3f7df77b04be8ab6f18598f0d52c4bf4c",
+    "phase-calculator/cli.py": "a78c1a84b79d80b1deb3a3f56e0b774ae6170e29eec36d794bd61e998bc4ceb1",
+    "phase-calculator/quality_reference.py": "d4f65b278bb302f91f24ea5f0619f9dbd5f021bb60044e91197440ef9b0f5adf",
+    "phase-calculator/requirements.txt": "27f976b81859006c89a25dc65d861714e3c2c49ecf50dd44132763c307dd79fe",
+    "requirements.txt": "27f976b81859006c89a25dc65d861714e3c2c49ecf50dd44132763c307dd79fe",
+    "tests/QualityThermodynamics.test.tsx": "eae81147738ed5de8ba9b6288fb9175306f8eeb68cc2b6dc8603b24852eea15a",
+    "tests/RunQualityAssessments.test.tsx": "bc359f0ea56eeb04aadd2f5d6ea9313e0be88f81c3ac7510957aab0b676cc2bc",
+    "tests/ViewerSnapshots.test.tsx": "542b1c4ca4367aee2668d76a7dae0b445e0dc142caafeebb2baa6013621e7efc",
+    "tests/WorkspaceRestoration.test.tsx": "facd1f8285dc7b97ff8e0592d1f4126ceaa4a3dd3e391c9383606af372bffb08",
+    "tests/WorkspaceSaveFlow.test.tsx": "d793576ac724b4bf678ab4f4337dad536fa748af24d1215207cf117c3dff22f7",
+    "tests/browser/workspace-quality.cjs": "d59e91efb6c14b8b830c5b97012a7453d6ec358ce4c72881f67cf40645aba790",
+    "tests/fixtures/WorkspaceQualitySurface.tsx": "66522579ede6072c40c47363ebcd3213e8aa2f2227bf63120d5ee6c5d1112eb4",
+    "tests/test_quality_reference.py": "6a740cdd21eec12f5016a5b842a6238413b2800d34ecd97151ac09e030700b26",
+    "ver.txt": "00afc49f1599e59129a59b64c2b019de3fe35300c05bb9d96cb25002576ff43b"
+  },
+  "reviewed_at": "2026-12-19T08:54:05+00:00"
+}

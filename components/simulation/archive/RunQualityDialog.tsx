@@ -25,6 +25,7 @@ import {
   type QualityTarget,
   type QualityGoal,
 } from '@/lib/api/resultQualityAssessments';
+import { calculateQualityReference, type QualityReference } from '@/lib/api/qualityThermodynamics';
 import type { ResultRenderedFrame } from '@/lib/api/resultAnalysis';
 import { RunQualityCriteria, readCriteria, type CriteriaInputs } from './RunQualityCriteria';
 import { RunQualityFrames, type FrameSelection } from './RunQualityFrames';
@@ -124,6 +125,8 @@ function QualityPanel({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [criteria, setCriteria] = useState<CriteriaInputs>({});
+  const [automaticReference, setAutomaticReference] = useState(true);
+  const [reference, setReference] = useState<QualityReference | null>(null);
   const [goal, setGoal] = useState<QualityGoal>('review');
   const [baseline, setBaseline] = useState<AssessmentSummary | null>(() =>
     pinned?.epoch === epoch ? pinned.item : null
@@ -188,13 +191,31 @@ function QualityPanel({
   }
   function create() {
     void perform(async (signal, current) => {
+      const manualInputs = automaticReference
+        ? Object.fromEntries(Object.entries(criteria).filter(([key]) => !['expected_phases.value', 'phase_order.value'].includes(key)))
+        : criteria;
+      const targets = readCriteria(manualInputs, goal, en);
+      if (automaticReference) {
+        setReference(null);
+        const calculation = await calculateQualityReference(target, signal);
+        if (!current()) return;
+        setReference(calculation);
+        if (calculation.scheil.converged) targets.expected_phases = calculation.scheil.expectedPhases;
+        else delete targets.expected_phases;
+        if (calculation.scheil.phaseOrder) targets.phase_order = calculation.scheil.phaseOrder;
+        else delete targets.phase_order;
+        setCriteria(previous => ({ ...previous,
+          'expected_phases.value': calculation.scheil.expectedPhases.join(', '),
+          'phase_order.value': calculation.scheil.phaseOrder?.join(', ') ?? '',
+        }));
+      }
       const detail = await createQualityAssessment(
         target,
         goal,
         paired,
         signal,
         includeFrames ? selectedFrames : [],
-        readCriteria(criteria, goal, en)
+        targets
       );
       if (current()) {
         setReport(detail);
@@ -248,7 +269,21 @@ function QualityPanel({
           {en ? 'Assess this run' : '새 평가 저장'}
         </Button>
       </div>
-      <RunQualityCriteria en={en} goal={goal} value={criteria} onChange={setCriteria} disabled={pending} />
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-1" checked={automaticReference} disabled={pending} onChange={event => { setAutomaticReference(event.target.checked); setReference(null); }} />
+        {en ? 'Calculate A2/A4 references automatically with PyCalphad and Scheil' : 'PyCalphad 평형·Scheil로 A2·A4 참조 목표 자동 계산'}
+      </label>
+      <p className="text-xs text-muted-foreground">{en ? 'Saving an assessment first calculates a separate thermodynamic reference from the run input and the currently available selected TDB. This is not proof of PFM physical validity. Calculation failure stops automatic assessment.' : '새 평가 저장 시 실행 입력과 현재 제공되는 선택 TDB로 별도 참조 계산을 합니다. PFM의 물리적 타당성을 보증하지 않으며 계산 실패 시 자동 평가를 중단합니다.'}</p>
+      <RunQualityCriteria en={en} goal={goal} value={criteria} onChange={setCriteria} disabled={pending} automated={automaticReference} />
+      {reference && <section className="min-w-0 space-y-1 rounded border p-3 text-sm" aria-label="평형·Scheil 참조">
+        <p className="break-words">TDB: {reference.database} · {reference.compositionBasis}: {JSON.stringify(reference.compositionPercent)}</p>
+        <p className="break-words">{en ? 'Equilibrium phases' : '평형 상'}: {reference.equilibriumPhases.join(', ')}</p>
+        <p className="break-words">Scheil: {reference.scheil.converged ? reference.scheil.expectedPhases.join(', ') : (en ? 'Stopping criterion not met — A2/A4 targets withheld' : '종료 기준 미수렴 — A2·A4 자동 목표 보류')}</p>
+        <p>{reference.scheil.startTemperatureK} → {reference.scheil.endTemperatureK} K · 초기 ΔT {reference.scheil.stepK} K (적응형) · liquid &lt; {reference.scheil.liquidStopFraction}</p>
+        {reference.scheil.converged && !reference.scheil.phaseOrder && <p role="status">{en ? 'Some phases appear at the same temperature step. A4 has no automatic strict order.' : '같은 온도 단계에서 여러 상이 나타났습니다. A4의 엄격한 생성 순서는 자동 지정하지 않습니다.'}</p>}
+        <p className="text-xs text-muted-foreground">{en ? 'Assumptions: perfectly mixed liquid, local equilibrium, no solid diffusion.' : '가정: 액상 완전 혼합·고액 계면 국소 평형·고상 확산 없음.'}</p>
+        <details><summary>{en ? 'Reference source hashes' : '참조 원문 지문'}</summary><p className="break-all text-xs">Input SHA-256: {reference.inputSha256}<br />TDB SHA-256: {reference.tdbSha256}</p></details>
+      </section>}
       {frameSelection && (frames.length > 0 || frameSelection.frames !== null) && (
         <RunQualityFrames opened={frames} selection={frameSelection} en={en} disabled={pending} />
       )}
@@ -286,7 +321,7 @@ function QualityPanel({
       )}
       {pending && (
         <p role="status" className="text-sm">
-          {en ? 'Loading assessment…' : '평가 처리 중…'}
+          {en ? 'Loading assessment / calculating reference…' : '평가 조회·평형/Scheil 계산 중…'}
         </p>
       )}
       {error && (

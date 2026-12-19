@@ -382,3 +382,7 @@ See [literature comparison](literature-comparison.md) for original-preserving im
 ## 계면 두께 분석 (2026-12-16)
 
 ResultWorkspace → VtkResultViewer → AnalysisShortcuts → InterfaceThicknessShortcut → InterfaceThicknessPanel → useInterfaceThickness → lib/api/interfaceThickness → 기존 apiClient → API 결과 권한 경계 → Lab 계산 구조다. FE는 과학 수치나 기준 두께를 재계산하지 않는다. PC·모바일에서 같은 응답과 반응형 표시를 사용하며 업로드 결과에는 분석을 노출하지 않는다. [계약](../api/interface-thickness.md).
+
+### 작업 저장·평가 참조 (1.17.0)
+
+기존 API의 권한·CAS·스냅샷·게시판 및 평가 저장을 유지하며 FE에서 명시적 저장과 부분 결과를 조합한다. 별도 평형·Scheil 계산은 기존 FE Python 런타임으로 처리하고 Agent/Worker/Proxy나 Solver 실행 경계를 우회하지 않는다. 자동 참조를 PFM 물리 검증으로 표시하지 않으며 수렴을 입증하지 못한 생성 목표는 비워 둔다. [계약](../api/quality-thermodynamics.md).

@@ -5195,6 +5195,7 @@ export function VtkResultViewer({
                 message={savedWorkspace.message}
                 workspaceStatus={savedWorkspace.workspaceStatus}
                 onRestore={savedWorkspace.restore}
+                snapshots={savedWorkspace.snapshots}
               />}
               {workspaceWarning && <span role="status" className="max-w-64 shrink-0 whitespace-normal text-xs">{workspaceWarning}</span>}
 

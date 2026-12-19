@@ -119,3 +119,7 @@ API 시작 시 실험 저장 worker를 생성·시작하지 않고 experiment_sa
 폴더 하나는 기존 실험 form 하나와 그 전용 저장 공간에 대응한다. POST /api/v1/feedback-forms에서 boardKind는 experiment, name은 폴더 이름, allowedRoles는 세 역할 전체다. description에 최상위는 `pfm-experiment-folder:v1:root`, 하위는 `pfm-experiment-folder:v1:<부모 formId>`를 기록한다. 설명이 이 규약에 해당하지 않는 기존 form은 루트 글 목록에 포함한다. 부모가 사라지면 최상위에서 찾을 수 있다. 같은 위치의 중복 이름은 생성 직전 목록에서 확인한다. 서버의 동시 생성 유일성은 보장하지 않는다.
 
 목록은 모든 실험 form의 메타데이터를 페이지 단위로 수집하고 현재 위치의 form만 행을 조회한다. 실제 게시글과 파일은 해당 formId의 기존 rows 및 files API에 저장한다. 계정별 로컬 저장소, 연구 피드백의 폴더 API, 랩미팅 저장소는 사용하지 않는다. 구버전 FE는 새 폴더 안의 글도 통합 목록에 표시한다.
+
+## 작업 저장에서 생성하는 게시글 (FE 1.17.0)
+
+뷰어의 명시적인 작업 저장은 기존 계약으로 `저장한 작업` experiment form을 찾거나 만들고 제목·내용·웹사이트 주소를 가진 글을 등록한다. 웹사이트 주소는 `session`과 `workspaceSnapshot`을 가진 개인 보기 복원 링크다. 글 공유가 원본 결과·개인 보기의 권한 공유를 뜻하지 않는다. 미리 존재하는 마지막 viewer 저장과 named snapshot을 보존하고 게시 실패만 별도로 안내한다. 품질 평가 탭의 새 실행 버튼은 해당 링크의 세션(없으면 사용자가 고른 세션)과 저장된 실행 결과를 선택해 평가한다. [흐름](../development/workspace-quality-20261219.md).

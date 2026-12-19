@@ -742,3 +742,7 @@ Slider의 draft 좌표는 선택된 timestep과 분리한다. 마우스·터치 
 ## 계면 두께 분석 (2026-12-16)
 
 분석 창의 열림 상태는 결과 ID별로 분리한다. 창을 닫으면 조회와 그래프 리소스를 정리하고 서버 계산은 계속된다. 다시 열면 최신 상태를 조회한다. 계면 두께 조회·접수 경로의 404 오류는 미실행 및 다운로드 오류와 구분해 안내한다. 서버가 처음 분석 가능한 상태로 응답하거나 기존 분석을 정상 조회하면 오류를 해제한다. 계면 두께 server state는 queued/running/completed/failed와 요약이며 loading/submitting/downloading/error/graph Blob URL은 UI state다. active 상태만 2초 polling하고 실패·완료·unmount에서 중단한다. 미측정 null은 0이 아닌 측정값 없음으로 표시한다. [계약](../api/interface-thickness.md).
+
+### 작업 저장·열역학 참조 상태 (1.17.0)
+
+마지막 개인 저장, named snapshot, 공유 게시글은 서로 다른 저장 상태다. CAS 실패는 후속 쓰기를 시작하지 않고 후속 단계 실패는 확인된 이전 저장을 보존한다. 서버에 이미 도착한 쓰기는 client 취소가 rollback을 보장하지 않으므로 결과를 재조회한다. 참조 응답은 평가창의 일시 상태이며 A2/A4 확정 목표만 기존 평가 계약으로 보존한다. Scheil `converged=false`는 PFM 실패가 아니며 목표를 비우고 나머지 기준의 평가를 계속한다. 계정 교체는 선택·늦은 응답을 폐기한다.

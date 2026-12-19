@@ -364,3 +364,9 @@ Lab Meeting API의 파일 응답은 NAS에서 직접 등록된 파일에 `upload
 | POST | `/api/v1/results/{result_id}/derived-outputs/interface-thickness` | Bearer + 결과 접근 권한 | 실행 중 저장 완료분 또는 완료·중지된 실험 전체의 두께 분석 접수 |
 | GET | `/api/v1/results/{result_id}/derived-outputs/interface-thickness` | Bearer + 결과 접근 권한 | 분석 상태·진행률·요약 조회 |
 | GET | `/api/v1/results/{result_id}/derived-outputs/interface-thickness/files/{filename}` | Bearer + 결과 접근 권한 | JSON·CSV·PNG 산출물 다운로드 |
+
+## 품질 평가 열역학 참조
+
+| Method | URL | Auth | 설명 |
+| --- | --- | --- | --- |
+| POST | `/api/phase-calculator/quality-reference` | 기존 가능한 상 계산과 같이 자체 인증 없음 | 전달된 실행 입력·TDB의 평형·Scheil 참조 계산. 원본 조회는 기존 PFM 인증 API 사용 |
