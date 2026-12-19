@@ -1,1 +1,2 @@
 pycalphad==0.11.2
+scheil==0.2.0

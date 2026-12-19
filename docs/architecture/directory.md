@@ -499,3 +499,10 @@ See [literature comparison](literature-comparison.md) for original-preserving im
 ## 계면 두께 분석 (2026-12-16)
 
 `components/simulation/interface-thickness/InterfaceThicknessPanel.tsx`는 PC·모바일 공통 결과 분석 표시, `useInterfaceThickness.ts`는 조회·명시적 실행·polling·다운로드·취소/Blob 정리, `lib/api/interfaceThickness.ts`는 DTO 검증과 인증 API adapter다. `components/simulation/viewer/analysis/AnalysisWorkspace.tsx`의 AnalysisShortcuts에서 `components/simulation/interface-thickness/InterfaceThicknessShortcut.tsx`를 통해 분석 창을 연다. `tests/InterfaceThickness*.test.tsx`가 계약·화면 lifecycle을 검증한다.
+
+### 작업 저장·품질 평가 (1.17.0)
+
+- `lib/api/workspaceExperiment.ts`: 기존 인증 게시판 계약에 저장한 보기의 링크·출처를 게시한다.
+- `components/simulation/archive/RunQualitySessionDialog.tsx`, `useRunQualitySessions.ts`: 뷰어와 독립된 세션·실행 선택 UI 및 취소·페이지 조회.
+- `lib/api/qualityThermodynamics.ts`: 실행 원본 연결·TDB 조회와 열역학 참조 응답 지문·수렴 검증.
+- `app/api/phase-calculator/quality-reference/route.ts`, `phase-calculator/quality_reference.py`: 기존 로컬/Vercel Python 런타임을 재사용하는 평형·Scheil 참조 계산.

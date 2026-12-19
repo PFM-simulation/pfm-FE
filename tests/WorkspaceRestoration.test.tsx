@@ -1,6 +1,8 @@
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { getViewerWorkspace, saveViewerWorkspace, getComparisonWorkspace, saveComparisonWorkspace, type ViewerWorkspace, type ComparisonWorkspace } from '@/lib/api/workbenchState';
+import { publishWorkspaceExperiment } from '@/lib/api/workspaceExperiment';
+import { createViewerSnapshot } from '@/lib/api/workbenchState';
 import { useViewerWorkspace } from '@/components/simulation/workbench/state/useViewerWorkspace';
 import { matchesSavedViewerFrame, restoreAnalysisTools } from '@/components/simulation/workbench/state/viewerWorkspaceRestoration';
 import { SavedComparisonPanel } from '@/components/simulation/comparison/SavedComparisonPanel';
@@ -12,7 +14,8 @@ import { listSimulations } from '@/lib/api/simulations';
 import { listSimulationResults } from '@/lib/api/results';
 import reports from './fixtures/experiment-comparison.json';
 
-vi.mock('@/lib/api/workbenchState', () => ({ getViewerWorkspace: vi.fn(), saveViewerWorkspace: vi.fn(), getComparisonWorkspace: vi.fn(), saveComparisonWorkspace: vi.fn() }));
+vi.mock('@/lib/api/workspaceExperiment', () => ({ publishWorkspaceExperiment: vi.fn() }));
+vi.mock('@/lib/api/workbenchState', () => ({ getViewerWorkspace: vi.fn(), createViewerSnapshot: vi.fn(), getViewerSnapshot: vi.fn(), saveViewerWorkspace: vi.fn(), getComparisonWorkspace: vi.fn(), saveComparisonWorkspace: vi.fn() }));
 vi.mock('@/lib/api/resultComparison', () => ({ compareExperimentResults: vi.fn(), discoverComparisonFields: vi.fn(), discoverComparisonTimesteps: vi.fn() }));
 vi.mock('@/lib/api/simulations', () => ({ listSimulations: vi.fn() }));
 vi.mock('@/lib/api/results', () => ({ listSimulationResults: vi.fn() }));
@@ -92,10 +95,12 @@ it('saves a completed frame with expected revision, not outcomes or arbitrary re
   const hook = renderHook(() => useViewerWorkspace(options()));
   await waitFor(() => expect(hook.result.current.controller.ready).toBe(true));
   vi.mocked(saveViewerWorkspace).mockResolvedValue({ ...viewer(), revision: 5 });
+  vi.mocked(createViewerSnapshot).mockResolvedValue({ ...viewer(), snapshotId: 'saved-one', name: 'Saved', updatedAt: '2026-12-19T00:00:00Z' });
   await act(async () => { await hook.result.current.controller.save('job-a', frame, [], selection.indexRegion); });
   expect(saveViewerWorkspace).toHaveBeenCalledWith(4, selection, expect.any(AbortSignal));
   expect(hook.result.current.workspace?.revision).toBe(5);
-  expect(hook.result.current.controller.message).toContain('저장했습니다');
+  expect(hook.result.current.controller.message).toContain('실험 게시판에 등록했습니다');
+  expect(publishWorkspaceExperiment).toHaveBeenCalledOnce();
 });
 
 it('retains local work after a conflicting save and retries only after explicit refresh', async () => {

@@ -35,7 +35,8 @@ export function savedResultViewerJobId(
 export function RunQualitySavedResults(props: {
   sessionId: string;
   simulationId: string;
-  openResult: (result: ResultSummary) => void;
+  openResult?: (result: ResultSummary) => void;
+  initialResultId?: string | null;
 }) {
   const epoch = useSyncExternalStore(subscribeAuthSessionChanged, getAuthSessionEpoch, getAuthSessionEpoch);
   return <SavedResults key={JSON.stringify([epoch, props.sessionId, props.simulationId])} {...props} />;
@@ -45,10 +46,12 @@ function SavedResults({
   sessionId,
   simulationId,
   openResult,
+  initialResultId,
 }: {
   sessionId: string;
   simulationId: string;
-  openResult: (result: ResultSummary) => void;
+  openResult?: (result: ResultSummary) => void;
+  initialResultId?: string | null;
 }) {
   const en = useOptionalLanguage().language === 'en';
   const [rows, setRows] = useState<ResultSummary[]>([]);
@@ -66,7 +69,8 @@ function SavedResults({
       .then((response) => {
         if (!valid()) return;
         setRows(response.items);
-        if (response.items.length === 1) setSelection(response.items[0].resultId);
+        if (initialResultId && response.items.some(item => item.resultId === initialResultId)) setSelection(initialResultId);
+        else if (response.items.length === 1) setSelection(response.items[0].resultId);
       })
       .catch((cause) => {
         if (valid())
@@ -82,7 +86,7 @@ function SavedResults({
         if (valid()) setLoading(false);
       });
     return () => controller.abort();
-  }, [simulationId, en, retry]);
+  }, [simulationId, en, retry, initialResultId]);
   const selected = rows.find((r) => r.resultId === selection);
   return (
     <section className="min-w-0 space-y-2 p-2 text-sm">
@@ -119,9 +123,9 @@ function SavedResults({
             {selected && (
               <>
                 <RunQualityDialog key={selection} resultId={selection} sessionId={sessionId} />
-                <Button variant="outline" size="sm" onClick={() => openResult(selected)}>
+                {openResult && <Button variant="outline" size="sm" onClick={() => openResult(selected)}>
                   {en ? 'Open original fields' : '원본 프레임 열기'}
-                </Button>
+                </Button>}
               </>
             )}
           </div>
