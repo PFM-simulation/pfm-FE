@@ -1,0 +1,29 @@
+[
+  {
+    "width": 320,
+    "passed": true,
+    "boardLink": true,
+    "restored": "SI:10",
+    "calculations": 1,
+    "assessments": 1,
+    "scheilConverged": false
+  },
+  {
+    "width": 390,
+    "passed": true,
+    "boardLink": true,
+    "restored": "SI:10",
+    "calculations": 1,
+    "assessments": 1,
+    "scheilConverged": false
+  },
+  {
+    "width": 1440,
+    "passed": true,
+    "boardLink": true,
+    "restored": "SI:10",
+    "calculations": 1,
+    "assessments": 1,
+    "scheilConverged": false
+  }
+]

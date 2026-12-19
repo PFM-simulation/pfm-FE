@@ -152,6 +152,7 @@ describe('run quality dialog', () => {
     await screen.findByText('아직 이 결과에 저장된 평가가 없습니다.');
     expect(api).toHaveBeenCalledTimes(1);
     expect(api.mock.calls[0][1]?.method).toBeUndefined();
+    fireEvent.click(screen.getByRole('checkbox', { name: /PyCalphad/ }));
     fireEvent.click(screen.getByRole('button', { name: '새 평가 저장' }));
     await screen.findByText(data.summaryText);
     fireEvent.click(screen.getByText('원본 및 측정 근거', { exact: false }));
@@ -249,6 +250,7 @@ describe('run quality dialog', () => {
     render(<RunQualityDialog {...other} />);
     open();
     await screen.findByText('아직 이 결과에 저장된 평가가 없습니다.');
+    fireEvent.click(screen.getByRole('checkbox', { name: /PyCalphad/ }));
     fireEvent.click(screen.getByRole('button', { name: '새 평가 저장' }));
     await screen.findByText('목표·정량 기준 또는 정책 버전이 달라 원본 평가를 각각 검토해야 합니다.');
     const sent = JSON.parse(api.mock.calls.at(-1)[1].body as string);

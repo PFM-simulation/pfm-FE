@@ -9,12 +9,14 @@ import { ChatSessionEntryGate } from '@/components/simulation/sessions/ChatSessi
 function Simulation2Inner() {
   const params = useSearchParams();
   const sessionId = params.get('session');
+  const snapshotId = params.get('workspaceSnapshot');
 
   return (
     <ProtectedPfmRoute>
       {(user) => (
         sessionId ? (
           <Simulation2Page
+            initialSnapshotId={snapshotId}
             initialSessionId={sessionId}
             nickname={user.name || user.loginId || null}
             userRole={user.role}

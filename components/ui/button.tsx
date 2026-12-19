@@ -48,9 +48,10 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, title, asChild = false, ...props }, ref) => {
     const hasSimulationPreferences = React.useContext(WorkbenchSettingsContext) !== null;
     const Comp = asChild ? Slot : "button"
+    // 전역 터치 영역(::after)이 컨텍스트 밖에서도 각 버튼을 기준으로 배치되게 한다.
     return (
       <Comp
-        className={cn(buttonVariants({ variant, size }), hasSimulationPreferences && 'relative', className, 'ui-button')}
+        className={cn(buttonVariants({ variant, size }), 'relative', className, 'ui-button')}
         data-ui-size={size ?? 'default'}
         title={hasSimulationPreferences ? undefined : title}
         data-ui-tooltip={hasSimulationPreferences ? title : undefined}

@@ -33,3 +33,7 @@ then run the setup command.
 Supported elements and candidate phases come only from the selected TDB JSON. `VA` is added automatically for calculation.
 
 `PFM_PHASE_CALCULATOR_PYTHON` may point to another Python executable with the requirements installed when the local virtual environment is not used.
+
+## Run quality reference (1.17.0)
+
+`mode=quality_reference` dispatches to `quality_reference.py` in both the local CLI and the existing Vercel Python handler. It reads the owned run's actual NABT/ABn/WFn input and the currently available selected TDB, calculates equilibrium phases and a Scheil path with `scheil==0.2.0`, and returns the exact input/TDB hashes. A non-converged Scheil path withholds A2/A4 targets; simultaneous onsets have no invented strict order. Reference pressure is 101325 Pa, initial Scheil step 5 K with adaptive steps, liquid stopping fraction 0.0001. The reference is separate from PFM physical validity. See [the complete contract](../docs/api/quality-thermodynamics.md).

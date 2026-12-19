@@ -1,5 +1,6 @@
 'use client';
 
+import { RunQualitySessionDialog } from '@/components/simulation/archive/RunQualitySessionDialog';
 import type { ReactNode } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -16,6 +17,12 @@ export function ExperimentPostTabs({ form, row, renderFiles }: {
   renderFiles: (column: FeedbackFormColumn, value: string | undefined) => ReactNode;
 }) {
   const { tabs } = groupExperimentColumns(form);
+  const websiteColumn = form.columns.find(column => column.name === '웹사이트 주소');
+  let sessionId: string | null = null;
+  try {
+    const url = new URL(websiteColumn ? row.values[websiteColumn.columnId] : '');
+    if (typeof window !== 'undefined' && url.origin === window.location.origin && url.pathname === '/simulation2') sessionId = url.searchParams.get('session');
+  } catch { /* 오래된 게시글에 연결 URL이 없으면 세션을 직접 선택한다. */ }
   return <Tabs defaultValue={tabs[0].id} className="min-w-0" data-experiment-post-tabs>
     <div className="-mx-1 overflow-x-auto overscroll-x-contain px-1 pb-1 [scrollbar-width:thin]">
       <TabsList aria-label="실험 저장 자료" className="flex h-auto w-max min-w-full justify-start gap-0 rounded-none rounded-t-lg border border-b-0 border-slate-200 bg-slate-50 p-0 md:grid md:w-full md:grid-cols-7">
@@ -26,6 +33,7 @@ export function ExperimentPostTabs({ form, row, renderFiles }: {
       </TabsList>
     </div>
     {tabs.map(tab => <TabsContent key={tab.id} value={tab.id} className="mt-0 min-w-0 space-y-4 rounded-b-lg border border-slate-200 p-3 md:p-4">
+      {tab.id === 'quality' && <RunQualitySessionDialog sessionId={sessionId} simulationId={null} />}
       {tab.items.map(item => <section key={item.label} aria-label={item.label} className="min-w-0 space-y-1">
         <h5 className="text-sm font-semibold text-slate-900">{item.label}</h5>
         {item.column?.description && <p className="text-xs text-slate-500">{item.column.description}</p>}

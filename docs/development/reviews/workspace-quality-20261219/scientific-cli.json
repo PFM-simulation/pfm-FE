@@ -1,0 +1,11 @@
+{
+  "python": "3.13.11",
+  "pycalphad": "0.11.2",
+  "scheil": "0.2.0",
+  "seconds": 11.204,
+  "valid_json": true,
+  "hashes_match": true,
+  "input": "NABT=2, AB1=Al, AB2=Si, WF2=0.07",
+  "scientific_fixture": "bundled Al2022_GIGA_pycalphad.TXT",
+  "scheil_converged": false
+}

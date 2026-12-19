@@ -1,0 +1,40 @@
+{
+  "engine": "pycalphad+scheil",
+  "database": "Al2022_GIGA_pycalphad.TXT",
+  "inputSha256": "9af247854c8a0f67df04c6d7fa76e57e8ee48d13fe2d6c24894ebff5d537e435",
+  "tdbSha256": "2548bcffbc75cfad59ed720164ba315e6330cc73f7d66cbb515065a24e6283cd",
+  "compositionPercent": {
+    "AL": 93.0,
+    "SI": 7.000000000000001
+  },
+  "compositionBasis": "weight_percent",
+  "equilibriumPhases": [
+    "LIQUID:L",
+    "DIAMOND_A4",
+    "FCC_A1"
+  ],
+  "temperatureRange": {
+    "requested_minimum_c": 300.0,
+    "requested_maximum_c": 3000.0,
+    "calculated_minimum_c": 300.0,
+    "calculated_maximum_c": 2625.0,
+    "step_c": 25.0,
+    "tdb_valid_minimum_c": 25.0,
+    "tdb_valid_maximum_c_exclusive": 2626.85,
+    "limited_by_tdb": true
+  },
+  "databaseRepairs": [],
+  "scheil": {
+    "expectedPhases": [],
+    "phaseOrder": null,
+    "onsetGroups": [],
+    "converged": false,
+    "reason": "SCHEIL_STOP_NOT_CONVERGED",
+    "adaptive": true,
+    "stepK": 5.0,
+    "liquidStopFraction": 0.0001,
+    "phaseDetectionFraction": 1e-06,
+    "startTemperatureK": 2898.15,
+    "endTemperatureK": 849.2874479841425
+  }
+}

@@ -1,4 +1,5 @@
 import 'server-only';
+import type { QualityReferenceRequest, QualityReference } from '@/lib/api/qualityThermodynamics';
 
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -79,9 +80,15 @@ function resolvePythonExecutable(projectRoot: string): string {
   return bundledVenvPython ?? (process.platform === 'win32' ? 'python' : 'python3');
 }
 
-export function runPossiblePhaseCalculation(
-  payload: PossiblePhaseRequest,
-): Promise<PossiblePhaseResponse> {
+export function runPossiblePhaseCalculation(payload: PossiblePhaseRequest): Promise<PossiblePhaseResponse> {
+  return runPhaseCalculation<PossiblePhaseResponse>(payload);
+}
+
+export function runQualityReferenceCalculation(payload: QualityReferenceRequest): Promise<QualityReference> {
+  return runPhaseCalculation<QualityReference>(payload);
+}
+
+function runPhaseCalculation<T>(payload: PossiblePhaseRequest | QualityReferenceRequest): Promise<T> {
   const projectRoot = process.cwd();
   const scriptPath = path.join(projectRoot, 'phase-calculator', 'cli.py');
   const pythonExecutable = resolvePythonExecutable(projectRoot);
@@ -162,7 +169,7 @@ export function runPossiblePhaseCalculation(
         ));
         return;
       }
-      resolve(result.data);
+      resolve(result.data as unknown as T);
     });
 
     child.stdin.end(JSON.stringify(payload));

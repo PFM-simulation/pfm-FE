@@ -5,6 +5,7 @@ import sys
 from typing import Any
 
 from phase_equilibrium import PhaseCalculationError, calculate_possible_phases
+from quality_reference import calculate_quality_reference
 
 
 def _write(payload: dict[str, Any]) -> None:
@@ -17,7 +18,7 @@ def main() -> int:
         payload = json.load(sys.stdin)
         if not isinstance(payload, dict):
             raise PhaseCalculationError("요청 본문은 JSON 객체여야 합니다.")
-        _write({"ok": True, "data": calculate_possible_phases(payload)})
+        _write({"ok": True, "data": (calculate_quality_reference(payload) if payload.get('mode') == 'quality_reference' else calculate_possible_phases(payload))})
         return 0
     except PhaseCalculationError as exc:
         _write({"ok": False, "error": {"code": "INVALID_PHASE_CALCULATION", "message": str(exc)}})

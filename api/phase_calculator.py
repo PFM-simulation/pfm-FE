@@ -17,6 +17,8 @@ from phase_equilibrium import (  # noqa: E402
 )
 
 
+from quality_reference import calculate_quality_reference
+
 MAX_REQUEST_BYTES = 512 * 1024
 
 
@@ -29,7 +31,7 @@ def calculate_payload(payload: Any) -> tuple[int, dict[str, Any]]:
             }
         }
     try:
-        return 200, calculate_possible_phases(payload)
+        return 200, (calculate_quality_reference(payload) if payload.get('mode') == 'quality_reference' else calculate_possible_phases(payload))
     except PhaseCalculationError as exc:
         return 400, {
             "error": {

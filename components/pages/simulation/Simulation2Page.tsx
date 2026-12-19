@@ -34,6 +34,7 @@ import { Eye, EyeOff, LogOut } from 'lucide-react';
 import { IntegratedDataDownloadButton } from '@/components/simulation/viewer/downloads/IntegratedDataDownloadButton';
 import type { ResultRenderedFrame } from '@/lib/api/resultAnalysis';
 import type { Assessment } from '@/lib/api/resultQualityAssessments';
+import { RunQualitySessionDialog } from '@/components/simulation/archive/RunQualitySessionDialog';
 import { RunQualitySavedResults, savedResultViewerJobId } from '@/components/simulation/archive/RunQualitySavedResults';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
@@ -462,6 +463,7 @@ function getStopJobButtonTitle(status: JobStatus | null, translate: (key: string
 interface Simulation2PageProps {
   userId?: string | null;
   initialSessionId?: string | null;
+  initialSnapshotId?: string | null;
   nickname?: string | null;
   userRole?: string | null;
 }
@@ -490,6 +492,7 @@ interface WorkbenchSessionRefreshOptions {
 export function Simulation2Page({
   userId = null,
   initialSessionId = null,
+  initialSnapshotId = null,
   nickname = null,
   userRole = null,
 }: Simulation2PageProps = {}) {
@@ -7199,8 +7202,9 @@ export function Simulation2Page({
     await openResultVisualization({ resultId: detail.resultId, jobId: detail.jobId, status: detail.status, createdAt: detail.completedAt ?? '' },
       selection.frame.fieldName, { initialOutputTimestep: selection.frame.outputTimestep, isCurrent });
   }, [openResultVisualization]);
-  const savedViewer = useViewerWorkspace({ initialSessionId, sessionId: workflow.chatSessionId, simulationId: workflow.simulationId,
-    ready: !isSessionRestoring && !isWorkflowSnapshotUnresolved && !isBackendActionPending,
+  const savedViewer = useViewerWorkspace({ initialSessionId, initialSnapshotId, sessionId: workflow.chatSessionId, simulationId: workflow.simulationId ?? (currentChatSession?.sessionId === workflow.chatSessionId ? currentChatSession.linkedSimulationId : null),
+    // Viewer source restoration does not require an editable parameter dictionary.
+    ready: !isSessionRestoring && !isBackendActionPending,
     navigate: handleSelectSession, open: openSavedViewer });
   const wasSavedViewerSavingRef = useRef(false);
   useEffect(() => {
@@ -7613,6 +7617,7 @@ export function Simulation2Page({
         )}
         resultFooter={(
           <>
+          <RunQualitySessionDialog sessionId={actionScopedSessionId} simulationId={workflow.simulationId ?? currentChatSession?.linkedSimulationId ?? null} resultId={selectedResultSummary?.resultId} />
           {!workflow.simulationId && !isSessionRestoring && actionScopedSessionId && currentChatSession?.sessionId === actionScopedSessionId && currentChatSession.linkedSimulationId && (
             <RunQualitySavedResults sessionId={actionScopedSessionId} simulationId={currentChatSession.linkedSimulationId}
               openResult={result => { void openResultVisualization(result, null, {selectOwningJob:false}); }}/>

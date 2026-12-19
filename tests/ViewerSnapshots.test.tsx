@@ -9,6 +9,7 @@ import { applyViewerCamera, captureViewerCamera, isValidViewerCamera, restoredVi
 import { getVtkGridCameraPosition } from '@/components/simulation/viewer/vtkGridPlaceholder';
 import { notifyAuthSessionChanged } from '@/lib/authSessionEvents';
 
+vi.mock('@/lib/api/workspaceExperiment', () => ({ publishWorkspaceExperiment: vi.fn().mockResolvedValue({ rowId: 'post' }) }));
 vi.mock('@/lib/api/workbenchState', () => ({ getViewerWorkspace: vi.fn(), saveViewerWorkspace: vi.fn(), listViewerSnapshots: vi.fn(), getViewerSnapshot: vi.fn(), createViewerSnapshot: vi.fn(), updateViewerSnapshot: vi.fn(), deleteViewerSnapshot: vi.fn() }));
 const frame = { resultId: 'result-a', fieldName: 'SI', outputTimestep: 100, arrayAssociation: 'point' as const, component: 0, contentVersion: 'a'.repeat(64), physicalTime: null, sourceKind: 'original' as const };
 const camera: api.ViewerCameraState = { position: [4, 8, 12], focalPoint: [1, 2, 3], viewUp: [0, 1, 0], parallelProjection: false, parallelScale: 2.5, viewAngle: 42, clippingRange: [0.1, 1000], lock2dView: false };
