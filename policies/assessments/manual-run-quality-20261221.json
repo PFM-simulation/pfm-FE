@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "task_id": "manual-run-quality-20261221",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "a251369ef69b9db60018443da5d606db47071d09",
+  "allowed_paths": [
+    "components/simulation/run-quality/*",
+    "components/simulation/archive/RunQualityDialog.tsx",
+    "components/simulation/interface-thickness/useInterfaceThickness.ts",
+    "tests/AutomaticRunQuality.test.tsx",
+    "tests/browser/automatic-run-quality.cjs",
+    "docs/api/interface-thickness.md",
+    "docs/api/automatic-run-quality.md",
+    "docs/operations/manual-run-quality-20261221.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "측정값·라벨·HTTP 실패 상태를 보존하고 자동 실행 여부를 사실대로 표시한다.",
+      "evidence": [
+        "docs/operations/manual-run-quality-20261221.md",
+        "docs/api/automatic-run-quality.md",
+        "tests/AutomaticRunQuality.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "최신 사용자 요청에 따라 날짜 제한을 제거하고 버튼에 의한 요청만 접수한다.",
+      "evidence": [
+        "docs/operations/manual-run-quality-20261221.md",
+        "docs/api/automatic-run-quality.md",
+        "tests/AutomaticRunQuality.test.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "저장 보고서·미평가·접수 오류를 구분하고 수동 재시도를 제공한다.",
+      "evidence": [
+        "docs/operations/manual-run-quality-20261221.md",
+        "docs/api/automatic-run-quality.md",
+        "tests/AutomaticRunQuality.test.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "기존 보고서와 요청 중복 잠금을 재사용하며 조회로 새 분석을 만들지 않는다.",
+      "evidence": [
+        "docs/operations/manual-run-quality-20261221.md",
+        "docs/api/automatic-run-quality.md",
+        "tests/AutomaticRunQuality.test.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "기존 PC·모바일 적용과 dev/main 병합 승인을 이어받는다.",
+      "evidence": [
+        "docs/operations/manual-run-quality-20261221.md",
+        "docs/api/automatic-run-quality.md",
+        "tests/AutomaticRunQuality.test.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "자동 분석 안내를 수동 실행 흐름에 맞게 간결히 고친다.",
+      "evidence": [
+        "docs/operations/manual-run-quality-20261221.md",
+        "docs/api/automatic-run-quality.md",
+        "tests/AutomaticRunQuality.test.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "A1과 응고 결과 지표는 보존하고 내부 오류 원문은 공개하지 않는다.",
+      "evidence": [
+        "docs/operations/manual-run-quality-20261221.md",
+        "docs/api/automatic-run-quality.md",
+        "tests/AutomaticRunQuality.test.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "LAB이 계산하고 API는 권한과 오류 변환, FE hook은 명시적 요청 수명주기를 담당한다.",
+      "evidence": [
+        "docs/operations/manual-run-quality-20261221.md",
+        "docs/api/automatic-run-quality.md",
+        "tests/AutomaticRunQuality.test.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/simulation/archive/RunQualityDialog.tsx": "9ecc04ecd05641e57f17c48f80aa3546cb90463b9da15f67461761098722ee04",
+    "components/simulation/interface-thickness/useInterfaceThickness.ts": "c972fb6294c56d30706d28547fbe58f88496daa5b8016d74936585485a217b3f",
+    "components/simulation/run-quality/RunQualityBadge.tsx": "0677890d9c1391688a3b7b6977c92905b917f8d0318a0dd0a2d3e911f0a0847f",
+    "components/simulation/run-quality/RunQualityPanel.tsx": "7d5b9d8d68600aaa37c9d365567b6699303941817a35fd914b2570f980dd0798",
+    "components/simulation/run-quality/useQualityBadge.ts": "b132b3f6419219774f12c01a5221d3374beb6a49cdf3d8a8729fad2fe74b1bac",
+    "docs/api/automatic-run-quality.md": "0f8dc90b4f2b79d12ad010c28a2b396065f58fd1dd87d764e921d0b7dd3ec78b",
+    "docs/api/interface-thickness.md": "ed5f640975a078f9973348a31ea117813789e8780585d8da8023f47be28acd36",
+    "docs/operations/manual-run-quality-20261221.md": "b367f12982b6d303ed8e8d6f1abdf5a7f98ab46c2b5595ccd165d1d26745b977",
+    "tests/AutomaticRunQuality.test.tsx": "53f7f4b3718fbf50df78bd30fdf1b834e9cbc677ad33d6eee07061d542a0bfc6",
+    "tests/browser/automatic-run-quality.cjs": "d32f0595f49a3d418097d78940a2ebeccff0b6198b67d8c15d4b9b0aac512cfa",
+    "ver.txt": "075243543eb1f1689a5584cb729220652dd1bee8974900f1cc45c7321d79f82f"
+  },
+  "reviewed_at": "2026-12-21T13:34:48+00:00"
+}

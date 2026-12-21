@@ -12,7 +12,7 @@ import { RunQualityPanel } from '../run-quality/RunQualityPanel';
 type Props = QualityTarget & { getFrames?: () => ResultRenderedFrame[]; openViewer?: () => void;
   frameSelection?: FrameSelection; prepareDraft?: (item: Assessment) => boolean; compact?: boolean };
 
-/** PC·모바일에서 같은 실행의 자동 판정 보고서를 연다. */
+/** PC·모바일의 명시적 버튼으로 평가를 요청하거나 저장된 보고서를 연다. */
 export function RunQualityDialog(props: Props) {
   const epoch = useSyncExternalStore(subscribeAuthSessionChanged, getAuthSessionEpoch, getAuthSessionEpoch);
   const [opened, setOpened] = useState<string | null>(null);
@@ -23,7 +23,7 @@ export function RunQualityDialog(props: Props) {
       <ClipboardCheck className="h-4 w-4" aria-hidden="true" /><span className={props.compact ? 'max-sm:sr-only' : ''}>실행 품질 평가</span>
     </Button></DialogTrigger>
     <DialogContent className="max-h-[90dvh] w-[calc(100%-1rem)] max-w-3xl overflow-y-auto p-4 sm:p-6">
-      <DialogHeader><DialogTitle>실행 품질 평가</DialogTitle><DialogDescription>자동 저장된 A1 계산 품질과 A2·A5 응고 결과를 확인합니다.</DialogDescription></DialogHeader>
+      <DialogHeader><DialogTitle>실행 품질 평가</DialogTitle><DialogDescription>저장된 보고서가 없으면 평가를 시작합니다. A1 계산 품질과 A2·A5 응고 결과를 확인합니다.</DialogDescription></DialogHeader>
       {open && <RunQualityPanel key={key} resultId={props.resultId} />}
     </DialogContent>
   </Dialog>;

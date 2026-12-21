@@ -90,9 +90,9 @@ FE는 상태 GET이 HTTP 404, `error.code=NOT_FOUND`, `error.details.upstreamSta
 
 상태 GET 또는 실행 POST가 502이면 게이트웨이가 원래 오류를 대체했을 수 있다. FE는 접수 여부를 추정하지 않고 시작 버튼을 비활성화한다. 사용자는 상태를 다시 조회할 수 있으며 POST는 자동 재전송되지 않는다.
 
-계산 중 발견한 지원하지 않는 BCTYPE·binary VTK·잘못된 결정립 번호·격자 불일치는 HTTP 202 이후 status=failed와 errorCode/errorMessage로 보고한다. 서버 재시작으로 중단된 완료 실행의 평가는 자동 스캐너가 복구한다. 그 외 실패는 명시적 POST로 재평가한다. Backend upstream 호출은 기존 인증 header와 timeout을 사용하고 POST 자동 retry는 0회다. 상태 요청에는 10초와 1 MiB 상한이 있다. 파일 전송 중에는 연결과 개별 읽기 대기 시간을 제한하며 전체 전송 시간과 용량을 제한하지 않는다. 보고서 FE는 미접수·active 상태에서 2초 polling하고 오류·종료·unmount에서 중단한다. 목록 배지는 미접수·active 상태를 5초, 종료 상태를 30초 주기로 읽는다. Lab 계산은 경과 시간으로 중단하지 않는다. 서버를 종료하면 진행 중인 계산은 중단된다.
+계산 중 발견한 지원하지 않는 BCTYPE·binary VTK·잘못된 결정립 번호·격자 불일치는 HTTP 202 이후 status=failed와 errorCode/errorMessage로 보고한다. 서버 재시작으로 중단된 평가를 포함해 모든 재평가는 명시적 POST로만 요청한다. 생성일 제한과 자동 스캐너는 없다. Backend upstream 호출은 기존 인증 header와 timeout을 사용하고 POST 자동 retry는 0회다. 상태 요청에는 10초와 1 MiB 상한이 있다. 파일 전송 중에는 연결과 개별 읽기 대기 시간을 제한하며 전체 전송 시간과 용량을 제한하지 않는다. 보고서 FE는 active 상태에서만 2초 polling하고 오류·종료·unmount에서 중단한다. 목록 배지는 active 상태를 5초, 미평가·종료 상태를 30초 주기로 읽는다. Lab 계산은 경과 시간으로 중단하지 않는다. 서버를 종료하면 진행 중인 계산은 중단된다.
 
 
-## 자동 실행 품질 평가 (2026-12-21)
+## 요청 기반 실행 품질 평가 (2026-12-21)
 
-완료 후 서버 자동 A1 판정, 실행 라벨, A2·A5 응고 결과, 케이스별 기준과 다운로드 계약은 [자동 품질 평가 명세](automatic-run-quality.md)를 따른다. 기존 수동 품질 팝업은 통합 보고서로 교체한다.
+버튼 요청 후 서버 A1 판정, 실행 라벨, A2·A5 응고 결과, 케이스별 기준과 다운로드 계약은 [실행 품질 평가 명세](automatic-run-quality.md)를 따른다. 기존 수동 품질 팝업은 통합 보고서로 교체한다.

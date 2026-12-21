@@ -15,7 +15,7 @@ const tailwindcss = require('tailwindcss');
     .map(([key,value]) => [key.replace(/_([a-z])/g, (_,letter) => letter.toUpperCase()), value]));
   const artifacts = mkdtempSync(join(tmpdir(), 'pfm-automatic-quality-browser-'));
   const base = '/api/v1/results/fixture/derived-outputs/interface-thickness';
-  let bundle, css, settings, posts = 0, puts = 0, polls = 0, queued = false;
+  let bundle, css, settings, posts = 0, puts = 0, polls = 0, queued = false, reportExists = false;
   const state = status => ({status, createdAt: '2026-12-21T00:00:00Z', updatedAt: '2026-12-21T00:00:00Z',
     done: status === 'completed' ? summary.nFrames : 0, total: summary.nFrames, frame: status === 'completed' ? 11 : null,
     frameStatus: null, errorCode: null, errorMessage: null, summary: status === 'completed' ? summary : null,
@@ -32,7 +32,8 @@ const tailwindcss = require('tailwindcss');
         return send(settings);
       }
       if (req.url === base) {
-        if (req.method === 'POST') {posts++; queued = true; polls = 0; res.statusCode = 202;return send(state('queued'));}
+        if (req.method === 'POST') {posts++; reportExists = true; queued = true; polls = 0; res.statusCode = 202;return send(state('queued'));}
+        if (!reportExists) {res.statusCode = 404; return send({error:{code:'NOT_FOUND',message:'아직 계면 두께 분석을 요청하지 않았습니다.',details:{upstreamStatus:404}}});}
         polls++; if (queued && polls < 2) return send(state('running'));
         queued = false; return send(state('completed'));
       }
@@ -44,7 +45,7 @@ const tailwindcss = require('tailwindcss');
         return res.end(readFileSync(join(source,name)));
       }
       assert.equal(req.url, '/');
-      settings = {a1: report.a1.criteria, solidification: report.solidification.criteria}; posts = 0; puts = 0;
+      settings = {a1: report.a1.criteria, solidification: report.solidification.criteria}; posts = 0; puts = 0; reportExists = false; queued = false;
       res.setHeader('Content-Type','text/html');res.end(`<html lang="ko"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body><div id="root"></div><script src="/app.js"></script></body></html>`);
     } catch (error) {res.statusCode = 500;res.end(error.message);}
   });
@@ -62,13 +63,18 @@ const tailwindcss = require('tailwindcss');
       await context.addInitScript(() => Object.defineProperty(window, 'showSaveFilePicker', {value: undefined, configurable: true}));
       const page = await context.newPage();const errors = [];page.on('pageerror', e => errors.push(e.message));
       await page.goto(origin);
-      await page.getByLabel('계산 품질 정상', {exact:true}).waitFor();
+      await page.getByLabel('계산 품질 미평가', {exact:true}).waitFor();
+      assert.equal(posts,0);
       await page.getByRole('button',{name:'실행 품질 평가',exact:true}).click();
       const dialog = page.getByRole('dialog',{name:'실행 품질 평가',exact:true});
       await dialog.getByRole('heading',{name:'A1 계면 품질 정상'}).waitFor();
       await dialog.getByRole('heading',{name:'응고 결과 확인'}).waitFor();
       await dialog.getByText('종료 상태 확인 불가',{exact:true}).waitFor();
-      assert.equal(posts,0);
+      assert.equal(posts,1);
+      await page.keyboard.press('Escape');
+      await page.getByRole('button',{name:'실행 품질 평가',exact:true}).click();
+      await dialog.getByRole('heading',{name:'A1 계면 품질 정상'}).waitFor();
+      assert.equal(posts,1);
       assert.equal(await dialog.getByText('Scheil',{exact:false}).count(),0);
       const bounds = await dialog.boundingBox(); assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
       assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1),true);
@@ -79,10 +85,10 @@ const tailwindcss = require('tailwindcss');
       await dialog.getByText('케이스별 판정 기준 설정',{exact:true}).click();
       await dialog.getByLabel('기대 상 이름',{exact:false}).fill('Si, Mg2Si');
       await dialog.getByRole('button',{name:'기준 저장',exact:true}).click();
-      await dialog.getByText('기준을 저장했습니다.',{exact:false}).waitFor();assert.equal(puts,1);assert.equal(posts,0);
+      await dialog.getByText('기준을 저장했습니다.',{exact:false}).waitFor();assert.equal(puts,1);assert.equal(posts,1);
       await dialog.getByRole('button',{name:'다시 분석',exact:true}).click();
       await page.waitForFunction(() => document.body.textContent.includes('평가 중'));
-      await dialog.getByRole('heading',{name:'A1 계면 품질 정상'}).waitFor();assert.equal(posts,1);
+      await dialog.getByRole('heading',{name:'A1 계면 품질 정상'}).waitFor();assert.equal(posts,2);
       await page.screenshot({path:join(artifacts,`${width}.png`),fullPage:true});
       assert.deepEqual(errors,[]);results.push({width,downloads:4,posts,puts,horizontalOverflow:false});
       await context.close();
