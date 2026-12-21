@@ -31,7 +31,7 @@ interface CreateChatSessionDialogProps {
   creating: boolean;
   error: string | null;
   onOpenChange: (open: boolean) => void;
-  onCreate: (title: string) => void | Promise<void>;
+  onCreate: (title: string, publishExperiment: boolean) => void | Promise<void>;
   onCloseAutoFocus?: ComponentProps<typeof DialogContent>['onCloseAutoFocus'];
 }
 
@@ -46,17 +46,21 @@ export function CreateChatSessionDialog({
   const { t } = useOptionalLanguage();
   const titleId = useId();
   const titleInputRef = useRef<HTMLInputElement>(null);
+  const submittingRef = useRef(false);
   const [title, setTitle] = useState('');
+  const [publishExperiment, setPublishExperiment] = useState(true);
   const [validationError, setValidationError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setTitle('');
+    setPublishExperiment(true);
     setValidationError(null);
   }, [open]);
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (creating || submittingRef.current) return;
     const normalizedTitle = title.trim();
 
     if (!normalizedTitle) {
@@ -71,7 +75,12 @@ export function CreateChatSessionDialog({
     }
 
     setValidationError(null);
-    void onCreate(normalizedTitle);
+    submittingRef.current = true;
+    try {
+      await onCreate(normalizedTitle, publishExperiment);
+    } finally {
+      submittingRef.current = false;
+    }
   };
 
   const displayedError = validationError || error;
@@ -84,7 +93,7 @@ export function CreateChatSessionDialog({
       }}
     >
       <DialogContent
-        className="w-[calc(100%_-_2rem)] max-w-[460px] rounded-[var(--pfm-radius-panel,12px)] border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#132238)] [&>button]:right-1 [&>button]:top-1 [&>button]:flex [&>button]:h-11 [&>button]:w-11 [&>button]:items-center [&>button]:justify-center"
+        className="max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-[460px] overflow-y-auto rounded-[var(--pfm-radius-panel,12px)] border-[var(--pfm-border,#d9e2ec)] bg-[var(--pfm-surface,#fff)] text-[var(--pfm-text,#132238)] [&>button]:right-1 [&>button]:top-1 [&>button]:flex [&>button]:h-11 [&>button]:w-11 [&>button]:items-center [&>button]:justify-center"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           titleInputRef.current?.focus();
@@ -116,6 +125,19 @@ export function CreateChatSessionDialog({
               }}
               className="min-h-11 border-[var(--pfm-border,#d9e2ec)]"
             />
+          </div>
+
+          <div className="grid gap-1">
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium">
+              <input type="checkbox" checked={publishExperiment} disabled={creating}
+                onChange={event => setPublishExperiment(event.target.checked)}
+                aria-describedby={`${titleId}-publish-description`}
+                className="h-5 w-5 shrink-0 accent-[var(--pfm-primary,#07539a)]" />
+              {t('simulation2.sessionCreate.publishExperiment')}
+            </label>
+            <p id={`${titleId}-publish-description`} className="text-sm text-muted-foreground">
+              {t('simulation2.sessionCreate.publishDescription')}
+            </p>
           </div>
 
           {displayedError && (

@@ -9,18 +9,20 @@ import { CreateChatSessionDialog } from '@/components/simulation/sessions/Create
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
-  createChatSession,
   listChatSessions,
 } from '@/lib/api/chatSessions';
 import { normalizeApiError } from '@/lib/api/errors';
 import { getViewerWorkspace } from '@/lib/api/workbenchState';
 import { logout } from '@/lib/auth';
+import { useToast } from '@/hooks/use-toast';
+import { createNamedChatSession } from './sessionCreationService';
 import { markNewEmptyChatSession } from '@/lib/newEmptyChatSessionMarker';
 
 type EntryState = 'loading' | 'empty' | 'error' | 'redirecting';
 
 export function ChatSessionEntryGate() {
   const { replace } = useRouter();
+  const { toast } = useToast();
   const { t } = useOptionalLanguage();
   const [entryState, setEntryState] = useState<EntryState>('loading');
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -84,13 +86,19 @@ export function ChatSessionEntryGate() {
     };
   }, [loadLatestSession]);
 
-  const createAndOpenSession = useCallback(async (title: string) => {
+  const createAndOpenSession = useCallback(async (title: string, publishExperiment: boolean) => {
     setIsCreating(true);
     setCreateError(null);
 
     try {
-      const session = await createChatSession({ title });
-      if (!mountedRef.current) return;
+      const result = await createNamedChatSession(title, publishExperiment, window.location.origin, () => mountedRef.current);
+      if (!result || !mountedRef.current) return;
+      const { session } = result;
+      if (result.publication === 'unconfirmed') toast({
+        title: t('simulation2.sessionCreate.publicationWarningTitle'),
+        description: t('simulation2.sessionCreate.publicationWarning'),
+        variant: 'destructive',
+      });
       markNewEmptyChatSession(session.sessionId);
       setEntryState('redirecting');
       setIsDialogOpen(false);
@@ -101,7 +109,7 @@ export function ChatSessionEntryGate() {
     } finally {
       if (mountedRef.current) setIsCreating(false);
     }
-  }, [replace]);
+  }, [replace, t, toast]);
 
   if (entryState === 'loading' || entryState === 'redirecting') return null;
 

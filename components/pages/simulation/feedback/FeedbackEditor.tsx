@@ -10,7 +10,7 @@ import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import type { FeedbackForm, FeedbackFormColumn } from '@/lib/api/feedbackForms';
 import { FeedbackAttachments } from './FeedbackAttachments';
 import { FeedbackMentionPicker } from './FeedbackMentionPicker';
-import { boardPostFields, newPostLabel, orderedBoardColumns, parseFeedbackFileIds } from './feedbackBoardModel';
+import { boardPostFields, boardPostNoun, newPostLabel, orderedBoardColumns, parseFeedbackFileIds } from './feedbackBoardModel';
 import { useFeedbackEditor, type FeedbackEditorTarget } from './useFeedbackEditor';
 import { useFeedbackDialogPosition } from './useFeedbackDialogPosition';
 import { ExperimentFilePicker } from './ExperimentFilePicker';
@@ -57,7 +57,7 @@ export function FeedbackEditor({ form, target, onSaved, onClose }: { form: Feedb
       ? <FileField formId={form.formId} label={column.name} value={editor.values[column.columnId] ?? ''} editor={editor} onChange={value => editor.setValues(current => ({ ...current, [column.columnId]: value }))} />
       : <Textarea id={`field-${column.columnId}`} required={column.isRequired || (requiresCodeVersion && column.name.trim() === '코드 버전')} className={`${experimentGroups ? 'min-h-11' : 'min-h-20'} text-sm`} value={editor.values[column.columnId] ?? ''} onChange={event => editor.setValues(current => ({ ...current, [column.columnId]: event.target.value }))} />}
   </div>;
-  const windowLabel = isPost ? (target.row ? '이슈 수정' : target.upload ? '파일 올리기' : newPostLabel(form.boardKind)) : (target.comment ? '댓글 수정' : commentTitle);
+  const windowLabel = isPost ? (target.row ? `${boardPostNoun(form.boardKind)} 수정` : target.upload ? '파일 올리기' : newPostLabel(form.boardKind)) : (target.comment ? '댓글 수정' : commentTitle);
   // Same move/resize behavior as the feedback board; no dimming overlay so the screen behind stays visible for capture.
   const drag = useFeedbackDialogPosition(true, editorLayout);
   return <Dialog open onOpenChange={open => { if (!open) void editor.close(); }}>

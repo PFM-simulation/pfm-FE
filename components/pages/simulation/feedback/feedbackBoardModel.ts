@@ -2,6 +2,10 @@ import type { FeedbackForm, FeedbackFormRow, FeedbackFormColumn } from '@/lib/ap
 
 export interface FeedbackBoardUser { userId: string; role: string }
 
+export function boardPostNoun(boardKind: FeedbackForm['boardKind']): string {
+  return boardKind === 'experiment' ? '실험' : '이슈';
+}
+
 export function newPostLabel(boardKind: FeedbackForm['boardKind']): string {
   return boardKind === 'experiment' ? '새 실험' : '새 이슈';
 }
