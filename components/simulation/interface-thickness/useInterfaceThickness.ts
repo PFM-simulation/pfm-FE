@@ -8,8 +8,8 @@ import {
   type InterfaceThicknessArtifact, type InterfaceThicknessState,
 } from '@/lib/api/interfaceThickness';
 
-/** 결과 선택 변경 시 요청·timer·Blob URL을 정리하는 분석 수명주기. */
-export function useInterfaceThickness(resultId: string) {
+/** 버튼으로 연 보고서는 미접수일 때만 시작한다. 조회·polling은 새 분석을 만들지 않는다. */
+export function useInterfaceThickness(resultId: string, startIfMissing = false) {
   const [state, setState] = useState<InterfaceThicknessState | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [isLoading, setLoading] = useState(true);
@@ -20,17 +20,29 @@ export function useInterfaceThickness(resultId: string) {
   const requestSequence = useRef(0);
   const [pollRevision, setPollRevision] = useState(0);
 
-  const refresh = useCallback(async (signal?: AbortSignal) => {
+  const refresh = useCallback(async (signal?: AbortSignal, requestIfMissing = false) => {
     const sequence = ++requestSequence.current;
     setError(null);
     try {
-      const next = await getInterfaceThicknessState(resultId, signal);
+      let next = await getInterfaceThicknessState(resultId, signal);
+      if (signal?.aborted || sequence !== requestSequence.current) return;
+      if (next === null && requestIfMissing) {
+        setSubmitting(true);
+        next = await requestInterfaceThickness(resultId, signal);
+        if (!signal?.aborted && sequence === requestSequence.current) {
+          window.dispatchEvent(new Event('pfm-quality-updated'));
+        }
+      }
       if (!signal?.aborted && sequence === requestSequence.current) setState(next);
     } catch (reason) {
       if (signal?.aborted || sequence !== requestSequence.current) return;
       setError(reason);
     } finally {
-      if (!signal?.aborted && sequence === requestSequence.current) { setLoading(false); setPollRevision(value => value + 1); }
+      if (!signal?.aborted && sequence === requestSequence.current) {
+        setLoading(false);
+        setSubmitting(false);
+        setPollRevision(value => value + 1);
+      }
     }
   }, [resultId]);
 
@@ -40,16 +52,17 @@ export function useInterfaceThickness(resultId: string) {
     setState(null);
     setError(null);
     setLoading(true);
-    void refresh(controller.signal);
+    setSubmitting(false);
+    void refresh(controller.signal, startIfMissing);
     return () => controller.abort();
-  }, [refresh]);
+  }, [refresh, startIfMissing]);
 
   useEffect(() => {
-    if ((state && !['queued', 'running'].includes(state.status)) || error || isLoading) return;
+    if (!state || !['queued', 'running'].includes(state.status) || error || isLoading || isSubmitting) return;
     const controller = new AbortController();
     const timer = setTimeout(() => void refresh(controller.signal), 2000);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [state, error, isLoading, refresh, pollRevision]);
+  }, [state, error, isLoading, isSubmitting, refresh, pollRevision]);
 
   useEffect(() => {
     setGraphUrl(null);
