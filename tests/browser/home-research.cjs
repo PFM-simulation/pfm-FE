@@ -29,6 +29,10 @@ const assert = require('node:assert/strict');
   const server = createServer((request, response) => {
     const url = new URL(request.url, 'http://localhost');
     if (url.pathname === '/app.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(js); }
+    else if (['/research/qwen4-local-subagent/index.html', '/research/qwen4-local-subagent/first-screen.png'].includes(url.pathname)) {
+      response.setHeader('Content-Type', url.pathname.endsWith('.png') ? 'image/png' : 'text/html; charset=utf-8');
+      response.end(readFileSync(`public${url.pathname}`));
+    }
     else if (/\/assets\/\d+\/content/.test(url.pathname)) { response.setHeader('Content-Type', 'image/svg+xml'); response.end(thumbnail); }
     else if (url.pathname === '/api/v1/cms/popups' || url.pathname === '/api/v1/cms/publications') {
       requests.push(url.pathname + url.search);
@@ -50,7 +54,7 @@ const assert = require('node:assert/strict');
     } else response.end(`<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>${css}</style><div id="root"></div><script src="/app.js"></script></html>`);
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined });
   const artifacts = 'test-results/home-research'; mkdirSync(artifacts, { recursive: true });
   const results = [];
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -62,10 +66,12 @@ const assert = require('node:assert/strict');
     return box;
   }
   async function dragHeader(page, x, y) {
-    const box = await page.getByRole('dialog').locator('header').boundingBox();
+    const box = await page.getByRole('dialog').locator('[data-research-drag-handle]').boundingBox();
     await page.mouse.move(box.x + 90, box.y + 20); await page.mouse.down();
     await page.mouse.move(x, y, { steps: 6 }); await page.mouse.up();
   }
+  const reportTitle = '로컬 Qwen4 서브에이전트 시험';
+  const waitForCarousel = page => page.getByRole('dialog').getByText('1 / 4', { exact: true }).waitFor();
   try {
     for (const [width, height] of [[1920,1080], [1440,900], [1366,768], [1280,720], [1024,600], [320,568], [360,640], [390,844], [430,932], [768,1024], [844,390]]) {
       const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 1024 });
@@ -73,74 +79,92 @@ const assert = require('node:assert/strict');
       const errors = []; page.on('pageerror', error => errors.push(error.message));
       await page.route('https://example.org/**', route => route.fulfill({ body: '<h1>Paper destination</h1>', contentType: 'text/html' }));
       mode = 'normal';
-      await page.goto(base); await page.getByText('Acta Materialia · 2026').waitFor();
+      await page.goto(base); await waitForCarousel(page);
       const dialog = page.getByRole('dialog');
       assert.equal(await dialog.count(), 1);
       assert.equal(await dialog.getAttribute('data-research-layout'), width >= 1024 ? 'desktop' : 'mobile');
+      assert.equal(await dialog.locator('header, h2').count(), 0, 'large generic header removed');
+      assert.equal(await dialog.locator('h3').innerText(), reportTitle);
+      await page.waitForFunction(() => document.querySelector('[role="dialog"] img')?.naturalWidth === 1440);
       const initial = await fit(page);
       const thumbnail = await dialog.locator('img').boundingBox();
       const title = await dialog.locator('h3').boundingBox();
+      const hide = page.getByRole('button', { name: '일주일 동안 보지 않기', exact: true });
+      const hideBox = await hide.boundingBox();
+      assert.ok(thumbnail.y + thumbnail.height <= title.y, 'image above text, including landscape');
+      assert.ok(thumbnail.width >= initial.width - 3, 'image uses the full card width');
+      assert.ok(thumbnail.height >= initial.height * 0.45, 'image owns the upper section');
+      assert.ok(hideBox.x + hideBox.width >= initial.x + initial.width - 20, 'week action at right edge');
+      assert.ok(hideBox.y + hideBox.height >= initial.y + initial.height - 20, 'week action at bottom');
+      for (const control of await dialog.locator('button').all()) assert.ok((await control.boundingBox()).height >= 44);
       if (width >= 1024) {
-        assert.equal(initial.width, 460); assert.equal(initial.height, Math.min(540, height - 104));
-        assert.ok(initial.y >= 60); assert.ok(thumbnail.x < title.x);
-      }
-      else {
-        assert.ok(Math.abs(initial.x - 12) < 1 && Math.abs(initial.width - (width - 24)) < 1);
+        assert.equal(initial.width, 560); assert.equal(initial.height, Math.min(680, height - 104));
+      } else {
+        assert.ok(Math.abs(initial.x - 12) < 1 && Math.abs(initial.width - Math.min(360, width - 24)) < 1);
         assert.equal(initial.y, 72, 'mobile starts below the site header');
-        assert.ok(thumbnail.x > title.x, 'mobile thumbnail uses its own trailing column');
-        assert.ok(initial.height <= 440);
-        for (const control of await dialog.locator('button, select').all()) assert.ok((await control.boundingBox()).height >= 44);
+        assert.equal(await dialog.locator('[data-research-drag-handle]').count(), 0);
       }
       await page.screenshot({ path: `${artifacts}/${width}-${height}-ko.png` });
+      const reportLink = dialog.getByRole('link');
+      assert.equal(await reportLink.getAttribute('href'), '/research/qwen4-local-subagent/index.html');
+      const popupPromise = page.waitForEvent('popup'); await reportLink.click(); const tab = await popupPromise;
+      await tab.waitForLoadState('domcontentloaded');
+      assert.ok((await tab.title()).includes('로컬 Qwen4 서브에이전트 시험'));
+      await tab.close();
+      await page.getByRole('button', { name: '다음 논문', exact: true }).click();
+      await page.getByText('Acta Materialia · 2026').waitFor({ state: 'attached' });
+      assert.ok((await dialog.locator('h3').innerText()).startsWith('Multiscale'));
+      const paperImage = await dialog.locator('img').boundingBox();
+      const paperTitle = await dialog.locator('h3').boundingBox();
+      assert.ok(paperImage.y + paperImage.height <= paperTitle.y);
+      assert.equal(await dialog.getByRole('link').getAttribute('href'), 'https://example.org/paper-3');
+      await page.screenshot({ path: `${artifacts}/${width}-${height}-publication.png` });
       await page.getByRole('button', { name: '다음 논문', exact: true }).click();
       assert.equal(await dialog.locator('h3').innerText(), 'Research paper 2');
       await page.getByRole('button', { name: '이전 논문', exact: true }).click();
-      assert.ok((await dialog.locator('h3').innerText()).startsWith('Multiscale'));
-      const link = page.getByRole('link', { name: '논문 자세히 보기', exact: true });
-      assert.equal(await link.getAttribute('href'), 'https://example.org/paper-3');
-      const popupPromise = page.waitForEvent('popup'); await link.click(); const tab = await popupPromise;
-      await tab.waitForLoadState(); assert.equal(tab.url(), 'https://example.org/paper-3'); await tab.close();
-      await page.keyboard.press('Tab'); await link.focus(); assert.ok(await link.evaluate(element => element.matches(':focus-visible')));
+      await page.getByRole('button', { name: '이전 논문', exact: true }).click();
+      assert.equal(await dialog.locator('h3').innerText(), reportTitle);
+      await page.keyboard.press('Tab'); await reportLink.focus(); assert.ok(await reportLink.evaluate(element => element.matches(':focus-visible')));
       if (width >= 1024) {
-        await dragHeader(page, width + 200, height + 200); await fit(page);
+        await dragHeader(page, width + 200, height + 200);
         const moved = await fit(page); assert.ok(moved.x > initial.x);
-        await page.reload(); await dialog.waitFor();
+        await page.reload(); await waitForCarousel(page);
         assert.ok(Math.abs((await fit(page)).x - moved.x) < 1, 'position restored');
         await page.setViewportSize({ width: 1024, height: 600 }); await page.waitForTimeout(100); await fit(page);
         await dragHeader(page, -200, -200); assert.ok((await fit(page)).x >= 12);
         await page.setViewportSize({ width, height });
-      } else {
-        await dragHeader(page, 180, 100); const unchanged = await fit(page);
-        assert.equal(unchanged.x, initial.x); assert.equal(unchanged.y, initial.y);
-        assert.equal(await page.evaluate(() => localStorage.getItem('pfm-home-publication-popup-position-v1')), null);
       }
-      await page.getByRole('combobox', { name: '숨김 기간 선택' }).selectOption('1');
-      await dialog.waitFor({ state: 'detached' }); await page.reload(); await page.waitForTimeout(250); assert.equal(await dialog.count(), 0);
-      await page.evaluate(() => localStorage.removeItem('pfm-home-publication-popup-dismissals-v3')); await page.reload(); await dialog.waitFor();
-      await page.getByRole('combobox', { name: '숨김 기간 선택' }).selectOption('7'); await dialog.waitFor({ state: 'detached' });
-      await page.reload(); await page.waitForTimeout(250); assert.equal(await dialog.count(), 0);
+      // Non-modal card: the background language control and scrolling remain usable.
+      await page.getByRole('button', { name: '한국어 / English' }).click();
+      await page.getByRole('button', { name: 'Hide for 7 days', exact: true }).waitFor();
+      await fit(page); await page.screenshot({ path: `${artifacts}/${width}-${height}-en.png` });
+      await page.evaluate(() => window.scrollTo(0, 100)); assert.ok(await page.evaluate(() => scrollY > 0));
+      await page.getByRole('button', { name: 'Hide for 7 days', exact: true }).click();
+      await dialog.waitFor({ state: 'detached' });
+      const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('pfm-home-publication-popup-dismissals-v3')));
+      assert.equal(saved.entries.length, 4);
+      assert.ok(saved.entries.some(entry => entry.id === 'local-research:qwen4-subagent-20261220'));
+      await page.reload(); await page.waitForTimeout(300); assert.equal(await dialog.count(), 0);
       mode = 'new'; await page.reload(); await dialog.waitFor(); assert.equal(await dialog.locator('h3').innerText(), 'Newly registered paper');
       mode = 'revised'; await page.reload(); await dialog.waitFor(); assert.ok((await dialog.locator('h3').innerText()).startsWith('Multiscale'));
-      await page.getByRole('button', { name: '논문 팝업 닫기', exact: true }).click(); await dialog.waitFor({ state: 'detached' });
+      await dialog.getByRole('button', { name: /Close publication popup|논문 팝업 닫기/ }).click(); await dialog.waitFor({ state: 'detached' });
       await page.reload(); await dialog.waitFor();
-      await page.getByRole('button', { name: '닫기', exact: true }).click(); await dialog.waitFor({ state: 'detached' });
-      await page.reload(); await dialog.waitFor();
-      await page.getByRole('button', { name: '한국어 / English' }).click();
-      await page.getByText('New research from CMSL', { exact: true }).waitFor(); await fit(page);
-      await page.screenshot({ path: `${artifacts}/${width}-${height}-en.png` });
-      await page.getByRole('button', { name: 'Close publication popup' }).focus(); await page.keyboard.press('Escape'); await dialog.waitFor({ state: 'detached' });
+      await dialog.getByRole('button', { name: /Close publication popup|논문 팝업 닫기/ }).focus();
+      await page.keyboard.press('Escape'); await dialog.waitFor({ state: 'detached' });
       assert.deepEqual(errors, []); results.push({ width, height, passed: true }); console.log('PASS', width, height);
       await context.close();
     }
-    // Failure, persistence compatibility, expiry, and breakpoint transitions use real hooks as well.
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     const dialog = page.getByRole('dialog');
-    mode = 'empty'; await page.goto(base); await page.waitForTimeout(300); assert.equal(await dialog.count(), 0);
-    mode = 'popup-error'; await page.reload(); await page.waitForTimeout(300); assert.equal(await dialog.count(), 0);
-    mode = 'metadata-error'; await page.reload(); await dialog.waitFor();
+    for (const fallback of ['empty', 'popup-error']) {
+      mode = fallback; await page.goto(base); await dialog.waitFor();
+      assert.equal(await dialog.locator('h3').innerText(), reportTitle);
+      assert.equal(await page.getByRole('button', { name: '다음 논문' }).count(), 0);
+      await page.getByRole('button', { name: '일주일 동안 보지 않기', exact: true }).waitFor();
+    }
+    mode = 'metadata-error'; await page.reload(); await waitForCarousel(page);
+    await page.getByRole('button', { name: '다음 논문', exact: true }).click();
     assert.equal(await page.getByText('Acta Materialia · 2026').count(), 0); await fit(page);
-    mode = 'single'; await page.reload(); await dialog.waitFor();
-    assert.equal(await page.getByRole('button', { name: '다음 논문' }).count(), 0);
     await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(100); await fit(page);
     assert.equal(await dialog.getAttribute('data-research-layout'), 'desktop');
     await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(100); await fit(page);
@@ -150,20 +174,24 @@ const assert = require('node:assert/strict');
       const now = new Date(); const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
       localStorage.setItem('pfm-home-publication-popup-dismissals-v2', JSON.stringify({ version: 2, popupIds: [3], dismissedLocalDate: localDate }));
     });
-    await page.reload(); await dialog.waitFor(); assert.equal(await dialog.locator('h3').innerText(), 'Research paper 2');
+    await page.reload(); await page.getByRole('dialog').getByText('1 / 3', { exact: true }).waitFor();
+    assert.equal(await dialog.locator('h3').innerText(), reportTitle);
+    await page.getByRole('button', { name: '다음 논문', exact: true }).click();
+    assert.equal(await dialog.locator('h3').innerText(), 'Research paper 2');
     await page.evaluate(() => {
       localStorage.clear(); localStorage.setItem('pfm-home-publication-popup-dismissals-v3', JSON.stringify({ version: 3,
-        entries: [1, 2, 3].map(id => ({ id, revision: `revision-${id}`, expiresAt: Date.now() + 1200 })) }));
+        entries: [...[1, 2, 3].map(id => ({ id, revision: `revision-${id}`, expiresAt: Date.now() + 2000 })),
+          { id: 'local-research:qwen4-subagent-20261220', revision: '2026-12-22-v1', expiresAt: Date.now() + 2000 }] }));
     });
     await page.reload(); await page.waitForTimeout(300); assert.equal(await dialog.count(), 0);
-    await dialog.waitFor({ timeout: 3000 });
+    await dialog.waitFor({ timeout: 5000 }); assert.equal(await dialog.locator('h3').innerText(), reportTitle);
     await page.evaluate(() => {
       localStorage.clear(); Storage.prototype.setItem = () => { throw new Error('Storage blocked'); };
     });
-    await page.getByRole('combobox', { name: '숨김 기간 선택' }).selectOption('7'); await dialog.waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: '일주일 동안 보지 않기', exact: true }).click(); await dialog.waitFor({ state: 'detached' });
     await page.evaluate(() => window.dispatchEvent(new Event('focus'))); await page.waitForTimeout(100); assert.equal(await dialog.count(), 0);
     await page.close();
-    results.push({ edgeCases: 'empty, query error, metadata error, single, breakpoint transition, legacy, expiry, blocked storage', passed: true });
+    results.push({ edgeCases: 'CMS empty/error with local report, metadata error, breakpoint transition, legacy, expiry, blocked storage', passed: true });
     assert.ok(requests.some(request => request.startsWith('/api/v1/cms/popups?') && request.includes('active=true')));
     writeFileSync(`${artifacts}/results.json`, JSON.stringify(results, null, 2));
   } finally { await browser.close(); server.close(); }
