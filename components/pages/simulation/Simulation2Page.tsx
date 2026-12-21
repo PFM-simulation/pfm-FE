@@ -197,6 +197,7 @@ import {
   markNewEmptyChatSession,
 } from '@/lib/newEmptyChatSessionMarker';
 import { useToast } from '@/hooks/use-toast';
+import { createNamedChatSession } from '@/components/simulation/sessions/sessionCreationService';
 import { useNodeMonitoringQueries } from '@/hooks/useNodeMonitoringQueries';
 import { canAccessNodeMonitoring } from '@/lib/api/nodeMonitoring';
 import { canUseFeedbackFeature } from '@/lib/api/feedbackForms';
@@ -2461,17 +2462,23 @@ export function Simulation2Page({
     setIsCreateSessionDialogOpen(true);
   }, []);
 
-  const handleCreateSession = useCallback(async (title: string) => {
+  const handleCreateSession = useCallback(async (title: string, publishExperiment: boolean) => {
     const isCurrentOperation = createSessionOperationGuard();
     setIsCreatingChatSession(true);
     setCreateSessionError(null);
 
     try {
-      const session = await createChatSession({ title });
-      if (!isCurrentOperation()) {
+      const result = await createNamedChatSession(title, publishExperiment, window.location.origin, isCurrentOperation);
+      if (!result || !isCurrentOperation()) {
         setSessionListRefreshKey(key => key + 1);
         return;
       }
+      const { session } = result;
+      if (result.publication === 'unconfirmed') toast({
+        title: t('simulation2.sessionCreate.publicationWarningTitle'),
+        description: t('simulation2.sessionCreate.publicationWarning'),
+        variant: 'destructive',
+      });
       markNewEmptyChatSession(session.sessionId);
       requestedChatSessionIdRef.current = session.sessionId;
       resetSessionState();
@@ -2498,6 +2505,8 @@ export function Simulation2Page({
     resetSessionState,
     router,
     statusLabels.idle,
+    t,
+    toast,
   ]);
 
   const clearDeletedSessionClientState = useCallback((session: ChatSessionSummary) => {

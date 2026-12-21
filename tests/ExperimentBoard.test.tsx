@@ -103,3 +103,35 @@ it('does not show legacy feedback data when an older API ignores the experiment 
   expect(await listAllFeedbackForms('experiment')).toEqual([]);
   expect(await listAllFeedbackForms()).toEqual([{ ...form, boardKind: undefined }]);
 });
+
+
+it('shows legacy closed experiments in the same list and removes resolution controls from list, detail and edit', async () => {
+  const row = { rowId: 'closed-post', formId: form.formId, authorUserId: user.userId, authorUserName: '연구자',
+    values: { title: '완료 처리했던 실험', content: '기존 실험 기록' }, status: 'closed', createdAt: stamp, updatedAt: stamp };
+  vi.mocked(apiRequest).mockImplementation(async path => {
+    if (path.endsWith('/mentions')) return [];
+    if (path.includes('/comments')) return page([]);
+    if (path.includes('/rows')) return page([row]);
+    if (path === '/api/v1/feedback-forms/experiment') return form;
+    if (path.startsWith('/api/v1/feedback-forms?')) return page([form]);
+    throw new Error('Unexpected request: ' + path);
+  });
+  render(<Wrapper><FeedbackBoardPage user={user} boardKind="experiment" navigationMode="local" /></Wrapper>);
+  const post = await screen.findByRole('button', { name: '완료 처리했던 실험' });
+  expect(screen.queryByRole('button', { name: /Open|Closed|이슈/ })).toBeNull();
+  expect(screen.getByRole('navigation', { name: '실험 페이지' })).toBeTruthy();
+  fireEvent.click(post);
+  await screen.findByRole('button', { name: '실험 수정' });
+  expect(screen.getByRole('button', { name: '실험 삭제' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /해결|다시 열기|이슈/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '실험 수정' }));
+  expect(await screen.findByRole('dialog', { name: '실험 수정' })).toBeTruthy();
+  expect(vi.mocked(apiRequest).mock.calls.some(([, options]) => options?.method === 'PATCH')).toBe(false);
+});
+
+it('does not send experiment status changes even if a caller invokes the legacy action', async () => {
+  const hook = renderHook(() => useFeedbackBoard(user, 'open', 'experiment'), { wrapper: Wrapper });
+  await waitFor(() => expect(hook.result.current.boards.isSuccess).toBe(true));
+  await expect(hook.result.current.setStatus(form.formId, 'post', 'closed')).resolves.toBe(false);
+  expect(vi.mocked(apiRequest).mock.calls.some(([, options]) => options?.method === 'PATCH')).toBe(false);
+});
