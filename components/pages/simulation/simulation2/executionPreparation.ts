@@ -20,7 +20,7 @@ function record(value: unknown): Record<string, unknown> | null {
 
 /** Stable equality of saved input identity/values, excluding changing review diagnostics. */
 export function executionInputSnapshot(parameters: Record<string, unknown>): string {
-  const fields = ['contract', 'alloyType', 'inputTemplate', 'inputTemplateVersion', 'parameterDictionaryVersion', 'tdbFile'];
+  const fields = ['contract', 'alloyType', 'inputTemplate', 'inputTemplateVersion', 'parameterDictionaryVersion', 'tdbFile', 'thermalProfile'];
   return JSON.stringify({
     ...Object.fromEntries(fields.map(key => [key, parameters[key] ?? null])),
     parameters: Array.isArray(parameters.parameters) ? parameters.parameters.map(value => ({

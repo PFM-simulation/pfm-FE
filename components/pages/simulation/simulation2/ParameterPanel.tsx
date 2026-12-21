@@ -60,6 +60,8 @@ import type { WeightFractionValidationError } from './parameterNumericDraft';
 import { ParameterListFieldEditor } from './ParameterListFieldEditor';
 import { ParameterDiagnosticsSummary } from './ParameterDiagnosticsSummary';
 import type { ParameterDiagnosticsSummaryViewModel } from './parameterDiagnostics';
+import { controlledByProfile, type ThermalProfile } from '@/lib/thermalProfile';
+import { ThermalProfileEditor } from './ThermalProfileEditor';
 import { ParameterProfilePanel, type ParameterProfilePreviewMode } from './ParameterProfilePanel';
 import { ParameterReviewButton } from './ParameterReviewButton';
 import { PeriodicTableCompositionEditor } from './PeriodicTableCompositionEditor';
@@ -190,6 +192,9 @@ interface ParameterPanelProps {
     occurrence: number,
     value: string | null,
   ) => void;
+  onThermalProfileChange?: (profile: ThermalProfile | null) => void;
+  chatProfileText?: string;
+  profileSessionKey?: string;
   onParameterListValueChange: (
     parameterName: string,
     values: (string | null)[],
@@ -233,6 +238,7 @@ export function ParameterPanel({
   onImportHistoricalParameters,
   onImportInputPayloadFile,
   onParameterValueChange,
+  onThermalProfileChange, chatProfileText, profileSessionKey,
   onParameterListValueChange,
   onConfirmParameterReview,
   onConfirmParameterReviews,
@@ -556,6 +562,18 @@ export function ParameterPanel({
               </p>
             </div>
           )}
+          {onThermalProfileChange && (
+            <ThermalProfileEditor
+              key={JSON.stringify([profileSessionKey, editableParams?.inputTemplate, editableParams?.thermalProfile])}
+              value={editableParams?.thermalProfile}
+              parameters={editableParams?.parameters ?? []}
+              defaults={parameterDefaults}
+              chatText={chatProfileText}
+              disabled={isLoading || !editableParams?.inputTemplate}
+              ko={language === 'ko'}
+              onChange={onThermalProfileChange}
+            />
+          )}
           <div className="grid gap-3 border-t border-[var(--pfm-border,#e2e8f0)] pt-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
           <div className="min-w-0">
             <p className="text-sm font-semibold text-[var(--pfm-text,#0f172a)]">
@@ -851,6 +869,7 @@ export function ParameterPanel({
                         const dtoInputNameId = `${inputId}-dto-input-name`;
                         const descriptionId = `${inputId}-description`;
                         const validationMessageId = `${inputId}-validation`;
+                        const thermalOverride = !!editableParams?.thermalProfile && controlledByProfile.has(parameter.inputName);
                         const isBackendInvalid = validationParameterIndexes.has(originalIndex);
                         const validationMessages = getValidationMessages(
                           validationErrors,
@@ -896,6 +915,7 @@ export function ParameterPanel({
                             >
                               <span className={styles.parameterFieldLabelText}>
                                 {parameterNameGroup.parameterName}
+                                {thermalOverride && (language === 'ko' ? ' · 열처리표 우선' : ' · Profile override')}
                               </span>
                             </Label>
                             <div className={styles.parameterControlRow}>
@@ -908,7 +928,7 @@ export function ParameterPanel({
                                       'h-5 w-5',
                                       isReviewRequired && styles.aiReviewControl,
                                     )}
-                                    disabled={isLoading}
+                                    disabled={isLoading || thermalOverride}
                                     checked={toggleState.isChecked}
                                     aria-invalid={isBackendInvalid || undefined}
                                     aria-describedby={fieldDescriptionIds}
@@ -928,7 +948,7 @@ export function ParameterPanel({
                                 <Select
                                   name={`parameters.${originalIndex}.value`}
                                   value={effectiveSelectValue}
-                                  disabled={isLoading}
+                                  disabled={isLoading || thermalOverride}
                                   onValueChange={value => onParameterValueChange(
                                     parameter.parameterName,
                                     parameter.occurrence,
@@ -961,7 +981,7 @@ export function ParameterPanel({
                                   name={`parameters.${originalIndex}.value`}
                                   type="text"
                                   inputMode="text"
-                                  disabled={isLoading}
+                                  disabled={isLoading || thermalOverride}
                                   value={parameter.value ?? ''}
                                   placeholder={showDefaultHint ? defaultValue : undefined}
                                   onChange={event => onParameterValueChange(

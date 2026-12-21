@@ -6,7 +6,7 @@
     "version": "1.0.0",
     "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
   },
-  "base_commit": "4f3490dd99be7222cffefb11292db171b9862887",
+  "base_commit": "fd2fa6e83916c213da5292f77b5635f6ad672d8a",
   "allowed_paths": [
     "app/*",
     "components/*",
@@ -91,7 +91,7 @@
     }
   ],
   "reviewed_files": {
-    "components/pages/simulation/Simulation2Page.tsx": "ed6705eec6afe67baae044e260e5ac099e9c6924a315f2daf402cd9dffd6a199",
+    "components/pages/simulation/Simulation2Page.tsx": "a828186898e8b505bcafa16d39a1d034aa3912207552f013296695e7d240f087",
     "components/simulation/archive/RunQualityDialog.tsx": "6050b0a21b7eb86c49fc5fce282fb3c7e1d680d8cb470cbfa88b102e341de838",
     "components/simulation/interface-thickness/useInterfaceThickness.ts": "b953f6b94ead6413ad6602a5c466aa9ccd3cfc023287a65fabbb2a6971761f8b",
     "components/simulation/run-quality/QualitySettingsForm.tsx": "1f25d601be11941f68ed8cf2b1dafff0439f991754c7ab9757d07c01cf4f9b43",
@@ -108,7 +108,7 @@
     "docs/api/specification.md": "8eafeedecda623ad3cecc3a46270a1dfa87a8bec4fce9faf123e49eceafda586",
     "docs/architecture/architecture.md": "04b10010c9d0de62dd8eed0c83f31a21d920a2551078344d19e1963f60a86fe7",
     "docs/architecture/directory.md": "e8cb0c227aebcf969d3fa59b442e1d605e2774bf50880851acf393cad91385cb",
-    "docs/development/automatic-run-quality-validation.md": "d4710ca44807254f806b96ee4c63150bb8dfa4c148d3865875723a6a89b6ffd8",
+    "docs/development/automatic-run-quality-validation.md": "5a6c1b49a663e383fd70d330a5abdef041c0454293d18c41f359dfc04dd66f70",
     "lib/api/interfaceThickness.ts": "83ccdbab5b4878c7742607df58006abe9c4cd07b62dfe0668b39da1a8d6030ac",
     "lib/api/runQuality.ts": "88887c0d20f89a3abd35b33603725e05b822c7d3d587dd08b330309a6d1a5d8c",
     "tests/AutomaticRunQuality.test.tsx": "0d23472570d8f61ff7641d1487b1e514d8ceee5418bb9f4e368646162a9aa590",
@@ -118,5 +118,5 @@
     "tests/fixtures/AutomaticRunQualitySurface.tsx": "c3265fb596f15137f40206a73d71a09154e9bb92d0d1efcb99814a56a97f7ee1",
     "ver.txt": "c55c898de5079ee498d5f051b29815688154292df4d72ab91f1edb5497ac4e6e"
   },
-  "reviewed_at": "2026-12-21T11:25:11+00:00"
+  "reviewed_at": "2026-12-21T11:28:18+00:00"
 }
