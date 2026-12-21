@@ -1,15 +1,22 @@
 import type { InterfaceThicknessState } from '@/lib/api/interfaceThickness';
 import { SolidificationReport } from './SolidificationReport';
-import { qualityLabels, endingLabels, number, percent } from './presentation';
+import { qualityLabels, endingLabels, number, percent, unsupportedGridMessage } from './presentation';
 const skipLabels: Record<string, string> = {no_interface: '계면 없음', missing_rP2_or_iPH1: '출력 누락', measurement_failed: '측정 실패', target_unavailable: '목표 두께 없음', no_valid_points: '유효 측정점 없음'};
 
 /** 저장된 과학 보고서를 표시하며 조회·계산·설정 변경을 수행하지 않는다. */
 export function RunQualityReportDetails({state}: {state: InterfaceThicknessState}) {
   const report = state.report;
   const a1 = report?.a1;
+  const gridMessage = unsupportedGridMessage(state);
   const skipped = Object.entries(state.summary?.framesNotMeasured ?? {});
   return <div className="min-w-0 space-y-4">
-    {a1 && <section className="space-y-3 rounded border p-3" aria-label="A1 계면 품질">
+    {gridMessage && <section className="space-y-3 rounded border p-3" aria-label="A1 계면 품질">
+      <h3 className="text-base font-semibold">A1 계면 품질 <span className="ml-2">평가 불가</span></h3>
+      <p role="alert" className="break-words text-sm leading-6">{gridMessage}</p>
+      <p className="text-sm leading-6">같은 출력으로 다시 분석해도 평가할 수 없습니다. 2D x-z 출력이 있는 실행에서 평가해 주세요.</p>
+      <p className="text-sm">시간·공간 이상 비율과 계면 두께 그래프는 산출할 수 없습니다.</p>
+    </section>}
+    {a1 && !gridMessage && <section className="space-y-3 rounded border p-3" aria-label="A1 계면 품질">
       <h3 className="text-base font-semibold">A1 계면 품질 <span className="ml-2">{qualityLabels[a1.label]}</span></h3>
       <p className="text-sm">{a1.spatial_triggered || a1.time_triggered ? `발동 기준: ${[a1.spatial_triggered && '공간 기준', a1.time_triggered && '시간 기준'].filter(Boolean).join(' · ')}` : a1.label === 'unevaluable' ? '목표 두께 또는 유효 계면 측정값이 없어 평가할 수 없습니다.' : a1.label === 'transient_abnormality' ? '이상 프레임이 있었지만 공간·시간 기준에 미달했습니다.' : '평가 가능한 프레임에서 이상이 감지되지 않았습니다.'}</p>
       <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
