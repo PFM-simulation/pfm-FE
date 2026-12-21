@@ -1,5 +1,16 @@
 # pfm-FE API 명세
 
+## Solver 1.0.2 입력 계약 — 2026-12-21
+
+기준 revision은 `2d18be725df37e7eeb4a27cd65a6a8000bcf4ad4`다. 입력 리더 `M100_input.for`는 이전 `e11c7fc`와 동일하며 reader SHA-256은 `1a430bd7af2d3b037fe8d4a466364156f233f86af725730387db4a740479a1f3`이다. 기존 1,122개 scalar identity·라벨·literal·null·RNG 및 폐기 파라미터 계약은 그대로다. 공식 템플릿 7개, raw template hash와 runtime release pin을 유지한다.
+
+NdFeB 기본 템플릿은 `ANISO_INTER_E_PARAM_LIST`, `ANISO_MOB_PARAM_LIST`, `DIFFUSIVITY_LIST` 내부 표를 사용한다. 전체 입력 미리보기·생성·다운로드는 템플릿의 표 행을 그대로 보존한다. 이방성은 비어 있지 않은 상별 표 → 전역 표 → 파일을 사용하며 전역 표가 있으면 대응 파일을 읽지 않는다. 확산은 기존 Solver와 같이 `DIFFUSIVITY_FNAME`이 내부 표보다 우선한다. 파일 의존성은 이 우선순위에 맞춰 검사한다.
+
+표는 scalar `parameters[]`에 넣지 않는다. 파일 역변환과 과거 입력 재사용에서 표를 조용히 버리지 않으며, 일반 파일 가져오기는 `422 SIMULATION_INPUT_TABLE_IMPORT_UNSUPPORTED`와 `invalidFields=["content"]`, `retryable=false`로 원본 템플릿 선택을 안내한다. PC·모바일 공통 계약이다. 별도 표 편집 UI는 추가하지 않는다.
+
+새 release는 추적된 `aluminum2024/VERSION`을 solver role로 포함한다. Makefile의 `version_inc`가 요구하는 VERSION이 없거나 형식이 잘못되면 발행을 거부한다. 빌드는 격리 복제본에서 include를 생성하며 과거 release와 실행 바이너리는 보존한다. 체크포인트 major version이 다르면 Solver가 복원을 거부한다. 기존 Lab 재개는 해당 job의 고정 바이너리를 사용한다.
+
+
 ## Solver e11c7fc 입력 계약 — 2026-12-15
 
 이 절은 과거 revision/개수 설명보다 우선한다. 기준은 `e11c7fc84942166de23cc0be217eb4a63733794b`, reader SHA-256은 `1a430bd7af2d3b037fe8d4a466364156f233f86af725730387db4a740479a1f3`이다. 후보 사전은 기존 identity·철자·라벨을 유지하고 RNG 두 항목을 추가한 1,122개이며 공개 개수 상한 2,048은 유지한다.
