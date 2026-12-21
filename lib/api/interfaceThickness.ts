@@ -1,3 +1,4 @@
+import type { RunQualityReport } from './runQuality';
 import { ApiError, apiRequest, authFetch, createApiErrorFromResponse } from '@/lib/apiClient';
 import { copyDownloadBytes } from './downloadTransport';
 import { openDownloadFile } from '@/lib/downloads/browserFile';
@@ -30,6 +31,7 @@ export interface InterfaceThicknessSummary {
 }
 
 export interface InterfaceThicknessState {
+  report?: RunQualityReport | null;
   status: InterfaceThicknessStatus;
   createdAt: string;
   updatedAt: string;

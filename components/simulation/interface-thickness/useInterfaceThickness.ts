@@ -18,6 +18,7 @@ export function useInterfaceThickness(resultId: string) {
   const [graphUrl, setGraphUrl] = useState<string | null>(null);
   const lifetime = useRef<AbortController | null>(null);
   const requestSequence = useRef(0);
+  const [pollRevision, setPollRevision] = useState(0);
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     const sequence = ++requestSequence.current;
@@ -29,7 +30,7 @@ export function useInterfaceThickness(resultId: string) {
       if (signal?.aborted || sequence !== requestSequence.current) return;
       setError(reason);
     } finally {
-      if (!signal?.aborted && sequence === requestSequence.current) setLoading(false);
+      if (!signal?.aborted && sequence === requestSequence.current) { setLoading(false); setPollRevision(value => value + 1); }
     }
   }, [resultId]);
 
@@ -44,11 +45,11 @@ export function useInterfaceThickness(resultId: string) {
   }, [refresh]);
 
   useEffect(() => {
-    if (!state || !['queued', 'running'].includes(state.status) || error) return;
+    if ((state && !['queued', 'running'].includes(state.status)) || error || isLoading) return;
     const controller = new AbortController();
     const timer = setTimeout(() => void refresh(controller.signal), 2000);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [state, error, refresh]);
+  }, [state, error, isLoading, refresh, pollRevision]);
 
   useEffect(() => {
     setGraphUrl(null);
@@ -70,7 +71,10 @@ export function useInterfaceThickness(resultId: string) {
     setError(null);
     try {
       const next = await requestInterfaceThickness(resultId, signal);
-      if (!signal?.aborted && sequence === requestSequence.current) setState(next);
+      if (!signal?.aborted && sequence === requestSequence.current) {
+        setState(next);
+        window.dispatchEvent(new Event('pfm-quality-updated'));
+      }
     } catch (reason) {
       if (!signal?.aborted && sequence === requestSequence.current) setError(reason);
     } finally {

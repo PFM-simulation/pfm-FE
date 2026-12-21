@@ -34,7 +34,6 @@ import { Eye, EyeOff, LogOut } from 'lucide-react';
 import { IntegratedDataDownloadButton } from '@/components/simulation/viewer/downloads/IntegratedDataDownloadButton';
 import type { ResultRenderedFrame } from '@/lib/api/resultAnalysis';
 import type { Assessment } from '@/lib/api/resultQualityAssessments';
-import { RunQualitySessionDialog } from '@/components/simulation/archive/RunQualitySessionDialog';
 import { RunQualitySavedResults, savedResultViewerJobId } from '@/components/simulation/archive/RunQualitySavedResults';
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
@@ -4660,6 +4659,10 @@ export function Simulation2Page({
       }
       let simDetail: SimulationDetail;
       try {
+        if (requestBody.thermalProfile !== undefined && workflow.executionPreparation?.snapshotFingerprint
+          && workflow.simulationId === simulationId) {
+          requestBody.expectedSnapshotFingerprint = workflow.executionPreparation.snapshotFingerprint;
+        }
         saveRequestPhase = 'put';
         console.info('[ParameterSave] PUT dispatch', {
           simulationId,
@@ -4844,6 +4847,7 @@ export function Simulation2Page({
     getSimulationEventRevision,
     loadSimulationInputTemplate,
     showParameterSaveBlockedError,
+    workflow.executionPreparation?.snapshotFingerprint,
     workflow.chatSessionId,
     workflow.parameters,
     workflow.simulationId,
@@ -6745,6 +6749,9 @@ export function Simulation2Page({
       onImportHistoricalParameters={handleOpenHistoricalImport}
       onImportInputPayloadFile={handleImportSimulationInputFile}
       onParameterValueChange={handleParameterValueChange}
+      profileSessionKey={workflow.simulationId ?? workflow.chatSessionId ?? ''}
+      chatProfileText={[...messages].reverse().find(message => message.role === 'assistant')?.content}
+      onThermalProfileChange={thermalProfile => updateEditableParams(params => ({ ...params, thermalProfile }))}
       onParameterListValueChange={handleParameterListValueChange}
       onConfirmParameterReview={handleConfirmParameterReview}
       onConfirmParameterReviews={handleConfirmParameterReview}
@@ -7617,7 +7624,6 @@ export function Simulation2Page({
         )}
         resultFooter={(
           <>
-          <RunQualitySessionDialog sessionId={actionScopedSessionId} simulationId={workflow.simulationId ?? currentChatSession?.linkedSimulationId ?? null} resultId={selectedResultSummary?.resultId} />
           {!workflow.simulationId && !isSessionRestoring && actionScopedSessionId && currentChatSession?.sessionId === actionScopedSessionId && currentChatSession.linkedSimulationId && (
             <RunQualitySavedResults sessionId={actionScopedSessionId} simulationId={currentChatSession.linkedSimulationId}
               openResult={result => { void openResultVisualization(result, null, {selectOwningJob:false}); }}/>

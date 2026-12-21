@@ -77,6 +77,7 @@ import {
   SIMULATION_STATUS_FILTERS,
   type SimulationStatusFilter,
 } from './simulationStatusPresentation';
+import { RunQualityBadge } from '@/components/simulation/run-quality/RunQualityBadge';
 import type { ChatSessionNode, JobNode, SimulationNode } from './types';
 import { JobVisualizationPreview } from './JobVisualizationPreview';
 
@@ -1782,6 +1783,7 @@ function SimulationTreeJob({
         <StatusIcon className={`h-3.5 w-3.5 shrink-0 ${job.status === 'running' ? 'animate-spin text-primary motion-reduce:animate-none' : meta.className}`} />
         <span className="min-w-0 flex-1 truncate">{job.title}</span>
         <StatusBadge label={job.status === 'imported' ? t('simulation2.jobResults.statusImported') : meta.label} className={meta.className} />
+        {job.status === 'completed' && <RunQualityBadge resultId={job.resultId} jobId={job.id} />}
       </button>
       {onRenameJob && (
         <Button

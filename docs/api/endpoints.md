@@ -370,3 +370,8 @@ Lab Meeting API의 파일 응답은 NAS에서 직접 등록된 파일에 `upload
 | Method | URL | Auth | 설명 |
 | --- | --- | --- | --- |
 | POST | `/api/phase-calculator/quality-reference` | 기존 가능한 상 계산과 같이 자체 인증 없음 | 전달된 실행 입력·TDB의 평형·Scheil 참조 계산. 원본 조회는 기존 PFM 인증 API 사용 |
+
+
+## 자동 실행 품질 평가 (2026-12-21)
+
+완료 후 서버 자동 A1 판정, 실행 라벨, A2·A5 응고 결과, 케이스별 기준과 다운로드 계약은 [자동 품질 평가 명세](automatic-run-quality.md)를 따른다. 기존 수동 품질 팝업은 통합 보고서로 교체한다.
