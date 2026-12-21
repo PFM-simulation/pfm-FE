@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup } from '@testing-library/react';
 import { apiRequest, authFetch } from '@/lib/apiClient';
 import { notifyAuthSessionChanged } from '@/lib/authSessionEvents';
 import {
@@ -9,7 +9,6 @@ import {
   listQualityAssessments,
 } from '@/lib/api/resultQualityAssessments';
 import { readCriteria } from '@/components/simulation/archive/RunQualityCriteria';
-import { RunQualityDialog } from '@/components/simulation/archive/RunQualityDialog';
 import type { ResultRenderedFrame } from '@/lib/api/resultAnalysis';
 
 vi.mock('@/lib/apiClient', async (orig) => ({
@@ -139,131 +138,4 @@ describe('assessment contracts', () => {
   });
 });
 
-describe('run quality dialog', () => {
-  const open = () => fireEvent.click(screen.getByRole('button', { name: '실행 품질 평가' }));
-  it('opens read-only, persists only on click, exposes evidence and prepares an unsent draft', async () => {
-    const draft = vi.fn(() => true);
-    api
-      .mockResolvedValueOnce({ items: [] })
-      .mockResolvedValueOnce(data)
-      .mockResolvedValueOnce({ items: [data] });
-    render(<RunQualityDialog {...target} getFrames={() => [frame]} prepareDraft={draft} />);
-    open();
-    await screen.findByText('아직 이 결과에 저장된 평가가 없습니다.');
-    expect(api).toHaveBeenCalledTimes(1);
-    expect(api.mock.calls[0][1]?.method).toBeUndefined();
-    fireEvent.click(screen.getByRole('checkbox', { name: /PyCalphad/ }));
-    fireEvent.click(screen.getByRole('button', { name: '새 평가 저장' }));
-    await screen.findByText(data.summaryText);
-    fireEvent.click(screen.getByText('원본 및 측정 근거', { exact: false }));
-    expect(screen.getAllByText('0.72').length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole('button', { name: '다음 조건 초안 요청 준비' }));
-    await waitFor(() =>
-      expect(draft).toHaveBeenCalledWith(expect.objectContaining({ assessmentId: data.assessmentId }))
-    );
-    expect(api.mock.calls.filter(([, o]) => o?.method === 'POST')).toHaveLength(1);
-  });
-  it('shows a restored report as read-only history of the original and exposes no follow-up actions', async () => {
-    api.mockResolvedValueOnce({ items: [], archivedAssessment: data });
-    render(<RunQualityDialog sessionId="restore-session" resultId="restored-result" />);
-    open();
-    fireEvent.click(await screen.findByText('복원한 아카이브의 원본 평가'));
-    expect(screen.getByText(data.summaryText)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '비교 기준으로 선택' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '다음 조건 초안 요청 준비' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '평가 TXT 받기' })).toBeNull();
-    expect(api).toHaveBeenCalledTimes(1);
-  });
-  it('discards a response that arrives after account replacement', async () => {
-    let resolve: (v: unknown) => void;
-    api.mockImplementationOnce(
-      () =>
-        new Promise((done) => {
-          resolve = done;
-        })
-    );
-    render(<RunQualityDialog {...target} />);
-    open();
-    const original = api.mock.calls[0][1].signal;
-    act(() => notifyAuthSessionChanged());
-    expect(original.aborted).toBe(true);
-    await act(async () => {
-      resolve({ items: [data] });
-    });
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(api).toHaveBeenCalledTimes(1);
-  });
-  it('displays matched-unit measurements and the recorded termination from a stored report', async () => {
-    const report = {
-      ...data,
-      termination: { recordedStopReason: 'time limit' },
-      comparison: {
-        relationship: 'manual',
-        samePolicyAndGoal: true,
-        baselineAssessmentId: 'base',
-        baselineSessionId: 'old-session',
-        baselineResultId: 'old-result',
-        approvalMessageId: null,
-        changes: [],
-        measurements: [
-          {
-            metric: 'fraction',
-            phase: 'LIQUID',
-            timeSeconds: 0.75,
-            unit: 'fraction',
-            before: 0.03,
-            after: 0.02,
-            delta: -0.01,
-          },
-        ],
-      },
-    };
-    api.mockResolvedValueOnce({ items: [data] }).mockResolvedValueOnce(report);
-    render(<RunQualityDialog {...target} />);
-    open();
-    await screen.findByText(data.summaryText);
-    expect(screen.getByRole('table', { name: '같은 시점의 측정값' })).toBeTruthy();
-    expect(screen.getByRole('cell', { name: '-0.01' })).toBeTruthy();
-    expect(screen.getByText('time limit')).toBeTruthy();
-  });
-  it('carries the manually pinned baseline to a distinct run only within the same auth epoch', async () => {
-    api.mockResolvedValueOnce({ items: [data] }).mockResolvedValueOnce(data);
-    const r = render(<RunQualityDialog {...target} />);
-    open();
-    await screen.findByText(data.summaryText);
-    fireEvent.click(screen.getByRole('button', { name: '비교 기준으로 선택' }));
-    expect(screen.getByText('선택한 비교 기준', { exact: false })).toBeTruthy();
-    r.unmount();
-    const other = { sessionId: 'session-B', resultId: 'result-B' };
-    api.mockResolvedValueOnce({ items: [] }).mockResolvedValueOnce({
-      ...detail(other),
-      comparison: {
-        relationship: 'manual',
-        baselineAssessmentId: data.assessmentId,
-        baselineSessionId: target.sessionId,
-        baselineResultId: target.resultId,
-        approvalMessageId: null,
-        samePolicyAndGoal: false,
-        changes: [],
-      },
-    });
-    render(<RunQualityDialog {...other} />);
-    open();
-    await screen.findByText('아직 이 결과에 저장된 평가가 없습니다.');
-    fireEvent.click(screen.getByRole('checkbox', { name: /PyCalphad/ }));
-    fireEvent.click(screen.getByRole('button', { name: '새 평가 저장' }));
-    await screen.findByText('목표·정량 기준 또는 정책 버전이 달라 원본 평가를 각각 검토해야 합니다.');
-    const sent = JSON.parse(api.mock.calls.at(-1)[1].body as string);
-    expect(sent).toMatchObject({
-      baselineSessionId: target.sessionId,
-      baselineAssessmentId: data.assessmentId,
-      baselineResultId: target.resultId,
-    });
-    act(() => notifyAuthSessionChanged());
-    expect(screen.queryByRole('dialog')).toBeNull();
-    api.mockResolvedValueOnce({ items: [] });
-    open();
-    await screen.findByText('아직 이 결과에 저장된 평가가 없습니다.');
-    expect(screen.queryByText('선택한 비교 기준', { exact: false })).toBeNull();
-  });
-});
+// 자동 보고서로 교체한 UI 계약은 AutomaticRunQuality.test.tsx에서 검증한다.

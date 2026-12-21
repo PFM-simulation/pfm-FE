@@ -1649,3 +1649,8 @@ API 6.1.0의 폴더 DTO `isSharedBoard`로 NAS 환경별 루트 `Proposals`의 �
 실행 당시 AA 입력과 선택 TDB의 현재 원문으로 평형·Scheil을 함께 계산한다. 필수 필드·단위·유효 범위·hash·수렴 및 400/413/502/503/504 오류는 [전체 계약](quality-thermodynamics.md)을 따른다. 기존 Vercel `POST /api/phase_calculator`도 `mode=quality_reference`를 dispatch하며 기존 가능한 상 요청은 그대로 유지한다. 독립 JSON 계산 route는 서버의 개인 자료를 조회하지 않는다. 브라우저의 원본 조회·평가 이력 저장은 기존 Bearer 인증과 결과 연결 검사를 유지한다.
 
 작업 저장은 기존 마지막 viewer PUT, named snapshot POST, 실험 게시판 form/row 계약을 순서대로 사용한다. 게시판 링크는 본인 snapshot의 현재 권한·원본 검증 뒤에만 복원한다. 부분 저장과 게시 결과 불확실을 구분하며 자동 POST 재시도를 하지 않는다. [흐름과 한계](../development/workspace-quality-20261219.md).
+
+
+## 자동 실행 품질 평가 (2026-12-21)
+
+완료 후 서버 자동 A1 판정, 실행 라벨, A2·A5 응고 결과, 케이스별 기준과 다운로드 계약은 [자동 품질 평가 명세](automatic-run-quality.md)를 따른다. 기존 수동 품질 팝업은 통합 보고서로 교체한다.

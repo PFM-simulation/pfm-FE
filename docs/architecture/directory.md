@@ -506,3 +506,6 @@ See [literature comparison](literature-comparison.md) for original-preserving im
 - `components/simulation/archive/RunQualitySessionDialog.tsx`, `useRunQualitySessions.ts`: 뷰어와 독립된 세션·실행 선택 UI 및 취소·페이지 조회.
 - `lib/api/qualityThermodynamics.ts`: 실행 원본 연결·TDB 조회와 열역학 참조 응답 지문·수렴 검증.
 - `app/api/phase-calculator/quality-reference/route.ts`, `phase-calculator/quality_reference.py`: 기존 로컬/Vercel Python 런타임을 재사용하는 평형·Scheil 참조 계산.
+
+
+자동 품질 평가의 책임은 LAB의 scientific 판정/repository 관측·기준 저장/service 자동 실행, API의 결과 접근·설정 소유자 검사/gateway 중계, FE의 상태 hook/API adapter/보고서 UI로 분리한다. [계약](../api/automatic-run-quality.md)을 참조한다.
