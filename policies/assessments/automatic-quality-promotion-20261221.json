@@ -1,0 +1,165 @@
+{
+  "schema_version": 1,
+  "task_id": "automatic-quality-promotion-20261221",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "4f3490dd99be7222cffefb11292db171b9862887",
+  "allowed_paths": [
+    "components/pages/simulation/Simulation2Page.tsx",
+    "components/pages/simulation/simulation2/ParameterPanel.tsx",
+    "components/pages/simulation/simulation2/ThermalProfileEditor.tsx",
+    "components/pages/simulation/simulation2/executionPreparation.ts",
+    "components/pages/simulation/simulation2/simulationParameterMappers.ts",
+    "components/pages/simulation/simulation2/workflowTypes.ts",
+    "components/simulation/archive/RunQualityDialog.tsx",
+    "components/simulation/interface-thickness/useInterfaceThickness.ts",
+    "components/simulation/run-quality/QualitySettingsForm.tsx",
+    "components/simulation/run-quality/RunQualityBadge.tsx",
+    "components/simulation/run-quality/RunQualityPanel.tsx",
+    "components/simulation/run-quality/SolidificationReport.tsx",
+    "components/simulation/run-quality/presentation.ts",
+    "components/simulation/run-quality/useQualityBadge.ts",
+    "components/simulation/run-quality/useQualitySettings.ts",
+    "components/simulation/workbench/SimulationTreeSidebar.tsx",
+    "docs/api/automatic-run-quality.md",
+    "docs/api/endpoints.md",
+    "docs/api/interface-thickness.md",
+    "docs/api/specification.md",
+    "docs/architecture/architecture.md",
+    "docs/architecture/directory.md",
+    "docs/development/automatic-run-quality-validation.md",
+    "docs/development/thermal-cycle.md",
+    "lib/api/interfaceThickness.ts",
+    "lib/api/runQuality.ts",
+    "lib/api/simulations.ts",
+    "lib/thermalProfile.ts",
+    "policies/assessments/automatic-run-quality-20261221.json",
+    "policies/assessments/thermal-cycle-1221.json",
+    "tests/AutomaticRunQuality.test.tsx",
+    "tests/QualityThermodynamics.test.tsx",
+    "tests/RunQualityAssessments.test.tsx",
+    "tests/ThermalProfile.test.tsx",
+    "tests/browser/automatic-run-quality.cjs",
+    "tests/fixtures/AutomaticRunQualitySurface.tsx",
+    "ver.txt",
+    "policies/assessments/automatic-quality-promotion-20261221.json"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "자동 품질 평가의 물리 시간·측정점 분모와 열처리 프로필을 보존했다. 초기 실패와 수정 후 통과, 미확인 실제 급등 사례를 검증 기록에 구분했다.",
+      "evidence": [
+        "docs/development/automatic-run-quality-validation.md",
+        "docs/api/automatic-run-quality.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자의 세 저장소 dev → main 병합과 LAB 재시작 명시 승인을 따르며 공유 이력과 기존 운영 파일을 보존한다.",
+      "evidence": [
+        "docs/development/automatic-run-quality-validation.md",
+        "docs/api/automatic-run-quality.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "최종 라벨과 지표·판정 불가 사유·재분석을 제공하고 Git 승격과 실제 배포 상태를 구별해 기록한다.",
+      "evidence": [
+        "docs/development/automatic-run-quality-validation.md",
+        "docs/api/automatic-run-quality.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "완료 관찰과 평가 중복 방지를 서버가 처리한다. 기존 dev 변경은 통합 테스트로 확인했으며 필수 설정 외 결정을 추가 요구하지 않는다.",
+      "evidence": [
+        "docs/development/automatic-run-quality-validation.md",
+        "docs/api/automatic-run-quality.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "최신 main 분기, PC·모바일 적용, 케이스별 설정, 순차 병합·재시작 승인을 그대로 이어받았다.",
+      "evidence": [
+        "docs/development/automatic-run-quality-validation.md",
+        "docs/api/automatic-run-quality.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "중복 품질 평가 진입점을 통합하고 A1 라벨과 A2/A5 응고 관측을 별도 표시한다. 통합·배포 증거는 문서로 구분한다.",
+      "evidence": [
+        "docs/development/automatic-run-quality-validation.md",
+        "docs/api/automatic-run-quality.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "세부 보고서와 다운로드에는 근거와 적용 기준을 유지하고 목록에는 간결한 상태 라벨을 제공한다.",
+      "evidence": [
+        "docs/development/automatic-run-quality-validation.md",
+        "docs/api/automatic-run-quality.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "dev 열처리와 품질 평가를 기존 LAB 과학 계산·API 권한 중계·FE 표현 경계 안에서 통합했다. 기존 공개 API fingerprint는 유지된다.",
+      "evidence": [
+        "docs/development/automatic-run-quality-validation.md",
+        "docs/api/automatic-run-quality.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/Simulation2Page.tsx": "a828186898e8b505bcafa16d39a1d034aa3912207552f013296695e7d240f087",
+    "components/pages/simulation/simulation2/ParameterPanel.tsx": "abc9a2c19c93c09c7e1526f53480b072d403f95f50fb8759e63b109de22da616",
+    "components/pages/simulation/simulation2/ThermalProfileEditor.tsx": "c2b46748d842a97686d7a66a817e15d805628b7a82e9366956dad7695699e3ea",
+    "components/pages/simulation/simulation2/executionPreparation.ts": "1f96a8e744af3e3ee2384f938c2232078ab6d7ffec5d1c74d676528e1a355085",
+    "components/pages/simulation/simulation2/simulationParameterMappers.ts": "9c18ddcd7837b9b6a916ca56203f6eec823381ebe9adbeb3f42eb366222ac1f2",
+    "components/pages/simulation/simulation2/workflowTypes.ts": "09505d157e4af73a66eea18d258091e72e5a376c16256779f30627fde7dffd1c",
+    "components/simulation/archive/RunQualityDialog.tsx": "6050b0a21b7eb86c49fc5fce282fb3c7e1d680d8cb470cbfa88b102e341de838",
+    "components/simulation/interface-thickness/useInterfaceThickness.ts": "b953f6b94ead6413ad6602a5c466aa9ccd3cfc023287a65fabbb2a6971761f8b",
+    "components/simulation/run-quality/QualitySettingsForm.tsx": "1f25d601be11941f68ed8cf2b1dafff0439f991754c7ab9757d07c01cf4f9b43",
+    "components/simulation/run-quality/RunQualityBadge.tsx": "07aefd6837eeeec4233b5d45d04121294b4c742873f50b056054db685131adb5",
+    "components/simulation/run-quality/RunQualityPanel.tsx": "b7df9508defcebe0c18c9de7e41591632bdb7880fcd9958c4c12cae36835d037",
+    "components/simulation/run-quality/SolidificationReport.tsx": "97e1773f054d0a44f8c8955c0b8a19d0a5a714b640eda14c6a7e9a3ebaffa327",
+    "components/simulation/run-quality/presentation.ts": "bc485ea2e549cf41f24f1caf920c94197dc6407f8b31bb38e413998874b855b6",
+    "components/simulation/run-quality/useQualityBadge.ts": "d1f25a83656a758d86159365fed29d7fc5ef5e5aa249fca6b48e928e2875a110",
+    "components/simulation/run-quality/useQualitySettings.ts": "9f39f857ebbcdb92faa6001c05a94abc42e9f4e018bb875d094d2cb75f803647",
+    "components/simulation/workbench/SimulationTreeSidebar.tsx": "0450f267975c9e8fedd1151c2966caad5bae24d65b4f0403dfa15829e3d575d6",
+    "docs/api/automatic-run-quality.md": "b977d87e756892ffd2a6a96ed4b7e68ccd9c414832ba745f31c00884d3345ed2",
+    "docs/api/endpoints.md": "802118de03e81d9b9232f24f7f49af297917da1175a9754486dfc754e926df42",
+    "docs/api/interface-thickness.md": "06bd20587536e058124e885812e1896c50f9695955265bc90b0ef1d47cbc5317",
+    "docs/api/specification.md": "8eafeedecda623ad3cecc3a46270a1dfa87a8bec4fce9faf123e49eceafda586",
+    "docs/architecture/architecture.md": "04b10010c9d0de62dd8eed0c83f31a21d920a2551078344d19e1963f60a86fe7",
+    "docs/architecture/directory.md": "e8cb0c227aebcf969d3fa59b442e1d605e2774bf50880851acf393cad91385cb",
+    "docs/development/automatic-run-quality-validation.md": "5a6c1b49a663e383fd70d330a5abdef041c0454293d18c41f359dfc04dd66f70",
+    "docs/development/thermal-cycle.md": "6a5260c8fc54c5b826c4e6638e720f9578d7505705e7e9d5aab1dc5785b28bab",
+    "lib/api/interfaceThickness.ts": "83ccdbab5b4878c7742607df58006abe9c4cd07b62dfe0668b39da1a8d6030ac",
+    "lib/api/runQuality.ts": "88887c0d20f89a3abd35b33603725e05b822c7d3d587dd08b330309a6d1a5d8c",
+    "lib/api/simulations.ts": "d349b71b76c0f677ff1fb7b741289e713c1e49d2d3704f5ae06d0cb8a953184e",
+    "lib/thermalProfile.ts": "7593cb839ca3f700333228c81821210ff1f797a98496ec9a620f271e512ac941",
+    "tests/AutomaticRunQuality.test.tsx": "0d23472570d8f61ff7641d1487b1e514d8ceee5418bb9f4e368646162a9aa590",
+    "tests/QualityThermodynamics.test.tsx": "742724f6708d58998b1fce90a871e6fb7421ab040be14a6b04e33de5b88bf845",
+    "tests/RunQualityAssessments.test.tsx": "1b2036cc7f27357bbab146e877d2b8876194b3678833fe26e8606a545556c406",
+    "tests/ThermalProfile.test.tsx": "5463a23117fff3c50d245bbddf4b043d97266509b536f33b7853f2c57eb09ada",
+    "tests/browser/automatic-run-quality.cjs": "d1ccf2e5843e8119c6741c37ef49805c5cffd28111ca410f453c436ec104ab1f",
+    "tests/fixtures/AutomaticRunQualitySurface.tsx": "c3265fb596f15137f40206a73d71a09154e9bb92d0d1efcb99814a56a97f7ee1",
+    "ver.txt": "c55c898de5079ee498d5f051b29815688154292df4d72ab91f1edb5497ac4e6e"
+  },
+  "reviewed_at": "2026-12-21T11:29:07+00:00",
+  "historical_import_commits": [
+    "fd2fa6e83916c213da5292f77b5635f6ad672d8a"
+  ]
+}
