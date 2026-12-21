@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "task_id": "automatic-experiment-quality-20261222",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "d0e12c1a2aeb6bdc6c1d64003a27671e86a4e9d9",
+  "allowed_paths": [
+    "components/simulation/*",
+    "components/pages/simulation/feedback/*",
+    "components/providers/LanguageProvider.tsx",
+    "lib/api/*",
+    "tests/*",
+    "docs/*",
+    "ver.txt",
+    "components/pages/simulation/Simulation2Page.tsx"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "원본 A1/A2/A5 보고서와 실패·대기 상태를 보존하고 게시 snapshot의 세대를 확인한다.",
+      "evidence": [
+        "docs/development/automatic-experiment-quality.md",
+        "tests/ExperimentQualityReports.test.tsx",
+        "tests/SessionExperimentCreation.test.tsx",
+        "tests/browser/session-experiment.cjs"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자가 자동 평가와 게시글 결과 반영까지 명시적으로 확정했다. 소유 세션의 명시적 게시글 연결만 공유한다.",
+      "evidence": [
+        "docs/development/automatic-experiment-quality.md",
+        "tests/ExperimentQualityReports.test.tsx",
+        "tests/SessionExperimentCreation.test.tsx",
+        "tests/browser/session-experiment.cjs"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "완료·대기·실패를 구분하고 공개 보고서와 원본 결과 권한을 분리한다.",
+      "evidence": [
+        "docs/development/automatic-experiment-quality.md",
+        "tests/ExperimentQualityReports.test.tsx",
+        "tests/SessionExperimentCreation.test.tsx",
+        "tests/browser/session-experiment.cjs"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "신규 제출을 서버 큐에 원자적으로 등록하며 LAB 멱등 접수와 만료 임대로 중복을 방지한다.",
+      "evidence": [
+        "docs/development/automatic-experiment-quality.md",
+        "tests/ExperimentQualityReports.test.tsx",
+        "tests/SessionExperimentCreation.test.tsx",
+        "tests/browser/session-experiment.cjs"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "PC·모바일 및 최신 main 분기와 dev→main 승인, 새 자동화 범위를 재사용한다.",
+      "evidence": [
+        "docs/development/automatic-experiment-quality.md",
+        "tests/ExperimentQualityReports.test.tsx",
+        "tests/SessionExperimentCreation.test.tsx",
+        "tests/browser/session-experiment.cjs"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "기존 보고서 표현을 재사용하고 게시글에는 실행별 결과를 읽기 쉽게 표시한다.",
+      "evidence": [
+        "docs/development/automatic-experiment-quality.md",
+        "tests/ExperimentQualityReports.test.tsx",
+        "tests/SessionExperimentCreation.test.tsx",
+        "tests/browser/session-experiment.cjs"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "저장 프레임 추정치·A2/A5 독립성과 배포 한계를 표시한다.",
+      "evidence": [
+        "docs/development/automatic-experiment-quality.md",
+        "tests/ExperimentQualityReports.test.tsx",
+        "tests/SessionExperimentCreation.test.tsx",
+        "tests/browser/session-experiment.cjs"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "LAB은 과학 계산, API는 소유권·지속 큐·게시 snapshot, FE는 표현과 명시적 연결 요청을 담당한다.",
+      "evidence": [
+        "docs/development/automatic-experiment-quality.md",
+        "tests/ExperimentQualityReports.test.tsx",
+        "tests/SessionExperimentCreation.test.tsx",
+        "tests/browser/session-experiment.cjs"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/Simulation2Page.tsx": "d962687d77f3dc356d08cc84c3b0a222a18948438361d3225b0cc8f2312b10ee",
+    "components/pages/simulation/feedback/ExperimentPostTabs.tsx": "10cf495a7cb5b8fa298909fd3f384f6d3165accfea6feb3c4d20e5a9035f41e2",
+    "components/pages/simulation/feedback/ExperimentQualityReports.tsx": "b09bb2f01eb6af23b0170729a0976c567bf02a84d00230502ea101e56598ba05",
+    "components/pages/simulation/feedback/useExperimentQuality.ts": "fb9c2a0d3f900385de92ac9ac88c68e9b67b85cd4d02a9e7b888f4572f90ee0c",
+    "components/providers/LanguageProvider.tsx": "d998ec4918686922f234c3abb94f0168b48c970416300b97a101972772e4ef3c",
+    "components/simulation/run-quality/RunQualityPanel.tsx": "0f7fa67330affe6320d757f09bafc18f3adb4aeac62c5df25d21df3ae0107734",
+    "components/simulation/run-quality/RunQualityReportDetails.tsx": "8cbc5a4d6bfd8c5ff059cce56e1075fe9ee768417c1f1afceb667aa2b21dd39f",
+    "components/simulation/sessions/ChatSessionEntryGate.tsx": "e93a977aa07dc34805d7ffa6d4d28c25be20e2a8e88fcb37ad853e830e056dd4",
+    "components/simulation/sessions/sessionCreationService.ts": "39ed696525b2d24e6411d0a8adc521477b10ff8958cb9ce503a5465f849a0b57",
+    "docs/development/automatic-experiment-quality.md": "3671f7296fcb5b26ea08f65643f7194885a714140ae59ff45f5c979ba5552982",
+    "lib/api/experimentQuality.ts": "7d765c5f21899129b93f800460c80b3bfbbe9495bf5ebb1a1abb05b0da4924f9",
+    "lib/api/feedbackForms.ts": "aef9b222b64f6faaad3500135338a84a188d41e5499388eccc3e6c07518009ed",
+    "tests/ExperimentQualityReports.test.tsx": "ffb52b5aefbb561fadb4d66c97833ac60d1b4fe1e67f70d4a39a2b4367b4b594",
+    "tests/SessionExperimentCreation.test.tsx": "0c2b651225146c8679452fdc1fbcf18ada83f4bd6159c35f8b7d3be7bb689f91",
+    "tests/browser/session-experiment.cjs": "74b691cfb729bf7e2aaf9f3fc70bce7dcad9d783c7d678b734524de31f07eda3",
+    "tests/fixtures/experiment-quality-report.json": "b0a1599d6110e295d4f13f1e8e61b71e1b81e8e1ce2dec180931d3aab152fef4",
+    "ver.txt": "65a6bd97a4a6b72911ae6c3d45991f4326c95f792e196f8bf74857a557b27585"
+  },
+  "reviewed_at": "2026-12-21T15:29:29+00:00"
+}

@@ -1,0 +1,99 @@
+{
+  "status": "completed",
+  "createdAt": "2026-12-22T01:00:00Z",
+  "updatedAt": "2026-12-22T01:00:10Z",
+  "done": 21,
+  "total": 21,
+  "frame": 20,
+  "frameStatus": "ok",
+  "errorCode": null,
+  "errorMessage": null,
+  "summary": {
+    "version": "1.1.0",
+    "nFrames": 21,
+    "nFramesMeasured": 21,
+    "nPoints": 420,
+    "widthint": 3,
+    "dxlM": 3e-07,
+    "bctype": "ADIABATIC",
+    "periodicX": false,
+    "periodicZ": false,
+    "gridSpacingUm": 0.3,
+    "referenceThicknessGrid": 6,
+    "referenceThicknessUm": 1.8,
+    "framesNotMeasured": {},
+    "meanThicknessGrid": 6,
+    "meanThicknessUm": 1.8,
+    "meanAbsDevGrid": 0,
+    "meanAbsDevUm": 0,
+    "meanAbsDevPct": 0,
+    "minThicknessGrid": 6,
+    "maxThicknessGrid": 10
+  },
+  "report": {
+    "a1": {
+      "label": "transient_abnormality",
+      "spatial_triggered": false,
+      "time_triggered": false,
+      "abnormal_time": 0,
+      "evaluated_time": 10,
+      "abnormal_time_fraction": 0,
+      "time_unavailable_reason": null,
+      "maximum_abnormal_fraction": 0.6,
+      "maximum_abnormal_frame": 20,
+      "maximum_spatial_consecutive_frames": 1,
+      "first_abnormal_frame": 20,
+      "first_abnormal_time": 10,
+      "ending_status": "abnormal",
+      "criteria": {
+        "point_deviation_fraction": 0.25,
+        "abnormal_frame_fraction": 0.05,
+        "spatial_fraction": 0.5,
+        "spatial_consecutive_frames": 2,
+        "abnormal_time_fraction": 0.2
+      },
+      "time_estimate": "saved_frames",
+      "abnormal_intervals": [],
+      "reasons": [],
+      "evaluated_frames": 21,
+      "abnormal_frames": 1
+    },
+    "solidification": {
+      "criteria": {
+        "expected_phases": [
+          "Si",
+          "Mg2Si"
+        ],
+        "target_temperature_k": 700,
+        "detection_fraction": 0.001,
+        "temperature_direction": "cooling",
+        "liquid_phase": "LIQUID",
+        "complete_solidification": true,
+        "allowed_liquid_fraction": 0.01
+      },
+      "reason": null,
+      "phases": [
+        {
+          "phase": "Mg2Si",
+          "expected": true,
+          "status": "target_temperature_not_reached",
+          "first_detection_time_seconds": null,
+          "first_detection_temperature_k": null,
+          "final_fraction": 0,
+          "present_at_end": false
+        }
+      ],
+      "liquid": {
+        "status": "target_temperature_not_reached",
+        "final_fraction": 0.076,
+        "final_temperature_k": 750,
+        "history": [
+          {
+            "physical_time_seconds": 10,
+            "fraction": 0.076
+          }
+        ]
+      }
+    }
+  }
+}
