@@ -386,3 +386,6 @@ ResultWorkspace → VtkResultViewer → AnalysisShortcuts → InterfaceThickness
 ### 작업 저장·평가 참조 (1.17.0)
 
 기존 API의 권한·CAS·스냅샷·게시판 및 평가 저장을 유지하며 FE에서 명시적 저장과 부분 결과를 조합한다. 별도 평형·Scheil 계산은 기존 FE Python 런타임으로 처리하고 Agent/Worker/Proxy나 Solver 실행 경계를 우회하지 않는다. 자동 참조를 PFM 물리 검증으로 표시하지 않으며 수렴을 입증하지 못한 생성 목표는 비워 둔다. [계약](../api/quality-thermodynamics.md).
+
+
+자동 품질 평가의 책임은 LAB의 scientific 판정/repository 관측·기준 저장/service 자동 실행, API의 결과 접근·설정 소유자 검사/gateway 중계, FE의 상태 hook/API adapter/보고서 UI로 분리한다. [계약](../api/automatic-run-quality.md)을 참조한다.
