@@ -4,8 +4,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAllCmsRecordsQuery } from '@/hooks/useCmsQueries';
 import {
   enrichPublicationPopups, selectPublicationPopups,
-  type CmsPublicationPopupData, type PopupPublicationMetadata, type PublicationPopupViewModel,
+  type CmsPublicationPopupData, type PopupPublicationMetadata,
 } from '@/lib/cmsPublicationPopups';
+import { prependHomeResearchReports, type HomeResearchPopup } from '@/lib/homeResearchReports';
 import {
   getMillisecondsUntilNextLocalDay, isHomePublicationPopupDismissedToday,
   readResearchSuppressions, suppressResearchPopups,
@@ -13,7 +14,7 @@ import {
 } from './homePublicationPopupStorage';
 
 interface ResearchCarouselController {
-  popups: PublicationPopupViewModel[];
+  popups: HomeResearchPopup[];
   activeIndex: number;
   isDesktop: boolean;
   selectPaper: (index: number) => void;
@@ -25,16 +26,16 @@ interface ResearchCarouselController {
 export function useHomePublicationPopup(): ResearchCarouselController {
   const [isDesktop, setIsDesktop] = useState(false);
   const [isReady, setIsReady] = useState(false);
-  const [closedIds, setClosedIds] = useState<number[]>([]);
+  const [closedIds, setClosedIds] = useState<HomeResearchPopup['id'][]>([]);
   const [suppressions, setSuppressions] = useState<ResearchSuppression[]>([]);
   const memorySuppressions = useRef<ResearchSuppression[]>([]);
   const [clock, setClock] = useState(0);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<HomeResearchPopup['id'] | null>(null);
   const popupQuery = useAllCmsRecordsQuery<CmsPublicationPopupData>('popups', { active: true });
   const basePopups = useMemo(() => selectPublicationPopups(popupQuery.data ?? []), [popupQuery.data]);
   const publicationQuery = useAllCmsRecordsQuery<PopupPublicationMetadata>('publications', {}, basePopups.length > 0);
   const allPopups = useMemo(
-    () => enrichPublicationPopups(basePopups, publicationQuery.data ?? []),
+    () => prependHomeResearchReports(enrichPublicationPopups(basePopups, publicationQuery.data ?? [])),
     [basePopups, publicationQuery.data],
   );
 

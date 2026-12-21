@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi, afterEach } from 'vitest';
 import { enrichPublicationPopups, selectPublicationPopups } from '@/lib/cmsPublicationPopups';
+import { HOME_RESEARCH_REPORTS, prependHomeResearchReports } from '@/lib/homeResearchReports';
 import {
   isHomePublicationPopupDismissedToday, readResearchSuppressions, suppressResearchPopups,
   readResearchPopupPosition,
@@ -29,6 +30,27 @@ describe('Research popup contracts', () => {
     expect(enriched[0]).toMatchObject({ journal: 'Acta', year: 2026, summary: 'Research & results', linkUrl: popups[0].linkUrl });
     expect(enriched[1].journal).toBeNull();
     expect(enriched[2].year).toBeNull();
+  });
+
+  it('puts the supplied report first and preserves every CMS destination and its order', () => {
+    const publications = selectPublicationPopups(records);
+    const combined = prependHomeResearchReports(publications);
+    expect(combined[0]).toMatchObject({ kind: 'report', linkUrl: '/research/qwen4-local-subagent/index.html' });
+    expect(combined.slice(1)).toEqual(publications.map(publication => ({ ...publication, kind: 'publication' })));
+    expect(prependHomeResearchReports([])).toEqual(HOME_RESEARCH_REPORTS);
+  });
+
+  it('persists a local report for seven days independently of CMS and legacy identities', () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 11, 22, 15));
+    const report = HOME_RESEARCH_REPORTS[0];
+    const entries = suppressResearchPopups([report, { id: 1, revision: 'cms-v1' }], 7);
+    expect(readResearchSuppressions()).toEqual(entries);
+    expect(entries[0]).toMatchObject({ id: report.id, revision: report.revision, expiresAt: new Date(2026, 11, 29).getTime() });
+    expect(isHomePublicationPopupDismissedToday(report.id)).toBe(false);
+    expect(readResearchSuppressions(new Date(2026, 11, 29).getTime())).toEqual([]);
+    localStorage.setItem('pfm-home-publication-popup-dismissals-v3', JSON.stringify({ version: 3,
+      entries: [{ ...entries[0], id: '1' }, { ...entries[0], id: 'local-research:' }, entries[0]] }));
+    expect(readResearchSuppressions()).toEqual([entries[0]]);
   });
 
   it('expires today at local midnight and a week after seven local calendar days', () => {
