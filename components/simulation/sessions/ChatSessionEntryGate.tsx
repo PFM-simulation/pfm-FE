@@ -94,9 +94,9 @@ export function ChatSessionEntryGate() {
       const result = await createNamedChatSession(title, publishExperiment, window.location.origin, () => mountedRef.current);
       if (!result || !mountedRef.current) return;
       const { session } = result;
-      if (result.publication === 'unconfirmed') toast({
+      if (result.publication === 'unconfirmed' || result.publication === 'legacy') toast({
         title: t('simulation2.sessionCreate.publicationWarningTitle'),
-        description: t('simulation2.sessionCreate.publicationWarning'),
+        description: t(result.publication === 'legacy' ? 'simulation2.sessionCreate.automationUnavailable' : 'simulation2.sessionCreate.publicationWarning'),
         variant: 'destructive',
       });
       markNewEmptyChatSession(session.sessionId);

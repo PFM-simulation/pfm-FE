@@ -1,6 +1,7 @@
 'use client';
 
 import { RunQualitySessionDialog } from '@/components/simulation/archive/RunQualitySessionDialog';
+import { ExperimentQualityReports } from './ExperimentQualityReports';
 import type { ReactNode } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -33,7 +34,8 @@ export function ExperimentPostTabs({ form, row, renderFiles }: {
       </TabsList>
     </div>
     {tabs.map(tab => <TabsContent key={tab.id} value={tab.id} className="mt-0 min-w-0 space-y-4 rounded-b-lg border border-slate-200 p-3 md:p-4">
-      {tab.id === 'quality' && <RunQualitySessionDialog sessionId={sessionId} simulationId={null} />}
+      {tab.id === 'quality' && <><ExperimentQualityReports formId={form.formId} rowId={row.rowId} />
+        <RunQualitySessionDialog sessionId={sessionId} simulationId={null} /></>}
       {tab.items.map(item => <section key={item.label} aria-label={item.label} className="min-w-0 space-y-1">
         <h5 className="text-sm font-semibold text-slate-900">{item.label}</h5>
         {item.column?.description && <p className="text-xs text-slate-500">{item.column.description}</p>}
