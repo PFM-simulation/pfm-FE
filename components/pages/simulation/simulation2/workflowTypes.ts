@@ -101,6 +101,7 @@ export interface EditableManualParameterValue {
 }
 
 export interface EditableSimulationParameters {
+  thermalProfile?: import('@/lib/thermalProfile').ThermalProfile | null;
   alloyType: ManualSimulationAlloyType | null;
   inputTemplate: string | null;
   inputTemplateVersion: string | null;

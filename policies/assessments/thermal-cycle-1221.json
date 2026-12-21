@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "task_id": "thermal-cycle-1221",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "624bdacbf618bbd0129f4c7613f507bf7def40f4",
+  "allowed_paths": [
+    "components/**",
+    "hooks/**",
+    "lib/**",
+    "app/**",
+    "tests/**",
+    "docs/**",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "누적 초와 절대 온도 및 구간별 지속 시간을 그래프와 표로 표시한다.",
+      "evidence": [
+        "components/pages/simulation/simulation2/ThermalProfileEditor.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "채팅 온도표는 명시적으로 가져와야 하며 사용자가 검토하고 반영하기 전까지 기존 편집값을 유지한다.",
+      "evidence": [
+        "tests/ThermalProfile.test.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "잘못된 CSV를 읽으면 기존 온도표를 보존하고 헤더와 시각 확인을 안내한다.",
+      "evidence": [
+        "components/pages/simulation/simulation2/ThermalProfileEditor.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "시작 온도가 주어지면 활용하고 시각과 온도 쌍에서 구간 종류와 소요 시간을 계산한다.",
+      "evidence": [
+        "components/pages/simulation/simulation2/ThermalProfileEditor.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "스냅샷과 변경 감지에 중간 온도를 포함하고 저장과 미리보기의 순서를 보존한다.",
+      "evidence": [
+        "tests/ThermalProfile.test.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "입력과 오류 안내를 한국어와 영어로 분리하고 단위가 있는 필드와 제목을 제공한다.",
+      "evidence": [
+        "components/pages/simulation/simulation2/ThermalProfileEditor.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "표의 우선순위와 공간 구배 및 잠열에 미치는 영향을 적용 전에 표시한다.",
+      "evidence": [
+        "components/pages/simulation/simulation2/ThermalProfileEditor.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "열처리 표의 검토와 저장만 지원하며 솔버 실행 경로와 자동 제출 권한을 추가하지 않는다.",
+      "evidence": [
+        "docs/development/thermal-cycle.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/Simulation2Page.tsx": "9983154808bcd58ceb47e0c15652cda4d00e870c81bacf6a219ee3c013e4f498",
+    "components/pages/simulation/simulation2/ParameterPanel.tsx": "abc9a2c19c93c09c7e1526f53480b072d403f95f50fb8759e63b109de22da616",
+    "components/pages/simulation/simulation2/ThermalProfileEditor.tsx": "c2b46748d842a97686d7a66a817e15d805628b7a82e9366956dad7695699e3ea",
+    "components/pages/simulation/simulation2/executionPreparation.ts": "1f96a8e744af3e3ee2384f938c2232078ab6d7ffec5d1c74d676528e1a355085",
+    "components/pages/simulation/simulation2/simulationParameterMappers.ts": "9c18ddcd7837b9b6a916ca56203f6eec823381ebe9adbeb3f42eb366222ac1f2",
+    "components/pages/simulation/simulation2/workflowTypes.ts": "09505d157e4af73a66eea18d258091e72e5a376c16256779f30627fde7dffd1c",
+    "docs/development/thermal-cycle.md": "6a5260c8fc54c5b826c4e6638e720f9578d7505705e7e9d5aab1dc5785b28bab",
+    "lib/api/simulations.ts": "d349b71b76c0f677ff1fb7b741289e713c1e49d2d3704f5ae06d0cb8a953184e",
+    "lib/thermalProfile.ts": "7593cb839ca3f700333228c81821210ff1f797a98496ec9a620f271e512ac941",
+    "tests/ThermalProfile.test.tsx": "5463a23117fff3c50d245bbddf4b043d97266509b536f33b7853f2c57eb09ada",
+    "ver.txt": "04d659518a1793d5396007fcabdc9211a8c1db8406bf4e0fa8069171fdb06518"
+  },
+  "reviewed_at": "2026-12-21T04:55:02+00:00"
+}

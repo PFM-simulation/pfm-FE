@@ -182,6 +182,7 @@ export interface SimulationInputPayloadConversion {
 }
 
 export interface SimulationInputPreviewBody {
+  thermalProfile?: import('@/lib/thermalProfile').ThermalProfile | null;
   /** The server resolves ownership and stored runtime provenance for this snapshot. */
   simulationId?: string | null;
   simulationName: string;
@@ -250,6 +251,8 @@ export interface SimulationInputTemplateDetail {
 }
 
 export interface ReplaceManualSimulationParametersBody {
+  expectedSnapshotFingerprint?: string;
+  thermalProfile?: import('@/lib/thermalProfile').ThermalProfile | null;
   alloyType: ManualSimulationAlloyType;
   inputTemplate: string;
   inputTemplateVersion?: string | null;
@@ -262,6 +265,7 @@ export interface ReplaceManualSimulationParametersBody {
  * whether it was persisted by manual PUT or a validated LLM response.
  */
 export interface CanonicalSimulationParametersSnapshot {
+  thermalProfile?: import('@/lib/thermalProfile').ThermalProfile | null;
   contract: 'lab_parameter_dictionary_v2';
   alloyType: ManualSimulationAlloyType;
   inputTemplate: string;
@@ -546,6 +550,7 @@ async function sendSimulationInputPreview(
     alloyType: body.alloyType,
     inputTemplate: body.inputTemplate,
     inputTemplateVersion: body.inputTemplateVersion,
+    ...(body.thermalProfile ? { thermalProfile: body.thermalProfile } : {}),
     tdbFile: body.tdbFile,
     parameterDictionaryVersion: body.parameterDictionaryVersion,
     parameters: body.parameters.map(parameter => ({
@@ -617,6 +622,8 @@ export async function replaceManualSimulationParameters(
       body: JSON.stringify({
         alloyType: body.alloyType,
         inputTemplate: body.inputTemplate,
+        ...(body.expectedSnapshotFingerprint ? { expectedSnapshotFingerprint: body.expectedSnapshotFingerprint } : {}),
+        ...(body.thermalProfile === undefined ? {} : { thermalProfile: body.thermalProfile }),
         ...(body.inputTemplateVersion !== undefined
           ? { inputTemplateVersion: body.inputTemplateVersion }
           : {}),

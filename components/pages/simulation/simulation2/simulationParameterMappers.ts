@@ -1,3 +1,4 @@
+import { isThermalProfile, profileField } from '@/lib/thermalProfile';
 import {
   SIMULATION_PARAMETER_GENERATION_STATUSES,
   type ManualSimulationAlloyType,
@@ -207,6 +208,7 @@ export function cloneEditableParams(
     alloyType: params.alloyType,
     inputTemplate: params.inputTemplate,
     inputTemplateVersion: params.inputTemplateVersion,
+    ...profileField(params.thermalProfile),
     parameterDictionaryVersion: params.parameterDictionaryVersion,
     parameters: params.parameters.map(cloneEditableManualParameterValue),
   };
@@ -426,6 +428,7 @@ export function buildSimulationInputPreviewBody(
     alloyType: params.alloyType,
     inputTemplate: params.inputTemplate,
     inputTemplateVersion: params.inputTemplateVersion,
+    ...profileField(params.thermalProfile),
     tdbFile,
     parameterDictionaryVersion: params.parameterDictionaryVersion,
     parameters: previewParameters,
@@ -734,6 +737,7 @@ export function buildReplaceManualSimulationParametersBody(
     alloyType: params.alloyType,
     inputTemplate: params.inputTemplate,
     inputTemplateVersion: params.inputTemplateVersion,
+    ...profileField(params.thermalProfile),
     parameterDictionaryVersion: params.parameterDictionaryVersion,
     parameters: params.parameters.map((parameter) => {
       if (parameter.parameterName !== ALLOY_COMPOSITION_PARAMETER) {
@@ -809,7 +813,8 @@ export function getEditableCanonicalSimulationParameters(
     ];
 
   if (
-    !hasExactKeys(parameters, expectedKeys)
+    !hasExactKeys(parameters, parameters.thermalProfile === undefined ? expectedKeys : [...expectedKeys, 'thermalProfile'])
+    || (parameters.thermalProfile !== undefined && !isThermalProfile(parameters.thermalProfile))
     || parameters.contract !== 'lab_parameter_dictionary_v2'
     || !isManualSimulationAlloyType(alloyType)
     || typeof inputTemplate !== 'string'
@@ -834,6 +839,7 @@ export function getEditableCanonicalSimulationParameters(
     alloyType,
     inputTemplate,
     inputTemplateVersion,
+    ...profileField(parameters.thermalProfile as import('@/lib/thermalProfile').ThermalProfile | undefined),
     parameterDictionaryVersion,
     parameters: createEditableManualParameterValues(manualParameters),
   };
@@ -856,6 +862,7 @@ export function hasUnappliedCanonicalParameterValues(
   if (!next || !lastAppliedParameters) return false;
 
   if (next.alloyType !== lastAppliedParameters.alloyType
+    || JSON.stringify(next.thermalProfile ?? null) !== JSON.stringify(lastAppliedParameters.thermalProfile ?? null)
     || next.inputTemplate !== lastAppliedParameters.inputTemplate
     || next.inputTemplateVersion !== lastAppliedParameters.inputTemplateVersion
     || next.parameterDictionaryVersion !== lastAppliedParameters.parameterDictionaryVersion
