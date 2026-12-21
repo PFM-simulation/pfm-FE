@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "task_id": "quality-grid-support-notice-20261222",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "e9c8f68c18ac2f68874b009d3ac378fbbed71f01",
+  "allowed_paths": [
+    "components/simulation/run-quality/*",
+    "components/pages/simulation/feedback/ExperimentQualityReports.tsx",
+    "tests/*",
+    "docs/api/interface-thickness.md",
+    "docs/development/quality-grid-support-notice-20261222.md",
+    "ver.txt",
+    "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "실패한 A1 상태와 저장된 수치·A2/A5를 보존하고 2D 미지원 사유만 명확하게 표현한다.",
+      "evidence": [
+        "docs/development/quality-grid-support-notice-20261222.md",
+        "tests/RunQualityUnsupportedGrid.test.tsx",
+        "tests/browser/unsupported-grid.cjs"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자가 선택한 2D 범위 유지와 미지원 안내 개선만 수행하며 원본 실행·계산 설정은 변경하지 않는다.",
+      "evidence": [
+        "docs/development/quality-grid-support-notice-20261222.md",
+        "tests/RunQualityUnsupportedGrid.test.tsx",
+        "tests/browser/unsupported-grid.cjs"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "평가 불가 이유와 지원 가능한 y축 한 층의 2D x-z 출력 조건을 먼저 안내한다.",
+      "evidence": [
+        "docs/development/quality-grid-support-notice-20261222.md",
+        "tests/RunQualityUnsupportedGrid.test.tsx",
+        "tests/browser/unsupported-grid.cjs"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "이미 반환된 실패 코드와 확인된 격자 제한 메시지를 사용하며 추가 서버 조회나 자동 재시도를 만들지 않는다.",
+      "evidence": [
+        "docs/development/quality-grid-support-notice-20261222.md",
+        "tests/RunQualityUnsupportedGrid.test.tsx",
+        "tests/browser/unsupported-grid.cjs"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "이전에 승인된 PC·모바일 적용 및 최신 main 기준 dev→main 승격 절차를 이어받는다.",
+      "evidence": [
+        "docs/development/quality-grid-support-notice-20261222.md",
+        "tests/RunQualityUnsupportedGrid.test.tsx",
+        "tests/browser/unsupported-grid.cjs"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "한국어의 짧은 상태명과 상세 안내를 분리하고 PC·모바일에서 읽을 수 있게 한다.",
+      "evidence": [
+        "docs/development/quality-grid-support-notice-20261222.md",
+        "tests/RunQualityUnsupportedGrid.test.tsx",
+        "tests/browser/unsupported-grid.cjs"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "세션 목록은 짧은 지원 범위, 상세 보고서는 평가 불가 사유를 표시하며 미측정 결과를 정상으로 해석하지 않는다.",
+      "evidence": [
+        "docs/development/quality-grid-support-notice-20261222.md",
+        "tests/RunQualityUnsupportedGrid.test.tsx",
+        "tests/browser/unsupported-grid.cjs"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "공통 presentation helper가 확인된 서버 오류를 표시용 문구로 변환하며 FE에서 과학 계산이나 서버 계약을 변경하지 않는다.",
+      "evidence": [
+        "docs/development/quality-grid-support-notice-20261222.md",
+        "tests/RunQualityUnsupportedGrid.test.tsx",
+        "tests/browser/unsupported-grid.cjs"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/feedback/ExperimentQualityReports.tsx": "77283b35b198352defd9619abd5bfc45bbd1156f02dbbde094ab887398b5a1c9",
+    "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx": "cca78064d5b09c3cad9f62fe5fe60489bf2b9243cff4eeb24aa7f73e666acf33",
+    "components/simulation/run-quality/RunQualityBadge.tsx": "ec6f83d7027c3c825b465d316480b9586dd45114437e247ca0b8a252c095a29b",
+    "components/simulation/run-quality/RunQualityPanel.tsx": "1bb6a6f0dbc9d459815f71ff473d6f12a18a31955c18049cfbd70e5ae073b1b9",
+    "components/simulation/run-quality/RunQualityReportDetails.tsx": "871cddd22a06f51ac63cdd73f02baa8c18c64985e6b240286b4d80151ad1736a",
+    "components/simulation/run-quality/presentation.ts": "6d17cb16ec7531beca30f86edd63403993f5526d6156399ae753cb635950d21a",
+    "docs/api/interface-thickness.md": "084083f3255918d0e7daaa8a369703b6f08d8a4177c3f7ac68b72d0190031082",
+    "docs/development/quality-grid-support-notice-20261222.md": "d6acbf51eff84ce75382cbede4f755d3bc2bec36c73bdce50bdafe37cf54979e",
+    "tests/RunQualityUnsupportedGrid.test.tsx": "359000b0090e4fc7d691a42c3115447a7f7466626f0ece10648a8899be6ca3a2",
+    "tests/browser/unsupported-grid.cjs": "21e8a580ab680cefd39f1d4c3a6f9f2e134c224f67102dfb6d7932c28779f06b",
+    "tests/fixtures/UnsupportedGridSurface.tsx": "821ee44a80f0ed0ea56df6e2a752ff5c146141f6888c68e9ca79e30687126694",
+    "tests/fixtures/unsupportedGrid.ts": "787a87ab2045f88c14c2e948d75f6e16f7b21c8e8b05ef74c3f0139e5d840ec9",
+    "ver.txt": "f6de366e1d5d1436bdca61d5c3711eed8942827f6803b88e7e1c7a64a365f314"
+  },
+  "reviewed_at": "2026-12-21T18:09:59+00:00"
+}

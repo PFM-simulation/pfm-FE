@@ -4,6 +4,7 @@ import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { Button } from '@/components/ui/button';
 import type { InterfaceThicknessArtifact } from '@/lib/api/interfaceThickness';
 import { useInterfaceThickness } from './useInterfaceThickness';
+import { unsupportedGridMessage } from '../run-quality/presentation';
 
 const STATUS_LABELS = { queued: '분석 대기', running: '분석 중', completed: '분석 완료', failed: '분석 실패' };
 const SKIPPED_LABELS: Record<string, string> = {
@@ -33,6 +34,7 @@ export function InterfaceThicknessPanel({ resultId }: { resultId: string }) {
   const summary = state?.summary;
   const lastTimestep = state?.analyzedThroughTimestep ?? state?.frame;
   const isActive = state?.status === 'queued' || state?.status === 'running';
+  const gridMessage = unsupportedGridMessage(state);
   const skipped = Object.entries(summary?.framesNotMeasured ?? {});
 
   return (
@@ -59,17 +61,18 @@ export function InterfaceThicknessPanel({ resultId }: { resultId: string }) {
         <Button size="sm" variant="outline" onClick={() => void analysis.refresh()}>상태 다시 확인</Button>
       </div>}
       {state && <div role="status" className="space-y-2 text-xs" aria-live="polite">
-        <p>{STATUS_LABELS[state.status]}{state.total > 0 ? ` · ${state.done} / ${state.total} 프레임` : ''}</p>
+        <p>{gridMessage ? '평가 불가 · 2D 전용' : STATUS_LABELS[state.status]}{!gridMessage && state.total > 0 ? ` · ${state.done} / ${state.total} 프레임` : ''}</p>
         {isActive && <>
           <progress className="w-full" value={state.done} max={state.total || 1} aria-label="분석 진행률" />
           {state.frame !== null && <p>마지막 처리 프레임: {state.frame}</p>}
         </>}
         {state.status === 'completed' && lastTimestep != null && <p>마지막 분석 타임스탭 {lastTimestep}</p>}
         {state.status === 'failed' && <p className="break-words text-destructive">
-          {state.errorCode === 'NO_COMPLETE_FRAMES'
+          {gridMessage ?? (state.errorCode === 'NO_COMPLETE_FRAMES'
             ? '아직 rP2와 iPH1이 모두 저장된 타임스탭이 없습니다. 저장이 끝나면 다시 분석해 주세요.'
-            : state.errorMessage ?? '분석을 완료하지 못했습니다.'}
+            : state.errorMessage ?? '분석을 완료하지 못했습니다.')}
         </p>}
+        {gridMessage && <p>같은 출력으로 다시 분석해도 평가할 수 없습니다. 2D x-z 출력이 있는 실행에서 평가해 주세요.</p>}
       </div>}
       {summary && state?.status === 'completed' && <>
         <p className="text-xs leading-5">

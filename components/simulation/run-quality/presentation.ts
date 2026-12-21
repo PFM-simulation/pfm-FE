@@ -1,4 +1,17 @@
 import type { A1QualityReport } from '@/lib/api/runQuality';
+import type { InterfaceThicknessState } from '@/lib/api/interfaceThickness';
+
+/** UNSUPPORTED_INPUT에는 다른 입력 오류도 포함되므로 확인된 2D 격자 제한만 안내한다. */
+export function unsupportedGridMessage(state: Pick<InterfaceThicknessState, 'status' | 'errorCode' | 'errorMessage'> | null | undefined): string | null {
+  if (state?.status !== 'failed' || state.errorCode !== 'UNSUPPORTED_INPUT') return null;
+  const message = state.errorMessage ?? '';
+  const isGridRestriction = message === 'Only 2D x-z grids with one y layer are supported'
+    || /^[^\r\n]+: expected a 2D x-z grid \(one y layer\), got ny = -?\d+$/.test(message);
+  return isGridRestriction
+    ? 'A1 계면 두께 평가는 y축 격자가 1개인 2D x-z 출력만 지원합니다. 이 실행의 출력 격자는 지원 범위에 맞지 않아 평가할 수 없습니다. 3D 출력은 지원하지 않습니다.'
+    : null;
+}
+
 export const qualityLabels: Record<A1QualityReport['label'], string> = {
   normal: '정상', transient_abnormality: '일시적 이상', quality_suspect: '품질 의심', unevaluable: '평가 불가',
 };
