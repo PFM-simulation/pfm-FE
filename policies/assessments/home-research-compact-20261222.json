@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "task_id": "home-research-compact-20261222",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "03d8847bb0fe9fbbc84c49c65e53682a25e9b895",
+  "allowed_paths": [
+    "components/pages/public/HomePublicationPopup*",
+    "components/pages/public/useResearchPopupDrag.ts",
+    "tests/browser/home-research.cjs",
+    "docs/architecture/home-research-card.md",
+    "docs/development/home-research-compact-20261222.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "연구 HTML·이미지·수치를 보존하고 팝업 가로·세로를 각각 이전의 70%로 조정한다.",
+      "evidence": [
+        "components/pages/public/HomePublicationPopup.module.css",
+        "tests/browser/home-research.cjs"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "요청된 헤더 제거, 모달 우측 상단 닫기, 70% 크기 조정에 한정한다.",
+      "evidence": [
+        "docs/development/home-research-compact-20261222.md",
+        "components/pages/public/HomePublicationPopup.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "작은 팝업에서도 닫기·이전/다음·7일 숨김을 접근 가능하게 유지한다.",
+      "evidence": [
+        "components/pages/public/HomePublicationPopup.tsx",
+        "tests/browser/home-research.cjs"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "기존 표시·저장·화면 보정 hook을 재사용한다. 새로운 외부 계약은 없다.",
+      "evidence": [
+        "components/pages/public/useResearchPopupDrag.ts"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "PC·모바일 적용과 최신 main 분기 및 dev→main 승격에 대한 기존 승인을 재사용한다.",
+      "evidence": [
+        "docs/development/home-research-compact-20261222.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "이미지를 상단에 붙이고 별도 손잡이를 제거해 헤더처럼 보이는 빈 띠를 없앤다.",
+      "evidence": [
+        "components/pages/public/HomePublicationPopup.module.css",
+        "tests/browser/home-research.cjs"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "카드 내부 여백과 작은 화면 보조 텍스트를 조정하고 상세 내용은 원문 링크로 유지한다.",
+      "evidence": [
+        "components/pages/public/HomePublicationPopup.module.css",
+        "docs/architecture/home-research-card.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "표시 크기는 CSS, 드래그 상태는 기존 hook에 유지하며 UI에서 저장 로직을 추가하지 않는다.",
+      "evidence": [
+        "components/pages/public/HomePublicationPopup.tsx",
+        "components/pages/public/useResearchPopupDrag.ts"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/public/HomePublicationPopup.module.css": "14dd847630458274143936b12e98b7dde7d59a7aab0affbc173f91fb3f61d32a",
+    "components/pages/public/HomePublicationPopup.tsx": "caecb284771096bdeecbbb263129d62ede9c37d82530b25c99e3db5b70a424a9",
+    "components/pages/public/useResearchPopupDrag.ts": "2c2b41d548b3fec95333858124ced2f568b8c56a894c19edc0a9204db9b148b4",
+    "docs/architecture/home-research-card.md": "d6b58e68b7d64837a92271bc1a6f91e21aaf657fd6646b7e56f5ced2ff26065a",
+    "docs/development/home-research-compact-20261222.md": "4229f34c895a836a6651cce62fde738cbe597b7b5944293823201d18d3aee102",
+    "tests/browser/home-research.cjs": "c15e9a2823d1e3437c769414efe862525ac058504774989a08fcd31da1c26cdf",
+    "ver.txt": "9ab1866f12256201a2850a9a9f874ec83f0de235ab93c2396fdac036493c5e81"
+  },
+  "reviewed_at": "2026-12-21T16:55:26+00:00"
+}
