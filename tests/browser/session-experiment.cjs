@@ -44,6 +44,8 @@ const tailwindcss = require('tailwindcss');
         requests.push({ path, method });
         const json = value => route.fulfill({ json: value });
         const list = items => json({ items, page: 1, size: Number(url.searchParams.get('size') || 100), total: items.length });
+        if (path === '/api/v1/experiment-quality/capabilities') return json({automaticEvaluation: true, sessionLinking: true});
+        if (path.endsWith('/quality-reports')) return list([{jobId: 'job', resultId: 'result', title: '공유된 자동 평가', status: 'completed', message: null, updatedAt: stamp, hasGraph: true, analysis: JSON.parse(readFileSync('tests/fixtures/experiment-quality-report.json', 'utf8'))}]);
         if (path === '/api/v1/chat-sessions') {
           if (method === 'GET') return list([]);
           return json({ sessionId: 'session-' + ++nextSession, title: request.postDataJSON().title, status: 'active', linkedSimulationId: null, createdAt: stamp, updatedAt: stamp });
@@ -56,6 +58,7 @@ const tailwindcss = require('tailwindcss');
         if (path.endsWith('/rows')) {
           if (method === 'GET') return list(rows);
           if (failPublication) return route.fulfill({ status: 503, json: { error: { code: 'UNAVAILABLE', message: 'fixture unavailable' } } });
+          assert.equal(request.postDataJSON().linkedSessionId, 'session-1');
           const row = { ...rows[0], rowId: 'new-' + rows.length, status: 'open', values: request.postDataJSON().values };
           rows.push(row); return json(row);
         }
@@ -83,6 +86,11 @@ const tailwindcss = require('tailwindcss');
       await board.getByRole('button', { name: '세션 연결 실험', exact: true }).click();
       await board.getByRole('button', { name: '실험 수정' }).waitFor();
       assert.equal(await board.getByRole('button', { name: /해결|다시 열기|이슈/ }).count(), 0);
+      await board.getByRole('tab', {name: '품질 평가'}).click();
+      await board.getByText('공유된 자동 평가').waitFor();
+      await board.getByText('판정 근거와 응고 결과').click();
+      await board.getByRole('button', {name: '계면 두께 그래프 PNG'}).waitFor();
+      assert.ok(await board.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
       await board.screenshot({ path: join(artifacts, `experiment-${width}.png`) });
       await page.keyboard.press('Escape');
       await page.getByRole('button', { name: '세션 진입 화면' }).click();

@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { apiRequest } from '@/lib/apiClient';
+import { ApiError, apiRequest } from '@/lib/apiClient';
 import { notifyAuthSessionChanged } from '@/lib/authSessionEvents';
 import { createNamedChatSession } from '@/components/simulation/sessions/sessionCreationService';
 import { CreateChatSessionDialog } from '@/components/simulation/sessions/CreateChatSessionDialog';
@@ -26,6 +26,7 @@ beforeEach(() => {
   forms = [form]; postFailure = false; active = true; onList = () => {};
   vi.mocked(apiRequest).mockImplementation(async (path, options) => {
     if (path === '/api/v1/chat-sessions') return session;
+    if (path === '/api/v1/experiment-quality/capabilities') return {sessionLinking: true, automaticEvaluation: true};
     if (path.startsWith('/api/v1/feedback-forms?')) { onList(); return { items: forms, page: 1, size: 100, total: forms.length }; }
     if (path === '/api/v1/feedback-forms' && options?.method === 'POST') return form;
     if (path === '/api/v1/feedback-forms/experiments') return forms[0];
@@ -38,7 +39,8 @@ afterEach(() => { cleanup(); vi.resetAllMocks(); });
 it('creates one experiment with the persisted session title and navigable session link', async () => {
   expect(await create()).toEqual({ session, publication: 'created' });
   expect(posts()).toHaveLength(1);
-  const { values } = JSON.parse(posts()[0][1]!.body as string);
+  const { values, linkedSessionId } = JSON.parse(posts()[0][1]!.body as string);
+  expect(linkedSessionId).toBe(session.sessionId);
   expect(values['0']).toBe(session.title);
   expect(values['2']).toBe('https://cmsl.example/simulation2?session=session-1');
   expect(values['3']).toBe(''); // No invented solver version before any run exists.
@@ -109,4 +111,15 @@ it('blocks duplicate submits even before the parent updates its creating prop', 
   expect(onCreate).toHaveBeenCalledTimes(1);
   expect(onCreate).toHaveBeenCalledWith('실험', true);
   await act(async () => finish());
+});
+
+it('keeps legacy publication on an older API and does not pretend automatic linking succeeded', async () => {
+  vi.mocked(apiRequest).mockResolvedValueOnce(session).mockRejectedValueOnce(new ApiError(404, {error: {code: 'NOT_FOUND', message: 'not found'}}));
+  expect((await create())?.publication).toBe('legacy');
+  expect(JSON.parse(posts()[0][1]!.body as string)).not.toHaveProperty('linkedSessionId');
+});
+it('does not downgrade an authentication or network failure to legacy publication', async () => {
+  vi.mocked(apiRequest).mockResolvedValueOnce(session).mockRejectedValueOnce(new ApiError(502, {error: {code: 'UNAVAILABLE', message: 'unavailable'}}));
+  expect((await create())?.publication).toBe('unconfirmed');
+  expect(posts()).toHaveLength(0);
 });
