@@ -1,0 +1,122 @@
+{
+  "schema_version": 1,
+  "task_id": "manual-quality-promotion-20261221",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "a251369ef69b9db60018443da5d606db47071d09",
+  "allowed_paths": [
+    "components/simulation/archive/RunQualityDialog.tsx",
+    "components/simulation/interface-thickness/useInterfaceThickness.ts",
+    "components/simulation/run-quality/RunQualityBadge.tsx",
+    "components/simulation/run-quality/RunQualityPanel.tsx",
+    "components/simulation/run-quality/useQualityBadge.ts",
+    "docs/api/automatic-run-quality.md",
+    "docs/api/interface-thickness.md",
+    "docs/operations/manual-run-quality-20261221.md",
+    "tests/AutomaticRunQuality.test.tsx",
+    "tests/browser/automatic-run-quality.cjs",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "과거 검토표 원문과 당시 해시를 보존하고 최종 소스·버전은 현재 결과로 새로 검토한다.",
+      "evidence": [
+        "docs/api/automatic-run-quality.md",
+        "tests/AutomaticRunQuality.test.tsx",
+        "docs/operations/manual-run-quality-20261221.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "날짜 제한 제거와 버튼 요청 전환, 승인된 dev→main 순서를 유지한다.",
+      "evidence": [
+        "docs/api/automatic-run-quality.md",
+        "tests/AutomaticRunQuality.test.tsx",
+        "docs/operations/manual-run-quality-20261221.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "미평가·접수 실패·완료·실제 배포 상태를 구분한 최종 흐름을 검증했다.",
+      "evidence": [
+        "docs/api/automatic-run-quality.md",
+        "tests/AutomaticRunQuality.test.tsx",
+        "docs/operations/manual-run-quality-20261221.md"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "저장 보고서와 기존 잠금·권한·클라이언트를 재사용한다.",
+      "evidence": [
+        "docs/api/automatic-run-quality.md",
+        "tests/AutomaticRunQuality.test.tsx",
+        "docs/operations/manual-run-quality-20261221.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "이전 PC·모바일 적용과 병합 승인을 재사용하며 자동 분석을 복구하지 않는다.",
+      "evidence": [
+        "docs/api/automatic-run-quality.md",
+        "tests/AutomaticRunQuality.test.tsx",
+        "docs/operations/manual-run-quality-20261221.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "자동 실행 안내를 수동 흐름으로 갱신하고 운영 기록을 사실에 맞게 정정했다.",
+      "evidence": [
+        "docs/api/automatic-run-quality.md",
+        "tests/AutomaticRunQuality.test.tsx",
+        "docs/operations/manual-run-quality-20261221.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "A1·A2·A5 수치와 미측정 한계를 보존하고 안전한 충돌 안내만 공개한다.",
+      "evidence": [
+        "docs/api/automatic-run-quality.md",
+        "tests/AutomaticRunQuality.test.tsx",
+        "docs/operations/manual-run-quality-20261221.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "LAB 계산·API 권한·FE 수명주기 경계를 유지한다. historical_import_commits는 조상 검토표의 원문만 보존하며 현재 소스 전체는 별도로 seal한다.",
+      "evidence": [
+        "docs/api/automatic-run-quality.md",
+        "tests/AutomaticRunQuality.test.tsx",
+        "docs/operations/manual-run-quality-20261221.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/simulation/archive/RunQualityDialog.tsx": "9ecc04ecd05641e57f17c48f80aa3546cb90463b9da15f67461761098722ee04",
+    "components/simulation/interface-thickness/useInterfaceThickness.ts": "c972fb6294c56d30706d28547fbe58f88496daa5b8016d74936585485a217b3f",
+    "components/simulation/run-quality/RunQualityBadge.tsx": "0677890d9c1391688a3b7b6977c92905b917f8d0318a0dd0a2d3e911f0a0847f",
+    "components/simulation/run-quality/RunQualityPanel.tsx": "7d5b9d8d68600aaa37c9d365567b6699303941817a35fd914b2570f980dd0798",
+    "components/simulation/run-quality/useQualityBadge.ts": "b132b3f6419219774f12c01a5221d3374beb6a49cdf3d8a8729fad2fe74b1bac",
+    "docs/api/automatic-run-quality.md": "0f8dc90b4f2b79d12ad010c28a2b396065f58fd1dd87d764e921d0b7dd3ec78b",
+    "docs/api/interface-thickness.md": "ed5f640975a078f9973348a31ea117813789e8780585d8da8023f47be28acd36",
+    "docs/operations/manual-run-quality-20261221.md": "4ead96012756f71e7c21645870e190674b0b83814028f17ed814fdb2b03defea",
+    "tests/AutomaticRunQuality.test.tsx": "53f7f4b3718fbf50df78bd30fdf1b834e9cbc677ad33d6eee07061d542a0bfc6",
+    "tests/browser/automatic-run-quality.cjs": "d32f0595f49a3d418097d78940a2ebeccff0b6198b67d8c15d4b9b0aac512cfa",
+    "ver.txt": "3c7e1afaa1096eab9394d6e922eae244ecf538b5554ee649af62707c6cad3f81"
+  },
+  "reviewed_at": "2026-12-21T13:44:19+00:00",
+  "historical_import_commits": [
+    "9c328e007f2f2cc51c896dfe1229cd90f038ca1d"
+  ]
+}
