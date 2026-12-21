@@ -7,7 +7,7 @@ interface ResearchPopupDrag {
   cardRef: RefObject<HTMLElement>;
   position: ResearchPopupPosition | null;
   isDragging: boolean;
-  headerEvents: HTMLAttributes<HTMLElement>;
+  dragEvents: HTMLAttributes<HTMLElement>;
 }
 
 /** Keep the entire card inside the current visual viewport. */
@@ -23,7 +23,7 @@ function clampPopupPosition(position: ResearchPopupPosition, card: HTMLElement):
   };
 }
 
-/** Header-only pointer capture; controls remain native, and mobile never receives drag handlers. */
+/** Capture on the supplied content area; controls stay native and mobile never receives handlers. */
 export function useResearchPopupDrag(isDesktop: boolean, isVisible: boolean): ResearchPopupDrag {
   const cardRef = useRef<HTMLElement>(null);
   const positionRef = useRef<ResearchPopupPosition | null>(null);
@@ -67,7 +67,7 @@ export function useResearchPopupDrag(isDesktop: boolean, isVisible: boolean): Re
 
   return {
     cardRef, position, isDragging,
-    headerEvents: !isDesktop ? {} : {
+    dragEvents: !isDesktop ? {} : {
       onPointerDown: event => {
         if (event.button !== 0 || !event.isPrimary || !cardRef.current
           || (event.target as HTMLElement).closest('button, a, select, input')) return;

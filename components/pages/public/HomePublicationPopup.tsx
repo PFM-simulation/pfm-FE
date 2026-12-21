@@ -32,8 +32,6 @@ export function HomePublicationPopup(): JSX.Element | null {
           controller.close();
         }
       }}>
-      {isDesktop && <div className={styles.dragHandle} data-research-drag-handle
-        data-dragging={drag.isDragging} {...drag.headerEvents} aria-hidden="true"><span /></div>}
       <Button variant="ghost" size="icon" className={`${styles.iconButton} ${styles.closeButton}`}
         aria-label={t('home.publicationPopup.close')} onClick={controller.close}>
         <X aria-hidden="true" />
@@ -47,12 +45,13 @@ export function HomePublicationPopup(): JSX.Element | null {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={paperImage.src} srcSet={paperImage.srcSet} onError={paperImage.onError}
               alt={`${paper.title} ${t('home.publicationPopup.firstPage')}`}
-              sizes="(min-width: 1024px) 560px, (min-width: 384px) 360px, calc(100vw - 24px)"
+              sizes="(min-width: 1024px) 392px, (min-width: 384px) 252px, calc((100vw - 24px) * 0.7)"
               loading="eager" fetchPriority="high" decoding="async"
               width={isReport ? 1440 : 170} height={isReport ? 900 : 230} className={styles.thumbnailImage} />
           </a>
         </div>
-        <div className={styles.paperDetails}>
+        <div className={styles.paperDetails} data-research-drag-area={isDesktop || undefined}
+          data-dragging={drag.isDragging} {...drag.dragEvents}>
           <h3 id={titleId} className={styles.paperTitle} title={paper.title}>{paper.title}</h3>
           <p className={styles.thumbnailHint}>{t(isReport ? 'home.publicationPopup.reportHint' : 'home.publicationPopup.thumbnailHint')}</p>
           {(paper.journal || paper.year) && <p className={styles.metadata}>{[paper.journal, paper.year].filter(Boolean).join(' · ')}</p>}
