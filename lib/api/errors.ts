@@ -122,6 +122,7 @@ const ERROR_TITLES: Record<string, string> = {
   SIMULATION_INPUT_FILE_ENCODING_INVALID: '입력 파일을 확인해주세요',
   SIMULATION_INPUT_TEMPLATE_MISMATCH: '입력 템플릿을 확인해주세요',
   SIMULATION_INPUT_VALIDATION_ERROR: '입력 파일을 확인해주세요',
+  SIMULATION_INPUT_TABLE_IMPORT_UNSUPPORTED: '이방성·확산 표가 포함된 파일은 일반 파라미터로 가져올 수 없습니다. 원본 템플릿을 선택해주세요',
   LAB_SIMULATION_INPUT_CONVERSION_UNAVAILABLE: '입력 파일 변환 서비스에 연결할 수 없습니다',
   UPSTREAM_LAB_CONTRACT_ERROR: '입력 파일 변환 결과를 확인할 수 없습니다',
   LAB_PARAMETER_DICTIONARY_UNAVAILABLE: '파라미터 사전을 불러올 수 없습니다',

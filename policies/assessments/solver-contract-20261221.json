@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "task_id": "solver-contract-20261221",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "f4b6d99f4ee28dbd5225c228d9dea77dacf5b7fe",
+  "allowed_paths": [
+    "lib/api/errors.ts",
+    "tests/Solver102Contract.test.tsx",
+    "docs/operations/solver-contract-20261221.md",
+    "docs/api/specification.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "원문 scalar·표·버전과 오류 상태를 보존한다.",
+      "evidence": [
+        "docs/operations/solver-contract-20261221.md",
+        "docs/api/specification.md",
+        "tests/Solver102Contract.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "사용자가 Solver 업데이트, 순차 병합 및 현재 평가 중단을 요청했다.",
+      "evidence": [
+        "docs/operations/solver-contract-20261221.md",
+        "docs/api/specification.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "실패 원인과 원본 템플릿 선택을 안내하며 미적용 배포를 완료로 표현하지 않는다.",
+      "evidence": [
+        "docs/operations/solver-contract-20261221.md",
+        "docs/api/specification.md",
+        "tests/Solver102Contract.test.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "검토된 원본 템플릿과 고정 release를 재사용한다.",
+      "evidence": [
+        "docs/operations/solver-contract-20261221.md",
+        "docs/api/specification.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "PC·모바일 적용 및 dev→main 승인과 새 평가 날짜 제한을 유지한다.",
+      "evidence": [
+        "docs/operations/solver-contract-20261221.md",
+        "docs/api/specification.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "짧은 한국어 안내와 별도 운영 근거 문서를 제공한다.",
+      "evidence": [
+        "docs/operations/solver-contract-20261221.md",
+        "docs/api/specification.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "Solver 호환성 검증과 과학 정확도·성능 평가를 구분한다.",
+      "evidence": [
+        "docs/operations/solver-contract-20261221.md",
+        "docs/api/specification.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "Lab 계산·입력 생성, API 상태·권한, FE 표현 경계를 유지한다.",
+      "evidence": [
+        "docs/operations/solver-contract-20261221.md",
+        "docs/api/specification.md",
+        "tests/Solver102Contract.test.tsx"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "docs/api/specification.md": "b83d8d29f2184d398e1124d4ecd164368c79a37372d4a63ae784b7fd53c5a192",
+    "docs/operations/solver-contract-20261221.md": "fc668046f57cf2397fae3b91bcca225de444f51201cc17c56819effdf0e4d39b",
+    "lib/api/errors.ts": "fd9961d65ac8f44a34edd987a4288c27522a1c586bddc695424f4e6d20e0efd3",
+    "tests/Solver102Contract.test.tsx": "e9c511bee8ee003c990ee731e2d10bd7c82f849300481fce5ce585e03a9efb6d",
+    "ver.txt": "61761c18e51e373107b2a243e5a1ca4e67ced75590639c8dedcb10995339e7b8"
+  },
+  "reviewed_at": "2026-12-21T12:03:19+00:00"
+}
