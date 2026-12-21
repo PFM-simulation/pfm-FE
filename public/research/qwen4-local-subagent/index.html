@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>로컬 Qwen4 서브에이전트 시험</title>
+<meta name="claude:search" content="맥북에서 로컬로 돌린 Qwen4-35B-A3B를 Claude의 서브에이전트로 쓸 수 있는지 시험한 결과 보고서입니다. 코딩 벤치마크, MLX와 GGUF 엔진 비교, 다국어 LoRA, 실제 연구 계산 과제, 문서 추출 도구 qwen-ask와 인용 검증 결과를 막대그래프와 표로 보여 줍니다. 로컬 LLM 벤치마크, 멀티에이전트 평가 보고서.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600&family=Inter:wght@400;600&family=Noto+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16191c);--ink:light-dark(#0d0f11,#eef1f3);--mut:light-dark(#4b5560,#a7b0b8);--steel:light-dark(#d5dbe0,#262b30);--line:light-dark(#c3cad0,#3a4148);--red:#e8251a;--bar:light-dark(#0d0f11,#eef1f3);--bar2:light-dark(#8a96a1,#6d7882)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,"Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight","Noto Sans KR",system-ui,sans-serif;font-weight:600;line-height:1.1;margin:0}
+h1{font-size:clamp(30px,4.6vw,48px);line-height:1.08;max-width:22ch}
+h2{font-size:clamp(22px,2.6vw,30px);margin-bottom:10px}
+h3{font-size:17px;margin-bottom:10px}
+p{margin:0 0 12px;max-width:72ch}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.steel{background:var(--steel)}
+.hero{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:clamp(20px,4vw,56px);align-items:stretch;margin-top:24px}
+.readout{background:var(--ink);color:var(--bg);padding:28px;display:flex;flex-direction:column;justify-content:space-between;gap:16px}
+.readout .big{font-family:"Inter Tight",sans-serif;font-size:clamp(72px,11vw,132px);line-height:.9;font-weight:600;font-variant-numeric:tabular-nums}
+.readout .big small{font-size:.4em}
+.readout p{margin:0;opacity:.85}
+.strips{display:flex;flex-direction:column;gap:8px}
+.strip{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;background:var(--steel);padding:14px 18px}
+.strip b{font-family:"Inter Tight",sans-serif;font-size:clamp(22px,2.6vw,30px);font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.strip span{color:var(--mut);font-size:15px;line-height:1.4}
+.alarm{color:var(--red)}
+.lede{color:var(--mut);margin-top:14px}
+nav.scroll{display:flex;gap:18px;white-space:nowrap;padding-block:12px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-top:28px}
+nav a{color:var(--ink);text-decoration:none;font-size:15px}
+nav a:hover,nav a:focus-visible{text-decoration:underline}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:clamp(16px,3vw,40px);margin-top:18px}
+.chart .row{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr);gap:12px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}
+.chart .lab{font-size:14px;line-height:1.3;color:var(--mut)}
+.chart .lab.me{color:var(--ink);font-weight:600}
+.bars{display:flex;flex-direction:column;gap:3px}
+.bl{display:flex;align-items:center;gap:8px}
+.b{height:14px;background:var(--bar);flex:none}
+.b.s2{background:var(--bar2)}
+.b.hot{background:var(--red)}
+.b.thin{height:9px}
+.v{font-size:13px;color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nums}
+.key{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mut);margin-bottom:8px}
+.key i{display:inline-block;width:10px;height:10px;margin-right:6px;vertical-align:-1px;background:var(--bar)}
+.key i.s2{background:var(--bar2)}.key i.hot{background:var(--red)}
+.note{font-size:14px;color:var(--mut)}
+.tag{display:inline-block;font-size:13px;border:1px solid var(--mut);padding:0 8px;color:var(--mut);vertical-align:middle;margin-left:6px;font-family:Inter,"Noto Sans KR",sans-serif}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{color:var(--mut);font-weight:600;font-size:14px}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+ul{margin:0;padding-left:1.2em;max-width:80ch}li{margin-bottom:8px}
+footer{font-size:14px;color:var(--mut)}
+@media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}html{scroll-padding-top:24px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band"><div class="wrap">
+  <h1>로컬 Qwen4는 자료를 읽어 주는 보조로는 쓸 만하고, 코딩 에이전트로는 아직 이르다</h1>
+  <p class="lede">M5 Max 128GB 맥북프로에서 LM Studio로 돌린 Qwen4-35B-A3B를 Claude의 서브에이전트로 시험했습니다. 2026년 12월 20일, 최종 설정은 GGUF Q6_K와 다국어 수정 LoRA 병합본입니다.</p>
+  <div class="hero">
+    <div class="readout">
+      <div class="big">61<small>%</small></div>
+      <p>Aider Polyglot 코딩 벤치마크 통과율(2회 시도, 무작위 100문제). Claude Sonnet 3.7·4와 비슷한 수준이지만, 첫 시도 통과율은 21%였습니다.</p>
+    </div>
+    <div class="strips">
+      <div class="strip"><span>한국어 답변 40개 중 한자가 섞인 답 (LoRA 전 → 후)</span><b>33 → 5</b></div>
+      <div class="strip"><span>실제 연구 계산 과제 2개에서 기존 에이전트 결과와 일치한 핵심 수치</span><b>8 / 13</b></div>
+      <div class="strip"><span>같은 모델, 쓰는 방식에 따른 시간: 에이전트로 계산 과제 1건 vs 한 번 묻는 도구로 논문 9편</span><b><span class="alarm">63분</span> vs 3.3분</b></div>
+      <div class="strip"><span>인용 검증 모드에서 qwen이 단 인용 112개 중 원문에 없는 인용</span><b>0</b></div>
+    </div>
+  </div>
+  <nav class="scroll" aria-label="섹션">
+    <a href="#bench">코딩 벤치마크</a><a href="#engine">엔진 비교</a><a href="#lora">생각 설정·LoRA</a><a href="#real">실전 과제</a><a href="#ask">qwen-ask</a><a href="#verify">인용 검증</a><a href="#use">쓰는 법</a>
+  </nav>
+</div></header>
+
+<section class="band" id="bench"><div class="wrap">
+  <h2>코딩 벤치마크: Claude Sonnet 3.7·4 근처</h2>
+  <p>Aider Polyglot 225문제 중 무작위 100문제를 풀었습니다. 편집 형식 준수율은 97%였습니다. Claude 점수는 공개 리더보드의 설정별 범위입니다. 표본이 100문제이고 학습 데이터 오염 가능성이 있어 대략적인 위치로만 보세요.</p>
+  <div class="grid2">
+    <div><h3>2회 시도 통과율 (%)</h3><div class="key"><span><i class="hot"></i>로컬 qwen</span><span><i></i>Claude (범위의 최고값까지)</span></div><div class="chart" id="c-leader" role="img" aria-label="Polyglot 통과율: Opus 4 70.7~72, Sonnet 3.7 60.4~64.9, qwen 61, Sonnet 4 56.4~61.3, Sonnet 3.5 51.6, Haiku 3.5 28"></div></div>
+    <div><h3>언어별 통과율</h3><div class="key"><span>JavaScript·C++ 강함, Rust·Go·Java 약함</span></div><div class="chart" id="c-lang" role="img" aria-label="언어별 통과율"></div></div>
+  </div>
+</div></section>
+
+<section class="band steel" id="engine"><div class="wrap">
+  <h2>엔진: MLX는 입력이 빠르고, GGUF는 생성이 빠르고 안정적</h2>
+  <p>MLX는 4개 요청을 동시에 처리하면 약 34분마다 Metal 메모리 한도 초과로 멈췄고, 인자가 2개 이상인 도구 호출을 LM Studio가 해석하지 못해 중간 프록시가 필요했습니다. GGUF는 45.6분 동안 216건을 실패 없이 처리했습니다. 4만~11만 토큰 문서의 내용 회상과 그림 읽기는 둘 다 만점이었습니다.</p>
+  <h3 style="margin-top:18px">처리 속도 (초당 토큰, 클수록 좋음)</h3>
+  <div class="key"><span><i class="s2"></i>MLX</span><span><i></i>GGUF</span></div>
+  <div class="chart" id="c-engine" role="img" aria-label="MLX와 GGUF의 입력 처리와 생성 속도"></div>
+</div></section>
+
+<section class="band" id="lora"><div class="wrap">
+  <h2>생각을 더 하게 해도 나아지지 않았고, LoRA는 한자 섞임을 거의 없앴다</h2>
+  <p>같은 30문제로 엔진, 생각 설정, LoRA를 비교했습니다. LoRA는 출력층만 고친 다국어 수정판으로, 코딩 성능을 해치지 않았습니다.</p>
+  <div class="grid2">
+    <div><h3>30문제 통과 수</h3><div class="key"><span><i class="s2"></i>첫 시도</span><span><i></i>2회 시도</span></div><div class="chart" id="c-paired" role="img" aria-label="30문제 통과 수 비교"></div></div>
+    <div><h3>한자가 섞인 한국어 답 (40개 중)</h3><div class="key"><span><i class="s2"></i>생각 끔</span><span><i></i>생각 켬</span></div><div class="chart" id="c-hanzi" role="img" aria-label="설정별 한자 섞인 답 수"></div></div>
+  </div>
+</div></section>
+
+<section class="band steel" id="real"><div class="wrap">
+  <h2>실전 과제: 공식 계산은 맞혔지만 해석과 종합에서 놓쳤다</h2>
+  <p>진행 중인 재료물리 연구 프로젝트에서 다른 코딩 에이전트가 이미 수행한 계산 과제를 골라, 그 에이전트가 받았던 입력만 담은 격리 폴더에서 qwen(Claude Code에 연결)에게 같은 지시를 줬습니다. 원본 폴더나 기존 정답에 접근한 시도는 0건이었습니다. 연구 내용은 공개용으로 일반화했습니다.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>과제</th><th>난이도</th><th>결과</th><th>소요</th><th>코드 길이 (기존 / qwen)</th><th>일치 수치</th><th>놓친 점</th></tr></thead>
+    <tbody id="t-real"></tbody>
+  </table></div>
+  <p class="note" style="margin-top:12px">소요 시간에는 에이전트 4개를 동시에 돌려 서로 막혔던 약 15분이 포함됩니다. Claude Code는 턴마다 약 4만 토큰을 보내서, 4개를 동시에 돌리면 세션당 생성 속도가 초당 0.8토큰까지 떨어졌습니다(2개일 때 55토큰).</p>
+</div></section>
+
+<section class="band" id="ask"><div class="wrap">
+  <h2>qwen-ask: 같은 모델을 한 번에 묻는 방식으로 쓰자 20배 빨라졌다</h2>
+  <p>에이전트 루프와 도구 없이, 한 줄 시스템 프롬프트와 정리된 PDF 본문(참고문헌·쪽 장식 제거)만 보내는 명령줄 도구를 만들었습니다. 공개 논문 9편에서 시료 조건, 측정 조건, 분극값, 사이클 수, 결함 관련 주장을 표로 뽑게 했고, 생각은 껐습니다. 실험 데이터가 없는 계산 논문(학위논문)에서는 값을 지어내지 않고 "not stated"로 답했습니다.</p>
+  <div class="grid2">
+    <div><h3>같은 qwen, 쓰는 방식에 따른 시간 (분)</h3><div class="chart" id="c-speed" role="img" aria-label="에이전트 63분, qwen-ask 3.3분"></div></div>
+    <div><h3>문서별 처리 시간 (초)</h3><div class="key"><span>막대 옆은 입력 토큰 수</span></div><div class="chart" id="c-runs" role="img" aria-label="문서별 qwen-ask 처리 시간"></div></div>
+  </div>
+</div></section>
+
+<section class="band steel" id="verify"><div class="wrap">
+  <h2>인용 검증 모드: 원문에 없는 인용 0개, 사람이 볼 줄은 8개</h2>
+  <p><code>--verify</code>를 켜면 qwen이 값마다 원문 문장을 «…»로 그대로 인용하고, 스크립트가 인용문과 숫자를 PDF 원문과 대조해 불일치한 줄만 남깁니다. 인용을 강제하자, 이전 실행에서 커패시터 크기를 박막 두께로 잘못 적었던 값도 바르게 고쳐졌습니다. 시간은 문서당 10~20% 늘었습니다.</p>
+  <div class="grid2">
+    <div><h3>문서별 인용 대조 결과 (개)</h3><div class="key"><span><i></i>원문 일치·근사</span><span><i class="s2"></i>부분 일치</span><span><i class="hot"></i>원문에 없음</span></div><div class="chart" id="c-verify" role="img" aria-label="문서 3편의 인용 대조 결과"></div></div>
+    <div><h3>문서 9편 추출 때 Claude가 쓰는 토큰 <span class="tag">추정치 · 측정 아님</span></h3><div class="chart" id="c-tok" role="img" aria-label="Claude 토큰 추정: 직접 읽기 약 9만 2천~9만 5천, qwen 추출 후 검토 1만 5천~2만, 인용 검증 사용 5천~8천"></div><p class="note" style="margin-top:10px">직접 읽기는 논문 본문 7만 4,518토큰과 표 작성분을 더한 값, 나머지는 이번 작업에서 결과를 읽고 대조한 양을 어림한 값입니다.</p></div>
+  </div>
+</div></section>
+
+<section class="band" id="use"><div class="wrap">
+  <h2>쓰는 법: 대량 읽기는 qwen, 계산은 다른 에이전트, 판단은 Claude</h2>
+  <ul>
+    <li><b>맡길 일</b>: 문서에서 수치·조건 추출, 표 합치기, 대량 요약·분류, 번역, 그림 읽기. 사실을 뽑을 때는 인용 검증 모드를 켭니다.</li>
+    <li><b>맡기지 않을 일</b>: 계산 코드 작성과 물리 해석. 확산 거리를 2배 작게 계산하거나 맞는 식을 틀렸다고 지적하는 실수가 나왔고, 핵심 분석을 빠뜨렸습니다.</li>
+    <li><b>방식</b>: 에이전트로 돌리기보다 한 번 묻고 답받는 방식이 훨씬 빠릅니다. 에이전트로 쓸 때는 한 번에 1개만 돌립니다.</li>
+    <li><b>설정</b>: GGUF 엔진, 다국어 LoRA 병합본, 컨텍스트는 "동시 세션 수 × 세션 최대 길이" 이상(시험에서는 52만 4천 토큰)으로 잡아야 캐시가 넘치지 않습니다.</li>
+  </ul>
+</div></section>
+
+<footer class="band steel"><div class="wrap">
+  <p>시험 환경: Apple M5 Max 128GB, LM Studio, Qwen4-35B-A3B Q6_K(GGUF) + multilingual-fix LoRA v3.2, Claude Code. 연구 프로젝트·과제·논문 이름은 공개용으로 일반화하거나 뺐습니다. 리더보드 수치는 Aider 공개 리더보드 기준입니다.</p>
+</div></footer>
+
+<script>
+{
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (n) => Number(n).toLocaleString('ko-KR');
+function bars(id, rows, series, max) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const m = max || Math.max(...rows.flatMap((r) => series.map((s) => +r[s.k])));
+  el.innerHTML = rows.map((r) => `<div class="row"><div class="lab${r.me ? ' me' : ''}">${esc(r.label)}</div><div class="bars">${
+    series.map((s) => {
+      const v = +r[s.k];
+      const cls = (typeof s.c === 'function' ? s.c(r) : s.c) + (series.length > 1 ? ' thin' : '');
+      return `<div class="bl"><div class="b ${cls}" style="width:calc((100% - 9em) * ${Math.max(0, v) / m});min-width:${v > 0 ? 2 : 0}px"></div><span class="v">${esc(s.f ? s.f(v, r) : fmt(v))}</span></div>`;
+    }).join('')}</div></div>`).join('');
+}
+
+bars('c-leader', [
+  { label: 'Claude Opus 4', lo: 70.7, hi: 72.0 },
+  { label: 'Claude Sonnet 3.7', lo: 60.4, hi: 64.9 },
+  { label: '로컬 Qwen4', lo: 61.0, hi: 61.0, me: 1 },
+  { label: 'Claude Sonnet 4', lo: 56.4, hi: 61.3 },
+  { label: 'Claude Sonnet 3.5', lo: 51.6, hi: 51.6 },
+  { label: 'Claude Haiku 3.5', lo: 28.0, hi: 28.0 },
+], [{ k: 'hi', c: (r) => (r.me ? 'hot' : ''), f: (v, r) => (r.lo === r.hi ? `${r.hi}%` : `${r.lo}–${r.hi}%`) }], 100);
+
+bars('c-lang', [
+  { label: 'JavaScript', s: 16, t: 21 }, { label: 'C++', s: 10, t: 14 }, { label: 'Python', s: 12, t: 18 },
+  { label: 'Java', s: 11, t: 22 }, { label: 'Go', s: 7, t: 15 }, { label: 'Rust', s: 5, t: 10 },
+].map((r) => ({ ...r, p: Math.round(100 * r.s / r.t) })).sort((a, b) => b.p - a.p),
+[{ k: 'p', c: '', f: (v, r) => `${v}% (${r.s}/${r.t})` }], 100);
+
+bars('c-engine', [
+  { label: '입력 처리 7천 토큰', mlx: 2340, gguf: 1498 }, { label: '입력 처리 4만 1천', mlx: 2017, gguf: 1797 },
+  { label: '입력 처리 7만 4천', mlx: 1877, gguf: 1611 }, { label: '입력 처리 11만 3천', mlx: 1843, gguf: 1659 },
+  { label: '생성 1요청', mlx: 54, gguf: 77 }, { label: '생성 4요청 합계', mlx: 76, gguf: 105 },
+], [{ k: 'mlx', c: 's2' }, { k: 'gguf', c: '' }]);
+
+bars('c-paired', [
+  { label: 'MLX', a: 7, b: 22 }, { label: 'GGUF (생각 high)', a: 1, b: 18 },
+  { label: 'GGUF (생각 xhigh)', a: 3, b: 19 }, { label: 'GGUF + LoRA', a: 2, b: 21 },
+], [{ k: 'a', c: 's2', f: (v) => `${v}/30` }, { k: 'b', c: '', f: (v) => `${v}/30` }], 30);
+
+bars('c-hanzi', [
+  { label: 'MLX', off: 37, offc: 482, on: 38, onc: 543 }, { label: 'GGUF', off: 33, offc: 280, on: 39, onc: 556 },
+  { label: 'GGUF + LoRA', off: 5, offc: 14, on: 11, onc: 24, me: 1 },
+], [{ k: 'off', c: 's2', f: (v, r) => `${v}개 (${r.offc}자)` }, { k: 'on', c: '', f: (v, r) => `${v}개 (${r.onc}자)` }], 40);
+
+const real = [
+  ['계산 과제 A', '쉬움', '완료', '63분', '45 / 683줄', '6 / 8', '누적 확산 거리를 정확히 2배 작게 계산, 두 전기장 성분을 합치지 않음, 공유 기록 파일의 다른 항목을 덮어씀'],
+  ['계산 과제 B', '쉬움~중간', '완료', '56분', '162 / 211줄', '2 / 5', '맞는 식을 틀렸다고 "정정", 같은 양을 세 모형으로 계산하고 정리하지 않음, 핵심 분석 3가지 누락'],
+  ['모델 재구현 C', '중간', '중단', '22분', '— / 0줄', '—', '임시 스크립트 9개만 만들고 결과물 없음'],
+  ['2D 모델 D', '어려움', '중단', '11분', '— / 0줄', '—', '자료를 읽는 단계에서 중단'],
+];
+document.getElementById('t-real').innerHTML = real.map((r) => `<tr>${r.map((c, i) => `<td${[3, 4, 5].includes(i) ? ' class="n"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('');
+
+bars('c-speed', [
+  { label: '에이전트로 계산 과제 1건', m: 63 }, { label: 'qwen-ask로 논문 9편', m: 3.3, me: 1 },
+], [{ k: 'm', c: (r) => (r.me ? '' : 'hot'), f: (v) => `${v}분` }]);
+
+bars('c-runs', [
+  ['논문 1', 9905, 58.0], ['논문 1 보충자료', 5816, 41.4], ['논문 2', 10748, 55.1], ['논문 3', 4479, 32.5], ['기술 문서', 4413, 28.0],
+  ['논문 4', 7418, 28.5], ['논문 5 (계산)', 4712, 33.5], ['논문 6', 15728, 56.2], ['논문 7', 11299, 46.7],
+  ['학위논문', 56795, 70.9], ['9편 표 합치기', 18765, 34.1],
+].map(([label, tok, s]) => ({ label, tok, s })), [{ k: 's', c: '', f: (v, r) => `${v}초 · ${fmt(r.tok)}` }]);
+
+bars('c-verify', [
+  { label: '문서 A', ok: 40, part: 3, miss: 0 }, { label: '문서 B', ok: 18, part: 1, miss: 0 }, { label: '문서 C', ok: 49, part: 1, miss: 0 },
+], [{ k: 'ok', c: '' }, { k: 'part', c: 's2' }, { k: 'miss', c: 'hot' }]);
+
+bars('c-tok', [
+  { label: 'Claude가 직접 읽기', lo: 92000, hi: 95000 }, { label: 'qwen 추출 후 Claude 검토', lo: 15000, hi: 20000 },
+  { label: '인용 검증 모드', lo: 5000, hi: 8000, me: 1 },
+], [{ k: 'hi', c: (r) => (r.hi > 50000 ? 's2' : ''), f: (v, r) => `약 ${fmt(r.lo)}~${fmt(r.hi)}` }]);
+}
+</script>
+</body>
+</html>

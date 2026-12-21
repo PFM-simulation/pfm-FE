@@ -6,7 +6,7 @@ const RESEARCH_POSITION_KEY = 'pfm-home-publication-popup-position-v1';
 export type ResearchSuppressionDays = 1 | 7;
 
 export interface ResearchPopupIdentity {
-  id: number;
+  id: number | string;
   revision: string;
 }
 
@@ -25,7 +25,7 @@ export function readResearchSuppressions(now = Date.now()): ResearchSuppression[
     const value = JSON.parse(window.localStorage.getItem(RESEARCH_DISMISSALS_KEY) || 'null');
     if (value?.version !== 3 || !Array.isArray(value.entries)) return [];
     return value.entries.filter((entry: Partial<ResearchSuppression> | null): entry is ResearchSuppression => (
-      !!entry && isValidPopupId(entry.id) && typeof entry.revision === 'string'
+      !!entry && (isValidPopupId(entry.id) || isLocalResearchId(entry.id)) && typeof entry.revision === 'string'
       && typeof entry.expiresAt === 'number' && Number.isFinite(entry.expiresAt) && entry.expiresAt > now
     ));
   } catch {
@@ -96,6 +96,10 @@ function isValidPopupId(value: unknown): value is number {
   return typeof value === 'number'
     && Number.isSafeInteger(value)
     && value > 0;
+}
+
+function isLocalResearchId(value: unknown): value is string {
+  return typeof value === 'string' && /^local-research:[a-z0-9-]{1,100}$/.test(value);
 }
 
 function isValidLocalDate(value: unknown): value is string {
@@ -169,8 +173,8 @@ function getDismissedPopupIdsForDate(localDate: string): number[] {
 }
 
 /** Returns whether this exact popup was dismissed on the visitor's current local date. */
-export function isHomePublicationPopupDismissedToday(popupId: number): boolean {
-  return getDismissedPopupIdsForDate(getLocalDateKey(new Date())).includes(popupId);
+export function isHomePublicationPopupDismissedToday(popupId: number | string): boolean {
+  return typeof popupId === 'number' && getDismissedPopupIdsForDate(getLocalDateKey(new Date())).includes(popupId);
 }
 
 /** Returns the delay until the visitor's next local calendar day. */

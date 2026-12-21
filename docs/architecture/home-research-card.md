@@ -48,76 +48,70 @@ CMS의 활성 팝업과 홈 research_highlights를 조회하여 현재 이미지
 관련 단위 테스트 8개, TypeScript, 변경 파일 ESLint가 통과했다.
 이는 전송 파일 용량과 로컬 동작 검증이며 실제 운영 네트워크의 로딩 시간 측정이나 배포 완료를 뜻하지 않는다.
 
-## 범위와 데이터
+## 범위와 데이터 (1.22.0)
 
-Home의 활성 논문 팝업을 하나의 carousel로 표시한다. Desktop(1024px 이상)은
-드래그 가능한 non-modal floating card, Mobile/Tablet(1024px 미만)은 헤더 아래 좌측 상단의 작은 non-modal floating card다.
-관리자 논문 팝업 편집기와 240px PDF 첫 페이지 미리보기는 기존 동작을 유지한다.
+홈 첫 접속 카드는 로컬 연구 보고서를 첫 항목으로, 기존 활성 CMS 논문을 그 뒤에 표시한다.
+Desktop(1024px 이상)은 드래그 가능한 비모달 카드이며 Mobile/Tablet은 헤더 아래 고정 카드다.
+관리자 논문 팝업 편집기와 PDF 미리보기는 변경하지 않는다.
+
+`lib/homeResearchReports.ts`가 로컬 보고서의 제목·요약·공개 파일 경로·revision을 소유한다.
+첫 보고서는 사용자가 제공한 `.claude/index.html`의 「로컬 Qwen4 서브에이전트 시험」이다.
+원문을 `public/research/qwen4-local-subagent/index.html`에 그대로 복사하고,
+`scripts/capture-home-research.cjs`가 실제 첫 viewport(1440×900, light, DPR 1)를
+`first-screen.png`로 캡처한다. 원문 수정 시 캡처와 메타데이터 revision을 함께 갱신한다.
 
 `useHomePublicationPopup`은 기존 `useAllCmsRecordsQuery('popups', { active: true })`와
-CMS adapter의 전체 snapshot 조회를 사용한다. `is_active=true|1`, 제목, 이미지, 안전한 HTTP(S)
-링크가 유효한 record만 생성 시각·ID 역순으로 유지한다. 새 endpoint나 CMS 필드는 추가하지 않는다.
-조회 실패 또는 빈 목록이면 홈을 차단하지 않고 카드를 생략한다.
+CMS adapter의 전체 snapshot을 사용한다. `is_active=true|1`, 제목, 이미지, 안전한 HTTP(S)
+링크가 유효한 record만 생성 시각·ID 역순으로 유지한다. 로컬 보고서는 CMS 조회와 독립적으로
+표시하므로 CMS 실패 또는 빈 목록에서도 보고서를 볼 수 있다. 새 endpoint나 CMS 필드는 없다.
 
-유효 popup이 있으면 기존 `publications` 전체 query를 공유한다. `cmsPublicationPopups`는
-정규화한 `doi_link` 일치, 없으면 trim한 제목의 정확한 일치 순서로 **단일** 논문을 찾는다.
-여러 논문이 일치하면 보완하지 않는다. 저널·연도·초록만 가져오며 popup 제목·이미지·클릭 URL은
-대체하지 않는다. 초록은 안전하게 plain text로 변환한 뒤 줄 수만 제한한다. 생성형 요약은 사용하지 않는다.
-논문 metadata 조회 실패/미등록 시 해당 줄은 생략한다. 현재 확인된 CMS 계약에는 keyword/tag가
-없으므로 임의 키워드나 게시 연도를 생성하지 않는다.
+유효 CMS popup이 있으면 기존 `publications` 전체 query를 공유한다. `cmsPublicationPopups`는
+정규화한 `doi_link`, 없으면 trim한 제목의 정확한 일치로 **단일** 논문을 찾는다.
+여러 논문이 일치하면 보완하지 않는다. 저널·연도·초록만 가져오며 popup 제목·이미지·URL은
+대체하지 않는다. 초록은 plain text로 표시하며 metadata 실패/미등록 시 해당 줄은 생략한다.
+CMS 보완 후 로컬 보고서를 앞에 붙이므로 보고서 정보에 CMS 논문 metadata가 섞이지 않는다.
 
 ## 화면과 조작
 
-- 공통: 흰 배경과 네이비 제목을 사용한다. PC와 Mobile/Tablet 모두 16px radius, 얇은 border와 낮은 shadow를 적용한다.
-  지역화된 제목, X 닫기, 썸네일과 최대 3줄 논문 제목을 제공한다.
-  PC 팝업과 공통 썸네일은 가로:세로 1:1.6이다. 썸네일 아래에 논문 제목을 그대로 표시하고,
-  지역화된 클릭 안내, 저널·연도와 초록을 배치한다.
-  document 아이콘, LATEST RESEARCH, 최근 게재 문구, 자세히 보기 CTA, 숨김 기간 select와 하단 닫기는 표시하지 않는다.
-  상단 X와 Escape로 닫는다. 복수 논문일 때만 본문 아래 캐러셀과 현재/전체 숫자를 표시한다.
-  PC 썸네일의 기본 폭은 본문 폭의 76.8%로 직전 PC 96% 폭보다 가로·세로가 20% 작다.
-  제목·안내·metadata·초록과 캐러셀 공간을 먼저 확보하고 남은 높이에 맞춰 이미지를 추가 축소한다.
-  이미지 영역의 size container를 기준으로 폭과 높이를 함께 제한하며 내부 스크롤은 사용하지 않는다.
-  원본 이미지는 `object-fit: contain`으로 보존한다.
-- Desktop: 팝업 가로:세로는 1:1.6이며 폭은 화면 폭의 30%와 화면 높이의 48% 중 작은 값이다.
-  1440×900 화면에서 432×691.2px로 기존 460×540px 대비 면적이 약 20% 커진다.
-  낮은 화면에서는 폭도 함께 줄여 높이가 `100dvh - 104px` 안에 들어오도록 비율을 유지한다.
-  기본 위치 x=20/y=80px로 60px 사이트 헤더 아래에 놓는다.
-  초록은 최대 2줄이다.
-- Mobile/Tablet: 헤더 아래 좌측 상단에 폭 `min(280px, 72vw)`, 높이 `min(430px, 60dvh)`의 작은 팝업을 표시한다.
-  상단 위치는 60px 헤더 아래 여백을 둔 72px이며, 왼쪽 여백은 12px와 해당 safe area 중 큰 값이다.
-  배경 overlay, focus trap, 자동 focus 이동, 배경 스크롤 잠금과 배경 요소 접근 차단을 사용하지 않는다.
-  홍보 페이지를 계속 탐색할 수 있으며 상단 X와 카드 내부 Escape로 닫는다. 드래그하지 않는다.
-  썸네일 위·제목 아래 배치이며 제목은 최대 2줄, 저널·연도와 초록은 각각 최대 1줄이다.
-  썸네일은 남는 높이와 폭 안에서 1:1.6 비율로 축소하며 원본을 자르지 않는다.
-  360px 미만에서는 점 indicator를 생략하되 `현재 / 전체` 숫자와 이전/다음은 유지한다.
-  높이 500px 이하에서는 헤더 공간과 하단 safe area를 제외한 높이를 사용하고 이미지·제목을 2열로 배치한다.
-  이때 초록·metadata·점 indicator를 생략하고 조작 버튼의 44px 높이를 유지한다.
-- 이전/다음은 끝에서 반대편으로 순환한다. 자동 전환은 없다. 단일 논문이면 캐러셀 조작부를 생략한다.
-  논문 전환은 ID를 기준으로 유지하고 현재 ID가 사라지면 첫 유효 항목을 선택한다.
-- 이미지는 기존 검증된 링크를 `target=_blank`, `rel=noopener noreferrer`로 연다.
-- X와 Escape는 전체 현재 목록의 ID를 현재 mount에서만 닫으며, 다른 경로에서 재방문하면 다시 표시한다.
-  기존에 저장된 오늘/7일 숨김의 만료·복원은 유지하지만 새로운 숨김 기간 선택 UI는 제공하지 않는다.
+- 공통: 큰 “New research from CMSL” 헤더를 제거한다. 상단은 전체 폭 이미지, 하단은 제목·
+  클릭 안내·저널/연도·요약이다. 가로로 긴 화면에서도 이미지 위/텍스트 아래 구성을 유지한다.
+  이미지는 `object-fit: contain`으로 원본 종횡비와 전체 내용을 보존한다.
+- Desktop: 폭 560px, 높이 `min(680px, 100dvh - 104px)`, 기본 위치 x=20/y=80px.
+  제목은 최대 3줄, 요약은 최대 2줄이며 나머지 영역을 이미지에 배정한다.
+- Mobile/Tablet: 폭 `min(360px, 화면 폭 - 24px - 좌우 safe area)`, 높이
+  `min(620px, 100dvh - 96px - 하단 safe area)`, 상단 72px, 왼쪽 12px 이상이다.
+  제목은 최대 2줄, 요약은 최대 2줄이며 캐러셀의 점은 생략하고 현재/전체 숫자를 유지한다.
+- 높이 500px 이하에서는 안내·metadata·요약을 생략해 이미지와 제목·44px 조작 버튼을 확보한다.
+  원문과 전체 제목은 링크와 title 속성으로 접근할 수 있다.
+- 오른쪽 위 X 및 카드 내부 Escape는 현재 목록을 현재 mount에서만 닫는다.
+  오른쪽 아래 **일주일 동안 보지 않기**는 현재 표시 가능한 목록 전체를 저장하고 닫는다.
+- 이전/다음은 순환하며 자동 전환하지 않는다. 한 항목이면 캐러셀만 생략하고 숨김 버튼은 유지한다.
+  선택 항목은 ID로 유지하고 해당 ID가 사라지면 첫 유효 항목을 선택한다.
+- 썸네일은 원문을 `target=_blank`, `rel=noopener noreferrer`로 연다.
+  로컬 연구는 보고서 안내, CMS 논문은 기존 논문 안내를 사용한다.
+- 배경 overlay, focus trap, 자동 focus 이동, 배경 스크롤 잠금은 사용하지 않는다.
 
 ## 드래그와 저장
 
-`useResearchPopupDrag`는 Desktop header에서만 primary pointer capture를 시작한다.
-header 안 button/link/select/input에서 시작한 pointer는 무시하므로 닫기와 충돌하지 않는다.
-cursor는 grab/grabbing이며 Mobile에는 pointer drag handler를 전달하지 않는다.
-카드 전체를 visual viewport의 12px 여백 안으로 clamp하고, window/visualViewport resize·scroll과
-카드 ResizeObserver로 크기 변경도 보정한다. 기본 위치와 보정/드래그 완료 위치는 versioned
-localStorage에 저장한다. 작은 화면에서 Desktop으로 돌아와도 좌표를 다시 보정한다.
+`useResearchPopupDrag`는 Desktop 상단의 작은 손잡이에서 primary pointer capture를 시작한다.
+큰 텍스트 헤더 없이 드래그를 유지하며 Mobile에는 손잡이를 렌더링하지 않는다.
+카드를 visual viewport의 12px 여백 안으로 clamp하고 resize·scroll·ResizeObserver로 보정한다.
+드래그 완료 위치는 versioned localStorage에 저장하며 화면 크기가 바뀌면 다시 보정한다.
 
 `homePublicationPopupStorage`는 다음 저장 모델을 소유한다.
 
 - `pfm-home-publication-popup-dismissals-v3`: `{ version: 3, entries: [{ id, revision, expiresAt }] }`.
-  revision은 확인된 `updated_at`, 없으면 `created_at`이다. 오늘은 다음 방문자 로컬 자정,
-  7일은 선택 날짜로부터 7일 뒤 로컬 자정까지다. 만료 항목은 읽기/쓰기에서 제외한다.
-  새 ID 또는 새 revision에는 숨김을 적용하지 않는다. 서버 timestamp가 없는 항목은 ID 기준으로 동작한다.
-- v2의 ID 목록 + 로컬 날짜와 v1의 단일 ID + 로컬 날짜를 계속 읽어 기존 오늘 숨김을 보존한다.
-  legacy 항목은 수정 버전을 모르므로 해당 날짜에는 exact ID만 사용한다.
-- `pfm-home-publication-popup-position-v1`: `{ version: 1, x, y }`, finite CSS pixel 좌표만 허용한다.
-- storage 실패는 화면을 막지 않는다. 숨김은 현재 mount 메모리에 유지하며 focus 이후에도 보존한다.
-  만료 timer, 창 focus와 storage event에서 노출 상태를 재계산한다. 링크·이미지·전체 논문은 저장하지 않는다.
+  CMS ID는 양의 정수, 로컬 보고서는 `local-research:` 접두 문자열로 충돌을 방지한다.
+  CMS revision은 `updated_at`, 없으면 `created_at`이며 로컬 revision은 메타데이터에서 지정한다.
+  7일 숨김은 기존 정책대로 선택 날짜에서 7일 뒤 방문자 로컬 자정까지다.
+  만료 항목은 제외하고 새 ID/revision에는 숨김을 적용하지 않는다.
+- v2 ID 목록+로컬 날짜, v1 단일 ID+로컬 날짜의 기존 오늘 숨김도 유지한다.
+  legacy 숫자 ID는 로컬 보고서를 숨기지 않는다.
+- `pfm-home-publication-popup-position-v1`: `{ version: 1, x, y }`, finite CSS pixel 좌표.
+- storage 실패는 화면을 막지 않는다. 현재 mount 메모리에서 숨김을 유지하고 focus 후에도 보존한다.
+  만료 timer, focus, storage event에서 노출 상태를 재계산한다.
+
+검증과 캡처 재현 방법은 [2026-12-22 변경 기록](../development/home-research-modal-20261222.md)을 참고한다.
 
 ## 접근성과 검증
 

@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "task_id": "home-research-modal-20261222",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "0c2b33c56c73b155a13cb708689ddf80dd93f531",
+  "allowed_paths": [
+    "components/pages/public/*",
+    "components/providers/LanguageProvider.tsx",
+    "lib/homeResearchReports.ts",
+    "public/research/qwen4-local-subagent/*",
+    "tests/HomePublicationPopup.test.tsx",
+    "tests/browser/home-research.cjs",
+    "scripts/capture-home-research.cjs",
+    "docs/architecture/home-research-card.md",
+    "docs/development/home-research-modal-20261222.md",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "제공된 HTML 원문을 보존하고 실제 첫 화면 캡처를 사용한다. 새 연구 제목과 설명은 원문에 근거하며 CMS 통계·링크를 변경하지 않는다.",
+      "evidence": [
+        "lib/homeResearchReports.ts",
+        "scripts/capture-home-research.cjs",
+        "docs/development/home-research-modal-20261222.md"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "요청된 첫 항목 추가, 이미지 확대, 헤더 제거, 상하 배치, 7일 숨김만 구현한다. 이전 PC·모바일 적용 승인을 재사용한다.",
+      "evidence": [
+        "components/pages/public/HomePublicationPopup.tsx",
+        "docs/development/home-research-modal-20261222.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "썸네일에서 전체 보고서로 이동하고 하단 오른쪽 숨김 버튼과 X 닫기의 결과를 명확히 한다.",
+      "evidence": [
+        "components/pages/public/HomePublicationPopup.tsx",
+        "tests/browser/home-research.cjs"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "기존 조회·캐러셀·저장 로직을 재사용하며 원본 보고서는 정적 제공한다. 신규 외부 API는 없다.",
+      "evidence": [
+        "components/pages/public/useHomePublicationPopup.ts",
+        "tests/browser/home-research.cjs"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "기존 CMS 숨김 기록과 드래그 위치를 보존하고 로컬 보고서는 별도 ID로 충돌을 방지한다.",
+      "evidence": [
+        "components/pages/public/homePublicationPopupStorage.ts",
+        "tests/HomePublicationPopup.test.tsx",
+        "docs/development/home-research-modal-20261222.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "큰 공통 헤더를 제거하고 이미지 위, 설명 아래로 모든 화면에서 통일한다. 긴 제목과 작은 화면을 검증한다.",
+      "evidence": [
+        "components/pages/public/HomePublicationPopup.module.css",
+        "tests/browser/home-research.cjs"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "연구 요약과 원문 열기 안내만 카드에 제공한다. 상세 실험 수치는 원문에 유지한다.",
+      "evidence": [
+        "components/providers/LanguageProvider.tsx",
+        "lib/homeResearchReports.ts"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "정적 보고서 메타데이터, hook 상태, 저장 계층, UI 표시를 분리한다. 서버·CMS 계약은 유지한다.",
+      "evidence": [
+        "lib/homeResearchReports.ts",
+        "components/pages/public/useHomePublicationPopup.ts",
+        "components/pages/public/homePublicationPopupStorage.ts"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/public/HomePublicationPopup.module.css": "b2ed0614cbf2c88cf663038f22b4c00dbbf6125b11fb05219fb8d9a87a555e87",
+    "components/pages/public/HomePublicationPopup.tsx": "f747ded0579999608b43f43fbdcbab245f40a03316fac76f370de7d87b924a7d",
+    "components/pages/public/homePublicationPopupStorage.ts": "d3c7fce056319bca9e520a041ef11f432e9b250fe1efdb239b366aaab997e069",
+    "components/pages/public/useHomePublicationPopup.ts": "b1dbc506f673a0687f8506eeefc0727428cddddac3adca45dc611bc6533cd5cb",
+    "components/providers/LanguageProvider.tsx": "e719f83d11704a2af0cd0f244589c9b3a5efea4ee19356648ac7de845d697def",
+    "docs/architecture/home-research-card.md": "2e57e0d29465bfc161e11b61e74a934780cb60468f62fd80ec8eb335268d895e",
+    "docs/development/home-research-modal-20261222.md": "59349b727941c4a5a39cdf7ef02b565ca5be035b6f858402bed207c734eed426",
+    "lib/homeResearchReports.ts": "5cfb075d2c1417c2bfffde2fdda9d101a9502324d93eb936a2191b6a6a33204a",
+    "public/research/qwen4-local-subagent/first-screen.png": "736458c835d4a635f749b0e53f9a0f7f4bca1d7ca01270f40deb6d5d1e1333f1",
+    "public/research/qwen4-local-subagent/index.html": "600c18ec1365159b32399b7d51a6647826448e760f72b641bfb26d1ae86fee36",
+    "scripts/capture-home-research.cjs": "081e11c40b14fd30cdc413ba9eff687105ce0af19d6f0d1ff54a9d9aef6d89f9",
+    "tests/HomePublicationPopup.test.tsx": "83da03a7a22b851a057133e0b251132b0fa2d6c5f589642d610b2277f0dc98ee",
+    "tests/browser/home-research.cjs": "4379e01256626c113c0e2a6bc3ea6bff9794547767f02a168d6231f3cea1d88c",
+    "ver.txt": "a482aec6f30758f5ba391b686d1f33d8ef1ab78ac649da44307ae41eb5ecad43"
+  },
+  "reviewed_at": "2026-12-21T16:38:36+00:00"
+}
