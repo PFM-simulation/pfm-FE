@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { RunQualityDialog } from '@/components/simulation/archive/RunQualityDialog';
 import { RunQualityBadge } from '@/components/simulation/run-quality/RunQualityBadge';
-import { getInterfaceThicknessState, requestInterfaceThickness, getInterfaceThicknessArtifact } from '@/lib/api/interfaceThickness';
+import { getInterfaceThicknessState, requestInterfaceThickness, getInterfaceThicknessArtifact, InterfaceThicknessUnavailableError } from '@/lib/api/interfaceThickness';
 import { getRunQualitySettings, saveRunQualitySettings } from '@/lib/api/runQuality';
 import { getJob } from '@/lib/api/jobs';
 
@@ -29,7 +30,7 @@ const report = {
 const state = {status: 'completed' as const, createdAt: '', updatedAt: '', done: 21, total: 21, frame: 20,
   frameStatus: 'ok', errorCode: null, errorMessage: null, summary: null, report};
 
-it('opens the automatic report with separate end state and A2/A5, without old assessments or automatic POST', async () => {
+it('opens the saved report with separate end state and A2/A5, without old assessments or automatic POST', async () => {
   vi.mocked(getInterfaceThicknessState).mockResolvedValue(state);
   vi.mocked(getRunQualitySettings).mockResolvedValue({a1: criteria, solidification: solid});
   vi.mocked(getInterfaceThicknessArtifact).mockResolvedValue(new Blob());
@@ -53,7 +54,7 @@ it('resolves a completed job result and displays the server A1 label only', asyn
   vi.mocked(getJob).mockResolvedValue({resultId: 'result'} as Awaited<ReturnType<typeof getJob>>);
   vi.mocked(getInterfaceThicknessState).mockResolvedValue(state);
   render(<RunQualityBadge jobId="job" />);
-  expect(screen.getByText('평가 중')).toBeTruthy();
+  expect(screen.getByText('평가 확인 중')).toBeTruthy();
   await screen.findByText('일시적 이상');
   expect(getJob).toHaveBeenCalledWith('job', {sync: false}, expect.objectContaining({signal: expect.any(AbortSignal)}));
   expect(requestInterfaceThickness).not.toHaveBeenCalled();
@@ -84,4 +85,50 @@ it('closes the report and aborts reads when the authenticated account changes', 
   act(() => notifyAuthSessionChanged());
   expect(signal?.aborted).toBe(true);
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+
+it('does not start from a list or a closed dialog; clicking starts a missing report once in StrictMode', async () => {
+  vi.mocked(getInterfaceThicknessState).mockResolvedValue(null);
+  vi.mocked(getRunQualitySettings).mockResolvedValue({a1: criteria, solidification: solid});
+  vi.mocked(requestInterfaceThickness).mockResolvedValue({...state, status: 'queued', report: null});
+  render(<StrictMode><RunQualityBadge resultId="result" /><RunQualityDialog sessionId="session" resultId="result" /></StrictMode>);
+  await screen.findByText('미평가');
+  expect(requestInterfaceThickness).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', {name: '실행 품질 평가'}));
+  await screen.findByText(/평가 중 ·/);
+  expect(requestInterfaceThickness).toHaveBeenCalledTimes(1);
+  expect(requestInterfaceThickness).toHaveBeenCalledWith('result', expect.any(AbortSignal));
+  fireEvent.keyDown(document, {key: 'Escape'});
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(requestInterfaceThickness).toHaveBeenCalledTimes(1);
+});
+
+it('does not submit after a late missing response from a closed report', async () => {
+  let resolve!: (value: null) => void;
+  vi.mocked(getInterfaceThicknessState).mockImplementation(() => new Promise(done => {resolve = done;}));
+  vi.mocked(getRunQualitySettings).mockResolvedValue({a1: criteria, solidification: solid});
+  render(<RunQualityDialog sessionId="session" resultId="result" />);
+  fireEvent.click(screen.getByRole('button', {name: '실행 품질 평가'}));
+  await waitFor(() => expect(getInterfaceThicknessState).toHaveBeenCalled());
+  fireEvent.keyDown(document, {key: 'Escape'});
+  await act(async () => {resolve(null);});
+  expect(requestInterfaceThickness).not.toHaveBeenCalled();
+});
+
+it('does not submit on a failed status read or retry a rejected start automatically', async () => {
+  vi.mocked(getInterfaceThicknessState).mockRejectedValueOnce(new InterfaceThicknessUnavailableError('분석 서버 응답 오류 (502)'));
+  vi.mocked(getRunQualitySettings).mockResolvedValue({a1: criteria, solidification: solid});
+  render(<RunQualityDialog sessionId="session" resultId="result" />);
+  fireEvent.click(screen.getByRole('button', {name: '실행 품질 평가'}));
+  await screen.findByRole('alertdialog');
+  expect(requestInterfaceThickness).not.toHaveBeenCalled();
+  vi.mocked(getInterfaceThicknessState).mockResolvedValue(null);
+  fireEvent.click(screen.getByRole('button', {name: '상태 다시 확인'}));
+  await waitFor(() => expect((screen.getByRole('button', {name: '평가 시작'}) as HTMLButtonElement).disabled).toBe(false));
+  expect(requestInterfaceThickness).not.toHaveBeenCalled();
+  vi.mocked(requestInterfaceThickness).mockRejectedValue(new Error('출력 저장 중'));
+  fireEvent.click(screen.getByRole('button', {name: '평가 시작'}));
+  await screen.findByRole('alertdialog');
+  expect(requestInterfaceThickness).toHaveBeenCalledTimes(1);
 });

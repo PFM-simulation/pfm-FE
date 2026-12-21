@@ -4,7 +4,7 @@ import { getJob } from '@/lib/api/jobs';
 import { getInterfaceThicknessState, type InterfaceThicknessState } from '@/lib/api/interfaceThickness';
 import { getAuthSessionEpoch, subscribeAuthSessionChanged } from '@/lib/authSessionEvents';
 
-/** 목록은 상태만 읽는다. 자동 접수와 계산은 서버가 담당한다. */
+/** 목록은 상태만 읽으며 버튼으로 접수한 평가의 진행률을 갱신한다. */
 export function useQualityBadge(resultId: string | null | undefined, jobId?: string) {
   const epoch = useSyncExternalStore(subscribeAuthSessionChanged, getAuthSessionEpoch, getAuthSessionEpoch);
   const identity = resultId ?? jobId ?? '';
@@ -26,7 +26,7 @@ export function useQualityBadge(resultId: string | null | undefined, jobId?: str
         const state = resolvedId ? await getInterfaceThicknessState(resolvedId, controller.signal) : null;
         if (controller.signal.aborted || request !== sequence) return;
         setValue({id: identity, epoch, state, failed: false});
-        if (state && ['completed', 'failed'].includes(state.status)) delay = 30000;
+        if (!state || ['completed', 'failed'].includes(state.status)) delay = 30000;
       } catch {
         if (controller.signal.aborted || request !== sequence) return;
         setValue({id: identity, epoch, state: null, failed: true});
