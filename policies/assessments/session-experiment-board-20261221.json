@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "task_id": "session-experiment-board-20261221",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "df18b200859966e99f84563217662660820c8ce7",
+  "allowed_paths": [
+    "components/simulation/sessions/*",
+    "components/pages/simulation/Simulation2Page.tsx",
+    "components/pages/simulation/feedback/*",
+    "components/providers/LanguageProvider.tsx",
+    "tests/*",
+    "docs/*",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "세션 생성과 게시글 생성의 성공 여부를 분리하고 코드 버전과 품질 결과를 추정하지 않는다.",
+      "evidence": [
+        "components/simulation/sessions/sessionCreationService.ts",
+        "tests/SessionExperimentCreation.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "명명 모달에서 사용자가 켠 게시 옵션만 수행하며 기존 수동 품질 평가 정책을 유지한다.",
+      "evidence": [
+        "components/simulation/sessions/CreateChatSessionDialog.tsx",
+        "docs/development/session-experiment-board-20261221.md"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "게시글 연결 실패 시 세션은 유지하며 게시판 확인 안내를 표시해 중복 세션 생성을 방지한다.",
+      "evidence": [
+        "components/simulation/sessions/ChatSessionEntryGate.tsx",
+        "tests/PfmEntryScreens.test.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "확인된 실험 게시판 표준 필드와 페이지 순회 API로 제목과 세션 링크를 연결한다.",
+      "evidence": [
+        "components/simulation/sessions/sessionCreationService.ts",
+        "docs/api/experiment-posts.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "기존 PC·모바일 적용 승인과 최신 main 분기 및 dev→main 순차 병합 승인을 재사용한다.",
+      "evidence": [
+        "components/simulation/sessions/sessionCreationService.ts",
+        "tests/SessionExperimentCreation.test.tsx",
+        "docs/development/session-experiment-board-20261221.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "실험 게시판에 한해 문구를 실험으로 통일하고 해결 상태 버튼과 분류를 제거한다.",
+      "evidence": [
+        "components/pages/simulation/feedback/FeedbackBoardPage.tsx",
+        "tests/ExperimentBoard.test.tsx"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "생성 모달에는 게시 여부와 공유 범위만 안내하며 내부 API와 품질 판정 구현은 노출하지 않는다.",
+      "evidence": [
+        "components/providers/LanguageProvider.tsx",
+        "tests/browser/session-experiment.cjs"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "생성 흐름은 세션 서비스가 조정하고 API 호출은 기존 전용 어댑터로 수행한다.",
+      "evidence": [
+        "components/simulation/sessions/sessionCreationService.ts",
+        "components/pages/simulation/feedback/useFeedbackBoard.ts"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/Simulation2Page.tsx": "480ff18d2c3f28c0af2fd5a705f28b56893053c8eae1cf940d1db09f2baa1439",
+    "components/pages/simulation/feedback/FeedbackBoardPage.tsx": "20852617c9821ed9af2edc585e3020f22280afff1947d01f67543fadd03aa9b4",
+    "components/pages/simulation/feedback/FeedbackEditor.tsx": "98bb84ede1cd20f223b9ae0ebae08511cdb5d328ec65b8a9407d371a17ef86f3",
+    "components/pages/simulation/feedback/feedbackBoardModel.ts": "8ed165d09a0ed459315773ded84bb2e0eac077298488eebba5765ca9fba91370",
+    "components/pages/simulation/feedback/useFeedbackBoard.ts": "b09af13ede4558598bb959e074ebac475422f8614383abb30a7e95a2f004b1a6",
+    "components/providers/LanguageProvider.tsx": "59147c4ad9cce754893986c067c7815aa91b052e5535386723b66904a51c06c2",
+    "components/simulation/sessions/ChatSessionEntryGate.tsx": "629a6fa77a6ad614799b4446f5feb1444a2b62020d77b7d2f4f913753cceea86",
+    "components/simulation/sessions/CreateChatSessionDialog.tsx": "d2a4f7e160dd1cf0c3c25f738ddf39a0e1084643ba724cf418811cf7487f534f",
+    "components/simulation/sessions/sessionCreationService.ts": "eb59e8cc31ca6ec1a9b0bd788565046cea898edbba60895b73cab1fd1b81ea5a",
+    "docs/api/experiment-posts.md": "c18fb79b73902eb723e3af5dc2ce355f373f833998fbab4972ea2960190b4808",
+    "docs/architecture/research-feedback-board.md": "11a21480c56e152e01d16d22828fb7d59a1ef24f7bb83257f8fc9bc03f56ed9b",
+    "docs/development/session-experiment-board-20261221.md": "e3e56b099a5d6c5da8bf1d7bc8560e066e69913920fcc44c9a2a41e0d19a318e",
+    "tests/ExperimentBoard.test.tsx": "81a3b2b9e86577739540af699c059d2c4e554943a58877308cddc12dd7937a90",
+    "tests/PfmEntryScreens.test.tsx": "d894201a2721f69b777f7fb42292ce29ff968d245e08e246b267e6f9976b2832",
+    "tests/SessionExperimentCreation.test.tsx": "d22a8d5f30cd6dc328442b3f65d54fe4ecf244c789fc02b30fc11916bbaa8f1f",
+    "tests/browser/session-experiment.cjs": "1aacbd0f6583423b10411a27bbba47b0ef13682a28bfe90025c023ff7db9ec3b",
+    "tests/fixtures/SessionExperimentSurface.tsx": "d89c5fed8e5cc4412a81663feac1b38af6d9e4f8caf8721685358bedb0474c4d",
+    "ver.txt": "26ac7beccb7951efb69255974ffc70a13bb2e68ae84dcb5456c3fb46294bdba8"
+  },
+  "reviewed_at": "2026-12-21T14:49:46+00:00"
+}

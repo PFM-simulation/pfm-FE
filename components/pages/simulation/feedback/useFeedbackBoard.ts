@@ -34,7 +34,7 @@ export function useFeedbackBoard(user: FeedbackBoardUser, issueStatus: 'open' | 
   const allIssues = boards.isError || boards.isRefetchError || issues.isError || issues.isRefetchError ? [] : issues.data ?? [];
   const openCount = allIssues.filter(issue => issue.row.status !== 'closed').length;
   const closedCount = allIssues.length - openCount;
-  const filteredIssues = allIssues.filter(issue => issueStatus === 'open' ? issue.row.status !== 'closed' : issue.row.status === 'closed');
+  const filteredIssues = boardKind === 'experiment' ? allIssues : allIssues.filter(issue => issueStatus === 'open' ? issue.row.status !== 'closed' : issue.row.status === 'closed');
   const total = filteredIssues.length;
   const visibleIssues = filteredIssues.slice((postPage - 1) * ISSUE_PAGE_SIZE, postPage * ISSUE_PAGE_SIZE);
 
@@ -92,7 +92,7 @@ export function useFeedbackBoard(user: FeedbackBoardUser, issueStatus: 'open' | 
     boards, issues, tree, folder, total, openCount, closedCount, visibleIssues, postPage, setPostPage,
     pending, error, run, refresh, preparePostForm, createFolder,
     setStatus: (formId: string, rowId: string, status: FeedbackIssueStatus, done?: () => void) =>
-      run(() => updateFeedbackFormRowStatus(formId, rowId, status), () => { setPostPage(1); done?.(); }),
+      boardKind === 'experiment' ? Promise.resolve(false) : run(() => updateFeedbackFormRowStatus(formId, rowId, status), () => { setPostPage(1); done?.(); }),
     deletePost: (formId: string, rowId: string, done: () => void) =>
       run(() => deleteFeedbackFormRow(formId, rowId), () => { setPostPage(1); done(); }),
   };

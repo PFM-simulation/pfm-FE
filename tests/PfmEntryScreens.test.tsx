@@ -4,9 +4,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ChatSessionEntryGate } from '@/components/simulation/sessions/ChatSessionEntryGate';
 import { WorkbenchHelpMenu } from '@/components/simulation/workbench/WorkbenchHelpMenu';
 
-const { replace, listSessions, workspace, mobile } = vi.hoisted(() => ({
-  replace: vi.fn(), listSessions: vi.fn(), workspace: vi.fn(), mobile: vi.fn(),
+const { replace, listSessions, workspace, mobile, createSession, toast } = vi.hoisted(() => ({
+  replace: vi.fn(), listSessions: vi.fn(), workspace: vi.fn(), mobile: vi.fn(), createSession: vi.fn(), toast: vi.fn(),
 }));
+vi.mock('@/components/simulation/sessions/sessionCreationService', () => ({ createNamedChatSession: createSession }));
+vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast }) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace }) }));
 vi.mock('@/lib/api/chatSessions', () => ({ listChatSessions: listSessions }));
 vi.mock('@/lib/api/workbenchState', () => ({ getViewerWorkspace: workspace }));
@@ -71,4 +73,17 @@ it('opens mobile help only on request', () => {
   expect(screen.queryByRole('dialog')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'simulation2.help.description.menuLabel' }));
   expect(screen.getByRole('dialog').textContent).toBe('설명');
+});
+
+
+it.each(['created', 'unconfirmed'])('opens the session after creation, including publication partial success: %s', async publication => {
+  listSessions.mockResolvedValue({ items: [] });
+  createSession.mockResolvedValue({ session: { sessionId: 'new-session' }, publication });
+  render(<ChatSessionEntryGate />);
+  fireEvent.click(await screen.findByRole('button', { name: 'simulation2.sessionEntry.create' }));
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '실험 세션' } });
+  fireEvent.click(screen.getByRole('button', { name: 'simulation2.sessionCreate.submit' }));
+  await waitFor(() => expect(replace).toHaveBeenCalledWith('/simulation2?session=new-session'));
+  expect(createSession).toHaveBeenCalledWith('실험 세션', true, window.location.origin, expect.any(Function));
+  expect(toast).toHaveBeenCalledTimes(publication === 'unconfirmed' ? 1 : 0);
 });
