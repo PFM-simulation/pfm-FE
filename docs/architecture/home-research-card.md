@@ -75,12 +75,15 @@ CMS 보완 후 로컬 보고서를 앞에 붙이므로 보고서 정보에 CMS �
 
 - 공통: 큰 “New research from CMSL” 헤더를 제거한다. 상단은 전체 폭 이미지, 하단은 제목·
   클릭 안내·저널/연도·요약이다. 가로로 긴 화면에서도 이미지 위/텍스트 아래 구성을 유지한다.
-  이미지는 `object-fit: contain`으로 원본 종횡비와 전체 내용을 보존한다.
-- Desktop: 폭 560px, 높이 `min(680px, 100dvh - 104px)`, 기본 위치 x=20/y=80px.
-  제목은 최대 3줄, 요약은 최대 2줄이며 나머지 영역을 이미지에 배정한다.
-- Mobile/Tablet: 폭 `min(360px, 화면 폭 - 24px - 좌우 safe area)`, 높이
-  `min(620px, 100dvh - 96px - 하단 safe area)`, 상단 72px, 왼쪽 12px 이상이다.
-  제목은 최대 2줄, 요약은 최대 2줄이며 캐러셀의 점은 생략하고 현재/전체 숫자를 유지한다.
+  이미지는 `object-fit: contain; object-position: center top`으로 원본을 보존하고 모달 상단에 붙인다.
+  별도의 헤더·손잡이·상단 여백은 없으며 닫기는 카드 자체의 우측 상단 8px 위치에 겹쳐 놓는다.
+- 크기(1.22.1): 1.22.0의 가로·세로를 각각 70%로 줄인다. 글자와 버튼을 transform으로 일괄 축소하지 않는다.
+- Desktop: 폭 392px, 높이 `min(476px, (100dvh - 104px) × 0.7)`, 기본 위치 x=20/y=80px.
+  제목·요약은 최대 2줄이며 나머지 영역을 이미지에 배정한다.
+- Mobile/Tablet: 폭 `min(252px, (화면 폭 - 24px - 좌우 safe area) × 0.7)`, 높이
+  `min(434px, (100dvh - 96px - 하단 safe area) × 0.7)`, 상단 72px, 왼쪽 12px 이상이다.
+  제목·요약은 최대 2줄이며 안내 문구와 캐러셀 점은 생략한다. 현재/전체 숫자를 유지하고
+  좁은 화면에서 숨김 버튼은 다음 줄 오른쪽에 놓는다. 화면 높이 700px 이하에서는 요약을 1줄로 제한한다.
 - 높이 500px 이하에서는 안내·metadata·요약을 생략해 이미지와 제목·44px 조작 버튼을 확보한다.
   원문과 전체 제목은 링크와 title 속성으로 접근할 수 있다.
 - 오른쪽 위 X 및 카드 내부 Escape는 현재 목록을 현재 mount에서만 닫는다.
@@ -93,8 +96,8 @@ CMS 보완 후 로컬 보고서를 앞에 붙이므로 보고서 정보에 CMS �
 
 ## 드래그와 저장
 
-`useResearchPopupDrag`는 Desktop 상단의 작은 손잡이에서 primary pointer capture를 시작한다.
-큰 텍스트 헤더 없이 드래그를 유지하며 Mobile에는 손잡이를 렌더링하지 않는다.
+`useResearchPopupDrag`는 Desktop의 기존 텍스트 영역에서 primary pointer capture를 시작한다.
+별도 헤더나 손잡이는 만들지 않는다. Mobile에는 드래그 이벤트를 전달하지 않는다.
 카드를 visual viewport의 12px 여백 안으로 clamp하고 resize·scroll·ResizeObserver로 보정한다.
 드래그 완료 위치는 versioned localStorage에 저장하며 화면 크기가 바뀌면 다시 보정한다.
 
@@ -111,7 +114,8 @@ CMS 보완 후 로컬 보고서를 앞에 붙이므로 보고서 정보에 CMS �
 - storage 실패는 화면을 막지 않는다. 현재 mount 메모리에서 숨김을 유지하고 focus 후에도 보존한다.
   만료 timer, focus, storage event에서 노출 상태를 재계산한다.
 
-검증과 캡처 재현 방법은 [2026-12-22 변경 기록](../development/home-research-modal-20261222.md)을 참고한다.
+70% 축소·헤더 제거 검증은 [1.22.1 변경 기록](../development/home-research-compact-20261222.md),
+보고서 캡처 재현 방법은 [2026-12-22 변경 기록](../development/home-research-modal-20261222.md)을 참고한다.
 
 ## 접근성과 검증
 

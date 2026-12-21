@@ -65,8 +65,8 @@ const assert = require('node:assert/strict');
     assert.equal(await page.getByRole('dialog').evaluate(element => element.scrollWidth > element.clientWidth), false);
     return box;
   }
-  async function dragHeader(page, x, y) {
-    const box = await page.getByRole('dialog').locator('[data-research-drag-handle]').boundingBox();
+  async function dragDetails(page, x, y) {
+    const box = await page.getByRole('dialog').locator('[data-research-drag-area]').boundingBox();
     await page.mouse.move(box.x + 90, box.y + 20); await page.mouse.down();
     await page.mouse.move(x, y, { steps: 6 }); await page.mouse.up();
   }
@@ -83,7 +83,7 @@ const assert = require('node:assert/strict');
       const dialog = page.getByRole('dialog');
       assert.equal(await dialog.count(), 1);
       assert.equal(await dialog.getAttribute('data-research-layout'), width >= 1024 ? 'desktop' : 'mobile');
-      assert.equal(await dialog.locator('header, h2').count(), 0, 'large generic header removed');
+      assert.equal(await dialog.locator('header, h2, [data-research-drag-handle]').count(), 0, 'no header or separate drag handle');
       assert.equal(await dialog.locator('h3').innerText(), reportTitle);
       await page.waitForFunction(() => document.querySelector('[role="dialog"] img')?.naturalWidth === 1440);
       const initial = await fit(page);
@@ -93,16 +93,22 @@ const assert = require('node:assert/strict');
       const hideBox = await hide.boundingBox();
       assert.ok(thumbnail.y + thumbnail.height <= title.y, 'image above text, including landscape');
       assert.ok(thumbnail.width >= initial.width - 3, 'image uses the full card width');
-      assert.ok(thumbnail.height >= initial.height * 0.45, 'image owns the upper section');
+      assert.ok(thumbnail.height >= 48, 'image remains visible in compact card');
+      assert.ok(Math.abs(thumbnail.y - initial.y - 1) < 1, 'image begins at the modal top');
+      assert.equal(await dialog.locator('img').evaluate(image => getComputedStyle(image).objectPosition), '50% 0%');
+      const closeBox = await dialog.getByRole('button', { name: '논문 팝업 닫기', exact: true }).boundingBox();
+      assert.ok(Math.abs(closeBox.y - initial.y - 9) < 1, 'close button anchored to modal top');
+      assert.ok(Math.abs(initial.x + initial.width - closeBox.x - closeBox.width - 9) < 1, 'close button anchored to modal right');
       assert.ok(hideBox.x + hideBox.width >= initial.x + initial.width - 20, 'week action at right edge');
       assert.ok(hideBox.y + hideBox.height >= initial.y + initial.height - 20, 'week action at bottom');
       for (const control of await dialog.locator('button').all()) assert.ok((await control.boundingBox()).height >= 44);
       if (width >= 1024) {
-        assert.equal(initial.width, 560); assert.equal(initial.height, Math.min(680, height - 104));
+        assert.equal(initial.width, 392); assert.ok(Math.abs(initial.height - Math.min(680, height - 104) * 0.7) < 1);
       } else {
-        assert.ok(Math.abs(initial.x - 12) < 1 && Math.abs(initial.width - Math.min(360, width - 24)) < 1);
+        assert.ok(Math.abs(initial.x - 12) < 1 && Math.abs(initial.width - Math.min(360, width - 24) * 0.7) < 1);
         assert.equal(initial.y, 72, 'mobile starts below the site header');
-        assert.equal(await dialog.locator('[data-research-drag-handle]').count(), 0);
+        assert.ok(Math.abs(initial.height - Math.min(620, height - 96) * 0.7) < 1);
+        assert.equal(await dialog.locator('[data-research-drag-area]').count(), 0);
       }
       await page.screenshot({ path: `${artifacts}/${width}-${height}-ko.png` });
       const reportLink = dialog.getByRole('link');
@@ -126,12 +132,12 @@ const assert = require('node:assert/strict');
       assert.equal(await dialog.locator('h3').innerText(), reportTitle);
       await page.keyboard.press('Tab'); await reportLink.focus(); assert.ok(await reportLink.evaluate(element => element.matches(':focus-visible')));
       if (width >= 1024) {
-        await dragHeader(page, width + 200, height + 200);
+        await dragDetails(page, width + 200, height + 200);
         const moved = await fit(page); assert.ok(moved.x > initial.x);
         await page.reload(); await waitForCarousel(page);
         assert.ok(Math.abs((await fit(page)).x - moved.x) < 1, 'position restored');
         await page.setViewportSize({ width: 1024, height: 600 }); await page.waitForTimeout(100); await fit(page);
-        await dragHeader(page, -200, -200); assert.ok((await fit(page)).x >= 12);
+        await dragDetails(page, -200, -200); assert.ok((await fit(page)).x >= 12);
         await page.setViewportSize({ width, height });
       }
       // Non-modal card: the background language control and scrolling remain usable.
