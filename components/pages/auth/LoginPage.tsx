@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CmsImage } from '@/components/cms/CmsImage';
 import Link from 'next/link';
+import Script from 'next/script';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -56,6 +57,18 @@ type RequestStatusView = Pick<
 
 type Translate = (key: string) => string;
 
+type RecaptchaApi = {
+  render: (container: HTMLElement, options: {
+    sitekey: string;
+    callback: (token: string) => void;
+    'expired-callback': () => void;
+    'error-callback': () => void;
+  }) => number;
+  reset: (widgetId: number) => void;
+};
+
+const recaptchaSiteKey = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY;
+
 const INITIAL_SIGNUP_FORM: SignupFormState = {
   name: '',
   userId: '',
@@ -86,6 +99,12 @@ const STATUS_DESCRIPTION_KEYS: Record<AccountRequestStatus['status'], string> = 
 
 function getLoginErrorMessage(error: unknown, translate: Translate) {
   if (error instanceof ApiError) {
+    if (error.code === 'RECAPTCHA_REQUIRED' || error.code === 'RECAPTCHA_FAILED') {
+      return translate('auth.error.login.recaptchaRequired');
+    }
+    if (error.code === 'RECAPTCHA_UNAVAILABLE' || error.code === 'RECAPTCHA_CONFIGURATION_ERROR') {
+      return translate('auth.error.login.recaptchaUnavailable');
+    }
     if (error.code === 'UNAUTHORIZED') {
       return translate('auth.error.login.invalidCredentials');
     }
@@ -193,6 +212,40 @@ export function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const loginOperationRef = useRef<symbol | null>(null);
+  const recaptchaContainerRef = useRef<HTMLDivElement>(null);
+  const recaptchaWidgetIdRef = useRef<number | null>(null);
+  const recaptchaTokenRef = useRef('');
+  const [recaptchaReady, setRecaptchaReady] = useState(false);
+  const [recaptchaError, setRecaptchaError] = useState(false);
+
+  const renderRecaptcha = () => {
+    const api = (window as Window & { grecaptcha?: RecaptchaApi }).grecaptcha;
+    if (!api || !recaptchaContainerRef.current || !recaptchaSiteKey || recaptchaWidgetIdRef.current !== null) return;
+    try {
+      recaptchaWidgetIdRef.current = api.render(recaptchaContainerRef.current, {
+        sitekey: recaptchaSiteKey,
+        callback: (token) => {
+          recaptchaTokenRef.current = token;
+          setRecaptchaError(false);
+          setError('');
+        },
+        'expired-callback': () => { recaptchaTokenRef.current = ''; },
+        'error-callback': () => {
+          recaptchaTokenRef.current = '';
+          setRecaptchaError(true);
+        },
+      });
+      setRecaptchaReady(true);
+    } catch {
+      setRecaptchaError(true);
+    }
+  };
+
+  const resetRecaptcha = () => {
+    recaptchaTokenRef.current = '';
+    const api = (window as Window & { grecaptcha?: RecaptchaApi }).grecaptcha;
+    if (api && recaptchaWidgetIdRef.current !== null) api.reset(recaptchaWidgetIdRef.current);
+  };
 
   const [signupOpen, setSignupOpen] = useState(false);
   const [signupForm, setSignupForm] = useState<SignupFormState>(INITIAL_SIGNUP_FORM);
@@ -295,6 +348,11 @@ export function LoginPage() {
       return;
     }
 
+    if (!recaptchaReady || !recaptchaTokenRef.current) {
+      setError(recaptchaSiteKey ? t('auth.error.login.recaptchaRequired') : t('auth.error.login.recaptchaUnavailable'));
+      return;
+    }
+
     if (loginOperationRef.current !== null) return;
     const loginOperation = Symbol(`login:${userId.trim()}`);
     loginOperationRef.current = loginOperation;
@@ -303,7 +361,7 @@ export function LoginPage() {
     setError('');
 
     try {
-      const response = await login({ userId, password });
+      const response = await login({ userId, password, recaptchaToken: recaptchaTokenRef.current });
       if (!response.user.emailVerified) {
         openEmailVerificationForUser({
           loginId: response.user.loginId,
@@ -317,6 +375,7 @@ export function LoginPage() {
       setError(getLoginErrorMessage(err, t));
       focusField('userId');
     } finally {
+      resetRecaptcha();
       if (loginOperationRef.current === loginOperation) {
         loginOperationRef.current = null;
         setLoading(false);
@@ -607,6 +666,20 @@ export function LoginPage() {
                       />
                     </div>
 
+                    {recaptchaSiteKey && (
+                      <Script
+                        src="https://www.google.com/recaptcha/api.js?render=explicit"
+                        strategy="afterInteractive"
+                        onReady={renderRecaptcha}
+                        onError={() => setRecaptchaError(true)}
+                      />
+                    )}
+                    <div className="mt-5 min-h-[78px]" aria-label={t('auth.login.recaptcha')}>
+                      <div ref={recaptchaContainerRef} />
+                      {(!recaptchaSiteKey || recaptchaError) && (
+                        <p role="alert" className="text-sm text-red-600">{t('auth.error.login.recaptchaUnavailable')}</p>
+                      )}
+                    </div>
                     <div className="mt-2.5 flex items-center justify-between gap-4 text-[14px] text-[#171717] sm:text-[16px]">
                       <button
                         type="button"
