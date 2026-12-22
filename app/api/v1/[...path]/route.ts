@@ -62,56 +62,6 @@ function createProxyResponseHeaders(response: Response, preserveLength: boolean,
   return headers;
 }
 
-function recaptchaError(status: number, code: string): NextResponse {
-  return NextResponse.json(
-    { error: { code, message: 'reCAPTCHA verification failed.' } },
-    { status },
-  );
-}
-
-async function verifyLoginRecaptcha(
-  request: NextRequest,
-  body: ArrayBuffer,
-): Promise<{ body: string } | { error: NextResponse }> {
-  const secret = process.env.RECAPTCHA_SECRET_KEY?.trim();
-  if (!secret) return { error: recaptchaError(503, 'RECAPTCHA_CONFIGURATION_ERROR') };
-
-  let login: Record<string, unknown>;
-  try {
-    login = JSON.parse(new TextDecoder().decode(body));
-    if (!login || typeof login !== 'object' || Array.isArray(login)) throw new Error('Invalid login payload');
-  } catch {
-    return { error: recaptchaError(400, 'RECAPTCHA_REQUIRED') };
-  }
-
-  const token = login.recaptchaToken;
-  if (typeof token !== 'string' || !token || token.length > 4096) {
-    return { error: recaptchaError(400, 'RECAPTCHA_REQUIRED') };
-  }
-
-  let verification: { success?: boolean; hostname?: string };
-  try {
-    const response = await fetch('https://www.google.com/recaptcha/api/siteverify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ secret, response: token }),
-      signal: AbortSignal.timeout(5000),
-      cache: 'no-store',
-    });
-    if (!response.ok) return { error: recaptchaError(502, 'RECAPTCHA_UNAVAILABLE') };
-    verification = await response.json();
-  } catch {
-    return { error: recaptchaError(502, 'RECAPTCHA_UNAVAILABLE') };
-  }
-
-  if (verification.success !== true || verification.hostname?.toLowerCase() !== request.nextUrl.hostname.toLowerCase()) {
-    return { error: recaptchaError(403, 'RECAPTCHA_FAILED') };
-  }
-
-  delete login.recaptchaToken;
-  return { body: JSON.stringify(login) };
-}
-
 async function proxy(request: NextRequest): Promise<NextResponse> {
   const backendBaseUrl = getBackendBaseUrl();
   if (!backendBaseUrl) {
@@ -128,14 +78,9 @@ async function proxy(request: NextRequest): Promise<NextResponse> {
   }
 
   const targetUrl = `${backendBaseUrl}${request.nextUrl.pathname}${request.nextUrl.search}`;
-  let body: ArrayBuffer | string | undefined = request.method === 'GET' || request.method === 'HEAD'
+  const body = request.method === 'GET' || request.method === 'HEAD'
     ? undefined
     : await request.arrayBuffer();
-  if (request.method === 'POST' && request.nextUrl.pathname === '/api/v1/auth/login') {
-    const verified = await verifyLoginRecaptcha(request, body as ArrayBuffer);
-    if ('error' in verified) return verified.error;
-    body = verified.body;
-  }
   const upstreamController = new AbortController();
   const abortFromClient = () => upstreamController.abort(request.signal.reason);
   const isIntegratedDownload = /^\/api\/v1\/jobs\/[^/]+\/integrated-data\/download$/.test(request.nextUrl.pathname);

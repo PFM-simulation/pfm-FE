@@ -266,17 +266,6 @@ Vercel의 Production, Preview, Development 환경에 아래 값을 등록한다.
 | Variable | Required | Description |
 | --- | --- | --- |
 | `NEXT_PUBLIC_PFM_API_URL` | Yes | PFM backend base URL. 예: `https://v2-dev.cmsl-kookmin.com` |
-| `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` | Yes for login | reCAPTCHA v2 checkbox site key. Embedded in the browser build. |
-| `RECAPTCHA_SECRET_KEY` | Yes for login | Matching reCAPTCHA v2 secret key. Set only on the Next.js server; never use a `NEXT_PUBLIC_` prefix. |
-
-Use a matching reCAPTCHA v2 checkbox key pair for each deployed hostname. For local development, add these lines to the ignored `.env.local` file and restart Next.js:
-
-```dotenv
-NEXT_PUBLIC_RECAPTCHA_SITE_KEY=your_site_key
-RECAPTCHA_SECRET_KEY=your_secret_key
-```
-
-The login proxy rejects requests when `RECAPTCHA_SECRET_KEY` is absent and checks the Google verification hostname before forwarding credentials. The public PFM API login endpoint can still be called directly; enforce reCAPTCHA there as well before treating this as bot protection for the API itself.
 | `NEXT_PUBLIC_PFM_API_BASE_URL` | Fallback | 구 이름. 신규 설정에서는 쓰지 않는다. |
 | `NEXT_PUBLIC_EMAILJS_SERVICE_ID` | Yes | 미설정 시 `/contact` 프리렌더 실패로 빌드가 깨진다. |
 | `NEXT_PUBLIC_EMAILJS_TEMPLATE_ID` | Yes | 위와 동일 |
