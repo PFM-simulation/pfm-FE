@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CmsImage } from '@/components/cms/CmsImage';
 import Link from 'next/link';
 import Script from 'next/script';
@@ -218,9 +218,9 @@ export function LoginPage() {
   const [recaptchaReady, setRecaptchaReady] = useState(false);
   const [recaptchaError, setRecaptchaError] = useState(false);
 
-  const renderRecaptcha = () => {
+  const renderRecaptcha = useCallback(() => {
     const api = (window as Window & { grecaptcha?: RecaptchaApi }).grecaptcha;
-    if (!api || !recaptchaContainerRef.current || !recaptchaSiteKey || recaptchaWidgetIdRef.current !== null) return;
+    if (!api?.render || !recaptchaContainerRef.current || !recaptchaSiteKey || recaptchaWidgetIdRef.current !== null) return;
     try {
       recaptchaWidgetIdRef.current = api.render(recaptchaContainerRef.current, {
         sitekey: recaptchaSiteKey,
@@ -236,10 +236,22 @@ export function LoginPage() {
         },
       });
       setRecaptchaReady(true);
-    } catch {
+    } catch (error) {
+      console.error('reCAPTCHA widget render failed', error);
       setRecaptchaError(true);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    const recaptchaWindow = window as Window & { __pfmRecaptchaOnload?: () => void; grecaptcha?: RecaptchaApi };
+    recaptchaWindow.__pfmRecaptchaOnload = renderRecaptcha;
+    if (recaptchaWindow.grecaptcha?.render) renderRecaptcha();
+    return () => {
+      if (recaptchaWindow.__pfmRecaptchaOnload === renderRecaptcha) {
+        delete recaptchaWindow.__pfmRecaptchaOnload;
+      }
+    };
+  }, [renderRecaptcha]);
 
   const resetRecaptcha = () => {
     recaptchaTokenRef.current = '';
@@ -668,7 +680,7 @@ export function LoginPage() {
 
                     {recaptchaSiteKey && (
                       <Script
-                        src="https://www.google.com/recaptcha/api.js?render=explicit"
+                        src="https://www.google.com/recaptcha/api.js?onload=__pfmRecaptchaOnload&render=explicit"
                         strategy="afterInteractive"
                         onReady={renderRecaptcha}
                         onError={() => setRecaptchaError(true)}
