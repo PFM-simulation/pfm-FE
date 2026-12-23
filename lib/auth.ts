@@ -21,6 +21,7 @@ export type { RefreshResponse };
 export interface LoginRequest {
   userId: string;
   password: string;
+  recaptchaToken: string;
 }
 
 export interface AuthUser {
