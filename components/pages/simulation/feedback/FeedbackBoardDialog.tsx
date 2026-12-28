@@ -28,10 +28,11 @@ export function FeedbackBoardDialog({ user, open, onOpenChange, boardKind = 'fee
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent
       ref={drag.contentRef}
-      showOverlay={false}
+      // Keep Radix's scroll lock on the active board when opened over another modal.
+      showOverlay="transparent"
       data-feedback-dialog="true"
       data-board-kind={boardKind}
-      className="flex max-w-none flex-col overflow-hidden rounded-lg bg-white p-0 text-slate-900 shadow-sm [&_.ui-button]:relative"
+      className="flex min-h-0 max-w-none flex-col overflow-hidden rounded-lg bg-white p-0 text-slate-900 shadow-sm [&_.ui-button]:relative"
       style={{ ...drag.positionStyle, ...drag.sizeStyle,
         padding: 0, gap: 0, overflow: 'hidden', animation: 'none', transition: 'none' }}
       onInteractOutside={event => event.preventDefault()}
@@ -59,7 +60,9 @@ export function FeedbackBoardDialog({ user, open, onOpenChange, boardKind = 'fee
         <span>{label}</span>
         <span className="text-xs font-normal text-slate-500">드래그하여 이동</span>
       </button>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3 sm:px-4">
+      <div data-feedback-scroll data-lenis-prevent
+        className="min-h-0 flex-auto touch-pan-y overflow-y-auto overscroll-y-contain px-3 py-3 sm:px-4"
+        style={{ WebkitOverflowScrolling: 'touch' }}>
         <FeedbackBoardPage user={user} embedded navigationMode="local" boardKind={boardKind} />
       </div>
       <div className="flex shrink-0 items-center justify-end gap-1 border-t bg-slate-50 pl-3">

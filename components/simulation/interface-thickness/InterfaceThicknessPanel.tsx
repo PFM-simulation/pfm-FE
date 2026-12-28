@@ -2,7 +2,7 @@
 
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
 import { Button } from '@/components/ui/button';
-import type { InterfaceThicknessArtifact } from '@/lib/api/interfaceThickness';
+import { thicknessDownloads } from './thicknessDownloads';
 import { useInterfaceThickness } from './useInterfaceThickness';
 import { unsupportedGridMessage } from '../run-quality/presentation';
 
@@ -17,11 +17,6 @@ function skippedReason(reason: string): string {
   const grain = /^no_bulk_grain_([0-9]+)$/.exec(reason);
   return grain ? `결정립 ${grain[1]}의 내부 영역 없음` : SKIPPED_LABELS[reason] ?? reason;
 }
-
-const DOWNLOADS: [InterfaceThicknessArtifact, string][] = [
-  ['summary.json', '요약 JSON'], ['frames.csv', '프레임 CSV'],
-  ['points.csv', '측정점 CSV'], ['thickness_vs_frame.png', '그래프 PNG'],
-];
 
 function number(value: number | null | undefined): string {
   return value === null || value === undefined ? '측정값 없음' : value.toLocaleString(undefined, { maximumFractionDigits: 4 });
@@ -100,12 +95,12 @@ export function InterfaceThicknessPanel({ resultId }: { resultId: string }) {
         </a>}
         {skipped.length > 0 && <details className="text-xs">
           <summary className="cursor-pointer py-2">미측정 프레임 {skipped.length}개</summary>
-          <ul className="space-y-1 break-words py-2">{skipped.slice(0, 20).map(([frame, reason]) =>
+          <ul className="space-y-1 break-words py-2">{skipped.slice(0, 30).map(([frame, reason]) =>
             <li key={frame}>프레임 {frame}: {skippedReason(reason)}</li>)}</ul>
-          {skipped.length > 20 && <p>전체 사유는 프레임 CSV에서 확인할 수 있습니다.</p>}
+          {skipped.length > 30 && <p>전체 사유는 요약 JSON에서 확인할 수 있습니다.</p>}
         </details>}
         <div className="flex flex-wrap gap-2" aria-label="분석 결과 다운로드">
-          {DOWNLOADS.map(([filename, label]) => <Button key={filename} size="sm" variant="outline"
+          {thicknessDownloads.map(([filename, label]) => <Button key={filename} size="sm" variant="outline"
             disabled={analysis.downloading !== null} onClick={() => void analysis.download(filename)}>
             {analysis.downloading === filename ? '다운로드 중…' : label}
           </Button>)}

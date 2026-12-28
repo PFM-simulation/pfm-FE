@@ -26,7 +26,7 @@ beforeEach(() => {
   forms = [form]; postFailure = false; active = true; onList = () => {};
   vi.mocked(apiRequest).mockImplementation(async (path, options) => {
     if (path === '/api/v1/chat-sessions') return session;
-    if (path === '/api/v1/experiment-quality/capabilities') return {sessionLinking: true, automaticEvaluation: true};
+    if (path === '/api/v1/experiment-quality/capabilities') return {sessionLinking: true, automaticEvaluation: true, executionFileSharing: true};
     if (path.startsWith('/api/v1/feedback-forms?')) { onList(); return { items: forms, page: 1, size: 100, total: forms.length }; }
     if (path === '/api/v1/feedback-forms' && options?.method === 'POST') return form;
     if (path === '/api/v1/feedback-forms/experiments') return forms[0];
@@ -39,8 +39,10 @@ afterEach(() => { cleanup(); vi.resetAllMocks(); });
 it('creates one experiment with the persisted session title and navigable session link', async () => {
   expect(await create()).toEqual({ session, publication: 'created' });
   expect(posts()).toHaveLength(1);
-  const { values, linkedSessionId } = JSON.parse(posts()[0][1]!.body as string);
+  const { values, linkedSessionId, shareExecutionFiles } = JSON.parse(posts()[0][1]!.body as string);
   expect(linkedSessionId).toBe(session.sessionId);
+  expect(shareExecutionFiles).toBe(true);
+  expect(values['1']).toContain('통합 CSV');
   expect(values['0']).toBe(session.title);
   expect(values['2']).toBe('https://cmsl.example/simulation2?session=session-1');
   expect(values['3']).toBe(''); // No invented solver version before any run exists.
@@ -113,6 +115,13 @@ it('blocks duplicate submits even before the parent updates its creating prop', 
   await act(async () => finish());
 });
 
+it('continues report linking without sharing files on a report-only server', async () => {
+  vi.mocked(apiRequest).mockResolvedValueOnce(session).mockResolvedValueOnce({sessionLinking: true, automaticEvaluation: true});
+  expect((await create())?.publication).toBe('legacy');
+  const body = JSON.parse(posts()[0][1]!.body as string);
+  expect(body.linkedSessionId).toBe(session.sessionId);
+  expect(body).not.toHaveProperty('shareExecutionFiles');
+});
 it('keeps legacy publication on an older API and does not pretend automatic linking succeeded', async () => {
   vi.mocked(apiRequest).mockResolvedValueOnce(session).mockRejectedValueOnce(new ApiError(404, {error: {code: 'NOT_FOUND', message: 'not found'}}));
   expect((await create())?.publication).toBe('legacy');

@@ -1,16 +1,13 @@
 'use client';
 import { Button } from '@/components/ui/button';
 import { ApiErrorNotice } from '@/components/common/ApiErrorNotice';
-import type { InterfaceThicknessArtifact } from '@/lib/api/interfaceThickness';
+import { thicknessDownloads } from '../interface-thickness/thicknessDownloads';
 import { useInterfaceThickness } from '../interface-thickness/useInterfaceThickness';
 import { QualitySettingsForm } from './QualitySettingsForm';
 import { RunQualityReportDetails } from './RunQualityReportDetails';
 import { unsupportedGridMessage } from './presentation';
-const downloads: [InterfaceThicknessArtifact, string][] = [
-  ['summary.json', '요약 JSON'], ['frames.csv', '프레임 CSV'], ['points.csv', '측정점 CSV'], ['thickness_vs_frame.png', '계면 두께 그래프 PNG'],
-];
-export function RunQualityPanel({resultId}: {resultId: string}) {
-  const analysis = useInterfaceThickness(resultId, true);
+export function RunQualityPanel({resultId, sessionTitle}: {resultId: string; sessionTitle?: string}) {
+  const analysis = useInterfaceThickness(resultId, true, sessionTitle);
   const {state} = analysis;
   const report = state?.report;
   const a1 = report?.a1;
@@ -30,7 +27,7 @@ export function RunQualityPanel({resultId}: {resultId: string}) {
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img className="h-auto w-full rounded border" src={analysis.graphUrl} alt="계면 두께 추이, 최초 이상 프레임과 확인된 이상 구간" />
     </a>}
-    {state?.status === 'completed' && <div className="flex flex-wrap gap-2" aria-label="보고서 다운로드">{downloads.map(([filename, label]) => <Button key={filename} className="min-h-11" size="sm" variant="outline" disabled={analysis.downloading !== null} onClick={() => void analysis.download(filename)}>{analysis.downloading === filename ? '다운로드 중…' : label}</Button>)}</div>}
+    {state?.status === 'completed' && <div className="flex flex-wrap gap-2" aria-label="보고서 다운로드">{thicknessDownloads.map(([filename, label]) => <Button key={filename} className="min-h-11" size="sm" variant="outline" disabled={analysis.downloading !== null} onClick={() => void analysis.download(filename)}>{analysis.downloading === filename ? '다운로드 중…' : label}</Button>)}</div>}
     {state?.status === 'completed' && !report && <p className="text-sm">이전 두께 분석에는 품질 보고서가 없습니다. 다시 분석하면 현재 기준으로 생성합니다.</p>}
     <QualitySettingsForm resultId={resultId} />
   </div>;

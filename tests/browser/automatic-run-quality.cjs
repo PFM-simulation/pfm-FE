@@ -69,7 +69,7 @@ const tailwindcss = require('tailwindcss');
       const dialog = page.getByRole('dialog',{name:'실행 품질 평가',exact:true});
       await dialog.getByRole('heading',{name:'A1 계면 품질 정상'}).waitFor();
       await dialog.getByRole('heading',{name:'응고 결과 확인'}).waitFor();
-      await dialog.getByText('종료 상태 확인 불가',{exact:true}).waitFor();
+      await dialog.getByText(({normal:'종료 시 정상 범위',abnormal:'종료 시 이상 유지',unknown:'종료 상태 확인 불가'})[report.a1.ending_status],{exact:true}).waitFor();
       assert.equal(posts,1);
       await page.keyboard.press('Escape');
       await page.getByRole('button',{name:'실행 품질 평가',exact:true}).click();
@@ -78,9 +78,11 @@ const tailwindcss = require('tailwindcss');
       assert.equal(await dialog.getByText('Scheil',{exact:false}).count(),0);
       const bounds = await dialog.boundingBox(); assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
       assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1),true);
-      for (const name of ['요약 JSON','프레임 CSV','측정점 CSV','계면 두께 그래프 PNG']) {
+      assert.equal(await dialog.getByRole('button',{name:'프레임 CSV'}).count(),0);
+      for (const [name,original] of [['요약 JSON','summary.json'],['측정점별 계면 두께 CSV','points.csv'],['계면 두께 그래프 PNG','thickness_vs_frame.png']]) {
         const download = page.waitForEvent('download');await dialog.getByRole('button',{name,exact:true}).click();
-        const file = await download; assert.equal(await file.failure(),null); assert.deepEqual(readFileSync(await file.path()), readFileSync(join(source,file.suggestedFilename())));
+        const file = await download; assert.equal(await file.failure(),null); assert.deepEqual(readFileSync(await file.path()), readFileSync(join(source,original)));
+        assert.equal(file.suggestedFilename(), 'Al-10Si-1.0Mg_case4_'+(original==='points.csv'?'interface_thickness_by_point.csv':original));
       }
       await dialog.getByText('케이스별 판정 기준 설정',{exact:true}).click();
       await dialog.getByLabel('기대 상 이름',{exact:false}).fill('Si, Mg2Si');
@@ -90,7 +92,7 @@ const tailwindcss = require('tailwindcss');
       await page.waitForFunction(() => document.body.textContent.includes('평가 중'));
       await dialog.getByRole('heading',{name:'A1 계면 품질 정상'}).waitFor();assert.equal(posts,2);
       await page.screenshot({path:join(artifacts,`${width}.png`),fullPage:true});
-      assert.deepEqual(errors,[]);results.push({width,downloads:4,posts,puts,horizontalOverflow:false});
+      assert.deepEqual(errors,[]);results.push({width,downloads:3,posts,puts,horizontalOverflow:false});
       await context.close();
     }
     writeFileSync(join(artifacts,'results.json'),JSON.stringify(results,null,2));console.log(JSON.stringify({artifacts,results}));

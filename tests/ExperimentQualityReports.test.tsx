@@ -8,7 +8,7 @@ import fixture from './fixtures/experiment-quality-report.json';
 
 vi.mock('@/lib/api/experimentQuality', () => ({getExperimentQuality: vi.fn(), getExperimentQualityGraph: vi.fn(), supportsExperimentQuality: vi.fn()}));
 const item: ExperimentQualityReport = {jobId: 'job', resultId: 'result', title: '공유된 실험', status: 'completed',
-  message: null, updatedAt: fixture.updatedAt, hasGraph: true, analysis: normalizeInterfaceThicknessState(fixture)};
+  message: null, filesPublished: true, updatedAt: fixture.updatedAt, hasGraph: true, analysis: normalizeInterfaceThicknessState(fixture)};
 beforeEach(() => {
   vi.mocked(supportsExperimentQuality).mockResolvedValue(true);
   vi.mocked(getExperimentQuality).mockResolvedValue({items: [item], page: 1, size: 10, total: 1});
@@ -21,11 +21,13 @@ it('shows the public A1 report, independent ending status and A5 plus downloadab
   render(<ExperimentQualityReports formId="form" rowId="row" />);
   await screen.findByText('공유된 실험');
   expect(screen.getByText('평가 완료 · 일시적 이상')).toBeTruthy();
+  expect(screen.getByText(/코드 버전 게시 완료/)).toBeTruthy();
   expect(screen.getByText('종료 시 이상 유지')).toBeTruthy();
   expect(screen.getAllByText(/목표 온도 미도달/).length).toBeGreaterThan(0);
   fireEvent.click(screen.getByText('판정 근거와 응고 결과'));
   fireEvent.click(screen.getByRole('button', {name: '계면 두께 그래프 PNG'}));
   await waitFor(() => expect(getExperimentQualityGraph).toHaveBeenCalledWith('form', 'row', 'job', fixture.createdAt, expect.any(AbortSignal)));
+  expect(vi.mocked(HTMLAnchorElement.prototype.click).mock.contexts[0]).toHaveProperty('download', '공유된 실험_thickness_vs_frame.png');
   expect(screen.queryByRole('button', {name: /다시 분석|기준 저장/})).toBeNull();
 });
 it('keeps the previous report explicitly marked while a new analysis is pending', async () => {

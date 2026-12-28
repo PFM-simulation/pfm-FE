@@ -35,12 +35,13 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-it.each([true, false])('opens the saved or latest session without a loading page (saved %s)', async saved => {
+it.each([true, false])('opens the first session even with a saved workspace without a loading page (saved %s)', async saved => {
   if (saved) workspace.mockResolvedValue({ status: 'current', selection: { sessionId: 'saved' } });
-  listSessions.mockResolvedValue({ items: [{ sessionId: 'latest' }] });
+  listSessions.mockResolvedValue({ items: [{ sessionId: 'latest' }, { sessionId: 'second' }, { sessionId: 'saved' }] });
   const view = render(<ChatSessionEntryGate />);
   expect(view.container.childNodes).toHaveLength(0);
-  await waitFor(() => expect(replace).toHaveBeenCalledWith('/simulation2?session=' + (saved ? 'saved' : 'latest')));
+  await waitFor(() => expect(replace).toHaveBeenCalledWith('/simulation2?session=latest'));
+  expect(workspace).not.toHaveBeenCalled();
   expect(view.container.childNodes).toHaveLength(0);
 });
 

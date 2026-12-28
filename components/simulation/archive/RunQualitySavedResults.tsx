@@ -34,6 +34,7 @@ export function savedResultViewerJobId(
 /** Historical result reads need an owned session link, even when the editable parameter snapshot cannot open. */
 export function RunQualitySavedResults(props: {
   sessionId: string;
+  sessionTitle?: string;
   simulationId: string;
   openResult?: (result: ResultSummary) => void;
   initialResultId?: string | null;
@@ -44,11 +45,13 @@ export function RunQualitySavedResults(props: {
 
 function SavedResults({
   sessionId,
+  sessionTitle,
   simulationId,
   openResult,
   initialResultId,
 }: {
   sessionId: string;
+  sessionTitle?: string;
   simulationId: string;
   openResult?: (result: ResultSummary) => void;
   initialResultId?: string | null;
@@ -122,7 +125,7 @@ function SavedResults({
             </label>
             {selected && (
               <>
-                <RunQualityDialog key={selection} resultId={selection} sessionId={sessionId} />
+                <RunQualityDialog key={selection} resultId={selection} sessionId={sessionId} sessionTitle={sessionTitle} />
                 {openResult && <Button variant="outline" size="sm" onClick={() => openResult(selected)}>
                   {en ? 'Open original fields' : '원본 프레임 열기'}
                 </Button>}
