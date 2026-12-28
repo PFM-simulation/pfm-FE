@@ -8,6 +8,7 @@ import { useViewerSnapshots } from './useViewerSnapshots';
 
 interface Options {
   sessionTitle?: string;
+  entrySessionId?: string | null;
   initialSnapshotId?: string | null;
   sessionId: string | null;
   simulationId: string | null;
@@ -42,15 +43,21 @@ export function useViewerWorkspace(options: Options) {
       indexRegion, ...(camera === undefined ? {} : { camera }),
     };
   }, []);
-  const snapshots = useViewerSnapshots({ preload: true, selection: buildSelection, restore: (selection, key) => {
-    active.current?.abort();
-    setLoading(false);
-    setMessage(null);
-    queueRestoration(selection, key);
-    latest.current.navigate(selection.sessionId);
-  } });
+  const snapshots = useViewerSnapshots({
+    preload: true,
+    selection: buildSelection,
+    entrySessionId: options.initialSnapshotId ? null : options.entrySessionId,
+    restore: (selection, key, fromEntry) => {
+      if (fromEntry && active.current?.signal.aborted) return;
+      active.current?.abort();
+      setLoading(false);
+      setMessage(null);
+      queueRestoration(selection, key);
+      if (!fromEntry) latest.current.navigate(selection.sessionId);
+    },
+  });
 
-  // Only an explicit snapshot URL may open a saved result on entry.
+  // An explicit snapshot link takes precedence over a saved session view.
   useEffect(() => {
     restoringKey.current = null;
     setRestored(null); setPending(null); setSaving(false); setMessage(null);

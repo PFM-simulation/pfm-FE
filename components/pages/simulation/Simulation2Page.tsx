@@ -464,6 +464,7 @@ function getStopJobButtonTitle(status: JobStatus | null, translate: (key: string
 interface Simulation2PageProps {
   userId?: string | null;
   initialSessionId?: string | null;
+  entrySessionId?: string | null;
   initialSnapshotId?: string | null;
   nickname?: string | null;
   userRole?: string | null;
@@ -493,6 +494,7 @@ interface WorkbenchSessionRefreshOptions {
 export function Simulation2Page({
   userId = null,
   initialSessionId = null,
+  entrySessionId = null,
   initialSnapshotId = null,
   nickname = null,
   userRole = null,
@@ -7220,12 +7222,12 @@ export function Simulation2Page({
     await openResultVisualization({ resultId: detail.resultId, jobId: detail.jobId, status: detail.status, createdAt: detail.completedAt ?? '' },
       selection.frame.fieldName, { initialOutputTimestep: selection.frame.outputTimestep, isCurrent });
   }, [openResultVisualization]);
-  const savedViewer = useViewerWorkspace({ initialSnapshotId,
+  const savedViewer = useViewerWorkspace({ initialSnapshotId, entrySessionId,
     sessionTitle: currentChatSession?.sessionId === workflow.chatSessionId ? currentChatSession.title : undefined,
     sessionId: workflow.chatSessionId,
     simulationId: workflow.simulationId ?? (currentChatSession?.sessionId === workflow.chatSessionId ? currentChatSession.linkedSimulationId : null),
     // Viewer source restoration does not require an editable parameter dictionary.
-    ready: !isSessionRestoring && !isBackendActionPending,
+    ready: !isSessionRestoring && workflowSnapshotRestorePhase !== 'loading' && !isBackendActionPending,
     navigate: handleSelectSession, open: openSavedViewer });
   const selectTreeItem = (sessionId: string, jobId: string | null, selectDefault: () => void) => {
     void savedViewer.selectFromTree(sessionId, jobId, restoreFailed => {

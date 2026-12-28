@@ -22,6 +22,51 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it('restores 131 on reload or direct session entry, once the matching simulation is ready', async () => {
+  const opts = options();
+  const saved = { ...selection, frame: { ...selection.frame, outputTimestep: 131 } };
+  vi.mocked(api.listViewerSnapshots).mockResolvedValue({ items: [
+    { ...snapshot, snapshotId: 'more-recent', sessionId: 'other' },
+    { ...snapshot, sessionId: 'session', jobId: 'job' },
+  ] });
+  vi.mocked(api.getViewerSnapshot).mockResolvedValue({ ...snapshot, selection: saved });
+  const hook = renderHook(props => useViewerWorkspace({ ...opts, ...props, entrySessionId: 'session' }), {
+    initialProps: { ready: false, sessionId: null as string | null, simulationId: null as string | null },
+  });
+  await waitFor(() => expect(api.getViewerSnapshot).toHaveBeenCalledWith('snapshot', expect.any(AbortSignal)));
+  expect(opts.navigate).not.toHaveBeenCalled();
+  expect(opts.open).not.toHaveBeenCalled();
+  hook.rerender({ready: true, sessionId: 'session', simulationId: 'simulation'});
+  await waitFor(() => expect(opts.open).toHaveBeenCalledWith(saved, expect.any(Function)));
+  expect(hook.result.current.controller.restored?.selection.frame.outputTimestep).toBe(131);
+  await act(async () => { await hook.result.current.controller.snapshots.load(); });
+  expect(api.getViewerSnapshot).toHaveBeenCalledOnce();
+  expect(opts.open).toHaveBeenCalledOnce();
+});
+
+it.each([null, 'other'])('does not auto-open a different saved session on entry %s', async entrySessionId => {
+  const opts = options();
+  vi.mocked(api.listViewerSnapshots).mockResolvedValue({ items: [{ ...snapshot, sessionId: 'session' }] });
+  const hook = renderHook(() => useViewerWorkspace({ ...opts, entrySessionId }));
+  await waitFor(() => expect(hook.result.current.controller.ready).toBe(true));
+  expect(api.getViewerSnapshot).not.toHaveBeenCalled();
+  expect(opts.navigate).not.toHaveBeenCalled();
+  expect(opts.open).not.toHaveBeenCalled();
+});
+
+it('does not let a delayed entry response replace a later selection', async () => {
+  const opts = options();
+  vi.mocked(api.listViewerSnapshots).mockResolvedValue({ items: [{ ...snapshot, sessionId: 'session' }] });
+  let finish!: (value: api.ViewerSnapshot) => void;
+  vi.mocked(api.getViewerSnapshot).mockReturnValue(new Promise(resolve => { finish = resolve; }));
+  const hook = renderHook(({ id }) => useViewerWorkspace({ ...opts, entrySessionId: id }), {initialProps:{ id:'session' }});
+  await waitFor(() => expect(api.getViewerSnapshot).toHaveBeenCalledOnce());
+  hook.rerender({id: 'other'});
+  await act(async () => { finish(snapshot); });
+  expect(opts.navigate).not.toHaveBeenCalled();
+  expect(opts.open).not.toHaveBeenCalled();
+});
+
 it.each([null, 'job'])('opens step 131 for an explicit saved tree selection (job %s) after session loading', async jobId => {
   const opts = options();
   const fallback = vi.fn();
