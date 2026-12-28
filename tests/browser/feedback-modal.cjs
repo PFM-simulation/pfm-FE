@@ -28,6 +28,14 @@ runner = runner.replace("builder.onResolve({ filter: /^next", `builder.onLoad({ 
 runner = runner.replace('[320, 390, 768, 1440, 1920]', '[320, 390, 1440]');
 runner = runner.replace("readFileSync('app/globals.css', 'utf8')", "(readFileSync('app/globals.css', 'utf8') + '\\n' + readFileSync('app/ui-preferences.css', 'utf8'))");
 runner = runner.replace('newContext({ viewport:', 'newContext({ hasTouch: width < 768, viewport:');
+runner = runner.replace('const files = new Map();', `
+  if (width < 768) {
+    for (let i=1; i<=12; i++) rows.push({...rows[0], createdAt:'2025-01-01T00:00:00Z', rowId:'z-post-'+String(i).padStart(2,'0'),
+      values:{...rows[0].values, title:'스크롤 확인 글 '+i}});
+    for (let i=1; i<=10; i++) comments.push({...comments[0], rowId:'z-post-12', commentId:'reply-'+i,
+      content:'스크롤 확인 댓글 '+i});
+  }
+  const files = new Map();`);
 const start = runner.indexOf('      await page.goto(base);');
 const end = runner.indexOf('      await context.close();', start);
 if (start < 0 || end < 0) throw new Error('QA insertion markers missing');
@@ -62,6 +70,41 @@ runner = runner.slice(0,start) + `
       assert.ok(bounds.width <= 576 + 1, 'maximum width is half of the previous 1152px');
       assert.ok(bounds.height <= ((width < 768 ? 844 : 1080) - 32) / 2 + 1, 'height is bounded to half the viewport');
       assert.equal(await page.locator('[data-state="open"][class*="bg-black/80"]').count(), 0, 'feedback has no dimming backdrop');
+      const checkTouchScroll = async () => {
+        const scroller = boardDialog.locator('[data-feedback-scroll]');
+        const touch = await context.newCDPSession(page);
+        const reachBottom = async target => {
+          await target.waitFor();
+          const box = await scroller.boundingBox();
+          const x = box.x + box.width / 2;
+          const start = await scroller.evaluate(el => el.scrollTop);
+          for (let n=0; n<18; n++) {
+            if (await scroller.evaluate(el => el.scrollTop + el.clientHeight >= el.scrollHeight - 2)) break;
+            for (let i=0; i<=7; i++) {
+              const y = box.y + box.height * (.85 - i/10);
+              await touch.send('Input.dispatchTouchEvent', {type:i?'touchMove':'touchStart',touchPoints:[{x,y}]});
+              await page.waitForTimeout(16);
+            }
+            await page.waitForTimeout(110);
+            await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+            await page.waitForTimeout(175);
+            if (n === 1) assert.ok(await scroller.evaluate(el => el.scrollTop > 0), 'gesture scrolls the active board');
+          }
+          const metrics = await scroller.evaluate(el => [el.scrollTop,el.clientHeight,el.scrollHeight]);
+          assert.ok(metrics[0]>start && metrics[0]+metrics[1]>=metrics[2]-2, 'touch scroll reaches end '+metrics);
+          const last = await target.boundingBox();
+          assert.ok(last.y >= box.y-1 && last.y+last.height <= box.y+box.height+1, 'last entry is visible '+JSON.stringify({box,last,metrics}));
+        };
+        const lastPost = boardDialog.getByRole('button',{name:'스크롤 확인 글 12',exact:true});
+        await reachBottom(lastPost);
+        await lastPost.click();
+        await boardDialog.getByRole('heading',{name:'스크롤 확인 글 12',exact:true}).waitFor();
+        await reachBottom(boardDialog.getByText('스크롤 확인 댓글 10',{exact:true}));
+        await boardDialog.getByRole('button',{name:'목록으로',exact:true}).click();
+        await touch.detach();
+        console.log('PASS '+width+' touch scroll to last post and last comment');
+      }
+      if (width < 768) await checkTouchScroll();
       const handle = boardDialog.getByRole('button', {name:'피드백 창 이동',exact:true});
       const resizeHandle = boardDialog.getByRole('button', {name:'피드백 창 크기 조절',exact:true});
       const resizeBy = async (deltaX,deltaY) => {
@@ -212,6 +255,7 @@ runner = runner.slice(0,start) + `
       await page.getByRole('button', {name:'모달에서 작성한 이슈',exact:true}).waitFor();
       await page.waitForTimeout(250);
       assert.ok(await boardDialog.evaluate(el => el.contains(document.activeElement)), 'nested board receives focus');
+      if (width === 390) await checkTouchScroll();
       await page.keyboard.press('Escape');
       await boardDialog.waitFor({state:'hidden'});
       assert.ok(await parent.isVisible(), 'experiment detail preserved');

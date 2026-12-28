@@ -39,6 +39,8 @@ export interface ViewerWorkspaceSelection {
   camera?: ViewerCameraState | null;
 }
 export interface ViewerSnapshotSummary {
+  sessionId?: string;
+  jobId?: string;
   snapshotId: string;
   name: string;
   revision: number;
@@ -46,10 +48,10 @@ export interface ViewerSnapshotSummary {
 }
 export interface ViewerSnapshot extends Omit<ViewerWorkspace, 'updatedAt'>, ViewerSnapshotSummary {}
 export function listViewerSnapshots(signal?: AbortSignal): Promise<{ items: ViewerSnapshotSummary[] }> {
-  return apiRequest('/api/v1/workbench-states/viewer/snapshots', { signal, timeoutMs: 60_000 });
+  return apiRequest('/api/v1/workbench-states/viewer/snapshots', { cache: 'no-store', signal, timeoutMs: 60_000 });
 }
 export function getViewerSnapshot(snapshotId: string, signal?: AbortSignal): Promise<ViewerSnapshot> {
-  return apiRequest(`/api/v1/workbench-states/viewer/snapshots/${encodeURIComponent(snapshotId)}`, { signal, timeoutMs: 60_000 });
+  return apiRequest(`/api/v1/workbench-states/viewer/snapshots/${encodeURIComponent(snapshotId)}`, { cache: 'no-store', signal, timeoutMs: 60_000 });
 }
 export function createViewerSnapshot(name: string, selection: ViewerWorkspaceSelection, signal?: AbortSignal): Promise<ViewerSnapshot> {
   return apiRequest('/api/v1/workbench-states/viewer/snapshots', { method: 'POST', body: JSON.stringify({ name, selection }), signal, timeoutMs: 60_000 });

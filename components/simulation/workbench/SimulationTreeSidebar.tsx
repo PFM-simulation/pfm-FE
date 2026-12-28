@@ -77,6 +77,8 @@ import {
   SIMULATION_STATUS_FILTERS,
   type SimulationStatusFilter,
 } from './simulationStatusPresentation';
+import { useViewerWorkspaceContext } from './state/ViewerWorkspaceContext';
+import { ViewerWorkspaceRestoreAction } from './state/ViewerWorkspaceRestoreAction';
 import { RunQualityBadge } from '@/components/simulation/run-quality/RunQualityBadge';
 import type { ChatSessionNode, JobNode, SimulationNode } from './types';
 import { JobVisualizationPreview } from './JobVisualizationPreview';
@@ -292,6 +294,7 @@ function SimulationTreeSidebarContent({
   onRenamedSession,
 }: SimulationTreeSidebarProps & { jobResults: SimulationJobResultsState }) {
   const { language, t } = useOptionalLanguage();
+  const savedViewer = useViewerWorkspaceContext();
   const isVisualizationSelectionDisabled = visualizationSelectionDisabled ?? actionsDisabled;
   const [expandedSessions, setExpandedSessions] = useState<Set<string>>(() => new Set());
   const [simulationStatusFilter, setSimulationStatusFilter] =
@@ -1124,6 +1127,9 @@ function SimulationTreeSidebarContent({
           </div>
         </div>
 
+        {savedViewer && <div className="mb-3">
+          <ViewerWorkspaceRestoreAction loading={actionsDisabled || savedViewer.loading || savedViewer.saving} snapshots={savedViewer.snapshots} />
+        </div>}
         <div className="mb-3 space-y-1.5">
           <span
             id="simulation-status-filter-label"
@@ -1398,7 +1404,7 @@ function SimulationTreeSidebarContent({
                               <span className="sr-only">status={node.simulation.status}</span>
                             </>
                           )}
-                          <span className="min-w-0 flex-1 truncate" title={node.title}>{node.title || t('simulation2.sidebar.untitledSession')}</span>
+                          <span className={`min-w-0 flex-1 truncate ${savedViewer?.snapshots.items.some(item => item.sessionId === node.id) ? 'text-slate-500' : ''}`} title={node.title}>{node.title || t('simulation2.sidebar.untitledSession')}</span>
                           <span className="shrink-0 text-xs text-[var(--pfm-text-muted,#64748b)]">
                             {node.updatedAt ? formatRelativeTime(node.updatedAt) : '-'}
                           </span>
@@ -1657,6 +1663,7 @@ function SimulationTreeJob({
   onRenameJob?: (jobId: string, title: string, simulationId: string) => Promise<void>;
 }) {
   const { t } = useOptionalLanguage();
+  const saved = useViewerWorkspaceContext()?.snapshots.items.some(item => item.sessionId === sessionId && item.jobId === job.id);
   const meta = JOB_STATUS_META[job.status];
   const StatusIcon = meta.Icon;
   const canCancel = job.status === 'submitted' || job.status === 'pending' || job.status === 'running';
@@ -1781,7 +1788,7 @@ function SimulationTreeJob({
         title={job.title}
       >
         <StatusIcon className={`h-3.5 w-3.5 shrink-0 ${job.status === 'running' ? 'animate-spin text-primary motion-reduce:animate-none' : meta.className}`} />
-        <span className="min-w-0 flex-1 truncate">{job.title}</span>
+        <span className={`min-w-0 flex-1 truncate ${saved ? 'text-slate-500' : ''}`}>{job.title}</span>
         <StatusBadge label={job.status === 'imported' ? t('simulation2.jobResults.statusImported') : meta.label} className={meta.className} />
         {job.status === 'completed' && <RunQualityBadge resultId={job.resultId} jobId={job.id} />}
       </button>

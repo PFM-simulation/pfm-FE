@@ -148,20 +148,23 @@ async function artifactResponse(
 export async function getInterfaceThicknessArtifact(
   resultId: string, filename: InterfaceThicknessArtifact, signal?: AbortSignal,
 ): Promise<Blob> {
-  return (await artifactResponse(resultId, filename, signal)).blob();
+  const blob = await (await artifactResponse(resultId, filename, signal)).blob();
+  if (!blob.size) throw new Error('다운로드한 파일이 비어 있습니다. 다시 시도해 주세요.');
+  return blob;
 }
 
 /** 사용자 클릭 시 저장 위치부터 선택하고 전체 전송이 성공한 경우에만 파일을 확정한다. */
 export async function saveInterfaceThicknessArtifact(
-  resultId: string, filename: InterfaceThicknessArtifact, signal: AbortSignal,
+  resultId: string, filename: InterfaceThicknessArtifact, signal: AbortSignal, suggestedName: string = filename,
 ): Promise<void> {
-  const sink = await openDownloadFile(filename, signal);
+  const sink = await openDownloadFile(suggestedName, signal);
   try {
     const response = await artifactResponse(resultId, filename, signal);
     const length = response.headers.get('content-length');
     const encoding = response.headers.get('content-encoding');
     const expected = length && (!encoding || encoding === 'identity') ? Number(length) : undefined;
-    await copyDownloadBytes(response, signal, Infinity, chunk => sink.write(chunk), expected);
+    const size = await copyDownloadBytes(response, signal, Infinity, chunk => sink.write(chunk), expected);
+    if (!size) throw new Error('다운로드한 파일이 비어 있습니다. 다시 시도해 주세요.');
     signal.throwIfAborted();
     await sink.close();
   } catch (reason) {

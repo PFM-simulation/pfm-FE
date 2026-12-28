@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useViewerWorkspaceContext } from '../workbench/state/ViewerWorkspaceContext';
+import { thicknessDownloadName } from './thicknessDownloads';
 import { supportsDirectFileSave } from '@/lib/downloads/browserFile';
 import {
   getInterfaceThicknessArtifact, saveInterfaceThicknessArtifact, getInterfaceThicknessState, requestInterfaceThickness,
@@ -9,7 +11,9 @@ import {
 } from '@/lib/api/interfaceThickness';
 
 /** 버튼으로 연 보고서는 미접수일 때만 시작한다. 조회·polling은 새 분석을 만들지 않는다. */
-export function useInterfaceThickness(resultId: string, startIfMissing = false) {
+export function useInterfaceThickness(resultId: string, startIfMissing = false, selectedTitle?: string) {
+  const workspace = useViewerWorkspaceContext();
+  const sessionTitle = selectedTitle ?? workspace?.sessionTitle;
   const [state, setState] = useState<InterfaceThicknessState | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [isLoading, setLoading] = useState(true);
@@ -97,11 +101,12 @@ export function useInterfaceThickness(resultId: string, startIfMissing = false) 
 
   const download = useCallback(async (filename: InterfaceThicknessArtifact) => {
     const signal = lifetime.current?.signal;
+    const suggestedName = thicknessDownloadName(filename, sessionTitle);
     setDownloading(filename);
     setError(null);
     try {
       if (signal && supportsDirectFileSave()) {
-        await saveInterfaceThicknessArtifact(resultId, filename, signal);
+        await saveInterfaceThicknessArtifact(resultId, filename, signal, suggestedName);
         return;
       }
       const blob = await getInterfaceThicknessArtifact(resultId, filename, signal);
@@ -109,7 +114,7 @@ export function useInterfaceThickness(resultId: string, startIfMissing = false) 
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = filename;
+      link.download = suggestedName;
       link.click();
       // 브라우저가 다운로드를 시작한 다음 메모리를 회수한다.
       setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -118,7 +123,7 @@ export function useInterfaceThickness(resultId: string, startIfMissing = false) 
     } finally {
       if (!signal?.aborted) setDownloading(null);
     }
-  }, [resultId]);
+  }, [resultId, sessionTitle]);
 
   return { state, error, isLoading, isSubmitting, downloading, graphUrl, start, download,
     unavailableMessage: error instanceof InterfaceThicknessUnavailableError ? error.message : null,

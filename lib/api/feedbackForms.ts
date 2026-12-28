@@ -108,6 +108,7 @@ export interface ListFeedbackFormRowsParams {
 export interface CreateFeedbackFormRowBody {
   values: Record<string, string>;
   linkedSessionId?: string;
+  shareExecutionFiles?: boolean;
 }
 
 export interface UpdateFeedbackFormRowBody {

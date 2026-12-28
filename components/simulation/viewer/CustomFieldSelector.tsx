@@ -42,8 +42,8 @@ interface CustomFieldSelectorProps {
 
 function getUniqueFields(fieldsAvailable: string[], selectedField: string | null): string[] {
   return Array.from(new Set([
-    ...(selectedField && !isCustomFieldSelection(selectedField) ? [selectedField] : []),
     ...fieldsAvailable,
+    ...(selectedField && !isCustomFieldSelection(selectedField) ? [selectedField] : []),
   ].map(field => field.trim()).filter(Boolean)));
 }
 

@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createViewerSnapshot, deleteViewerSnapshot, getViewerSnapshot, listViewerSnapshots, updateViewerSnapshot,
-  type ViewerSnapshotSummary, type ViewerWorkspaceSelection } from '@/lib/api/workbenchState';
+  type ViewerSnapshot, type ViewerSnapshotSummary, type ViewerWorkspaceSelection } from '@/lib/api/workbenchState';
 import { getAuthSessionEpoch, subscribeAuthSessionChanged } from '@/lib/authSessionEvents';
 import type { ViewerWorkspaceCapture } from './ViewerWorkspaceContext';
 
 interface Options {
+  preload?: boolean;
   selection: (capture: ViewerWorkspaceCapture) => ViewerWorkspaceSelection | null;
   restore: (selection: ViewerWorkspaceSelection, key: string) => void;
 }
@@ -47,14 +48,20 @@ export function useViewerSnapshots(options: Options): ViewerSnapshotsController 
     if (!value) throw new Error('결과 화면이 준비되면 다시 저장해 주세요.');
     return value;
   };
-  const upsert = (item: ViewerSnapshotSummary) => setState(previous => ({ epoch,
-    items: [{ snapshotId: item.snapshotId, name: item.name, revision: item.revision, updatedAt: item.updatedAt },
+  const load = useCallback(() => run(async (signal, current) => {
+    const response = await listViewerSnapshots(signal);
+    if (current()) setState({ epoch, items: response.items });
+  }), [run, epoch]);
+  useEffect(() => { if (options.preload) void load(); }, [load, options.preload]);
+  const upsert = (item: ViewerSnapshot) => setState(previous => ({ epoch,
+    items: [{ ...(options.preload && item.selection ? { sessionId: item.selection.sessionId, jobId: item.selection.jobId } : {}),
+      snapshotId: item.snapshotId, name: item.name, revision: item.revision, updatedAt: item.updatedAt },
       ...(previous.epoch === epoch ? previous.items.filter(old => old.snapshotId !== item.snapshotId) : [])]
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
   }));
   return {
     accountEpoch: epoch, items: state.epoch === epoch ? state.items : [], busy: state.epoch === epoch && busy, message: state.epoch === epoch ? message : null, dismiss,
-    load: () => run(async (signal, current) => { const response = await listViewerSnapshots(signal); if (current()) setState({ epoch, items: response.items }); }),
+    load,
     create: (name, capture) => run(async (signal, current) => {
       const response = await createViewerSnapshot(name.trim(), selection(capture), signal);
       if (current()) upsert(response);

@@ -57,7 +57,8 @@ it('reads existing analysis without creating work and shows server units and ski
   expect(screen.getByText(/8 grid \/ 1.6 μm/)).toBeTruthy();
   expect(screen.getByText('프레임 20: 계면 없음')).toBeTruthy();
   await waitFor(() => expect(screen.getByRole('img').getAttribute('src')).toBe('blob:thickness-test'));
-  expect(screen.getAllByRole('button', { name: /CSV|JSON|PNG/ })).toHaveLength(4);
+  expect(screen.getAllByRole('button', { name: /CSV|JSON|PNG/ })).toHaveLength(3);
+  expect(screen.queryByRole('button', {name: '프레임 CSV'})).toBeNull();
 });
 
 it('does not repeat a missing POST and requires a successful manual status check before retry', async () => {
@@ -127,7 +128,7 @@ it('downloads the chosen protected artifact only after its button is clicked', a
   vi.mocked(getInterfaceThicknessState).mockResolvedValue(state());
   render(<InterfaceThicknessPanel resultId="result" />);
   await waitFor(() => expect(screen.getByRole('img')).toBeTruthy());
-  fireEvent.click(screen.getByRole('button', { name: '측정점 CSV' }));
+  fireEvent.click(screen.getByRole('button', { name: '측정점별 계면 두께 CSV' }));
   await waitFor(() => expect(getInterfaceThicknessArtifact).toHaveBeenCalledWith('result', 'points.csv', expect.any(AbortSignal)));
   expect(HTMLAnchorElement.prototype.click).toHaveBeenCalledOnce();
 });
@@ -137,8 +138,8 @@ it('uses direct saving when supported and keeps the preview separate', async () 
   vi.mocked(getInterfaceThicknessState).mockResolvedValue(state());
   render(<InterfaceThicknessPanel resultId="result" />);
   await waitFor(() => expect(screen.getByRole('img')).toBeTruthy());
-  fireEvent.click(screen.getByRole('button', { name: '측정점 CSV' }));
-  await waitFor(() => expect(saveInterfaceThicknessArtifact).toHaveBeenCalledWith('result', 'points.csv', expect.any(AbortSignal)));
+  fireEvent.click(screen.getByRole('button', { name: '측정점별 계면 두께 CSV' }));
+  await waitFor(() => expect(saveInterfaceThicknessArtifact).toHaveBeenCalledWith('result', 'points.csv', expect.any(AbortSignal), 'interface_thickness_by_point.csv'));
   expect(getInterfaceThicknessArtifact).toHaveBeenCalledTimes(1);
 });
 

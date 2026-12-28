@@ -62,6 +62,7 @@ const tailwindcss = require('tailwindcss');
     const results = [];
     for (const width of [320, 375, 1440]) {
       const context = await browser.newContext({ viewport: { width, height: 900 }, hasTouch: width < 768, acceptDownloads: true });
+      await context.addInitScript(() => Object.defineProperty(window, 'showSaveFilePicker', {value: undefined, configurable: true}));
       const page = await context.newPage();
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
@@ -106,16 +107,16 @@ const tailwindcss = require('tailwindcss');
       assert.ok(geometry.document <= geometry.viewport + 1, JSON.stringify(geometry));
       assert.ok(await page.getByRole('dialog').evaluate(node => node.scrollWidth <= node.clientWidth + 1));
       await page.screenshot({ path: join(artifacts, `${width}.png`), fullPage: true });
-      for (const [filename, label] of [['summary.json', '요약 JSON'], ['frames.csv', '프레임 CSV'],
-        ['points.csv', '측정점 CSV'], ['thickness_vs_frame.png', '그래프 PNG']]) {
+      for (const [filename, label] of [['summary.json', '요약 JSON'],
+        ['points.csv', '측정점별 계면 두께 CSV'], ['thickness_vs_frame.png', '계면 두께 그래프 PNG']]) {
         const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: label }).click()]);
-        assert.equal(download.suggestedFilename(), filename);
+        assert.equal(download.suggestedFilename(), filename === 'points.csv' ? 'interface_thickness_by_point.csv' : filename);
         assert.deepEqual(readFileSync(await download.path()), readFileSync(join(source, filename)));
       }
       await page.keyboard.press('Escape');
       await page.getByRole('dialog').waitFor({ state: 'hidden' });
       assert.deepEqual(errors, []);
-      results.push({ width, passed: true, posts, polls, geometry, downloads: 4 });
+      results.push({ width, passed: true, posts, polls, geometry, downloads: 3 });
       await context.close();
     }
     writeFileSync(join(artifacts, 'results.json'), JSON.stringify(results, null, 2));

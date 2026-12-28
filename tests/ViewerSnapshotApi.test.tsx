@@ -10,9 +10,9 @@ const selection: ViewerWorkspaceSelection = { sessionId: 'session', simulationId
 it('uses the confirmed metadata/read routes and request cancellation', async () => {
   const controller = new AbortController();
   await listViewerSnapshots(controller.signal);
-  expect(apiRequest).toHaveBeenLastCalledWith('/api/v1/workbench-states/viewer/snapshots', { signal: controller.signal, timeoutMs: 60_000 });
+  expect(apiRequest).toHaveBeenLastCalledWith('/api/v1/workbench-states/viewer/snapshots', { cache: 'no-store', signal: controller.signal, timeoutMs: 60_000 });
   await getViewerSnapshot('id/escaped', controller.signal);
-  expect(apiRequest).toHaveBeenLastCalledWith('/api/v1/workbench-states/viewer/snapshots/id%2Fescaped', { signal: controller.signal, timeoutMs: 60_000 });
+  expect(apiRequest).toHaveBeenLastCalledWith('/api/v1/workbench-states/viewer/snapshots/id%2Fescaped', { cache: 'no-store', signal: controller.signal, timeoutMs: 60_000 });
 });
 
 it('creates independently and includes the exact observed revision for updates/deletes', async () => {

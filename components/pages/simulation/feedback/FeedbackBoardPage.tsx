@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, CircleDot, FlaskConical, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -82,6 +82,16 @@ function FeedbackBoardContent({ user, embedded, navigationMode, boardKind }: { u
   const model = useFeedbackBoard(user, issueTab, boardKind, folderId);
   const [editor, setEditor] = useState<{ form: FeedbackForm; target: FeedbackEditorTarget } | null>(null);
   const [pptPreview, setPptPreview] = useState<{ formId: string; rowId: string; attachmentId: string; page: number } | null>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const listOffset = useRef(0);
+  const selectPost = (id: string) => {
+    listOffset.current = boardRef.current?.closest<HTMLElement>('[data-feedback-scroll]')?.scrollTop ?? 0;
+    openIssue(id);
+  };
+  useLayoutEffect(() => {
+    const scroll = boardRef.current?.closest<HTMLElement>('[data-feedback-scroll]');
+    if (scroll) scroll.scrollTop = selectedIssueId ? 0 : listOffset.current;
+  }, [selectedIssueId]);
   const visibleIssue = model.issues.data?.find(issue => issue.row.rowId === selectedIssueId) ?? null;
   const form = visibleIssue?.form ?? null;
   const visibleRow = visibleIssue?.row ?? null;
@@ -99,7 +109,7 @@ function FeedbackBoardContent({ user, embedded, navigationMode, boardKind }: { u
   };
   const date = (value: string) => new Date(value).toLocaleDateString('ko-KR');
 
-  return <div data-feedback-board className={`${embedded ? '' : 'mx-auto max-w-6xl px-3 py-5 md:px-8 md:py-8'} min-w-0 text-slate-900`}>
+  return <div ref={boardRef} data-feedback-board className={`${embedded ? '' : 'mx-auto max-w-6xl px-3 py-5 md:px-8 md:py-8'} min-w-0 text-slate-900`}>
     <header className="mb-5 flex min-w-0 items-center gap-3 border-b border-slate-200 pb-4">
       {!embedded && (visibleIssue
         ? <button type="button" onClick={closeIssue} aria-label="목록으로 돌아가기" className="rounded-lg border p-2.5 focus-visible:ring-2"><ArrowLeft className="h-4 w-4" /></button>
@@ -148,7 +158,7 @@ function FeedbackBoardContent({ user, embedded, navigationMode, boardKind }: { u
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="flex w-full min-w-0 items-start gap-2 sm:w-auto sm:flex-1">
-                      <button type="button" className={`min-h-11 min-w-0 flex-1 break-words text-left text-sm font-semibold hover:underline focus-visible:ring-2 md:text-base ${isUrgent ? 'text-red-900 hover:text-red-700' : 'text-slate-900 hover:text-blue-700'}`} onClick={() => openIssue(issue.row.rowId)}>{boardPostTitle(issue.form, issue.row)}</button>
+                      <button type="button" className={`min-h-11 min-w-0 flex-1 break-words text-left text-sm font-semibold hover:underline focus-visible:ring-2 md:text-base ${isUrgent ? 'text-red-900 hover:text-red-700' : 'text-slate-900 hover:text-blue-700'}`} onClick={() => selectPost(issue.row.rowId)}>{boardPostTitle(issue.form, issue.row)}</button>
                       {isUrgent && <span className="shrink-0 rounded bg-red-700 px-2 py-1 text-xs font-semibold text-white">긴급</span>}
                     </div>
                     {!experiment && <div className="flex w-full justify-end sm:w-auto"><IssueStatusAction status={issue.row.status} disabled={model.pending} onClick={() => void model.setStatus(issue.form.formId, issue.row.rowId, issue.row.status === 'closed' ? 'open' : 'closed')} /></div>}

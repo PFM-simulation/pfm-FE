@@ -72,6 +72,8 @@ filename은 `summary.json`, `frames.csv`, `points.csv`, `thickness_vs_frame.png`
 
 Lab은 완료된 실행의 파일을 한 번 열고 같은 파일에서 최대 256 KiB씩 읽는다. API는 MIME과 길이를 확인하고 최대 64 KiB씩 중계한다. 전송 도중 원본이 변경되거나 연결이 끊기면 전송을 중단한다. 이미 응답을 시작한 경우에는 오류 JSON을 덧붙이지 않는다.
 
+FE 1.23.0부터 두 결과 화면은 요약 JSON, **측정점별 계면 두께 CSV**, 계면 두께 그래프 PNG를 제공한다. 측정점별 파일은 원본 `points.csv`의 프레임별 개별 측정값이다. 세션 이름이 있으면 각각 `세션명_summary.json`, `세션명_interface_thickness_by_point.csv`, `세션명_thickness_vs_frame.png`로 저장한다. 경로 문자와 제어 문자를 치환하고 전체 이름은 UTF-8 기준 최대 255바이트로 제한한다. 빈 응답은 오류로 처리한다.
+
 직접 저장을 지원하는 브라우저는 디스크에 순차적으로 쓰고 완료 후 저장을 확정한다. 그 외 환경은 기존 Blob 다운로드를 사용하므로 브라우저와 기기의 저장 한도가 적용될 수 있다.
 
 ## 실패와 재시도
@@ -110,9 +112,9 @@ FE는 상태 GET이 HTTP 404, `error.code=NOT_FOUND`, `error.details.upstreamSta
 
 상태 GET 또는 실행 POST가 502이면 게이트웨이가 원래 오류를 대체했을 수 있다. FE는 접수 여부를 추정하지 않고 시작 버튼을 비활성화한다. 사용자는 상태를 다시 조회할 수 있으며 POST는 자동 재전송되지 않는다.
 
-계산 중 발견한 지원하지 않는 BCTYPE·binary VTK·잘못된 결정립 번호·격자 불일치는 HTTP 202 이후 status=failed와 errorCode/errorMessage로 보고한다. 서버 재시작으로 중단된 평가를 포함해 모든 재평가는 명시적 POST로만 요청한다. 생성일 제한과 자동 스캐너는 없다. Backend upstream 호출은 기존 인증 header와 timeout을 사용하고 POST 자동 retry는 0회다. 상태 요청에는 10초와 1 MiB 상한이 있다. 파일 전송 중에는 연결과 개별 읽기 대기 시간을 제한하며 전체 전송 시간과 용량을 제한하지 않는다. 보고서 FE는 active 상태에서만 2초 polling하고 오류·종료·unmount에서 중단한다. 목록 배지는 active 상태를 5초, 미평가·종료 상태를 30초 주기로 읽는다. Lab 계산은 경과 시간으로 중단하지 않는다. 서버를 종료하면 진행 중인 계산은 중단된다.
+계산 중 발견한 지원하지 않는 BCTYPE·binary VTK·잘못된 결정립 번호·격자 불일치는 HTTP 202 이후 status=failed와 errorCode/errorMessage로 보고한다. 새 실행에 대한 자동 평가는 API의 완료 확인 큐에서 처리한다. 화면에서 사용자가 요청하는 재분석은 명시적인 POST로 접수한다. Backend upstream 호출은 기존 인증 header와 timeout을 사용하고 POST 자동 retry는 0회다. 상태 요청에는 10초와 1 MiB 상한이 있다. 파일 전송 중에는 연결과 개별 읽기 대기 시간을 제한하며 전체 전송 시간과 용량을 제한하지 않는다. 보고서 FE는 active 상태에서만 2초 polling하고 오류·종료·unmount에서 중단한다. 목록 배지는 active 상태를 5초, 미평가·종료 상태를 30초 주기로 읽는다. Lab 계산은 경과 시간으로 중단하지 않는다. 서버를 종료하면 진행 중인 계산은 중단된다.
 
 
 ## 요청 기반 실행 품질 평가 (2026-12-21)
 
-버튼 요청 후 서버 A1 판정, 실행 라벨, A2·A5 응고 결과, 케이스별 기준과 다운로드 계약은 [실행 품질 평가 명세](automatic-run-quality.md)를 따른다. 기존 수동 품질 팝업은 통합 보고서로 교체한다.
+완료 후 자동 평가와 수동 평가의 A1 판정, 실행 라벨, A2·A5 응고 결과, 케이스별 기준과 다운로드 계약은 [실행 품질 평가 명세](automatic-run-quality.md)를 따른다. 기존 수동 품질 팝업은 통합 보고서로 교체한다.
