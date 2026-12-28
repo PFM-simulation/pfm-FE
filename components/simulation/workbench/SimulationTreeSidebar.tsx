@@ -295,7 +295,8 @@ function SimulationTreeSidebarContent({
 }: SimulationTreeSidebarProps & { jobResults: SimulationJobResultsState }) {
   const { language, t } = useOptionalLanguage();
   const savedViewer = useViewerWorkspaceContext();
-  const isVisualizationSelectionDisabled = visualizationSelectionDisabled ?? actionsDisabled;
+  const checkingSavedViews = !!savedViewer && (savedViewer.loading || savedViewer.snapshots.busy);
+  const isVisualizationSelectionDisabled = checkingSavedViews || (visualizationSelectionDisabled ?? actionsDisabled);
   const [expandedSessions, setExpandedSessions] = useState<Set<string>>(() => new Set());
   const [simulationStatusFilter, setSimulationStatusFilter] =
     useState<SimulationStatusFilter>('all');
@@ -1289,7 +1290,7 @@ function SimulationTreeSidebarContent({
               const isSessionActionPending = actionsDisabled
                 || isDeletingSession
                 || isRenamingSession;
-              const disableSessionSelect = isSessionActionPending;
+              const disableSessionSelect = isSessionActionPending || checkingSavedViews;
               const disableRename = isSessionActionPending
                 || isSessionMutationLocked
                 || !sessionSummary

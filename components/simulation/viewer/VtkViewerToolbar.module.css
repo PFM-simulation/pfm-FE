@@ -16,12 +16,18 @@
   }
   .toolbar :global([data-vtk-timeline-toolbar-row='true']) {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 100px) 36px 36px;
+    grid-template-columns: minmax(48px, 1fr) minmax(0, max-content) min(100px, 30%) 36px 36px;
     gap: 4px;
     min-height: 28px;
     padding: 0;
     overflow: visible;
   }
+  /* The mobile status already shows the current and last step beside the slider. */
+  .toolbar :global(.pfm-vtk-timestep-slider) {
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .toolbar :global(.pfm-vtk-timestep-slider > .truncate) { display: none; }
   .toolbar :global([data-vtk-direct-timestep='true']) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 36px;

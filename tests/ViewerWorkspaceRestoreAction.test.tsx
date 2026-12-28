@@ -23,6 +23,15 @@ it('refreshes the personal list, distinguishes empty and failed states and disab
   expect(screen.queryByText('저장한 작업이 없습니다.')).toBeNull();
 });
 
+it('keeps the narrow viewer toolbar button icon-only with an accessible name', () => {
+  const snapshots = model();
+  render(<ViewerWorkspaceRestoreAction loading={false} snapshots={snapshots} compact />);
+  const button = screen.getByRole('button', { name: '저장한 작업 열기' });
+  expect(button.textContent).toBe('');
+  fireEvent.click(button);
+  expect(snapshots.load).toHaveBeenCalledOnce();
+});
+
 it('keeps a failed selection open and closes only after a successful selection', async () => {
   const snapshots = model();
   snapshots.items = [{snapshotId: 'saved', name: '3차', revision: 1, updatedAt: '2026-12-19T00:00:00Z'}];

@@ -1,21 +1,23 @@
 'use client';
 
 import { useState } from 'react';
+import { FolderOpen } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import type { ViewerSnapshotsController } from './useViewerSnapshots';
 
 /** 원본을 조회하기 전에 개인 목록과 저장 시각만 보여준다. */
-export function ViewerWorkspaceRestoreAction({ loading, snapshots }: {
+export function ViewerWorkspaceRestoreAction({ loading, snapshots, compact = false }: {
   loading: boolean;
   snapshots: ViewerSnapshotsController;
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   return <>
-    <Button type="button" variant="outline" size="sm" className="shrink-0"
+    <Button type="button" variant="outline" size="sm" className="shrink-0" aria-label="저장한 작업 열기" title="저장한 작업 열기"
       disabled={loading || snapshots.busy} onClick={() => { setOpen(true); void snapshots.load(); }}>
-      저장한 작업 열기
+      {compact ? <FolderOpen aria-hidden="true" className="h-4 w-4" /> : '저장한 작업 열기'}
     </Button>
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="flex max-h-[85dvh] w-[calc(100vw-2rem)] max-w-xl flex-col overflow-hidden">

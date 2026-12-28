@@ -334,9 +334,10 @@ export function useVtkTimestepCache({
   const metadataRequestSeqRef = useRef(0);
   const committedCatalogRef = useRef<{ scope: string; catalog: ResultFieldTimestepCatalog } | null>(null);
   const preferredTimestepAfterFieldChangeRef = useRef<number | null>(null);
-  const previousResourceRef = useRef<{ resultId: string | null; fieldName: string | null }>({
+  const previousResourceRef = useRef<{ resultId: string | null; fieldName: string | null; authEpoch: number }>({
     resultId: null,
     fieldName: null,
+    authEpoch,
   });
   const currentSelectionGenerationRef = useRef(0);
 
@@ -431,11 +432,13 @@ export function useVtkTimestepCache({
   useEffect(() => {
     const previousResource = previousResourceRef.current;
     const isFirstResourceSync = isFirstResourceSyncRef.current;
+    // Replaying the mount effect for the same result must keep its saved frame,
+    // just like switching fields. Never carry it to another account or result.
     const shouldPreserveTimestep = (
       resultId !== null
       && fieldName !== null
+      && previousResource.authEpoch === authEpoch
       && previousResource.resultId === resultId
-      && previousResource.fieldName !== fieldName
       && previousResource.fieldName !== null
     );
 
@@ -450,7 +453,7 @@ export function useVtkTimestepCache({
     resourceVersionRef.current += 1;
     metadataRequestSeqRef.current += 1;
     currentSelectionGenerationRef.current += 1;
-    previousResourceRef.current = { resultId, fieldName };
+    previousResourceRef.current = { resultId, fieldName, authEpoch };
     setCurrentTimestepState(provisionalTimestep);
     setTimesteps(provisionalTimestep === null ? [] : [provisionalTimestep]);
     setTotalTimesteps(0);

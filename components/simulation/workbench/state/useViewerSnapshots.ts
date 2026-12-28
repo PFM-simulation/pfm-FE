@@ -78,6 +78,10 @@ export function useViewerSnapshots(options: Options): ViewerSnapshotsController 
       const response = await getViewerSnapshot(item.snapshotId, signal);
       if (!current()) return;
       if (response.status !== 'current' || !response.selection) throw new Error(response.message ?? '원본을 확인한 뒤 저장한 보기를 다시 열어 주세요.');
+      if ((item.sessionId && item.sessionId !== response.selection.sessionId)
+        || (item.jobId && item.jobId !== response.selection.jobId)) {
+        throw new Error('저장한 실행이 변경되었습니다. 목록을 다시 열어 주세요.');
+      }
       latest.current.restore(response.selection, `${epoch}:snapshot:${response.snapshotId}:${response.revision}:${Date.now()}`);
     }),
   };

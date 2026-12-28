@@ -7227,6 +7227,13 @@ export function Simulation2Page({
     // Viewer source restoration does not require an editable parameter dictionary.
     ready: !isSessionRestoring && !isBackendActionPending,
     navigate: handleSelectSession, open: openSavedViewer });
+  const selectTreeItem = (sessionId: string, jobId: string | null, selectDefault: () => void) => {
+    void savedViewer.selectFromTree(sessionId, jobId, restoreFailed => {
+      if (restoreFailed) toast({ title: '저장한 화면을 복원하지 못했습니다.',
+        description: '기본 화면을 엽니다. 저장한 작업 목록에서 원본 상태를 확인해 주세요.', variant: 'destructive' });
+      selectDefault();
+    });
+  };
   const wasSavedViewerSavingRef = useRef(false);
   useEffect(() => {
     if (wasSavedViewerSavingRef.current && !savedViewer.controller.saving
@@ -7452,9 +7459,9 @@ export function Simulation2Page({
           visualizationSelectionDisabled={isBackendActionPending && pendingAction !== 'open-viz'}
           optimisticallyDeletingSessionId={optimisticallyDeletingSessionId}
           isOptimisticSessionDeletePending={isSessionDeletePending}
-          onSelectSession={handleSelectSession}
+          onSelectSession={id => selectTreeItem(id, null, () => handleSelectSession(id))}
           onSelectSimulation={handleSelectSidebarSimulation}
-          onSelectJob={handleSelectSidebarJob}
+          onSelectJob={(id, simulationId, job) => selectTreeItem(id, job.id, () => handleSelectSidebarJob(id, simulationId, job))}
           onNewSession={handleNewSession}
           onCancelJob={cancelJobById}
           onRenameJob={renameJobById}
