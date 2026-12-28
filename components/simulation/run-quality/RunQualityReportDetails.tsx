@@ -32,7 +32,7 @@ export function RunQualityReportDetails({state}: {state: InterfaceThicknessState
       <details className="text-xs"><summary className="cursor-pointer py-2">적용한 판정 기준</summary>
         <p className="leading-6">목표 두께 {number(state?.summary?.referenceThicknessGrid, ' grid')}. 목표 대비 절대 편차 &gt; {percent(a1.criteria.point_deviation_fraction)}인 측정점이 이상입니다. 이상점 비율 ≥ {percent(a1.criteria.abnormal_frame_fraction)}이면 이상 프레임입니다. 공간 기준은 ≥ {percent(a1.criteria.spatial_fraction)}인 프레임이 {a1.criteria.spatial_consecutive_frames}개 이상 연속, 시간 기준은 ≥ {percent(a1.criteria.abnormal_time_fraction)}입니다. 종료 시 이상 유지 여부는 최종 라벨과 별도로 기록합니다.</p>
       </details>
-      {skipped.length > 0 && <details className="text-xs"><summary className="cursor-pointer py-2">미측정 사유 ({skipped.length}개 프레임)</summary><ul className="space-y-1">{skipped.slice(0, 30).map(([frame, reason]) => <li key={frame}>프레임 {frame}: {skipLabels[reason] ?? reason}</li>)}</ul><p className="mt-2">전체 사유는 프레임 CSV에 저장됩니다.</p></details>}
+      {skipped.length > 0 && <details className="text-xs"><summary className="cursor-pointer py-2">미측정 사유 ({skipped.length}개 프레임)</summary><ul className="space-y-1">{skipped.slice(0, 30).map(([frame, reason]) => <li key={frame}>프레임 {frame}: {skipLabels[reason] ?? reason}</li>)}</ul>{skipped.length > 30 && <p className="mt-2">전체 사유는 JSON 파일에서 확인할 수 있습니다.</p>}</details>}
     </section>}
     {report && <SolidificationReport report={report.solidification} />}
   </div>;

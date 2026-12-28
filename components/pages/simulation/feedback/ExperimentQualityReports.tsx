@@ -8,14 +8,16 @@ import { qualityLabels, unsupportedGridMessage } from '@/components/simulation/r
 import { getAuthSessionEpoch, subscribeAuthSessionChanged } from '@/lib/authSessionEvents';
 import { useExperimentQuality } from './useExperimentQuality';
 
-export function ExperimentQualityReports({formId, rowId}: {formId: string; rowId: string}) {
+interface ReportProps {formId: string; rowId: string; sessionTitle?: string}
+
+export function ExperimentQualityReports({formId, rowId, sessionTitle}: ReportProps) {
   const epoch = useSyncExternalStore(subscribeAuthSessionChanged, getAuthSessionEpoch, getAuthSessionEpoch);
-  return <Reports key={`${epoch}:${formId}:${rowId}`} formId={formId} rowId={rowId} />;
+  return <Reports key={`${epoch}:${formId}:${rowId}`} formId={formId} rowId={rowId} sessionTitle={sessionTitle} />;
 }
 
-function Reports({formId, rowId}: {formId: string; rowId: string}) {
+function Reports({formId, rowId, sessionTitle}: ReportProps) {
   const [page, setPage] = useState(1);
-  const model = useExperimentQuality(formId, rowId, page);
+  const model = useExperimentQuality(formId, rowId, page, sessionTitle);
   const labels = {waiting: '실행 완료 대기', evaluating: '평가 중', completed: '평가 완료', failed: '평가 실패', skipped: '자동 평가 대상 아님'};
   return <section aria-label="연결된 실행의 품질 보고서" className="min-w-0 space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="font-semibold">연결된 실행의 품질 보고서</h4>
@@ -31,6 +33,9 @@ function Reports({formId, rowId}: {formId: string; rowId: string}) {
       return <article key={item.jobId} className="min-w-0 space-y-2 rounded border p-3">
       <h5 className="break-words font-medium">{item.title}</h5>
       <p role="status" className="text-sm">{currentGridFailure ? 'A1 평가 불가 · 2D 전용' : labels[item.status]}{item.status === 'completed' && item.analysis?.report ? ` · ${qualityLabels[item.analysis.report.a1.label]}` : ''}</p>
+      {item.filesPublished != null && item.status !== 'skipped' && <p className="text-xs text-muted-foreground">
+        {item.filesPublished ? 'Input 파일 · 통합 CSV · 코드 버전 게시 완료' : 'Input 파일 · 통합 CSV · 코드 버전 게시 대기 중'}
+      </p>}
       {currentGridFailure ? <p className="text-sm">{gridMessage}</p> : item.message && <p className="text-sm">{item.message}</p>}
       {item.analysis && <details><summary className="min-h-11 cursor-pointer py-3 text-sm">판정 근거와 응고 결과</summary>
         {item.status === 'evaluating' && <p className="mb-2 text-sm">재평가 중입니다. 아래는 이전에 게시된 보고서입니다.</p>}

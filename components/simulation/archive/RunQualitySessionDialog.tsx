@@ -37,6 +37,7 @@ function SessionPicker({ sessionId, simulationId, resultId }: Props) {
         {error && <p role="alert" className="break-words">{error} <button className="underline" type="button" onClick={reload}>다시 읽기</button></p>}
         {more && <Button variant="outline" disabled={loading} onClick={() => setPage(value => value + 1)}>이전 세션 더 보기</Button>}
         {selected && simulation ? <RunQualitySavedResults key={selected + simulation} sessionId={selected} simulationId={simulation}
+          sessionTitle={sessions.find(item => item.sessionId === selected)?.title}
           initialResultId={selected === sessionId ? resultId : null} /> : <p className="text-sm">{selected ? '이 세션에 연결된 실험이 없습니다. 실험 결과가 있는 세션을 선택하세요.' : '평가할 세션을 선택하세요.'}</p>}
       </DialogContent>
     </Dialog>

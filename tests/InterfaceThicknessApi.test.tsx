@@ -6,6 +6,11 @@ vi.mock('@/lib/apiClient', async original => ({
   ...await original<typeof import('@/lib/apiClient')>(), authFetch: vi.fn(), apiRequest: vi.fn(),
 }));
 
+it('rejects empty point data instead of saving a zero byte file', async () => {
+  vi.mocked(authFetch).mockResolvedValueOnce(new Response(''));
+  await expect(getInterfaceThicknessArtifact('result', 'points.csv')).rejects.toThrow();
+});
+
 it('only treats upstream NOT_FOUND on GET as an empty analysis', async () => {
   const upstream = new ApiError(404, { error: {
     code: 'NOT_FOUND', message: '요청한 계면 두께 분석 또는 파일이 없습니다.', details: { upstreamStatus: 404 },

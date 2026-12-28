@@ -9,7 +9,6 @@ import { applyViewerCamera, captureViewerCamera, isValidViewerCamera, restoredVi
 import { getVtkGridCameraPosition } from '@/components/simulation/viewer/vtkGridPlaceholder';
 import { notifyAuthSessionChanged } from '@/lib/authSessionEvents';
 
-vi.mock('@/lib/api/workspaceExperiment', () => ({ publishWorkspaceExperiment: vi.fn().mockResolvedValue({ rowId: 'post' }) }));
 vi.mock('@/lib/api/workbenchState', () => ({ getViewerWorkspace: vi.fn(), saveViewerWorkspace: vi.fn(), listViewerSnapshots: vi.fn(), getViewerSnapshot: vi.fn(), createViewerSnapshot: vi.fn(), updateViewerSnapshot: vi.fn(), deleteViewerSnapshot: vi.fn() }));
 const frame = { resultId: 'result-a', fieldName: 'SI', outputTimestep: 100, arrayAssociation: 'point' as const, component: 0, contentVersion: 'a'.repeat(64), physicalTime: null, sourceKind: 'original' as const };
 const camera: api.ViewerCameraState = { position: [4, 8, 12], focalPoint: [1, 2, 3], viewUp: [0, 1, 0], parallelProjection: false, parallelScale: 2.5, viewAngle: 42, clippingRange: [0.1, 1000], lock2dView: false };
@@ -118,18 +117,17 @@ it.each(['list', 'open', 'save'] as const)('discards late %s from the previous a
   expect(hook.result.current.items).toEqual([]); expect(hook.result.current.message).toBeNull(); expect(opts.restore).not.toHaveBeenCalled();
 });
 
-it('saves camera in the last view and opens a named view through the existing validated session flow', async () => {
+it('saves camera in the session snapshot and opens a named view through the existing validated session flow', async () => {
   const opts = { initialSessionId: null, sessionId: 'session-a', simulationId: 'sim-a', ready: true, navigate: vi.fn(), open: vi.fn().mockResolvedValue(undefined) };
   const hook = renderHook(() => useViewerWorkspace(opts));
   await waitFor(() => expect(hook.result.current.controller.ready).toBe(true));
-  vi.mocked(api.saveViewerWorkspace).mockResolvedValue({ ...workspace, revision: 1, status: 'current', selection });
   await act(async () => { await hook.result.current.controller.save('job-a', frame, [], null, camera); });
-  expect(api.saveViewerWorkspace).toHaveBeenCalledWith(0, selection, expect.any(AbortSignal));
+  expect(api.createViewerSnapshot).toHaveBeenCalledWith(expect.any(String), selection, expect.any(AbortSignal));
   await act(async () => { await hook.result.current.controller.snapshots.open(metadata); });
   expect(opts.navigate).toHaveBeenCalledWith('session-a');
   await waitFor(() => expect(opts.open).toHaveBeenCalledWith(selection, expect.any(Function)));
   expect(hook.result.current.controller.restored?.selection.camera).toEqual(camera);
-  expect(api.saveViewerWorkspace).toHaveBeenCalledOnce();
+  expect(api.createViewerSnapshot).toHaveBeenCalledOnce();
 });
 
 it.each(['replacement', 'dismiss'] as const)('ignores the late previous view failure after %s', async next => {

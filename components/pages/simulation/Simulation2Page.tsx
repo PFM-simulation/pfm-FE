@@ -256,6 +256,7 @@ import {
   matchesManualInputTemplate,
   matchesCurrentPreviewTemplate,
 } from './simulation2/simulationParameterMappers';
+import { useCompositionFields } from './simulation2/useCompositionFields';
 import { ResultWorkspace } from './simulation2/ResultWorkspace';
 import {
   findNewMatchingUserMessage,
@@ -7089,6 +7090,7 @@ export function Simulation2Page({
     void jobResults.refreshJobs();
     retryJobRefresh();
   };
+  const orderedFields = useCompositionFields(workflow.fieldsAvailable, currentVisualizationJobId ?? readOnlyResultJobId);
   const resultWorkspaceProps = {
     sessionId: actionScopedSessionId,
     openSelectedQualityViewer: selectedResultSummary ? () => { void openResultVisualization(selectedResultSummary, selectedResultField); } : undefined,
@@ -7182,7 +7184,7 @@ export function Simulation2Page({
       ? undefined
       : handleVisualizationSplitModeChange,
     onVisualizationSplitCapabilitiesChange: handleVisualizationSplitCapabilitiesChange,
-    fieldsAvailable: workflow.fieldsAvailable,
+    fieldsAvailable: orderedFields,
   };
   const jobLogConsolePanelProps = {
     open: isJobLogPanelOpen && workbenchTab === 'results' && !tutorialDisplayState.blocking,
@@ -7218,18 +7220,21 @@ export function Simulation2Page({
     await openResultVisualization({ resultId: detail.resultId, jobId: detail.jobId, status: detail.status, createdAt: detail.completedAt ?? '' },
       selection.frame.fieldName, { initialOutputTimestep: selection.frame.outputTimestep, isCurrent });
   }, [openResultVisualization]);
-  const savedViewer = useViewerWorkspace({ initialSessionId, initialSnapshotId, sessionId: workflow.chatSessionId, simulationId: workflow.simulationId ?? (currentChatSession?.sessionId === workflow.chatSessionId ? currentChatSession.linkedSimulationId : null),
+  const savedViewer = useViewerWorkspace({ initialSnapshotId,
+    sessionTitle: currentChatSession?.sessionId === workflow.chatSessionId ? currentChatSession.title : undefined,
+    sessionId: workflow.chatSessionId,
+    simulationId: workflow.simulationId ?? (currentChatSession?.sessionId === workflow.chatSessionId ? currentChatSession.linkedSimulationId : null),
     // Viewer source restoration does not require an editable parameter dictionary.
     ready: !isSessionRestoring && !isBackendActionPending,
     navigate: handleSelectSession, open: openSavedViewer });
   const wasSavedViewerSavingRef = useRef(false);
   useEffect(() => {
     if (wasSavedViewerSavingRef.current && !savedViewer.controller.saving
-      && !isMobilePresentation && savedViewer.controller.message) {
+      && savedViewer.controller.message) {
       toast({ title: '작업 저장', description: savedViewer.controller.message });
     }
     wasSavedViewerSavingRef.current = savedViewer.controller.saving;
-  }, [isMobilePresentation, savedViewer.controller.message, savedViewer.controller.saving, toast]);
+  }, [savedViewer.controller.message, savedViewer.controller.saving, toast]);
 
   const dismissSavedViewerRestoration = savedViewer.dismissRestoration;
   const openEvidenceFrame = useCallback(async (source: AnalysisEvidenceSource, isCurrent: () => boolean) => {
@@ -7524,7 +7529,7 @@ export function Simulation2Page({
                 </div>
               )}
               selectedField={selectedResultField}
-              fieldsAvailable={workflow.fieldsAvailable}
+              fieldsAvailable={orderedFields}
               selectedPaneIndex={activeVisualizationPaneIndex}
               electricPotentialTimestep={selectedVisualizationTimestep}
               isElectricPotentialActive={isSelectedPaneElectricPotentialActive}

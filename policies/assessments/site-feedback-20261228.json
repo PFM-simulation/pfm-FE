@@ -1,0 +1,155 @@
+{
+  "schema_version": 1,
+  "task_id": "site-feedback-20261228",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "b352fe7cd9df390a694b0dd232956af1163300f3",
+  "allowed_paths": [
+    "tests/*",
+    "docs/api/*",
+    "docs/architecture/*",
+    "docs/development/site-feedback-20261228.md",
+    "ver.txt",
+    "components/*",
+    "lib/api/*",
+    "docs/workspace-restoration.md",
+    "app/globals.css"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "실제 실행의 입력, 코드 버전과 품질 결과를 보존하며 화면에서만 조성 순서를 바꾼다.",
+      "evidence": [
+        "docs/development/site-feedback-20261228.md",
+        "tests/CompositionFields.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "개인 저장과 명시적으로 연결한 세션의 게시 권한을 분리한다.",
+      "evidence": [
+        "docs/development/site-feedback-20261228.md",
+        "tests/SessionExperimentCreation.test.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "목록 조회, 저장 실패와 첨부 실패 시 성공으로 오인하지 않도록 구분한다.",
+      "evidence": [
+        "docs/development/site-feedback-20261228.md",
+        "tests/ViewerWorkspaceRestoreAction.test.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "완료된 작업의 게시 자료는 서버가 기존 연결을 확인한 뒤 준비한다.",
+      "evidence": [
+        "docs/development/site-feedback-20261228.md",
+        "tests/WorkspaceSaveFlow.test.tsx"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "활성 계정, 선택한 세션과 해당 실행의 식별자를 재사용한다.",
+      "evidence": [
+        "docs/development/site-feedback-20261228.md",
+        "tests/PfmEntryScreens.test.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "세션 이름과 다운로드 대상이 구분되는 짧은 문구를 사용한다.",
+      "evidence": [
+        "docs/development/site-feedback-20261228.md",
+        "tests/browser/feedback-modal.cjs"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "사용자에게 필요한 데이터와 상태만 표시하고 내부 경로나 자격 증명을 노출하지 않는다.",
+      "evidence": [
+        "docs/development/site-feedback-20261228.md",
+        "tests/InterfaceThicknessApi.test.tsx"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "프런트는 표시와 선택을 담당하고 API 서비스에서 게시 권한과 파일을 관리한다.",
+      "evidence": [
+        "docs/development/site-feedback-20261228.md",
+        "tests/browser/workspace-quality.cjs"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/Simulation2Page.tsx": "31b322abd7a4f743979ce43cd076c29f241fe19b1d6be4b7fe7da6a0085dacd9",
+    "components/pages/simulation/feedback/ExperimentPostTabs.tsx": "0476a267948be14263ccbfdf4497558ad94e5999d42a32c81c7b77230e7932eb",
+    "components/pages/simulation/feedback/ExperimentQualityReports.tsx": "0ac39ee128b5132822a3bf3080676792d7f151cd411faf060531418282f8c358",
+    "components/pages/simulation/feedback/FeedbackBoardDialog.tsx": "245ca8ba3bb59849b235421f7d48f322fd92483d3bac0a1bc7bd2370c2ecc784",
+    "components/pages/simulation/feedback/FeedbackBoardPage.tsx": "806af5c5367bee5741652e6d742bcd8053c27c5dfa8dece71b3cee0b0e5d1b46",
+    "components/pages/simulation/feedback/useExperimentQuality.ts": "e091d372a81a07b4e2f0ca89c90dc0fd606b1e0ec66cd0c172c0b0a127d8ea2c",
+    "components/pages/simulation/simulation2/useCompositionFields.ts": "16b36281630b5b4d6b4aa0f45a47b1f9fc62313b7a68792e8c3ebf03da45841c",
+    "components/providers/LanguageProvider.tsx": "fcba79e5ca29a8f8f9e65644d6cb986eec6560b47db667f8cf4024282e8fbff2",
+    "components/simulation/archive/RunQualityDialog.tsx": "91a8d2a1bb6c4c8eb048d59d61e6a0b104dd3999a868855d0489a9ef10f9406a",
+    "components/simulation/archive/RunQualitySavedResults.tsx": "b67d22bc088751749ac7f57bdcb210cfdcd2ee29be1cefa5546992f3c9ef95fa",
+    "components/simulation/archive/RunQualitySessionDialog.tsx": "d908cf8159c9ec9f7fb2037213b91a317efc613a96610498c9e7b28d1e44cec3",
+    "components/simulation/interface-thickness/InterfaceThicknessPanel.tsx": "c59a00fbd4deac8fff8f5f540e9ce19a4cb9dcbfdf3c0ee5bb4ded5497cc8f13",
+    "components/simulation/interface-thickness/thicknessDownloads.ts": "5d906ec62e981a69a8e04c03920c4593a4d08c29dd98e6a003adfc460e9b7b1c",
+    "components/simulation/interface-thickness/useInterfaceThickness.ts": "b2f8dbe4ad79c104a52949428b4145bc3d4ae899d2721002ce25875e5c798cfc",
+    "components/simulation/run-quality/RunQualityPanel.tsx": "2d5b94b24a6938e6a8aa2c2b3adee181db435e34bae006f8cc6f56c62d5f7ac1",
+    "components/simulation/run-quality/RunQualityReportDetails.tsx": "51fd73634ef8d89d6285cd82a2c817fdc1e638a04e54cb60949fa7df70402544",
+    "components/simulation/sessions/ChatSessionEntryGate.tsx": "da963f628f7022f99817e1c20ee607fa75c2401950c85a6a02f9f2c6fd2d436f",
+    "components/simulation/sessions/sessionCreationService.ts": "d498ac54cc382952bb4945c9b9cdba65b4bdddd61af8ebbd900aad7fc1990898",
+    "components/simulation/viewer/CustomFieldSelector.tsx": "2b38e2be8d3f6598857b72dcf16210989fa46d9e8bfdbf6091376df51c17ff3f",
+    "components/simulation/viewer/VtkResultViewer.tsx": "cd858815ade7b1675aa14dd5146cf98e57e3d70ec224ef9f3cce7b117ebb8b73",
+    "components/simulation/workbench/SimulationTreeSidebar.tsx": "46f60b1ab47745da365027cde1f2f4e56219d1840311f93b7483a81c6bbfcef7",
+    "components/simulation/workbench/state/ViewerWorkspaceContext.tsx": "0a03c3cc39919108d6bf8dbcf76d5ec966b937a8a11c5c8613fd57067385aeec",
+    "components/simulation/workbench/state/ViewerWorkspaceRestoreAction.tsx": "84409c2abe0ddc5e6609dee980545acc0973e134f486861b3898e051b7825a85",
+    "components/simulation/workbench/state/useViewerSnapshots.ts": "18e8589f1e3f2c1393f652384ad54cd4d90b72eeefe340883e1591bf9c9a519e",
+    "components/simulation/workbench/state/useViewerWorkspace.ts": "848ee77594c7077b3cc05386cca273ff4c80fec2d004fc5a387bb9b55b42a03a",
+    "components/ui/dialog.tsx": "a9b48804e549ef79eade6ec96e8ebbdef9eadaa3c004fad51d2b627c431277c3",
+    "docs/api/automatic-run-quality.md": "ae22e4dda87337de581222f879e26d0d52746f9893d401c4d924da764bceb5a0",
+    "docs/api/experiment-posts.md": "f2685f088ab8740d0e84b7d29a86e60facd434e1a78b9a67c7b8a486fa2cdeec",
+    "docs/api/interface-thickness.md": "cf7b8a8d8a0107edac356c5af56658eee3bab4a6b2bd5584e787a77ed8fee9e2",
+    "docs/api/specification.md": "8299d5ad323f55388c07724a31a68d59c1f0b9e41563c6b9fbcf3340c49bec37",
+    "docs/architecture/viewer-snapshots.md": "9ae3d71695d198b3bce5087f3212bde8ab8e90867b06c8bccba3177f208cc699",
+    "docs/development/site-feedback-20261228.md": "12dd6cd92a907a54dd5e3319f56d6b7a895f42e676ff3ef88346998c1cc4b244",
+    "docs/workspace-restoration.md": "8d9a074535d13a89b2b935221d1cc8052f9315cd37d01da19b7778ab7c4b926d",
+    "lib/api/experimentQuality.ts": "d8057ce7e92d79248501a4d65f12e28f15d42eae275934d4f5b94be7502d6dda",
+    "lib/api/feedbackForms.ts": "c5455cd7622ccb4576541470ac0611c1ed8c801d26149e8879a21e2a248bcbcf",
+    "lib/api/interfaceThickness.ts": "b2fc6cd3eedeb3e37ea2beebc8996811396879ad9a27ba36f254720005df8e8f",
+    "lib/api/workbenchState.ts": "b6d6bda03cf844e2ca621a15ec02c12b34735d70f88c850f7ed13537e2fdb4c4",
+    "lib/api/workspaceExperiment.ts": null,
+    "tests/CompositionFields.test.tsx": "6d40253b80ad306c377cd507eafa943c6dec824f96d8d7eea142f93b8e3b8a1d",
+    "tests/ExperimentQualityReports.test.tsx": "20af9d497e942600987f92eba7eff479a7b0b73f428eb666a005f4b22e6a37fd",
+    "tests/InterfaceThicknessApi.test.tsx": "ff989aab373d0b6e71216a7e7bd307d146c8fd8226f60a2cb78650253483ef2e",
+    "tests/InterfaceThicknessPanel.test.tsx": "f7b2c57b2ce764b4fa0aaa28a2f5726c497cb2b08c8cd59576a82a8c8f23135e",
+    "tests/PfmEntryScreens.test.tsx": "2f8c603c3749a34b00351fd0df58ee11fd3ba40869bfe7789790b687fd5ab9f8",
+    "tests/SessionExperimentCreation.test.tsx": "b2709b4fef20187d91175cb1b26513c9444505e96f39ffaa523636c0df228fc4",
+    "tests/ViewerSnapshotApi.test.tsx": "583bddefd6fb4f3c5ba48dc7061746f63b180334315d5a7d50dfd57517b0db0b",
+    "tests/ViewerSnapshots.test.tsx": "f80a53a35a63ae466774755f903552107628df2fe96aa21bda9d3b90f4a1c097",
+    "tests/ViewerWorkspaceRestoreAction.test.tsx": "4b3eca9cb994a3849817a084ba7d769c56e8ad0e951f3a476232828a7f08645d",
+    "tests/WorkspaceRestoration.test.tsx": "c4fc1d946fe6ae343ae346025588c2b3d306e81aeccd93ad98842e653fb701bb",
+    "tests/WorkspaceSaveFlow.test.tsx": "c687d2d39722df2768f42a8b59156b60d113efa5558c6f161335fc110cdae312",
+    "tests/browser/automatic-run-quality.cjs": "3e886a0b40b50790a9f610013101993760ea69062a8c7ff2d5988d278329d0c8",
+    "tests/browser/feedback-modal.cjs": "0336649dcdb6a8ae79bb39623b4a2eced7fab79de89d55b832dc12265a73cb2f",
+    "tests/browser/interface-thickness.cjs": "2117f5ba8ad0ba7f51c5c1119dfcac05eaf402dd55ce437e34ee7e13e950180f",
+    "tests/browser/session-experiment.cjs": "bb9d442676e9dd4f7798c4cddca1cdd9856b866d5e83e31197f9b17922f9e248",
+    "tests/browser/workspace-quality.cjs": "e935184568ba6fca877a6e1265296e1cddffacbcd3536f6d3d01a48c3668ac13",
+    "tests/fixtures/AutomaticRunQualitySurface.tsx": "12fab5b6d55be14c9f833d1f0ef86449203f99b38f780c1aaaccc1248280dedc",
+    "tests/fixtures/WorkspaceQualitySurface.tsx": "9f93905c43d72a352498c4d1121fc4ab400a8a1ca7093bdd9a584b33ca189e60",
+    "ver.txt": "8fc21140add9202a29f2eec0793eaa9dcf4065a756d9d91775190096d44a62aa"
+  },
+  "reviewed_at": "2026-12-28T14:02:37+00:00"
+}

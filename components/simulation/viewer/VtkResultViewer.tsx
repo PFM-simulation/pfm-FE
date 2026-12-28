@@ -5181,20 +5181,14 @@ export function VtkResultViewer({
               className="flex w-full min-w-0 flex-nowrap items-center gap-2 overflow-x-auto max-md:gap-1.5"
             >
               {toolbarStartContent}
-              {savedWorkspace && <Button aria-label="작업 저장" title={savedWorkspace.saving ? "작업 저장 중" : "작업 저장"} variant="outline" size="sm" className="shrink-0 gap-1.5" disabled={!savedWorkspace.ready || savedWorkspace.saving || !jobId || !completedWorkspaceFrame}
+              {savedWorkspace && <Button aria-label="작업 저장" title={savedWorkspace.saving ? "작업 저장 중" : savedWorkspace.saved ? "저장한 작업 갱신" : "작업 저장"} variant="outline" size="sm" className={`shrink-0 gap-1.5 ${savedWorkspace.saved ? 'text-slate-500' : ''}`} disabled={!savedWorkspace.ready || savedWorkspace.saving || !jobId || !completedWorkspaceFrame}
                 onClick={() => { if (jobId && completedWorkspaceFrame) void savedWorkspace.save(jobId, completedWorkspaceFrame, analysis.instances,
                   roiRange ? [roiRange.iMin, roiRange.iMax, roiRange.jMin, roiRange.jMax, roiRange.kMin, roiRange.kMax] : null,
                   captureViewerCamera(sceneRef.current?.genericRenderWindow.getRenderer().getActiveCamera(), lock2dViewRef.current, viewPlaneRef.current)); }}>
                 {savedWorkspace.saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
-                {!isMobilePresentation && <span>{savedWorkspace.saving ? '저장 중…' : '작업 저장'}</span>}
+                {!isMobilePresentation && <span>{savedWorkspace.saving ? '저장 중…' : savedWorkspace.saved ? '저장됨' : '작업 저장'}</span>}
               </Button>}
-              {savedWorkspace && <ViewerWorkspaceRestoreAction
-                isMobilePresentation={isMobilePresentation}
-                loading={savedWorkspace.loading}
-                saving={savedWorkspace.saving}
-                message={savedWorkspace.message}
-                workspaceStatus={savedWorkspace.workspaceStatus}
-                onRestore={savedWorkspace.restore}
+              {savedWorkspace && <ViewerWorkspaceRestoreAction loading={savedWorkspace.loading || savedWorkspace.saving}
                 snapshots={savedWorkspace.snapshots}
               />}
               {workspaceWarning && <span role="status" className="max-w-64 shrink-0 whitespace-normal text-xs">{workspaceWarning}</span>}

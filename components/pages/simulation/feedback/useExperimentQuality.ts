@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { thicknessDownloadName } from '@/components/simulation/interface-thickness/thicknessDownloads';
 import { getExperimentQuality, getExperimentQualityGraph, supportsExperimentQuality, type ExperimentQualityPage, type ExperimentQualityReport } from '@/lib/api/experimentQuality';
 
 /** 게시된 보고서만 읽는다. 화면을 열거나 새로고침해도 평가 POST는 보내지 않는다. */
-export function useExperimentQuality(formId: string, rowId: string, page: number) {
+export function useExperimentQuality(formId: string, rowId: string, page: number, sessionTitle?: string) {
   const [data, setData] = useState<ExperimentQualityPage | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [supported, setSupported] = useState<boolean | null>(null);
@@ -56,7 +57,7 @@ export function useExperimentQuality(formId: string, rowId: string, page: number
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `quality-${item.jobId}.${graph ? 'png' : 'json'}`;
+      link.download = thicknessDownloadName(graph ? 'thickness_vs_frame.png' : 'summary.json', sessionTitle || item.title);
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (reason) {
