@@ -378,6 +378,8 @@ UI Preferences 관련 추가 모듈:
 | `components/simulation/viewer/integrated/IntegratedChartControls.tsx`, `IntegratedChartPlot.tsx` | 반응형 배율·이동 UI, 여러 선의 SVG clip, wheel·포인터/키보드 상호작용 |
 | `components/simulation/viewer/integrated/useIntegratedPlotNavigation.ts` | SVG별 wheel·Space modifier·pointer capture, 마우스/터치 드래그와 종료·listener 수명 |
 | `components/simulation/viewer/integrated/integratedChartHover.ts`, `IntegratedChartTooltip.tsx` | 최근접 선/점 값 탐색, 원본/보간 구분과 plot 내부 hover 툴팁 |
+| `components/simulation/viewer/downloads/IntegratedDataAvailability.ts` | 선택한 Job 상태에 따른 PC·모바일 CSV 이용 가능 여부와 안내 |
+| `lib/api/integratedDataQueue.ts` | 파일·그래프 공용 CSV 전송 대기열 및 취소 처리 |
 | `lib/api/integratedData.ts` | PFM CSV 목록/다운로드 공개 DTO·query·응답 검증 |
 | `lib/api/downloadTransport.ts` | 인증 응답의 본문 완료까지 취소/시간/byte 예산과 완전성 검증 |
 | `lib/server/proxyResponseStream.ts` | Next.js proxy downstream/upstream stream 수명 연결 |

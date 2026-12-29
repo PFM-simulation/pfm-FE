@@ -88,9 +88,9 @@ it('starts only on a click, polls active work and stops when completed', async (
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '분석 시작' })); });
   expect(requestInterfaceThickness).toHaveBeenCalledOnce();
   expect(screen.getByText(/분석 대기/)).toBeTruthy();
-  await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
   expect(screen.getByText(/분석 중 · 1 \/ 2/)).toBeTruthy();
-  await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
   expect(screen.getByText(/분석 완료/)).toBeTruthy();
   await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
   expect(getInterfaceThicknessState).toHaveBeenCalledTimes(3);

@@ -65,6 +65,10 @@ FE는 JSON 최대 256 KiB와 타입/enum/순서/통계를 검증한다. 같은 s
 | `toTimestep` | integer 0..2147483647 | 범위 요청 시 필수 / 불가 | 종료 NNNN 포함 |
 | `snapshotId` | opaque string | 범위 요청 시 필수 / 불가 | 목록과 같은 ID |
 
+PC와 모바일은 현재 Job이 submitted·pending이거나 failed이면서 startedAt이 null이면 CSV 다운로드와 CSV 그래프를 비활성화한다. 실행 도중 실패한 작업은 중간 결과를 조회할 수 있다. VTK 파일에는 이 제한을 적용하지 않는다.
+
+파일 저장과 CSV 그래프는 한 페이지에서 동시에 두 요청까지 본문을 읽는다. 최대 16건이 30초까지 대기하며 취소 또는 계정 변경 시 대기 요청을 제거한다. 쿼리가 없는 전체 다운로드의 snapshot 확보와 다운로드 슬롯 포화 시 제한된 재시도는 API 서버가 담당한다.
+
 Adapter는 query 없음(최신 전체), snapshotId만 있음(고정 전체), 세 필드가 모두 있음(범위)을 지원한다. 실제 범위 UI는 두 경계와 snapshotId를 보낸다. 양 경계는 목록에 존재해야 하며 시작≤종료다. 같은 값도 허용한다. 없는 step을 채우거나 CSV를 정렬하지 않는다.
 
 | Header | Type / 필수 / null | 처리 |

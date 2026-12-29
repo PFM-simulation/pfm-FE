@@ -1,3 +1,4 @@
+import { withCsvSlot } from './integratedDataQueue';
 import type { DownloadChunkWriter } from '../downloads/chunks';
 import { ApiError } from '../apiClient';
 import { encodePathSegment, getFilenameFromContentDisposition, withQuery, type BinaryDownload } from './http';
@@ -77,7 +78,8 @@ async function consumeIntegratedData<T>(
   const requestQuery = range
     ? { snapshotId: query.snapshotId, fromTimestep: query.fromTimestep, toTimestep: query.toTimestep }
     : query.snapshotId === undefined ? {} : { snapshotId: query.snapshotId };
-  return withDownloadResponse(withQuery(`/api/v1/jobs/${encodePathSegment(jobId)}/integrated-data/download`, requestQuery), signal, async (response, bodySignal) => {
+  const path = withQuery(`/api/v1/jobs/${encodePathSegment(jobId)}/integrated-data/download`, requestQuery);
+  return withCsvSlot(signal, () => withDownloadResponse(path, signal, async (response, bodySignal) => {
     const snapshotId = response.headers.get('X-Integrated-Data-Snapshot');
     const length = response.headers.get('content-length');
     const encoding = response.headers.get('content-encoding')?.trim().toLowerCase();
@@ -94,7 +96,7 @@ async function consumeIntegratedData<T>(
     }
     const data = await consume(response, bodySignal, expectedBytes);
     return { data, filename, contentType, snapshotId };
-  });
+  }));
 }
 
 export async function downloadIntegratedData(jobId: string, query: IntegratedDataDownloadQuery, signal: AbortSignal, onProgress?: (bytes: number) => void, maxBytes = DOWNLOAD_MAX_BYTES): Promise<IntegratedDataDownload> {
