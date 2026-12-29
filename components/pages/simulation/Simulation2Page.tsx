@@ -31,6 +31,7 @@ import { trackJobInputSubmission } from '@/components/simulation/workbench/jobIn
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Eye, EyeOff, LogOut } from 'lucide-react';
+import { IntegratedJobsContext } from '@/components/simulation/viewer/downloads/IntegratedDataAvailability';
 import { IntegratedDataDownloadButton } from '@/components/simulation/viewer/downloads/IntegratedDataDownloadButton';
 import type { ResultRenderedFrame } from '@/lib/api/resultAnalysis';
 import type { Assessment } from '@/lib/api/resultQualityAssessments';
@@ -7392,6 +7393,7 @@ export function Simulation2Page({
         returnTarget?.focus();
       }}
     />
+    <IntegratedJobsContext.Provider value={currentSimulationJobs}>
     <VtkRequestCacheProvider
       persistentMaxContentBytes={vtkIndexedDbCacheMaxBytes}
       cacheScopeKey={workflow.visualizationResultId}
@@ -7702,6 +7704,7 @@ export function Simulation2Page({
       )}
     </PfmWorkbenchLayout>
     </VtkRequestCacheProvider>
+    </IntegratedJobsContext.Provider>
     <FloatingChatPopup
       visible={workbenchTab !== 'chat'}
       reserveBottomNavigation={isMobilePresentation}

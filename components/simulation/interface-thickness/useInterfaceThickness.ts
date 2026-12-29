@@ -64,7 +64,7 @@ export function useInterfaceThickness(resultId: string, startIfMissing = false, 
   useEffect(() => {
     if (!state || !['queued', 'running'].includes(state.status) || error || isLoading || isSubmitting) return;
     const controller = new AbortController();
-    const timer = setTimeout(() => void refresh(controller.signal), 2000);
+    const timer = setTimeout(() => void refresh(controller.signal), 5000);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [state, error, isLoading, isSubmitting, refresh, pollRevision]);
 
