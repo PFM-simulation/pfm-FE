@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "task_id": "result-reliability-20261230",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "a20df9d9d6498fed6b2abda1dd92a9ae6e2c1503",
+  "allowed_paths": [
+    "docs/*",
+    "tests/*",
+    "ver.txt",
+    "components/simulation/*",
+    "lib/api/*",
+    "components/pages/simulation/*"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "실행 전 실패와 부분 출력이 가능한 실행 후 실패를 구분한다.",
+      "evidence": [
+        "components/simulation/viewer/downloads/IntegratedDataAvailability.ts"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "인증 세션이 변경되면 대기 중인 이전 계정의 다운로드를 취소한다.",
+      "evidence": [
+        "lib/api/integratedDataQueue.ts"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "용량 제한과 결과 미생성 사유를 구분한다.",
+      "evidence": [
+        "components/simulation/viewer/downloads/IntegratedDataDownloadButton.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "사용자가 선택한 범위와 저장본을 유지하고 다운로드 순서를 자동으로 조절한다.",
+      "evidence": [
+        "lib/api/integratedData.ts"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "선택한 PC와 모바일 공통 정책을 반영한다.",
+      "evidence": [
+        "tests/ResultReliability.test.tsx"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "사용자가 조치할 수 있는 짧은 안내를 유지한다.",
+      "evidence": [
+        "docs/api/integrated-data.md"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "목록은 평가 상태만 확인하고 미평가 또는 종료 시 주기적인 조회를 멈춘다.",
+      "evidence": [
+        "components/simulation/run-quality/useQualityBadge.ts"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "화면은 Job별 안내를 표시하고 파일 전송과 대기열 관리는 공통 API 모듈이 맡는다.",
+      "evidence": [
+        "docs/architecture/directory.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/Simulation2Page.tsx": "b71deeb2693655b3b3ef8e3616a9763ff05c7182b8ec4067e10ecc4ac38fdfc9",
+    "components/simulation/interface-thickness/useInterfaceThickness.ts": "ab800348696dd501f6e914309ebec09551b8e622e010fad1d5b4426dabbbe0eb",
+    "components/simulation/run-quality/useQualityBadge.ts": "9de4aa753edf27e80dedaa2c5cf4f3a19d861abb87634d62943ddeae356245e8",
+    "components/simulation/viewer/VtkResultViewer.tsx": "27ac5c280ad70fa73997db82addfe7ff64d8017133d4d1e336cb4981a5b6bdfe",
+    "components/simulation/viewer/downloads/IntegratedDataAvailability.ts": "fabbad77234ba6d24a909d1d94efb3956c055778f1523ededc6847a34e14e893",
+    "components/simulation/viewer/downloads/IntegratedDataDownloadButton.tsx": "af789193e534912350ff18b8e8ff98fc3a9b4a917de3d3c405f942c84b90b2ce",
+    "components/simulation/viewer/integrated/IntegratedChartsButton.tsx": "f2ace2e9fa650ec492aa2b7812dfe38ae8655383edcb7274359837788ff13053",
+    "docs/api/automatic-run-quality.md": "e91480cef4b2ccbfd3a286bca2a4ea8fca4eab70668a887c868816579e6dfec9",
+    "docs/api/integrated-data.md": "4ff70c653891c0281dd830cb8d3c65e60bff2c4fa5dcd3efd3055eb256246d43",
+    "docs/api/interface-thickness.md": "b95df441b7b353c1c248b2a818ebf99fd756d70b02b5fe35f168e416fa3744c1",
+    "docs/api/specification.md": "3ad834ca5a011c1bda6110478408573c2f9b1dd9bc2a0f093c4af6656b4f3d52",
+    "docs/architecture/directory.md": "d089a48a670725193322308d6e0603e4a2a268dd6906465ea9a8945ee5924538",
+    "docs/architecture/state.md": "26e339ba7d425f66d99ebe51290646e0143ef2b813c2148405e06b85c11defe6",
+    "lib/api/integratedData.ts": "6fce6ece4cf059d0c26d87c9ceba8d9b1d65a9c6c9a9055a83918fc13b2d5f1c",
+    "lib/api/integratedDataQueue.ts": "56ac27f607fd61bb7e16decc0b9d7ebbdbb00edf8f0b6de4bd19f69ddc6c040c",
+    "tests/InterfaceThicknessPanel.test.tsx": "f9aaf5333e6d253ea5d9a1de29426b429795d38a36077b7cab26b58efb85bb6c",
+    "tests/ResultReliability.test.tsx": "d02bf9abb634eef832a3b5abda2524cafc5b583d5750dade74149b2408251a99",
+    "ver.txt": "32060e9461395f8bd2b74d95efac19a1d021f3fff70c4d6f10510330d8e6355a"
+  },
+  "reviewed_at": "2026-12-29T22:31:30+00:00"
+}

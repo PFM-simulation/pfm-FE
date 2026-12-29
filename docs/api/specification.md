@@ -1327,6 +1327,10 @@ FE adapter는 공용/게시글별 mutation path를 구분하고 다른 범위 �
 
 ## Integrated CSV 목록·범위 다운로드 adapter (2026-09-12)
 
+PC와 모바일은 현재 Job이 submitted·pending이거나 failed이면서 startedAt이 null이면 CSV 다운로드와 CSV 그래프를 비활성화한다. 실행 도중 실패한 작업은 중간 결과를 조회할 수 있다. VTK 파일에는 이 제한을 적용하지 않는다.
+
+파일 저장과 CSV 그래프는 한 페이지에서 동시에 두 요청까지 본문을 읽는다. 최대 16건이 30초까지 대기하며 취소 또는 계정 변경 시 대기 요청을 제거한다. 쿼리가 없는 전체 다운로드의 snapshot 확보와 다운로드 슬롯 포화 시 제한된 재시도는 API 서버가 담당한다.
+
 범위 CSV는 파일 저장 외에 X/Y열 그래프에도 사용한다. 공개 query/DTO는 동일하며 그래프 소비자의 64 MiB 수신 예산은 FE adapter 내부 옵션이다. 실제 헤더 파싱·수치 변환은 전용 Worker에서 수행한다. [그래프 명세](../architecture/integrated-data-charts.md).
 
 현재 frontend는 `GET /api/v1/jobs/{jobId}/integrated-data/timesteps`와 `GET /api/v1/jobs/{jobId}/integrated-data/download`를 same-origin proxy로 호출한다. 계약 owner는 PFM API 서버이며 method/path, 인증, query/response 전체 필드, 성공 header, status/error, snapshot 복구와 transport 수명은 [통합 CSV 연동 계약](integrated-data.md)에 명시한다. FE는 Job 소유권이나 Lab 인증을 재구현하지 않는다.

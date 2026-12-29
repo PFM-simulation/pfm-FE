@@ -60,6 +60,7 @@ import { AnalysisWorkspace, AnalysisLegacyContent, AnalysisShortcuts, LineProfil
 import { useAnalysisWorkspace } from './analysis/useAnalysisWorkspace';
 import { useVtkRequestCache } from './VtkRequestCache';
 import { useSidebarDownload } from './downloads/useSidebarDownload';
+import { useIntegratedDataNotice } from './downloads/IntegratedDataAvailability';
 import { createIntegratedDataSource } from './downloads/integratedDataSource';
 import { createVtkDataSources } from './downloads/vtkDataSources';
 import { SidebarDownloadDialog } from './downloads/SidebarDownloadDialog';
@@ -2893,6 +2894,7 @@ export function VtkResultViewer({
     containerRef.current?.dispatchEvent(new CustomEvent('pfm-open-analysis', { bubbles: true }));
   }, [addAnalysis]);
   const isMobilePresentation = useMobileWorkbenchPresentation();
+  const csvNotice = useIntegratedDataNotice(jobId, jobStatus);
   const mobilePresentationRef = useRef(false);
   mobilePresentationRef.current = !!isMobilePresentation;
   const [areAnalysisShortcutsExpanded, setAreAnalysisShortcutsExpanded] = usePersistentWorkbenchDisclosure(WORKBENCH_DISCLOSURE_KEYS.analysisShortcuts, true);
@@ -3693,7 +3695,7 @@ export function VtkResultViewer({
     if (isMobilePresentation !== true) return vtkSources.filter(source => source.id === 'profile:csv');
 
     return [
-      ...(jobId && jobStatus !== 'imported' ? [createIntegratedDataSource(jobId)] : []),
+      ...(jobId && !csvNotice && jobStatus !== 'imported' ? [createIntegratedDataSource(jobId)] : []),
       ...(isRawRp2Field ? vtkSources.filter(source => !source.id.startsWith('scalar:')) : vtkSources),
       ...(isRawRp2Field ? [] : [originalVtkSource]),
     ];

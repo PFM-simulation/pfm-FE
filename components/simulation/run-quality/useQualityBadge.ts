@@ -26,7 +26,7 @@ export function useQualityBadge(resultId: string | null | undefined, jobId?: str
         const state = resolvedId ? await getInterfaceThicknessState(resolvedId, controller.signal) : null;
         if (controller.signal.aborted || request !== sequence) return;
         setValue({id: identity, epoch, state, failed: false});
-        if (!state || ['completed', 'failed'].includes(state.status)) delay = 30000;
+        if (!state || !['queued', 'running'].includes(state.status)) return;
       } catch {
         if (controller.signal.aborted || request !== sequence) return;
         setValue({id: identity, epoch, state: null, failed: true});
@@ -35,9 +35,15 @@ export function useQualityBadge(resultId: string | null | undefined, jobId?: str
       timer = setTimeout(() => void poll(), delay);
     };
     const refresh = () => void poll();
+    window.addEventListener('focus', refresh);
     window.addEventListener('pfm-quality-updated', refresh);
     void poll();
-    return () => { controller.abort(); clearTimeout(timer); window.removeEventListener('pfm-quality-updated', refresh); };
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('pfm-quality-updated', refresh);
+    };
   }, [resultId, jobId, identity, epoch]);
   return value?.id === identity && value.epoch === epoch ? value : null;
 }
