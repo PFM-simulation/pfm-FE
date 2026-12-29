@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "task_id": "experiment-folder-release-20261230",
+  "policy": {
+    "policy_id": "pfm.common-principles",
+    "version": "1.0.0",
+    "sha256": "f5ac2803c4b3c0956fc746e9eca33fd3f22b0666e4d8bd06aba4947e45fdd512"
+  },
+  "base_commit": "efbd31fcc9cd38ac90e7c232c810ba201670e5e6",
+  "allowed_paths": [
+    "components/pages/simulation/feedback/ExperimentFolderPanel.tsx",
+    "components/pages/simulation/feedback/useFeedbackBoard.ts",
+    "docs/api/experiment-posts.md",
+    "tests/ExperimentFolders.test.tsx",
+    "tests/browser/experiment-board.cjs",
+    "tests/fixtures/ExperimentBoardSurface.tsx",
+    "ver.txt"
+  ],
+  "rules": [
+    {
+      "id": "CP01",
+      "status": "compliant",
+      "rationale": "삭제 응답의 대상 ID와 성공 여부가 일치할 때만 목록을 갱신한다. 서버 거절 또는 미확정 응답 시 폴더가 유지됨을 확인했다.",
+      "evidence": [
+        "components/pages/simulation/feedback/useFeedbackBoard.ts",
+        "tests/ExperimentFolders.test.tsx"
+      ]
+    },
+    {
+      "id": "CP02",
+      "status": "compliant",
+      "rationale": "일반 작성자는 폴더 삭제 버튼을 볼 수 없다. 기존 관리자와 KMU_CMSL 권한으로만 빈 폴더에 대해 요청하고 최종 판단은 API가 맡는다.",
+      "evidence": [
+        "components/pages/simulation/feedback/ExperimentFolderPanel.tsx",
+        "components/pages/simulation/feedback/useFeedbackBoard.ts",
+        "tests/ExperimentFolders.test.tsx"
+      ]
+    },
+    {
+      "id": "CP03",
+      "status": "compliant",
+      "rationale": "하위 폴더와 실험 글을 보호하고 차단 사유를 안내한다. 취소 시 요청하지 않고 삭제 성공 시 현재 위치에 따라 상위 폴더로 돌아간다.",
+      "evidence": [
+        "components/pages/simulation/feedback/ExperimentFolderPanel.tsx",
+        "tests/ExperimentFolders.test.tsx"
+      ]
+    },
+    {
+      "id": "CP04",
+      "status": "compliant",
+      "rationale": "사용자에게 식별자를 묻지 않고 기존 폴더 경로와 이름으로 대상을 확인한 뒤 전체 폴더 목록과 대상의 글 수를 다시 조회한다.",
+      "evidence": [
+        "components/pages/simulation/feedback/useFeedbackBoard.ts",
+        "docs/api/experiment-posts.md"
+      ]
+    },
+    {
+      "id": "CP05",
+      "status": "compliant",
+      "rationale": "실험 폴더 표시가 있는 form에만 기능을 적용하고 기존 게시판과 전체 폴더를 대상에서 제외한다. 개발 환경 검증에는 별도 임시 자료를 사용했다.",
+      "evidence": [
+        "components/pages/simulation/feedback/useFeedbackBoard.ts",
+        "tests/ExperimentFolders.test.tsx",
+        "docs/api/experiment-posts.md"
+      ]
+    },
+    {
+      "id": "CP06",
+      "status": "compliant",
+      "rationale": "삭제 확인창에 폴더 이름과 삭제 조건을 보여 준다. 목록의 휴지통 버튼에는 폴더 이름을 포함한 접근성 레이블을 제공한다.",
+      "evidence": [
+        "components/pages/simulation/feedback/ExperimentFolderPanel.tsx",
+        "tests/browser/experiment-board.cjs"
+      ]
+    },
+    {
+      "id": "CP07",
+      "status": "compliant",
+      "rationale": "실험 게시판과 모달에 동일한 조작을 제공한다. 작은 화면의 삭제 및 취소 동작과 일반 계정의 글 작성, 첨부, 댓글 회귀를 확인했다.",
+      "evidence": [
+        "tests/browser/experiment-board.cjs",
+        "tests/fixtures/ExperimentBoardSurface.tsx",
+        "docs/api/experiment-posts.md"
+      ]
+    },
+    {
+      "id": "CP08",
+      "status": "compliant",
+      "rationale": "화면은 확인과 탐색을, 훅은 기존 API 어댑터를 통한 재조회와 목록 갱신을 담당한다. 서버의 권한 및 동시 등록 보호를 대체하지 않는다.",
+      "evidence": [
+        "components/pages/simulation/feedback/ExperimentFolderPanel.tsx",
+        "components/pages/simulation/feedback/useFeedbackBoard.ts",
+        "docs/api/experiment-posts.md"
+      ]
+    }
+  ],
+  "reviewed_files": {
+    "components/pages/simulation/feedback/ExperimentFolderPanel.tsx": "174d2eb7f34f839e74f4e96529c24acc104949f0d98ff3ab946194fcd3e9075c",
+    "components/pages/simulation/feedback/useFeedbackBoard.ts": "8370429f7fee5214f9e07e436765c9cff24a898ed8bc381241ff343f5416f3d9",
+    "docs/api/experiment-posts.md": "6134ab1f733b287a5bb17f57e1770e0c9b95e64e8c7d2466042587ecadec328a",
+    "tests/ExperimentFolders.test.tsx": "b331ac4723ec5274c8e85b3f45579ff24264f9c665311acf1bde73ccf331a4e9",
+    "tests/browser/experiment-board.cjs": "2a96e5f90a24d16a0a93bb016a2171afeb0b3d822c482ea92c7496eec1af6597",
+    "tests/fixtures/ExperimentBoardSurface.tsx": "480a1524a90c42dbd39d3ef64b5f0480fe10aba39fc892d1a1a47729e68ad090",
+    "ver.txt": "6cf1af66b4136eb686b1cb8f306977cf4c4105497a114b5f197f5980ac57f4fc"
+  },
+  "reviewed_at": "2026-12-29T21:43:39+00:00"
+}
