@@ -24,10 +24,10 @@ function row(formId: string, title: string): FeedbackFormRow {
     status: 'open', createdAt: stamp, updatedAt: stamp };
 }
 
-function renderBoard() {
+function renderBoard(role = 'user') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(<QueryClientProvider client={client}>
-    <ExperimentBoardDialog user={{ userId: 'member', role: 'user' }} open onOpenChange={vi.fn()} />
+    <ExperimentBoardDialog user={{ userId: 'member', role }} open onOpenChange={vi.fn()} />
   </QueryClientProvider>);
 }
 
@@ -39,6 +39,10 @@ beforeEach(() => {
     const [id, resource, file] = url.pathname.split('/').slice(4);
     const list = (items: unknown[]) => ({ items, total: items.length, page: 1, size: 100 });
     if (resource === 'files') return { attachmentId: file || 'attachment', formId: id, contentType: 'text/csv', fileName: '결과.csv', sizeBytes: 3 };
+    if (options?.method === 'DELETE' && id && !resource) {
+      forms = forms.filter(form => form.formId !== id);
+      return { formId: id, deleted: true };
+    }
     if (options?.method === 'POST') {
       const body = JSON.parse(options.body as string);
       if (!id) {
@@ -57,6 +61,87 @@ beforeEach(() => {
   });
 });
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
+
+function folderDeletes() {
+  return vi.mocked(apiRequest).mock.calls.filter(([, options]) => options?.method === 'DELETE').map(([url]) => url);
+}
+
+it('keeps folder deletion out of the ordinary creator’s list and folder toolbar', async () => {
+  renderBoard();
+  await screen.findByText('조성 1');
+  expect(screen.queryByRole('button', { name: /폴더 삭제/ })).toBeNull();
+  fireEvent.click(screen.getByText('조성 1'));
+  await screen.findByText('실험 1');
+  expect(screen.queryByRole('button', { name: /폴더 삭제/ })).toBeNull();
+});
+
+it('allows a manager to cancel then delete only the chosen empty folder in the list', async () => {
+  rows = rows.filter(item => item.formId !== 'f1');
+  renderBoard('admin');
+  await screen.findByText('기존 실험');
+  expect(screen.queryByRole('button', { name: '폴더 삭제' })).toBeNull();
+  const trigger = screen.getByRole('button', { name: '조성 1 폴더 삭제' });
+  fireEvent.click(trigger);
+  expect(screen.getByRole('dialog', { name: '실험 폴더 삭제' }).textContent).toContain('조성 1');
+  fireEvent.click(screen.getByText('취소'));
+  expect(folderDeletes()).toEqual([]);
+  fireEvent.click(trigger);
+  fireEvent.click(screen.getByText('삭제'));
+  await waitFor(() => expect(screen.queryByText('조성 1')).toBeNull());
+  expect(folderDeletes()).toEqual(['/api/v1/feedback-forms/f1']);
+  expect(screen.getByText('조성 2')).toBeTruthy();
+  expect(screen.getByText('기존 실험')).toBeTruthy();
+});
+
+it('protects a parent, returns to it after deleting the current child and leaves the posts intact', async () => {
+  forms.push({ ...board, ...experimentFolderBody(forms, 'f1', '빈 자식'), formId: 'child' });
+  renderBoard('kmu_cmsl');
+  fireEvent.click(await screen.findByText('조성 1'));
+  await screen.findByText('실험 1');
+  fireEvent.click(screen.getByText('폴더 삭제'));
+  await screen.findByText(/하위 폴더가 있어 삭제할 수 없습니다/);
+  expect(screen.queryByText('삭제')).toBeNull();
+  fireEvent.click(screen.getByText('닫기'));
+  fireEvent.click(screen.getByText('빈 자식'));
+  fireEvent.click(screen.getByText('폴더 삭제'));
+  fireEvent.click(screen.getByText('삭제'));
+  await screen.findByText('실험 1');
+  expect(screen.queryByText('빈 자식')).toBeNull();
+  fireEvent.click(screen.getByText('폴더 삭제'));
+  await screen.findByText(/실험 글이 있어 삭제할 수 없습니다/);
+  expect(folderDeletes()).toEqual(['/api/v1/feedback-forms/child']);
+  expect(rows).toHaveLength(151);
+});
+
+it('checks unloaded posts and a child created after opening the confirmation', async () => {
+  renderBoard('admin');
+  fireEvent.click(await screen.findByRole('button', { name: '조성 2 폴더 삭제' }));
+  fireEvent.click(screen.getByText('삭제'));
+  await screen.findByText('실험 글이 있어 삭제할 수 없습니다.');
+  forms.push({ ...board, ...experimentFolderBody(forms, 'f2', '새 하위 폴더'), formId: 'child' });
+  fireEvent.click(screen.getByText('삭제'));
+  await screen.findByText('하위 폴더가 있어 삭제할 수 없습니다.');
+  expect(folderDeletes()).toEqual([]);
+});
+
+it('keeps the folder visible when the server rejects deletion or does not confirm it', async () => {
+  rows = [];
+  renderBoard('admin');
+  fireEvent.click(await screen.findByRole('button', { name: '조성 1 폴더 삭제' }));
+  const api = vi.mocked(apiRequest);
+  const original = api.getMockImplementation()!;
+  api.mockImplementation(async (path, options) => {
+    if (options?.method !== 'DELETE') return original(path, options);
+    if (folderDeletes().length === 1) throw new Error('실험 글이나 하위 폴더가 있어 삭제할 수 없습니다.');
+    return { formId: 'f1', deleted: false };
+  });
+  fireEvent.click(screen.getByText('삭제'));
+  await screen.findByText('실험 글이나 하위 폴더가 있어 삭제할 수 없습니다.');
+  fireEvent.click(screen.getByText('삭제'));
+  await screen.findByText(/폴더 삭제를 확인할 수 없습니다/);
+  fireEvent.click(screen.getByText('취소'));
+  expect(screen.getByText('조성 1')).toBeTruthy();
+});
 
 it('loads just the current folder among 46 compositions and 150 experiments, keeping legacy posts at home', async () => {
   renderBoard();

@@ -11,7 +11,7 @@ runner = runner.replace("height: width < 768 ? 844 : 1080", "height: width === 8
 runner = runner.replace("name: '실험 결과와 서비스 버그 리포트'", "name: '실험 게시판', boardKind: 'experiment'");
 runner = runner.replace("allowedRoles: ['ADMIN','KMU_CMSL']", "allowedRoles: ['USER','ADMIN','KMU_CMSL']");
 runner = runner.replace("field('description','설명','text',2), ", "");
-runner = runner.replace("field('photo','실험 사진','file',3)", "field('photo','첨부파일','file',2)");
+runner = runner.replace("field('photo','실험 사진','file',3)", "field('photo','첨부파일','file',2), field('version','코드 버전','text',3)");
 runner = runner.replace("requests.push({ method, path });", "requests.push({ method, path, query: url.search });");
 const start = runner.indexOf('      await page.goto(base);');
 const end = runner.indexOf('      await context.close();', start);
@@ -32,6 +32,7 @@ runner = runner.slice(0, start) + `
       const editor = page.getByRole('dialog', { name: '새 실험', exact: true });
       await editor.getByLabel('제목', { exact: false }).fill('직접 작성한 실험 기록');
       await editor.getByLabel('내용', { exact: false }).fill('DT=1e-7, 관찰한 내용을 직접 기록합니다.');
+      await editor.locator('#field-version').fill('Solver commit: ' + 'c'.repeat(40));
       await editor.getByLabel('첨부파일 파일 첨부', { exact: true }).setInputFiles({ name: '연구결과.png', mimeType: 'image/png', buffer: png });
       await editor.getByText('1/10 · 파일당 50MiB', { exact: true }).waitFor();
       await editor.getByRole('button', { name: '등록', exact: true }).click();
@@ -39,7 +40,7 @@ runner = runner.slice(0, start) + `
       await board.getByRole('button', { name: '직접 작성한 실험 기록' }).click();
       await board.getByRole('heading', { name: '직접 작성한 실험 기록', exact: true }).waitFor();
       await board.getByText('DT=1e-7, 관찰한 내용을 직접 기록합니다.', { exact: true }).waitFor();
-      await board.getByRole('heading', { name: '첨부파일', exact: true }).click();
+      await board.getByRole('tab', { name: '첨부파일', exact: true }).click();
       await board.getByRole('button', { name: '댓글 작성' }).click();
       const commentEditor = page.getByRole('dialog', { name: '게시글 댓글 작성', exact: true });
       await commentEditor.getByLabel('댓글', { exact: true }).fill('직접 작성한 댓글');
@@ -56,6 +57,30 @@ runner = runner.slice(0, start) + `
       assert.equal(page.url(), originalUrl);
       await page.waitForFunction(() => document.activeElement?.textContent === '실험 게시판 열기');
       console.log(width + ': ordinary-user manual post, selected attachment, comment, modal, focus and workspace preservation passed');
+
+      const empty = { ...boards[0], name: '열처리 A', formId: 'empty', description: 'pfm-experiment-folder:v1:root' };
+      boards.push(empty);
+      let deleted = 0;
+      await page.route('**/api/v1/feedback-forms/empty', async route => {
+        if (route.request().method() !== 'DELETE') return route.fallback();
+        deleted++;
+        boards.splice(boards.indexOf(empty), 1);
+        return route.fulfill({ json: { formId: 'empty', deleted: true } });
+      });
+      await page.goto(base + '?manager');
+      await page.getByRole('button', { name: '실험 게시판 열기' }).click();
+      const confirmation = page.getByRole('dialog', { name: '실험 폴더 삭제' });
+      await board.getByRole('button', { name: '열처리 A 폴더 삭제' }).click();
+      await confirmation.getByRole('button', { name: '취소' }).click();
+      assert.equal(deleted, 0);
+      await board.getByRole('button', { name: '열처리 A', exact: true }).click();
+      await board.getByRole('button', { name: '폴더 삭제', exact: true }).click();
+      await confirmation.getByRole('button', { name: '삭제', exact: true }).click();
+      await board.getByRole('button', { name: '다른 연구자의 실험 결과' }).waitFor();
+      assert.equal(deleted, 1);
+      assert.equal(await board.getByText('열처리 A', { exact: true }).count(), 0);
+      assert.ok(await board.evaluate(element => element.scrollWidth <= element.clientWidth + 1));
+      console.log(width + ': cancelled and confirmed folder deletion passed');
 ` + runner.slice(end);
 const script = new Module(path.join(root, 'tests/browser/experiment-posts.generated.cjs'), module);
 script.filename = path.join(root, 'tests/browser/experiment-posts.generated.cjs');
