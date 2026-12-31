@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { StrictMode, type ReactNode } from 'react';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { VtkRequestCache, VtkRequestCacheProvider } from '@/components/simulation/viewer/VtkRequestCache';
@@ -38,6 +38,17 @@ function fixture(labels: number[]) {
   const wrapper = ({ children }: { children: ReactNode }) => <VtkRequestCacheProvider dataSource={source}>{children}</VtkRequestCacheProvider>;
   return { source, wrapper };
 }
+
+it('keeps saved step 131 through a StrictMode effect replay and the first catalog', async () => {
+  const { wrapper: Cache } = fixture([0, 131, 262]);
+  const wrapper = ({ children }: { children: ReactNode }) => <StrictMode><Cache>{children}</Cache></StrictMode>;
+  const hook = renderHook(() => useVtkTimestepCache({
+    resultId: 'r', fieldName: 'SI', initialTimestep: 131, currentOnly: true,
+  }), { wrapper });
+  await waitFor(() => expect(hook.result.current.catalogReady).toBe(true));
+  expect(hook.result.current.currentTimestep).toBe(131);
+  await waitFor(() => expect(hook.result.current.currentContent?.timestep).toBe(131));
+});
 
 it('loads a confirmed selection while count and files discovery are unresolved', async () => {
   const { source, wrapper } = fixture([160, 320]);

@@ -8,6 +8,7 @@ import { useViewerSnapshots } from './useViewerSnapshots';
 
 interface Options {
   sessionTitle?: string;
+  entrySessionId?: string | null;
   initialSnapshotId?: string | null;
   sessionId: string | null;
   simulationId: string | null;
@@ -42,15 +43,21 @@ export function useViewerWorkspace(options: Options) {
       indexRegion, ...(camera === undefined ? {} : { camera }),
     };
   }, []);
-  const snapshots = useViewerSnapshots({ preload: true, selection: buildSelection, restore: (selection, key) => {
-    active.current?.abort();
-    setLoading(false);
-    setMessage(null);
-    queueRestoration(selection, key);
-    latest.current.navigate(selection.sessionId);
-  } });
+  const snapshots = useViewerSnapshots({
+    preload: true,
+    selection: buildSelection,
+    entrySessionId: options.initialSnapshotId ? null : options.entrySessionId,
+    restore: (selection, key, fromEntry) => {
+      if (fromEntry && active.current?.signal.aborted) return;
+      active.current?.abort();
+      setLoading(false);
+      setMessage(null);
+      queueRestoration(selection, key);
+      if (!fromEntry) latest.current.navigate(selection.sessionId);
+    },
+  });
 
-  // Only an explicit snapshot URL may open a saved result on entry.
+  // An explicit snapshot link takes precedence over a saved session view.
   useEffect(() => {
     restoringKey.current = null;
     setRestored(null); setPending(null); setSaving(false); setMessage(null);
@@ -68,7 +75,7 @@ export function useViewerWorkspace(options: Options) {
         if (!controller.signal.aborted && getAuthSessionEpoch() === epoch) setMessage(error instanceof Error ? error.message : '저장한 작업을 다시 확인해 주세요.');
       }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     }
-    return () => { restoringKey.current = null; controller.abort(); };
+    return () => { restoringKey.current = null; active.current = null; controller.abort(); };
   }, [epoch, queueRestoration]);
   useEffect(() => {
     if (!pending || pending.epoch !== epoch || restoringKey.current !== pending.key || !options.ready
@@ -93,14 +100,23 @@ export function useViewerWorkspace(options: Options) {
       ? await snapshots.update({ ...savedItem, name }, capture)
       : await snapshots.create(name, capture);
     if (getAuthSessionEpoch() !== epoch) return;
-    if (success) setMessage(`‘${name}’ 작업을 저장했습니다.`);
+    if (success) setMessage(`‘${name}’ 작업을 저장했습니다. ${frame.fieldName} · 타임스텝 ${frame.outputTimestep}`);
     setSaving(false);
   };
   const dismissRestoration = useCallback(() => {
     restoringKey.current = null;
     active.current?.abort(); setLoading(false); setPending(null); setRestored(null);
   }, []);
-  return { loading, dismissRestoration, controller: {
+  // Only a deliberate tree click may restore a saved view. The default
+  // session on page entry and other jobs in that session stay independent.
+  const selectFromTree = async (sessionId: string, jobId: string | null, selectDefault: (restoreFailed: boolean) => void) => {
+    const item = snapshots.items.find(entry => entry.sessionId === sessionId && (jobId === null || entry.jobId === jobId));
+    dismissRestoration();
+    if (!item) return selectDefault(false);
+    if (await snapshots.open(item)) return;
+    if (active.current && getAuthSessionEpoch() === epoch) selectDefault(true);
+  };
+  return { loading, dismissRestoration, selectFromTree, controller: {
     ready: !loading && !snapshots.busy && options.ready && !!options.sessionId && !!options.simulationId,
     saved: !!savedItem, sessionTitle: options.sessionTitle, saving, message: snapshots.message ?? message,
     loading, restored: restored?.key.startsWith(`${epoch}:`) ? restored : null, save, snapshots,

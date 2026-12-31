@@ -5188,9 +5188,10 @@ export function VtkResultViewer({
                   roiRange ? [roiRange.iMin, roiRange.iMax, roiRange.jMin, roiRange.jMax, roiRange.kMin, roiRange.kMax] : null,
                   captureViewerCamera(sceneRef.current?.genericRenderWindow.getRenderer().getActiveCamera(), lock2dViewRef.current, viewPlaneRef.current)); }}>
                 {savedWorkspace.saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
-                {!isMobilePresentation && <span>{savedWorkspace.saving ? '저장 중…' : savedWorkspace.saved ? '저장됨' : '작업 저장'}</span>}
+                {!isMobilePresentation && <span>{savedWorkspace.saving ? '저장 중…' : savedWorkspace.saved ? '저장한 작업 갱신' : '작업 저장'}</span>}
               </Button>}
               {savedWorkspace && <ViewerWorkspaceRestoreAction loading={savedWorkspace.loading || savedWorkspace.saving}
+                compact={isMobilePresentation === true}
                 snapshots={savedWorkspace.snapshots}
               />}
               {workspaceWarning && <span role="status" className="max-w-64 shrink-0 whitespace-normal text-xs">{workspaceWarning}</span>}
